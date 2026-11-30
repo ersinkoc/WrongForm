@@ -1,0 +1,22 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`virtualizes 10,000 rows and retains keyboard focus in rtl 1`] = `
+{
+  "columns": [
+    [
+      "Title",
+      "col",
+    ],
+    [
+      "Action",
+      "col",
+    ],
+  ],
+  "direction": "rtl",
+  "row": [
+    "Form 401",
+    "402",
+  ],
+  "total": "10001",
+}
+`;

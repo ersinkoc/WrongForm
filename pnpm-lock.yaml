@@ -392,6 +392,9 @@ importers:
       '@oxog/classix':
         specifier: 1.0.0
         version: 1.0.0
+      '@oxog/scrollex':
+        specifier: 1.0.3
+        version: 1.0.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -862,6 +865,13 @@ packages:
   '@oxog/plugin@1.0.3':
     resolution: {integrity: sha512-ULyWI7Uz77EQ8zq7hjumqSq8hJyDyjOrhm3o9hK145/qTbIV8pm3VHJkiLbMfuTf/f6s4SPdInOEwtSeh+X70Q==}
     engines: {node: '>=18.0.0'}
+
+  '@oxog/scrollex@1.0.3':
+    resolution: {integrity: sha512-++QwerRc61VZFHqFAQiSc7aCGzdPBKk+RJQDSp0PQT0u1K0RrixderL54euegCZujRbGcmZsGM+0hsS6Lt8Gag==}
+    engines: {node: '>=18.0.0'}
+    peerDependencies:
+      react: '>=17.0.0'
+      react-dom: '>=17.0.0'
 
   '@oxog/spark@1.1.1':
     resolution: {integrity: sha512-icdtbOoKeNonawgGhDueN16A0ctbrhAuzUz5hfel/E9Ue5EVleoK2acv1CdEOLAzQhPSLiqVO0/1fdGWD6N3wg==}
@@ -3264,6 +3274,11 @@ snapshots:
   '@oxog/plugin@1.0.3':
     dependencies:
       '@oxog/types': 1.0.2
+
+  '@oxog/scrollex@1.0.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@oxog/spark@1.1.1': {}
 

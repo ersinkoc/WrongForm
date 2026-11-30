@@ -26,4 +26,6 @@ export type { ContextMenuContentProps, DropdownMenuContentProps } from './compon
 export { Accordion, Tabs } from './components/panels.js'
 export { Toast } from './components/toast.js'
 export type { ToastProps } from './components/toast.js'
+export { Table } from './components/table.js'
+export type { TableColumn, TableProps, TableVirtualization } from './components/table.js'
 export * from './icons/index.js'
