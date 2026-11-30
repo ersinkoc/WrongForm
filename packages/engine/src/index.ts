@@ -16,3 +16,5 @@ export type { AnalysisIssue, AnalyzedExpression, EngineFieldDefinition, EngineRe
 export type { ExprFunctionSignature, ExprListType, ExprParam, ExprRecordType, ExprType, ExprUnionType, PrimitiveExprType } from './analysis/types.js'
 export { standardFunctions } from './stdlib/index.js'
 export type { ExprArgumentScope, ExprCallContext, ExprFunctionDef, ExprRecord, ExprValue } from './stdlib/index.js'
+export { matchSafePattern } from './stdlib/pattern.js'
+export type { PatternMatch } from './stdlib/pattern.js'

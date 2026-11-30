@@ -14,6 +14,7 @@ export interface ExprCallContext {
   readonly locale: string
   evaluate(argument: number, scope?: ExprArgumentScope): ExprValue
   diagnose(code: string): void
+  label?(argument: number): string | null
 }
 
 export interface ExprFunctionDef {

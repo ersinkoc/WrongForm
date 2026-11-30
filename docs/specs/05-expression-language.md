@@ -159,6 +159,8 @@ Listedeki seçim koşulları yalnız `true` değerini kabul eder. Liste fonksiyo
 
 Takvim fonksiyonları saat diliminden bağımsız `0000-01-01` … `9999-12-31` aralığında çalışır. Ay veya yıl toplama hedef ayın son gününde kırpılır. Ay ve yıl farkı bu kurala göre tamamlanmış dönem sayısıdır. `round` işaretin mutlak değeri üzerinde üs kaydırarak yarımları sıfırdan uzağa yuvarlar.
 
+Metin indeksleri UTF-16 birimleridir. `replace` ilk literal eşleşmeyi değiştirir. `padStart` en fazla 10.000 birime kadar doldurur. `formatNumber` 0–20 kesir hanesi alır. Uluslararası biçimlemede form dili yoksa İngilizce kullanılır. `money` üç ASCII harfli para kodunu büyük harfe çevirir ve para biriminin alt birim hassasiyetini uygular. Sonucun alt birim değeri güvenli tamsayı aralığında olmalıdır. `fileCount(null)` ve `totalSizeMb(null)` sıfır döndürür. Dosya boyutları 1.048.576 bayt üzerinden çevrilir.
+
 ### 6.1 Fonksiyon sözleşmesi (eklentiler için)
 
 ```ts
@@ -173,6 +175,8 @@ interface ExprFunctionDef {
 
 `ctx.evaluate(index, { item, index })` gerekli argümanı mevcut çağrının kapsamı içinde işler. Tembel argümanların `args` yuvası değerlendirilene kadar `null` taşır. `ctx.locale` ve tanılama iletimi çağıranın sağladığı bağlamdan gelir.
 
+`label`, seçenek kaynağına ve alanın etkin değerine erişmek için çağıranın `ctx.label(argument)` çözücüsünü kullanır. Çözücü mevcut dile göre etiketi, çoklu seçimde virgülle ayrılmış etiketleri döndürür.
+
 `impl` saf ve senkron olmalıdır: global durum, `Date`, `Math.random`, ağ, I/O yasaktır. Plugin test kit, aynı girdiyle iki çağrının aynı çıktıyı verdiğini ve `globalThis`'e dokunulmadığını doğrular. Hata fırlatan `impl`, engine tarafından yakalanır ve `null` + `expr.fn_error` tanılamasına çevrilir.
 
 ## 7. Düzenli ifadeler
@@ -181,6 +185,7 @@ interface ExprFunctionDef {
 - Yayın öncesi desen denetimi: en fazla 200 karakter; iç içe niceleyici yok (`(a+)+`, `(a*)*` gibi yıldız yüksekliği > 1 yasak); geri referans yok; lookbehind yok. Geçmeyen desen `expr.regex_unsafe` hatasıdır.
 - `checkRegexSafety`, bu kontrollerden sonra deseni ECMAScript Unicode (`u`) grameriyle doğrular ve desen üzerinde eşleştirme çalıştırmaz. Çalışma zamanı ayrıca eşleştirmenin iş yükünü sınırlar. Bir desenin yayın denetiminden geçmesi, geri izlemeli bir çalıştırıcı için süre garantisi vermez.
 - `matches` uygulandığı string en fazla 10.000 karakterdir; uzunsa `false`.
+- Eşleştirici her desen düğümü ve metin konumu için erişilebilir konumları belleğe alır. Bütçe tek çağrı için 200.000 adımdır. Sınırda `false` ve `expr.regex_budget` döner. Geçersiz çalışma zamanı deseni `false` ve `expr.regex_unsafe` döndürür.
 - Aynı kural validator'larda (`core-validators/pattern`) da geçerlidir.
 
 ## 8. Limitler

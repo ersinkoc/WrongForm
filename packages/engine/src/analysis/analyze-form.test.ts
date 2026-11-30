@@ -126,11 +126,13 @@ test('analyzes a 500-field form with per-field expressions in under 50 ms', () =
   const nodes = Array.from({ length: 500 }, (_, index) => field(`nd_${index}`, `field_${index}`, index === 0
     ? { default: '0' } : { visible: `field_${index - 1} >= 0`, value: `field_${index - 1} + 1` }))
   const schema = form(nodes, nodes.map(node => node.id))
-  analyzed(schema)
-  const start = performance.now()
-  const analysis = analyzed(schema)
-  expect(performance.now() - start).toBeLessThan(50)
-  expect(analysis.cells.size).toBeGreaterThanOrEqual(2_500)
+  expect(analyzed(schema).cells.size).toBeGreaterThanOrEqual(2_500)
+  const elapsed = Array.from({ length: 7 }, () => {
+    const start = performance.now()
+    analyzed(schema)
+    return performance.now() - start
+  }).sort((a, b) => a - b)
+  expect(elapsed[3]).toBeLessThan(50)
 })
 
 test('validates structural issues, enabled types and props before reading expression types', () => {

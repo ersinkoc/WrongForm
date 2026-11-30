@@ -404,8 +404,10 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
   const dependencies = new Map<string, readonly string[]>()
   for (const [id, input] of definitions) {
     parseInput(input, diagnostics)
-    const referenced = input.ast ? inspectExpression(input.ast, scope(input.context), () => {}).dependencies : []
-    dependencies.set(id, [...new Set([...referenced, ...input.inputs ?? []])])
+    const referenced = input.ast && input.ast.kind !== 'literal'
+      ? inspectExpression(input.ast, scope(input.context), () => {}).dependencies : []
+    dependencies.set(id, referenced.length > 0 && input.inputs?.length
+      ? [...new Set([...referenced, ...input.inputs])] : input.inputs?.length ? input.inputs : referenced)
   }
   const graph = orderCells(dependencies)
   for (const cycle of graph.cycles) {
@@ -415,12 +417,13 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
     })
   }
 
-  const inspect = (input: Input, deps: readonly string[]): AnalyzedExpression => {
-    if (!input.ast) return summarize(input, input.expected, deps)
+  const inspect = (input: Input, deps?: readonly string[]): AnalyzedExpression => {
+    if (!input.ast) return summarize(input, input.expected, deps ?? [])
+    if (typeof input.source === 'boolean') return summarize(input, 'boolean', deps ?? [], input.source)
     const result = inspectExpression(input.ast, scope(input.context), issue => diagnostics.push({ ...issue, path: input.path }))
     const issue = expectedType(result.binding.type, input.expected)
     if (issue) diagnostics.push({ ...issue, path: input.path })
-    return summarize(input, result.binding.type, [...new Set([...deps, ...result.dependencies])], result.binding.constant)
+    return summarize(input, result.binding.type, deps ?? result.dependencies, result.binding.constant)
   }
   const cells = new Map<string, FormCell>()
   for (const id of graph.order) {
@@ -433,7 +436,7 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
   const inlineValues = new Map<Input, AnalyzedExpression>()
   for (const input of inline) {
     parseInput(input, diagnostics)
-    inlineValues.set(input, inspect(input, []))
+    inlineValues.set(input, inspect(input))
   }
 
   const hidden = new Set<string>()

@@ -3,7 +3,7 @@ import type { ExprCallContext, ExprFunctionDef, ExprValue } from './types.js'
 
 const NUMBER = Object.freeze({ type: 'number' as const })
 
-function shift(value: number, delta: number): number {
+export function shiftDecimal(value: number, delta: number): number {
   const [mantissa, exponent] = String(value).split('e')
   return Number(`${mantissa}e${Number(exponent ?? 0) + delta}`)
 }
@@ -11,11 +11,11 @@ function shift(value: number, delta: number): number {
 export function roundHalfAway(value: number, decimals: number): number | null {
   if (!Number.isFinite(value) || !Number.isSafeInteger(decimals)) return null
   const magnitude = Math.abs(value)
-  const shifted = shift(magnitude, decimals)
+  const shifted = shiftDecimal(magnitude, decimals)
   if (shifted === Infinity && decimals > 0) return value
   const rounded = Math.round(shifted)
   if (rounded === 0) return 0
-  const result = shift(rounded, -decimals) * Math.sign(value)
+  const result = shiftDecimal(rounded, -decimals) * Math.sign(value)
   return Number.isFinite(result) ? result : null
 }
 
