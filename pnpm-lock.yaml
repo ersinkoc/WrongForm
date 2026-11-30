@@ -670,8 +670,8 @@ importers:
   plugins/notify-smtp:
     dependencies:
       '@oxog/mailer':
-        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.0.tgz
-        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.0.tgz
+        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz
+        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -1150,9 +1150,9 @@ packages:
     version: 1.0.1
     engines: {node: '>=18'}
 
-  '@oxog/mailer@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.0.tgz':
-    resolution: {integrity: sha512-3XkUUeakI0Po1GkFkabj6WACTGlC3h/cjMUmO9huqcYgQKjqh8jtpOI7UGOSv464bR21vw1jeShBHPd5O9eD2A==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.0.tgz}
-    version: 1.1.0
+  '@oxog/mailer@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz':
+    resolution: {integrity: sha512-Gi6KS9hl0ggRB/qmRK6S13DmrMEu0FQdrDoVKHZYKTekF504fBDsZoN6ZWktQhd5rctLmemJNnscI2L2jDp/Vw==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz}
+    version: 1.1.1
     engines: {node: '>=14.0.0'}
 
   '@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.2.tgz':
@@ -3596,7 +3596,7 @@ snapshots:
       '@oxog/plugin': 1.0.3
       '@oxog/types': 1.0.2
 
-  '@oxog/mailer@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.0.tgz': {}
+  '@oxog/mailer@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz': {}
 
   '@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.2.tgz':
     dependencies:
