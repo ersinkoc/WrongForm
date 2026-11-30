@@ -1,0 +1,23 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`operates menus, tabs and accordion panels in rtl 1`] = `
+{
+  "accordion": "The form has no notes.",
+  "dir": "rtl",
+  "panel": "Edit form options.",
+  "tabs": [
+    [
+      "Summary",
+      "false",
+    ],
+    [
+      "History",
+      "false",
+    ],
+    [
+      "Configuration",
+      "true",
+    ],
+  ],
+}
+`;

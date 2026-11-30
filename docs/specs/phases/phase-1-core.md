@@ -712,9 +712,17 @@ core.rate_limit_buckets (
 - İş: Radix `Dialog`, `AlertDialog`, `Popover` ve `Tooltip` sarmalayıcıları ve odak katmanı bileşimi.
 - Kabul kriterleri: Açma ve kapama klavye ve fareyle çalışır. Modal odak içeride kalır ve açıcıya döner. İç içe etkileşimlerde Escape en üst katmanı kapatır. Açık LTR ve koyu RTL bağlamlarında axe ve RTL snapshot çalışır.
 
+### P1-T21f — `@wrongform/ui` menüler ve görünüm gezinmesi
+- [x] Durum
+- Bağımlılık: P1-T21e
+- Referans: `02 §7`
+- Dosyalar: `packages/ui/src/{components/*,index.ts}`, `packages/ui/package.json`
+- İş: Radix `DropdownMenu`, `ContextMenu`, `Tabs` ve `Accordion` sarmalayıcıları.
+- Kabul kriterleri: Eylem menüleri fare ve klavyeyle çalışır. Tab ve Accordion yön, etkin durum ve panel bağlarını korur. Devre dışı öğeler atlanır. Açık LTR ve koyu RTL için axe ve RTL snapshot çalışır.
+
 ### P1-T21 — `@wrongform/ui` temel tasarım sistemi
 - [ ] Durum
-- Bağımlılık: P1-T21e
+- Bağımlılık: P1-T21f
 - Referans: `02 §7`
 - Dosyalar: `packages/ui/src/{tokens.css,theme.ts,components/*,icons/*}`
 - İş: token'lar (renk, tipografi, boşluk, radius, gölge; açık/koyu), tenant teması token ezme API'si, Radix sarmalayıcıları: Button, IconButton, Input, Textarea, Select, Combobox, Checkbox, RadioGroup, Switch, Slider, Dialog, AlertDialog, Popover, Tooltip, DropdownMenu, ContextMenu, Tabs, Accordion, Toast, Badge, Card, Table (sanal liste `@oxog/scrollex` ile), Field (label + açıklama + hata + aria bağları), Skeleton, EmptyState. İkon seti (SVG, tree-shakeable). RTL ve `prefers-reduced-motion` desteği. Bileşen galerisi sayfası (`apps/docs`).
