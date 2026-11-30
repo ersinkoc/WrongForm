@@ -1047,9 +1047,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Galeri: `apps/docs` statik Vite uygulaması tasarım sistemi bileşenlerini etkileşimli gösterir. Renk modu ve yön kontrolleri örneklerin gerçek kapsayıcısına uygulanır.
 - Doğrulama: UI görevlerindeki Chromium testleri klavye, axe ve RTL kontrollerini kapsar. Galerinin üretim çıktısı Chromium'da açılır ve paketlenen bileşen stilleri uygulanır.
 
+### P1-T22a — Tarayıcı istemcisi, yönetim kabuğu ve kimlik sayfaları
+
+- [x] Durum
+- Bağımlılık: P1-T16g, P1-T16j, P1-T17b, P1-T17c, P1-T17d, P1-T17f, P1-T18h, P1-T18i, P1-T19b, P1-T20a, P1-T21
+- Referans: `01 §6–§7`, `02 §6–§7`, `07 §1–§4.3`, `ADR 0074`, `ADR 0082`, `ADR 0085`, `ADR 0101`
+- Dosyalar: `apps/admin/*`, `packages/sdk-js/*`, `packages/postgres/{package.json,src/{admin.integration.test,identity-test-fixture,totp.integration.test}.ts}`, kök `package.json`, `pnpm-lock.yaml`
+- İş: Vite yönetim uygulamasını, `@wrongform/sdk` kimlik ve okuma istemcisini, History API yönlendiricisini, `tr` / `en` mesajlarını ve tenant seçimini bağla. Giriş, TOTP doğrulama ve kayıt, magic link isteği, davet kabulü ve çıkışı mevcut HTTP uçlarıyla çalıştır. Genel tenant görünümü, eklenti listesi ve audit geçmişini gerçek API'den oku.
+- Kabul kriterleri: Üretim dağıtımı Chromium ve gerçek HTTP/Postgres üzerinde açılır. Derin bağlantı girişten sonra korunur, tenant seçimi yeni HTML ve import map yükler, okuyamayan rol eklenti menüsünü ve sayfayı açamaz. Kimlik formları, tarayıcı gezinmesi, iki dil ve klavye erişimi doğrulanır.
+- Doğrulama: Canlı Chromium, Postgres 19 ve pg-boss testi parola ile girişi, TOTP kaydı ve kurtarma kodunu, davet ve e-posta bağlantısı kabulünü, Türkçe dil seçimini, tenant'a bağlı import map'i ve editörün eklenti sayfasından dışlanmasını doğruladı. E-posta bağlantıları test bildirim cephesinden alındı.
+
 ### P1-T22 — `apps/admin` kabuğu ve ayar ekranları
 - [ ] Durum
-- Bağımlılık: P1-T21, P1-T18, P1-T19
+- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T22a
 - Referans: `07 §4.1–§4.3`
 - Dosyalar: `apps/admin/src/{main,router,app-shell,api}.tsx`, `pages/auth/*`, `pages/settings/*`, `pages/platform/*`
 - İş: küçük kendi router'ımız (History API + desen eşleme, kod bölme), `@wrongform/sdk` taslağı (Faz 1 uçları), oturum ve izin bağlamı, tenant değiştirici, gezinme. Sayfalar: giriş, MFA, magic link, davet kabul; ayarlar: genel, üyeler, roller, workspace'ler, API anahtarları, eklentiler (JSON Schema'dan otomatik config formu), audit; platform: tenant'lar, planlar, eklentiler, işler. i18n `tr`, `en`.

@@ -1,26 +1,16 @@
-import { createHmac } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createIdentitySessions, createIdentityTotp, createRateLimiter, createWrongformKernel, hashPassword, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import { createHttpApp, createPasswordLoginRoute, createSessionAuthenticator, createTotpRoutes, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
-import { identityDatabase, installAuthPlugins, passwordInstallation, readIdentityCookies, totpInstallation } from './identity-test-fixture.js'
+import { authenticatorCode, identityDatabase, installAuthPlugins, passwordInstallation, readIdentityCookies, totpInstallation } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const databaseTests = process.env.WRONGFORM_DATABASE_TESTS === '1'
 const masterKey = new Uint8Array(32).fill(7)
 const plugins = [passwordInstallation, totpInstallation] as const
 type Cookies = ReturnType<typeof readIdentityCookies>
-
-function authenticatorCode(secret: string, counter: number): string {
-  const bits = Array.from(secret, char => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(char).toString(2).padStart(5, '0')).join('')
-  const bytes = bits.match(/.{8}/gu)?.map(byte => Number.parseInt(byte, 2)) ?? []
-  const input = Buffer.alloc(8)
-  input.writeBigUInt64BE(BigInt(counter))
-  const hash = createHmac('sha1', Buffer.from(bytes)).update(input).digest()
-  return String((hash.readUInt32BE((hash.at(-1) ?? 0) & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0')
-}
 
 test.runIf(databaseTests)('enrolls the installed provider and verifies codes only once across concurrent Postgres sessions', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-auth-totp-'))

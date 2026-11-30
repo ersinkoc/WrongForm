@@ -1,0 +1,13 @@
+{
+  "name": "@wrongform/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "lint": "eslint src"
+  },
+  "dependencies": { "@oxog/vld": "3.3.3" }
+}

@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,6 +9,15 @@ export const passwordInstallation = { id: 'auth-password', package: '@wrongform/
 export const totpInstallation = { id: 'auth-totp', package: '@wrongform/plugin-auth-totp', version: '0.1.0', trust: 'core' } as const
 export const magicInstallation = { id: 'auth-magic-link', package: '@wrongform/plugin-auth-magic-link', version: '0.1.0', trust: 'core' } as const
 type Installation = typeof passwordInstallation | typeof totpInstallation | typeof magicInstallation
+
+export function authenticatorCode(secret: string, counter: number): string {
+  const bits = Array.from(secret, char => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(char).toString(2).padStart(5, '0')).join('')
+  const bytes = bits.match(/.{8}/gu)?.map(byte => Number.parseInt(byte, 2)) ?? []
+  const input = Buffer.alloc(8)
+  input.writeBigUInt64BE(BigInt(counter))
+  const hash = createHmac('sha1', Buffer.from(bytes)).update(input).digest()
+  return String((hash.readUInt32BE((hash.at(-1) ?? 0) & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0')
+}
 const approvals = {
   'auth-password': ['identity:passwords'], 'auth-totp': ['identity:totp'], 'auth-magic-link': ['identity:magic-links', 'jobs', 'notify:send'],
 } as const

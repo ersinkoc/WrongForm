@@ -1,0 +1,118 @@
+import { I18nProvider } from '@oxog/i18n-react'
+import { WrongformApiError } from '@wrongform/sdk'
+import type { AccountProfile } from '@wrongform/sdk'
+import { Button, Card } from '@wrongform/ui'
+import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
+import type { ComponentType } from 'react'
+import { createRoot } from 'react-dom/client'
+import '@wrongform/ui/tokens.css'
+import '@wrongform/ui/styles.css'
+import { ApiProvider, RequestError, useApi, useResource } from './api.js'
+import { AppShell, PublicFrame } from './app-shell.js'
+import type { NavigationPage } from './app-shell.js'
+import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
+import { afterLogin, homePath, Link, loginPath, matchPath, navigate, useRoute } from './router.js'
+import styles from './app.module.css'
+
+const Login = lazy(() => import('./pages/auth/login.js'))
+const Invitation = lazy(() => import('./pages/auth/invitation.js'))
+const Security = lazy(() => import('./pages/auth/totp.js'))
+const Organization = lazy(() => import('./pages/settings/organization.js'))
+const Plugins = lazy(() => import('./pages/settings/plugins.js'))
+const Audit = lazy(() => import('./pages/settings/audit.js'))
+const PlatformTenants = lazy(() => import('./pages/platform/tenants.js'))
+
+interface ProtectedPage extends NavigationPage {
+  readonly component?: ComponentType
+  readonly permission?: string
+  readonly platform?: true
+}
+
+const pages: readonly ProtectedPage[] = [
+  { path: homePath, label: 'navigation.home' },
+  { path: '/admin/settings/general', label: 'navigation.general', component: Organization, permission: 'tenant:read' },
+  { path: '/admin/settings/plugins', label: 'navigation.plugins', component: Plugins, permission: 'plugins:read' },
+  { path: '/admin/settings/audit', label: 'navigation.audit', component: Audit, permission: 'audit:read' },
+  { path: '/admin/platform/tenants', label: 'navigation.platform', component: PlatformTenants, platform: true },
+  { path: '/admin/account/security', label: 'navigation.security', component: Security },
+]
+
+function allowed(profile: AccountProfile, page: ProtectedPage): boolean {
+  if (page.platform) return profile.user.isPlatformAdmin
+  return !page.permission || (profile.activeTenantId !== null && profile.permissions.tenant.includes(page.permission))
+}
+
+function Loading() {
+  const { t } = useMessages()
+  return <p role="status">{t('app.loading')}</p>
+}
+
+function Redirect({ path }: { readonly path: string }) {
+  useEffect(() => navigate(path, true), [path])
+  return <Loading />
+}
+
+function Overview({ profile }: { readonly profile: AccountProfile }) {
+  const { t } = useMessages()
+  const membership = profile.memberships.find(member => member.tenantId === profile.activeTenantId)
+  return <>
+    <h1>{t('navigation.home')}</h1>
+    <Card className={styles.overviewCard}>
+      {membership ? <>
+        <h2>{membership.tenantName}</h2>
+        {profile.permissions.tenant.includes('tenant:read') && <Link href="/admin/settings/general">{t('navigation.general')}</Link>}
+      </> : <p>{t(profile.memberships.length ? 'home.noTenant' : 'home.noMemberships')}</p>}
+      <dl className={styles.details}><div><dt>{t('home.account')}</dt><dd>{profile.user.email}</dd></div></dl>
+    </Card>
+  </>
+}
+
+function Admin() {
+  const url = useRoute()
+  const { t, locale, setLocale } = useMessages()
+  const client = useApi()
+  const [session, retry] = useResource(client.profile)
+  const profile = session.kind === 'ready' ? session.value : null
+  const accountLocale = profile?.user.locale
+  useEffect(() => {
+    if (accountLocale && !storedLanguage()) setLocale(languageOf(accountLocale))
+  }, [accountLocale, setLocale])
+  useEffect(() => { document.documentElement.lang = locale }, [locale])
+
+  const { pathname } = url
+  if (matchPath('/admin/invitations/accept', pathname)) {
+    return <PublicFrame><Suspense fallback={<Loading />}><Invitation token={url.hash.slice(1)} signedIn={profile !== null} /></Suspense></PublicFrame>
+  }
+  if (session.kind === 'loading') return <PublicFrame><Loading /></PublicFrame>
+  const login = matchPath('/admin/login', pathname)
+  if (login) {
+    if (profile) return <PublicFrame><Redirect path={afterLogin(url)} /></PublicFrame>
+    return <PublicFrame><Suspense fallback={<Loading />}><Login key={url.search} url={url} /></Suspense></PublicFrame>
+  }
+  if (!profile) {
+    const error = session.kind === 'error' ? session.error : null
+    return <PublicFrame>{error instanceof WrongformApiError && error.status === 401
+      ? <Redirect path={loginPath(pathname + url.search)} />
+      : <><RequestError error={error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>}
+    </PublicFrame>
+  }
+
+  const visible = pages.filter(page => allowed(profile, page))
+  const current = pages.find(page => matchPath(page.path, pathname))
+  const Page = current?.component
+  return <AppShell profile={profile} pages={visible} pathname={pathname}>
+    <Suspense fallback={<Loading />}>
+      {!current || !visible.includes(current) ? <>
+        <h1>{t(current ? 'app.noAccess' : 'app.notFound')}</h1><Link href={homePath}>{t('app.backHome')}</Link>
+      </> : Page ? <Page /> : <Overview profile={profile} />}
+    </Suspense>
+  </AppShell>
+}
+
+function Root() {
+  const [i18n] = useState(createAdminI18n)
+  return <I18nProvider i18n={i18n}><ApiProvider><Admin /></ApiProvider></I18nProvider>
+}
+
+const mount = document.getElementById('root')
+if (mount) createRoot(mount).render(<StrictMode><Root /></StrictMode>)

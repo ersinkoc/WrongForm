@@ -273,6 +273,40 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
 
+  apps/admin:
+    dependencies:
+      '@oxog/i18n':
+        specifier: 0.1.2
+        version: 0.1.2
+      '@oxog/i18n-react':
+        specifier: 0.1.2
+        version: 0.1.2(@oxog/i18n@0.1.2)(react@19.3.1)
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk-js
+      '@wrongform/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.3
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.3)
+      vite:
+        specifier: 8.4.0
+        version: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)
+
   apps/docs:
     dependencies:
       '@wrongform/ui':
@@ -387,6 +421,9 @@ importers:
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
+      '@playwright/test':
+        specifier: 1.65.1
+        version: 1.65.1
       '@wrongform/kernel':
         specifier: workspace:*
         version: link:../kernel
@@ -398,6 +435,12 @@ importers:
         version: link:../testing
 
   packages/schema:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+
+  packages/sdk-js:
     dependencies:
       '@oxog/vld':
         specifier: 3.3.3
@@ -998,6 +1041,12 @@ packages:
     resolution: {integrity: sha512-xI+AQ+f0TOn1zxSsvER+mc/7UaWHQlA0pwQYoUVKLacXzERfOzC0Th3rzqCFsVGTT5RXYeg4KoW559cVW0D/bg==}
     engines: {node: '>=18'}
     hasBin: true
+
+  '@oxog/i18n-react@0.1.2':
+    resolution: {integrity: sha512-mRN8jSSxJ1+kB8cJMdiFrUUDk4xNLUhG9yNInlii3nDaLjaXzVUsvvwK1uFfIowiVRoVG90rz76eCRcyuMiOTg==}
+    peerDependencies:
+      '@oxog/i18n': 0.1.2
+      react: '>=18.0.0'
 
   '@oxog/i18n@0.1.2':
     resolution: {integrity: sha512-73OKxiVXrIIYm3RLDsCMgWZRWKPek1LjSlvH7H9d4Hez0I3gjO0AaTKvtJ8gM/iYJuxKUtqrlSjnrePJMbenKw==}
@@ -3411,6 +3460,11 @@ snapshots:
   '@oxog/emitter@1.1.0': {}
 
   '@oxog/health@1.0.1': {}
+
+  '@oxog/i18n-react@0.1.2(@oxog/i18n@0.1.2)(react@19.3.1)':
+    dependencies:
+      '@oxog/i18n': 0.1.2
+      react: 19.3.1
 
   '@oxog/i18n@0.1.2': {}
 

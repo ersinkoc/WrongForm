@@ -163,6 +163,7 @@ Tablodaki WrongForm paketleri çalışma alanının iç bağımlılıklarıdır.
 - Sunucu derlemesi, ortak modülleri `dist/browser-assets` altında tek ESM grafiği olarak üretir. `manifest.json` modül adlarını giriş dosyalarına eşler ve her JavaScript dosyasının SHA-256 değerini taşır. Paketlenen bağımlılıkların bildirimleri aynı dizinde `licenses.md` dosyasına eklenir. Sunucu dağıtımı açılışta doğrular. Girişler ve ortak parçalar `/_modules/<manifest-sha256>/<file>.js` altında aynı kökten sunulur. Import map her parçanın bütünlük kaydını içerir.
 - Runtime HTML'i sadece formun **kullandığı** alan tiplerinin eklentilerinin `runtime` entry'lerini yükler (şemanın `plugins` alanından hesaplanır).
 - Admin HTML'i yönetim oturumunun etkin tenant'ındaki `builder` girişlerini içerir. Statik dosyalar ortak kalır. Sonraki tam gezinme o andaki tenant için yeni bir import map ve CSP nonce'u alır.
+- Admin Vite üretim modülleri ortak kütüphaneleri import map üzerinden çözer. Yönetim kabuğu ve tarayıcı eklentileri aynı React, UI ve vld kopyalarını kullanır.
 - Her `<script type="module">` için SRI hash'i `plugin.json`'daki `integrity` alanından gelir; CSP `script-src` listesi otomatik üretilir.
 
 ## 8. Genişletme mekanizmaları (özet)

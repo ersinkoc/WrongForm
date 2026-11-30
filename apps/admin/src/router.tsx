@@ -1,0 +1,68 @@
+import { useSyncExternalStore } from 'react'
+import type { ComponentPropsWithRef } from 'react'
+
+export const homePath = '/admin/'
+
+export function adminPath(path: string | null): string {
+  if (!path?.startsWith(homePath) || path.includes('\\') || [...path].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) return homePath
+  const destination = new URL(path, window.location.origin)
+  return destination.origin === window.location.origin && destination.pathname.startsWith(homePath)
+    ? destination.pathname + destination.search + destination.hash : homePath
+}
+
+function currentUrl() { return window.location.pathname + window.location.search + window.location.hash }
+function subscribe(listener: () => void) {
+  window.addEventListener('popstate', listener)
+  window.addEventListener('hashchange', listener)
+  return () => { window.removeEventListener('popstate', listener); window.removeEventListener('hashchange', listener) }
+}
+
+export function useRoute() { return new URL(useSyncExternalStore(subscribe, currentUrl), window.location.origin) }
+
+export function navigate(path: string, replace = false): void {
+  const next = adminPath(path)
+  if (next === currentUrl()) return
+  if (replace) window.history.replaceState(null, '', next)
+  else window.history.pushState(null, '', next)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+}
+
+export function matchPath(pattern: string, pathname: string): Readonly<Record<string, string>> | null {
+  const target = pathname.replace(/\/$/u, '').split('/')
+  const segments = pattern.replace(/\/$/u, '').split('/')
+  if (segments.length !== target.length) return null
+  const parameters: [string, string][] = []
+  for (const [index, part] of segments.entries()) {
+    const value = target[index] ?? ''
+    if (part.startsWith(':') && value) {
+      try {
+        const decoded = decodeURIComponent(value)
+        if (decoded.includes('/') || decoded.includes('\\') || decoded.includes('\0')) return null
+        parameters.push([part.slice(1), decoded])
+      } catch { return null }
+    } else if (part !== value) return null
+  }
+  return Object.fromEntries(parameters)
+}
+
+export function loginPath(returnTo: string = homePath, options?: Readonly<Record<string, string>>) {
+  const query = new URLSearchParams(options)
+  const safe = adminPath(returnTo)
+  if (safe !== homePath) query.set('returnTo', safe)
+  return `/admin/login${query.size ? `?${query}` : ''}`
+}
+
+export function afterLogin(url: URL): string {
+  const safe = adminPath(url.searchParams.get('returnTo'))
+  const path = new URL(safe, url.origin).pathname
+  return matchPath('/admin/login', path) || matchPath('/admin/invitations/accept', path) ? homePath : safe
+}
+
+export function Link({ href, onClick, ...props }: Omit<ComponentPropsWithRef<'a'>, 'href'> & { readonly href: string }) {
+  return <a {...props} href={href} onClick={event => {
+    onClick?.(event)
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || props.target) return
+    event.preventDefault()
+    navigate(href)
+  }} />
+}

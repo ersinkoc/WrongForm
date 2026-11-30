@@ -1,0 +1,89 @@
+import { WrongformApiError } from '@wrongform/sdk'
+import type { TotpEnrollment } from '@wrongform/sdk'
+import { Button, Field, Input } from '@wrongform/ui'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { RequestError, useAction, useApi } from '../../api.js'
+import { useMessages } from '../../i18n.js'
+import { homePath, loginPath } from '../../router.js'
+import styles from '../../app.module.css'
+
+function inputCode(event: FormEvent<HTMLFormElement>): string {
+  event.preventDefault()
+  return String(new FormData(event.currentTarget).get('code') ?? '').trim()
+}
+
+function Recovery({ codes, complete }: { readonly codes: readonly string[]; readonly complete: () => void }) {
+  const { t } = useMessages()
+  return <>
+    <h1>{t('auth.recovery')}</h1>
+    <p>{t('auth.recoveryHelp')}</p>
+    <ul className={styles.codes}>{codes.map(code => <li key={code}><code>{code}</code></li>)}</ul>
+    <Button onClick={complete}>{t('app.continue')}</Button>
+  </>
+}
+
+function SetupForm({ enrollment, onConfirmed }: { readonly enrollment: TotpEnrollment; readonly onConfirmed: (codes: string[]) => void }) {
+  const client = useApi()
+  const { t } = useMessages()
+  const { busy, error, run } = useAction()
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    const code = inputCode(event)
+    void run(async () => { onConfirmed((await client.confirmTotp(code)).recoveryCodes) })
+  }
+  return <>
+    <h1>{t('auth.setup')}</h1>
+    <p>{t('auth.setupHelp')}</p>
+    <a className={styles.secondaryLink} href={enrollment.uri}>{t('auth.setupAction')}</a>
+    <Field label={t('auth.setupKey')}>{control => <Input {...control} value={enrollment.secret} readOnly className={styles.mono} />}</Field>
+    <form onSubmit={submit} aria-busy={busy} className={styles.form}>
+      <Field label={t('auth.code')} required>{control => <Input {...control} name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" />}</Field>
+      <RequestError error={error} />
+      <Button type="submit" disabled={busy}>{t('auth.confirm')}</Button>
+    </form>
+  </>
+}
+
+export default function AccountSecurity({ challengeId, destination = homePath }: { readonly challengeId?: string; readonly destination?: string }) {
+  const { t } = useMessages()
+  const client = useApi()
+  const { busy, error, run } = useAction()
+  const [enrollment, setEnrollment] = useState<TotpEnrollment | null>(null)
+  const [codes, setCodes] = useState<string[] | null>(null)
+  if (codes) return <Recovery codes={codes} complete={() => window.location.replace(destination)} />
+  if (enrollment) return <SetupForm enrollment={enrollment} onConfirmed={setCodes} />
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    const code = inputCode(event)
+    if (!challengeId) return
+    void run(async () => { await client.verifyTotp(challengeId, code); window.location.replace(destination) })
+  }
+
+  function switchAccount() {
+    void run(async () => {
+      try { await client.logout() } catch (failure) {
+        if (!(failure instanceof WrongformApiError) || failure.code !== 'auth.unauthenticated') throw failure
+      }
+      window.location.replace(loginPath(destination))
+    })
+  }
+
+  return <>
+    <h1>{t(challengeId ? 'auth.verify' : 'navigation.security')}</h1>
+    {challengeId && <form className={styles.form} onSubmit={submit} aria-busy={busy}>
+      <Field label={t('auth.code')} description={t('auth.verifyHelp')} required>{control =>
+        <Input {...control} name="code" autoComplete="one-time-code" maxLength={22} />}</Field>
+      <Button type="submit" disabled={busy}>{t('auth.verifyAction')}</Button>
+    </form>}
+    <RequestError error={error} />
+    <div className={styles.actions}>
+      <Button variant={challengeId ? 'secondary' : 'primary'} disabled={busy}
+        onClick={() => void run(async () => { setEnrollment(await client.beginTotp()) })}>{t('auth.setup')}</Button>
+      {challengeId && <Button variant="ghost" disabled={busy} onClick={switchAccount}>{t('auth.changeAccount')}</Button>}
+    </div>
+  </>
+}
+
+export function TotpChallenge({ challengeId, destination }: { readonly challengeId: string; readonly destination: string }) {
+  return <AccountSecurity key={challengeId} challengeId={challengeId} destination={destination} />
+}

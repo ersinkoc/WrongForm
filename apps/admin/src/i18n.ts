@@ -1,0 +1,28 @@
+import { createI18n, icuPlugin } from '@oxog/i18n'
+import { useTranslation } from '@oxog/i18n-react'
+import en from '../locales/en.json'
+import tr from '../locales/tr.json'
+
+export type Message = keyof typeof en
+export type Language = 'en' | 'tr'
+const translations: Record<Language, typeof en> = { en, tr }
+const storageKey = 'wrongform.language'
+
+export function languageOf(locale: string): Language { return locale.toLowerCase().split('-')[0] === 'tr' ? 'tr' : 'en' }
+
+export function storedLanguage(): Language | undefined {
+  try {
+    const stored = localStorage.getItem(storageKey)
+    return stored === 'en' || stored === 'tr' ? stored : undefined
+  } catch { return undefined }
+}
+
+export function rememberLanguage(locale: Language): void {
+  try { localStorage.setItem(storageKey, locale) } catch { /* Language still changes for this document. */ }
+}
+
+export function createAdminI18n() {
+  return createI18n({ locale: storedLanguage() ?? languageOf(navigator.language), fallbackLocale: 'en', messages: translations, plugins: [icuPlugin] })
+}
+
+export function useMessages() { return useTranslation<typeof en>() }
