@@ -30,7 +30,7 @@ export type TestKernelOptions = {
   | { readonly db: 'postgres'; readonly postgres: TestKernelPostgres }
 )
 
-export interface TestKernel extends Omit<WrongformKernel, 'reloadPlugin'> {
+export interface TestKernel extends Omit<WrongformKernel, 'reloadPlugin' | 'listClientBundles' | 'readClientBundle'> {
   runForTenant<T>(tenantId: string, callback: () => T): T
 }
 

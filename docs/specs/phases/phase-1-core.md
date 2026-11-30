@@ -96,7 +96,7 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 - CSRF: cookie ile kimlik doğrulanan durum değiştiren isteklerde `X-WF-CSRF` header'ı, `wf_csrf` cookie'si ile eşleşmeli (double submit). API anahtarlı istekler muaf.
 - Rate limit: Postgres tabanlı kayan pencere (`core.rate_limit_buckets`, §2.8); anahtarlar `login:<email>`, `login-ip:<ip>`, `magic:<email>`, `api:<keyId>`. Süreç içi kısa önbellek (`@oxog/cachekeeper`) ile DB yükü azaltılır.
 - Statik: `/admin/*` → `apps/admin/dist`, SPA fallback; `/_plugins/*` immutable cache.
-- **Import map** (`apps/server/src/http/import-map.ts`): etkin eklentilerin istemci entry'leri + paylaşılan modüller (`react`, `react-dom`, `react/jsx-runtime`, `@wrongform/plugin-sdk/client`, `@wrongform/ui`, `@oxog/vld`), her biri için SRI.
+- **Import map** (`apps/server/src/http/import-map.ts`): güvenilir tenant bağlamında etkin eklentilerin seçilen istemci girişleri ve dağıtımın sağladığı ortak modül URL'leri, her biri için SRI (`01 §7`).
 
 ### 2.4 Kimlik akışları
 
@@ -648,9 +648,17 @@ core.rate_limit_buckets (
 - İş: Başlatılmış kernel ile `api`, `worker` ve `all` modlarını çalıştır. Hono Node adaptörünü HTTP dinleyicisine bağla. Kernel'in iş ve outbox worker'larını ilgili modda aç. Sinyal ve açılış hatalarında kaynakları ters sırayla kapat.
 - Kabul kriterleri: `api` HTTP açar, `worker` port açmadan iş ve outbox worker'larını başlatır, `all` ikisini yapar. Kapanış devam eden HTTP yanıtlarını bekler, süreyi aşan bağlantıları kapatır ve sonraki kaynak temizliğini sürdürür.
 
+### P1-T16c — Eklenti istemci dosyaları ve import map
+- [x] Durum
+- Bağımlılık: P1-T07, P1-T15a, P1-T16a, P1-T16b
+- Referans: `01 §4, §7`, `06 §2.1`, `07 §3`, ADR 0020, ADR 0054
+- Dosyalar: `packages/kernel/src/{index,kernel.test}.ts`, `packages/kernel/src/plugins/{manifest,loader}.ts`, `packages/testing/src/test-kernel.ts`, `apps/server/src/http/{plugin-assets,plugin-assets.test,import-map}.ts`, `apps/server/src/index.ts`
+- İş: Kernel'den hazır eklentilerin istemci girişlerini ve tenant'ta etkin girişlerin metadata'sını al. Doğrulanmış baytları sürümlü HTTP yolundan sun. Seçilen ortam, eklentiler ve dağıtımın ortak modülleri için bütünlük bilgili import map üret.
+- Kabul kriterleri: GET ve HEAD sürümlü istemci paketini sunar. Sunucu girişi, başarısız eklenti ve bütünlüğü bozulmuş dosya sunulmaz. Import map tenant etkinliği, ortam seçimi ve SRI değerlerini korur. Geliştirmede yeniden derlenen giriş yeni URL alır.
+
 ### P1-T16 — `apps/server` kabuğu
 - [ ] Durum
-- Bağımlılık: P1-T16b, P1-T07g, P1-T09, P1-T10, P1-T12
+- Bağımlılık: P1-T16c, P1-T07g, P1-T09, P1-T10, P1-T12
 - Referans: `01 §3, §5, §7, §12`, `07 §1, §2`, bu dosya §2.3
 - Dosyalar: `apps/server/src/{main,cli}.ts`, `http/*`, `api/schemas/*`, `openapi.ts`
 - İş: modlar (`all/api/worker`), middleware zinciri, Problem Details eşleme, OpenAPI üretimi (vld `toJSONSchema`), `/healthz` `/readyz` (`@oxog/health`), statik servis, eklenti bundle servisi ve import map üretimi, OpenTelemetry (opsiyonel), graceful shutdown.

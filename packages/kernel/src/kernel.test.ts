@@ -17,6 +17,7 @@ interface TestPlugin {
   readonly permissions?: readonly string[]
   readonly contributes?: readonly string[]
   readonly configScope?: 'platform'
+  readonly runtime?: string
 }
 
 async function bootFixture(plugins: readonly TestPlugin[]) {
@@ -40,12 +41,17 @@ async function bootFixture(plugins: readonly TestPlugin[]) {
       description: { en: id }, author: 'WrongForm', license: 'MIT', contributes: plugin.contributes ?? ['fields'],
       permissions: plugin.permissions ?? [],
       ...(plugin.configScope ? { configScope: plugin.configScope, config: { type: 'object' } } : {}),
-      entries: { server: './server.js' }, integrity: { server: integrity },
+      entries: { server: './server.js', ...(plugin.runtime === undefined ? {} : { runtime: './runtime.js' }) },
+      integrity: {
+        server: integrity,
+        ...(plugin.runtime === undefined ? {} : { runtime: `sha256-${createHash('sha256').update(plugin.runtime).digest('base64')}` }),
+      },
     }
     await Promise.all([
       writeFile(join(root, 'package.json'), JSON.stringify({ name: packageName, version, type: 'module' })),
       writeFile(join(dist, 'plugin.json'), JSON.stringify(manifest)),
       writeFile(join(dist, 'server.js'), source),
+      ...(plugin.runtime === undefined ? [] : [writeFile(join(dist, 'runtime.js'), plugin.runtime)]),
     ])
   }
   for (const { id, trust = 'platform', permissions = [] } of plugins) {
@@ -68,6 +74,41 @@ async function bootFixture(plugins: readonly TestPlugin[]) {
 
 afterEach(async () => {
   await Promise.all(workspaces.splice(0).map(directory => rm(directory, { recursive: true, force: true })))
+})
+
+test('lists enabled ready client bundles and verifies served bytes against the active distribution', async () => {
+  const runtime = 'export const label = "first"'
+  const plugin = { id: 'demo-client', code: 'export default () => {}', runtime } as const
+  const { options, rebuild } = await bootFixture([
+    plugin,
+    { id: 'broken-client', code: 'export default () => { throw new Error("Setup error") }', runtime },
+  ])
+  const kernel = await createWrongformKernel({
+    ...options,
+    development: true,
+    enabledPluginIds: tenant => new Set(tenant === 'enabled' ? ['demo-client', 'broken-client'] : []),
+  })
+  const integrity = `sha256-${createHash('sha256').update(runtime).digest('base64')}`
+  const bytes = { pluginId: 'demo-client', version: '1.2.0', entry: 'runtime', integrity }
+  try {
+    expect(await kernel.listClientBundles('disabled')).toEqual([])
+    expect(await kernel.listClientBundles('enabled')).toEqual([bytes])
+    expect(await kernel.readClientBundle('demo-client', '1.2.0', 'runtime')).toEqual({ ...bytes, bytes: Buffer.from(runtime) })
+    expect(await kernel.readClientBundle('demo-client', '1.2.0', 'server')).toBeUndefined()
+    expect(await kernel.readClientBundle('demo-client', '1.1.0', 'runtime')).toBeUndefined()
+    expect(await kernel.readClientBundle('broken-client', '1.2.0', 'runtime')).toBeUndefined()
+    const changed = 'export const label = "second"'
+    await rebuild({ ...plugin, runtime: changed })
+    await expect(kernel.readClientBundle('demo-client', '1.2.0', 'runtime')).rejects.toMatchObject({ code: 'plugin.integrity_mismatch' })
+    await kernel.reloadPlugin('demo-client')
+    const [refreshed] = await kernel.listClientBundles('enabled')
+    expect(refreshed?.integrity).not.toBe(integrity)
+    expect(await kernel.readClientBundle('demo-client', '1.2.0', 'runtime')).toEqual({ ...refreshed, bytes: Buffer.from(changed) })
+  } finally {
+    await kernel.stop()
+  }
+  expect(await kernel.listClientBundles('enabled')).toEqual([])
+  expect(await kernel.readClientBundle('demo-client', '1.2.0', 'runtime')).toBeUndefined()
 })
 
 test('loads the actual server modules in dependency order and isolates platform failures', async () => {

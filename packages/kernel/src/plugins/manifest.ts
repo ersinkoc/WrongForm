@@ -9,10 +9,12 @@ import { versionRangeSchema, versionSchema } from './versions.js'
 
 export { satisfiesVersionRange, versionSchema } from './versions.js'
 
-export const pluginEntryNames = ['server', 'runtime', 'builder', 'print'] as const
+export const clientPluginEntryNames = ['runtime', 'builder', 'print'] as const
+export const pluginEntryNames = ['server', ...clientPluginEntryNames] as const
+export type ClientPluginEntry = (typeof clientPluginEntryNames)[number]
 const nonBlank = v.string().refine(value => value.trim().length > 0, 'Must not be blank.')
 const localizedText: v.Schema<Record<string, string>, unknown, unknown> = textSchema
-const sriSchema = v.string().regex(/^sha256-[a-zA-Z0-9+/]{42}[AEIMQUYcgkosw048]=$/)
+export const bundleIntegritySchema = v.string().regex(/^sha256-[a-zA-Z0-9+/]{42}[AEIMQUYcgkosw048]=$/)
 
 const entrySchema = v.strictObject({
   server: v.literal('./server.js').optional(),
@@ -21,10 +23,10 @@ const entrySchema = v.strictObject({
   print: v.literal('./print.js').optional(),
 })
 const integritySchema = v.strictObject({
-  server: sriSchema.optional(),
-  runtime: sriSchema.optional(),
-  builder: sriSchema.optional(),
-  print: sriSchema.optional(),
+  server: bundleIntegritySchema.optional(),
+  runtime: bundleIntegritySchema.optional(),
+  builder: bundleIntegritySchema.optional(),
+  print: bundleIntegritySchema.optional(),
 })
 const distinct = (names: readonly string[]): boolean => new Set(names).size === names.length
 const secretDeclarationSchema = v.strictObject({

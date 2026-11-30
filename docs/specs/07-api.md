@@ -41,6 +41,8 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 | `/embed.js` | Web component yükleyici | 3 |
 | `/_plugins/:id/:version/:entry.js` | Eklenti istemci bundle'ları (immutable) | 1 |
 
+`/_plugins` yalnız doğrulanmış `runtime.js`, `builder.js` ve `print.js` paket dosyalarına GET ve HEAD ile hizmet verir. Bilinmeyen kimlik, sürüm veya giriş 404 döner. Bozulmuş bir paket dosyası sunulmaz. Geliştirme modunda import map, yeniden yüklenen girişin SHA-256 özetini `v` sorgu parametresine ekler ve bu yanıtlar önbelleğe alınmaz. Tenant'a özel giriş seçimi sunucuda sayfa oluşturulurken yapılır.
+
 ## 4. Uç noktalar
 
 ### 4.1 Oturum ve kimlik (Faz 1, Faz 7)

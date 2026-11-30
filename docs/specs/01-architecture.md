@@ -149,8 +149,8 @@ Tablodaki WrongForm paketleri çalışma alanının iç bağımlılıklarıdır.
 ## 7. Eklentilerin istemcide yüklenmesi
 
 - Her eklenti `runtime`, `builder`, `print` entry'lerini önceden derlenmiş ESM bundle olarak yayınlar (`dist/runtime.js` vb.).
-- Sunucu, etkin eklentilerin bundle'larını `/_plugins/<id>/<version>/<entry>.js` adresinden sunar (immutable cache).
-- Ortak bağımlılıklar **import map** ile tek kopya paylaşılır: `react`, `react-dom`, `react/jsx-runtime`, `@wrongform/plugin-sdk`, `@wrongform/ui`, `@oxog/vld`.
+- Sunucu, kernel'de hazır olan kurulu eklentilerin istemci bundle'larını `/_plugins/<id>/<version>/<entry>.js` adresinden sunar. Bu sürümlenmiş paket dosyaları tenant verisi taşımaz. Sunulan dosyanın baytları manifest SHA-256 değeriyle karşılaştırılır. Üretimde aynı sürümün baytları sabittir. Geliştirmede URL özeti değişir ve yanıt önbelleğe alınmaz.
+- Ortak bağımlılıklar **import map** ile tek kopya paylaşılır: `react`, `react-dom`, `react/jsx-runtime`, `@wrongform/plugin-sdk`, `@wrongform/plugin-sdk/client`, `@wrongform/ui`, `@oxog/vld`. Harita, güvenilir tenant bağlamında etkin eklentileri seçer ve her ortam için ilgili girişleri `@wrongform/plugin-<id>/<entry>` adıyla eşler. Eklenti ve ortak modül URL'lerinin SRI değerleri haritanın `integrity` alanına yazılır.
 - Runtime HTML'i sadece formun **kullandığı** alan tiplerinin eklentilerinin `runtime` entry'lerini yükler (şemanın `plugins` alanından hesaplanır).
 - Her `<script type="module">` için SRI hash'i `plugin.json`'daki `integrity` alanından gelir; CSP `script-src` listesi otomatik üretilir.
 

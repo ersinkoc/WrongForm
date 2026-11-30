@@ -12,8 +12,9 @@ import type { PluginJobQueue } from './jobs/queue.js'
 import { PluginConfigurations } from './plugins/config.js'
 import { PluginHost } from './plugins/host.js'
 import { PluginKv } from './plugins/kv.js'
-import { discoverPlugins, preparePluginStartup } from './plugins/loader.js'
-import type { PluginDiscoveryOptions } from './plugins/loader.js'
+import { clientBundleMetadata, discoverPlugins, preparePluginStartup, readVerifiedClientBundle } from './plugins/loader.js'
+import type { ClientPluginBundle, PluginDiscoveryOptions } from './plugins/loader.js'
+import { clientPluginEntryNames } from './plugins/manifest.js'
 import { createRegistryCatalog } from './registry/catalog.js'
 import type { RegistryCatalog } from './registry/catalog.js'
 import type { EnabledPluginIds } from './registry/registry.js'
@@ -32,7 +33,8 @@ export * from './plugins/manifest.js'
 export * from './plugins/permissions.js'
 export * from './plugins/context.js'
 export * from './plugins/host.js'
-export * from './plugins/loader.js'
+export { discoverPlugins, pluginInstallationSchema, preparePluginStartup, resolvePluginDependencies } from './plugins/loader.js'
+export type { ClientPluginBundle, PluginDiscovery, PluginDiscoveryOptions } from './plugins/loader.js'
 export * from './hooks/catalog.js'
 export * from './hooks/pipeline.js'
 export * from './db/pools.js'
@@ -77,6 +79,8 @@ export interface WrongformKernel {
   readonly jobs: PluginJobs
   readonly secrets?: SecretStore
   readonly configurations: PluginConfigurations
+  listClientBundles(tenantId: string): Promise<readonly ClientPluginBundle[]>
+  readClientBundle(pluginId: string, version: string, entry: string): Promise<(ClientPluginBundle & { readonly bytes: Uint8Array<ArrayBuffer> }) | undefined>
   reloadPlugin(pluginId: string): Promise<void>
   stop(): Promise<void>
 }
@@ -107,6 +111,20 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   await plugins.start(installations, failures)
   return {
     plugins, registries, requests, services, hooks, events, jobs, configurations, ...(secrets ? { secrets } : {}),
+    async listClientBundles(tenantId) {
+      const enabled = await options.enabledPluginIds(tenantId)
+      return discoveries.flatMap(plugin => {
+        if (plugin.state !== 'verified' || !enabled.has(plugin.id) || plugins.status(plugin.id)?.state !== 'ready') return []
+        return clientPluginEntryNames.flatMap(entry => clientBundleMetadata(plugin, entry) ?? [])
+      })
+    },
+    async readClientBundle(pluginId, version, entry) {
+      const selected = clientPluginEntryNames.find(name => name === entry)
+      if (!selected || plugins.status(pluginId)?.state !== 'ready') return
+      const plugin = discoveries.find(plugin => plugin.id === pluginId)
+      if (plugin?.state !== 'verified' || plugin.manifest.version !== version) return
+      return readVerifiedClientBundle(plugin, selected)
+    },
     async reloadPlugin(pluginId) {
       let pendingDiscovery: typeof discoveries | undefined
       await plugins.reload(pluginId, async () => {

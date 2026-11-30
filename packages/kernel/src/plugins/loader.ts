@@ -9,7 +9,7 @@ import { WfError } from '../errors.js'
 import { runtimeConfigSchema } from './config.js'
 import type { PluginRegistration, PluginStartupFailure, PluginStartupPlan } from './host.js'
 import { parsePluginManifest, pluginEntryNames, versionSchema } from './manifest.js'
-import type { PluginManifest } from './manifest.js'
+import type { ClientPluginEntry, PluginManifest } from './manifest.js'
 import { pluginPermissionSchema } from './permissions.js'
 import { satisfiesVersionRange } from './versions.js'
 
@@ -47,6 +47,13 @@ interface VerifiedPlugin {
 
 export type PluginDiscovery = VerifiedPlugin | ({ readonly state: 'failed' } & PluginStartupFailure)
 
+export interface ClientPluginBundle {
+  readonly pluginId: string
+  readonly version: string
+  readonly entry: ClientPluginEntry
+  readonly integrity: string
+}
+
 async function readJson(file: string): Promise<unknown> {
   return JSON.parse(await readFile(file, 'utf8'))
 }
@@ -68,14 +75,28 @@ async function packageArtifact(root: string, filename: string): Promise<string> 
   return candidate
 }
 
-async function verifiedBundle(plugin: VerifiedPlugin, name: (typeof pluginEntryNames)[number], entry: string): Promise<string> {
+async function verifiedBundle(plugin: VerifiedPlugin, name: (typeof pluginEntryNames)[number], entry: string) {
   const filename = await packageArtifact(plugin.directory, entry)
   const bytes = await readFile(filename)
   const integrity = `sha256-${createHash('sha256').update(bytes).digest('base64')}`
   if (integrity !== plugin.manifest.integrity[name]) {
     throw new WfError('plugin.integrity_mismatch', `Invalid integrity for the ${name} bundle of ${plugin.id}`)
   }
-  return filename
+  return { filename, bytes }
+}
+
+export function clientBundleMetadata(plugin: VerifiedPlugin, entry: ClientPluginEntry): ClientPluginBundle | undefined {
+  const integrity = plugin.manifest.integrity[entry]
+  if (integrity === undefined) return
+  return { pluginId: plugin.id, version: plugin.manifest.version, entry, integrity }
+}
+
+export async function readVerifiedClientBundle(plugin: VerifiedPlugin, entry: ClientPluginEntry) {
+  const metadata = clientBundleMetadata(plugin, entry)
+  const file = plugin.manifest.entries[entry]
+  if (!metadata || file === undefined) return
+  const { bytes } = await verifiedBundle(plugin, entry, file)
+  return { ...metadata, bytes }
 }
 
 async function verifyPlugin(
@@ -149,8 +170,8 @@ function serverRegistration(plugin: VerifiedPlugin, revision: string | undefined
   return {
     ...identity,
     async loadServer() {
-      const file = await verifiedBundle(plugin, 'server', entry)
-      const url = pathToFileURL(file)
+      const { filename } = await verifiedBundle(plugin, 'server', entry)
+      const url = pathToFileURL(filename)
       if (revision !== undefined) url.searchParams.set('wrongform-reload', revision)
       let module: unknown
       try {
