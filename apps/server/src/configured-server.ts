@@ -49,6 +49,7 @@ export interface ConfiguredServerOptions {
   readonly corePackages?: ReadonlyMap<string, string>
   readonly platformPluginConfig?: Readonly<Record<string, unknown>>
   readonly platformNotify?: NonNullable<WrongformKernelOptions['platformNotify']>
+  readonly platformNotificationChannel?: NonNullable<WrongformKernelOptions['platformNotificationChannel']>
   readonly development?: boolean
   readonly http?: {
     readonly hostname: string
@@ -91,7 +92,7 @@ function readiness(database: DatabasePools, kernel: WrongformKernel, config: Wro
 }
 
 export async function startConfiguredServer(options: ConfiguredServerOptions, signal?: AbortSignal) {
-  const { installationPool, database, queue, subscribe, closeInfrastructure, platformNotify: notifyOverride, hookLogger, http } = options
+  const { installationPool, database, queue, subscribe, closeInfrastructure, hookLogger, http } = options
   let startedKernel: WrongformKernel | undefined
   let processOptions: ServerOptions
   try {
@@ -103,11 +104,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
     const { sessionTtlHours, mfaRequiredForPlatformAdmins, trustedProxies } = config.security
     const sessions = createIdentitySessions(database, { masterKey, sessionTtlHours, mfaRequiredForPlatformAdmins })
-    const smtpChannel = 'notify-smtp/email'
-    const smtp = notifyOverride === undefined ? config.smtp : undefined
-    if (smtp && !config.plugins.some(plugin => plugin.id === 'notify-smtp' && plugin.trust === 'core')) {
-      throw new WfError('plugin.unavailable', 'SMTP requires the core notification plugin')
-    }
+    const smtp = config.smtp
+    const notificationChannel = options.platformNotificationChannel ??
+      (smtp && { name: 'notify-smtp/email', config: smtp, ...(signal && { signal }) })
     const kernel = await createWrongformKernel({
       directory: options.directory, plugins: config.plugins, installationPool, database, jobQueue: queue, secretKeys, hookLogger,
       totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours }),
@@ -115,15 +114,12 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       ...(options.logWriter && { logWriter: options.logWriter }),
       ...(options.corePackages && { corePackages: options.corePackages }),
       ...(options.platformPluginConfig && { platformPluginConfig: options.platformPluginConfig }),
-      ...(notifyOverride && { platformNotify: notifyOverride }),
-      ...(smtp && { platformNotificationChannel: { name: smtpChannel, config: smtp, ...(signal && { signal }) } }), ...(options.development !== undefined && { development: options.development }),
+      ...(options.platformNotify && { platformNotify: options.platformNotify }),
+      ...(notificationChannel && { platformNotificationChannel: notificationChannel }),
+      ...(options.development !== undefined && { development: options.development }),
     })
     startedKernel = kernel
     const platformNotify = kernel.platformNotify
-    if (smtp && (kernel.plugins.status('notify-smtp')?.state !== 'ready' ||
-      kernel.registries.notifyChannels.get(smtpChannel)?.configSchema.safeParse(smtp).success !== true)) {
-      throw new WfError('validation.smtp_config', 'The SMTP notification channel is unavailable or invalid')
-    }
     const { outbox, consumers, local } = kernel.events
     if (!outbox || !kernel.authorization || !kernel.migrations) {
       throw new WfError('server.infrastructure_unavailable', 'The configured kernel has incomplete infrastructure')

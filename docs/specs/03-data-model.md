@@ -195,6 +195,8 @@ core.tenant_scripts (                    -- Faz 7
 
 `0016_tenant_plugin_catalog.sql`, seçili kurulum metadata'sı için salt okunur `core.tenant_plugin_catalog` görünümünü ve `core.effective_tenant_plugins(tenant_id)` fonksiyonunu tanımlar. Fonksiyon çağıranın RLS yetkileriyle çalışır ve sorgulanan tenant'ı açıkça sınırlar. Saklanan tercih, platform kurulumu hazır değilse veya bağımlılık zinciri etkin değilse çalışma zamanında etkisiz kalır. Tenant yönetimi değişiklikleri tenant satırı ve kurulum kataloğu kilitleriyle sıralanır.
 
+P1-T24h kapsamında kurulum SMTP ayarı `core.secrets` içinde `tenant_id = NULL`, `owner = 'notify-smtp'` ve `name = 'installation-settings'` ile tek şifreli değer olarak saklanır. Mevcut platform sırrı politikası erişimi sınırlar. SMTP URL'si ve gönderici adresi birlikte şifrelenir.
+
 ## 5. Formlar ve builder (Faz 2)
 
 ```sql

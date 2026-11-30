@@ -491,7 +491,9 @@ Yönlendirme varsayılan olarak en çok beş kez izlenir. `manual` ara cevabı d
 
 `AuthProviderDef.magicLink` ve `ctx.magicLinks`, onaylanmış `identity:magic-links` izni ve `authProviders` katkısı olan doğrulanmış birincil sağlayıcılara açıktır. Sağlayıcı iş kuyruğunda e-postayı işler ve bağlantıyı `ctx.notify.send` ile teslim eder. Platform bildirim cephesi, platform kapsamı ve onaylı `notify:send` izni olan çekirdek eklentilerine verilir.
 
-Faz 1 platform e-postası kurulumun seçtiği tek `notifyChannels` katkısına gider. Kernel alıcıyı ve kanal ayarlarını katkının vld şemalarıyla doğrular. Çağrı platform kapsamında yürür. Sunucu SMTP ayarı verildiğinde hazır çekirdek `notify-smtp/email` katkısını seçer. Eklenti SMTP bağlantısını ve `magic-link` ile `invite` metinlerini yönetir. Ayar verilmediğinde kapalı bildirim davranışı korunur.
+Sunucu bileşimi bir çekirdek eklentisinin `notifyChannels` katkısını `platformNotificationChannel` seçeneğinde `eklenti/kanal` tam adı ve ayar nesnesiyle seçebilir. Kernel açılışta katkının hazır olduğunu ve ayar şemasını doğrular. Her teslimde seçili katkı alıcı ve ayar şemalarını uygular. Sağlayıcı platform kapsamını ve iptal sinyalini alır. Dil belirtilmezse `en` kullanılır. Çağrı kanal belirtiyorsa aynı tam adı kullanır.
+
+Sunucuya SMTP ayarı verildiğinde varsayılan seçim `notify-smtp/email` katkısıdır. Eklenti SMTP bağlantısını ve `magic-link` ile `invite` metinlerini yönetir.
 
 `ctx.log` alanları ve iletiyi ayrı alır. Sır ve PII alanları iç içe de olsa maskelenir. Şemasında `sensitive: true` olan değeri kaydederken `{ sensitive: true, value }` işaretini taşıyın. Serbest iletide uygulama verisi yerine sabit bir olay açıklaması kullanın. Eklenti, tenant ve istek kimliklerini kernel ekler.
 

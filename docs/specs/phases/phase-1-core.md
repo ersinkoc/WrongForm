@@ -798,10 +798,20 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Hesap durumundan bağımsız kabul, token özeti, 15 dakika, GET önizlemesinde tüketim olmaması, eşzamanlı POST işlemlerinde tek oturum ve MFA durumu doğrulanır.
 - Doğrulama: Postgres işi ve Chromium tarayıcı testi, bildirim cephesine teslimi, onay formunu, süresi dolmuş token'ı, işlem geri almayı, eşzamanlı tüketimi ve MFA yönlendirmesini kapsar.
 
+### P1-T17ea — Platform bildirim kanalının seçilmesi
+
+- [x] Durum
+- Bağımlılık: P1-T07, P1-T17d
+- Referans: `06 §4, §7, §9`, `ADR 0120`
+- Dosyalar: `packages/kernel/src/{index.ts,kernel.test.ts,plugins/{context,platform-notify*}.ts,registry/catalog.ts}`, `apps/server/src/configured-server.ts`, `packages/postgres/src/{configured-server.integration.test,plugin-test-fixture}.ts`
+- İş: Doğrulanmış bir çekirdek eklentisinin `notifyChannels` katkısını kurulumda tam adıyla seç ve mevcut platform bildirim cephesine bağla.
+- Kabul kriterleri: Geçersiz kurulum ayarı veya eksik sağlayıcı açılışı sonlandırır. Alıcı ve ayarlar vld şemalarıyla doğrulanır. Açıkça verilen kanal aynı seçimle eşleşir. Ayrı API ve worker, davet ve giriş bağlantısını kayıtlı katkıya gönderir. Mevcut bildirim cephesiyle çalışan çağrılar korunur.
+- Doğrulama: PostgreSQL entegrasyonunda API kuyruğa yazdı, ayrı worker seçili katkıyla daveti teslim etti. Yeniden başlatılan sunucu aynı katkıyla giriş bağlantısını gönderdi. Kernel testleri geçersiz ayarı, sağlayıcı yokluğunu, eklenti yeniden yüklemesini ve iptal sinyalini kapsadı. `pnpm verify --maxWorkers=2` 1.236, `pnpm test:db` 44 testle geçti.
+
 ### P1-T17e — SMTP bildirimi ve Mailpit testi
 
 - [ ] Durum
-- Bağımlılık: P1-T17d
+- Bağımlılık: P1-T17ea
 - Referans: `02 §8`, `06 §7, §9`, `ADR 0083`
 - Dosyalar: `plugins/notify-smtp/*`, `packages/kernel/src/{index,registry/catalog,plugins/{context,platform-notify*}}.ts`, `apps/server/src/{configured-server,core-packages}.ts`, `packages/postgres/src/smtp.integration.test.ts`, paket ve test yapılandırması
 - İş: `@oxog/mailer` ile `magic-link` ve `invite` şablonları. Çalışan Mailpit'ten bağlantı okuyarak HTTP akışını doğrula.
@@ -1252,13 +1262,21 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Temiz başlangıçta tarayıcı sihirbazı ve API hazır olur. Vite yönetim değişikliklerini açık tarayıcıya yansıtır. Sunucu bağımlılığı değiştiğinde Turbo yeniden derler ve süreci yeniler. Yeniden başlatmalar yerel veriyi ve anahtarları korur. PostgreSQL test servisi ayrı kalır.
 - Doğrulama: `pnpm dev` temiz Compose projesinde sihirbazı açtı. Chromium Vite sayfa yenilemesini doğruladı. Sunucu kaynağı değiştiğinde API süreci yenilendi, Vite ve PostgreSQL süreçleri ile kurulum anahtarı korundu. `pnpm verify --maxWorkers=2`, `pnpm test:db`, `pnpm build` ve `deploy/smoke.sh` geçti.
 
+### P1-T24h — Sihirbazda SMTP kurulumu
+
+- [ ] Durum
+- Bağımlılık: P1-T17e, P1-T24d, P1-T24f
+- Referans: `01 §3`, `03 §4`, `07 §4.1`, `ADR 0119`
+- Dosyalar: `packages/kernel/src/{config/*,identity/platform-admin*,plugins/platform-notify*,security/secrets*,index.ts}`, `apps/server/src/{configured-server.ts,services/{identity,tenancy}/*}`, `packages/sdk-js/src/*`, `apps/admin/{src/{main.tsx,pages/setup/*},locales/*}`, `deploy/{package.json,wrongform.plugins.lock.json,smoke.sh}`, `packages/postgres/src/{setup,smtp}.integration.test.ts`, `README.md`
+- İş: Paketlenmiş SMTP ve e-posta bağlantısı sağlayıcılarını kurulum kilidine al. Sihirbazda operatörün isteğe bağlı girdiği SMTP ayarını ilk yönetici, dış adres ve denetim kaydıyla birlikte kaydet. Dağıtımın SMTP ayarına öncelik ver. E-posta kullanılabilirliğini güncel yapılandırmadan çöz.
+- Kabul kriterleri: Temiz Compose kurulumu SMTP atlanarak veya Mailpit ile tamamlanır. Geçersiz SMTP çifti veya geri alınan ilk hesap işlemi kalıcı SMTP ayarı bırakmaz. Eşzamanlı CLI ve HTTP işlemlerinde yalnız kazananın ayarı yazılır. Başarılı sihirbaz kurulumundan sonra ayrı API ve worker, yeniden başlatma öncesi ve sonrasında davet ve tek kullanımlık giriş e-postalarını gönderir. SMTP değerleri şifreli saklanır. Genel HTTP yanıtları yalnız kurulum kullanılabilirliğini bildirir.
+
 ### P1-T24 — Paketleme ve kurulum
 - [ ] Durum
-- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T24f, P1-T24g, P1-T17e
+- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T24f, P1-T24g, P1-T24h, P1-T17e
 - Referans: `01 §3`, `02 §1`
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
-- Kalan kurulum adımı: SMTP ayarını sihirbaza ekle ve temiz kurulumda diğer adımlarla birlikte doğrula.
 - Kabul kriterleri: Temiz makinede `docker compose up` → sihirbaz → giriş 5 dakikadan kısa sürede.
 
 ### P1-T25a — Node ve tarayıcılarda izomorfik doğrulama

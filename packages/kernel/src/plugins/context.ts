@@ -61,10 +61,10 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly config?: PluginConfigContext
   readonly kv?: PluginKvContext
   readonly authProviders?: { register<Config>(definition: AuthProviderDef<Config>): void }
+  readonly notifyChannels?: { register<Config, Recipient>(definition: NotifyChannelDef<Config, Recipient>): void }
   readonly passwords?: PasswordVerifier
   readonly totp?: TotpProvider
   readonly magicLinks?: MagicLinkIdentity
-  readonly notifyChannels?: { register<Config, Recipient>(definition: NotifyChannelDef<Config, Recipient>): void }
   readonly notify?: NotifyFacade
 }
 
@@ -313,6 +313,10 @@ export function createServerContext(
       notifyChannels: Object.freeze({
         register<Config, Recipient>(definition: NotifyChannelDef<Config, Recipient>) {
           requireSetup()
+          if (typeof definition?.send !== 'function' || typeof definition.configSchema?.safeParse !== 'function' ||
+            typeof definition.recipientSchema?.safeParse !== 'function') {
+            throw new WfError('plugin.invalid_contribution', 'Expected a notification channel with sender and schemas')
+          }
           if (reloading) registries.notifyChannels.registerForReload(id, definition)
           else registries.notifyChannels.register(id, definition)
         },

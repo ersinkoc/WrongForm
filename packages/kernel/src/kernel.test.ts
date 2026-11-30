@@ -76,6 +76,84 @@ afterEach(async () => {
   await Promise.all(workspaces.splice(0).map(directory => rm(directory, { recursive: true, force: true })))
 })
 
+const notificationFixture = `import { v } from ${JSON.stringify(import.meta.resolve('@oxog/vld'))};
+  export default ctx => {
+    ctx.notifyChannels.register({ name: 'email', configSchema: v.strictObject({ from: v.email() }),
+      recipientSchema: v.email(), async send(message, config, scope) {
+        log(JSON.stringify({ message, config, tenantId: scope.tenantId }));
+        return { providerId: 'fixture' };
+      },
+    });
+    ctx.lifecycle.onStop(() => log('stopped'));
+  };`
+
+test('delivers platform notifications through the selected core plugin', async () => {
+  const fixture = {
+    id: 'notify-fixture', trust: 'core', contributes: ['notifyChannels'], code: notificationFixture,
+  } as const
+  const { options, trace, rebuild } = await bootFixture([fixture])
+  const controller = new AbortController()
+  const selection = { name: 'notify-fixture/email', config: { from: 'sender@example.test' }, signal: controller.signal }
+  const kernel = await createWrongformKernel({ ...options, development: true, platformNotificationChannel: selection })
+  try {
+    const notify = kernel.platformNotify ?? expect.unreachable('Expected platform notifications')
+    const message = { to: 'recipient@example.test', template: 'invite', data: {} }
+    await expect(notify.send(message)).resolves.toEqual({ providerId: 'fixture' })
+    const sent = JSON.parse((await readFile(trace, 'utf8')).trim())
+    expect(sent).toEqual({ message: { ...message, locale: 'en' }, config: selection.config, tenantId: null })
+    await expect(notify.send({ ...message, to: 'invalid-address' })).rejects.toMatchObject({
+      code: 'validation.notification', details: undefined, cause: undefined,
+    })
+    await expect(notify.send({ ...message, channel: 'other/email' })).rejects.toMatchObject({ code: 'plugin.unavailable' })
+    await rebuild({ ...fixture, code: notificationFixture.replace("providerId: 'fixture'", "providerId: 'reloaded'") })
+    await kernel.reloadPlugin(fixture.id)
+    await expect(notify.send({ ...message, channel: selection.name, locale: 'tr' })).resolves.toEqual({ providerId: 'reloaded' })
+    controller.abort()
+    await expect(notify.send(message)).rejects.toMatchObject({ name: 'AbortError' })
+    const lines = (await readFile(trace, 'utf8')).trim().split('\n')
+    expect(lines).toHaveLength(3)
+    expect(JSON.parse(lines[2] ?? '')).toMatchObject({ message: { locale: 'tr' } })
+  } finally {
+    await kernel.stop()
+  }
+})
+
+test('rejects a core notification contribution without a complete definition', async () => {
+  const { options } = await bootFixture([{
+    id: 'notify-fixture', trust: 'core', contributes: ['notifyChannels'],
+    code: "export default ctx => ctx.notifyChannels.register({ name: 'email' });",
+  }])
+  await expect(createWrongformKernel(options)).rejects.toMatchObject({
+    code: 'plugin.core_failed', cause: { code: 'plugin.invalid_contribution' },
+  })
+})
+
+test('keeps the injected platform notification facade authoritative', async () => {
+  const { options } = await bootFixture([])
+  const platformNotify = { async send() { return { providerId: 'injected' } } }
+  const kernel = await createWrongformKernel({
+    ...options, platformNotify, platformNotificationChannel: { name: 'notify-fixture/email', config: {} },
+  })
+  try {
+    expect(kernel.platformNotify).toBe(platformNotify)
+  } finally {
+    await kernel.stop()
+  }
+})
+
+test.each([
+  ['platform provider', 'platform', 'notify-fixture/email', { from: 'sender@example.test' }, 'plugin.unavailable'],
+  ['missing contribution', 'core', 'notify-fixture/missing', { from: 'sender@example.test' }, 'plugin.unavailable'],
+  ['invalid settings', 'core', 'notify-fixture/email', { from: 'invalid-address' }, 'validation.notification'],
+] as const)('rejects %s and stops the loaded provider during startup', async (_name, trust, name, config, code) => {
+  const { options, trace } = await bootFixture([{
+    id: 'notify-fixture', trust, contributes: ['notifyChannels'], code: notificationFixture,
+  }])
+  await expect(createWrongformKernel({ ...options, platformNotificationChannel: { name, config } }))
+    .rejects.toMatchObject({ code, details: undefined, cause: undefined })
+  expect((await readFile(trace, 'utf8')).trim()).toBe('stopped')
+})
+
 test('lists enabled ready client bundles and verifies served bytes against the active distribution', async () => {
   const runtime = 'export const label = "first"'
   const plugin = { id: 'demo-client', code: 'export default () => {}', runtime } as const

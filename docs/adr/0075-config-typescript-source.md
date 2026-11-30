@@ -20,4 +20,6 @@ Yerel düzeltmede 861 kaynak testi geçti. `npm pack` arşivinden temiz kurulan 
 
 Ayrı WrongForm çalışma kopyasında Config ve EnvGuard aday arşivleriyle JSON'dan API, TypeScript ve ortam değişkenleriyle worker, yalnız ortam değişkenleriyle birleşik mod başlatıldı. Postgres, hazır olma ucu ve audit worker teslimi doğrulandı. Aday kopyada `pnpm verify` 1.235, `pnpm test:db` 44 testle geçti. `P1-T07g` yeni npm sürümlerini bekliyor.
 
+Yerel `p1-integration-candidate` dalındaki `8ce0e31`, yapılandırmayı SMTP, JSON logları ve eklenti ağ cephesiyle aynı çalışma kopyasında doğruladı. `pnpm verify --maxWorkers=2` 1.249, `pnpm test:db` 45 testle geçti. TypeScript dosyasındaki SMTP göndericisi ve ortamdan gelen SMTP adresiyle Mailpit teslimi, Chromium davet kabulü ve tek kullanımlık bağlantıyla giriş doğrulandı. Node ile Chromium, Firefox ve WebKit ayrı ayrı aynı 5.000 senaryoyu eşleştirdi. WebKit, sistem kütüphanesi eksikliği nedeniyle yerel uyumlu Playwright kurulumu üzerinden çalıştırıldı.
+
 [Config npm dağıtımı](https://www.npmjs.com/package/@oxog/config/v/1.0.0)
