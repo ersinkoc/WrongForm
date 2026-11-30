@@ -1305,9 +1305,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: Paketlenmiş SMTP ve e-posta bağlantısı sağlayıcılarını kurulum kilidine al. Sihirbazda operatörün isteğe bağlı girdiği SMTP ayarını ilk yönetici, dış adres ve denetim kaydıyla birlikte kaydet. Dağıtımın SMTP ayarına öncelik ver. E-posta kullanılabilirliğini güncel yapılandırmadan çöz.
 - Kabul kriterleri: Temiz Compose kurulumu SMTP atlanarak veya Mailpit ile tamamlanır. Geçersiz SMTP çifti veya geri alınan ilk hesap işlemi kalıcı SMTP ayarı bırakmaz. Eşzamanlı CLI ve HTTP işlemlerinde yalnız kazananın ayarı yazılır. Başarılı sihirbaz kurulumundan sonra ayrı API ve worker, yeniden başlatma öncesi ve sonrasında davet ve tek kullanımlık giriş e-postalarını gönderir. SMTP değerleri şifreli saklanır. Genel HTTP yanıtları yalnız kurulum kullanılabilirliğini bildirir.
 
+### P1-T24i — Üretim imajında tarayıcı kurulumunu doğrula
+
+- [x] Durum
+- Bağımlılık: P1-T24d, P1-T24e, P1-T24f
+- Referans: `01 §3`, `07 §4.1`, `ADR 0110`, `ADR 0112`
+- Dosyalar: `deploy/smoke{.sh,-browser.mjs}`, `.dockerignore`, `.github/workflows/ci.yml`, `README.md`
+- İş: Dağıtım kontrolüne temiz üretim imajında Chromium ile ilk yönetici oluşturma ve TOTP girişini ekle. Mevcut CLI provası ayrı çalıştırılabilsin.
+- Kabul kriterleri: Boş veritabanıyla başlayan imaj yönetim sayfasını kurulum sihirbazına yönlendirir. Tarayıcı ilk hesabı oluşturur, parola ve TOTP ile platform ekranına ulaşır. Compose yeniden başlatılınca yeni tarayıcı oturumu aynı hesap ve TOTP kaydıyla giriş yapar. İlk açılış ve giriş beş dakikadan kısa sürer.
+- Doğrulama: `deploy/smoke.sh --browser` ile yeni Compose kurulumunda ilk giriş 17 saniye sürdü. Yeniden başlatma sonrası yeni oturumda TOTP girişi, ayrı CLI provası, `actionlint` ve 1.241 testlik `pnpm verify` geçti.
+
 ### P1-T24 — Paketleme ve kurulum
 - [ ] Durum
-- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T24f, P1-T24g, P1-T24h, P1-T17e
+- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T24f, P1-T24g, P1-T24h, P1-T24i, P1-T17e
 - Referans: `01 §3`, `02 §1`
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
@@ -1356,6 +1366,8 @@ Yerel npm kayıt sunucusuna Config `1.0.1`, EnvGuard `1.0.1`, Pigment `1.0.3`, L
 Temiz WrongForm kopyası altı arşivi npm sürümleri üzerinden kilitledi ve `pnpm install --frozen-lockfile` ile kurdu. `pnpm` deneme kopyasına yeni yayımlanan altı tam sürüm için yayın yaşı istisnası ekledi. `pnpm verify --maxWorkers=2` 1.255, `pnpm test:db` 45 testle geçti. Aynı kilit dosyasıyla oluşturulan Docker imajında Chromium, ilk yönetici kurulumu, TOTP, Mailpit daveti ve yeniden başlatma sonrası bağlantıyla giriş akışlarını tamamladı.
 
 Faz 1 görevleri için genel npm dağıtımları bekleniyor. Paket koşulları ve ayrı doğrulama kayıtları ADR 0043, 0057, 0075, 0078 ve 0083'te yer alır.
+
+Mevcut kilitteki `@oxog/codeguardian@1.0.2` için npm sürüm uç noktası ve arşiv adresi 404 döndü. Yerel imaj provası, önbellekte bulunup kilit dosyasındaki SHA-512 ile eşleşen arşivi geçici kayıt sunucusundan kurdu.
 
 Config (`d168817`), EnvGuard (`49bb422`) ve RequestKit (`123e2ea`) kaynak adaylarında `.github/workflows/publish.yml` elle çalıştırılır. Akış, seçilen sürümü manifestle doğrular ve yayın öncesi kontrollerden üretilen arşivi npm'e gönderir. Paket bazında GitHub Trusted Publishing veya ilgili deponun `NPM_TOKEN` sırrı kullanılabilir. Üç akışın sürüm denetimi ve yayın öncesi adımları yerelde çalıştırıldı. Doğru sürümler provadaki arşivlerle bayt düzeyinde eşleşti.
 
