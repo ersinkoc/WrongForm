@@ -15,6 +15,7 @@
   "setup.smtpUrl": "SMTP sunucu adresi",
   "setup.smtpFrom": "SMTP göndericisi",
   "setup.smtpIncomplete": "İki SMTP alanını da doldurun veya ikisini de boş bırakın.",
+  "setup.smtpInvalid": "SMTP sunucu adresini ve göndericiyi kontrol edin.",
   "navigation.skip": "İçeriğe geç",
   "navigation.label": "Yönetim",
   "navigation.home": "Genel bakış",

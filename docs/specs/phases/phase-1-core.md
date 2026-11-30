@@ -1303,10 +1303,21 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Ayar okuyucusuyla başlatma ilk ayar kaydını beklemez. Eksik ayarla yeni e-posta isteği kuyruğa alınmaz. Hazır ayar yeniden başlatmasız kullanılabilir ve sonradan değişen ayar sonraki teslimde geçerlidir. Ayar şeması doğrulanır. Kaydı tamamlanmış idempotent istekler aynı sonucu almaya devam eder.
 - Doğrulama: Ayrı API ve worker, şifreli Postgres ayarı kaydedildikten sonra davet gönderdi. Geçersiz ayarda yeni giriş bağlantısı reddedildi, önceki davet tekrarı aynı sonucu döndürdü ve güncellenen ayar yeni teslimde kullanıldı. `pnpm verify --maxWorkers=2` 1.241, `pnpm test:db --maxWorkers=2` 47 testle geçti.
 
+### P1-T24hd — SMTP kurulum isteğini doğrula ve kaydet
+
+- [x] Durum
+- Bağımlılık: P1-T24ha, P1-T24hb, P1-T24hc
+- Referans: `07 §4.1`, `03 §4`, `ADR 0119`
+- Dosyalar: `apps/server/src/{configured-server.ts,services/identity/{setup-http,installation-smtp}.ts}`, `apps/admin/{locales/*,src/api.tsx}`, `packages/postgres/src/{setup.integration.test,plugin-test-fixture}.ts`
+- İş: Hazır ve doğrulanmış çekirdek SMTP katkısı için kurulum alanlarını etkinleştir. Gönderilen ayarı katkının şemasıyla doğrula, platform sırrı olarak ilk hesapla birlikte kaydet ve sonraki bildirimlerde oradan oku. Açık dağıtım ayarı varsa kurulum alanını kapat.
+- Kabul kriterleri: Genel durum yalnız SMTP girişinin kullanılabilirliğini bildirir. Geçersiz ayar, eksik kurulum anahtarı ve dağıtım ayarının üzerine yazma girişimi hesap veya sır oluşturmaz. Geçerli HTTP isteği şifreli ayarı yazar ve sonraki kurulum isteği ayarı değiştiremez.
+- Doğrulama: Kurulum ve ayrı süreç entegrasyonları sekiz testle geçti. `pnpm verify --maxWorkers=2` 1.241 testle geçti.
+- Yerel yayın adayı, dağıtım ayarıyla ve HTTP kurulumunda yazılan ayarla Mailpit'e davet teslimini doğruladı. Ayrı worker yeniden başlatıldıktan sonra giriş e-postası teslim edildi ve Chromium bağlantıları kullanabildi.
+
 ### P1-T24h — Sihirbazda SMTP kurulumu
 
 - [ ] Durum
-- Bağımlılık: P1-T17e, P1-T24d, P1-T24f, P1-T24ha, P1-T24hb, P1-T24hc
+- Bağımlılık: P1-T17e, P1-T24d, P1-T24f, P1-T24ha, P1-T24hb, P1-T24hc, P1-T24hd
 - Referans: `01 §3`, `03 §4`, `07 §4.1`, `ADR 0119`
 - Dosyalar: `packages/kernel/src/{config/*,identity/platform-admin*,plugins/platform-notify*,security/secrets*,index.ts}`, `apps/server/src/{configured-server.ts,services/{identity,tenancy}/*}`, `packages/sdk-js/src/*`, `apps/admin/{src/{main.tsx,pages/setup/*},locales/*}`, `deploy/{package.json,wrongform.plugins.lock.json,smoke.sh}`, `packages/postgres/src/{setup,smtp}.integration.test.ts`, `README.md`
 - İş: Paketlenmiş SMTP ve e-posta bağlantısı sağlayıcılarını kurulum kilidine al. Sihirbazda operatörün isteğe bağlı girdiği SMTP ayarını ilk yönetici, dış adres ve denetim kaydıyla birlikte kaydet. Dağıtımın SMTP ayarına öncelik ver. E-posta kullanılabilirliğini güncel yapılandırmadan çöz.

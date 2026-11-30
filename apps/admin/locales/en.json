@@ -15,6 +15,7 @@
   "setup.smtpUrl": "SMTP server URL",
   "setup.smtpFrom": "SMTP sender",
   "setup.smtpIncomplete": "Enter both SMTP fields or leave both blank.",
+  "setup.smtpInvalid": "Check the SMTP server URL and sender address.",
   "navigation.skip": "Skip to content",
   "navigation.label": "Administration",
   "navigation.home": "Overview",

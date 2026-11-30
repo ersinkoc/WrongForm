@@ -22,13 +22,14 @@ const mailList = v.object({ messages: v.array(v.object({
 const message = v.object({ Text: v.string() })
 const identifier = v.object({ id: v.string() })
 const limits = { members: 4, forms: null, submissionsPerMonth: null, storageBytes: null, aiTokensPerMonth: null, customDomains: null }
+const dbTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
 
 async function docker(args: string[]) {
   const { stdout } = await execute('docker', args, { timeout: 25_000 })
   return stdout.trim()
 }
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers SMTP invitations and sign-in links that Chromium can use', async () => {
+dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sign-in links with %s settings', async source => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-smtp-'))
   let container: string | undefined
   try {
@@ -50,30 +51,41 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers SMTP invitati
       const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy', 'plugins'])
       const masterKey = Buffer.alloc(32, 73)
       const setupKey = Buffer.alloc(32, 19).toString('base64url')
+      const smtpSettings = { url: 'smtp://' + smtpAddress, from: 'wrongform@example.test' }
+      const deployment = source === 'deployment'
       await writeFile(join(directory, 'wrongform.config.ts'), `const config: object = ${JSON.stringify({
         publicUrl: 'http://127.0.0.1', database: { url, platformUrl: url }, masterKey: masterKey.toString('base64'),
-        storage: { default: 'local' }, plugins, smtp: { from: 'wrongform@example.test' },
+        storage: { default: 'local' }, plugins, ...(deployment && { smtp: { from: smtpSettings.from } }),
       })}\nexport default config\n`)
-      const config = await loadWrongformConfig({ directory, env: { WRONGFORM_SMTP_URL: 'smtp://' + smtpAddress } })
-      const queue = new PostgresJobQueue(url, () => {})
-      const server = await startConfiguredServer({
-        directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url),
-        closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} },
-        corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])),
-        config,
-        http: { hostname: '127.0.0.1', port: 0, setupKeyDigest: createHash('sha256').update(setupKey).digest(),
-          adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
-          browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) },
-      })
+      const config = await loadWrongformConfig({ directory, env: deployment ? { WRONGFORM_SMTP_URL: smtpSettings.url } : {} })
+      function start(mode: 'api' | 'worker') {
+        const queue = new PostgresJobQueue(url, () => {})
+        return startConfiguredServer({
+          directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url),
+          closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} },
+          corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])),
+          config: { ...config, mode },
+          http: { hostname: '127.0.0.1', port: 0, setupKeyDigest: createHash('sha256').update(setupKey).digest(),
+            adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
+            browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) },
+        })
+      }
+      const server = await start('api')
+      let worker: Awaited<ReturnType<typeof start>> | undefined
       try {
         const base = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing listener')}`
         expect(await (await fetch(base + '/readyz')).json()).toEqual({ status: 'ready' })
         await pool.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
+        worker = await start('worker')
+        expect(await (await fetch(base + '/api/v1/setup?defaults=1')).json()).toEqual({
+          required: true, publicUrl: config.publicUrl, ...(!deployment && { smtpSetupAvailable: true }),
+        })
         const post = (path: string, body: object, headers: Record<string, string>) => fetch(base + path, {
           method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body),
         })
         const operatorEmail = 'operator@example.test'
-        expect((await post('/api/v1/setup', { email: operatorEmail, name: 'Operator', password: 'setup fixture password', publicUrl: base },
+        expect((await post('/api/v1/setup', { email: operatorEmail, name: 'Operator', password: 'setup fixture password',
+          publicUrl: base, ...(!deployment && { smtp: smtpSettings }) },
           { 'X-WF-Setup-Key': setupKey })).status).toBe(204)
         const [row] = await pool.query('SELECT id FROM core.users WHERE email = $1', [operatorEmail])
         const session = await createIdentitySessions(database, { masterKey }).issue(identifier.parse(row).id, { mfaSatisfied: true })
@@ -101,6 +113,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers SMTP invitati
           await page.goto(invitation)
           await page.getByRole('button', { name: 'Accept invitation' }).click()
           await browserExpect(page.getByRole('heading', { name: 'Invitation accepted' })).toBeVisible()
+          await worker.stop()
+          worker = await start('worker')
           await page.goto(base + '/admin/login')
           await page.getByRole('link', { name: 'Sign in with an email link' }).click()
           await page.getByLabel('Email address').fill(owner)
@@ -110,7 +124,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers SMTP invitati
           await browserExpect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
           expect(await (await page.request.get(base + '/api/v1/me')).json()).toMatchObject({ memberships: [{ tenantId, tenantSlug: 'smtp-demo' }] })
         } finally { await browser.close() }
-      } finally { await server.stop() }
+      } finally {
+        try { await worker?.stop() } finally { await server.stop() }
+      }
     })
   } finally {
     try { if (container) await docker(['stop', '-t', '1', container]) }
