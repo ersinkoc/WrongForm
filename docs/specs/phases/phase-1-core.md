@@ -1204,9 +1204,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Geçersiz adres hesap veya kurulum kaydı yazmaz. Hesap, adres ve kimlik denetimi birlikte commit veya rollback olur. CLI yarışı yalnız kazanan işlemin verisini bırakır. Başarılı tarayıcı kurulumundan sonra aynı dağıtımda ve yeniden başlatmada e-posta bağlantıları kayıtlı adresi kullanır. Mevcut kurulumlar ve CLI ile kurulanlar dağıtım adresini kullanmaya devam eder.
 - Doğrulama: Chromium, kaydedilen kanonik adresi ve giriş akışını doğruladı. PostgreSQL testleri denetim hatasında geri almayı, CLI yarışını, ayrı worker ile davet ve yeniden başlatılan süreçle giriş bağlantısı üretimini kapsadı. `pnpm verify --maxWorkers=2`, `pnpm test:db`, `pnpm build` ve `deploy/smoke.sh` başarılı.
 
+### P1-T24g — Yerel geliştirme çalıştırıcısı
+
+- [x] Durum
+- Bağımlılık: P1-T16j, P1-T22a, P1-T24a, P1-T24c, P1-T24d, P1-T24e
+- Referans: AGENTS.md §9, `01 §3`, `ADR 0113`
+- Dosyalar: `package.json`, `turbo.json`, `docker-compose.dev.yml`, `apps/admin/vite.config.ts`, `deploy/package.json`, `tooling/wrongform-cli/{package.json,src/{compose,dev,installation,installation.test}.ts}`, `README.md`
+- İş: `pnpm dev` ile geliştirme Postgres'ini, API ve worker'ı ve Vite yönetim arayüzünü birlikte çalıştır. Uygulama bağlantı rolleri, migration ve ilk yönetici kurulumunu dağıtımla paylaş.
+- Kabul kriterleri: Temiz başlangıçta tarayıcı sihirbazı ve API hazır olur. Vite yönetim değişikliklerini açık tarayıcıya yansıtır. Sunucu bağımlılığı değiştiğinde Turbo yeniden derler ve süreci yeniler. Yeniden başlatmalar yerel veriyi ve anahtarları korur. PostgreSQL test servisi ayrı kalır.
+- Doğrulama: `pnpm dev` temiz Compose projesinde sihirbazı açtı. Chromium Vite sayfa yenilemesini doğruladı. Sunucu kaynağı değiştiğinde API süreci yenilendi, Vite ve PostgreSQL süreçleri ile kurulum anahtarı korundu. `pnpm verify --maxWorkers=2`, `pnpm test:db`, `pnpm build` ve `deploy/smoke.sh` geçti.
+
 ### P1-T24 — Paketleme ve kurulum
 - [ ] Durum
-- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T24f, P1-T17e
+- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T24f, P1-T24g, P1-T17e
 - Referans: `01 §3`, `02 §1`
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).

@@ -37,7 +37,9 @@ pnpm verify
 pnpm build
 ```
 
-Yerel PostgreSQL ve Mailpit'i başlatmak için `pnpm dev:services` çalıştırın. Mailpit arayüzü yerel 8025 portunda, SMTP 1025 portunda ve PostgreSQL 5432 portunda dinler.
+`pnpm dev` ile yönetim arayüzü [127.0.0.1:5173/admin/](http://127.0.0.1:5173/admin/) adresinde açılır. API ve worker 3000 portunu, ayrı geliştirme PostgreSQL'i 5433 portunu kullanır. Vite arayüzü izler ve Turborepo sunucu bağımlılıkları değiştiğinde API ve worker işlemini yeniler. İlk yönetici için kurulum anahtarı `~/.local/state/wrongform/workspace/setup-key` dosyasındadır.
+
+PostgreSQL test servisini ve Mailpit'i başlatmak için `pnpm dev:services` çalıştırın. Mailpit arayüzü yerel 8025 portunda, SMTP 1025 portunda ve test PostgreSQL'i 5432 portunda dinler.
 
 Kurulum komutlarını derledikten sonra migration'ları uygulayabilirsiniz. Eklenti migration'larını dahil etmek için `--directory <kurulum>` seçeneğini ekleyin. Eklenti listesi o dizindeki `wrongform.plugins.lock.json` dosyasından okunur. `plugins list` veritabanındaki kurulum ve izin durumunu JSON olarak listeler.
 

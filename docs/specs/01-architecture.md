@@ -66,6 +66,8 @@ HTTP modlarında `--setup-key-file <yol>` tarayıcı kurulumunu etkinleştirir. 
 
 Kurulum sihirbazındaki dış erişim adresi, ilk hesapla birlikte Postgres'e yazılan HTTP(S) origin'idir. Giriş ve davet bağlantıları oluşturulurken bu adres okunur. Kayıt yoksa dağıtımın `publicUrl` ayarı kullanılır. Ayar ayrı API ve worker süreçlerinde ve yeniden başlatma sonrası geçerlidir. HTTP dinleme adresi, TLS, HSTS ve güvenilen proxy ayarları dağıtım tarafından yönetilir.
 
+`pnpm dev`, Faz 1 için API ve worker'ı yerel 3000 portunda, Vite yönetim arayüzünü 5173 portunda açar. Yönetim arayüzü aynı origin'den API ve eklenti dosyalarına proxy yapar. Vite arayüzü izler ve Turborepo, sunucu bağımlılıklarını yeniden derleyip API ve worker sürecini yeniler. Geliştirme çalıştırıcısı ayrı bir PostgreSQL Compose projesini 5433 portunda kullanır. Yerel kurulum dosyalarını `~/.local/state/wrongform/workspace` altında tutar. Test ve Mailpit servisleri `pnpm dev:services` ile açılır. Runtime uygulaması kendi fazında geliştirme iş akışına eklenir.
+
 ## 4. Kernel açılış sırası
 
 1. Konfigürasyonu yükle (`@oxog/config` + `@oxog/envguard`); `WRONGFORM_*` ortam değişkenleri ve `wrongform.config.ts`.

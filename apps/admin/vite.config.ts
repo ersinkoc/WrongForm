@@ -5,6 +5,16 @@ const sharedModules = ['react', 'react-dom', 'react-dom/client', 'react/jsx-runt
 
 export default defineConfig({
   base: '/admin/',
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
+    proxy: {
+      '/api/': 'http://127.0.0.1:3000',
+      '/_plugins/': 'http://127.0.0.1:3000',
+      '/_modules/': 'http://127.0.0.1:3000',
+    },
+  },
   build: { rolldownOptions: {
     external: sharedModules,
     checks: { moduleLevelDirective: false },
