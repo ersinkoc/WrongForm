@@ -1,5 +1,6 @@
 import type { Call, Expression, Literal } from '../expr/ast.js'
 import { printExpression } from '../expr/printer.js'
+import { truthy } from '../stdlib/types.js'
 import { checkRegexSafety } from './regex-safety.js'
 import { compatible, listItem, memberType, typeName, unionTypes } from './types.js'
 import type { ExprFunctionSignature, ExprType } from './types.js'
@@ -31,10 +32,6 @@ export interface StaticIssue {
 
 const UNKNOWN: ExprBinding = Object.freeze({ type: 'unknown' })
 const INDEX: ExprBinding = Object.freeze({ type: 'number' })
-
-export function truthy(value: Literal['value']): boolean {
-  return value !== false && value !== null
-}
 
 function literalType(value: Literal['value']): ExprType {
   if (value === null) return 'null'

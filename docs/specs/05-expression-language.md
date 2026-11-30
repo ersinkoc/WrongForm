@@ -144,7 +144,7 @@ Uygulama `packages/engine/src/stdlib/`; kayıt `plugins/core-functions` üzerind
 | `formatNumber` | `(x, decimals) → string` | `$form.locale`'e göre |
 | `date` | `(string) → date` | Geçersizse `null` |
 | `addDays`, `addMonths`, `addYears` | `(date, n) → date` | Ay sonu taşmasında ayın son günü |
-| `diffDays`, `diffMonths`, `diffYears` | `(a: date, b: date) → number` | `diffYears(birth_date, $today)` = yaş |
+| `diffDays`, `diffMonths`, `diffYears` | `(a: date, b: date) → number` | `a - b` yönünde. `diffYears($today, birth_date)` = yaş |
 | `year`, `month`, `day`, `weekday` | `(date) → number` | `weekday`: 1=Pazartesi … 7=Pazar |
 | `isWeekend` | `(date) → boolean` | |
 | `money` | `(amount: number, currency) → money` | |
@@ -155,16 +155,23 @@ Uygulama `packages/engine/src/stdlib/`; kayıt `plugins/core-functions` üzerind
 
 Eklenti fonksiyonları ad alanıyla çağrılır: `tr.isValidTckn(tckn)` (`locale-tr` eklentisinin `functions` önek bildirimi `tr`). Tenant script fonksiyonları `tenant.<ad>`.
 
+Listedeki seçim koşulları yalnız `true` değerini kabul eder. Liste fonksiyonları ilk 1.000 öğeyi işler ve giriş aşıldığında `expr.list_limit` tanılaması ekler. Sayısal toplamlarda null öğeler yok sayılır. Boş toplam `0`, boş ortalama `null` olur. Belirtilen özel durumlar dışında, null veya geçersiz girdi `null` döndürür.
+
+Takvim fonksiyonları saat diliminden bağımsız `0000-01-01` … `9999-12-31` aralığında çalışır. Ay veya yıl toplama hedef ayın son gününde kırpılır. Ay ve yıl farkı bu kurala göre tamamlanmış dönem sayısıdır. `round` işaretin mutlak değeri üzerinde üs kaydırarak yarımları sıfırdan uzağa yuvarlar.
+
 ### 6.1 Fonksiyon sözleşmesi (eklentiler için)
 
 ```ts
 interface ExprFunctionDef {
   name: string                           // önek hariç: 'isValidTckn'
-  signature: { params: ExprParam[]; returns: ExprType; variadic?: boolean }
-  lazy?: number[]                        // tembel argüman indeksleri
-  impl: (args: ExprValue[], ctx: ExprCallContext) => ExprValue
+  signature: ExprFunctionSignature
+  lazy?: readonly number[]               // tembel argüman indeksleri
+  lazyRest?: number                       // bu indeksten itibaren tüm argümanlar tembel
+  impl: (args: readonly ExprValue[], ctx: ExprCallContext) => ExprValue
 }
 ```
+
+`ctx.evaluate(index, { item, index })` gerekli argümanı mevcut çağrının kapsamı içinde işler. Tembel argümanların `args` yuvası değerlendirilene kadar `null` taşır. `ctx.locale` ve tanılama iletimi çağıranın sağladığı bağlamdan gelir.
 
 `impl` saf ve senkron olmalıdır: global durum, `Date`, `Math.random`, ağ, I/O yasaktır. Plugin test kit, aynı girdiyle iki çağrının aynı çıktıyı verdiğini ve `globalThis`'e dokunulmadığını doğrular. Hata fırlatan `impl`, engine tarafından yakalanır ve `null` + `expr.fn_error` tanılamasına çevrilir.
 

@@ -231,18 +231,24 @@ core.rate_limit_buckets (
   - 500 node'luk üretilmiş formda `analyzeForm` < 50 ms.
 - Doğrulama: Doğrudan, dolaylı ve görünürlük kaynaklı çevrimler ile 500 alanlı performans testi Node ve Chromium'da geçer.
 
-### P1-T05 — Engine: standart kütüphane
-- [ ] Durum
+### P1-T05a — Engine: mantık, matematik, liste ve takvim
+- [x] Durum
 - Bağımlılık: P1-T03
 - Referans: `05 §4.1, §6`
-- Dosyalar: `packages/engine/src/stdlib/{logic,math,list,text,date,money,file,label}.ts`, `stdlib/index.ts`
+- Dosyalar: `packages/engine/src/stdlib/{logic,math,list,date,types,index}.ts`
+- İş: `ExprFunctionDef` çağrı sözleşmesini ve mantık, matematik, liste ve takvim fonksiyonlarını uygula. Tembel liste argümanlarına öğe kapsamını ver.
+- Kabul kriterleri: Fonksiyon tablosu, tembellik, liste sınırı ve saflık testleri ile takvim farkı için `diffDays(addDays(d, n), d) == n` (−10.000..10.000) geçer.
+
+### P1-T05 — Engine: standart kütüphane
+- [ ] Durum
+- Bağımlılık: P1-T05a
+- Referans: `05 §4.1, §6, §7`
+- Dosyalar: `packages/engine/src/stdlib/{text,money,file,label}.ts`, `stdlib/index.ts`
 - İş:
-  - `05 §6` tablosundaki tüm fonksiyonlar, `ExprFunctionDef` biçiminde; tembel argüman desteği.
-  - Tarih aritmetiği saf implementasyon (`YYYY-MM-DD`, proleptik Gregoryen), ay sonu taşması kuralı.
-  - `round`: üs kaydırma yöntemi; `lower`/`upper`: `toLocaleLowerCase(locale)`.
+  - Metin, para, dosya ve etiket fonksiyonlarını `ExprFunctionDef` biçiminde ekle. `lower`/`upper` form dilini kullanır.
+  - Yayın denetiminden geçen `matches` desenlerini iş bütçesi olan bir eşleştirici ile çalıştır.
 - Kabul kriterleri:
   - Her fonksiyon için tablo tabanlı testler; null davranışı testleri.
-  - Tarih fonksiyonları için property test: `diffDays(addDays(d, n), d) == n` (−10.000..10.000).
   - Saflık testi (test kit'teki saflık denetiminin erken sürümü).
 
 ### P1-T06 — Engine: değerlendirici
