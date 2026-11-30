@@ -1256,10 +1256,20 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Doğrulama: `pnpm dev` temiz Compose projesinde sihirbazı açtı. Chromium Vite sayfa yenilemesini doğruladı. Sunucu kaynağı değiştiğinde API süreci yenilendi, Vite ve PostgreSQL süreçleri ile kurulum anahtarı korundu. `pnpm verify --maxWorkers=2`, `pnpm test:db`, `pnpm build` ve `deploy/smoke.sh` geçti.
 - Önceki sürümde dördüncü eklenti düzenlemesi geçici `dist` dizini kaldırılırken izleyiciyi kapattı. Dosya tabanlı hazırlıkla aynı izleme oturumu art arda 12 arka uç yeniden başlatmasını tamamladı ve ön yüz süreci korundu.
 
+### P1-T24ha — İlk yöneticiyle şifreli kurulum ayarını kaydetme
+
+- [x] Durum
+- Bağımlılık: P1-T11a, P1-T24f
+- Referans: `03 §4`, `ADR 0119`
+- Dosyalar: `packages/kernel/src/identity/platform-admin*.ts`, `packages/postgres/src/setup.integration.test.ts`
+- İş: İlk yönetici oluşturma hizmeti, çağıranın sağlayıcı şemasıyla doğruladığı isteğe bağlı kurulum sırrını mevcut sır deposuyla aynı transaction'a yazar. Yazım platform kapsamında çalışır. CLI'ın kurulum girişi aynı kalır.
+- Kabul kriterleri: İlk yönetici, dış adres, şifreli ayar ve denetim kaydı birlikte commit veya rollback olur. CLI yarışını kaybeden çağrı sır yazmaz. Hesap oluşturulduktan sonraki denemeler ayarı güncelleyemez.
+- Doğrulama: PostgreSQL testi denetim hatasında geri almayı, başarılı kurulumda ayarın şifreli saklanmasını ve CLI yarışını doğruladı. `pnpm verify --maxWorkers=2` 1.239, `pnpm test:db --maxWorkers=2` 46 testle geçti.
+
 ### P1-T24h — Sihirbazda SMTP kurulumu
 
 - [ ] Durum
-- Bağımlılık: P1-T17e, P1-T24d, P1-T24f
+- Bağımlılık: P1-T17e, P1-T24d, P1-T24f, P1-T24ha
 - Referans: `01 §3`, `03 §4`, `07 §4.1`, `ADR 0119`
 - Dosyalar: `packages/kernel/src/{config/*,identity/platform-admin*,plugins/platform-notify*,security/secrets*,index.ts}`, `apps/server/src/{configured-server.ts,services/{identity,tenancy}/*}`, `packages/sdk-js/src/*`, `apps/admin/{src/{main.tsx,pages/setup/*},locales/*}`, `deploy/{package.json,wrongform.plugins.lock.json,smoke.sh}`, `packages/postgres/src/{setup,smtp}.integration.test.ts`, `README.md`
 - İş: Paketlenmiş SMTP ve e-posta bağlantısı sağlayıcılarını kurulum kilidine al. Sihirbazda operatörün isteğe bağlı girdiği SMTP ayarını ilk yönetici, dış adres ve denetim kaydıyla birlikte kaydet. Dağıtımın SMTP ayarına öncelik ver. E-posta kullanılabilirliğini güncel yapılandırmadan çöz.
