@@ -18,4 +18,6 @@ P1-T12 bu API yayımlanana kadar açık kalır. Ağ cephesi eksik transportla a�
 
 Yerel düzeltme 471 kaynak testini geçti. Temiz kurulan arşiv Node 24 ve 26'da elle yönlendirme kipini gerçek HTTP bağlantısıyla doğruladı. Yerel TLS bağlantısında özgün Host, sertifika adı ve SNI korundu. ESM ve CommonJS girişleri NodeNext tip denetimini geçti.
 
+Ayrı WrongForm çalışma kopyasında aday paket `ctx.net.fetch` cephesine bağlandı. Testler kurulum onayını, adres denetimini, yönlendirme ve boyut sınırını, zaman aşımını ve istek iptalini doğruladı. Yerel TLS bağlantısında özgün sertifika adı doğrulandı. Aday kopyada `pnpm verify` 1.239, `pnpm test:db` 44 testle geçti.
+
 Kaynak: [RequestKit](https://github.com/ersinkoc/RequestKit), npm 1.0.0 dağıtımı `dist/index.{d.ts,js}`.
