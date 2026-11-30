@@ -2,6 +2,7 @@ import { createKernel } from '@oxog/plugin'
 import { WfError } from '../errors.js'
 import type { PluginEvents } from '../events/plugin-events.js'
 import type { HookPipeline } from '../hooks/pipeline.js'
+import type { PluginJobs } from '../jobs/plugin-jobs.js'
 import type { RegistryCatalog } from '../registry/catalog.js'
 import type { ServiceRegistry } from '../services/registry.js'
 import { createServerContext } from './context.js'
@@ -54,6 +55,7 @@ export class PluginHost {
     private readonly development = false,
     private readonly hooks?: HookPipeline,
     private readonly events?: PluginEvents,
+    private readonly jobs?: PluginJobs,
   ) {}
 
   status(pluginId: string): PluginStatus | undefined {
@@ -196,6 +198,7 @@ export class PluginHost {
               reloading: beforeReload !== undefined,
               ...(this.hooks ? { hooks: this.hooks } : {}),
               ...(this.events ? { events: this.events } : {}),
+              ...(this.jobs ? { jobs: this.jobs } : {}),
               ...(plugin.approvedPermissions ? { approvedPermissions: plugin.approvedPermissions } : {}),
             })
             plugin.session = session

@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { createWrongformKernel, EventProcessor, newId } from './index.js'
-import type { DatabasePool, DatabasePools, PluginDiscoveryOptions } from './index.js'
+import type { DatabasePool, DatabasePools, PluginDiscoveryOptions, PluginJobQueue } from './index.js'
 
 const workspaces: string[] = []
 
@@ -15,6 +15,7 @@ interface TestPlugin {
   readonly engine?: string
   readonly dependsOn?: Record<string, string>
   readonly permissions?: readonly string[]
+  readonly contributes?: readonly string[]
 }
 
 async function bootFixture(plugins: readonly TestPlugin[]) {
@@ -35,7 +36,7 @@ async function bootFixture(plugins: readonly TestPlugin[]) {
     const integrity = `sha256-${createHash('sha256').update(source).digest('base64')}`
     const manifest = {
       id, trust, engine, version, dependsOn: plugin.dependsOn ?? {}, displayName: { en: id },
-      description: { en: id }, author: 'WrongForm', license: 'MIT', contributes: ['fields'],
+      description: { en: id }, author: 'WrongForm', license: 'MIT', contributes: plugin.contributes ?? ['fields'],
       permissions: plugin.permissions ?? [],
       entries: { server: './server.js' }, integrity: { server: integrity },
     }
@@ -179,6 +180,44 @@ test('activates approved event subscriptions from the installed plugin and remov
     await kernel.stop()
   }
   expect(kernel.events.consumers.list()).toEqual([])
+})
+
+test('installs the job facade only for an approved contribution and revokes cached enqueue on shutdown', async () => {
+  const send = vi.fn<PluginJobQueue['send']>().mockResolvedValue('job_fixture')
+  const jobQueue: PluginJobQueue = {
+    send, async ensurePluginQueue() {}, async work() { return async () => {} },
+    async configureCron() {}, async listCronQueues() { return [] }, async writeCronJobs() {},
+  }
+  const { options } = await bootFixture([{
+    id: 'job-worker', trust: 'core', contributes: ['jobs'], permissions: ['jobs'],
+    code: `import { v } from ${JSON.stringify(import.meta.resolve('@oxog/vld'))};
+      export default ctx => {
+        ctx.jobs.define('queued', v.strictObject({}), () => {});
+        ctx.services.provide('job-worker.enqueue', ctx.jobs.enqueue);
+      }`,
+  }, {
+    id: 'no-approval', contributes: ['jobs'],
+    code: 'export default ctx => { void ctx.jobs }',
+  }])
+  const kernel = await createWrongformKernel({ ...options, jobQueue })
+  const enqueue = kernel.services.use('job-worker.enqueue')
+  if (typeof enqueue !== 'function') expect.unreachable('Expected an enqueue callback')
+  try {
+    expect(kernel.plugins.status('no-approval')).toMatchObject({ state: 'failed', error: { code: 'plugin.permission_denied' } })
+    expect(kernel.registries.jobs.list().map(job => job.queueName)).toEqual(['job-worker.queued'])
+    const id = await kernel.requests.run({
+      tenantId: null, requestId: 'fixture', now: new Date(), locale: 'en', actor: { kind: 'system' },
+      permissions: { tenant: new Set(), workspaces: new Map() },
+    }, () => enqueue('queued', {}))
+    expect(id).toBe('job_fixture')
+    expect(send).toHaveBeenCalledExactlyOnceWith('job-worker.queued',
+      { kind: 'run', tenantId: null, requestId: 'fixture', payload: {} },
+      { singletonKey: expect.stringMatching(/^unique:/) })
+  } finally {
+    await kernel.stop()
+  }
+  await expect(enqueue('queued', {})).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  expect(kernel.registries.jobs.list()).toEqual([])
 })
 
 test('reloads a provider and its consumers in development without restarting unrelated plugins', async () => {

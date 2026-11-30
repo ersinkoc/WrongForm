@@ -1,7 +1,9 @@
-import type { HookHandler, HookName, HookOptions, PluginEventContext } from '@wrongform/plugin-sdk'
+import type { HookHandler, HookName, HookOptions, PluginEventContext, PluginJobContext } from '@wrongform/plugin-sdk'
 import { WfError } from '../errors.js'
 import type { PluginEvents } from '../events/plugin-events.js'
 import type { HookPipeline } from '../hooks/pipeline.js'
+import { createJobDefinition } from '../jobs/definition.js'
+import type { PluginJobs } from '../jobs/plugin-jobs.js'
 import type { RegistryCatalog, RegistryName } from '../registry/catalog.js'
 import type { Contribution } from '../registry/registry.js'
 import type { ServiceRegistry } from '../services/registry.js'
@@ -40,6 +42,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
     on<Name extends HookName>(name: Name, handler: HookHandler<Name>, options?: HookOptions): void
   }
   readonly events?: PluginEventContext
+  readonly jobs?: PluginJobContext
 }
 
 export interface ServerContextSession {
@@ -54,6 +57,7 @@ interface ServerContextOptions {
   readonly reloading?: boolean
   readonly hooks?: HookPipeline
   readonly events?: PluginEvents
+  readonly jobs?: PluginJobs
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
@@ -68,7 +72,7 @@ export function createServerContext(
   options: ServerContextOptions = {},
 ): ServerContextSession {
   const { id, version } = manifest
-  const { events, hooks, reloading } = options
+  const { events, hooks, jobs, reloading } = options
   let registrationOpen = true
   let active = true
   const startHandlers: LifecycleHandler[] = []
@@ -100,11 +104,11 @@ export function createServerContext(
       })
     }
   }
-  const eventOwner = Object.freeze({ id, trust: manifest.trust })
+  const owner = Object.freeze({ id, trust: manifest.trust })
   const eventFacade: PluginEventContext | undefined = events && {
     on(pattern, handler, options) {
       requireSetup()
-      events.subscribe(eventOwner, pattern, options.consumer, handler, allows(`events:subscribe:${pattern}`))
+      events.subscribe(owner, pattern, options.consumer, handler, allows(`events:subscribe:${pattern}`))
     },
     define(name, version, schema) {
       requireSetup()
@@ -112,9 +116,21 @@ export function createServerContext(
     },
     async emit(name, data, options) {
       requireActive()
-      await events.emit(eventOwner, name, data, options)
+      await events.emit(owner, name, data, options)
     },
   }
+  const jobFacade: PluginJobContext | undefined = jobs && manifest.contributes.includes('jobs') && allows('jobs') ? {
+    define(name, schema, handler, options) {
+      requireSetup()
+      const definition = createJobDefinition(owner, name, schema, handler, options)
+      if (reloading) registries.jobs.registerForReload(id, definition)
+      else registries.jobs.register(id, definition)
+    },
+    async enqueue(name, payload, options) {
+      requireActive()
+      return jobs.enqueue(owner, name, payload, options)
+    },
+  } : undefined
   const target: ServerContext = {
     ...contributions,
     plugin: Object.freeze({ id, version }),
@@ -150,6 +166,7 @@ export function createServerContext(
       }),
     } : {}),
     ...(eventFacade ? { events: Object.freeze(eventFacade) } : {}),
+    ...(jobFacade ? { jobs: Object.freeze(jobFacade) } : {}),
     ...(manifest.contributes.includes('locales') ? {
       locales: Object.freeze({
         registerMessages(locale: string, messages: Readonly<Record<string, string>>) {
@@ -188,6 +205,7 @@ export function createServerContext(
       if (!active) return
       active = false
       events?.unregisterPlugin(id)
+      if (jobFacade) registries.jobs.unregisterPlugin(id)
     },
   }
 }

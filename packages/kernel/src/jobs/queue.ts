@@ -18,3 +18,23 @@ export interface WorkerJobQueue {
   ensureQueue(name: string): Promise<void>
   work(name: string, handler: QueueJobHandler): Promise<() => Promise<void>>
 }
+
+export interface QueueSendOptions {
+  readonly singletonKey: string
+  readonly startAfter?: Date
+  readonly retryLimit?: number
+  readonly expireInSeconds?: number
+}
+
+export interface CronQueueJob extends Omit<QueueSendOptions, 'startAfter'> {
+  readonly id: string
+  readonly data: JobPayload
+}
+
+export interface PluginJobQueue extends Pick<WorkerJobQueue, 'work'> {
+  ensurePluginQueue(name: string): Promise<void>
+  send(name: string, data: JobPayload, options: QueueSendOptions): Promise<string | null>
+  configureCron(name: string, cron: string | null): Promise<void>
+  listCronQueues(): Promise<readonly string[]>
+  writeCronJobs(name: string, jobs: readonly CronQueueJob[], transaction: SqlExecutor): Promise<void>
+}

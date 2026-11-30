@@ -7,6 +7,8 @@ import { WfError } from './errors.js'
 import { PluginEvents } from './events/plugin-events.js'
 import { HookPipeline } from './hooks/pipeline.js'
 import type { HookLogger } from './hooks/pipeline.js'
+import { PluginJobs } from './jobs/plugin-jobs.js'
+import type { PluginJobQueue } from './jobs/queue.js'
 import { PluginHost } from './plugins/host.js'
 import { discoverPlugins, preparePluginStartup } from './plugins/loader.js'
 import type { PluginDiscoveryOptions } from './plugins/loader.js'
@@ -41,6 +43,7 @@ export * from './events/plugin-events.js'
 export * from './events/local.js'
 export * from './jobs/queue.js'
 export * from './jobs/definition.js'
+export * from './jobs/plugin-jobs.js'
 export type { PlatformOperation } from './db/platform.js'
 
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {
@@ -48,6 +51,7 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly hookLogger: HookLogger
   readonly installationPool?: DatabasePool
   readonly database?: DatabasePools
+  readonly jobQueue?: PluginJobQueue
   readonly development?: boolean
 }
 
@@ -58,6 +62,7 @@ export interface WrongformKernel {
   readonly services: ServiceRegistry
   readonly hooks: HookPipeline
   readonly events: PluginEvents
+  readonly jobs: PluginJobs
   reloadPlugin(pluginId: string): Promise<void>
   stop(): Promise<void>
 }
@@ -78,10 +83,11 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   const services = new ServiceRegistry()
   const hooks = new HookPipeline(options.enabledPluginIds, options.hookLogger)
   const events = new PluginEvents(requests, options.database)
-  const plugins = new PluginHost(registries, services, options.development, hooks, events)
+  const jobs = new PluginJobs(registries.jobs, requests, options.enabledPluginIds, options.jobQueue, options.database)
+  const plugins = new PluginHost(registries, services, options.development, hooks, events, jobs)
   await plugins.start(installations, failures)
   return {
-    plugins, registries, requests, services, hooks, events,
+    plugins, registries, requests, services, hooks, events, jobs,
     async reloadPlugin(pluginId) {
       let pendingDiscovery: typeof discoveries | undefined
       await plugins.reload(pluginId, async () => {
@@ -96,7 +102,10 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
         return plan
       })
       if (pendingDiscovery) discoveries = pendingDiscovery
+      await jobs.refreshWorker()
     },
-    stop: () => plugins.stop(),
+    async stop() {
+      try { await jobs.stopWorker() } finally { await plugins.stop() }
+    },
   }
 }

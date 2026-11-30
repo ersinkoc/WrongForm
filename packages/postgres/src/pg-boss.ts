@@ -1,8 +1,14 @@
 import { PgBoss } from 'pg-boss'
+import type { JobInsert, Schedule } from 'pg-boss'
 import postgres from 'postgres'
-import type { JobPayload, QueueJobHandler, SqlExecutor, SubscribeOutbox, TransactionalJobQueue, WorkerJobQueue } from '@wrongform/kernel'
+import type {
+  CronQueueJob, JobPayload, PluginJobQueue, QueueJobHandler, QueueSendOptions,
+  SqlExecutor, SubscribeOutbox, TransactionalJobQueue, WorkerJobQueue,
+} from '@wrongform/kernel'
 
-export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue {
+const PLUGIN_CRON_KEY = 'wrongform-plugin'
+
+export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue, PluginJobQueue {
   readonly #boss: PgBoss
 
   constructor(connectionString: string, reportFailure: () => void) {
@@ -18,6 +24,31 @@ export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue {
     return this.#boss.createQueue(name)
   }
 
+  ensurePluginQueue(name: string): Promise<void> {
+    return this.#boss.createQueue(name, { policy: 'exclusive' })
+  }
+
+  send(name: string, data: JobPayload, options: QueueSendOptions): Promise<string | null> {
+    return this.#boss.send(name, data, options)
+  }
+
+  configureCron(name: string, cron: string | null): Promise<void> {
+    return cron === null
+      ? this.#boss.unschedule(name, PLUGIN_CRON_KEY)
+      : this.#boss.schedule(name, cron, { kind: 'cron' }, { tz: 'UTC', key: PLUGIN_CRON_KEY })
+  }
+
+  async listCronQueues(): Promise<readonly string[]> {
+    const queues: string[] = []
+    let after: Pick<Schedule, 'name' | 'key'> | undefined
+    for (;;) {
+      const rows = await this.#boss.getSchedules(undefined, undefined, { limit: 500, ...(after ? { after } : {}) })
+      for (const row of rows) if (row.key === PLUGIN_CRON_KEY) queues.push(row.name)
+      if (rows.length < 500) return queues
+      after = rows.at(-1)
+    }
+  }
+
   async work(name: string, handler: QueueJobHandler): Promise<() => Promise<void>> {
     const id = await this.#boss.work<unknown, void>(name, { batchSize: 1, pollingIntervalSeconds: 1 }, async ([job]) => {
       if (job) await handler({ id: job.id, data: job.data, signal: job.signal })
@@ -28,7 +59,17 @@ export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue {
 
   async enqueueBatch(name: string, jobs: readonly JobPayload[], transaction: SqlExecutor): Promise<void> {
     if (!jobs.length) return
-    const inserted = await this.#boss.insert(name, jobs.map(data => ({ data })), {
+    const inserted = await this.#insert(name, jobs.map(data => ({ data })), transaction)
+    if (inserted?.length !== jobs.length) throw new Error('pg-boss did not enqueue the complete batch')
+  }
+
+  async writeCronJobs(name: string, jobs: readonly CronQueueJob[], transaction: SqlExecutor): Promise<void> {
+    // The cron occurrence supplies stable job IDs. A replay can conflict with a stored job.
+    if (jobs.length) await this.#insert(name, jobs, transaction)
+  }
+
+  #insert(name: string, jobs: readonly JobInsert[], transaction: SqlExecutor): Promise<string[] | null> {
+    return this.#boss.insert(name, [...jobs], {
       returnId: true,
       db: {
         async executeSql(text, values = []) {
@@ -41,7 +82,6 @@ export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue {
         },
       },
     })
-    if (inserted?.length !== jobs.length) throw new Error('pg-boss did not enqueue the complete batch')
   }
 
   close(): Promise<void> {

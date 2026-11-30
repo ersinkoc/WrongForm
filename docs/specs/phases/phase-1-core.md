@@ -477,14 +477,15 @@ core.rate_limit_buckets (
 - Kabul kriterleri: Bozuk iş seçenekleri ve payload reddedilir. Dönüşümlü şema çalıştırıldığında handler doğrulanmış çıktıyı alır. Aynı kısa iş adı iki eklentide farklı pg-boss adları üretir.
 
 ### P1-T10 — Kernel: event tüketimi ve işler
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T10h
-- Referans: `06 §6`, bu dosya §2.6, `01 §11`
-- Dosyalar: `packages/kernel/src/events/*`, `packages/kernel/src/jobs/*`
+- Referans: `06 §6, §7, §9`, bu dosya §2.6, `01 §11`
+- Dosyalar: `packages/kernel/src/events/*`, `packages/kernel/src/jobs/*`, `packages/kernel/src/{index,plugins/context,plugins/host}.ts`, `packages/postgres/src/pg-boss.ts`
 - İş: pg-boss sarmalayıcısı (`define/enqueue/cron`, eklenti öneki). Tüketim, dead ve yerel bildirimleri önceki alt görevlerin birleşik kabul kriterleriyle doğrula.
 - Kabul kriterleri:
   - Handler iki kez tetiklense de bir kez işlenir (idempotentlik testi).
   - 10 başarısızlık → `dead`; elle yeniden deneme çalışır.
+  - Kurulu eklenti tanımladığı işi gecikmeli ve tenant kapsamlı sıraya alır. Aynı anahtar iki tenant arasında çakışmaz. Cron aktif tenant'lara dağıtılır ve aynı tetikleme tekrar iş yazmaz.
 
 ### P1-T11 — Kernel: sırlar, eklenti konfigürasyonu, KV
 - [ ] Durum

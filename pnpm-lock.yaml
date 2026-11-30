@@ -328,6 +328,9 @@ importers:
         specifier: 4.1.0
         version: 4.1.0
     devDependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
       '@wrongform/kernel':
         specifier: workspace:*
         version: link:../kernel

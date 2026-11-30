@@ -355,6 +355,10 @@ Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tü
 
 İş tanımı setup'ta kısa adla kaydedilir. Kuyruk adı `<pluginId>.<name>` olur. Kuyruğa yazılacak JSON girişi vld ile doğrulanır ve iş çalışırken yeniden doğrulanarak handler'a vld çıktısı verilir. `cron` tanımının şeması boş nesneyi giriş olarak kabul eder. `JobContext`, `id`, `tenantId`, `now` ve `signal` taşır.
 
+`jobs` katkısı ile bildirilen ve onaylanan `jobs` izni, eklentiye kendi işlerini kaydetme ve sıraya alma yetkisi verir. İş, çağrının etkin tenant kapsamını taşır. Platform kapsamındaki bir çağrıdan yalnız çekirdek eklenti platform işi oluşturabilir. Eklentinin tenant'taki etkinliği sıraya alırken ve handler çağrısından önce denetlenir. `startAfter` en erken başlama zamanıdır. Aynı tenant, iş adı ve `singletonKey` için sırada, yeniden denemede veya çalışan bir iş varsa `conflict.job_singleton` döner.
+
+Cron UTC'de çalışır. Bir cron tetiklemesi, eklentinin etkin olduğu aktif tenant'lara boş nesne girdisiyle iş dağıtır. Aynı tetiklemenin aynı tenant'a tekrar yazılması iş kimliğiyle tekilleştirilir. İşler en az bir kez teslim edilir. Handler hatası kuyrukta sabit bir mesajla saklanır.
+
 Contribution, servis sağlama ve lifecycle callback kayıtları sunucu entry'sinin setup aşamasında yapılır. `onStart` ve `onStop` callback'leri senkron olabilir veya Promise döndürebilir. Stop sonrasında bağlam ile önceden alınan kayıt ve servis metotları iptal edilir. `adminPages` katkısının kayıt adı `id`'dir. Yerelleştirme girdileri `messages:<locale>`, `address:<country>` ve `phone:<country>` olarak ayrı kaydedilir.
 
 ## 8. İstemci bağlamları
