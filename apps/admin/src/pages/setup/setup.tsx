@@ -5,6 +5,7 @@ import { RequestError, useAction, useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { loginPath } from '../../router.js'
 import styles from '../../app.module.css'
+import { PageHeading } from '../../page-heading.js'
 
 export default function Setup({ destination, publicUrl, smtpSetupAvailable }: {
   readonly destination: string
@@ -40,7 +41,7 @@ export default function Setup({ destination, publicUrl, smtpSetupAvailable }: {
   }
 
   return <>
-    <h1>{t('setup.title')}</h1>
+    <PageHeading>{t('setup.title')}</PageHeading>
     <p>{t('setup.intro')}</p>
     <form method="post" className={styles.form} onSubmit={submit} aria-busy={busy}>
       <Field label={t('setup.key')} description={t('setup.keyHelp')} required>{control =>

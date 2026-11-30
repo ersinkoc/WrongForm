@@ -57,6 +57,8 @@ Yönetim uygulaması `/admin/login`, `/admin/account/security`, `/admin/invitati
 
 İlk yönetici kurulumu açıksa düz giriş sayfası `/admin/setup` yoluna yönlendirir. Kurulum tamamlandıysa veya bu dağıtımda kapalıysa kurulum sayfası girişe döner. Başarılı hesap oluşturma sonrasında kullanıcı normal giriş ve MFA akışını izler.
 
+Yönetim sayfaları ve aynı URL içindeki kimlik adımları geçerli görünümü belirten yerelleştirilmiş bir belge başlığı kullanır. Başlık sayfa, kimlik adımı veya dil değiştiğinde güncellenir. Geçici yükleme görünümünde `WrongForm` başlığı kullanılır. Alt bölüm ve dialog başlıkları geçerli sayfanın belge başlığını korur.
+
 ## 4. Uç noktalar
 
 ### 4.1 Oturum ve kimlik (Faz 1, Faz 7)

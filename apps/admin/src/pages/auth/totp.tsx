@@ -7,6 +7,7 @@ import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { homePath, loginPath } from '../../router.js'
 import styles from '../../app.module.css'
+import { PageHeading } from '../../page-heading.js'
 
 function inputCode(event: FormEvent<HTMLFormElement>): string {
   event.preventDefault()
@@ -16,7 +17,7 @@ function inputCode(event: FormEvent<HTMLFormElement>): string {
 function Recovery({ codes, complete }: { readonly codes: readonly string[]; readonly complete: () => void }) {
   const { t } = useMessages()
   return <>
-    <h1>{t('auth.recovery')}</h1>
+    <PageHeading>{t('auth.recovery')}</PageHeading>
     <p>{t('auth.recoveryHelp', { codes: codes.length })}</p>
     <ul className={styles.codes}>{codes.map(code => <li key={code}><code>{code}</code></li>)}</ul>
     <Button onClick={complete}>{t('app.continue')}</Button>
@@ -32,7 +33,7 @@ function SetupForm({ enrollment, onConfirmed }: { readonly enrollment: TotpEnrol
     void run(async () => { onConfirmed((await client.confirmTotp(code)).recoveryCodes) })
   }
   return <>
-    <h1>{t('auth.setup')}</h1>
+    <PageHeading>{t('auth.setup')}</PageHeading>
     <p>{t('auth.setupHelp')}</p>
     <a className={styles.secondaryLink} href={enrollment.uri}>{t('auth.setupAction')}</a>
     <Field label={t('auth.setupKey')}>{control => <Input {...control} value={enrollment.secret} readOnly className={styles.mono} />}</Field>
@@ -69,7 +70,7 @@ function AccountSecurity({ challengeId, destination = homePath }: { readonly cha
   }
 
   return <>
-    <h1>{t(challengeId ? 'auth.verify' : 'navigation.security')}</h1>
+    <PageHeading>{t(challengeId ? 'auth.verify' : 'navigation.security')}</PageHeading>
     {challengeId && <form className={styles.form} onSubmit={submit} aria-busy={busy}>
       <Field label={t('auth.code')} description={t('auth.verifyHelp')} required>{control =>
         <Input {...control} name="code" autoComplete="one-time-code" maxLength={22} />}</Field>
@@ -94,7 +95,7 @@ export default function TotpSettings() {
   const [status, retry] = useResource(client.totpStatus)
   if (status.kind === 'ready' && status.value.available && !status.value.enrolled) return <AccountSecurity />
   return <>
-    <h1>{t('navigation.security')}</h1>
+    <PageHeading>{t('navigation.security')}</PageHeading>
     {status.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
     {status.kind === 'error' && <>
       <RequestError error={status.error} />

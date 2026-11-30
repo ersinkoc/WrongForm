@@ -30,6 +30,13 @@ try {
   if (phase === 'setup') {
     step = 'open the installation wizard'
     await page.getByRole('heading', { name: 'Set up WrongForm', exact: true }).waitFor()
+    await expect(page).toHaveTitle('Set up WrongForm | WrongForm')
+    await page.getByRole('combobox', { name: 'Language' }).click()
+    await page.getByRole('option', { name: 'Türkçe' }).click()
+    await expect(page).toHaveTitle('WrongForm kurulumu | WrongForm')
+    await page.getByRole('combobox', { name: 'Dil' }).click()
+    await page.getByRole('option', { name: 'English' }).click()
+    await expect(page).toHaveTitle('Set up WrongForm | WrongForm')
     step = 'fill the installation fields'
     await page.getByLabel('Installation key').fill(readFileSync(0, 'utf8').trim())
     await page.getByRole('textbox', { name: 'Public URL', exact: true }).fill(origin)
@@ -49,11 +56,14 @@ try {
     if (submitted.status() !== 204) throw new Error('Setup request was rejected')
   }
 
+  step = 'open the sign-in page'
   await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
+  await expect(page).toHaveTitle('Sign in | WrongForm')
   if (!mailbox) await expect(page.getByRole('link', { name: 'Sign in with an email link' })).toHaveCount(0)
   if (mailbox && saved) {
     step = 'request an administrator sign-in link'
     await page.getByRole('link', { name: 'Sign in with an email link' }).click()
+    await expect(page).toHaveTitle('Request a sign-in link | WrongForm')
     await page.getByLabel('Email address').fill(email)
     await page.getByRole('button', { name: 'Send link' }).click()
     step = 'read the administrator sign-in link from Mailpit'
@@ -77,17 +87,21 @@ try {
     await page.getByLabel(/^Password\b/u).fill(password)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   }
+  step = 'open the authenticator challenge'
   await page.getByRole('heading', { name: 'Verify your identity', exact: true }).waitFor()
+  await expect(page).toHaveTitle('Verify your identity | WrongForm')
 
   step = 'verify the authenticator'
   const currentCounter = () => Math.floor(Date.now() / 30_000)
   if (!saved) {
     await page.getByRole('button', { name: 'Set up an authenticator', exact: true }).click()
     const secret = await page.getByLabel('Setup key').inputValue()
+    await expect(page).toHaveTitle('Set up an authenticator | WrongForm')
     const counter = currentCounter()
     await page.getByLabel('Verification code').fill(verificationCode(secret, counter))
     await page.getByRole('button', { name: 'Confirm setup', exact: true }).click()
     await page.getByRole('heading', { name: 'Recovery codes', exact: true }).waitFor()
+    await expect(page).toHaveTitle('Recovery codes | WrongForm')
     await page.getByText(/^Save these 10 recovery codes now\./u).waitFor()
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
     writeFileSync(totpFile, JSON.stringify({ secret, counter, publicUrl: origin }), { flag: 'wx', mode: 0o600 })
@@ -105,10 +119,14 @@ try {
     await page.goto(new URL(platformPath, origin).href)
   }
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
+  await expect(page).toHaveTitle('Platform tenants | WrongForm')
   step = 'read the enrolled authenticator status'
   await page.getByRole('link', { name: 'Account security', exact: true }).click()
   await page.getByText('Your authenticator is active.', { exact: true }).waitFor()
+  await expect(page).toHaveTitle('Account security | WrongForm')
   await expect(page.getByRole('button', { name: 'Set up an authenticator', exact: true })).toHaveCount(0)
+  await page.goBack()
+  await expect(page).toHaveTitle('Platform tenants | WrongForm')
   if (mailbox && !saved) {
     step = 'sign out and verify session revocation'
     const session = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')

@@ -1245,9 +1245,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Canlı tarayıcı güncel eklenti adayını onaylar, eski adayı reddeder ve yeniden başlatma durumunu gösterir. Sağlık ekranı `503` yanıtında kontrol ayrıntılarını gösterir. İş ekranı farklı sayfa imleçleriyle iki görünümü yükler ve onaylanan teslimi yeniden denemeye alır. Tenant kullanıcısı platform ekranlarını açamaz.
 - Doğrulama: Chromium ve PostgreSQL 19, gerçek eklenti yükseltmesinde güncel adayın onayını ve eski adayın reddini, ayrıntılı sağlıkta `200` ve `503` durumlarını, ayrı cursor'ları, teslim neslini ve platform erişim sınırını doğruladı. `pnpm verify`, `pnpm test:db` ve `pnpm build` başarılı.
 
+### P1-T22f — Yönetim sayfaları ve kimlik adımlarının belge başlıkları
+
+- [x] Durum
+- Bağımlılık: P1-T22a, P1-T17ja, P1-T24i
+- Referans: `00 §6`, `02 §6–§7`, `07 §3`, `ADR 0128`
+- Dosyalar: `apps/admin/src/{page-heading,main}.tsx`, `apps/admin/src/pages/{auth/*,setup/setup,paged-table,settings/{organization,workspaces,workspace-grants},platform/jobs}.tsx`, `deploy/smoke-browser.mjs`, `packages/postgres/src/admin.integration.test.ts`
+- İş: Etkin yönetim veya kimlik görünümüne göre tarayıcı belge başlığını yerelleştir. Modal ve alt bölüm başlıkları belge başlığını değiştirmez.
+- Kabul kriterleri: Üretim imajında Chromium başlığın kurulum, giriş, MFA, kurtarma kodu, platform ve güvenlik görünümlerini takip ettiğini doğrular. Dili değiştirmek ve tarayıcıda geri gitmek başlığı günceller. Canlı yönetim testinde çalışma alanları sayfası izin dialog'u açıldığında da başlığını korur.
+- Doğrulama: `pnpm verify --maxWorkers=1` 1.269, `pnpm test:db --maxWorkers=1` 51 testle geçti. Temiz Chromium Compose provasında ilk giriş Mailpit ile 47, Mailpit olmadan 17 saniye sürdü. Yeniden başlatma sonrası giriş ve başlık kontrolleri geçti. Altı npm sürümünün yayın yaşı için yalnız yerel provada geçici istisna kullanıldı.
+
 ### P1-T22 — `apps/admin` kabuğu ve ayar ekranları
 - [ ] Durum
-- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T18k, P1-T22a, P1-T22b, P1-T22c, P1-T22d, P1-T22e
+- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T18k, P1-T22a, P1-T22b, P1-T22c, P1-T22d, P1-T22e, P1-T22f
 - Referans: `07 §4.1–§4.3`
 - Dosyalar: `apps/admin/src/{main,router,app-shell,api}.tsx`, `pages/auth/*`, `pages/settings/*`, `pages/platform/*`
 - İş: küçük kendi router'ımız (History API + desen eşleme, kod bölme), `@wrongform/sdk` taslağı (Faz 1 uçları), oturum ve izin bağlamı, tenant değiştirici, gezinme. Sayfalar: giriş, MFA, magic link, davet kabul; ayarlar: genel, üyeler, roller, workspace'ler, API anahtarları, eklentiler (JSON Schema'dan otomatik config formu), audit; platform: tenant'lar, planlar, eklentiler, işler. i18n `tr`, `en`.

@@ -61,7 +61,7 @@ export function WorkspaceGrants({ workspace, close }: { readonly workspace: Work
     {selected === 'new' ? <GrantForm workspaceId={workspace.id} options={options} done={done} />
       : selected ? <RecordDetails id={selected.id} load={read}>
         {item => <GrantForm workspaceId={workspace.id} item={item} options={options} done={done} />}
-      </RecordDetails> : <PagedTable key={generation} title={t('workspace.grants')} empty={t('workspace.noGrants')} load={load}
+      </RecordDetails> : <PagedTable heading="h2" key={generation} title={t('workspace.grants')} empty={t('workspace.noGrants')} load={load}
         action={<Button onClick={() => select('new')}>{t('workspace.newGrant')}</Button>} columns={[
           { id: 'principal', header: t('workspace.principal'), rowHeader: true,
             cell: grant => options.find(option => option.value === grant.principalId)?.label ?? grant.principalId },

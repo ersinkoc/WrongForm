@@ -13,6 +13,7 @@ import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
 import { afterLogin, homePath, Link, loginPath, matchPath, navigate, setupPath, useRoute } from './router.js'
 import styles from './app.module.css'
+import { PageHeading } from './page-heading.js'
 
 const Login = lazy(() => import('./pages/auth/login.js'))
 const Setup = lazy(() => import('./pages/setup/setup.js'))
@@ -93,7 +94,7 @@ function Overview({ profile }: { readonly profile: AccountProfile }) {
   const { t } = useMessages()
   const membership = profile.memberships.find(member => member.tenantId === profile.activeTenantId)
   return <>
-    <h1>{t('navigation.home')}</h1>
+    <PageHeading>{t('navigation.home')}</PageHeading>
     <Card className={styles.overviewCard}>
       {membership ? <>
         <h2>{membership.tenantName}</h2>
@@ -146,7 +147,7 @@ function Admin() {
   return <AppShell profile={profile} pages={visible} pathname={pathname}>
     <Suspense fallback={<Loading />}>
       {!current || !visible.includes(current) ? <>
-        <h1>{t(current ? 'app.noAccess' : 'app.notFound')}</h1><Link href={homePath}>{t('app.backHome')}</Link>
+        <PageHeading>{t(current ? 'app.noAccess' : 'app.notFound')}</PageHeading><Link href={homePath}>{t('app.backHome')}</Link>
       </> : Page ? <TenantScope profile={profile}><Page /></TenantScope> : <Overview profile={profile} />}
     </Suspense>
   </AppShell>

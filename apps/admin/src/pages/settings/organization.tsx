@@ -7,6 +7,7 @@ import { useMessages } from '../../i18n.js'
 import styles from '../../app.module.css'
 import { SettingsForm, TextField } from './settings-form.js'
 import management from './settings.module.css'
+import { PageHeading } from '../../page-heading.js'
 
 const color = v.string().trim().regex(/^(?:#[0-9a-f]{3}|#[0-9a-f]{6})?$/iu).transform(value => value.toLowerCase() || null)
 const settings = v.strictObject({ name: v.string().trim().min(1).max(160), locale: v.string().trim().min(2).max(64),
@@ -42,14 +43,14 @@ export default function Organization() {
   const load = useCallback((signal: AbortSignal) => Promise.all([client.tenantRevision(signal), client.usage(signal)]), [client])
   const [data, retry] = useResource(load)
   const [saved, setSaved] = useState<Revision<TenantDetails> | null>(null)
-  if (data.kind === 'loading') return <><h1>{t('navigation.general')}</h1><p role="status">{t('app.loading')}</p></>
-  if (data.kind === 'error') return <><h1>{t('navigation.general')}</h1><RequestError error={data.error} />
+  if (data.kind === 'loading') return <><PageHeading>{t('navigation.general')}</PageHeading><p role="status">{t('app.loading')}</p></>
+  if (data.kind === 'error') return <><PageHeading>{t('navigation.general')}</PageHeading><RequestError error={data.error} />
     <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>
   const [current, { usage, limits }] = data.value
   const record = saved ?? current
   const tenant = record.value
   return <>
-    <h1>{tenant.name}</h1>
+    <PageHeading view={t('navigation.general')}>{tenant.name}</PageHeading>
     <div className={styles.stats}>
       <Card><dl><dt>{t('tenant.plan')}</dt><dd>{tenant.planId}</dd></dl></Card>
       <Card><dl><dt>{t('tenant.members')}</dt><dd>{formatNumber(usage.members)}</dd></dl></Card>

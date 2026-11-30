@@ -239,6 +239,8 @@ async function exerciseAccessManagement(page: Page) {
   await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Design operations')
   await submit()
   await page.getByRole('button', { name: 'Access grants Design operations' }).click()
+  await browserExpect(dialog.getByRole('heading', { name: 'Access grants', exact: true, level: 2 })).toBeVisible()
+  await browserExpect(page).toHaveTitle('Workspaces | WrongForm')
   await dialog.getByRole('button', { name: 'Add access grant' }).click()
   await choose(page, 'Principal ID', 'Project coordinator')
   await dialog.getByRole('checkbox', { name: 'forms:read', exact: true }).check()

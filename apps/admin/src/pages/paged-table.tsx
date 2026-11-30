@@ -4,11 +4,12 @@ import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { RequestError, useAction, useResource } from '../api.js'
 import { useMessages } from '../i18n.js'
+import { PageHeading } from '../page-heading.js'
 import styles from '../app.module.css'
 
 interface Page<Row> { readonly items: readonly Row[]; readonly nextCursor: string | null }
 
-export function PagedTable<Row extends { id: string }>({ title, empty, load, columns, action, heading: Heading = 'h1' }: {
+export function PagedTable<Row extends { id: string }>({ title, empty, load, columns, action, heading = 'h1' }: {
   readonly title: string
   readonly empty: string
   readonly load: (cursor?: string | null, signal?: AbortSignal) => Promise<Page<Row>>
@@ -23,7 +24,7 @@ export function PagedTable<Row extends { id: string }>({ title, empty, load, col
   const { busy, error, run } = useAction()
   const cursor = more ? more.nextCursor : result.kind === 'ready' ? result.value.nextCursor : null
   return <>
-    <div className={styles.pageHeading}><Heading>{title}</Heading>{action}</div>
+    <div className={styles.pageHeading}>{heading === 'h1' ? <PageHeading>{title}</PageHeading> : <h2>{title}</h2>}{action}</div>
     {result.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
     {result.kind === 'error' && <><RequestError error={result.error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>}
     {result.kind === 'ready' && <>

@@ -7,6 +7,7 @@ import { PagedTable } from '../paged-table.js'
 import { SettingsDialog } from '../settings/settings-form.js'
 import styles from '../../app.module.css'
 import operations from './operations.module.css'
+import { PageHeading } from '../../page-heading.js'
 
 const checks = ['postgres', 'migrations', 'criticalPlugins'] as const
 const counters = ['queued', 'deferred', 'blocked', 'ready', 'active', 'failed', 'total'] as const
@@ -100,7 +101,7 @@ function DeliveryList() {
 export default function PlatformJobs() {
   const { t } = useMessages()
   return <>
-    <h1>{t('navigation.platformJobs')}</h1>
+    <PageHeading>{t('navigation.platformJobs')}</PageHeading>
     <SystemHealth />
     <Tabs.Root className={operations.tabs} defaultValue="queues">
       <Tabs.List aria-label={t('navigation.platformJobs')}>

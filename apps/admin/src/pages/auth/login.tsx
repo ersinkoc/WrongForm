@@ -6,6 +6,7 @@ import { useMessages } from '../../i18n.js'
 import { afterLogin, Link, loginPath, navigate } from '../../router.js'
 import styles from '../../app.module.css'
 import { TotpChallenge } from './totp.js'
+import { PageHeading } from '../../page-heading.js'
 
 export default function Login({ url }: { readonly url: URL }) {
   const challenge = url.searchParams.get('challengeId')
@@ -25,7 +26,7 @@ function SignInForm({ destination, preferMagic }: { readonly destination: string
   if (availability.kind === 'loading') return <p role="status">{t('app.loading')}</p>
   if (availability.kind === 'error' || availability.value.providers.length === 0) {
     return <>
-      <h1>{t('auth.signIn')}</h1>
+      <PageHeading>{t('auth.signIn')}</PageHeading>
       {availability.kind === 'error' ? <RequestError error={availability.error} /> : <p>{t('auth.noProviders')}</p>}
       <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
     </>
@@ -51,7 +52,7 @@ function SignInForm({ destination, preferMagic }: { readonly destination: string
   }
 
   return <>
-    <h1>{t(magic ? 'auth.requestLink' : 'auth.signIn')}</h1>
+    <PageHeading>{t(magic ? 'auth.requestLink' : 'auth.signIn')}</PageHeading>
     <form className={styles.form} onSubmit={submit} aria-busy={busy}>
       <Field label={t('auth.email')} required>{control => <Input {...control} name="email" type="email" autoComplete="username" maxLength={254} />}</Field>
       {!magic && <Field label={t('auth.password')} required>{control => <Input {...control} name="password" type="password" autoComplete="current-password" />}</Field>}

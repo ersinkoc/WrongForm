@@ -8,6 +8,7 @@ import app from '../../app.module.css'
 import { ChoiceField, collectPages, RecordDetails, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 import styles from './settings.module.css'
 import { WorkspaceGrants } from './workspace-grants.js'
+import { PageHeading } from '../../page-heading.js'
 
 const workspaceForm = v.strictObject({ name: v.string().trim().min(1).max(160), parentId: v.string() })
 
@@ -89,7 +90,7 @@ export default function Workspaces() {
   const [selection, select] = useState<Selection>(null)
   const complete = () => { select(null); refresh() }
   return <>
-    <div className={app.pageHeading}><h1>{t('navigation.workspaces')}</h1>
+    <div className={app.pageHeading}><PageHeading>{t('navigation.workspaces')}</PageHeading>
       {data.kind === 'ready' && data.value.length > 0 && <Button onClick={() => select('new')}>{t('workspace.new')}</Button>}
     </div>
     {data.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
