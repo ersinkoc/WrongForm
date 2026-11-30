@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { newId, RequestContextStore, toProblem, WfError } from '@wrongform/kernel'
-import type { RequestContext } from '@wrongform/kernel'
+import type { RateLimitDecision, RateLimiter, RequestContext } from '@wrongform/kernel'
 import { Hono } from 'hono'
 import { createClientIpResolver } from './client-ip.js'
 import { routePath } from './route.js'
@@ -8,7 +8,8 @@ import type { HttpParameter, HttpRequest, HttpRoute } from './route.js'
 import { checkSessionCsrf, createResponsePolicy } from './security.js'
 import type { HttpSecurityOptions } from './security.js'
 
-type ServerEnvironment = { Bindings: { readonly scope: RequestContext; readonly cspNonce: string } }
+type RequestBindings = { readonly scope: RequestContext; readonly cspNonce: string; rateLimit?: RateLimitDecision }
+type ServerEnvironment = { Bindings: RequestBindings }
 
 function problemResponse(error: unknown, requestId: string): Response {
   const problem = toProblem(error, requestId)
@@ -45,7 +46,11 @@ export interface HttpApp {
   fetch(request: Request, peerAddress?: string): Promise<Response>
 }
 
-export function createHttpAdapter(routes: readonly HttpRoute[], security: HttpSecurityOptions = {}): HttpApp {
+export function createHttpAdapter(
+  routes: readonly HttpRoute[],
+  security: HttpSecurityOptions = {},
+  rateLimiter?: Pick<RateLimiter, 'consume'>,
+): HttpApp {
   const requests = security.requests ?? new RequestContextStore()
   const resolveClientIp = createClientIpResolver(security.trustedProxies ?? [])
   const applyResponsePolicy = createResponsePolicy(security.publicUrl)
@@ -54,13 +59,22 @@ export function createHttpAdapter(routes: readonly HttpRoute[], security: HttpSe
   router.onError((error, context) => problemResponse(error, context.env.scope.requestId))
 
   for (const route of routes) {
+    if (route.rateLimit && !rateLimiter) throw new TypeError(`Missing rate limiter for route ${route.operationId}`)
     router.on(route.method.toUpperCase(), routePath(route), async context => {
       const request = context.req.raw
       const params = context.req.param()
       const { scope, cspNonce } = context.env
       const input: HttpRequest = { request, params, requestId: scope.requestId, clientIp: scope.clientIp ?? null, cspNonce }
       const identity = route.authentication ? await security.authenticate?.(input) : undefined
-      const dispatch = () => {
+      const dispatch = async () => {
+        if (route.rateLimit && rateLimiter) {
+          const rule = await route.rateLimit(input, requests.require())
+          if (rule) {
+            const decision = await rateLimiter.consume(rule)
+            context.env.rateLimit = decision
+            if (!decision.allowed) throw new WfError('rate_limited', 'The request rate limit has been reached')
+          }
+        }
         if (route.parameters?.length) validateParameters(request, params, route.parameters)
         return route.handler(input)
       }
@@ -87,11 +101,12 @@ export function createHttpAdapter(routes: readonly HttpRoute[], security: HttpSe
         clientIp: resolveClientIp(peerAddress, request.headers.get('x-forwarded-for')),
         permissions: { tenant: new Set(), workspaces: new Map() },
       }
+      const bindings: RequestBindings = { scope, cspNonce }
       return requests.run(scope, async () => {
         try {
-          return applyResponsePolicy(await router.fetch(request, { scope, cspNonce }), requestId, cspNonce)
+          return applyResponsePolicy(await router.fetch(request, bindings), requestId, cspNonce, bindings.rateLimit)
         } catch (error) {
-          return applyResponsePolicy(problemResponse(error, requestId), requestId, cspNonce)
+          return applyResponsePolicy(problemResponse(error, requestId), requestId, cspNonce, bindings.rateLimit)
         }
       })
     },

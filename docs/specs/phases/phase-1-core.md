@@ -96,7 +96,7 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 - İstemci IP'si TCP eşinin adresinden başlar. `X-Forwarded-For` sağdan sola yalnız `trustedProxies` eşleşmeleri boyunca izlenir ve ilk güvenilmeyen adres seçilir. Zincirin kullanılan bölümünde geçersiz adres varsa TCP eşine dönülür. IPv4 eşlemeli IPv6 adresleri tek IPv4 biçimine alınır.
 - CSRF: doğrulanmış cookie oturumuyla durum değiştiren isteklerde `X-WF-CSRF` ve tekil `wf_csrf` cookie'si, sunucunun oturuma bağladığı CSRF token'ıyla eşleşmelidir. Başarısızlık `403 auth.csrf_invalid` döner. Doğrulanmış API anahtarı ve respondent token'ı bu kontrolden muaftır.
 - HTTP yanıtları `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` ve CSP taşır. CSP, aynı origin modüllerine ve istek başına nonce'lu script ve stil öğelerine izin verir. HTML yanıtları önbelleğe alınmaz. Faz 1 varsayılanında iframe içinde gösterim kapalıdır. HTTPS public URL yapılandırıldığında HSTS uygulanır.
-- Rate limit: Postgres tabanlı kayan pencere (`core.rate_limit_buckets`, §2.8); anahtarlar `login:<email>`, `login-ip:<ip>`, `magic:<email>`, `api:<keyId>`. Süreç içi kısa önbellek (`@oxog/cachekeeper`) ile DB yükü azaltılır.
+- Rate limit: rota, güvenilir istek bağlamından politika ve anahtar seçer. `login`, `login-ip`, `magic` ve `api` anahtarlarının öznesi, kurulum anahtarından türetilen HMAC ile saklanır. Postgres, her anahtarın kayan penceresini ve kabul kararını yönetir (§2.8). Süreç içi `@oxog/cachekeeper` en fazla bir saniye süreyle yalnız ret kararını tutar.
 - Statik: `/admin/*` → `apps/admin/dist`, SPA fallback; `/_plugins/*` immutable cache.
 - **Import map** (`apps/server/src/http/import-map.ts`): güvenilir tenant bağlamında etkin eklentilerin seçilen istemci girişleri ve dağıtımın sağladığı ortak modül URL'leri, her biri için SRI (`01 §7`).
 
@@ -150,6 +150,8 @@ core.rate_limit_buckets (
   PRIMARY KEY (key, window_start)
 )  -- RLS yok; eski pencereler 1 saatte bir silinir
 ```
+
+Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir. Postgres saati, anahtara özel transaction kilidi alındıktan sonra okunur. Birden fazla süreç aynı sınırı paylaşır. Worker, açılışta ve saatlik olarak en uzun yapılandırılmış pencerenin dışındaki sayaçları temizler. Varsayılan en uzun pencere bir saattir ve aynı kurulumun süreçlerinde ortak olmalıdır.
 
 ## 3. Görevler
 
@@ -674,9 +676,17 @@ core.rate_limit_buckets (
 - İş: Bağlantı eşinden istemci IP'sini çöz. Anonim ve kimliği doğrulanmış bağlamları kernel deposuna taşı. Oturum doğrulayıcısının verdiği oturuma bağlı CSRF token'ını denetle ve güvenlik başlıklarını uygula.
 - Kabul kriterleri: Güvenilmeyen proxy başlığı IP'yi değiştiremez. Eşzamanlı isteklerde kernel bağlamları ayrıdır. Geçerli oturum token çiftine izin verilir ve doğrulanmış API anahtarı muaf tutulur. Normal yanıtlar ve Problem Details aynı güvenlik başlıklarını taşır.
 
+### P1-T16f — Postgres kayan pencere ve HTTP hız sınırı
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T16e
+- Referans: `03 §3`, `07 §2`, bu dosya §2.3 ve §2.8
+- Dosyalar: `packages/kernel/src/{index,security/rate-limit*}.ts`, `packages/postgres/src/rate-limit.integration.test.ts`, `apps/server/src/{main,main.test,index,http/*}.ts`
+- İş: Anahtar başına Postgres işlemiyle kayan pencere hesapla. Rota politikalarını uygula, HTTP limit başlıklarını taşı ve worker yaşam döngüsüne sayaç temizliğini bağla.
+- Kabul kriterleri: İki Postgres bağlantı havuzundan eşzamanlı istekler tek kotayı aşmaz. Son istekler pencere dışına çıktığında kapasite geri gelir. Rota, limit dolduğunda 429 döner ve worker yalnız pencere dışındaki eski sayaçları siler.
+
 ### P1-T16 — `apps/server` kabuğu
 - [ ] Durum
-- Bağımlılık: P1-T16e, P1-T07g, P1-T09, P1-T10, P1-T12
+- Bağımlılık: P1-T16f, P1-T07g, P1-T09, P1-T10, P1-T12
 - Referans: `01 §3, §5, §7, §12`, `07 §1, §2`, bu dosya §2.3
 - Dosyalar: `apps/server/src/{main,cli}.ts`, `http/*`, `api/schemas/*`, `openapi.ts`
 - İş: modlar (`all/api/worker`), middleware zinciri, Problem Details eşleme, OpenAPI üretimi (vld `toJSONSchema`), `/healthz` `/readyz` (`@oxog/health`), statik servis, eklenti bundle servisi ve import map üretimi, OpenTelemetry (opsiyonel), graceful shutdown.

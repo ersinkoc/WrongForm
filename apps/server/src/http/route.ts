@@ -1,4 +1,5 @@
 import type { v } from '@oxog/vld'
+import type { RateLimitRule, RequestContext } from '@wrongform/kernel'
 
 export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'options'
 export type JsonSchemaSource = v.Schema<unknown, unknown, unknown>
@@ -30,6 +31,7 @@ export interface HttpRoute {
   readonly operationId: string
   readonly summary: string
   readonly authentication?: 'optional' | 'required'
+  readonly rateLimit?: (request: HttpRequest, scope: RequestContext) => RateLimitRule | null | Promise<RateLimitRule | null>
   readonly parameters?: readonly HttpParameter[]
   readonly requestBody?: JsonSchemaSource
   readonly responses: Readonly<Record<number, HttpResponseContract>>

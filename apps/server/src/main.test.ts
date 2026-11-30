@@ -54,18 +54,22 @@ test('API mode serves the HTTP application and never starts kernel workers', asy
   await expect(fetch(`${origin(server)}/healthz`)).rejects.toThrow()
 })
 
-test('worker mode runs kernel jobs and outbox without acquiring an HTTP address', async () => {
+test('worker mode runs jobs, outbox and rate limit cleanup without acquiring an HTTP address', async () => {
   const setup = fixture()
-  const server = await startServer({ mode: 'worker', ...setup })
+  const prune = vi.fn(async () => { setup.order.push('rate-limit.prune') })
+  const server = await startServer({
+    mode: 'worker', ...setup, worker: { ...setup.worker, rateLimitCleanup: { limiter: { prune }, reportFailure: vi.fn() } },
+  })
   try {
     expect(server.address).toBeNull()
     expect(setup.kernel.jobs.startWorker).toHaveBeenCalledWith(setup.worker.reportJobFailure)
     await vi.waitFor(() => expect(setup.worker.events.dispatcher.runOnce).toHaveBeenCalledOnce())
     expect(setup.worker.events.deliveries.enqueueDue).toHaveBeenCalledOnce()
+    expect(prune).toHaveBeenCalledOnce()
   } finally {
     await Promise.all([server.stop(), server.stop()])
   }
-  expect(setup.order).toEqual(['jobs.start', 'events.start', 'events.stop', 'kernel.stop', 'infrastructure.close'])
+  expect(setup.order).toEqual(['jobs.start', 'events.start', 'rate-limit.prune', 'events.stop', 'kernel.stop', 'infrastructure.close'])
 })
 
 test('all mode drains active HTTP before stopping the worker, kernel and infrastructure', async () => {

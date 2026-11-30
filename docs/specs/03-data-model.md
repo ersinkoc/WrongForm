@@ -137,7 +137,8 @@ plugin_<id>.kv (                        -- storage:own izinli eklenti, tireler a
   expires_at timestamptz, PRIMARY KEY (tenant_id, key)
 )  -- FORCE RLS; kernel tarafından ayrılmış tablo
 core.rate_limit_buckets (              -- RLS yok; eski pencereler saatlik silinir
-  key text NOT NULL, window_start timestamptz NOT NULL, count int NOT NULL,
+  key text NOT NULL,                     -- politika ad alanı ve öznenin HMAC özeti
+  window_start timestamptz NOT NULL, count int NOT NULL,  -- kabul anının milisaniye kovası
   PRIMARY KEY (key, window_start)
 )
 core.audit_seq (                       -- tenant başına audit sıra sayacı (tenant_id NULL = platform → '' anahtarı)

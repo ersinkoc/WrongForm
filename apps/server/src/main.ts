@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
-import { startEventWorker } from '@wrongform/kernel'
-import type { EventWorkerOptions, WrongformKernel } from '@wrongform/kernel'
+import { startEventWorker, startRateLimitCleanup } from '@wrongform/kernel'
+import type { EventWorkerOptions, RateLimiter, WrongformKernel } from '@wrongform/kernel'
 import { startHttpListener } from './http/listener.js'
 import type { HttpListenerOptions } from './http/listener.js'
 
@@ -10,6 +10,10 @@ type Stop = () => Promise<void>
 interface WorkerOptions {
   readonly events: EventWorkerOptions
   readonly reportJobFailure: Parameters<WrongformKernel['jobs']['startWorker']>[0]
+  readonly rateLimitCleanup?: {
+    readonly limiter: Pick<RateLimiter, 'prune'>
+    readonly reportFailure: () => void
+  }
 }
 
 export type ServerOptions = {
@@ -44,6 +48,8 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       signal?.throwIfAborted()
       cleanup.push(await startEventWorker(options.worker.events))
       signal?.throwIfAborted()
+      const policy = options.worker.rateLimitCleanup
+      if (policy) cleanup.push(startRateLimitCleanup(policy.limiter, policy.reportFailure))
     }
     if (options.mode === 'worker') return { address: null, stop }
     const listener = await startHttpListener(options.http)

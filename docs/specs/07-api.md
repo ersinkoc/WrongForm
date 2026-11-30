@@ -23,7 +23,7 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 - Filtreleme: `?filter=<url-encoded JSON>` sadece submissions ve audit uçlarında (`phase-3 §2.7` sorgu dili).
 - Idempotency: `POST` uçları `Idempotency-Key` header'ını kabul eder; 24 saat boyunca aynı anahtar aynı yanıtı döner.
 - Eşzamanlılık: güncellemelerde `If-Match: <etag>`; uyuşmazlıkta `409 conflict.stale`.
-- Hız limiti: `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` header'ları; `429 rate_limited`.
+- Hız limiti uygulanan yanıtlar önbelleğe alınmaz ve `RateLimit-Limit`, `RateLimit-Remaining` ve `RateLimit-Reset` başlıklarını taşır. Sonuncusu, pencerede yeni kapasiteye kadar kalan saniyedir. Limit dolduğunda yanıt `429 rate_limited` ve aynı saniye değeriyle `Retry-After` taşır.
 - Yetki: her uç bir izin gerektirir (`resource:action`). Tablo §4'te.
 
 ## 3. Tarayıcı (HTML) yolları

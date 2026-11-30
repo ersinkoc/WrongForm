@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { WfError } from '@wrongform/kernel'
-import type { RequestContext, RequestContextStore } from '@wrongform/kernel'
+import type { RateLimitDecision, RequestContext, RequestContextStore } from '@wrongform/kernel'
 import type { HttpRequest } from './route.js'
 
 export type HttpIdentity = Pick<RequestContext, 'tenantId' | 'permissions'> & {
@@ -38,7 +38,7 @@ export function checkSessionCsrf(request: Request, identity: HttpIdentity): void
 
 export function createResponsePolicy(publicUrl: string | undefined) {
   const hsts = publicUrl !== undefined && new URL(publicUrl).protocol === 'https:'
-  return (response: Response, requestId: string, nonce: string) => {
+  return (response: Response, requestId: string, nonce: string, rateLimit?: RateLimitDecision) => {
     const headers = new Headers(response.headers)
     headers.set('X-Request-ID', requestId)
     headers.set('X-Content-Type-Options', 'nosniff')
@@ -56,6 +56,14 @@ export function createResponsePolicy(publicUrl: string | undefined) {
     else headers.delete('Strict-Transport-Security')
     if (headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() === 'text/html') {
       headers.set('Cache-Control', 'no-store')
+    }
+    if (rateLimit) {
+      const reset = String(Math.ceil(rateLimit.resetAfterMs / 1000))
+      headers.set('RateLimit-Limit', String(rateLimit.limit))
+      headers.set('RateLimit-Remaining', String(rateLimit.remaining))
+      headers.set('RateLimit-Reset', reset)
+      headers.set('Cache-Control', 'no-store')
+      if (!rateLimit.allowed) headers.set('Retry-After', reset)
     }
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
   }

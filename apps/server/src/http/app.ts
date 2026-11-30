@@ -1,5 +1,6 @@
 import { createCheckRunner } from '@oxog/health'
 import type { CheckConfig } from '@oxog/health'
+import type { RateLimiter } from '@wrongform/kernel'
 import { livenessSchema, notReadySchema, openApiDocumentSchema, readinessSchema } from '../api/schemas/system.js'
 import { createOpenApiDocument } from '../openapi.js'
 import { createHttpAdapter } from './adapter.js'
@@ -19,6 +20,7 @@ export interface HttpAppOptions {
   }
   readonly routes?: readonly HttpRoute[]
   readonly security?: HttpSecurityOptions
+  readonly rateLimiter?: Pick<RateLimiter, 'consume'>
 }
 
 const noStore = { 'Cache-Control': 'no-store' } as const
@@ -64,5 +66,5 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
     ...(options.routes ?? []),
   ]
   const openApi = createOpenApiDocument(options.version, routes)
-  return createHttpAdapter(routes, options.security)
+  return createHttpAdapter(routes, options.security, options.rateLimiter)
 }
