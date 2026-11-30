@@ -6,7 +6,11 @@ import { useMessages } from '../../i18n.js'
 import { loginPath } from '../../router.js'
 import styles from '../../app.module.css'
 
-export default function Setup({ destination, publicUrl }: { readonly destination: string; readonly publicUrl: string }) {
+export default function Setup({ destination, publicUrl, smtpSetupAvailable }: {
+  readonly destination: string
+  readonly publicUrl: string
+  readonly smtpSetupAvailable: boolean
+}) {
   const client = useApi()
   const { t } = useMessages()
   const { busy, error, run } = useAction()
@@ -17,10 +21,16 @@ export default function Setup({ destination, publicUrl }: { readonly destination
     void run(async () => {
       const password = String(form.get('password') ?? '')
       if (password !== form.get('confirmation')) throw new WrongformApiError(422, 'validation.setup_password_mismatch')
+      const smtpUrl = String(form.get('smtpUrl') ?? '').trim()
+      const smtpFrom = String(form.get('smtpFrom') ?? '').trim()
+      if (smtpSetupAvailable && Boolean(smtpUrl) !== Boolean(smtpFrom)) {
+        throw new WrongformApiError(422, 'validation.setup_smtp_incomplete')
+      }
       try {
         await client.createFirstAdministrator(String(form.get('key') ?? '').trim(), {
           name: String(form.get('name') ?? ''), email: String(form.get('email') ?? ''), password,
           publicUrl: String(form.get('publicUrl') ?? ''),
+          ...(smtpSetupAvailable && smtpUrl && smtpFrom && { smtp: { url: smtpUrl, from: smtpFrom } }),
         })
       } catch (failure) {
         if (!(failure instanceof WrongformApiError) || failure.code !== 'conflict.platform_admin_exists') throw failure
@@ -44,6 +54,12 @@ export default function Setup({ destination, publicUrl }: { readonly destination
         <Input {...control} name="password" type="password" autoComplete="new-password" maxLength={1_024} />}</Field>
       <Field label={t('setup.confirmPassword')} required>{control =>
         <Input {...control} name="confirmation" type="password" autoComplete="new-password" maxLength={1_024} />}</Field>
+      {smtpSetupAvailable && <fieldset className={styles.form}>
+        <legend>{t('setup.smtp')}</legend>
+        <Field label={t('setup.smtpUrl')}>{control =>
+          <Input {...control} name="smtpUrl" type="password" autoComplete="off" placeholder="smtps://smtp.example.test" />}</Field>
+        <Field label={t('setup.smtpFrom')}>{control => <Input {...control} name="smtpFrom" />}</Field>
+      </fieldset>}
       <RequestError error={error} />
       <Button type="submit" disabled={busy}>{t('setup.create')}</Button>
     </form>

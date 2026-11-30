@@ -39,6 +39,7 @@ function errorKey(error: unknown): Message {
     case 'conflict.platform_admin_email': return 'setup.emailInUse'
     case 'conflict.owner_invitation_closed': return 'platform.ownerInvitationClosed'
     case 'validation.setup_password_mismatch': return 'setup.passwordMismatch'
+    case 'validation.setup_smtp_incomplete': return 'setup.smtpIncomplete'
     case 'auth.invalid_mfa': return 'error.factor'
     case 'rate_limited': return 'error.rate'
     case 'auth.csrf_invalid':

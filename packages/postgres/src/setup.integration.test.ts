@@ -85,6 +85,7 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
       page.on('pageerror', error => errors.push(error))
       await page.goto(`${base}/admin/platform/tenants`)
       await browserExpect(page.getByRole('heading', { name: 'Set up WrongForm' })).toBeVisible()
+      await browserExpect(page.getByLabel('SMTP server URL')).toHaveCount(0)
       expect(new URL(page.url()).pathname).toBe('/admin/setup')
       await page.getByLabel('Installation key').fill(key)
       const address = page.getByRole('textbox', { name: 'Public URL', exact: true })
@@ -123,6 +124,49 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
       await browserExpect(page.getByRole('heading', { name: 'Platform tenants' })).toBeVisible()
       expect(errors).toEqual([])
     } finally { await browser.close() }
+  })
+}, 60_000)
+
+dbTest('offers an optional SMTP pair in the browser when setup advertises it', async () => {
+  await withSetupServer(async base => {
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({ locale: 'en-US' })
+      const submissions: unknown[] = []
+      await page.route(url => url.pathname === '/api/v1/setup', async route => {
+        if (route.request().method() === 'GET') {
+          await route.fulfill({ json: { required: true, publicUrl: base, smtpSetupAvailable: true } })
+        } else {
+          submissions.push(route.request().postDataJSON() as unknown)
+          await route.fulfill({ status: 422, json: { code: 'validation.failed' } })
+        }
+      })
+      await page.goto(`${base}/admin/setup`)
+      await page.getByLabel('Installation key').fill(key)
+      await page.getByRole('textbox', { name: 'Name', exact: true }).fill(account.name)
+      await page.getByLabel('Email address').fill(account.email)
+      await page.getByLabel(/^Password\b/u).fill(account.password)
+      await page.getByLabel('Confirm password').fill(account.password)
+      const smtpUrl = page.getByLabel('SMTP server URL')
+      await browserExpect(smtpUrl).toHaveAttribute('type', 'password')
+      const submit = page.getByRole('button', { name: 'Create administrator' })
+      const withoutSmtp = page.waitForResponse(response => response.url() === `${base}/api/v1/setup`)
+      await submit.click()
+      await withoutSmtp
+      expect(submissions).toEqual([{ ...account, publicUrl: base }])
+      await smtpUrl.fill(smtpSettings.url)
+      await submit.click()
+      await browserExpect(page.getByRole('alert')).toHaveText('Enter both SMTP fields or leave both blank.')
+      expect(submissions).toHaveLength(1)
+
+      await page.getByLabel('SMTP sender').fill(smtpSettings.from)
+      const withSmtp = page.waitForResponse(response => response.url() === `${base}/api/v1/setup`)
+      await submit.click()
+      await withSmtp
+      expect(submissions.at(-1)).toEqual({ ...account, publicUrl: base, smtp: smtpSettings })
+    } finally {
+      await browser.close()
+    }
   })
 }, 60_000)
 

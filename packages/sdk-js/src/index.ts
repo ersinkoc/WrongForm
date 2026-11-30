@@ -114,7 +114,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       return response.status === 404 ? { required: false } : json(Promise.resolve(response), setupStatusSchema)
     },
     async createFirstAdministrator(key: string,
-      input: { readonly name: string; readonly email: string; readonly password: string; readonly publicUrl?: string }) {
+      input: {
+        readonly name: string
+        readonly email: string
+        readonly password: string
+        readonly publicUrl?: string
+        readonly smtp?: { readonly url: string; readonly from: string }
+      }) {
       await send('/setup', 'POST', input, undefined, { headers: { 'X-WF-Setup-Key': key } })
     },
     login: (email: string, password: string) => json(send('/auth/login', 'POST', { email, password }), loginSchema),

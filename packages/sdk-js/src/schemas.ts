@@ -1,6 +1,10 @@
 import { v } from '@oxog/vld'
 
-export const setupStatusSchema = v.strictObject({ required: v.boolean(), publicUrl: v.string().exactOptional() })
+export const setupStatusSchema = v.strictObject({
+  required: v.boolean(),
+  publicUrl: v.string().exactOptional(),
+  smtpSetupAvailable: v.boolean().exactOptional(),
+})
 
 const strings = v.array(v.string())
 export const profileSchema = v.object({
