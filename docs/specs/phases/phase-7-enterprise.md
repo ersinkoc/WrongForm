@@ -1,0 +1,263 @@
+# Faz 7 — Enterprise
+
+**Büyüklük:** M · **Önkoşul:** Faz 6 çıkış kapısı · **Çıkış kapısı:** otomatik güvenlik test paketi temiz; tenant'lar arası sıfır sızıntı; alan şifreleme, değiştirilemez audit ve SSO kurumsal müşteri senaryolarında çalışıyor.
+
+## 0. Hedef
+
+Kurumsal satın alma listelerindeki maddeleri karşılamak: SSO (OIDC, SAML), SCIM, passkey, tenant güvenlik politikaları, alan bazında şifreleme ve BYOK, değiştirilemez audit ve SIEM akışı, yasal saklama, tenant script sandbox'ı, ölçek (partition, read replica, tenant'a özel DB), Helm ve sıfır kesintili güncelleme, yedekleme ve güvenlik sertleştirmesi.
+
+## 1. Kapsam
+
+**Dahil:** `auth-oidc`, `auth-saml`, `auth-scim`, `auth-passkey`, güvenlik politikaları, alan şifreleme + `kmsProviders` (`kms-local`, `kms-aws`, `kms-vault`), audit hash zinciri + `audit-stream`, legal hold, tenant script'leri (QuickJS-WASM), partition, read replica, tenant'a özel DB, Helm chart, migration politikası, yedekleme/geri yükleme, güvenlik test paketi, SBOM ve imaj imzalama.
+
+**Hariç:** sertifikasyon süreçleri (ISO 27001, SOC 2) — sadece teknik kontrol listesi dokümantasyonu.
+
+## 2. Tasarım
+
+### 2.1 SSO ve dizin
+
+**OIDC (`auth-oidc`):** tenant başına bir veya daha fazla sağlayıcı (`issuer`, `clientId`, `clientSecret` sır, `scopes`, `claimMapping`). Authorization Code + PKCE, `nonce`, `state`. Kullanıcı eşleme: `(provider, sub)` → `auth_identities`; yoksa doğrulanmış e-posta ile mevcut kullanıcı (sadece tenant'ın sahiplendiği domain'lerde) veya JIT oluşturma.
+
+**SAML (`auth-saml`):** SP-initiated ve IdP-initiated (opsiyonel, varsayılan kapalı), imzalı assertion zorunlu, `InResponseTo` denetimi, saat sapması ±3 dk, SP metadata ucu, IdP metadata URL/XML içe aktarma.
+
+**Rol eşleme (her ikisi):**
+
+```ts
+interface RoleMapping {
+  source: 'claim' | 'group'
+  attribute: string                          // 'groups', 'department'
+  rules: Array<{ equals: string; roleKey: string; workspaceGrants?: Array<{ workspaceId: string; permissions: string[] }> }>
+  defaultRoleKey?: string                    // eşleşme yoksa; yoksa giriş reddedilir
+  syncOnLogin: boolean                       // her girişte rol güncellenir
+}
+```
+
+**SCIM 2.0 (`auth-scim`):** `/api/v1/plugins/auth-scim/v2/Users`, `/Groups` (RFC 7643/7644: list + filter `userName eq`, get, create, replace, patch, delete → üyelik `removed`). Kimlik: tenant'a özel SCIM bearer token. Gruplar `RoleMapping` kurallarıyla rollere bağlanır.
+
+**Domain sahiplenme:** tenant e-posta domain'i doğrular (DNS TXT); sahiplenilen domain'deki kullanıcılar için "SSO zorunlu" politikası uygulanabilir ve şifreli giriş kapanır.
+
+**Passkey (`auth-passkey`):** WebAuthn kayıt ve giriş (birincil yöntem olarak veya MFA olarak), kullanıcı başına çoklu anahtar, `@simplewebauthn/*`.
+
+### 2.2 Tenant güvenlik politikaları
+
+```ts
+interface TenantSecurityPolicy {
+  enforceSso: boolean                        // sahiplenilen domain'ler için
+  mfa: 'optional' | 'required' | { requiredForRoles: string[] }
+  allowedMfaMethods: Array<'totp' | 'passkey'>
+  ipAllowlist?: string[]                     // CIDR; boşsa kısıt yok (admin uçları için; public form uçları etkilenmez)
+  sessionTtlHours: number                    // ≤ platform üst sınırı
+  idleTimeoutMinutes?: number
+  apiKeyMaxDays?: number
+  passwordPolicy: { minLength: number; disallowBreached: boolean }   // ihlal listesi k-anonymity ile değil, paketle gelen yerel top-100k liste
+}
+```
+
+`auth.beforeLogin` hook'u ve kimlik middleware'i politikayı uygular. Kullanıcı oturumları listesi ve uzaktan iptal (kendi oturumları; owner tüm üyelerinkini).
+
+### 2.3 Alan bazında şifreleme
+
+- **Anahtar hiyerarşisi:** KEK (anahtar şifreleme anahtarı: platform master key'den türetilmiş — `kms-local` — veya tenant'ın kendi KMS'i — BYOK) → tenant başına sürümlü DEK (`core.encryption_keys.wrapped_dek`).
+- **Kapsam:** şemada `sensitive: true` olan alanların değerleri `submissions.values`'a **yazılmaz**; hepsi tek JSON nesnesi olarak AES-256-GCM ile şifrelenip `encrypted_values`'a yazılır. AAD = `tenantId|submissionId|keyVersion`.
+- **Okuma:** yeni izin `submissions:read_sensitive`. İzni olmayan kullanıcı alanı `••••` görür. Her çözme işlemi audit'e yazılır (toplu okumada tek satır, id listesiyle).
+- **Kısıtlar:** sensitive alanlar inbox filtresinde ve `data.ask`'ta kullanılamaz; export'ta sadece izinle ve ayrı onay diyaloğuyla; event payload'larında `"[encrypted]"`; AI özelliklerine gönderilmez.
+- **Dosyalar:** sensitive dosya alanlarının içerikleri de DEK ile şifrelenmiş olarak depolanır (akışlı AES-GCM, 64 KB bloklar); indirme sırasında sunucu çözer (presigned URL kullanılmaz).
+- **Rotasyon:** yeni DEK sürümü → yeni yazımlar yeni sürümle; arka plan işi eski kayıtları yeniden şifreler; KEK rotasyonu sadece DEK'leri yeniden sarar.
+
+```ts
+interface KmsProviderDef {
+  name: string                               // 'local', 'aws-kms', 'vault-transit'
+  configSchema: VldSchema<unknown>
+  wrap(dek: Uint8Array, cfg: unknown, keyRef: string): Promise<Uint8Array>
+  unwrap(wrapped: Uint8Array, cfg: unknown, keyRef: string): Promise<Uint8Array>
+}
+```
+
+Çözülmüş DEK'ler süreç belleğinde en fazla 5 dk tutulur; BYOK anahtarı iptal edilirse tenant verisi okunamaz hale gelir (kasıtlı davranış, dokümante edilir).
+
+### 2.4 Değiştirilemez audit
+
+- Tenant başına zincir: `hash = sha256(prev_hash ‖ canonicalJson(entry \ {hash}))`, ilk kayıt `prev_hash = sha256('wrongform-audit:' + tenantId)`.
+- Yazım tek noktadan (`audit` eklentisi), tenant başına sıralı (`seq` için advisory lock).
+- Doğrulama: `GET /api/v1/audit/verify?from&to` ve gece işi; kırılma tespitinde platform admin'e alarm.
+- Dışa aktarma: JSONL (zincir bilgisiyle) + doğrulama aracı (`wrongform audit verify file.jsonl`).
+- `audit-stream` eklentisi: syslog (RFC 5424, TCP+TLS) ve HTTP (JSON, HMAC) hedeflerine gerçek zamanlı akış; teslim retry'lı.
+- `audit.redact` hook'u: tenant politikasıyla audit `data` içindeki belirli alanların hash'lenmesi.
+
+### 2.5 Yasal saklama ve retention genişlemesi
+
+- Legal hold: form veya submission seviyesinde bayrak (`legal_holds` tablosu: `subject_type`, `subject_id`, `reason`, `created_by`, `released_at`); hold altındaki veri retention, GDPR erase ve elle silme ile silinemez (işlem reddedilir ve audit'lenir).
+- Tenant seviyesinde minimum saklama süreleri (audit için en az 1 yıl gibi) ve platform üst sınırları.
+
+```sql
+core.legal_holds (
+  id text PK, tenant_id text NOT NULL, subject_type text NOT NULL CHECK (subject_type IN ('form','submission')),
+  subject_id text NOT NULL, reason text NOT NULL, created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), released_at timestamptz, released_by text
+)
+```
+
+### 2.6 Tenant script'leri
+
+- Türler: `function` (ifade dilinde `tenant.<ad>(...)`), `validator`, `export` (satır dönüştürücü), `condition` (workflow koşulu).
+- Dil: JavaScript (ES2020 alt kümesi); script `export default function (args, ctx) { ... }` biçiminde. `ctx` sadece `locale` ve saf yardımcılar (`ctx.round`, `ctx.dateDiff`) içerir.
+- Çalıştırma: `quickjs-emscripten`; her çağrıda temiz bağlam veya önceden derlenmiş bytecode ile havuz; CPU 50 ms (interrupt handler), bellek 16 MB, `Date`, `Math.random`, `eval`, `Function` kaldırılmış; ağ ve I/O yok.
+- **İzomorfizm:** `function` ve `validator` script'leri runtime'da da çalışır (QuickJS-WASM tarayıcıda, sadece form bu script'leri kullanıyorsa tembel yüklenir) — engine'in deterministik olma garantisi korunur.
+- Admin'de script editörü: `@oxog/codeshine` ile renklendirme, test girdileri ve çıktıları, sürüm geçmişi; script değişikliği bağlı formlarda yeniden yayın gerektirir (form versiyonu script sürümünü `plugin_lock` benzeri `script_lock` ile kilitler).
+
+### 2.7 Ölçek
+
+- **Partition (P7-T11):** `03 §12`'deki tablolar aylık range partition'a; geçiş, yeni partition'lı tablo + kopyalama + isim değiştirme ile çevrimiçi (batch'li, kısa kilitli son adım); gelecek ayların partition'larını oluşturan iş.
+- **Read replica:** `db.read` havuzu; inbox listeleri, export'lar, analitik ve `data.ask` sorguları replica'ya; okuma-sonrası-yazma tutarlılığı gereken uçlar (detay sayfası) birincile. Replika gecikmesi > 10 sn ise otomatik birincile düşme.
+- **Tenant'a özel DB:** `tenants.db_target = 'shared' | 'dedicated:<ref>'`; `ref` platform config'inde bağlantı tanımı. Kernel havuz yöneticisi tenant'a göre havuz seçer; çekirdek ve eklenti migration'ları tüm hedeflerde koşar; her hedefte ayrı outbox dağıtıcısı. Platform tabloları (users, tenants, plugin_installations...) her zaman ana DB'de. Mevcut tenant'ı paylaşılandan özel DB'ye taşıma aracı (çevrimdışı bakım penceresiyle).
+
+### 2.8 Dağıtım ve operasyon
+
+- **Helm chart:** `api`, `worker`, `renderer` Deployment'ları; HPA (CPU + kuyruk derinliği metriği), PDB, NetworkPolicy (renderer sadece worker'dan erişilebilir), harici Postgres ve depolama, Secret'lar, ServiceMonitor.
+- **Sıfır kesintili güncelleme politikası:** migration'lar genişlet/daralt (expand/contract) kuralına uyar: bir sürüm N, N−1 koduyla uyumlu şema bırakmalıdır. `tooling/migration-lint`: kolon silme/yeniden adlandırma, NOT NULL ekleme (varsayılansız), tip daraltma içeren migration'ları "contract" etiketi olmadan reddeder.
+- **Yedekleme:** `wrongform backup create` (pg_dump özel format + depolama nesne listesi manifest'i + sürüm bilgisi), `backup restore` (boş hedefe), `backup verify` (geçici veritabanına geri yükleyip sayım ve audit zinciri doğrulaması).
+
+### 2.9 Güvenlik sertleştirmesi
+
+- Tüm yüzeylerde nonce tabanlı sıkı CSP; `http.csp` hook'uyla genişletme.
+- Otomatik güvenlik paketi (`P7-T16`): OWASP ZAP baseline taraması (CI), **yetki matrisi fuzz'ı** (iki tenant, her rol, OpenAPI'deki her uç; başka tenant'ın id'leriyle istekler → hepsi 403/404), RLS testi, oturum sabitleme, CSRF, IDOR, dosya erişimi, SSRF senaryoları.
+- SBOM (CycloneDX, dev aracı), bağımlılık denetimi, imaj imzalama (cosign), sürüm notlarında güvenlik bölümü.
+- OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak, her madde kanıt bağlantısıyla.
+
+## 3. Görevler
+
+### P7-T01 — `auth-oidc` ve rol eşleme
+- [ ] Durum
+- Bağımlılık: Faz 6
+- Referans: §2.1, `07 §4.1`
+- Dosyalar: `plugins/auth-oidc/*`, `apps/server/src/services/identity/{jit,role-mapping}.ts`
+- İş: sağlayıcı config'i, akış, JIT, rol eşleme, giriş ekranı entegrasyonu.
+- Kabul kriterleri: Test IdP (Keycloak container) ile E2E; grup değişikliği bir sonraki girişte role yansır.
+
+### P7-T02 — `auth-saml`
+- [ ] Durum
+- Bağımlılık: P7-T01
+- Referans: §2.1
+- Dosyalar: `plugins/auth-saml/*`
+- İş: SP metadata, ACS, imza ve zaman denetimleri, IdP metadata içe aktarma, rol eşleme.
+- Kabul kriterleri: Keycloak SAML ile E2E; imzasız ve tekrar oynatılan assertion reddedilir.
+
+### P7-T03 — `auth-scim`
+- [ ] Durum
+- Bağımlılık: P7-T01
+- Referans: §2.1
+- Dosyalar: `plugins/auth-scim/*`
+- İş: Users ve Groups uçları, filtre alt kümesi, patch, token yönetimi.
+- Kabul kriterleri: Kullanıcı devre dışı bırakılınca oturumları iptal olur ve üyeliği `removed`.
+
+### P7-T04 — `auth-passkey`
+- [ ] Durum
+- Bağımlılık: Faz 6
+- Referans: §2.1
+- Dosyalar: `plugins/auth-passkey/*`, `apps/admin/src/pages/me/security.tsx`
+- İş: kayıt/giriş, çoklu anahtar, MFA olarak kullanım.
+- Kabul kriterleri: Playwright sanal kimlik doğrulayıcısı ile E2E.
+
+### P7-T05 — Güvenlik politikaları ve oturum yönetimi
+- [ ] Durum
+- Bağımlılık: P7-T01
+- Referans: §2.2
+- Dosyalar: `apps/server/src/services/security-policy/*`, `apps/admin/src/pages/settings/security/*`
+- İş: politika modeli ve UI, domain sahiplenme, SSO zorunluluğu, MFA politikası, IP allowlist, oturum listesi/iptali, şifre politikası ve yerel ihlal listesi.
+- Kabul kriterleri: Allowlist dışı IP'den admin girişi reddedilir, public form çalışmaya devam eder.
+
+### P7-T06 — Alan şifreleme çekirdeği
+- [ ] Durum
+- Bağımlılık: Faz 6
+- Referans: §2.3, `03 §10` (encryption_keys)
+- Dosyalar: `packages/kernel/src/security/envelope.ts`, `apps/server/src/services/submissions/sensitive.ts`, `apps/server/src/services/files/encrypted-stream.ts`, migration
+- İş: DEK yönetimi, yazma/okuma yolları, izin ve audit, inbox/export/event/AI davranışları, şifreli dosya akışı, rotasyon işi.
+- Kabul kriterleri: DB dökümünde sensitive değerlerin hiçbiri düz metin değil (otomatik tarama); izinsiz kullanıcı değeri hiçbir uçtan alamaz (fuzz).
+
+### P7-T07 — KMS eklentileri
+- [ ] Durum
+- Bağımlılık: P7-T06
+- Referans: §2.3
+- Dosyalar: `plugins/kms-local/*`, `plugins/kms-aws/*`, `plugins/kms-vault/*`
+- İş: üç sağlayıcı, tenant BYOK ayar ekranı, anahtar erişim testi.
+- Kabul kriterleri: Vault dev container'ı ile E2E; anahtar iptalinde okuma `kms.unavailable` döner ve uygulama çökmez.
+
+### P7-T08 — Audit hash zinciri ve `audit-stream`
+- [ ] Durum
+- Bağımlılık: Faz 6
+- Referans: §2.4
+- Dosyalar: `plugins/audit/src/chain.ts`, `apps/server/src/cli/audit-verify.ts`, `plugins/audit-stream/*`
+- İş: zincir, doğrulama ucu ve işi, JSONL export ve CLI doğrulayıcı, syslog/HTTP akışı, redaksiyon hook'u.
+- Kabul kriterleri: DB'de bir audit satırı elle değiştirildiğinde doğrulama tam o `seq`'i raporlar.
+
+### P7-T09 — Legal hold ve retention genişlemesi
+- [ ] Durum
+- Bağımlılık: P7-T08
+- Referans: §2.5
+- Dosyalar: `apps/server/src/services/legal-hold/*`, retention ve GDPR servislerinde kontroller, migration
+- İş: hold CRUD, tüm silme yollarında denetim, minimum saklama süreleri.
+- Kabul kriterleri: Hold altındaki submission retention, GDPR erase ve elle silmeden korunur (üç test).
+
+### P7-T10 — Tenant script'leri
+- [ ] Durum
+- Bağımlılık: Faz 6
+- Referans: §2.6, `01 §9`, `03 §4` (tenant_scripts)
+- Dosyalar: `packages/kernel/src/sandbox/*`, `apps/runtime/src/sandbox-loader.ts`, `apps/admin/src/pages/settings/scripts/*`, engine ve workflow entegrasyonu
+- İş: sandbox (sunucu + tarayıcı), dört tür, editör ve test koşucusu, `script_lock`, limitler.
+- Kabul kriterleri: Sonsuz döngü 50 ms'de kesilir; `Date.now()` çağrısı hata verir; aynı script sunucu ve tarayıcıda aynı sonucu verir (izomorfik test genişletmesi).
+
+### P7-T11 — Partition geçişi
+- [ ] Durum
+- Bağımlılık: Faz 6
+- Referans: §2.7, `03 §12`
+- Dosyalar: `packages/kernel/migrations/*partition*`, `apps/server/src/jobs/partitions.ts`
+- İş: çevrimiçi geçiş aracı, FK'lerin kaldırılması ve tutarlılık işi, gelecek partition'ları oluşturan iş.
+- Kabul kriterleri: 10M submission'lı test DB'sinde geçiş sırasında yazma kesintisi < 2 sn.
+
+### P7-T12 — Read replica
+- [ ] Durum
+- Bağımlılık: P7-T11
+- Referans: §2.7
+- Dosyalar: `packages/kernel/src/db/pools.ts`, sorgu yönlendirme işaretleri
+- İş: `db.read` havuzu, uç bazında yönlendirme, gecikme denetimi ve geri düşme.
+- Kabul kriterleri: Replica kapatıldığında uçlar hatasız birincile düşer.
+
+### P7-T13 — Tenant'a özel veritabanı
+- [ ] Durum
+- Bağımlılık: P7-T12
+- Referans: §2.7
+- Dosyalar: `packages/kernel/src/db/routing.ts`, `apps/server/src/cli/tenant-move.ts`
+- İş: hedef yönlendirme, çoklu hedef migration, hedef başına dağıtıcı, taşıma aracı.
+- Kabul kriterleri: Özel DB'deki tenant ile paylaşılan DB'deki tenant aynı kurulumda tam E2E paketini geçer.
+
+### P7-T14 — Helm ve sıfır kesintili güncelleme
+- [ ] Durum
+- Bağımlılık: P7-T12
+- Referans: §2.8
+- Dosyalar: `deploy/helm/wrongform/*`, `tooling/migration-lint/*`
+- İş: chart, HPA metrikleri, NetworkPolicy, migration linter, yükseltme dokümantasyonu.
+- Kabul kriterleri: kind (Kubernetes in Docker) üzerinde N−1 → N yükseltmesi sırasında sürekli yük testi hata oranı %0.
+
+### P7-T15 — Yedekleme ve geri yükleme
+- [ ] Durum
+- Bağımlılık: P7-T08
+- Referans: §2.8
+- Dosyalar: `apps/server/src/cli/backup/*`
+- İş: create, restore, verify komutları, dokümantasyon.
+- Kabul kriterleri: Yedekten geri yüklenen kurulumda E2E paketinin okuma testleri geçer ve audit zinciri doğrulanır.
+
+### P7-T16 — Güvenlik test paketi (çıkış kapısı)
+- [ ] Durum
+- Bağımlılık: P7-T01…P7-T15
+- Referans: §2.9
+- Dosyalar: `apps/server/test/security/*`, `.github/workflows/security.yml`, `docs/security/asvs.md`
+- İş: ZAP baseline, yetki matrisi fuzz'ı (OpenAPI'den otomatik), IDOR/CSRF/SSRF/dosya erişimi senaryoları, SBOM, imaj imzalama, ASVS kontrol listesi.
+- Kabul kriterleri: Yüksek ve orta seviye bulgu sıfır; fuzz'da tenant'lar arası tek bir başarılı erişim yok.
+
+## 4. Çıkış kapısı
+
+- [ ] P7-T16 güvenlik paketi temiz.
+- [ ] Alan şifreleme taraması (P7-T06) temiz.
+- [ ] Audit zinciri kurcalama testi (P7-T08) yeşil.
+- [ ] OIDC, SAML ve SCIM E2E'leri yeşil.
+- [ ] Helm yükseltme testi (P7-T14) yeşil.

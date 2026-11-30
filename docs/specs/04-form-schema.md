@@ -1,0 +1,397 @@
+# 04 — Form şeması
+
+Form şeması, WrongForm'un merkezi veri yapısıdır. Builder onu düzenler, renderer çizer, engine değerlendirir, PDF basar, AI üretir. Tip tanımları `packages/schema/src/types.ts`, vld şemaları `packages/schema/src/validators.ts` altındadır. Bu dosyadaki tipler normatiftir.
+
+## 1. Tasarım ilkeleri
+
+1. **Normalize yapı.** Node'lar `nodes` sözlüğünde tutulur; sayfalar ve container'lar sadece çocuk id listesi taşır. Taşıma, kopyalama ve op uygulama O(1) erişimle yapılır.
+2. **Değişmez id, değişebilir anahtar.** `id` (`nd_...`) asla değişmez; `key` (`spouse_name`) veri anahtarıdır ve yayın öncesi değişebilir. Yayınlanmış bir versiyonda var olan bir key'in değiştirilmesi builder'da uyarı üretir (eski veriyle eşleşme kopar).
+3. **Tip eklentiye aittir.** Node'un `type` alanı `<pluginId>/<ad>` biçimindedir; `props`'un şekli o tipin `propsSchema`'sı ile doğrulanır.
+4. **Mantık ifadedir.** Görünürlük, zorunluluk, hesaplama gibi her dinamik davranış `Expr` (ifade kaynağı string'i) olarak saklanır.
+5. **Şema yan etkisizdir.** Şema hiçbir zaman çalıştırılabilir kod (JS) içermez.
+
+## 2. Temel tipler
+
+```ts
+type NodeId = `nd_${string}`
+type PageId = `pg_${string}`
+type DataKey = string            // ^[a-z][a-z0-9_]{0,63}$
+type PluginId = string
+type NodeType = `${PluginId}/${string}`   // 'core-fields/text', 'locale-tr/tckn'
+type Locale = string             // BCP 47: 'tr', 'en', 'de-AT'
+type Expr = string               // 05-expression-language.md
+type Text = Partial<Record<Locale, string>>   // settings.defaultLocale anahtarı zorunlu
+```
+
+`Text` içinde `{{ <expr> }}` interpolasyonu kullanılabilir: `"Merhaba {{ first_name }}"`. Interpolasyon engine tarafından değerlendirilir, sonuç string'e çevrilir, HTML olarak yorumlanmaz.
+
+## 3. FormSchema
+
+```ts
+interface FormSchema {
+  schemaVersion: 1
+  settings: FormSettings
+  pages: Page[]                          // en az 1; mode 'single' ise sadece 1
+  nodes: Record<NodeId, Node>
+  variables: Variable[]                  // form seviyesi hesaplanan değerler
+  print: PrintSettings
+  submit: SubmitSettings
+  plugins: Record<PluginId, string>      // şemanın kullandığı eklentiler → semver aralığı; builder otomatik günceller
+}
+
+interface Variable {
+  name: string                           // ^[a-z][a-z0-9_]{0,63}$, ifadelerde $var.<name>
+  value: Expr
+}
+```
+
+## 4. Ayarlar
+
+```ts
+interface FormSettings {
+  defaultLocale: Locale
+  locales: Locale[]                      // defaultLocale dahil
+  mode: 'single' | 'wizard'
+  wizard?: {
+    progress: 'bar' | 'steps' | 'none'
+    allowBack: boolean
+    validateOnNext: boolean              // true: sayfa geçişinde o sayfanın alanları doğrulanır
+    summaryPage: boolean                 // gönderim öncesi özet sayfası
+  }
+  saveAndResume: { enabled: boolean; emailLink: boolean; ttlDays: number }   // varsayılan ttl 30
+  verification?: {
+    email?: { nodeKey: DataKey; requiredBeforeSubmit: boolean }
+    phone?: { nodeKey: DataKey; requiredBeforeSubmit: boolean }
+  }
+  limits: {
+    onePer: 'none' | 'session' | 'verifiedEmail' | 'verifiedPhone'
+    maxSubmissions?: number
+    opensAt?: string                     // ISO
+    closesAt?: string
+    closedMessage?: Text
+  }
+  antiAbuse: { pow: 'off' | 'low' | 'high'; honeypot: boolean; minFillSeconds: number }
+  statuses: SubmissionStatusDef[]        // varsayılan: new, in_review, closed
+  retention?: { afterDays: number; action: 'anonymize' | 'delete' }
+  themeId?: string
+  analytics: { enabled: boolean }
+  embed?: { allowedOrigins: string[] }   // boş/yok: her origin'e gömülebilir
+  ai?: FormAiSettings                    // Faz 5: phases/phase-5-ai.md §2.4.f
+  notifications?: {
+    respondentReceipt?: { enabled: boolean; emailKey?: DataKey; includeAnswers: boolean; includePdf: boolean }   // includePdf Faz 4
+    team?: { recipients: Array<{ userId: string } | { roleKey: string } | { email: string }>; includeAnswers: boolean }
+  }
+}
+
+interface SubmissionStatusDef { key: string; label: Text; color: 'gray' | 'blue' | 'green' | 'amber' | 'red' | 'violet'; final: boolean }
+
+interface SubmitSettings {
+  buttonLabel?: Text
+  confirmation:
+    | { kind: 'message'; title: Text; body: Text; showPdfDownload: boolean; showEditLink: boolean }
+    | { kind: 'redirect'; url: Expr }      // ifade; sonuç http(s) URL olmalı
+  rules?: Array<{ when: Expr; confirmation: SubmitSettings['confirmation'] }>  // koşullu teşekkür
+  editWindowHours?: number               // >0 ise doldurana düzenleme linki verilir
+}
+```
+
+## 5. Sayfalar ve gezinme
+
+```ts
+interface Page {
+  id: PageId
+  title?: Text
+  description?: Text
+  children: NodeId[]
+  visible?: Expr                         // false ise sayfa atlanır, içindeki alanlar gizli sayılır
+  next?: NavRule[]                       // dallanma; sırayla değerlendirilir
+}
+
+interface NavRule { when: Expr; goto: PageId | '$submit' }
+```
+
+Gezinme algoritması (wizard): mevcut sayfanın `next` kuralları sırayla değerlendirilir, ilk `true` olanın hedefine gidilir. Hiçbiri tutmazsa `pages` dizisinde sonraki **görünür** sayfaya gidilir; yoksa `$submit`. "Geri" düğmesi gerçek ziyaret geçmişini (stack) izler. Ziyaret edilmemiş sayfalardaki alanlar `visible` olsa bile "ulaşılmadı" sayılır ve gönderimde değerleri atılır (`05-expression-language.md §9`).
+
+## 6. Node'lar
+
+```ts
+type Node = FieldNode | ContainerNode | DisplayNode
+
+interface NodeBase {
+  id: NodeId
+  type: NodeType
+  typeVersion: number                    // props migrasyonu için; tip tanımındaki version
+  label?: Text
+  description?: Text
+  help?: Text
+  props: Record<string, unknown>         // tipin propsSchema'sına göre doğrulanır
+  layout: Layout
+  logic?: NodeLogic
+  print?: NodePrint
+  blockRef?: { blockId: string; version: number; detached: boolean }
+}
+
+interface FieldNode extends NodeBase {
+  kind: 'field'
+  key: DataKey
+  placeholder?: Text
+  validations?: ValidationRef[]
+  sensitive?: boolean                    // PII: log maskesi, export uyarısı, Faz 7'de alan şifreleme
+  analytics?: { exclude: boolean }
+}
+
+interface ContainerNode extends NodeBase {
+  kind: 'section' | 'repeat'
+  key?: DataKey                          // repeat için zorunlu, section için yasak
+  children: NodeId[]
+}
+
+interface DisplayNode extends NodeBase { kind: 'display' }
+
+interface Layout {
+  span: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12   // 12 kolonluk grid
+  start?: number                         // 1..12, boşsa akışa göre
+  newRow?: boolean
+}
+
+interface NodeLogic {
+  visible?: Expr                         // varsayılan true
+  enabled?: Expr                         // varsayılan true; disabled alanın değeri gönderilmez
+  required?: Expr | boolean              // varsayılan false
+  readonly?: Expr | boolean              // görünür, değeri gönderilir, düzenlenemez
+  value?: Expr                           // hesaplanan alan: her değerlendirmede değer bundan gelir
+  default?: Expr                         // sadece ilk açılışta (ve repeat yeni öğede) uygulanır
+}
+
+interface NodePrint {
+  hidden?: boolean
+  label?: Text                           // baskıda farklı etiket
+  pageBreakBefore?: boolean
+  keepTogether?: boolean
+}
+
+interface ValidationRef {
+  id: string                             // '<pluginId>/<ad>': 'core-validators/min-length', 'locale-tr/tckn'
+  params?: Record<string, unknown>       // değer ya da { "$expr": "..." }
+  message?: Text                         // boşsa validator'ın varsayılan i18n mesajı
+  when?: Expr                            // sadece bu koşulda uygula
+}
+```
+
+### 6.1 Repeat
+
+```ts
+// type: 'core-fields/repeat', kind: 'repeat'
+interface RepeatProps {
+  min: number                            // varsayılan 0
+  max: number                            // varsayılan 50, üst sınır 500
+  count?: Expr                           // verilirse öğe sayısı ifadeden gelir (kullanıcı ekleyip silemez)
+  itemLabel?: Text                       // "Çocuk {{ $index + 1 }}"
+  addLabel?: Text
+  display: 'cards' | 'table'             // 'table': satır eklenebilir tablo görünümü
+}
+```
+
+Repeat içindeki ifadeler `$item.<key>` ile aynı öğenin değerlerine, `$index` ile sıra numarasına erişir. Dışarıdan repeat'e `children` (dizi) olarak erişilir: `sum(pluck(children, 'age'))`. İç içe repeat desteklenir (maksimum derinlik 3); iç repeat'ten dış öğeye `$parent.<key>` ile erişilir.
+
+`count` ile dinamik alan üretimi: `child_count` sayısı değiştiğinde öğe sayısı ayarlanır. Azalmada fazla öğeler silinmez, "gizli" işaretlenir (kullanıcı geri artırırsa veri geri gelir); gönderimde atılır.
+
+### 6.2 Seçenekli alanlar
+
+```ts
+interface ChoiceProps {
+  options?: Option[]
+  optionsSource?:
+    | { kind: 'static' }
+    | { kind: 'dataset'; datasetKey: string; valueColumn: string; labelColumn: string; filter?: Expr }
+    | { kind: 'dataSource'; id: string; params: Record<string, Expr> }   // eklenti veri kaynağı, ör. 'locale-tr/ilce' { il: 'il_kodu' }
+  optionsFilter?: Expr                   // her seçenek için $option bağlamında; false olan gizlenir
+  allowOther?: boolean
+  shuffle?: boolean
+}
+interface Option { value: string; label: Text; description?: Text; image?: string }
+```
+
+Dataset `filter` ifadesinde `$row.<kolon>` kullanılır. Dinamik seçenek kaynağı değiştiğinde mevcut değer yeni listede yoksa değer temizlenir ve kullanıcıya bildirilir.
+
+## 7. Çekirdek tipler kataloğu
+
+`core-fields`, `core-display` eklentilerinin sağladığı tipler. Değer tipleri §9'daki `Value` biçimindedir.
+
+| Tip | Kind | Değer | Önemli props |
+| --- | --- | --- | --- |
+| `core-fields/text` | field | `string` | `maxLength`, `inputMode`, `mask`, `autocomplete`, `transform: 'none'\|'upper'\|'lower'\|'title'` |
+| `core-fields/textarea` | field | `string` | `rows`, `maxLength`, `autoGrow` |
+| `core-fields/richtext` | field | `RichDoc` | `marks: ('bold'\|'italic'\|'link'\|'list')[]`, `maxLength` |
+| `core-fields/number` | field | `number` | `min`, `max`, `step`, `decimals`, `unit`, `thousandsSeparator` |
+| `core-fields/money` | field | `Money` | `currency`, `currencies`, `min`, `max` |
+| `core-fields/email` | field | `string` | `verify: boolean`, `blockDisposable` |
+| `core-fields/phone` | field | `string` (E.164) | `defaultCountry`, `countries`, `verify: boolean` |
+| `core-fields/url` | field | `string` | `protocols` |
+| `core-fields/select` | field | `string` | ChoiceProps, `searchable` |
+| `core-fields/multiselect` | field | `string[]` | ChoiceProps, `minSelected`, `maxSelected` |
+| `core-fields/radio` | field | `string` | ChoiceProps, `columns` |
+| `core-fields/checkboxes` | field | `string[]` | ChoiceProps, `columns`, `minSelected`, `maxSelected` |
+| `core-fields/checkbox` | field | `boolean` | `text: Text` (onay metni; markdown link destekli) |
+| `core-fields/toggle` | field | `boolean` | `onLabel`, `offLabel` |
+| `core-fields/rating` | field | `number` | `max` (3-10), `icon: 'star'\|'heart'\|'number'` |
+| `core-fields/scale` | field | `number` | `min`, `max`, `minLabel`, `maxLabel` (NPS dahil) |
+| `core-fields/matrix` | field | `Record<string, string \| string[]>` | `rows: Option[]`, `columns: Option[]`, `multiple` |
+| `core-fields/date` | field | `string` (`YYYY-MM-DD`) | `min`, `max` (Expr), `disableWeekends` |
+| `core-fields/time` | field | `string` (`HH:mm`) | `min`, `max`, `stepMinutes` |
+| `core-fields/datetime` | field | `string` (ISO, tz'li) | `timezone: 'respondent'\|<IANA>` |
+| `core-fields/daterange` | field | `{ start: string; end: string }` | `minDays`, `maxDays` |
+| `core-fields/file` | field | `FileRef[]` | `accept: string[]`, `maxFiles`, `maxSizeMb` |
+| `core-fields/image` | field | `FileRef[]` | `maxFiles`, `maxSizeMb`, `crop: {aspect?}`, `maxDimension` |
+| `core-fields/signature` | field | `FileRef \| null` | `penColor`, `requireDrawn: boolean` |
+| `core-fields/drawing` | field | `FileRef \| null` | `background: FileRef?`, `width`, `height` |
+| `core-fields/address` | field | `Address` | `country` (sabit) veya `countries`; ülke formatı locale paketinden |
+| `core-fields/hidden` | field | `Value` | `source: 'prefill'\|'url'\|'expr'`, `param` |
+| `core-fields/computed` | field | `Value` | `display: 'text'\|'number'\|'money'\|'hidden'`; değer `logic.value`'dan |
+| `core-fields/section` | section | — | `collapsible`, `border` |
+| `core-fields/repeat` | repeat | `FormValues[]` | §6.1 |
+| `core-display/heading` | display | — | `level: 1-4`, `text: Text` |
+| `core-display/paragraph` | display | — | `text: Text` (sınırlı markdown + interpolasyon) |
+| `core-display/image` | display | — | `fileId`, `alt: Text`, `align` |
+| `core-display/divider` | display | — | — |
+| `core-display/callout` | display | — | `tone: 'info'\|'warning'\|'success'`, `text: Text` |
+
+Ülke paketleri ek tipler getirir (`locale-tr/tckn`, `locale-tr/vkn`, `locale-tr/iban`, `locale-ee/isikukood` ...), ödeme eklentileri `payment-*/payment` tipini.
+
+## 8. Çok dillilik
+
+- Form metinleri her `Text` içinde dil başına tutulur.
+- `defaultLocale` metni yoksa node yayınlanamaz; diğer dillerde eksik metin varsa `defaultLocale` metni gösterilir ve builder "eksik çeviri" uyarısı verir.
+- Dil seçimi (runtime): URL `?lang=` → link'in dili → tarayıcı `Accept-Language` ile `locales` eşleşmesi → `defaultLocale`.
+- Seçenek `value`'ları dilden bağımsızdır; sadece `label` çevrilir.
+
+## 9. Değer modeli
+
+```ts
+type FormValues = { [key: DataKey]: Value }
+type Value =
+  | string | number | boolean | null
+  | string[]
+  | Money | Address | FileRef | FileRef[]
+  | FormValues[]                         // repeat
+  | Record<string, unknown>              // matrix, daterange, eklenti tipleri (tipin valueSchema'sı tanımlar)
+
+interface Money { amountMinor: number; currency: string }
+interface FileRef { fileId: string; name: string; size: number; mime: string }
+interface Address { line1: string; line2?: string; city: string; region?: string; postalCode?: string; country: string; extra?: Record<string, string> }
+```
+
+- Gönderilen değerler düz (flat) bir sözlüktür; section'lar veri yapısını etkilemez.
+- Görünmeyen, disabled veya ulaşılmamış alanların anahtarları gönderimde **bulunmaz** (değeri `null` olarak değil, anahtar hiç yok).
+- Her tipin `valueSchema`'sı (vld) sunucuda zorunlu olarak uygulanır.
+
+## 10. Baskı ayarları
+
+```ts
+interface PrintSettings {
+  paper: 'A4' | 'A5' | 'Letter' | 'Legal'
+  orientation: 'portrait' | 'landscape'
+  marginsMm: { top: number; right: number; bottom: number; left: number }   // varsayılan 15
+  header?: Text                          // interpolasyon: {{ $submission.number }}, {{ $form.title }}
+  footer?: Text                          // {{ $page }} / {{ $pages }} desteklenir
+  showEmpty: boolean                     // boş alanlar basılsın mı
+  showQr: boolean                        // doğrulama QR'ı (Faz 4)
+  defaultTemplateId?: string             // tasarlanmış şablon varsa otomatik yerine onu kullan
+}
+```
+
+## 11. Bloklar
+
+Yeniden kullanılabilir blok, bir node alt ağacının (`fragment`) adlandırılmış kopyasıdır:
+
+```ts
+interface BlockFragment {
+  rootIds: NodeId[]
+  nodes: Record<NodeId, Node>            // id'ler blok içinde yereldir
+  variables?: Variable[]
+}
+```
+
+Forma eklenirken node id'leri yeniden üretilir, data key çakışması varsa `_2` son eki eklenir ve kullanıcıya bildirilir. Kök node'lar `blockRef` taşır. Blok güncellendiğinde `detached: false` olan örnekler için builder "güncelleme mevcut" bildirimi gösterir; güncelleme kullanıcı onayıyla op'lar olarak uygulanır.
+
+## 12. Sürümleme ve migrasyon
+
+- `schemaVersion` şemanın genel biçimidir. Değiştiğinde `packages/schema/src/migrations/<n>-to-<n+1>.ts` eklenir; yükleme sırasında zincir halinde uygulanır.
+- Node tipi `propsSchema`'sı kırıcı şekilde değiştiğinde tip tanımı `version`'ını artırır ve `migrateProps(fromVersion, props)` sağlar. Node'daki `typeVersion` buna göre güncellenir.
+- Yayınlanmış `form_versions.schema` asla yerinde değiştirilmez; okunurken bellekte migrate edilir.
+
+## 13. Yayın öncesi değişmezler (publish checks)
+
+`packages/schema/src/checks.ts` + engine + tip eklentilerinin `check` fonksiyonları. Hata (E) yayını engeller, uyarı (W) engellemez.
+
+| Kod | Seviye | Kural |
+| --- | --- | --- |
+| `schema.invalid` | E | vld şema doğrulaması |
+| `node.orphan` | E | Hiçbir sayfaya/container'a bağlı olmayan node |
+| `node.multi_parent` | E | Bir node birden çok yerde |
+| `key.duplicate` | E | Aynı kapsamda tekrar eden data key |
+| `key.invalid` | E | Data key biçimi |
+| `type.unknown` | E | Kurulu olmayan veya tenant'ta etkin olmayan tip |
+| `props.invalid` | E | Tip propsSchema'sına uymayan props |
+| `expr.syntax` | E | Ayrıştırılamayan ifade |
+| `expr.unknown_ref` | E | Var olmayan key/fonksiyon referansı |
+| `expr.type` | E | Tip uyumsuzluğu (ör. boolean beklenen yerde string) |
+| `expr.cycle` | E | Bağımlılık döngüsü |
+| `page.unreachable` | W | Hiçbir yoldan ulaşılamayan sayfa |
+| `required.never_visible` | W | Zorunlu ama hiçbir durumda görünmeyen alan |
+| `text.missing_default` | E | `defaultLocale` metni yok |
+| `text.missing_translation` | W | Diğer dillerde eksik metin |
+| `computed.float_money` | W | Para alanına `round` olmadan bölme içeren hesap |
+| `published_key.changed` | W | Önceki versiyondaki key değişti/silindi |
+
+## 14. Örnek
+
+```json
+{
+  "schemaVersion": 1,
+  "settings": {
+    "defaultLocale": "tr", "locales": ["tr", "en"], "mode": "wizard",
+    "wizard": { "progress": "steps", "allowBack": true, "validateOnNext": true, "summaryPage": true },
+    "saveAndResume": { "enabled": true, "emailLink": true, "ttlDays": 30 },
+    "limits": { "onePer": "none" },
+    "antiAbuse": { "pow": "low", "honeypot": true, "minFillSeconds": 3 },
+    "statuses": [
+      { "key": "new", "label": { "tr": "Yeni" }, "color": "blue", "final": false },
+      { "key": "closed", "label": { "tr": "Kapandı" }, "color": "gray", "final": true }
+    ],
+    "analytics": { "enabled": true }
+  },
+  "pages": [
+    { "id": "pg_01", "title": { "tr": "Kişisel bilgiler" }, "children": ["nd_01", "nd_02", "nd_03"],
+      "next": [{ "when": "child_count == 0", "goto": "pg_03" }] },
+    { "id": "pg_02", "title": { "tr": "Çocuklar" }, "children": ["nd_04"] },
+    { "id": "pg_03", "title": { "tr": "Onay" }, "children": ["nd_07"] }
+  ],
+  "nodes": {
+    "nd_01": { "id": "nd_01", "kind": "field", "type": "core-fields/radio", "typeVersion": 1, "key": "marital_status",
+      "label": { "tr": "Medeni durum", "en": "Marital status" },
+      "props": { "options": [{ "value": "single", "label": { "tr": "Bekar" } }, { "value": "married", "label": { "tr": "Evli" } }] },
+      "layout": { "span": 6 }, "logic": { "required": true } },
+    "nd_02": { "id": "nd_02", "kind": "field", "type": "core-fields/text", "typeVersion": 1, "key": "spouse_name",
+      "label": { "tr": "Eşinizin adı" }, "props": {}, "layout": { "span": 6 },
+      "logic": { "visible": "marital_status == 'married'", "required": "marital_status == 'married'" } },
+    "nd_03": { "id": "nd_03", "kind": "field", "type": "core-fields/number", "typeVersion": 1, "key": "child_count",
+      "label": { "tr": "Çocuk sayısı" }, "props": { "min": 0, "max": 10, "decimals": 0 }, "layout": { "span": 4 },
+      "logic": { "default": "0" } },
+    "nd_04": { "id": "nd_04", "kind": "repeat", "type": "core-fields/repeat", "typeVersion": 1, "key": "children",
+      "label": { "tr": "Çocuklar" }, "props": { "min": 0, "max": 10, "count": "child_count", "itemLabel": { "tr": "Çocuk {{ $index + 1 }}" }, "display": "cards" },
+      "layout": { "span": 12 }, "children": ["nd_05", "nd_06"] },
+    "nd_05": { "id": "nd_05", "kind": "field", "type": "core-fields/text", "typeVersion": 1, "key": "name",
+      "label": { "tr": "Ad" }, "props": {}, "layout": { "span": 6 }, "logic": { "required": true } },
+    "nd_06": { "id": "nd_06", "kind": "field", "type": "core-fields/date", "typeVersion": 1, "key": "birth_date",
+      "label": { "tr": "Doğum tarihi" }, "props": { "max": "$today" }, "layout": { "span": 6 } },
+    "nd_07": { "id": "nd_07", "kind": "field", "type": "core-fields/checkbox", "typeVersion": 1, "key": "kvkk_consent",
+      "props": { "text": { "tr": "[Aydınlatma metnini](https://ornek.com/kvkk) okudum, onaylıyorum." } },
+      "layout": { "span": 12 }, "logic": { "required": true } }
+  },
+  "variables": [{ "name": "minor_children", "value": "count(filter(children, $item.birth_date > addYears($today, -18)))" }],
+  "print": { "paper": "A4", "orientation": "portrait", "marginsMm": { "top": 15, "right": 15, "bottom": 15, "left": 15 }, "showEmpty": false, "showQr": true },
+  "submit": { "confirmation": { "kind": "message", "title": { "tr": "Teşekkürler" }, "body": { "tr": "Başvuru no: {{ $submission.number }}" }, "showPdfDownload": true, "showEditLink": false } },
+  "plugins": { "core-fields": "^1.0.0" }
+}
+```

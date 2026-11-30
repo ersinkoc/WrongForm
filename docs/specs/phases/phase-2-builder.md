@@ -1,0 +1,410 @@
+# Faz 2 — Form builder
+
+**Büyüklük:** XL · **Önkoşul:** Faz 1 çıkış kapısı · **Çıkış kapısı:** iki editör ve AI aynı formu eş zamanlı, çakışmasız düzenliyor; form yayınlanıyor ve versiyonlanıyor.
+
+## 0. Hedef
+
+Sürükle-bırak ve AI'ın aynı command bus üzerinde çalıştığı, canlı ortak düzenlemeli, versiyonlu, kural editörlü bir form builder. Bu fazda doldurma (runtime) yoktur; builder'ın "Önizleme" modu engine'i tarayıcıda çalıştırarak formu dolduruluyormuş gibi gösterir.
+
+## 1. Kapsam
+
+**Dahil:** op modeli ve dönüşüm (OT-lite), draft servisi, realtime kanal, istemci store'u ve undo/redo, renderer'ın tasarım modu, `core-fields` / `core-display` / `core-validators` eklentileri (runtime renderer + inspector), builder arayüzü (palet, canvas, outline, sayfalar, inspector, kural editörü, mantık grafiği, önizleme ve what-if), yayın ve versiyonlar, diff, bloklar, şablonlar, yorumlar, AI gateway iskeleti ve builder AI'ı (sıfırdan üretim, Cmd+K, sohbet, diff onayı), form listesi.
+
+**Hariç:** gerçek doldurma, linkler, dosya yükleme (Faz 3), Baskı görünümü ve PDF (Faz 4), kağıttan dijitale ve gelişmiş AI (Faz 5).
+
+## 2. Tasarım
+
+### 2.1 Op modeli
+
+`packages/builder-core/src/ops/types.ts` — builder-core **izomorfiktir**; sunucu aynı `apply` ve `transform` kodunu kullanır.
+
+```ts
+type ParentRef = { page: PageId } | { node: NodeId }
+
+type Op =
+  | { kind: 'node.insert'; parent: ParentRef; index: number; node: Node; descendants: Node[] }   // alt ağaç ile birlikte
+  | { kind: 'node.delete'; nodeId: NodeId }                                                    // alt ağacı siler
+  | { kind: 'node.move'; nodeId: NodeId; parent: ParentRef; index: number }
+  | { kind: 'node.set'; nodeId: NodeId; path: NodePath; value: unknown }
+  | { kind: 'node.unset'; nodeId: NodeId; path: NodePath }
+  | { kind: 'node.changeType'; nodeId: NodeId; type: NodeType; typeVersion: number; props: Record<string, unknown> }
+  | { kind: 'page.insert'; index: number; page: Page }
+  | { kind: 'page.delete'; pageId: PageId }                                                    // içindeki node'larla birlikte
+  | { kind: 'page.move'; pageId: PageId; index: number }
+  | { kind: 'page.set'; pageId: PageId; path: PagePath; value: unknown }
+  | { kind: 'form.set'; path: FormPath; value: unknown }                                       // settings, print, submit
+  | { kind: 'variable.upsert'; variable: Variable }
+  | { kind: 'variable.delete'; name: string }
+
+type NodePath =                                  // izin verilen yollar (vld ile doğrulanır)
+  | ['key'] | ['label', Locale] | ['description', Locale] | ['help', Locale] | ['placeholder', Locale]
+  | ['props', ...string[]] | ['layout', 'span' | 'start' | 'newRow']
+  | ['logic', 'visible' | 'enabled' | 'required' | 'readonly' | 'value' | 'default']
+  | ['validations'] | ['print', string] | ['sensitive'] | ['analytics', 'exclude'] | ['blockRef']
+// id, kind, type, children op ile doğrudan yazılamaz.
+
+interface OpEnvelope { opId: string; op: Op }
+interface Transaction {
+  txId: string
+  baseRev: number                               // istemcinin gördüğü son rev
+  source: 'user' | 'ai' | 'mcp' | 'system' | 'import'
+  label?: string                                // geçmiş ve undo menüsü için: "3 alan eklendi"
+  ops: OpEnvelope[]
+}
+```
+
+**apply(schema, op) → Result<{ schema, inverse: Op[] }, OpError>**: saf fonksiyon; yapısal paylaşımla yeni şema üretir. Her op uygulanmadan önce doğrulanır (hedef var mı, döngü yok mu — bir node kendi torununa taşınamaz —, `node.set` değeri ilgili alt şemaya uyuyor mu: `props` için tipin `propsSchema`'sının ilgili alt yolu, `logic.*` için string/boolean). Uygulama sonrası şema geçerliliği yapısal düzeyde korunur (orphan oluşmaz).
+
+### 2.2 Dönüşüm (OT-lite) kuralları
+
+Sunucu otoritedir. Gelen transaction `baseRev`'e göre, `baseRev`'den sonra işlenmiş op'lar (eş zamanlı küme C) üzerinden dönüştürülür. `transform(op, against: Op): Op | null` (null = op düşer) — `packages/builder-core/src/ops/transform.ts`.
+
+| Gelen | C içinde | Sonuç |
+| --- | --- | --- |
+| `node.set/unset/changeType` X | `node.delete` X (veya atası) | Düşer → tx reddi `target_deleted` |
+| `node.set` X yol P | `node.set` X yol P veya önek/uzantı | Gelen uygulanır (sunucu sırasında son yazan kazanır) |
+| `node.insert` parent Y idx i | `node.delete` Y | Ret `parent_deleted` |
+| `node.insert` parent Y idx i | Y'ye `insert/move` idx ≤ i | i + 1 |
+| `node.insert` parent Y idx i | Y'den `delete/move-out` idx < i | i − 1 |
+| `node.move` X → Y | X veya Y silinmiş | Ret |
+| `node.move` X → Y | Y artık X'in torunu | Ret `cycle` |
+| `node.delete` X | X zaten silinmiş | No-op |
+| `page.*` | aynı mantık, sayfa listesi üzerinde | |
+| `form.set` P | `form.set` P | Gelen uygulanır |
+
+Transaction atomiktir: bir op reddedilirse tüm transaction reddedilir ve istemci bunu kullanıcıya bildirir (`"Bu alan sen düzenlerken silindi"`). İstemci, kendi bekleyen transaction'larını gelen uzak op'lar üzerine **aynı transform fonksiyonlarıyla** yeniden tabanlar.
+
+**Yakınsama özelliği (test edilecek):** Herhangi iki istemcinin rastgele op dizileri, rastgele gecikmelerle sunucudan geçtikten sonra tüm istemcilerin şeması sunucunun şemasına eşittir.
+
+### 2.3 Draft servisi (sunucu)
+
+- `POST /forms/:id/ops` ve WebSocket `tx` mesajı aynı `drafts.submitTransaction(formId, tx, actor)` fonksiyonuna gider.
+- Akış: `SELECT ... FROM core.forms WHERE id = $1 FOR UPDATE` → C kümesini `form_ops`'tan oku (`rev > baseRev`) → transform → `form.ops.beforeApply` hook'u → op'ları sırayla `apply` → `form_ops`'a satırlar (her op bir rev) → `forms.draft_schema`, `draft_rev` güncelle → commit → `NOTIFY wf_form, '<formId>:<rev>'`.
+- `baseRev` sunucudaki son rev'den 1.000'den fazla gerideyse `409 conflict.resync_required`.
+- Op log kırpma: yayınlanmış bir versiyondan önceki ve 30 günden eski op'lar `form_ops`'tan silinebilir (geçmiş, versiyonlardan izlenir).
+
+### 2.4 Realtime protokolü
+
+WebSocket `wss://<host>/api/v1/realtime`, JSON mesajlar, her mesaj `{ t: string, ... }`.
+
+İstemci → sunucu:
+
+| `t` | Alanlar | Not |
+| --- | --- | --- |
+| `join` | `formId`, `sinceRev` | Yetki: `forms:read`; düzenleme için `forms:edit` |
+| `tx` | `formId`, `tx: Transaction` | |
+| `presence` | `formId`, `selection: NodeId[]`, `view: 'design' \| 'logic' \| 'preview'`, `pageId?` | En fazla 10/sn |
+| `leave` | `formId` | |
+| `ping` | — | 25 sn'de bir |
+
+Sunucu → istemci:
+
+| `t` | Alanlar |
+| --- | --- |
+| `joined` | `formId`, `rev`, `missed: Array<{ rev, tx }>`, `members: PresenceMember[]` |
+| `ops` | `formId`, `items: Array<{ rev, tx, actor }>` — gönderen dahil herkese |
+| `ack` | `txId`, `revs: number[]` |
+| `reject` | `txId`, `code`, `details` |
+| `presence` | `formId`, `members: PresenceMember[]` |
+| `comment` | `formId`, `comment` (oluşturma/güncelleme/çözme) |
+| `resync` | `formId` — istemci draft'ı HTTP ile yeniden çeker |
+| `error` | `code`, `message` |
+
+Çok süreçli kurulumda her süreç `LISTEN wf_form` ve `LISTEN wf_presence` yapar; NOTIFY sadece `formId:rev` taşır, süreç op'ları DB'den okuyup kendi bağlı istemcilerine yayar. Presence süreç belleğinde tutulur ve `wf_presence` ile süreçler arası paylaşılır (10 sn TTL).
+
+### 2.5 İstemci store'u (`builder-core/client`)
+
+```ts
+interface BuilderStore {
+  getSnapshot(): { schema: FormSchema; rev: number; pending: Transaction[]; selection: NodeId[] }
+  dispatch(ops: Op[], meta?: { label?: string; source?: Transaction['source'] }): void   // iyimser uygulama + kuyruk
+  undo(): void; redo(): void; canUndo(): boolean; canRedo(): boolean
+  select(ids: NodeId[], mode?: 'replace' | 'add' | 'toggle'): void
+  copy(): ClipboardPayload; paste(payload: ClipboardPayload, target: ParentRef, index: number): void
+  subscribe(fn: () => void): () => void          // React useSyncExternalStore ile
+  connect(transport: BuilderTransport): void     // WebSocket, yoksa HTTP polling (5 sn)
+}
+```
+
+- **İyimser uygulama:** `dispatch` op'ları yerel şemaya hemen uygular, transaction'ı `pending` kuyruğuna koyar, transport üzerinden gönderir.
+- **Uzak op'lar:** onaylanmış şema (`confirmed`) üzerine uygulanır; `pending` transaction'lar yeniden tabanlanıp tekrar uygulanır (görünen şema = confirmed + rebased pending).
+- **Undo/redo:** `@oxog/statekeeper` command stratejisi. Her yerel transaction için kaydedilen `inverse` op'lar, geri alma anında araya giren uzak op'lara göre dönüştürülür; düşen op'lar varsa kullanıcıya "kısmen geri alındı" bildirimi. Undo yeni bir transaction olarak gönderilir (`label: "Geri al: …"`). Sadece kullanıcının kendi transaction'ları geri alınır; AI transaction'ı kabul eden kullanıcının sayılır.
+- **Pano:** `ClipboardPayload = { kind: 'wrongform/nodes', version: 1, fragment: BlockFragment }`; sistem panosuna JSON + düz metin (etiketler) olarak yazılır; yapıştırmada id'ler yenilenir, key çakışması çözülür (`schema/fragment.ts`).
+
+### 2.6 Builder arayüzü
+
+```
+┌──────────┬──────────────────────────────────────────────┬──────────────┐
+│ Palet    │ Üst çubuk: form adı · görünüm sekmeleri ·     │ Inspector    │
+│ (ara)    │ presence avatarları · undo/redo · yayınla      │ Genel        │
+│          ├──────────────────────────────────────────────┤ Doğrulama    │
+│ Outline  │ Sayfa şeridi (sekme/küçük resim, sürükle)     │ Mantık       │
+│ (ağaç)   │ Canvas: renderer tasarım modunda,            │ Görünüm      │
+│          │ 12 kolon grid, bırakma göstergeleri          │ Baskı        │
+│          │                                              │ Gelişmiş     │
+│          │                         AI paneli (açılır) → │              │
+└──────────┴──────────────────────────────────────────────┴──────────────┘
+```
+
+- **Canvas:** `@wrongform/renderer` `mode: 'design'` ile çizer. Her node bir seçim çerçevesi, sürükleme tutamacı, genişlik tutamacı (span değiştirme), mantık rozeti (kuralı varsa), yorum rozeti, presence halkası taşır.
+- **Sürükle-bırak (`@oxog/dragkit`):** paletten canvas'a ekleme, sıralama, container içine/dışına, sayfa şeridine bırakarak sayfalar arası taşıma, outline ağacında taşıma, klavye ile taşıma (`Space` al, ok tuşları, `Space` bırak). Her bırakma tek bir transaction.
+- **Kısayollar:** `Ctrl/Cmd+Z/Y`, `Ctrl/Cmd+C/V/D` (çoğalt), `Delete`, `Ctrl/Cmd+K` (AI komutu), `Ctrl/Cmd+G` (seçileni section'a sar), `Alt+↑/↓` (taşı), `/` (palet araması).
+- **Inspector:** Genel (etiket, açıklama, yardım, placeholder — dil seçicili; key; tip değiştirme), Doğrulama (zorunlu, validator listesi, mesajlar), Mantık (görünür/aktif/zorunlu/salt okunur/hesaplanan/varsayılan için kural editörü), Görünüm (span, yeni satır, tipin props'u — eklentinin inspector'ı veya otomatik form), Baskı (gizle, sayfa kırılımı, birlikte tut, baskı etiketi), Gelişmiş (sensitive, analitik hariç, blok bağlantısı, node id).
+- **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
+- **Eklenti genişletmeleri:** `builderPanels` (sol/sağ panele sekme), `builderLints` (linter kuralları), `palette.add`.
+
+### 2.7 Kural editörü
+
+- İki mod, aynı AST: **görsel** ve **ifade**.
+- Görsel mod şu alt kümeyi düzenler: `<ref> <op> <değer>` karşılaştırmaları (`== != < <= > >= in not in`), `isEmpty/isFilled(ref)`, bunların `and`/`or` grupları (iç içe 2 seviye), `not`. Değer girişi, referans alanın tipine göre (seçenekli alanda seçenek listesi, tarihte tarih seçici, sayıda sayı).
+- AST görsel alt kümeye sığmıyorsa görsel mod kilitlenir ve "Bu kural ifade modunda düzenlenebilir" gösterilir.
+- İfade modu: tek satırlık/çok satırlık editör, `@oxog/codeshine` ile sözdizimi renklendirme, otomatik tamamlama (data key'ler, `$` bağlamları, fonksiyonlar ve imzaları), satır içi hata (parser ve tip denetimi), referans verilen alanın üzerine gelince canvas'ta vurgulama.
+- Dönüşüm: görsel → AST → `printer` → kaynak; kaynak → parser → AST → görsel (round-trip testli).
+
+### 2.8 Mantık görünümü
+
+- Düğümler: sayfalar ve kuralı olan/kurala konu olan node'lar. Kenarlar: hücre bağımlılıkları (engine `FormAnalysis`'ten) ve sayfa geçişleri (`next` kuralları, etiketli).
+- Yerleşim: kendi katmanlı DAG algoritmamız (`builder-react/src/logic-graph/layout.ts`: katman atama → çaprazlama azaltma (barycenter, 4 tur) → koordinat), SVG çizim, yakınlaştırma/kaydırma.
+- Bir düğüme tıklamak canvas'ta o node'u seçer. Döngü hatası varsa döngü kırmızı çizilir.
+
+### 2.9 Önizleme ve what-if
+
+- Önizleme sekmesi: renderer `mode: 'fill'`, engine tarayıcıda, cihaz genişlikleri (360, 768, 1280), dil seçici, wizard gezinmesi; veri sunucuya gönderilmez.
+- What-if paneli: test değerleri seti oluşturma/kaydetme (form başına, `localStorage`), "Neden görünür/gizli?" açıklaması: seçili node'un hücresi için değerlendirme izi (`engine.explain(cellAddress)` → ifade, referansların o anki değerleri, alt ifadelerin sonuçları ağacı).
+- `explain` engine'e bu fazda eklenir (P2-T12).
+
+### 2.10 Yayın ve versiyonlar
+
+- Yayın akışı (`forms.publish`): form satırı kilitlenir → tenant registry'siyle `analyzeForm` + tip `check`'leri + `form.beforePublish` hook'u → hata varsa `422` ve sorun listesi → `form_versions` satırı (`version = max + 1`, `schema`, `schema_hash = sha256(canonicalJson(schema))`, `plugin_lock`) → `forms.current_version_id`, `status = 'published'` → `form.published` event'i.
+- `plugin_lock`: şemanın `plugins` alanındaki her eklentinin **kurulu** sürümü.
+- Diff (`builder-core/src/diff.ts`): node id'sine göre eklenen/silinen/değişen (değişen yollar listesiyle)/taşınan; sayfalar ve ayarlar için de. UI: versiyon seçici, değişiklik listesi, iki önizlemeyi yan yana gösterme.
+- Geri yükleme: seçilen versiyonun şemasını mevcut draft'a getiren op'lar diff'ten üretilir ve tek transaction olarak (`source: 'system'`, `label: "v3'e geri dönüldü"`) uygulanır.
+
+### 2.11 AI gateway iskeleti
+
+Çekirdek servis `ai-gateway` (`apps/server/src/services/ai/*`):
+
+```ts
+interface AiGateway {
+  chat(req: {
+    feature: AiFeature                           // 'builder.generate' | 'builder.edit' | 'builder.chat' | ...
+    messages: AiMessage[]
+    tools?: AiToolSpec[]                         // { name, description, inputSchema: JSONSchema }
+    toolChoice?: 'auto' | { name: string }
+    responseFormat?: { type: 'json_schema'; schema: JSONSchema }
+    maxOutputTokens?: number
+    stream: boolean
+  }): AsyncIterable<AiChunk>                     // text delta | tool call delta | usage | done
+}
+```
+
+- Sağlayıcı seçimi tenant ayarlarından (`tenants.settings.ai = { provider, model, fallbackModel? }`), sağlayıcı eklentileri `aiProviders` registry'sinde.
+- Bu fazda iki sağlayıcı eklentisi: `ai-openai` (OpenAI uyumlu her uç; `baseUrl` ayarlanabilir: OpenAI, OpenRouter, DeepSeek, GLM, vLLM, Ollama'nın OpenAI uyumlu ucu) ve `ai-anthropic`.
+- Her çağrı: kota kontrolü (`usage_counters`, metrik `ai_tokens`), `ai.beforeRequest` hook'u (Faz 5'te PII maskeleme eklentisi), çağrı, `ai_usage` kaydı (maliyet: model fiyat tablosu `ai-gateway/pricing.json`, platform admin tarafından güncellenebilir).
+
+```ts
+interface AiProviderDef {
+  name: string
+  configSchema: VldSchema<unknown>               // apiKey sır olarak, baseUrl, varsayılan model
+  listModels(config): Promise<Array<{ id: string; contextTokens: number; vision: boolean; tools: boolean; jsonSchema: boolean }>>
+  chat(config, req): AsyncIterable<AiChunk>
+}
+```
+
+### 2.12 Builder AI
+
+**Bağlam oluşturma** (`builder-core/src/ai/context.ts`):
+
+- `describeForm(schema, locale)`: AI için kompakt metin taslağı. Örnek:
+  ```
+  form "İzin talebi" locales=[tr,en] mode=wizard
+  page pg_01 "Kişisel bilgiler"
+    nd_01 core-fields/radio key=marital_status label="Medeni durum" required options=[single,married]
+    nd_02 core-fields/text key=spouse_name label="Eşinizin adı" visible:"marital_status == 'married'"
+  ```
+- Tip kataloğu: tenant'ta etkin her alan tipinin `fullName`, `ai.description`, `ai.propsHint` ve `describeSchema(propsSchema)` çıktısı; fonksiyon listesi ve imzaları; validator listesi.
+- Seçim bağlamı (Cmd+K): sadece seçili alt ağaç + ebeveyn zinciri + referans verilen alanlar tam ayrıntıyla, gerisi sadece başlık satırlarıyla.
+
+**Araç (tool):** `propose_changes` — giriş şeması `{ summary: string, ops: Op[] }`; `Op` vld şemasından `toJSONSchema` ile üretilir. Yeni node id'lerini AI yazmaz; `node.insert` için `node.id` yerine geçici `"$new:<etiket>"` kullanır, istemci/servis gerçek id'leri atar ve aynı transaction'daki referansları eşler.
+
+**Doğrulama döngüsü** (`ai-gateway/builder-loop.ts`, en fazla 3 deneme):
+1. Tool çıktısını vld ile ayrıştır → başarısızsa `toRetryMessage(result, { input })` ile modele geri ver.
+2. Op'ları draft'ın bir kopyasına `apply` et → `OpError` varsa okunur mesajla geri ver.
+3. `analyzeForm` → `expr.*` hataları varsa geri ver.
+4. Başarılı: önerilen transaction (uygulanmamış) + özet istemciye döner.
+
+**Arayüz:**
+- **Sıfırdan üret:** "Yeni form → AI ile" diyaloğu; açıklama + dil + mod; sonuç önizlemesi; "Oluştur" ile form yaratılır ve transaction `source: 'ai'` ile uygulanır.
+- **Cmd+K:** seçim üzerinde komut; sonuç **hayalet** olarak gösterilir (renderer tasarım modunda `ghost: 'added' | 'removed' | 'changed'` süslemeleri); her op için kabul/ret onay kutusu, "Tümünü uygula".
+- **Sohbet paneli:** formun tamamıyla serbest sohbet; model değişiklik önerirse aynı hayalet akışı.
+- Önerilen transaction bekletilirken başka biri formu değiştirirse, öneri kabul edildiğinde normal rebase uygulanır; reddedilen op'lar kullanıcıya listelenir.
+
+## 3. Görevler
+
+### P2-T01 — Op modeli, apply, inverse
+- [ ] Durum
+- Bağımlılık: Faz 1
+- Referans: bu dosya §2.1, `04-form-schema.md`
+- Dosyalar: `packages/builder-core/src/ops/{types,schemas,apply,inverse,validate}.ts`
+- İş: op tipleri + vld şemaları (yol kısıtlarıyla), `apply` (yapısal paylaşım), `inverse` üretimi, op doğrulama (tip `propsSchema` alt yolu dahil; registry dışarıdan verilir).
+- Kabul kriterleri: Property test: rastgele geçerli op dizisi uygulanıp ters op'lar ters sırada uygulandığında başlangıç şeması elde edilir (5.000 örnek). Geçersiz op'larda exception yok, `OpError`.
+
+### P2-T02 — Transform ve yakınsama
+- [ ] Durum
+- Bağımlılık: P2-T01
+- Referans: §2.2
+- Dosyalar: `packages/builder-core/src/ops/transform.ts`, `test/convergence.test.ts`
+- İş: `transform(op, against)`, `transformTx(tx, concurrent)`, `rebase(pending, remote)`.
+- Kabul kriterleri: Simülasyon: 3 istemci, rastgele op'lar, rastgele ağ gecikmesi ve sıra, sahte sunucu; 2.000 senaryoda tüm istemciler sunucuya yakınsar. Tablo §2.2'deki her satır için birim test.
+
+### P2-T03 — Forms API ve draft servisi
+- [ ] Durum
+- Bağımlılık: P2-T02
+- Referans: §2.3, `07 §4.4`, `03 §5`
+- Dosyalar: `apps/server/src/services/forms/*`, `services/drafts/*`, migration'lar (themes, forms, form_ops, form_versions, blocks, block_versions, templates, comments)
+- İş: form CRUD, slug üretimi, workspace yetkileri, `submitTransaction`, `GET /ops?sinceRev`, `GET /draft`, `/check`, op log kırpma işi, `GET /api/v1/registry`.
+- Kabul kriterleri: Eş zamanlı 20 transaction gönderiminde rev'ler boşluksuz ve sıralı; yetkisiz workspace'e erişim 403.
+
+### P2-T04 — Realtime gateway
+- [ ] Durum
+- Bağımlılık: P2-T03
+- Referans: §2.4, `01 §10`
+- Dosyalar: `apps/server/src/realtime/*`
+- İş: WebSocket sunucusu, kimlik ve yetki, kanal yönetimi, protokol, LISTEN/NOTIFY köprüsü, presence (süreçler arası), backpressure (yavaş istemci → `resync`), mesaj boyutu limiti (1 MB).
+- Kabul kriterleri: İki ayrı `api` süreciyle (test ortamında) bağlı istemciler birbirinin op'larını alır; bağlantı koptuğunda `sinceRev` ile eksikler gelir.
+
+### P2-T05 — İstemci store'u
+- [ ] Durum
+- Bağımlılık: P2-T02
+- Referans: §2.5
+- Dosyalar: `packages/builder-core/src/client/{store,transport-ws,transport-http,history,clipboard,selection}.ts`
+- İş: iyimser uygulama, bekleyen kuyruk, rebase, statekeeper ile undo/redo, seçim, pano, yeniden bağlanma.
+- Kabul kriterleri: Ağ kesintisi sırasında yapılan 50 düzenleme bağlantı gelince sırayla gönderilir; undo sonrası uzak değişiklik bozulmaz (test senaryoları).
+
+### P2-T06 — Renderer çekirdeği ve tasarım modu
+- [ ] Durum
+- Bağımlılık: Faz 1
+- Referans: `04 §5, §6`, `06 §8`, §2.6
+- Dosyalar: `packages/renderer/src/{form-view,page-view,node-view,grid,field-shell,registry-client,design/*}.tsx`
+- İş: şema + engine durumu → React ağacı; 12 kolon grid (CSS grid, mobilde tek kolon); `FieldShell` (label, açıklama, yardım, hata, aria); eklenti renderer'larını registry'den çözme; repeat (cards/table) ve section; `mode: 'design'` süslemeleri (seçim, tutamaçlar, rozetler, hayalet durumları); bilinmeyen tip için yer tutucu.
+- Kabul kriterleri: `04 §14` örneği üç modda render olur; axe testi; RTL snapshot'ı.
+
+### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
+- [ ] Durum
+- Bağımlılık: P2-T06
+- Referans: `04 §6.2, §7`, `06 §3.1, §8`
+- Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
+- İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
+- Kabul kriterleri: Conformance kit'ten geçer; her tip için klavye ve ekran okuyucu testleri.
+
+### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
+- [ ] Durum
+- Bağımlılık: P2-T07a
+- Referans: `04 §6.1, §7`
+- Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
+- İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
+- Kabul kriterleri: Conformance; repeat'te 50 öğe ile kaydırma akıcı (React profili < 16 ms/etkileşim).
+
+### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
+- [ ] Durum
+- Bağımlılık: P2-T05, P2-T07a
+- Referans: §2.6
+- Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
+- İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
+- Kabul kriterleri: E2E: paletten 10 alan ekle, section'a taşı, sayfa değiştir, span değiştir, undo ×5, redo ×2 — sonuç şeması beklenenle aynı.
+
+### P2-T09 — Inspector ve çeviri modu
+- [ ] Durum
+- Bağımlılık: P2-T08
+- Referans: §2.6, `06 §8`
+- Dosyalar: `packages/builder-react/src/inspector/*`, `auto-props-form.tsx`, `translation-mode.tsx`
+- İş: sekmeler, i18n metin editörü, key düzenleme (yayınlanmış key uyarısı), tip değiştirme (`node.changeType` + `migrateProps` veya uyumlu props eşlemesi), propsSchema'dan otomatik form (vld şema yürüyücüsü), validator listesi editörü, çeviri modu ve eksik çeviri listesi.
+- Kabul kriterleri: Her çekirdek tipin tüm props'u inspector'dan düzenlenebilir (otomatik test: propsSchema alanları ↔ inspector kontrolleri).
+
+### P2-T10 — Kural editörü
+- [ ] Durum
+- Bağımlılık: P2-T09
+- Referans: §2.7, `05`
+- Dosyalar: `packages/builder-react/src/logic/{rule-editor,visual,expression-input,autocomplete,ast-visual}.tsx`
+- İş: görsel ↔ ifade modu, otomatik tamamlama, satır içi tanılama, referans vurgulama, canvas mantık rozetleri ve bağımlılık vurgusu.
+- Kabul kriterleri: Görsel alt kümedeki 500 rastgele AST için görsel → kaynak → görsel round-trip birebir.
+
+### P2-T11 — Mantık grafiği görünümü
+- [ ] Durum
+- Bağımlılık: P2-T10
+- Referans: §2.8
+- Dosyalar: `packages/builder-react/src/logic-graph/{layout,graph-view}.tsx`
+- İş: katmanlı yerleşim algoritması, SVG çizim, yakınlaştırma/kaydırma, seçim senkronu, döngü vurgusu.
+- Kabul kriterleri: 200 düğümlü grafik < 200 ms'de yerleşir; çaprazlama sayısı naif sıraya göre en az %30 az (test fixture'ları).
+
+### P2-T12 — Önizleme ve what-if
+- [ ] Durum
+- Bağımlılık: P2-T08
+- Referans: §2.9
+- Dosyalar: `packages/builder-react/src/preview/*`, `packages/engine/src/runtime/explain.ts`
+- İş: önizleme sekmesi, cihaz genişlikleri, dil, test değeri setleri, `engine.explain()` ve "Neden?" paneli.
+- Kabul kriterleri: `explain` her hücre türü için doğru iz döner (birim test); önizleme gezinmesi şemadaki `next` kurallarını izler.
+
+### P2-T13 — Yayın, versiyonlar, diff, geri yükleme
+- [ ] Durum
+- Bağımlılık: P2-T03, P2-T09
+- Referans: §2.10
+- Dosyalar: `apps/server/src/services/forms/publish.ts`, `packages/builder-core/src/diff.ts`, `packages/builder-react/src/versions/*`
+- İş: yayın denetim paneli (hata/uyarıya tıklayınca ilgili node seçilir), yayın API'si, versiyon listesi, diff görünümü, geri yükleme.
+- Kabul kriterleri: Hatalı formda yayın 422 ve tüm sorunlar listelenir; `diff(a, b)` uygulanınca `a` → `b` (property test).
+
+### P2-T14 — Bloklar ve şablonlar
+- [ ] Durum
+- Bağımlılık: P2-T13
+- Referans: `04 §11`, `07 §4.4`
+- Dosyalar: `apps/server/src/services/blocks/*`, `services/templates/*`, `packages/builder-react/src/blocks/*`, `apps/server/seeds/templates/*.json`
+- İş: seçimi blok olarak kaydet, blok kütüphanesi, bloğu ekle, blok güncellemesi bildirimi ve uygulama, bloktan ayır; şablon galerisi ve şablondan form; 10 sistem şablonu (tr + en): iş başvurusu, izin talebi, masraf bildirimi, müşteri şikayeti, etkinlik kaydı, tedarikçi kaydı, iş güvenliği denetimi, satın alma talebi, memnuniyet anketi, KVKK veri sahibi başvurusu (son ikisi `locale-tr` gerektirebilir; yoksa genel sürüm).
+- Kabul kriterleri: Blok güncellemesi, bağlı olan formlarda tek tıkla uygulanır ve ayrılmış olanları etkilemez.
+
+### P2-T15 — Node yorumları
+- [ ] Durum
+- Bağımlılık: P2-T04
+- Referans: `03 §5` (comments), `07 §4.4`
+- Dosyalar: `apps/server/src/services/comments/*`, `packages/builder-react/src/comments/*`
+- İş: node'a/sayfaya yorum, yanıt, çözme, canvas rozeti, yorum paneli, realtime yayın, bahsetme (`@kullanıcı` → uygulama içi bildirim Faz 6'da; bu fazda sadece metin).
+- Kabul kriterleri: Silinen node'un yorumları "bağlamı silindi" olarak listede kalır.
+
+### P2-T16 — AI gateway ve sağlayıcılar
+- [ ] Durum
+- Bağımlılık: Faz 1
+- Referans: §2.11, `03 §8`
+- Dosyalar: `apps/server/src/services/ai/{gateway,pricing,quota,usage}.ts`, `plugins/ai-openai/*`, `plugins/ai-anthropic/*`
+- İş: gateway, sağlayıcı registry'si, streaming normalizasyonu (metin, tool call, usage), kota ve kullanım kaydı, tenant AI ayar ekranı (sağlayıcı, model, anahtar — sır olarak), bağlantı testi düğmesi.
+- Kabul kriterleri: Sahte sağlayıcıyla (test eklentisi) streaming, tool call ve kota aşımı testleri; gerçek sağlayıcılar için kayıtlı yanıt (fixture) testleri.
+
+### P2-T17 — Builder AI
+- [ ] Durum
+- Bağımlılık: P2-T16, P2-T13
+- Referans: §2.12
+- Dosyalar: `packages/builder-core/src/ai/{context,tool-schema,temp-ids}.ts`, `apps/server/src/services/ai/builder-loop.ts`, `packages/builder-react/src/ai/{generate-dialog,command-k,chat-panel,ghost-review}.tsx`
+- İş: `describeForm`, tip kataloğu bağlamı, `propose_changes` aracı, geçici id eşleme, doğrulama döngüsü, SSE uçları, sıfırdan üretim, Cmd+K, sohbet, hayalet inceleme ve op bazında kabul.
+- Kabul kriterleri: 30 komutluk eval seti (`apps/server/test/ai-evals/builder/*.json`: istek + beklenen özellikler, ör. "evliyse eş adı sorulsun" → `spouse_name` alanı + doğru `visible` ifadesi). Referans modelde ilk denemede geçerli çıktı oranı ≥ %80, 3 deneme içinde ≥ %95; sonuçlar CI artefaktı olarak raporlanır (CI'yı kırmaz, eşik altı uyarı).
+
+### P2-T18 — Form listesi ve workspace gezinmesi
+- [ ] Durum
+- Bağımlılık: P2-T03
+- Referans: `07 §4.4`
+- Dosyalar: `apps/admin/src/pages/forms/{list,create-dialog}.tsx`
+- İş: workspace ağacı, form kartları/listesi (durum, son düzenleme, versiyon), arama, filtre, oluşturma (boş, şablon, JSON içe aktarma, AI), çoğaltma, arşivleme.
+- Kabul kriterleri: 1.000 formlu tenant'ta liste < 300 ms (sayfalı).
+
+### P2-T19 — Çıkış kapısı E2E senaryosu
+- [ ] Durum
+- Bağımlılık: P2-T17, P2-T15
+- Referans: §4
+- Dosyalar: `apps/admin/test/e2e/collab-ai.e2e.ts`
+- İş: İki tarayıcı bağlamı (iki editör) + AI (sahte sağlayıcı, deterministik öneri) aynı formu 2 dakika boyunca betikle düzenler: ekleme, taşıma, silme, aynı alanın etiketini eş zamanlı değiştirme, AI önerisinin kabulü sırasında başka editörün silmesi. Sonunda üç görünüm (iki tarayıcı + sunucu draft'ı) aynı; form yayınlanır.
+- Kabul kriterleri: Senaryo 10 ardışık koşuda kararlı (flaky değil).
+
+## 4. Çıkış kapısı
+
+- [ ] P2-T19 senaryosu yeşil (iki editör + AI, çakışmasız yakınsama).
+- [ ] P2-T02 yakınsama simülasyonu yeşil.
+- [ ] Bir form yayınlanıyor, versiyonlanıyor, diff'leniyor, eski versiyona geri dönülüyor.
+- [ ] Tüm `core-fields`, `core-display`, `core-validators` tipleri conformance'tan geçiyor.
+- [ ] Builder AI eval raporu üretiliyor.

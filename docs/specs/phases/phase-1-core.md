@@ -1,0 +1,433 @@
+# Faz 1 — Çekirdek
+
+**Büyüklük:** L · **Önkoşul:** yok · **Çıkış kapısı:** örnek bir eklenti dört ortamda (server, runtime, builder, print) yükleniyor; engine istemci-sunucu sapması sıfır; tenant izolasyonu testlerle kanıtlı.
+
+## 0. Hedef
+
+Bu fazın sonunda ürün "boş ama sağlam" bir platformdur: monorepo ve araçlar hazır, form şeması ve kural motoru eksiksiz, kernel eklenti yükleyip hook/event çalıştırıyor, Postgres + RLS + outbox + kuyruk çalışıyor, admin kullanıcıları giriş yapıp tenant, üye, rol, workspace ve eklenti yönetebiliyor. Henüz form builder veya doldurma yok.
+
+## 1. Kapsam
+
+**Dahil:** monorepo, tooling, @oxog spike'ı, `schema`, `engine` (tam), `kernel`, `plugin-sdk`, `testing`, eklenti CLI'ı, `apps/server` kabuğu, kimlik (şifre, magic link, TOTP), tenancy, RBAC, workspace'ler, eklenti yönetimi, temel audit, `ui` tasarım sistemi temeli, `apps/admin` kabuğu ve ayar ekranları, `core-functions`, `notify-smtp` (minimal), `example-hello` eklentisi, Docker imajı, CI.
+
+**Hariç:** builder (Faz 2), doldurma ve submission (Faz 3), passkey/SSO (Faz 7), tenant script sandbox'ı (Faz 7), hash zincirli audit (Faz 7).
+
+## 2. Tasarım
+
+### 2.1 Kernel iç yapısı
+
+```
+packages/kernel/src/
+  index.ts                 createWrongformKernel(options)
+  ids.ts                   ULID + önekli id üretimi
+  errors.ts                WfError, ErrorCode birliği, toProblem()
+  config/                  @oxog/config + envguard; WrongformConfig vld şeması
+  plugins/
+    manifest.ts            manifest vld şeması ve doğrulama
+    loader.ts              keşif (config + lock dosyası), sürüm uyumu, topolojik sıra (@oxog/plugin)
+    host.ts                PluginHost: setup çağrısı, hata izolasyonu, durum takibi
+    context.ts             createServerContext(plugin, grants): izin proxy'si
+    permissions.ts         izin ifadeleri, eşleştirme (network wildcard, events desenleri)
+  registry/
+    registry.ts            Registry<T>: register, get, list, freeze, byPlugin, unregisterPlugin
+    catalog.ts             tüm registry örnekleri (fields, validators, ...)
+  hooks/
+    pipeline.ts            HookPipeline: on, run(name, input, hctx), priority, veto, timeout, failMode
+    catalog.ts             HOOKS: Record<HookName, { failMode, phase }>
+  events/
+    outbox.ts              tx.emit(): outbox insert
+    dispatcher.ts          core.outbox.dispatch işi, LISTEN/NOTIFY
+    consumers.ts           abonelik kaydı, idempotentlik, retry
+  jobs/                    pg-boss sarmalayıcı: define, enqueue, cron, önek
+  db/
+    pools.ts               app ve platform havuzları
+    tenant.ts              withTenant, withPlatform
+    schema/*.ts            drizzle tabloları
+    migrate.ts             çekirdek + eklenti migration koşucusu
+  security/
+    secrets.ts             AES-256-GCM, HKDF, anahtar sürümü
+    safe-fetch.ts          SSRF korumalı fetch (@oxog/requestkit tabanlı)
+    hashing.ts             scrypt, token üretimi, sha256
+  context/
+    request-context.ts     AsyncLocalStorage<RequestContext>
+  services/                çekirdek servis kayıt noktası (identity, tenancy, ... Faz 1'de)
+```
+
+**Registry<T>:**
+
+```ts
+interface Registry<T extends { name: string }> {
+  register(pluginId: string, def: T): void       // tam ad: `${pluginId}/${def.name}`; çakışma → plugin.duplicate_contribution
+  get(fullName: string): T | undefined
+  list(filter?: { pluginIds?: string[] }): Array<T & { fullName: string; pluginId: string }>
+  forTenant(tenantId: string): Promise<ReadonlyArray<T & { fullName: string; pluginId: string }>>  // sadece tenant'ta etkin eklentilerinkiler
+  freeze(): void
+  unregisterPlugin(pluginId: string): void       // setup hatasında ve dev hot-reload'da
+}
+```
+
+**İzin proxy'si:** `createServerContext` sadece manifest `contributes` listesindeki registry cephelerini ve `permissions` ile açılan servisleri içeren bir nesne döner. Diğer alanlara erişim `Proxy` ile yakalanır ve `plugin.permission_denied` fırlatır. Test kit aynı proxy'yi kayıt modunda kullanır.
+
+### 2.2 Konfigürasyon
+
+```ts
+// wrongform.config.ts (veya WRONGFORM_* env)
+interface WrongformConfig {
+  publicUrl: string                        // https://forms.example.com
+  database: { url: string; platformUrl?: string; poolSize: number }
+  masterKey: string                        // 32 bayt base64; secrets ve token türetme
+  mode: 'all' | 'api' | 'worker'
+  plugins: Array<{ id: string; package: string; version: string; trust: 'core' | 'platform' }>
+  storage: { default: string }             // Faz 3
+  smtp?: { url: string; from: string }     // notify-smtp platform varsayılanı
+  security: { sessionTtlHours: number; mfaRequiredForPlatformAdmins: boolean; trustedProxies: string[] }
+  telemetry?: { otlpEndpoint?: string }
+}
+```
+
+### 2.3 HTTP kabuğu
+
+- Varsayılan Hono (P1-T01 spike'ı `@oxog/spark`'ı kabul ederse ADR ile değişir; route kodu `apps/server/src/http/adapter.ts` arkasında soyutlanır).
+- Middleware sırası: request id → gerçek IP (trustedProxies) → RequestContext başlat → güvenlik header'ları (CSP, HSTS, X-Content-Type-Options, Referrer-Policy) → CSRF → kimlik çözümleme → tenant çözümleme → rate limit → route → hata eşleme (Problem Details).
+- CSRF: cookie ile kimlik doğrulanan durum değiştiren isteklerde `X-WF-CSRF` header'ı, `wf_csrf` cookie'si ile eşleşmeli (double submit). API anahtarlı istekler muaf.
+- Rate limit: Postgres tabanlı kayan pencere (`core.rate_limit_buckets`, §2.8); anahtarlar `login:<email>`, `login-ip:<ip>`, `magic:<email>`, `api:<keyId>`. Süreç içi kısa önbellek (`@oxog/cachekeeper`) ile DB yükü azaltılır.
+- Statik: `/admin/*` → `apps/admin/dist`, SPA fallback; `/_plugins/*` immutable cache.
+- **Import map** (`apps/server/src/http/import-map.ts`): etkin eklentilerin istemci entry'leri + paylaşılan modüller (`react`, `react-dom`, `react/jsx-runtime`, `@wrongform/plugin-sdk/client`, `@wrongform/ui`, `@oxog/vld`), her biri için SRI.
+
+### 2.4 Kimlik akışları
+
+- **Şifre:** scrypt (`02-conventions.md §11`). Başarısız giriş limitleri: e-posta başına 10/15 dk, IP başına 50/15 dk. Hata mesajı her durumda aynı (`auth.invalid_credentials`).
+- **Magic link:** 32 bayt token, 15 dk geçerli, tek kullanımlık; e-posta `notify-smtp` ile.
+- **TOTP:** RFC 6238, 30 sn, 6 hane, ±1 pencere; kurtarma kodları 10 adet, hash'li saklanır (`auth_identities.data`).
+- **Oturum:** `wf_session` cookie (HttpOnly, Secure, SameSite=Lax), sunucu tarafında `sessions` tablosu, kayan son kullanma (varsayılan 12 sa), MFA zorunluysa `mfa_verified_at` olmadan sadece `/auth/mfa/*` uçları açık.
+- **Platform admin:** ilk kurulumda CLI veya kurulum sihirbazı ile oluşturulur; MFA zorunlu (`security.mfaRequiredForPlatformAdmins`, varsayılan true).
+
+Auth yöntemleri `authProviders` registry'sine eklenti olarak kaydedilir:
+
+```ts
+interface AuthProviderDef {
+  name: string                             // 'password', 'magic-link', 'totp', 'oidc', 'saml', 'passkey'
+  kind: 'primary' | 'mfa'
+  configSchema?: VldSchema<unknown>         // tenant seviyesinde (OIDC istemci bilgileri vb.)
+  routes(r: AuthRouteRegistrar): void       // /api/v1/auth/<name>/... uçları
+  loginUi?: string                          // builder entry'de kayıtlı bileşen adı (giriş ekranında buton/form)
+}
+```
+
+Çekirdek `identity` servisi, sağlayıcıların çağırdığı `identity.completeLogin(userId, { method, mfaSatisfied })` fonksiyonunu sunar; oturum oluşturma tek noktadan yapılır.
+
+### 2.5 Yetki çözümleme
+
+```ts
+resolvePermissions(userId, tenantId): Promise<PermissionSet>
+can(perms: PermissionSet, permission: string, scope?: { workspaceId?: string }): boolean
+```
+
+- Tenant rolü izinleri + workspace grant'leri (workspace ağacında yukarı doğru miras). Sonuç istek başına önbelleğe alınır; rol/grant değişince `member.*`/`role.*` olaylarıyla önbellek temizlenir.
+- API anahtarları `scopes` listesiyle sınırlıdır; anahtarı oluşturan kullanıcının izinlerinin alt kümesi olmak zorundadır.
+
+### 2.6 Outbox ve işler
+
+- `tx.emit(type, data, { subject })` çağrısı aynı transaction'da `core.outbox`'a yazar ve commit sonrası `NOTIFY wf_outbox` gönderir.
+- Dağıtıcı tek seferde 500 satır alır (`FOR UPDATE SKIP LOCKED`), her eşleşen abone için `evt.<consumer>` işi oluşturur.
+- Tüketici sarmalayıcısı: `event_consumptions` kontrolü → handler → `event_consumptions` insert, hepsi tek transaction'da (handler DB'ye yazıyorsa aynı tx'i kullanır).
+
+### 2.7 Audit (temel)
+
+`audit` eklentisi (çekirdek güven seviyesinde) tüm çekirdek event'lere abone olur ve `core.audit_log`'a yazar; ayrıca kimlik olayları (giriş, başarısız giriş, MFA, oturum iptali) `identity` servisi tarafından doğrudan yazılır. `seq` tenant başına artar (`SELECT ... FOR UPDATE` yerine `core.audit_seq` sequence tablosu). Hash zinciri Faz 7.
+
+### 2.8 Faz 1'de eklenen ek tablo
+
+```sql
+core.rate_limit_buckets (
+  key text NOT NULL, window_start timestamptz NOT NULL, count int NOT NULL,
+  PRIMARY KEY (key, window_start)
+)  -- RLS yok; eski pencereler 1 saatte bir silinir
+```
+
+## 3. Görevler
+
+### P1-T01 — Monorepo iskeleti ve @oxog spike'ı
+- [ ] Durum
+- Bağımlılık: —
+- Referans: `02-conventions.md §1, §8, §9, §10`, `01-architecture.md §6`
+- Dosyalar: kök `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `tooling/tsconfig/*`, `tooling/eslint-config/*`, `tooling/codeguardian-rules/*`, `docker-compose.dev.yml`, `.github/workflows/ci.yml`, `docs/adr/0001-*.md`…
+- İş:
+  - pnpm workspaces, Turborepo pipeline'ları (`build`, `test`, `lint`, `typecheck`), `pnpm verify`.
+  - Ortak tsconfig (strict ayarlar), ESLint flat config, vitest workspace yapılandırması.
+  - `@oxog/codeguardian` kuralları: `01-architecture.md §6` import tablosu, kernel/schema/engine'de @oxog dışı runtime bağımlılık yasağı, `console.log` yasağı.
+  - `docker-compose.dev.yml`: Postgres (son kararlı majör), Mailpit (geliştirme SMTP).
+  - **Spike:** aşağıdaki her paket için 30-60 satırlık deneme kodu `tooling/spikes/` altında, sonuç ADR olarak:
+    - `@oxog/plugin`: topolojik sıra, async lifecycle, isolate hata stratejisi
+    - `@oxog/emitter`: wildcard, async emit
+    - `@oxog/i18n`: ICU çoğul/select desteği
+    - `@oxog/kairos`: saat dilimi ve `YYYY-MM-DD` aritmetiği
+    - `@oxog/dragkit` React adaptörü: iç içe sortable, klavye eklentisi, grid
+    - `@oxog/statekeeper`: command stratejisi ile özel inverse op desteği
+    - `@oxog/spark` ile Hono karşılaştırması: TypeScript tipleri, streaming body (tus için), WebSocket upgrade, SSE
+  - Eksik bulunan her özellik için ADR'de "pakete eklenecek" notu.
+- Kabul kriterleri:
+  - Boş bir `packages/example` ile `pnpm verify` yeşil.
+  - Kural ihlali içeren örnek dosya ile `pnpm verify` kırmızı (codeguardian çalışıyor).
+  - Spike ADR'leri yazılmış, her biri `Durum: Kabul edildi` veya `Önerildi`.
+
+### P1-T02 — `@wrongform/schema`
+- [ ] Durum
+- Bağımlılık: P1-T01
+- Referans: `04-form-schema.md` (tamamı), `02-conventions.md §3`
+- Dosyalar: `packages/schema/src/{types,validators,ids,text,migrations/index,checks/structural,fragment}.ts`
+- İş:
+  - Tüm tipler (`04 §2–§12`) ve karşılık gelen vld şemaları. `v.infer` ile tiplerin şemalardan türediği bir tip testi (tipler ve şemalar ayrışamaz).
+  - `ids.ts`: ULID + önek (tarayıcı uyumlu).
+  - `text.ts`: `resolveText(text, locale, defaultLocale)`, interpolasyon şablonlarını (`{{ ... }}`) ayrıştırma (değerlendirme engine'de).
+  - Migrasyon zinciri altyapısı (`migrateSchema(raw): FormSchema`), şimdilik sadece v1.
+  - Yapısal denetimler: `node.orphan`, `node.multi_parent`, `key.duplicate`, `key.invalid`, `text.missing_default`, `text.missing_translation`, `schema.invalid`.
+  - `fragment.ts`: blok fragment'ını forma eklemek için id yeniden üretme + key çakışma çözümü (`04 §11`).
+  - `emptySchema(locale)` ve `04 §14` örneğinin fixture'ı.
+- Kabul kriterleri:
+  - `04 §14` örneği şemadan geçer; her yapısal denetim için en az bir olumlu ve bir olumsuz test.
+  - Paket tarayıcı ortamında (vitest `environment: 'happy-dom'` veya Playwright) ve Node'da aynı testleri geçer.
+  - Satır kapsamı ≥ %95.
+
+### P1-T03 — Engine: lexer, parser, AST
+- [ ] Durum
+- Bağımlılık: P1-T02
+- Referans: `05-expression-language.md §2, §5, §8`
+- Dosyalar: `packages/engine/src/expr/{lexer,parser,ast,printer,errors}.ts`
+- İş:
+  - Elle yazılmış lexer ve Pratt/recursive-descent parser; konumlu hata mesajları (`{ message, start, end }`).
+  - AST tipleri (`Literal`, `List`, `Ref`, `ContextRef`, `Member`, `Index`, `Unary`, `Binary`, `Logical`, `Ternary`, `Call`).
+  - `printer.ts`: AST → kanonik kaynak (AI çıktısını normalize etmek ve round-trip testleri için).
+  - Limitler: uzunluk 2.000, derinlik 32.
+- Kabul kriterleri:
+  - Gramerdeki her üretim için test; öncelik tablosu testleri.
+  - Property test: rastgele AST → print → parse → aynı AST (fast-check, 10.000 örnek).
+  - Hatalı girdilerde exception yok; `Result` döner.
+
+### P1-T04 — Engine: statik analiz
+- [ ] Durum
+- Bağımlılık: P1-T03
+- Referans: `05 §3, §4, §7, §9.3`, `04 §13`
+- Dosyalar: `packages/engine/src/analysis/{refs,types,graph,analyze-form,regex-safety}.ts`
+- İş:
+  - Referans çıkarımı (kapsam farkındalıklı: repeat içi `$item`, `$parent`).
+  - Tip çıkarımı ve denetimi: alan tiplerinin `exprType`'ı `EngineRegistry` üzerinden; fonksiyon imzaları.
+  - Hücre grafiği (`05 §9.1`, `§9.3` kenar kuralları), döngü tespiti (döngüyü okunabilir sırayla raporla), topolojik sıra.
+  - `matches` ve `core-validators/pattern` için regex güvenlik denetimi (`05 §7`).
+  - `analyzeForm(schema, registry)` → `FormAnalysis` (hücreler, sıra, tipler, tanılamalar) ve yayın denetim kodları: `expr.syntax`, `expr.unknown_ref`, `expr.type`, `expr.cycle`, `expr.regex_unsafe`, `page.unreachable`, `required.never_visible` (sezgisel: `visible` ifadesi sabit `false`'a indirgeniyorsa).
+- Kabul kriterleri:
+  - Döngü örnekleri (doğrudan, dolaylı, görünürlük üzerinden) yakalanır ve mesaj döngüyü listeler.
+  - 500 node'luk üretilmiş formda `analyzeForm` < 50 ms.
+
+### P1-T05 — Engine: standart kütüphane
+- [ ] Durum
+- Bağımlılık: P1-T03
+- Referans: `05 §4.1, §6`
+- Dosyalar: `packages/engine/src/stdlib/{logic,math,list,text,date,money,file,label}.ts`, `stdlib/index.ts`
+- İş:
+  - `05 §6` tablosundaki tüm fonksiyonlar, `ExprFunctionDef` biçiminde; tembel argüman desteği.
+  - Tarih aritmetiği saf implementasyon (`YYYY-MM-DD`, proleptik Gregoryen), ay sonu taşması kuralı.
+  - `round`: üs kaydırma yöntemi; `lower`/`upper`: `toLocaleLowerCase(locale)`.
+- Kabul kriterleri:
+  - Her fonksiyon için tablo tabanlı testler; null davranışı testleri.
+  - Tarih fonksiyonları için property test: `diffDays(addDays(d, n), d) == n` (−10.000..10.000).
+  - Saflık testi (test kit'teki saflık denetiminin erken sürümü).
+
+### P1-T06 — Engine: değerlendirici
+- [ ] Durum
+- Bağımlılık: P1-T04, P1-T05
+- Referans: `05 §9, §10, §11`, `04 §5, §6.1, §6.2, §9`
+- Dosyalar: `packages/engine/src/runtime/{interpreter,cells,form-engine,visibility,repeat,navigation,validation,collect,interpolate,budget}.ts`
+- İş:
+  - AST yorumlayıcısı (adım bütçesiyle), hücre örnekleme (repeat öğeleri), etkin görünürlük/değer, artımlı yeniden hesaplama ve erken kesme, `default` uygulama, repeat `count`, seçenek filtreleme (`optionsFilter`, dataset `filter` için `$row` bağlamı; seçenek listesini getiren kısım engine dışında, engine sadece filtreler).
+  - Gezinme (`05 §5`'teki `next` + ziyaret yığını), doğrulama sırası (`05 §9.5`), `collectSubmission` (`05 §9.6`), `$remote` durumu.
+  - `interpolate(text, scope)`.
+- Kabul kriterleri:
+  - `04 §14` örneği üzerinde senaryo testleri: evli/bekar, çocuk sayısı 0→3→1→2 (veri korunması), gezinme atlaması, özet.
+  - 500 node'luk formda tek değişiklik < 5 ms; tam değerlendirme < 50 ms.
+  - Engine bundle'ı (stdlib dahil) < 25 KB gzip (CI'da `size-limit` benzeri kendi scriptimizle ölçülür).
+  - Satır kapsamı ≥ %95.
+
+### P1-T07 — Kernel: eklenti yaşam döngüsü ve registry'ler
+- [ ] Durum
+- Bağımlılık: P1-T02
+- Referans: `01 §4, §9`, `06 §2, §4, §7, §9`, bu dosya §2.1
+- Dosyalar: `packages/kernel/src/{index,ids,errors}.ts`, `plugins/*`, `registry/*`, `config/*`, `context/*`
+- İş:
+  - `@oxog/plugin` üzerine `PluginHost`: manifest doğrulama, `engine` semver kontrolü, `dependsOn` sırası, `setup` çağrısı, hata izolasyonu (`trust: core` hata → süreç durur; `platform` → `failed`, contribution'lar geri alınır).
+  - Tüm registry'ler (`06 §4` tablosu) `Registry<T>` ile; `freeze`.
+  - İzin proxy'si ve `plugin.permission_denied`.
+  - Service registry (`provide/use`), `lifecycle.onStart/onStop`.
+  - Geliştirme modunda eklenti yeniden yükleme (unregister + tekrar setup).
+- Kabul kriterleri:
+  - Döngüsel `dependsOn` → anlamlı hata. Eksik bağımlılık → eklenti `failed`, diğerleri çalışır.
+  - Bildirilmemiş registry'ye erişim testte yakalanır.
+  - Kapsam ≥ %95.
+
+### P1-T08 — Kernel: hook pipeline
+- [ ] Durum
+- Bağımlılık: P1-T07
+- Referans: `06 §5`
+- Dosyalar: `packages/kernel/src/hooks/*`, `packages/plugin-sdk/src/hooks.ts`
+- İş:
+  - `HookMap` tip haritası (tüm katalog, Faz 1'de çağrılmayanlar dahil), `HookPipeline.run`.
+  - Öncelik, veto, 200 ms uyarı, 2 sn zaman aşımı, `failMode`.
+  - Tenant'ta etkin olmayan eklentilerin handler'larını atlama.
+- Kabul kriterleri: öncelik sırası, veto yayılımı, zaman aşımı (fake timers), failMode open/closed testleri.
+
+### P1-T09 — Kernel: veritabanı katmanı ve RLS
+- [ ] Durum
+- Bağımlılık: P1-T07
+- Referans: `03-data-model.md §1–§4, §10, §11`, bu dosya §2.8
+- Dosyalar: `packages/kernel/src/db/*`, `packages/kernel/migrations/0001_*.sql`…
+- İş:
+  - postgres.js havuzları (`app`, `platform`), `withTenant`, `withPlatform`.
+  - Drizzle şemaları: Faz 1 tabloları (plans, tenants, users, roles, memberships, workspaces, workspace_grants, auth_identities, sessions, api_keys, plugin_installations, tenant_plugins, secrets, schema_migrations, rate_limit_buckets, audit_seq, outbox, event_consumptions, audit_log).
+  - Migration koşucusu: çekirdek migration'lar, ardından her eklentinin `migrations/` klasörü kendi schema'sında (`search_path` sadece o schema), `core.schema_migrations (owner, name, applied_at)`.
+  - DB rolleri ve izinlerin oluşturulması (`wrongform_app`, `wrongform_platform`).
+  - `audit_log` için UPDATE/DELETE engelleyen trigger.
+- Kabul kriterleri:
+  - **RLS testi:** `tenant_id` kolonu olan her tabloda politika var; iki tenant'lı fixture ile her tabloda çapraz okuma/yazma denemesi 0 satır/hata döner.
+  - `app.tenant_id` ayarlanmadan sorgu 0 satır döner.
+  - Eklenti migration'ı başka schema'ya tablo oluşturamaz.
+
+### P1-T10 — Kernel: outbox, event'ler, işler
+- [ ] Durum
+- Bağımlılık: P1-T09
+- Referans: `06 §6`, bu dosya §2.6, `01 §11`
+- Dosyalar: `packages/kernel/src/events/*`, `packages/kernel/src/jobs/*`
+- İş: `tx.emit`, dispatcher (SKIP LOCKED, NOTIFY), abonelik desenleri (wildcard), tüketici idempotentliği, retry politikası, dead durumu, pg-boss sarmalayıcısı (`define/enqueue/cron`, eklenti öneki), işlem içi `@oxog/emitter` köprüsü (sadece bildirim amaçlı, kalıcı değil).
+- Kabul kriterleri:
+  - Transaction rollback olursa event yayılmaz.
+  - Handler iki kez tetiklense de bir kez işlenir (idempotentlik testi).
+  - 10 başarısızlık → `dead`; elle yeniden deneme çalışır.
+  - 10.000 event'lik yük testinde kayıp yok.
+
+### P1-T11 — Kernel: sırlar, eklenti konfigürasyonu, KV
+- [ ] Durum
+- Bağımlılık: P1-T09
+- Referans: `02 §11`, `06 §2, §7`
+- Dosyalar: `packages/kernel/src/security/secrets.ts`, `plugins/config.ts`, `plugins/kv.ts`
+- İş: AES-256-GCM + HKDF (anahtar sürümü), `ctx.secrets.get`, `ctx.config.platform/forTenant` (vld ile doğrulanmış, varsayılanlar uygulanmış, önbellekli), `ctx.kv` (eklenti schema'sında `kv` tablosu, TTL).
+- Kabul kriterleri: master key değişiminde eski sürümle şifrelenmiş sırlar okunabilir (anahtar halkası); geçersiz config kaydedilemez.
+
+### P1-T12 — Kernel: güvenli fetch
+- [ ] Durum
+- Bağımlılık: P1-T07
+- Referans: `02 §11`, `06 §9`
+- Dosyalar: `packages/kernel/src/security/safe-fetch.ts`
+- İş: `@oxog/requestkit` tabanlı; host allowlist eşleşmesi; DNS çözümleme sonrası IP denetimi (özel, loopback, link-local, CGNAT, metadata, IPv6 ULA/link-local); yönlendirmelerde her adımda tekrar denetim (en fazla 5); zaman aşımı; yanıt boyutu limiti (varsayılan 10 MB).
+- Kabul kriterleri: `127.0.0.1`, `169.254.169.254`, `[::1]`, `10.0.0.1`'e çözülen alan adları ve yönlendirmeler reddedilir.
+
+### P1-T13 — `@wrongform/plugin-sdk`
+- [ ] Durum
+- Bağımlılık: P1-T07, P1-T08
+- Referans: `06-plugin-sdk.md` (tamamı)
+- Dosyalar: `packages/plugin-sdk/src/{index,manifest,define,server,runtime,builder,print,hooks,events,types}.ts`, `client.ts` (istemci giriş noktası)
+- İş: `definePlugin`, `defineServer/Runtime/Builder/Print`, `defineFieldType/Validator/Function/DataSource/RemoteValidator/Block`, tüm ctx arayüzleri (Faz 2-8 cepheleri dahil; henüz implementasyonu olmayan cepheler arayüz olarak tanımlı), `HookMap`, event tipleri, `FieldRendererProps`.
+- Kabul kriterleri: SDK'nın public API'si `api-extractor` benzeri kendi scriptimizle `packages/plugin-sdk/api.md`'ye dökülür ve CI'da değişiklik denetlenir.
+
+### P1-T14 — `@wrongform/testing`
+- [ ] Durum
+- Bağımlılık: P1-T13
+- Referans: `06 §10`
+- Dosyalar: `packages/testing/src/{conformance,test-kernel,fake-context,purity,fixtures}.ts`
+- İş: `runConformance(plugin)` (Faz 1'de renderer/inspector/printer kontrolleri bileşen varsa çalışır), `createTestKernel({ plugins, db?: 'memory' | 'postgres' })`, saflık denetimi, kayıt modunda ctx proxy'si.
+- Kabul kriterleri: Bilerek kuralları çiğneyen 5 örnek eklenti (saf olmayan fonksiyon, bildirilmemiş izin, geçersiz defaultProps, eksik ai.description, eksik `en` mesajı) kit tarafından yakalanır.
+
+### P1-T15 — Eklenti CLI'ı ve build
+- [ ] Durum
+- Bağımlılık: P1-T13
+- Referans: `06 §1`, `01 §7`
+- Dosyalar: `tooling/create-wrongform-plugin/*`
+- İş: `@oxog/cli` ile `wrongform-plugin new|build|dev|check`. Şablonlar: alan tipi, ülke paketi, sağlayıcı, workflow adımı. `build`: entry başına ESM bundle (paylaşılan modüller external), `plugin.json` (manifest + `integrity` SRI hash'leri + `contributes` + istemci entry listesi).
+- Kabul kriterleri: `new` + `build` + `check` ile üretilen eklenti conformance'tan geçer.
+
+### P1-T16 — `apps/server` kabuğu
+- [ ] Durum
+- Bağımlılık: P1-T09, P1-T10, P1-T12
+- Referans: `01 §3, §5, §7, §12`, `07 §1, §2`, bu dosya §2.3
+- Dosyalar: `apps/server/src/{main,cli}.ts`, `http/*`, `api/schemas/*`, `openapi.ts`
+- İş: modlar (`all/api/worker`), middleware zinciri, Problem Details eşleme, OpenAPI üretimi (vld `toJSONSchema`), `/healthz` `/readyz` (`@oxog/health`), statik servis, eklenti bundle servisi ve import map üretimi, OpenTelemetry (opsiyonel), graceful shutdown.
+- Kabul kriterleri: `GET /api/v1/openapi.json` geçerli OpenAPI 3.1; CSRF ve güvenlik header testleri; worker modu HTTP açmaz.
+
+### P1-T17 — Kimlik servisi ve auth eklentileri
+- [ ] Durum
+- Bağımlılık: P1-T16, P1-T11
+- Referans: bu dosya §2.4, `07 §4.1`
+- Dosyalar: `apps/server/src/services/identity/*`, `plugins/auth-password`, `plugins/auth-magic-link`, `plugins/auth-totp`, `plugins/notify-smtp` (minimal: `notify.send({ to, template, data })`)
+- İş: kullanıcılar, şifre, oturumlar, magic link, TOTP + kurtarma kodları, `me`, tenant değiştirme, oturum iptali, rate limit, kimlik audit olayları. `notify-smtp`: `@oxog/mailer`, basit HTML+metin şablonları (`magic-link`, `invite`), i18n.
+- Kabul kriterleri: E2E (Playwright): şifreyle giriş → MFA kurulumu → çıkış → magic link ile giriş (Mailpit'ten link okunur). Kaba kuvvet denemesi limitlenir.
+
+### P1-T18 — Tenancy, RBAC, workspace'ler
+- [ ] Durum
+- Bağımlılık: P1-T17
+- Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
+- Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
+- İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.
+- Kabul kriterleri: Yetki matrisi testi (her sistem rolü × her izin); API anahtarı kapsam aşımı reddedilir; askıya alınan tenant'ın tüm uçları 403 `tenant.suspended`.
+
+### P1-T19 — Eklenti yönetimi
+- [ ] Durum
+- Bağımlılık: P1-T18, P1-T15
+- Referans: `07 §4.2, §4.3`, `06 §9`
+- Dosyalar: `apps/server/src/services/plugins/*`
+- İş: açılışta `plugin_installations` senkronu; yeni izin isteyen sürümde `status: 'disabled'` + platform onayı; tenant etkinleştirme/devre dışı bırakma (`dependsOn` zinciri kontrolü), config ve sırların API'si; `plugin.enabled/disabled` event'leri; `config` vld şemasının JSON Schema'ya çevrilip admin'e verilmesi.
+- Kabul kriterleri: Bağımlı eklenti etkinken bağımlılığı devre dışı bırakılamaz; yeni izinli sürüm onaysız çalışmaz.
+
+### P1-T20 — Temel audit
+- [ ] Durum
+- Bağımlılık: P1-T10, P1-T18
+- Referans: bu dosya §2.7, `03 §10`
+- Dosyalar: `plugins/audit/*`, `apps/server/src/api/audit.ts`
+- İş: audit eklentisi, kimlik olayları, `GET /api/v1/audit` (filtre: aktör, eylem, tarih, subject).
+- Kabul kriterleri: Faz 1'deki her yönetim eylemi bir audit satırı üretir (test listesi); audit satırı güncellenemez.
+
+### P1-T21 — `@wrongform/ui` temel tasarım sistemi
+- [ ] Durum
+- Bağımlılık: P1-T01
+- Referans: `02 §7`
+- Dosyalar: `packages/ui/src/{tokens.css,theme.ts,components/*,icons/*}`
+- İş: token'lar (renk, tipografi, boşluk, radius, gölge; açık/koyu), tenant teması token ezme API'si, Radix sarmalayıcıları: Button, IconButton, Input, Textarea, Select, Combobox, Checkbox, RadioGroup, Switch, Slider, Dialog, AlertDialog, Popover, Tooltip, DropdownMenu, ContextMenu, Tabs, Accordion, Toast, Badge, Card, Table (sanal liste `@oxog/scrollex` ile), Field (label + açıklama + hata + aria bağları), Skeleton, EmptyState. İkon seti (SVG, tree-shakeable). RTL ve `prefers-reduced-motion` desteği. Bileşen galerisi sayfası (`apps/docs`).
+- Kabul kriterleri: Her bileşen için axe testi, klavye testi, RTL snapshot'ı.
+
+### P1-T22 — `apps/admin` kabuğu ve ayar ekranları
+- [ ] Durum
+- Bağımlılık: P1-T21, P1-T18, P1-T19
+- Referans: `07 §4.1–§4.3`
+- Dosyalar: `apps/admin/src/{main,router,app-shell,api}.tsx`, `pages/auth/*`, `pages/settings/*`, `pages/platform/*`
+- İş: küçük kendi router'ımız (History API + desen eşleme, kod bölme), `@wrongform/sdk` taslağı (Faz 1 uçları), oturum ve izin bağlamı, tenant değiştirici, gezinme. Sayfalar: giriş, MFA, magic link, davet kabul; ayarlar: genel, üyeler, roller, workspace'ler, API anahtarları, eklentiler (JSON Schema'dan otomatik config formu), audit; platform: tenant'lar, planlar, eklentiler, işler. i18n `tr`, `en`.
+- Kabul kriterleri: E2E: platform admin tenant oluşturur → owner davet eder → owner editör davet eder → editör eklenti ayarlarını göremez (izin) .
+
+### P1-T23 — `core-functions` ve `example-hello` eklentileri
+- [ ] Durum
+- Bağımlılık: P1-T05, P1-T14, P1-T16
+- Referans: `05 §6`, `06 §8`
+- Dosyalar: `plugins/core-functions/*`, `plugins/example-hello/*`, `apps/server/test/plugin-environments.e2e.ts`
+- İş: `core-functions` engine stdlib'ini `functions` registry'sine kaydeder (sunucu ve runtime). `example-hello`: bir alan tipi (`hello`), bir fonksiyon (`hello.greet`), bir hook (`form.beforePublish` no-op), bir event aboneliği, bir HTTP route, dört entry. E2E testi: sunucu açılır, eklenti `installed`; Playwright ile bir test sayfası import map üzerinden `runtime`, `builder`, `print` bundle'larını yükler ve kayıtların gerçekleştiğini doğrular.
+- Kabul kriterleri: Çıkış kapısının ilk maddesi bu testle kanıtlanır.
+
+### P1-T24 — Paketleme ve kurulum
+- [ ] Durum
+- Bağımlılık: P1-T22
+- Referans: `01 §3`, `02 §1`
+- Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
+- İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
+- Kabul kriterleri: Temiz makinede `docker compose up` → sihirbaz → giriş 5 dakikadan kısa sürede.
+
+### P1-T25 — CI ve izomorfik doğrulama
+- [ ] Durum
+- Bağımlılık: P1-T06, P1-T23
+- Referans: `00 §6`, AGENTS.md §3
+- Dosyalar: `.github/workflows/*`, `packages/engine/test/isomorphic.e2e.ts`
+- İş: CI'da verify + e2e + kapsam eşikleri + bundle boyut kontrolü. **İzomorfik test:** fast-check ile üretilen rastgele şemalar (geçerli ifadelerle) ve değer dizileri hem Node'da hem Playwright'ın Chromium/Firefox/WebKit'inde engine'den geçirilir; `FormState` serileştirilip karşılaştırılır.
+- Kabul kriterleri: 5.000 rastgele senaryoda sıfır sapma; CI süresi < 15 dk.
+
+## 4. Çıkış kapısı
+
+- [ ] `pnpm verify` ve tüm E2E testleri yeşil; kapsam eşikleri sağlanıyor.
+- [ ] P1-T23 testi: `example-hello` eklentisi dört ortamda yükleniyor.
+- [ ] P1-T25: istemci-sunucu engine sapması sıfır (3 tarayıcı motoru + Node).
+- [ ] P1-T09 RLS testi: tenant'lar arası sıfır sızıntı.
+- [ ] Docker compose ile sıfırdan kurulum çalışıyor (P1-T24).
+- [ ] Spike ADR'leri kapandı; reddedilen @oxog paketleri için eksik özellik kayıtları açıldı.

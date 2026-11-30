@@ -1,0 +1,338 @@
+# Faz 6 — Workflow ve onay
+
+**Büyüklük:** L · **Önkoşul:** Faz 5 çıkış kapısı · **Çıkış kapısı:** çok adımlı (seri + paralel) bir onay akışı, SLA ve eskalasyonla, e-postadan onay ve dolduran kişiye düzeltme döngüsü dahil uçtan uca çalışıyor.
+
+## 0. Hedef
+
+Gönderim sonrası süreçleri form merkezli bir workflow motoruyla yönetmek: görsel akış tasarımcısı, insan adımları (onay, inceleme, görev), otomatik adımlar (durum, bildirim, belge, webhook, AI sınıflandırma), kontrol adımları (koşul, paralel, birleşme, bekleme), dinamik atama, SLA, e-postadan onay ve dolduran için durum takip sayfası.
+
+## 1. Kapsam
+
+**Dahil:** `@wrongform/workflow-engine` (saf durum makinesi), `workflowSteps` / `workflowTriggers` registry'leri, `workflow-core-steps`, sunucu çalışma zamanı, görevler ve atama, SLA ve eskalasyon, e-posta aksiyon linkleri, uygulama içi bildirimler, görev kutusu, akış tasarımcısı ve simülasyon, takip sayfası, inbox entegrasyonu.
+
+**Hariç:** workflow analitiği (Faz 8), BPMN içe/dışa aktarma (kapsam dışı).
+
+## 2. Tasarım
+
+### 2.1 Akış tanımı
+
+```ts
+type StepId = string                        // 'st_' + kısa id, tanım içinde tekil
+
+interface WorkflowDefinition {
+  version: 1
+  trigger:
+    | { kind: 'submission.created' }
+    | { kind: 'submission.status_changed'; to?: string[] }
+    | { kind: 'manual' }                     // inbox'tan elle başlatma
+    | { kind: `${string}/${string}`; config: unknown }   // eklenti tetikleyicisi
+  condition?: Expr                           // akış sadece bu koşulda başlar
+  start: StepId
+  steps: Record<StepId, Step>
+  variables?: Array<{ name: string; value: Expr }>   // $run.vars.<ad>
+  settings: {
+    allowCancel: boolean
+    tracking: { enabled: boolean; showSteps: 'none' | 'public' | 'all' }
+    endStatus?: Partial<Record<RunOutcome, string>>   // akış bitince submission durumu
+  }
+}
+
+interface Step {
+  id: StepId
+  type: `${string}/${string}`                // 'workflow-core-steps/approval'
+  name: Text
+  public?: boolean                           // takip sayfasında görünsün mü
+  config: Record<string, unknown>            // adım tipinin configSchema'sına göre
+  transitions: Transition[]
+  position?: { x: number; y: number }        // tasarımcı yerleşimi
+}
+
+interface Transition {
+  on: string                                 // adımın sonucu: 'approved' | 'rejected' | 'done' | 'timeout' | 'true' | 'false' | '*'
+  when?: Expr                                // ek koşul
+  to: StepId | '$end'
+  endOutcome?: RunOutcome                    // to '$end' ise
+}
+
+type RunOutcome = 'approved' | 'rejected' | 'completed' | 'cancelled'
+```
+
+İfadeler engine ile değerlendirilir; bağlam: form değerleri (submission'ın versiyon şemasıyla), `$submission` (number, status, tags, createdAt, `ai.classification`), `$run.vars`, `$step.<stepId>.outcome|data|completedBy`.
+
+### 2.2 Adım tipleri
+
+```ts
+interface WorkflowStepDef<C> {
+  name: string; label: Text; icon: string
+  category: 'human' | 'automatic' | 'control'
+  configSchema: VldSchema<C>; defaultConfig: C
+  outcomes: string[] | ((config: C) => string[])
+  enter(ctx: StepContext<C>): Promise<StepResult>
+  onTaskCompleted?(ctx: StepContext<C>, task: TaskRecord, all: TaskRecord[]): Promise<StepResult | void>
+  onTimer?(ctx: StepContext<C>, timer: { name: string }): Promise<StepResult | void>
+  onEvent?(ctx: StepContext<C>, evt: EventEnvelope): Promise<StepResult | void>
+  validate?(config: C, def: WorkflowDefinition): SchemaIssue[]
+}
+
+type StepResult =
+  | { complete: { outcome: string; data?: Record<string, unknown> } }
+  | { wait: { tasks?: TaskSpec[]; timers?: Array<{ name: string; at: string }>; events?: string[] } }
+
+interface TaskSpec {
+  kind: 'approval' | 'review' | 'task'
+  assignee: AssigneeSpec
+  dueAt?: string
+  title: Text; instructions?: Text
+  form?: { editableKeys?: DataKey[]; requireComment?: 'never' | 'onReject' | 'always' }
+  allowedDecisions: string[]                 // ['approved','rejected','changes_requested'] veya ['done']
+  allowDelegate: boolean
+}
+
+type AssigneeSpec =
+  | { kind: 'user'; userId: string }
+  | { kind: 'role'; roleKey: string; mode: 'shared' | 'each' }      // shared: rolden biri alır; each: her üyeye ayrı görev
+  | { kind: 'expr'; expr: Expr }                                     // sonuç userId veya e-posta
+  | { kind: 'dataset'; datasetKey: string; keyExpr: Expr; column: string }   // ör. departman → yönetici e-postası
+  | { kind: 'email'; email: string }                                 // hesabı olmayan dış onaycı
+  | { kind: 'submitter' }                                            // formu dolduran (respondent_email)
+```
+
+`workflow-core-steps` eklentisinin adımları:
+
+| Tip | Kategori | Config (özet) | Sonuçlar |
+| --- | --- | --- | --- |
+| `approval` | human | `assignees: AssigneeSpec[]`, `mode: 'any' \| 'all' \| { quorum: number }`, `editableKeys`, `requireComment`, `sla?: SlaSpec`, `allowDelegate` | `approved`, `rejected`, `changes_requested`, `timeout` |
+| `review` | human | Dolduran kişiye düzeltme isteği: `keys?: DataKey[]`, `message: Text`, `sla?` | `resubmitted`, `timeout` |
+| `task` | human | `assignee`, `checklist: Text[]`, `sla?` | `done`, `timeout` |
+| `condition` | control | — (dallar `transitions[].when` ile) | `true`, `false` |
+| `parallel` | control | `branches: StepId[]` | — (dalları başlatır) |
+| `join` | control | `mode: 'all' \| 'any'`, `branches: StepId[]` | `done` |
+| `wait` | control | `{ duration: 'PT24H' } \| { until: Expr }` | `done` |
+| `set-status` | automatic | `status: string` | `done` |
+| `set-tags` | automatic | `add: string[]`, `remove: string[]` | `done` |
+| `assign` | automatic | `assignee: AssigneeSpec` | `done` |
+| `set-values` | automatic | `values: Record<DataKey, Expr>` | `done` |
+| `notify` | automatic | `channel`, `recipients: AssigneeSpec[]`, `template`, `includePdf?` | `sent`, `failed` |
+| `generate-document` | automatic | `templateId?`, `attachToSubmission: true` | `done`, `failed` |
+| `webhook` | automatic | `url`, `payload?: Record<string, Expr>`, `secretRef?` | `ok`, `failed` |
+| `ai-classify` | automatic | Form AI sınıflandırmasını çalıştırır | sınıf etiketleri + `failed` |
+
+```ts
+interface SlaSpec {
+  dueIn: string                              // ISO 8601 süre: 'PT48H', 'P2D'
+  businessHours?: { timezone: string; days: number[]; from: 'HH:mm'; to: 'HH:mm'; holidaysDatasetKey?: string }
+  remind?: Array<{ before: string }>         // 'PT4H'
+  escalate?: { after: string; to: AssigneeSpec; mode: 'add' | 'reassign' }
+  onTimeout: 'outcome' | 'none'              // 'outcome': adım 'timeout' sonucuyla biter
+}
+```
+
+### 2.3 Tetikleyiciler
+
+```ts
+interface WorkflowTriggerDef<C> {
+  name: string; label: Text; configSchema: VldSchema<C>
+  events: string[]                           // dinlediği çekirdek event'ler
+  match(evt: EventEnvelope, config: C): boolean
+}
+```
+
+Çekirdek tetikleyiciler sunucu tarafından sağlanır (`submission.created`, `submission.status_changed`, `manual`). Bir form için birden çok yayınlanmış akış olabilir; her biri bağımsız run başlatır.
+
+### 2.4 Saf durum makinesi (`@wrongform/workflow-engine`)
+
+```ts
+interface RunState {
+  tokens: Array<{ id: string; stepId: StepId; status: 'active' | 'waiting'; enteredAt: string; branchOf?: string }>
+  history: Array<{ stepId: StepId; tokenId: string; outcome: string; data?: unknown; at: string; actor?: Actor }>
+  vars: Record<string, unknown>
+  outcome?: RunOutcome
+}
+
+type RunInput =
+  | { kind: 'start' }
+  | { kind: 'stepResult'; tokenId: string; result: StepResult }
+  | { kind: 'cancel'; actor: Actor }
+
+type Effect =
+  | { kind: 'enterStep'; tokenId: string; stepId: StepId }          // sunucu adım tipinin enter()'ını çağırır
+  | { kind: 'createTasks'; tokenId: string; tasks: TaskSpec[] }
+  | { kind: 'cancelTasks'; tokenId: string }
+  | { kind: 'scheduleTimer'; tokenId: string; name: string; at: string }
+  | { kind: 'subscribe'; tokenId: string; events: string[] }
+  | { kind: 'endRun'; outcome: RunOutcome }
+
+function reduce(def: WorkflowDefinition, state: RunState, input: RunInput, env: { now: string; evaluate: (expr: Expr, scope?: unknown) => unknown }): { state: RunState; effects: Effect[] }
+```
+
+- `reduce` saftır; geçiş seçimi: adım sonucu `outcome` ile `transitions` filtrelenir, `when` sırayla değerlendirilir, ilk eşleşen alınır; `'*'` yedek geçiştir. Eşleşme yoksa run `failed` (`workflow.no_transition`).
+- Paralel: `parallel` adımı her dal için yeni token üretir; `join` gelen token'ları sayar, mod tamamlanınca tek token devam eder, `any` modunda diğer dalların token'ları iptal edilir (ve görevleri `cancelTasks`).
+- Sonsuz döngü koruması: bir run içinde 500 adım girişi sınırı; otomatik adımlardan oluşan ve hiçbir insan/bekleme adımı içermeyen döngüler yayın öncesi hata.
+
+**Yayın öncesi denetimler:** ulaşılamayan adım, sonucu karşılanmamış adım (her outcome için geçiş veya `'*'`), `join`'in dalları `parallel` ile eşleşmiyor, otomatik döngü, `AssigneeSpec` ifadelerinin tip denetimi, adım tiplerinin `validate`'i.
+
+### 2.5 Sunucu çalışma zamanı
+
+- Tetikleme: `workflows` tüketicisi (`events:subscribe:submission.*`) eşleşen akış versiyonları için `workflow_runs` oluşturur ve `core.workflow.advance` işi koyar.
+- `core.workflow.advance` (singletonKey = runId): run satırını kilitler → bekleyen girdileri `reduce`'tan geçirir → efektleri aynı transaction'da uygular (görev satırları, zamanlayıcılar için pg-boss `startAfter` işleri, event abonelikleri `workflow_waits` kaydı) → `enterStep` efektleri için adım tipinin `enter()`'ını çağırır (otomatik adımlar burada çalışır; dış çağrı yapanlar — `webhook`, `notify`, `generate-document`, `ai-classify` — kendi işlerine bölünür ve sonuçları yeni girdi olarak gelir).
+- Hata: adım `enter` exception'ı → 3 retry (1 dk, 5 dk, 30 dk) → run `failed`, akış sahiplerine bildirim, inbox'ta "yeniden dene" (o adımdan).
+- Akış versiyonu: run başladığı versiyonla biter; yeni versiyon sadece yeni run'ları etkiler.
+
+```sql
+core.workflow_waits (
+  id text PK, tenant_id text NOT NULL, run_id text NOT NULL, token_id text NOT NULL,
+  event_type text NOT NULL, subject_id text, created_at timestamptz NOT NULL DEFAULT now()
+)
+-- submissions tablosuna eklenir:
+ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
+```
+
+### 2.6 Görevler ve atama
+
+- `AssigneeSpec` çözümü görev oluşturma anında yapılır; `role` + `each` her aktif üyeye ayrı görev üretir; `expr`/`dataset` sonucu bir kullanıcının e-postasıyla eşleşirse kullanıcı görevi, eşleşmezse `email` görevi (dış onaycı).
+- `mode` değerlendirmesi (`approval`): `any` → ilk karar adımı bitirir (diğer görevler iptal); `all` → herkes onaylamalı, bir red adımı `rejected` ile bitirir; `quorum: n` → n onay.
+- Devretme: görev sahibi `allowDelegate` ise başka kullanıcıya devreder (olay kaydı); `workflows:manage` izni olan herkes yeniden atayabilir.
+- Görev kararında `editableKeys` doluysa onaycı bu alanları düzenleyebilir; değişiklik admin düzenlemesi olarak kaydedilir.
+
+### 2.7 SLA ve eskalasyon
+
+- `due_at` iş takvimine göre hesaplanır (`businessHours`, tatiller dataset'i: `date` kolonu).
+- `core.workflow.sla` işi her dakika: hatırlatma zamanı gelen görevlere bildirim (`reminded_at`), eskalasyon (`add`: yeni görev; `reassign`: görev yeni kişiye, eski `escalated`), süre dolumu (`onTimeout: 'outcome'` → adım `timeout`). `workflow.sla.breached` event'i.
+- Test için saat soyutlaması (`Clock` arayüzü; testlerde sahte saat).
+
+### 2.8 E-postadan aksiyon
+
+- Her görev için tek kullanımlık `action_token` (görev süresi boyunca geçerli); e-postada karar düğmeleri `/a/:token?d=approved` gibi linkler.
+- **GET asla işlem yapmaz:** sayfa submission özetini (akış adımında `summaryKeys` ile seçilen alanlar; sensitive alanlar gösterilmez), karar seçimini ve yorum kutusunu gösterir; işlem `POST` ile (CSRF token'lı form). Bu, e-posta güvenlik tarayıcılarının linkleri otomatik ziyaret etmesine karşı zorunludur.
+- Dış onaycılar (`email`) için tek yol budur; hesaplı kullanıcılar da kullanabilir (oturum gerekmez, token yeterli; tenant ayarıyla "hesaplı kullanıcılar için giriş zorunlu" açılabilir).
+
+### 2.9 Bildirimler
+
+- Uygulama içi bildirimler (`core.notifications`): görev atandı, hatırlatma, eskalasyon, bahsetme (yorumlarda `@`), run başarısız. Realtime `tenant` kanalından anlık; zil menüsü.
+- E-posta şablonları: `task-assigned`, `task-reminder`, `task-escalated`, `run-failed`, `respondent-status-changed`, `respondent-changes-requested`.
+- Kullanıcı tercihleri: kanal bazında aç/kapa, günlük özet modu (`users` → `preferences` jsonb kolonu eklenir).
+
+### 2.10 Takip sayfası
+
+- Gönderimde akış `tracking.enabled` ise `tracking_token` üretilir; teşekkür ekranında ve alındı e-postasında `/s/:token` linki.
+- Sayfa: submission numarası, tarih, mevcut durum etiketi, `showSteps`'e göre adım zaman çizelgesi (sadece `public: true` adımlar ve isimleri; onaycı adları gösterilmez), düzeltme isteniyorsa düzenleme linki.
+
+### 2.11 Akış tasarımcısı
+
+- Grafik editör: Faz 2'deki katmanlı yerleşim ve SVG bileşenleri yeniden kullanılır; düğümler adımlar, kenarlar etiketli geçişler; adım paleti (kategori grupları, eklenti adımları); sürükleyerek konumlama (`position` kaydı) veya "otomatik düzenle".
+- Inspector: adım tipinin builder bileşeni veya `configSchema`'dan otomatik form; atama seçici (kullanıcı, rol, ifade, dataset, e-posta, dolduran); SLA editörü; geçiş koşulları için Faz 2 kural editörü.
+- Taslak/yayın, versiyon listesi, yayın öncesi denetim paneli.
+- **Simülasyon:** örnek submission seçilir veya değerler girilir; insan adımlarında karar elle seçilir veya "otomatik onayla"; sahte saatle SLA ileri sarılır; efektler yan etkisiz kaydedilir (e-posta/webhook gönderilmez) ve zaman çizelgesi gösterilir.
+
+## 3. Görevler
+
+### P6-T01 — `@wrongform/workflow-engine`
+- [ ] Durum
+- Bağımlılık: Faz 5
+- Referans: §2.1, §2.4
+- Dosyalar: `packages/workflow-engine/src/{definition,validate,reduce,tokens,duration,business-time}.ts`
+- İş: tanım vld şeması, yayın denetimleri, `reduce`, token yönetimi, ISO süre ve iş saati hesabı.
+- Kabul kriterleri: Property testler: rastgele geçerli akış + rastgele sonuç dizisi → token kaybı yok, her run sonlanır veya bekler; `join any` iptalleri doğru. Kapsam ≥ %95.
+
+### P6-T02 — Adım/tetikleyici SDK'sı ve `workflow-core-steps`
+- [ ] Durum
+- Bağımlılık: P6-T01
+- Referans: §2.2, §2.3, `06 §4`
+- Dosyalar: `packages/plugin-sdk/src/workflow.ts`, `plugins/workflow-core-steps/*`
+- İş: arayüzler, tüm çekirdek adımlar (sunucu mantığı + builder inspector'ları), conformance genişletmesi (adım tipleri için).
+- Kabul kriterleri: Her adım tipi için birim test (sahte StepContext).
+
+### P6-T03 — Sunucu çalışma zamanı
+- [ ] Durum
+- Bağımlılık: P6-T02
+- Referans: §2.5, `03 §9`
+- Dosyalar: `apps/server/src/services/workflow/{triggers,runtime,effects,advance-job,failures}.ts`, migration (workflows, workflow_versions, workflow_runs, workflow_tasks, workflow_waits, submissions.tracking_token_hash)
+- İş: tetikleme, advance işi, efekt uygulama, dış çağrılı adımların iş bölünmesi, hata ve retry, adımdan yeniden deneme.
+- Kabul kriterleri: Aynı run için eş zamanlı iki advance işi veri bozmaz (kilit testi); süreç ortasında çökme sonrası run kaldığı yerden devam eder (worker öldürme testi).
+
+### P6-T04 — Görevler ve atama
+- [ ] Durum
+- Bağımlılık: P6-T03
+- Referans: §2.6
+- Dosyalar: `apps/server/src/services/workflow/{assignees,tasks,decisions,delegation}.ts`
+- İş: atama çözümü (6 tür), karar modları, düzenlenebilir alanlar, devretme ve yeniden atama.
+- Kabul kriterleri: `quorum: 2` / `all` / `any` senaryoları; dataset'ten yönetici bulma senaryosu.
+
+### P6-T05 — SLA, hatırlatma, eskalasyon
+- [ ] Durum
+- Bağımlılık: P6-T04
+- Referans: §2.7
+- Dosyalar: `apps/server/src/services/workflow/sla.ts`, `packages/kernel/src/clock.ts`
+- İş: due hesaplama (iş saatleri ve tatiller), SLA işi, eskalasyon modları, sahte saat.
+- Kabul kriterleri: Cuma 17:30'da 8 iş saatlik SLA, Pazartesi doğru saatte dolar (saat dilimi ve tatil testleri).
+
+### P6-T06 — E-postadan aksiyon
+- [ ] Durum
+- Bağımlılık: P6-T04
+- Referans: §2.8, `07 §4.9`
+- Dosyalar: `apps/runtime/src/action/*`, `apps/server/src/services/workflow/action-links.ts`
+- İş: token üretimi, aksiyon sayfası, POST işlemi, tek kullanımlık ve süre denetimleri.
+- Kabul kriterleri: GET isteği hiçbir durumu değiştirmez (test); kullanılmış token ikinci kez çalışmaz.
+
+### P6-T07 — Bildirimler ve tercihler
+- [ ] Durum
+- Bağımlılık: P6-T04
+- Referans: §2.9, `03 §10` (notifications)
+- Dosyalar: `apps/server/src/services/notifications/*`, `apps/admin/src/components/notification-bell.tsx`, `apps/admin/src/pages/me/preferences.tsx`, e-posta şablonları
+- İş: uygulama içi bildirimler, realtime, şablonlar, tercihler, günlük özet işi, yorumlarda bahsetme.
+- Kabul kriterleri: Tercihte kapatılan kanal kullanılmaz; özet modu tek e-posta üretir.
+
+### P6-T08 — Görev kutusu
+- [ ] Durum
+- Bağımlılık: P6-T04
+- Referans: `07 §4.9`
+- Dosyalar: `apps/admin/src/pages/tasks/*`
+- İş: "Görevlerim" listesi (filtre: durum, form, süre), görev detayı (submission görünümü + karar formu + düzenlenebilir alanlar), izin verilen adımlarda toplu onay.
+- Kabul kriterleri: Klavyeyle 20 görev ardışık karara bağlanabilir (kısayollar).
+
+### P6-T09 — Akış tasarımcısı
+- [ ] Durum
+- Bağımlılık: P6-T02
+- Referans: §2.11
+- Dosyalar: `packages/builder-react/src/workflow/*`, `apps/admin/src/pages/forms/workflows/*`, `apps/server/src/services/workflow/definitions.ts`
+- İş: grafik editör, palet, inspector, atama ve SLA editörleri, taslak/yayın/versiyon, denetim paneli.
+- Kabul kriterleri: E2E: 6 adımlı akış (paralel dal dahil) sadece arayüzle kurulup yayınlanır.
+
+### P6-T10 — Simülasyon
+- [ ] Durum
+- Bağımlılık: P6-T09
+- Referans: §2.11
+- Dosyalar: `packages/builder-react/src/workflow/simulator/*`, `apps/server/src/services/workflow/simulate.ts`
+- İş: yan etkisiz efekt yürütücüsü, karar seçimi, sahte saat, zaman çizelgesi.
+- Kabul kriterleri: Simülasyon sırasında hiçbir e-posta, webhook veya DB yazımı (run tabloları dahil) olmaz.
+
+### P6-T11 — Takip sayfası
+- [ ] Durum
+- Bağımlılık: P6-T03
+- Referans: §2.10
+- Dosyalar: `apps/runtime/src/tracking/*`, `apps/server/src/services/workflow/tracking.ts`
+- İş: token üretimi, sayfa, `showSteps` davranışları, düzeltme linki.
+- Kabul kriterleri: `public: false` adımlar ve onaycı adları sayfada görünmez.
+
+### P6-T12 — Inbox entegrasyonu
+- [ ] Durum
+- Bağımlılık: P6-T03
+- Referans: `phase-3 §2.7`
+- Dosyalar: `apps/admin/src/pages/inbox/workflow-tab.tsx`
+- İş: submission detayında run zaman çizelgesi, aktif görevler, iptal, elle başlatma, adımdan yeniden deneme; inbox filtrelerine "akış durumu" ve "bekleyen adım".
+- Kabul kriterleri: Filtre "Bekleyen adım = Müdür onayı" doğru sonuç verir.
+
+### P6-T13 — Çıkış kapısı E2E senaryosu
+- [ ] Durum
+- Bağımlılık: P6-T01…P6-T12
+- Referans: §4
+- Dosyalar: `apps/admin/test/e2e/workflow.e2e.ts`
+- İş: "Satın alma talebi" akışı: tutar > 10.000 ise paralel (finans + departman yöneticisi — dataset'ten), değilse tek onay; finans "düzeltme iste" → dolduran düzeltir (review adımı) → yeniden onay; departman yöneticisi dış e-posta onaycısı (aksiyon linki); 8 iş saatlik SLA, sahte saatle eskalasyon; onay sonunda belge üretimi ve `set-status`; dolduran takip sayfasında süreci izler.
+- Kabul kriterleri: Senaryo 10 koşuda kararlı.
+
+## 4. Çıkış kapısı
+
+- [ ] P6-T13 senaryosu yeşil.
+- [ ] P6-T01 property testleri yeşil.
+- [ ] Worker çökme testi (P6-T03) yeşil.
+- [ ] GET aksiyon güvenliği testi (P6-T06) yeşil.

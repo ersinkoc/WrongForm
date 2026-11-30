@@ -1,0 +1,232 @@
+# 07 — HTTP API
+
+## 1. Yüzeyler
+
+| Önek | Kim | Kimlik |
+| --- | --- | --- |
+| `/api/v1` | Tenant yöneticileri, entegratörler | Oturum cookie'si (`wf_session`, HttpOnly, SameSite=Lax) veya `Authorization: Bearer wf_live_...` API anahtarı |
+| `/api/public/v1` | Formu dolduranlar | Respondent oturum token'ı (`X-WF-Session` header'ı) |
+| `/api/platform/v1` | Platform admin | Oturum + `is_platform_admin` + MFA |
+| `/api/v1/plugins/<pluginId>/...` | Eklenti route'ları | Route tanımındaki `auth` |
+| `/api/v1/realtime` | Admin arayüzü | WebSocket, oturum cookie'si |
+
+Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtarının tenant'ı. Kullanıcı birden çok tenant'a üyeyse `POST /api/v1/session/switch-tenant` ile değiştirir.
+
+## 2. Ortak kurallar
+
+- JSON gövde; istek ve yanıt şemaları vld ile tanımlanır (`apps/server/src/api/schemas/*.ts`). OpenAPI 3.1 belgesi bu şemalardan `toJSONSchema()` ile üretilir: `GET /api/v1/openapi.json`.
+- Hata formatı: RFC 9457 (`02-conventions.md §4`).
+- Sayfalama: cursor tabanlı. `?limit=50&cursor=<opaque>`; yanıt `{ items: [...], nextCursor: string | null }`. `limit` en fazla 200.
+- Filtreleme: `?filter=<url-encoded JSON>` sadece submissions ve audit uçlarında (`phase-3 §2.7` sorgu dili).
+- Idempotency: `POST` uçları `Idempotency-Key` header'ını kabul eder; 24 saat boyunca aynı anahtar aynı yanıtı döner.
+- Eşzamanlılık: güncellemelerde `If-Match: <etag>`; uyuşmazlıkta `409 conflict.stale`.
+- Hız limiti: `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` header'ları; `429 rate_limited`.
+- Yetki: her uç bir izin gerektirir (`resource:action`). Tablo §4'te.
+
+## 3. Tarayıcı (HTML) yolları
+
+| Yol | Ne | Faz |
+| --- | --- | --- |
+| `/admin/*` | Admin SPA | 1 |
+| `/f/:tenantSlug/:formSlug` | Public form (public link) | 3 |
+| `https://<custom-domain>/:formSlug` | Custom domain üzerinden public form | 3 |
+| `/l/:token` | Token'lı link (tek kullanımlık, kişiye özel, süreli) | 3 |
+| `/r/:resumeToken` | Kaldığın yerden devam | 3 |
+| `/e/:editToken` | Gönderim sonrası düzenleme | 3 |
+| `/s/:trackingToken` | Dolduran için durum takip sayfası | 6 |
+| `/a/:actionToken` | E-postadan onay/red sayfası (GET onay ekranı gösterir, işlem POST ile) | 6 |
+| `/v/:verifyCode` | Belge doğrulama sayfası | 4 |
+| `/embed.js` | Web component yükleyici | 3 |
+| `/_plugins/:id/:version/:entry.js` | Eklenti istemci bundle'ları (immutable) | 1 |
+
+## 4. Uç noktalar
+
+### 4.1 Oturum ve kimlik (Faz 1, Faz 7)
+
+| Metot ve yol | İzin | Açıklama |
+| --- | --- | --- |
+| `POST /api/v1/auth/login` | — | `{ email, password }` → oturum; MFA gerekiyorsa `{ mfaRequired: true, challengeId }` |
+| `POST /api/v1/auth/mfa/verify` | — | `{ challengeId, method: 'totp' \| 'passkey', response }` |
+| `POST /api/v1/auth/magic-link` | — | `{ email }`; her durumda 202 (kullanıcı varlığını sızdırmaz) |
+| `GET /api/v1/auth/magic-link/:token` | — | Oturum açar, yönlendirir |
+| `POST /api/v1/auth/logout` | oturum | |
+| `GET /api/v1/auth/providers` | — | Tenant'ın etkin giriş yöntemleri (`?tenant=slug`) |
+| `GET /api/v1/auth/oidc/:providerId/start`, `/callback` | — | Faz 7 |
+| `POST /api/v1/auth/saml/:providerId/acs`, `GET .../metadata` | — | Faz 7 |
+| `GET /api/v1/me` | oturum | Kullanıcı, üyelikler, aktif tenant, çözülmüş izinler |
+| `POST /api/v1/session/switch-tenant` | oturum | `{ tenantId }` |
+| `GET/POST/DELETE /api/v1/me/passkeys`, `/me/totp` | oturum | Faz 1 (TOTP), Faz 7 (passkey) |
+
+### 4.2 Tenant yönetimi (Faz 1)
+
+| Metot ve yol | İzin |
+| --- | --- |
+| `GET/PATCH /api/v1/tenant` | `tenant:read` / `tenant:manage` |
+| `GET /api/v1/tenant/usage` | `tenant:read` |
+| `GET/POST /api/v1/members`, `PATCH/DELETE /api/v1/members/:id` | `members:manage` |
+| `POST /api/v1/invitations/:token/accept` | — (token) |
+| `GET/POST/PATCH/DELETE /api/v1/roles` | `roles:manage` |
+| `GET/POST/PATCH/DELETE /api/v1/workspaces`, `/workspaces/:id/grants` | `workspaces:manage` |
+| `GET/POST/DELETE /api/v1/api-keys` | `apikeys:manage` |
+| `GET /api/v1/plugins` | `plugins:read` — kurulu eklentiler, tenant'ta etkinlik, config şeması (JSON Schema) |
+| `PATCH /api/v1/plugins/:id` | `plugins:manage` — `{ enabled, config }` |
+| `PUT /api/v1/plugins/:id/secrets/:name` | `plugins:manage` |
+| `GET/POST/PATCH/DELETE /api/v1/themes` | `themes:manage` (Faz 3) |
+| `GET/POST/DELETE /api/v1/domains`, `POST /domains/:id/verify` | `domains:manage` (Faz 3) |
+| `GET /api/v1/audit` | `audit:read` |
+
+### 4.3 Platform (Faz 1)
+
+| Metot ve yol | Açıklama |
+| --- | --- |
+| `GET/POST /api/platform/v1/tenants`, `PATCH /tenants/:id` | Oluştur, askıya al, plan değiştir |
+| `GET/POST/PATCH /api/platform/v1/plans` | Planlar ve limitler |
+| `GET /api/platform/v1/plugins` | Kurulu eklentiler, durum, hata |
+| `POST /api/platform/v1/plugins/:id/approve-permissions` | Yeni izinleri onayla |
+| `GET /api/platform/v1/jobs`, `POST /jobs/:id/retry` | Kuyruk durumu, dead işler |
+| `GET /api/platform/v1/health` | Ayrıntılı sağlık |
+
+### 4.4 Formlar ve builder (Faz 2)
+
+| Metot ve yol | İzin | Açıklama |
+| --- | --- | --- |
+| `GET /api/v1/forms` | `forms:read` | `?workspaceId&status&q` |
+| `POST /api/v1/forms` | `forms:create` | `{ title, workspaceId, from?: { templateId } \| { blank: true } \| { importSchema } }` |
+| `GET /api/v1/forms/:id` | `forms:read` | Meta + `draftRev` |
+| `PATCH /api/v1/forms/:id` | `forms:edit` | Başlık, slug, workspace, tema |
+| `DELETE /api/v1/forms/:id` | `forms:delete` | Yumuşak silme |
+| `GET /api/v1/forms/:id/draft` | `forms:read` | `{ schema, rev }` |
+| `POST /api/v1/forms/:id/ops` | `forms:edit` | `{ baseRev, tx: { txId, source, label?, ops } }` → `{ rev, applied, transformed, rejected }` (realtime yoksa HTTP yolu) |
+| `GET /api/v1/forms/:id/ops?sinceRev=` | `forms:read` | Kaçırılan op'lar |
+| `POST /api/v1/forms/:id/check` | `forms:read` | Yayın öncesi denetim sonucu |
+| `POST /api/v1/forms/:id/publish` | `forms:publish` | `{ notes? }` → yeni FormVersion |
+| `GET /api/v1/forms/:id/versions`, `/versions/:vid` | `forms:read` | |
+| `GET /api/v1/forms/:id/versions/:a/diff/:b` | `forms:read` | Yapısal diff |
+| `POST /api/v1/forms/:id/restore` | `forms:edit` | `{ versionId }` → draft'a op'lar olarak geri yükler |
+| `POST /api/v1/forms/:id/duplicate` | `forms:create` | |
+| `GET/POST /api/v1/forms/:id/comments`, `PATCH /comments/:cid` | `forms:read` / `forms:comment` | |
+| `GET/POST/PATCH/DELETE /api/v1/blocks` | `blocks:manage` | |
+| `GET /api/v1/templates` | `forms:read` | Sistem + tenant şablonları |
+| `GET /api/v1/registry` | `forms:read` | Tenant'ta etkin alan tipleri, validator'lar, fonksiyonlar, bloklar (builder açılışında) |
+
+### 4.5 Linkler, doldurma (Faz 3)
+
+| Metot ve yol | İzin / kimlik | Açıklama |
+| --- | --- | --- |
+| `GET/POST /api/v1/forms/:id/links`, `PATCH/DELETE /links/:lid` | `links:manage` | |
+| `POST /api/v1/forms/:id/links/bulk` | `links:manage` | Kişiye özel toplu link (CSV/JSON alıcı listesi) |
+| `POST /api/public/v1/sessions` | — | `{ link: { slug, tenantSlug } \| { token }, locale?, prefill? , pow?: PowSolution }` → `{ sessionToken, bootstrap }` |
+| `GET /api/public/v1/sessions/:id` | session | Bootstrap'ı yeniden al (resume) |
+| `PUT /api/public/v1/sessions/:id/draft` | session | `{ values, pageId }` (otomatik kayıt, 2 sn debounce) |
+| `POST /api/public/v1/sessions/:id/resume-link` | session | `{ email }` → devam linki e-postası |
+| `POST /api/public/v1/sessions/:id/verify/:channel/start` | session | OTP gönder (`email` \| `phone`) |
+| `POST /api/public/v1/sessions/:id/verify/:channel/check` | session | `{ code }` |
+| `POST /api/public/v1/sessions/:id/remote-validate` | session | `{ validatorId, path, params }` |
+| `GET /api/public/v1/sessions/:id/data-sources/:sourceId` | session | `?params=` → `Option[]` |
+| `POST /api/public/v1/uploads` | session | tus `Creation` (aynı zamanda `PATCH/HEAD /uploads/:id`) |
+| `POST /api/public/v1/sessions/:id/submit` | session | `{ values, visitedPages, honeypot?, clientDurationMs }` → `{ submissionId, number, confirmation, editToken?, pdfUrl? }` |
+| `GET /api/public/v1/edit/:editToken` | token | Düzenleme bootstrap'ı |
+| `PUT /api/public/v1/edit/:editToken` | token | Düzenlenmiş değerler |
+| `GET /api/public/v1/pow/challenge` | — | Proof-of-work sorusu |
+
+### 4.6 Submission'lar (Faz 3)
+
+| Metot ve yol | İzin |
+| --- | --- |
+| `GET /api/v1/forms/:id/submissions` | `submissions:read` — `?filter&sort&cursor&view` |
+| `GET /api/v1/submissions/:id` | `submissions:read` — değerler, meta, dosyalar, olaylar, belgeler |
+| `PATCH /api/v1/submissions/:id` | `submissions:edit` — `{ values? , status?, assigneeId?, tags? }` |
+| `POST /api/v1/submissions/:id/notes` | `submissions:comment` |
+| `POST /api/v1/submissions/:id/request-changes` | `submissions:edit` — doldurana düzeltme linki |
+| `POST /api/v1/submissions/bulk` | `submissions:edit` — `{ ids \| filter, action, params }` |
+| `DELETE /api/v1/submissions/:id` | `submissions:delete` |
+| `GET/POST/PATCH/DELETE /api/v1/forms/:id/views` | `submissions:read` |
+| `POST /api/v1/forms/:id/exports` | `submissions:export` — `{ format, filter, columns, includeFiles }` |
+| `GET /api/v1/exports/:id` | `submissions:export` |
+| `GET /api/v1/files/:id/url` | `submissions:read` — kısa süreli imzalı URL |
+| `POST /api/v1/gdpr-requests` | `gdpr:manage` — `{ kind, email }` |
+| `GET/POST/PATCH/DELETE /api/v1/webhooks`, `GET /webhooks/:id/deliveries`, `POST /deliveries/:id/redeliver` | `webhooks:manage` |
+| `GET/POST/PATCH/DELETE /api/v1/datasets`, `PUT /datasets/:id/rows` (CSV veya JSON) | `datasets:manage` |
+
+### 4.7 Belgeler (Faz 4)
+
+| Metot ve yol | İzin |
+| --- | --- |
+| `GET/POST/PATCH/DELETE /api/v1/document-templates` | `documents:manage` |
+| `POST /api/v1/document-templates/:id/preview` | `documents:manage` — `{ submissionId? \| sampleValues }` → PDF |
+| `POST /api/v1/submissions/:id/documents` | `documents:generate` — `{ templateId? }` |
+| `POST /api/v1/documents/bulk` | `documents:generate` — `{ submissionIds \| filter, templateId, merge: boolean }` |
+| `GET /api/v1/documents/:id`, `POST /documents/:id/revoke` | `documents:read` / `documents:manage` |
+| `GET /api/public/v1/verify/:verifyCode` | — | Belge meta + hash |
+| `POST /api/public/v1/verify/:verifyCode/check` | — | Yüklenen PDF'in hash'ini karşılaştırır |
+
+### 4.8 AI (Faz 2, Faz 5)
+
+| Metot ve yol | İzin |
+| --- | --- |
+| `POST /api/v1/ai/builder/generate` | `ai:use` + `forms:create` — `{ prompt, locale, workspaceId }` → stream (SSE) |
+| `POST /api/v1/forms/:id/ai/edit` | `ai:use` + `forms:edit` — `{ instruction, selection?: NodeId[] }` → SSE, sonunda önerilen op transaction'ı |
+| `POST /api/v1/forms/:id/ai/chat` | `ai:use` — sohbet (SSE) |
+| `POST /api/v1/ai/digitize` | `ai:use` — `{ fileId }` → iş (job) |
+| `POST /api/v1/forms/:id/ai/translate` | `ai:use` — `{ targetLocales }` → op önerisi |
+| `POST /api/v1/forms/:id/ai/lint` | `ai:use` |
+| `POST /api/v1/submissions/:id/ai/:feature` | `ai:use` — `extract` \| `summarize` \| `classify` |
+| `POST /api/v1/forms/:id/ai/ask` | `ai:use` + `submissions:read` — veriye soru |
+| `GET /api/v1/ai/jobs/:id` | `ai:use` |
+| `GET /api/v1/ai/usage` | `tenant:read` |
+
+### 4.9 Workflow (Faz 6)
+
+| Metot ve yol | İzin |
+| --- | --- |
+| `GET/POST/PATCH/DELETE /api/v1/forms/:id/workflows`, `POST /workflows/:wid/publish` | `workflows:manage` |
+| `GET /api/v1/workflow-runs?submissionId=` , `GET /workflow-runs/:id` | `submissions:read` |
+| `POST /api/v1/workflow-runs/:id/cancel` | `workflows:manage` |
+| `GET /api/v1/tasks?mine=true&status=open` | oturum |
+| `POST /api/v1/tasks/:id/complete` | görev sahibi — `{ decision, comment, values? }` |
+| `POST /api/v1/tasks/:id/reassign` | `workflows:manage` veya görev sahibi (izin verilmişse) |
+| `GET /api/public/v1/actions/:actionToken`, `POST /api/public/v1/actions/:actionToken` | token |
+| `GET /api/public/v1/tracking/:trackingToken` | token |
+| `GET/PATCH /api/v1/notifications` | oturum |
+
+### 4.10 Analitik (Faz 8)
+
+| Metot ve yol | İzin |
+| --- | --- |
+| `GET /api/v1/forms/:id/analytics/funnel?from&to&version` | `analytics:read` |
+| `GET /api/v1/forms/:id/analytics/fields` | `analytics:read` |
+| `GET /api/v1/forms/:id/analytics/responses` | `analytics:read` |
+| `GET/POST/PATCH/DELETE /api/v1/dashboards` | `analytics:manage` |
+| `GET /api/v1/workflows/:id/analytics` | `analytics:read` |
+
+## 5. Webhook gönderim formatı
+
+```
+POST <webhook.url>
+Content-Type: application/json
+WF-Webhook-Id: whk_...
+WF-Delivery-Id: dlv_...
+WF-Event: submission.created
+WF-Timestamp: 1764496800
+WF-Signature: v1=<hex(HMAC-SHA256(secret, `${timestamp}.${rawBody}`))>
+
+{ ...EventEnvelope }
+```
+
+Alıcı 10 sn içinde 2xx dönmelidir. Retry politikası event'lerle aynıdır (`06-plugin-sdk.md §6.2`). İmza doğrulama örnekleri `@wrongform/sdk` içinde (`verifyWebhook(rawBody, headers, secret)`), 5 dakikadan eski zaman damgası reddedilir.
+
+## 6. İzin kataloğu
+
+`forms:read|create|edit|publish|delete|comment`, `blocks:manage`, `links:manage`, `submissions:read|read_sensitive|edit|comment|delete|export`, `documents:read|generate|manage`, `workflows:manage`, `datasets:manage`, `webhooks:manage`, `themes:manage`, `domains:manage`, `members:manage`, `roles:manage`, `workspaces:manage`, `apikeys:manage`, `plugins:read|manage`, `tenant:read|manage`, `audit:read`, `ai:use`, `analytics:read|manage`, `gdpr:manage`.
+
+Sistem rolleri (her tenant'ta otomatik):
+
+| Rol | İzinler |
+| --- | --- |
+| `owner` | Hepsi |
+| `admin` | Hepsi, `tenant:manage` hariç |
+| `editor` | `forms:*`, `blocks:manage`, `links:manage`, `documents:manage`, `workflows:manage`, `datasets:manage`, `submissions:read`, `ai:use`, `analytics:read` |
+| `reviewer` | `forms:read`, `submissions:read|edit|comment`, `documents:read|generate`, `analytics:read` |
+| `viewer` | `forms:read`, `submissions:read`, `analytics:read` |
+
+Workspace grant'leri bu izinleri workspace kapsamına daraltır veya genişletir; çözüm: kullanıcının tenant rolü ∪ workspace grant'leri, form işlemlerinde formun workspace zinciri yukarı doğru taranır.

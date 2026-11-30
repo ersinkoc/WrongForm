@@ -1,0 +1,178 @@
+# 01 — Mimari
+
+## 1. İlkeler
+
+1. **Micro-kernel.** Kernel sadece şunları yapar: eklenti yaşam döngüsü, service registry (DI), hook pipeline, event bus, contribution registry'leri, yetki (capability) denetimi, konfigürasyon ve sırlar. Başka hiçbir iş mantığı kernel'de yoktur.
+2. **Her şey eklenti.** Alan tipleri, depolama, PDF, AI, auth, bildirim, workflow adımları, ülke paketleri `plugins/` altında SDK ile yazılır.
+3. **Tek şema, çok tüketici.** Form şeması (`04-form-schema.md`) builder, renderer, engine, PDF ve AI tarafından ortak kullanılır.
+4. **İzomorfik çekirdek.** `schema` ve `engine` tarayıcıda ve Node'da aynı kodla çalışır.
+5. **Postgres tek zorunlu altyapı.** Veri, RLS, kuyruk, outbox, oturum, audit Postgres'te.
+
+## 2. Katmanlar
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ apps/admin (React)        apps/runtime (React)        dış istemciler  │
+├──────────────────────────────────────────────────────────────────────┤
+│ apps/server  →  HTTP kabuğu, WebSocket, worker döngüsü                 │
+├──────────────────────────────────────────────────────────────────────┤
+│ Çekirdek servisler (kernel'e kayıtlı, eklenti DEĞİL):                 │
+│   tenancy · identity · forms · submissions · files · documents ·      │
+│   workflow · ai-gateway · jobs · outbox · audit-writer                │
+├──────────────────────────────────────────────────────────────────────┤
+│ packages/kernel  (lifecycle · DI · hooks · events · registries ·      │
+│                   permissions · sandbox)                              │
+├──────────────────────────────────────────────────────────────────────┤
+│ packages/schema · packages/engine · packages/plugin-sdk (izomorfik)   │
+├──────────────────────────────────────────────────────────────────────┤
+│ plugins/*  (contribution kaydeder, hook/event dinler)                 │
+└──────────────────────────────────────────────────────────────────────┘
+          PostgreSQL · Dosya depolama (adapter) · Chromium havuzu
+```
+
+**Çekirdek servisler ile eklentiler arasındaki fark:** Çekirdek servisler (örn. `forms`, `submissions`) domain verisinin sahibidir ve tabloları `core` schema'sındadır. Davranışları hook'lar ve contribution'larla genişletilir ama kendileri sökülüp takılmaz. Eklentiler sadece SDK üzerinden bu servislere erişir.
+
+## 3. Çalışma zamanı topolojisi
+
+| Süreç | Komut | Görev | Ölçek |
+| --- | --- | --- | --- |
+| `api` | `wrongform serve --mode=api` | HTTP + WebSocket, statik admin/runtime dosyaları | Yatay, stateless |
+| `worker` | `wrongform serve --mode=worker` | pg-boss işleri, outbox dağıtıcı, zamanlayıcılar (SLA, retention) | Yatay |
+| `all` | `wrongform serve` | İkisi tek süreçte (küçük kurulum varsayılanı) | 1 |
+| `chromium` | sidecar container | PDF render havuzu; worker HTTP/CDP ile bağlanır | Yatay |
+| `postgres` | — | Zorunlu | Dikey + read replica (Faz 7) |
+
+Tek Docker imajı `api`, `worker` ve `all` modlarını içerir. Chromium ayrı imajdır ve PDF eklentisi kapalıysa hiç gerekmez.
+
+## 4. Kernel açılış sırası
+
+1. Konfigürasyonu yükle (`@oxog/config` + `@oxog/envguard`); `WRONGFORM_*` ortam değişkenleri ve `wrongform.config.ts`.
+2. Postgres bağlantısı, çekirdek migration'lar.
+3. `plugins` listesini oku (konfigürasyondaki kurulu eklentiler, sürümleri, kilit dosyası `wrongform.plugins.lock.json`).
+4. Her eklentinin `plugin.json` manifest'ini doğrula (vld), `engine` aralığını kontrol et, `dependsOn` ile topolojik sırala (`@oxog/plugin` dependency resolution).
+5. Eklenti migration'larını kendi schema'larında çalıştır (`plugin_<id>`).
+6. Sırayla `server` entry'lerini dinamik `import()` et ve `setup(ctx)` çağır. Her eklentiye sadece manifest'te bildirdiği yetenekleri içeren bir `ctx` verilir.
+7. Registry'leri dondur (setup bittikten sonra contribution kaydı yapılamaz; dinamik yeniden yükleme sadece geliştirme modunda).
+8. `onStart` callback'lerini çalıştır, HTTP'yi aç.
+
+Bir eklentinin `setup`'ı hata verirse: çekirdek eklentiyse süreç durur; platform eklentisiyse eklenti `failed` durumuna geçer, kayıtlı contribution'ları geri alınır, sistem devam eder ve admin panelde görünür (`@oxog/plugin` errorStrategy `isolate`).
+
+## 5. İstek yaşam döngüsü ve bağlam
+
+Her istek bir `RequestContext` taşır ve `AsyncLocalStorage` ile yayılır:
+
+```ts
+interface RequestContext {
+  requestId: string
+  tenantId: TenantId | null        // platform admin isteklerinde null
+  actor: Actor                      // user | respondent | apiKey | system | plugin
+  locale: string
+  permissions: PermissionSet        // çözülmüş yetkiler
+  now: Date                         // isteğin başlangıç zamanı
+}
+```
+
+Veritabanı işlemleri `withTenant(tenantId, tx => ...)` içinde yapılır; bu yardımcı transaction başında `SET LOCAL app.tenant_id = $1` ve `SET LOCAL app.actor_id = $2` çalıştırır. RLS politikaları bu değişkenleri okur (`03-data-model.md §2`).
+
+## 6. Repo yapısı ve bağımlılık kuralları
+
+```
+packages/
+  kernel/          @wrongform/kernel        lifecycle, DI, hooks, events, registries, permissions, sandbox
+  plugin-sdk/      @wrongform/plugin-sdk    public tipler, define* yardımcıları, ctx arayüzleri
+  testing/         @wrongform/testing       plugin test kit, fixture üreticileri, fake ctx
+  schema/          @wrongform/schema        form şeması tipleri + vld şemaları + migrasyonları
+  engine/          @wrongform/engine        expression parser, değerlendirici, bağımlılık grafiği
+  builder-core/    @wrongform/builder-core  op modeli, uygulayıcı, geçmiş, rebase, istemci senkronu
+  builder-react/   @wrongform/builder-react canvas, palet, inspector, kural editörü, AI paneli
+  renderer/        @wrongform/renderer      runtime form bileşenleri (tasarım modunu da destekler)
+  workflow-engine/ @wrongform/workflow-engine  akış tanımı, durum makinesi, SLA hesabı
+  ui/              @wrongform/ui            Radix tabanlı tasarım sistemi, tema token'ları
+  sdk-js/          @wrongform/sdk           REST istemcisi (tipli)
+  embed/           @wrongform/embed         <wrongform-form> web component + iframe köprüsü
+apps/
+  server/          API + worker kabuğu
+  admin/           yönetim SPA'sı
+  runtime/         form doldurma, doğrulama, aksiyon ve takip sayfaları
+  renderer/        PDF/rasterize sidecar servisi (Faz 4)
+  docs/            dokümantasyon sitesi
+  plugins-site/    eklenti dizini (Faz 8)
+plugins/
+  core-fields/ core-validators/ core-functions/ core-blocks/ core-display/ core-lints/
+  storage-local/ storage-s3/ storage-azure/
+  pdf-chromium/ pdf-overlay/ pdf-designer/
+  ai-openai/ ai-anthropic/ ai-ollama/ ai-pii-guard/
+  auth-password/ auth-magic-link/ auth-totp/ auth-passkey/ auth-oidc/ auth-saml/ auth-scim/
+  kms-local/ kms-aws/ kms-vault/
+  notify-smtp/ notify-sms-twilio/ notify-sms-netgsm/ notify-slack/ notify-teams/
+  workflow-core-steps/ webhooks/ audit/ audit-stream/ analytics/ mcp/ exports-core/ sheets-google/
+  antiabuse/ antivirus-clamav/
+  payment-stripe/ payment-iyzico/ signing-pades/
+  locale-en/ locale-tr/ locale-ee/ locale-de/
+  example-hello/ examples/*
+integrations/
+  n8n-nodes-wrongform/
+tooling/
+  create-wrongform-plugin/  codeguardian-rules/  tsconfig/  eslint-config/  ai-evals/  migration-lint/  png-diff/  spikes/
+```
+
+İzin verilen import yönleri (`@oxog/codeguardian` ile zorlanır):
+
+| Paket | Import edebilir |
+| --- | --- |
+| `schema` | `@oxog/vld`, `@oxog/types` |
+| `engine` | `schema`, `@oxog/*` |
+| `kernel` | `schema`, `@oxog/*`, Node built-in |
+| `plugin-sdk` | `schema`, `engine` (sadece tipler ve saf yardımcılar), `@oxog/vld` |
+| `builder-core` | `schema`, `engine`, `@oxog/*` |
+| `renderer` | `schema`, `engine`, `ui`, `plugin-sdk` (runtime tipleri), React |
+| `builder-react` | `builder-core`, `renderer`, `ui`, `plugin-sdk`, React, Radix, `@oxog/dragkit` |
+| `plugins/*` | sadece `plugin-sdk`, `ui`, `@oxog/*` ve kendi manifest'inde bildirdiği dış bağımlılıklar |
+| `apps/server` | `kernel` ve çekirdek servisler; eklentileri sadece dinamik yükler |
+| `apps/admin`, `apps/runtime` | `builder-react`, `renderer`, `ui`, `sdk-js`, `plugin-sdk` |
+
+## 7. Eklentilerin istemcide yüklenmesi
+
+- Her eklenti `runtime`, `builder`, `print` entry'lerini önceden derlenmiş ESM bundle olarak yayınlar (`dist/runtime.js` vb.).
+- Sunucu, etkin eklentilerin bundle'larını `/_plugins/<id>/<version>/<entry>.js` adresinden sunar (immutable cache).
+- Ortak bağımlılıklar **import map** ile tek kopya paylaşılır: `react`, `react-dom`, `react/jsx-runtime`, `@wrongform/plugin-sdk`, `@wrongform/ui`, `@oxog/vld`.
+- Runtime HTML'i sadece formun **kullandığı** alan tiplerinin eklentilerinin `runtime` entry'lerini yükler (şemanın `plugins` alanından hesaplanır).
+- Her `<script type="module">` için SRI hash'i `plugin.json`'daki `integrity` alanından gelir; CSP `script-src` listesi otomatik üretilir.
+
+## 8. Genişletme mekanizmaları (özet)
+
+| Mekanizma | Senkron mu | Kalıcı mı | Değiştirebilir mi | Ayrıntı |
+| --- | --- | --- | --- | --- |
+| Hook | Evet (async olabilir, sıralı beklenir) | Hayır | Evet, veto da edebilir | `06-plugin-sdk.md §5` |
+| Event | Hayır | Evet (outbox) | Hayır | `06-plugin-sdk.md §6` |
+| Contribution | Kayıt anında | Registry'de | — | `06-plugin-sdk.md §4` |
+| Service | — | — | — | `ctx.services.provide/use` |
+
+## 9. Güven seviyeleri
+
+| Seviye | Kim kurar | Nerede çalışır | Erişim |
+| --- | --- | --- | --- |
+| Çekirdek eklenti (`trust: core`) | WrongForm projesi | Süreç içi | Tüm SDK yetenekleri |
+| Platform eklentisi (`trust: platform`) | Platform admin | Süreç içi | Sadece manifest `permissions` |
+| Tenant script'i | Tenant editörü | QuickJS-WASM sandbox | Saf fonksiyon; CPU 50 ms, bellek 16 MB; ağ yok |
+
+Tenant script'leri sadece şu contribution türlerinde kullanılabilir: expression fonksiyonu (`tenant.<ad>`), validator, export satır dönüştürücüsü, workflow koşulu. Script'ler senkron ve saf olmalıdır; aynı script istemcide de (QuickJS-WASM) çalışır.
+
+## 10. Ortak düzenleme kanalı
+
+- WebSocket: `wss://<host>/api/v1/realtime`. Kimlik: admin oturum cookie'si.
+- Kanal türleri: `form:<formId>` (builder op'ları, presence, kilitler, yorumlar), `submission:<id>` (inbox'ta eş zamanlı görüntüleme), `tenant` (bildirimler).
+- Çok süreçli kurulumda yayın, Postgres `LISTEN/NOTIFY` üzerinden süreçler arası iletilir; büyük payload'lar NOTIFY'a değil tabloya yazılır, NOTIFY sadece id taşır.
+- Protokol ayrıntısı: `phases/phase-2-builder.md §2.4`.
+
+## 11. Kuyruk ve zamanlanmış işler
+
+- pg-boss, `pgboss` schema'sında.
+- İş adları: `<owner>.<name>`; çekirdek: `core.outbox.dispatch`, `core.retention.run`, `core.files.cleanup`, `core.workflow.sla`; eklenti: `<pluginId>.<name>` (SDK otomatik önek ekler).
+- Her iş vld şemasıyla doğrulanmış payload alır; retry politikası iş tanımında belirtilir.
+
+## 12. Gözlemlenebilirlik
+
+- Log: `@oxog/log`, JSON çıktı; her satırda `requestId`, `tenantId`, `pluginId`.
+- Trace/metric: OpenTelemetry (OTLP exporter opsiyonel). Span adları `wf.<servis>.<işlem>`.
+- Sağlık: `@oxog/health` ile `/healthz` (canlılık), `/readyz` (Postgres, migration, kritik eklentiler).

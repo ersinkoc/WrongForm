@@ -1,0 +1,266 @@
+# Faz 8 — Ekosistem ve 1.0
+
+**Büyüklük:** M · **Önkoşul:** Faz 7 çıkış kapısı · **Çıkış kapısı:** `@wrongform/plugin-sdk` 1.0 olarak semver ile kararlı ilan ediliyor; tüm fazların E2E paketi ve performans hedefleri yeşil; 1.0 sürümü yayınlanıyor.
+
+## 0. Hedef
+
+Ürünü bir platforma dönüştürmek: analitik ve dashboard'lar, MCP server, ödeme ve e-imza, yeni ülke paketleri, dış entegrasyonlar, eklenti geliştiricileri için kararlı SDK, dokümantasyon ve eklenti dizini.
+
+## 1. Kapsam
+
+**Dahil:** `analytics`, dashboard'lar ve `dashboardWidgets`, workflow analitiği, `mcp`, `paymentProviders` + `payment-stripe` + `payment-iyzico`, `signingProviders` + `signing-pades`, `locale-ee`, `locale-de`, ülke paketi şablonu, `notify-slack`, `notify-teams`, `sheets-google`, n8n düğümü, eklenti genişletme noktalarının son hali (`adminPages`, `inboxActions`, `dashboardWidgets`), eklenti dizini sitesi ve uyumluluk matrisi, SDK 1.0 incelemesi, dokümantasyon sitesi, 1.0 sürüm kontrol listesi.
+
+**Hariç:** yönetilen bulut sürümü (ayrı ürün kararı), mobil uygulama.
+
+## 2. Tasarım
+
+### 2.1 Analitik (`analytics` eklentisi)
+
+- **Toplama:** runtime `POST /api/public/v1/sessions/:id/events` (batch, `sendBeacon`), olaylar: `view`, `start` (ilk etkileşim), `page_enter`, `page_leave`, `field_focus`, `field_blur` (`hadError` bayrağıyla), `validation_error` (sadece kod), `abandon` (`pagehide`), `submit`.
+- **Gizlilik:** değer asla toplanmaz; sadece node/sayfa id'leri ve süreler. `settings.analytics.enabled = false` veya node `analytics.exclude` ise ilgili olay gönderilmez. Tarayıcı `Global Privacy Control` / `DNT` sinyalinde sadece `view` ve `submit` toplanır.
+- **Depolama:** eklenti schema'sında `plugin_analytics.events` (aylık partition, 90 gün ham saklama) ve günlük toplamlar (`daily_form`, `daily_page`, `daily_field`), gece işi ile.
+- **Metrikler:** görüntüleme → başlama → tamamlama hunisi; sayfa bazında terk; alan bazında ortalama süre, hata oranı, terk edilen son alan; cihaz ve dil kırılımı; versiyon karşılaştırması; seçimli alanlar için yanıt dağılımları (submissions'tan, toplu ve küçük grup maskeli); zaman serisi.
+- **Workflow analitiği:** adım başına ortalama/medyan süre, SLA ihlal oranı, onay/red oranları, darboğaz adımları (bekleyen görev yaşı dağılımı).
+
+### 2.2 Dashboard'lar
+
+```ts
+interface Dashboard {
+  id: string; name: string; workspaceId?: string
+  visibility: { kind: 'private' } | { kind: 'roles'; roleKeys: string[] } | { kind: 'tenant' }
+  layout: Array<{ widgetId: string; x: number; y: number; w: number; h: number }>   // 12 kolon grid
+  widgets: Array<{ id: string; type: string; config: unknown }>
+  schedule?: { cron: string; recipients: AssigneeSpec[]; format: 'pdf' | 'link' }
+}
+
+interface DashboardWidgetDef<C> {
+  name: string; label: Text; icon: string
+  configSchema: VldSchema<C>; defaultSize: { w: number; h: number }
+  query(config: C, ctx: WidgetQueryContext): Promise<unknown>    // sunucu; tenant ve izin bağlamında
+  // builder entry: Render bileşeni ve config inspector'ı
+}
+```
+
+Çekirdek widget'lar: KPI sayısı, zaman serisi, alan dağılımı (bar/pasta), huni, kayıtlı görünüm tablosu, `data.ask` sonucu (sabitlenmiş soru), workflow metrikleri. Grafikler Faz 5'teki `packages/ui/src/charts/*`. Zamanlanmış rapor: dashboard renderer sidecar ile PDF'e basılıp e-postalanır.
+
+```sql
+plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jsonb NOT NULL, created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())
+```
+
+### 2.3 MCP server (`mcp` eklentisi)
+
+- Taşıma: Streamable HTTP, `/api/v1/plugins/mcp/mcp`; kimlik: tenant API anahtarı (kapsamları araç erişimini sınırlar). Uygulama `@modelcontextprotocol/sdk` (bu eklenti için izinli bağımlılık, ADR ile) veya kendi JSON-RPC katmanımız — P8-T04'te karar.
+- Araçlar (giriş şemaları vld → JSON Schema; çıktılar metin + yapılandırılmış):
+
+| Araç | Kapsam | Not |
+| --- | --- | --- |
+| `list_forms` | `forms:read` | |
+| `get_form` | `forms:read` | `describeForm` çıktısı + isteğe bağlı tam şema |
+| `create_form` | `forms:create` | Açıklamadan (builder AI döngüsü) veya şemadan |
+| `propose_form_changes` | `forms:edit` | Op listesi; doğrulanır, uygulanmaz, önizleme diff'i döner |
+| `apply_form_changes` | `forms:edit` | `source: 'mcp'` transaction |
+| `publish_form` | `forms:publish` | |
+| `query_submissions` | `submissions:read` | Faz 3 sorgu dili; sensitive alanlar asla dönmez |
+| `get_submission` | `submissions:read` | |
+| `update_submission` | `submissions:edit` | durum, etiket, atama, not |
+| `aggregate_submissions` | `submissions:read` | `AggregateQuery` |
+| `list_my_tasks`, `complete_task` | oturum sahibi kullanıcı (API anahtarını oluşturan) | |
+| `generate_document` | `documents:generate` | |
+
+- Kaynaklar (resources): `wrongform://forms/{id}/schema`, `wrongform://forms/{id}/versions/{v}`.
+- Tüm MCP çağrıları audit'e `actor.type = 'apiKey'`, `via: 'mcp'` ile yazılır.
+
+### 2.4 Ödemeler
+
+```ts
+interface PaymentProviderDef {
+  name: string                               // 'stripe', 'iyzico'
+  configSchema: VldSchema<unknown>
+  currencies: string[]
+  createIntent(input: { amountMinor: number; currency: string; description: string; reference: string; customer?: { email?: string; name?: string } }, cfg: unknown): Promise<{ intentId: string; client: { kind: 'secret'; value: string } | { kind: 'redirect'; url: string }; expiresAt: string }>
+  getIntent(intentId: string, cfg: unknown): Promise<{ status: 'pending' | 'authorized' | 'captured' | 'failed' | 'cancelled'; amountMinor: number; currency: string }>
+  handleWebhook(req: Request, cfg: unknown): Promise<{ intentId: string; status: string } | null>
+  refund(intentId: string, amountMinor: number | null, cfg: unknown): Promise<{ refundId: string }>
+  runtimeComponent: string                   // runtime entry'de kayıtlı ödeme bileşeni adı
+}
+```
+
+- Alan tipi `payment-<sağlayıcı>/payment`: props `amount: Expr` (sonuç `money`), `description: Text`, `mode: 'capture' | 'authorize'`.
+- Akış: dolduran ödeme alanına geldiğinde runtime `POST /sessions/:id/payments/intent` çağırır → sunucu tutarı **engine ile kendisi hesaplar** (istemci tutarı kullanılmaz) → sağlayıcı intent'i → runtime sağlayıcı bileşeniyle ödemeyi alır → submit isteği `paymentIntentId` taşır → sunucu `getIntent` ile durum ve tutarı doğrular (tutar, gönderilen değerlerle yeniden hesaplanan tutarla eşit olmalı) → submission'a ödeme kaydı.
+- Sağlayıcı webhook'ları geç gelen durum değişikliklerini işler; event'ler: `payment-<ad>.payment.captured|failed|refunded`.
+- Inbox aksiyonu: iade (kısmi/tam), ödeme durumu sütunu ve filtresi.
+- CSP: sağlayıcı script ve frame origin'leri `http.csp` hook'uyla sadece ödeme alanı olan formlarda eklenir.
+
+### 2.5 E-imza
+
+```ts
+interface SigningProviderDef {
+  name: string                               // 'pades-local', 'remote-qtsp'
+  configSchema: VldSchema<unknown>
+  sign(pdf: Uint8Array, input: { reason: string; location?: string; signerName?: string; visible?: { page: number; rect: Rect } }, cfg: unknown): Promise<Uint8Array>
+}
+```
+
+- `signing-pades`: tenant'ın PKCS#12 sertifikası (sır olarak), PAdES-B-B imza; isteğe bağlı RFC 3161 zaman damgası sunucusu (PAdES-B-T). Uygulama `@signpdf/*` paketleriyle (izinli bağımlılık, ADR ile) veya Node `crypto` + kendi CMS kodlayıcımızla — P8-T07'de karar.
+- Belge şablonunda `sign: { provider, reason, visible? }` ayarı → `document.afterRender` içinde imzalanır; doğrulama sayfası imza bilgisini (imzalayan, zaman) gösterir.
+- Uzaktan imza sağlayıcıları (nitelikli e-imza servisleri) için yönlendirmeli akış arayüzü tanımlanır, somut entegrasyonlar topluluk/ülke paketlerine bırakılır.
+
+### 2.6 Ülke paketleri
+
+- `locale-ee`: `isikukood` (checksum, doğum tarihi ve cinsiyet çıkarımı `ee.birthDateFromIsikukood`), Estonya adres formatı, telefon metadatası, `et` mesajları, GDPR blokları; opsiyonel: Smart-ID / Mobile-ID ile respondent kimlik doğrulaması (doğrulama kanalı olarak; `respondent_sessions.verified.identity`).
+- `locale-de`: Steuer-ID (checksum), USt-IdNr (biçim), PLZ, Alman adres formatı, `de` mesajları, DSGVO blokları.
+- `tooling/create-wrongform-plugin/templates/locale`: kimlik numarası tipi, adres formatı, telefon metadatası, onay blokları ve mesaj dosyası içeren şablon; README'de "yeni ülke paketi nasıl yazılır" rehberi.
+
+### 2.7 Entegrasyonlar
+
+- `notify-slack`, `notify-teams`: gelen webhook ile kanal mesajları (yeni submission, görev atandı); bildirim kanalı olarak workflow `notify` adımında seçilebilir.
+- `sheets-google`: tenant OAuth bağlantısı, form başına hedef sayfa ve kolon eşlemesi, `submission.created`'da satır ekleme, `submission.updated`'da satır güncelleme (submission id kolonuyla), oran sınırı ve retry.
+- n8n düğümü: ayrı paket `integrations/n8n-nodes-wrongform` (n8n'in kendi paket yapısıyla): tetikleyici (webhook kaydı API'si ile), aksiyonlar (submission sorgula/güncelle, belge üret, görev tamamla).
+
+### 2.8 Eklenti ekosistemi
+
+- **Genişletme noktalarının son hali:** `adminPages` (tenant ayarlarına ve ana gezinmeye sayfa), `inboxActions`, `dashboardWidgets`, `builderPanels`; her biri için örnek eklenti `plugins/examples/*`.
+- **Dizin sitesi** (`apps/plugins-site`): npm'de `wrongform-plugin` anahtar kelimeli paketlerin listesi, manifest bilgileri (izinler, katkılar), uyumluluk matrisi (gece CI işi: listedeki her eklenti en güncel kernel'e karşı conformance'tan geçiriliyor), npm provenance rozeti.
+- **SDK 1.0:** public API incelemesi (`packages/plugin-sdk/api.md` üzerinden), `@deprecated` öğelerin kaldırılması, semver ve deprecation politikası dokümanı (`docs/plugin-sdk/versioning.md`), 1.x boyunca kırıcı değişiklik yok.
+
+### 2.9 Dokümantasyon sitesi (`apps/docs`)
+
+Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'ten üretilir), Belgeler, Workflow, AI, Yönetim, Güvenlik, Kurulum (Compose, Helm, custom domain, yedekleme), API referansı (OpenAPI'den), Eklenti geliştirme (rehberler + SDK referansı tiplerden üretilir), Ülke paketleri. Diller: `tr`, `en`.
+
+## 3. Görevler
+
+### P8-T01 — Analitik toplama ve toplamlar
+- [ ] Durum
+- Bağımlılık: Faz 7
+- Referans: §2.1
+- Dosyalar: `plugins/analytics/src/{ingest,rollup,schema}.ts`, `apps/runtime/src/analytics.ts`, eklenti migration'ları
+- İş: olay ucu, istemci toplayıcı, gizlilik kuralları, partition ve saklama, gece toplamları.
+- Kabul kriterleri: Olay tablosunda hiçbir alan değeri yok (şema ve test); GPC sinyalinde sadece iki olay türü.
+
+### P8-T02 — Form ve workflow analitiği arayüzü
+- [ ] Durum
+- Bağımlılık: P8-T01
+- Referans: §2.1, `07 §4.10`
+- Dosyalar: `plugins/analytics/src/builder/*`, `apps/admin/src/pages/forms/analytics/*`
+- İş: huni, alan tablosu, dağılımlar, versiyon karşılaştırması, workflow metrikleri.
+- Kabul kriterleri: Toplamlar ham olaylardan yeniden hesaplanan değerlerle eşleşir (doğrulama işi).
+
+### P8-T03 — Dashboard'lar
+- [ ] Durum
+- Bağımlılık: P8-T02
+- Referans: §2.2
+- Dosyalar: `plugins/analytics/src/dashboards/*`
+- İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
+- Kabul kriterleri: Paylaşım ayarları izinlere uyar; zamanlanmış rapor PDF'i e-postayla gelir.
+
+### P8-T04 — MCP server
+- [ ] Durum
+- Bağımlılık: Faz 7
+- Referans: §2.3
+- Dosyalar: `plugins/mcp/*`, `docs/adr/*-mcp-transport.md`
+- İş: taşıma, kimlik, araçlar, kaynaklar, audit.
+- Kabul kriterleri: Claude ve en az bir başka MCP istemcisiyle E2E: açıklamadan form oluşturma, değişiklik önerme ve uygulama, submission sorgulama; sensitive alan hiçbir araçtan dönmez.
+
+### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
+- [ ] Durum
+- Bağımlılık: Faz 7
+- Referans: §2.4
+- Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
+- İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.
+- Kabul kriterleri: Stripe test modunda E2E; istemcinin değiştirdiği tutarla gönderim reddedilir (402).
+
+### P8-T06 — `payment-iyzico`
+- [ ] Durum
+- Bağımlılık: P8-T05
+- Referans: §2.4
+- Dosyalar: `plugins/payment-iyzico/*`
+- İş: checkout form entegrasyonu, callback ve doğrulama, iade.
+- Kabul kriterleri: iyzico sandbox ile E2E.
+
+### P8-T07 — E-imza
+- [ ] Durum
+- Bağımlılık: Faz 7
+- Referans: §2.5
+- Dosyalar: `packages/plugin-sdk/src/signing.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
+- İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
+- Kabul kriterleri: İmzalı PDF Adobe Acrobat Reader ve `pdfsig` (poppler) ile geçerli görünür (CI'da `pdfsig`).
+
+### P8-T08 — `locale-ee`
+- [ ] Durum
+- Bağımlılık: Faz 7
+- Referans: §2.6
+- Dosyalar: `plugins/locale-ee/*`
+- İş: §2.6'daki içerik; Smart-ID/Mobile-ID opsiyonel kısmı ayrı alt görev olarak bölünebilir.
+- Kabul kriterleri: Conformance; isikukood örnek setleri.
+
+### P8-T09 — `locale-de` ve ülke paketi şablonu
+- [ ] Durum
+- Bağımlılık: P8-T08
+- Referans: §2.6
+- Dosyalar: `plugins/locale-de/*`, `tooling/create-wrongform-plugin/templates/locale/*`
+- İş: Alman paketi, şablon ve rehber.
+- Kabul kriterleri: Şablondan üretilen boş ülke paketi conformance'tan geçer.
+
+### P8-T10 — Slack, Teams, Google Sheets
+- [ ] Durum
+- Bağımlılık: Faz 7
+- Referans: §2.7
+- Dosyalar: `plugins/notify-slack/*`, `plugins/notify-teams/*`, `plugins/sheets-google/*`
+- İş: kanallar, OAuth bağlantısı ve eşleme, senkron.
+- Kabul kriterleri: Sahte HTTP sunucularıyla testler; Sheets oran sınırında veri kaybı yok.
+
+### P8-T11 — n8n düğümü
+- [ ] Durum
+- Bağımlılık: P8-T10
+- Referans: §2.7
+- Dosyalar: `integrations/n8n-nodes-wrongform/*`
+- İş: tetikleyici ve aksiyon düğümleri, kimlik bilgisi tipi.
+- Kabul kriterleri: n8n container'ında örnek iş akışı çalışır.
+
+### P8-T12 — Genişletme noktalarının son hali ve örnek eklentiler
+- [ ] Durum
+- Bağımlılık: P8-T03
+- Referans: §2.8, `06 §4`
+- Dosyalar: `plugins/examples/{admin-page,inbox-action,dashboard-widget,builder-panel}/*`
+- İş: dört örnek, her registry için dokümantasyon sayfası.
+- Kabul kriterleri: Örnekler conformance'tan ve kendi E2E'lerinden geçer.
+
+### P8-T13 — Eklenti dizini ve uyumluluk matrisi
+- [ ] Durum
+- Bağımlılık: P8-T12
+- Referans: §2.8
+- Dosyalar: `apps/plugins-site/*`, `.github/workflows/plugin-compat.yml`
+- İş: statik site üretimi, npm taraması, gece uyumluluk koşusu, rozetler.
+- Kabul kriterleri: Birinci parti tüm eklentiler matriste yeşil.
+
+### P8-T14 — SDK 1.0 incelemesi
+- [ ] Durum
+- Bağımlılık: P8-T12
+- Referans: §2.8, `06`
+- Dosyalar: `packages/plugin-sdk/*`, `docs/plugin-sdk/versioning.md`
+- İş: API incelemesi, isim tutarlılığı, deprecation temizliği, `06-plugin-sdk.md`'nin koda göre son güncellemesi.
+- Kabul kriterleri: `api.md` ile `06-plugin-sdk.md` arasında tutarsızlık yok (otomatik karşılaştırma scripti); 1.0.0 etiketi.
+
+### P8-T15 — Dokümantasyon sitesi
+- [ ] Durum
+- Bağımlılık: P8-T14
+- Referans: §2.9
+- Dosyalar: `apps/docs/*`
+- İş: tüm bölümler, iki dil, referansların üretimi, arama.
+- Kabul kriterleri: Kırık link sıfır (link denetleyicisi); her API ucu ve her SDK tipi referansta.
+
+### P8-T16 — 1.0 sürüm kontrol listesi
+- [ ] Durum
+- Bağımlılık: P8-T01…P8-T15
+- Referans: §4, `00 §6`
+- Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
+- İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.
+- Kabul kriterleri: Kontrol listesindeki her madde kanıt bağlantısıyla işaretli.
+
+## 4. Çıkış kapısı
+
+- [ ] `@wrongform/plugin-sdk@1.0.0` yayınlandı; semver politikası yürürlükte.
+- [ ] Tüm fazların E2E paketleri tek koşuda yeşil.
+- [ ] `00 §6` kalite hedefleri ölçülmüş ve sağlanmış.
+- [ ] 0.x → 1.0 yükseltme testi yeşil.
+- [ ] Eklenti dizini ve uyumluluk matrisi yayında.

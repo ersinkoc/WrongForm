@@ -1,0 +1,410 @@
+# Faz 3 — Runtime ve submission'lar
+
+**Büyüklük:** L · **Önkoşul:** Faz 2 çıkış kapısı · **Çıkış kapısı:** gerçek bir şirket formu (dosya yüklemeli, çok sayfalı, koşullu) public URL'den loginsiz doldurulup gelen kutusuna düşüyor; webhook ve e-posta bildirimi gidiyor; export alınabiliyor.
+
+## 0. Hedef
+
+Formların linkle doldurulması, dosya yükleme, kötüye kullanım koruması, sunucu tarafı yeniden doğrulama, gelen kutusu, export, bildirim, webhook, tema, custom domain, embed, dataset'ler, KVKK/GDPR talepleri ve ilk ülke paketleri (`locale-en`, `locale-tr`).
+
+## 1. Kapsam
+
+**Dahil:** access link'ler, respondent oturumları, `apps/runtime`, `antiabuse`, submit hattı, tus yükleme ve depolama adaptörleri, `antivirus-clamav`, inbox, admin düzenlemesi ve düzeltme isteği, respondent düzenleme linki, export'lar (`exports-core`), bildirimler (`notify-smtp` tam, `notify-sms-twilio`, `notify-sms-netgsm`), `webhooks`, temalar, custom domain, embed, dataset'ler, GDPR talepleri ve retention, `locale-en`, `locale-tr`, `@wrongform/sdk` tam sürüm.
+
+**Hariç:** PDF (Faz 4), workflow ve takip linki (Faz 6), ödeme (Faz 8), alan şifreleme (Faz 7).
+
+## 2. Tasarım
+
+### 2.1 Link çözümleme
+
+| İstek | Çözüm |
+| --- | --- |
+| `GET /f/:tenantSlug/:formSlug` | tenant → form → `kind = 'public'` ve `slug = formSlug` olan aktif link (form oluşturulurken otomatik bir public link yaratılır, slug = form slug) |
+| `GET https://<custom-domain>/:formSlug` | `tenant_domains.hostname` (doğrulanmış) → tenant → yukarıdaki gibi |
+| `GET /l/:token` | `sha256(token)` → `access_links.token_hash` |
+
+Link kontrolleri: `status = 'active'`, `opens_at ≤ now < closes_at`, `max_submissions` dolmamış, formun `current_version_id`'si var ve form `published`. Başarısızsa runtime, formun `limits.closedMessage`'ını veya genel bir kapalı sayfası gösterir (HTTP 410/404).
+
+### 2.2 Respondent oturumu
+
+`POST /api/public/v1/sessions`:
+
+1. Link çözümle (§2.1), `session.beforeStart` hook'u (ülke engeli vb.).
+2. Anti-abuse (§2.4): PoW çözümü ve hız limiti.
+3. `respondent_sessions` satırı: `now_anchor = now()`, `form_version_id = current_version_id`, `locale` (seçim kuralı `04 §8`).
+4. Prefill: link `prefill` + URL parametrelerinden (sadece şemada `core-fields/hidden` `source: 'url'` olarak tanımlı veya link'te izin verilen anahtarlar) → başlangıç değerleri; `locked_keys` salt okunur.
+5. Yanıt: `{ sessionToken, bootstrap }`. `sessionToken` = `rs_<id>.<32 bayt rastgele>`; DB'de hash'i.
+
+```ts
+interface RuntimeBootstrap {
+  session: { id: string; nowAnchor: string; timezone: string; locale: string; expiresAt: string }
+  form: { id: string; versionId: string; version: number; title: string; schema: FormSchema }
+  registry: { plugins: Array<{ id: string; version: string; runtimeUrl: string; integrity: string }> }  // sadece şemanın kullandıkları
+  theme: ThemeTokens & { logoUrl?: string; customCss?: string }
+  initialValues: FormValues
+  lockedKeys: string[]
+  draft?: { values: FormValues; pageId: string | null }
+  verified: { email?: string; phone?: string }
+  messages: Record<string, string>         // runtime UI mesajları (form dilinde)
+}
+```
+
+`runtime.bootstrap` hook'u bu yükü değiştirebilir. Oturum süresi: `saveAndResume.ttlDays` veya (kapalıysa) 24 saat hareketsizlik.
+
+**Draft ve devam:** `PUT /sessions/:id/draft` (istemci 2 sn debounce, sayfa geçişinde hemen). "E-postama devam linki gönder" → `resume_token` üretilir, e-postayla `/r/:resumeToken` gönderilir. `/r/:token` aynı oturumu yeni bir `sessionToken` ile açar (eski token geçersiz olur).
+
+**OTP doğrulama:** `verify/:channel/start` → 6 haneli kod, 10 dk geçerli, oturum başına 5 deneme, kanal başına 3 gönderim/saat; başarıda `respondent_sessions.verified` güncellenir ve şemadaki ilgili alan salt okunur hale gelir (değer doğrulanan değere kilitlenir).
+
+### 2.3 Runtime uygulaması (`apps/runtime`)
+
+- Sunucu, form URL'sine minimal bir HTML döner: CSP nonce'lu, import map'li, kritik CSS'li, `<div id="wf-root">`. Uygulama bundle'ı oturumu başlatır, bootstrap'ı alır, eklenti `runtime` entry'lerini yükler, `createFormEngine` ile engine'i kurar, renderer'ı `mode: 'fill'` ile çizer.
+- Wizard: ilerleme göstergesi, "İleri"de sayfa doğrulaması (`validateOnNext`), "Geri", özet sayfası (renderer `readonly` modu), gönderim.
+- Otomatik kayıt; çevrimdışıyken değişiklikler bellekte tutulur ve bağlantı gelince gönderilir; sayfa kapatılırken `navigator.sendBeacon` ile son draft.
+- Hata yönetimi: sunucu doğrulama hataları alanlara eşlenir; ilk hatalı alana focus ve ekran okuyucuya özet duyurusu (`aria-live`).
+- Erişilebilirlik ve performans hedefleri: `00 §6`.
+- Yüklenen eklenti bundle'ları yalnızca bootstrap'taki liste; bilinmeyen tip için "bu alan şu anda gösterilemiyor" yer tutucusu ve form gönderimi engellenir.
+
+### 2.4 Kötüye kullanım koruması (`antiabuse` eklentisi)
+
+- **Proof-of-work:** `GET /api/public/v1/pow/challenge` → `{ challenge, difficulty, expiresAt, sig }`; `challenge` 16 bayt rastgele, `sig = HMAC(masterKey-derived, challenge|difficulty|expiresAt)`. İstemci Web Worker'da `sha256(challenge + nonce)` öncü sıfır bit sayısı ≥ difficulty olan nonce'u bulur. Zorluk: `low` 16 bit (~0,1 sn), `high` 20 bit (~1-2 sn). Çözüm tek kullanımlıktır (kullanılan challenge'lar 10 dk `ctx.kv`'de).
+- **Honeypot:** runtime görünmez bir alan ekler (`aria-hidden`, `tabindex=-1`); doluysa gönderim sessizce "başarılı" görünür ama kaydedilmez (`submission.rejected_spam` metrik).
+- **Minimum doldurma süresi:** `now - now_anchor < minFillSeconds` ise aynı sessiz ret.
+- **Hız limitleri:** IP başına oturum başlatma 30/10 dk, link başına 600/10 dk; submit IP başına 20/10 dk. Aşımda 429.
+- **Sağlayıcı adaptörleri (opsiyonel):** Turnstile/hCaptcha `session.beforeStart` hook'u ile ayrı eklentiler olarak yazılabilir (Faz 8 kapsamında değil, topluluk).
+
+### 2.5 Submit hattı
+
+`POST /api/public/v1/sessions/:id/submit` — tek transaction (dosya taşıma hariç):
+
+1. Oturum ve link geçerliliği, form versiyonu hâlâ oturumunkiyle aynı (değilse oturumun versiyonu kullanılır; versiyon değişimi oturumu bozmaz).
+2. Anti-abuse kontrolleri.
+3. `submission.beforeValidate` hook'u.
+4. Sunucu engine'i: oturumun versiyonu + tenant registry + `now_anchor` + gelen ham değerler + gelen `visitedPages` (sayfa ziyaret bilgisi sunucuda gezinme kurallarıyla yeniden üretilir; istemcinin listesi sadece ipucudur — sunucu `nextPage` zincirini değerlerle tekrar yürütür ve ulaşılabilir sayfaları hesaplar). Uzak validator'lar yeniden çalışır. `collectSubmission()`.
+5. `submission.validate` hook'u; hata varsa `422` + issues.
+6. Dosya referansları: her `FileRef.fileId` bu oturuma ait, `status ∈ {quarantined, clean}` ve alanın `accept`/boyut kurallarına uyuyor.
+7. Limitler: `onePer` (oturum / doğrulanmış e-posta / telefon — `SELECT ... FOR UPDATE` ile), `maxSubmissions`, link `used_count` (tek kullanımlıkta 1).
+8. `submission.beforeSave` hook'u.
+9. `form_submission_counters` ile `number`, `submissions` insert (`meta`: dil, süre, ülke (IP'den, opsiyonel GeoIP eklentisi), cihaz sınıfı, UTM), `respondent_email` (doğrulanmış veya şemada ilk `core-fields/email` alanı).
+10. Dosya sahipliği `respondent_session` → `submission` olarak güncellenir.
+11. `submission.created` event'i; draft silinir.
+12. Yanıt: `submit.rules` ve `confirmation` değerlendirilir (`$submission.number` bağlamıyla), `editWindowHours > 0` ise `editToken`.
+
+### 2.6 Dosyalar
+
+**Yükleme protokolü:** tus 1.0 (core + `creation`, `creation-with-upload`, `termination`, `expiration`), istemci `@oxog/filekit` ile (tus uyumlu chunk'lama P3-T05'te doğrulanır; değilse filekit'e tus taşıyıcısı eklenir). Chunk en fazla 8 MB, dosya en fazla 2 GB (form alanı limiti daha düşük olabilir), oturum başına toplam 2 GB.
+
+**Akış:** `POST /uploads` (metadata: `fieldKey`, `name`, `mime`, `size`) → alanın `accept`/`maxSizeMb` kontrolü → `files` (`uploading`) + `uploads` → `PATCH` chunk'lar → tamamlanınca MIME sniffing (sihirli baytlar: JPEG, PNG, GIF, WebP, HEIC, PDF, ZIP/OOXML, MP4, SVG yasak — resim alanlarında; beyan edilen MIME ile uyumsuzsa ret) → resimlerde EXIF/metaveri temizliği (JPEG APP1/APP13, PNG `eXIf`/`tEXt`/`iTXt`/`zTXt`, WebP `EXIF`/`XMP`) → `file.beforeAccept` hook'u → virüs taraması işi kuyruğa (`quarantined`) veya tarayıcı yoksa `clean`.
+
+```ts
+interface StorageAdapterDef {
+  name: string                               // 'local', 's3', 'azure'
+  configSchema: VldSchema<unknown>
+  create(config: unknown): StorageDriver
+}
+interface StorageDriver {
+  put(key: string, body: ReadableStream<Uint8Array>, meta: { size: number; mime: string }): Promise<void>
+  append?(key: string, body: ReadableStream<Uint8Array>, offset: number): Promise<void>   // tus için; yoksa parça nesneleri + birleştirme
+  get(key: string, range?: { start: number; end: number }): Promise<ReadableStream<Uint8Array>>
+  head(key: string): Promise<{ size: number } | null>
+  delete(key: string): Promise<void>
+  presignGet?(key: string, opts: { expiresInSeconds: number; filename: string; disposition: 'inline' | 'attachment' }): Promise<string>
+}
+interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stream: ReadableStream<Uint8Array>, cfg: unknown): Promise<{ clean: boolean; signature?: string }> }
+```
+
+- Anahtar düzeni: `t/<tenantId>/<yyyy>/<mm>/<fileId>`.
+- **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`.
+- `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
+- Temizlik işi: süresi dolan `uploads` ve sahipsiz `files` (oturum süresi + 24 sa).
+- `antivirus-clamav`: clamd `INSTREAM` protokolünün kendi implementasyonu (TCP), 30 sn zaman aşımı; tarayıcı erişilemezse dosya `quarantined` kalır ve iş yeniden denenir.
+
+### 2.7 Gelen kutusu (inbox)
+
+**Sorgu dili** (`packages/schema/src/query.ts`, sunucuda SQL'e derlenir):
+
+```ts
+type Query = {
+  filter?: Cond
+  sort?: Array<{ field: QueryField; dir: 'asc' | 'desc' }>
+  columns?: QueryField[]
+}
+type Cond =
+  | { and: Cond[] } | { or: Cond[] } | { not: Cond }
+  | { field: QueryField; op: 'eq' | 'neq' | 'lt' | 'lte' | 'gt' | 'gte' | 'in' | 'contains' | 'startsWith' | 'isEmpty' | 'isNotEmpty' | 'between'; value?: unknown }
+type QueryField =
+  | 'number' | 'status' | 'createdAt' | 'updatedAt' | 'assignee' | 'tags' | 'respondentEmail' | 'version'
+  | `values.${string}`                         // data key (repeat içi desteklenmez; repeat için 'values.children.$count')
+  | `meta.${'locale' | 'country' | 'device' | 'source'}`
+```
+
+Derleyici: alan beyaz listesi (şemadan), operatörün alan tipine uygunluğu, tüm değerler parametreli; JSONB erişimi `values->>'key'` ve tipe göre cast; `contains` için `ILIKE` + kaçış. Sorgu başına 2 sn `statement_timeout`.
+
+**Arayüz:** sanal tablo (`@oxog/scrollex`), kolon seçimi (tiplerin `export.columns`'undan), filtre oluşturucu (alan tipine göre operatörler), kayıtlı görünümler (kişisel/paylaşılan), satır seçimi + toplu işlemler (durum, etiket, atama, sil, export, eklenti `inboxActions`), detay çekmecesi: değerler (renderer `readonly` modu, formun **gönderildiği versiyonu** ile), dosyalar (önizleme), meta, olay zaman çizelgesi, notlar, belgeler (Faz 4), workflow (Faz 6). Yeni submission'lar realtime `tenant` kanalından gelir ("3 yeni" çubuğu).
+
+```ts
+interface InboxActionDef {
+  name: string; label: Text; icon: string; permission: string
+  scope: 'single' | 'bulk' | 'both'
+  run: (input: { submissionIds: string[]; params: unknown }, ctx: ServerContext<unknown>) => Promise<{ message?: Text }>
+  paramsSchema?: VldSchema<unknown>          // varsa builder entry'deki form ile parametre sorulur
+}
+```
+
+### 2.8 Düzenleme
+
+- **Admin düzenlemesi:** `PATCH /submissions/:id { values }` → engine ile tam doğrulama (gönderildiği versiyonla), değişen anahtarlar `submission_events` (`edited`, `{ changes: [{ key, from, to }] }`, sensitive alanlarda değerler maskeli) + `submission.updated`.
+- **Düzeltme isteği:** admin not ve alan listesiyle istek açar → dolduran kişiye e-posta + `/e/:editToken` (7 gün) → kişi düzenler (sadece istenen alanlar düzenlenebilir veya tümü, seçime göre) → `submission.updated` (`by: 'respondent'`).
+- **Gönderim sonrası düzenleme penceresi:** `submit.editWindowHours`.
+
+### 2.9 Export'lar (`exports-core`)
+
+```ts
+interface ExportFormatDef {
+  name: string                               // 'csv' | 'xlsx' | 'json' | 'zip'
+  label: Text; mime: string; extension: string
+  write(input: { columns: ExportColumn[]; rows: AsyncIterable<ExportRow>; files?: AsyncIterable<ExportFile> }, out: WritableStream<Uint8Array>): Promise<void>
+}
+```
+
+- Kolonlar: sabit meta kolonları + her alan tipinin `export.columns` (ör. adres → 5 kolon, matrix → satır başına kolon); repeat'ler için iki seçenek: "her öğe ayrı satır" veya "ayrı sayfa/ayrı dosya" (XLSX'te ayrı sayfa, CSV'de ayrı dosya + ZIP).
+- CSV: RFC 4180, UTF-8 BOM opsiyonel, formül enjeksiyonuna karşı `= + - @` ile başlayan hücrelerin başına `'`.
+- XLSX: kendi minimal yazıcımız (OOXML, paylaşılan string'ler, tarih ve sayı biçimleri, birden çok sayfa), ZIP konteyneri Node `zlib.deflateRaw` ile kendi kodumuz.
+- Akış (streaming): satırlar 1.000'lik sayfalarla okunur; bellek kullanımı satır sayısından bağımsız.
+- Büyük export'lar iş olarak çalışır, sonuç `files` (`owner_type = 'export'`, 7 gün), hazır olunca uygulama içi bildirim + e-posta. `export.row` hook'u.
+- Zamanlanmış export: `exports.schedule = { cron, recipients, format, query }`.
+
+### 2.10 Bildirimler
+
+```ts
+interface NotifyChannelDef {
+  name: string                               // 'email', 'sms', 'slack'
+  configSchema: VldSchema<unknown>           // platform ve/veya tenant
+  recipientSchema: VldSchema<unknown>        // email: { email, name? }, sms: { phone }
+  send(message: NotifyMessage, cfg: unknown, ctx: NotifyContext): Promise<{ providerId?: string }>
+}
+interface NotifyMessage { template: string; locale: string; data: Record<string, unknown>; to: unknown; attachments?: Array<{ fileId: string }> }
+```
+
+- Şablonlar: `apps/server/src/services/notify/templates/<name>.<locale>.{subject,html,txt}` (çekirdek) + eklenti şablonları; değişken yerleştirme basit `{{ }}` (HTML kaçışlı). Tenant marka renkleri ve logosu.
+- Tenant SMTP ayarı (`notify-smtp` tenant config) platform varsayılanını ezer.
+- Form bildirimleri `04-form-schema.md §4`'teki `settings.notifications` ile tanımlanır: dolduran kişiye alındı e-postası (yanıtların kopyası opsiyonel, PDF eki Faz 4), ekibe yeni submission e-postası (kullanıcılar, roller veya e-posta adresleri).
+- SMS: `notify-sms-twilio`, `notify-sms-netgsm` (OTP ve bildirim).
+
+### 2.11 Webhook'lar (`webhooks` eklentisi)
+
+Tenant webhook'ları `submission.*`, `file.*`, `form.published` (+ Faz 4/6 event'leri) için. Teslim formatı `07 §5`. Teslimat log'u, yeniden gönderme, 10 ardışık `dead` sonrası webhook otomatik `disabled` + owner'a e-posta. `webhook.beforeDeliver` hook'u. Hedef URL'ler `safeFetch` ile (özel ağlara teslim yasak; self-hosted kurulumda platform admin `security.webhookAllowPrivate` ile açabilir).
+
+### 2.12 Temalar
+
+```ts
+interface ThemeTokens {
+  colors: { primary: string; primaryContrast: string; background: string; surface: string; text: string; muted: string; danger: string; success: string }
+  font: { family: 'system' | 'inter' | 'serif' | string; baseSize: 14 | 15 | 16 | 17 | 18 }
+  radius: 'none' | 'sm' | 'md' | 'lg' | 'full'
+  density: 'compact' | 'comfortable'
+  layout: { maxWidth: number; align: 'center' | 'left'; background?: { kind: 'color' | 'image'; value: string } }
+}
+```
+
+- Tema editörü (canlı önizleme), kontrast denetimi (WCAG AA, primary/primaryContrast ve text/background için uyarı).
+- Özel CSS: sadece `.wf-form` kapsamına önekli kurallar; kendi küçük CSS tokenizer'ımızla ayrıştırılır; `@import`, `@font-face` dış URL, `url()` (data: resim hariç), `expression`, `behavior`, `position: fixed` reddedilir; en fazla 20 KB.
+
+### 2.13 Custom domain
+
+- Tenant `tenant_domains` ekler → DNS doğrulaması: `_wrongform-verify.<host>` TXT kaydı = doğrulama token'ı (Node `dns.resolveTxt`) **veya** `http://<host>/.well-known/wrongform-verify/<token>`.
+- TLS, kurulumun önündeki ters vekil tarafından sağlanır. Varsayılan dokümantasyon ve compose örneği: Caddy on-demand TLS; Caddy'nin `ask` ucu: `GET /api/internal/tls/allowed?domain=<host>` (sadece iç ağdan; doğrulanmış domain ise 200). Traefik ve nginx örnekleri dokümantasyonda.
+- Custom domain'de sadece runtime yolları servis edilir; `/admin` yönlendirilir.
+
+### 2.14 Embed
+
+- `<script src="https://<host>/embed.js" async></script>` + `<wrongform-form src="https://<host>/f/acme/izin-talebi" mode="inline|popup|slider" lang="tr" prefill-department="IK"></wrongform-form>`.
+- Web component bir iframe oluşturur; iframe içindeki runtime `postMessage` protokolüyle (`wf:resize`, `wf:submitted`, `wf:page`, `wf:close`) haberleşir; mesajlar kaynak origin'i ile doğrulanır.
+- Form ayarı `settings.embed.allowedOrigins` (boşsa her yer) → runtime yanıtında `Content-Security-Policy: frame-ancestors`.
+- Gömülü formda `submitted` olayında host sayfaya `CustomEvent('wf:submitted', { detail: { submissionId, number } })`.
+
+### 2.15 Dataset'ler ve veri kaynakları
+
+- CSV/JSON yükleme (ilk satır başlık, en fazla 100.000 satır, 20 MB), kolon tipleri (string, number, boolean, date), `row_key` kolonu seçimi; güncelleme = tam değiştirme veya upsert.
+- Runtime erişimi: `GET /sessions/:id/data-sources/core/dataset?params=` — sadece formun şemasında referans verilen dataset'ler ve kolonlar (sızıntı önleme). Sonuçlar `filter` ifadesiyle sunucuda süzülür, en fazla 1.000 seçenek; daha fazlası için arama parametresi (`q`).
+- Eklenti veri kaynakları (`dataSources`) aynı uçtan; `static: true` olanlar CDN/ tarayıcı önbelleğine uygun `Cache-Control` ile.
+
+### 2.16 GDPR/KVKK ve retention
+
+- **Talep:** `gdpr_requests` (`export` | `erase`), e-posta ile eşleşme: `respondent_email` + şemalarda `core-fields/email` tipli alanların değerleri (JSONB sorgusu), tüm formlarda.
+- `export`: eşleşen submission'ların JSON + dosyaları ZIP, 7 gün indirme linki.
+- `erase`: eşleşen submission'lar **anonimleştirilir** (tüm alan değerleri `null`, dosyalar silinir, `respondent_email` NULL, `anonymized_at`) — istatistik için satır kalır; `submission.anonymized` event'i. Audit kaydı.
+- **Retention işi** (`core.retention.run`, günlük): `settings.retention` tanımlı formlarda süresi dolan submission'lara `anonymize` veya `delete` uygular; silmede dosyalar ve belgeler de silinir.
+
+### 2.17 Ülke paketleri (bu fazda)
+
+- `locale-en`: varsayılan telefon metadatası (ülke kodu listesi, örnek numaralar — telefon metadatası tek dosyada, `locale-*` paketleri kendi ülkesininkini ezer), genel adres formatı, `en` mesajları, ABD adres formatı ve eyalet listesi veri kaynağı.
+- `locale-tr`: `tckn` (11 hane, checksum), `vkn` (10 hane, checksum), `tr-iban` validator'ı (mod 97 + TR uzunluğu), `tr.isValidTckn`, `tr.isValidVkn` fonksiyonları, il/ilçe veri kaynakları (paketle gelen statik veri), TR adres formatı, telefon metadatası, KVKK açık rıza ve aydınlatma blokları, `tr` mesajları, opsiyonel MERNİS uzak validator'ı (config ile kapalı varsayılan).
+
+## 3. Görevler
+
+### P3-T01 — Access link'ler ve link çözümleme
+- [ ] Durum
+- Bağımlılık: Faz 2
+- Referans: §2.1, `03 §6`, `07 §3, §4.5`
+- Dosyalar: `apps/server/src/services/links/*`, migration (access_links), `apps/admin/src/pages/forms/links/*`
+- İş: link CRUD, otomatik public link, token üretimi, toplu kişiye özel link (CSV/JSON, e-posta ile gönderim opsiyonel), link çözümleme ve kapalı durum sayfaları, link listesi UI (kopyala, QR kodu — kendi küçük QR üreticimiz `packages/ui/src/qr.ts`, Faz 4'te de kullanılır).
+- Kabul kriterleri: Süresi dolmuş, kapalı, limiti dolmuş, iptal edilmiş linklerin her biri doğru durumu verir; tek kullanımlık link ikinci gönderimi reddeder.
+
+### P3-T02 — Respondent oturumları, draft, devam, OTP
+- [ ] Durum
+- Bağımlılık: P3-T01
+- Referans: §2.2
+- Dosyalar: `apps/server/src/services/respondent/*`, migration (respondent_sessions, respondent_drafts)
+- İş: oturum başlatma, bootstrap üretimi, prefill ve kilitli anahtarlar, draft kaydı, resume token ve e-postası, OTP akışı, oturum süresi ve temizlik işi.
+- Kabul kriterleri: Resume linkiyle açılan oturum aynı değerleri ve sayfayı getirir; eski token geçersizdir; OTP deneme limitleri çalışır.
+
+### P3-T03 — `apps/runtime`
+- [ ] Durum
+- Bağımlılık: P3-T02
+- Referans: §2.3, `00 §6`
+- Dosyalar: `apps/runtime/src/*`, `apps/server/src/http/runtime-html.ts`
+- İş: HTML kabuğu (nonce, import map, kritik CSS), bootstrap, eklenti yükleme, engine + renderer fill modu, wizard ve özet, otomatik kayıt ve çevrimdışı tamponu, hata eşleme ve focus yönetimi, dil seçici, tema uygulama, uzak validator ve veri kaynağı çağrıları.
+- Kabul kriterleri: 50 alanlı formda 4G profilinde LCP < 2 sn (Lighthouse CI); axe hatasız; klavyeyle baştan sona doldurulabilir.
+
+### P3-T04 — `antiabuse` eklentisi
+- [ ] Durum
+- Bağımlılık: P3-T02
+- Referans: §2.4
+- Dosyalar: `plugins/antiabuse/*`, `apps/runtime/src/pow-worker.ts`
+- İş: PoW challenge/doğrulama, Web Worker çözücü, honeypot, minimum süre, hız limitleri.
+- Kabul kriterleri: Tekrarlanan challenge reddedilir; `high` zorluk orta seviye bir telefonda < 3 sn (Playwright mobil emülasyonu yaklaşık ölçüm); bot simülasyonu (honeypot dolu) kayıt oluşturmaz ama 200 döner.
+
+### P3-T05 — Dosya yükleme ve depolama
+- [ ] Durum
+- Bağımlılık: P3-T02
+- Referans: §2.6, `03 §6` (files, uploads)
+- Dosyalar: `apps/server/src/services/files/{tus,sniff,exif-strip,signed-url,cleanup}.ts`, `plugins/storage-local`, `plugins/storage-s3`, `plugins/storage-azure`, `plugins/core-fields` (file/image/signature/drawing runtime yükleme)
+- İş: tus sunucusu, MIME sniffing, EXIF temizliği, depolama sürücüleri, imzalı URL'ler, temizlik işi; istemcide `@oxog/filekit` ile yükleme UI'ı (ilerleme, iptal, yeniden deneme, istemci tarafı resim sıkıştırma `maxDimension`).
+- Kabul kriterleri: 1 GB dosya kesintiyle yarıda kalıp devam ettirilebilir; uzantısı `.jpg` olan bir PDF reddedilir; EXIF GPS etiketi içeren JPEG temizlenmiş olarak saklanır (test fixture'ı).
+
+### P3-T06 — `antivirus-clamav`
+- [ ] Durum
+- Bağımlılık: P3-T05
+- Referans: §2.6
+- Dosyalar: `plugins/antivirus-clamav/*`, `deploy/docker-compose.yml` (opsiyonel clamav servisi)
+- İş: INSTREAM protokolü, `antivirus` registry'si, karantina akışı, `file.beforeAccept` entegrasyonu.
+- Kabul kriterleri: EICAR test dosyası `rejected` olur ve submission'a olay düşer.
+
+### P3-T07 — Submit hattı
+- [ ] Durum
+- Bağımlılık: P3-T03, P3-T05
+- Referans: §2.5, `05 §9.6, §10`
+- Dosyalar: `apps/server/src/services/submissions/submit.ts`, migration (submissions, form_submission_counters, submission_events)
+- İş: §2.5'in 12 adımı, uzak validator'ları sunucuda yeniden çalıştırma, sayfa ulaşılabilirliğinin sunucuda yeniden hesaplanması, limitler (kilitlerle), confirmation değerlendirme, edit token.
+- Kabul kriterleri: **Güvenlik testleri:** istemcinin gizli alana yazdığı değer saklanmaz; ulaşılamayan sayfanın alanı saklanmaz; başka oturumun dosya id'si reddedilir; `onePer: 'verifiedEmail'` eş zamanlı iki gönderimde birini reddeder. P95 < 300 ms (100 alan, dosyasız).
+
+### P3-T08 — Gelen kutusu
+- [ ] Durum
+- Bağımlılık: P3-T07
+- Referans: §2.7, `07 §4.6`
+- Dosyalar: `packages/schema/src/query.ts`, `apps/server/src/services/submissions/{query-compiler,list,detail,bulk}.ts`, `apps/admin/src/pages/inbox/*`
+- İş: sorgu dili ve SQL derleyicisi, liste/detay/bulk uçları, kayıtlı görünümler, inbox UI, `inboxActions` registry'si, realtime yeni kayıt bildirimi.
+- Kabul kriterleri: SQL enjeksiyonu fuzz testi (fast-check ile rastgele alan adları ve değerler) sızıntı/hata üretmez; 1M submission'lı formda filtreli liste P95 < 500 ms (indekslerle).
+
+### P3-T09 — Admin düzenlemesi, düzeltme isteği, respondent düzenleme
+- [ ] Durum
+- Bağımlılık: P3-T08
+- Referans: §2.8
+- Dosyalar: `apps/server/src/services/submissions/{edit,request-changes}.ts`, `apps/runtime/src/edit-mode.tsx`
+- İş: düzenleme uçları, değişiklik olayları, düzeltme isteği akışı ve e-postası, `/e/:token` runtime modu, düzenleme penceresi.
+- Kabul kriterleri: Düzeltme isteğinde sadece istenen alanlar düzenlenebilir; değişiklik geçmişi doğru.
+
+### P3-T10 — Export'lar
+- [ ] Durum
+- Bağımlılık: P3-T08
+- Referans: §2.9
+- Dosyalar: `plugins/exports-core/src/{csv,xlsx,json,zip,xlsx-writer/*,zip-writer}.ts`, `apps/server/src/services/exports/*`
+- İş: format registry'si, kolon düzleştirme, repeat stratejileri, akışlı yazım, iş ve bildirim, zamanlanmış export.
+- Kabul kriterleri: 500.000 satırlık export sabit bellekle (< 200 MB RSS) tamamlanır; üretilen XLSX Excel, LibreOffice ve Google Sheets'te açılır (LibreOffice headless ile CI doğrulaması); CSV formül enjeksiyonu testi.
+
+### P3-T11 — Bildirimler
+- [ ] Durum
+- Bağımlılık: P3-T07
+- Referans: §2.10
+- Dosyalar: `apps/server/src/services/notify/*`, `plugins/notify-smtp` (tam), `plugins/notify-sms-twilio`, `plugins/notify-sms-netgsm`
+- İş: kanal registry'si, şablon motoru, marka, tenant SMTP, form bildirimleri (alındı ve ekip), teslim kayıtları ve hata yönetimi.
+- Kabul kriterleri: Mailpit üzerinden alındı e-postasının doğru dilde ve markalı geldiği E2E; SMS sağlayıcıları sahte HTTP sunucusuyla test edilir.
+
+### P3-T12 — Webhook'lar
+- [ ] Durum
+- Bağımlılık: P3-T07
+- Referans: §2.11, `07 §5`
+- Dosyalar: `plugins/webhooks/*`, `apps/admin/src/pages/settings/webhooks/*`, `packages/sdk-js/src/webhooks.ts`
+- İş: webhook CRUD, abonelik, imza, teslim ve retry, log ve yeniden gönderme UI'ı, otomatik devre dışı bırakma, SDK doğrulama yardımcısı.
+- Kabul kriterleri: Alıcı 500 dönünce retry politikası izlenir; imza SDK ile doğrulanır; özel IP'ye teslim engellenir.
+
+### P3-T13 — Temalar
+- [ ] Durum
+- Bağımlılık: P3-T03
+- Referans: §2.12
+- Dosyalar: `apps/server/src/services/themes/*`, `packages/ui/src/theme-runtime.ts`, `apps/admin/src/pages/settings/themes/*`, `apps/server/src/services/themes/css-sanitizer.ts`
+- İş: tema CRUD, editör ve canlı önizleme, kontrast denetimi, özel CSS temizleyici, forma tema atama.
+- Kabul kriterleri: Kötü niyetli CSS örnekleri (dış `url()`, `@import`, kapsam dışı seçici) reddedilir veya kapsama alınır (test seti).
+
+### P3-T14 — Custom domain
+- [ ] Durum
+- Bağımlılık: P3-T03
+- Referans: §2.13
+- Dosyalar: `apps/server/src/services/domains/*`, `deploy/caddy/Caddyfile`, `apps/docs/content/deploy/custom-domains.md`
+- İş: domain CRUD, DNS/HTTP doğrulaması, host tabanlı tenant çözümleme, `ask` ucu, dokümantasyon.
+- Kabul kriterleri: Caddy'li compose örneğinde doğrulanmış domain'de form açılır, doğrulanmamışta TLS verilmez.
+
+### P3-T15 — Embed
+- [ ] Durum
+- Bağımlılık: P3-T03
+- Referans: §2.14
+- Dosyalar: `packages/embed/*`, `apps/server/src/http/embed-js.ts`
+- İş: web component, iframe, postMessage protokolü, popup/slider modları, `frame-ancestors`.
+- Kabul kriterleri: Farklı origin'deki test sayfasında üç mod çalışır; izinsiz origin'de iframe yüklenmez.
+
+### P3-T16 — Dataset'ler ve veri kaynağı uçları
+- [ ] Durum
+- Bağımlılık: P3-T02
+- Referans: §2.15
+- Dosyalar: `apps/server/src/services/datasets/*`, `apps/admin/src/pages/datasets/*`, `plugins/core-fields` (optionsSource entegrasyonu)
+- İş: yükleme ve ayrıştırma (kendi CSV ayrıştırıcımız, RFC 4180), satır API'si, veri kaynağı ucu ve kapsam kısıtı, arama, builder'da dataset seçici.
+- Kabul kriterleri: 100.000 satırlık dataset'te `q` araması P95 < 150 ms; şemada referans verilmeyen dataset runtime'dan okunamaz.
+
+### P3-T17 — GDPR talepleri ve retention
+- [ ] Durum
+- Bağımlılık: P3-T08
+- Referans: §2.16
+- Dosyalar: `apps/server/src/services/gdpr/*`, `services/retention/*`, `apps/admin/src/pages/settings/privacy/*`
+- İş: talep oluşturma ve işleme, export ZIP, anonimleştirme, retention işi.
+- Kabul kriterleri: Anonimleştirme sonrası e-posta ile arama sonuç döndürmez; dosyalar depolamadan silinmiştir.
+
+### P3-T18 — `locale-en` ve `locale-tr`
+- [ ] Durum
+- Bağımlılık: P3-T16
+- Referans: §2.17, `06 §11, §12`
+- Dosyalar: `plugins/locale-en/*`, `plugins/locale-tr/*`
+- İş: §2.17'deki tüm içerik; il/ilçe verisi paket içinde JSON; KVKK blok metinleri (avukat incelemesi gerektiği notuyla, şablon niteliğinde).
+- Kabul kriterleri: Conformance; TCKN/VKN için bilinen geçerli/geçersiz örnek setleri; adres alanı TR seçilince il → ilçe zinciri çalışır.
+
+### P3-T19 — `@wrongform/sdk` ve public API tamamlama
+- [ ] Durum
+- Bağımlılık: P3-T12
+- Referans: `07` (Faz 1-3 uçları)
+- Dosyalar: `packages/sdk-js/src/*`, `apps/docs/content/api/*`
+- İş: OpenAPI'den tip üretimi (kendi script'imiz), tipli istemci, sayfalama yardımcıları, hata tipleri, webhook doğrulama; API dokümantasyon sayfaları.
+- Kabul kriterleri: SDK ile E2E: form listele, submission'ları filtrele, durum güncelle.
+
+### P3-T20 — Çıkış kapısı E2E senaryosu
+- [ ] Durum
+- Bağımlılık: P3-T01…P3-T19
+- Referans: §4
+- Dosyalar: `apps/admin/test/e2e/company-form.e2e.ts`
+- İş: Gerçekçi "İş başvurusu" formu (4 sayfa, dallanma, repeat ile deneyimler, CV dosyası, TCKN, il/ilçe, KVKK onayı, e-posta doğrulama) → public URL'den mobil ve masaüstü doldurma (biri yarıda bırakıp resume linkiyle devam ederek) → inbox'ta görünme, filtreleme → webhook alıcısına teslim → alındı e-postası → XLSX export.
+- Kabul kriterleri: Senaryo 10 koşuda kararlı.
+
+## 4. Çıkış kapısı
+
+- [ ] P3-T20 senaryosu yeşil.
+- [ ] P3-T07 güvenlik testleri yeşil (istemciye güvenilmiyor).
+- [ ] Runtime performans ve erişilebilirlik hedefleri (`00 §6`) CI'da ölçülüyor ve sağlanıyor.
+- [ ] EICAR ve MIME sahteciliği testleri yeşil.
+- [ ] RLS testi yeni tablolarla yeniden koşuyor ve yeşil.

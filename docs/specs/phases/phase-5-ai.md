@@ -1,0 +1,296 @@
+# Faz 5 — AI
+
+**Büyüklük:** L · **Önkoşul:** Faz 4 çıkış kapısı (AI iskeleti Faz 2'de kuruldu) · **Çıkış kapısı:** her AI özelliği kendi eval setinde eşiği geçiyor; tenant kotası, maliyet raporu ve PII koruması çalışıyor.
+
+## 0. Hedef
+
+AI'ı builder yardımcısından bütün ürüne yaymak: kağıt/PDF formu dijitale çevirme, doğal dilde kural, öneri linter'ı, çeviri, PDF şablonu üretimi, submission'lardan veri çıkarma/özet/sınıflandırma ve veriye doğal dilde soru sorma. Hepsi ölçülebilir (eval), maliyeti izlenebilir ve kişisel veriyi koruyan biçimde.
+
+## 1. Kapsam
+
+**Dahil:** sağlayıcı katmanının genişletilmesi (vision, özellik bazında model yönlendirme, fallback), `ai-ollama`, `ai-pii-guard`, `aiTools` registry'si, AI thread'leri, yedi özellik (§2.4), kota/maliyet panosu, kendi anahtarını getirme (BYOK), eval altyapısı ve setleri, prompt versiyonlama.
+
+**Hariç:** MCP server (Faz 8), workflow içindeki AI adımları (Faz 6 — bu fazın `classify` çıktısını kullanır).
+
+## 2. Tasarım
+
+### 2.1 Sağlayıcı katmanı genişlemesi
+
+```ts
+type AiContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image'; mime: 'image/png' | 'image/jpeg' | 'image/webp'; data: Uint8Array }
+
+interface AiModelInfo { id: string; contextTokens: number; vision: boolean; tools: boolean; jsonSchema: boolean; local: boolean }
+
+interface TenantAiSettings {
+  enabled: boolean
+  defaultModel: { provider: string; model: string }
+  perFeature: Partial<Record<AiFeature, { provider: string; model: string }>>
+  fallback?: { provider: string; model: string }
+  requireLocalForSubmissionData: boolean    // true: submission verisi işleyen özellikler sadece local: true modellerle
+  piiPolicy: 'off' | 'mask' | 'block'
+  monthlyTokenLimit?: number                // plan limitinden düşükse bu geçerli
+  byok: boolean                             // tenant kendi anahtarını kullanıyor; kota planın 'byokUnlimited' ayarına göre
+}
+
+type AiFeature =
+  | 'builder.generate' | 'builder.edit' | 'builder.chat' | 'builder.rule' | 'builder.lint' | 'builder.translate'
+  | 'digitize' | 'template.generate'
+  | 'submission.extract' | 'submission.summarize' | 'submission.classify'
+  | 'data.ask'
+```
+
+- Fallback: birincil model 5xx/zaman aşımı/oran sınırı verirse bir kez fallback modeliyle tekrar.
+- `ai-ollama`: yerel model listesi (`/api/tags`), `local: true`.
+- Tüm çağrılar `ai_jobs` kaydı taşır (`prompt_id@version`, model, süre, durum).
+
+### 2.2 PII koruması (`ai-pii-guard`)
+
+- `ai.beforeRequest` hook'u: istek içindeki submission değerlerinden `sensitive` alanların ve PII tipli alanların (`email`, `phone`, ülke kimlik numaraları — tip tanımında `pii: true`) değerleri `⟦PII_n⟧` yer tutucularıyla değiştirilir; eşleme istek boyunca bellekte tutulur.
+- `ai.afterResponse`: yanıttaki yer tutucular geri yerine konur (sadece sunucu tarafında; istemciye maskesiz veri gitmesi zaten yetki dahilinde).
+- `piiPolicy: 'block'`: PII içeren istek reddedilir (`ai.pii_blocked`).
+- `requireLocalForSubmissionData`: `submission.*` ve `data.ask` özelliklerinde `local: false` model seçilmişse istek reddedilir.
+- Builder özellikleri submission verisi içermez (sadece şema), bu yüzden PII korumasından etkilenmez.
+
+### 2.3 AI araçları ve thread'ler
+
+```ts
+interface AiToolDef<Input, Output> {
+  name: string                              // 'insert-tr-address' → tam ad 'locale-tr/insert-tr-address'
+  description: string
+  features: AiFeature[]                     // hangi özelliklerde modele sunulur
+  inputSchema: VldSchema<Input>
+  run(input: Input, ctx: AiToolContext): Promise<Output>   // builder özelliklerinde Output { ops?: Op[]; note?: string } olabilir
+}
+```
+
+```sql
+core.ai_threads (
+  id text PK, tenant_id text NOT NULL, user_id text NOT NULL,
+  subject_type text NOT NULL,              -- form | submission | dataset
+  subject_id text NOT NULL, feature text NOT NULL,
+  messages jsonb NOT NULL,                 -- [{ role, content, toolCalls?, at }]; en fazla 200 mesaj, eskiler özetlenir
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+)
+core.submission_insights (
+  id text PK, tenant_id text NOT NULL, submission_id text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('extract','summary','classification')),
+  data jsonb NOT NULL, model text NOT NULL, job_id text NOT NULL,
+  applied_at timestamptz, applied_by text, created_at timestamptz NOT NULL DEFAULT now()
+)
+```
+
+### 2.4 Özellikler
+
+#### a) Kağıttan dijitale (`digitize`)
+
+Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece metin modu; OOXML'den kendi metin çıkarıcımız).
+
+1. PDF → `rasterize` (150 dpi); görüntüler `maxDimension` 2000 px'e ölçeklenir.
+2. Sayfa başına vision çağrısı; `responseFormat` JSON Schema (`toJSONSchema(PageExtraction)`):
+   ```ts
+   interface PageExtraction {
+     title?: string
+     sections: Array<{
+       title?: string
+       items: Array<{
+         label: string; hint?: string
+         inferredType: 'text' | 'textarea' | 'number' | 'date' | 'email' | 'phone' | 'select' | 'radio' | 'checkboxes' | 'checkbox' | 'signature' | 'file' | 'address' | 'id-number' | 'money' | 'table'
+         options?: string[]; required?: boolean
+         tableColumns?: string[]                    // inferredType 'table' ise
+         bbox?: { x: number; y: number; w: number; h: number }   // 0-1 arası normalize, sayfa koordinatı
+         boxes?: number                              // kutucuklu alan ise kutu sayısı
+       }>
+     }>
+   }
+   ```
+3. Sayfalar birleştirilir (sayfa sınırında bölünen tablolar birleştirilir), `inferredType` tenant'ın tip kataloğuna eşlenir (`id-number` → etkin ülke paketlerindeki kimlik tipleri; birden fazlaysa tenant'ın varsayılan ülkesi), `table` → `display: 'table'` repeat.
+4. `builder.generate` döngüsüne "bu çıkarımdan form üret" girdisi olarak verilir → önerilen transaction.
+5. Kaynak PDF ise kullanıcıya "Bu PDF'i baskı şablonu olarak da kullan" seçeneği: `bbox`'lardan `OverlayTemplate.placements` taslağı üretilir (data key eşlemesiyle), Faz 4 yerleşim editöründe açılır.
+
+İş asenkron; ilerleme sayfa sayfa SSE ile gösterilir.
+
+#### b) Doğal dilde kural (`builder.rule`)
+
+Kural editöründe "Tarif et" alanı: metin + seçili node bağlamı + `describeForm` → model `{ expression, explanation }` döner → `parse` + `analyzeForm` ile doğrulanır (hata varsa `toRetryMessage` benzeri geri bildirimle en fazla 2 tekrar) → kullanıcıya hem ifade hem **ifadeden geri üretilmiş** açıklama gösterilir (`explainExpression(ast, schema, locale)` — deterministik, AI'sız, kural tabanlı metinleştirme). Kullanıcı onaylayınca `node.set logic.*` op'u.
+
+#### c) Öneri linter'ı (`builder.lint`)
+
+- Kural tabanlı (AI'sız, her zaman açık) lint'ler `builderLints` registry'sinde: etiketsiz alan, 30+ alanlı tek sayfa, PII toplayan formda KVKK/GDPR onayı yok, `round`suz para hesabı, `required` ama `visible` koşulu her zaman false, seçeneği tek olan select, tekrar eden etiketler.
+- AI incelemesi (isteğe bağlı düğme): model, formu kategori bazlı öneriler listesi olarak döner: `{ id, category: 'validation' | 'clarity' | 'privacy' | 'accessibility' | 'structure', severity, message, ops?: Op[] }`. Op içeren öneriler hayalet olarak gösterilir ve tek tek uygulanır.
+
+#### d) Çeviri (`builder.translate`)
+
+- Hedef diller seçilir; tüm `Text` değerleri (etiket, açıklama, seçenekler, sayfa başlıkları, teşekkür metni, e-posta şablon metinleri formdaysa) 100'lük gruplar halinde çevrilir.
+- Korunacaklar: `{{ ... }}` interpolasyonları, markdown link hedefleri, tenant sözlüğü (`tenants.settings.ai.glossary: Array<{ source, target, locale }>`).
+- Doğrulama: her çeviride interpolasyon sayısı ve içeriği kaynağınkiyle aynı olmalı; değilse o metin tekrar istenir.
+- Çıktı: `node.set ['label', locale]` vb. op'lardan oluşan tek transaction, inceleme ekranıyla (yan yana tablo).
+
+#### e) PDF şablonu üretimi (`template.generate`)
+
+Form + talimat ("antetli, resmi yazı biçiminde, sağ üstte tarih ve sayı") → `DesignedTemplate` JSON (vld şemasından JSON Schema ile) → doğrulama → tasarımcıda önizleme ile açılır.
+
+#### f) Submission AI (`submission.extract|summarize|classify`)
+
+Form başına `settings.ai` yapılandırması (şemaya eklenir, `04 §4`):
+
+```ts
+interface FormAiSettings {
+  extract?: Array<{ name: string; sourceFileKey: DataKey; targets: Array<{ key: DataKey; instruction?: string }>; autoRun: boolean; autoApply: boolean }>
+  summarize?: { sources: DataKey[]; autoRun: boolean; maxWords: number }
+  classify?: { labels: Array<{ key: string; description: string }>; sources: DataKey[]; autoRun: boolean; applyAsTag: boolean }
+}
+```
+
+- `autoRun`: `submission.created` olayında iş kuyruğa; değilse inbox'ta düğme.
+- **Extract:** kaynak dosya (PDF/görüntü) vision ile işlenir, hedef alanların tip `valueSchema`'sına uyan değerler çıkarılır; sonuç `submission_insights`; `autoApply: false` ise inbox'ta "öneriyi uygula" (admin düzenlemesi olarak kaydedilir, P3-T09 akışı).
+- **Summarize:** uzun metin cevapları + (varsa) dosya metinleri → `maxWords` özet; inbox detayında gösterilir.
+- **Classify:** tek etiket + güven puanı; `applyAsTag` ise etiket eklenir; Faz 6'da workflow koşullarında `$submission.ai.classification` olarak kullanılabilir.
+- PII koruması (§2.2) bu özelliklerde zorunlu olarak devrededir.
+
+#### g) Veriye soru sorma (`data.ask`)
+
+```ts
+interface AggregateQuery {
+  filter?: Cond                                       // Faz 3 sorgu dili
+  groupBy?: Array<{ field: QueryField; bucket?: 'day' | 'week' | 'month' | 'year' }>
+  metrics: Array<{ op: 'count' | 'sum' | 'avg' | 'min' | 'max' | 'countDistinct'; field?: QueryField; as: string }>
+  sort?: Array<{ by: string; dir: 'asc' | 'desc' }>
+  limit?: number                                      // ≤ 100
+}
+```
+
+1. Soru + form alan kataloğu (key, etiket, tip, seçenekler — **değer yok**) → model `{ query: AggregateQuery, chart: 'bar' | 'line' | 'pie' | 'table', title }`.
+2. vld doğrulaması + Faz 3 derleyicisinin toplama uzantısıyla SQL; `statement_timeout` 5 sn.
+3. Sonuç tablosu (sadece toplu sayılar ve grup etiketleri) modele ikinci çağrıda verilir → kısa yanıt metni.
+4. Ham submission satırları modele **asla** gönderilmez; grup boyutu 3'ten küçük gruplar "< 3" olarak maskelenir (yeniden kimliklendirme riskine karşı; tenant ayarıyla kapatılabilir).
+5. Sonuç bir dashboard'a widget olarak eklenebilir (Faz 8).
+
+### 2.5 Kota, maliyet, BYOK
+
+- Ölçüm: her çağrının `ai_usage` kaydı; `usage_counters` aylık `ai_tokens` ve `ai_cost_micros`.
+- Kota denetimi çağrıdan önce (tahmini token: prompt token sayısı + `maxOutputTokens`) ve sonra (gerçek).
+- Fiyat tablosu: platform admin'in yönettiği JSON; opsiyonel olarak bir model kataloğu URL'sinden (ör. models.wrongstack.com) senkronize edilir.
+- Panolar: tenant için özellik/model/gün kırılımlı kullanım; platform için tenant kırılımı.
+- BYOK: tenant kendi sağlayıcı anahtarını girerse maliyet raporlanır ama planın `byokUnlimited` ayarına göre kotaya sayılmaz.
+
+### 2.6 Prompt yönetimi ve eval
+
+- Prompt'lar `apps/server/src/services/ai/prompts/<feature>/<version>.md` (ön madde: `id`, `version`, `model hints`); kod sadece `getPrompt(feature)` ile erişir; `ai_jobs.input.promptVersion`.
+- `tooling/ai-evals/`: özellik başına veri seti (JSON), koşucu (`pnpm ai-eval --feature digitize --model openai:gpt-x`), metrikler, Markdown + JSON rapor. Kayıtlı yanıtlar (fixture) ile CI'da deterministik regresyon; gerçek model koşuları elle veya gece işi olarak.
+
+| Özellik | Veri seti | Metrik ve eşik (referans model) |
+| --- | --- | --- |
+| `builder.generate/edit` | 60 istek | Geçerli çıktı (3 deneme içinde) ≥ %95; beklenen özellik denetimleri ≥ %85 |
+| `digitize` | 25 form (PDF + taranmış görüntü; telifsiz, repoda üretilmiş) | Alan bulma F1 ≥ 0,85; tip doğruluğu ≥ %80 |
+| `builder.rule` | 80 tarif | Beklenen davranışla eşleşen ifade (değer tabloları üzerinde test) ≥ %90 |
+| `builder.translate` | 300 metin × 3 dil | Interpolasyon korunumu %100; uzunluk sapması uyarıları |
+| `submission.extract` | 40 belge | Alan doğruluğu ≥ %85 |
+| `submission.classify` | 200 metin | Doğruluk ≥ %85 |
+| `data.ask` | 60 soru | Doğru sorgu (sonuç eşleşmesi) ≥ %85; ham veri sızıntısı %0 |
+
+## 3. Görevler
+
+### P5-T01 — Sağlayıcı katmanı genişlemesi ve `ai-ollama`
+- [ ] Durum
+- Bağımlılık: Faz 4
+- Referans: §2.1
+- Dosyalar: `apps/server/src/services/ai/{gateway,routing,fallback}.ts`, `plugins/ai-openai`, `plugins/ai-anthropic`, `plugins/ai-ollama`, `apps/admin/src/pages/settings/ai/*`
+- İş: görüntü girdisi, özellik bazında model yönlendirme, fallback, model yetenek bilgisi, tenant AI ayar ekranı (özellik başına model seçimi, test düğmesi).
+- Kabul kriterleri: Vision desteklemeyen modele görüntü gönderilmez (yönlendirme hatası); fallback testi.
+
+### P5-T02 — `ai-pii-guard`
+- [ ] Durum
+- Bağımlılık: P5-T01
+- Referans: §2.2
+- Dosyalar: `plugins/ai-pii-guard/*`
+- İş: maskeleme/geri koyma, politika modları, yerel model zorunluluğu.
+- Kabul kriterleri: Sahte sağlayıcının aldığı istek gövdesinde test PII değerlerinden hiçbiri yok (mask modunda); block modunda istek reddedilir.
+
+### P5-T03 — AI araçları, thread'ler, prompt yönetimi
+- [ ] Durum
+- Bağımlılık: P5-T01
+- Referans: §2.3, §2.6
+- Dosyalar: `apps/server/src/services/ai/{tools,threads,prompts}.ts`, migration (ai_threads, submission_insights)
+- İş: `aiTools` registry'si ve modele sunulması, thread saklama ve özetleme, prompt dosya formatı ve yükleyici, builder sohbetinin thread'e taşınması.
+- Kabul kriterleri: Bir eklentinin kaydettiği araç builder sohbetinde çağrılabilir (example-hello'ya araç eklenerek test).
+
+### P5-T04 — Eval altyapısı
+- [ ] Durum
+- Bağımlılık: P5-T01
+- Referans: §2.6
+- Dosyalar: `tooling/ai-evals/*`
+- İş: koşucu, fixture kaydı/oynatma, metrik kütüphanesi, rapor üretimi, CI entegrasyonu (fixture modu), Faz 2 builder eval setinin taşınması.
+- Kabul kriterleri: Fixture modunda koşu deterministik ve < 2 dk.
+
+### P5-T05 — Kağıttan dijitale
+- [ ] Durum
+- Bağımlılık: P5-T03, P5-T04
+- Referans: §2.4.a
+- Dosyalar: `apps/server/src/services/ai/digitize/*`, `packages/builder-react/src/ai/digitize-dialog.tsx`, `tooling/ai-evals/datasets/digitize/*`
+- İş: dosya hazırlama (rasterize, ölçekleme, DOCX metin çıkarıcı), sayfa çıkarımı, birleştirme, tip eşleme, form üretimi, overlay taslağı, ilerleme SSE'si, eval seti.
+- Kabul kriterleri: Eval eşikleri (§2.6 tablosu); overlay taslağı Faz 4 editöründe açılır.
+
+### P5-T06 — Doğal dilde kural ve ifade açıklayıcı
+- [ ] Durum
+- Bağımlılık: P5-T03
+- Referans: §2.4.b
+- Dosyalar: `packages/engine/src/explain-text/*` (deterministik metinleştirici, `tr` ve `en`), `apps/server/src/services/ai/rule.ts`, `packages/builder-react/src/logic/describe-rule.tsx`
+- İş: kural üretimi, doğrulama döngüsü, ifadeden metne açıklayıcı.
+- Kabul kriterleri: Açıklayıcı görsel alt kümedeki tüm ifadeler için anlamlı cümle üretir (snapshot testleri); eval eşiği.
+
+### P5-T07 — Öneri linter'ı
+- [ ] Durum
+- Bağımlılık: P5-T03
+- Referans: §2.4.c
+- Dosyalar: `plugins/core-lints/*` (kural tabanlı), `apps/server/src/services/ai/lint.ts`, `packages/builder-react/src/lint-panel/*`
+- İş: kural tabanlı lint'ler, AI incelemesi, öneri paneli ve hayalet uygulama.
+- Kabul kriterleri: Her kural tabanlı lint için olumlu/olumsuz test.
+
+### P5-T08 — Çeviri
+- [ ] Durum
+- Bağımlılık: P5-T03
+- Referans: §2.4.d
+- Dosyalar: `apps/server/src/services/ai/translate.ts`, `packages/builder-react/src/translation/ai-translate.tsx`, sözlük ayar ekranı
+- İş: toplama, gruplama, koruma kuralları, doğrulama, inceleme ekranı, sözlük.
+- Kabul kriterleri: Interpolasyon korunumu %100 (eval).
+
+### P5-T09 — PDF şablonu üretimi
+- [ ] Durum
+- Bağımlılık: P5-T03
+- Referans: §2.4.e, `phase-4 §2.4`
+- Dosyalar: `apps/server/src/services/ai/template.ts`, `plugins/pdf-designer/src/builder/ai-generate.tsx`
+- İş: üretim, doğrulama, tasarımcıda açma.
+- Kabul kriterleri: 10 talimatlık sette üretilen şablonların tamamı şemadan geçer ve render olur.
+
+### P5-T10 — Submission AI
+- [ ] Durum
+- Bağımlılık: P5-T02, P5-T03
+- Referans: §2.4.f
+- Dosyalar: `packages/schema` (FormAiSettings), `apps/server/src/services/ai/submission/*`, `apps/admin/src/pages/inbox/ai-panel.tsx`, builder'da form AI ayarları
+- İş: üç özellik, otomatik çalıştırma, öneri uygulama, inbox paneli.
+- Kabul kriterleri: Eval eşikleri; `autoApply: false` iken değerler değişmez.
+
+### P5-T11 — Veriye soru sorma
+- [ ] Durum
+- Bağımlılık: P5-T02
+- Referans: §2.4.g
+- Dosyalar: `packages/schema/src/aggregate.ts`, `apps/server/src/services/submissions/aggregate-compiler.ts`, `apps/server/src/services/ai/ask.ts`, `apps/admin/src/pages/inbox/ask-panel.tsx`
+- İş: toplama dili ve derleyicisi, iki aşamalı çağrı, küçük grup maskesi, grafik çizimi (kendi SVG grafik bileşenlerimiz `packages/ui/src/charts/*`: bar, line, pie, table).
+- Kabul kriterleri: Eval eşikleri; sahte sağlayıcının aldığı isteklerde hiçbir ham değer yok (otomatik denetim).
+
+### P5-T12 — Kota, maliyet panoları, BYOK
+- [ ] Durum
+- Bağımlılık: P5-T01
+- Referans: §2.5
+- Dosyalar: `apps/server/src/services/ai/{quota,pricing-sync}.ts`, `apps/admin/src/pages/settings/ai/usage.tsx`, `apps/admin/src/pages/platform/ai-usage.tsx`
+- İş: kota denetimleri, fiyat senkronu, kullanım panoları, BYOK davranışı.
+- Kabul kriterleri: Kota aşımında 402 `quota.ai_tokens`; pano sayıları `ai_usage` toplamlarıyla eşleşir.
+
+## 4. Çıkış kapısı
+
+- [ ] §2.6 tablosundaki tüm eval eşikleri referans modelde sağlanıyor; raporlar `docs/ai-evals/` altında.
+- [ ] PII koruma testleri yeşil (P5-T02, P5-T11).
+- [ ] Tenant kotası ve maliyet raporu çalışıyor (P5-T12).
+- [ ] Tamamen yerel (Ollama) kurulumda builder AI ve submission AI çalışıyor (eşikler yerel model için ayrı raporlanır).

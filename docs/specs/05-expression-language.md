@@ -1,0 +1,288 @@
+# 05 — İfade dili (WFX)
+
+WFX, form şemasındaki tüm dinamik davranışı (görünürlük, zorunluluk, hesaplama, dallanma, seçenek filtreleme, koşullu doğrulama) tanımlayan küçük, yan etkisiz, deterministik bir ifade dilidir. Uygulama: `packages/engine`. `eval`/`new Function` kullanılmaz; kendi lexer, parser ve yorumlayıcısı vardır.
+
+## 1. Tasarım hedefleri
+
+1. **Deterministik:** Aynı şema + değerler + bağlam → istemci ve sunucuda bit düzeyinde aynı sonuç.
+2. **Toplam (total):** Değerlendirme asla exception fırlatmaz; hata `null` + tanılama üretir.
+3. **Statik analiz edilebilir:** Her ifadenin bağımlılıkları ve tipi yayın öncesi hesaplanır.
+4. **Sınırlı:** Kaynak, derinlik ve adım bütçesi limitli; döngü ve özyineleme yok.
+5. **İnsan ve AI dostu:** Excel/JS'e benzeyen okunabilir sözdizimi.
+
+## 2. Gramer (EBNF)
+
+```
+expression   = ternary ;
+ternary      = or_expr [ "?" expression ":" expression ] ;
+or_expr      = and_expr { ( "or" | "||" ) and_expr } ;
+and_expr     = not_expr { ( "and" | "&&" ) not_expr } ;
+not_expr     = ( "not" | "!" ) not_expr | comparison ;
+comparison   = additive [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "not in" ) additive ] ;
+additive     = multiplicative { ( "+" | "-" ) multiplicative } ;
+multiplicative = unary { ( "*" | "/" | "%" ) unary } ;
+unary        = [ "-" ] postfix ;
+postfix      = primary { "." identifier | "[" expression "]" } ;
+primary      = number | string | "true" | "false" | "null"
+             | list_literal | call | reference | "(" expression ")" ;
+list_literal = "[" [ expression { "," expression } ] "]" ;
+call         = func_name "(" [ expression { "," expression } ] ")" ;
+func_name    = identifier { "." identifier } ;        (* 'round', 'tr.isValidTckn', 'tenant.discount' *)
+reference    = identifier | context_ref ;
+context_ref  = "$" identifier ;                        (* $item, $index, $now ... *)
+identifier   = letter { letter | digit | "_" } ;
+number       = digit { digit } [ "." digit { digit } ] ;
+string       = "'" { char | "\'" } "'" | '"' { char | '\"' } '"' ;
+```
+
+Karşılaştırma operatörleri zincirlenemez (`a < b < c` sözdizimi hatası). Yorum satırı yoktur.
+
+## 3. Referanslar ve bağlam
+
+| Referans | Anlam |
+| --- | --- |
+| `spouse_name` | Form kapsamındaki data key'in **etkin** değeri (§9) |
+| `children` | Repeat değeri: `FormValues[]` |
+| `children[0].name` | Repeat öğesi alanı |
+| `$item.name` | Repeat içinde veya liste fonksiyonu yükleminde mevcut öğe |
+| `$index` | Mevcut repeat öğesinin 0 tabanlı sırası |
+| `$parent.name` | İç içe repeat'te dış öğe |
+| `$var.total` | Form değişkeni (`variables`) |
+| `$option.value`, `$option.label` | `optionsFilter` içinde değerlendirilen seçenek |
+| `$row.<kolon>` | Dataset `filter` ifadesinde satır |
+| `$now` | Oturumun sabit zaman damgası (ISO datetime) |
+| `$today` | `$now`'ın form saat dilimindeki tarihi (`YYYY-MM-DD`) |
+| `$form.locale`, `$form.id`, `$form.version` | Form bağlamı |
+| `$link.params.<ad>` | Erişim linkinin prefill/URL parametreleri (sadece izinli parametreler) |
+| `$session.verified.email` | Doğrulanmış e-posta (yoksa `null`) |
+| `$remote.<validatorId>` | Uzak validator sonucu: `{ status, valid, data }` (§10) |
+| `$submission.number`, `$submission.status`, `$submission.tags`, `$submission.createdAt` | Sadece gönderim sonrası bağlamda (teşekkür, PDF, workflow) |
+| `$submission.ai.classification` | Faz 5 sınıflandırma sonucu (workflow ve PDF bağlamında) |
+| `$run.vars.<ad>`, `$step.<stepId>.outcome` | Sadece workflow bağlamında (Faz 6) |
+| `$page`, `$pages` | Sadece baskı header/footer bağlamında |
+
+Bir data key tanımlı değilse `expr.unknown_ref` yayın hatasıdır.
+
+## 4. Tipler
+
+| Tip | Değerler | Not |
+| --- | --- | --- |
+| `null` | `null` | Boş/eksik |
+| `boolean` | `true`, `false` | |
+| `number` | IEEE 754 double | `NaN`/`Infinity` üretilmez; üretilirse `null` |
+| `string` | UTF-16 string | |
+| `date` | `'YYYY-MM-DD'` string | Statik tipte ayrı, çalışma zamanında string |
+| `datetime` | ISO string | |
+| `money` | `{ amountMinor, currency }` | |
+| `list<T>` | dizi | |
+| `record` | nesne (repeat öğesi, address, matrix) | |
+| `file` | `FileRef` | |
+| `unknown` | eklenti tipleri için | Statik denetimde her yere uyar, uyarı üretir |
+
+Her alan tipinin tanımı `exprType` bildirir (ör. `core-fields/multiselect` → `list<string>`). Statik tip denetimi yayın öncesi yapılır (`expr.type`).
+
+### 4.1 Null ve tip kuralları
+
+- Aritmetik (`+ - * / %`) sadece `number` ile çalışır; operandlardan biri `null` ise sonuç `null`. `string + string` **yoktur** (`concat` kullanılır).
+- Sıfıra bölme `null` üretir ve bir tanılama kaydeder.
+- `==`, `!=`: tip + değer eşitliği; listelerde eleman eleman, record'larda anahtar anahtar derin eşitlik. `1 == '1'` → `false`. `null == null` → `true`.
+- `<`, `<=`, `>`, `>=`: `number`–`number`, `string`–`string` (kod noktası sırası), `date`–`date`, `datetime`–`datetime`. Biri `null` ise `false`. Farklı tipler `false` + statik tip hatası.
+- `in`: `x in list` veya `substring in string`. `not in` tersi.
+- Mantıksal operatörler kısa devre yapar; `null` ve `false` yanlış, diğer her şey (0 ve `''` dahil) doğrudur. Bu "truthiness" **sadece** mantıksal operatörlerde ve `if` koşulunda geçerlidir; `visible`, `required` gibi alanlarda sonuç `true` değilse `false` kabul edilir.
+
+## 5. Operatör önceliği (yüksekten düşüğe)
+
+1. `.` `[]` (üye erişimi)
+2. tekli `-`, `not`/`!`
+3. `*` `/` `%`
+4. `+` `-`
+5. `==` `!=` `<` `<=` `>` `>=` `in` `not in`
+6. `and` `&&`
+7. `or` `||`
+8. `? :`
+
+## 6. Standart fonksiyonlar
+
+Uygulama `packages/engine/src/stdlib/`; kayıt `plugins/core-functions` üzerinden (dogfooding). "Tembel" (lazy) argümanlar `$item` bağlamında her öğe için ayrı değerlendirilir.
+
+| Fonksiyon | İmza | Not |
+| --- | --- | --- |
+| `if` | `(cond, a, b) → T` | `a`, `b` tembel |
+| `coalesce` | `(...xs) → T` | İlk `null` olmayan |
+| `isEmpty` | `(x) → boolean` | `null`, `''`, `[]`, `{}`, boş adres |
+| `isFilled` | `(x) → boolean` | `not isEmpty(x)` |
+| `abs`, `floor`, `ceil` | `(number) → number` | |
+| `round` | `(x, decimals = 0) → number` | Yarım değerler sıfırdan uzağa; üs kaydırma ile kayan nokta hatasız |
+| `min`, `max` | `(...numbers \| list<number>) → number` | `null`'lar yok sayılır |
+| `clamp` | `(x, lo, hi) → number` | |
+| `sum`, `avg` | `(list, expr?) → number` | `expr` tembel: `sum(items, $item.qty * $item.price)` |
+| `count` | `(list, pred?) → number` | `pred` tembel |
+| `filter` | `(list, pred) → list` | |
+| `map` | `(list, expr) → list` | |
+| `any`, `all` | `(list, pred) → boolean` | |
+| `pluck` | `(list<record>, key: string) → list` | |
+| `includes` | `(list, x) → boolean` | |
+| `unique`, `first`, `last` | `(list) → …` | |
+| `at` | `(list, index) → T` | Negatif indeks sondan |
+| `len` | `(string \| list) → number` | |
+| `lower`, `upper`, `trim` | `(string) → string` | `lower`/`upper` form diline duyarlı (Türkçe İ/ı) |
+| `concat` | `(...strings) → string` | `null` → `''` |
+| `contains`, `startsWith`, `endsWith` | `(string, string) → boolean` | |
+| `substring` | `(s, start, length?) → string` | |
+| `replace` | `(s, find, replacement) → string` | Literal, regex değil |
+| `padStart` | `(s, length, char) → string` | |
+| `matches` | `(s, pattern: string literal) → boolean` | §7 |
+| `formatNumber` | `(x, decimals) → string` | `$form.locale`'e göre |
+| `date` | `(string) → date` | Geçersizse `null` |
+| `addDays`, `addMonths`, `addYears` | `(date, n) → date` | Ay sonu taşmasında ayın son günü |
+| `diffDays`, `diffMonths`, `diffYears` | `(a: date, b: date) → number` | `diffYears(birth_date, $today)` = yaş |
+| `year`, `month`, `day`, `weekday` | `(date) → number` | `weekday`: 1=Pazartesi … 7=Pazar |
+| `isWeekend` | `(date) → boolean` | |
+| `money` | `(amount: number, currency) → money` | |
+| `amount` | `(money) → number` | Ana birim |
+| `label` | `(fieldRef) → string` | Seçili seçeneğin mevcut dildeki etiketi; çoklu seçimde virgülle birleşik |
+| `fileCount` | `(file \| list<file>) → number` | |
+| `totalSizeMb` | `(list<file>) → number` | |
+
+Eklenti fonksiyonları ad alanıyla çağrılır: `tr.isValidTckn(tckn)` (`locale-tr` eklentisinin `functions` önek bildirimi `tr`). Tenant script fonksiyonları `tenant.<ad>`.
+
+### 6.1 Fonksiyon sözleşmesi (eklentiler için)
+
+```ts
+interface ExprFunctionDef {
+  name: string                           // önek hariç: 'isValidTckn'
+  signature: { params: ExprParam[]; returns: ExprType; variadic?: boolean }
+  lazy?: number[]                        // tembel argüman indeksleri
+  impl: (args: ExprValue[], ctx: ExprCallContext) => ExprValue
+}
+```
+
+`impl` saf ve senkron olmalıdır: global durum, `Date`, `Math.random`, ağ, I/O yasaktır. Plugin test kit, aynı girdiyle iki çağrının aynı çıktıyı verdiğini ve `globalThis`'e dokunulmadığını doğrular. Hata fırlatan `impl`, engine tarafından yakalanır ve `null` + `expr.fn_error` tanılamasına çevrilir.
+
+## 7. Düzenli ifadeler
+
+- `matches` ikinci argümanı **literal string** olmak zorundadır (çalışma zamanında üretilen desen yasak).
+- Yayın öncesi desen denetimi: en fazla 200 karakter; iç içe niceleyici yok (`(a+)+`, `(a*)*` gibi yıldız yüksekliği > 1 yasak); geri referans yok; lookbehind yok. Geçmeyen desen `expr.regex_unsafe` hatasıdır.
+- `matches` uygulandığı string en fazla 10.000 karakterdir; uzunsa `false`.
+- Aynı kural validator'larda (`core-validators/pattern`) da geçerlidir.
+
+## 8. Limitler
+
+| Limit | Değer | Aşılırsa |
+| --- | --- | --- |
+| İfade kaynak uzunluğu | 2.000 karakter | `expr.too_long` (yayın hatası) |
+| AST derinliği | 32 | `expr.too_deep` |
+| Tek tam değerlendirmede adım bütçesi | 200.000 AST düğüm ziyareti | Değerlendirme durur, kalan hücreler `null`, `engine.budget_exceeded` |
+| Liste fonksiyonu girdisi | 1.000 eleman | İlk 1.000 işlenir, tanılama |
+| Repeat iç içe derinliği | 3 | Yayın hatası |
+
+## 9. Değerlendirme semantiği
+
+### 9.1 Hücreler
+
+Engine, şemayı **hücrelere** ayırır. Her hücre bir ifade ve bir sonuç taşır:
+
+- Node başına: `visible`, `enabled`, `required`, `readonly`, `value` (hesaplanan), `default`, `options` (filtrelenmiş seçenekler), her validation'ın `when` ve ifade parametreleri.
+- Sayfa başına: `visible`. (Gezinme kuralları istek anında değerlendirilir, hücre değildir.)
+- Form değişkenleri: `$var.<ad>`.
+- Repeat içindeki node'ların hücreleri her öğe için ayrı örneklenir; hücre adresi `nd_05@children.2` biçimindedir.
+
+`Text` interpolasyonları hücre değildir; render anında mevcut duruma göre değerlendirilir.
+
+### 9.2 Etkin değer ve görünürlük
+
+- **Etkin görünürlük** = node'un `visible` sonucu ∧ tüm atalarının (container, repeat öğesi, sayfa) etkin görünürlüğü.
+- **Etkin değer** = node etkin görünür ve etkin `enabled` ise saklanan değer; değilse `null`. İfadeler her zaman etkin değeri görür. Böylece gizlenen bir alan, kendisine bağlı her şeyi de otomatik "boş" yapar.
+- Saklanan değer gizlenince silinmez (kullanıcı koşulu geri alırsa değeri geri gelir); gönderimde atılır.
+- Hesaplanan (`value` ifadeli) alanların saklanan değeri her değerlendirmede ifadeden yazılır; kullanıcı düzenleyemez.
+- `default` sadece alan ilk kez örneklendiğinde ve saklanan değer `undefined` iken uygulanır.
+
+### 9.3 Bağımlılık grafiği
+
+- Statik analiz her ifadeden referansları çıkarır: data key'ler, `$var`, `$item.<key>` (repeat kapsamında), `$remote.<id>`.
+- Kenar kuralları: bir hücre, referans verdiği her key'in **değer** hücresine ve o key'in **etkin görünürlük ve enabled** hücrelerine bağımlıdır (etkin değer bunlara bağlı olduğu için).
+- Döngü (`A.visible` → `B` değeri, `B.visible` → `A` değeri) `expr.cycle` yayın hatasıdır; hata mesajı döngüdeki hücreleri sırayla listeler.
+- Topolojik sıra yayın öncesi hesaplanır ve `FormAnalysis` içinde önbelleğe alınır.
+
+### 9.4 Artımlı değerlendirme
+
+`setValue(path, v)`:
+1. Saklanan değeri yaz (tipin `normalize` fonksiyonundan geçirerek).
+2. Kirli küme = bu key'e geçişli bağımlı hücreler.
+3. Kirli hücreleri topolojik sırada yeniden hesapla; sonucu değişmeyen hücrenin bağımlılarını kirli kümeden çıkar (erken kesme).
+4. Repeat `count` hücresi değiştiyse öğe sayısını ayarla, yeni öğelerin hücrelerini örnekle.
+5. Abonelere değişen hücre adreslerini bildir.
+
+### 9.5 Doğrulama
+
+Bir alan şu koşullarda doğrulanır: etkin görünür ∧ etkin enabled ∧ (gönderim doğrulamasında) bulunduğu sayfa ziyaret edilmiş.
+
+Sıra: (1) `required` → `isEmpty` ise `core.required` hatası ve diğer kontroller atlanır; (2) boş değilse tipin `valueSchema`'sı (vld); (3) tipin `validate` fonksiyonu; (4) `validations` listesi sırayla (`when` true olanlar); (5) `$remote` sonuçları (`invalid` ise hata, `pending` ise gönderimde bekletir).
+
+Hata: `{ path: (string|number)[], code: string, message: Text | i18nKey, params?: Record<string, unknown> }`.
+
+### 9.6 Gönderim toplama
+
+`collectSubmission()`:
+1. Tam değerlendirme + tam doğrulama.
+2. Sadece etkin görünür, etkin enabled ve ulaşılmış alanların değerleri; repeat'lerde sadece görünür öğeler.
+3. Hesaplanan alanlar dahil, display node'ları hariç.
+4. Hata varsa `Err(issues)`, yoksa `Ok(values)`.
+
+Sunucu bu fonksiyonu istemciden gelen ham değerler ve oturumun `now_anchor`'ı ile **yeniden** çalıştırır; istemcinin gönderdiği "gizli/görünür" bilgisine güvenmez.
+
+## 10. Uzak validator'lar
+
+- Sunucu tarafında eklentilerce kaydedilir (`ctx.remoteValidators.register`), ör. `locale-tr/mernis`.
+- Node'a `validations: [{ id: 'locale-tr/mernis', params: { tckn: { "$expr": "tckn" }, birthYear: { "$expr": "year(birth_date)" } } }]` ile bağlanır.
+- İstemci, parametre değerleri değiştiğinde (300 ms debounce) `POST /api/public/v1/sessions/:id/remote-validate` çağırır; sonuç `$remote.<id>` olarak duruma yazılır: `{ status: 'pending' | 'done' | 'error', valid: boolean | null, data: record | null }`.
+- Engine `$remote` değerini sadece **okur**; ifadelerde kullanılabilir (`$remote.mernis.valid == true`).
+- Gönderimde sunucu tüm uzak validator'ları yeniden çalıştırır (önbellek: aynı parametre hash'i için oturum boyunca 10 dk).
+
+## 11. Engine API
+
+```ts
+// packages/engine/src/index.ts
+export function parse(src: string): Result<Ast, ExprIssue[]>
+export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Result<FormAnalysis, SchemaIssue[]>
+export function createFormEngine(input: {
+  schema: FormSchema
+  analysis: FormAnalysis
+  registry: EngineRegistry               // alan tipleri (valueSchema, validate, normalize, exprType) + fonksiyonlar
+  context: { now: string; timezone: string; locale: string; link?: LinkContext; session?: SessionContext }
+  initialValues?: FormValues
+  remote?: RemoteState
+}): FormEngine
+
+interface FormEngine {
+  getState(): FormState
+  setValue(path: ValuePath, value: unknown): ChangeSet
+  addRepeatItem(path: ValuePath, at?: number): ChangeSet
+  removeRepeatItem(path: ValuePath, index: number): ChangeSet
+  setRemote(validatorId: string, path: ValuePath, result: RemoteResult): ChangeSet
+  enterPage(pageId: PageId): void
+  nextPage(): PageId | '$submit'
+  previousPage(): PageId | null
+  validate(scope: 'all' | { page: PageId } | { path: ValuePath }): Issue[]
+  collectSubmission(): Result<FormValues, Issue[]>
+  interpolate(text: Text, scope?: ValuePath): string
+  subscribe(listener: (changes: ChangeSet) => void): () => void
+}
+
+interface FormState {
+  values: FormValues                     // saklanan değerler
+  cells: Map<CellAddress, CellResult>
+  nodes: Map<NodeInstanceId, NodeState>  // 'nd_05' veya 'nd_05@children.2'
+  pages: Map<PageId, { visible: boolean; visited: boolean }>
+  vars: Record<string, ExprValue>
+  remote: RemoteState
+  diagnostics: Diagnostic[]
+}
+
+interface NodeState {
+  visible: boolean; enabled: boolean; required: boolean; readonly: boolean
+  value: unknown; options?: Option[]; issues: Issue[]
+}
+```
+
+Engine'in tarayıcı paketi < 25 KB gzip (stdlib dahil, alan tipleri hariç) olmalıdır.

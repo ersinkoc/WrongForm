@@ -1,0 +1,271 @@
+# Faz 4 — Belge ve PDF
+
+**Büyüklük:** L · **Önkoşul:** Faz 3 çıkış kapısı · **Çıkış kapısı:** resmi bir PDF formu birebir basılıyor; otomatik ve tasarlanmış şablonlar A4'te doğru çıkıyor; görsel regresyon testleri yeşil.
+
+## 0. Hedef
+
+Her submission'dan üç yolla belge üretmek: (a) şemadan otomatik A4 çıktı, (b) tasarlanmış şablon, (c) mevcut bir PDF'in üzerine yerleştirme. Her belge hash'lenir, QR ile doğrulanabilir, PDF/A olarak arşivlenebilir.
+
+## 1. Kapsam
+
+**Dahil:** `apps/renderer` sidecar servisi, `pdf-chromium`, `documents` çekirdek servisi, tüm çekirdek tiplerin printer'ları ve otomatik yerleşim, header/footer ve QR, builder'da Baskı görünümü, `pdf-designer` (model + editör), `pdf-overlay` (yükleme, yerleştirme, AcroForm), PDF/A son işlemi, doğrulama sayfası, inbox belge paneli, alındı e-postası eki, toplu üretim ve birleştirme.
+
+**Hariç:** dijital imza (PAdES) sağlayıcıları (Faz 8; entegrasyon noktası `document.afterRender` bu fazda hazır), AI ile şablon üretimi (Faz 5).
+
+## 2. Tasarım
+
+### 2.1 Belge hattı
+
+```
+submission + form version + şablon (auto | designed | overlay)
+  → PrintModel (çözülmüş değerler, etiketler, biçimlendirilmiş metinler)
+  → document.beforeRender hook
+  → auto/designed: HTML (React renderToString, print entry'leri)  ──► renderer /pdf
+    overlay:        temel PDF + yerleşimler                        ──► pdf-lib ile doldurma
+  → (opsiyonel) PDF/A son işlemi
+  → document.afterRender hook (filigran, imza)
+  → files (owner_type 'document') + documents (sha256, verify_code)
+  → document.generated event
+```
+
+```ts
+interface PrintModel {
+  tenant: { name: string; logoUrl?: string }
+  form: { title: string; version: number; locale: string }
+  submission: { id: string; number: number; createdAt: string; status: string; statusLabel: string }
+  schema: FormSchema
+  values: FormValues                       // gönderilen değerler (görünmeyenler zaten yok)
+  state: FormState                         // engine ile yeniden kurulmuş (görünürlük, hesaplananlar)
+  verify?: { code: string; url: string }
+  options: { showEmpty: boolean; paper: PrintSettings['paper']; orientation: PrintSettings['orientation']; marginsMm: PrintSettings['marginsMm'] }
+}
+```
+
+Belge üretimi her zaman bir iştir (`core.documents.render`); API çağrıları senkron beklemek isterse en fazla 20 sn bekler, sonra `202` + iş id'si döner.
+
+### 2.2 Renderer sidecar (`apps/renderer`)
+
+Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitlenmiş sürümü), `poppler-utils` (`pdftoppm`), fontlar (Noto Sans, Noto Serif, Noto Sans Mono, Noto Sans Arabic, Noto Sans Hebrew, Noto Sans CJK opsiyonel katman), Node.
+
+| Uç | Girdi | Çıktı |
+| --- | --- | --- |
+| `POST /pdf` | `{ html, assets: Record<path, base64>, paper, orientation, marginsMm, headerHtml?, footerHtml?, timeoutMs }` | `application/pdf` |
+| `POST /rasterize` | `{ pdf: base64, pages?: number[], dpi: 72-200 }` | `{ pages: Array<{ page, png: base64, widthPt, heightPt }> }` |
+| `GET /healthz` | — | |
+
+- Kimlik: paylaşılan gizli anahtarla `Authorization: Bearer` (sadece iç ağ).
+- Chromium havuzu: N tarayıcı bağlamı (varsayılan 4), istek başına yeni sayfa, `page.route('**', ...)` ile **tüm ağ istekleri engellenir**; varlıklar (`assets`, resimler, logolar) istekle birlikte gelir ve `data:` veya bellek içi route ile sunulur. JavaScript kapalı (`javaScriptEnabled: false`) — HTML tamamen sunucuda üretilir.
+- Zaman aşımı 30 sn; bellek sınırı aşımında bağlam yeniden başlatılır.
+
+```ts
+interface PdfRendererDef {
+  name: string                             // 'chromium'
+  configSchema: VldSchema<unknown>          // { url, token, concurrency }
+  render(input: { html: string; assets: Record<string, Uint8Array>; paper: string; orientation: string; marginsMm: Margins; headerHtml?: string; footerHtml?: string }, cfg: unknown): Promise<Uint8Array>
+  rasterize?(pdf: Uint8Array, opts: { pages?: number[]; dpi: number }, cfg: unknown): Promise<Array<{ page: number; png: Uint8Array; widthPt: number; heightPt: number }>>
+}
+```
+
+### 2.3 Otomatik yerleşim
+
+- `packages/renderer/src/print/*`: tarayıcı API'si kullanmayan, `renderToString` ile çalışan bileşenler. Formun sayfaları başlık olarak, section'lar çerçeveli gruplar olarak, alanlar `etiket: değer` çiftleri olarak aynı 12 kolon grid'le basılır (CSS grid, mm tabanlı).
+- Her alan tipi printer'ı `definePrint` ile kaydedilir. Printer yoksa tipin `export.cells` çıktısı metin olarak basılır.
+- Çekirdek printer'lar: metin (satır kırılımlı), seçim (seçilen etiket; `checkboxes` için tüm seçenekler işaret kutusuyla — ayar: `print.showAllOptions`), matrix tablo, tarih (form diline göre biçim), para (Intl), dosyalar (ad + boyut listesi; resimler küçük resim olarak gömülü), imza ve çizim (SVG/PNG gömülü), adres (ülke `printTemplate`), repeat (`display: 'table'` ise tablo, değilse numaralı bloklar), computed, display tipleri (başlık, paragraf, resim, callout).
+- CSS: `break-inside: avoid` (`keepTogether`), `break-before: page` (`pageBreakBefore`), tablo başlıklarının sayfa başında tekrarı (`thead { display: table-header-group }`), RTL'de `dir="rtl"`.
+- Header/footer: Chromium `headerTemplate`/`footerTemplate`; `{{ $page }}`/`{{ $pages }}` → `<span class="pageNumber">`/`<span class="totalPages">`; logo ve form başlığı varsayılan header; doğrulama QR'ı footer'da sağda (`print.showQr`).
+
+### 2.4 Tasarlanmış şablonlar (`pdf-designer`)
+
+```ts
+interface DesignedTemplate {
+  paper: PrintSettings['paper']; orientation: PrintSettings['orientation']; marginsMm: Margins
+  styles: { fontFamily: 'sans' | 'serif' | 'mono'; baseSizePt: number; textColor: string; accentColor: string; lineHeight: number }
+  header: Block[]; footer: Block[]; body: Block[]
+  firstPageHeader?: Block[]                 // ilk sayfa farklıysa (antetli kâğıt)
+}
+
+type Block =
+  | { type: 'text'; content: Text; align?: 'start' | 'center' | 'end' | 'justify'; style?: TextStyle }   // {{ expr }} interpolasyonu
+  | { type: 'heading'; level: 1 | 2 | 3; content: Text }
+  | { type: 'field'; key: DataKey; display: 'value' | 'labelValue'; style?: TextStyle }
+  | { type: 'fieldsGrid'; keys: DataKey[]; columns: 1 | 2 | 3 }
+  | { type: 'image'; source: { fileId: string } | { fieldKey: DataKey } | { tenantLogo: true }; widthMm: number; align?: 'start' | 'center' | 'end' }
+  | { type: 'table'; source: { repeatKey: DataKey }; columns: Array<{ header: Text; value: Expr; widthPct: number; align?: 'start' | 'end' }>; totals?: Array<{ label: Text; value: Expr }> }
+  | { type: 'columns'; widthsPct: number[]; columns: Block[][] }
+  | { type: 'conditional'; when: Expr; children: Block[] }
+  | { type: 'repeat'; source: { repeatKey: DataKey }; children: Block[] }   // içeride $item
+  | { type: 'qr'; content: 'verify' | Expr; sizeMm: number }
+  | { type: 'signatureBox'; label: Text; fieldKey?: DataKey; widthMm: number }
+  | { type: 'pageBreak' } | { type: 'spacer'; heightMm: number } | { type: 'divider' }
+  | { type: `${string}/${string}`; props: Record<string, unknown> }        // eklenti pdfElements
+```
+
+- İfadeler engine ile `$submission`, `$form`, `$item`, `$page/$pages` (sadece header/footer) bağlamında değerlendirilir; HTML kaçışı zorunlu.
+- Şablon versiyonlanır (`document_template_versions`); belge hangi versiyonla üretildiğini saklar.
+
+```ts
+interface PdfElementDef {
+  name: string; label: Text; icon: string
+  propsSchema: VldSchema<unknown>; defaultProps: unknown
+  // server: HTML üretimi; builder: inspector; print entry: React bileşeni (renderToString)
+}
+```
+
+**Tasarımcı arayüzü:** A4 sayfa çerçevesi içinde blok editörü (dragkit ile sıralama ve sütunlara taşıma), sağda blok inspector'ı, alan yer tutucu seçici (şemadaki alanlar, `$submission` alanları), header/footer düzenleme alanları, canlı önizleme (örnek değerler veya gerçek bir submission seçilerek, renderer sidecar'dan PDF → `rasterize` ile görüntü).
+
+### 2.5 Mevcut PDF üzerine yerleştirme (`pdf-overlay`)
+
+```ts
+interface OverlayTemplate {
+  baseFileId: string
+  pages: Array<{ index: number; widthPt: number; heightPt: number }>
+  placements: Placement[]
+  acroForm?: { mapping: Record<string /* PDF alan adı */, Binding>; flatten: boolean }
+  font: { family: 'sans' | 'serif' | 'mono'; sizePt: number; color: string }
+}
+interface Placement {
+  id: string; page: number
+  rect: { xPt: number; yPt: number; wPt: number; hPt: number }   // sol-alt köken (PDF koordinatı)
+  binding: Binding
+  align: 'left' | 'center' | 'right'; fit: 'shrink' | 'wrap' | 'clip'
+  fontSizePt?: number
+  charSpacingPt?: number                   // kutucuklu alanlar (TCKN kutuları) için harf aralığı
+}
+type Binding =
+  | { kind: 'field'; key: DataKey; format?: 'date:dd.MM.yyyy' | 'upper' | 'digits' | string }
+  | { kind: 'expr'; expr: Expr }
+  | { kind: 'check'; key: DataKey; equals: string | boolean; mark: 'x' | 'check' | 'fill' }
+  | { kind: 'image'; key: DataKey }          // imza, fotoğraf
+  | { kind: 'qr'; content: 'verify' | Expr }
+```
+
+- Yükleme: PDF en fazla 20 MB, 50 sayfa; şifreli PDF reddedilir; `rasterize` ile 120 dpi sayfa görüntüleri (önbellekli).
+- Yerleşim editörü: sayfa görüntüsü üzerinde dikdörtgen çizme/taşıma/boyutlandırma, ızgaraya yapışma (1 mm), bağlama seçici, kutucuklu alan modu (kutu sayısı ve aralığı verilince `charSpacingPt` hesaplanır), çoklu sayfa.
+- AcroForm: pdf-lib ile alanlar listelenir; ad benzerliğine göre (normalize edilmiş Levenshtein) data key önerisi; kullanıcı onaylar; doldurma sonrası `flatten`.
+- Yazı tipi gömme: Türkçe ve diğer Latin dışı karakterler için Noto alt kümesi pdf-lib + `@pdf-lib/fontkit` ile gömülür (izinli bağımlılıklar listesine eklenir).
+
+### 2.6 PDF/A
+
+- Hedef: PDF/A-2b. Son işlem (pdf-lib): XMP metaverisi (`pdfaid:part=2`, `conformance=B`), sRGB `OutputIntent` (ICC profili paketle gelir), belge bilgi sözlüğü ile XMP tutarlılığı, şifreleme yok.
+- Chromium çıktısındaki şeffaflık ve font gömme durumu veraPDF ile CI'da doğrulanır (`P4-T09`). Uyumsuzluk kalırsa ADR yazılır ve `pdfa` bayrağı sadece doğrulanabilen şablon türlerinde etkinleşir.
+
+### 2.7 Doğrulama
+
+- `verify_code`: 10 karakter Crockford base32 (rastgele, ~50 bit), QR içeriği `<publicUrl>/v/<code>`.
+- `/v/:code` sayfası: tenant adı ve logosu, form başlığı, submission numarası, belge tarihi, SHA-256, durum (geçerli / iptal edildi). **Kişisel veri gösterilmez.**
+- "Elimdeki PDF'i doğrula": tarayıcıda SHA-256 hesaplanır (Web Crypto), sadece hash sunucuya gönderilir → eşleşme sonucu. Dosya yüklenmez.
+- İptal: `POST /documents/:id/revoke` (sebep zorunlu, audit).
+
+### 2.8 Kullanım noktaları
+
+- Teşekkür ekranında "PDF indir" (`confirmation.showPdfDownload`): belge varsayılan şablonla üretilir, dolduranın oturumuna 1 saatlik imzalı link.
+- Alındı e-postasında PDF eki (`notifications.respondentReceipt.includePdf`).
+- Inbox detay çekmecesinde belgeler sekmesi: üret, önizle, indir, iptal, yeniden üret.
+- Toplu üretim: seçili/filtrelenmiş submission'lar için iş; `merge: true` ise pdf-lib ile tek PDF, değilse ZIP.
+- Varsayılan şablon çözümü: `print.defaultTemplateId` → yoksa otomatik yerleşim.
+
+## 3. Görevler
+
+### P4-T01 — Renderer sidecar
+- [ ] Durum
+- Bağımlılık: Faz 3
+- Referans: §2.2
+- Dosyalar: `apps/renderer/*`, `deploy/renderer.Dockerfile`, `deploy/docker-compose.yml`
+- İş: HTTP servis, Chromium havuzu, ağ engelleme, JS kapalı, varlık enjeksiyonu, `rasterize` (`pdftoppm`), font paketleri, kimlik, sağlık ucu, kaynak limitleri.
+- Kabul kriterleri: HTML içindeki dış `<img src="https://...">` yüklenmez (ağ istek sayısı 0); 50 eş zamanlı istek kuyruklanır, bellek sabit.
+
+### P4-T02 — `pdf-chromium` ve belge servisi
+- [ ] Durum
+- Bağımlılık: P4-T01
+- Referans: §2.1, `03 §7`, `07 §4.7`
+- Dosyalar: `plugins/pdf-chromium/*`, `apps/server/src/services/documents/*`, migration (document_templates, document_template_versions, documents)
+- İş: `pdfRenderers` registry'si, `PrintModel` kurulumu (engine ile durumun yeniden üretilmesi), hook'lar, render işi, dosya ve belge kaydı, verify code, event, API uçları.
+- Kabul kriterleri: Aynı submission + şablon versiyonu iki kez üretildiğinde içerik aynı (zaman damgası metaverisi sabitlenir), SHA-256 kaydı doğru.
+
+### P4-T03 — Printer'lar ve otomatik yerleşim
+- [ ] Durum
+- Bağımlılık: P4-T02
+- Referans: §2.3
+- Dosyalar: `packages/renderer/src/print/*`, `plugins/core-fields/src/print/*`, `plugins/core-display/src/print.tsx`, `plugins/locale-tr/src/print.tsx`
+- İş: yazdırma bileşenleri, grid, section, repeat tablo/blok, dosya ve imza gömme, boş alan politikası, sayfa kırılımları.
+- Kabul kriterleri: `04 §14` örneği ve P3-T20 formu için referans PDF'ler üretilir ve görsel regresyon testi kurulur.
+
+### P4-T04 — Header/footer, sayfa numarası, QR, RTL
+- [ ] Durum
+- Bağımlılık: P4-T03
+- Referans: §2.3, §2.7
+- Dosyalar: `packages/renderer/src/print/{header-footer,qr}.tsx`, `packages/ui/src/qr.ts` (P3-T01'den)
+- İş: şablonlar, numaralandırma, QR footer'ı, Arapça/İbranice test formu.
+- Kabul kriterleri: QR telefon kamerasıyla okunabilir boyutta (≥ 18 mm) ve doğru URL'yi içerir (QR çözücü testiyle); RTL PDF referans görüntüsü.
+
+### P4-T05 — Builder Baskı görünümü
+- [ ] Durum
+- Bağımlılık: P4-T03
+- Referans: §2.3, `04 §10`
+- Dosyalar: `packages/builder-react/src/print-view/*`
+- İş: Baskı sekmesi (örnek değerlerle A4 önizleme, sayfa görüntüleri), baskı ayarları paneli (kâğıt, yön, kenar boşlukları, header/footer, QR, boş alanlar), node baskı bayraklarının görsel geri bildirimi, varsayılan şablon seçimi.
+- Kabul kriterleri: Ayar değişikliği 2 sn içinde önizlemeye yansır (debounce + render).
+
+### P4-T06 — Tasarlanmış şablon modeli ve HTML üretimi
+- [ ] Durum
+- Bağımlılık: P4-T03
+- Referans: §2.4
+- Dosyalar: `plugins/pdf-designer/src/{model,evaluate,html}.ts`, `pdfElements` registry'si
+- İş: `DesignedTemplate` vld şeması, blok değerlendirme (engine), HTML üretimi, eklenti elemanları.
+- Kabul kriterleri: Her blok tipi için referans PDF; `conditional` ve `repeat` engine sonuçlarıyla tutarlı.
+
+### P4-T07 — Şablon tasarımcısı arayüzü
+- [ ] Durum
+- Bağımlılık: P4-T06
+- Referans: §2.4
+- Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
+- İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
+- Kabul kriterleri: E2E: antetli bir "Başvuru belgesi" şablonu sıfırdan 10 dk içinde kurulabilir (kullanılabilirlik betiği: adım sayısı ölçülür).
+
+### P4-T08 — Overlay şablonları
+- [ ] Durum
+- Bağımlılık: P4-T02
+- Referans: §2.5
+- Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
+- İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
+- Kabul kriterleri: Test fixture'ı (repoda üretilmiş, telifsiz örnek resmi form PDF'i, kutucuklu TCKN alanıyla) doldurulduğunda karakterler kutulara ±0,5 mm hassasiyetle oturur (rasterize + piksel analizi).
+
+### P4-T09 — PDF/A
+- [ ] Durum
+- Bağımlılık: P4-T02
+- Referans: §2.6
+- Dosyalar: `apps/server/src/services/documents/pdfa.ts`, `assets/icc/sRGB.icc`, CI işi (veraPDF container)
+- İş: son işlem, ayar (tenant ve şablon seviyesinde), veraPDF doğrulaması.
+- Kabul kriterleri: Otomatik yerleşim çıktısı veraPDF PDF/A-2b profilinden geçer; geçmeyen tür varsa ADR.
+
+### P4-T10 — Doğrulama sayfası
+- [ ] Durum
+- Bağımlılık: P4-T02
+- Referans: §2.7, `07 §3, §4.7`
+- Dosyalar: `apps/runtime/src/verify/*`, `apps/server/src/services/documents/verify.ts`
+- İş: `/v/:code`, hash kontrolü (istemci tarafı SHA-256), iptal durumu, hız limiti (kod tahminine karşı IP başına 30/10 dk).
+- Kabul kriterleri: Değiştirilmiş PDF "eşleşmiyor" der; iptal edilmiş belge iptal olarak görünür; sayfada kişisel veri yok (otomatik test: sayfa metninde submission değerleri aranır).
+
+### P4-T11 — Kullanım noktaları ve toplu üretim
+- [ ] Durum
+- Bağımlılık: P4-T04, P4-T08
+- Referans: §2.8
+- Dosyalar: `apps/admin/src/pages/inbox/documents-tab.tsx`, `apps/runtime/src/confirmation.tsx`, `plugins/notify-smtp` (ek), `apps/server/src/services/documents/bulk.ts`
+- İş: teşekkür ekranı indirme, alındı e-postası eki, inbox belge sekmesi, toplu üretim ve birleştirme işi.
+- Kabul kriterleri: 1.000 submission'lık toplu birleştirme işi tamamlanır ve bellek sabit kalır (akışlı birleştirme, 100'lük parçalar).
+
+### P4-T12 — Çıkış kapısı: görsel regresyon
+- [ ] Durum
+- Bağımlılık: P4-T01…P4-T11
+- Referans: §4
+- Dosyalar: `apps/server/test/visual/*`, `tooling/png-diff/*`
+- İş: referans PDF'leri `rasterize` → PNG; kendi piksel karşılaştırıcımız (anti-alias toleranslı, YIQ renk farkı); eşik %0,1 piksel; referans güncelleme komutu (`pnpm visual:update`, insan onaylı).
+- Kabul kriterleri: Otomatik, tasarlanmış, overlay ve RTL referans setleri yeşil.
+
+## 4. Çıkış kapısı
+
+- [ ] Resmi PDF fixture'ı birebir dolduruluyor (P4-T08 kriteri).
+- [ ] Görsel regresyon seti yeşil (P4-T12).
+- [ ] PDF/A doğrulaması (P4-T09) yeşil veya ADR ile kapsam netleşmiş.
+- [ ] Doğrulama sayfası kişisel veri sızdırmıyor (P4-T10).
+- [ ] Renderer sidecar'ı dış ağa istek atmıyor (P4-T01).

@@ -1,0 +1,182 @@
+# 02 — Konvansiyonlar
+
+## 1. TypeScript
+
+- Node.js: aktif LTS (≥ 24). Paket yöneticisi: pnpm workspaces + Turborepo.
+- `tsconfig` temel ayarlar (`tooling/tsconfig/base.json`): `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `verbatimModuleSyntax`, `module: "NodeNext"` (sunucu), `"Bundler"` (istemci), `target: "ES2023"`.
+- Sadece ESM. Her paketin `package.json`'unda `"type": "module"` ve `exports` haritası.
+- `any` yasak; `unknown` + vld ile daraltma. `as` cast'i sadece testlerde ve tip daraltması kanıtlanmış yerlerde, yanında yorumla.
+- Public API'ler `index.ts` üzerinden; derin import (`@wrongform/engine/src/...`) yasak.
+- Build: kütüphaneler için `tsup` (ESM + d.ts), uygulamalar için Vite.
+
+## 2. İsimlendirme
+
+| Öğe | Kural | Örnek |
+| --- | --- | --- |
+| Dosya | kebab-case | `dependency-graph.ts` |
+| Tip / arayüz | PascalCase | `FormSchema`, `NodeId` |
+| Fonksiyon / değişken | camelCase | `evaluateForm` |
+| Sabit | UPPER_SNAKE | `MAX_EXPR_DEPTH` |
+| DB tablo / kolon | snake_case, tablo çoğul | `form_versions.published_at` |
+| Event | `domain.entity.action` geçmiş zaman | `submission.created` |
+| Hook | `domain.beforeAction` veya `domain.thing` (filter) | `submission.beforeSave` |
+| İş (job) | `owner.name` | `core.outbox.dispatch` |
+| Eklenti id | kebab-case, `[a-z][a-z0-9-]{1,39}` | `locale-tr` |
+| Eklenti contribution id | `<pluginId>/<ad>` | `locale-tr/tckn` |
+| Yetki | `resource:action` | `forms:publish` |
+
+## 3. Kimlikler
+
+- Format: `<önek>_<ulid>`; ULID zamana göre sıralanabilir, 26 karakter Crockford base32. Üretici: `packages/kernel/src/ids.ts` (sıfır bağımlılık, `crypto.getRandomValues`). Tarayıcı tarafı için aynı fonksiyon `packages/schema/src/ids.ts`'de (builder yeni node üretirken).
+- Önekler:
+
+| Önek | Varlık | Önek | Varlık |
+| --- | --- | --- | --- |
+| `tnt` | tenant | `frm` | form |
+| `usr` | user | `fv` | form version |
+| `mem` | membership | `nd` | schema node |
+| `rol` | role | `pg` | schema page |
+| `ws` | workspace | `blk` | block |
+| `key` | API key | `lnk` | access link |
+| `ses` | admin session | `rs` | respondent session |
+| `sub` | submission | `rdf` | respondent draft |
+| `fil` | file | `upl` | upload |
+| `doc` | document | `dt` | document template |
+| `wf` | workflow | `wfr` | workflow run |
+| `tsk` | workflow task | `evt` | event |
+| `whk` | webhook | `dlv` | webhook delivery |
+| `aij` | AI job | `exp` | export |
+| `ds` | dataset | `cmt` | comment |
+| `aud` | audit entry | `gdr` | GDPR request |
+
+- Data key (`spouse_name`): `^[a-z][a-z0-9_]{0,63}$`, form içinde tekil (repeat içindeki anahtarlar repeat kapsamında tekil).
+
+## 4. Hata modeli
+
+- Sunucu iç hatası: `WfError` sınıfı (`packages/kernel/src/errors.ts`):
+
+```ts
+class WfError extends Error {
+  constructor(
+    public code: ErrorCode,          // 'forms.not_found', 'auth.forbidden', 'validation.failed' ...
+    message: string,
+    public details?: Record<string, unknown>,
+    public cause?: unknown,
+  )
+}
+```
+
+- HTTP yanıtı RFC 9457 Problem Details:
+
+```json
+{
+  "type": "https://wrongform.dev/errors/validation.failed",
+  "title": "Validation failed",
+  "status": 422,
+  "code": "validation.failed",
+  "detail": "2 alan geçersiz",
+  "requestId": "req_01J...",
+  "issues": [{ "path": ["applicant", "tckn"], "code": "locale-tr/tckn.checksum", "message": "Geçersiz T.C. kimlik numarası" }]
+}
+```
+
+- Kod → HTTP: `*.not_found` 404, `auth.unauthenticated` 401, `auth.forbidden` 403, `validation.*` 422, `conflict.*` 409, `rate_limited` 429, `quota.*` 402, `plugin.*` 500/503, diğer 500.
+- `engine` ve `schema` exception fırlatmaz; `Result<T, Issue[]>` döner (`@oxog/vld`'nin `Ok`/`Err` tipleri).
+- Hata mesajları kullanıcıya gidiyorsa i18n anahtarıyla üretilir (`§6`).
+
+## 5. Zaman, para, sayı
+
+- DB'de zaman: `timestamptz`, UTC. API'de ISO 8601 (`2026-11-30T10:00:00Z`).
+- Sadece tarih: `'YYYY-MM-DD'` string; asla `Date` nesnesine çevrilip saklanmaz (saat dilimi kayması).
+- Tarih hesapları: `@oxog/kairos` (sunucu ve admin). Engine içinde tarih fonksiyonları kendi saf implementasyonuyla, sadece `YYYY-MM-DD` ve ISO string'ler üzerinde çalışır.
+- Para: `{ amountMinor: number (integer), currency: 'TRY' }`. Hesaplanan alanlarda kayan nokta hatası için `round(x, 2)` zorunlu uyarısı builder linter'ında.
+
+## 6. i18n
+
+- Kütüphane: `@oxog/i18n` + `@oxog/i18n-react`. Mesaj formatı ICU MessageFormat (çoğul, select). `@oxog/i18n` ICU çoğul desteği Faz 1 spike'ında doğrulanır; eksikse pakete eklenir (bkz. §8).
+- Anahtar: `<alan>.<bölüm>.<anlam>`, ör. `builder.inspector.required`. Eklentiler kendi ad alanlarını kullanır: `locale-tr.tckn.invalid`.
+- Admin arayüzü mesajları `apps/admin/locales/<locale>.json`; eklentiler `ctx.locales.registerMessages(locale, messages)`.
+- Form içeriği (etiketler, seçenekler) i18n'i şemanın kendisindedir (`04-form-schema.md §8`), uygulama mesajlarından ayrıdır.
+- vld hata mesajları `setLocale()` ile formun diline ayarlanır; eklenti validator'ları kendi i18n anahtarlarını döner.
+- RTL: `dir` HTML kökünde ayarlanır; CSS mantıksal özellikler (`margin-inline-start`) zorunlu, `left/right` yasak.
+
+## 7. React ve stil
+
+- React (son kararlı sürüm), fonksiyon bileşenleri, hooks. Sunucu tarafı render yok (runtime ilk HTML'i sunucu üretir ama hidrate etmez; SPA olarak açılır).
+- UI primitive'leri: Radix UI. Doğrudan Radix kullanımı sadece `packages/ui` içinde; uygulamalar ve eklentiler `@wrongform/ui` bileşenlerini kullanır.
+- Stil: CSS Modules + tasarım token'ları (CSS değişkenleri, `packages/ui/src/tokens.css`). Tenant teması token'ları ezer. Sınıf birleştirme: `@oxog/classix`. Runtime CSS-in-JS yok.
+- Durum: yerel durum için React state; paylaşılan durum için `@oxog/state`; sunucu verisi için `packages/sdk-js` + basit önbellek (`@oxog/cachekeeper`). TanStack Query kullanılmaz.
+- Formlar (admin ayar ekranları): `@oxog/formkeeper/react` + vld. (Runtime formları kendi engine'imizle çalışır; `formkeeper` kullanmaz.)
+- Erişilebilirlik: her etkileşimli öğe klavyeyle kullanılabilir, görünür focus, `aria-*` doğru; `axe` testleri CI'da.
+
+## 8. Bağımlılık politikası ve @oxog eşlemesi
+
+Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşağıdaki **izinli dış bağımlılıklar** listesi. Listede olmayan dış bağımlılık eklemek ADR gerektirir.
+
+| İhtiyaç | Seçim | Not |
+| --- | --- | --- |
+| Şema doğrulama | `@oxog/vld` | Zorunlu |
+| Kernel yaşam döngüsü, bağımlılık sırası | `@oxog/plugin` | WrongForm kernel'i bunun üstüne kurulur |
+| İşlem içi event bus | `@oxog/emitter` | Kalıcı event'ler outbox ile |
+| Log | `@oxog/log` | JSON transport |
+| Konfigürasyon, env doğrulama | `@oxog/config`, `@oxog/envguard` | |
+| Sağlık uçları | `@oxog/health` | |
+| HTTP istemcisi (webhook, AI, uzak validator) | `@oxog/requestkit` | Her zaman `ctx.net.fetch` üzerinden (allowlist) |
+| Önbellek | `@oxog/cachekeeper` | |
+| Tarih | `@oxog/kairos` | Engine hariç |
+| i18n | `@oxog/i18n`, `@oxog/i18n-react` | |
+| Sürükle-bırak | `@oxog/dragkit` (React adaptörü) | Nested ve keyboard eklentileriyle |
+| Undo/redo geçmişi | `@oxog/statekeeper` (command stratejisi) | builder-core op geçmişi |
+| İstemci yükleme (chunk, progress) | `@oxog/filekit` | Sunucu tarafı tus implementasyonu kendi kodumuz |
+| SMTP | `@oxog/mailer` | `notify-smtp` eklentisinde |
+| Paylaşılan istemci durumu | `@oxog/state` | |
+| Sanal liste (inbox) | `@oxog/scrollex` | |
+| Modal yığını | Radix Dialog | `@oxog/modalkit` kullanılmaz (tek primitive seti) |
+| className | `@oxog/classix` | |
+| String yardımcıları | `@oxog/strkit` | |
+| Mimari kural denetimi | `@oxog/codeguardian` | `pnpm verify` içinde |
+| Çoklu ajan koordinasyonu | `@oxog/imece` | Opsiyonel |
+
+**İzinli dış bağımlılıklar:**
+
+| Paket | Nerede | Neden |
+| --- | --- | --- |
+| `react`, `react-dom` | UI | Karar D11 |
+| `@radix-ui/*` | `packages/ui` | Karar D11 |
+| `hono` | `apps/server` HTTP katmanı | Web Standard Request/Response, WebSocket, tip güvenli router. Alternatif `@oxog/spark` Faz 1 spike'ında değerlendirilir (P1-T01) |
+| `postgres` (postgres.js) | `kernel` DB katmanı | Sürücü |
+| `drizzle-orm`, `drizzle-kit` | çekirdek servisler | Şema ve migration; eklentiler ham SQL migration da yazabilir |
+| `pg-boss` | `kernel` jobs | Postgres kuyruk |
+| `playwright-core` | `plugins/pdf-chromium` | HTML → PDF |
+| `pdf-lib`, `@pdf-lib/fontkit` | `plugins/pdf-overlay`, `pdf-designer`, belge servisi | PDF üzerine yazma, birleştirme, PDF/A son işlemi, Unicode font gömme |
+| `@modelcontextprotocol/sdk` | `plugins/mcp` | Faz 8; P8-T04 ADR'sine bağlı (kendi JSON-RPC katmanımız alternatif) |
+| `@signpdf/signpdf`, `@signpdf/signer-p12` | `plugins/signing-pades` | Faz 8; P8-T07 ADR'sine bağlı (kendi CMS kodlayıcımız alternatif) |
+| `quickjs-emscripten` | `kernel` sandbox | Tenant script'leri |
+| `@simplewebauthn/server`, `@simplewebauthn/browser` | `auth-passkey` | WebAuthn |
+| `openid-client` | `auth-oidc` | OIDC |
+| `@node-saml/node-saml` | `auth-saml` | SAML |
+| `@aws-sdk/client-s3` (sadece S3 istemcisi) | `storage-s3` | S3 uyumlu depolama |
+| `@azure/storage-blob` | `storage-azure` | Azure |
+| Geliştirme: `typescript`, `tsup`, `vite`, `vitest`, `fast-check`, `@playwright/test`, `axe-core`, `eslint`, `turbo`, `@changesets/cli`, `@cyclonedx/cyclonedx-npm` | — | Sadece dev |
+
+## 9. Test
+
+- Birim: `vitest`. Property-based: `fast-check`. E2E: `@playwright/test`. Erişilebilirlik: `axe-core`.
+- Kapsam: `engine`, `kernel`, `schema`, `builder-core`, `workflow-engine` ≥ %95 satır; diğer paketler ≥ %80.
+- DB testleri gerçek Postgres'e karşı çalışır (testcontainers yerine `pnpm dev`'in başlattığı postgres + her test dosyası için ayrı schema veya transaction rollback).
+- Her eklenti `@wrongform/testing` plugin test kit'inden geçer (`06-plugin-sdk.md §10`).
+- Test dosyaları kaynakla yan yana: `foo.ts` → `foo.test.ts`.
+
+## 10. Git ve sürümleme
+
+- Ana dal `main`; görev dalları `p3-t07-inbox-views`.
+- Commit: `P3-T07: kısa açıklama` (Türkçe veya İngilizce, tutarlı). Spec değişikliği aynı commit'te.
+- Paket sürümleri: changesets. `plugin-sdk` 1.0 öncesi `0.x`; 1.0'dan sonra semver sıkı.
+
+## 11. Güvenlik konvansiyonları
+
+- Parolalar: Node `crypto.scrypt` (N=2^15, r=8, p=1), 16 bayt salt.
+- Token'lar (resume, tek kullanımlık link, e-posta onayı): 32 bayt rastgele, DB'de sadece SHA-256 hash'i saklanır.
+- Gizli değerler (`secrets` tablosu): AES-256-GCM, anahtar `WRONGFORM_MASTER_KEY`'den HKDF ile türetilir.
+- Tüm dış ağ çağrıları `ctx.net.fetch` / çekirdek `safeFetch` üzerinden: özel IP aralıkları, link-local, metadata IP'leri (169.254.169.254), localhost engelli; DNS çözümlemesi sonrası tekrar kontrol (DNS rebinding).
+- Log'da PII: şemada `sensitive: true` alanlar ve bilinen PII tipleri (`email`, `phone`, ülke kimlik numaraları) maskelenir.

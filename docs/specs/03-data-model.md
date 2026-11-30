@@ -1,0 +1,416 @@
+# 03 — Veri modeli
+
+Tüm çekirdek tablolar `core` schema'sındadır. Kuyruk `pgboss` schema'sında, her eklentinin kendi tabloları `plugin_<id_alt_cizgili>` schema'sındadır (`locale-tr` → `plugin_locale_tr`). Drizzle şeması `packages/kernel/src/db/schema/*.ts` altında, migration'lar `packages/kernel/migrations/` altındadır.
+
+Aşağıdaki DDL normatiftir: kolon adları, tipleri ve kısıtlar birebir uygulanır. "Faz" sütunu tablonun hangi fazda oluşturulduğunu gösterir.
+
+## 1. Roller ve bağlantılar
+
+| DB rolü | Kullanım | RLS |
+| --- | --- | --- |
+| `wrongform_app` | API ve worker'ın tenant bağlamındaki tüm sorguları | Tabi (`FORCE ROW LEVEL SECURITY`) |
+| `wrongform_platform` | Super admin uçları, tenant'lar arası iş planlayıcılar, migration | `BYPASSRLS` |
+| `wrongform_plugin_<id>` | Eklentinin kendi schema'sı (Faz 8'de opsiyonel ayrı rol) | Tabi |
+
+Kod `db.app` ve `db.platform` olarak iki havuz kullanır. `db.platform` sadece `kernel/src/db/platform.ts` içinden, açık bir izin listesiyle erişilebilir.
+
+## 2. RLS kalıbı
+
+Tenant'a ait her tablo için:
+
+```sql
+ALTER TABLE core.<t> ENABLE ROW LEVEL SECURITY;
+ALTER TABLE core.<t> FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON core.<t>
+  USING (tenant_id = current_setting('app.tenant_id', true))
+  WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+```
+
+`withTenant(tenantId, fn)` her transaction başında `SELECT set_config('app.tenant_id', $1, true)` çalıştırır. `app.tenant_id` ayarlanmamışsa `current_setting(..., true)` NULL döner ve hiçbir satır görünmez (güvenli varsayılan). Migration'lar bir test ile her `tenant_id` kolonlu tabloda politikanın varlığını doğrular (P1-T06).
+
+## 3. Platform ve kimlik (Faz 1)
+
+```sql
+core.plans (
+  id text PK, name text NOT NULL,
+  limits jsonb NOT NULL,            -- {forms, members, submissionsPerMonth, storageBytes, aiTokensPerMonth, customDomains}
+  created_at timestamptz NOT NULL DEFAULT now()
+)
+core.tenants (
+  id text PK, slug text UNIQUE NOT NULL CHECK (slug ~ '^[a-z0-9][a-z0-9-]{1,47}$'),
+  name text NOT NULL, status text NOT NULL CHECK (status IN ('active','suspended','deleted')),
+  plan_id text NOT NULL REFERENCES core.plans,
+  settings jsonb NOT NULL DEFAULT '{}',   -- locale, timezone, ai, branding varsayılanları
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+)  -- RLS: USING (id = current_setting('app.tenant_id', true))
+core.tenant_domains (
+  id text PK, tenant_id text NOT NULL REFERENCES core.tenants,
+  hostname text UNIQUE NOT NULL, verification_token_hash text NOT NULL,
+  verified_at timestamptz, tls_status text NOT NULL DEFAULT 'pending',  -- pending|issued|failed
+  created_at timestamptz NOT NULL DEFAULT now()
+)  -- Faz 3
+core.users (
+  id text PK, email citext UNIQUE NOT NULL, name text NOT NULL,
+  password_hash text, locale text NOT NULL DEFAULT 'en',
+  is_platform_admin boolean NOT NULL DEFAULT false,
+  status text NOT NULL DEFAULT 'active',   -- active|disabled
+  created_at timestamptz NOT NULL DEFAULT now(), last_login_at timestamptz
+)  -- RLS yok; erişim kernel identity servisi üzerinden
+core.roles (
+  id text PK, tenant_id text NOT NULL, key text NOT NULL, name text NOT NULL,
+  permissions text[] NOT NULL, is_system boolean NOT NULL DEFAULT false,
+  UNIQUE (tenant_id, key)
+)
+core.memberships (
+  id text PK, tenant_id text NOT NULL, user_id text NOT NULL REFERENCES core.users,
+  role_id text NOT NULL REFERENCES core.roles,
+  status text NOT NULL CHECK (status IN ('invited','active','removed')),
+  invite_token_hash text, invited_by text, created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, user_id)
+)
+core.workspaces (
+  id text PK, tenant_id text NOT NULL, parent_id text REFERENCES core.workspaces,
+  name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+)
+core.workspace_grants (
+  id text PK, tenant_id text NOT NULL, workspace_id text NOT NULL REFERENCES core.workspaces,
+  principal_type text NOT NULL CHECK (principal_type IN ('user','role')), principal_id text NOT NULL,
+  permissions text[] NOT NULL
+)
+core.auth_identities (
+  id text PK, user_id text NOT NULL REFERENCES core.users,
+  provider text NOT NULL, subject text NOT NULL, data jsonb NOT NULL DEFAULT '{}',
+  UNIQUE (provider, subject)
+)  -- passkey, totp, oidc, saml kimlikleri
+core.sessions (
+  id text PK, user_id text NOT NULL REFERENCES core.users, token_hash text UNIQUE NOT NULL,
+  active_tenant_id text, mfa_verified_at timestamptz, ip inet, user_agent text,
+  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, revoked_at timestamptz
+)
+core.api_keys (
+  id text PK, tenant_id text NOT NULL, name text NOT NULL, prefix text NOT NULL,  -- 'wf_live_ab12'
+  token_hash text UNIQUE NOT NULL, scopes text[] NOT NULL, created_by text NOT NULL,
+  expires_at timestamptz, last_used_at timestamptz, revoked_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+)
+```
+
+## 4. Eklentiler, sırlar, konfigürasyon (Faz 1)
+
+```sql
+core.plugin_installations (          -- platform geneli, RLS yok
+  plugin_id text PK, version text NOT NULL, trust text NOT NULL CHECK (trust IN ('core','platform')),
+  manifest jsonb NOT NULL, status text NOT NULL CHECK (status IN ('installed','failed','disabled')),
+  error text, installed_at timestamptz NOT NULL DEFAULT now()
+)
+core.tenant_plugins (
+  tenant_id text NOT NULL, plugin_id text NOT NULL REFERENCES core.plugin_installations,
+  enabled boolean NOT NULL DEFAULT false, config jsonb NOT NULL DEFAULT '{}',
+  updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (tenant_id, plugin_id)
+)
+core.secrets (
+  id text PK, tenant_id text,            -- NULL = platform sırrı (RLS: tenant_id IS NULL satırları sadece platform rolü)
+  owner text NOT NULL,                   -- 'core' veya plugin id
+  name text NOT NULL, ciphertext bytea NOT NULL, key_version int NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, owner, name)
+)
+core.schema_migrations (               -- migration kaydı; RLS yok
+  owner text NOT NULL,                   -- 'core' veya plugin id
+  name text NOT NULL, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner, name)
+)
+core.rate_limit_buckets (              -- RLS yok; eski pencereler saatlik silinir
+  key text NOT NULL, window_start timestamptz NOT NULL, count int NOT NULL,
+  PRIMARY KEY (key, window_start)
+)
+core.audit_seq (                       -- tenant başına audit sıra sayacı (tenant_id NULL = platform → '' anahtarı)
+  tenant_key text PK, last_seq bigint NOT NULL
+)
+core.tenant_scripts (                    -- Faz 7
+  id text PK, tenant_id text NOT NULL, kind text NOT NULL CHECK (kind IN ('function','validator','export','condition')),
+  name text NOT NULL, source text NOT NULL, version int NOT NULL, status text NOT NULL,
+  created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, kind, name)
+)
+```
+
+## 5. Formlar ve builder (Faz 2)
+
+```sql
+core.themes (
+  id text PK, tenant_id text NOT NULL, name text NOT NULL,
+  tokens jsonb NOT NULL, logo_file_id text, custom_css text, created_at timestamptz NOT NULL DEFAULT now()
+)
+core.forms (
+  id text PK, tenant_id text NOT NULL, workspace_id text NOT NULL REFERENCES core.workspaces,
+  slug text NOT NULL, title text NOT NULL,
+  status text NOT NULL CHECK (status IN ('draft','published','closed','archived')),
+  draft_schema jsonb NOT NULL, draft_rev bigint NOT NULL DEFAULT 0,
+  current_version_id text, theme_id text REFERENCES core.themes,
+  created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz,
+  UNIQUE (tenant_id, slug)
+)
+core.form_ops (
+  form_id text NOT NULL REFERENCES core.forms, rev bigint NOT NULL, tenant_id text NOT NULL,
+  op_id text UNIQUE NOT NULL, tx_id text NOT NULL,           -- aynı transaction'daki op'lar aynı tx_id
+  source text NOT NULL CHECK (source IN ('user','ai','mcp','system','import')),
+  actor_id text, kind text NOT NULL, payload jsonb NOT NULL, inverse jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (form_id, rev)
+)
+core.form_versions (
+  id text PK, tenant_id text NOT NULL, form_id text NOT NULL REFERENCES core.forms,
+  version int NOT NULL, schema jsonb NOT NULL, schema_hash text NOT NULL,
+  plugin_lock jsonb NOT NULL,          -- {"core-fields":"1.4.0","locale-tr":"1.2.0"}
+  draft_rev bigint NOT NULL, notes text,
+  published_by text NOT NULL, published_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (form_id, version)
+)
+core.blocks (
+  id text PK, tenant_id text NOT NULL, name text NOT NULL, description text,
+  current_version int NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+)
+core.block_versions (
+  block_id text NOT NULL REFERENCES core.blocks, version int NOT NULL, tenant_id text NOT NULL,
+  fragment jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (block_id, version)
+)
+core.templates (
+  id text PK, tenant_id text,          -- NULL = sistem şablonu (RLS: tenant_id IS NULL OR = app.tenant_id)
+  name text NOT NULL, category text NOT NULL, locale text NOT NULL,
+  schema jsonb NOT NULL, preview_file_id text, created_at timestamptz NOT NULL DEFAULT now()
+)
+core.comments (
+  id text PK, tenant_id text NOT NULL,
+  subject_type text NOT NULL CHECK (subject_type IN ('form','submission')), subject_id text NOT NULL,
+  anchor jsonb,                        -- {nodeId} | {pageId} | null
+  parent_id text REFERENCES core.comments, body text NOT NULL, author_id text NOT NULL,
+  resolved_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+)
+```
+
+## 6. Doldurma ve submission'lar (Faz 3)
+
+```sql
+core.access_links (
+  id text PK, tenant_id text NOT NULL, form_id text NOT NULL REFERENCES core.forms,
+  kind text NOT NULL CHECK (kind IN ('public','single_use','personal','expiring')),
+  slug text,                           -- public: okunabilir, (tenant_id, slug) tekil
+  token_hash text UNIQUE,              -- diğerleri: tahmin edilemez token
+  prefill jsonb NOT NULL DEFAULT '{}', locked_keys text[] NOT NULL DEFAULT '{}',
+  recipient jsonb,                     -- personal: {email, name}
+  max_submissions int, used_count int NOT NULL DEFAULT 0,
+  opens_at timestamptz, closes_at timestamptz,
+  status text NOT NULL DEFAULT 'active', created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, slug)
+)
+core.respondent_sessions (
+  id text PK, tenant_id text NOT NULL, form_id text NOT NULL, form_version_id text NOT NULL,
+  link_id text NOT NULL REFERENCES core.access_links,
+  now_anchor timestamptz NOT NULL,     -- engine'e verilen $now; istemci ve sunucu aynı değeri kullanır
+  resume_token_hash text UNIQUE, verified jsonb NOT NULL DEFAULT '{}',   -- {"email":"a@b.c","at":"..."}
+  ip_hash text, ua_hash text, locale text NOT NULL,
+  started_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz NOT NULL DEFAULT now()
+)
+core.respondent_drafts (
+  session_id text PK REFERENCES core.respondent_sessions, tenant_id text NOT NULL,
+  values jsonb NOT NULL, current_page_id text, updated_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+)
+core.submissions (
+  id text PK, tenant_id text NOT NULL, form_id text NOT NULL, form_version_id text NOT NULL,
+  number bigint NOT NULL,              -- form içinde artan sıra no (form_submission_counters ile)
+  link_id text, session_id text,
+  status text NOT NULL DEFAULT 'new',  -- 'new' | form'un tanımladığı durumlar | workflow durumları
+  values jsonb NOT NULL, encrypted_values bytea, key_version int,
+  meta jsonb NOT NULL,                 -- {locale, durationMs, country, device, utm, source:'web'|'api'|'import'}
+  respondent_email citext, tags text[] NOT NULL DEFAULT '{}', assignee_id text,
+  edit_token_hash text, edit_token_expires_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  deleted_at timestamptz, anonymized_at timestamptz,
+  UNIQUE (form_id, number)
+)
+core.form_submission_counters ( form_id text PK, tenant_id text NOT NULL, last_number bigint NOT NULL )
+core.submission_events (
+  id text PK, tenant_id text NOT NULL, submission_id text NOT NULL REFERENCES core.submissions,
+  type text NOT NULL,                  -- created|edited|status_changed|assigned|tagged|note|document_generated|...
+  actor jsonb NOT NULL, data jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now()
+)
+core.saved_views (
+  id text PK, tenant_id text NOT NULL, form_id text NOT NULL, owner_id text,  -- NULL = paylaşılan
+  name text NOT NULL, query jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+)
+core.files (
+  id text PK, tenant_id text NOT NULL, adapter text NOT NULL, storage_key text NOT NULL,
+  name text NOT NULL, mime text NOT NULL, size bigint NOT NULL, sha256 text,
+  status text NOT NULL CHECK (status IN ('uploading','quarantined','clean','rejected','deleted')),
+  owner_type text NOT NULL,            -- respondent_session|submission|theme|template|document|export|gdpr|ai
+  owner_id text NOT NULL, scan jsonb, meta jsonb NOT NULL DEFAULT '{}',   -- {width,height,pages}
+  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz
+)
+core.uploads (                         -- tus oturumları
+  id text PK, tenant_id text NOT NULL, file_id text NOT NULL REFERENCES core.files,
+  length bigint NOT NULL, offset_bytes bigint NOT NULL DEFAULT 0,
+  owner_session_id text, owner_user_id text, metadata jsonb NOT NULL,
+  expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+)
+core.datasets (
+  id text PK, tenant_id text NOT NULL, key text NOT NULL, name text NOT NULL,
+  columns jsonb NOT NULL, row_count int NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, key)
+)
+core.dataset_rows (
+  dataset_id text NOT NULL REFERENCES core.datasets, tenant_id text NOT NULL,
+  row_key text NOT NULL, data jsonb NOT NULL, PRIMARY KEY (dataset_id, row_key)
+)  -- GIN (data jsonb_path_ops)
+core.exports (
+  id text PK, tenant_id text NOT NULL, form_id text NOT NULL, format text NOT NULL,
+  query jsonb NOT NULL, status text NOT NULL, file_id text, schedule jsonb,
+  requested_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
+)
+core.webhooks (
+  id text PK, tenant_id text NOT NULL, url text NOT NULL, secret_ciphertext bytea NOT NULL,
+  events text[] NOT NULL, form_ids text[],  -- NULL = tüm formlar
+  status text NOT NULL DEFAULT 'active', created_at timestamptz NOT NULL DEFAULT now()
+)
+core.webhook_deliveries (
+  id text PK, tenant_id text NOT NULL, webhook_id text NOT NULL REFERENCES core.webhooks,
+  event_id text NOT NULL, attempt int NOT NULL, status text NOT NULL,  -- pending|succeeded|failed|dead
+  response_code int, response_ms int, error text, next_attempt_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+)
+```
+
+## 7. Belgeler (Faz 4)
+
+```sql
+core.document_templates (
+  id text PK, tenant_id text NOT NULL, form_id text REFERENCES core.forms,  -- NULL = tenant geneli
+  name text NOT NULL, kind text NOT NULL CHECK (kind IN ('auto','designed','overlay')),
+  current_version int NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+)
+core.document_template_versions (
+  template_id text NOT NULL REFERENCES core.document_templates, version int NOT NULL, tenant_id text NOT NULL,
+  definition jsonb NOT NULL, base_file_id text,   -- overlay için temel PDF
+  created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (template_id, version)
+)
+core.documents (
+  id text PK, tenant_id text NOT NULL, submission_id text NOT NULL REFERENCES core.submissions,
+  template_id text NOT NULL, template_version int NOT NULL, file_id text NOT NULL,
+  sha256 text NOT NULL, verify_code text UNIQUE NOT NULL,   -- 10 karakter, QR'daki kod
+  pdfa boolean NOT NULL DEFAULT false, signed jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(), revoked_at timestamptz
+)
+```
+
+## 8. AI (Faz 2 iskelet, Faz 5)
+
+```sql
+core.ai_jobs (
+  id text PK, tenant_id text NOT NULL, feature text NOT NULL,   -- builder.generate|builder.edit|digitize|extract|classify|summarize|ask
+  status text NOT NULL, subject jsonb, input jsonb NOT NULL, output jsonb, error text,
+  created_by text, created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
+)
+core.ai_usage (
+  id text PK, tenant_id text NOT NULL, job_id text, feature text NOT NULL,
+  provider text NOT NULL, model text NOT NULL, input_tokens int NOT NULL, output_tokens int NOT NULL,
+  cost_micros bigint NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+)
+core.usage_counters (
+  tenant_id text NOT NULL, period text NOT NULL,  -- 'YYYY-MM'
+  metric text NOT NULL, value bigint NOT NULL, PRIMARY KEY (tenant_id, period, metric)
+)
+core.ai_threads ( ... )                -- Faz 5, tanım: phases/phase-5-ai.md §2.3
+core.submission_insights ( ... )       -- Faz 5, tanım: phases/phase-5-ai.md §2.3
+```
+
+## 9. Workflow (Faz 6)
+
+```sql
+core.workflows (
+  id text PK, tenant_id text NOT NULL, form_id text NOT NULL REFERENCES core.forms,
+  name text NOT NULL, status text NOT NULL, current_version int, created_at timestamptz NOT NULL DEFAULT now()
+)
+core.workflow_versions (
+  workflow_id text NOT NULL REFERENCES core.workflows, version int NOT NULL, tenant_id text NOT NULL,
+  definition jsonb NOT NULL, published_by text NOT NULL, published_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (workflow_id, version)
+)
+core.workflow_runs (
+  id text PK, tenant_id text NOT NULL, workflow_id text NOT NULL, workflow_version int NOT NULL,
+  submission_id text NOT NULL REFERENCES core.submissions,
+  status text NOT NULL CHECK (status IN ('running','waiting','completed','cancelled','failed')),
+  state jsonb NOT NULL,                -- aktif adımlar, değişkenler, geçmiş özeti
+  started_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
+)
+core.workflow_tasks (
+  id text PK, tenant_id text NOT NULL, run_id text NOT NULL REFERENCES core.workflow_runs,
+  step_id text NOT NULL, kind text NOT NULL,   -- approval|review|task
+  assignee_type text NOT NULL, assignee_id text NOT NULL,  -- user|role|email
+  status text NOT NULL CHECK (status IN ('open','completed','cancelled','expired','escalated')),
+  decision text, comment text, due_at timestamptz, reminded_at timestamptz,
+  action_token_hash text UNIQUE,       -- e-postadan onay linki
+  completed_by text, completed_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+)
+core.workflow_waits ( ... )            -- tanım: phases/phase-6-workflow.md §2.5
+ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;   -- Faz 6
+ALTER TABLE core.users ADD COLUMN preferences jsonb NOT NULL DEFAULT '{}'; -- Faz 6, bildirim tercihleri
+```
+
+## 9.1 Faz 7 eklemeleri
+
+```sql
+core.legal_holds ( ... )               -- tanım: phases/phase-7-enterprise.md §2.5
+ALTER TABLE core.tenants ADD COLUMN db_target text NOT NULL DEFAULT 'shared';   -- 'shared' | 'dedicated:<ref>'
+ALTER TABLE core.tenants ADD COLUMN security_policy jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE core.form_versions ADD COLUMN script_lock jsonb NOT NULL DEFAULT '{}';   -- tenant script adı → sürüm
+```
+
+## 10. Event, audit, uyum
+
+```sql
+core.outbox (                          -- Faz 1
+  id text PK, tenant_id text, type text NOT NULL, version int NOT NULL,
+  payload jsonb NOT NULL,              -- tam EventEnvelope (06-plugin-sdk.md §6.1)
+  occurred_at timestamptz NOT NULL DEFAULT now(), dispatched_at timestamptz
+)  -- index: (dispatched_at) WHERE dispatched_at IS NULL
+core.event_consumptions (
+  consumer text NOT NULL, event_id text NOT NULL, processed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (consumer, event_id)
+)
+core.audit_log (                       -- Faz 1 (hash zinciri Faz 7)
+  id text PK, tenant_id text, seq bigint NOT NULL, occurred_at timestamptz NOT NULL,
+  actor jsonb NOT NULL, action text NOT NULL, subject_type text NOT NULL, subject_id text,
+  data jsonb NOT NULL DEFAULT '{}', ip inet, prev_hash text, hash text,
+  UNIQUE (tenant_id, seq)
+)  -- UPDATE/DELETE trigger ile yasak (append-only)
+core.gdpr_requests (                   -- Faz 3
+  id text PK, tenant_id text NOT NULL, kind text NOT NULL CHECK (kind IN ('export','erase')),
+  subject_email_hash text NOT NULL, status text NOT NULL, result_file_id text,
+  requested_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
+)
+core.encryption_keys (                 -- Faz 7
+  tenant_id text NOT NULL, version int NOT NULL, wrapped_dek bytea NOT NULL,
+  kek_ref text NOT NULL,               -- 'master:v1' | 'byok:<plugin>:<keyId>'
+  created_at timestamptz NOT NULL DEFAULT now(), retired_at timestamptz, PRIMARY KEY (tenant_id, version)
+)
+core.notifications (                   -- Faz 6, uygulama içi bildirimler
+  id text PK, tenant_id text NOT NULL, user_id text NOT NULL, kind text NOT NULL,
+  data jsonb NOT NULL, read_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+)
+```
+
+## 11. Temel indeksler
+
+| Tablo | İndeks |
+| --- | --- |
+| `forms` | `(tenant_id, workspace_id) WHERE deleted_at IS NULL` |
+| `form_ops` | PK yeterli; `(form_id, created_at)` |
+| `submissions` | `(tenant_id, form_id, created_at DESC)`, `(tenant_id, form_id, status)`, `(tenant_id, respondent_email)`, GIN `(values jsonb_path_ops)`, GIN `(tags)` |
+| `files` | `(tenant_id, owner_type, owner_id)`, `(status, expires_at)` |
+| `respondent_sessions` | `(last_seen_at)` (temizlik) |
+| `workflow_tasks` | `(tenant_id, assignee_type, assignee_id, status)`, `(status, due_at)` |
+| `outbox` | `(occurred_at) WHERE dispatched_at IS NULL` |
+| `audit_log` | `(tenant_id, occurred_at DESC)`, `(tenant_id, subject_type, subject_id)` |
+
+## 12. Büyük tabloların bölümlenmesi (Faz 7)
+
+`submissions`, `submission_events`, `audit_log`, `outbox`, `webhook_deliveries` aylık range partition'a geçirilebilir. Faz 1-6'da bölümlenmemiş başlar. Postgres partition anahtarının PK'de bulunmasını şart koştuğu için geçişte PK `(id, created_at)` olur; bu yüzden geçişte bu tablolara işaret eden FK'ler (`submission_events`, `documents`, `workflow_runs` → `submissions`) kaldırılır ve bütünlük uygulama seviyesinde + gecelik tutarlılık işiyle korunur. Faz 1-6'da bu tablolara yeni FK eklemekten kaçınılır. Geçiş Faz 7'de `P7-T11` görevidir.

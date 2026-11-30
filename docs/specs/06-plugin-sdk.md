@@ -1,0 +1,439 @@
+# 06 — Plugin SDK
+
+`@wrongform/plugin-sdk` eklenti yazarlarının kullandığı **tek** public API'dir. Birinci parti eklentiler de sadece bunu kullanır. 1.0'a kadar sürüm `0.x`'tir; 1.0'dan sonra semver sıkıdır (Faz 8 çıkış kapısı).
+
+## 1. Eklenti paketi yapısı
+
+```
+plugins/locale-tr/
+  package.json                 name: @wrongform/plugin-locale-tr
+  wrongform.plugin.ts          manifest (definePlugin)
+  src/
+    shared/                    izomorfik tanımlar: alan tipleri, validator'lar, fonksiyonlar
+      tckn.ts
+    server.ts                  defineServer(...)
+    runtime.tsx                defineRuntime(...)
+    builder.tsx                defineBuilder(...)
+    print.tsx                  definePrint(...)
+    locales/{en,tr}.json
+  migrations/                  0001_init.sql (kendi schema'sı için, opsiyonel)
+  test/conformance.test.ts
+```
+
+Build (`wrongform-plugin build`, `tooling/create-wrongform-plugin` içinde) şunları üretir: `dist/plugin.json` (manifest + bundle SRI hash'leri), `dist/server.js`, `dist/runtime.js`, `dist/builder.js`, `dist/print.js`. React, SDK, UI ve vld bundle'a dahil edilmez (import map ile paylaşılır).
+
+## 2. Manifest
+
+```ts
+// wrongform.plugin.ts
+import { definePlugin } from '@wrongform/plugin-sdk'
+import { v } from '@oxog/vld'
+
+export default definePlugin({
+  id: 'locale-tr',                          // [a-z][a-z0-9-]{1,39}
+  version: '1.2.0',
+  engine: '^0.9.0',                         // uyumlu @wrongform/kernel aralığı
+  displayName: { en: 'Turkey', tr: 'Türkiye' },
+  description: { en: 'Turkish identity numbers, addresses, KVKK blocks', tr: '...' },
+  author: 'WrongForm', license: 'MIT', homepage: 'https://...',
+  trust: 'core',                            // 'core' sadece WrongForm reposundaki eklentiler için geçerlidir
+  dependsOn: { 'core-fields': '^1.0.0' },
+  functionsNamespace: 'tr',                 // ifadelerde tr.isValidTckn(...)
+  contributes: ['fields', 'validators', 'functions', 'dataSources', 'remoteValidators', 'blocks', 'locales'],
+  permissions: ['network:tckimlik.nvi.gov.tr', 'storage:own', 'hooks:submission.beforeSave'],
+  config: v.object({
+    mernisEnabled: v.boolean().default(false),
+  }),
+  configScope: 'tenant',                    // 'platform' | 'tenant' | 'both'
+  secrets: [],                              // ör. [{ name: 'apiKey', scope: 'tenant', label: {...} }]
+  entries: { server: './src/server.ts', runtime: './src/runtime.tsx', builder: './src/builder.tsx', print: './src/print.tsx' },
+})
+```
+
+Kernel manifest'i vld ile doğrular. `contributes` ve `permissions` dışındaki bir şeye erişim girişimi `plugin.permission_denied` hatası üretir ve geliştirme modunda eklenti yüklemesini durdurur.
+
+## 3. Tanım yardımcıları (shared)
+
+```ts
+import { defineFieldType, defineValidator, defineFunction, defineDataSource, defineRemoteValidator, defineBlock } from '@wrongform/plugin-sdk'
+```
+
+### 3.1 Alan tipi
+
+```ts
+interface FieldTypeDef<P, V> {
+  name: string                              // 'tckn' → tam id 'locale-tr/tckn'
+  version: number                           // props şeması kırıcı değişince artar
+  kind: 'field' | 'section' | 'repeat' | 'display'
+  category: 'basic' | 'choice' | 'date' | 'media' | 'structure' | 'computed' | 'display' | 'locale' | 'payment'
+  icon: string                              // @wrongform/ui ikon adı
+  label: Text
+  propsSchema: VldSchema<P>
+  defaultProps: P
+  valueSchema?: (props: P) => VldSchema<V>  // kind 'field' için zorunlu
+  exprType: ExprType | ((props: P) => ExprType)
+  normalize?: (raw: unknown, props: P) => V | null      // trim, büyük harf, E.164 vb.
+  isEmpty?: (value: V, props: P) => boolean
+  validate?: (value: V, props: P, ctx: FieldValidateContext) => Issue[]   // saf, senkron
+  check?: (node: Node, schema: FormSchema) => SchemaIssue[]               // yayın öncesi
+  migrateProps?: (fromVersion: number, props: unknown) => P
+  pii?: boolean                             // true: varsayılan olarak sensitive işaretlenir
+  export?: {
+    columns: (node: FieldNode, props: P) => Array<{ suffix: string; label: Text }>
+    cells: (value: V | undefined, props: P, locale: string) => Array<string | number | boolean | null>
+  }
+  ai: { description: string; propsHint?: string; examples?: Array<{ prompt: string; props: Partial<P> }> }
+}
+```
+
+### 3.2 Validator, fonksiyon, veri kaynağı, uzak validator, blok
+
+```ts
+interface ValidatorDef<Params> {
+  name: string                              // 'tr-iban'
+  paramsSchema: VldSchema<Params>
+  appliesTo: ExprType[] | 'any'
+  validate: (value: unknown, params: Params, ctx: ValidateContext) => Issue | null   // saf, senkron
+  messageKey: string                        // 'locale-tr.iban.invalid'
+  ai: { description: string }
+}
+
+interface ExprFunctionDef { /* 05-expression-language.md §6.1 */ }
+
+interface DataSourceDef<Params> {
+  name: string                              // 'ilce'
+  paramsSchema: VldSchema<Params>
+  cacheTtlSeconds: number
+  fetch: (params: Params, ctx: DataSourceContext) => Promise<Option[]>   // sunucuda çalışır
+  static?: boolean                          // true: sonuç sadece params'a bağlı; runtime CDN önbelleği açılır
+}
+
+interface RemoteValidatorDef<Params> {
+  name: string                              // 'mernis'
+  paramsSchema: VldSchema<Params>
+  timeoutMs: number                         // en fazla 10.000
+  cacheTtlSeconds: number
+  run: (params: Params, ctx: RemoteValidatorContext) => Promise<{ valid: boolean; data?: Record<string, unknown>; messageKey?: string }>
+}
+
+interface BlockDef { name: string; label: Text; category: string; fragment: BlockFragment; ai: { description: string } }
+```
+
+## 4. Contribution registry'leri
+
+| Registry | Entry | Kayıt | Tanım |
+| --- | --- | --- | --- |
+| `fields` | server, runtime, builder, print | `register(def)` + entry'ye özgü `registerRenderer/Inspector/Printer` | §3.1, §8 |
+| `validators` | server, runtime | `register(def)` | §3.2 |
+| `functions` | server, runtime | `register(def)` | `05 §6.1` |
+| `dataSources` | server | `register(def)` | §3.2 |
+| `remoteValidators` | server | `register(def)` | §3.2 |
+| `blocks` | server | `register(def)` | §3.2 |
+| `templates` | server | `register({ name, category, locale, schema })` | Form şablon galerisi |
+| `storage` | server | `register(adapterDef)` | `phase-3 §2.6` |
+| `antivirus` | server | `register(scannerDef)` | `phase-3 §2.6` |
+| `pdfRenderers` | server | `register(def)` | `phase-4 §2.2` |
+| `pdfElements` | server, builder, print | `register(def)` | `phase-4 §2.4` |
+| `exports` | server | `register(formatDef)` | `phase-3 §2.9` |
+| `notifyChannels` | server | `register(def)` | `phase-3 §2.10` |
+| `aiProviders` | server | `register(def)` | `phase-2 §2.11`, `phase-5 §2.1` |
+| `aiTools` | server | `register(def)` | `phase-5 §2.3` |
+| `authProviders` | server, builder | `register(def)` | `phase-1 §2.4`, `phase-7 §2.1` |
+| `kmsProviders` | server | `register(def)` | `phase-7 §2.3` |
+| `workflowSteps` | server, builder | `register(def)` | `phase-6 §2.2` |
+| `workflowTriggers` | server | `register(def)` | `phase-6 §2.3` |
+| `paymentProviders` | server, runtime | `register(def)` | `phase-8 §2.4` |
+| `signingProviders` | server | `register(def)` | `phase-8 §2.5` |
+| `locales` | server, runtime, builder | `registerMessages`, `registerAddressFormat`, `registerPhoneMeta` | §11 |
+| `adminPages` | server, builder | `register({ id, path, title, permission, nav })` + builder'da bileşen | `phase-8 §2.8` |
+| `inboxActions` | server, builder | `register(def)` | `phase-3 §2.7` |
+| `dashboardWidgets` | server, builder | `register(def)` | `phase-8 §2.2` |
+| `builderPanels`, `builderLints` | builder | `register(def)` | `phase-2 §2.6` |
+| `httpRoutes` | server | `route(method, path, handler, opts)` | `/api/v1/plugins/<id>/...` altında |
+| `jobs` | server | `define(name, schema, handler, opts)` | |
+
+Registry'ler kernel açılışının 7. adımında dondurulur (`01-architecture.md §4`).
+
+## 5. Hook'lar
+
+### 5.1 Semantik
+
+```ts
+ctx.hooks.on('submission.beforeSave', async (input, h) => {
+  if (blocked(input.submission)) h.veto('locale-tr.blocked', 'Bu başvuru kabul edilemez')
+  return { ...input, submission: redact(input.submission) }
+}, { priority: 50 })
+```
+
+- Handler'lar `priority` artan sırada (varsayılan 100) çalışır; her biri öncekinin çıktısını alır. `undefined` dönmek girdiyi değiştirmez.
+- `h.veto(code, message)` zinciri durdurur; çağıran çekirdek servis işlemi `WfError(code)` ile reddeder.
+- Zaman bütçesi: 200 ms üstü uyarı log'u; 2 sn'de zaman aşımı. Zaman aşımı veya exception, hook'un `failMode`'una göre işlenir: `closed` → işlem reddedilir; `open` → handler atlanır, hata log'lanır.
+- Hook handler'ı tenant için etkin olmayan bir eklentiye aitse o tenant'ın işlemlerinde çağrılmaz.
+
+### 5.2 Katalog
+
+| Hook | Girdi → Çıktı | failMode | Faz |
+| --- | --- | --- | --- |
+| `form.ops.beforeApply` | `{ form, ops, actor }` → aynı (op reddi veto ile) | closed | 2 |
+| `form.beforePublish` | `{ form, schema, issues }` → `issues` eklenebilir | open | 2 |
+| `runtime.bootstrap` | `{ form, version, link, payload }` → `payload` | open | 3 |
+| `session.beforeStart` | `{ link, request: { ip, country, userAgent } }` → veto | closed | 3 |
+| `submission.beforeValidate` | `{ schema, values, session }` → `values` | closed | 3 |
+| `submission.validate` | `{ schema, values, session }` → `{ issues }` eklenebilir | closed | 3 |
+| `submission.beforeSave` | `{ submission }` → `submission` | closed | 3 |
+| `submission.beforeStatusChange` | `{ submission, from, to, actor }` → veto | closed | 3 |
+| `file.beforeAccept` | `{ file, owner, sniffedMime }` → `{ action: 'accept' \| 'quarantine' \| 'reject', reason? }` | closed | 3 |
+| `export.row` | `{ form, columns, row }` → `row` | open | 3 |
+| `webhook.beforeDeliver` | `{ webhook, event, payload }` → `payload` | open | 3 |
+| `notify.beforeSend` | `{ channel, message }` → `message` / veto | open | 3 |
+| `http.csp` | `{ surface: 'admin' \| 'runtime', directives }` → `directives` | open | 3 |
+| `document.beforeRender` | `{ submission, template, model }` → `model` | closed | 4 |
+| `document.afterRender` | `{ document, bytes }` → `bytes` | closed | 4 |
+| `ai.beforeRequest` | `{ feature, request }` → `request` / veto | closed | 5 |
+| `ai.afterResponse` | `{ feature, request, response }` → `response` | open | 5 |
+| `workflow.beforeTransition` | `{ run, step, transition, actor }` → veto | closed | 6 |
+| `auth.beforeLogin` | `{ user, method, request }` → veto | closed | 7 |
+| `audit.redact` | `{ entry }` → `entry` | open | 7 |
+
+Yeni hook eklemek: bu tabloya satır + `packages/plugin-sdk/src/hooks.ts` içindeki `HookMap` tipine giriş + çekirdek serviste çağrı noktası.
+
+## 6. Event'ler
+
+### 6.1 Zarf
+
+```ts
+interface EventEnvelope<T = unknown> {
+  id: string                                // evt_...
+  type: string                              // 'submission.created'
+  version: number                           // payload şema sürümü
+  tenantId: string | null
+  occurredAt: string                        // ISO
+  actor: { type: 'user' | 'respondent' | 'apiKey' | 'system' | 'plugin'; id: string | null }
+  subject: { type: string; id: string }
+  data: T
+  correlationId: string                     // isteğin requestId'si veya üst event'in correlationId'si
+  causationId?: string                      // bu event'i tetikleyen event'in id'si
+}
+```
+
+### 6.2 Teslim semantiği
+
+- Event, iş verisiyle **aynı transaction'da** `core.outbox`'a yazılır (`ctx.events` değil, çekirdek servis `tx.emit(...)` kullanır).
+- Dağıtıcı (`core.outbox.dispatch`) her 1 sn'de ve `NOTIFY wf_outbox` geldiğinde çalışır; her abone için `evt.<consumer>` pg-boss kuyruğuna iş koyar, `dispatched_at`'i işaretler.
+- En az bir kez teslim. Tüketici, `core.event_consumptions (consumer, event_id)` ile idempotentlik sağlar (SDK bunu otomatik yapar).
+- Retry: üstel geri çekilme (5 sn, 30 sn, 2 dk, 10 dk, 1 sa, 6 sa ×4); 10 başarısızlıktan sonra `dead` durumuna düşer, admin panelde görünür ve elle yeniden denenebilir.
+- Aynı subject için sıra garanti **edilmez**; tüketiciler `occurredAt` ve varlık sürümleriyle kendileri karar verir.
+
+### 6.3 Abonelik ve yayın
+
+```ts
+ctx.events.on('submission.created', async (evt, e) => { ... }, { consumer: 'notify-new-submission' })
+ctx.events.on('submission.*', handler, { consumer: 'analytics-ingest' })
+ctx.events.define('payment.captured', 1, v.object({ submissionId: v.string(), amountMinor: v.number() }))  // tam ad: 'payment-stripe.payment.captured'
+await ctx.events.emit('payment.captured', { ... }, { subject: { type: 'submission', id } })
+```
+
+Eklentiler sadece kendi ad alanlarında event tanımlar ve yayınlar. Çekirdek event'lere `events:subscribe:<desen>` izniyle abone olunur.
+
+### 6.4 Çekirdek event kataloğu
+
+| Event | Subject | `data` (özet) | Faz |
+| --- | --- | --- | --- |
+| `tenant.created` / `tenant.updated` / `tenant.suspended` | tenant | `{ slug, planId }` | 1 |
+| `member.invited` / `member.joined` / `member.removed` | membership | `{ userId, roleKey }` | 1 |
+| `plugin.enabled` / `plugin.disabled` | plugin | `{ pluginId, version }` | 1 |
+| `form.created` / `form.archived` / `form.deleted` | form | `{ title, workspaceId }` | 2 |
+| `form.published` | form | `{ versionId, version, schemaHash }` | 2 |
+| `link.created` / `link.revoked` | access_link | `{ formId, kind }` | 3 |
+| `session.started` | respondent_session | `{ formId, versionId, linkId }` | 3 |
+| `draft.saved` | respondent_session | `{ formId, pageId }` | 3 |
+| `submission.created` | submission | `{ formId, versionId, number, values, meta }` | 3 |
+| `submission.updated` | submission | `{ changedKeys, by: 'respondent' \| 'admin' }` | 3 |
+| `submission.status_changed` | submission | `{ from, to }` | 3 |
+| `submission.assigned` / `submission.tagged` | submission | `{ assigneeId }` / `{ added, removed }` | 3 |
+| `submission.deleted` / `submission.anonymized` | submission | `{ formId }` | 3 |
+| `file.uploaded` / `file.accepted` / `file.rejected` | file | `{ ownerType, ownerId, mime, size }` | 3 |
+| `export.completed` | export | `{ fileId, rowCount }` | 3 |
+| `webhook.delivery_failed` | webhook | `{ deliveryId, attempt, status }` | 3 |
+| `document.generated` | document | `{ submissionId, templateId, fileId, sha256 }` | 4 |
+| `ai.job.completed` / `ai.job.failed` | ai_job | `{ feature, usage }` | 5 |
+| `workflow.run.started` / `workflow.run.completed` / `workflow.run.failed` | workflow_run | `{ submissionId, outcome }` | 6 |
+| `workflow.task.created` / `workflow.task.completed` / `workflow.task.escalated` | workflow_task | `{ runId, stepId, assignee, decision }` | 6 |
+| `workflow.sla.breached` | workflow_task | `{ dueAt }` | 6 |
+| `gdpr.request.completed` | gdpr_request | `{ kind }` | 3 |
+
+`submission.created` payload'ı değerleri içerir; `sensitive` alanlar Faz 7'den itibaren payload'da `"[encrypted]"` olarak yer alır.
+
+## 7. Sunucu bağlamı (`defineServer`)
+
+```ts
+export default defineServer(async (ctx) => { ... })
+
+interface ServerContext<Config> {
+  plugin: { id: string; version: string }
+  log: Logger                               // @oxog/log, pluginId alanı otomatik
+  config: { platform(): Config; forTenant(tenantId: string): Promise<Config> }
+  secrets: { get(name: string, tenantId?: string): Promise<string | null> }
+  services: { provide<T>(name: string, impl: T): void; use<T>(name: string): T }
+
+  // contribution registry'leri (sadece manifest.contributes'ta olanlar tanımlıdır)
+  fields: { register(def: FieldTypeDef<any, any>): void }
+  validators: { register(def: ValidatorDef<any>): void }
+  functions: { register(def: ExprFunctionDef): void }
+  dataSources: { register(def: DataSourceDef<any>): void }
+  remoteValidators: { register(def: RemoteValidatorDef<any>): void }
+  blocks: { register(def: BlockDef): void }
+  templates: { register(def: TemplateDef): void }
+  storage: { register(def: StorageAdapterDef): void }
+  antivirus: { register(def: ScannerDef): void }
+  pdfRenderers: { register(def: PdfRendererDef): void }
+  pdfElements: { register(def: PdfElementDef): void }
+  exports: { register(def: ExportFormatDef): void }
+  notifyChannels: { register(def: NotifyChannelDef): void }
+  aiProviders: { register(def: AiProviderDef): void }
+  aiTools: { register(def: AiToolDef): void }
+  authProviders: { register(def: AuthProviderDef): void }
+  workflowSteps: { register(def: WorkflowStepDef): void }
+  workflowTriggers: { register(def: WorkflowTriggerDef): void }
+  paymentProviders: { register(def: PaymentProviderDef): void }
+  signingProviders: { register(def: SigningProviderDef): void }
+  locales: { registerMessages(locale: string, messages: Record<string, string>): void; registerAddressFormat(def: AddressFormatDef): void; registerPhoneMeta(def: PhoneMetaDef): void }
+  adminPages: { register(def: AdminPageDef): void }
+  inboxActions: { register(def: InboxActionDef): void }
+  dashboardWidgets: { register(def: DashboardWidgetDef): void }
+
+  hooks: { on<K extends keyof HookMap>(name: K, handler: HookHandler<K>, opts?: { priority?: number }): void }
+  events: {
+    on(pattern: string, handler: EventHandler, opts: { consumer: string }): void
+    define(name: string, version: number, schema: VldSchema<unknown>): void
+    emit(name: string, data: unknown, opts: { subject: { type: string; id: string }; tenantId?: string }): Promise<void>
+  }
+  jobs: {
+    define<P>(name: string, schema: VldSchema<P>, handler: (p: P, j: JobContext) => Promise<void>, opts?: { retryLimit?: number; expireInSeconds?: number; cron?: string }): void
+    enqueue<P>(name: string, payload: P, opts?: { startAfter?: Date; singletonKey?: string }): Promise<string>
+  }
+  http: { route(method: HttpMethod, path: string, handler: RouteHandler, opts: { auth: 'admin' | 'apiKey' | 'public'; permission?: string; bodySchema?: VldSchema<unknown> }): void }
+  net: { fetch(url: string, init?: RequestInit & { timeoutMs?: number }): Promise<Response> }   // allowlist + SSRF koruması
+  db: { sql: SqlTag; transaction<T>(fn: (sql: SqlTag) => Promise<T>): Promise<T> }               // sadece kendi schema'sı; tenant bağlamı otomatik
+  kv: { get<T>(key: string): Promise<T | null>; set(key: string, value: unknown, ttlSeconds?: number): Promise<void>; delete(key: string): Promise<void> }  // tenant kapsamlı
+
+  // çekirdek servis cepheleri (izinle)
+  forms: FormsFacade                        // 'forms:read'
+  submissions: SubmissionsFacade            // 'submissions:read' | 'submissions:write'
+  files: FilesFacade                        // 'files:read' | 'files:write'
+  documents: DocumentsFacade                // 'documents:generate'
+  notify: NotifyFacade                      // 'notify:send'
+  ai: AiFacade                              // 'ai:invoke'
+  lifecycle: { onStart(fn: () => Promise<void>): void; onStop(fn: () => Promise<void>): void }
+}
+```
+
+Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tüm cephe çağrıları mevcut tenant bağlamında (iş veya istekten) çalışır; tenant bağlamı yoksa açıkça `ctx.withTenant(tenantId, fn)` gerekir (sadece `trust: core` ve `tenants:iterate` izinli eklentiler).
+
+## 8. İstemci bağlamları
+
+```ts
+// runtime.tsx
+export default defineRuntime((ctx: RuntimeContext) => {
+  ctx.fields.register(tcknField)                         // shared tanım (valueSchema, validate için)
+  ctx.fields.registerRenderer('tckn', TcknInput)
+  ctx.validators.register(trIban); ctx.functions.register(isValidTckn)
+  ctx.locales.registerMessages('tr', trMessages)
+})
+
+interface FieldRendererProps<P, V> {
+  node: FieldNode; props: P; value: V | null; state: NodeState
+  mode: 'fill' | 'design' | 'readonly'
+  locale: string; t: (key: string, params?: Record<string, unknown>) => string
+  onChange: (value: V | null) => void; onBlur: () => void
+  ids: { input: string; label: string; description: string; error: string }   // aria bağları
+  uploads: UploadApi                         // dosya tipleri için
+  dataSource: (id: string, params: Record<string, unknown>) => Promise<Option[]>
+}
+
+// builder.tsx
+export default defineBuilder((ctx: BuilderContext) => {
+  ctx.palette.add({ type: 'locale-tr/tckn', keywords: ['tc', 'kimlik'], group: 'locale' })
+  ctx.fields.registerInspector('tckn', TcknInspector)    // props düzenleme paneli; varsayılan: propsSchema'dan otomatik form
+  ctx.builderLints.register(...)
+})
+
+// print.tsx
+export default definePrint((ctx: PrintContext) => {
+  ctx.fields.registerPrinter('tckn', ({ value }) => <span className="mono">{value}</span>)
+})
+```
+
+Inspector verilmezse builder, `propsSchema`'dan otomatik bir props formu üretir (vld şema yürüyücüsü: string, number, boolean, enum, array of object desteklenir). Printer verilmezse `export.cells` çıktısı metin olarak basılır.
+
+## 9. İzinler
+
+| İzin | Verdiği |
+| --- | --- |
+| `hooks:<hookName>` | İlgili hook'a handler eklemek |
+| `events:subscribe:<desen>` | Çekirdek event'lere abonelik (`submission.*`) |
+| `network:<host>` | `ctx.net.fetch` ile bu host'a erişim (`*.example.com` desteklenir) |
+| `storage:own` | Kendi Postgres schema'sı ve `ctx.kv` |
+| `forms:read` | Form ve versiyon okuma |
+| `submissions:read` / `submissions:write` | Submission okuma / durum, etiket, not yazma |
+| `files:read` / `files:write` | Dosya okuma / oluşturma |
+| `documents:generate` | PDF üretimi |
+| `notify:send` | Bildirim gönderme |
+| `ai:invoke` | Tenant AI sağlayıcısını kullanma (kota tenant'tan düşer) |
+| `http:routes` | HTTP route eklemek |
+| `jobs` | İş tanımlamak |
+| `secrets` | Manifest'te tanımlı sırları okumak |
+| `tenants:iterate` | Tenant bağlamı dışında çalışıp tenant'lar arasında gezinmek (sadece `trust: core`) |
+
+Platform admin eklentiyi kurarken izin listesini görür ve onaylar. Sürüm güncellemesi yeni izin istiyorsa yeniden onay gerekir.
+
+## 10. Plugin test kit (`@wrongform/testing`)
+
+```ts
+import { runConformance, createTestKernel } from '@wrongform/testing'
+import plugin from '../wrongform.plugin'
+
+runConformance(plugin)                      // vitest describe bloğu üretir
+```
+
+Uyumluluk kontrolleri:
+
+1. Manifest vld şemasından geçer; `engine` aralığı mevcut kernel ile uyumlu.
+2. Her alan tipi: `defaultProps` `propsSchema`'dan geçer; `ai.description` boş değil; runtime renderer `fill`, `design`, `readonly` modlarında jsdom'da hatasız render olur; printer render olur; inspector render olur.
+3. Her `valueSchema`, tipin `ai.examples` ve test kit'in ürettiği örnek değerleriyle tutarlı.
+4. Her fonksiyon ve validator saflık testi: aynı girdi iki kez → aynı çıktı; argümanlar `Object.freeze`'li; `globalThis` anahtarları çağrı öncesi/sonrası aynı; `Date.now`/`Math.random` çağrısı yakalanırsa hata.
+5. `migrateProps` her eski sürümden güncel sürüme örnek props'u geçirir.
+6. Kullanılan her ctx yeteneği manifest'te bildirilmiş (ctx proxy kaydı).
+7. `en` dilinde tüm mesaj anahtarları mevcut.
+
+## 11. Yerelleştirme katkıları
+
+```ts
+interface AddressFormatDef {
+  country: string                           // ISO 3166-1 alpha-2
+  fields: Array<{ key: 'line1' | 'line2' | 'city' | 'region' | 'postalCode' | string; label: Text; required: boolean; dataSource?: string; pattern?: string }>
+  printTemplate: string                     // '{line1}\n{line2}\n{postalCode} {city}/{region}'
+}
+interface PhoneMetaDef { country: string; callingCode: string; nationalPattern: string; example: string }
+```
+
+## 12. Örnek: `locale-tr` sunucu girişi
+
+```ts
+import { defineServer } from '@wrongform/plugin-sdk'
+import { tcknField, vknField, trIbanValidator, isValidTckn, kvkkConsentBlock } from './shared'
+import { ilDataSource, ilceDataSource } from './server/address-data'
+import { mernisValidator } from './server/mernis'
+
+export default defineServer(async (ctx) => {
+  ctx.fields.register(tcknField)
+  ctx.fields.register(vknField)
+  ctx.validators.register(trIbanValidator)
+  ctx.functions.register(isValidTckn)
+  ctx.dataSources.register(ilDataSource)
+  ctx.dataSources.register(ilceDataSource)
+  ctx.blocks.register(kvkkConsentBlock)
+  ctx.locales.registerAddressFormat(trAddressFormat)
+  ctx.remoteValidators.register(mernisValidator)   // config.mernisEnabled false ise run() 'disabled' döner
+})
+```
