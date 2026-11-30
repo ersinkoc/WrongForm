@@ -417,8 +417,8 @@ importers:
         specifier: 1.0.3
         version: 1.0.3
       '@oxog/requestkit':
-        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.0.0.tgz
-        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.0.0.tgz(react@19.3.1)
+        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.1.0.tgz
+        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.1.0.tgz(react@19.3.1)
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -1164,9 +1164,9 @@ packages:
     resolution: {integrity: sha512-ULyWI7Uz77EQ8zq7hjumqSq8hJyDyjOrhm3o9hK145/qTbIV8pm3VHJkiLbMfuTf/f6s4SPdInOEwtSeh+X70Q==}
     engines: {node: '>=18.0.0'}
 
-  '@oxog/requestkit@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.0.0.tgz':
-    resolution: {integrity: sha512-02FGbGCwyZWIfIa1M9BB8lQflymSxvPkujdGYO38bgdOKnXCht9QHJEQPshQp32bS5+QHLG3HOeshSHE1aA9ZA==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.0.0.tgz}
-    version: 1.0.0
+  '@oxog/requestkit@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.1.0.tgz':
+    resolution: {integrity: sha512-245RGfb6xnUQvkLPDeZM0EzYIg2BiHgeUrvwvJGfYwMan2/7MaSxZK9uxbcfPk/d54GnNxWrArYUzqJtvP2hiA==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.1.0.tgz}
+    version: 1.1.0
     engines: {node: '>=18.0.0'}
     peerDependencies:
       react: '>=17.0.0'
@@ -3607,7 +3607,7 @@ snapshots:
     dependencies:
       '@oxog/types': 1.0.2
 
-  '@oxog/requestkit@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.0.0.tgz(react@19.3.1)':
+  '@oxog/requestkit@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.1.0.tgz(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 
