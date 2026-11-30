@@ -375,6 +375,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: `WrongformConfig` vld şeması, `wrongform.config.ts`, `WRONGFORM_*` yükleme ve doğrulama.
 - Kabul kriterleri: Dosya ve env girdileriyle açılış, varsayılanlar ve geçersiz ayar hataları test edilir.
 - Açık bağımlılık: `@oxog/envguard@1.0.0` çalışma zamanı girişlerini yayınlıyor. TypeScript deklarasyon dosyaları npm dağıtımında eksik. `ADR 0057` upstream gereksinimini kaydeder.
+- Açık bağımlılık: `@oxog/config@1.0.0` açıkça verilen `wrongform.config.ts` dosyasını yüklemiyor. `ADR 0075` TypeScript kaynak desteği gereksinimini kaydeder.
 
 ### P1-T08 — Kernel: hook pipeline
 - [x] Durum
