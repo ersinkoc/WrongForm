@@ -5,7 +5,7 @@ import { registryNames } from '../registry/catalog.js'
 import { pluginPermissionSchema } from './permissions.js'
 
 export const pluginEntryNames = ['server', 'runtime', 'builder', 'print'] as const
-const versionSchema = v.string().regex(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?(?:\+[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?$/)
+export const versionSchema = v.string().regex(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?(?:\+[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?$/)
   .refine(version => {
     const prerelease = version.split('+', 1)[0]?.match(/-(.+)$/)?.[1]
     return !prerelease?.split('.').some(part => /^0[0-9]+$/.test(part))

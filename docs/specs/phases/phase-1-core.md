@@ -324,13 +324,21 @@ core.rate_limit_buckets (
 - İş: Manifesti ve sunucu setup fonksiyonu verilen eklentileri @oxog/plugin ile bağımlılık sırasına al. Setup ve başlangıcı ayrı yürüt. Platform hatasında kayıtları geri al ve bağımsız eklentileri başlat. Çekirdek eklenti hatasında açılışı reddet.
 - Kabul kriterleri: Döngü hatası, eksik ve başarısız bağımlılık, kayıtların dondurulması, ters kapanış sırası ve hata sonrası geri alma test edilir.
 
+### P1-T07e — Kernel: eklenti kurulumlarını doğrulama
+- [x] Durum
+- Bağımlılık: P1-T07d
+- Referans: `01 §4, §9`, `06 §2, §9`, bu dosya §2.2
+- Dosyalar: `packages/kernel/src/plugins/{loader,manifest}.ts`, `packages/kernel/src/index.ts`
+- İş: Kurulu npm paketlerini ve kilit dosyasını keşfet. Kurulum, paket ve dağıtım manifesti kimliğini, onayları ve bundle hash'lerini karşılaştır.
+- Kabul kriterleri: Test paketleri çalıştırılmadan doğrulanır. Değişmiş paket, hash ve onay reddedilir. Çekirdek kaynağı doğrulanır.
+
 ### P1-T07 — Kernel: eklenti keşfi ve yükleme
 - [ ] Durum
-- Bağımlılık: P1-T07d
+- Bağımlılık: P1-T07e
 - Referans: `01 §4, §9`, `06 §2, §4, §7, §9`, bu dosya §2.1
 - Dosyalar: `packages/kernel/src/index.ts`, `plugins/*`, `config/*`
 - İş:
-  - Konfigürasyon ve kilit dosyasından keşif, `engine` ve `dependsOn` sürüm aralıklarının doğrulanması, sunucu entry'sinin yüklenmesi ve `PluginHost`'a aktarılması.
+  - `engine` ve `dependsOn` sürüm aralıklarının doğrulanması, sunucu entry'sinin yüklenmesi ve `PluginHost`'a aktarılması.
   - Geliştirme modunda eklenti yeniden yükleme (unregister + tekrar setup).
 - Kabul kriterleri:
   - Uyumsuz sürüm, doğrulanmamış kurulum ve hatalı entry açılış aşamasına geçmez.
