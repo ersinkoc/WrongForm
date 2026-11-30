@@ -1,0 +1,17 @@
+{
+  "extends": "./tooling/tsconfig/browser.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "noEmit": true
+  },
+  "include": [
+    "apps/**/*",
+    "packages/**/*",
+    "plugins/**/*",
+    "integrations/**/*",
+    "tooling/**/*",
+    "*.ts",
+    "*.mjs"
+  ],
+  "exclude": ["**/node_modules", "**/dist", "**/coverage", "**/.turbo"]
+}

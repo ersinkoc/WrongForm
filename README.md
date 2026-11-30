@@ -1,8 +1,21 @@
-# WrongForm — Uygulama Spesifikasyon Paketi
+# WrongForm
 
-Bu paket, WrongForm'un AI kodlama ajanları tarafından uçtan uca kodlanabilmesi için hazırlanmış uygulama spesifikasyonudur. Repo köküne kopyalanır; ajanlar `AGENTS.md` dosyasından başlar.
+WrongForm, şirketlerin form oluşturması, giriş gerektirmeyen bağlantılarla yanıt toplaması, gönderileri onaylaması ve A4 belge olarak arşivlemesi için tasarlanan, MIT lisanslı bir platformdur. Uygulama geliştirme sırası ve kabul ölçütleri faz dosyalarında izlenir.
 
-## İçerik
+## Geliştirme
+
+`.nvmrc` dosyasındaki Node.js sürümü ve `package.json` dosyasındaki pnpm sürümüyle:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+pnpm verify
+pnpm build
+```
+
+Yerel PostgreSQL ve Mailpit'i başlatmak için `pnpm dev:services` çalıştırın. Mailpit arayüzü yerel 8025 portunda, SMTP 1025 portunda ve PostgreSQL 5432 portunda dinler.
+
+## Şartnameler
 
 | Dosya | Ne anlatır |
 | --- | --- |
@@ -16,14 +29,6 @@ Bu paket, WrongForm'un AI kodlama ajanları tarafından uçtan uca kodlanabilmes
 | `docs/specs/06-plugin-sdk.md` | `definePlugin`, ctx API'leri, hook ve event katalogları |
 | `docs/specs/07-api.md` | REST API uç noktaları, kimlik doğrulama, hata formatı |
 | `docs/specs/phases/phase-1-core.md` … `phase-8-ecosystem.md` | Her faz: hedef, tasarım, numaralı görevler, kabul kriterleri, çıkış kapısı |
-
-## Nasıl kullanılır
-
-1. Paketi boş repo köküne kopyala (`AGENTS.md` kökte, `docs/specs/` altında diğerleri).
-2. Claude Code kullanıyorsan kökte `CLAUDE.md` oluşturup içine `@AGENTS.md` yaz; diğer ajanlar `AGENTS.md`'yi doğrudan okur.
-3. Ajana şu komutla başlat: *"AGENTS.md'yi oku, ardından `docs/specs/phases/phase-1-core.md` içindeki P1-T01 görevini uygula."*
-4. Her görev bitiminde ajan, faz dosyasındaki görev kutusunu işaretler ve `docs/adr/` altına gerekiyorsa karar kaydı yazar.
-5. Bir fazın **çıkış kapısı** maddelerinin tamamı yeşil olmadan sonraki faza geçilmez.
 
 ## Görev kimlikleri
 

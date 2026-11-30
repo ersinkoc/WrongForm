@@ -131,6 +131,8 @@ tooling/
 | `apps/server` | `kernel` ve çekirdek servisler; eklentileri sadece dinamik yükler |
 | `apps/admin`, `apps/runtime` | `builder-react`, `renderer`, `ui`, `sdk-js`, `plugin-sdk` |
 
+Tablodaki WrongForm paketleri çalışma alanının iç bağımlılıklarıdır. Saf paketlerin harici çalışma zamanı bağımlılıkları bu tabloda izin verilen @oxog paketleriyle sınırlıdır. Eklenti dış bağımlılıkları eklentinin `package.json` dosyasında bildirilir. CodeGuardian, paket sınırını aşan göreli import'ları ve `src`/ `dist` altına doğrudan erişimi de denetler.
+
 ## 7. Eklentilerin istemcide yüklenmesi
 
 - Her eklenti `runtime`, `builder`, `print` entry'lerini önceden derlenmiş ESM bundle olarak yayınlar (`dist/runtime.js` vb.).

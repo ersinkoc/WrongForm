@@ -1,0 +1,11 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "plugins/*"
+  - "plugins/examples/*"
+  - "integrations/*"
+  - "tooling/*"
+
+allowBuilds:
+  "@oxog/kairos": false
+  esbuild: true

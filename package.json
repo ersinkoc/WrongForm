@@ -1,0 +1,57 @@
+{
+  "name": "wrongform",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": "^24.11.0 || ^26.0.0"
+  },
+  "codeguardian": {
+    "tsconfig": "./tsconfig.codeguardian.json",
+    "include": [],
+    "exclude": []
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "node node_modules/typescript-native/bin/tsc --noEmit && turbo run typecheck",
+    "lint": "eslint eslint.config.mjs tooling && turbo run lint",
+    "test": "vitest run",
+    "test:spikes": "vitest run tooling/spikes",
+    "codeguardian": "node tooling/codeguardian-rules/run.ts",
+    "verify": "pnpm typecheck && pnpm lint && pnpm codeguardian && pnpm test",
+    "dev:services": "docker compose -f docker-compose.dev.yml up -d --wait"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@hono/node-server": "2.1.11",
+    "@oxog/codeguardian": "1.0.2",
+    "@oxog/dragkit": "1.0.1",
+    "@oxog/emitter": "1.1.0",
+    "@oxog/i18n": "0.1.2",
+    "@oxog/kairos": "1.1.0",
+    "@oxog/plugin": "1.0.3",
+    "@oxog/spark": "1.1.1",
+    "@oxog/statekeeper": "1.0.0",
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/ws": "8.18.2",
+    "@vitest/browser-playwright": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.16.0",
+    "hono": "4.13.23",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsup": "9.0.0",
+    "turbo": "2.11.13",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "typescript-native": "npm:typescript@7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2",
+    "ws": "8.23.1"
+  }
+}

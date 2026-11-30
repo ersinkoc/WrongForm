@@ -148,7 +148,7 @@ core.rate_limit_buckets (
 ## 3. Görevler
 
 ### P1-T01 — Monorepo iskeleti ve @oxog spike'ı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: —
 - Referans: `02-conventions.md §1, §8, §9, §10`, `01-architecture.md §6`
 - Dosyalar: kök `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `tooling/tsconfig/*`, `tooling/eslint-config/*`, `tooling/codeguardian-rules/*`, `docker-compose.dev.yml`, `.github/workflows/ci.yml`, `docs/adr/0001-*.md`…
@@ -170,6 +170,7 @@ core.rate_limit_buckets (
   - Boş bir `packages/example` ile `pnpm verify` yeşil.
   - Kural ihlali içeren örnek dosya ile `pnpm verify` kırmızı (codeguardian çalışıyor).
   - Spike ADR'leri yazılmış, her biri `Durum: Kabul edildi` veya `Önerildi`.
+- Doğrulama: `pnpm verify` Node ve Chromium'da geçer. `packages/example` altına eklenen geçici `console.log` örneği doğrulamayı `wrongform/no-console-log` kuralıyla durdurur. Paket denemeleri ve eksikler ADR 0002–0008'de kayıtlıdır.
 
 ### P1-T02 — `@wrongform/schema`
 - [ ] Durum

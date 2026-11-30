@@ -8,6 +8,7 @@
 - `any` yasak; `unknown` + vld ile daraltma. `as` cast'i sadece testlerde ve tip daraltması kanıtlanmış yerlerde, yanında yorumla.
 - Public API'ler `index.ts` üzerinden; derin import (`@wrongform/engine/src/...`) yasak.
 - Build: kütüphaneler için `tsup` (ESM + d.ts), uygulamalar için Vite.
+- Tip denetiminde TypeScript 7 kullanılır. TypeScript'in klasik JavaScript derleyici API'sine ihtiyaç duyan ESLint, CodeGuardian ve tsup için TypeScript 6 ayrı bir geliştirme bağımlılığı olarak tutulur (ADR 0001).
 
 ## 2. İsimlendirme
 
@@ -161,7 +162,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 
 ## 9. Test
 
-- Birim: `vitest`. Property-based: `fast-check`. E2E: `@playwright/test`. Erişilebilirlik: `axe-core`.
+- Birim: `vitest`. İzomorfik paketler için aynı testler Vitest'in Node ve Playwright Chromium projelerinde çalışır. Property-based: `fast-check`. E2E: `@playwright/test`. Erişilebilirlik: `axe-core`.
 - Kapsam: `engine`, `kernel`, `schema`, `builder-core`, `workflow-engine` ≥ %95 satır; diğer paketler ≥ %80.
 - DB testleri gerçek Postgres'e karşı çalışır (testcontainers yerine `pnpm dev`'in başlattığı postgres + her test dosyası için ayrı schema veya transaction rollback).
 - Her eklenti `@wrongform/testing` plugin test kit'inden geçer (`06-plugin-sdk.md §10`).
