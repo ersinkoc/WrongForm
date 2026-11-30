@@ -192,7 +192,7 @@ core.rate_limit_buckets (
 - Doğrulama: Node ve Chromium aynı 27 schema testini geçer. `pnpm verify` satır kapsamı %97,95 ölçer ve %95 altını reddeder.
 
 ### P1-T03 — Engine: lexer, parser, AST
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T02
 - Referans: `05-expression-language.md §2, §5, §8`
 - Dosyalar: `packages/engine/src/expr/{lexer,parser,ast,printer,errors}.ts`
@@ -205,6 +205,7 @@ core.rate_limit_buckets (
   - Gramerdeki her üretim için test; öncelik tablosu testleri.
   - Property test: rastgele AST → print → parse → aynı AST (fast-check, 10.000 örnek).
   - Hatalı girdilerde exception yok; `Result` döner.
+- Doğrulama: 10.000 gidiş-dönüş örneği ve konumlu hata testleri Node ve Chromium'da geçer. Engine ifade ayrıştırıcısı satır kapsamı %99,08.
 
 ### P1-T04 — Engine: statik analiz
 - [ ] Durum

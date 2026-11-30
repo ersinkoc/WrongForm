@@ -37,6 +37,10 @@ string       = "'" { char | "\'" } "'" | '"' { char | '\"' } '"' ;
 
 Karşılaştırma operatörleri zincirlenemez (`a < b < c` sözdizimi hatası). Yorum satırı yoktur.
 
+Tanımlayıcılar ASCII harfle başlar. `true`, `false`, `null`, `and`, `or`, `not` ve `in` ayrılmış sözcüklerdir. Dizgeler iki tırnak türünden biriyle yazılabilir. Ters eğik çizgi ile iki tırnak, ters eğik çizgi, `n`, `r`, `t`, `b`, `f` ve dört hex haneli `u` kaçışı yazılabilir.
+
+`parseExpression(source)` anlamı taşıyan AST'yi ve hata halinde `Result` içinde tanılamayı döndürür. Tanılama aralığı sıfırdan başlayan, bitişi hariç UTF-16 indeksleridir. `printExpression` operatör takma adlarını `and`, `or` ve `not` olarak yazar ve AST'yi koruyacak parantezleri ekler.
+
 ## 3. Referanslar ve bağlam
 
 | Referans | Anlam |
@@ -93,13 +97,14 @@ Her alan tipinin tanımı `exprType` bildirir (ör. `core-fields/multiselect` �
 ## 5. Operatör önceliği (yüksekten düşüğe)
 
 1. `.` `[]` (üye erişimi)
-2. tekli `-`, `not`/`!`
+2. tekli `-`
 3. `*` `/` `%`
 4. `+` `-`
 5. `==` `!=` `<` `<=` `>` `>=` `in` `not in`
-6. `and` `&&`
-7. `or` `||`
-8. `? :`
+6. `not` `!`
+7. `and` `&&`
+8. `or` `||`
+9. `? :`
 
 ## 6. Standart fonksiyonlar
 
@@ -171,7 +176,7 @@ interface ExprFunctionDef {
 | Limit | Değer | Aşılırsa |
 | --- | --- | --- |
 | İfade kaynak uzunluğu | 2.000 karakter | `expr.too_long` (yayın hatası) |
-| AST derinliği | 32 | `expr.too_deep` |
+| AST ve ayrıştırma iç içe geçme derinliği | 32 | `expr.too_deep` |
 | Tek tam değerlendirmede adım bütçesi | 200.000 AST düğüm ziyareti | Değerlendirme durur, kalan hücreler `null`, `engine.budget_exceeded` |
 | Liste fonksiyonu girdisi | 1.000 eleman | İlk 1.000 işlenir, tanılama |
 | Repeat iç içe derinliği | 3 | Yayın hatası |
