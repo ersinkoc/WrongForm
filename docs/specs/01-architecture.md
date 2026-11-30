@@ -48,6 +48,8 @@ Sunucu yaşam döngüsü başlatılmış kernel ve altyapının kapanışını d
 
 `startConfiguredServer`, doğrulanacak ayar nesnesini ve kurulum bağlantısı, çalışma zamanı havuzları, kuyruk, outbox dinleyicisi ve kapanış fonksiyonundan oluşan altyapıyı alır. Kernel migration'ları tamamlanır, pg-boss başlatılır ve yapılandırılmış mod çalışır. HTTP modlarında yönetim dağıtımı, ortak tarayıcı modülleri ve hazır çekirdek API rotaları birlikte açılır. Worker modu statik dağıtım okumaz. Hazır olma kontrolü çalışma zamanı bağlantılarını, açılışta doğrulanmış migration kayıtlarını ve yapılandırılmış çekirdek eklentileri denetler.
 
+Kurulum binarisi `tooling/wrongform-cli` içinden sunucu komutlarını Postgres adaptörüyle birleştirir. Migration'lar uygulanmış bir veritabanında `wrongform create-platform-admin --database-url-file <yol> --email <adres> --name <ad>` ilk platform yöneticisini oluşturur. Parola stdin'den bir UTF-8 satırı olarak alınır. Bağlantının `wrongform_platform` rolüne geçiş yetkisi olmalıdır. Komut hesap kimliğini yazdırır. Herhangi bir platform yöneticisi zaten kayıtlıysa veya e-posta başka hesaba aitse işlem reddedilir.
+
 ## 4. Kernel açılış sırası
 
 1. Konfigürasyonu yükle (`@oxog/config` + `@oxog/envguard`); `WRONGFORM_*` ortam değişkenleri ve `wrongform.config.ts`.

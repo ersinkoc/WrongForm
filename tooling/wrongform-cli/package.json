@@ -1,0 +1,16 @@
+{
+  "name": "@wrongform/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "wrongform": "./dist/cli.js" },
+  "scripts": {
+    "build": "tsup src/cli.ts --format esm --clean",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@wrongform/postgres": "workspace:*",
+    "@wrongform/server": "workspace:*"
+  }
+}

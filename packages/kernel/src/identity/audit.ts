@@ -5,6 +5,7 @@ export type LoginMethod = 'password' | 'magic-link'
 export type MfaStage = 'enrollment' | 'verification'
 
 interface AuditData {
+  'auth.platform_admin.created': Record<string, never>
   'auth.login.accepted': { method: LoginMethod; mfaPending: boolean }
   'auth.login.failed': { method: LoginMethod }
   'auth.mfa.enrolled': { method: 'totp' }

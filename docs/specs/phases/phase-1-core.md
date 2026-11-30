@@ -109,7 +109,7 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 - İlk TOTP kaydı oturum ve CSRF ile başlatılır. İlk kod doğrulaması faktörü etkinleştirir, diğer oturumları iptal eder ve mevcut oturum token'ını yeniler. Giriş doğrulamasında TOTP sayacı veya kurtarma kodu, oturum rotasyonuyla aynı transaction'da tüketilir.
 - **Oturum:** `wf_session` cookie (HttpOnly, Secure, SameSite=Lax), sunucu tarafında `sessions` tablosu, kayan son kullanma (varsayılan 12 sa), MFA zorunluysa `mfa_verified_at` olmadan sadece `/auth/mfa/*` ve `/auth/logout` uçları açık.
 - Oturum deposu süre kontrolünü satır kilidini aldıktan sonra Postgres saatiyle yapar. Yeni oturum tenant seçilmeden oluşturulur. Etkin TOTP kaydı veya platform MFA kuralı uygulanıyorsa doğrulama bekleyen oturumun süresi ilk oluşturulduğu değerde kalır. Genel HTTP kimliği yalnız doğrulaması tamamlanmış oturumdan üretilir.
-- **Platform admin:** ilk kurulumda CLI veya kurulum sihirbazı ile oluşturulur; MFA zorunlu (`security.mfaRequiredForPlatformAdmins`, varsayılan true).
+- **Platform admin:** ilk kurulumda CLI veya kurulum sihirbazı ile oluşturulur; MFA zorunlu (`security.mfaRequiredForPlatformAdmins`, varsayılan true). CLI, ilk hesabı ve platform kapsamlı `auth.platform_admin.created` denetim kaydını tek işlemde yazar. Denetim satırında sistem aktörü ve kullanıcı kimliği bulunur.
 
 Auth yöntemleri `authProviders` registry'sine eklenti olarak kaydedilir:
 
@@ -1144,9 +1144,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Kernel sunucu alanını, WFX işlevini ve event aboneliğini kaydeder, HTTP rotası selamlama döner. Chromium üç istemci kaydını ve runtime ile print bileşenlerinin çıktısını doğrular.
 - Doğrulama: `pnpm verify` içindeki canlı sunucu testi, üretim CLI ve ortak tarayıcı paketleriyle dört ortamı doğrular.
 
+### P1-T24a — İlk platform yöneticisi CLI komutu
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T17b, P1-T17c, P1-T17g
+- Referans: `01 §3`, `02 §1, §11`, bu dosya §2.4, `ADR 0106`
+- Dosyalar: `apps/server/{src/cli.ts,package.json}`, `packages/kernel/src/{index,identity/{audit,platform-admin,platform-admin.test}}.ts`, `packages/postgres/src/platform-admin.integration.test.ts`, `tooling/wrongform-cli/*`, kök `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `README.md`
+- İş: Migration uygulanmış PostgreSQL'de ilk platform yöneticisini `wrongform create-platform-admin` ile oluştur. Hesabı ve platform denetim satırını aynı transaction'da yaz. Kurulum parolası stdin, bağlantı URL'si dosya yoluyla alınır.
+- Kabul kriterleri: İki eşzamanlı komuttan yalnızca biri hesap oluşturur. Var olan kullanıcı yükseltilmez ve yönetici parolası değiştirilmez. Geçerli parola scrypt ile doğrulanır, ilk girişte MFA uygulanır ve denetim kaydı sır içermez.
+- Doğrulama: Derlenmiş CLI ve PostgreSQL 19 testleri eşzamanlı kurulum, e-posta çakışması, şifrenin korunması, denetim hatasında geri alma ve MFA gereksinimini doğruladı. `pnpm verify`, `pnpm test:db` ve `pnpm build` başarılı.
+
 ### P1-T24 — Paketleme ve kurulum
 - [ ] Durum
-- Bağımlılık: P1-T22
+- Bağımlılık: P1-T22, P1-T24a
 - Referans: `01 §3`, `02 §1`
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).

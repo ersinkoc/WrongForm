@@ -23,7 +23,7 @@
     "lint": "eslint eslint.config.mjs tooling && turbo run lint",
     "test": "vitest run --coverage",
     "test:isomorphic": "turbo run build --filter=@wrongform/schema && playwright test --config playwright.isomorphic.config.ts",
-    "test:db": "node tooling/db-tests/run.ts && turbo run build --filter=@wrongform/testing --filter=@wrongform/server --filter=@wrongform/admin --filter=@wrongform/plugin-audit --filter=@wrongform/plugin-auth-password --filter=@wrongform/plugin-auth-totp --filter=@wrongform/plugin-auth-magic-link --filter=@wrongform/plugin-example-hello && WRONGFORM_DATABASE_TESTS=1 vitest run --project node packages/postgres/src",
+    "test:db": "node tooling/db-tests/run.ts && turbo run build --filter=@wrongform/testing --filter=@wrongform/cli --filter=@wrongform/admin --filter=@wrongform/plugin-audit --filter=@wrongform/plugin-auth-password --filter=@wrongform/plugin-auth-totp --filter=@wrongform/plugin-auth-magic-link --filter=@wrongform/plugin-example-hello && WRONGFORM_DATABASE_TESTS=1 vitest run --project node packages/postgres/src",
     "test:spikes": "vitest run tooling/spikes",
     "codeguardian": "node tooling/codeguardian-rules/run.ts",
     "verify": "pnpm typecheck && pnpm lint && pnpm codeguardian && pnpm test",
