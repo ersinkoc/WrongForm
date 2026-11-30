@@ -20,4 +20,8 @@ Yerel düzeltme 471 kaynak testini geçti. Temiz kurulan arşiv Node 24 ve 26'da
 
 Ayrı WrongForm çalışma kopyasında aday paket `ctx.net.fetch` cephesine bağlandı. Testler kurulum onayını, adres denetimini, yönlendirme ve boyut sınırını, zaman aşımını ve istek iptalini doğruladı. Yerel TLS bağlantısında özgün sertifika adı doğrulandı. Aday kopyada `pnpm verify` 1.239, `pnpm test:db` 44 testle geçti.
 
+Yerel `1.1.0` adayı (`3e07994`) Node 22, 24 ve 26'da lint, tip ve kapsam denetimlerini 471 kaynak testiyle geçti. Temiz kurulmuş arşivde ana giriş ve React adaptörü ESM ve CommonJS için NodeNext ile derlendi. İki paket testi gerçek HTTP yanıtının durumunu, Location başlığını ve okunmamış gövdesini doğruladı. Aynı testler Node 18.20.8'de de geçti. Üç temiz derleme aynı arşivi üretti.
+
+WrongForm adayındaki `8856788` bu arşivi kullanır. `pnpm verify --maxWorkers=2` 1.255, `pnpm test:db` 45 testle geçti. Temiz Docker kurulumunda Chromium ile ilk yönetici kurulumu, TOTP, e-posta daveti ve yeniden başlatma sonrası giriş doğrulandı. npm'de son sürüm `1.0.0` olarak doğrulandı.
+
 Kaynak: [RequestKit](https://github.com/ersinkoc/RequestKit), npm 1.0.0 dağıtımı `dist/index.{d.ts,js}`.
