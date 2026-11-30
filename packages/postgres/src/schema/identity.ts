@@ -95,6 +95,7 @@ export const workspaceGrants = core.table('workspace_grants', {
   permissions: text('permissions').array().notNull(),
 }, table => [
   check('workspace_grants_principal_type_check', sql`${table.principalType} IN ('user', 'role')`),
+  index('workspace_grants_tenant_principal_idx').on(table.tenantId, table.principalType, table.principalId),
   foreignKey({
     name: 'workspace_grants_tenant_id_workspace_id_fkey',
     columns: [table.tenantId, table.workspaceId],

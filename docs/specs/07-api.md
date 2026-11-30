@@ -257,4 +257,6 @@ Sistem rolleri (her tenant'ta otomatik):
 | `reviewer` | `forms:read`, `submissions:read|edit|comment`, `documents:read|generate`, `analytics:read` |
 | `viewer` | `forms:read`, `submissions:read`, `analytics:read` |
 
-Workspace grant'leri bu izinleri workspace kapsamına daraltır veya genişletir; çözüm: kullanıcının tenant rolü ∪ workspace grant'leri, form işlemlerinde formun workspace zinciri yukarı doğru taranır.
+Tenant rolü izinleri bütün tenant'ta geçerlidir. Bir çalışma alanına bağlı form işleminde, rol izinlerine kullanıcının ve mevcut rolünün o çalışma alanında ve atalarında aldığı grant'ler eklenir. Workspace grant'leri tenant kapsamındaki işlemlere yetki vermez. Yetki adları tam eşleşir. Sistem rolü tablosundaki `forms:*`, katalogdaki form izinlerinin kısaltmasıdır.
+
+Askıya alınmış tenant'a ait doğrulanmış üyenin tenant istekleri `403 tenant.suspended` döner. `/api/v1/me`, çıkış ve tenant seçimi global oturum işlemleridir. Yönetim SPA'sı başka tenant seçebilmek için ortak modüllerle açılabilir.

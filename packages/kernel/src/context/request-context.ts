@@ -21,10 +21,14 @@ export interface RequestContext {
 }
 
 export class RequestContextStore {
-  readonly #storage = new AsyncLocalStorage<RequestContext>()
+  readonly #storage = new AsyncLocalStorage<{ readonly context: RequestContext; readonly root: RequestContext }>()
 
   current(): RequestContext | undefined {
-    return this.#storage.getStore()
+    return this.#storage.getStore()?.context
+  }
+
+  root(): RequestContext | undefined {
+    return this.#storage.getStore()?.root
   }
 
   require(): RequestContext {
@@ -34,6 +38,8 @@ export class RequestContextStore {
   }
 
   run<T>(context: RequestContext, callback: () => T): T {
-    return this.#storage.run(context, callback)
+    const current = this.root()
+    const root = current?.requestId === context.requestId && current.now === context.now ? current : context
+    return this.#storage.run({ context, root }, callback)
   }
 }

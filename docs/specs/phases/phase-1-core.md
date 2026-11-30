@@ -129,11 +129,13 @@ interface AuthProviderDef {
 ### 2.5 Yetki çözümleme
 
 ```ts
-resolvePermissions(userId, tenantId): Promise<PermissionSet>
+resolvePermissions(userId, tenantId): Promise<PermissionSet | null>
 can(perms: PermissionSet, permission: string, scope?: { workspaceId?: string }): boolean
 ```
 
-- Tenant rolü izinleri + workspace grant'leri (workspace ağacında yukarı doğru miras). Sonuç istek başına önbelleğe alınır; rol/grant değişince `member.*`/`role.*` olaylarıyla önbellek temizlenir.
+- Yetki çözümleme, oturumla doğrulanmış kullanıcı ve aktif üyeliğin tenant rolüyle başlar. Kullanıcıya veya mevcut role verilen workspace grant'leri alt çalışma alanlarına miras kalır. Kökten erişilemeyen çalışma alanlarında grant uygulanmaz. Tenant rolü tüm tenant'ta geçerlidir. Workspace grant'leri yalnız çağrı çalışma alanı kimliği sağladığında eklenir.
+- Rol, tenant durumu ve workspace grant'leri tek Postgres sorgusunda tenant RLS kapsamından okunur. Üyelik yoksa, aktif değilse veya tenant silinmişse sonuç `null` olur. Aktif üyenin tenant'ı askıya alınmışsa `tenant.suspended` oluşur.
+- Sonuç aynı istek ve doğrulanmış kullanıcı/tenant çifti için paylaşılır. Üyelik, rol, workspace, grant veya tenant durumu değişikliği olayı alındığında istek önbelleği temizlenir. Yeni istekler Postgres'ten okur.
 - API anahtarları `scopes` listesiyle sınırlıdır; anahtarı oluşturan kullanıcının izinlerinin alt kümesi olmak zorundadır.
 
 ### 2.6 Outbox ve işler
@@ -805,9 +807,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: kullanıcılar, şifre, oturumlar, magic link, TOTP + kurtarma kodları, `me`, tenant değiştirme, oturum iptali, rate limit, kimlik audit olayları. `notify-smtp`: `@oxog/mailer`, basit HTML+metin şablonları (`magic-link`, `invite`), i18n.
 - Kabul kriterleri: E2E (Playwright): şifreyle giriş → MFA kurulumu → çıkış → magic link ile giriş (Mailpit'ten link okunur). Kaba kuvvet denemesi limitlenir.
 
+### P1-T18a — Tenant ve workspace izin çözümleme
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T10, P1-T17f
+- Referans: `01 §5`, `03 §2–§3, §11`, `06 §6.4`, `07 §6`, bu dosya §2.5, `ADR 0087`
+- Dosyalar: `packages/kernel/{migrations/0008_workspace_grants_lookup.sql,src/{context/request-context,db/migrate.test,errors,events/catalog,index,permissions/*}.ts}`, `apps/server/src/{http/{adapter,plugin-routes},services/identity/session-management}.ts`, `packages/postgres/src/{permissions.integration.test,schema/identity}.ts`
+- İş: Yetki kataloğunu ve sistem rolü matrisini tanımla. Üyelik, tenant rolü ve miras alınan workspace grant'lerini Postgres'ten çöz. Profile ve doğrulanmış yönetim HTTP bağlamına bağla.
+- Kabul kriterleri: Sistem rollerinin her katalog izni test edilir. Gerçek DB ve HTTP testleri tenant izolasyonunu, devralmayı, aktif üyeliği, askıya alma yanıtını ve global oturum profilini doğrular. Birim testleri aynı istek içinde eşzamanlı sorgu birleştirmeyi ve olay sonrası yeniden okumayı kapsar.
+- Doğrulama: Beş sistem rolü 35 izinle karşılaştırılır. Postgres 19 ve HTTP testleri rol ve grant değişikliklerinin sonraki isteğe yansımasını, farklı tenant'taki grant'in dışarıda kalmasını, askıya alma sırasında 403 yanıtını ve global profil ile SPA kabuğunun erişilebilirliğini doğrular.
+
 ### P1-T18 — Tenancy, RBAC, workspace'ler
 - [ ] Durum
-- Bağımlılık: P1-T17
+- Bağımlılık: P1-T17, P1-T18a
 - Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
 - Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.

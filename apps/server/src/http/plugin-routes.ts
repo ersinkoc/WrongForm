@@ -1,4 +1,4 @@
-import { WfError } from '@wrongform/kernel'
+import { can, WfError } from '@wrongform/kernel'
 import type { PluginHttpRoute, RegisteredContribution, WrongformKernel } from '@wrongform/kernel'
 import { readJsonPayload } from './json.js'
 import type { HttpRequest } from './route.js'
@@ -64,7 +64,7 @@ export async function invokePluginRoute(host: PluginRouteHost, route: Route, { r
   }
   const routes = host.registries.httpRoutes
   if (tenantId !== null && !(await routes.forTenant(tenantId)).includes(route)) throw pluginRouteNotFound()
-  if (route.permission !== undefined && (tenantId === null || !permissions.tenant.has(route.permission))) {
+  if (route.permission !== undefined && (tenantId === null || !can(permissions, route.permission))) {
     throw new WfError('auth.forbidden', 'The plugin route requires a tenant permission')
   }
   if (host.plugins.status(route.pluginId)?.state !== 'ready' || routes.get(route.fullName) !== route) throw pluginRouteNotFound()

@@ -11,6 +11,8 @@ import type { HookLogger } from './hooks/pipeline.js'
 import { createPasswordVerifier } from './identity/passwords.js'
 import { PluginJobs } from './jobs/plugin-jobs.js'
 import type { PluginJobQueue } from './jobs/queue.js'
+import { createPermissionResolver } from './permissions/authorization.js'
+import type { PermissionResolver } from './permissions/authorization.js'
 import { PluginConfigurations } from './plugins/config.js'
 import { PluginHost } from './plugins/host.js'
 import { PluginKv } from './plugins/kv.js'
@@ -30,6 +32,7 @@ export * from './config/schema.js'
 export * from './registry/registry.js'
 export * from './registry/catalog.js'
 export * from './context/request-context.js'
+export * from './permissions/authorization.js'
 export * from './services/registry.js'
 export * from './plugins/manifest.js'
 export * from './plugins/permissions.js'
@@ -92,6 +95,7 @@ export interface WrongformKernel {
   readonly hooks: HookPipeline
   readonly events: PluginEvents
   readonly jobs: PluginJobs
+  readonly authorization?: PermissionResolver
   readonly secrets?: SecretStore
   readonly configurations: PluginConfigurations
   listClientBundles(tenantId: string): Promise<readonly ClientPluginBundle[]>
@@ -128,8 +132,10 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     ...(options.platformNotify ? { platformNotify: options.platformNotify } : {}),
   })
   await plugins.start(installations, failures)
+  const authorization = options.database && createPermissionResolver(options.database, requests, events.local)
   return {
     plugins, registries, requests, services, hooks, events, jobs, configurations, ...(secrets ? { secrets } : {}),
+    ...(authorization ? { authorization } : {}),
     async listClientBundles(tenantId) {
       const enabled = await options.enabledPluginIds(tenantId)
       return discoveries.flatMap(plugin => {
@@ -161,6 +167,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
       await jobs.refreshWorker()
     },
     async stop() {
+      authorization?.stop()
       try { await jobs.stopWorker() } finally { await plugins.stop() }
     },
   }

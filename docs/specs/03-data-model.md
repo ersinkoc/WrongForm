@@ -441,6 +441,7 @@ core.notifications (                   -- Faz 6, uygulama içi bildirimler
 | Tablo | İndeks |
 | --- | --- |
 | `memberships` | `(user_id, tenant_id) WHERE status = 'active'` |
+| `workspace_grants` | `(tenant_id, principal_type, principal_id)` |
 | `forms` | `(tenant_id, workspace_id) WHERE deleted_at IS NULL` |
 | `form_ops` | PK yeterli; `(form_id, created_at)` |
 | `submissions` | `(tenant_id, form_id, created_at DESC)`, `(tenant_id, form_id, status)`, `(tenant_id, respondent_email)`, GIN `(values jsonb_path_ops)`, GIN `(tags)` |

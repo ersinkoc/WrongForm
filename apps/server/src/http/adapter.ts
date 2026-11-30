@@ -10,11 +10,13 @@ import type { PluginRouteHost } from './plugin-routes.js'
 import { routePath } from './route.js'
 import type { HttpParameter, HttpRequest, HttpRoute } from './route.js'
 import { checkSessionCsrf, createResponsePolicy } from './security.js'
-import type { HttpSecurityOptions } from './security.js'
+import type { HttpIdentity, HttpSecurityOptions } from './security.js'
 
 type RequestBindings = { readonly scope: RequestContext; readonly cspNonce: string; rateLimit?: RateLimitDecision }
 type ServerEnvironment = { Bindings: RequestBindings }
-type RouteBehavior = Pick<HttpRoute, 'authentication' | 'parameters' | 'rateLimit' | 'handler'>
+type RouteBehavior = Pick<HttpRoute, 'authentication' | 'parameters' | 'rateLimit' | 'handler'> & {
+  readonly anonymousOnSuspension?: true
+}
 
 function problemResponse(error: unknown, requestId: string): Response {
   const problem = toProblem(error, requestId)
@@ -80,7 +82,14 @@ export function createHttpAdapter(
         if (!decision.allowed) throw new WfError('rate_limited', 'The request rate limit has been reached')
       }
       const input: HttpRequest = { request, params, requestId: scope.requestId, clientIp: scope.clientIp ?? null, cspNonce, consumeRateLimit }
-      const identity = route.authentication ? await security.authenticate?.(input) : undefined
+      let identity: HttpIdentity | null | undefined
+      if (route.authentication) {
+        try {
+          identity = await security.authenticate?.(input)
+        } catch (error) {
+          if (!route.anonymousOnSuspension || !(error instanceof WfError) || error.code !== 'tenant.suspended') throw error
+        }
+      }
       const dispatch = async () => {
         if (route.rateLimit && rateLimiter) {
           const rule = await route.rateLimit(input, requests.require())
@@ -121,6 +130,7 @@ export function createHttpAdapter(
   if (adminSpa) {
     const render = handle({
       authentication: 'optional',
+      anonymousOnSuspension: true,
       handler(request) {
         const { actor, tenantId } = requests.require()
         return adminSpa.render(request, actor?.kind === 'user' ? tenantId : null)

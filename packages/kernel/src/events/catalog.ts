@@ -31,6 +31,8 @@ type EventSchema = v.Schema<unknown, unknown, unknown>
 const tenant = v.strictObject({ slug: nonEmpty, planId: nonEmpty })
 const member = v.strictObject({ userId: nonEmpty, roleKey: nonEmpty })
 const plugin = v.strictObject({ pluginId: pluginIdSchema, version: nonEmpty })
+const role = v.strictObject({ key: nonEmpty })
+const workspace = v.strictObject({ workspaceId: nonEmpty })
 const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'tenant.created': tenant,
   'tenant.updated': tenant,
@@ -40,6 +42,14 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'member.removed': member,
   'plugin.enabled': plugin,
   'plugin.disabled': plugin,
+  'member.updated': member,
+  'role.created': role,
+  'role.updated': role,
+  'role.deleted': role,
+  'workspace.created': workspace,
+  'workspace.updated': workspace,
+  'workspace.deleted': workspace,
+  'workspace.grants_changed': workspace,
 }
 
 export class EventCatalog {
