@@ -636,9 +636,9 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - [x] Durum
 - Bağımlılık: P1-T13
 - Referans: `06 §1`, `01 §7`
-- Dosyalar: `tooling/create-wrongform-plugin/{package.json,tsconfig.json,src/build.ts,src/source.ts}`, `tsconfig.json`
+- Dosyalar: `tooling/create-wrongform-plugin/{package.json,tsconfig.json,src/build.ts,src/build.test.ts,src/source.ts}`, `tsconfig.json`
 - İş: Giriş başına ESM bundle ve SHA-256 SRI üret. Dağıtım manifestini kernel şemasıyla doğrula. Paketlenmiş girişleri conformance testine geçir.
-- Kabul kriterleri: Dört giriş ayrı paketlenir. Paylaşılan React, SDK ve vld harici kalır. Değişen bundle tespit edilir. Konfigürasyon şeması sunucu export'undan yüklenir.
+- Kabul kriterleri: Dört giriş ayrı paketlenir. Paylaşılan React, SDK ve vld harici kalır. Değişen bundle tespit edilir. Konfigürasyon şeması sunucu export'undan yüklenir. Hazırlık geçici dosyalarla yapılır ve tamamlanan dağıtımda yalnız yayımlanmış artefaktlar kalır.
 
 ### P1-T15 — Eklenti CLI'ı ve build
 - [x] Durum
@@ -1254,6 +1254,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: `pnpm dev` ile geliştirme Postgres'ini, API ve worker'ı ve Vite yönetim arayüzünü birlikte çalıştır. Uygulama bağlantı rolleri, migration ve ilk yönetici kurulumunu dağıtımla paylaş.
 - Kabul kriterleri: Temiz başlangıçta tarayıcı sihirbazı ve API hazır olur. Vite yönetim değişikliklerini açık tarayıcıya yansıtır. Sunucu bağımlılığı değiştiğinde Turbo yeniden derler ve süreci yeniler. Yeniden başlatmalar yerel veriyi ve anahtarları korur. PostgreSQL test servisi ayrı kalır.
 - Doğrulama: `pnpm dev` temiz Compose projesinde sihirbazı açtı. Chromium Vite sayfa yenilemesini doğruladı. Sunucu kaynağı değiştiğinde API süreci yenilendi, Vite ve PostgreSQL süreçleri ile kurulum anahtarı korundu. `pnpm verify --maxWorkers=2`, `pnpm test:db`, `pnpm build` ve `deploy/smoke.sh` geçti.
+- Önceki sürümde dördüncü eklenti düzenlemesi geçici `dist` dizini kaldırılırken izleyiciyi kapattı. Dosya tabanlı hazırlıkla aynı izleme oturumu art arda 12 arka uç yeniden başlatmasını tamamladı ve ön yüz süreci korundu.
 
 ### P1-T24h — Sihirbazda SMTP kurulumu
 
