@@ -39,18 +39,87 @@ async function selectOrganization(page: Page, name: string) {
   return document
 }
 
-async function post(page: Page, path: string, data: object) {
-  return write(page, path, 'POST', data)
-}
-
-async function write(page: Page, path: string, method: 'POST' | 'PATCH', data: object, headers?: Record<string, string>) {
+async function patch(page: Page, path: string, data: object, etag: string) {
   const csrf = (await page.context().cookies()).find(cookie => cookie.name === 'wf_csrf')?.value ?? expect.unreachable('Missing browser CSRF cookie')
-  return page.request.fetch(new URL(path, page.url()).href, { method, data, headers: { ...headers, 'X-WF-CSRF': csrf } })
+  return page.request.patch(new URL(path, page.url()).href, { data, headers: { 'If-Match': etag, 'X-WF-CSRF': csrf } })
 }
 
 async function choose(page: Page, field: string, option: string) {
   await page.getByRole('dialog').getByRole('combobox', { name: field }).click()
   await page.getByRole('option', { name: option, exact: true }).click()
+}
+
+async function exercisePlatformTenancy(page: Page, owner: string) {
+  const dialog = page.getByRole('dialog')
+  const open = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  const nameField = dialog.getByRole('textbox', { name: 'Name', exact: true })
+  const fillLimit = (limit: string, value: string) => dialog.getByRole('spinbutton', { name: limit, exact: true }).fill(value)
+  const openInDialog = (name: string) => dialog.getByRole('button', { name, exact: true }).click()
+  const save = () => openInDialog('Save changes')
+  const get = (path: string) => page.request.get(new URL(path, page.url()).href)
+  const planPath = '/api/platform/v1/plans/fixture'
+
+  await page.getByRole('link', { name: 'Platform plans' }).click()
+  await open('Create plan')
+  await dialog.getByRole('textbox', { name: 'Plan ID', exact: true }).fill('fixture')
+  await nameField.fill('Fixture')
+  await fillLimit('Member limit', '5')
+  await fillLimit('Form limit', '0')
+  await save()
+  await browserExpect(page.getByRole('rowheader', { name: 'Fixture', exact: true })).toBeVisible()
+  expect(await (await get(planPath)).json()).toMatchObject({ limits: { forms: 0, members: 5, customDomains: null } })
+
+  await open('Edit Fixture')
+  await browserExpect(dialog.getByRole('spinbutton', { name: 'Form limit', exact: true })).toHaveValue('0')
+  const etag = (await get(planPath)).headers().etag ?? expect.unreachable('Missing plan revision')
+  expect((await patch(page, planPath, { limits: { forms: 3 } }, etag)).status()).toBe(200)
+  await fillLimit('Form limit', '9')
+  await save()
+  await browserExpect(dialog.getByRole('alert')).toContainText('This record changed')
+  await openInDialog('Close')
+
+  await open('Edit Fixture')
+  await browserExpect(dialog.getByRole('spinbutton', { name: 'Form limit', exact: true })).toHaveValue('3')
+  await nameField.fill('Standard')
+  await fillLimit('Form limit', '')
+  await save()
+  await browserExpect(page.getByRole('rowheader', { name: 'Standard' })).toBeVisible()
+  expect(await (await get(planPath)).json()).toMatchObject({ name: 'Standard', limits: { forms: null, members: 5 } })
+
+  await open('Create plan')
+  await dialog.getByRole('textbox', { name: 'Plan ID', exact: true }).fill('advanced')
+  await nameField.fill('Advanced')
+  await save()
+  await browserExpect(page.getByRole('rowheader', { name: 'Advanced' })).toBeVisible()
+  await page.getByRole('link', { name: 'Platform tenants' }).click()
+
+  for (const [slug, name] of [['primary', 'Primary team'], ['other', 'Other team']] as const) {
+    await open('Create organization')
+    await nameField.fill(name)
+    await dialog.getByRole('textbox', { name: 'Slug', exact: true }).fill(slug)
+    await dialog.getByRole('textbox', { name: 'Owner account ID', exact: true }).fill(owner)
+    await choose(page, 'Plan', 'Standard · fixture')
+    await save()
+    await browserExpect(page.getByRole('rowheader', { name })).toBeVisible()
+  }
+
+  const other = page.getByRole('row', { name: /Other team/ })
+  await open('Edit Other team')
+  await choose(page, 'Plan', 'Advanced · advanced')
+  await choose(page, 'Status', 'Suspended')
+  await save()
+  await browserExpect(other.getByRole('cell', { name: 'Suspended' })).toBeVisible()
+  await browserExpect(other.getByRole('cell', { name: 'advanced', exact: true })).toBeVisible()
+  const tenants = v.object({ items: v.array(v.object({ id: v.string(), slug: v.string() })) }).parse(await (await get('/api/platform/v1/tenants')).json())
+  const otherId = tenants.items.find(tenant => tenant.slug === 'other')?.id ?? expect.unreachable('Missing secondary tenant')
+  expect(await (await get(`/api/platform/v1/tenants/${otherId}`)).json()).toMatchObject({ planId: 'advanced', status: 'suspended' })
+
+  await open('Edit Other team')
+  await choose(page, 'Status', 'Active')
+  await save()
+  await browserExpect(other.getByRole('cell', { name: 'Active' })).toBeVisible()
+  expect(await (await get(`/api/platform/v1/tenants/${otherId}`)).json()).toMatchObject({ planId: 'advanced', status: 'active' })
+  return tenants.items.find(tenant => tenant.slug === 'primary')?.id ?? expect.unreachable('Missing primary tenant')
 }
 
 async function exerciseAccessManagement(page: Page) {
@@ -151,7 +220,7 @@ async function exercisePluginManagement(page: Page) {
   await configure()
   await browserExpect(limit).toHaveValue('3')
   const etag = (await get(path)).headers().etag ?? expect.unreachable('Missing plugin revision')
-  expect((await write(page, path, 'PATCH', { config: { limit: 5 } }, { 'If-Match': etag })).status()).toBe(200)
+  expect((await patch(page, path, { config: { limit: 5 } }, etag)).status()).toBe(200)
   await limit.fill('6')
   await save()
   await browserExpect(dialog.getByRole('alert')).toContainText('This record changed')
@@ -231,13 +300,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(heading(operator, 'Platform tenants')).toBeVisible()
           expect(new URL(operator.url()).pathname).toBe('/admin/platform/tenants')
 
-          const plans = { forms: null, members: 5, submissionsPerMonth: null, storageBytes: null, aiTokensPerMonth: null, customDomains: null }
-          expect((await post(operator, '/api/platform/v1/plans', { id: 'fixture', name: 'Fixture', limits: plans })).status()).toBe(201)
-          const provision = (slug: string, name: string) => post(operator, '/api/platform/v1/tenants', { slug, name, planId: 'fixture', ownerUserId: owner })
-          const created = await provision('primary', 'Primary team')
-          expect(created.status()).toBe(201)
-          expect((await provision('other', 'Other team')).status()).toBe(201)
-          const { id: tenantId } = v.object({ id: v.string() }).parse(await created.json())
+          const tenantId = await exercisePlatformTenancy(operator, owner)
           await pool.query(`INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1, $2, true)`, [tenantId, example.id])
           await operator.reload()
           await browserExpect(operator.getByRole('rowheader', { name: 'Primary team' })).toBeVisible()
@@ -340,6 +403,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(heading(editor, 'Overview')).toBeVisible()
           await selectOrganization(editor, 'Primary team')
           await browserExpect(heading(editor, 'Overview')).toBeVisible()
+          await browserExpect(editor.getByRole('link', { name: 'Platform plans' })).toHaveCount(0)
+          await editor.goto(`${base}/admin/platform/plans`)
+          await browserExpect(heading(editor, 'You don’t have access to this page')).toBeVisible()
+          await editor.goto(`${base}/admin/platform/tenants`)
+          await browserExpect(heading(editor, 'You don’t have access to this page')).toBeVisible()
           await browserExpect(editor.getByRole('link', { name: 'Plugins' })).toHaveCount(0)
           await editor.goto(`${base}/admin/settings/plugins`)
           await browserExpect(heading(editor, 'You don’t have access to this page')).toBeVisible()

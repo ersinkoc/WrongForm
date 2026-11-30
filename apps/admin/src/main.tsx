@@ -25,6 +25,7 @@ const Roles = lazy(() => import('./pages/settings/roles.js'))
 const Workspaces = lazy(() => import('./pages/settings/workspaces.js'))
 const ApiKeys = lazy(() => import('./pages/settings/api-keys.js'))
 const PlatformTenants = lazy(() => import('./pages/platform/tenants.js'))
+const PlatformPlans = lazy(() => import('./pages/platform/plans.js'))
 
 interface ProtectedPage extends NavigationPage {
   readonly component?: ComponentType
@@ -42,6 +43,7 @@ const pages: readonly ProtectedPage[] = [
   { path: '/admin/settings/plugins', label: 'navigation.plugins', component: Plugins, permission: 'plugins:read' },
   { path: '/admin/settings/audit', label: 'navigation.audit', component: Audit, permission: 'audit:read' },
   { path: '/admin/platform/tenants', label: 'navigation.platform', component: PlatformTenants, platform: true },
+  { path: '/admin/platform/plans', label: 'navigation.platformPlans', component: PlatformPlans, platform: true },
   { path: '/admin/account/security', label: 'navigation.security', component: Security },
 ]
 
@@ -70,7 +72,10 @@ function Overview({ profile }: { readonly profile: AccountProfile }) {
         <h2>{membership.tenantName}</h2>
         {profile.permissions.tenant.includes('tenant:read') && <Link href="/admin/settings/general">{t('navigation.general')}</Link>}
       </> : <p>{t(profile.memberships.length ? 'home.noTenant' : 'home.noMemberships')}</p>}
-      <dl className={styles.details}><div><dt>{t('home.account')}</dt><dd>{profile.user.email}</dd></div></dl>
+      <dl className={styles.details}>
+        <div><dt>{t('home.account')}</dt><dd>{profile.user.email}</dd></div>
+        <div><dt>{t('home.accountId')}</dt><dd><code>{profile.user.id}</code></dd></div>
+      </dl>
     </Card>
   </>
 }

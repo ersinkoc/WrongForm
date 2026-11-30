@@ -1077,9 +1077,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Canlı tarayıcı etkinleştirme, bağımlılık reddi, tipli ayar girişi, güncel olmayan ayarların reddi ve şifreli sır yazımını doğrular. Okuma izni yazım arayüzü açmaz.
 - Doğrulama: Chromium ve Postgres ile tipli ve JSON ayar kaydı, eşzamanlı yazım, bağımlılık, sır girişi ve salt okuma izni doğrulandı. `pnpm verify`, `pnpm test:db` ve `pnpm build` başarılı.
 
+### P1-T22d — Platform planları ve tenant yönetimi ekranları
+
+- [x] Durum
+- Bağımlılık: P1-T18b, P1-T18c, P1-T22a
+- Referans: `02 §6–§7`, `07 §4.3`, `ADR 0088–0089`, `ADR 0104`
+- Dosyalar: `apps/admin/{locales/*,src/{main,api}.tsx,src/pages/platform/*}`, `packages/sdk-js/src/{index,schemas}.ts`, `packages/postgres/src/admin.integration.test.ts`
+- İş: Platform yöneticisinin plan ve limit oluşturup düzenlemesini, aktif bir hesapla tenant açmasını, tenant adını ve planını değiştirmesini, askıya alma ve etkinleştirmeyi mevcut API'ye bağla.
+- Kabul kriterleri: Canlı tarayıcı, MFA sonrası plan ve tenant oluşturma, sınırsız ve sıfır limit ayrımı, güncel olmayan plan kaydının reddi ve tenant askıya alma ile yeniden etkinleştirmeyi doğrular. Tenant üyesi platform sayfalarını açamaz.
+- Doğrulama: Chromium ve PostgreSQL 19 ile plan ve tenant formları, kota ayrımı, revizyon yarışı, plan değişimi, askıya alma ve yeniden etkinleştirme doğrulandı. MFA doğrulayan platform yöneticisinin açabildiği iki sayfayı tenant editörü açamadı. `pnpm verify`, `pnpm test:db` ve `pnpm build` başarılı.
+
 ### P1-T22 — `apps/admin` kabuğu ve ayar ekranları
 - [ ] Durum
-- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T22a, P1-T22b, P1-T22c
+- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T22a, P1-T22b, P1-T22c, P1-T22d
 - Referans: `07 §4.1–§4.3`
 - Dosyalar: `apps/admin/src/{main,router,app-shell,api}.tsx`, `pages/auth/*`, `pages/settings/*`, `pages/platform/*`
 - İş: küçük kendi router'ımız (History API + desen eşleme, kod bölme), `@wrongform/sdk` taslağı (Faz 1 uçları), oturum ve izin bağlamı, tenant değiştirici, gezinme. Sayfalar: giriş, MFA, magic link, davet kabul; ayarlar: genel, üyeler, roller, workspace'ler, API anahtarları, eklentiler (JSON Schema'dan otomatik config formu), audit; platform: tenant'lar, planlar, eklentiler, işler. i18n `tr`, `en`.

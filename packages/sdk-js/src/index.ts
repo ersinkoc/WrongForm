@@ -1,9 +1,9 @@
 import type { v } from '@oxog/vld'
-import { auditSchema, loginSchema, platformTenantsSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
+import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { invitationSchema, issuedKeySchema, managementPages, managementSchemas } from './schemas.js'
-import type { JsonValue } from './schemas.js'
+import type { JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
-export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
+export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
 
 export class WrongformApiError extends Error {
@@ -25,6 +25,10 @@ export interface TenantSettingsPatch {
   readonly settings?: { readonly locale?: string; readonly timezone?: string; readonly branding?: { readonly primary?: string | null; readonly primaryContrast?: string | null } }
 }
 export interface TenantPluginPatch { readonly enabled?: boolean; readonly config?: Readonly<Record<string, JsonValue>> }
+type PlatformPlanInput = Pick<PlatformPlan, 'id' | 'name' | 'limits'>
+interface PlatformPlanPatch { readonly name?: string; readonly limits?: Partial<PlatformPlan['limits']> }
+type PlatformTenantInput = Pick<PlatformTenant, 'slug' | 'name' | 'planId'> & { readonly ownerUserId: string }
+interface PlatformTenantPatch { readonly name?: string; readonly planId?: string; readonly status?: Exclude<PlatformTenant['status'], 'deleted'> }
 interface RoleInput { readonly name: string; readonly permissions: readonly string[] }
 interface WorkspaceInput { readonly name: string; readonly parentId: string }
 interface GrantInput { readonly principalType: 'user' | 'role'; readonly principalId: string; readonly permissions: readonly string[] }
@@ -87,6 +91,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
 
   const resource = (collection: string, id: string) => `${collection}/${encodeURIComponent(id)}`
   const grants = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/grants`
+  const platformTenants = '/api/platform/v1/tenants'
+  const platformPlans = '/api/platform/v1/plans'
   const { member, role, workspace, grant } = managementSchemas
 
   return {
@@ -110,7 +116,14 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       await send(resource(`${resource('/plugins', id)}/secrets`, name), 'PUT', { value })
     },
     audit: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/audit', cursor), 'GET', undefined, signal), auditSchema),
-    platformTenants: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/api/platform/v1/tenants', cursor), 'GET', undefined, signal), platformTenantsSchema),
+    platformTenants: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor(platformTenants, cursor), 'GET', undefined, signal), platformTenantsSchema),
+    platformTenant: (id: string, signal?: AbortSignal) => revision(send(resource(platformTenants, id), 'GET', undefined, signal), platformTenantSchema),
+    createPlatformTenant: (input: PlatformTenantInput, key?: string) => create(platformTenants, platformTenantSchema, input, key),
+    updatePlatformTenant: (id: string, input: PlatformTenantPatch, etag: string) => update(resource(platformTenants, id), platformTenantSchema, input, etag),
+    platformPlans: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor(platformPlans, cursor), 'GET', undefined, signal), platformPlansSchema),
+    platformPlan: (id: string, signal?: AbortSignal) => revision(send(resource(platformPlans, id), 'GET', undefined, signal), platformPlanSchema),
+    createPlatformPlan: (input: PlatformPlanInput, key?: string) => create(platformPlans, platformPlanSchema, input, key),
+    updatePlatformPlan: (id: string, input: PlatformPlanPatch, etag: string) => update(resource(platformPlans, id), platformPlanSchema, input, etag),
     members: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/members', cursor), 'GET', undefined, signal), managementPages.members),
     member: (id: string, signal?: AbortSignal) => revision(send(resource('/members', id), 'GET', undefined, signal), member),
     inviteMember: (input: { email: string; roleId: string }, key?: string) => create('/members', invitationSchema, input, key),

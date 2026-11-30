@@ -28,8 +28,14 @@ const audit = v.object({ id: v.string(), seq: v.string(), occurredAt: v.iso.date
 })
 export const pluginsSchema = v.object({ items: v.array(pluginSchema), nextCursor: v.string().nullable() })
 export const auditSchema = v.object({ items: v.array(audit), nextCursor: v.string().nullable() })
-const platformTenant = v.object({ id: v.string(), slug: v.string(), name: v.string(), status: v.enum(['active', 'suspended', 'deleted']), planId: v.string() })
-export const platformTenantsSchema = v.object({ items: v.array(platformTenant), nextCursor: v.string().nullable() })
+export const platformTenantSchema = v.object({ id: v.string(), slug: v.string(), name: v.string(), status: v.enum(['active', 'suspended', 'deleted']),
+  planId: v.string(), createdAt: v.iso.datetime({ offset: true }), updatedAt: v.iso.datetime({ offset: true }) })
+const platformLimit = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable()
+const platformLimits = v.object({ forms: platformLimit, members: platformLimit, submissionsPerMonth: platformLimit, storageBytes: platformLimit,
+  aiTokensPerMonth: platformLimit, customDomains: platformLimit })
+export const platformPlanSchema = v.object({ id: v.string(), name: v.string(), limits: platformLimits, createdAt: v.iso.datetime({ offset: true }) })
+export const platformTenantsSchema = v.object({ items: v.array(platformTenantSchema), nextCursor: v.string().nullable() })
+export const platformPlansSchema = v.object({ items: v.array(platformPlanSchema), nextCursor: v.string().nullable() })
 export const problemSchema = v.object({ code: v.string(), requestId: v.string().optional() })
 
 const member = v.object({ id: v.string(), userId: v.string(), email: v.string(), name: v.string(), roleId: v.string(),
@@ -61,4 +67,5 @@ export type TotpEnrollment = v.infer<typeof totpSchema>
 export type TenantDetails = v.infer<typeof tenantSchema>
 export type TenantPlugin = v.infer<typeof pluginSchema>
 export type AuditEntry = v.infer<typeof audit>
-export type PlatformTenant = v.infer<typeof platformTenant>
+export type PlatformTenant = v.infer<typeof platformTenantSchema>
+export type PlatformPlan = v.infer<typeof platformPlanSchema>
