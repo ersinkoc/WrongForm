@@ -3,18 +3,46 @@ import { DragProvider, SortableContext, useSortable, useSortableContext } from '
 import type { CSSProperties, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
-import { userEvent } from 'vitest/browser'
+import { cdp, userEvent } from 'vitest/browser'
 
-function Item({ id, children, style }: { id: string; children?: ReactNode; style?: CSSProperties }) {
-  const { setNodeRef, attributes, listeners, index, isOver } = useSortable({ id, data: { label: id } })
+function Item({ id, children, style, preview = false }: { id: string; children?: ReactNode; style?: CSSProperties; preview?: boolean }) {
+  const { setNodeRef, attributes, listeners, index, isOver, transform } = useSortable({ id, data: { label: id } })
   const { strategy, containerId } = useSortableContext()
   return (
-    <div ref={setNodeRef} {...attributes} {...listeners} style={{ minHeight: 40, ...style }}
+    <div ref={setNodeRef} {...attributes} {...listeners} style={{ minHeight: 40,
+      ...(preview && transform ? { transform: `translate(${transform.x}px, ${transform.y}px)` } : {}), ...style }}
       data-strategy={strategy} data-container={containerId} data-over={isOver}>
       {id}:{index}
       {children}
     </div>
   )
+}
+
+async function mouse(type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', rect: DOMRect, offsetY = rect.height / 2) {
+  const frame = window.frameElement?.getBoundingClientRect()
+  await cdp().send('Input.dispatchMouseEvent', {
+    type,
+    x: (frame?.left ?? 0) + rect.left + rect.width / 2,
+    y: (frame?.top ?? 0) + rect.top + offsetY,
+    button: type === 'mouseMoved' ? 'none' : 'left',
+    buttons: type === 'mouseReleased' ? 0 : 1,
+    clickCount: 1,
+  })
+}
+
+function mountFixture(children: ReactNode) {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  root.render(children)
+  return {
+    item: (id: string) => {
+      const element = host.querySelector<HTMLElement>(`[data-draggable-id="${id}"]`)
+      if (!element) throw new Error(`Sortable ${id} never registered`)
+      return element
+    },
+    close: () => { root.unmount(); host.remove() },
+  }
 }
 
 test('React keyboard dragging moves across grid axes and nested containers, retains focus and cancels', async () => {
@@ -105,4 +133,108 @@ test('keyboard events belong to the focused provider even when item IDs are reus
     expect(started[0]).toHaveBeenCalledOnce()
     expect(started[1]).toHaveBeenCalledOnce()
   } finally { root.unmount(); host.remove() }
+})
+
+test('trusted pointer dragging enters and leaves a nested sortable container', async () => {
+  const started = vi.fn()
+  const ended = vi.fn()
+  const { item, close } = mountFixture(
+    <DragProvider animation={false} onDragStart={started} onDragEnd={ended}>
+      <SortableContext id="page" items={['outside', 'section']}>
+        <div style={{ width: 220 }}>
+          <Item id="outside" />
+          <Item id="section" style={{ padding: 18 }}>
+            <SortableContext id="inside" items={['child']}>
+              <Item id="child" />
+            </SortableContext>
+          </Item>
+        </div>
+      </SortableContext>
+    </DragProvider>,
+  )
+  try {
+    const outside = (await vi.waitFor(() => item('outside'))).getBoundingClientRect()
+    const inside = item('child').getBoundingClientRect()
+    await mouse('mousePressed', outside)
+    expect(started).toHaveBeenCalledWith(expect.objectContaining({
+      originalEvent: expect.objectContaining({ isTrusted: true }),
+    }))
+    await mouse('mouseMoved', inside)
+    await vi.waitFor(() => expect(item('child').dataset.over).toBe('true'))
+    await mouse('mouseReleased', inside)
+    expect(ended).toHaveBeenLastCalledWith(expect.objectContaining({
+      dropped: true,
+      droppable: expect.objectContaining({ id: 'child', data: expect.objectContaining({ sortable: { containerId: 'inside', index: 0 } }) }),
+    }))
+
+    await mouse('mousePressed', inside)
+    await mouse('mouseMoved', outside)
+    await vi.waitFor(() => expect(item('outside').dataset.over).toBe('true'))
+    await mouse('mouseReleased', outside)
+    expect(ended).toHaveBeenLastCalledWith(expect.objectContaining({
+      dropped: true,
+      draggable: expect.objectContaining({ id: 'child' }),
+      droppable: expect.objectContaining({ id: 'outside', data: expect.objectContaining({ sortable: { containerId: 'page', index: 0 } }) }),
+    }))
+
+    await mouse('mousePressed', inside)
+    await mouse('mouseReleased', inside)
+    expect(ended).toHaveBeenLastCalledWith(expect.objectContaining({ dropped: false, droppable: null }))
+
+    const section = item('section').getBoundingClientRect()
+    await mouse('mousePressed', section, 10)
+    await mouse('mouseMoved', inside)
+    await mouse('mouseReleased', inside)
+    expect(ended).toHaveBeenLastCalledWith(expect.objectContaining({
+      dropped: false,
+      draggable: expect.objectContaining({ id: 'section' }),
+      droppable: null,
+    }))
+  } finally { close() }
+})
+
+test('grid preview moves items across both axes and keeps the original slot as the pointer target', async () => {
+  const ended = vi.fn()
+  const { item, close } = mountFixture(
+    <DragProvider animation={false} onDragEnd={ended}>
+      <SortableContext id="grid" items={['a', 'b', 'c', 'd']} strategy="grid">
+        <div style={{ display: 'grid', gridTemplateColumns: '92px 120px', rowGap: 19, columnGap: 13 }}>
+          <Item id="a" preview />
+          <Item id="b" preview />
+          <Item id="c" preview />
+          <Item id="d" preview />
+        </div>
+      </SortableContext>
+    </DragProvider>,
+  )
+  try {
+    const a = (await vi.waitFor(() => item('a'))).getBoundingClientRect()
+    const b = item('b').getBoundingClientRect()
+    const c = item('c').getBoundingClientRect()
+    await mouse('mousePressed', a)
+    await mouse('mouseMoved', c)
+    await vi.waitFor(() => {
+      const shifted = item('c').getBoundingClientRect()
+      expect(shifted.left).toBe(b.left)
+      expect(shifted.top).toBe(b.top)
+    })
+    expect(item('b').getBoundingClientRect().left).toBe(a.left)
+    await mouse('mouseMoved', c, c.height / 2 + 1)
+    await mouse('mouseReleased', c)
+    expect(ended).toHaveBeenLastCalledWith(expect.objectContaining({
+      dropped: true,
+      droppable: expect.objectContaining({ id: 'c', data: expect.objectContaining({ sortable: { containerId: 'grid', index: 2 } }) }),
+    }))
+    await vi.waitFor(() => expect(item('c').getBoundingClientRect().top).toBe(c.top))
+    expect(item('c').getBoundingClientRect().left).toBe(c.left)
+
+    item('a').focus()
+    await userEvent.keyboard(' {ArrowDown}')
+    await vi.waitFor(() => expect(item('c').getBoundingClientRect().top).toBe(b.top))
+    await userEvent.keyboard('{ArrowRight} ')
+    expect(ended).toHaveBeenLastCalledWith(expect.objectContaining({
+      dropped: true,
+      droppable: expect.objectContaining({ id: 'd' }),
+    }))
+  } finally { close() }
 })

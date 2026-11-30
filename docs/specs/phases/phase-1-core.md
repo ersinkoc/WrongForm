@@ -231,11 +231,13 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 ### P1-T01c — DragKit pointer ve grid doğrulaması
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T01b
 - Referans: `02 §7–§8`, Faz 2 §2.6, `ADR 0006`
+- Dosyalar: `tooling/spikes/dragkit.browser.test.tsx`, `tooling/vendor/*`, `package.json`, `pnpm-lock.yaml`
 - İş: React adaptöründe pointer ile iç içe listeye giriş ve çıkışı ve iki eksenli grid yer değişimini doğrula.
 - Kabul kriterleri: Gerçek pointer hareketi doğru hedefin kimliğini ve konteyneri bildirir. Grid öğelerinin görsel konumu doğru satır ve kolonu izler.
+- Doğrulama: DragKit 1.0.3 için 788 paket testi, katı NodeNext doğrulaması ve bayt düzeyinde arşiv tekrarı geçti. WrongForm `pnpm verify --maxWorkers=1` 1.269 testle geçti. Dört Chromium senaryosu pointer ve klavye ile bırakma hedeflerini ve iki eksendeki görsel yer değiştirmeyi doğruladı. Kilit kurulumu için altı yeni npm sürümünün yayın yaşı yalnız doğrulama sırasında geçici olarak istisna tutuldu.
 
 ### P1-T02 — `@wrongform/schema`
 - [x] Durum
@@ -1476,7 +1478,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - [x] P1-T25a: istemci-sunucu engine sapması sıfır (3 tarayıcı motoru + Node).
 - [x] P1-T09 RLS testi iki tenant ve boş bağlamda izolasyonu doğruladı (`pnpm test:db`).
 - [ ] Docker compose ile sıfırdan kurulum çalışıyor (P1-T24).
-- [ ] Spike ADR'leri kapandı; reddedilen @oxog paketleri için eksik özellik kayıtları açıldı.
+- [x] Spike ADR'leri kapandı; reddedilen @oxog paketleri için eksik özellik kayıtları açıldı.
 
 ### Paket yayın provası
 
