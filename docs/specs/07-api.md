@@ -164,6 +164,10 @@ Platform uçları etkin tenant seçiminden bağımsız olarak aktif platform yö
 
 `GET /api/platform/v1/health` `/readyz` ile aynı kontrolleri paylaşır. `{ status, checks: { postgres, migrations, criticalPlugins } }` döner. Alanlar `ready` veya `not_ready` değerini alır. Her kontrol hazırsa `200`, aksi halde `503` döner. Kontrol hatalarının metni, bağlantı bilgileri ve yapılandırma değerleri yayımlanmaz. Platform iş ve sağlık yanıtları önbelleğe alınmaz.
 
+`GET /api/platform/v1/plugins` kimliğe göre artan sırada `{ items, nextCursor }` döner. Öğeler `{ id, packageName, version, trust, status, error, candidate, requestedPermissions, approvedPermissions }` biçimindedir. `error` sabit durum kodudur. `candidate` doğrulanmış manifest özetidir ve doğrulanmamış kayıtta `null` olur. Platform onayı, aday başarıyla açılınca kalıcı `approvedPermissions` listesine aktarılır.
+
+`POST /api/platform/v1/plugins/:id/approve-permissions` `{ candidate }` alır. Yalnız yeni izin bekleyen, doğrulanmış güncel adayın tam bildirim listesi onaylanabilir. Aday değişirse `409 conflict.stale`, onay bekleyen izin yoksa `409 conflict.plugin_not_pending` döner. Başarı `202 { restartRequired: true }` ve aynı transaction'da `plugin.permissions_approved` olayı üretir. Sonraki açılış, kilit ve paket bütünlüğünü tekrar doğrulayıp onaylı adayı çalıştırır.
+
 ### 4.4 Formlar ve builder (Faz 2)
 
 | Metot ve yol | İzin | Açıklama |

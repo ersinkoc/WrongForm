@@ -19,6 +19,7 @@ import { createPasswordLoginRoute } from './services/identity/password-login.js'
 import { createPlatformAuthenticator } from './services/identity/session-http.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
 import { createTotpRoutes } from './services/identity/totp-http.js'
+import { createPlatformPluginRoutes } from './services/plugins/platform-plugins.js'
 import { createTenantApiKeyRoutes } from './services/tenancy/api-key-routes.js'
 import { registerTenantInvitationDelivery } from './services/tenancy/invitation-delivery.js'
 import { createTenantInvitationRoutes } from './services/tenancy/invitation-routes.js'
@@ -141,7 +142,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel), ...createMagicLinkRoutes(kernel),
           ...createSessionManagementRoutes({ sessions, resolvePermissions }), ...createPlatformTenancyRoutes({ database, kernel }),
-          ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createTenantSettingsRoutes({ kernel }), ...createTenantMemberRoutes({ kernel }),
+          ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createPlatformPluginRoutes(kernel),
+          ...createTenantSettingsRoutes({ kernel }), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: Boolean(platformNotify) }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys })],
       })

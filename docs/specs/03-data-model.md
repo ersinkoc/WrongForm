@@ -144,7 +144,8 @@ Oturumun `active_tenant_id` seçimi yalnız aktif hedef tenant ve isteği yapan 
 core.plugin_installations (          -- platform geneli, RLS yok
   plugin_id text PK, version text NOT NULL, trust text NOT NULL CHECK (trust IN ('core','platform')),
   manifest jsonb NOT NULL, status text NOT NULL CHECK (status IN ('installed','failed','disabled')),
-  error text, installed_at timestamptz NOT NULL DEFAULT now()
+  error text, installed_at timestamptz NOT NULL DEFAULT now(),
+  package_name text, approved_permissions text[] NOT NULL DEFAULT '{}', candidate_digest text, permission_approval_digest text
 )
 core.tenant_plugins (
   tenant_id text NOT NULL, plugin_id text NOT NULL REFERENCES core.plugin_installations,
@@ -180,6 +181,8 @@ core.tenant_scripts (                    -- Faz 7
   created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, kind, name)
 )
 ```
+
+`0015_plugin_installation_approvals.sql` paket kimliğini, kalıcı izin onaylarını ve doğrulanmış aday manifest özetini ekler. Önceden paket kimliği bulunmayan kayıtlar yeni onay gerektirir. Açılış eşlemesi PostgreSQL danışma kilidiyle sıralanır. Konfigürasyondan kaldırılan kayıt ve tenant bağlantıları korunur. Uygulama rolü platform kayıtlarına doğrudan erişemez.
 
 ## 5. Formlar ve builder (Faz 2)
 

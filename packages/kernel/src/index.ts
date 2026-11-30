@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { MagicLinkIdentity, NotifyFacade, TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
-import { runMigrations } from './db/migrate.js'
+import { runCoreMigrations, runMigrations } from './db/migrate.js'
 import type { MigrationResult } from './db/migrate.js'
 import type { DatabasePool, DatabasePools } from './db/pools.js'
 import { WfError } from './errors.js'
@@ -16,6 +16,7 @@ import { createPermissionResolver } from './permissions/authorization.js'
 import type { PermissionResolver } from './permissions/authorization.js'
 import { PluginConfigurations } from './plugins/config.js'
 import { PluginHost } from './plugins/host.js'
+import { PluginInstallations } from './plugins/installations.js'
 import { PluginKv } from './plugins/kv.js'
 import { clientBundleMetadata, discoverPlugins, preparePluginStartup, readVerifiedClientBundle } from './plugins/loader.js'
 import type { ClientPluginBundle, PluginDiscoveryOptions } from './plugins/loader.js'
@@ -39,6 +40,7 @@ export * from './plugins/manifest.js'
 export * from './plugins/permissions.js'
 export * from './plugins/context.js'
 export * from './plugins/host.js'
+export { PluginInstallations } from './plugins/installations.js'
 export type { PluginHttpRoute } from './plugins/http-routes.js'
 export { discoverPlugins, pluginInstallationSchema, preparePluginStartup, resolvePluginDependencies } from './plugins/loader.js'
 export type { ClientPluginBundle, PluginDiscovery, PluginDiscoveryOptions } from './plugins/loader.js'
@@ -101,6 +103,7 @@ export interface WrongformKernel {
   readonly jobs: PluginJobs
   readonly authorization?: PermissionResolver
   readonly migrations?: MigrationResult
+  readonly pluginInstallations?: PluginInstallations
   readonly secrets?: SecretStore
   readonly configurations: PluginConfigurations
   listClientBundles(tenantId: string): Promise<readonly ClientPluginBundle[]>
@@ -111,15 +114,20 @@ export interface WrongformKernel {
 
 export async function createWrongformKernel(options: WrongformKernelOptions): Promise<WrongformKernel> {
   let discoveries = await discoverPlugins(options)
-  const { installations, failures } = preparePluginStartup(discoveries, kernelVersion)
+  const startup = preparePluginStartup(discoveries, kernelVersion)
+  const pluginInstallations = options.installationPool && options.database ? new PluginInstallations(options.database) : undefined
+  const core = pluginInstallations && options.installationPool ? await runCoreMigrations(options.installationPool) : undefined
+  const recorded = await pluginInstallations?.synchronize(options.plugins, discoveries, startup)
+  const plan = recorded?.plan ?? startup
   let migrations: MigrationResult | undefined
   if (options.installationPool) {
-    const eligible = new Set(installations.map(plugin => plugin.manifest.id))
+    const eligible = new Set(plan.installations.map(plugin => plugin.manifest.id))
     migrations = await runMigrations(options.installationPool, {
       plugins: discoveries.flatMap(plugin => plugin.state === 'verified' && eligible.has(plugin.id)
         ? [{ packageDirectory: plugin.packageDirectory, manifest: plugin.manifest }]
         : []),
     })
+    if (core) migrations = { ...migrations, core }
   }
   const registries = createRegistryCatalog(options.enabledPluginIds)
   const requests = new RequestContextStore()
@@ -137,12 +145,23 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     ...(options.magicLinks ? { magicLinks: options.magicLinks } : {}),
     ...(options.platformNotify ? { platformNotify: options.platformNotify } : {}),
   })
-  await plugins.start(installations, failures)
+  await plugins.start(plan.installations, plan.failures)
+  if (recorded && pluginInstallations) {
+    try {
+      await pluginInstallations.recordStartup(plan, recorded.byId, id => plugins.status(id))
+    } catch (error) {
+      const failures: unknown[] = [error]
+      try { await plugins.stop() } catch (cleanup) { failures.push(cleanup) }
+      if (failures.length > 1) throw new AggregateError(failures, 'Plugin inventory synchronization failed during startup', { cause: error })
+      throw error
+    }
+  }
   const authorization = options.database && createPermissionResolver(options.database, requests, events.local)
   return {
     plugins, registries, requests, services, hooks, events, jobs, configurations, ...(secrets ? { secrets } : {}),
     ...(authorization ? { authorization } : {}),
     ...(migrations ? { migrations } : {}),
+    ...(pluginInstallations ? { pluginInstallations } : {}),
     async listClientBundles(tenantId) {
       const enabled = await options.enabledPluginIds(tenantId)
       return discoveries.flatMap(plugin => {
@@ -166,9 +185,10 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
         if (!refreshed) throw new WfError('plugin.not_found', `Plugin ${pluginId} could not be rediscovered`)
         const next = discoveries.map(plugin => plugin.id === pluginId ? refreshed : plugin)
         const plan = preparePluginStartup(next, kernelVersion, randomUUID())
+        const admitted = pluginInstallations ? await pluginInstallations.checkReload(options.plugins, next, plan) : plan
         // A cycle or failed teardown leaves the existing discovery snapshot in effect.
         pendingDiscovery = next
-        return plan
+        return admitted
       })
       if (pendingDiscovery) discoveries = pendingDiscovery
       await jobs.refreshWorker()

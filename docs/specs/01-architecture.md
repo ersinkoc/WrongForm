@@ -61,6 +61,8 @@ Sunucu yaşam döngüsü başlatılmış kernel ve altyapının kapanışını d
 
 Kurulum dizinindeki `wrongform.plugins.lock.json` biçimi `{ version: 1, plugins: { [id]: { package, version, trust, permissions } } }` olur. Kernel, konfigürasyonda listelenen npm paketlerini bu dizinden çözer. Paket ve dağıtım manifestinin sürümü kilitli kurulumla aynı olmalıdır. Manifestte yeni izin varsa doğrulama, kurulum onayı güncellenene kadar başarısız olur. `core` kaydı, sunucu tarafından sağlanan birinci parti eklenti listesinde kimlik ve paket adıyla eşleşmelidir. Dağıtım dosyalarının SHA-256 değerleri eklenti kodu çalıştırılmadan önce denetlenir.
 
+Kurulum ve çalışma zamanı havuzlarıyla açılan sunucu, doğrulanmış paketleri Postgres kurulum kaydıyla eşler. İlk geçerli kurulumda kilit dosyası bildirilen izinleri onaylar. Mevcut aynı paket ve güven seviyesindeki kayıtta yeni izinler ayrıca platform onayı ister. Kilit dosyası üst sınır olarak kalır. Bekleyen paket ve bağımlıları log, setup ve migration çalıştırmadan devre dışı bırakılır. Platform onayı aday manifest özetine bağlıdır ve sonraki açılışta geçerli olur. Geliştirme yeniden yüklemesi de kayıtlı izinleri doğrular.
+
 Kurulum bağlantısı verildiğinde kernel, doğrulanmış paketlerin migration'larını ilk sunucu modülü değerlendirilmeden önce uygular. Migration hatası açılışı reddeder. Geliştirme modundaki modül yenilemesi derlenmiş girişleri yeniler. Migration güncellemeleri kurulum akışı üzerinden uygulanır.
 
 Bir eklentinin `setup`'ı hata verirse: çekirdek eklentiyse süreç durur; platform eklentisiyse eklenti `failed` durumuna geçer, kayıtlı contribution'ları geri alınır, sistem devam eder ve admin panelde görünür (`@oxog/plugin` errorStrategy `isolate`).

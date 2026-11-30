@@ -925,9 +925,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.
 - Kabul kriterleri: Yetki matrisi testi (her sistem rolü × her izin); API anahtarı kapsam aşımı reddedilir; askıya alınan tenant'ın tüm uçları 403 `tenant.suspended`.
 
+### P1-T19a — Eklenti kurulum kaydı ve sürüm izin onayı
+
+- [x] Durum
+- Bağımlılık: P1-T07, P1-T09, P1-T10, P1-T15, P1-T16j, P1-T18c
+- Referans: `01 §4`, `03 §4`, `06 §2, §6.4, §9`, `07 §4.3`, `ADR 0020`, `ADR 0098`
+- Dosyalar: `packages/kernel/{migrations/0015_plugin_installation_approvals.sql,src/{db/migrate.test,events/catalog,index,plugins/installations*}.ts}`, `packages/postgres/src/{schema/plugins,plugin-installations.integration.test,configured-server.integration.test}.ts`, `apps/server/src/{configured-server,index,api/schemas/platform-plugins,services/plugins/platform-plugins}.ts`
+- İş: Açılışta doğrulanmış kurulumları eşle. İzin kapsamı büyüyen adayı ve bağımlılarını migration ve setup öncesinde durdur. Platformdan kayıtları listele ve güncel aday özetine bağlı onayı yaz.
+- Kabul kriterleri: Canlı Postgres ve HTTP, ilk kurulumu, izin artışında devre dışı durumu, eski özette reddi, onay ve denetim atomikliğini, yeniden açılışta migration ve çalışmayı doğrular.
+- Doğrulama: Canlı HTTP ve Postgres 19 testleri, onay bekleyen adayın ve bağımlısının migration ile import öncesinde durduğunu, eşzamanlı onaylardan yalnızca birinin kaydedildiğini ve onaylı adayın yeniden başlatmada çalıştığını doğruladı.
+
 ### P1-T19 — Eklenti yönetimi
 - [ ] Durum
-- Bağımlılık: P1-T18, P1-T15
+- Bağımlılık: P1-T18, P1-T15, P1-T19a
 - Referans: `07 §4.2, §4.3`, `06 §9`
 - Dosyalar: `apps/server/src/services/plugins/*`
 - İş: açılışta `plugin_installations` senkronu; yeni izin isteyen sürümde `status: 'disabled'` + platform onayı; tenant etkinleştirme/devre dışı bırakma (`dependsOn` zinciri kontrolü), config ve sırların API'si; `plugin.enabled/disabled` event'leri; `config` vld şemasının JSON Schema'ya çevrilip admin'e verilmesi.

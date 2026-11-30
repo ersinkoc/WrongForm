@@ -284,6 +284,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `tenant.created` / `tenant.updated` / `tenant.suspended` | tenant | `{ slug, planId }` | 1 |
 | `member.invited` / `member.joined` / `member.removed` | membership | `{ userId, roleKey }` | 1 |
 | `plugin.enabled` / `plugin.disabled` | plugin | `{ pluginId, version }` | 1 |
+| `plugin.permissions_approved` | plugin | `{ pluginId, version }` (platform kapsamı) | 1 |
 | `member.updated` | membership | `{ userId, roleKey }` | 1 |
 | `role.created` / `role.updated` / `role.deleted` | role | `{ key }` | 1 |
 | `workspace.created` / `workspace.updated` / `workspace.deleted` / `workspace.grants_changed` | workspace | `{ workspaceId }` | 1 |

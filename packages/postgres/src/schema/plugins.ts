@@ -10,6 +10,10 @@ export const pluginInstallations = core.table('plugin_installations', {
   status: text('status', { enum: ['installed', 'failed', 'disabled'] }).notNull(),
   error: text('error'),
   installedAt: timestamptz('installed_at').notNull().defaultNow(),
+  packageName: text('package_name'),
+  approvedPermissions: text('approved_permissions').array().notNull().default(sql`'{}'`),
+  candidateDigest: text('candidate_digest'),
+  permissionApprovalDigest: text('permission_approval_digest'),
 }, table => [
   check('plugin_installations_trust_check', sql`${table.trust} IN ('core', 'platform')`),
   check('plugin_installations_status_check', sql`${table.status} IN ('installed', 'failed', 'disabled')`),

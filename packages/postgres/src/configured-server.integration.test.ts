@@ -17,7 +17,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
     await writeFile(join(directory, 'index.html'), '<!doctype html><html><head><!-- wrongform:import-map --></head><body><main>Configured admin</main></body></html>')
     await withTestDatabase(async ({ pool, url }) => {
       const masterKey = Buffer.alloc(32, 44)
-      const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy'])
+      const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy', 'plugins'])
       const apiQueue = new PostgresJobQueue(url, () => {})
       const workerQueue = new PostgresJobQueue(url, () => {})
       const config = { publicUrl: 'https://configured.example.test', database: { url, platformUrl: url },
