@@ -1283,10 +1283,20 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: İlk yönetici, dış adres, şifreli ayar ve denetim kaydı birlikte commit veya rollback olur. CLI yarışını kaybeden çağrı sır yazmaz. Hesap oluşturulduktan sonraki denemeler ayarı güncelleyemez.
 - Doğrulama: PostgreSQL testi denetim hatasında geri almayı, başarılı kurulumda ayarın şifreli saklanmasını ve CLI yarışını doğruladı. `pnpm verify --maxWorkers=2` 1.239, `pnpm test:db --maxWorkers=2` 46 testle geçti.
 
+### P1-T24hb — Sihirbazda isteğe bağlı SMTP alanları
+
+- [x] Durum
+- Bağımlılık: P1-T24f
+- Referans: `07 §4.1`, `ADR 0119`
+- Dosyalar: `apps/admin/{src/{api.tsx,main.tsx,pages/setup/*},locales/*}`, `packages/sdk-js/src/*`, `packages/postgres/src/setup.integration.test.ts`
+- İş: Sunucu SMTP girişinin kullanılabilir olduğunu bildirdiğinde sihirbazda SMTP URL'si ve gönderici alanlarını göster. İki değeri mevcut kurulum isteğinde birlikte ilet.
+- Kabul kriterleri: Bildirim yoksa alanlar görünmez. İki alan boşken SMTP isteğe eklenmez. Tek alan doldurulduğunda istek gönderilmeden hata gösterilir. Tam çift yalnız kurulum POST'unda gider ve SMTP URL'si tarayıcıda maskelenir.
+- Doğrulama: Chromium ve SDK sözleşme kontrolleri sekiz testle geçti. `pnpm verify --maxWorkers=2` 1.240 testle geçti.
+
 ### P1-T24h — Sihirbazda SMTP kurulumu
 
 - [ ] Durum
-- Bağımlılık: P1-T17e, P1-T24d, P1-T24f, P1-T24ha
+- Bağımlılık: P1-T17e, P1-T24d, P1-T24f, P1-T24ha, P1-T24hb
 - Referans: `01 §3`, `03 §4`, `07 §4.1`, `ADR 0119`
 - Dosyalar: `packages/kernel/src/{config/*,identity/platform-admin*,plugins/platform-notify*,security/secrets*,index.ts}`, `apps/server/src/{configured-server.ts,services/{identity,tenancy}/*}`, `packages/sdk-js/src/*`, `apps/admin/{src/{main.tsx,pages/setup/*},locales/*}`, `deploy/{package.json,wrongform.plugins.lock.json,smoke.sh}`, `packages/postgres/src/{setup,smtp}.integration.test.ts`, `README.md`
 - İş: Paketlenmiş SMTP ve e-posta bağlantısı sağlayıcılarını kurulum kilidine al. Sihirbazda operatörün isteğe bağlı girdiği SMTP ayarını ilk yönetici, dış adres ve denetim kaydıyla birlikte kaydet. Dağıtımın SMTP ayarına öncelik ver. E-posta kullanılabilirliğini güncel yapılandırmadan çöz.

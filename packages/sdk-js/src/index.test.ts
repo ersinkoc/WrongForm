@@ -24,3 +24,21 @@ test('reports server problem codes and rejects incomplete successful responses',
   await expect(client.profile()).rejects.toMatchObject({ status: 403, code: 'tenant.suspended', requestId: 'req_fixture' })
   await expect(client.profile()).rejects.toMatchObject({ status: 200, code: 'http.invalid_response' })
 })
+
+test('reads SMTP setup availability and sends the pair only in the setup request body', async () => {
+  const status = { required: true, publicUrl: 'https://portal.example.test', smtpSetupAvailable: true }
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json(status))
+    .mockResolvedValueOnce(Response.json({ required: true }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  const client = createWrongformClient({ fetch })
+  await expect(client.setupStatus()).resolves.toEqual(status)
+  await expect(client.setupStatus()).resolves.toEqual({ required: true })
+  const input = { email: 'operator@example.test', name: 'Operator', password: 'fixture passphrase',
+    smtp: { url: 'smtps://fixture:fixture-password@smtp.example.test', from: 'WrongForm <fixture@example.test>' } }
+  await client.createFirstAdministrator('fixture-key', input)
+  const [url, request] = fetch.mock.calls[2] ?? []
+  expect(url).toBe('/api/v1/setup')
+  expect(request?.method).toBe('POST')
+  expect(new Headers(request?.headers).get('x-wf-setup-key')).toBe('fixture-key')
+  expect(request?.body).toBe(JSON.stringify(input))
+})

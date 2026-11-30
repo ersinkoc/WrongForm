@@ -78,7 +78,8 @@ function SignInEntry({ url, atSetup }: { readonly url: URL; readonly atSetup: bo
       return <><RequestError error={setup.error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>
     }
     return setup.value.required
-      ? <Setup destination={destination} publicUrl={setup.value.publicUrl ?? url.origin} />
+      ? <Setup destination={destination} publicUrl={setup.value.publicUrl ?? url.origin}
+          smtpSetupAvailable={setup.value.smtpSetupAvailable === true} />
       : <Redirect path={loginPath(destination)} />
   }
   if (setup.kind === 'ready' && setup.value.required) {
