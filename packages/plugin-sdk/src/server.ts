@@ -2,20 +2,21 @@ import type { AiFacade, AiProviderDef } from './ai.js'
 import type { PluginConfigContext } from './config.js'
 import type { FormContributionRegistries } from './define.js'
 import type { PluginEventContext } from './events.js'
+import type { AdminPageDef, AiToolDef, DashboardWidgetDef, FormTemplateDef } from './extensions.js'
 import type { DocumentsFacade, FilesFacade, FormsFacade, InboxActionDef, NotifyFacade, SubmissionsFacade } from './facades.js'
 import type { HookHandler, HookName, HookOptions } from './hooks.js'
 import type { AuthProviderDef, PluginDbContext, PluginHttpContext, PluginLogger, PluginNetContext } from './host-services.js'
 import type { PluginJobContext } from './jobs.js'
 import type { PluginKvContext } from './kv.js'
-import type { PluginContribution } from './manifest.js'
+import type {
+  ExportFormatDef, KmsProviderDef, NotifyChannelDef, PaymentProviderDef, PdfElementDef,
+  PdfRendererDef, ScannerDef, SigningProviderDef, StorageAdapterDef,
+} from './providers.js'
 import type { PluginSecretContext } from './secrets.js'
-import type { ContributionRegistry, LocaleRegistry, PluginSetup } from './types.js'
+import type { LocaleRegistry, PluginSetup } from './types.js'
+import type { WorkflowStepDef, WorkflowTriggerDef } from './workflow.js'
 
-type ServerRegistration = Exclude<PluginContribution,
-  keyof FormContributionRegistries | 'adminPages' | 'aiProviders' | 'authProviders' | 'builderPanels' | 'builderLints' |
-  'httpRoutes' | 'inboxActions' | 'jobs' | 'locales'>
-
-export interface ServerContext<Config = unknown> extends Readonly<Record<ServerRegistration, ContributionRegistry>>, FormContributionRegistries {
+export interface ServerContext<Config = unknown> extends FormContributionRegistries {
   readonly plugin: { readonly id: string; readonly version: string }
   readonly log: PluginLogger
   readonly config: PluginConfigContext<Config>
@@ -32,15 +33,29 @@ export interface ServerContext<Config = unknown> extends Readonly<Record<ServerR
   readonly documents: DocumentsFacade
   readonly notify: NotifyFacade
   readonly ai: AiFacade
+  readonly templates: { register(definition: FormTemplateDef): void }
+  readonly storage: { register<ProviderConfig>(definition: StorageAdapterDef<ProviderConfig>): void }
+  readonly antivirus: { register<ProviderConfig>(definition: ScannerDef<ProviderConfig>): void }
+  readonly pdfRenderers: { register<ProviderConfig>(definition: PdfRendererDef<ProviderConfig>): void }
+  readonly pdfElements: { register<Props>(definition: PdfElementDef<Props>): void }
+  readonly exports: { register(definition: ExportFormatDef): void }
+  readonly notifyChannels: { register<ProviderConfig, Recipient>(definition: NotifyChannelDef<ProviderConfig, Recipient>): void }
   readonly aiProviders: { register<ProviderConfig>(definition: AiProviderDef<ProviderConfig>): void }
+  readonly aiTools: { register<Input, Output>(definition: AiToolDef<Input, Output>): void }
   readonly inboxActions: { register<Params>(definition: InboxActionDef<Params>): void }
   readonly authProviders: { register<ProviderConfig>(definition: AuthProviderDef<ProviderConfig>): void }
+  readonly kmsProviders: { register<ProviderConfig>(definition: KmsProviderDef<ProviderConfig>): void }
+  readonly workflowSteps: { register<StepConfig>(definition: WorkflowStepDef<StepConfig>): void }
+  readonly workflowTriggers: { register<TriggerConfig>(definition: WorkflowTriggerDef<TriggerConfig>): void }
+  readonly paymentProviders: { register<ProviderConfig>(definition: PaymentProviderDef<ProviderConfig>): void }
+  readonly signingProviders: { register<ProviderConfig>(definition: SigningProviderDef<ProviderConfig>): void }
+  readonly dashboardWidgets: { register<WidgetConfig, Result>(definition: DashboardWidgetDef<WidgetConfig, Result>): void }
   withTenant<Value>(tenantId: string, run: () => Value | Promise<Value>): Promise<Value>
   readonly hooks: {
     on<Name extends HookName>(name: Name, handler: HookHandler<Name>, options?: HookOptions): void
   }
   readonly locales: LocaleRegistry
-  readonly adminPages: { register<Definition extends { readonly id: string }>(definition: Definition): void }
+  readonly adminPages: { register(definition: AdminPageDef): void }
   readonly services: {
     provide<Value>(name: string, implementation: Value): void
     use<Value = unknown>(name: string): Value

@@ -1,0 +1,69 @@
+import type { ContributionIssue } from '@wrongform/engine'
+import type { FormSchema, Text } from '@wrongform/schema'
+import type { AiFeature } from './ai.js'
+import type { ServerContext } from './server.js'
+import type { ClientComponent, VldSchema } from './types.js'
+
+export interface FormTemplateDef {
+  readonly name: string
+  readonly category: string
+  readonly locale: string
+  readonly schema: FormSchema
+}
+
+export interface AiToolContext {
+  readonly tenantId: string
+  readonly feature: AiFeature
+  readonly signal: AbortSignal
+  readonly form?: { readonly id: string; readonly schema: FormSchema }
+  readonly selection?: readonly string[]
+}
+
+export interface AiToolDef<Input = unknown, Output = unknown> {
+  readonly name: string
+  readonly description: string
+  readonly features: readonly AiFeature[]
+  readonly inputSchema: VldSchema<Input>
+  run(input: NoInfer<Input>, context: AiToolContext): Promise<Output>
+}
+
+export interface AdminPageDef {
+  readonly id: string
+  readonly path: string
+  readonly title: Text
+  readonly permission: string
+  readonly nav?: { readonly label: Text; readonly icon?: string; readonly order?: number }
+}
+
+export interface WidgetQueryContext {
+  readonly tenantId: string
+  readonly locale: string
+  readonly signal: AbortSignal
+  readonly forms: ServerContext['forms']
+  readonly submissions: ServerContext['submissions']
+}
+
+export interface DashboardWidgetDef<Config = unknown, Result = unknown> {
+  readonly name: string
+  readonly label: Text
+  readonly icon: string
+  readonly configSchema: VldSchema<Config>
+  readonly defaultSize: { readonly w: number; readonly h: number }
+  query(config: NoInfer<Config>, context: WidgetQueryContext): Promise<Result>
+}
+
+export interface BuilderPanelDef<Props = unknown> {
+  readonly name: string
+  readonly label: Text
+  readonly area: 'left' | 'right'
+  readonly component: ClientComponent<Props>
+}
+
+export interface BuilderLintDef {
+  readonly name: string
+  run(schema: FormSchema): readonly ContributionIssue[]
+}
+
+export interface NamedComponentRegistry {
+  register<Props>(definition: { readonly name: string; readonly component: ClientComponent<Props> }): void
+}

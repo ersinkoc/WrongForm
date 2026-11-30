@@ -172,6 +172,10 @@ Paylaşılan tanım yardımcıları vld şemalarının props, değer ve parametr
 
 Registry'ler kernel açılışının 7. adımında dondurulur (`01-architecture.md §4`).
 
+Sunucu kaydı ilgili fazın tipli sağlayıcı sözleşmesini alır. Yapılandırma ve parametre tipleri vld şemasının çıktısından çıkarılır. Export biçimi, anahtarlı sütunlar ve aynı anahtarları taşıyan JSON satırları ile dosya akışları alır. PDF öğesi sunucuda baskı modelinden HTML üretir. Builder ve print entry'leri aynı yerel öğe adına inspector veya baskı bileşeni bağlar. Workflow adımı, doğrulanmış config, run ve submission özeti, zaman ve iptal bağlamıyla çalışır.
+
+Builder panel kaydı sol veya sağ panel alanını ve bileşenini belirtir; linter form şemasını alır. Admin sayfasının sunucu kaydı rota, başlık ve izin taşır. Builder bileşeni `id` ile eşleştirilir. Dashboard widget builder bileşeni sunucu sorgusu çıktısını ve config'i alır. Auth giriş bileşeni, inbox parametre bileşeni ve ödeme bileşeni katkının yerel adına göre kaydedilir. Sunucu callback'leri istemci kayıtlarının parçası değildir.
+
 ## 5. Hook'lar
 
 ### 5.1 Semantik

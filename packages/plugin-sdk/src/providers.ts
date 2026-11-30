@@ -1,0 +1,170 @@
+import type { FormState } from '@wrongform/engine'
+import type { FormSchema, FormValues, PrintSettings, Text } from '@wrongform/schema'
+import type { EventData } from './events.js'
+import type { NotifyMessage, NotifyResult } from './facades.js'
+import type { VldSchema } from './types.js'
+
+export interface StorageDriver {
+  put(key: string, body: ReadableStream<Uint8Array>, meta: { readonly size: number; readonly mime: string }): Promise<void>
+  append?(key: string, body: ReadableStream<Uint8Array>, offset: number): Promise<void>
+  get(key: string, range?: { readonly start: number; readonly end: number }): Promise<ReadableStream<Uint8Array>>
+  head(key: string): Promise<{ readonly size: number } | null>
+  delete(key: string): Promise<void>
+  presignGet?(key: string, options: {
+    readonly expiresInSeconds: number
+    readonly filename: string
+    readonly disposition: 'inline' | 'attachment'
+  }): Promise<string>
+}
+
+export interface StorageAdapterDef<Config = unknown> {
+  readonly name: string
+  readonly configSchema: VldSchema<Config>
+  create(config: NoInfer<Config>): StorageDriver
+}
+
+export interface ScannerDef<Config = unknown> {
+  readonly name: string
+  readonly configSchema: VldSchema<Config>
+  scan(stream: ReadableStream<Uint8Array>, config: NoInfer<Config>): Promise<{ readonly clean: boolean; readonly signature?: string }>
+}
+
+export interface ExportColumn {
+  readonly key: string
+  readonly label: Text
+}
+
+export type ExportRow = Readonly<Record<string, EventData>>
+
+export interface ExportFile {
+  readonly filename: string
+  readonly body: ReadableStream<Uint8Array>
+}
+
+export interface ExportFormatDef {
+  readonly name: string
+  readonly label: Text
+  readonly mime: string
+  readonly extension: string
+  write(input: {
+    readonly columns: readonly ExportColumn[]
+    readonly rows: AsyncIterable<ExportRow>
+    readonly files?: AsyncIterable<ExportFile>
+  }, out: WritableStream<Uint8Array>): Promise<void>
+}
+
+export interface NotifyContext {
+  readonly tenantId: string | null
+  readonly signal: AbortSignal
+}
+
+export interface NotifyChannelDef<Config = unknown, Recipient = unknown> {
+  readonly name: string
+  readonly configSchema: VldSchema<Config>
+  readonly recipientSchema: VldSchema<Recipient>
+  send(message: NotifyMessage<NoInfer<Recipient>>, config: NoInfer<Config>, context: NotifyContext): Promise<NotifyResult>
+}
+
+export type PaperSize = NonNullable<PrintSettings['paper']>
+export type PaperOrientation = NonNullable<PrintSettings['orientation']>
+export type Margins = NonNullable<PrintSettings['marginsMm']>
+
+export interface PrintModel {
+  readonly tenant: { readonly name: string; readonly logoUrl?: string }
+  readonly form: { readonly title: string; readonly version: number; readonly locale: string }
+  readonly submission: { readonly id: string; readonly number: number; readonly createdAt: string; readonly status: string; readonly statusLabel: string }
+  readonly schema: FormSchema
+  readonly values: Readonly<FormValues>
+  readonly state: FormState
+  readonly verify?: { readonly code: string; readonly url: string }
+  readonly options: {
+    readonly showEmpty: boolean
+    readonly paper: PaperSize
+    readonly orientation: PaperOrientation
+    readonly marginsMm: Margins
+  }
+}
+
+export interface PdfRenderInput {
+  readonly html: string
+  readonly assets: Readonly<Record<string, Uint8Array>>
+  readonly paper: PaperSize
+  readonly orientation: PaperOrientation
+  readonly marginsMm: Margins
+  readonly headerHtml?: string
+  readonly footerHtml?: string
+}
+
+export interface PdfRendererDef<Config = unknown> {
+  readonly name: string
+  readonly configSchema: VldSchema<Config>
+  render(input: PdfRenderInput, config: NoInfer<Config>): Promise<Uint8Array>
+  rasterize?(pdf: Uint8Array, options: { readonly pages?: readonly number[]; readonly dpi: number }, config: NoInfer<Config>):
+    Promise<readonly { readonly page: number; readonly png: Uint8Array; readonly widthPt: number; readonly heightPt: number }[]>
+}
+
+export interface PdfElementMetadata<Props = unknown> {
+  readonly name: string
+  readonly label: Text
+  readonly icon: string
+  readonly propsSchema: VldSchema<Props>
+  readonly defaultProps: NoInfer<Props>
+}
+
+export interface PdfElementDef<Props = unknown> extends PdfElementMetadata<Props> {
+  render(props: NoInfer<Props>, model: PrintModel): string | Promise<string>
+}
+
+export interface KmsProviderDef<Config = unknown> {
+  readonly name: string
+  readonly configSchema: VldSchema<Config>
+  wrap(dek: Uint8Array, config: NoInfer<Config>, keyRef: string): Promise<Uint8Array>
+  unwrap(wrapped: Uint8Array, config: NoInfer<Config>, keyRef: string): Promise<Uint8Array>
+}
+
+export interface PaymentIntentInput {
+  readonly amountMinor: number
+  readonly currency: string
+  readonly description: string
+  readonly reference: string
+  readonly customer?: { readonly email?: string; readonly name?: string }
+}
+
+export interface PaymentIntent {
+  readonly intentId: string
+  readonly client: { readonly kind: 'secret'; readonly value: string } | { readonly kind: 'redirect'; readonly url: string }
+  readonly expiresAt: string
+}
+
+export interface PaymentProviderDef<Config = unknown> {
+  readonly name: string
+  readonly configSchema: VldSchema<Config>
+  readonly currencies: readonly string[]
+  createIntent(input: PaymentIntentInput, config: NoInfer<Config>): Promise<PaymentIntent>
+  getIntent(intentId: string, config: NoInfer<Config>): Promise<{
+    readonly status: 'pending' | 'authorized' | 'captured' | 'failed' | 'cancelled'
+    readonly amountMinor: number
+    readonly currency: string
+  }>
+  handleWebhook(request: Request, config: NoInfer<Config>): Promise<{ readonly intentId: string; readonly status: string } | null>
+  refund(intentId: string, amountMinor: number | null, config: NoInfer<Config>): Promise<{ readonly refundId: string }>
+  readonly runtimeComponent: string
+}
+
+export interface PdfRect {
+  readonly xPt: number
+  readonly yPt: number
+  readonly wPt: number
+  readonly hPt: number
+}
+
+export interface SigningProviderDef<Config = unknown> {
+  readonly name: string
+  readonly configSchema: VldSchema<Config>
+  sign(pdf: Uint8Array, input: {
+    readonly reason: string
+    readonly location?: string
+    readonly signerName?: string
+    readonly visible?: { readonly page: number; readonly rect: PdfRect }
+  }, config: NoInfer<Config>): Promise<Uint8Array>
+}

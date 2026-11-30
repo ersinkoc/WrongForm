@@ -11,10 +11,6 @@ export interface NamedContribution {
   readonly name: string
 }
 
-export interface ContributionRegistry {
-  register<Definition extends NamedContribution>(definition: Definition): void
-}
-
 export type ClientComponent<Props> = (props: Props) => unknown
 
 export interface AddressFormatDef {

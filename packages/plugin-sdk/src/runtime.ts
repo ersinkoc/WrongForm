@@ -1,7 +1,8 @@
 import type { NodeState } from '@wrongform/engine'
 import type { FieldNode, FileRef, Option } from '@wrongform/schema'
 import type { FormContributionRegistries } from './define.js'
-import type { ClientComponent, ContributionRegistry, LocaleRegistry, PluginSetup } from './types.js'
+import type { NamedComponentRegistry } from './extensions.js'
+import type { ClientComponent, LocaleRegistry, PluginSetup } from './types.js'
 
 export interface UploadApi {
   upload(file: File, options?: {
@@ -30,7 +31,7 @@ export interface RuntimeContext extends Pick<FormContributionRegistries, 'valida
     registerRenderer<Props, Value>(name: string, component: ClientComponent<FieldRendererProps<Props, Value>>): void
   }
   readonly locales: LocaleRegistry
-  readonly paymentProviders: ContributionRegistry
+  readonly paymentProviders: NamedComponentRegistry
 }
 
 export function defineRuntime<Setup extends PluginSetup<RuntimeContext>>(setup: Setup): Setup {

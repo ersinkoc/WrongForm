@@ -561,12 +561,13 @@ core.rate_limit_buckets (
 - Kabul kriterleri: Bir sunucu eklentisi çekirdek servisleri SDK üzerinden tipleyebilir. Sorgu ve AI sonuçları kaynak faz sözleşmelerini korur.
 
 ### P1-T13 — `@wrongform/plugin-sdk`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T13e
 - Referans: `06-plugin-sdk.md` (tamamı)
-- Dosyalar: `packages/plugin-sdk/src/{index,manifest,define,server,runtime,builder,print,hooks,events,types}.ts`, `client.ts` (istemci giriş noktası)
+- Dosyalar: `packages/plugin-sdk/src/{index,server,runtime,builder,print,types,client,providers,workflow,extensions}.ts`, `packages/plugin-sdk/api.md`
 - İş: Tüm ctx arayüzleri (Faz 2-8 cepheleri dahil; henüz implementasyonu olmayan cepheler arayüz olarak tanımlı), public API dökümü ve CI denetimi.
 - Kabul kriterleri: SDK'nın public API'si `api-extractor` benzeri kendi scriptimizle `packages/plugin-sdk/api.md`'ye dökülür ve CI'da değişiklik denetlenir.
+- Kabul kriterleri: Faz 2–8 sağlayıcıları ve istemci genişletmeleri yalnız public SDK ile tiplenir.
 
 ### P1-T14 — `@wrongform/testing`
 - [ ] Durum
