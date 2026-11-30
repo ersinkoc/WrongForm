@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url'
 
 const executable = fileURLToPath(new URL('../../../tooling/wrongform-cli/dist/cli.js', import.meta.url))
 
-export function launchInstallationCli(args: readonly string[], input?: string) {
-  const child = spawn(process.execPath, [executable, ...args])
+export function launchInstallationCli(args: readonly string[], input?: string, env?: NodeJS.ProcessEnv) {
+  const child = spawn(process.execPath, [executable, ...args], { ...(env !== undefined && { env }) })
   const output: Buffer[] = []
   const errors: Buffer[] = []
   child.stdout.on('data', (chunk: Buffer) => output.push(chunk))
@@ -20,4 +20,4 @@ export function launchInstallationCli(args: readonly string[], input?: string) {
   return { child, result, stdout, stderr }
 }
 
-export const runInstallationCli = (args: readonly string[], input?: string) => launchInstallationCli(args, input).result
+export const runInstallationCli = (args: readonly string[], input?: string, env?: NodeJS.ProcessEnv) => launchInstallationCli(args, input, env).result

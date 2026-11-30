@@ -478,13 +478,22 @@ Host izinlerinde küçük harfli DNS adları ve başta tek `*.` kabul edilir. Ho
 
 Platform admin eklentiyi kurarken izin listesini görür ve onaylar. Sürüm güncellemesi yeni izin istiyorsa yeniden onay gerekir.
 
-Kernel, yetkili bir işlem için eklentinin bildirimi ile kurulum kaydındaki onayı birlikte arar. `tenants:iterate` yalnız doğrulanmış çekirdek kurulumlarında kullanılabilir.
+Kernel, yetkili bir işlem için eklentinin bildirimi ile kurulum kaydındaki onayı birlikte arar.
+
+`ctx.net.fetch` yalnız manifestte bildirilen ve kurulumda onaylanan host'lara HTTP veya HTTPS gönderir. Yıldızlı kapsam ana alanı kapsamaz. DNS sonuçlarının tamamı genel adres olmalıdır. Bağlantı seçilen IP'ye kurulur ve HTTP Host ile TLS adı URL'den korunur. Her yönlendirmede izin ve DNS yeniden kontrol edilir.
+
+Yönlendirme varsayılan olarak en çok beş kez izlenir. `manual` ara cevabı döndürür, `error` yönlendirmeyi reddeder. Origin değiştiğinde çağıranın başlıkları aktarılmaz. GET'e dönüşen istek gövdesi atılır. Tekrar okunamayan gövdeyle yönlendirme reddedilir. Yanıt en çok 10 MiB olarak okunur ve varsayılan 10 saniyelik zaman sınırı DNS, yönlendirmeler ve okunmayı kapsar. Sıkıştırma istenmez ve sınır taşınan gövde baytlarına uygulanır.
+ `tenants:iterate` yalnız doğrulanmış çekirdek kurulumlarında kullanılabilir.
 
 `AuthProviderDef.password`, birincil sağlayıcının şifre doğrulama girişidir. `ctx.passwords.verify` ile aynı sözleşmeyi taşır ve kullanıcı kimliği veya `null` döndürür. Bu giriş ve cephe, `authProviders` katkısı ve onaylanmış `identity:passwords` izni olan doğrulanmış çekirdek eklentilerine açıktır. Rota kaydeden sağlayıcılar `routes` girişini kullanabilir.
 
 `AuthProviderDef.totp` ve `ctx.totp`, onaylanmış `identity:totp` izni ve `authProviders` katkısı olan doğrulanmış çekirdek MFA sağlayıcılarına açıktır. İşlemler oturum cookie'si ve oturuma bağlı CSRF değerini birlikte doğrular. Başarılı doğrulamada yenilenen cookie bilgisi döner.
 
 `AuthProviderDef.magicLink` ve `ctx.magicLinks`, onaylanmış `identity:magic-links` izni ve `authProviders` katkısı olan doğrulanmış birincil sağlayıcılara açıktır. Sağlayıcı iş kuyruğunda e-postayı işler ve bağlantıyı `ctx.notify.send` ile teslim eder. Platform bildirim cephesi, platform kapsamı ve onaylı `notify:send` izni olan çekirdek eklentilerine verilir.
+
+Faz 1 platform e-postası kurulumun seçtiği tek `notifyChannels` katkısına gider. Kernel alıcıyı ve kanal ayarlarını katkının vld şemalarıyla doğrular. Çağrı platform kapsamında yürür. Sunucu SMTP ayarı verildiğinde hazır çekirdek `notify-smtp/email` katkısını seçer. Eklenti SMTP bağlantısını ve `magic-link` ile `invite` metinlerini yönetir. Ayar verilmediğinde kapalı bildirim davranışı korunur.
+
+`ctx.log` alanları ve iletiyi ayrı alır. Sır ve PII alanları iç içe de olsa maskelenir. Şemasında `sensitive: true` olan değeri kaydederken `{ sensitive: true, value }` işaretini taşıyın. Serbest iletide uygulama verisi yerine sabit bir olay açıklaması kullanın. Eklenti, tenant ve istek kimliklerini kernel ekler.
 
 ## 10. Plugin test kit (`@wrongform/testing`)
 

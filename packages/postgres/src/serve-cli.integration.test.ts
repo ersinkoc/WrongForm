@@ -47,11 +47,14 @@ async function stop(process: ReturnType<typeof launchInstallationCli>, signal: N
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and combined modes with separate PostgreSQL login roles', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-serve-'))
   const children: ReturnType<typeof launchInstallationCli>[] = []
-  const start = (args: readonly string[]) => {
-    const process = launchInstallationCli(['serve', ...args])
+  const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('WRONGFORM_')))
+  const start = (args: readonly string[], overrides: NodeJS.ProcessEnv = {}) => {
+    const process = launchInstallationCli(['serve', ...args], undefined, { ...environment, ...overrides })
     children.push(process)
     return process
   }
+  const run = (args: readonly string[], overrides: NodeJS.ProcessEnv = {}) =>
+    runInstallationCli(['serve', ...args], undefined, { ...environment, ...overrides })
   let container: string | undefined
   try {
     container = await docker(['run', '--rm', '-d', '--pull', 'never', '--tmpfs', '/var/lib/postgresql',
@@ -85,17 +88,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       const flags = (install = installationPath, file = configPath) => ['--config-file', file, '--database-url-file', install]
       const invalidPath = join(directory, 'invalid.json')
       await writeFile(invalidPath, JSON.stringify({ ...config, masterKey: 'private-invalid-secret' }))
-      const invalid = await runInstallationCli(['serve', ...flags(installationPath, invalidPath), '--mode=worker'])
+      const invalid = await run([...flags(installationPath, invalidPath), '--mode=worker'])
       expect(invalid.code).toBe(1)
       expect(invalid.stderr).toContain('validation.wrongform_config')
       expect(invalid.stderr).not.toContain('private-invalid-secret')
       const wrongRolePath = join(directory, 'wrong-role.json')
       await writeFile(wrongRolePath, JSON.stringify({ ...config, database: { ...config.database, url: installer } }))
-      const wrongRole = await runInstallationCli(['serve', ...flags(installationPath, wrongRolePath), '--mode=worker'])
+      const wrongRole = await run([...flags(installationPath, wrongRolePath), '--mode=worker'])
       expect(wrongRole.code).toBe(1)
       expect(wrongRole.stderr).toContain('db.role_mismatch')
       expect(wrongRole.stderr).not.toContain(installer)
-      const mismatch = await runInstallationCli(['serve', ...flags(otherPath), '--mode=worker'])
+      const mismatch = await run([...flags(otherPath), '--mode=worker'])
       expect(mismatch.code).toBe(1)
       expect(mismatch.stderr).toContain('db.database_mismatch')
       const other = postgresDriver({ url: url('wrongform', 'serve-test-installer', 'wrongform_other'), max: 1 })
@@ -106,7 +109,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       const httpFlags = ['--admin-directory', fixtureAdmin, '--port=0']
       const setupKeyPath = join(directory, 'setup-key')
       await writeFile(setupKeyPath, 'private-invalid-setup-key')
-      const invalidSetup = await runInstallationCli(['serve', ...flags(), ...httpFlags, '--mode=api', '--setup-key-file', setupKeyPath])
+      const invalidSetup = await run([...flags(), ...httpFlags, '--mode=api', '--setup-key-file', setupKeyPath])
       expect(invalidSetup.code).toBe(1)
       expect(invalidSetup.stderr).toContain('validation.setup_key_file')
       expect(invalidSetup.stderr).not.toContain('private-invalid-setup-key')
@@ -126,13 +129,28 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       const auditEntry = (event: string) => pool.query('SELECT action FROM core.audit_log WHERE source_event_id = $1', [event])
       const first = await emit('first-plan')
       expect(await pool.query('SELECT dispatched_at FROM core.outbox WHERE id = $1', [first.id])).toEqual([{ dispatched_at: null }])
-      const worker = start([...flags(), '--mode=worker', '--admin-directory', join(directory, 'absent')])
+      const typedConfig = join(directory, 'wrongform.config.ts')
+      await writeFile(join(directory, 'package.json'), '{"type":"module"}')
+      await writeFile(typedConfig, `const config: object = ${JSON.stringify({ ...config, mode: 'api' })}; export default config;`)
+      const withoutFile = ['--directory', directory, '--database-url-file', installationPath]
+      const worker = start([...withoutFile, '--admin-directory', join(directory, 'absent')], { WRONGFORM_MODE: 'worker' })
       expect(await waitForReady(worker)).toEqual({ mode: 'worker', port: null })
       await vi.waitFor(async () => expect(await auditEntry(first.id)).toEqual([{ action: 'plan.created' }]), { timeout: 7_000, interval: 50 })
       expect((await stop(worker)).code).toBe(0)
       expect((await stop(api, 'SIGINT')).code).toBe(0)
 
-      const combined = start([...flags(), ...httpFlags])
+      await rm(typedConfig)
+      const envConfig = {
+        WRONGFORM_PUBLIC_URL: config.publicUrl, WRONGFORM_MASTER_KEY: config.masterKey,
+        WRONGFORM_DATABASE_URL: config.database.url, WRONGFORM_DATABASE_PLATFORM_URL: config.database.platformUrl,
+        WRONGFORM_DATABASE_POOL_SIZE: '2', WRONGFORM_STORAGE_DEFAULT: config.storage.default,
+        WRONGFORM_PLUGINS: JSON.stringify(config.plugins),
+      }
+      const invalidEnvironment = await run(withoutFile, { ...envConfig, WRONGFORM_PLUGINS: 'private-environment-value' })
+      expect(invalidEnvironment.code).toBe(1)
+      expect(invalidEnvironment.stderr).toContain('validation.wrongform_config_env')
+      expect(invalidEnvironment.stderr).not.toContain('private-environment-value')
+      const combined = start([...withoutFile, ...httpFlags], envConfig)
       const combinedAddress = await waitForReady(combined)
       expect(combinedAddress).toMatchObject({ mode: 'all', port: expect.any(Number) })
       expect(await (await fetch(`http://127.0.0.1:${combinedAddress.port}/readyz`)).json()).toEqual({ status: 'ready' })

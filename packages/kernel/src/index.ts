@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import type { MagicLinkIdentity, NotifyFacade, TotpProvider } from '@wrongform/plugin-sdk'
+import type { MagicLinkIdentity, NotifyFacade, PluginLogger, TotpProvider } from '@wrongform/plugin-sdk'
+import { createPlatformNotify } from './plugins/platform-notify.js'
+import type { PlatformNotificationChannel } from './plugins/platform-notify.js'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import type { MigrationResult } from './db/migrate.js'
@@ -11,6 +13,7 @@ import type { HookLogger } from './hooks/pipeline.js'
 import { createPasswordVerifier } from './identity/passwords.js'
 import { PluginJobs } from './jobs/plugin-jobs.js'
 import type { PluginJobQueue } from './jobs/queue.js'
+import { createJsonLogWriter } from './logging/plugin-logger.js'
 import { createPermissionResolver } from './permissions/authorization.js'
 import type { PermissionResolver } from './permissions/authorization.js'
 import { PluginConfigurations } from './plugins/config.js'
@@ -29,8 +32,10 @@ import type { SecretKeyRing } from './security/secrets.js'
 import { ServiceRegistry } from './services/registry.js'
 
 export * from './ids.js'
+export { createJsonLogWriter } from './logging/plugin-logger.js'
 export * from './errors.js'
 export * from './config/schema.js'
+export * from './config/load.js'
 export * from './registry/registry.js'
 export * from './registry/catalog.js'
 export * from './context/request-context.js'
@@ -75,6 +80,7 @@ export * from './identity/invitation-tokens.js'
 export { createIdentityTotp } from './identity/totp.js'
 export type { IdentityTotpOptions } from './identity/totp.js'
 export * from './security/rate-limit.js'
+export { createSafeFetch } from './security/safe-fetch.js'
 export * from './plugins/config.js'
 export * from './plugins/kv.js'
 export type { PlatformOperation } from './db/platform.js'
@@ -84,6 +90,7 @@ export const kernelVersion: string = metadata.version
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly enabledPluginIds?: EnabledPluginIds
   readonly hookLogger: HookLogger
+  readonly logWriter?: PluginLogger
   readonly installationPool?: DatabasePool
   readonly database?: DatabasePools
   readonly jobQueue?: PluginJobQueue
@@ -91,6 +98,7 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly totp?: TotpProvider
   readonly magicLinks?: MagicLinkIdentity
   readonly platformNotify?: NotifyFacade
+  readonly platformNotificationChannel?: PlatformNotificationChannel
   readonly platformPluginConfig?: Readonly<Record<string, unknown>>
   readonly development?: boolean
 }
@@ -108,6 +116,7 @@ export interface WrongformKernel {
   readonly pluginInstallations?: PluginInstallations
   readonly secrets?: SecretStore
   readonly configurations: PluginConfigurations
+  readonly platformNotify?: NotifyFacade
   isCurrentPlugin?(pluginId: string, candidate: string | null): boolean
   listClientBundles(tenantId: string): Promise<readonly ClientPluginBundle[]>
   readClientBundle(pluginId: string, version: string, entry: string): Promise<(ClientPluginBundle & { readonly bytes: Uint8Array<ArrayBuffer> }) | undefined>
@@ -150,11 +159,13 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   const configurations = new PluginConfigurations(options.platformPluginConfig, options.database)
   const kv = options.database ? new PluginKv(options.database) : undefined
   const passwords = options.database ? createPasswordVerifier(options.database) : undefined
+  const selectedChannel = options.platformNotificationChannel
+  const platformNotify = options.platformNotify ?? (selectedChannel && createPlatformNotify(registries.notifyChannels, selectedChannel))
   const plugins = new PluginHost(registries, services, options.development, {
-    hooks, events, jobs, requests, configurations, ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}), ...(passwords ? { passwords } : {}),
+    hooks, events, jobs, requests, configurations, logWriter: options.logWriter ?? createJsonLogWriter(), ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}), ...(passwords ? { passwords } : {}),
     ...(options.totp ? { totp: options.totp } : {}),
     ...(options.magicLinks ? { magicLinks: options.magicLinks } : {}),
-    ...(options.platformNotify ? { platformNotify: options.platformNotify } : {}),
+    ...(platformNotify ? { platformNotify } : {}),
   })
   await plugins.start(plan.installations, plan.failures)
   if (recorded && pluginInstallations) {
@@ -171,6 +182,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   return {
     plugins, registries, requests, services, hooks, events, jobs, configurations, ...(secrets ? { secrets } : {}),
     ...(authorization ? { authorization } : {}),
+    ...(platformNotify ? { platformNotify } : {}),
     ...(migrations ? { migrations } : {}),
     ...(pluginInstallations ? { pluginInstallations } : {}),
     isCurrentPlugin(pluginId, candidate) {

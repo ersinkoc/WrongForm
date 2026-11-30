@@ -89,6 +89,22 @@ Zorunlu başlangıç ayarları `publicUrl`, `database.url`, `masterKey` ve `stor
 
 Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL'si SMTP veya SMTPS protokolü kullanır. `masterKey`, dolgu karakteriyle birlikte 32 baytın kanonik Base64 biçimidir. Doğrulama hatası yapılandırma yollarını taşır ve ayar değerlerini hata çıktısından çıkarır.
 
+`--config-file` ile seçilen dağıtım dosyası tek başına okunur. JSON dosyası ve uzantısız JSON desteklenir. `.ts` ve `.mts` dosyaları, kurulum operatörüne ait modüllerdir ve ayar nesnesini varsayılan export olarak verir. Açık yol yoksa eklenti kurulum dizinindeki `wrongform.config.ts` varsa kullanılır. Dosya yoksa yalnız ortam ayarlarıyla başlangıç mümkündür. Açıkça seçilen dosya okunamazsa başlangıç başarısız olur.
+
+Ortam değişkenleri dosyadaki eşleşen alanları geçersiz kılar. Verilmeyen alanlar dosyadan korunur. `WRONGFORM_` önekinden sonra aşağıdaki adlar kullanılır.
+
+| Ortam adı | Ayar yolu | Kodlama |
+| --- | --- | --- |
+| `PUBLIC_URL`, `MASTER_KEY`, `MODE` | `publicUrl`, `masterKey`, `mode` | Metin |
+| `DATABASE_URL`, `DATABASE_PLATFORM_URL`, `DATABASE_POOL_SIZE` | `database.url`, `database.platformUrl`, `database.poolSize` | Metin, metin, tam sayı |
+| `PLUGINS`, `STORAGE_DEFAULT` | `plugins`, `storage.default` | JSON dizisi, metin |
+| `SMTP_URL`, `SMTP_FROM` | `smtp.url`, `smtp.from` | Metin |
+| `SECURITY_SESSION_TTL_HOURS`, `SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS`, `SECURITY_TRUSTED_PROXIES` | `security.sessionTtlHours`, `security.mfaRequiredForPlatformAdmins`, `security.trustedProxies` | Tam sayı, boolean, JSON dizisi |
+| `TELEMETRY_OTLP_ENDPOINT` | `telemetry.otlpEndpoint` | Metin |
+
+EnvGuard metin, tam sayı, boolean ve JSON girdilerini okur. Eşleşmeyen ortam değişkenleri yoksayılır. Birleşik nesne katı vld şemasından geçer ve varsayılanlar bu adımda uygulanır. Başarılı doğrulamadan sonra açık `--mode` seçeneği modu belirler.
+
+
 ### 2.3 HTTP kabuğu
 
 - Varsayılan Hono (P1-T01 spike'ı `@oxog/spark`'ı kabul ederse ADR ile değişir; route kodu `apps/server/src/http/adapter.ts` arkasında soyutlanır).
@@ -383,7 +399,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - [ ] Durum
 - Bağımlılık: P1-T07ga
 - Referans: `01 §4`, `02 §8`, bu dosya §2.2
-- Dosyalar: `packages/kernel/src/config/*`, `packages/kernel/src/index.ts`
+- Dosyalar: `packages/kernel/src/{config/*,index}.ts`, `apps/server/src/{cli,serve-cli}.ts`, `packages/postgres/src/{serve-cli.integration.test,installation-cli-test-fixture}.ts`, paket bağımlılıkları ve dağıtım belgeleri
 - İş: `WrongformConfig` vld şeması, `wrongform.config.ts`, `WRONGFORM_*` yükleme ve doğrulama.
 - Kabul kriterleri: Dosya ve env girdileriyle açılış, varsayılanlar ve geçersiz ayar hataları test edilir.
 - Açık bağımlılık: `@oxog/envguard@1.0.0` çalışma zamanı girişlerini yayınlıyor. TypeScript deklarasyon dosyaları npm dağıtımında eksik. `ADR 0057` upstream gereksinimini kaydeder.
@@ -545,7 +561,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - [ ] Durum
 - Bağımlılık: P1-T07
 - Referans: `02 §11`, `06 §9`
-- Dosyalar: `packages/kernel/src/security/safe-fetch.ts`
+- Dosyalar: `packages/kernel/src/security/{safe-fetch*,address-policy,pinned-transport}.ts`, `packages/kernel/src/{index,plugins/context*}.ts` ve paket bağımlılıkları
 - İş: `@oxog/requestkit` tabanlı; host allowlist eşleşmesi; DNS çözümleme sonrası IP denetimi (özel, loopback, link-local, CGNAT, metadata, IPv6 ULA/link-local); yönlendirmelerde her adımda tekrar denetim (en fazla 5); zaman aşımı; yanıt boyutu limiti (varsayılan 10 MB).
 - Kabul kriterleri: `127.0.0.1`, `169.254.169.254`, `[::1]`, `10.0.0.1`'e çözülen alan adları ve yönlendirmeler reddedilir.
 - Açık bağımlılık: RequestKit'in istek başına bağlanılacak doğrulanmış IP'yi taşıyan transport ve elle yönlendirme API'si gerekir. `ADR 0043` upstream gereksinimini kaydeder.
@@ -738,7 +754,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - [ ] Durum
 - Bağımlılık: P1-T07
 - Referans: `01 §12`, `02 §8`, `06 §7`, `ADR 0078`
-- Dosyalar: `packages/kernel/src/{index,plugins/*}.ts`, `apps/server/src/{main,cli}.ts`
+- Dosyalar: `packages/kernel/src/{index,logging/*,plugins/*}.ts`, `apps/server/src/{configured-server,serve-cli}.ts`, `plugins/example-hello/src/*`, `packages/postgres/src/audit.integration.test.ts` ve paket bağımlılıkları
 - İş: `@oxog/log` JSON çıktısına `pluginId`, `tenantId` ve `requestId` alanlarını bağla. Hassas verileri maskele.
 - Açık bağımlılık: `@oxog/log@1.0.1` npm dağıtımında tip bildirimleri eksik.
 
@@ -787,8 +803,9 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - [ ] Durum
 - Bağımlılık: P1-T17d
 - Referans: `02 §8`, `06 §7, §9`, `ADR 0083`
-- Dosyalar: `plugins/notify-smtp/*`, `apps/server/src/services/identity/*`, `apps/server/test/*`
+- Dosyalar: `plugins/notify-smtp/*`, `packages/kernel/src/{index,registry/catalog,plugins/{context,platform-notify*}}.ts`, `apps/server/src/{configured-server,core-packages}.ts`, `packages/postgres/src/smtp.integration.test.ts`, paket ve test yapılandırması
 - İş: `@oxog/mailer` ile `magic-link` ve `invite` şablonları. Çalışan Mailpit'ten bağlantı okuyarak HTTP akışını doğrula.
+- Kabul kriterleri: SMTP ayarı ve doğrulanmış eklentiyle platform daveti ve tek kullanımlık giriş e-postası teslim edilir. Chromium gerçek e-postalardaki bağlantılarla daveti kabul eder ve hesaba giriş yapar. Kanal hatası bağlantı bilgisi veya ileti içeriği taşımaz.
 - Açık bağımlılık: `@oxog/mailer` npm arşivi public ESM girişini içermiyor.
 
 ### P1-T17f — Oturum profili, tenant seçimi ve çıkış

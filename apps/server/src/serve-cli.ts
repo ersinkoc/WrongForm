@@ -1,10 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { stderr, stdout } from 'node:process'
+import { stdout } from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { jsonParser } from '@oxog/config'
-import { createDatabasePools, opaqueTokenSchema, parseWrongformConfig, WfError } from '@wrongform/kernel'
+import { createDatabasePools, createJsonLogWriter, loadWrongformConfig, opaqueTokenSchema, WfError } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor, SubscribeOutbox, WrongformConfig } from '@wrongform/kernel'
 import { startConfiguredServer } from './configured-server.js'
 import type { ConfiguredServerOptions } from './configured-server.js'
@@ -18,7 +17,7 @@ export interface CliInfrastructure {
 }
 
 interface ServeOptions {
-  readonly 'config-file': string
+  readonly 'config-file'?: string
   readonly directory?: string
   readonly mode?: WrongformConfig['mode']
   readonly host: string
@@ -29,14 +28,6 @@ interface ServeOptions {
 }
 
 const probeTenant = 'tnt_00000000000000000000000000'
-
-async function loadConfig(path: string, mode?: WrongformConfig['mode']): Promise<WrongformConfig> {
-  let input: unknown
-  try { input = jsonParser.parse(await readFile(path, 'utf8'), path) }
-  catch { throw new WfError('validation.server_config_file', 'The JSON deployment configuration could not be read') }
-  const config = parseWrongformConfig(input)
-  return mode === undefined ? config : { ...config, mode }
-}
 
 async function verifyDatabaseTarget(installer: DatabasePool, runtime: DatabasePools): Promise<void> {
   // PostgreSQL advisory locks are local to one database, even when connection hostnames differ.
@@ -76,6 +67,7 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
   const platformUrl = config.database.platformUrl
   if (!platformUrl) throw new WfError('validation.server_platform_database', 'The platform role connection is required')
   signal.throwIfAborted()
+  const logWriter = createJsonLogWriter()
   const installationPool = infrastructure.driver({ url: installationUrl, max: 1 })
   let database: DatabasePools | undefined
   let queue: ReturnType<CliInfrastructure['queue']>
@@ -89,7 +81,7 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
     await verifyDatabaseTarget(installationPool, database)
     signal.throwIfAborted()
     subscribe = infrastructure.subscribe(platformUrl)
-    queue = infrastructure.queue(platformUrl, () => stderr.write('WrongForm PostgreSQL queue error\n'))
+    queue = infrastructure.queue(platformUrl, () => logWriter.error({}, 'WrongForm PostgreSQL queue error'))
   } catch (error) {
     try { await close() } catch (cleanup) { throw new AggregateError([error, cleanup], 'Server connection setup and cleanup failed', { cause: cleanup }) }
     throw error
@@ -97,16 +89,18 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
   return startConfiguredServer({ config, directory, database, installationPool, queue, subscribe,
     ...(http && { http }), corePackages: firstPartyCorePackages(),
     closeInfrastructure: async () => { try { await queue.close() } finally { await close() } },
-    hookLogger: { warn() { stderr.write('WrongForm server warning\n') }, error() { stderr.write('WrongForm server error\n') } },
+    logWriter, hookLogger: logWriter,
   }, signal)
 }
 
 export async function serveFromCli(infrastructure: CliInfrastructure, options: ServeOptions, installationUrl: () => Promise<string>): Promise<void> {
   let mode: WrongformConfig['mode'] = 'all'
   await runServerProcess(async signal => {
-    const config = await loadConfig(options['config-file'], options.mode)
+    const file = options['config-file']
+    const directory = resolve(options.directory ?? (file === undefined ? '.' : dirname(file)))
+    const loaded = await loadWrongformConfig({ directory, ...(file !== undefined && { file }) })
+    const config = options.mode === undefined ? loaded : { ...loaded, mode: options.mode }
     mode = config.mode
-    const directory = resolve(options.directory ?? dirname(options['config-file']))
     const http = await listener(options, config.mode)
     return start(infrastructure, await installationUrl(), config, directory, http, signal)
   }, server => stdout.write(`${JSON.stringify({ mode, port: server.address?.port ?? null })}\n`))

@@ -79,3 +79,17 @@ test('permissions are the intersection of declarations and approved installation
   approved.add('secrets')
   expect(allows('secrets')).toBe(false)
 })
+
+test('exposes network access for the approved manifest scopes and revokes retained methods', async () => {
+  const scoped = { ...manifest, permissions: ['network:allowed.example.test', 'network:pending.example.test'] }
+  const registries = createRegistryCatalog(() => new Set())
+  const services = new ServiceRegistry()
+  expect(() => createServerContext(scoped, registries, services).context.net).toThrow(denied)
+  const { context, revoke } = createServerContext(scoped, registries, services, {
+    approvedPermissions: new Set(['network:allowed.example.test']),
+  })
+  const fetch = context.net?.fetch ?? expect.unreachable('Missing approved network facade')
+  await expect(fetch('https://pending.example.test')).rejects.toMatchObject({ code: 'network.host_denied' })
+  revoke()
+  await expect(fetch('https://allowed.example.test')).rejects.toMatchObject(denied)
+})

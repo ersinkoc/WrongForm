@@ -14,7 +14,7 @@ const connectionOptions = v.object({ 'database-url-file': v.string().min(1) })
 const adminOptions = connectionOptions.extend({ email: v.string().min(1), name: v.string().min(1) })
 const migrateOptions = connectionOptions.extend({ directory: v.string().min(1).exactOptional() })
 const serveOptions = migrateOptions.extend({
-  'config-file': v.string().min(1), mode: v.enum(['api', 'worker', 'all']).exactOptional(),
+  'config-file': v.string().min(1).exactOptional(), mode: v.enum(['api', 'worker', 'all']).exactOptional(),
   host: v.string().min(1), port: v.number().int().min(0).max(65_535),
   'admin-directory': v.string().min(1).exactOptional(), 'browser-directory': v.string().min(1).exactOptional(),
   'setup-key-file': v.string().min(1).exactOptional(),
@@ -99,7 +99,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
   cli.command('serve')
     .describe('Start the API, worker or combined server')
     .option(connectionFlag, connectionDescription, { required: true })
-    .option('--config-file <path>', 'JSON deployment configuration file', { required: true })
+    .option('--config-file <path>', 'JSON or TypeScript deployment configuration file')
     .option('--directory <path>', 'Plugin installation directory')
     .option('--mode <name>', 'Override the configured mode with api, worker or all')
     .option('--host <name>', 'HTTP listener address', { default: '127.0.0.1' })

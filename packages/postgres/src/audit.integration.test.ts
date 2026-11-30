@@ -1,9 +1,10 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, EventCatalog, EventProcessor, newId, Outbox, PluginEvents, RequestContextStore } from '@wrongform/kernel'
+import { createIdentitySessions, createJsonLogWriter, EventCatalog, EventProcessor, newId, Outbox, PluginEvents, RequestContextStore } from '@wrongform/kernel'
 import { sessionCookies, startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -11,6 +12,7 @@ import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 const deployment = { id: 'audit', package: '@wrongform/plugin-audit', version: '0.1.0', trust: 'core' } as const
+const example = { id: 'example-hello', package: '@wrongform/plugin-example-hello', version: '0.1.0', trust: 'platform' } as const
 const source = 'audit.audit-core-events'
 const auditPath = '/api/v1/audit'
 const testPage = v.object({ items: v.array(v.object({ id: v.string(), seq: v.string(), action: v.string() })), nextCursor: v.string().nullable() })
@@ -20,18 +22,27 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('captures core manageme
   try {
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
     await symlink(fileURLToPath(new URL('../../../plugins/audit/', import.meta.url)), join(directory, 'node_modules', deployment.package), 'junction')
+    await symlink(fileURLToPath(new URL('../../../plugins/example-hello/', import.meta.url)), join(directory, 'node_modules', example.package), 'junction')
     const { id, ...installation } = deployment
-    await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: { [id]: { ...installation, permissions: ['audit:capture'] } } }))
+    await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
+      [id]: { ...installation, permissions: ['audit:capture'] },
+      [example.id]: { package: example.package, version: example.version, trust: example.trust,
+        permissions: ['hooks:form.beforePublish', 'events:subscribe:tenant.created', 'http:routes'] },
+    } }))
     await writeFile(join(directory, 'index.html'), '<!doctype html><html><head><!-- wrongform:import-map --></head><body></body></html>')
     await withTestDatabase(async ({ pool, url }) => {
       const masterKey = Buffer.alloc(32, 41)
       const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy', 'plugins'])
       const queue = new PostgresJobQueue(url, () => {})
+      const logs: unknown[] = []
+      const logWriter = createJsonLogWriter(new Writable({
+        write(chunk: Buffer, _encoding, done) { logs.push(JSON.parse(chunk.toString()) as unknown); done() },
+      }))
       const server = await startConfiguredServer({
         directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(),
-        corePackages: new Map([[id, installation.package]]), hookLogger: { warn() {}, error() {} },
+        corePackages: new Map([[id, installation.package]]), logWriter, hookLogger: { warn() {}, error() {} },
         config: { publicUrl: 'https://audit.example.test', database: { url, platformUrl: url }, masterKey: masterKey.toString('base64'),
-          storage: { default: 'local' }, plugins: [deployment] },
+          storage: { default: 'local' }, plugins: [deployment, example] },
         http: { hostname: '127.0.0.1', port: 0, adminDirectory: directory,
           browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) },
       })
@@ -136,6 +147,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('captures core manageme
         const sequence = [...page.items, ...next.items].map(entry => BigInt(entry.seq))
         expect(sequence).toEqual([...sequence].sort((a, b) => a > b ? -1 : 1))
         await expect(pool.query('UPDATE core.audit_log SET action = $1 WHERE tenant_id = $2', ['altered', firstId])).rejects.toThrow(/append-only/u)
+
+        await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1, $2, true)', [firstId, example.id])
+        const observed = await emit('tenant.created', { slug: 'primary', planId: 'audit-demo' }, { id: firstId, type: 'tenant' })
+        await vi.waitFor(() => expect(logs).toContainEqual(expect.objectContaining({
+          msg: 'Hello example observed tenant creation', levelName: 'info', pluginId: example.id, tenantId: firstId,
+          requestId: observed.correlationId,
+        })), { timeout: 7_000, interval: 50 })
       } finally { await server.stop() }
     })
   } finally { await rm(directory, { recursive: true, force: true }) }

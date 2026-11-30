@@ -1,6 +1,6 @@
 import type {
-  AuthProviderDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
-  PluginAuditContext, PluginJobContext, PluginKvContext, PluginSecretContext, TotpProvider,
+  AuthProviderDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
+  PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
@@ -8,8 +8,10 @@ import type { PluginEvents } from '../events/plugin-events.js'
 import type { HookPipeline } from '../hooks/pipeline.js'
 import { createJobDefinition } from '../jobs/definition.js'
 import type { PluginJobs } from '../jobs/plugin-jobs.js'
+import { createPluginLogger } from '../logging/plugin-logger.js'
 import type { RegistryCatalog, RegistryName } from '../registry/catalog.js'
 import type { Contribution } from '../registry/registry.js'
+import { createSafeFetch } from '../security/safe-fetch.js'
 import type { SecretStore } from '../security/secrets.js'
 import type { ServiceRegistry } from '../services/registry.js'
 import type { PluginConfigurations } from './config.js'
@@ -18,7 +20,7 @@ import type { PluginKvStorage } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
-const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders'] as const
+const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels'] as const
 type StandardRegistryName = Exclude<RegistryName, (typeof specializedOrClientOnly)[number]>
 const nonstandard: ReadonlySet<RegistryName> = new Set(specializedOrClientOnly)
 
@@ -30,6 +32,7 @@ interface RegistryFacade {
 
 interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, RegistryFacade>>> {
   readonly plugin: Readonly<Pick<PluginManifest, 'id' | 'version'>>
+  readonly log: PluginLogger
   readonly services: {
     provide(name: string, implementation: unknown): void
     use(name: string): unknown
@@ -52,6 +55,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly events?: PluginEventContext
   readonly audit?: PluginAuditContext
   readonly http?: PluginHttpContext
+  readonly net?: PluginNetContext
   readonly jobs?: PluginJobContext
   readonly secrets?: PluginSecretContext
   readonly config?: PluginConfigContext
@@ -60,6 +64,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly passwords?: PasswordVerifier
   readonly totp?: TotpProvider
   readonly magicLinks?: MagicLinkIdentity
+  readonly notifyChannels?: { register<Config, Recipient>(definition: NotifyChannelDef<Config, Recipient>): void }
   readonly notify?: NotifyFacade
 }
 
@@ -74,6 +79,7 @@ export interface ServerContextSession {
 export interface ServerContextOptions {
   readonly reloading?: boolean
   readonly hooks?: HookPipeline
+  readonly logWriter?: PluginLogger
   readonly events?: PluginEvents
   readonly jobs?: PluginJobs
   readonly secrets?: SecretStore
@@ -133,7 +139,7 @@ export function createServerContext(
     }
   }
 
-  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders'>, definition: T): void {
+  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels'>, definition: T): void {
     requireSetup()
     if (reloading) registries[name].registerForReload(id, definition)
     else registries[name].register(id, definition)
@@ -285,12 +291,33 @@ export function createServerContext(
       await kv.delete(id, requireKvTenant(), key)
     },
   } : undefined
+  const approvedHosts = manifest.permissions.filter((permission: string) => permission.startsWith('network:') && allows(permission))
+    .map((permission: string) => permission.slice('network:'.length))
+  const safeFetch = approvedHosts.length === 0 ? undefined : createSafeFetch(approvedHosts)
   const target: ServerContext = {
+    log: createPluginLogger(options.logWriter, requests, id, requireActive),
+    ...(safeFetch && { net: Object.freeze<PluginNetContext>({
+      async fetch(url, init) {
+        requireActive()
+        const response = await safeFetch(url, init)
+        requireActive()
+        return response
+      },
+    }) }),
     ...contributions,
     ...(passwords ? { passwords } : {}),
     ...(totp ? { totp } : {}),
     ...(magicLinks ? { magicLinks } : {}),
     ...(notify ? { notify } : {}),
+    ...(manifest.contributes.includes('notifyChannels') ? {
+      notifyChannels: Object.freeze({
+        register<Config, Recipient>(definition: NotifyChannelDef<Config, Recipient>) {
+          requireSetup()
+          if (reloading) registries.notifyChannels.registerForReload(id, definition)
+          else registries.notifyChannels.register(id, definition)
+        },
+      }),
+    } : {}),
     ...(manifest.contributes.includes('authProviders') ? {
       authProviders: Object.freeze({
         register<Config>(definition: AuthProviderDef<Config>) {

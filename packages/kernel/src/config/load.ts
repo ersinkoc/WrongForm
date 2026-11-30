@@ -1,0 +1,80 @@
+import { readFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { env as processEnv } from 'node:process'
+import { ConfigNotFoundError, detectFormat, jsonParser, loadTypeScriptSource, mergeConfigs, set } from '@oxog/config'
+import { createEnv } from '@oxog/envguard'
+import type { EnvSchema } from '@oxog/envguard'
+import { v } from '@oxog/vld'
+import { WfError } from '../errors.js'
+import { parseWrongformConfig } from './schema.js'
+import type { WrongformConfig } from './schema.js'
+
+const prefix = 'WRONGFORM_'
+const environmentFields = Object.entries({
+  PUBLIC_URL: ['publicUrl', 'string'],
+  MASTER_KEY: ['masterKey', 'string'],
+  MODE: ['mode', 'string'],
+  DATABASE_URL: ['database.url', 'string'],
+  DATABASE_PLATFORM_URL: ['database.platformUrl', 'string'],
+  DATABASE_POOL_SIZE: ['database.poolSize', 'integer'],
+  PLUGINS: ['plugins', 'json'],
+  STORAGE_DEFAULT: ['storage.default', 'string'],
+  SMTP_URL: ['smtp.url', 'string'],
+  SMTP_FROM: ['smtp.from', 'string'],
+  SECURITY_SESSION_TTL_HOURS: ['security.sessionTtlHours', 'integer'],
+  SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS: ['security.mfaRequiredForPlatformAdmins', 'boolean'],
+  SECURITY_TRUSTED_PROXIES: ['security.trustedProxies', 'json'],
+  TELEMETRY_OTLP_ENDPOINT: ['telemetry.otlpEndpoint', 'string'],
+} as const)
+
+const environmentSchema = Object.fromEntries(environmentFields.map(([name, [, type]]) => [name, { type, sensitive: true }])) satisfies EnvSchema
+const configObject = v.record(v.unknown())
+
+function environmentError(keys: readonly string[]): WfError {
+  return new WfError('validation.wrongform_config_env', 'Invalid WrongForm environment configuration', {
+    variables: keys.map(key => prefix + key),
+  })
+}
+
+function readEnvironment(source: Readonly<Record<string, string | undefined>>): Record<string, unknown> {
+  const values = createEnv(environmentSchema, {
+    source,
+    prefix,
+    onError: errors => { throw environmentError(errors.map(error => error.key)) },
+  })
+  const config: Record<string, unknown> = {}
+  for (const [name, [path]] of environmentFields) {
+    if (source[prefix + name] === undefined) continue
+    const value = values[name]
+    if (value === undefined) throw environmentError([name])
+    set(config, path, value)
+  }
+  return config
+}
+
+async function readConfigFile(path: string, optional: boolean): Promise<Record<string, unknown>> {
+  let input: unknown
+  try {
+    input = detectFormat(path) === 'typescript'
+      ? await loadTypeScriptSource(path)
+      : jsonParser.parse(await readFile(path, 'utf8'), path)
+  } catch (error) {
+    if (optional && error instanceof ConfigNotFoundError) return {}
+    throw new WfError('validation.server_config_file', 'The deployment configuration could not be read')
+  }
+  const parsed = configObject.safeParse(input)
+  if (!parsed.success) throw new WfError('validation.wrongform_config', 'Invalid WrongForm configuration', { paths: [[]] })
+  return parsed.data
+}
+
+export interface ConfigSources {
+  readonly directory: string
+  readonly file?: string
+  readonly env?: Readonly<Record<string, string | undefined>>
+}
+
+export async function loadWrongformConfig({ directory, file, env = processEnv }: ConfigSources): Promise<WrongformConfig> {
+  const path = file === undefined ? join(resolve(directory), 'wrongform.config.ts') : resolve(file)
+  const fromFile = await readConfigFile(path, file === undefined)
+  return parseWrongformConfig(mergeConfigs([fromFile, readEnvironment(env)]))
+}

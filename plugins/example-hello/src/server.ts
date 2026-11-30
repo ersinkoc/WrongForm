@@ -5,7 +5,7 @@ import { greeting, helloGreet } from './greet.js'
 
 type HelloServerContext = Pick<ServerContext, 'fields' | 'functions' | 'hooks' | 'http'> & {
   readonly events: Pick<ServerContext['events'], 'on'>
-  readonly log: Pick<ServerContext['log'], 'debug'>
+  readonly log: Pick<ServerContext['log'], 'info'>
 }
 
 export default defineServer((ctx: HelloServerContext) => {
@@ -13,7 +13,7 @@ export default defineServer((ctx: HelloServerContext) => {
   ctx.functions.register(helloGreet)
   ctx.hooks.on('form.beforePublish', () => undefined)
   ctx.events.on('tenant.created', () => {
-    ctx.log.debug({}, 'Hello example observed tenant creation')
+    ctx.log.info({}, 'Hello example observed tenant creation')
   }, { consumer: 'observe-tenant' })
   ctx.http.route('GET', '/hello', () => Response.json({ message: greeting('WrongForm') }), { auth: 'public' })
 })
