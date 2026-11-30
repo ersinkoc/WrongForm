@@ -190,6 +190,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 
 - Parolalar: Node `crypto.scrypt` (N=2^15, r=8, p=1), 16 bayt salt.
 - Token'lar (resume, tek kullanımlık link, e-posta onayı): 32 bayt rastgele, DB'de sadece SHA-256 hash'i saklanır.
+- Yönetim oturumu aynı 32 bayt kuralını kullanır ve token'ı dolgusuz Base64url olarak taşır. CSRF değeri, kurulum anahtarından `wrongform/session-csrf/v1` HKDF-SHA-256 amacıyla türetilen anahtarla HMAC-SHA-256 kullanılarak token'a bağlanır.
 - Gizli değerler (`secrets` tablosu): AES-256-GCM, anahtar `WRONGFORM_MASTER_KEY`'den HKDF ile türetilir.
 - Sır şifrelemesinde master anahtar tam 32 bayttır. Kurulum, etkin anahtar sürümünü ve okunabilir eski sürümleri kernel'e verir. Şifreli zarf biçim sürümü, 12 bayt rastgele nonce, 16 bayt doğrulama etiketi ve ciphertext içerir. HKDF-SHA-256 amacı, anahtar sürümüyle ayrılır. Oluşturulan doğrulama verisi tenant, sahip, sır adı, anahtar sürümü ve zarf biçimini bağlar.
 - Tüm dış ağ çağrıları `ctx.net.fetch` / çekirdek `safeFetch` üzerinden: özel IP aralıkları, link-local, metadata IP'leri (169.254.169.254), localhost engelli; DNS çözümlemesi sonrası tekrar kontrol (DNS rebinding).

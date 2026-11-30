@@ -72,9 +72,12 @@ afterEach(async () => {
   await Promise.all(paths.splice(0).map(path => rm(path, { recursive: true, force: true })))
 })
 
+const coreFiles = [
+  '0001_core.sql', '0002_pgboss.sql', '0003_event_consumptions.sql', '0004_event_deliveries.sql', '0005_identity_lookup.sql',
+]
+
 test('uses the installed core baseline and records exact file checksums', async () => {
   const { pool, commands, getLedger } = fixture()
-  const coreFiles = ['0001_core.sql', '0002_pgboss.sql', '0003_event_consumptions.sql', '0004_event_deliveries.sql']
   await expect(runCoreMigrations(pool)).resolves.toEqual({ applied: coreFiles, skipped: [] })
   expect(commands[0]).toMatch(/ISOLATION LEVEL READ COMMITTED/)
   expect(commands[1]).toMatch(/pg_advisory_xact_lock/)
@@ -131,7 +134,7 @@ test('migrates verified plugin packages in dependency order and maintains an own
   ])
   const result = await runMigrations(pool, { plugins })
   expect(result).toMatchObject({
-    core: { applied: ['0001_core.sql', '0002_pgboss.sql', '0003_event_consumptions.sql', '0004_event_deliveries.sql'] },
+    core: { applied: coreFiles },
     plugins: {
       provider: { applied: ['0001_init.sql'] }, consumer: { applied: ['0001_init.sql'] },
       'client-only': { applied: [] },
@@ -142,7 +145,7 @@ test('migrates verified plugin packages in dependency order and maintains an own
     'SELECT "plugin_provider"."__wrongform_apply_migration"($1)',
     'SELECT "plugin_consumer"."__wrongform_apply_migration"($1)',
   ])
-  expect(getLedger().size).toBe(6)
+  expect(getLedger().size).toBe(coreFiles.length + 2)
   expect((await runMigrations(pool, { plugins })).plugins.consumer).toEqual({ applied: [], skipped: ['0001_init.sql'] })
   expect(commands.filter(statement => statement.startsWith('SELECT "plugin_'))).toEqual(runs)
 })

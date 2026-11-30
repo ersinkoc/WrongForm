@@ -21,17 +21,22 @@ export interface HttpSecurityOptions {
 
 const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS'])
 
+export function readUniqueCookie(request: Request, name: string): string | undefined {
+  const prefix = `${name}=`
+  const values = request.headers.get('cookie')?.split(';').map(value => value.trim())
+    .filter(value => value.startsWith(prefix)) ?? []
+  return values.length === 1 ? values[0]?.slice(prefix.length) : undefined
+}
+
 export function checkSessionCsrf(request: Request, identity: HttpIdentity): void {
   if (identity.kind !== 'session' || safeMethods.has(request.method)) return
-  const cookieValues = request.headers.get('cookie')?.split(';').map(value => value.trim())
-    .filter(value => value.startsWith('wf_csrf=')) ?? []
   const expected = Buffer.from(identity.csrfToken)
   const matches = (token: string | null | undefined) => {
     if (!token || expected.byteLength === 0) return false
     const value = Buffer.from(token)
     return value.byteLength === expected.byteLength && timingSafeEqual(value, expected)
   }
-  if (cookieValues.length !== 1 || !matches(cookieValues[0]?.slice('wf_csrf='.length)) || !matches(request.headers.get('x-wf-csrf'))) {
+  if (!matches(readUniqueCookie(request, 'wf_csrf')) || !matches(request.headers.get('x-wf-csrf'))) {
     throw new WfError('auth.csrf_invalid', 'The CSRF token is missing or invalid')
   }
 }

@@ -106,6 +106,7 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 - **Magic link:** 32 bayt token, 15 dk geçerli, tek kullanımlık; e-posta `notify-smtp` ile.
 - **TOTP:** RFC 6238, 30 sn, 6 hane, ±1 pencere; kurtarma kodları 10 adet, hash'li saklanır (`auth_identities.data`).
 - **Oturum:** `wf_session` cookie (HttpOnly, Secure, SameSite=Lax), sunucu tarafında `sessions` tablosu, kayan son kullanma (varsayılan 12 sa), MFA zorunluysa `mfa_verified_at` olmadan sadece `/auth/mfa/*` uçları açık.
+- Oturum deposu süre kontrolünü satır kilidini aldıktan sonra Postgres saatiyle yapar. Yeni oturum tenant seçilmeden oluşturulur. Etkin TOTP kaydı veya platform MFA kuralı uygulanıyorsa doğrulama bekleyen oturumun süresi ilk oluşturulduğu değerde kalır. Genel HTTP kimliği yalnız doğrulaması tamamlanmış oturumdan üretilir.
 - **Platform admin:** ilk kurulumda CLI veya kurulum sihirbazı ile oluşturulur; MFA zorunlu (`security.mfaRequiredForPlatformAdmins`, varsayılan true).
 
 Auth yöntemleri `authProviders` registry'sine eklenti olarak kaydedilir:
@@ -720,9 +721,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: `@oxog/log` JSON çıktısına `pluginId`, `tenantId` ve `requestId` alanlarını bağla. Hassas verileri maskele.
 - Açık bağımlılık: `@oxog/log@1.0.1` npm dağıtımında tip bildirimleri eksik.
 
+### P1-T17a — Postgres yönetim oturumları ve HTTP kimliği
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T16e
+- Referans: `02 §11`, `03 §3`, `07 §1–§2`, bu dosya §2.4, `ADR 0080`
+- Dosyalar: `packages/kernel/src/{index,kernel.test,identity/*,db/migrate.test}.ts`, `packages/kernel/migrations/0005_identity_lookup.sql`, `packages/postgres/src/{identity-sessions.integration.test,schema/identity}.ts`, `apps/server/src/{index,http/security,services/identity/*}.ts`
+- İş: Doğrulanmış kimlik için hash'li yönetim oturumu üret. Kayar süreyi, iptali ve MFA durumunu Postgres'te doğrula. Oturum cookie'lerini ve HTTP güvenlik zincirinin kimlik doğrulayıcısını sağla.
+- Kabul kriterleri: Token özeti, MFA izolasyonu, eşzamanlı isteklerde süre sonu ve iptal, devre dışı kullanıcı ve CSRF eşleşmesi test edilir.
+- Doğrulama: Postgres 19 testlerinde özet saklama, kayan süre, MFA ve kilit beklerken iptal veya süre sonu doğrulanır. HTTP testleri bağlı CSRF değeri ve tenant izinleriyle yönetim kimliği kurar.
+
 ### P1-T17 — Kimlik servisi ve auth eklentileri
 - [ ] Durum
-- Bağımlılık: P1-T16, P1-T11
+- Bağımlılık: P1-T16, P1-T11, P1-T17a
 - Referans: bu dosya §2.4, `07 §4.1`
 - Dosyalar: `apps/server/src/services/identity/*`, `plugins/auth-password`, `plugins/auth-magic-link`, `plugins/auth-totp`, `plugins/notify-smtp` (minimal: `notify.send({ to, template, data })`)
 - İş: kullanıcılar, şifre, oturumlar, magic link, TOTP + kurtarma kodları, `me`, tenant değiştirme, oturum iptali, rate limit, kimlik audit olayları. `notify-smtp`: `@oxog/mailer`, basit HTML+metin şablonları (`magic-link`, `invite`), i18n.

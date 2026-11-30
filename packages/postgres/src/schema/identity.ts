@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, foreignKey, inet, text, unique } from 'drizzle-orm/pg-core'
+import { boolean, check, foreignKey, index, inet, text, unique } from 'drizzle-orm/pg-core'
 import { citext, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 
 export const plans = core.table('plans', {
@@ -108,7 +108,10 @@ export const authIdentities = core.table('auth_identities', {
   provider: text('provider').notNull(),
   subject: text('subject').notNull(),
   data: jsonObject('data').notNull().default({}),
-}, table => [unique('auth_identities_provider_subject_key').on(table.provider, table.subject)])
+}, table => [
+  unique('auth_identities_provider_subject_key').on(table.provider, table.subject),
+  index('auth_identities_user_provider_idx').on(table.userId, table.provider),
+])
 
 export const sessions = core.table('sessions', {
   id: text('id').primaryKey(),

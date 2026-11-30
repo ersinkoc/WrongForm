@@ -191,7 +191,10 @@ test('startup waits for the migration transaction before evaluating server modul
   }
   const kernel = await createWrongformKernel({ ...options, installationPool })
   try {
-    expect(seen).toEqual(['recorded', 'recorded', 'recorded', 'recorded', 'committed'])
+    const migrations = seen.slice(0, -1)
+    expect(migrations.length).toBeGreaterThan(0)
+    expect(migrations.every(step => step === 'recorded')).toBe(true)
+    expect(seen.at(-1)).toBe('committed')
     expect(await readFile(trace, 'utf8')).toBe('module loaded\n')
   } finally {
     await kernel.stop()

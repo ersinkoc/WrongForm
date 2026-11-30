@@ -108,6 +108,8 @@ core.api_keys (
 )
 ```
 
+`0005_identity_lookup.sql`, oturum doğrulamasında kullanıcıya ait MFA kaydını aramak için `auth_identities (user_id, provider)` indeksini ekler. Oturum token özeti mevcut tekil indeksle bulunur.
+
 ## 4. Eklentiler, sırlar, konfigürasyon (Faz 1)
 
 ```sql
