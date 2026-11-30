@@ -9,6 +9,7 @@ import { createWrongformKernel, hashPassword, newId } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
+import { createManagementAuditProbe } from './admin-audit-test-fixture.js'
 import { authenticatorCode, identityDatabase, installAuthPlugins, magicInstallation, passwordInstallation, totpInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { approvalPluginId, consumer, installations, secretValue, writeApprovalRelease, writeDistribution } from './plugin-test-fixture.js'
@@ -125,6 +126,15 @@ async function exercisePlatformTenancy(page: Page, pool: DatabasePool) {
   const tenants = v.object({ items: v.array(v.object({ id: v.string(), slug: v.string() })) }).parse(await (await get('/api/platform/v1/tenants')).json())
   const otherId = tenants.items.find(tenant => tenant.slug === 'other')?.id ?? expect.unreachable('Missing secondary tenant')
   expect(await (await get(`/api/platform/v1/tenants/${otherId}`)).json()).toMatchObject({ planId: 'advanced', status: 'suspended' })
+  await vi.waitFor(async () => {
+    expect(await pool.query(`
+      SELECT o.dispatched_at IS NOT NULL AS dispatched, d.status, a.id IS NOT NULL AS audited
+      FROM core.outbox o
+      LEFT JOIN core.event_deliveries d ON d.event_id = o.id AND d.consumer = 'audit.audit-core-events'
+      LEFT JOIN core.audit_log a ON a.source_event_id = o.id
+      WHERE o.tenant_id = $1 AND o.type = 'tenant.suspended'
+    `, [otherId])).toEqual([{ dispatched: true, status: 'finished', audited: true }])
+  }, { timeout: 20_000, interval: 100 })
 
   await open('Edit Other team')
   await choose(page, 'Status', 'Active')
@@ -416,6 +426,13 @@ async function exercisePluginManagement(page: Page) {
   await dialog.getByRole('button', { name: 'Set secret · Provider key' }).click()
   await browserExpect(secret).toHaveValue('')
   await close()
+
+  await details()
+  await configure()
+  await enabled.uncheck()
+  await save()
+  await browserExpect(dialog).toHaveCount(0)
+  expect(await (await get(path)).json()).toMatchObject({ enabled: false, configuredEnabled: false })
 }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admin through real HTTP for identity, tenant access and platform operations', async () => {
@@ -456,6 +473,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           ($1, 'Operator', 'operator@example.test', $3, true), ($2, 'Editor', 'editor@example.test', $3, false)`,
         [newId('usr'), newId('usr'), await hashPassword(password)])
         const base = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing admin listener')}`
+        const auditProbe = await createManagementAuditProbe(base, pool)
         function linkFrom(template: string, recipient: string) {
           const value = send.mock.calls.findLast(([message]) => message.template === template && message.to === recipient)?.[0].data.url
           if (typeof value !== 'string') throw new Error(`Missing ${template} delivery`)
@@ -465,6 +483,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
         const browser = await chromium.launch()
         try {
           const operator = await browser.newPage({ locale: 'en-US' })
+          auditProbe.watch(operator)
           const errors: Error[] = []
           operator.on('pageerror', error => errors.push(error))
           await operator.goto(`${base}/admin/platform/tenants`)
@@ -498,16 +517,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           const csrf = (await operator.context().cookies()).find(cookie => cookie.name === 'wf_csrf')?.value ?? expect.unreachable('Missing browser CSRF cookie')
           const replay = await operator.request.post(base + ownerInvitation, { headers: { 'X-WF-CSRF': csrf, 'Idempotency-Key': retryKey } })
           expect(replay.status()).toBe(201)
+          auditProbe.recordNoChange('post', replay)
           expect(await replay.json()).toEqual(await renewed.json())
           expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'member.invited'", [tenantId])).toHaveLength(2)
           await browserExpect(operator.getByRole('dialog').getByRole('status')).toContainText('Owner invitation queued.')
           await vi.waitFor(() => expect(linkFrom('invite', 'owner@example.test')).not.toBe(expiredLink), { timeout: 7_000 })
           await operator.getByRole('button', { name: 'Close', exact: true }).click()
           const staleToken = new URL(expiredLink).hash.slice(1)
-          expect((await operator.request.post(`${base}/api/v1/invitations/${staleToken}/accept`)).status()).toBe(404)
+          const staleInvitation = await operator.request.post(`${base}/api/v1/invitations/${staleToken}/accept`)
+          expect(staleInvitation.status()).toBe(404)
+          auditProbe.recordNoChange('post', staleInvitation)
 
           const memberContext = await browser.newContext({ locale: 'en-US', timezoneId: 'America/New_York', viewport: { width: 390, height: 844 } })
           const member = await memberContext.newPage()
+          auditProbe.watch(member)
           member.on('pageerror', error => errors.push(error))
           await member.goto(`${base}/admin/login`)
           await member.getByRole('link', { name: 'Sign in with an email link' }).click()
@@ -523,7 +546,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await member.getByRole('button', { name: 'Accept invitation' }).click()
           await browserExpect(heading(member, 'Invitation accepted')).toBeVisible()
           expect(await (await operator.request.get(base + ownerInvitation)).json()).toEqual({ pending: false })
-          expect((await operator.request.post(base + ownerInvitation, { headers: { 'X-WF-CSRF': csrf } })).status()).toBe(409)
+          const closedInvitation = await operator.request.post(base + ownerInvitation, { headers: { 'X-WF-CSRF': csrf } })
+          expect(closedInvitation.status()).toBe(409)
+          auditProbe.recordNoChange('post', closedInvitation)
           await pool.query(`INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1, $2, true)`, [tenantId, example.id])
           await operator.reload()
           await browserExpect(operator.getByRole('rowheader', { name: 'Primary team' })).toBeVisible()
@@ -603,6 +628,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(member.getByRole('row', { name: /editor@example.test/ })).toContainText('Editor')
           const [editorRole] = await pool.query(`SELECT id FROM core.roles WHERE tenant_id = $1 AND key = 'editor'`, [tenantId])
           const editor = await browser.newPage({ locale: 'en-US' })
+          auditProbe.watch(editor)
           await vi.waitFor(() => expect(linkFrom('invite', 'editor@example.test')).toContain('/admin/invitations/accept#'), { timeout: 7_000 })
           await editor.goto(linkFrom('invite', 'editor@example.test'))
           await browserExpect(heading(editor, 'Accept invitation')).toBeVisible()
@@ -645,6 +671,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(viewer.getByRole('button', { name: 'Configure plugin' })).toHaveCount(0)
           await browserExpect(viewer.getByRole('button', { name: 'Edit configuration JSON' })).toHaveCount(0)
           await browserExpect(viewer.getByRole('button', { name: 'Set secret · Provider key' })).toHaveCount(0)
+
+          const managementDialog = member.getByRole('dialog')
+          await member.getByRole('button', { name: 'Düzenle editor@example.test' }).click()
+          await managementDialog.getByRole('button', { name: 'Üyeyi kaldır' }).click()
+          const removed = member.waitForResponse(response => response.request().method() === 'DELETE' &&
+            new URL(response.url()).pathname.startsWith('/api/v1/members/'))
+          await managementDialog.getByRole('button', { name: 'Onayla' }).click()
+          expect((await removed).status()).toBe(204)
+          await browserExpect(managementDialog).toHaveCount(0)
+          await browserExpect(member.getByRole('rowheader', { name: 'editor@example.test' })).toHaveCount(0)
+          await member.getByRole('link', { name: 'Roller', exact: true }).click()
+          await member.getByRole('button', { name: 'Düzenle Project coordinator' }).click()
+          await managementDialog.getByRole('button', { name: 'Arşivle' }).click()
+          const archived = member.waitForResponse(response => response.request().method() === 'DELETE' &&
+            new URL(response.url()).pathname.startsWith('/api/v1/roles/'))
+          await managementDialog.getByRole('button', { name: 'Onayla' }).click()
+          expect((await archived).status()).toBe(204)
+          await browserExpect(managementDialog).toHaveCount(0)
+          await browserExpect(member.getByRole('rowheader', { name: 'Project coordinator' })).toHaveCount(0)
+          await auditProbe.verify(tenantId)
           expect(errors).toEqual([])
         } finally { await browser.close() }
       } finally { await server.stop() }

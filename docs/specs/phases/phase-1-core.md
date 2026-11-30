@@ -1128,12 +1128,14 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Doğrulama: Canlı HTTP ve PostgreSQL testinde her iki kurulum yolu, önceki faktörün geri yüklenmesi ve eşzamanlı tekrar sınandı. `pnpm verify --maxWorkers=1` 1.270, `pnpm test:db --maxWorkers=2` 51 testle geçti. Temiz Mailpit Compose kurulumunda ilk giriş 46 saniyede tamamlandı. Yeniden başlatılan veritabanında başlangıç ve tamamlama kaydı birer kez bulundu ve Chromium tekrar giriş yaptı. Altı npm sürümünün yayın yaşı için yerel provada geçici istisna kullanıldı.
 
 ### P1-T20 — Temel audit
-- [ ] Durum
-- Bağımlılık: P1-T10, P1-T18, P1-T20a, P1-T20b
-- Referans: bu dosya §2.7, `03 §10`
-- Dosyalar: `plugins/audit/*`, `apps/server/src/api/audit.ts`
+- [x] Durum
+- Bağımlılık: P1-T10, P1-T18, P1-T20a, P1-T20b, P1-T22
+- Referans: bu dosya §2.7, `03 §10`, `07 §4.1–§4.3`, `ADR 0086`, `ADR 0100`
+- Dosyalar: `plugins/audit/*`, `apps/server/src/api/audit.ts`, `packages/postgres/src/{admin.integration.test,admin-audit-test-fixture}.ts`
 - İş: audit eklentisi, kimlik olayları, `GET /api/v1/audit` (filtre: aktör, eylem, tarih, subject).
 - Kabul kriterleri: Faz 1'deki her yönetim eylemi bir audit satırı üretir (test listesi); audit satırı güncellenemez.
+- Kabul listesi tenant ve platform yazma işlemleri için canlı OpenAPI envanteriyle eşleşir. Üretim yönetim derlemesinden başarılı değişiklikler kaynak istek kimliğiyle outbox ve audit satırına kadar izlenir. Bir işlem iki yönetim olayı ürettiğinde her kaynak ayrı satıra bağlanır. Reddedilen değişiklik ve idempotent tekrar yeni kayıt üretmez. Kimlik sonuçları ayrı platform denetim testlerinde doğrulanır.
+- Doğrulama: Canlı OpenAPI’deki 25 yazma ucu ve bunların 30 olay birleşimi derlenmiş yönetim uygulaması, Chromium, PostgreSQL ve pg-boss ile doğrulandı. Kaynak olay kimliği aktörü, kapsamı, özneyi ve zamanı korudu. Tenant askıdayken denetim kaydının yazılması, reddedilen işlemler ve idempotent tekrar sınandı. Kimlik denetimi ve `UPDATE`/`DELETE`/`TRUNCATE` koruması PostgreSQL testlerinde geçti. Yerel provada altı npm sürümüne geçici yayın yaşı istisnasıyla `pnpm verify --maxWorkers=1` 1.270, `pnpm test:db --maxWorkers=2` 51 testle geçti.
 
 ### P1-T21a — `@wrongform/ui` token ve tema temeli
 - [x] Durum
