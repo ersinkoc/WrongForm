@@ -577,9 +577,17 @@ core.rate_limit_buckets (
 - İş: Kaynak manifestten doğrulanmış dağıtım biçimi üret. Dört girişin kayıtlarını aynı izin proxy'siyle topla.
 - Kabul kriterleri: Kaynak girişleri ile SRI anahtarları eşleştirilir. Bildirilmemiş katkı ve izin reddedilir. Bildirilen sunucu ve istemci kayıtları ortamıyla gözlemlenir.
 
+### P1-T14b — Testing: uyumluluk ve saflık denetimi
+- [x] Durum
+- Bağımlılık: P1-T14a
+- Referans: `06 §10`, `05 §6.1`
+- Dosyalar: `packages/testing/src/{check,conformance,purity,samples,fixtures,index}.ts`
+- İş: Manifest, yetki, şema, props geçişi, yerelleştirme ve saflık denetimini birleştir. CLI ve Vitest girişlerini aç.
+- Kabul kriterleri: Beş bozuk eklenti örneği ve geçerli kontrol eklentisi beklenen sonucu verir.
+
 ### P1-T14 — `@wrongform/testing`
 - [ ] Durum
-- Bağımlılık: P1-T14a
+- Bağımlılık: P1-T14b
 - Referans: `06 §10`
 - Dosyalar: `packages/testing/src/{conformance,test-kernel,fake-context,purity,fixtures}.ts`
 - İş: `runConformance(plugin)` (Faz 1'de renderer/inspector/printer kontrolleri bileşen varsa çalışır), `createTestKernel({ plugins, db?: 'memory' | 'postgres' })`, saflık denetimi, kayıt modunda ctx proxy'si.

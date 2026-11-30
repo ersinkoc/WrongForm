@@ -467,6 +467,8 @@ Uyumluluk kontrolleri:
 6. Kullanılan her ctx yeteneği manifest'te bildirilmiş (ctx proxy kaydı).
 7. `en` dilinde tüm mesaj anahtarları mevcut.
 
+`checkPlugin(plugin, options)` kontrol sonucunu yapılandırılmış sorun listesi olarak döndürür. `runConformance` aynı sonucu Vitest koşusunda doğrular. Şemadan üretilemeyen değerler ve gerçek eski props örnekleri test seçeneklerinde verilir. Saflık denetimi iki eşdeğer çağrıyı, dondurulmuş girdileri, saat ve rastgelelik erişimini ve global anahtar değişikliğini kontrol eder.
+
 ## 11. Yerelleştirme katkıları
 
 ```ts

@@ -1,3 +1,6 @@
 export { recordPlugin } from './fake-context.js'
 export type { RecordedContribution } from './fake-context.js'
 export type { FixtureEntries, FixtureOptions } from './fixtures.js'
+export { checkPlugin } from './check.js'
+export type { ConformanceIssue } from './check.js'
+export { runConformance } from './conformance.js'

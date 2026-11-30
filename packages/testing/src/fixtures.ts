@@ -17,6 +17,9 @@ export interface FixtureOptions {
   readonly engineVersion?: string
   readonly approvedPermissions?: ReadonlySet<string>
   readonly platformConfig?: unknown
+  readonly fieldValues?: Readonly<Record<string, readonly unknown[]>>
+  readonly previousFieldProps?: Readonly<Record<string, Readonly<Record<number, unknown>>>>
+  readonly validatorInputs?: Readonly<Record<string, { readonly value: unknown; readonly params: unknown }>>
 }
 
 export function prepareFixtureManifest(plugin: PluginManifest, engineVersion = kernelVersion) {
