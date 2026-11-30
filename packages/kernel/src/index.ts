@@ -9,6 +9,7 @@ import { HookPipeline } from './hooks/pipeline.js'
 import type { HookLogger } from './hooks/pipeline.js'
 import { PluginJobs } from './jobs/plugin-jobs.js'
 import type { PluginJobQueue } from './jobs/queue.js'
+import { PluginConfigurations } from './plugins/config.js'
 import { PluginHost } from './plugins/host.js'
 import { discoverPlugins, preparePluginStartup } from './plugins/loader.js'
 import type { PluginDiscoveryOptions } from './plugins/loader.js'
@@ -47,6 +48,7 @@ export * from './jobs/queue.js'
 export * from './jobs/definition.js'
 export * from './jobs/plugin-jobs.js'
 export * from './security/secrets.js'
+export * from './plugins/config.js'
 export type { PlatformOperation } from './db/platform.js'
 
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {
@@ -56,6 +58,7 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly database?: DatabasePools
   readonly jobQueue?: PluginJobQueue
   readonly secretKeys?: SecretKeyRing
+  readonly platformPluginConfig?: Readonly<Record<string, unknown>>
   readonly development?: boolean
 }
 
@@ -68,6 +71,7 @@ export interface WrongformKernel {
   readonly events: PluginEvents
   readonly jobs: PluginJobs
   readonly secrets?: SecretStore
+  readonly configurations: PluginConfigurations
   reloadPlugin(pluginId: string): Promise<void>
   stop(): Promise<void>
 }
@@ -90,12 +94,13 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   const events = new PluginEvents(requests, options.database)
   const jobs = new PluginJobs(registries.jobs, requests, options.enabledPluginIds, options.jobQueue, options.database)
   const secrets = options.database && options.secretKeys ? new SecretStore(options.database, options.secretKeys) : undefined
+  const configurations = new PluginConfigurations(options.platformPluginConfig, options.database)
   const plugins = new PluginHost(registries, services, options.development, {
-    hooks, events, jobs, requests, ...(secrets ? { secrets } : {}),
+    hooks, events, jobs, requests, configurations, ...(secrets ? { secrets } : {}),
   })
   await plugins.start(installations, failures)
   return {
-    plugins, registries, requests, services, hooks, events, jobs, ...(secrets ? { secrets } : {}),
+    plugins, registries, requests, services, hooks, events, jobs, configurations, ...(secrets ? { secrets } : {}),
     async reloadPlugin(pluginId) {
       let pendingDiscovery: typeof discoveries | undefined
       await plugins.reload(pluginId, async () => {

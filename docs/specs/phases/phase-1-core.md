@@ -495,13 +495,21 @@ core.rate_limit_buckets (
 - İş: Etkin ve okunabilir sürümlere sahip anahtar halkası, tenant ve eklenti kapsamlı secret store ve izinli SDK okuma cephesi.
 - Kabul kriterleri: Eski sürümle yazılmış sır yeni anahtar halkasından okunur. Yeni yazımlar etkin sürümü kullanır. Şifreli zarf kapsam değişince doğrulanmaz. SDK yalnız manifestteki yetkili sırları okur.
 
-### P1-T11 — Kernel: eklenti konfigürasyonu ve KV
-- [ ] Durum
+### P1-T11b — Kernel: doğrulanmış eklenti konfigürasyonu
+- [x] Durum
 - Bağımlılık: P1-T11a
+- Referans: `06 §2, §7`, `03 §4`, `02 §8`
+- Dosyalar: `packages/kernel/src/plugins/{config,loader,context,host}.ts`, `packages/kernel/src/index.ts`, `packages/plugin-sdk/src/config.ts`
+- İş: Kurulum girdisini ve etkin tenant ayarlarını eklentinin vld şemasıyla doğrula. `ctx.config.platform/forTenant` ve tenant yazımı ekle. Okuma önbelleğini geçersiz kıl.
+- Kabul kriterleri: Varsayılanlar uygulanır. Geçersiz config kaydedilemez. Geçerli yazım yerel önbelleğin eski girdisini geçersiz kılar. Plugin başka tenant'ın config'ini okuyamaz.
+
+### P1-T11 — Kernel: eklenti KV
+- [ ] Durum
+- Bağımlılık: P1-T11b
 - Referans: `02 §11`, `06 §2, §7`
 - Dosyalar: `packages/kernel/src/security/secrets.ts`, `plugins/config.ts`, `plugins/kv.ts`
-- İş: `ctx.config.platform/forTenant` (vld ile doğrulanmış, varsayılanlar uygulanmış, önbellekli), `ctx.kv` (eklenti schema'sında `kv` tablosu, TTL).
-- Kabul kriterleri: Geçersiz config kaydedilemez. KV tenant ve eklenti kapsamında çalışır ve TTL süresi dolan değer okunmaz.
+- İş: `ctx.kv` (eklenti schema'sında `kv` tablosu, TTL).
+- Kabul kriterleri: KV tenant ve eklenti kapsamında çalışır ve TTL süresi dolan değer okunmaz.
 
 ### P1-T12 — Kernel: güvenli fetch
 - [ ] Durum

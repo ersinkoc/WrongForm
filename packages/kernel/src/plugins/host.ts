@@ -2,6 +2,7 @@ import { createKernel } from '@oxog/plugin'
 import { WfError } from '../errors.js'
 import type { RegistryCatalog } from '../registry/catalog.js'
 import type { ServiceRegistry } from '../services/registry.js'
+import type { PluginConfigSchema } from './config.js'
 import { createServerContext } from './context.js'
 import type { ServerContextOptions, ServerContextSession } from './context.js'
 import type { PluginManifest } from './manifest.js'
@@ -10,6 +11,10 @@ export interface PluginRegistration {
   readonly manifest: PluginManifest
   readonly approvedPermissions?: ReadonlySet<string>
   readonly setup?: (context: ServerContextSession['context']) => void | Promise<void>
+  readonly loadServer?: () => Promise<{
+    readonly setup: NonNullable<PluginRegistration['setup']>
+    readonly configSchema?: PluginConfigSchema
+  }>
 }
 
 export type PluginState = 'registered' | 'prepared' | 'ready' | 'failed' | 'stopped'
@@ -189,13 +194,15 @@ export class PluginHost {
               return provider?.state !== 'prepared' && provider?.state !== 'ready'
             })
             if (missing) throw this.#dependencyFailure(plugin, missing)
+            const server = await plugin.loadServer?.()
+            this.contextOptions.configurations?.register(plugin.manifest, server?.configSchema)
             const session = createServerContext(plugin.manifest, this.registries, this.services, {
               reloading: beforeReload !== undefined,
               ...this.contextOptions,
               ...(plugin.approvedPermissions ? { approvedPermissions: plugin.approvedPermissions } : {}),
             })
             plugin.session = session
-            await plugin.setup?.(session.context)
+            await (server?.setup ?? plugin.setup)?.(session.context)
             session.seal()
             plugin.state = 'prepared'
             this.#setupOrder.push(plugin)

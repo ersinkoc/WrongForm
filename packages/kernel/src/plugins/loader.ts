@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { v } from '@oxog/vld'
 import { pluginIdSchema } from '@wrongform/schema'
 import { WfError } from '../errors.js'
+import { runtimeConfigSchema } from './config.js'
 import type { PluginRegistration, PluginStartupFailure, PluginStartupPlan } from './host.js'
 import { parsePluginManifest, pluginEntryNames, versionSchema } from './manifest.js'
 import type { PluginManifest } from './manifest.js'
@@ -147,7 +148,7 @@ function serverRegistration(plugin: VerifiedPlugin, revision: string | undefined
   if (entry === undefined) return identity
   return {
     ...identity,
-    async setup(context) {
+    async loadServer() {
       const file = await verifiedBundle(plugin, 'server', entry)
       const url = pathToFileURL(file)
       if (revision !== undefined) url.searchParams.set('wrongform-reload', revision)
@@ -160,7 +161,17 @@ function serverRegistration(plugin: VerifiedPlugin, revision: string | undefined
       if (typeof module !== 'object' || module === null || !('default' in module) || typeof module.default !== 'function') {
         throw new WfError('plugin.invalid_server_entry', `Plugin ${plugin.id} must export a default setup function`)
       }
-      await module.default(context)
+      const initialize = module.default
+      const schema = 'configSchema' in module && module.configSchema !== undefined
+        ? runtimeConfigSchema.safeParse(module.configSchema)
+        : undefined
+      if (schema && !schema.success) {
+        throw new WfError('plugin.invalid_config_schema', 'Plugin configSchema must be a vld schema')
+      }
+      return {
+        async setup(context) { await initialize(context) },
+        ...(schema ? { configSchema: schema.data } : {}),
+      }
     },
   }
 }

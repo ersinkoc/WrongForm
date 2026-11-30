@@ -56,6 +56,8 @@ Kernel manifest'i vld ile doğrular. `contributes` ve `permissions` dışındaki
 
 `dist/plugin.json`, kaynak manifestten paketleme aşamasında üretilir. `entries` yolları bu dosyaya göre `./server.js`, `./runtime.js`, `./builder.js` ve `./print.js` olarak yazılır. Bundle üretilen her entry için `integrity` içinde aynı anahtarla bir SHA-256 SRI değeri bulunur. `config` varsa vld şemasının `toJSONSchema()` çıktısı taşınır. Çalışma zamanında doğrulama eklentinin vld şemasıyla yapılır.
 
+Konfigürasyon kapsamı bildiren eklentinin sunucu bundle'ı, çalışma zamanı vld şemasını `configSchema` adlı export olarak sunar. Paketleme aracı bunu kaynak manifestteki `config` değerinden sağlar.
+
 `dependsOn`, `permissions`, `contributes` ve `secrets` belirtilmediğinde boş kabul edilir. `configScope` veya sır tanımları yoksa ilgili konfigürasyon kapsamı veya sır erişimi açılmaz. Manifestteki güven seviyesi kurulum kaydıyla eşleştirilir. Eklenti manifesti tek başına yetki veya çekirdek statüsü vermez.
 
 `engine` ve `dependsOn` değerleri npm SemVer aralıklarıdır. Karşılaştırıcılar, tireli aralıklar, `^`, `~`, eksik bileşenler, jokerler ve `||` kullanılabilir. Birleşimin her kolu dolu olmalıdır. Ön sürümler ancak aynı major/minor/patch üçlüsüne ait bir ön sürüm karşılaştırıcısı bulunduğunda eşleşir. Paket sürümü tam SemVer 2.0.0 biçimindedir.
@@ -356,6 +358,8 @@ Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tü
 İş tanımı setup'ta kısa adla kaydedilir. Kuyruk adı `<pluginId>.<name>` olur. Kuyruğa yazılacak JSON girişi vld ile doğrulanır ve iş çalışırken yeniden doğrulanarak handler'a vld çıktısı verilir. `cron` tanımının şeması boş nesneyi giriş olarak kabul eder. `JobContext`, `id`, `tenantId`, `now` ve `signal` taşır.
 
 `secrets.get`, onaylanmış `secrets` izniyle eklentinin manifestinde tanımlı sırları okur. Platform sırrı her zaman eklentinin platform kaydından okunur ve `tenantId` almaz. Tenant sırrı etkin tenant kapsamını kullanır. İsteğe bağlı `tenantId` bu kapsamla eşleşir. Tanımlı fakat henüz yazılmamış sır `null` döner.
+
+`config.platform()` kuruluma verilen eklenti konfigürasyonunu okur. `config.forTenant(tenantId)` etkin tenant kapsamını gerektirir. `both` kapsamındaki tenant değerleri platform girdisinin üst düzey alanlarını ezer. Her iki görünüm vld ile doğrulanır ve varsayılan değerleri alır. Tenant yazımı doğrulamadan sonra ham JSON girdisini saklar. Okuma önbelleği süreç başına en fazla 30 saniye yaşar ve yerel yazımdan sonra geçersiz kılınır.
 
 `jobs` katkısı ile bildirilen ve onaylanan `jobs` izni, eklentiye kendi işlerini kaydetme ve sıraya alma yetkisi verir. İş, çağrının etkin tenant kapsamını taşır. Platform kapsamındaki bir çağrıdan yalnız çekirdek eklenti platform işi oluşturabilir. Eklentinin tenant'taki etkinliği sıraya alırken ve handler çağrısından önce denetlenir. `startAfter` en erken başlama zamanıdır. Aynı tenant, iş adı ve `singletonKey` için sırada, yeniden denemede veya çalışan bir iş varsa `conflict.job_singleton` döner.
 

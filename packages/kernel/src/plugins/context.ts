@@ -1,4 +1,6 @@
-import type { HookHandler, HookName, HookOptions, PluginEventContext, PluginJobContext, PluginSecretContext } from '@wrongform/plugin-sdk'
+import type {
+  HookHandler, HookName, HookOptions, PluginConfigContext, PluginEventContext, PluginJobContext, PluginSecretContext,
+} from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
 import type { PluginEvents } from '../events/plugin-events.js'
@@ -9,6 +11,7 @@ import type { RegistryCatalog, RegistryName } from '../registry/catalog.js'
 import type { Contribution } from '../registry/registry.js'
 import type { SecretStore } from '../security/secrets.js'
 import type { ServiceRegistry } from '../services/registry.js'
+import type { PluginConfigurations } from './config.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
@@ -46,6 +49,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly events?: PluginEventContext
   readonly jobs?: PluginJobContext
   readonly secrets?: PluginSecretContext
+  readonly config?: PluginConfigContext
 }
 
 export interface ServerContextSession {
@@ -63,6 +67,7 @@ export interface ServerContextOptions {
   readonly jobs?: PluginJobs
   readonly secrets?: SecretStore
   readonly requests?: RequestContextStore
+  readonly configurations?: PluginConfigurations
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
@@ -77,7 +82,7 @@ export function createServerContext(
   options: ServerContextOptions = {},
 ): ServerContextSession {
   const { id, version } = manifest
-  const { events, hooks, jobs, secrets, requests, reloading } = options
+  const { configurations, events, hooks, jobs, secrets, requests, reloading } = options
   let registrationOpen = true
   let active = true
   const startHandlers: LifecycleHandler[] = []
@@ -137,6 +142,22 @@ export function createServerContext(
     },
   } : undefined
   const declaredSecrets: readonly PluginSecretDeclaration[] = manifest.secrets
+  const configFacade: PluginConfigContext | undefined = configurations && requests && manifest.configScope !== undefined ? {
+    platform() {
+      requireActive()
+      return configurations.platform(id)
+    },
+    async forTenant(tenantId) {
+      requireActive()
+      const currentTenant = requests.require().tenantId
+      if (currentTenant === null || currentTenant !== tenantId) {
+        throw new WfError('plugin.permission_denied', 'Plugin configuration requires the active tenant')
+      }
+      const value = await configurations.forTenant(id, tenantId)
+      requireActive()
+      return value
+    },
+  } : undefined
   const secretFacade: PluginSecretContext | undefined = secrets && requests && declaredSecrets.length > 0 && allows('secrets') ? {
     async get(name, tenantId) {
       requireActive()
@@ -188,6 +209,7 @@ export function createServerContext(
     ...(eventFacade ? { events: Object.freeze(eventFacade) } : {}),
     ...(jobFacade ? { jobs: Object.freeze(jobFacade) } : {}),
     ...(secretFacade ? { secrets: Object.freeze(secretFacade) } : {}),
+    ...(configFacade ? { config: Object.freeze(configFacade) } : {}),
     ...(manifest.contributes.includes('locales') ? {
       locales: Object.freeze({
         registerMessages(locale: string, messages: Readonly<Record<string, string>>) {
@@ -227,6 +249,7 @@ export function createServerContext(
       active = false
       events?.unregisterPlugin(id)
       if (jobFacade) registries.jobs.unregisterPlugin(id)
+      configurations?.unregisterPlugin(id)
     },
   }
 }

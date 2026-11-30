@@ -290,6 +290,9 @@ importers:
 
   packages/kernel:
     dependencies:
+      '@oxog/cachekeeper':
+        specifier: 1.0.0
+        version: 1.0.0(react@19.3.1)
       '@oxog/emitter':
         specifier: 1.1.0
         version: 1.1.0
@@ -625,6 +628,15 @@ packages:
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
+
+  '@oxog/cachekeeper@1.0.0':
+    resolution: {integrity: sha512-JhvN3jT4FFTUal2lW9T+484hozFYkldxiaG7d0OVhcJDmcAFEBkqyBMkoKManvTtpJi1duBx8MIQc6I5KDjG6Q==}
+    engines: {node: '>=18.0.0'}
+    peerDependencies:
+      react: '>=17.0.0'
+    peerDependenciesMeta:
+      react:
+        optional: true
 
   '@oxog/codeguardian@1.0.2':
     resolution: {integrity: sha512-6Orx6Lmk1Izjejm3kTN+1rHDJKMytTb7O8c7oYSClZOS3MDmjOMs51lvDYMtBIg40doFmBeBo3Xp9Ff+yMipzQ==}
@@ -2373,6 +2385,10 @@ snapshots:
   '@opentelemetry/api@1.10.0': {}
 
   '@oxc-project/types@0.160.0': {}
+
+  '@oxog/cachekeeper@1.0.0(react@19.3.1)':
+    optionalDependencies:
+      react: 19.3.1
 
   '@oxog/codeguardian@1.0.2(typescript@6.0.3)':
     dependencies:

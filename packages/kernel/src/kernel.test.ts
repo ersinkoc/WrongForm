@@ -16,6 +16,7 @@ interface TestPlugin {
   readonly dependsOn?: Record<string, string>
   readonly permissions?: readonly string[]
   readonly contributes?: readonly string[]
+  readonly configScope?: 'platform'
 }
 
 async function bootFixture(plugins: readonly TestPlugin[]) {
@@ -38,6 +39,7 @@ async function bootFixture(plugins: readonly TestPlugin[]) {
       id, trust, engine, version, dependsOn: plugin.dependsOn ?? {}, displayName: { en: id },
       description: { en: id }, author: 'WrongForm', license: 'MIT', contributes: plugin.contributes ?? ['fields'],
       permissions: plugin.permissions ?? [],
+      ...(plugin.configScope ? { configScope: plugin.configScope, config: { type: 'object' } } : {}),
       entries: { server: './server.js' }, integrity: { server: integrity },
     }
     await Promise.all([
@@ -220,6 +222,24 @@ test('installs the job facade only for an approved contribution and revokes cach
   expect(kernel.registries.jobs.list()).toEqual([])
 })
 
+test('loads a runtime configuration schema before setting up an installed plugin', async () => {
+  const { options, trace } = await bootFixture([{
+    id: 'configured', configScope: 'platform',
+    code: `import { v } from ${JSON.stringify(import.meta.resolve('@oxog/vld'))};
+      export const configSchema = v.strictObject({ label: v.string(), timeout: v.number().default(20) });
+      export default ctx => log(JSON.stringify(ctx.config.platform()));`,
+  }, {
+    id: 'missing-schema', configScope: 'platform',
+    code: 'export default () => log("Unexpected setup");',
+  }])
+  const kernel = await createWrongformKernel({ ...options, platformPluginConfig: { configured: { label: 'fixture' } } })
+  try {
+    expect(await readFile(trace, 'utf8')).toBe('{"label":"fixture","timeout":20}\n')
+    expect(kernel.plugins.status('missing-schema')).toMatchObject({ state: 'failed', error: { code: 'plugin.invalid_config_schema' } })
+  } finally {
+    await kernel.stop()
+  }
+})
 test('reloads a provider and its consumers in development without restarting unrelated plugins', async () => {
   const provider = (value: string, dependsOn?: Record<string, string>): TestPlugin => ({
     id: 'provider',
