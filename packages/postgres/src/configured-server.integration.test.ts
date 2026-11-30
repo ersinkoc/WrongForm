@@ -144,18 +144,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
             }, { timeout: 5_000, interval: 50 })
           } finally { await noNotify.stop() }
 
-          const restartedQueue = new PostgresJobQueue(url, () => {})
-          const restarted = await startConfiguredServer({ ...options, config: { ...config, plugins: pluginsWithMagic }, http, queue: restartedQueue,
-            closeInfrastructure: () => restartedQueue.close(), platformNotificationChannel: workerChannel })
+          const restartedWorkerQueue = new PostgresJobQueue(url, () => {})
+          const restartedWorker = await startConfiguredServer({ ...options, config: { ...config, mode: 'worker', plugins: pluginsWithMagic },
+            queue: restartedWorkerQueue, closeInfrastructure: () => restartedWorkerQueue.close(), platformNotificationChannel: workerChannel })
           try {
-            const endpoint = `http://127.0.0.1:${restarted.address?.port ?? expect.unreachable('Missing restarted API listener')}`
-            expect((await fetch(endpoint + '/api/v1/auth/magic-link', body({ email: 'owner@example.test' }))).status).toBe(202)
-            await vi.waitFor(async () => expect(await readNotifications()).toContainEqual({
-              message: { to: 'owner@example.test', locale: 'en', template: 'magic-link',
-                data: { url: expect.stringMatching(/^https:\/\/installed\.example\.test\/api\/v1\/auth\/magic-link\//u) } },
-              config: workerChannel.config, tenantId: null,
-            }), { timeout: 7_000, interval: 50 })
-          } finally { await restarted.stop() }
+            const restartedApiQueue = new PostgresJobQueue(url, () => {})
+            const restartedApi = await startConfiguredServer({ ...options, config: { ...config, mode: 'api', plugins: pluginsWithMagic },
+              http, queue: restartedApiQueue, closeInfrastructure: () => restartedApiQueue.close(), platformNotificationChannel: apiChannel })
+            try {
+              const endpoint = `http://127.0.0.1:${restartedApi.address?.port ?? expect.unreachable('Missing restarted API listener')}`
+              expect((await fetch(endpoint + '/api/v1/auth/magic-link', body({ email: 'owner@example.test' }))).status).toBe(202)
+              await vi.waitFor(async () => expect(await readNotifications()).toContainEqual({
+                message: { to: 'owner@example.test', locale: 'en', template: 'magic-link',
+                  data: { url: expect.stringMatching(/^https:\/\/installed\.example\.test\/api\/v1\/auth\/magic-link\//u) } },
+                config: workerChannel.config, tenantId: null,
+              }), { timeout: 7_000, interval: 50 })
+            } finally { await restartedApi.stop() }
+          } finally { await restartedWorker.stop() }
         } finally { await Promise.all([worker.stop(), worker.stop()]) }
         expect(closeWorker).toHaveBeenCalledOnce()
       } finally { await api.stop() }
