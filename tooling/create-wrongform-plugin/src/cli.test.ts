@@ -80,3 +80,13 @@ test('dev rebuilds after a source edit and exits cleanly on termination', async 
     }
   })
 }, 15_000)
+
+test('gives the workspace command a default directory and honors an explicit directory', async () => {
+  await withCli(async (directory, executable) => {
+    const options = { cwd: directory, env: { ...process.env, WRONGFORM_PLUGIN_WORKSPACE_ROOT: 'plugins' } }
+    await execute(process.execPath, [executable, 'new', 'default-path'], options)
+    await expect(readFile(join(directory, 'plugins', 'default-path', 'package.json'), 'utf8')).resolves.toContain('"workspace:*"')
+    await execute(process.execPath, [executable, 'new', 'custom-path', '--directory', 'custom'], options)
+    await expect(readFile(join(directory, 'custom', 'custom-path', 'package.json'), 'utf8')).resolves.toContain('"workspace:*"')
+  })
+})

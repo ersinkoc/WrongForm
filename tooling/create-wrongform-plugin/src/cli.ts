@@ -17,6 +17,7 @@ const fixtureSchema = v.strictObject({
   validatorInputs: v.record(v.strictObject({ value: json, params: json })).exactOptional(),
 })
 const pathOption = v.string().min(1)
+const workspaceRoot = process.env.WRONGFORM_PLUGIN_WORKSPACE_ROOT
 const app = new CLIImplementation({ name: 'wrongform-plugin', description: 'WrongForm plugin development tools', strict: true })
 
 async function readFixture(path: unknown) {
@@ -35,7 +36,7 @@ async function readFixture(path: unknown) {
 app.command('new')
   .describe('Create a plugin project')
   .argument('<id>', 'Plugin identifier')
-  .option('--directory <path>', 'Parent directory', { default: process.cwd() })
+  .option('--directory <path>', 'Parent directory', { default: workspaceRoot ?? process.cwd() })
   .option('--template <name>', 'field, country, provider or workflow-step', { default: 'field' })
   .option('--author <name>', 'Plugin author', { default: 'WrongForm plugin author' })
   .option('--workspace', 'Use local WrongForm workspace packages')
@@ -43,7 +44,7 @@ app.command('new')
     const destination = await scaffoldPlugin({
       id: pathOption.parse(args.id), parent: pathOption.parse(options.directory),
       template: v.enum(templateNames).parse(options.template), author: pathOption.parse(options.author).trim() || 'WrongForm plugin author',
-      workspace: options.workspace === true,
+      workspace: workspaceRoot !== undefined || options.workspace === true,
     })
     process.stdout.write(`Created ${destination}\n`)
   })

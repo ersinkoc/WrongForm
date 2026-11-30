@@ -28,7 +28,7 @@ Paket ESM olmalı ve `package.json` sürümü kaynak manifestteki sürümle eşl
 
 `wrongform-plugin check` kaynak manifest, dağıtım manifesti ve bundle SHA-256 değerlerini eşleştirir. Ardından dağıtım girişlerini gerçek conformance denetiminde çalıştırır.
 
-`wrongform-plugin new <id> --template <field|country|provider|workflow-step>` yeni bir dizin oluşturur. `--directory` üst dizini seçer. WrongForm çalışma alanında `pnpm plugin:new <id>` eklentiyi `plugins/` altında oluşturur ve SDK bağımlılığını workspace üzerinden bağlar. `build`, `check` ve `dev` için `--directory` eklenti kökünü seçer. `check --fixture <dosya>` platform config'i ve şemadan üretilemeyen conformance örneklerini bir JSON nesnesinden okur. `dev` kaynak değişikliğinde bundle ve SRI'ları yeniden üretir.
+`wrongform-plugin new <id> --template <field|country|provider|workflow-step>` yeni bir dizin oluşturur. `--directory` üst dizini seçer. WrongForm çalışma alanında `pnpm plugin:new <id>` varsayılan olarak `plugins/` altına yazar ve SDK bağımlılığını workspace üzerinden bağlar. `--directory` bu varsayılanı değiştirebilir. `build`, `check` ve `dev` için `--directory` eklenti kökünü seçer. `check --fixture <dosya>` platform config'i ve şemadan üretilemeyen conformance örneklerini bir JSON nesnesinden okur. `dev` kaynak değişikliğinde bundle ve SRI'ları yeniden üretir.
 
 ## 2. Manifest
 
