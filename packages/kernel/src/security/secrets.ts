@@ -99,15 +99,21 @@ export class SecretStore {
 
   async put(address: SecretAddress, value: string): Promise<void> {
     const scope = addressSchema.parse(address)
+    await this.#transaction(scope.tenantId, tx => this.#put(tx, scope, value))
+  }
+
+  putWithin(tx: SqlExecutor, address: SecretAddress, value: string): Promise<void> {
+    return this.#put(tx, addressSchema.parse(address), value)
+  }
+
+  async #put(tx: SqlExecutor, scope: SecretAddress, value: string): Promise<void> {
     const { ciphertext, keyVersion } = this.keys.encrypt(scope, value)
-    await this.#transaction(scope.tenantId, async tx => {
-      await tx.query(`
-        INSERT INTO core.secrets (id, tenant_id, owner, name, ciphertext, key_version)
-        VALUES ($1, $2, $3, $4, $5::bytea, $6)
-        ON CONFLICT (tenant_id, owner, name) DO UPDATE
-        SET ciphertext = EXCLUDED.ciphertext, key_version = EXCLUDED.key_version
-      `, [newId('scr'), scope.tenantId, scope.owner, scope.name, ciphertext, keyVersion])
-    })
+    await tx.query(`
+      INSERT INTO core.secrets (id, tenant_id, owner, name, ciphertext, key_version)
+      VALUES ($1, $2, $3, $4, $5::bytea, $6)
+      ON CONFLICT (tenant_id, owner, name) DO UPDATE
+      SET ciphertext = EXCLUDED.ciphertext, key_version = EXCLUDED.key_version
+    `, [newId('scr'), scope.tenantId, scope.owner, scope.name, ciphertext, keyVersion])
   }
 
   #transaction<Value>(tenantId: string | null, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value> {

@@ -4,6 +4,7 @@ import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import type { PluginStartupPlan, PluginStatus } from './host.js'
 import type { PluginDiscovery, PluginDiscoveryOptions } from './loader.js'
+import type { PluginManifest } from './manifest.js'
 
 type Installation = PluginDiscoveryOptions['plugins'][number]
 type Verified = Extract<PluginDiscovery, { state: 'verified' }>
@@ -15,13 +16,27 @@ const inventory = v.array(v.strictObject({
 type Existing = v.infer<typeof inventory>[number]
 const pending = 'plugin.permissions_pending'
 const mutex = 0x57465049
+const effectiveIds = v.array(v.strictObject({ plugin_id: v.string() }))
+
+export function pluginCandidateDigest(packageName: string, manifest: PluginManifest): string {
+  return createHash('sha256').update(JSON.stringify([packageName, manifest])).digest('hex')
+}
+
+export async function lockTenantPluginCatalog(tx: SqlExecutor): Promise<void> {
+  await tx.query('SELECT pg_catalog.pg_advisory_xact_lock_shared($1::integer, 1)', [mutex])
+}
+
+export async function readEnabledTenantPlugins(tx: SqlExecutor, tenantId: string): Promise<ReadonlySet<string>> {
+  const rows = await tx.query('SELECT plugin_id FROM core.effective_tenant_plugins($1)', [tenantId])
+  return new Set(effectiveIds.parse(rows).map(row => row.plugin_id))
+}
 
 function candidates(installed: readonly Installation[], configured: readonly PluginDiscovery[]) {
   const packages = new Map(installed.map(plugin => [plugin.id, plugin.package]))
   return new Map(configured.flatMap(plugin => {
     const name = packages.get(plugin.id)
     if (plugin.state !== 'verified' || name === undefined) return []
-    const digest = createHash('sha256').update(JSON.stringify([name, plugin.manifest])).digest('hex')
+    const digest = pluginCandidateDigest(name, plugin.manifest)
     return [[plugin.id, { digest, permissions: [...plugin.manifest.permissions].sort() }] as const]
   }))
 }
@@ -120,6 +135,7 @@ export class PluginInstallations {
 
   recordStartup(plan: PluginStartupPlan, byId: ReadonlyMap<string, Candidate>, status: (id: string) => PluginStatus | undefined) {
     return this.db.withPlatform('plugins', async tx => {
+      await tx.query('SELECT pg_catalog.pg_advisory_xact_lock($1::integer, 1)', [mutex])
       for (const { manifest: { id } } of plan.installations) {
         const candidate = byId.get(id)
         if (!candidate) continue

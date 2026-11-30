@@ -935,9 +935,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Canlı Postgres ve HTTP, ilk kurulumu, izin artışında devre dışı durumu, eski özette reddi, onay ve denetim atomikliğini, yeniden açılışta migration ve çalışmayı doğrular.
 - Doğrulama: Canlı HTTP ve Postgres 19 testleri, onay bekleyen adayın ve bağımlısının migration ile import öncesinde durduğunu, eşzamanlı onaylardan yalnızca birinin kaydedildiğini ve onaylı adayın yeniden başlatmada çalıştığını doğruladı.
 
+### P1-T19b — Tenant eklenti yaşam döngüsü, ayarlar ve sırlar
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T10, P1-T11a, P1-T11b, P1-T16j, P1-T18a, P1-T19a
+- Referans: `01 §4`, `03 §4`, `06 §6.4, §7, §9`, `07 §4.2`, `ADR 0040`, `ADR 0099`
+- Dosyalar: `packages/kernel/{migrations/0016_tenant_plugin_catalog.sql,src/{db/migrate.test,events/{catalog,dispatcher*,processor*,plugin-events.test},index,jobs/plugin-jobs,plugins/{config,installations},security/secrets}.ts}`, `apps/server/src/{api/schemas/tenant-plugins,configured-server,index,services/plugins/tenant-plugins}.ts`, `packages/postgres/src/{configured-server,tenant-plugins}.integration.test.ts`
+- İş: Tenant kurulum listesini, isteğe bağlı etkinlik ve ayar yazımını ve salt yazım sır ucunu bağla. Çalışma zamanı etkinliğini kurulum ve tenant bağımlılık zincirinden hesapla.
+- Kabul kriterleri: Canlı HTTP ve Postgres; tenant sınırı, izin ve CSRF, bağımlılık zinciri ve eşzamanlı değişiklikler, schema doğrulama, sır şifreleme, outbox atomikliği ve kurulum engellerinin çalışma zamanına yansımasını doğrular.
+- Doğrulama: Postgres 19 ve canlı HTTP, yarışan etkinleştirme ve kapatma işlemlerinden birinin reddedildiğini, kurulum kapandığında bağımlı HTTP rotası ve event tüketicisinin durduğunu, ayar ve sır yazımlarının outbox hatasında geri alındığını doğruladı.
+
 ### P1-T19 — Eklenti yönetimi
 - [ ] Durum
-- Bağımlılık: P1-T18, P1-T15, P1-T19a
+- Bağımlılık: P1-T18, P1-T15, P1-T19a, P1-T19b
 - Referans: `07 §4.2, §4.3`, `06 §9`
 - Dosyalar: `apps/server/src/services/plugins/*`
 - İş: açılışta `plugin_installations` senkronu; yeni izin isteyen sürümde `status: 'disabled'` + platform onayı; tenant etkinleştirme/devre dışı bırakma (`dependsOn` zinciri kontrolü), config ve sırların API'si; `plugin.enabled/disabled` event'leri; `config` vld şemasının JSON Schema'ya çevrilip admin'e verilmesi.

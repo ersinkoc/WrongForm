@@ -18,7 +18,7 @@ function row(tenant: string | null) {
 function fixture(rows = [row(tenantId), row(null)], notices?: LocalEventNotifications) {
   const query = vi.fn<SqlExecutor['query']>(async (sql, values) => {
     if (sql.includes('SKIP LOCKED')) return rows
-    if (sql.includes('FROM core.tenant_plugins')) return [{ plugin_id: 'enabled-plugin' }]
+    if (sql.includes('FROM core.effective_tenant_plugins')) return [{ plugin_id: 'enabled-plugin' }]
     if (sql.includes('UPDATE core.outbox')) return rows.filter(row => row.tenant_id === values?.[0])
     return []
   })

@@ -112,11 +112,19 @@ export class PluginConfigurations {
     }
   }
 
-  async putTenant(pluginId: string, tenantId: string, input: unknown): Promise<void> {
-    const definition = this.#tenantDefinition(pluginId)
+  validateTenantInput(pluginId: string, input: unknown): ConfigInput {
     const raw = readInput(input)
-    this.#validateTenant(definition, raw)
+    this.#validateTenant(this.#tenantDefinition(pluginId), raw)
+    return raw
+  }
+
+  async putTenant(pluginId: string, tenantId: string, input: unknown): Promise<void> {
+    const raw = this.validateTenantInput(pluginId, input)
     await this.#tenantStorage().write(pluginId, tenantId, raw)
+    this.invalidateTenant(pluginId, tenantId)
+  }
+
+  invalidateTenant(pluginId: string, tenantId: string): void {
     const key = `${pluginId}:${tenantId}`
     this.#pending.delete(key)
     this.#cache.delete(key)

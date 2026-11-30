@@ -16,7 +16,7 @@ import { createPermissionResolver } from './permissions/authorization.js'
 import type { PermissionResolver } from './permissions/authorization.js'
 import { PluginConfigurations } from './plugins/config.js'
 import { PluginHost } from './plugins/host.js'
-import { PluginInstallations } from './plugins/installations.js'
+import { pluginCandidateDigest, PluginInstallations, readEnabledTenantPlugins } from './plugins/installations.js'
 import { PluginKv } from './plugins/kv.js'
 import { clientBundleMetadata, discoverPlugins, preparePluginStartup, readVerifiedClientBundle } from './plugins/loader.js'
 import type { ClientPluginBundle, PluginDiscoveryOptions } from './plugins/loader.js'
@@ -40,7 +40,7 @@ export * from './plugins/manifest.js'
 export * from './plugins/permissions.js'
 export * from './plugins/context.js'
 export * from './plugins/host.js'
-export { PluginInstallations } from './plugins/installations.js'
+export { lockTenantPluginCatalog, PluginInstallations } from './plugins/installations.js'
 export type { PluginHttpRoute } from './plugins/http-routes.js'
 export { discoverPlugins, pluginInstallationSchema, preparePluginStartup, resolvePluginDependencies } from './plugins/loader.js'
 export type { ClientPluginBundle, PluginDiscovery, PluginDiscoveryOptions } from './plugins/loader.js'
@@ -80,7 +80,7 @@ export type { PlatformOperation } from './db/platform.js'
 export const kernelVersion: string = metadata.version
 
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {
-  readonly enabledPluginIds: EnabledPluginIds
+  readonly enabledPluginIds?: EnabledPluginIds
   readonly hookLogger: HookLogger
   readonly installationPool?: DatabasePool
   readonly database?: DatabasePools
@@ -106,6 +106,7 @@ export interface WrongformKernel {
   readonly pluginInstallations?: PluginInstallations
   readonly secrets?: SecretStore
   readonly configurations: PluginConfigurations
+  isCurrentPlugin?(pluginId: string, candidate: string | null): boolean
   listClientBundles(tenantId: string): Promise<readonly ClientPluginBundle[]>
   readClientBundle(pluginId: string, version: string, entry: string): Promise<(ClientPluginBundle & { readonly bytes: Uint8Array<ArrayBuffer> }) | undefined>
   reloadPlugin(pluginId: string): Promise<void>
@@ -129,12 +130,15 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     })
     if (core) migrations = { ...migrations, core }
   }
-  const registries = createRegistryCatalog(options.enabledPluginIds)
+  const database = options.database
+  const enabledPluginIds: EnabledPluginIds = options.enabledPluginIds ?? (tenantId =>
+    database ? database.withTenant(tenantId, tx => readEnabledTenantPlugins(tx, tenantId)) : new Set())
+  const registries = createRegistryCatalog(enabledPluginIds)
   const requests = new RequestContextStore()
   const services = new ServiceRegistry()
-  const hooks = new HookPipeline(options.enabledPluginIds, options.hookLogger)
+  const hooks = new HookPipeline(enabledPluginIds, options.hookLogger)
   const events = new PluginEvents(requests, options.database)
-  const jobs = new PluginJobs(registries.jobs, requests, options.enabledPluginIds, options.jobQueue, options.database)
+  const jobs = new PluginJobs(registries.jobs, requests, enabledPluginIds, options.jobQueue, database)
   const secrets = options.database && options.secretKeys ? new SecretStore(options.database, options.secretKeys) : undefined
   const configurations = new PluginConfigurations(options.platformPluginConfig, options.database)
   const kv = options.database ? new PluginKv(options.database) : undefined
@@ -162,8 +166,14 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     ...(authorization ? { authorization } : {}),
     ...(migrations ? { migrations } : {}),
     ...(pluginInstallations ? { pluginInstallations } : {}),
+    isCurrentPlugin(pluginId, candidate) {
+      if (!candidate || plugins.status(pluginId)?.state !== 'ready') return false
+      const plugin = discoveries.find(plugin => plugin.id === pluginId)
+      const configured = options.plugins.find(plugin => plugin.id === pluginId)
+      return plugin?.state === 'verified' && configured !== undefined && pluginCandidateDigest(configured.package, plugin.manifest) === candidate
+    },
     async listClientBundles(tenantId) {
-      const enabled = await options.enabledPluginIds(tenantId)
+      const enabled = await enabledPluginIds(tenantId)
       return discoveries.flatMap(plugin => {
         if (plugin.state !== 'verified' || !enabled.has(plugin.id) || plugins.status(plugin.id)?.state !== 'ready') return []
         return clientPluginEntryNames.flatMap(entry => clientBundleMetadata(plugin, entry) ?? [])

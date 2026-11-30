@@ -27,6 +27,7 @@ export { createSessionManagementRoutes } from './services/identity/session-manag
 export { createPlatformTenancyRoutes } from './services/tenancy/platform-routes.js'
 export { createPlatformJobRoutes } from './services/tenancy/platform-jobs.js'
 export { createPlatformPluginRoutes } from './services/plugins/platform-plugins.js'
+export { createTenantPluginRoutes } from './services/plugins/tenant-plugins.js'
 export { createTenantRoleRoutes } from './services/tenancy/role-routes.js'
 export { createTenantWorkspaceRoutes } from './services/tenancy/workspace-routes.js'
 export { createTenantApiKeyRoutes } from './services/tenancy/api-key-routes.js'

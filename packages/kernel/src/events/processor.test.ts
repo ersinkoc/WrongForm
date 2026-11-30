@@ -34,10 +34,11 @@ test('reserves a tenant consumption before running the handler and preserves cau
   const { id } = consumers.register(owner, 'tenant.*', 'handle', async (received, { transaction }) => {
     expect(received).toEqual(event)
     expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      expect.stringContaining('WHERE tenant_id = $1 AND plugin_id = $2 AND enabled'),
+      expect.stringContaining('JOIN core.effective_tenant_plugins($1)'),
       expect.stringContaining('ON CONFLICT DO NOTHING'),
     ])
     expect(query.mock.calls[0]?.[1]).toEqual([tenantId, owner.id])
+    expect(query.mock.calls[0]?.[0]).toContain('WHERE preference.tenant_id = $1 AND preference.plugin_id = $2 AND preference.enabled')
     expect(query.mock.calls[1]?.[1]).toEqual(['example-plugin.handle', event.id, tenantId])
     const child = await transaction.emit('tenant.updated', event.data, { subject: event.subject })
     expect(child).toMatchObject({

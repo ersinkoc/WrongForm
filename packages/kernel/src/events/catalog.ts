@@ -42,6 +42,8 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'member.removed': member,
   'plugin.enabled': plugin,
   'plugin.disabled': plugin,
+  'plugin.config_updated': plugin,
+  'plugin.secret_updated': plugin,
   'member.updated': member,
   'role.created': role,
   'role.updated': role,

@@ -46,7 +46,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
           expect(await adminPage.text()).toMatch(/type="importmap".*Configured admin/su)
           expect(await (await request('/api/v1/openapi.json')).json()).toMatchObject({ paths: {
             '/api/platform/v1/jobs': expect.any(Object), '/api/v1/tenant/usage': expect.any(Object),
-            '/api/v1/api-keys': expect.any(Object), '/api/v1/workspaces': expect.any(Object),
+            '/api/v1/api-keys': expect.any(Object), '/api/v1/workspaces': expect.any(Object), '/api/v1/plugins': expect.any(Object),
           } })
 
           const admin = newId('usr')
@@ -71,6 +71,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
           const tenantHeaders = { cookie, 'x-wf-csrf': csrf }
           expect((await request('/api/v1/session/switch-tenant', body({ tenantId: tenant?.id }, tenantHeaders))).status).toBe(204)
           expect(await (await request('/api/v1/tenant/usage', { headers: tenantHeaders })).json()).toMatchObject({ limits: plans, usage: { members: 1 } })
+          expect(await (await request('/api/v1/plugins', { headers: tenantHeaders })).json()).toMatchObject({ items: [
+            { id: 'auth-password', configuredEnabled: false }, { id: 'auth-totp', configuredEnabled: false },
+          ] })
           const [viewer] = await pool.query(`SELECT id FROM core.roles WHERE tenant_id = $1 AND key = 'viewer'`, [String(tenant?.id)])
           expect((await request('/api/v1/members', body({ email: 'invitee@example.test', roleId: viewer?.id }, tenantHeaders))).status).toBe(201)
           await vi.waitFor(() => expect(workerSend).toHaveBeenCalledExactlyOnceWith({ to: 'invitee@example.test', locale: 'en',

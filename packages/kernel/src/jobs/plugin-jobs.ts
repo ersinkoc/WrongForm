@@ -179,6 +179,7 @@ export class PluginJobs {
           SELECT subscription.tenant_id FROM core.tenant_plugins AS subscription
           JOIN core.tenants AS tenant ON tenant.id = subscription.tenant_id AND tenant.status = 'active'
           WHERE subscription.plugin_id = $1 AND subscription.enabled AND subscription.tenant_id > $2
+            AND EXISTS (SELECT 1 FROM core.effective_tenant_plugins(subscription.tenant_id) AS active WHERE active.plugin_id = $1)
           ORDER BY subscription.tenant_id LIMIT ${CRON_BATCH_SIZE}
         `, [definition.pluginId, after])
         const tenants = rows.map(row => cronTenant.parse(row).tenant_id)

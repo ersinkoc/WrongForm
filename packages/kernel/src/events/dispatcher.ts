@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import type { DatabasePools } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import type { JobPayload, TransactionalJobQueue } from '../jobs/queue.js'
+import { readEnabledTenantPlugins } from '../plugins/installations.js'
 import { eventEnvelopeSchema } from './catalog.js'
 import type { EventConsumers } from './consumers.js'
 import type { LocalEventNotice, LocalEventNotifications } from './local.js'
@@ -15,7 +16,6 @@ const outboxRow = v.strictObject({
   version: v.number(),
   payload: v.unknown(),
 })
-const installed = v.array(v.strictObject({ plugin_id: v.string() }))
 
 export class OutboxDispatcher {
   constructor(
@@ -52,10 +52,7 @@ export class OutboxDispatcher {
         if (!matches.length) continue
         let enabled = tenant === null ? undefined : enabledByTenant.get(tenant)
         if (tenant !== null && !enabled && matches.some(consumer => consumer.owner.id !== 'core')) {
-          const rows: readonly { readonly plugin_id: string }[] = installed.parse(await tx.query(
-            'SELECT plugin_id FROM core.tenant_plugins WHERE tenant_id = $1 AND enabled', [tenant],
-          ))
-          enabled = new Set(rows.map(({ plugin_id }) => plugin_id))
+          enabled = await readEnabledTenantPlugins(tx, tenant)
           enabledByTenant.set(tenant, enabled)
         }
         for (const consumer of matches) {

@@ -56,9 +56,10 @@ export class EventProcessor {
       run: async (transaction: OutboxTransaction): Promise<EventConsumption> => {
         if (event.tenantId !== null && owner.id !== 'core') {
           const enabled = await transaction.query(`
-            SELECT 1 FROM core.tenant_plugins
-            WHERE tenant_id = $1 AND plugin_id = $2 AND enabled
-            FOR SHARE
+            SELECT 1 FROM core.tenant_plugins AS preference
+            JOIN core.effective_tenant_plugins($1) AS active USING (plugin_id)
+            WHERE preference.tenant_id = $1 AND preference.plugin_id = $2 AND preference.enabled
+            FOR SHARE OF preference
           `, [event.tenantId, owner.id])
           if (enabled.length === 0) return 'inactive'
         }

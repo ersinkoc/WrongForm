@@ -1,4 +1,3 @@
-import { v } from '@oxog/vld'
 import {
   createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createRateLimiter, createWrongformKernel,
   EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, SecretKeyRing, WfError,
@@ -20,6 +19,7 @@ import { createPlatformAuthenticator } from './services/identity/session-http.js
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
 import { createTotpRoutes } from './services/identity/totp-http.js'
 import { createPlatformPluginRoutes } from './services/plugins/platform-plugins.js'
+import { createTenantPluginRoutes } from './services/plugins/tenant-plugins.js'
 import { createTenantApiKeyRoutes } from './services/tenancy/api-key-routes.js'
 import { registerTenantInvitationDelivery } from './services/tenancy/invitation-delivery.js'
 import { createTenantInvitationRoutes } from './services/tenancy/invitation-routes.js'
@@ -55,7 +55,6 @@ export interface ConfiguredServerOptions {
   }
 }
 
-const pluginIds = v.array(v.strictObject({ plugin_id: v.string() }))
 const readinessTenant = 'tnt_00000000000000000000000000'
 
 function readiness(database: DatabasePools, kernel: WrongformKernel, config: WrongformConfig, migrations: MigrationResult) {
@@ -102,9 +101,6 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const sessions = createIdentitySessions(database, { masterKey, sessionTtlHours, mfaRequiredForPlatformAdmins })
     const kernel = await createWrongformKernel({
       directory: options.directory, plugins: config.plugins, installationPool, database, jobQueue: queue, secretKeys, hookLogger,
-      enabledPluginIds: tenantId => database.withTenant(tenantId, async tx => new Set(pluginIds.parse(await tx.query(`
-        SELECT plugin_id FROM core.tenant_plugins WHERE tenant_id = $1 AND enabled
-      `, [tenantId])).map(row => row.plugin_id))),
       totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours }),
       magicLinks: createIdentityMagicLinks(database, sessions, { publicUrl: config.publicUrl }),
       ...(options.corePackages && { corePackages: options.corePackages }),
@@ -142,7 +138,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel), ...createMagicLinkRoutes(kernel),
           ...createSessionManagementRoutes({ sessions, resolvePermissions }), ...createPlatformTenancyRoutes({ database, kernel }),
-          ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createPlatformPluginRoutes(kernel),
+          ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: Boolean(platformNotify) }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys })],

@@ -26,7 +26,7 @@ const denied = expect.objectContaining({ code: 'plugin.permission_denied' })
 function fixture(trust: 'core' | 'platform' = 'platform', grant = false) {
   const requests = new RequestContextStore()
   const query = vi.fn<SqlExecutor['query']>(async (sql) =>
-    sql.includes('SELECT 1 FROM core.tenant_plugins') ? [{}] : [{ event_id: 'reserved' }])
+    sql.includes('FROM core.tenant_plugins AS preference') ? [{}] : [{ event_id: 'reserved' }])
   const withTenant = vi.fn()
   const withPlatform = vi.fn()
   const events = new PluginEvents(requests, {

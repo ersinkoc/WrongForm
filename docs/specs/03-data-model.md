@@ -184,6 +184,8 @@ core.tenant_scripts (                    -- Faz 7
 
 `0015_plugin_installation_approvals.sql` paket kimliğini, kalıcı izin onaylarını ve doğrulanmış aday manifest özetini ekler. Önceden paket kimliği bulunmayan kayıtlar yeni onay gerektirir. Açılış eşlemesi PostgreSQL danışma kilidiyle sıralanır. Konfigürasyondan kaldırılan kayıt ve tenant bağlantıları korunur. Uygulama rolü platform kayıtlarına doğrudan erişemez.
 
+`0016_tenant_plugin_catalog.sql`, seçili kurulum metadata'sı için salt okunur `core.tenant_plugin_catalog` görünümünü ve `core.effective_tenant_plugins(tenant_id)` fonksiyonunu tanımlar. Fonksiyon çağıranın RLS yetkileriyle çalışır ve sorgulanan tenant'ı açıkça sınırlar. Saklanan tercih, platform kurulumu hazır değilse veya bağımlılık zinciri etkin değilse çalışma zamanında etkisiz kalır. Tenant yönetimi değişiklikleri tenant satırı ve kurulum kataloğu kilitleriyle sıralanır.
+
 ## 5. Formlar ve builder (Faz 2)
 
 ```sql
