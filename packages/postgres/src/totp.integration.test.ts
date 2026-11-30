@@ -126,6 +126,10 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         expect((await post(verifyPath, { challengeId: right.challengeId, method: 'totp', response: recoveryCode }, left.auth)).status).toBe(401)
         expect((await attempt(left, initialCode)).status).toBe(401)
         const nextCode = authenticatorCode(data.secret, counter + 1)
+        await pool.query(`ALTER TABLE core.audit_log ADD CONSTRAINT audit_fixture_failure CHECK (action <> 'auth.mfa.verified') NOT VALID`)
+        expect((await attempt(left, nextCode)).status).toBe(500)
+        expect(await pool.query(`SELECT data FROM core.auth_identities WHERE user_id = $1 AND provider = 'totp'`, [userId])).toEqual([before])
+        await pool.query('ALTER TABLE core.audit_log DROP CONSTRAINT audit_fixture_failure')
         const outcomes = await Promise.all([attempt(left, nextCode), attempt(right, nextCode)])
         expect(outcomes.map(reply => reply.status).sort()).toEqual([200, 401])
         const verified = outcomes.find(reply => reply.ok) ?? expect.unreachable('Expected one new session')
@@ -147,6 +151,21 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         expect(blocked.status).toBe(429)
         expect(blocked.headers.get('ratelimit-limit')).toBe('10')
         expect(await blocked.json()).toMatchObject({ code: 'rate_limited' })
+        const audit = await pool.query(`
+          SELECT actor, action, subject_id, data FROM core.audit_log
+          WHERE action LIKE 'auth.mfa.%' OR action = 'auth.sessions.revoked' ORDER BY seq
+        `)
+        expect(audit.slice(0, 3)).toEqual([
+          { actor: { type: 'user', id: userId }, action: 'auth.mfa.failed', subject_id: other.challengeId, data: { stage: 'enrollment' } },
+          { actor: { type: 'user', id: userId }, action: 'auth.mfa.enrolled', subject_id: first.challengeId, data: { method: 'totp' } },
+          { actor: { type: 'user', id: userId }, action: 'auth.sessions.revoked', subject_id: userId, data: { reason: 'mfa-enrollment', count: 1 } },
+        ])
+        expect(audit.filter(record => record.action === 'auth.mfa.verified').map(record => record.data)).toEqual([
+          { method: 'totp' }, { method: 'recovery-code' },
+        ])
+        expect(audit.filter(record => record.action === 'auth.mfa.failed')).toHaveLength(14)
+        const entries = JSON.stringify(audit)
+        for (const secret of [data.secret, recoveryCode, rotated.csrf, rotated.cookie, password, email]) expect(entries).not.toContain(secret)
       } finally { await server.stop() }
     })
   } finally { await rm(directory, { recursive: true, force: true }) }

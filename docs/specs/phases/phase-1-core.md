@@ -146,6 +146,10 @@ can(perms: PermissionSet, permission: string, scope?: { workspaceId?: string }):
 
 `audit` eklentisi (çekirdek güven seviyesinde) tüm çekirdek event'lere abone olur ve `core.audit_log`'a yazar; ayrıca kimlik olayları (giriş, başarısız giriş, MFA, oturum iptali) `identity` servisi tarafından doğrudan yazılır. `seq` tenant başına artar (`SELECT ... FOR UPDATE` yerine `core.audit_seq` sequence tablosu). Hash zinciri Faz 7.
 
+Yönetim kimliği denetim kayıtları platform kapsamındadır. `auth.login.accepted` birincil kimliğin kabulünü ve MFA beklenip beklenmediğini kaydeder. `auth.login.failed` şifre veya tarayıcı onayıyla gönderilen magic link doğrulamasındaki başarısızlığı kaydeder. Bilinmeyen kimlikte aktör system ve özne kimliği null olur. `auth.mfa.enrolled`, `auth.mfa.verified` ve `auth.mfa.failed` doğrulanmış oturumdaki TOTP kurulumunu ve giriş faktörü sonuçlarını kaydeder. `auth.session.revoked` çıkış veya sistem iptalini, `auth.sessions.revoked` ise yeni TOTP faktörü nedeniyle toplu iptali kaydeder. `auth.session.tenant_selected` doğrulanan tenant seçimini kaydeder.
+
+Durum değişikliği ve audit kaydı aynı transaction'da yazılır. Başarısız doğrulamada denetim kaydı kimlik durumu değiştirilmeden commit edilir. Kimlik kayıtlarında e-posta, istek IP'si, kullanıcı aracısı, şifre, token, TOTP sırrı veya doğrulama kodu bulunmaz. Şema, CSRF veya kota kontrolünde reddedilen istekler ve link önizlemeleri kimlik doğrulama sonucu üretmez.
+
 ### 2.8 Faz 1'de eklenen ek tablo
 
 ```sql
@@ -783,9 +787,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Profil aktörün aktif üyelikleriyle sınırlanır. Tenant seçiminde RLS, aktif üyelik, askıya alma ve eşzamanlı üyelik kaybı doğrulanır. Oturum değişiklikleri CSRF gerektirir. Çıkış MFA bekleyen oturumda da çalışır, iki cookie'yi siler ve yalnız ilgili oturumu iptal eder.
 - Doğrulama: Postgres 19 üzerinde HTTP profil, tenant seçimi ve çıkış uçları çalıştırılır. Üyelik kaldırma işlemini bekleyen seçim reddedilir. Kapsam içi izinler, MFA ve CSRF kontrolleri ile cookie'lerin süresi doğrulanır.
 
+### P1-T17g — Kimlik denetim kayıtları
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T17b, P1-T17c, P1-T17d, P1-T17f
+- Referans: `03 §4, §10`, `07 §4.1`, bu dosya §2.7, `ADR 0086`
+- Dosyalar: `packages/kernel/src/identity/*`, `apps/server/src/services/identity/password-login.ts`, `packages/postgres/src/{identity-sessions,passwords,magic-login,totp}.integration.test.ts`
+- İş: Şifre ve magic link sonucunu, TOTP kaydı ve doğrulamasını, tenant seçimini ve oturum iptalini kimlik servisinden append-only audit tablosuna yaz.
+- Kabul kriterleri: Gerçek HTTP ve Postgres akışları eylemleri, PII içermeyen payload'u, platform izolasyonunu, eşzamanlı sıra atamasını ve başarısız audit yazımında oturum değişikliğinin geri alınmasını doğrular.
+- Doğrulama: Postgres 19 testleri şifre, magic link, TOTP ve oturum uçlarının audit kayıtlarını kapsar. Zorlanan audit hataları magic link tüketimini, TOTP sayacı güncellemesini ve çıkışı geri alır. Bağımsız beş oturum iptali kesintisiz sıra numarası alır.
+
 ### P1-T17 — Kimlik servisi ve auth eklentileri
 - [ ] Durum
-- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b, P1-T17c, P1-T17d, P1-T17e, P1-T17f
+- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b, P1-T17c, P1-T17d, P1-T17e, P1-T17f, P1-T17g
 - Referans: bu dosya §2.4, `07 §4.1`
 - Dosyalar: `apps/server/src/services/identity/*`, `plugins/auth-password`, `plugins/auth-magic-link`, `plugins/auth-totp`, `plugins/notify-smtp` (minimal: `notify.send({ to, template, data })`)
 - İş: kullanıcılar, şifre, oturumlar, magic link, TOTP + kurtarma kodları, `me`, tenant değiştirme, oturum iptali, rate limit, kimlik audit olayları. `notify-smtp`: `@oxog/mailer`, basit HTML+metin şablonları (`magic-link`, `invite`), i18n.

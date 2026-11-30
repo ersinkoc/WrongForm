@@ -14,7 +14,7 @@ const responseSchema = v.union([
 
 export interface PasswordLoginOptions {
   readonly kernel: Pick<WrongformKernel, 'plugins' | 'registries'>
-  readonly sessions: Pick<IdentitySessions, 'issue'>
+  readonly sessions: Pick<IdentitySessions, 'issue' | 'recordLoginFailure'>
 }
 
 export function createPasswordLoginRoute({ kernel, sessions }: PasswordLoginOptions): HttpRoute {
@@ -39,8 +39,16 @@ export function createPasswordLoginRoute({ kernel, sessions }: PasswordLoginOpti
     const provider = findProvider()
     const userId = await provider.password?.verify(credentials)
     if (findProvider() !== provider) throw new WfError('plugin.unavailable', 'The password provider changed during verification')
-    if (!userId) throw new WfError('auth.invalid_credentials', 'Invalid email or password')
-    const session = await sessions.issue(userId, { mfaSatisfied: false, ip: event.clientIp, userAgent: event.request.headers.get('user-agent') })
+    const session = userId ? await sessions.issue(userId, {
+      method: 'password', mfaSatisfied: false, ip: event.clientIp, userAgent: event.request.headers.get('user-agent'),
+    }).catch((error: unknown) => {
+      if (error instanceof WfError && error.code === 'auth.unauthenticated') return null
+      throw error
+    }) : null
+    if (!session) {
+      await sessions.recordLoginFailure('password')
+      throw new WfError('auth.invalid_credentials', 'Invalid email or password')
+    }
     const headers = new Headers({ 'Cache-Control': 'no-store' })
     for (const cookie of sessionCookies(session)) headers.append('Set-Cookie', cookie)
     return Response.json(session.mfaPending ? { mfaRequired: true, challengeId: session.id } : { mfaRequired: false }, { headers })

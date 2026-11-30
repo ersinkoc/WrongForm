@@ -95,6 +95,25 @@ test.runIf(databaseTests)('runs the installed password provider, HTTP admission 
         expect(ipRate.headers.get('ratelimit-limit')).toBe('50')
         expect(ipRate.headers.get('retry-after')).toBeTruthy()
         await ipRate.arrayBuffer()
+        const audit = await pool.query(`
+          SELECT tenant_id, seq::int, actor, action, subject_type, subject_id, data, ip
+          FROM core.audit_log ORDER BY seq
+        `)
+        expect(audit).toHaveLength(15)
+        expect(audit.map(record => record.seq)).toEqual(Array.from({ length: 15 }, (_, index) => index + 1))
+        for (const record of audit.filter(record => record.action === 'auth.login.failed')) {
+          expect(record).toMatchObject({
+            tenant_id: null, actor: { type: 'system', id: null }, subject_type: 'session', subject_id: null,
+            data: { method: 'password' }, ip: null,
+          })
+        }
+        expect(audit.filter(record => record.action === 'auth.login.failed')).toHaveLength(13)
+        expect(audit.filter(record => record.action === 'auth.login.accepted')).toMatchObject([
+          { actor: { type: 'user', id: person }, data: { method: 'password', mfaPending: false } },
+          { actor: { type: 'user', id: admin }, data: { method: 'password', mfaPending: true } },
+        ])
+        expect(JSON.stringify(audit)).not.toContain(password)
+        expect(JSON.stringify(audit)).not.toContain('@example.test')
       } finally { await server.stop() }
     })
   } finally { await rm(directory, { recursive: true, force: true }) }

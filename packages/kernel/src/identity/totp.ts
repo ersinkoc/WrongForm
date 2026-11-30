@@ -5,6 +5,8 @@ import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
 import type { SecretKeyRing } from '../security/secrets.js'
+import { writeIdentityAudit } from './audit.js'
+import type { MfaStage } from './audit.js'
 import { createSessionTokens } from './session-tokens.js'
 import { sessionTtlSchema } from './sessions.js'
 import { encodeBase32, matchTotpCounter } from './totp-code.js'
@@ -24,6 +26,7 @@ const candidateSchema = v.strictObject({ id: v.string(), user_id: v.string() })
 const userSchema = v.strictObject({ email: v.string() })
 const sessionSchema = v.strictObject({ expires_at: v.date(), mfa_verified_at: v.date().nullable() })
 const clockSchema = v.strictObject({ now: v.date() })
+const revokedCountSchema = v.strictObject({ count: v.number().int().min(0) })
 
 interface LockedSession {
   readonly id: string
@@ -36,10 +39,6 @@ interface LockedSession {
 
 function secretAddress(userId: string) {
   return { tenantId: null, owner: 'auth-totp', name: `seed:${userId}` } as const
-}
-
-function invalidMfa(): never {
-  throw new WfError('auth.invalid_mfa', 'Invalid or already used verification code')
 }
 
 function requireSession(): never {
@@ -111,6 +110,22 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
     })
   }
 
+  async function withMfaAttempt<Result>(proof: TotpSessionProof, challengeId: string | undefined, stage: MfaStage,
+    run: (sql: SqlExecutor, session: LockedSession) => Promise<Result | null>): Promise<Result> {
+    const result = await withSession(proof, challengeId, async (sql, session) => {
+      const accepted = await run(sql, session)
+      if (accepted === null) {
+        await writeIdentityAudit(sql, {
+          actorUserId: session.userId, subject: { type: 'session', id: session.id },
+          action: 'auth.mfa.failed', data: { stage },
+        })
+      }
+      return accepted
+    })
+    if (result === null) throw new WfError('auth.invalid_mfa', 'Invalid or already used verification code')
+    return result
+  }
+
   function decrypt(userId: string, seed: Factor['seed']): Buffer {
     return Buffer.from(secretKeys.decrypt(secretAddress(userId), Buffer.from(seed.ciphertext, 'base64url'), seed.keyVersion), 'base64url')
   }
@@ -152,33 +167,53 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
       })
     },
     async confirm(proof, code) {
-      return withSession(proof, undefined, async (sql, session) => {
+      return withMfaAttempt(proof, undefined, 'enrollment', async (sql, session) => {
         const pending = await readFactor(sql, session.userId)
-        if (pending?.state !== 'pending' || pending.sessionId !== session.id || pending.expiresAt <= session.now) invalidMfa()
+        if (pending?.state !== 'pending' || pending.sessionId !== session.id || pending.expiresAt <= session.now) return null
         const counter = matchTotpCounter(decrypt(session.userId, pending.seed), code, session.now, -1)
-        if (counter === undefined) invalidMfa()
+        if (counter === undefined) return null
         const recoveryCodes = Array.from({ length: 10 }, () => randomBytes(16).toString('base64url'))
         await writeFactor(sql, session.userId, { state: 'active', seed: pending.seed, lastCounter: counter, recovery: recoveryCodes.map(hashRecovery) })
-        await sql.query(`
-          UPDATE core.sessions SET revoked_at = clock_timestamp() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
+        const [revoked] = await sql.query(`
+          WITH changed AS (
+            UPDATE core.sessions SET revoked_at = clock_timestamp() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
+            RETURNING id
+          )
+          SELECT count(*)::int AS count FROM changed
         `, [session.userId, session.id])
-        return { ...(await rotate(sql, session)), recoveryCodes }
+        const { count } = revokedCountSchema.parse(revoked)
+        const rotated = await rotate(sql, session)
+        await writeIdentityAudit(sql, {
+          actorUserId: session.userId, subject: { type: 'session', id: session.id }, action: 'auth.mfa.enrolled', data: { method: 'totp' },
+        })
+        if (count > 0) {
+          await writeIdentityAudit(sql, {
+            actorUserId: session.userId, subject: { type: 'user', id: session.userId },
+            action: 'auth.sessions.revoked', data: { reason: 'mfa-enrollment', count },
+          })
+        }
+        return { ...rotated, recoveryCodes }
       })
     },
     async verify(proof, challengeId, response) {
-      return withSession(proof, challengeId, async (sql, session) => {
+      return withMfaAttempt(proof, challengeId, 'verification', async (sql, session) => {
         const active = await readFactor(sql, session.userId)
-        if (active?.state !== 'active' || session.mfaVerified) invalidMfa()
-        if (/^\d{6}$/u.test(response)) {
+        if (active?.state !== 'active' || session.mfaVerified) return null
+        const method = /^\d{6}$/u.test(response) ? 'totp' : 'recovery-code'
+        if (method === 'totp') {
           const counter = matchTotpCounter(decrypt(session.userId, active.seed), response, session.now, active.lastCounter)
-          if (counter === undefined) invalidMfa()
+          if (counter === undefined) return null
           await writeFactor(sql, session.userId, { ...active, lastCounter: counter })
         } else {
           const digest = hashRecovery(response)
-          if (!active.recovery.includes(digest)) invalidMfa()
+          if (!active.recovery.includes(digest)) return null
           await writeFactor(sql, session.userId, { ...active, recovery: active.recovery.filter(code => code !== digest) })
         }
-        return rotate(sql, session)
+        const rotated = await rotate(sql, session)
+        await writeIdentityAudit(sql, {
+          actorUserId: session.userId, subject: { type: 'session', id: session.id }, action: 'auth.mfa.verified', data: { method },
+        })
+        return rotated
       })
     },
   }

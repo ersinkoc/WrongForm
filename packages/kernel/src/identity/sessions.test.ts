@@ -54,8 +54,9 @@ test('rejects malformed tokens without database access and missing or invalid se
   query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([])
   await expect(sessions.verify(token)).resolves.toBeNull()
   await expect(sessions.verify(token)).resolves.toBeNull()
-  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([])
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([]).mockResolvedValueOnce([])
   await expect(sessions.revoke(token)).resolves.toBe(true)
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([{ type: 'system', id: null }, 'auth.session.revoked', 'session', sessionId, { reason: 'system' }])
   await expect(sessions.revoke(token)).resolves.toBe(false)
 })
 
@@ -76,15 +77,20 @@ test('consumes the magic token and issues the management session inside one tran
   expect(await sessions.redeemMagicLink('invalid', {})).toBeNull()
   expect(query).not.toHaveBeenCalled()
   const token = randomBytes(32).toString('base64url')
-  query.mockResolvedValueOnce([])
+  query.mockResolvedValueOnce([]).mockResolvedValueOnce([])
   expect(await sessions.redeemMagicLink(token, {})).toBeNull()
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([{ type: 'system', id: null }, 'auth.login.failed', 'session', null, { method: 'magic-link' }])
+  query.mockClear()
   query.mockResolvedValueOnce([{ user_id: userId }]).mockResolvedValueOnce([{ user_id: userId }])
-    .mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ ...row, mfa_required: true }])
+    .mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ ...row, mfa_required: true }]).mockResolvedValueOnce([])
   const issued = await sessions.redeemMagicLink(token, { ip: '127.0.0.1' })
   expect(issued).toMatchObject({ id: sessionId, mfaPending: true, userId })
   expect(issued?.token).not.toBe(token)
-  expect(query.mock.calls[2]?.[0]).toContain('SET consumed_at')
-  expect(query.mock.calls[4]?.[0]).toContain('INSERT INTO core.sessions')
+  expect(query.mock.calls[1]?.[0]).toContain('SET consumed_at')
+  expect(query.mock.calls[3]?.[0]).toContain('INSERT INTO core.sessions')
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
+    { type: 'user', id: userId }, 'auth.login.accepted', 'session', sessionId, { method: 'magic-link', mfaPending: true },
+  ])
 })
 
 test('validates the account profile returned by the platform connection', async () => {
@@ -124,13 +130,20 @@ test('requires the session proof and locks the target membership before switchin
   query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([])
   tenantQuery.mockResolvedValueOnce([{ id: 'membership' }])
   await expect(sessions.switchTenant(issued, tenantId)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
-  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([{ id: sessionId }])
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([])
   tenantQuery.mockResolvedValueOnce([{ id: 'membership' }])
   await expect(sessions.switchTenant(issued, tenantId)).resolves.toBeUndefined()
-  expect(query.mock.lastCall?.[1]).toEqual([tenantId, sessionId, userId])
+  expect(query.mock.calls.at(-2)?.[1]).toEqual([tenantId, sessionId, userId])
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
+    { type: 'user', id: userId }, 'auth.session.tenant_selected', 'session', sessionId, { tenantId },
+  ])
 
-  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([{ ...row, mfa_required: true }]).mockResolvedValueOnce([])
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([{ ...row, mfa_required: true }])
+    .mockResolvedValueOnce([]).mockResolvedValueOnce([])
   await expect(sessions.logout(issued)).resolves.toBeUndefined()
-  expect(query.mock.lastCall?.[0]).toContain('SET revoked_at')
-  expect(query.mock.lastCall?.[1]).toEqual([sessionId])
+  expect(query.mock.calls.at(-2)?.[0]).toContain('SET revoked_at')
+  expect(query.mock.calls.at(-2)?.[1]).toEqual([sessionId])
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
+    { type: 'user', id: userId }, 'auth.session.revoked', 'session', sessionId, { reason: 'logout' },
+  ])
 })

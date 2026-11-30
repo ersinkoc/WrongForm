@@ -140,6 +140,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
           const unusedHash = createHash('sha256').update(unusedToken).digest('hex')
           const unusedPage = await fetch(origin + unusedPath)
           const unusedConfirmation = prepareConfirmation(await unusedPage.text(), unusedPage.headers.getSetCookie())
+          await pool.query(`ALTER TABLE core.audit_log ADD CONSTRAINT audit_fixture_failure CHECK (action <> 'auth.login.accepted') NOT VALID`)
+          expect((await confirm(unusedPath, unusedConfirmation)).status).toBe(500)
+          expect(await pool.query('SELECT count(*)::int AS count FROM core.sessions WHERE user_id = $1', [regular])).toEqual([{ count: 1 }])
+          expect(await pool.query('SELECT consumed_at FROM core.magic_login_tokens WHERE token_hash = $1', [unusedHash]))
+            .toEqual([{ consumed_at: null }])
+          await pool.query('ALTER TABLE core.audit_log DROP CONSTRAINT audit_fixture_failure')
           await pool.query(`UPDATE core.users SET status = 'disabled' WHERE id = $1`, [regular])
           expect((await confirm(unusedPath, unusedConfirmation)).status).toBe(401)
           await pool.query(`UPDATE core.users SET status = 'active' WHERE id = $1`, [regular])
@@ -147,6 +153,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
           expect((await confirm(unusedPath, unusedConfirmation)).status).toBe(401)
           expect(await pool.query('SELECT consumed_at FROM core.magic_login_tokens WHERE token_hash = $1', [unusedHash]))
             .toEqual([{ consumed_at: null }])
+          const audit = await pool.query('SELECT seq::int, actor, action, data FROM core.audit_log ORDER BY seq')
+          expect(audit.map(record => record.seq)).toEqual([1, 2, 3, 4, 5, 6])
+          expect(audit.filter(record => record.action === 'auth.login.accepted')).toMatchObject([
+            { actor: { type: 'user', id: regular }, data: { method: 'magic-link', mfaPending: false } },
+            { actor: { type: 'user', id: admin }, data: { method: 'magic-link', mfaPending: true } },
+          ])
+          expect(audit.filter(record => record.action === 'auth.login.failed')).toEqual(
+            [2, 4, 5, 6].map(seq => ({ seq, actor: { type: 'system', id: null }, action: 'auth.login.failed', data: { method: 'magic-link' } })),
+          )
+          expect(JSON.stringify(audit)).not.toContain(token)
+          expect(JSON.stringify(audit)).not.toContain(hash)
         } finally { await server.stop() }
       } finally { await queue.close() }
     })

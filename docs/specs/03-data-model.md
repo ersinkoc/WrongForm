@@ -392,6 +392,9 @@ ALTER TABLE core.form_versions ADD COLUMN script_lock jsonb NOT NULL DEFAULT '{}
 
 ## 10. Event, audit, uyum
 
+Global kimlik işlemleri `tenant_id = NULL` ve `audit_seq.tenant_key = ''` ile platform denetim kaydı üretir. Tek SQL ifadesi sırayı `INSERT ... ON CONFLICT ... DO UPDATE ... RETURNING` ile ayırır ve `audit_log` satırını yazar. Bu yazım, varsa ilgili kimlik değişikliğiyle aynı transaction'a katılır. Tenant rolleri platform denetim kayıtlarını okuyamaz.
+
+
 ```sql
 core.outbox (                          -- Faz 1
   id text PK, tenant_id text, type text NOT NULL, version int NOT NULL,

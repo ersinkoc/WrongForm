@@ -4,6 +4,8 @@ import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
 import { readAccountProfile } from './account-profile.js'
 import type { AccountProfile } from './account-profile.js'
+import { writeIdentityAudit } from './audit.js'
+import type { LoginMethod } from './audit.js'
 import { createSessionTokens } from './session-tokens.js'
 
 export const sessionTtlSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
@@ -31,6 +33,7 @@ export interface IssuedAdminSession extends AdminSession {
 
 interface SessionIssueOptions {
   readonly mfaSatisfied: boolean
+  readonly method?: LoginMethod
   readonly ip?: string | null
   readonly userAgent?: string | null
 }
@@ -39,7 +42,8 @@ type SessionProof = Pick<IssuedAdminSession, 'token' | 'csrfToken'>
 
 export interface IdentitySessions {
   issue(userId: string, options: SessionIssueOptions): Promise<IssuedAdminSession>
-  redeemMagicLink(token: string, options: Omit<SessionIssueOptions, 'mfaSatisfied'>): Promise<IssuedAdminSession | null>
+  recordLoginFailure(method: LoginMethod): Promise<void>
+  redeemMagicLink(token: string, options: Omit<SessionIssueOptions, 'mfaSatisfied' | 'method'>): Promise<IssuedAdminSession | null>
   verify(token: string): Promise<AdminSession | null>
   profile(userId: string): Promise<AccountProfile | null>
   switchTenant(proof: SessionProof, tenantId: string): Promise<void>
@@ -77,7 +81,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
   }
   const { create, csrf, digest, valid, matchesCsrf } = createSessionTokens(masterKey)
 
-  async function issueInTransaction(sql: SqlExecutor, userId: string, { mfaSatisfied, ip = null, userAgent = null }: SessionIssueOptions) {
+  async function issueInTransaction(sql: SqlExecutor, userId: string, { mfaSatisfied, method, ip = null, userAgent = null }: SessionIssueOptions) {
     const token = create()
     // TOTP enrollment takes an exclusive account lock before changing the factor and revoking sessions.
     const [account] = await sql.query(`SELECT id FROM core.users WHERE id = $1 AND status = 'active' FOR KEY SHARE`, [userId])
@@ -96,7 +100,14 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       SELECT ${resultColumns} FROM issued s JOIN subject u ON u.id = s.user_id
     `, [newId('ses'), userId, digest(token), mfaSatisfied, ip, userAgent, mfaRequiredForPlatformAdmins, sessionTtlHours])
     if (!row) throw new WfError('auth.unauthenticated', 'Authentication is required')
-    return { ...readSession(row, csrf(token)), token }
+    const session = readSession(row, csrf(token))
+    if (method) {
+      await writeIdentityAudit(sql, {
+        actorUserId: session.userId, subject: { type: 'session', id: session.id },
+        action: 'auth.login.accepted', data: { method, mfaPending: session.mfaPending },
+      })
+    }
+    return { ...session, token }
   }
 
   async function verifyInTransaction(sql: SqlExecutor, token: string): Promise<AdminSession | null> {
@@ -134,31 +145,38 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     })
   }
 
+  function recordLoginFailure(method: LoginMethod) {
+    return database.withPlatform('identity', sql => writeIdentityAudit(sql, {
+      action: 'auth.login.failed', subject: { type: 'session', id: null }, data: { method },
+    }))
+  }
+
   return {
     issue(userId, options) {
       return database.withPlatform('identity', sql => issueInTransaction(sql, userId, options))
     },
+    recordLoginFailure,
     async redeemMagicLink(token, options) {
       if (!valid(token)) return null
       const hash = digest(token)
-      try {
-        return await database.withPlatform('identity', async sql => {
-          const [locked] = await sql.query(`
-            SELECT user_id FROM core.magic_login_tokens WHERE token_hash = $1 AND consumed_at IS NULL FOR UPDATE
-          `, [hash])
-          if (!locked) return null
-          // A waiter must check expiry against a new statement timestamp after the lock is granted.
-          const [claimed] = await sql.query(`
-            UPDATE core.magic_login_tokens SET consumed_at = statement_timestamp()
-            WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > statement_timestamp() RETURNING user_id
-          `, [hash])
-          if (typeof claimed?.user_id !== 'string') return null
-          return issueInTransaction(sql, claimed.user_id, { ...options, mfaSatisfied: false })
-        })
-      } catch (error) {
+      const issued = await database.withPlatform('identity', async sql => {
+        const [locked] = await sql.query(`
+          SELECT user_id FROM core.magic_login_tokens WHERE token_hash = $1 AND consumed_at IS NULL FOR UPDATE
+        `, [hash])
+        if (!locked) return null
+        // A waiter must check expiry against a new statement timestamp after the lock is granted.
+        const [claimed] = await sql.query(`
+          UPDATE core.magic_login_tokens SET consumed_at = statement_timestamp()
+          WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > statement_timestamp() RETURNING user_id
+        `, [hash])
+        if (typeof claimed?.user_id !== 'string') return null
+        return issueInTransaction(sql, claimed.user_id, { ...options, mfaSatisfied: false, method: 'magic-link' })
+      }).catch((error: unknown) => {
         if (error instanceof WfError && error.code === 'auth.unauthenticated') return null
         throw error
-      }
+      })
+      if (!issued) await recordLoginFailure('magic-link')
+      return issued
     },
     async verify(token) {
       if (!valid(token)) return null
@@ -185,11 +203,19 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
           `, [tenantId, session.id, session.userId])
           if (!updated) throw new WfError('auth.unauthenticated', 'Authentication is required')
         })
+        await writeIdentityAudit(sql, {
+          actorUserId: session.userId, subject: { type: 'session', id: session.id },
+          action: 'auth.session.tenant_selected', data: { tenantId },
+        })
       })
     },
     logout(proof) {
       return withSessionProof(proof, async (sql, session) => {
         await sql.query('UPDATE core.sessions SET revoked_at = clock_timestamp() WHERE id = $1', [session.id])
+        await writeIdentityAudit(sql, {
+          actorUserId: session.userId, subject: { type: 'session', id: session.id },
+          action: 'auth.session.revoked', data: { reason: 'logout' },
+        })
       })
     },
     async revoke(token) {
@@ -199,7 +225,12 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
           UPDATE core.sessions SET revoked_at = clock_timestamp()
           WHERE token_hash = $1 AND revoked_at IS NULL RETURNING id
         `, [digest(token)])
-        return row !== undefined
+        if (!row) return false
+        if (typeof row.id !== 'string') throw new WfError('db.invalid_session', 'Invalid management session returned from the database')
+        await writeIdentityAudit(sql, {
+          subject: { type: 'session', id: row.id }, action: 'auth.session.revoked', data: { reason: 'system' },
+        })
+        return true
       })
     },
   }

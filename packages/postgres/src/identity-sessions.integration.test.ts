@@ -138,7 +138,7 @@ test.runIf(databaseTests)('manages account visibility, tenant selection and logo
     const issued = await sessions.issue(userId, { mfaSatisfied: false })
     const another = await sessions.issue(userId, { mfaSatisfied: false })
     const pending = await sessions.issue(administrator, { mfaSatisfied: false })
-    const workspaceId = newId('wsp')
+    const workspaceId = newId('ws')
     const resolvePermissions = vi.fn<(_userId: string, _tenantId: string) => Promise<PermissionSet | null>>(async () => ({
       tenant: new Set(['forms:read', 'forms:edit']), workspaces: new Map([[workspaceId, new Set(['forms:read'])]]),
     }))
@@ -215,5 +215,35 @@ test.runIf(databaseTests)('manages account visibility, tenant selection and logo
     ])
     expect((await request('me')).status).toBe(401)
     expect(await sessions.verify(another.token)).toMatchObject({ tenantId: null })
+    expect(await pool.query('SELECT seq::int, tenant_id, action, subject_id, data FROM core.audit_log ORDER BY seq')).toEqual([
+      { seq: 1, tenant_id: null, action: 'auth.session.tenant_selected', subject_id: issued.id, data: { tenantId: first.id } },
+      { seq: 2, tenant_id: null, action: 'auth.session.tenant_selected', subject_id: issued.id, data: { tenantId: second.id } },
+      { seq: 3, tenant_id: null, action: 'auth.session.revoked', subject_id: pending.id, data: { reason: 'logout' } },
+      { seq: 4, tenant_id: null, action: 'auth.session.revoked', subject_id: issued.id, data: { reason: 'logout' } },
+    ])
+    await identityDatabase(pool).withTenant(first.id, async sql => {
+      expect(await sql.query('SELECT seq FROM core.audit_log')).toEqual([])
+    })
+  })
+}, 20_000)
+
+test.runIf(databaseTests)('serializes independent identity writes and rolls back a logout when its audit insert fails', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const sessions = createIdentitySessions(identityDatabase(pool), { masterKey })
+    const users = await Promise.all(Array.from({ length: 5 }, () => addUser(pool)))
+    const active = await Promise.all(users.map(id => sessions.issue(id, { mfaSatisfied: false })))
+    const [first, ...others] = active
+    if (!first) expect.unreachable('Expected an active session')
+    await pool.query(`ALTER TABLE core.audit_log ADD CONSTRAINT audit_fixture_failure CHECK (action <> 'auth.session.revoked')`)
+    await expect(sessions.logout(first)).rejects.toBeDefined()
+    expect(await sessions.verify(first.token)).toMatchObject({ id: first.id })
+    expect(await pool.query("SELECT last_seq FROM core.audit_seq WHERE tenant_key = ''")).toEqual([])
+    await pool.query('ALTER TABLE core.audit_log DROP CONSTRAINT audit_fixture_failure')
+    await Promise.all([sessions.logout(first), ...others.map(session => sessions.logout(session))])
+    const audit = await pool.query('SELECT seq::int, subject_id FROM core.audit_log ORDER BY seq')
+    expect(audit.map(record => record.seq)).toEqual([1, 2, 3, 4, 5])
+    expect(audit.map(record => record.subject_id).sort()).toEqual(active.map(session => session.id).sort())
+    expect(await Promise.all(active.map(session => sessions.verify(session.token)))).toEqual(active.map(() => null))
   })
 }, 20_000)
