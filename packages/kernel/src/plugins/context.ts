@@ -1,5 +1,5 @@
 import type {
-  HookHandler, HookName, HookOptions, PluginConfigContext, PluginEventContext, PluginHttpContext, PluginJobContext, PluginKvContext, PluginSecretContext,
+  AuthProviderDef, HookHandler, HookName, HookOptions, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext, PluginJobContext, PluginKvContext, PluginSecretContext,
 } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
@@ -17,7 +17,7 @@ import type { PluginKvStorage } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
-const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints'] as const
+const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders'] as const
 type StandardRegistryName = Exclude<RegistryName, (typeof specializedOrClientOnly)[number]>
 const nonstandard: ReadonlySet<RegistryName> = new Set(specializedOrClientOnly)
 
@@ -54,6 +54,8 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly secrets?: PluginSecretContext
   readonly config?: PluginConfigContext
   readonly kv?: PluginKvContext
+  readonly authProviders?: { register<Config>(definition: AuthProviderDef<Config>): void }
+  readonly passwords?: PasswordVerifier
 }
 
 export interface ServerContextSession {
@@ -73,6 +75,7 @@ export interface ServerContextOptions {
   readonly requests?: RequestContextStore
   readonly configurations?: PluginConfigurations
   readonly kv?: PluginKvStorage
+  readonly passwords?: PasswordVerifier
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
@@ -122,7 +125,7 @@ export function createServerContext(
     }
   }
 
-  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes'>, definition: T): void {
+  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders'>, definition: T): void {
     requireSetup()
     if (reloading) registries[name].registerForReload(id, definition)
     else registries[name].register(id, definition)
@@ -137,6 +140,16 @@ export function createServerContext(
     }
   }
   const owner = Object.freeze({ id, trust: manifest.trust })
+  const passwordSource = options.passwords
+  const passwordAllowed = manifest.contributes.includes('authProviders') && allows('identity:passwords')
+  const passwords = passwordSource && passwordAllowed ? Object.freeze<PasswordVerifier>({
+    async verify(credentials) {
+      requireActive()
+      const user = await passwordSource.verify(credentials)
+      requireActive()
+      return user
+    },
+  }) : undefined
   const httpFacade: PluginHttpContext | undefined = manifest.contributes.includes('httpRoutes') && allows('http:routes') ? {
     route(method, path, handler, options) {
       requireSetup()
@@ -225,6 +238,22 @@ export function createServerContext(
   } : undefined
   const target: ServerContext = {
     ...contributions,
+    ...(passwords ? { passwords } : {}),
+    ...(manifest.contributes.includes('authProviders') ? {
+      authProviders: Object.freeze({
+        register<Config>(definition: AuthProviderDef<Config>) {
+          requireSetup()
+          if (definition.password !== undefined && !passwordAllowed) {
+            throw new WfError('plugin.permission_denied', 'Password authentication requires an approved core provider')
+          }
+          if (definition.password !== undefined && (definition.kind !== 'primary' || typeof definition.password?.verify !== 'function')) {
+            throw new WfError('plugin.invalid_auth_provider', 'Expected a primary password verifier')
+          }
+          if (reloading) registries.authProviders.registerForReload(id, definition)
+          else registries.authProviders.register(id, definition)
+        },
+      }),
+    } : {}),
     plugin: Object.freeze({ id, version }),
     services: Object.freeze({
       provide(name: string, implementation: unknown) {

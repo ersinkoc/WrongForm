@@ -448,6 +448,7 @@ Engine'in salt okunur `standardFunctions` kataloğu hem `@wrongform/plugin-sdk` 
 | `notify:send` | Bildirim gönderme |
 | `ai:invoke` | Tenant AI sağlayıcısını kullanma (kota tenant'tan düşer) |
 | `http:routes` | HTTP route eklemek |
+| `identity:passwords` | Çekirdek auth sağlayıcısı için e-posta ve şifreyi doğrulamak |
 | `jobs` | İş tanımlamak |
 | `secrets` | Manifest'te tanımlı sırları okumak |
 | `tenants:iterate` | Tenant bağlamı dışında çalışıp tenant'lar arasında gezinmek (sadece `trust: core`) |
@@ -457,6 +458,8 @@ Host izinlerinde küçük harfli DNS adları ve başta tek `*.` kabul edilir. Ho
 Platform admin eklentiyi kurarken izin listesini görür ve onaylar. Sürüm güncellemesi yeni izin istiyorsa yeniden onay gerekir.
 
 Kernel, yetkili bir işlem için eklentinin bildirimi ile kurulum kaydındaki onayı birlikte arar. `tenants:iterate` yalnız doğrulanmış çekirdek kurulumlarında kullanılabilir.
+
+`AuthProviderDef.password`, birincil sağlayıcının şifre doğrulama girişidir. `ctx.passwords.verify` ile aynı sözleşmeyi taşır ve kullanıcı kimliği veya `null` döndürür. Bu giriş ve cephe, `authProviders` katkısı ve onaylanmış `identity:passwords` izni olan doğrulanmış çekirdek eklentilerine açıktır. Rota kaydeden sağlayıcılar `routes` girişini kullanabilir.
 
 ## 10. Plugin test kit (`@wrongform/testing`)
 

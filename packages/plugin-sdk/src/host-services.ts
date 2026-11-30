@@ -29,11 +29,21 @@ export interface PluginHttpContext {
 
 export type AuthRouteRegistrar = PluginHttpContext
 
+export interface PasswordCredentials {
+  readonly email: string
+  readonly password: string
+}
+
+export interface PasswordVerifier {
+  verify(credentials: PasswordCredentials): Promise<string | null>
+}
+
 export interface AuthProviderDef<Config = unknown> {
   readonly name: string
   readonly kind: 'primary' | 'mfa'
   readonly configSchema?: VldSchema<Config>
-  readonly routes: (registrar: AuthRouteRegistrar) => void
+  readonly routes?: (registrar: AuthRouteRegistrar) => void
+  readonly password?: PasswordVerifier
   readonly loginUi?: string
 }
 

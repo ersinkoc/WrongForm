@@ -1,0 +1,20 @@
+{
+  "name": "@wrongform/plugin-auth-password",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "files": ["dist"],
+  "scripts": {
+    "build": "wrongform-plugin build",
+    "check": "wrongform-plugin check",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "lint": "eslint src wrongform.plugin.ts"
+  },
+  "dependencies": {
+    "@wrongform/plugin-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@wrongform/create-wrongform-plugin": "workspace:*"
+  }
+}

@@ -1,0 +1,57 @@
+import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { v } from '@oxog/vld'
+import type { PasswordVerifier } from '@wrongform/plugin-sdk'
+import type { DatabasePools } from '../db/pools.js'
+import { WfError } from '../errors.js'
+
+const passwordSchema = v.string().min(1).max(1_024)
+export const passwordCredentialsSchema = v.strictObject({
+  email: v.string().trim().toLowerCase().max(254).email(),
+  password: passwordSchema,
+})
+const passwordHash = /^scrypt\$v1\$([A-Za-z0-9_-]{21}[AQgw])\$([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/u
+const parameters = Object.freeze({ N: 32_768, r: 8, p: 1, maxmem: 64 * 1024 ** 2 })
+
+function deriveKey(password: string, salt: Uint8Array): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, 32, parameters, (error, key) => {
+      if (error) reject(error)
+      else resolve(key)
+    })
+  })
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  if (!passwordSchema.safeParse(password).success) throw new WfError('validation.password', 'Invalid password length')
+  const salt = randomBytes(16)
+  const key = await deriveKey(password, salt)
+  return `scrypt$v1$${salt.toString('base64url')}$${key.toString('base64url')}`
+}
+
+export async function verifyPasswordHash(password: string, encoded: string | null): Promise<boolean> {
+  if (!passwordSchema.safeParse(password).success) return false
+  const match = encoded === null ? null : passwordHash.exec(encoded)
+  const salt = match?.[1] ? Buffer.from(match[1], 'base64url') : Buffer.alloc(16)
+  const expected = match?.[2] ? Buffer.from(match[2], 'base64url') : Buffer.alloc(32)
+  const equal = timingSafeEqual(await deriveKey(password, salt), expected)
+  return match !== null && equal
+}
+
+export function createPasswordVerifier(db: Pick<DatabasePools, 'withPlatform'>): PasswordVerifier {
+  return {
+    async verify(credentials) {
+      const input = passwordCredentialsSchema.safeParse(credentials)
+      if (!input.success) return null
+      const { email, password } = input.data
+      const row = await db.withPlatform('identity', async sql => {
+        const [record] = await sql.query(`
+          SELECT id, password_hash FROM core.users WHERE email OPERATOR(core.=) $1::core.citext AND status = 'active'
+        `, [email])
+        return record
+      })
+      const stored = typeof row?.password_hash === 'string' ? row.password_hash : null
+      const matches = await verifyPasswordHash(password, stored)
+      return matches && typeof row?.id === 'string' ? row.id : null
+    },
+  }
+}

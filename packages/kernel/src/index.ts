@@ -7,6 +7,7 @@ import { WfError } from './errors.js'
 import { PluginEvents } from './events/plugin-events.js'
 import { HookPipeline } from './hooks/pipeline.js'
 import type { HookLogger } from './hooks/pipeline.js'
+import { createPasswordVerifier } from './identity/passwords.js'
 import { PluginJobs } from './jobs/plugin-jobs.js'
 import type { PluginJobQueue } from './jobs/queue.js'
 import { PluginConfigurations } from './plugins/config.js'
@@ -54,6 +55,7 @@ export * from './jobs/definition.js'
 export * from './jobs/plugin-jobs.js'
 export * from './security/secrets.js'
 export * from './identity/sessions.js'
+export * from './identity/passwords.js'
 export * from './security/rate-limit.js'
 export * from './plugins/config.js'
 export * from './plugins/kv.js'
@@ -108,8 +110,9 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   const secrets = options.database && options.secretKeys ? new SecretStore(options.database, options.secretKeys) : undefined
   const configurations = new PluginConfigurations(options.platformPluginConfig, options.database)
   const kv = options.database ? new PluginKv(options.database) : undefined
+  const passwords = options.database ? createPasswordVerifier(options.database) : undefined
   const plugins = new PluginHost(registries, services, options.development, {
-    hooks, events, jobs, requests, configurations, ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}),
+    hooks, events, jobs, requests, configurations, ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}), ...(passwords ? { passwords } : {}),
   })
   await plugins.start(installations, failures)
   return {

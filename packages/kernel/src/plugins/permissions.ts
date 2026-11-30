@@ -3,7 +3,7 @@ import { v } from '@oxog/vld'
 const fixedPermissions = v.enum([
   'storage:own', 'forms:read', 'submissions:read', 'submissions:write',
   'files:read', 'files:write', 'documents:generate', 'notify:send',
-  'ai:invoke', 'http:routes', 'jobs', 'secrets', 'tenants:iterate',
+  'ai:invoke', 'http:routes', 'jobs', 'secrets', 'tenants:iterate', 'identity:passwords',
 ])
 
 const hookPermission = v.string().regex(/^hooks:[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+$/)
@@ -26,6 +26,9 @@ export function createPermissionCheck(
   approved: ReadonlySet<string>,
 ): (permission: PluginPermission) => boolean {
   const permissions = new Set(manifest.permissions.filter(permission => approved.has(permission)))
-  if (manifest.trust !== 'core') permissions.delete('tenants:iterate')
+  if (manifest.trust !== 'core') {
+    permissions.delete('tenants:iterate')
+    permissions.delete('identity:passwords')
+  }
   return permission => permissions.has(permission)
 }

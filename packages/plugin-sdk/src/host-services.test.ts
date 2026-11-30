@@ -20,6 +20,13 @@ test('types plugin routes and phase-one auth providers from their body schemas',
         }, { auth: 'public', bodySchema: v.strictObject({ email: v.string() }) })
       },
     })
+    ctx.authProviders.register({
+      name: 'fixture-password', kind: 'primary',
+      password: { verify: credentials => {
+        expectTypeOf(credentials.email).toBeString()
+        return ctx.passwords.verify(credentials)
+      } },
+    })
     ctx.log.info({ pluginId: ctx.plugin.id }, 'Plugin fixture initialized')
     ctx.lifecycle.onStart(async () => {
       await ctx.withTenant('tnt_scope', () => ctx.db.transaction(sql => sql`SELECT ${'fixture'}`))

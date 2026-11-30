@@ -10,6 +10,7 @@ export interface HttpRequest {
   readonly clientIp: string | null
   readonly cspNonce: string
   readonly params: Readonly<Record<string, string>>
+  readonly consumeRateLimit: (rule: RateLimitRule) => Promise<void>
 }
 
 export type HttpParameter = {

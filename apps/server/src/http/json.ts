@@ -6,28 +6,54 @@ export function jsonResponse(value: unknown, status = 200, headers?: HeadersInit
   return Response.json(value, { status, ...(headers && { headers }) })
 }
 
-export async function readJsonPayload(request: Request): Promise<unknown> {
+async function readLimitedJson(request: Request, maxBytes: number): Promise<unknown> {
+  const reader = request.body?.getReader()
+  const decoder = new TextDecoder()
+  let bytes = 0
+  let text = ''
+  if (reader) {
+    try {
+      for (;;) {
+        const chunk = await reader.read()
+        if (chunk.done) break
+        bytes += chunk.value.byteLength
+        if (bytes > maxBytes) {
+          void reader.cancel().catch(() => {})
+          throw new WfError('http.body_too_large', 'The JSON request body is too large')
+        }
+        text += decoder.decode(chunk.value, { stream: true })
+      }
+    } finally { reader.releaseLock() }
+  }
+  return JSON.parse(text + decoder.decode())
+}
+
+export async function readJsonPayload(request: Request, maxBytes?: number): Promise<unknown> {
   const mediaType = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
   if (!mediaType || !/^application\/(?:json|[a-z0-9!#$&^_.+-]+\+json)$/.test(mediaType)) {
     throw new WfError('http.unsupported_media_type', 'Expected an application/json request')
   }
   try {
-    return await request.json()
-  } catch {
+    return await (maxBytes === undefined ? request.json() : readLimitedJson(request, maxBytes))
+  } catch (error) {
+    if (error instanceof WfError) throw error
     throw new WfError('http.invalid_json', 'The JSON request body is malformed')
   }
 }
 
-async function readJson<Body>(request: Request, schema: v.Schema<Body, unknown, unknown>): Promise<Body> {
-  const body = await readJsonPayload(request)
+async function readJson<Body>(request: Request, schema: v.Schema<Body, unknown, unknown>, maxBytes?: number): Promise<Body> {
+  const body = await readJsonPayload(request, maxBytes)
   const parsed = schema.safeParse(body)
   if (!parsed.success) throw new WfError('validation.failed', 'The request body failed validation', { issues: parsed.error.issues })
   return parsed.data
 }
 
 export function jsonBodyRoute<Body>(
-  { body, ...route }: Omit<HttpRoute, 'handler' | 'requestBody'> & { readonly body: v.Schema<Body, unknown, unknown> },
+  { body, maxBodyBytes, ...route }: Omit<HttpRoute, 'handler' | 'requestBody'> & {
+    readonly body: v.Schema<Body, unknown, unknown>
+    readonly maxBodyBytes?: number
+  },
   handler: (event: HttpRequest, body: Body) => Response | Promise<Response>,
 ): HttpRoute {
-  return { ...route, requestBody: body, handler: async event => handler(event, await readJson(event.request, body)) }
+  return { ...route, requestBody: body, handler: async event => handler(event, await readJson(event.request, body, maxBodyBytes)) }
 }

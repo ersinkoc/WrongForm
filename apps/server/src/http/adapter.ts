@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { newId, RequestContextStore, toProblem, WfError } from '@wrongform/kernel'
-import type { RateLimitDecision, RateLimiter, RequestContext } from '@wrongform/kernel'
+import type { RateLimitDecision, RateLimiter, RateLimitRule, RequestContext } from '@wrongform/kernel'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import type { AdminSpa } from './admin-spa.js'
@@ -73,16 +73,18 @@ export function createHttpAdapter(
       const request = context.req.raw
       const params = resolvedParams ?? context.req.param()
       const { scope, cspNonce } = context.env
-      const input: HttpRequest = { request, params, requestId: scope.requestId, clientIp: scope.clientIp ?? null, cspNonce }
+      const consumeRateLimit = async (rule: RateLimitRule) => {
+        if (!rateLimiter) throw new WfError('rate_limit.not_configured', 'This HTTP route requires a rate limiter')
+        const decision = await rateLimiter.consume(rule)
+        context.env.rateLimit = decision
+        if (!decision.allowed) throw new WfError('rate_limited', 'The request rate limit has been reached')
+      }
+      const input: HttpRequest = { request, params, requestId: scope.requestId, clientIp: scope.clientIp ?? null, cspNonce, consumeRateLimit }
       const identity = route.authentication ? await security.authenticate?.(input) : undefined
       const dispatch = async () => {
         if (route.rateLimit && rateLimiter) {
           const rule = await route.rateLimit(input, requests.require())
-          if (rule) {
-            const decision = await rateLimiter.consume(rule)
-            context.env.rateLimit = decision
-            if (!decision.allowed) throw new WfError('rate_limited', 'The request rate limit has been reached')
-          }
+          if (rule) await consumeRateLimit(rule)
         }
         if (route.parameters?.length) validateParameters(request, params, route.parameters)
         return route.handler(input)

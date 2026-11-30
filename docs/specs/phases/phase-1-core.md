@@ -102,7 +102,7 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 
 ### 2.4 Kimlik akışları
 
-- **Şifre:** scrypt (`02-conventions.md §11`). Başarısız giriş limitleri: e-posta başına 10/15 dk, IP başına 50/15 dk. Hata mesajı her durumda aynı (`auth.invalid_credentials`).
+- **Şifre:** scrypt (`02-conventions.md §11`). Giriş denemesi limitleri e-posta başına 10/15 dk ve IP başına 50/15 dk. IP güvenilir istek bağlamından okunur. Geçersiz kimlik hatası her durumda `auth.invalid_credentials` olur.
 - **Magic link:** 32 bayt token, 15 dk geçerli, tek kullanımlık; e-posta `notify-smtp` ile.
 - **TOTP:** RFC 6238, 30 sn, 6 hane, ±1 pencere; kurtarma kodları 10 adet, hash'li saklanır (`auth_identities.data`).
 - **Oturum:** `wf_session` cookie (HttpOnly, Secure, SameSite=Lax), sunucu tarafında `sessions` tablosu, kayan son kullanma (varsayılan 12 sa), MFA zorunluysa `mfa_verified_at` olmadan sadece `/auth/mfa/*` uçları açık.
@@ -116,7 +116,8 @@ interface AuthProviderDef {
   name: string                             // 'password', 'magic-link', 'totp', 'oidc', 'saml', 'passkey'
   kind: 'primary' | 'mfa'
   configSchema?: VldSchema<unknown>         // tenant seviyesinde (OIDC istemci bilgileri vb.)
-  routes(r: AuthRouteRegistrar): void       // /api/v1/auth/<name>/... uçları
+  routes?(r: AuthRouteRegistrar): void      // /api/v1/auth/<name>/... uçları
+  password?: PasswordVerifier             // /api/v1/auth/login doğrulama girişi
   loginUi?: string                          // builder entry'de kayıtlı bileşen adı (giriş ekranında buton/form)
 }
 ```
@@ -731,9 +732,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Token özeti, MFA izolasyonu, eşzamanlı isteklerde süre sonu ve iptal, devre dışı kullanıcı ve CSRF eşleşmesi test edilir.
 - Doğrulama: Postgres 19 testlerinde özet saklama, kayan süre, MFA ve kilit beklerken iptal veya süre sonu doğrulanır. HTTP testleri bağlı CSRF değeri ve tenant izinleriyle yönetim kimliği kurar.
 
+### P1-T17b — Şifre sağlayıcısı ve Postgres oturumuna giriş
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T15, P1-T16f, P1-T17a
+- Referans: `02 §11`, `03 §3`, `06 §7, §9`, `07 §4.1`, `ADR 0081`
+- Dosyalar: `packages/kernel/src/{index,errors,identity/*,plugins/*,registry/catalog}.ts`, `packages/plugin-sdk/{src/*,api.md}`, `apps/server/src/{index,http/*,services/identity/*}.ts`, `packages/postgres/{package.json,src/passwords.integration.test.ts}`, `plugins/auth-password/*`, `package.json`, `pnpm-lock.yaml`
+- İş: Birinci parti şifre sağlayıcısını public SDK ile kaydet ve HTTP girişini ortak oturum servisine bağla.
+- Kabul kriterleri: scrypt, kayıt yetkisi, iki kota, başarısız kimliğin ortak yanıtı, başarılı cookie oturumu ve MFA bekleme durumu test edilir.
+- Doğrulama: `pnpm test:db` kurulu eklentiyi canlı sunucuda ve Postgres 19 üzerinde çalıştırır. Geçerli oturum, geçersiz kimlik, MFA bekleme, gövde sınırı ve iki giriş kotası doğrulanır.
+
 ### P1-T17 — Kimlik servisi ve auth eklentileri
 - [ ] Durum
-- Bağımlılık: P1-T16, P1-T11, P1-T17a
+- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b
 - Referans: bu dosya §2.4, `07 §4.1`
 - Dosyalar: `apps/server/src/services/identity/*`, `plugins/auth-password`, `plugins/auth-magic-link`, `plugins/auth-totp`, `plugins/notify-smtp` (minimal: `notify.send({ to, template, data })`)
 - İş: kullanıcılar, şifre, oturumlar, magic link, TOTP + kurtarma kodları, `me`, tenant değiştirme, oturum iptali, rate limit, kimlik audit olayları. `notify-smtp`: `@oxog/mailer`, basit HTML+metin şablonları (`magic-link`, `invite`), i18n.
