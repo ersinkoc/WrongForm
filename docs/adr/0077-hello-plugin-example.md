@@ -8,7 +8,7 @@ Durum: Kabul edildi
 
 ## Karar
 
-`hello` alanı tek satır metin alır. Runtime alanı render eder, builder palete ekler ve print metni gösterir. `hello.greet(name)` İngilizce selamlama üretir ve metin dışı girdiye `null` döner. `GET /api/v1/plugins/example-hello/hello` sabit bir JSON selamlaması döner. `form.beforePublish` değişiklik yapmaz. `tenant.created` aboneliği yalnız sabit bir debug mesajı yazar.
+`hello` alanı tek satır metin alır. Runtime alanı render eder, builder palete ekler ve print metni gösterir. `hello.greet(name)` İngilizce selamlama üretir ve metin dışı girdiye `null` döner. `GET /api/v1/plugins/example-hello/hello` sabit bir JSON selamlaması döner. `form.beforePublish` değişiklik yapmaz. `tenant.created` aboneliği sabit bir bilgi kaydı yazar.
 
 ## Sonuçlar
 

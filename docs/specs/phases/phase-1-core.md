@@ -1206,13 +1206,13 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Doğrulama: Dört girişin kaynak kayıt testleri ve paket üzerinde `wrongform-plugin check` geçer.
 
 ### P1-T23 — `core-functions` ve `example-hello` eklentileri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T23a, P1-T23b, P1-T23c, P1-T16
 - Referans: `05 §6`, `06 §8`
 - Dosyalar: `plugins/core-functions/*`, `plugins/example-hello/*`, `apps/server/test/plugin-environments.e2e.ts`
 - İş: `core-functions` engine stdlib'ini `functions` registry'sine kaydeder (sunucu ve runtime). `example-hello`: bir alan tipi (`hello`), bir fonksiyon (`hello.greet`), bir hook (`form.beforePublish` no-op), bir event aboneliği, bir HTTP route, dört entry. E2E testi: sunucu açılır, eklenti `installed`; Playwright ile bir test sayfası import map üzerinden `runtime`, `builder`, `print` bundle'larını yükler ve kayıtların gerçekleştiğini doğrular.
 - Kabul kriterleri: Çıkış kapısındaki dört ortam doğrulaması bu testle kanıtlanır.
-- Sunucu entegrasyonu: `ctx.log` üzerinden event log çıktısı P1-T16i'ye bağlıdır.
+- Doğrulama: Standart WFX kataloğunun iki girişte aynı adlarla kaydı ve örnek eklentinin dört ortamı `pnpm verify --maxWorkers=2` ile doğrulandı. PostgreSQL olayı, P1-T16i'de doğrulanan `ctx.log` cephesinde bağlamlı kayıt üretti.
 
 ### P1-T23c — Canlı sunucu ve tarayıcı eklenti yükleme testi
 
