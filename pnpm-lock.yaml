@@ -340,6 +340,9 @@ importers:
       '@wrongform/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@wrongform/testing':
+        specifier: workspace:*
+        version: link:../testing
 
   packages/schema:
     dependencies:

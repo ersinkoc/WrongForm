@@ -181,39 +181,52 @@ export function preparePluginStartup(
   engineVersion: string,
   revision?: string,
 ): PluginStartupPlan {
-  const eligible = new Map<string, VerifiedPlugin>()
+  const installations: PluginRegistration[] = []
   const failures: PluginStartupFailure[] = []
-  function reject(plugin: VerifiedPlugin, error: WfError): void {
-    if (plugin.manifest.trust === 'core') throw error
-    failures.push({ id: plugin.id, error })
-    eligible.delete(plugin.id)
-  }
-
   for (const plugin of discoveries) {
     if (plugin.state === 'failed') failures.push(plugin)
     else if (!satisfiesVersionRange(engineVersion, plugin.manifest.engine)) {
-      reject(plugin, new WfError('plugin.engine_incompatible', `Plugin ${plugin.id} is incompatible with kernel ${engineVersion}`))
-    } else eligible.set(plugin.id, plugin)
+      const error = new WfError('plugin.engine_incompatible', `Plugin ${plugin.id} is incompatible with kernel ${engineVersion}`)
+      if (plugin.manifest.trust === 'core') throw error
+      failures.push({ id: plugin.id, error })
+    } else installations.push(serverRegistration(plugin, revision))
+  }
+  const plan = resolvePluginDependencies(installations)
+  return { installations: plan.installations, failures: [...failures, ...plan.failures] }
+}
+
+export function resolvePluginDependencies(installations: readonly PluginRegistration[]): PluginStartupPlan {
+  const eligible = new Map<string, PluginRegistration>()
+  const failures: PluginStartupFailure[] = []
+  for (const plugin of installations) {
+    const { id } = plugin.manifest
+    if (eligible.has(id)) throw new WfError('plugin.duplicate_installation', `Duplicate plugin installation: ${id}`)
+    eligible.set(id, plugin)
+  }
+  function reject({ manifest: { id, trust } }: PluginRegistration, error: WfError): void {
+    if (trust === 'core') throw error
+    failures.push({ id, error })
+    eligible.delete(id)
   }
 
   let previousCount: number
   do {
     previousCount = eligible.size
     for (const plugin of eligible.values()) {
-      const dependencies: Readonly<Record<string, string>> = plugin.manifest.dependsOn
-      for (const [id, range] of Object.entries(dependencies)) {
+      const { id: pluginId, dependsOn }: { id: string; dependsOn: Readonly<Record<string, string>> } = plugin.manifest
+      for (const [id, range] of Object.entries(dependsOn)) {
         const dependency = eligible.get(id)
         if (!dependency) {
-          reject(plugin, new WfError('plugin.dependency_unavailable', `Plugin ${plugin.id} requires ${id}`))
+          reject(plugin, new WfError('plugin.dependency_unavailable', `Plugin ${pluginId} requires ${id}`))
           break
         }
         if (!satisfiesVersionRange(dependency.manifest.version, range)) {
-          reject(plugin, new WfError('plugin.dependency_incompatible', `Plugin ${plugin.id} requires ${id} at ${range}`))
+          reject(plugin, new WfError('plugin.dependency_incompatible', `Plugin ${pluginId} requires ${id} at ${range}`))
           break
         }
       }
     }
   } while (previousCount !== eligible.size)
 
-  return { installations: [...eligible.values()].map(plugin => serverRegistration(plugin, revision)), failures }
+  return { installations: [...eligible.values()], failures }
 }

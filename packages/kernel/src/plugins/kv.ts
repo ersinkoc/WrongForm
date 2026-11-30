@@ -10,9 +10,22 @@ const ttlSchema = v.number().int().min(1).max(2_147_483_647).optional()
 
 function storage(pluginId: string, key: string): string {
   const { schema } = pluginDatabaseNames(pluginId)
-  if (!keySchema.safeParse(key).success) throw new WfError('validation.plugin_kv', 'Invalid KV key')
+  validatePluginKvKey(key)
   return `"${schema}".kv`
 }
+
+export function validatePluginKvKey(key: string): void {
+  if (!keySchema.safeParse(key).success) throw new WfError('validation.plugin_kv', 'Invalid KV key')
+}
+
+export function parsePluginKvEntry(value: unknown, ttlSeconds?: number): { value: EventData; ttlSeconds: number | undefined } {
+  const input = valueSchema.safeParse(value)
+  const ttl = ttlSchema.safeParse(ttlSeconds)
+  if (!input.success || !ttl.success) throw new WfError('validation.plugin_kv', 'KV requires a JSON value and valid TTL')
+  return { value: input.data, ttlSeconds: ttl.data }
+}
+
+export type PluginKvStorage = Pick<PluginKv, 'get' | 'set' | 'delete'>
 
 export class PluginKv {
   constructor(private readonly db: DatabasePools) {}
@@ -30,16 +43,14 @@ export class PluginKv {
 
   async set(pluginId: string, tenantId: string, key: string, value: unknown, ttlSeconds?: number): Promise<void> {
     const table = storage(pluginId, key)
-    const input = valueSchema.safeParse(value)
-    const ttl = ttlSchema.safeParse(ttlSeconds)
-    if (!input.success || !ttl.success) throw new WfError('validation.plugin_kv', 'KV requires a JSON value and valid TTL')
+    const entry = parsePluginKvEntry(value, ttlSeconds)
     await this.db.withTenant(tenantId, async tx => {
       await tx.query(`
         INSERT INTO ${table} (tenant_id, key, value, expires_at)
         VALUES ($1, $2, $3::text::jsonb, now() + $4::integer * interval '1 second')
         ON CONFLICT (tenant_id, key) DO UPDATE
         SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at
-      `, [tenantId, key, JSON.stringify(input.data), ttl.data ?? null])
+      `, [tenantId, key, JSON.stringify(entry.value), entry.ttlSeconds ?? null])
     })
   }
 

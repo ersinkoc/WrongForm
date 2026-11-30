@@ -471,6 +471,10 @@ Uyumluluk kontrolleri:
 
 Kayıtlı alan bileşeni yerel adıyla paylaşılmış alan tanımından fixture alır. Runtime renderer React ve jsdom ile üç modda mount edilir. Inspector ve printer aynı fixture ile mount edilir. Kontrol her mount'ı kapatır ve DOM global bağlantılarını geri yükler.
 
+`await createTestKernel({ plugins })` kaynak manifestleri ve isteğe bağlı `{ manifest, options }` fixture'larını gerçek sunucu yaşam döngüsüyle başlatır. `options` içindeki giriş fonksiyonu veya paket dizini test tarafından verilir. Sonuç plugin durumunu, registry'leri, servisleri, hook'ları, event ve job kayıtlarını açar. `runForTenant(tenantId, callback)` tenant istek kapsamı açar. `stop()` iş worker'ını ve plugin yaşam döngüsünü kapatır. Fixture'lar varsayılan olarak tüm test tenant'larında etkindir. Bir test kendi `enabledPluginIds` işlevini verebilir.
+
+Varsayılan `db: 'memory'` her kernel örneğine ayrı tenant config ve KV saklar. `now` KV süresini ve test isteklerinin saatini kontrol eder. Kalıcı event yayımı ve gerçek PostgreSQL işlemleri için `db: 'postgres'` kullanılır. Bu modda `postgres.database` ve `postgres.installationPool` açıkça verilir. Test kiti gerçek migration'ları uygular. Bağlantıları ve test veritabanını çağıran test yönetir. İş kuyruğu ve sır saklama gereken testler `postgres.jobQueue` ve `postgres.secretKeys` verebilir.
+
 ## 11. Yerelleştirme katkıları
 
 ```ts

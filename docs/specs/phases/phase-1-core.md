@@ -594,12 +594,13 @@ core.rate_limit_buckets (
 - Kabul kriterleri: Üç renderer modu çalışır. Hatalı inspector veya printer ilgili ortamı içeren sorun döndürür.
 
 ### P1-T14 — `@wrongform/testing`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T14c
 - Referans: `06 §10`
-- Dosyalar: `packages/testing/src/{conformance,test-kernel,fake-context,purity,fixtures}.ts`
+- Dosyalar: `packages/testing/src/{conformance,test-kernel,memory-storage,fake-context,purity,fixtures,index}.ts`, `packages/kernel/src/plugins/{config,context,kv,loader}.ts`, `packages/postgres/{package.json,src/test-kernel.integration.test.ts}`, `package.json`
 - İş: `runConformance(plugin)` (Faz 1'de renderer/inspector/printer kontrolleri bileşen varsa çalışır), `createTestKernel({ plugins, db?: 'memory' | 'postgres' })`, saflık denetimi, kayıt modunda ctx proxy'si.
 - Kabul kriterleri: Bilerek kuralları çiğneyen 5 örnek eklenti (saf olmayan fonksiyon, bildirilmemiş izin, geçersiz defaultProps, eksik ai.description, eksik `en` mesajı) kit tarafından yakalanır.
+- Kabul kriterleri: Bellek fixture'ında eklenti sırası, tenant config ve KV izolasyonu ile shutdown doğrulanır. PostgreSQL fixture'ında gerçek migration ve tenant rolü ile KV çalışır.
 
 ### P1-T15 — Eklenti CLI'ı ve build
 - [ ] Durum

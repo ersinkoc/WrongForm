@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@oxog/vld": "3.3.3",
-    "@wrongform/kernel": "workspace:*"
+    "@wrongform/kernel": "workspace:*",
+    "@wrongform/testing": "workspace:*"
   }
 }

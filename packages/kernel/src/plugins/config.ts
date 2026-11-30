@@ -20,6 +20,32 @@ interface RegisteredConfiguration {
   readonly platformValue: unknown
 }
 
+export interface PluginConfigurationStorage {
+  read(pluginId: string, tenantId: string): Promise<unknown>
+  write(pluginId: string, tenantId: string, config: ConfigInput): Promise<void>
+}
+
+function postgresStorage(db: DatabasePools): PluginConfigurationStorage {
+  return {
+    read(pluginId, tenantId) {
+      return db.withTenant(tenantId, async tx => {
+        const [row] = await tx.query('SELECT config FROM core.tenant_plugins WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, pluginId])
+        return row ? row.config : {}
+      })
+    },
+    write(pluginId, tenantId, config) {
+      return db.withTenant(tenantId, async tx => {
+        await tx.query(`
+          INSERT INTO core.tenant_plugins (tenant_id, plugin_id, config)
+          VALUES ($1, $2, $3::jsonb)
+          ON CONFLICT (tenant_id, plugin_id) DO UPDATE
+          SET config = EXCLUDED.config, updated_at = now()
+        `, [tenantId, pluginId, config])
+      })
+    },
+  }
+}
+
 function readInput(input: unknown): ConfigInput {
   const result = objectInput.safeParse(input)
   if (!result.success) throw new WfError('validation.plugin_config', 'Plugin configuration must be a JSON object')
@@ -36,11 +62,14 @@ export class PluginConfigurations {
   readonly #registered = new Map<string, RegisteredConfiguration>()
   readonly #cache = createCache<{ value: unknown }>({ strategy: 'lru', maxSize: 2048, ttl: 30_000, checkInterval: 0 })
   readonly #pending = new Map<string, Promise<unknown>>()
+  readonly #storage: PluginConfigurationStorage | undefined
 
   constructor(
     private readonly platformInputs: Readonly<Record<string, unknown>> = {},
-    private readonly db?: DatabasePools,
-  ) {}
+    storage?: DatabasePools | PluginConfigurationStorage,
+  ) {
+    this.#storage = storage && ('withTenant' in storage ? postgresStorage(storage) : storage)
+  }
 
   register(manifest: PluginManifest, schema?: PluginConfigSchema): void {
     const { id, configScope: scope, config } = manifest
@@ -70,10 +99,8 @@ export class PluginConfigurations {
     const pending = this.#pending.get(key)
     if (pending) return structuredClone(await pending)
 
-    const read = this.#database().withTenant(tenantId, async tx => {
-      const [row] = await tx.query('SELECT config FROM core.tenant_plugins WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, pluginId])
-      return this.#validateTenant(definition, row ? readInput(row.config) : {})
-    }).then(value => {
+    const read = this.#tenantStorage().read(pluginId, tenantId).then(input => {
+      const value = this.#validateTenant(definition, readInput(input))
       if (this.#pending.get(key) === read) this.#cache.set(key, { value }, { tags: [pluginId] })
       return value
     })
@@ -89,14 +116,7 @@ export class PluginConfigurations {
     const definition = this.#tenantDefinition(pluginId)
     const raw = readInput(input)
     this.#validateTenant(definition, raw)
-    await this.#database().withTenant(tenantId, async tx => {
-      await tx.query(`
-        INSERT INTO core.tenant_plugins (tenant_id, plugin_id, config)
-        VALUES ($1, $2, $3::jsonb)
-        ON CONFLICT (tenant_id, plugin_id) DO UPDATE
-        SET config = EXCLUDED.config, updated_at = now()
-      `, [tenantId, pluginId, raw])
-    })
+    await this.#tenantStorage().write(pluginId, tenantId, raw)
     const key = `${pluginId}:${tenantId}`
     this.#pending.delete(key)
     this.#cache.delete(key)
@@ -120,8 +140,8 @@ export class PluginConfigurations {
     return definition
   }
 
-  #database(): DatabasePools {
-    if (!this.db) throw new WfError('plugin.configuration_unavailable', 'Tenant configuration requires a database connection')
-    return this.db
+  #tenantStorage(): PluginConfigurationStorage {
+    if (!this.#storage) throw new WfError('plugin.configuration_unavailable', 'Tenant configuration requires a database connection')
+    return this.#storage
   }
 }

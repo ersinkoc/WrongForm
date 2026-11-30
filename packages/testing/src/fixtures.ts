@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto'
+import { realpath } from 'node:fs/promises'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { kernelVersion, pluginEntryNames, prepareSourceManifest, satisfiesVersionRange, WfError } from '@wrongform/kernel'
 import type {
   BuilderContext, PluginEntry, PluginManifest, PluginSetup, PrintContext, RuntimeContext, ServerContext,
@@ -31,4 +34,20 @@ export function prepareFixtureManifest(plugin: PluginManifest, engineVersion = k
     throw new WfError('plugin.engine_incompatible', 'The source plugin requires a different kernel version')
   }
   return result
+}
+
+export async function loadFixtureEntry(directory: string, path: string): Promise<unknown> {
+  const root = await realpath(directory)
+  const file = await realpath(resolve(root, path))
+  const local = relative(root, file)
+  if (local === '..' || local.startsWith(`..${sep}`) || isAbsolute(local)) {
+    throw new WfError('plugin.artifact_outside_package', 'Plugin entry must stay in its source package')
+  }
+  const module: unknown = await import(/* @vite-ignore */ pathToFileURL(file).href)
+  return typeof module === 'object' && module !== null && 'default' in module ? module.default : undefined
+}
+
+export function requireFixtureSetup(setup: unknown): (context: object) => unknown {
+  if (typeof setup !== 'function') throw new WfError('plugin.invalid_entry', 'Plugin entry must export a setup function')
+  return context => setup(context)
 }

@@ -1,13 +1,10 @@
-import { realpath } from 'node:fs/promises'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import {
   createPermissionCheck, createRegistryCatalog, createServerContext, guardPluginContext,
   HookPipeline, PluginConfigurations, PluginEvents, PluginJobs, RequestContextStore, ServiceRegistry, WfError,
 } from '@wrongform/kernel'
 import type { PluginManifest as DistributionManifest } from '@wrongform/kernel'
 import type { PluginEntry, PluginHttpContext, PluginManifest } from '@wrongform/plugin-sdk'
-import { prepareFixtureManifest } from './fixtures.js'
+import { loadFixtureEntry, prepareFixtureManifest, requireFixtureSetup } from './fixtures.js'
 import type { FixtureOptions } from './fixtures.js'
 
 export interface RecordedContribution {
@@ -32,22 +29,6 @@ const clientMethods = {
     fields: ['register', 'registerPrinter'], pdfElements: ['register', 'registerRenderer'],
   },
 } as const
-
-async function runEntry(setup: unknown, target: object): Promise<void> {
-  if (typeof setup !== 'function') throw new WfError('plugin.invalid_entry', 'Plugin entry must export a setup function')
-  await setup(target)
-}
-
-async function loadEntry(directory: string, path: string): Promise<unknown> {
-  const root = await realpath(directory)
-  const file = await realpath(resolve(root, path))
-  const local = relative(root, file)
-  if (local === '..' || local.startsWith(`..${sep}`) || isAbsolute(local)) {
-    throw new WfError('plugin.artifact_outside_package', 'Plugin entry must stay in its source package')
-  }
-  const module: unknown = await import(/* @vite-ignore */ pathToFileURL(file).href)
-  return typeof module === 'object' && module !== null && 'default' in module ? module.default : undefined
-}
 
 function recordClient(
   environment: keyof typeof clientMethods,
@@ -103,7 +84,10 @@ export async function recordPlugin(plugin: PluginManifest, options: FixtureOptio
   }, requireRecording)
   try {
     const serverPath = sourceEntries.server
-    if (serverPath) await runEntry(options.entries?.server ?? await loadEntry(options.directory ?? process.cwd(), serverPath), server)
+    if (serverPath) {
+      const setup = requireFixtureSetup(options.entries?.server ?? await loadFixtureEntry(options.directory ?? process.cwd(), serverPath))
+      await setup(server)
+    }
     session.seal()
     for (const [registry, definitions] of Object.entries(registries)) {
       for (const definition of definitions.byPlugin(id)) {
@@ -117,9 +101,9 @@ export async function recordPlugin(plugin: PluginManifest, options: FixtureOptio
   for (const environment of ['runtime', 'builder', 'print'] as const) {
     const path = sourceEntries[environment]
     if (!path) continue
-    const setup = options.entries?.[environment] ?? await loadEntry(options.directory ?? process.cwd(), path)
+    const setup = requireFixtureSetup(options.entries?.[environment] ?? await loadFixtureEntry(options.directory ?? process.cwd(), path))
     const client = recordClient(environment, manifest, records)
-    try { await runEntry(setup, client.context) } finally { client.close() }
+    try { await setup(client.context) } finally { client.close() }
   }
   return records
 }

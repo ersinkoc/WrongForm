@@ -12,7 +12,7 @@ import type { Contribution } from '../registry/registry.js'
 import type { SecretStore } from '../security/secrets.js'
 import type { ServiceRegistry } from '../services/registry.js'
 import type { PluginConfigurations } from './config.js'
-import type { PluginKv } from './kv.js'
+import type { PluginKvStorage } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
@@ -70,7 +70,7 @@ export interface ServerContextOptions {
   readonly secrets?: SecretStore
   readonly requests?: RequestContextStore
   readonly configurations?: PluginConfigurations
-  readonly kv?: PluginKv
+  readonly kv?: PluginKvStorage
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
