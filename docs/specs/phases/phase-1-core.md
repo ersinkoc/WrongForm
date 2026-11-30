@@ -1468,7 +1468,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
 - Kabul kriterleri: Temiz makinede `docker compose up` → sihirbaz → giriş 5 dakikadan kısa sürede.
-- Yerel doğrulama: `6f2cc50` kaynak sürümünde geçici yayın yaşı istisnasıyla temiz Mailpit Compose kurulumu 46 saniyede ilk girişi tamamladı. Yeniden başlatma sonrası giriş geçti.
+- Yerel doğrulama: `22e79dc` arşivinde altı npm sürümüne geçici yayın yaşı istisnasıyla temiz Compose kurulumlarında ilk tarayıcı girişi SMTP atlandığında 52, Mailpit kullanıldığında 20 saniye sürdü. Her iki kurulumda yeniden başlatma sonrası giriş geçti. Paketlenmiş CLI ile ilk yönetici oluşturma ve yeniden başlatma provası 26 saniyede geçti.
 - Açık doğrulama: `2026-11-30T20:52:01Z` temiz Docker derlemesi altı npm sürümünün yayın yaşı nedeniyle kilitli kurulumda durdu. En yeni sürüm için 24 saat eşiği `2026-12-01T17:35:38Z` sonrasında aşılır. Varsayılan kilitli kurulum ve sihirbaz provası bu eşikten sonra yeniden çalıştırılır.
 
 ### P1-T25a — Node ve tarayıcılarda izomorfik doğrulama
@@ -1506,12 +1506,12 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Dosyalar: `.github/workflows/*`, `packages/engine/test/isomorphic.e2e.ts`
 - İş: CI'da verify + e2e + kapsam eşikleri + bundle boyut kontrolü. **İzomorfik test:** fast-check ile üretilen rastgele şemalar (geçerli ifadelerle) ve değer dizileri hem Node'da hem Playwright'ın Chromium/Firefox/WebKit'inde engine'den geçirilir; `FormState` serileştirilip karşılaştırılır.
 - Kabul kriterleri: 5.000 rastgele senaryoda sıfır sapma; CI süresi < 15 dk.
-- Yerel doğrulama: `6f2cc50` kaynak sürümü Node 26.13.1 ile kaynak denetiminde 1.270 ve PostgreSQL'de 51 testle geçti. Üretim derlemesi, SDK API raporu ve 23.881 bayt gzip motor sınırı doğrulandı. Playwright 1.65.1'in Noble imajında Node ile Chromium, Firefox ve WebKit karşılaştırmalarının her birinde 5.000 senaryo eşleşti. Üç iş 47 saniyede tamamlandı. Kaynak ve derleme provasında altı npm sürümüne geçici yayın yaşı istisnası uygulandı.
+- Yerel doğrulama: `22e79dc` arşivinde kaynak ve paket kontrolleri 78, üç tarayıcıdaki motor karşılaştırması 39, PostgreSQL 61, iki Compose provası toplam 102 saniyede geçti. Node 26.13.1 ile kaynak doğrulamasında 1.270, PostgreSQL'de 51 test geçti. Üretim derlemesi, SDK API raporu ve 23.881 bayt gzip motor çıktısı doğrulandı. Playwright 1.65.1'in Noble imajında Chromium, Firefox ve WebKit'in her birinde 5.000 senaryo Node ile eşleşti. Altı npm sürümünün geçici yayın yaşı istisnası prova arşivinde kullanıldı. Ölçümler yerel komut süreleridir.
 - Açık doğrulama: Barındırılan CI çalıştırmasının uçtan uca süresi.
 
 ## 4. Çıkış kapısı
 
-- [ ] `pnpm verify` ve tüm E2E testleri yeşil; kapsam eşikleri sağlanıyor.
+- [x] `pnpm verify` ve tüm E2E testleri yeşil; kapsam eşikleri sağlanıyor (`22e79dc` yerel provası, P1-T25).
 - [x] P1-T23c testi: `example-hello` eklentisi dört ortamda yükleniyor.
 - [x] P1-T25a: istemci-sunucu engine sapması sıfır (3 tarayıcı motoru + Node).
 - [x] P1-T09 RLS testi iki tenant ve boş bağlamda izolasyonu doğruladı (`pnpm test:db`).
