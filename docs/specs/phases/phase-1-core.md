@@ -1235,13 +1235,21 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Temiz başlangıçta tarayıcı sihirbazı ve API hazır olur. Vite yönetim değişikliklerini açık tarayıcıya yansıtır. Sunucu bağımlılığı değiştiğinde Turbo yeniden derler ve süreci yeniler. Yeniden başlatmalar yerel veriyi ve anahtarları korur. PostgreSQL test servisi ayrı kalır.
 - Doğrulama: `pnpm dev` temiz Compose projesinde sihirbazı açtı. Chromium Vite sayfa yenilemesini doğruladı. Sunucu kaynağı değiştiğinde API süreci yenilendi, Vite ve PostgreSQL süreçleri ile kurulum anahtarı korundu. `pnpm verify --maxWorkers=2`, `pnpm test:db`, `pnpm build` ve `deploy/smoke.sh` geçti.
 
+### P1-T24h — Sihirbazda SMTP kurulumu
+
+- [ ] Durum
+- Bağımlılık: P1-T17e, P1-T24d, P1-T24f
+- Referans: `01 §3`, `03 §4`, `07 §4.1`, `ADR 0119`
+- Dosyalar: `packages/kernel/src/{config/*,identity/platform-admin*,plugins/platform-notify*,security/secrets*,index.ts}`, `apps/server/src/{configured-server.ts,services/{identity,tenancy}/*}`, `packages/sdk-js/src/*`, `apps/admin/{src/{main.tsx,pages/setup/*},locales/*}`, `deploy/{package.json,wrongform.plugins.lock.json,smoke.sh}`, `packages/postgres/src/{setup,smtp}.integration.test.ts`, `README.md`
+- İş: Paketlenmiş SMTP ve e-posta bağlantısı sağlayıcılarını kurulum kilidine al. Sihirbazda operatörün isteğe bağlı girdiği SMTP ayarını ilk yönetici, dış adres ve denetim kaydıyla birlikte kaydet. Dağıtımın SMTP ayarına öncelik ver. E-posta kullanılabilirliğini güncel yapılandırmadan çöz.
+- Kabul kriterleri: Temiz Compose kurulumu SMTP atlanarak veya Mailpit ile tamamlanır. Geçersiz SMTP çifti veya geri alınan ilk hesap işlemi kalıcı SMTP ayarı bırakmaz. Eşzamanlı CLI ve HTTP işlemlerinde yalnız kazananın ayarı yazılır. Başarılı sihirbaz kurulumundan sonra ayrı API ve worker, yeniden başlatma öncesi ve sonrasında davet ve tek kullanımlık giriş e-postalarını gönderir. SMTP değerleri şifreli saklanır. Genel HTTP yanıtları yalnız kurulum kullanılabilirliğini bildirir.
+
 ### P1-T24 — Paketleme ve kurulum
 - [ ] Durum
-- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T24f, P1-T24g, P1-T17e
+- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T24f, P1-T24g, P1-T24h, P1-T17e
 - Referans: `01 §3`, `02 §1`
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
-- Kalan kurulum adımı: SMTP ayarını sihirbaza ekle ve temiz kurulumda diğer adımlarla birlikte doğrula.
 - Kabul kriterleri: Temiz makinede `docker compose up` → sihirbaz → giriş 5 dakikadan kısa sürede.
 
 ### P1-T25a — Node ve tarayıcılarda izomorfik doğrulama
