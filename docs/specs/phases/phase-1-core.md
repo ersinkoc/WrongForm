@@ -300,9 +300,17 @@ core.rate_limit_buckets (
 - İş: Katkı ve servis kayıtlarını, tenant filtresini, istek bağlamını, ULID girişini ve Problem Details eşlemesini uygula.
 - Kabul kriterleri: Çakışma ve donma testleri, tenant ve eşzamanlı istek izolasyonu, problem yanıtında iç detayların gizlenmesi. Kernel satır kapsamı ≥ %95.
 
+### P1-T07b — Kernel: eklenti manifesti
+- [x] Durum
+- Bağımlılık: P1-T07a
+- Referans: `01 §4, §9`, `06 §2, §4, §9`
+- Dosyalar: `packages/kernel/src/plugins/{manifest,permissions}.ts`, `packages/kernel/src/index.ts`
+- İş: Dağıtım manifestini ve izin bildirimlerini vld ile doğrula. Hatalı manifestin başlatma aşamasına geçmesini önle.
+- Kabul kriterleri: Yerelleştirilmiş manifest, contribution katalog adları, izin biçimleri ve entry ile SRI eşleşmesi test edilir. Kernel satır kapsamı ≥ %95.
+
 ### P1-T07 — Kernel: eklenti yaşam döngüsü ve registry'ler
 - [ ] Durum
-- Bağımlılık: P1-T07a
+- Bağımlılık: P1-T07b
 - Referans: `01 §4, §9`, `06 §2, §4, §7, §9`, bu dosya §2.1
 - Dosyalar: `packages/kernel/src/index.ts`, `plugins/*`, `config/*`
 - İş:

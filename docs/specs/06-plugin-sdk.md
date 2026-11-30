@@ -52,6 +52,12 @@ export default definePlugin({
 
 Kernel manifest'i vld ile doğrular. `contributes` ve `permissions` dışındaki bir şeye erişim girişimi `plugin.permission_denied` hatası üretir ve geliştirme modunda eklenti yüklemesini durdurur.
 
+### 2.1 Dağıtım manifesti
+
+`dist/plugin.json`, kaynak manifestten paketleme aşamasında üretilir. `entries` yolları bu dosyaya göre `./server.js`, `./runtime.js`, `./builder.js` ve `./print.js` olarak yazılır. Bundle üretilen her entry için `integrity` içinde aynı anahtarla bir SHA-256 SRI değeri bulunur. `config` varsa vld şemasının `toJSONSchema()` çıktısı taşınır. Çalışma zamanında doğrulama eklentinin vld şemasıyla yapılır.
+
+`dependsOn`, `permissions`, `contributes` ve `secrets` belirtilmediğinde boş kabul edilir. `configScope` veya sır tanımları yoksa ilgili konfigürasyon kapsamı veya sır erişimi açılmaz. Manifestteki güven seviyesi kurulum kaydıyla eşleştirilir. Eklenti manifesti tek başına yetki veya çekirdek statüsü vermez.
+
 ## 3. Tanım yardımcıları (shared)
 
 ```ts
@@ -384,6 +390,8 @@ Inspector verilmezse builder, `propsSchema`'dan otomatik bir props formu üretir
 | `jobs` | İş tanımlamak |
 | `secrets` | Manifest'te tanımlı sırları okumak |
 | `tenants:iterate` | Tenant bağlamı dışında çalışıp tenant'lar arasında gezinmek (sadece `trust: core`) |
+
+Host izinlerinde küçük harfli DNS adları ve başta tek `*.` kabul edilir. Hook adları ve event desenleri noktayla ayrılan bileşenlerden oluşur. Event desenlerinde `*` tam bir bileşen olarak kullanılabilir. İzin bildirimindeki bir kayıt yetki onayı yerine geçmez.
 
 Platform admin eklentiyi kurarken izin listesini görür ve onaylar. Sürüm güncellemesi yeni izin istiyorsa yeniden onay gerekir.
 
