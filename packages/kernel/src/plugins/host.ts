@@ -18,6 +18,11 @@ export interface PluginStatus {
   readonly error?: unknown
 }
 
+export interface PluginStartupFailure {
+  readonly id: string
+  readonly error: unknown
+}
+
 interface PluginRecord extends PluginRegistration {
   readonly dependencies: readonly string[]
   state: PluginState
@@ -27,6 +32,7 @@ interface PluginRecord extends PluginRegistration {
 
 export class PluginHost {
   readonly #records = new Map<string, PluginRecord>()
+  readonly #rejections = new Map<string, PluginStartupFailure>()
   readonly #setupOrder: PluginRecord[] = []
   #phase: 'idle' | 'starting' | 'running' | 'stopping' | 'stopped' = 'idle'
 
@@ -37,17 +43,21 @@ export class PluginHost {
 
   status(pluginId: string): PluginStatus | undefined {
     const plugin = this.#records.get(pluginId)
-    if (!plugin) return undefined
+    if (!plugin) {
+      const rejection = this.#rejections.get(pluginId)
+      return rejection && { state: 'failed', error: rejection.error }
+    }
     return plugin.state === 'failed' ? { state: plugin.state, error: plugin.error } : { state: plugin.state }
   }
 
-  async start(installations: readonly PluginRegistration[]): Promise<void> {
+  async start(installations: readonly PluginRegistration[], failures: readonly PluginStartupFailure[] = []): Promise<void> {
     if (this.#phase !== 'idle') throw new WfError('plugin.host_state', 'Plugin host can only start once')
     this.#phase = 'starting'
     try {
+      for (const failure of failures) this.#rejections.set(failure.id, failure)
       for (const installation of installations) {
         const { id, dependsOn } = installation.manifest
-        if (this.#records.has(id)) {
+        if (this.#records.has(id) || this.#rejections.has(id)) {
           throw new WfError('plugin.duplicate_installation', `Duplicate plugin installation: ${id}`)
         }
         this.#records.set(id, { ...installation, state: 'registered', dependencies: Object.keys(dependsOn) })

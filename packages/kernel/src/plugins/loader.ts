@@ -6,9 +6,11 @@ import { pathToFileURL } from 'node:url'
 import { v } from '@oxog/vld'
 import { pluginIdSchema } from '@wrongform/schema'
 import { WfError } from '../errors.js'
+import type { PluginRegistration, PluginStartupFailure } from './host.js'
 import { parsePluginManifest, pluginEntryNames, versionSchema } from './manifest.js'
 import type { PluginManifest } from './manifest.js'
 import { pluginPermissionSchema } from './permissions.js'
+import { satisfiesVersionRange } from './versions.js'
 
 const packageName = v.string().max(214).regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/)
 const identity = {
@@ -33,15 +35,15 @@ export interface PluginDiscoveryOptions {
   readonly corePackages?: ReadonlyMap<string, string>
 }
 
-export type PluginDiscovery =
-  | {
-      readonly state: 'verified'
-      readonly id: string
-      readonly directory: string
-      readonly manifest: PluginManifest
-      readonly permissions: ReadonlySet<string>
-    }
-  | { readonly state: 'failed'; readonly id: string; readonly error: unknown }
+interface VerifiedPlugin {
+  readonly state: 'verified'
+  readonly id: string
+  readonly directory: string
+  readonly manifest: PluginManifest
+  readonly permissions: ReadonlySet<string>
+}
+
+export type PluginDiscovery = VerifiedPlugin | ({ readonly state: 'failed' } & PluginStartupFailure)
 
 async function readJson(file: string): Promise<unknown> {
   return JSON.parse(await readFile(file, 'utf8'))
@@ -64,11 +66,21 @@ async function packageArtifact(root: string, filename: string): Promise<string> 
   return candidate
 }
 
+async function verifiedBundle(plugin: VerifiedPlugin, name: (typeof pluginEntryNames)[number], entry: string): Promise<string> {
+  const filename = await packageArtifact(plugin.directory, entry)
+  const bytes = await readFile(filename)
+  const integrity = `sha256-${createHash('sha256').update(bytes).digest('base64')}`
+  if (integrity !== plugin.manifest.integrity[name]) {
+    throw new WfError('plugin.integrity_mismatch', `Invalid integrity for the ${name} bundle of ${plugin.id}`)
+  }
+  return filename
+}
+
 async function verifyPlugin(
   options: PluginDiscoveryOptions,
   plugin: PluginInstallation,
   locked: LockEntry | undefined,
-): Promise<PluginDiscovery> {
+): Promise<VerifiedPlugin> {
   const { id, trust, version, package: moduleName } = plugin
   if (!locked || locked.package !== moduleName || locked.version !== version || locked.trust !== trust) {
     throw new WfError('plugin.lock_mismatch', `Plugin ${id} differs from the lock file`)
@@ -91,7 +103,8 @@ async function verifyPlugin(
   }
 
   const root = await realpath(dirname(packageFile))
-  const manifest = parsePluginManifest(await readJson(await packageArtifact(root, 'dist/plugin.json')))
+  const directory = await packageArtifact(root, 'dist')
+  const manifest = parsePluginManifest(await readJson(await packageArtifact(directory, 'plugin.json')))
   if (manifest.id !== id || manifest.version !== version || manifest.trust !== trust) {
     throw new WfError('plugin.manifest_mismatch', `Distribution manifest differs from the lock for ${id}`)
   }
@@ -100,16 +113,12 @@ async function verifyPlugin(
   if (requestedPermissions.some(permission => !permissions.has(permission))) {
     throw new WfError('plugin.permissions_unapproved', `Plugin ${id} requests permissions outside its installation approval`)
   }
+  const verified: VerifiedPlugin = { state: 'verified', id, manifest, directory, permissions }
   for (const name of pluginEntryNames) {
     const entry = manifest.entries[name]
-    if (entry === undefined) continue
-    const bytes = await readFile(await packageArtifact(root, `dist/${entry}`))
-    const integrity = `sha256-${createHash('sha256').update(bytes).digest('base64')}`
-    if (integrity !== manifest.integrity[name]) {
-      throw new WfError('plugin.integrity_mismatch', `Invalid integrity for the ${name} bundle of ${id}`)
-    }
+    if (entry !== undefined) await verifiedBundle(verified, name, entry)
   }
-  return { state: 'verified', id, manifest, directory: resolve(root, 'dist'), permissions }
+  return verified
 }
 
 export async function discoverPlugins(options: PluginDiscoveryOptions): Promise<readonly PluginDiscovery[]> {
@@ -129,4 +138,66 @@ export async function discoverPlugins(options: PluginDiscoveryOptions): Promise<
     }
   }
   return outcomes
+}
+
+function serverRegistration(plugin: VerifiedPlugin): PluginRegistration {
+  const entry = plugin.manifest.entries.server
+  if (entry === undefined) return { manifest: plugin.manifest }
+  return {
+    manifest: plugin.manifest,
+    async setup(context) {
+      const file = await verifiedBundle(plugin, 'server', entry)
+      let module: unknown
+      try {
+        module = await import(/* @vite-ignore */ pathToFileURL(file).href)
+      } catch (error) {
+        throw new WfError('plugin.server_import_failed', `Could not import the server entry for ${plugin.id}`, undefined, error)
+      }
+      if (typeof module !== 'object' || module === null || !('default' in module) || typeof module.default !== 'function') {
+        throw new WfError('plugin.invalid_server_entry', `Plugin ${plugin.id} must export a default setup function`)
+      }
+      await module.default(context)
+    },
+  }
+}
+
+export function preparePluginStartup(discoveries: readonly PluginDiscovery[], engineVersion: string): {
+  readonly installations: readonly PluginRegistration[]
+  readonly failures: readonly PluginStartupFailure[]
+} {
+  const eligible = new Map<string, VerifiedPlugin>()
+  const failures: PluginStartupFailure[] = []
+  function reject(plugin: VerifiedPlugin, error: WfError): void {
+    if (plugin.manifest.trust === 'core') throw error
+    failures.push({ id: plugin.id, error })
+    eligible.delete(plugin.id)
+  }
+
+  for (const plugin of discoveries) {
+    if (plugin.state === 'failed') failures.push(plugin)
+    else if (!satisfiesVersionRange(engineVersion, plugin.manifest.engine)) {
+      reject(plugin, new WfError('plugin.engine_incompatible', `Plugin ${plugin.id} is incompatible with kernel ${engineVersion}`))
+    } else eligible.set(plugin.id, plugin)
+  }
+
+  let previousCount: number
+  do {
+    previousCount = eligible.size
+    for (const plugin of eligible.values()) {
+      const dependencies: Readonly<Record<string, string>> = plugin.manifest.dependsOn
+      for (const [id, range] of Object.entries(dependencies)) {
+        const dependency = eligible.get(id)
+        if (!dependency) {
+          reject(plugin, new WfError('plugin.dependency_unavailable', `Plugin ${plugin.id} requires ${id}`))
+          break
+        }
+        if (!satisfiesVersionRange(dependency.manifest.version, range)) {
+          reject(plugin, new WfError('plugin.dependency_incompatible', `Plugin ${plugin.id} requires ${id} at ${range}`))
+          break
+        }
+      }
+    }
+  } while (previousCount !== eligible.size)
+
+  return { installations: [...eligible.values()].map(serverRegistration), failures }
 }

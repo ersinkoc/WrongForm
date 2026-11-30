@@ -332,16 +332,22 @@ core.rate_limit_buckets (
 - İş: Kurulu npm paketlerini ve kilit dosyasını keşfet. Kurulum, paket ve dağıtım manifesti kimliğini, onayları ve bundle hash'lerini karşılaştır.
 - Kabul kriterleri: Test paketleri çalıştırılmadan doğrulanır. Değişmiş paket, hash ve onay reddedilir. Çekirdek kaynağı doğrulanır.
 
-### P1-T07 — Kernel: eklenti keşfi ve yükleme
-- [ ] Durum
+### P1-T07f — Kernel: eklenti sürüm uyumu ve sunucu girişi
+- [x] Durum
 - Bağımlılık: P1-T07e
+- Referans: `01 §4, §9`, `06 §2, §7`, bu dosya §2.1
+- Dosyalar: `packages/kernel/src/index.ts`, `plugins/{versions,loader,host,manifest}.ts`
+- İş: Kurulum sonuçlarından `engine` ve `dependsOn` aralıklarını doğrula. Sunucu modülünü kernel başlatma zincirine bağla.
+- Kabul kriterleri: Uyumsuz ve bozuk platform eklentisi `failed`; çekirdek hatası açılışı reddeder. Modüller bağımlılık sırasıyla değerlendirilir.
+
+### P1-T07 — Kernel: eklenti yükleme ve geliştirme modu
+- [ ] Durum
+- Bağımlılık: P1-T07f
 - Referans: `01 §4, §9`, `06 §2, §4, §7, §9`, bu dosya §2.1
 - Dosyalar: `packages/kernel/src/index.ts`, `plugins/*`, `config/*`
 - İş:
-  - `engine` ve `dependsOn` sürüm aralıklarının doğrulanması, sunucu entry'sinin yüklenmesi ve `PluginHost`'a aktarılması.
   - Geliştirme modunda eklenti yeniden yükleme (unregister + tekrar setup).
 - Kabul kriterleri:
-  - Uyumsuz sürüm, doğrulanmamış kurulum ve hatalı entry açılış aşamasına geçmez.
   - Yeniden yüklemede eski katkılar ve lifecycle kayıtları temizlenir.
   - Kapsam ≥ %95.
 

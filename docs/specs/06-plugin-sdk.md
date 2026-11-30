@@ -58,6 +58,10 @@ Kernel manifest'i vld ile doğrular. `contributes` ve `permissions` dışındaki
 
 `dependsOn`, `permissions`, `contributes` ve `secrets` belirtilmediğinde boş kabul edilir. `configScope` veya sır tanımları yoksa ilgili konfigürasyon kapsamı veya sır erişimi açılmaz. Manifestteki güven seviyesi kurulum kaydıyla eşleştirilir. Eklenti manifesti tek başına yetki veya çekirdek statüsü vermez.
 
+`engine` ve `dependsOn` değerleri npm SemVer aralıklarıdır. Karşılaştırıcılar, tireli aralıklar, `^`, `~`, eksik bileşenler, jokerler ve `||` kullanılabilir. Birleşimin her kolu dolu olmalıdır. Ön sürümler ancak aynı major/minor/patch üçlüsüne ait bir ön sürüm karşılaştırıcısı bulunduğunda eşleşir. Paket sürümü tam SemVer 2.0.0 biçimindedir.
+
+Sunucu girişi varsayılan export olarak `defineServer` tarafından döndürülen setup fonksiyonunu sunar. Kernel, sürüm ve kurulum kontrollerinden sonra modülü bağımlılık sırasıyla değerlendirir.
+
 ## 3. Tanım yardımcıları (shared)
 
 ```ts

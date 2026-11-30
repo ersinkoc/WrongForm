@@ -49,7 +49,7 @@ Tek Docker imajı `api`, `worker` ve `all` modlarını içerir. Chromium ayrı i
 1. Konfigürasyonu yükle (`@oxog/config` + `@oxog/envguard`); `WRONGFORM_*` ortam değişkenleri ve `wrongform.config.ts`.
 2. Postgres bağlantısı, çekirdek migration'lar.
 3. `plugins` listesini oku (konfigürasyondaki kurulu eklentiler, sürümleri, kilit dosyası `wrongform.plugins.lock.json`).
-4. Her eklentinin `plugin.json` manifest'ini doğrula (vld), `engine` aralığını kontrol et, `dependsOn` ile topolojik sırala (`@oxog/plugin` dependency resolution).
+4. Her eklentinin `plugin.json` manifest'ini doğrula (vld). `engine` ve kurulu `dependsOn` sürümlerini yerel SemVer aralığı denetiminden geçir. Kalan bağımlılık grafiğini `@oxog/plugin` ile topolojik sırala.
 5. Eklenti migration'larını kendi schema'larında çalıştır (`plugin_<id>`).
 6. Sırayla `server` entry'lerini dinamik `import()` et ve `setup(ctx)` çağır. Her eklentiye sadece manifest'te bildirdiği yetenekleri içeren bir `ctx` verilir.
 7. Registry'leri dondur (setup bittikten sonra contribution kaydı yapılamaz; dinamik yeniden yükleme sadece geliştirme modunda).
