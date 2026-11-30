@@ -9,21 +9,76 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  source:
+    name: Source and package checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
-      - run: pnpm verify
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm verify --maxWorkers=2
       - run: pnpm build
-      - run: pnpm test:isomorphic
       - run: pnpm sdk:api:check
       - run: pnpm size:engine
+
+  isomorphic:
+    name: Isomorphic engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm test:isomorphic
+
+  postgres:
+    name: PostgreSQL and browser flows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - run: pnpm exec playwright install --with-deps chromium
       - run: docker compose -f docker-compose.dev.yml up -d --wait postgres
       - run: pnpm test:db
+
+  deployment:
+    name: Docker Compose deployment
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: deploy/smoke.sh
+
+  verify:
+    if: ${{ always() }}
+    needs: [source, isomorphic, postgres, deployment]
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require every check to pass
+        env:
+          SOURCE_RESULT: ${{ needs.source.result }}
+          ISOMORPHIC_RESULT: ${{ needs.isomorphic.result }}
+          POSTGRES_RESULT: ${{ needs.postgres.result }}
+          DEPLOYMENT_RESULT: ${{ needs.deployment.result }}
+        run: |
+          printf 'Source %s\nIsomorphic %s\nPostgreSQL %s\nDeployment %s\n' \
+            "$SOURCE_RESULT" "$ISOMORPHIC_RESULT" "$POSTGRES_RESULT" "$DEPLOYMENT_RESULT"
+          test "$SOURCE_RESULT" = success
+          test "$ISOMORPHIC_RESULT" = success
+          test "$POSTGRES_RESULT" = success
+          test "$DEPLOYMENT_RESULT" = success

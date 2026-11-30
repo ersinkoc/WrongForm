@@ -1221,19 +1221,30 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: fast-check ile sabit tohumdan geçerli şemalar ve düzenleme dizileri üret. Node ile Playwright Chromium, Firefox ve WebKit'te başlangıç ve her düzenleme sonrasındaki `FormState` durumunu Map girdilerini de koruyarak karşılaştır. Bağımsız `pnpm test:isomorphic` komutunu CI'da çalıştır.
 - Kabul kriterleri: Aynı 5.000 senaryo üç tarayıcının her birinde Node ile eşleşir. Sapma halinde tohum ve senaryo indeksi görünür.
 
+### P1-T25b — CI doğrulama ve dağıtım işleri
+
+- [x] Durum
+- Bağımlılık: P1-T06, P1-T13c, P1-T23c, P1-T24d, P1-T25a
+- Referans: `00 §6`, `02 §9`, `ADR 0068`, `ADR 0112`
+- Dosyalar: `.github/workflows/ci.yml`, `.github/actions/setup-workspace/action.yml`
+- İş: Kaynak ve paket kontrollerini, üç tarayıcıdaki izomorfik testi, PostgreSQL testlerini ve temiz Compose dağıtımını bağımsız CI işlerinde çalıştır. Mevcut `verify` sonucunu bütün işlere bağla.
+- Kabul kriterleri: CI tanımları doğrulanır. Kaynak doğrulaması %95 satır kapsamı eşiklerini, dört ortam eklenti testini, SDK raporunu ve 25.000 bayt gzip motor sınırını uygular. İzomorfik, PostgreSQL ve Compose komutları kendi işlerinde başarılı olur. Bir iş başarısız, atlanmış veya iptal edilmişse birleşik `verify` sonucu başarıya dönmez.
+- Doğrulama: `actionlint` geçti. Birleşik kapının 256 sonuç kombinasyonunu sınadık. Kaynak işi 1.229 testi, motor boyutu 23.881 bayt gzip'i, PostgreSQL 43 testi geçti. Node ile Chromium, Firefox ve WebKit'te 5.000 senaryo aynı sonucu verdi. Temiz Compose ve yeniden başlatma testi başarılı.
+
 ### P1-T25 — CI ve izomorfik doğrulama
 - [ ] Durum
-- Bağımlılık: P1-T25a, P1-T23
+- Bağımlılık: P1-T25a, P1-T25b, P1-T23
 - Referans: `00 §6`, AGENTS.md §3
 - Dosyalar: `.github/workflows/*`, `packages/engine/test/isomorphic.e2e.ts`
 - İş: CI'da verify + e2e + kapsam eşikleri + bundle boyut kontrolü. **İzomorfik test:** fast-check ile üretilen rastgele şemalar (geçerli ifadelerle) ve değer dizileri hem Node'da hem Playwright'ın Chromium/Firefox/WebKit'inde engine'den geçirilir; `FormState` serileştirilip karşılaştırılır.
 - Kabul kriterleri: 5.000 rastgele senaryoda sıfır sapma; CI süresi < 15 dk.
+- Açık doğrulama: Barındırılan CI çalıştırmasının uçtan uca süresi.
 
 ## 4. Çıkış kapısı
 
 - [ ] `pnpm verify` ve tüm E2E testleri yeşil; kapsam eşikleri sağlanıyor.
 - [x] P1-T23c testi: `example-hello` eklentisi dört ortamda yükleniyor.
 - [x] P1-T25a: istemci-sunucu engine sapması sıfır (3 tarayıcı motoru + Node).
-- [ ] P1-T09 RLS testi: tenant'lar arası sıfır sızıntı.
+- [x] P1-T09 RLS testi iki tenant ve boş bağlamda izolasyonu doğruladı (`pnpm test:db`).
 - [ ] Docker compose ile sıfırdan kurulum çalışıyor (P1-T24).
 - [ ] Spike ADR'leri kapandı; reddedilen @oxog paketleri için eksik özellik kayıtları açıldı.

@@ -1,0 +1,18 @@
+# 0112 — Faz 1 CI doğrulama işleri
+
+Durum: Kabul edildi
+
+## Bağlam
+
+Tek CI işi bütün tarayıcıları kurup kaynak, paket ve veritabanı kontrollerini sırayla çalıştırıyordu. Üretim Compose testi yerelde ayrı bir komut olarak kalmıştı.
+
+## Karar
+
+- Kaynak ve paket, izomorfik motor, PostgreSQL ve üretim Compose kontrollerini bağımsız GitHub Actions işlerine bağla.
+- Her iş için 15 dakikalık çalıştırma sınırı koy. Kapsamlı kaynak doğrulamasını iki Vitest worker ile çalıştır. Birim ve PostgreSQL işleri Chromium kurar. İzomorfik iş üç tarayıcıyı kurar.
+- Mevcut `verify` adıyla bütün işlerin sonucunu denetle. Sonuçların her biri `success` olunca kontrol geçer.
+- Mevcut action sürümlerini doğrulanmış commit özetleriyle kullan. pnpm kuran işler ortak bağımlılık kurulum adımını paylaşır.
+
+## Sonuçlar
+
+CI, temiz Compose kurulumunu da denetler ve başarısız işin türünü ayrı gösterir. Uçtan uca 15 dakika hedefi barındırılan CI çalıştırmasının süresiyle doğrulanır.
