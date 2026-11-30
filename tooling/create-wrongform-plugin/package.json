@@ -3,15 +3,18 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "bin": { "wrongform-plugin": "./dist/cli.js" },
   "scripts": {
-    "build": "tsup src/build.ts --format esm --dts --clean",
+    "build": "tsup src/cli.ts --format esm --clean",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },
   "dependencies": {
+    "@oxog/cli": "2.0.2",
     "@oxog/vld": "3.3.3",
     "@wrongform/kernel": "workspace:*",
     "@wrongform/plugin-sdk": "workspace:*",
+    "@wrongform/schema": "workspace:*",
     "@wrongform/testing": "workspace:*",
     "esbuild": "0.28.2"
   },

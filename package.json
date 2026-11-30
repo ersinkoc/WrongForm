@@ -15,6 +15,7 @@
   },
   "scripts": {
     "build": "turbo run build",
+    "plugin:new": "turbo run build --filter=@wrongform/create-wrongform-plugin && node tooling/create-wrongform-plugin/dist/cli.js new --workspace --directory plugins",
     "size:engine": "node tooling/size-limit/engine.ts",
     "sdk:api": "turbo run build --filter=@wrongform/plugin-sdk && node tooling/sdk-api/report.ts",
     "sdk:api:check": "turbo run build --filter=@wrongform/plugin-sdk && node tooling/sdk-api/report.ts --check",

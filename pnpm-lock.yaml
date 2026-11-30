@@ -389,6 +389,9 @@ importers:
 
   tooling/create-wrongform-plugin:
     dependencies:
+      '@oxog/cli':
+        specifier: 2.0.2
+        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.0.2)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -398,6 +401,9 @@ importers:
       '@wrongform/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@wrongform/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
       '@wrongform/testing':
         specifier: workspace:*
         version: link:../../packages/testing
@@ -712,6 +718,15 @@ packages:
       react:
         optional: true
 
+  '@oxog/cli@2.0.2':
+    resolution: {integrity: sha512-UF7TRoQORtZDwbTNDKsYV1nNdR7H5xyYozhfMOzqWNjTOHk0tqQ6o//MFMtgwWJtnCg8BVclR/BYP4bPnHyVoQ==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      '@oxog/emitter': ^1.0.0
+      '@oxog/pigment': ^1.0.0
+      '@oxog/plugin': ^1.0.1
+      '@oxog/types': ^1.0.1
+
   '@oxog/codeguardian@1.0.2':
     resolution: {integrity: sha512-6Orx6Lmk1Izjejm3kTN+1rHDJKMytTb7O8c7oYSClZOS3MDmjOMs51lvDYMtBIg40doFmBeBo3Xp9Ff+yMipzQ==}
     engines: {node: '>=18'}
@@ -744,6 +759,10 @@ packages:
   '@oxog/kairos@1.1.0':
     resolution: {integrity: sha512-qBzJM2mWvflZu+/UGp53kp/iJS/crEODCcPfuUf6Pbu/SpH437ZbpO4OBOxzDiMGyHXphnaTGPwnvymVsM2ZqA==}
     engines: {node: '>=14.0.0'}
+
+  '@oxog/pigment@1.0.2':
+    resolution: {integrity: sha512-7pdxAAZI/gRSzN5pQfBa2dYy19U9ERhkTl6l//TPCKO75CHdsSibKgyGz8c5CihzvL3AYyyPLMavLfrUf2Kqpw==}
+    engines: {node: '>=18.0.0'}
 
   '@oxog/plugin@1.0.3':
     resolution: {integrity: sha512-ULyWI7Uz77EQ8zq7hjumqSq8hJyDyjOrhm3o9hK145/qTbIV8pm3VHJkiLbMfuTf/f6s4SPdInOEwtSeh+X70Q==}
@@ -2570,6 +2589,13 @@ snapshots:
     optionalDependencies:
       react: 19.3.1
 
+  '@oxog/cli@2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.0.2)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)':
+    dependencies:
+      '@oxog/emitter': 1.1.0
+      '@oxog/pigment': 1.0.2
+      '@oxog/plugin': 1.0.3
+      '@oxog/types': 1.0.2
+
   '@oxog/codeguardian@1.0.2(typescript@6.0.3)':
     dependencies:
       typescript: 6.0.3
@@ -2583,6 +2609,11 @@ snapshots:
   '@oxog/i18n@0.1.2': {}
 
   '@oxog/kairos@1.1.0': {}
+
+  '@oxog/pigment@1.0.2':
+    dependencies:
+      '@oxog/plugin': 1.0.3
+      '@oxog/types': 1.0.2
 
   '@oxog/plugin@1.0.3':
     dependencies:
