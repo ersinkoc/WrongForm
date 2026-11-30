@@ -1,5 +1,7 @@
 import { v } from '@oxog/vld'
 
+export const setupStatusSchema = v.strictObject({ required: v.boolean() })
+
 const strings = v.array(v.string())
 export const profileSchema = v.object({
   user: v.object({ id: v.string(), email: v.string(), name: v.string(), locale: v.string(), isPlatformAdmin: v.boolean() }),

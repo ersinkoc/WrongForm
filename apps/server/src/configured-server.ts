@@ -18,6 +18,7 @@ import { createMagicLinkRoutes } from './services/identity/magic-link-http.js'
 import { createPasswordLoginRoute } from './services/identity/password-login.js'
 import { createPlatformAuthenticator } from './services/identity/session-http.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
+import { createSetupRoutes } from './services/identity/setup-http.js'
 import { createTotpRoutes } from './services/identity/totp-http.js'
 import { createPlatformPluginRoutes } from './services/plugins/platform-plugins.js'
 import { createTenantPluginRoutes } from './services/plugins/tenant-plugins.js'
@@ -53,6 +54,7 @@ export interface ConfiguredServerOptions {
     readonly port: number
     readonly adminDirectory: string
     readonly browserDirectory: string
+    readonly setupKeyDigest?: Uint8Array
   }
 }
 
@@ -133,11 +135,12 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const shared = await loadBrowserAssets(httpOptions.browserDirectory)
       const assets = createPluginAssets({ kernel, development: options.development ?? false, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const adminSpa = await loadAdminSpa(httpOptions.adminDirectory, assets)
+      const setupRoutes = httpOptions.setupKeyDigest ? createSetupRoutes(database, httpOptions.setupKeyDigest, config.publicUrl) : []
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
-        routes: [shared.route, assets.route, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel), ...createMagicLinkRoutes(kernel),
+        routes: [shared.route, assets.route, ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel), ...createMagicLinkRoutes(kernel),
           ...createSessionManagementRoutes({ sessions, resolvePermissions }), ...createPlatformTenancyRoutes({ database, kernel }),
           ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantMemberRoutes({ kernel }),

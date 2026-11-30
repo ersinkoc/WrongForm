@@ -46,7 +46,7 @@ Tek Docker imajı `api`, `worker` ve `all` modlarını içerir. Chromium ayrı i
 
 Çok aşamalı imaj, CLI ve çalışma zamanı bağımlılıklarını üretim paketinden alır. Yönetim ve ortak tarayıcı derlemeleri, çekirdek migration'ları ve kilitli `audit`, `auth-password`, `auth-totp` eklentileri imajla gelir. Uygulama ayrıcalıksız Node kullanıcısı olarak çalışır.
 
-`deploy/docker-compose.yml` PostgreSQL ve uygulamayı çalıştırır. Başlangıç servisleri ilk açılışta kalıcı volume'lara rastgele Postgres parolası ve master anahtarı yazıp veritabanı rol parolalarını ve dağıtım JSON'unu hazırlar. PostgreSQL yalnız Compose ağında dinler. Uygulamanın varsayılan host yayın adresi `127.0.0.1:3000` olur. `mail` profili Mailpit'i açar. İlk yönetici CLI veya P1-T24 kurulum sihirbazı ile oluşturulur.
+`deploy/docker-compose.yml` PostgreSQL ve uygulamayı çalıştırır. Başlangıç servisleri ilk açılışta kalıcı volume'lara rastgele Postgres parolası, master anahtarı ve ilk yönetici kurulum anahtarı yazıp veritabanı rol parolalarını ve dağıtım JSON'unu hazırlar. PostgreSQL yalnız Compose ağında dinler. Uygulamanın varsayılan host yayın adresi `127.0.0.1:3000` olur. `mail` profili Mailpit'i açar. İlk yönetici CLI veya `/admin/setup` sihirbazı ile oluşturulur.
 
 Sunucu yaşam döngüsü başlatılmış kernel ve altyapının kapanışını devralır. `all` modunda eklenti işleri ve outbox, HTTP dinleyicisinden önce başlar. `SIGINT` ve `SIGTERM` aynı kapanışı başlatır. HTTP yeni bağlantıları durdurur ve bekleyen yanıtları en fazla 30 saniye bekler. Ardından outbox worker'ı, kernel ve veritabanı/kuyruk altyapısı sırasıyla kapanır. Açılış yarıda kalırsa açılmış kaynaklar aynı sırayla temizlenir.
 
@@ -61,6 +61,8 @@ Kurulum binarisi `tooling/wrongform-cli` içinden sunucu komutlarını Postgres 
 `wrongform serve --config-file <json> --database-url-file <yol>` açıkça seçilen bir JSON dağıtım dosyasını `@oxog/config` ile ayrıştırır ve çekirdek ayar şemasıyla doğrular. JSON doğrudan WrongForm ayar nesnesidir. `--mode` ayardaki modu geçersiz kılar. Eklenti kurulum dizini ayar dosyasının dizinidir ve `--directory` ile değiştirilebilir. HTTP modları `--admin-directory` ile yönetim derlemesini alır. Ortak tarayıcı dağıtımı sunucu paketinden gelir ve `--browser-directory` ile değiştirilebilir. HTTP varsayılanı `127.0.0.1:3000` olur ve `--host` ile `--port` seçenekleri kabul edilir. Hazır süreç mod ve bağlı HTTP portunu JSON olarak bildirir. Worker için port `null` olur.
 
 Kurulum URL'si migration yetkisi taşıyan bağlantıdır. Çalışma zamanı `database.url` ve `database.platformUrl` üzerinden doğrudan `wrongform_app` ve `wrongform_platform` rolleriyle bağlanır. Açılış üç bağlantının aynı veritabanına ait olduğunu migration öncesi denetler. pg-boss ve outbox dinleyicisi platform rolünü kullanır. `wrongform.config.ts` ve `WRONGFORM_*` yükleme kuralları P1-T07g kapsamındadır.
+
+HTTP modlarında `--setup-key-file <yol>` tarayıcı kurulumunu etkinleştirir. Dosya 32 rastgele baytın dolgusuz kanonik Base64URL karşılığını içerir. Sunucu başlangıçta anahtarı okur ve bellekte özetini tutar. Compose bu dosyayı kurulum volume'unda `/var/lib/wrongform/setup-key` yolunda 0600 izinleriyle hazırlar. Operatör anahtarı kurulum ortamından alır. HTTP kurulumu çalışma zamanı platform rolünü ve CLI ile aynı transaction kilidini kullanır.
 
 ## 4. Kernel açılış sırası
 

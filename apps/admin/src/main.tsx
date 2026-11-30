@@ -11,10 +11,11 @@ import { ApiProvider, RequestError, TenantScope, useApi, useResource } from './a
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { afterLogin, homePath, Link, loginPath, matchPath, navigate, useRoute } from './router.js'
+import { afterLogin, homePath, Link, loginPath, matchPath, navigate, setupPath, useRoute } from './router.js'
 import styles from './app.module.css'
 
 const Login = lazy(() => import('./pages/auth/login.js'))
+const Setup = lazy(() => import('./pages/setup/setup.js'))
 const Invitation = lazy(() => import('./pages/auth/invitation.js'))
 const Security = lazy(() => import('./pages/auth/totp.js'))
 const Organization = lazy(() => import('./pages/settings/organization.js'))
@@ -66,6 +67,25 @@ function Redirect({ path }: { readonly path: string }) {
   return <Loading />
 }
 
+function SignInEntry({ url, atSetup }: { readonly url: URL; readonly atSetup: boolean }) {
+  const client = useApi()
+  const { t } = useMessages()
+  const [setup, retry] = useResource(client.setupStatus)
+  const destination = afterLogin(url)
+  if (setup.kind === 'loading') return <Loading />
+  if (atSetup) {
+    if (setup.kind === 'error') {
+      return <><RequestError error={setup.error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>
+    }
+    return setup.value.required ? <Setup destination={destination} /> : <Redirect path={loginPath(destination)} />
+  }
+  if (setup.kind === 'ready' && setup.value.required) {
+    const path = destination === homePath ? setupPath : `${setupPath}?${new URLSearchParams({ returnTo: destination })}`
+    return <Redirect path={path} />
+  }
+  return <Login key={url.search} url={url} />
+}
+
 function Overview({ profile }: { readonly profile: AccountProfile }) {
   const { t } = useMessages()
   const membership = profile.memberships.find(member => member.tenantId === profile.activeTenantId)
@@ -102,9 +122,12 @@ function Admin() {
   }
   if (session.kind === 'loading') return <PublicFrame><Loading /></PublicFrame>
   const login = matchPath('/admin/login', pathname)
-  if (login) {
+  const atSetup = matchPath(setupPath, pathname) !== null
+  if (login || atSetup) {
     if (profile) return <PublicFrame><Redirect path={afterLogin(url)} /></PublicFrame>
-    return <PublicFrame><Suspense fallback={<Loading />}><Login key={url.search} url={url} /></Suspense></PublicFrame>
+    return <PublicFrame><Suspense fallback={<Loading />}>
+      {login && url.searchParams.has('challengeId') ? <Login key={url.search} url={url} /> : <SignInEntry url={url} atSetup={atSetup} />}
+    </Suspense></PublicFrame>
   }
   if (!profile) {
     const error = session.kind === 'error' ? session.error : null

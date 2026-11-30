@@ -109,7 +109,7 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 - İlk TOTP kaydı oturum ve CSRF ile başlatılır. İlk kod doğrulaması faktörü etkinleştirir, diğer oturumları iptal eder ve mevcut oturum token'ını yeniler. Giriş doğrulamasında TOTP sayacı veya kurtarma kodu, oturum rotasyonuyla aynı transaction'da tüketilir.
 - **Oturum:** `wf_session` cookie (HttpOnly, Secure, SameSite=Lax), sunucu tarafında `sessions` tablosu, kayan son kullanma (varsayılan 12 sa), MFA zorunluysa `mfa_verified_at` olmadan sadece `/auth/mfa/*` ve `/auth/logout` uçları açık.
 - Oturum deposu süre kontrolünü satır kilidini aldıktan sonra Postgres saatiyle yapar. Yeni oturum tenant seçilmeden oluşturulur. Etkin TOTP kaydı veya platform MFA kuralı uygulanıyorsa doğrulama bekleyen oturumun süresi ilk oluşturulduğu değerde kalır. Genel HTTP kimliği yalnız doğrulaması tamamlanmış oturumdan üretilir.
-- **Platform admin:** ilk kurulumda CLI veya kurulum sihirbazı ile oluşturulur; MFA zorunlu (`security.mfaRequiredForPlatformAdmins`, varsayılan true). CLI, ilk hesabı ve platform kapsamlı `auth.platform_admin.created` denetim kaydını tek işlemde yazar. Denetim satırında sistem aktörü ve kullanıcı kimliği bulunur.
+- **Platform admin:** ilk kurulumda CLI veya kurulum sihirbazı ile oluşturulur. İki giriş noktası aynı Postgres kilidini kullanır ve hesabı platform kapsamlı `auth.platform_admin.created` denetim kaydıyla birlikte yazar. Denetim satırında sistem aktörü ve kullanıcı kimliği bulunur. Hesap oluşturma oturum açmaz. İlk girişte `security.mfaRequiredForPlatformAdmins` uygulanır (varsayılan true).
 
 Auth yöntemleri `authProviders` registry'sine eklenti olarak kaydedilir:
 
@@ -1184,12 +1184,23 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Temiz Compose kurulumu migration ve doğrudan PostgreSQL rollerini tamamlayıp yönetim arayüzünü açar. Compose yeniden başlatması sır ve hesap durumunu korur. İmajda geliştirme bağımlılıkları bulunmaz ve geçerli eklenti kilidi kullanılır. İlk yönetici CLI ile oluşturulabilir.
 - Doğrulama: `deploy/smoke.sh` temiz Docker imajını, PostgreSQL rolleri, kilitli audit eklentisi, Mailpit, ilk yönetici girişi ve yeniden başlatma sonrası sır ile hesap kalıcılığıyla doğruladı. `pnpm verify --maxWorkers=2`, `pnpm test:db` ve `pnpm build` başarılı.
 
+### P1-T24e — Tarayıcıdan ilk platform yöneticisi kurulumu
+
+- [x] Durum
+- Bağımlılık: P1-T17b, P1-T17c, P1-T22a, P1-T24a, P1-T24c, P1-T24d
+- Referans: `01 §3`, `07 §3, §4.1`, bu dosya §2.4, `ADR 0110`
+- Dosyalar: `apps/admin/{src/{main.tsx,router.tsx,api.tsx,pages/setup/*},locales/*}`, `apps/server/src/{cli.ts,serve-cli.ts,configured-server.ts,services/identity/setup-http.ts}`, `packages/kernel/src/{identity/platform-admin*,index.ts,errors.ts}`, `packages/sdk-js/src/*`, `packages/postgres/src/{setup,serve-cli}.integration.test.ts`, `tooling/wrongform-cli/src/compose.ts`, `Dockerfile`, `deploy/smoke.sh`, `README.md`
+- İş: Compose ilk yönetici oluşturulana kadar kullanılan bir kurulum anahtarı üretir. HTTP süreci anahtar dosyası verilirse kurulum uçlarını açar. İki dilli yönetim sihirbazı anahtarı ve hesap bilgilerini alır, ardından normal girişe döner.
+- Kabul kriterleri: Temiz kurulumda yönetim girişi sihirbaza açılır. Anahtar veya gönderilen origin geçersizse hesap yazılmaz. Anahtar URL ve yanıtlarda görünmez. CLI ve HTTP eşzamanlı çalışsa da en çok bir hesap oluşturulur. Hesap oluşturulduktan sonra sihirbaz kapanır. Tarayıcı, parola ve MFA ile panele ulaşır.
+- Doğrulama: Chromium ilk hesabı oluşturup parola ve TOTP ile platform ekranına ulaştı. PostgreSQL eşzamanlı CLI ve HTTP kurulumunda tek hesap ve tek denetim kaydı yazdı. `pnpm verify --maxWorkers=2`, `pnpm test:db`, `pnpm build` ve `deploy/smoke.sh` başarılı.
+
 ### P1-T24 — Paketleme ve kurulum
 - [ ] Durum
-- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d
+- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T17e
 - Referans: `01 §3`, `02 §1`
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
+- Kalan kurulum adımları: SMTP ve public URL ayarlarını sihirbaza ekle ve temiz kurulumda birlikte doğrula.
 - Kabul kriterleri: Temiz makinede `docker compose up` → sihirbaz → giriş 5 dakikadan kısa sürede.
 
 ### P1-T25a — Node ve tarayıcılarda izomorfik doğrulama

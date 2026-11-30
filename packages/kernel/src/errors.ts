@@ -41,7 +41,7 @@ function problemStatus(code: ErrorCode): readonly [number, string] {
   if (code === 'auth.unauthenticated' || code === 'auth.invalid_credentials' || code === 'auth.invalid_mfa' || code === 'auth.invalid_magic_link') {
     return [401, 'Unauthorized']
   }
-  if (code === 'auth.forbidden' || code === 'auth.csrf_invalid' || code === 'tenant.suspended') return [403, 'Forbidden']
+  if (code === 'auth.forbidden' || code === 'auth.csrf_invalid' || code === 'auth.invalid_setup_key' || code === 'tenant.suspended') return [403, 'Forbidden']
   if (code.startsWith('validation.')) return [422, 'Validation failed']
   if (code.startsWith('conflict.')) return [409, 'Conflict']
   if (code === 'rate_limited') return [429, 'Too Many Requests']

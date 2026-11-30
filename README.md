@@ -6,13 +6,21 @@ WrongForm, şirketlerin form oluşturması, giriş gerektirmeyen bağlantılarla
 
 ```sh
 docker compose -f deploy/docker-compose.yml up -d --build --wait
+docker compose -f deploy/docker-compose.yml exec -T app cat /var/lib/wrongform/setup-key
+```
+
+[Yönetim arayüzünü açın](http://localhost:3000/admin/). Kurulum ekranına ikinci komutun verdiği anahtarı ve ilk yöneticinin bilgilerini girin. Hesap oluşturulduktan sonra parolanızla giriş yapıp doğrulama uygulamanızı kurun.
+
+İlk yöneticiyi komut satırından da oluşturabilirsiniz.
+
+```sh
 docker compose -f deploy/docker-compose.yml exec -T app wrongform create-platform-admin \
   --database-url-file /var/lib/wrongform/installation-url \
   --email admin@example.test --name "Platform yöneticisi" \
   < /run/secrets/wrongform-admin-password
 ```
 
-Yönetim arayüzü [localhost:3000/admin/](http://localhost:3000/admin/) adresinde açılır. İkinci komut ilk yöneticiyi oluşturur. Parola dosyası yönetici tarafından hazırlanır ve ilk girişte MFA kurulumu gerekir.
+CLI için parola dosyasını önceden hazırlayın. İlk yönetici oluşturulduğunda kurulum anahtarı kullanımdan kalkar.
 
 Compose, PostgreSQL'i kendi ağı içinde tutar. Kurulum anahtarı, veritabanı parolası ve hesap verileri named volume'larda saklanır. Host portunu `WRONGFORM_PORT`, dış URL'yi `WRONGFORM_PUBLIC_URL` ile belirleyebilirsiniz. Mailpit'i açmak için `docker compose` komutuna `--profile mail` ekleyin.
 
@@ -60,6 +68,8 @@ node tooling/wrongform-cli/dist/cli.js serve \
 ```
 
 Varsayılan birleşik mod yönetim arayüzünü `http://127.0.0.1:3000/admin/` adresinde açar. Dağıtım ayarını `--mode=api` veya `--mode=worker` ile geçersiz kılabilirsiniz.
+
+Compose dışında tarayıcı kurulumunu açmak için `--setup-key-file <yol>` seçeneğini kullanın. Dosya, 32 rastgele baytın dolgusuz Base64URL karşılığını içermeli ve yalnız kurulum operatörü ile uygulama tarafından okunabilmelidir.
 
 ## Şartnameler
 

@@ -1,6 +1,6 @@
 import type { v } from '@oxog/vld'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
-import { invitationSchema, issuedKeySchema, managementPages, managementSchemas } from './schemas.js'
+import { invitationSchema, issuedKeySchema, managementPages, managementSchemas, setupStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import type { JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
@@ -105,6 +105,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
 
   return {
     profile: (signal?: AbortSignal) => json(send('/me', 'GET', undefined, signal), profileSchema),
+    async setupStatus(signal?: AbortSignal) {
+      const response = await send('/setup', 'GET', undefined, signal, { acceptStatus: 404 })
+      return response.status === 404 ? { required: false } : json(Promise.resolve(response), setupStatusSchema)
+    },
+    async createFirstAdministrator(key: string, input: { readonly name: string; readonly email: string; readonly password: string }) {
+      await send('/setup', 'POST', input, undefined, { headers: { 'X-WF-Setup-Key': key } })
+    },
     login: (email: string, password: string) => json(send('/auth/login', 'POST', { email, password }), loginSchema),
     verifyTotp: (challengeId: string, response: string) => json(send('/auth/mfa/verify', 'POST', { challengeId, method: 'totp', response }), verifiedSchema),
     beginTotp: () => json(send('/auth/mfa/totp/setup', 'POST'), totpSchema),

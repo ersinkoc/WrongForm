@@ -19,4 +19,4 @@ RUN chmod 0755 node_modules/@wrongform/cli/dist/cli.js \
 USER node
 EXPOSE 3000
 ENTRYPOINT ["wrongform"]
-CMD ["serve", "--config-file", "/var/lib/wrongform/config.json", "--database-url-file", "/var/lib/wrongform/installation-url", "--directory", "/opt/wrongform", "--admin-directory", "/opt/wrongform/admin", "--host", "0.0.0.0"]
+CMD ["serve", "--config-file", "/var/lib/wrongform/config.json", "--database-url-file", "/var/lib/wrongform/installation-url", "--directory", "/opt/wrongform", "--admin-directory", "/opt/wrongform/admin", "--setup-key-file", "/var/lib/wrongform/setup-key", "--host", "0.0.0.0"]

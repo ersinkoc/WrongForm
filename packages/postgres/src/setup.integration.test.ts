@@ -1,0 +1,124 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium, expect as browserExpect } from '@playwright/test'
+import { createFirstPlatformAdmin } from '@wrongform/kernel'
+import type { DatabasePool } from '@wrongform/kernel'
+import { startConfiguredServer } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { authenticatorCode, identityDatabase, installAuthPlugins, passwordInstallation, totpInstallation } from './identity-test-fixture.js'
+import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
+import { withTestDatabase } from './test-database.js'
+
+const key = Buffer.alloc(32, 19).toString('base64url')
+const account = { name: 'First Operator', email: 'operator@example.test', password: 'WrongForm Browser Setup Passphrase' }
+const plugins = [passwordInstallation, totpInstallation]
+const dbTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
+
+async function withSetupServer(run: (base: string, pool: DatabasePool) => Promise<void>) {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-setup-'))
+  try {
+    await installAuthPlugins(directory, plugins)
+    await withTestDatabase(async ({ pool, url }) => {
+      const queue = new PostgresJobQueue(url, () => {})
+      const server = await startConfiguredServer({
+        directory, database: identityDatabase(pool, ['migrations', 'plugins']), installationPool: pool, queue,
+        subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} },
+        corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])),
+        config: { mode: 'api', publicUrl: 'http://127.0.0.1', database: { url, platformUrl: url },
+          masterKey: Buffer.alloc(32, 35).toString('base64'), storage: { default: 'local' }, plugins },
+        http: { hostname: '127.0.0.1', port: 0, setupKeyDigest: createHash('sha256').update(key).digest(),
+          adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
+          browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) },
+      })
+      try {
+        await run(`http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing setup listener')}`, pool)
+      } finally { await server.stop() }
+    })
+  } finally { await rm(directory, { recursive: true, force: true }) }
+}
+
+function submit(base: string, headers: Record<string, string>, input = account) {
+  return fetch(`${base}/api/v1/setup`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(input),
+  })
+}
+
+dbTest('sets up the first administrator in Chromium and reaches the platform through normal MFA', async () => {
+  await withSetupServer(async (base, pool) => {
+    const status = await fetch(`${base}/api/v1/setup`)
+    expect(status.headers.get('cache-control')).toBe('no-store')
+    expect(await status.json()).toEqual({ required: true })
+    const refusedHeaders: readonly Record<string, string>[] = [
+      {}, { 'X-WF-Setup-Key': 'invalid' }, { 'X-WF-Setup-Key': key, Origin: 'https://elsewhere.example.test' },
+    ]
+    for (const headers of refusedHeaders) {
+      const refused = await submit(base, headers)
+      expect(refused.status).toBe(403)
+      const problem = await refused.text()
+      expect(problem).toContain('auth.invalid_setup_key')
+      expect(problem).not.toContain(key)
+    }
+    expect(await pool.query('SELECT id FROM core.users')).toHaveLength(0)
+
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({ locale: 'en-US' })
+      const errors: Error[] = []
+      page.on('pageerror', error => errors.push(error))
+      await page.goto(`${base}/admin/platform/tenants`)
+      await browserExpect(page.getByRole('heading', { name: 'Set up WrongForm' })).toBeVisible()
+      expect(new URL(page.url()).pathname).toBe('/admin/setup')
+      await page.getByLabel('Installation key').fill(key)
+      await page.getByRole('textbox', { name: 'Name', exact: true }).fill(account.name)
+      await page.getByLabel('Email address').fill(account.email)
+      await page.getByLabel(/^Password\b/u).fill(account.password)
+      await page.getByLabel('Confirm password').fill('Different confirmation')
+      await page.getByRole('button', { name: 'Create administrator' }).click()
+      await browserExpect(page.getByRole('alert')).toHaveText('Enter the same password in both fields.')
+      await page.getByLabel('Confirm password').fill(account.password)
+      const created = page.waitForResponse(response => response.url() === `${base}/api/v1/setup` && response.request().method() === 'POST')
+      await page.getByRole('button', { name: 'Create administrator' }).click()
+      const response = await created
+      expect(response.status()).toBe(204)
+      expect(response.headers()['cache-control']).toBe('no-store')
+      expect(response.headers()['set-cookie']).toBeUndefined()
+      expect(response.url()).not.toContain(key)
+      await browserExpect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+      expect(new URL(page.url()).searchParams.get('returnTo')).toBe('/admin/platform/tenants')
+      expect(await (await fetch(`${base}/api/v1/setup`)).json()).toEqual({ required: false })
+      expect((await submit(base, { 'X-WF-Setup-Key': key })).status).toBe(409)
+
+      await page.getByLabel('Email address').fill(account.email)
+      await page.getByLabel(/^Password\b/u).fill(account.password)
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await browserExpect(page.getByRole('heading', { name: 'Verify your identity' })).toBeVisible()
+      await page.getByRole('button', { name: 'Set up an authenticator' }).click()
+      const secret = await page.getByLabel('Setup key').inputValue()
+      await page.getByLabel('Verification code').fill(authenticatorCode(secret, Math.floor(Date.now() / 30_000)))
+      await page.getByRole('button', { name: 'Confirm setup' }).click()
+      await browserExpect(page.getByRole('heading', { name: 'Recovery codes' })).toBeVisible()
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await browserExpect(page.getByRole('heading', { name: 'Platform tenants' })).toBeVisible()
+      expect(errors).toEqual([])
+    } finally { await browser.close() }
+  })
+}, 60_000)
+
+dbTest('serializes HTTP setup and the CLI provisioning entry point', async () => {
+  await withSetupServer(async (base, pool) => {
+    const [web, cli] = await Promise.all([
+      submit(base, { 'X-WF-Setup-Key': key }),
+      createFirstPlatformAdmin(pool, { ...account, email: 'cli@example.test' }).then(() => 204, (error: unknown) => {
+        expect(error).toMatchObject({ code: 'conflict.platform_admin_exists' })
+        return 409
+      }),
+    ])
+    expect([web.status, cli].sort()).toEqual([204, 409])
+    expect(await (await fetch(`${base}/api/v1/setup`)).json()).toEqual({ required: false })
+    expect(await pool.query('SELECT id FROM core.users WHERE is_platform_admin')).toHaveLength(1)
+    expect(await pool.query("SELECT id FROM core.audit_log WHERE action = 'auth.platform_admin.created'")).toHaveLength(1)
+  })
+}, 60_000)

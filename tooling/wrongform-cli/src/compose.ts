@@ -64,6 +64,7 @@ try {
   if (argv[2] === 'credentials') {
     await writeSecret(postgresPasswordFile, randomBytes(32).toString('base64url'), true)
     await writeSecret(masterKeyFile, randomBytes(32).toString('base64'), true)
+    await writeSecret(join(installationDirectory, 'setup-key'), randomBytes(32).toString('base64url'), true)
   } else if (argv[2] === 'bootstrap') {
     await bootstrap(argv[3])
   } else {

@@ -1,0 +1,48 @@
+import { WrongformApiError } from '@wrongform/sdk'
+import { Button, Field, Input } from '@wrongform/ui'
+import type { FormEvent } from 'react'
+import { RequestError, useAction, useApi } from '../../api.js'
+import { useMessages } from '../../i18n.js'
+import { loginPath } from '../../router.js'
+import styles from '../../app.module.css'
+
+export default function Setup({ destination }: { readonly destination: string }) {
+  const client = useApi()
+  const { t } = useMessages()
+  const { busy, error, run } = useAction()
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    void run(async () => {
+      const password = String(form.get('password') ?? '')
+      if (password !== form.get('confirmation')) throw new WrongformApiError(422, 'validation.setup_password_mismatch')
+      try {
+        await client.createFirstAdministrator(String(form.get('key') ?? '').trim(), {
+          name: String(form.get('name') ?? ''), email: String(form.get('email') ?? ''), password,
+        })
+      } catch (failure) {
+        if (!(failure instanceof WrongformApiError) || failure.code !== 'conflict.platform_admin_exists') throw failure
+      }
+      window.location.replace(loginPath(destination))
+    })
+  }
+
+  return <>
+    <h1>{t('setup.title')}</h1>
+    <p>{t('setup.intro')}</p>
+    <form method="post" className={styles.form} onSubmit={submit} aria-busy={busy}>
+      <Field label={t('setup.key')} description={t('setup.keyHelp')} required>{control =>
+        <Input {...control} name="key" type="password" autoComplete="off" maxLength={43} />}</Field>
+      <Field label={t('setup.name')} required>{control => <Input {...control} name="name" autoComplete="name" maxLength={160} />}</Field>
+      <Field label={t('auth.email')} required>{control =>
+        <Input {...control} name="email" type="email" autoComplete="username" maxLength={254} />}</Field>
+      <Field label={t('auth.password')} required>{control =>
+        <Input {...control} name="password" type="password" autoComplete="new-password" maxLength={1_024} />}</Field>
+      <Field label={t('setup.confirmPassword')} required>{control =>
+        <Input {...control} name="confirmation" type="password" autoComplete="new-password" maxLength={1_024} />}</Field>
+      <RequestError error={error} />
+      <Button type="submit" disabled={busy}>{t('setup.create')}</Button>
+    </form>
+  </>
+}

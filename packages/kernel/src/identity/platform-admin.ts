@@ -1,26 +1,33 @@
 import { v } from '@oxog/vld'
-import type { DatabasePool } from '../db/pools.js'
+import type { DatabasePool, DatabasePools, SqlExecutor } from '../db/pools.js'
 import { scopedTransaction } from '../db/tenant.js'
 import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
 import { writeIdentityAudit } from './audit.js'
 import { hashPassword, passwordCredentialsSchema } from './passwords.js'
 
-const firstPlatformAdmin = passwordCredentialsSchema.extend({ name: v.string().trim().min(1).max(160) })
+export const firstPlatformAdminSchema = passwordCredentialsSchema.extend({ name: v.string().trim().min(1).max(160) })
 const initialAdminLock = 0x57464144
 
-export async function createFirstPlatformAdmin(pool: DatabasePool, input: unknown): Promise<{ readonly id: string }> {
-  const parsed = firstPlatformAdmin.safeParse(input)
+export async function hasPlatformAdmin(sql: SqlExecutor): Promise<boolean> {
+  const [existing] = await sql.query('SELECT id FROM core.users WHERE is_platform_admin LIMIT 1')
+  return existing !== undefined
+}
+
+type CreatedAdmin = { readonly id: string }
+type RunProvisioning = (run: (sql: SqlExecutor) => Promise<CreatedAdmin>) => Promise<CreatedAdmin>
+
+async function provision(input: unknown, transaction: RunProvisioning, assumePlatformRole: boolean): Promise<CreatedAdmin> {
+  const parsed = firstPlatformAdminSchema.safeParse(input)
   if (!parsed.success) throw new WfError('validation.platform_admin', 'Invalid platform administrator details')
   const { email, name, password } = parsed.data
   const hash = await hashPassword(password)
-  return scopedTransaction(pool, async sql => {
-    // A competing command must read the committed account after it obtains the lock.
+  return transaction(async sql => {
+    // A competing request must read the committed account after it obtains the lock.
     await sql.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')
-    await sql.query('SET LOCAL ROLE wrongform_platform')
+    if (assumePlatformRole) await sql.query('SET LOCAL ROLE wrongform_platform')
     await sql.query('SELECT pg_catalog.pg_advisory_xact_lock($1::integer, $2::integer)', [initialAdminLock, 1])
-    const [existing] = await sql.query('SELECT id FROM core.users WHERE is_platform_admin LIMIT 1')
-    if (existing) throw new WfError('conflict.platform_admin_exists', 'A platform administrator already exists')
+    if (await hasPlatformAdmin(sql)) throw new WfError('conflict.platform_admin_exists', 'A platform administrator already exists')
     const id = newId('usr')
     const [inserted] = await sql.query(`
       INSERT INTO core.users (id, email, name, password_hash, is_platform_admin)
@@ -30,4 +37,12 @@ export async function createFirstPlatformAdmin(pool: DatabasePool, input: unknow
     await writeIdentityAudit(sql, { subject: { type: 'user', id }, action: 'auth.platform_admin.created', data: {} })
     return { id }
   })
+}
+
+export function createFirstPlatformAdmin(pool: DatabasePool, input: unknown): Promise<CreatedAdmin> {
+  return provision(input, run => scopedTransaction(pool, run), true)
+}
+
+export function createFirstPlatformAdminInDatabase(database: Pick<DatabasePools, 'withPlatform'>, input: unknown): Promise<CreatedAdmin> {
+  return provision(input, run => database.withPlatform('identity', run), false)
 }

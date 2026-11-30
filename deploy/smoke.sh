@@ -42,6 +42,12 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
   if (rows.length !== 3 || !audit || audit.status !== "installed" || !audit.approvedPermissions.includes("audit:capture")) process.exitCode = 1
 '
 credentials='{"email":"packaging@example.test","password":"wrongform-container-test-password"}'
+check_setup() {
+  curl --fail --silent --show-error "$app/api/v1/setup" | node -e '
+    if (JSON.parse(require("node:fs").readFileSync(0)).required !== (process.argv[1] === "true")) process.exitCode = 1
+  ' "$1"
+}
+check_setup true
 printf '%s\n' wrongform-container-test-password | compose exec -T app wrongform create-platform-admin \
   --database-url-file "$installation" --email packaging@example.test --name 'Packaging test'
 check_login() {
@@ -49,13 +55,14 @@ check_login() {
     node -e 'if (JSON.parse(require("node:fs").readFileSync(0)).mfaRequired !== true) process.exitCode = 1'
 }
 check_login
+check_setup false
 
 installation_state() {
   compose exec -T app node --input-type=module -e '
     import { createHash } from "node:crypto"
     import { readFileSync, statSync } from "node:fs"
     const state = createHash("sha256")
-    for (const name of ["master-key", "installation-url", "config.json"]) {
+    for (const name of ["master-key", "installation-url", "config.json", "setup-key"]) {
       const path = "/var/lib/wrongform/" + name
       if ((statSync(path).mode & 0o777) !== 0o600) throw new Error("Unexpected installation file mode")
       state.update(readFileSync(path))
@@ -71,4 +78,5 @@ app="http://$(compose port app 3000)"
 installation_state >"$state/after"
 cmp -s "$state/before" "$state/after"
 check_login
+check_setup false
 printf '%s\n' 'Docker Compose deployment smoke test passed.'

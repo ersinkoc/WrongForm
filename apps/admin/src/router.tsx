@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { ComponentPropsWithRef } from 'react'
 
 export const homePath = '/admin/'
+export const setupPath = '/admin/setup'
 
 export function adminPath(path: string | null): string {
   if (!path?.startsWith(homePath) || path.includes('\\') || [...path].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) return homePath
@@ -55,7 +56,7 @@ export function loginPath(returnTo: string = homePath, options?: Readonly<Record
 export function afterLogin(url: URL): string {
   const safe = adminPath(url.searchParams.get('returnTo'))
   const path = new URL(safe, url.origin).pathname
-  return matchPath('/admin/login', path) || matchPath('/admin/invitations/accept', path) ? homePath : safe
+  return matchPath('/admin/login', path) || matchPath(setupPath, path) || matchPath('/admin/invitations/accept', path) ? homePath : safe
 }
 
 export function Link({ href, onClick, ...props }: Omit<ComponentPropsWithRef<'a'>, 'href'> & { readonly href: string }) {

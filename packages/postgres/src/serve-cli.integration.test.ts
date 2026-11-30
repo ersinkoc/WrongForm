@@ -104,11 +104,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
 
       const fixtureAdmin = fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url))
       const httpFlags = ['--admin-directory', fixtureAdmin, '--port=0']
+      const setupKeyPath = join(directory, 'setup-key')
+      await writeFile(setupKeyPath, 'private-invalid-setup-key')
+      const invalidSetup = await runInstallationCli(['serve', ...flags(), ...httpFlags, '--mode=api', '--setup-key-file', setupKeyPath])
+      expect(invalidSetup.code).toBe(1)
+      expect(invalidSetup.stderr).toContain('validation.setup_key_file')
+      expect(invalidSetup.stderr).not.toContain('private-invalid-setup-key')
       const api = start([...flags(), ...httpFlags, '--mode=api'])
       const address = await waitForReady(api)
       expect(address).toMatchObject({ mode: 'api', port: expect.any(Number) })
       const base = `http://127.0.0.1:${address.port}`
       expect(await (await fetch(base + '/readyz')).json()).toEqual({ status: 'ready' })
+      expect((await fetch(base + '/api/v1/setup')).status).toBe(404)
       const html = await fetch(base + '/admin/platform/tenants', { headers: { accept: 'text/html' } })
       expect(html.status).toBe(200)
       expect(await html.text()).toContain('id="root"')

@@ -55,12 +55,16 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 
 Yönetim uygulaması `/admin/login`, `/admin/account/security`, `/admin/invitations/accept`, `/admin/settings/general`, `/admin/settings/plugins`, `/admin/settings/audit` ve `/admin/platform/tenants` yollarını tanır. Giriş, geçerli uygulama içi dönüş yolunu korur. Tenant seçimi başarılı olduktan sonra tarayıcı geçerli uygulama yoluna yeni belge isteği yapar. Menü ve sayfa erişimi `/api/v1/me` izinlerinden hesaplanır. Davet kanıtı bağlantı fragment'inden okunur ve yalnız kullanıcının onayından sonra kabul ucuna gönderilir.
 
+İlk yönetici kurulumu açıksa düz giriş sayfası `/admin/setup` yoluna yönlendirir. Kurulum tamamlandıysa veya bu dağıtımda kapalıysa kurulum sayfası girişe döner. Başarılı hesap oluşturma sonrasında kullanıcı normal giriş ve MFA akışını izler.
+
 ## 4. Uç noktalar
 
 ### 4.1 Oturum ve kimlik (Faz 1, Faz 7)
 
 | Metot ve yol | İzin | Açıklama |
 | --- | --- | --- |
+| `GET /api/v1/setup` | — | `{ required: boolean }` |
+| `POST /api/v1/setup` | `X-WF-Setup-Key` | `{ email, name, password }` → 204 |
 | `POST /api/v1/auth/login` | — | `{ email, password }` → oturum; MFA gerekiyorsa `{ mfaRequired: true, challengeId }` |
 | `POST /api/v1/auth/mfa/verify` | — | `{ challengeId, method: 'totp' \| 'passkey', response }` |
 | `POST /api/v1/auth/mfa/totp/setup` | şifreyle açılmış oturum + CSRF | `{ secret, uri, expiresAt }` |
@@ -75,6 +79,8 @@ Yönetim uygulaması `/admin/login`, `/admin/account/security`, `/admin/invitati
 | `GET /api/v1/me` | oturum | Kullanıcı, üyelikler, aktif tenant, çözülmüş izinler |
 | `POST /api/v1/session/switch-tenant` | oturum + CSRF | `{ tenantId }` → 204 |
 | `GET/POST/DELETE /api/v1/me/passkeys`, `/me/totp` | oturum | Faz 1 (TOTP), Faz 7 (passkey) |
+
+`/api/v1/setup` uçları yalnız kurulum anahtarı dosyası verilen HTTP süreçlerinde kayıtlıdır ve yanıtları önbelleğe alınmaz. GET yalnız ilk yöneticinin gerekip gerekmediğini bildirir. POST anahtarı başlıktan doğrular, JSON gövdesini 16 KiB ile sınırlar ve oturum cookie'si üretmez. İstekte `Origin` varsa istek URL'sinin veya yapılandırılmış public URL'nin origin'iyle eşleşir. Geçersiz origin veya anahtar `403 auth.invalid_setup_key`, var olan yönetici `409 conflict.platform_admin_exists`, başka bir hesaba ait e-posta `409 conflict.platform_admin_email` döner. CLI ile yapılan kurulum da GET sonucunu hemen kapatır.
 
 `POST /api/v1/auth/login` başarılı doğrulamada `200` ve `{ mfaRequired: false }` veya `{ mfaRequired: true, challengeId }` döndürür. `challengeId` bekleyen oturumun kimliğidir. HTTP, doğrulanmış girişte oturum ve CSRF cookie'lerini yazar. Geçersiz kimlik `401 auth.invalid_credentials`, kota dolumu `429 rate_limited`, 16 KiB'yi aşan gövde `413 http.body_too_large` döner.
 

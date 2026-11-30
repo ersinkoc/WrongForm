@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import type { DatabasePool, SqlParameter } from '../db/pools.js'
-import { createFirstPlatformAdmin } from './platform-admin.js'
+import { createFirstPlatformAdmin, createFirstPlatformAdminInDatabase, hasPlatformAdmin } from './platform-admin.js'
 import { verifyPasswordHash } from './passwords.js'
 
 const input = { email: ' Operator@Example.test ', name: ' Operator ', password: ' example secret ' }
@@ -43,4 +43,17 @@ test('keeps existing administrators and normal accounts unchanged', async () => 
   const ordinary = setup({ collision: true })
   await expect(createFirstPlatformAdmin(ordinary.pool, input)).rejects.toMatchObject({ code: 'conflict.platform_admin_email' })
   expect(ordinary.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO core.audit_log'))).toBe(false)
+})
+
+test('provisions through the runtime identity transaction without switching roles', async () => {
+  const { pool, query } = setup()
+  const admin = await createFirstPlatformAdminInDatabase({
+    withPlatform(operation, run) {
+      expect(operation).toBe('identity')
+      return pool.transaction(run)
+    },
+  }, input)
+  expect(admin.id).toMatch(/^usr_/u)
+  expect(query.mock.calls.some(([sql]) => sql.includes('SET LOCAL ROLE'))).toBe(false)
+  expect(await hasPlatformAdmin(setup({ administrator: true }).pool)).toBe(true)
 })

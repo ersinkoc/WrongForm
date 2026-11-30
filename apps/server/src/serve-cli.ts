@@ -1,10 +1,10 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { stderr, stdout } from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { jsonParser } from '@oxog/config'
-import { createDatabasePools, parseWrongformConfig, WfError } from '@wrongform/kernel'
+import { createDatabasePools, opaqueTokenSchema, parseWrongformConfig, WfError } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor, SubscribeOutbox, WrongformConfig } from '@wrongform/kernel'
 import { startConfiguredServer } from './configured-server.js'
 import type { ConfiguredServerOptions } from './configured-server.js'
@@ -25,6 +25,7 @@ interface ServeOptions {
   readonly port: number
   readonly 'admin-directory'?: string
   readonly 'browser-directory'?: string
+  readonly 'setup-key-file'?: string
 }
 
 const probeTenant = 'tnt_00000000000000000000000000'
@@ -52,11 +53,21 @@ async function verifyDatabaseTarget(installer: DatabasePool, runtime: DatabasePo
   })
 }
 
-function listener(options: ServeOptions, mode: WrongformConfig['mode']): ConfiguredServerOptions['http'] {
+async function readSetupKeyDigest(path: string): Promise<Uint8Array> {
+  const invalid = new WfError('validation.setup_key_file', 'The installation key file must contain a canonical 32-byte Base64URL key')
+  const raw = await readFile(path, 'utf8').catch(() => { throw invalid })
+  const key = opaqueTokenSchema.safeParse(raw.replace(/\r?\n$/u, ''))
+  if (!key.success) throw invalid
+  return createHash('sha256').update(key.data).digest()
+}
+
+async function listener(options: ServeOptions, mode: WrongformConfig['mode']): Promise<ConfiguredServerOptions['http']> {
   if (mode === 'worker') return undefined
   const admin = options['admin-directory']
   if (!admin) throw new WfError('validation.server_http', 'HTTP modes require the admin distribution directory')
+  const setupKeyFile = options['setup-key-file']
   return { hostname: options.host, port: options.port, adminDirectory: resolve(admin),
+    ...(setupKeyFile !== undefined && { setupKeyDigest: await readSetupKeyDigest(setupKeyFile) }),
     browserDirectory: resolve(options['browser-directory'] ?? fileURLToPath(new URL('./browser-assets/', import.meta.url))) }
 }
 
@@ -96,7 +107,7 @@ export async function serveFromCli(infrastructure: CliInfrastructure, options: S
     const config = await loadConfig(options['config-file'], options.mode)
     mode = config.mode
     const directory = resolve(options.directory ?? dirname(options['config-file']))
-    const http = listener(options, config.mode)
+    const http = await listener(options, config.mode)
     return start(infrastructure, await installationUrl(), config, directory, http, signal)
   }, server => stdout.write(`${JSON.stringify({ mode, port: server.address?.port ?? null })}\n`))
 }
