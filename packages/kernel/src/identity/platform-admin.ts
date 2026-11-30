@@ -4,6 +4,7 @@ import type { DatabasePool, DatabasePools, SqlExecutor } from '../db/pools.js'
 import { scopedTransaction } from '../db/tenant.js'
 import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
+import type { SecretStore } from '../security/secrets.js'
 import { writeIdentityAudit } from './audit.js'
 import { hashPassword, passwordCredentialsSchema } from './passwords.js'
 
@@ -20,9 +21,15 @@ export async function hasPlatformAdmin(sql: SqlExecutor): Promise<boolean> {
 type CreatedAdmin = { readonly id: string }
 type RunProvisioning = (run: (sql: SqlExecutor) => Promise<CreatedAdmin>) => Promise<CreatedAdmin>
 type SetupAccount = v.infer<typeof firstPlatformAdminSetupSchema>
+interface InstallationSecret {
+  readonly owner: string
+  readonly name: string
+  readonly value: string
+  readonly store: Pick<SecretStore, 'putWithin'>
+}
 
 async function provision(input: unknown, schema: v.Schema<SetupAccount, unknown, unknown>,
-  transaction: RunProvisioning, assumePlatformRole: boolean): Promise<CreatedAdmin> {
+  transaction: RunProvisioning, assumePlatformRole: boolean, secret?: InstallationSecret): Promise<CreatedAdmin> {
   const parsed = schema.safeParse(input)
   if (!parsed.success) throw new WfError('validation.platform_admin', 'Invalid platform administrator details')
   const { email, name, password, publicUrl } = parsed.data
@@ -45,6 +52,7 @@ async function provision(input: unknown, schema: v.Schema<SetupAccount, unknown,
         [new URL(publicUrl).origin],
       )
     }
+    if (secret) await secret.store.putWithin(sql, { tenantId: null, owner: secret.owner, name: secret.name }, secret.value)
     await writeIdentityAudit(sql, { subject: { type: 'user', id }, action: 'auth.platform_admin.created', data: {} })
     return { id }
   })
@@ -54,6 +62,7 @@ export function createFirstPlatformAdmin(pool: DatabasePool, input: unknown): Pr
   return provision(input, firstPlatformAdminSchema, run => scopedTransaction(pool, run), true)
 }
 
-export function createFirstPlatformAdminInDatabase(database: Pick<DatabasePools, 'withPlatform'>, input: unknown): Promise<CreatedAdmin> {
-  return provision(input, firstPlatformAdminSetupSchema, run => database.withPlatform('identity', run), false)
+export function createFirstPlatformAdminInDatabase(database: Pick<DatabasePools, 'withPlatform'>,
+  input: unknown, secret?: InstallationSecret): Promise<CreatedAdmin> {
+  return provision(input, firstPlatformAdminSetupSchema, run => database.withPlatform('identity', run), false, secret)
 }

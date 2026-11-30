@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
-import { createFirstPlatformAdmin } from '@wrongform/kernel'
+import { createFirstPlatformAdmin, createFirstPlatformAdminInDatabase, runCoreMigrations, SecretKeyRing, SecretStore } from '@wrongform/kernel'
 import type { DatabasePool } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -17,6 +17,10 @@ const account = { name: 'First Operator', email: 'operator@example.test', passwo
 const installedUrl = 'https://portal.example.test:8443'
 const plugins = [passwordInstallation, totpInstallation]
 const dbTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
+const smtpSecret = { owner: 'notify-smtp', name: 'installation-settings' }
+const smtpSecretAddress = { tenantId: null, ...smtpSecret }
+const smtpSettings = { url: 'smtps://fixture:fixture-password@smtp.example.test', from: 'fixture@example.test' }
+const smtpSecretValue = JSON.stringify(smtpSettings)
 
 async function withSetupServer(run: (base: string, pool: DatabasePool) => Promise<void>) {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-setup-'))
@@ -136,5 +140,57 @@ dbTest('serializes HTTP setup and the CLI provisioning entry point', async () =>
     expect(await pool.query('SELECT id FROM core.users WHERE is_platform_admin')).toHaveLength(1)
     expect(await pool.query("SELECT id FROM core.audit_log WHERE action = 'auth.platform_admin.created'")).toHaveLength(1)
     expect(await pool.query('SELECT public_url FROM core.installation_settings')).toEqual(web.ok ? [{ public_url: installedUrl }] : [])
+  })
+}, 60_000)
+
+dbTest('rolls back the encrypted installation setting when the audit fails and commits it with a successful setup', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const database = identityDatabase(pool, ['plugins'])
+    const store = new SecretStore(database, new SecretKeyRing(1, [{ version: 1, key: Buffer.alloc(32, 36) }]))
+    const setup = (value: string) => createFirstPlatformAdminInDatabase(
+      database, { ...account, publicUrl: installedUrl }, { store, ...smtpSecret, value },
+    )
+    await pool.query("ALTER TABLE core.audit_log ADD CONSTRAINT setup_audit_fixture CHECK (action <> 'auth.platform_admin.created')")
+    try {
+      await expect(setup(smtpSecretValue)).rejects.toThrow()
+    } finally {
+      await pool.query('ALTER TABLE core.audit_log DROP CONSTRAINT setup_audit_fixture')
+    }
+    expect(await pool.query('SELECT id FROM core.users WHERE is_platform_admin')).toEqual([])
+    expect(await pool.query('SELECT public_url FROM core.installation_settings')).toEqual([])
+    expect(await pool.query('SELECT id FROM core.audit_log')).toEqual([])
+    expect(await store.get(smtpSecretAddress)).toBeNull()
+
+    await setup(smtpSecretValue)
+    expect(await pool.query('SELECT id FROM core.users WHERE is_platform_admin')).toHaveLength(1)
+    expect(await pool.query('SELECT public_url FROM core.installation_settings')).toEqual([{ public_url: installedUrl }])
+    expect(await pool.query("SELECT data FROM core.audit_log WHERE action = 'auth.platform_admin.created'")).toEqual([{ data: {} }])
+    const [secret] = await pool.query('SELECT tenant_id, ciphertext FROM core.secrets')
+    expect(secret?.tenant_id).toBeNull()
+    if (!(secret?.ciphertext instanceof Uint8Array)) expect.unreachable('Missing encrypted installation setting')
+    for (const value of Object.values(smtpSettings)) {
+      expect(Buffer.from(secret.ciphertext).includes(value)).toBe(false)
+    }
+    await expect(setup('attempted replacement')).rejects.toMatchObject({ code: 'conflict.platform_admin_exists' })
+    expect(await store.get(smtpSecretAddress)).toBe(smtpSecretValue)
+  })
+}, 60_000)
+
+dbTest('writes an installation secret only when setup wins the race with the CLI', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const database = identityDatabase(pool, ['plugins'])
+    const store = new SecretStore(database, new SecretKeyRing(1, [{ version: 1, key: Buffer.alloc(32, 36) }]))
+    const [setup, cli] = await Promise.allSettled([
+      createFirstPlatformAdminInDatabase(
+        database, { ...account, publicUrl: installedUrl }, { store, ...smtpSecret, value: smtpSecretValue },
+      ),
+      createFirstPlatformAdmin(pool, { ...account, email: 'cli@example.test' }),
+    ])
+    expect([setup.status, cli.status].sort()).toEqual(['fulfilled', 'rejected'])
+    const rejected = [setup, cli].find(result => result.status === 'rejected')
+    expect(rejected?.reason).toMatchObject({ code: 'conflict.platform_admin_exists' })
+    expect(await store.get(smtpSecretAddress)).toBe(setup.status === 'fulfilled' ? smtpSecretValue : null)
   })
 }, 60_000)
