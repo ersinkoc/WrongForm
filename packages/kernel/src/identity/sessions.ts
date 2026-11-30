@@ -1,11 +1,10 @@
-import { createHash, createHmac, createSecretKey, hkdfSync, randomBytes } from 'node:crypto'
 import { v } from '@oxog/vld'
 import type { DatabasePools } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
+import { createSessionTokens } from './session-tokens.js'
 
-const tokenSchema = v.string().regex(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u)
-const ttlSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+export const sessionTtlSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const sessionRow = v.strictObject({
   id: v.string(), user_id: v.string(), active_tenant_id: v.string().nullable(),
   mfa_verified_at: v.date().nullable(), expires_at: v.date(),
@@ -48,11 +47,8 @@ export interface IdentitySessionOptions {
 
 const resultColumns = `s.id, s.user_id, s.active_tenant_id, s.mfa_verified_at, s.expires_at,
                        u.locale, u.is_platform_admin, u.mfa_required`
-const hasTotp = `EXISTS (SELECT 1 FROM core.auth_identities a WHERE a.user_id = u.id AND a.provider = 'totp')`
-
-function digest(token: string): string {
-  return createHash('sha256').update(token).digest('hex')
-}
+const hasTotp = `EXISTS (SELECT 1 FROM core.auth_identities a WHERE a.user_id = u.id AND a.provider = 'totp'
+                          AND COALESCE(a.data->>'state', 'active') = 'active')`
 
 function readSession(row: unknown, csrfToken: string): AdminSession {
   const parsed = sessionRow.safeParse(row)
@@ -68,16 +64,18 @@ function readSession(row: unknown, csrfToken: string): AdminSession {
 export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatform'>, {
   masterKey, sessionTtlHours = 12, mfaRequiredForPlatformAdmins = true,
 }: IdentitySessionOptions): IdentitySessions {
-  if (masterKey.byteLength !== 32 || !ttlSchema.safeParse(sessionTtlHours).success) {
+  if (!sessionTtlSchema.safeParse(sessionTtlHours).success) {
     throw new WfError('validation.session_config', 'Invalid management session configuration')
   }
-  const csrfKey = createSecretKey(Buffer.from(hkdfSync('sha256', masterKey, '', 'wrongform/session-csrf/v1', 32)))
-  const csrf = (token: string) => createHmac('sha256', csrfKey).update(token).digest('base64url')
+  const { create, csrf, digest, valid } = createSessionTokens(masterKey)
 
   return {
     async issue(userId, { mfaSatisfied, ip = null, userAgent = null }) {
-      const token = randomBytes(32).toString('base64url')
+      const token = create()
       return database.withPlatform('identity', async sql => {
+        // TOTP enrollment takes an exclusive account lock before changing the factor and revoking sessions.
+        const [account] = await sql.query(`SELECT id FROM core.users WHERE id = $1 AND status = 'active' FOR KEY SHARE`, [userId])
+        if (!account) throw new WfError('auth.unauthenticated', 'Authentication is required')
         const [row] = await sql.query(`
           WITH subject AS MATERIALIZED (
             SELECT u.id, u.locale, u.is_platform_admin, (($7::boolean AND u.is_platform_admin) OR ${hasTotp}) AS mfa_required
@@ -96,7 +94,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       })
     },
     async verify(token) {
-      if (!tokenSchema.safeParse(token).success) return null
+      if (!valid(token)) return null
       return database.withPlatform('identity', async sql => {
         const [locked] = await sql.query(`
           SELECT id FROM core.sessions WHERE token_hash = $1 AND revoked_at IS NULL FOR UPDATE
@@ -123,7 +121,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       })
     },
     async revoke(token) {
-      if (!tokenSchema.safeParse(token).success) return false
+      if (!valid(token)) return false
       return database.withPlatform('identity', async sql => {
         const [row] = await sql.query(`
           UPDATE core.sessions SET revoked_at = clock_timestamp()

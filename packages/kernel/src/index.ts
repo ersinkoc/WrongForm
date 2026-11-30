@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import { runMigrations } from './db/migrate.js'
@@ -56,6 +57,8 @@ export * from './jobs/plugin-jobs.js'
 export * from './security/secrets.js'
 export * from './identity/sessions.js'
 export * from './identity/passwords.js'
+export { createIdentityTotp } from './identity/totp.js'
+export type { IdentityTotpOptions } from './identity/totp.js'
 export * from './security/rate-limit.js'
 export * from './plugins/config.js'
 export * from './plugins/kv.js'
@@ -70,6 +73,7 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly database?: DatabasePools
   readonly jobQueue?: PluginJobQueue
   readonly secretKeys?: SecretKeyRing
+  readonly totp?: TotpProvider
   readonly platformPluginConfig?: Readonly<Record<string, unknown>>
   readonly development?: boolean
 }
@@ -113,6 +117,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   const passwords = options.database ? createPasswordVerifier(options.database) : undefined
   const plugins = new PluginHost(registries, services, options.development, {
     hooks, events, jobs, requests, configurations, ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}), ...(passwords ? { passwords } : {}),
+    ...(options.totp ? { totp: options.totp } : {}),
   })
   await plugins.start(installations, failures)
   return {

@@ -529,6 +529,16 @@ importers:
         specifier: workspace:*
         version: link:../../tooling/create-wrongform-plugin
 
+  plugins/auth-totp:
+    dependencies:
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
+
   plugins/core-functions:
     dependencies:
       '@wrongform/plugin-sdk':

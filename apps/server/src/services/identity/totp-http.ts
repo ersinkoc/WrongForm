@@ -1,0 +1,76 @@
+import { v } from '@oxog/vld'
+import { WfError } from '@wrongform/kernel'
+import type { RateLimitRule, WrongformKernel } from '@wrongform/kernel'
+import { jsonBodyRoute } from '../../http/json.js'
+import type { HttpRequest, HttpRoute } from '../../http/route.js'
+import { readUniqueCookie } from '../../http/security.js'
+import { sessionCookies } from './session-http.js'
+
+const windowMs = 15 * 60_000
+const code = v.string().regex(/^\d{6}$/u)
+const recoveryCode = v.string().regex(/^[A-Za-z0-9_-]{21}[AQgw]$/u)
+const verificationCode: v.Schema<string, unknown, unknown> = v.union([code, recoveryCode])
+const enrollmentSchema = v.strictObject({ secret: v.string(), uri: v.string(), expiresAt: v.iso.datetime({ offset: true }) })
+const confirmedSchema = v.strictObject({ recoveryCodes: v.array(recoveryCode).length(10) })
+const verifiedSchema = v.strictObject({ mfaRequired: v.literal(false) })
+
+function sessionProof(request: Request) {
+  const token = readUniqueCookie(request, 'wf_session')
+  if (!token) throw new WfError('auth.unauthenticated', 'Authentication is required')
+  const csrfToken = readUniqueCookie(request, 'wf_csrf')
+  if (!csrfToken || csrfToken !== request.headers.get('x-wf-csrf')) {
+    throw new WfError('auth.csrf_invalid', 'The CSRF token is missing or invalid')
+  }
+  return { token, csrfToken }
+}
+
+function ipLimit({ clientIp }: HttpRequest): RateLimitRule {
+  return { namespace: 'mfa-ip', subject: clientIp ?? 'unavailable', limit: 50, windowMs }
+}
+
+function rotatedSession(credentials: Parameters<typeof sessionCookies>[0], payload: unknown) {
+  const headers = new Headers({ 'Cache-Control': 'no-store' })
+  for (const cookie of sessionCookies(credentials)) headers.append('Set-Cookie', cookie)
+  return Response.json(payload, { headers })
+}
+
+export function createTotpRoutes(kernel: Pick<WrongformKernel, 'plugins' | 'registries'>): readonly HttpRoute[] {
+  function findTotp() {
+    const provider = kernel.registries.authProviders.get('auth-totp/totp')
+    if (!provider?.totp || kernel.plugins.status(provider.pluginId)?.state !== 'ready') {
+      throw new WfError('plugin.unavailable', 'The TOTP provider is not available')
+    }
+    return provider.totp
+  }
+
+  const setup: HttpRoute = {
+    method: 'post', path: '/api/v1/auth/mfa/totp/setup', operationId: 'startTotpEnrollment', summary: 'Start TOTP enrollment',
+    responses: { 200: { description: 'TOTP enrollment material', schema: enrollmentSchema } }, rateLimit: ipLimit,
+    async handler({ request }) {
+      const proof = sessionProof(request)
+      return Response.json(await findTotp().setup(proof), { headers: { 'Cache-Control': 'no-store' } })
+    },
+  }
+  return [setup, {
+    ...setup, path: '/api/v1/me/totp', operationId: 'startOwnTotpEnrollment', authentication: 'required',
+  }, jsonBodyRoute({
+    method: 'post', path: '/api/v1/auth/mfa/totp/confirm', operationId: 'confirmTotpEnrollment', summary: 'Confirm TOTP enrollment',
+    body: v.strictObject({ code }), maxBodyBytes: 1_024, rateLimit: ipLimit,
+    responses: { 200: { description: 'TOTP recovery codes', schema: confirmedSchema } },
+  }, async (event, input) => {
+    const proof = sessionProof(event.request)
+    await event.consumeRateLimit({ namespace: 'mfa', subject: proof.token, limit: 10, windowMs })
+    const result = await findTotp().confirm(proof, input.code)
+    return rotatedSession(result, { recoveryCodes: result.recoveryCodes })
+  }), jsonBodyRoute({
+    method: 'post', path: '/api/v1/auth/mfa/verify', operationId: 'verifyMfa', summary: 'Verify the second factor',
+    body: v.strictObject({ challengeId: v.string().regex(/^ses_[0-9A-HJKMNP-TV-Z]{26}$/u), method: v.literal('totp'), response: verificationCode }),
+    maxBodyBytes: 1_024, rateLimit: ipLimit,
+    responses: { 200: { description: 'Verified session', schema: verifiedSchema } },
+  }, async (event, input) => {
+    const proof = sessionProof(event.request)
+    await event.consumeRateLimit({ namespace: 'mfa', subject: proof.token, limit: 10, windowMs })
+    const result = await findTotp().verify(proof, input.challengeId, input.response)
+    return rotatedSession(result, { mfaRequired: false })
+  })]
+}

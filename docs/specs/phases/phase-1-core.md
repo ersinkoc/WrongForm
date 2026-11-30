@@ -105,6 +105,7 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 - **Şifre:** scrypt (`02-conventions.md §11`). Giriş denemesi limitleri e-posta başına 10/15 dk ve IP başına 50/15 dk. IP güvenilir istek bağlamından okunur. Geçersiz kimlik hatası her durumda `auth.invalid_credentials` olur.
 - **Magic link:** 32 bayt token, 15 dk geçerli, tek kullanımlık; e-posta `notify-smtp` ile.
 - **TOTP:** RFC 6238, 30 sn, 6 hane, ±1 pencere; kurtarma kodları 10 adet, hash'li saklanır (`auth_identities.data`).
+- İlk TOTP kaydı oturum ve CSRF ile başlatılır. İlk kod doğrulaması faktörü etkinleştirir, diğer oturumları iptal eder ve mevcut oturum token'ını yeniler. Giriş doğrulamasında TOTP sayacı veya kurtarma kodu, oturum rotasyonuyla aynı transaction'da tüketilir.
 - **Oturum:** `wf_session` cookie (HttpOnly, Secure, SameSite=Lax), sunucu tarafında `sessions` tablosu, kayan son kullanma (varsayılan 12 sa), MFA zorunluysa `mfa_verified_at` olmadan sadece `/auth/mfa/*` uçları açık.
 - Oturum deposu süre kontrolünü satır kilidini aldıktan sonra Postgres saatiyle yapar. Yeni oturum tenant seçilmeden oluşturulur. Etkin TOTP kaydı veya platform MFA kuralı uygulanıyorsa doğrulama bekleyen oturumun süresi ilk oluşturulduğu değerde kalır. Genel HTTP kimliği yalnız doğrulaması tamamlanmış oturumdan üretilir.
 - **Platform admin:** ilk kurulumda CLI veya kurulum sihirbazı ile oluşturulur; MFA zorunlu (`security.mfaRequiredForPlatformAdmins`, varsayılan true).
@@ -742,9 +743,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: scrypt, kayıt yetkisi, iki kota, başarısız kimliğin ortak yanıtı, başarılı cookie oturumu ve MFA bekleme durumu test edilir.
 - Doğrulama: `pnpm test:db` kurulu eklentiyi canlı sunucuda ve Postgres 19 üzerinde çalıştırır. Geçerli oturum, geçersiz kimlik, MFA bekleme, gövde sınırı ve iki giriş kotası doğrulanır.
 
+### P1-T17c — TOTP kaydı ve MFA ile giriş doğrulaması
+
+- [x] Durum
+- Bağımlılık: P1-T11a, P1-T15, P1-T17a, P1-T17b
+- Referans: `02 §11`, `03 §3`, `06 §9`, `07 §4.1`, `ADR 0082`
+- Dosyalar: `packages/kernel/src/{index,errors,identity/*,plugins/*,security/rate-limit}.ts`, `packages/plugin-sdk/{src/*,api.md}`, `apps/server/src/{index,services/identity/*}.ts`, `packages/postgres/src/{totp.integration.test,passwords.integration.test,identity-sessions.integration.test,identity-test-fixture}.ts`, `plugins/auth-totp/*`, `package.json`, `pnpm-lock.yaml`
+- İş: Birinci parti TOTP eklentisini yükle. Şifre oturumundan TOTP kaydı, doğrulama ve tek kullanımlık kurtarma kodu akışını çalıştır.
+- Kabul kriterleri: RFC test vektörü, şifreli sır ve hash'li kurtarma kodu, oturuma bağlı CSRF, rotasyon, eşzamanlı tekrar reddi ve platform yöneticisi ilk kaydı doğrulanır.
+- Doğrulama: Canlı HTTP ve Postgres testleri şifre sonrası ilk kaydı, yönetim cookie'si rotasyonunu, TOTP ve kurtarma kodu yarışlarını, doğrulama kotasını ve eşzamanlı yeni girişin MFA durumunu kapsar.
+
 ### P1-T17 — Kimlik servisi ve auth eklentileri
 - [ ] Durum
-- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b
+- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b, P1-T17c
 - Referans: bu dosya §2.4, `07 §4.1`
 - Dosyalar: `apps/server/src/services/identity/*`, `plugins/auth-password`, `plugins/auth-magic-link`, `plugins/auth-totp`, `plugins/notify-smtp` (minimal: `notify.send({ to, template, data })`)
 - İş: kullanıcılar, şifre, oturumlar, magic link, TOTP + kurtarma kodları, `me`, tenant değiştirme, oturum iptali, rate limit, kimlik audit olayları. `notify-smtp`: `@oxog/mailer`, basit HTML+metin şablonları (`magic-link`, `invite`), i18n.

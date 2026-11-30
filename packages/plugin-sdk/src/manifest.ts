@@ -16,7 +16,7 @@ export type PluginPermission =
   | 'storage:own' | 'forms:read' | 'submissions:read' | 'submissions:write'
   | 'files:read' | 'files:write' | 'documents:generate' | 'notify:send' | 'ai:invoke'
   | 'http:routes' | 'jobs' | 'secrets' | 'tenants:iterate'
-  | 'identity:passwords'
+  | 'identity:passwords' | 'identity:totp'
 
 export interface PluginSecretDefinition {
   readonly name: string

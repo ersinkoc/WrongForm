@@ -101,3 +101,25 @@ test.runIf(databaseTests)('rechecks expiry and revocation after waiting for the 
     }
   })
 }, 20_000)
+
+test.runIf(databaseTests)('sees a newly activated factor when session issuance waits for the same account', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const userId = await addUser(pool)
+    const sessions = createIdentitySessions(platform(pool), { masterKey })
+    const { issuance } = await pool.transaction(async sql => {
+      await sql.query('SELECT id FROM core.users WHERE id = $1 FOR UPDATE', [userId])
+      const issuance = sessions.issue(userId, { mfaSatisfied: false })
+      await vi.waitFor(async () => {
+        const [row] = await pool.query(`
+          SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+            AND wait_event_type = 'Lock' AND query LIKE '%FROM core.users%FOR KEY SHARE%') AS waiting
+        `)
+        expect(row?.waiting).toBe(true)
+      }, { timeout: 2_000 })
+      await sql.query(`INSERT INTO core.auth_identities (id, user_id, provider, subject) VALUES ($1, $2, 'totp', $2)`, [newId('aid'), userId])
+      return { issuance }
+    })
+    expect(await issuance).toMatchObject({ userId, mfaPending: true })
+  })
+}, 20_000)

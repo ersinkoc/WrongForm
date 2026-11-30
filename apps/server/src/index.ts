@@ -18,3 +18,4 @@ export { createSessionAuthenticator, sessionCookies } from './services/identity/
 export type { SessionAuthenticatorOptions } from './services/identity/session-http.js'
 export { createPasswordLoginRoute } from './services/identity/password-login.js'
 export type { PasswordLoginOptions } from './services/identity/password-login.js'
+export { createTotpRoutes } from './services/identity/totp-http.js'

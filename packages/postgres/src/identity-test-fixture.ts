@@ -1,0 +1,42 @@
+import { mkdir, symlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { DatabasePool, DatabasePools } from '@wrongform/kernel'
+import { expect } from 'vitest'
+
+export const passwordInstallation = { id: 'auth-password', package: '@wrongform/plugin-auth-password', version: '0.1.0', trust: 'core' } as const
+export const totpInstallation = { id: 'auth-totp', package: '@wrongform/plugin-auth-totp', version: '0.1.0', trust: 'core' } as const
+type Installation = typeof passwordInstallation | typeof totpInstallation
+
+export function identityDatabase(pool: DatabasePool): DatabasePools {
+  return {
+    async withTenant() { throw new Error('Expected the platform identity or rate limit operation') },
+    withPlatform(operation, run) {
+      expect(['identity', 'rateLimit']).toContain(operation)
+      return pool.transaction(async sql => {
+        await sql.query('SET LOCAL ROLE wrongform_platform')
+        return run(sql)
+      })
+    },
+    async close() {},
+  }
+}
+
+export async function installAuthPlugins(directory: string, plugins: readonly Installation[]) {
+  await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
+  await Promise.all(plugins.map(plugin => symlink(fileURLToPath(new URL(`../../../plugins/${plugin.id}/`, import.meta.url)),
+    join(directory, 'node_modules', plugin.package), 'junction')))
+  const lock = Object.fromEntries(plugins.map(({ id, ...plugin }) => [id, {
+    ...plugin, permissions: [id === 'auth-password' ? 'identity:passwords' : 'identity:totp'],
+  }]))
+  await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: lock }))
+}
+
+export function readIdentityCookies(response: Response) {
+  const cookies = response.headers.getSetCookie()
+  expect(cookies).toHaveLength(2)
+  expect(cookies[0]).toMatch(/^wf_session=[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Lax$/)
+  expect(cookies[1]).toMatch(/^wf_csrf=[A-Za-z0-9_-]+; Path=\/; Secure; SameSite=Lax$/)
+  const values = cookies.map(cookie => cookie.split(';', 1)[0])
+  return { cookie: values.join('; '), csrf: values[1]?.slice('wf_csrf='.length) ?? '' }
+}

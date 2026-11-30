@@ -1,53 +1,19 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, hashPassword, newId, runCoreMigrations } from '@wrongform/kernel'
-import type { DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { createHttpApp, createPasswordLoginRoute, createSessionAuthenticator, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
+import { identityDatabase, installAuthPlugins, passwordInstallation as installation, readIdentityCookies as readCookies } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const databaseTests = process.env.WRONGFORM_DATABASE_TESTS === '1'
 const masterKey = new Uint8Array(32).fill(7)
-const installation = { id: 'auth-password', package: '@wrongform/plugin-auth-password', version: '0.1.0', trust: 'core' } as const
-
-function database(pool: DatabasePool): DatabasePools {
-  return {
-    async withTenant() { throw new Error('Expected the platform identity or rate limit operation') },
-    withPlatform(operation, run) {
-      expect(['identity', 'rateLimit']).toContain(operation)
-      return pool.transaction(async sql => {
-        await sql.query('SET LOCAL ROLE wrongform_platform')
-        return run(sql)
-      })
-    },
-    async close() {},
-  }
-}
-
-async function install(directory: string) {
-  await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
-  await symlink(fileURLToPath(new URL('../../../plugins/auth-password/', import.meta.url)),
-    join(directory, 'node_modules', installation.package), 'junction')
-  await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
-    [installation.id]: { package: installation.package, version: installation.version, trust: installation.trust, permissions: ['identity:passwords'] },
-  } }))
-}
-
-function readCookies(response: Response) {
-  const cookies = response.headers.getSetCookie()
-  expect(cookies).toHaveLength(2)
-  expect(cookies[0]).toMatch(/^wf_session=[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Lax$/)
-  expect(cookies[1]).toMatch(/^wf_csrf=[A-Za-z0-9_-]+; Path=\/; Secure; SameSite=Lax$/)
-  const values = cookies.map(cookie => cookie.split(';', 1)[0])
-  return { cookie: values.join('; '), csrf: values[1]?.slice('wf_csrf='.length) ?? '' }
-}
 
 test.runIf(databaseTests)('runs the installed password provider, HTTP admission limits and MFA session gating on Postgres', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-auth-password-'))
   try {
-    await install(directory)
+    await installAuthPlugins(directory, [installation])
     await withTestDatabase(async ({ pool }) => {
       await runCoreMigrations(pool)
       const password = ' Örnek yönetim parolası '
@@ -60,7 +26,7 @@ test.runIf(databaseTests)('runs the installed password provider, HTTP admission 
           ($2, 'Admin', 'admin@example.test', $4, 'active', true),
           ($3, 'Disabled', 'disabled@example.test', $4, 'disabled', false)
       `, [person, admin, newId('usr'), hashed])
-      const db = database(pool)
+      const db = identityDatabase(pool)
       const kernel = await createWrongformKernel({
         directory, database: db, plugins: [installation], corePackages: new Map([[installation.id, installation.package]]),
         enabledPluginIds: () => new Set(), hookLogger: { warn() {}, error() {} },

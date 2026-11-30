@@ -449,6 +449,7 @@ Engine'in salt okunur `standardFunctions` kataloğu hem `@wrongform/plugin-sdk` 
 | `ai:invoke` | Tenant AI sağlayıcısını kullanma (kota tenant'tan düşer) |
 | `http:routes` | HTTP route eklemek |
 | `identity:passwords` | Çekirdek auth sağlayıcısı için e-posta ve şifreyi doğrulamak |
+| `identity:totp` | Çekirdek MFA sağlayıcısı için oturuma bağlı TOTP kaydı ve doğrulaması |
 | `jobs` | İş tanımlamak |
 | `secrets` | Manifest'te tanımlı sırları okumak |
 | `tenants:iterate` | Tenant bağlamı dışında çalışıp tenant'lar arasında gezinmek (sadece `trust: core`) |
@@ -460,6 +461,8 @@ Platform admin eklentiyi kurarken izin listesini görür ve onaylar. Sürüm gü
 Kernel, yetkili bir işlem için eklentinin bildirimi ile kurulum kaydındaki onayı birlikte arar. `tenants:iterate` yalnız doğrulanmış çekirdek kurulumlarında kullanılabilir.
 
 `AuthProviderDef.password`, birincil sağlayıcının şifre doğrulama girişidir. `ctx.passwords.verify` ile aynı sözleşmeyi taşır ve kullanıcı kimliği veya `null` döndürür. Bu giriş ve cephe, `authProviders` katkısı ve onaylanmış `identity:passwords` izni olan doğrulanmış çekirdek eklentilerine açıktır. Rota kaydeden sağlayıcılar `routes` girişini kullanabilir.
+
+`AuthProviderDef.totp` ve `ctx.totp`, onaylanmış `identity:totp` izni ve `authProviders` katkısı olan doğrulanmış çekirdek MFA sağlayıcılarına açıktır. İşlemler oturum cookie'si ve oturuma bağlı CSRF değerini birlikte doğrular. Başarılı doğrulamada yenilenen cookie bilgisi döner.
 
 ## 10. Plugin test kit (`@wrongform/testing`)
 

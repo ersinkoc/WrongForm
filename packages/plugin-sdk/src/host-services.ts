@@ -38,12 +38,34 @@ export interface PasswordVerifier {
   verify(credentials: PasswordCredentials): Promise<string | null>
 }
 
+export interface TotpSessionProof {
+  readonly token: string
+  readonly csrfToken: string
+}
+
+export interface TotpEnrollment {
+  readonly secret: string
+  readonly uri: string
+  readonly expiresAt: string
+}
+
+export interface TotpConfirmation extends TotpSessionProof {
+  readonly recoveryCodes: readonly string[]
+}
+
+export interface TotpProvider {
+  setup(proof: TotpSessionProof): Promise<TotpEnrollment>
+  confirm(proof: TotpSessionProof, code: string): Promise<TotpConfirmation>
+  verify(proof: TotpSessionProof, challengeId: string, response: string): Promise<TotpSessionProof>
+}
+
 export interface AuthProviderDef<Config = unknown> {
   readonly name: string
   readonly kind: 'primary' | 'mfa'
   readonly configSchema?: VldSchema<Config>
   readonly routes?: (registrar: AuthRouteRegistrar) => void
   readonly password?: PasswordVerifier
+  readonly totp?: TotpProvider
   readonly loginUi?: string
 }
 

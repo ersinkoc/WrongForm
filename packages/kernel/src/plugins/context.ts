@@ -1,5 +1,6 @@
 import type {
-  AuthProviderDef, HookHandler, HookName, HookOptions, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext, PluginJobContext, PluginKvContext, PluginSecretContext,
+  AuthProviderDef, HookHandler, HookName, HookOptions, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
+  PluginJobContext, PluginKvContext, PluginSecretContext, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
@@ -56,6 +57,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly kv?: PluginKvContext
   readonly authProviders?: { register<Config>(definition: AuthProviderDef<Config>): void }
   readonly passwords?: PasswordVerifier
+  readonly totp?: TotpProvider
 }
 
 export interface ServerContextSession {
@@ -76,6 +78,7 @@ export interface ServerContextOptions {
   readonly configurations?: PluginConfigurations
   readonly kv?: PluginKvStorage
   readonly passwords?: PasswordVerifier
+  readonly totp?: TotpProvider
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
@@ -142,6 +145,22 @@ export function createServerContext(
   const owner = Object.freeze({ id, trust: manifest.trust })
   const passwordSource = options.passwords
   const passwordAllowed = manifest.contributes.includes('authProviders') && allows('identity:passwords')
+  const totpSource = options.totp
+  const totpAllowed = manifest.contributes.includes('authProviders') && allows('identity:totp')
+  const totp = totpSource && totpAllowed ? Object.freeze<TotpProvider>({
+    async setup(proof) {
+      requireActive()
+      return totpSource.setup(proof)
+    },
+    async confirm(proof, code) {
+      requireActive()
+      return totpSource.confirm(proof, code)
+    },
+    async verify(proof, challengeId, response) {
+      requireActive()
+      return totpSource.verify(proof, challengeId, response)
+    },
+  }) : undefined
   const passwords = passwordSource && passwordAllowed ? Object.freeze<PasswordVerifier>({
     async verify(credentials) {
       requireActive()
@@ -239,6 +258,7 @@ export function createServerContext(
   const target: ServerContext = {
     ...contributions,
     ...(passwords ? { passwords } : {}),
+    ...(totp ? { totp } : {}),
     ...(manifest.contributes.includes('authProviders') ? {
       authProviders: Object.freeze({
         register<Config>(definition: AuthProviderDef<Config>) {
@@ -248,6 +268,13 @@ export function createServerContext(
           }
           if (definition.password !== undefined && (definition.kind !== 'primary' || typeof definition.password?.verify !== 'function')) {
             throw new WfError('plugin.invalid_auth_provider', 'Expected a primary password verifier')
+          }
+          if (definition.totp !== undefined) {
+            if (!totpAllowed) throw new WfError('plugin.permission_denied', 'TOTP requires an approved core provider')
+            if (definition.kind !== 'mfa' || typeof definition.totp?.setup !== 'function' ||
+              typeof definition.totp.confirm !== 'function' || typeof definition.totp.verify !== 'function') {
+              throw new WfError('plugin.invalid_auth_provider', 'Expected a TOTP MFA provider')
+            }
           }
           if (reloading) registries.authProviders.registerForReload(id, definition)
           else registries.authProviders.register(id, definition)

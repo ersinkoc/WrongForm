@@ -1,0 +1,185 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { v } from '@oxog/vld'
+import type { TotpProvider, TotpSessionProof } from '@wrongform/plugin-sdk'
+import type { DatabasePools, SqlExecutor } from '../db/pools.js'
+import { WfError } from '../errors.js'
+import { newId } from '../ids.js'
+import type { SecretKeyRing } from '../security/secrets.js'
+import { createSessionTokens } from './session-tokens.js'
+import { sessionTtlSchema } from './sessions.js'
+import { encodeBase32, matchTotpCounter } from './totp-code.js'
+
+const setupTtlMs = 10 * 60_000
+const seedSchema = v.strictObject({ ciphertext: v.string(), keyVersion: v.number().int().positive() })
+const pendingFactor = v.strictObject({
+  state: v.literal('pending'), seed: seedSchema, sessionId: v.string(), expiresAt: v.number().int(),
+})
+const activeFactor = v.strictObject({
+  state: v.literal('active'), seed: seedSchema, lastCounter: v.number().int().min(0),
+  recovery: v.array<string>(v.string().regex(/^[a-f0-9]{64}$/u)).max(10),
+})
+type Factor = v.infer<typeof pendingFactor> | v.infer<typeof activeFactor>
+const factorSchema: v.Schema<Factor, unknown, unknown> = v.union([pendingFactor, activeFactor])
+const candidateSchema = v.strictObject({ id: v.string(), user_id: v.string() })
+const userSchema = v.strictObject({ email: v.string() })
+const sessionSchema = v.strictObject({ expires_at: v.date(), mfa_verified_at: v.date().nullable() })
+const clockSchema = v.strictObject({ now: v.date() })
+
+interface LockedSession {
+  readonly id: string
+  readonly userId: string
+  readonly email: string
+  readonly expiresAt: number
+  readonly now: number
+  readonly mfaVerified: boolean
+}
+
+function secretAddress(userId: string) {
+  return { tenantId: null, owner: 'auth-totp', name: `seed:${userId}` } as const
+}
+
+function invalidMfa(): never {
+  throw new WfError('auth.invalid_mfa', 'Invalid or already used verification code')
+}
+
+function requireSession(): never {
+  throw new WfError('auth.unauthenticated', 'Authentication is required')
+}
+
+function hashRecovery(code: string): string {
+  return createHash('sha256').update(code).digest('hex')
+}
+
+async function readFactor(sql: SqlExecutor, userId: string): Promise<Factor | undefined> {
+  const [stored] = await sql.query(`
+    SELECT data FROM core.auth_identities WHERE user_id = $1 AND provider = 'totp' AND subject = $1
+  `, [userId])
+  if (!stored) return
+  const factor = factorSchema.safeParse(stored.data)
+  if (!factor.success) throw new WfError('db.invalid_totp', 'Invalid TOTP identity record')
+  return factor.data
+}
+
+async function writeFactor(sql: SqlExecutor, userId: string, data: Factor): Promise<void> {
+  const [written] = await sql.query(`
+    INSERT INTO core.auth_identities (id, user_id, provider, subject, data)
+    VALUES ($1, $2, 'totp', $2, $3::jsonb)
+    ON CONFLICT (provider, subject) DO UPDATE SET data = EXCLUDED.data
+    WHERE auth_identities.user_id = EXCLUDED.user_id
+    RETURNING id
+  `, [newId('aid'), userId, data])
+  if (!written) throw new WfError('db.invalid_totp', 'Invalid TOTP identity owner')
+}
+
+export interface IdentityTotpOptions {
+  readonly masterKey: Uint8Array
+  readonly secretKeys: SecretKeyRing
+  readonly sessionTtlHours?: number
+}
+
+export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
+  masterKey, secretKeys, sessionTtlHours = 12,
+}: IdentityTotpOptions): TotpProvider {
+  if (!sessionTtlSchema.safeParse(sessionTtlHours).success) throw new WfError('validation.session_config', 'Invalid management session configuration')
+  const tokens = createSessionTokens(masterKey)
+
+  function withSession<Result>(proof: TotpSessionProof, challengeId: string | undefined,
+    run: (sql: SqlExecutor, session: LockedSession) => Promise<Result>): Promise<Result> {
+    if (!tokens.valid(proof.token)) requireSession()
+    if (!tokens.matchesCsrf(proof.token, proof.csrfToken)) throw new WfError('auth.csrf_invalid', 'The CSRF token is missing or invalid')
+    const digest = tokens.digest(proof.token)
+    return db.withPlatform('identity', async sql => {
+      const [row] = await sql.query('SELECT id, user_id FROM core.sessions WHERE token_hash = $1 AND revoked_at IS NULL', [digest])
+      const candidate = candidateSchema.safeParse(row)
+      if (!candidate.success || (challengeId !== undefined && candidate.data.id !== challengeId)) requireSession()
+      const { id, user_id: userId } = candidate.data
+      // Lock the account before any session. Confirming enrollment can revoke other sessions for that account.
+      const [user] = await sql.query(`SELECT email::text FROM core.users WHERE id = $1 AND status = 'active' FOR UPDATE`, [userId])
+      const account = userSchema.safeParse(user)
+      if (!account.success) requireSession()
+      const [locked] = await sql.query(`
+        SELECT expires_at, mfa_verified_at FROM core.sessions
+        WHERE id = $1 AND user_id = $2 AND token_hash = $3 AND revoked_at IS NULL FOR UPDATE
+      `, [id, userId, digest])
+      const session = sessionSchema.safeParse(locked)
+      if (!session.success) requireSession()
+      const [clock] = await sql.query('SELECT clock_timestamp() AS now')
+      const now = clockSchema.parse(clock).now.getTime()
+      const expiresAt = session.data.expires_at.getTime()
+      if (expiresAt <= now) requireSession()
+      return run(sql, { id, userId, email: account.data.email, expiresAt, now, mfaVerified: session.data.mfa_verified_at !== null })
+    })
+  }
+
+  function decrypt(userId: string, seed: Factor['seed']): Buffer {
+    return Buffer.from(secretKeys.decrypt(secretAddress(userId), Buffer.from(seed.ciphertext, 'base64url'), seed.keyVersion), 'base64url')
+  }
+
+  async function rotate(sql: SqlExecutor, session: LockedSession): Promise<TotpSessionProof> {
+    const token = tokens.create()
+    const [updated] = await sql.query(`
+      UPDATE core.sessions SET token_hash = $3, mfa_verified_at = statement_timestamp(),
+        expires_at = statement_timestamp() + $4::double precision * interval '1 hour'
+      WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > statement_timestamp()
+      RETURNING id
+    `, [session.id, session.userId, tokens.digest(token), sessionTtlHours])
+    if (!updated) requireSession()
+    return { token, csrfToken: tokens.csrf(token) }
+  }
+
+  return {
+    async setup(proof) {
+      return withSession(proof, undefined, async (sql, session) => {
+        const current = await readFactor(sql, session.userId)
+        if (current?.state === 'active') throw new WfError('conflict.totp_enrolled', 'TOTP is already enrolled')
+        let seed: Buffer
+        let expiresAt: number
+        if (current?.state === 'pending' && current.sessionId === session.id && current.expiresAt > session.now) {
+          seed = decrypt(session.userId, current.seed)
+          expiresAt = current.expiresAt
+        } else {
+          seed = randomBytes(20)
+          expiresAt = Math.min(session.expiresAt, session.now + setupTtlMs)
+          const encrypted = secretKeys.encrypt(secretAddress(session.userId), seed.toString('base64url'))
+          await writeFactor(sql, session.userId, {
+            state: 'pending', sessionId: session.id, expiresAt,
+            seed: { ciphertext: Buffer.from(encrypted.ciphertext).toString('base64url'), keyVersion: encrypted.keyVersion },
+          })
+        }
+        const secret = encodeBase32(seed)
+        const uri = `otpauth://totp/WrongForm:${encodeURIComponent(session.email)}?secret=${secret}&issuer=WrongForm&algorithm=SHA1&digits=6&period=30`
+        return { secret, uri, expiresAt: new Date(expiresAt).toISOString() }
+      })
+    },
+    async confirm(proof, code) {
+      return withSession(proof, undefined, async (sql, session) => {
+        const pending = await readFactor(sql, session.userId)
+        if (pending?.state !== 'pending' || pending.sessionId !== session.id || pending.expiresAt <= session.now) invalidMfa()
+        const counter = matchTotpCounter(decrypt(session.userId, pending.seed), code, session.now, -1)
+        if (counter === undefined) invalidMfa()
+        const recoveryCodes = Array.from({ length: 10 }, () => randomBytes(16).toString('base64url'))
+        await writeFactor(sql, session.userId, { state: 'active', seed: pending.seed, lastCounter: counter, recovery: recoveryCodes.map(hashRecovery) })
+        await sql.query(`
+          UPDATE core.sessions SET revoked_at = clock_timestamp() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
+        `, [session.userId, session.id])
+        return { ...(await rotate(sql, session)), recoveryCodes }
+      })
+    },
+    async verify(proof, challengeId, response) {
+      return withSession(proof, challengeId, async (sql, session) => {
+        const active = await readFactor(sql, session.userId)
+        if (active?.state !== 'active' || session.mfaVerified) invalidMfa()
+        if (/^\d{6}$/u.test(response)) {
+          const counter = matchTotpCounter(decrypt(session.userId, active.seed), response, session.now, active.lastCounter)
+          if (counter === undefined) invalidMfa()
+          await writeFactor(sql, session.userId, { ...active, lastCounter: counter })
+        } else {
+          const digest = hashRecovery(response)
+          if (!active.recovery.includes(digest)) invalidMfa()
+          await writeFactor(sql, session.userId, { ...active, recovery: active.recovery.filter(code => code !== digest) })
+        }
+        return rotate(sql, session)
+      })
+    },
+  }
+}

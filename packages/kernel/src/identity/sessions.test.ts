@@ -25,16 +25,17 @@ function fixture() {
 
 test('issues a canonical random credential and reproduces its bound CSRF value during verification', async () => {
   const { sessions, query } = fixture()
-  query.mockResolvedValueOnce([row]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
   const issued = await sessions.issue(userId, { mfaSatisfied: false, ip: '127.0.0.1', userAgent: 'Example' })
   expect(Buffer.from(issued.token, 'base64url')).toHaveLength(32)
   const digest = createHash('sha256').update(issued.token).digest('hex')
-  expect(query.mock.calls[0]?.[1]).toEqual(expect.arrayContaining([digest, userId, 12, '127.0.0.1', 'Example']))
-  expect(query.mock.calls[0]?.[1]?.includes(issued.token)).toBe(false)
-  expect(query.mock.calls[0]?.[1]?.includes(issued.csrfToken)).toBe(false)
+  expect(query.mock.calls[1]?.[1]).toEqual(expect.arrayContaining([digest, userId, 12, '127.0.0.1', 'Example']))
+  expect(query.mock.calls[1]?.[1]?.includes(issued.token)).toBe(false)
+  expect(query.mock.calls[1]?.[1]?.includes(issued.csrfToken)).toBe(false)
   expect(issued).toMatchObject({ id: sessionId, userId, tenantId: null, mfaPending: false, expiresAt: expiry })
   expect(await sessions.verify(issued.token)).toMatchObject({ id: sessionId, csrfToken: issued.csrfToken, locale: 'tr' })
-  expect(query.mock.calls[1]?.[1]).toEqual([digest])
+  expect(query.mock.calls[2]?.[1]).toEqual([digest])
 })
 
 test('rejects malformed tokens without database access and missing or invalid sessions without identity data', async () => {
@@ -57,7 +58,7 @@ test('rejects inactive users and malformed database rows with structured errors'
   const { sessions, query } = fixture()
   query.mockResolvedValueOnce([])
   await expect(sessions.issue(userId, { mfaSatisfied: false })).rejects.toMatchObject({ code: 'auth.unauthenticated' })
-  query.mockResolvedValueOnce([{ ...row, expires_at: 'invalid' }])
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ ...row, expires_at: 'invalid' }])
   await expect(sessions.issue(userId, { mfaSatisfied: false })).rejects.toMatchObject({ code: 'db.invalid_session' })
   expect(() => createIdentitySessions({ withPlatform() { throw new Error('No database expected') } }, {
     masterKey: new Uint8Array(31),
