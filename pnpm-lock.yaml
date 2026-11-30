@@ -346,6 +346,9 @@ importers:
       '@oxog/cli':
         specifier: 2.0.2
         version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.0.2)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)
+      '@oxog/config':
+        specifier: 1.0.0
+        version: 1.0.0
       '@oxog/health':
         specifier: 1.0.1
         version: 1.0.1
@@ -1032,6 +1035,10 @@ packages:
     hasBin: true
     peerDependencies:
       typescript: '>=5.0.0'
+
+  '@oxog/config@1.0.0':
+    resolution: {integrity: sha512-bguiImnoEVIsltwxiFz4k3lsDKDHfW1sIwtOqw7/7rmbzZKbglx37RkMbrW1IyhcDckQHnZFoZEn6lEowiks3Q==}
+    engines: {node: '>=18'}
 
   '@oxog/dragkit@1.0.1':
     resolution: {integrity: sha512-RUya4iWOVk57eyMpzD/3hJOB0wf6T2koP+UaEgaTHMEKZNzspJ9q7gsqqV5l8fEMJxiaxG+ibWg1oScsNpfPeA==}
@@ -3482,6 +3489,8 @@ snapshots:
   '@oxog/codeguardian@1.0.2(typescript@6.0.3)':
     dependencies:
       typescript: 6.0.3
+
+  '@oxog/config@1.0.0': {}
 
   '@oxog/dragkit@1.0.1(react@19.3.1)':
     optionalDependencies:

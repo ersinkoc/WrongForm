@@ -64,20 +64,29 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
   }
 }
 
-export async function runServer(options: ServerOptions): Promise<void> {
+export async function runServerProcess(start: (signal: AbortSignal) => Promise<RunningServer>,
+  onReady?: (server: RunningServer) => void): Promise<void> {
   const controller = new AbortController()
   const { signal } = controller
   const shutdown = () => controller.abort()
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
   try {
-    const server = await startServer(options, signal)
-    if (!signal.aborted) await once(signal, 'abort')
-    await server.stop()
+    const server = await start(signal)
+    try {
+      if (!signal.aborted) onReady?.(server)
+      if (!signal.aborted) await once(signal, 'abort')
+    } finally {
+      await server.stop()
+    }
   } catch (error) {
     if (!signal.aborted || error !== signal.reason) throw error
   } finally {
     process.off('SIGINT', shutdown)
     process.off('SIGTERM', shutdown)
   }
+}
+
+export function runServer(options: ServerOptions): Promise<void> {
+  return runServerProcess(signal => startServer(options, signal))
 }

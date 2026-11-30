@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { postgresDriver } from '@wrongform/postgres'
+import { PostgresJobQueue, postgresDriver, postgresOutboxSubscriber } from '@wrongform/postgres'
 import { runWrongformCli } from '@wrongform/server/cli'
 
-await runWrongformCli(postgresDriver)
+await runWrongformCli({ driver: postgresDriver, queue: (url, reportFailure) => new PostgresJobQueue(url, reportFailure), subscribe: postgresOutboxSubscriber })

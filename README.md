@@ -34,6 +34,17 @@ node tooling/wrongform-cli/dist/cli.js create-platform-admin \
 
 Komut kullanıcının kimliğini yazdırır. Varsayılan ayarlarda ilk girişte doğrulama uygulaması kurulumu gerekir.
 
+Dağıtımı yerelde açmak için JSON ayar dosyasını ve yönetim derlemesini verin. JSON içindeki veritabanı URL'leri doğrudan `wrongform_app` ve `wrongform_platform` rollerine bağlanır. Ayrı kurulum URL dosyası migration bağlantısını sağlar.
+
+```sh
+node tooling/wrongform-cli/dist/cli.js serve \
+  --config-file /run/secrets/wrongform-config.json \
+  --database-url-file /run/secrets/wrongform-database-url \
+  --admin-directory apps/admin/dist
+```
+
+Varsayılan birleşik mod yönetim arayüzünü `http://127.0.0.1:3000/admin/` adresinde açar. Dağıtım ayarını `--mode=api` veya `--mode=worker` ile geçersiz kılabilirsiniz.
+
 ## Şartnameler
 
 | Dosya | Ne anlatır |

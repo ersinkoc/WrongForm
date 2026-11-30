@@ -1,0 +1,141 @@
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { v } from '@oxog/vld'
+import { EventCatalog, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
+import { expect, test, vi } from 'vitest'
+import { identityDatabase } from './identity-test-fixture.js'
+import { postgresDriver } from './index.js'
+import { launchInstallationCli, runInstallationCli } from './installation-cli-test-fixture.js'
+
+const execute = promisify(execFile)
+const ready = v.object({ mode: v.enum(['api', 'worker', 'all']), port: v.number().int().positive().nullable() })
+const audit = { id: 'audit', package: '@wrongform/plugin-audit', version: '0.1.0', trust: 'core' } as const
+
+async function docker(args: string[]): Promise<string> {
+  const { stdout } = await execute('docker', args, { timeout: 12_000 })
+  return stdout.trim()
+}
+
+async function waitForReady(process: ReturnType<typeof launchInstallationCli>) {
+  const reported = vi.waitFor(() => {
+    const line = process.stdout().split('\n')[0]
+    expect(line, process.stderr()).toBeTruthy()
+    return ready.parse(JSON.parse(line ?? ''))
+  }, { timeout: 10_000, interval: 40 })
+  return Promise.race([reported, process.result.then(({ code, stderr }) => {
+    throw new Error(`Serve exited before readiness (${code}): ${stderr}`)
+  })])
+}
+
+async function stop(process: ReturnType<typeof launchInstallationCli>, signal: NodeJS.Signals = 'SIGTERM') {
+  if (process.child.exitCode === null && process.child.signalCode === null) process.child.kill(signal)
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([process.result, new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => {
+        process.child.kill('SIGKILL')
+        reject(new Error('Serve did not shut down after the signal'))
+      }, 7_000)
+    })])
+  } finally { clearTimeout(timeout) }
+}
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and combined modes with separate PostgreSQL login roles', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-serve-'))
+  const children: ReturnType<typeof launchInstallationCli>[] = []
+  const start = (args: readonly string[]) => {
+    const process = launchInstallationCli(['serve', ...args])
+    children.push(process)
+    return process
+  }
+  let container: string | undefined
+  try {
+    container = await docker(['run', '--rm', '-d', '--pull', 'never', '--tmpfs', '/var/lib/postgresql',
+      '--env', 'POSTGRES_USER=wrongform', '--env', 'POSTGRES_PASSWORD=serve-test-installer',
+      '--publish', '127.0.0.1::5432', 'postgres:19-alpine'])
+    const id = container
+    const address = await docker(['port', id, '5432/tcp'])
+    const port = v.string().regex(/^127\.0\.0\.1:\d+$/u).parse(address).split(':').at(-1)
+    const url = (user: string, password: string, database = 'wrongform') => `postgres://${user}:${password}@127.0.0.1:${port}/${database}`
+    const installer = url('wrongform', 'serve-test-installer')
+    await vi.waitFor(() => docker(['exec', id, 'pg_isready', '-h', '127.0.0.1', '-U', 'wrongform', '-d', 'wrongform']), { timeout: 9_000, interval: 100 })
+    const pool = postgresDriver({ url: installer, max: 2 })
+    try {
+      await runCoreMigrations(pool)
+      await pool.query("ALTER ROLE wrongform_app PASSWORD 'serve-test-app'")
+      await pool.query("ALTER ROLE wrongform_platform PASSWORD 'serve-test-platform'")
+      await pool.query('CREATE DATABASE wrongform_other')
+      const configPath = join(directory, 'wrongform-config')
+      const installationPath = join(directory, 'installation-url')
+      const otherPath = join(directory, 'other-url')
+      const config = { publicUrl: 'http://127.0.0.1', masterKey: Buffer.alloc(32, 65).toString('base64'), storage: { default: 'local' },
+        database: { url: url('wrongform_app', 'serve-test-app'), platformUrl: url('wrongform_platform', 'serve-test-platform'), poolSize: 2 },
+        plugins: [audit] }
+      await writeFile(configPath, JSON.stringify(config))
+      await writeFile(installationPath, installer)
+      await writeFile(otherPath, url('wrongform', 'serve-test-installer', 'wrongform_other'))
+      await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
+      await symlink(fileURLToPath(new URL('../../../plugins/audit/', import.meta.url)), join(directory, 'node_modules', audit.package), 'junction')
+      await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1,
+        plugins: { audit: { package: audit.package, version: audit.version, trust: audit.trust, permissions: ['audit:capture'] } } }))
+      const flags = (install = installationPath, file = configPath) => ['--config-file', file, '--database-url-file', install]
+      const invalidPath = join(directory, 'invalid.json')
+      await writeFile(invalidPath, JSON.stringify({ ...config, masterKey: 'private-invalid-secret' }))
+      const invalid = await runInstallationCli(['serve', ...flags(installationPath, invalidPath), '--mode=worker'])
+      expect(invalid.code).toBe(1)
+      expect(invalid.stderr).toContain('validation.wrongform_config')
+      expect(invalid.stderr).not.toContain('private-invalid-secret')
+      const wrongRolePath = join(directory, 'wrong-role.json')
+      await writeFile(wrongRolePath, JSON.stringify({ ...config, database: { ...config.database, url: installer } }))
+      const wrongRole = await runInstallationCli(['serve', ...flags(installationPath, wrongRolePath), '--mode=worker'])
+      expect(wrongRole.code).toBe(1)
+      expect(wrongRole.stderr).toContain('db.role_mismatch')
+      expect(wrongRole.stderr).not.toContain(installer)
+      const mismatch = await runInstallationCli(['serve', ...flags(otherPath), '--mode=worker'])
+      expect(mismatch.code).toBe(1)
+      expect(mismatch.stderr).toContain('db.database_mismatch')
+      const other = postgresDriver({ url: url('wrongform', 'serve-test-installer', 'wrongform_other'), max: 1 })
+      try { expect(await other.query("SELECT to_regnamespace('core') IS NULL AS clean")).toEqual([{ clean: true }]) }
+      finally { await other.close() }
+
+      const fixtureAdmin = fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url))
+      const httpFlags = ['--admin-directory', fixtureAdmin, '--port=0']
+      const api = start([...flags(), ...httpFlags, '--mode=api'])
+      const address = await waitForReady(api)
+      expect(address).toMatchObject({ mode: 'api', port: expect.any(Number) })
+      const base = `http://127.0.0.1:${address.port}`
+      expect(await (await fetch(base + '/readyz')).json()).toEqual({ status: 'ready' })
+      const html = await fetch(base + '/admin/platform/tenants', { headers: { accept: 'text/html' } })
+      expect(html.status).toBe(200)
+      expect(await html.text()).toContain('id="root"')
+
+      const outbox = new Outbox(identityDatabase(pool, ['outbox']), new EventCatalog())
+      const emit = (subject: string) => outbox.transaction({ tenantId: null, now: new Date(), requestId: newId('req'), actor: { kind: 'system' } },
+        tx => tx.emit('plan.created', { name: 'Serve fixture' }, { subject: { type: 'plan', id: subject } }))
+      const auditEntry = (event: string) => pool.query('SELECT action FROM core.audit_log WHERE source_event_id = $1', [event])
+      const first = await emit('first-plan')
+      expect(await pool.query('SELECT dispatched_at FROM core.outbox WHERE id = $1', [first.id])).toEqual([{ dispatched_at: null }])
+      const worker = start([...flags(), '--mode=worker', '--admin-directory', join(directory, 'absent')])
+      expect(await waitForReady(worker)).toEqual({ mode: 'worker', port: null })
+      await vi.waitFor(async () => expect(await auditEntry(first.id)).toEqual([{ action: 'plan.created' }]), { timeout: 7_000, interval: 50 })
+      expect((await stop(worker)).code).toBe(0)
+      expect((await stop(api, 'SIGINT')).code).toBe(0)
+
+      const combined = start([...flags(), ...httpFlags])
+      const combinedAddress = await waitForReady(combined)
+      expect(combinedAddress).toMatchObject({ mode: 'all', port: expect.any(Number) })
+      expect(await (await fetch(`http://127.0.0.1:${combinedAddress.port}/readyz`)).json()).toEqual({ status: 'ready' })
+      const second = await emit('second-plan')
+      await vi.waitFor(async () => expect(await auditEntry(second.id)).toEqual([{ action: 'plan.created' }]), { timeout: 7_000, interval: 50 })
+      expect((await stop(combined)).code).toBe(0)
+    } finally { await pool.close() }
+  } finally {
+    await Promise.allSettled(children.map(child => stop(child)))
+    try { if (container) await docker(['stop', '-t', '1', container]) }
+    finally { await rm(directory, { recursive: true, force: true }) }
+  }
+}, 60_000)

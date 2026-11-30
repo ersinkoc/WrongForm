@@ -6,11 +6,18 @@ import { createFirstPlatformAdmin, migratePluginInstallation, PluginInstallation
 import type { DatabaseDriver, DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { firstPartyCorePackages } from './core-packages.js'
+import { serveFromCli } from './serve-cli.js'
+import type { CliInfrastructure } from './serve-cli.js'
 
 const maxPasswordBytes = 4 * 1_024 + 2
 const connectionOptions = v.object({ 'database-url-file': v.string().min(1) })
 const adminOptions = connectionOptions.extend({ email: v.string().min(1), name: v.string().min(1) })
 const migrateOptions = connectionOptions.extend({ directory: v.string().min(1).exactOptional() })
+const serveOptions = migrateOptions.extend({
+  'config-file': v.string().min(1), mode: v.enum(['api', 'worker', 'all']).exactOptional(),
+  host: v.string().min(1), port: v.number().int().min(0).max(65_535),
+  'admin-directory': v.string().min(1).exactOptional(), 'browser-directory': v.string().min(1).exactOptional(),
+})
 const connectionFlag = '--database-url-file <path>'
 const connectionDescription = 'File containing the PostgreSQL installation connection URL'
 const databaseUrl = v.string().trim().refine(value => {
@@ -85,8 +92,28 @@ function installationFailure(message: string, error: unknown): CLIError {
   return new CLIError(error instanceof WfError ? `${message} (${error.code})` : message, 'INSTALLATION_FAILED')
 }
 
-export async function runWrongformCli(driver: DatabaseDriver, args = process.argv.slice(2)): Promise<void> {
+export async function runWrongformCli(infrastructure: CliInfrastructure, args = process.argv.slice(2)): Promise<void> {
+  const { driver } = infrastructure
   const cli = new CLIImplementation({ name: 'wrongform', description: 'WrongForm installation commands', strict: true })
+  cli.command('serve')
+    .describe('Start the API, worker or combined server')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--config-file <path>', 'JSON deployment configuration file', { required: true })
+    .option('--directory <path>', 'Plugin installation directory')
+    .option('--mode <name>', 'Override the configured mode with api, worker or all')
+    .option('--host <name>', 'HTTP listener address', { default: '127.0.0.1' })
+    .option('--port <number>', 'HTTP listener port', { default: 3000 })
+    .option('--admin-directory <path>', 'Admin application distribution directory')
+    .option('--browser-directory <path>', 'Override the shared browser distribution directory')
+    .action(async ({ options }) => {
+      const parsed = serveOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('Invalid serve options', 'INVALID_OPTIONS')
+      try {
+        await serveFromCli(infrastructure, parsed.data, () => readDatabaseUrl(parsed.data['database-url-file']))
+      } catch (error) {
+        throw error instanceof CLIError ? error : installationFailure('Could not run the server', error)
+      }
+    })
   cli.command('create-platform-admin')
     .describe('Create the first platform administrator using a password from stdin')
     .option(connectionFlag, connectionDescription, { required: true })

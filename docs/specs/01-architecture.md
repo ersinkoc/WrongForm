@@ -54,6 +54,10 @@ Kurulum binarisi `tooling/wrongform-cli` içinden sunucu komutlarını Postgres 
 
 `wrongform plugins list --database-url-file <yol>` PostgreSQL'deki platform eklenti envanterini kimliğe göre sıralı JSON olarak okur. Kayıtlar kurulum durumu, aday özeti ve izin üstverisini içerir. `pnpm db:migrate` migration komutuna aynı seçenekleri geçirir.
 
+`wrongform serve --config-file <json> --database-url-file <yol>` açıkça seçilen bir JSON dağıtım dosyasını `@oxog/config` ile ayrıştırır ve çekirdek ayar şemasıyla doğrular. JSON doğrudan WrongForm ayar nesnesidir. `--mode` ayardaki modu geçersiz kılar. Eklenti kurulum dizini ayar dosyasının dizinidir ve `--directory` ile değiştirilebilir. HTTP modları `--admin-directory` ile yönetim derlemesini alır. Ortak tarayıcı dağıtımı sunucu paketinden gelir ve `--browser-directory` ile değiştirilebilir. HTTP varsayılanı `127.0.0.1:3000` olur ve `--host` ile `--port` seçenekleri kabul edilir. Hazır süreç mod ve bağlı HTTP portunu JSON olarak bildirir. Worker için port `null` olur.
+
+Kurulum URL'si migration yetkisi taşıyan bağlantıdır. Çalışma zamanı `database.url` ve `database.platformUrl` üzerinden doğrudan `wrongform_app` ve `wrongform_platform` rolleriyle bağlanır. Açılış üç bağlantının aynı veritabanına ait olduğunu migration öncesi denetler. pg-boss ve outbox dinleyicisi platform rolünü kullanır. `wrongform.config.ts` ve `WRONGFORM_*` yükleme kuralları P1-T07g kapsamındadır.
+
 ## 4. Kernel açılış sırası
 
 1. Konfigürasyonu yükle (`@oxog/config` + `@oxog/envguard`); `WRONGFORM_*` ortam değişkenleri ve `wrongform.config.ts`.
