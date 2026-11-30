@@ -89,6 +89,10 @@ BEGIN
   IF (SELECT array_agg(email ORDER BY email) FROM core.tenant_member_directory) IS DISTINCT FROM ARRAY['a@example.test']::text[] THEN
     RAISE EXCEPTION 'Member directory does not restrict profiles to the current tenant';
   END IF;
+  IF core.resolve_invitee('tnt_b', 'user', 'usr_b', 'outside@example.test', 'usr_fixture') IS NOT NULL OR
+     core.resolve_invitee('tnt_a', 'user', 'usr_a', 'forbidden@example.test', 'usr_fixture') IS NOT NULL THEN
+    RAISE EXCEPTION 'Invitee lookup requires matching tenant and member management permission';
+  END IF;
   PERFORM set_config('app.tenant_id', '', true);
 END
 $$;

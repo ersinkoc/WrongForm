@@ -46,6 +46,17 @@ export class EventConsumers {
     handler?: TransactionalEventHandler,
     accepts?: EventSubscription['accepts'],
   ): EventSubscription {
+    if (owner.id === 'core') throw new WfError('event.consumer_invalid', 'The core consumer namespace is reserved')
+    return this.#register(owner, pattern, name, handler, accepts)
+  }
+
+  registerCore(pattern: string, name: string, handler: TransactionalEventHandler): EventSubscription {
+    return this.#register({ id: 'core', trust: 'core' }, pattern, name, handler)
+  }
+
+  #register(owner: EventConsumerOwner, pattern: string, name: string, handler?: TransactionalEventHandler,
+    accepts?: EventSubscription['accepts'],
+  ): EventSubscription {
     if (!pluginIdSchema.safeParse(owner.id).success || !consumerName.safeParse(name).success ||
         !eventPattern.safeParse(pattern).success) {
       throw new WfError('event.consumer_invalid', 'Invalid event consumer name or pattern')
@@ -72,6 +83,7 @@ export class EventConsumers {
   }
 
   unregisterPlugin(pluginId: string): void {
+    if (pluginId === 'core') return
     for (const [id, subscription] of this.#subscriptions) {
       if (subscription.owner.id === pluginId) this.#subscriptions.delete(id)
     }

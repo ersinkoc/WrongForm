@@ -30,7 +30,7 @@ async function loadMember(sql: SqlExecutor, tenantId: string, id: string) {
   return versioned('member', row, readMember, true)
 }
 
-async function checkRole(sql: SqlExecutor, tenantId: string, roleId: string, allowed: ReadonlySet<string>): Promise<Role> {
+export async function checkMemberRole(sql: SqlExecutor, tenantId: string, roleId: string, allowed: ReadonlySet<string>): Promise<Role> {
   const [row] = await sql.query(`
     SELECT key, is_system AS "isSystem", permissions FROM core.roles
     WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL FOR SHARE
@@ -41,7 +41,7 @@ async function checkRole(sql: SqlExecutor, tenantId: string, roleId: string, all
   return role
 }
 
-async function checkGrants(sql: SqlExecutor, tenantId: string, userId: string, roleIds: readonly string[], allowed: ReadonlySet<string>) {
+export async function checkMemberGrants(sql: SqlExecutor, tenantId: string, userId: string, roleIds: readonly string[], allowed: ReadonlySet<string>) {
   const rows = await sql.query(`
     SELECT g.permissions FROM core.workspace_grants g
     JOIN core.workspaces w ON w.tenant_id = g.tenant_id AND w.id = g.workspace_id
@@ -89,10 +89,10 @@ export function createTenantMemberRoutes({ kernel }: { readonly kernel: TenantMa
     const result = await mutate(async (tx, { tenantId }, allowed) => {
       const member = await loadMember(tx, tenantId, id)
       checkRevision(request, member.etag)
-      const before = await checkRole(tx, tenantId, member.body.roleId, allowed)
-      await checkGrants(tx, tenantId, member.body.userId, [member.body.roleId, roleId], allowed)
+      const before = await checkMemberRole(tx, tenantId, member.body.roleId, allowed)
+      await checkMemberGrants(tx, tenantId, member.body.userId, [member.body.roleId, roleId], allowed)
       if (roleId === member.body.roleId) return member
-      const after = await checkRole(tx, tenantId, roleId, allowed)
+      const after = await checkMemberRole(tx, tenantId, roleId, allowed)
       await keepOwner(tx, tenantId, member.body, before)
       await tx.query('UPDATE core.memberships SET role_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, id, roleId])
       await tx.emit('member.updated', { userId: member.body.userId, roleKey: after.key }, { subject: { type: 'membership', id } })
@@ -107,10 +107,13 @@ export function createTenantMemberRoutes({ kernel }: { readonly kernel: TenantMa
       await mutate(async (tx, { tenantId }, allowed) => {
         const { body, etag } = await loadMember(tx, tenantId, id)
         checkRevision(request, etag)
-        const role = await checkRole(tx, tenantId, body.roleId, allowed)
-        await checkGrants(tx, tenantId, body.userId, [body.roleId], allowed)
+        const role = await checkMemberRole(tx, tenantId, body.roleId, allowed)
+        await checkMemberGrants(tx, tenantId, body.userId, [body.roleId], allowed)
         await keepOwner(tx, tenantId, body, role)
-        await tx.query(`UPDATE core.memberships SET status = 'removed', invite_token_hash = NULL WHERE tenant_id = $1 AND id = $2`, [tenantId, id])
+        await tx.query(`
+          UPDATE core.memberships SET status = 'removed', invite_token_hash = NULL, invite_expires_at = NULL, invite_delivery = NULL
+          WHERE tenant_id = $1 AND id = $2
+        `, [tenantId, id])
         await tx.query(`
           UPDATE core.workspace_grants SET revoked_at = statement_timestamp()
           WHERE tenant_id = $1 AND principal_type = 'user' AND principal_id = $2 AND revoked_at IS NULL

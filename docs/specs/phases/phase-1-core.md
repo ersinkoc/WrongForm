@@ -96,7 +96,7 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 - İstemci IP'si TCP eşinin adresinden başlar. `X-Forwarded-For` sağdan sola yalnız `trustedProxies` eşleşmeleri boyunca izlenir ve ilk güvenilmeyen adres seçilir. Zincirin kullanılan bölümünde geçersiz adres varsa TCP eşine dönülür. IPv4 eşlemeli IPv6 adresleri tek IPv4 biçimine alınır.
 - CSRF: doğrulanmış cookie oturumuyla durum değiştiren isteklerde `X-WF-CSRF` ve tekil `wf_csrf` cookie'si, sunucunun oturuma bağladığı CSRF token'ıyla eşleşmelidir. Başarısızlık `403 auth.csrf_invalid` döner. Doğrulanmış API anahtarı ve respondent token'ı bu kontrolden muaftır.
 - HTTP yanıtları `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` ve CSP taşır. CSP, aynı origin modüllerine ve istek başına nonce'lu script ve stil öğelerine izin verir. HTML yanıtları önbelleğe alınmaz. Faz 1 varsayılanında iframe içinde gösterim kapalıdır. HTTPS public URL yapılandırıldığında HSTS uygulanır.
-- Rate limit: rota, güvenilir istek bağlamından politika ve anahtar seçer. `login`, `login-ip`, `magic`, `magic-ip`, `mfa`, `mfa-ip` ve `api` anahtarlarının öznesi, kurulum anahtarından türetilen HMAC ile saklanır. Postgres, her anahtarın kayan penceresini ve kabul kararını yönetir (§2.8). Süreç içi `@oxog/cachekeeper` en fazla bir saniye süreyle yalnız ret kararını tutar.
+- Rate limit: rota, güvenilir istek bağlamından politika ve anahtar seçer. `login`, `login-ip`, `magic`, `magic-ip`, `mfa`, `mfa-ip`, `invitation-ip` ve `api` anahtarlarının öznesi, kurulum anahtarından türetilen HMAC ile saklanır. Postgres, her anahtarın kayan penceresini ve kabul kararını yönetir (§2.8). Süreç içi `@oxog/cachekeeper` en fazla bir saniye süreyle yalnız ret kararını tutar.
 - Statik: `/admin/*` → `apps/admin/dist`. Admin Vite derlemesinin `base` değeri `/admin/` olur. `index.html`, modül script'lerinden önce tek bir `<!-- wrongform:import-map -->` işareti taşır. Sunucu açılışta dağıtımın dosyalarını yükler. HTML gezinmeleri shell'e döner ve aynı isteğin CSP nonce'u ile doğrulanmış admin oturumuna ait builder import map'i alır. Anonim shell yalnız ortak modülleri alır. Statik dosyalar ETag ile yeniden doğrulanabilir. `/_plugins/*` immutable cache kullanır.
 - **Import map** (`apps/server/src/http/import-map.ts`): güvenilir tenant bağlamında etkin eklentilerin seçilen istemci girişleri ve dağıtımın sağladığı ortak modül URL'leri, her biri için SRI (`01 §7`).
 
@@ -877,9 +877,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Canlı HTTP ve Postgres testleri tenant izolasyonu, CSRF, cursor, revizyon, rol ve grant kapsamı, eşzamanlı sahip kaybı, askıya alınmış tenant ve başarısız outbox yazımında atomik geri alma durumlarını doğrular.
 - Doğrulama: Postgres 19 ve canlı HTTP testi, iki eşzamanlı işlemden sonra bir sistem sahibinin kaldığını, iptal edilen erişimin yeniden etkinleştirme ile geri dönmediğini ve doğrulama sonrası yetkisini kaybeden isteğin üye listesini alamadığını gösterir.
 
+### P1-T18h — Tenant davetleri ve kabul
+
+- [x] Durum
+- Bağımlılık: P1-T10, P1-T11a, P1-T16f, P1-T17d, P1-T18g
+- Referans: `02 §11`, `03 §1–§3`, `06 §6.4`, `07 §2, §4.2`, bu dosya §2.4, §2.6, `ADR 0083`, `ADR 0094`
+- Dosyalar: `apps/server/src/{api/schemas/tenant-invitations,index,services/tenancy/{invitation*,member-routes,creation-requests}}.ts`, `packages/kernel/{migrations/0014_tenant_invitations.sql,src/{db/migrate.test,events/{consumers,dispatcher,processor}*,identity/invitation-tokens*,index,security/rate-limit}.ts}`, `packages/postgres/src/{tenant-invitations.integration.test,schema/identity}.ts`, `tooling/db-tests/phase-1-rls.sql`
+- İş: E-posta adresine üyelik daveti çıkar, tek kullanımlık token ile kabul et ve mevcut olay işçisi üzerinden `invite` bildirimini teslim et. Davet ve kabul kotayı, tenant durumunu ve güncel üyeliği denetler.
+- Kabul kriterleri: Canlı HTTP, Postgres ve olay işçisiyle rol kapsamı, idempotent tekrar, tek kullanımlık tüketim, expiry, yeniden davet, tenant ve kota yarışları, rollback ve bildirim cephesine güvenli teslim doğrulanır. SMTP ve Mailpit teslimi P1-T17e, yönetim davet sayfası P1-T22 kapsamındadır.
+- Doğrulama: Postgres 19 ve pg-boss testi, son koltuğu eşzamanlı iki davetten yalnız birinin ayırdığını, yenilenen davetin eski kuyruk işini etkisiz kıldığını ve eşzamanlı iki kabulden yalnız birinin üyeliği etkinleştirdiğini gösterir. Geçici bildirim hatası yeniden denenir ve kabul olayı hatasında durum geri alınır.
+
 ### P1-T18 — Tenancy, RBAC, workspace'ler
 - [ ] Durum
-- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g
+- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h
 - Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
 - Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.

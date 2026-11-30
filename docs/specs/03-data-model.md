@@ -22,7 +22,7 @@ Kernel, iki bağlantı adresini ayrı ayrı doğrular ve doğrudan beklenen otur
 
 `runMigrations`, çekirdek migration'ını ve doğrulanmış eklentilerin `migrations/` dosyalarını aynı transaction içinde uygular. Eklentiler bağımlılık sırasıyla işlenir. Her eklentinin kalıcı şeması `plugin_<id_alt_cizgili>` ve migration rolü `wrongform_migrate_<id_alt_cizgili>` olur. Rol oturum açamaz, başka rollerin üyesi olamaz ve kendi şeması haricinde kalıcı nesne oluşturma yetkisi taşımaz. Geçici çalıştırma fonksiyonu eklentinin rolüne ait olur. Fonksiyonun varsayılan PUBLIC çalıştırma yetkisi kaldırılır ve fonksiyon uygulamadan sonra silinir. Eklentinin arama yolu kendi şemasıdır ve sistem katalogları PostgreSQL tarafından çözümlenir.
 
-Başlangıç migration'ı veritabanı kurulum rolüyle transaction içinde yürütülür. `wrongform_platform`, `core` schema'sının ve çekirdek tabloların sahibi olur. `wrongform_app` üyesiz ve `NOBYPASSRLS` bir login rolüdür. Uygulama rolü tenant tablolarına ve plan okumalarına erişir. Global kimlik, sıraya alma yönetimi ve migration kayıtları kernel'in izinli platform yollarından erişilir. Rol kimlik bilgileri kurulumda sağlanır.
+Başlangıç migration'ı veritabanı kurulum rolüyle transaction içinde yürütülür. `wrongform_platform`, `core` schema'sının ve çekirdek tabloların sahibi olur. `wrongform_app` üyesiz ve `NOBYPASSRLS` bir login rolüdür. Uygulama rolü tenant tablolarına, plan okumalarına ve belgelenmiş tenant kapsamlı üyelik arayüzlerine erişir. Global kimlik tablolarına, sıraya alma yönetimine ve migration kayıtlarına doğrudan erişim kernel'in izinli platform yollarından yapılır. Rol kimlik bilgileri kurulumda sağlanır.
 
 ## 2. RLS kalıbı
 
@@ -81,6 +81,7 @@ core.memberships (
   role_id text NOT NULL,
   status text NOT NULL CHECK (status IN ('invited','active','removed')),
   invite_token_hash text, invited_by text, created_at timestamptz NOT NULL DEFAULT now(),
+  revision bigint NOT NULL DEFAULT 1, invite_expires_at timestamptz, invite_delivery jsonb,
   UNIQUE (tenant_id, user_id), FOREIGN KEY (tenant_id, role_id) REFERENCES core.roles (tenant_id, id)
 )
 core.workspaces (
@@ -123,7 +124,9 @@ Yeni tenant kurulumu, ilgili satırları ve `tenant.created` ile ilk `member.joi
 
 `0012_workspace_management.sql` çalışma alanı arşivi, grant iptali ve revizyonları ekler. Aktif alt alan ve grant yazımları hedef alan satırını paylaşımlı kilitle doğrular. Çalışma alanı ağacı ve grant yönetimi değişiklikleri tenant satırına yazım kilidi alır. İptal edilen grant rol arşivini engellemez.
 
-`0013_tenant_membership_management.sql` üyelik revizyonunu ve salt okunur `core.tenant_member_directory` görünümünü ekler. Görünüm `app.tenant_id` ile sınırlandırılır ve üyelik alanlarıyla birlikte global kimlikten yalnız ad ve e-posta sunar. Aktif ve davetli kayıtlar görünür. Uygulama rolünün global kullanıcı tablosuna doğrudan erişimi kapalıdır. Üyelik yazımları tenant satırı kilidi altında son aktif sistem sahibi kontrolü, erişim iptalleri ve olay yazımıyla birlikte yürür.
+`0013_tenant_membership_management.sql` üyelik revizyonunu ve salt okunur `core.tenant_member_directory` görünümünü ekler. Görünüm `app.tenant_id` ile sınırlandırılır. Aktif ve davetli kayıtlar için üyelik alanları, ad ve e-posta görünür. Uygulama rolünün global kullanıcı tablosuna doğrudan erişimi kapalıdır. Üyelik yazımları tenant satırı kilidi altında son aktif sistem sahibi kontrolü, erişim iptalleri ve olay yazımıyla birlikte yürür.
+
+`0014_tenant_invitations.sql` davet süresini, şifreli teslim zarfını ve tenant izniyle sınırlı hesap eşleme işlevini ekler. Görünüm, teslim için hesap dilini ve hesabın etkinlik durumunu da sunar. Davet durumundaki üyelik, etkin tenant kapsamında ve doğrulanmış üyelik yönetimi yetkisiyle kullanıcı adresine eşlenir. Yeni adres asgari, parolasız kullanıcı kaydı oluşturur. Hesap eşleme, kota, üyelik ve olay aynı transaction'da işlenir. Token özeti geçerli hesap adresini, tenant ve üye kimliklerini bağlar. Teslim, kabul ve kaldırma şifreli zarfı temizler. Zarfın tek başına temizlenmesi üyelik revizyonunu değiştirmez.
 
 `api_keys.token_hash` tüm Bearer token'ın SHA-256 özetidir. `prefix` görüntülenebilir ilk 12 karakterdir. Token'ın tenant bölümü RLS kapsamını seçer. Anahtarın sahibi, rolü, geçerlilik süresi ve iptal durumu doğrulanır. Oluşturma tekrarında gereken token, tenant ve aktöre bağlı sürümlü şifreli zarf olarak `tenant_creation_requests` tablosunda saklanır.
 

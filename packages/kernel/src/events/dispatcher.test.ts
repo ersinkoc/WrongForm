@@ -39,7 +39,7 @@ function fixture(rows = [row(tenantId), row(null)], notices?: LocalEventNotifica
   consumers.register({ id: 'audit-core', trust: 'core' }, '*', 'events')
   const enqueueBatch = vi.fn(async () => {})
   const dispatcher = new OutboxDispatcher(db, consumers, { enqueueBatch }, notices)
-  return { dispatcher, enqueueBatch, query, tx, commit }
+  return { dispatcher, consumers, enqueueBatch, query, tx, commit }
 }
 
 afterEach(() => { vi.useRealTimers() })
@@ -69,6 +69,16 @@ test('uses the same transaction for enabled deliveries and marks the selected ro
   expect(query.mock.calls.filter(([statement]) => statement.includes('UPDATE core.outbox')).map(([, values]) => values)).toEqual([
     [tenantId, [row(tenantId).id]], [null, [row(null).id]],
   ])
+})
+
+test('routes core tasks independently of tenant plugin enablement and reserves their names', async () => {
+  const { dispatcher, consumers, enqueueBatch, tx } = fixture([row(tenantId)])
+  expect(() => consumers.register({ id: 'core', trust: 'core' }, '*', 'deliver')).toThrow()
+  const subscription = consumers.registerCore('tenant.created', 'deliver', () => {})
+  consumers.unregisterPlugin('core')
+  expect(consumers.get(subscription.id)).toBe(subscription)
+  await expect(dispatcher.runOnce()).resolves.toBe(1)
+  expect(enqueueBatch).toHaveBeenCalledWith('evt.core.deliver', [{ event: row(tenantId).payload }], tx)
 })
 
 test('leaves outbox rows pending when queueing fails or the stored routing metadata disagrees', async () => {

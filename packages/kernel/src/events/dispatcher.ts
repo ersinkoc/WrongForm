@@ -51,7 +51,7 @@ export class OutboxDispatcher {
         const matches = this.consumers.match(event.type)
         if (!matches.length) continue
         let enabled = tenant === null ? undefined : enabledByTenant.get(tenant)
-        if (tenant !== null && !enabled) {
+        if (tenant !== null && !enabled && matches.some(consumer => consumer.owner.id !== 'core')) {
           const rows: readonly { readonly plugin_id: string }[] = installed.parse(await tx.query(
             'SELECT plugin_id FROM core.tenant_plugins WHERE tenant_id = $1 AND enabled', [tenant],
           ))
@@ -59,7 +59,7 @@ export class OutboxDispatcher {
           enabledByTenant.set(tenant, enabled)
         }
         for (const consumer of matches) {
-          if (enabled ? !enabled.has(consumer.owner.id) : consumer.owner.trust !== 'core') continue
+          if (consumer.owner.id !== 'core' && (tenant === null ? consumer.owner.trust !== 'core' : !enabled?.has(consumer.owner.id))) continue
           const name = `evt.${consumer.id}`
           const batch = deliveries.get(name) ?? []
           batch.push({ event })

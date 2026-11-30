@@ -48,13 +48,13 @@ export class EventProcessor {
 
     const { handler, owner } = subscription
     const origin = {
-      tenantId: event.tenantId, actor: { kind: 'plugin', id: owner.id } as const,
+      tenantId: event.tenantId, actor: owner.id === 'core' ? { kind: 'system' } as const : { kind: 'plugin', id: owner.id } as const,
       requestId: event.correlationId, now: this.now(),
     }
     return {
       origin,
       run: async (transaction: OutboxTransaction): Promise<EventConsumption> => {
-        if (event.tenantId !== null) {
+        if (event.tenantId !== null && owner.id !== 'core') {
           const enabled = await transaction.query(`
             SELECT 1 FROM core.tenant_plugins
             WHERE tenant_id = $1 AND plugin_id = $2 AND enabled

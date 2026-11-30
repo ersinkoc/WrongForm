@@ -63,6 +63,8 @@ export const memberships = core.table('memberships', {
   invitedBy: text('invited_by'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
+  inviteExpiresAt: timestamptz('invite_expires_at'),
+  inviteDelivery: jsonObject('invite_delivery'),
 }, table => [
   check('memberships_status_check', sql`${table.status} IN ('invited', 'active', 'removed')`),
   unique('memberships_tenant_id_user_id_key').on(table.tenantId, table.userId),

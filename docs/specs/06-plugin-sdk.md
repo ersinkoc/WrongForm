@@ -310,6 +310,8 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 
 `member.removed`, üyelikle birlikte kaldırılan doğrudan workspace grant'lerini ve iptal edilen tenant API anahtarlarını da temsil eder.
 
+Çekirdek bildirim tüketicisi `member.invited` olayından davet teslimini başlatır. Tüketici çekirdek tarafından kaydedilir ve eklenti etkinliğine bağlanmaz. Eklentilerin abonelik yetkileri normal şekilde denetlenir. Olay, bildirim kuyruğu ve audit yükleri e-posta adresi veya davet bağlantısı taşımaz.
+
 `submission.created` payload'ı değerleri içerir; `sensitive` alanlar Faz 7'den itibaren payload'da `"[encrypted]"` olarak yer alır.
 
 ## 7. Sunucu bağlamı (`defineServer`)
