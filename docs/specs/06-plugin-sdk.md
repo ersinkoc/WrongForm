@@ -64,6 +64,8 @@ Konfigürasyon kapsamı bildiren eklentinin sunucu bundle'ı, çalışma zamanı
 
 Sunucu girişi varsayılan export olarak `defineServer` tarafından döndürülen setup fonksiyonunu sunar. Kernel, sürüm ve kurulum kontrollerinden sonra modülü bağımlılık sırasıyla değerlendirir.
 
+`definePlugin` kaynak manifestinin TypeScript tipini korur. Derleyici, dağıtım şemasının doğrulama ve bütünlük kontrollerini paketleme ve kernel yükleme sınırında uygular. `defineServer`, `defineRuntime`, `defineBuilder` ve `definePrint` tipli setup fonksiyonunu döndürür. İstemci giriş noktası `@wrongform/plugin-sdk/client`, runtime, builder ve print deklarasyonlarını sunar.
+
 ## 3. Tanım yardımcıları (shared)
 
 ```ts

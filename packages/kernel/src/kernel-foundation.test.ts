@@ -1,6 +1,13 @@
-import { expect, test } from 'vitest'
+import { expect, expectTypeOf, test } from 'vitest'
+import type { PluginContribution, PluginEntry } from '@wrongform/plugin-sdk'
 import { createRegistryCatalog, newId, Registry, RequestContextStore, ServiceRegistry, toProblem, WfError } from './index.js'
-import type { RequestContext } from './index.js'
+import { pluginEntryNames } from './index.js'
+import type { RegistryName, RequestContext } from './index.js'
+
+test('keeps the SDK manifest in sync with kernel entry and contribution names', () => {
+  expectTypeOf<PluginContribution>().toEqualTypeOf<RegistryName>()
+  expectTypeOf<PluginEntry>().toEqualTypeOf<(typeof pluginEntryNames)[number]>()
+})
 
 test.each([
   ['forms.not_found', 404, 'Not Found'], ['auth.unauthenticated', 401, 'Unauthorized'],

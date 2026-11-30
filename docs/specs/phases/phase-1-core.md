@@ -520,12 +520,20 @@ core.rate_limit_buckets (
 - Kabul kriterleri: `127.0.0.1`, `169.254.169.254`, `[::1]`, `10.0.0.1`'e çözülen alan adları ve yönlendirmeler reddedilir.
 - Açık bağımlılık: RequestKit'in istek başına bağlanılacak doğrulanmış IP'yi taşıyan transport ve elle yönlendirme API'si gerekir. `ADR 0043` upstream gereksinimini kaydeder.
 
+### P1-T13a — SDK: kaynak manifesti ve girişler
+- [x] Durum
+- Bağımlılık: P1-T07, P1-T08
+- Referans: `06 §1, §2, §7, §8`
+- Dosyalar: `packages/plugin-sdk/src/{manifest,server,runtime,builder,print,types,index,client}.ts`, `packages/plugin-sdk/package.json`, `packages/kernel/src/kernel-foundation.test.ts`
+- İş: Kaynak manifesti ve dört giriş için tipli tanım yardımcıları. İstemci alt yolu ve kernel katkı adlarıyla derleme denetimi.
+- Kabul kriterleri: Yardımcılar kaynak manifestin literal tipini ve giriş fonksiyonlarının kimliğini korur. İstemci alt yolu sunucu girişini içermez.
+
 ### P1-T13 — `@wrongform/plugin-sdk`
 - [ ] Durum
-- Bağımlılık: P1-T07, P1-T08
+- Bağımlılık: P1-T13a
 - Referans: `06-plugin-sdk.md` (tamamı)
 - Dosyalar: `packages/plugin-sdk/src/{index,manifest,define,server,runtime,builder,print,hooks,events,types}.ts`, `client.ts` (istemci giriş noktası)
-- İş: `definePlugin`, `defineServer/Runtime/Builder/Print`, `defineFieldType/Validator/Function/DataSource/RemoteValidator/Block`, tüm ctx arayüzleri (Faz 2-8 cepheleri dahil; henüz implementasyonu olmayan cepheler arayüz olarak tanımlı), `HookMap`, event tipleri, `FieldRendererProps`.
+- İş: `defineFieldType/Validator/Function/DataSource/RemoteValidator/Block`, tüm ctx arayüzleri (Faz 2-8 cepheleri dahil; henüz implementasyonu olmayan cepheler arayüz olarak tanımlı), `HookMap`, event tipleri, `FieldRendererProps`.
 - Kabul kriterleri: SDK'nın public API'si `api-extractor` benzeri kendi scriptimizle `packages/plugin-sdk/api.md`'ye dökülür ve CI'da değişiklik denetlenir.
 
 ### P1-T14 — `@wrongform/testing`
