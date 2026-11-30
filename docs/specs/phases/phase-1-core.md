@@ -856,12 +856,22 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 ### P1-T23 — `core-functions` ve `example-hello` eklentileri
 - [ ] Durum
-- Bağımlılık: P1-T23a, P1-T23b, P1-T16
+- Bağımlılık: P1-T23a, P1-T23b, P1-T23c, P1-T16
 - Referans: `05 §6`, `06 §8`
 - Dosyalar: `plugins/core-functions/*`, `plugins/example-hello/*`, `apps/server/test/plugin-environments.e2e.ts`
 - İş: `core-functions` engine stdlib'ini `functions` registry'sine kaydeder (sunucu ve runtime). `example-hello`: bir alan tipi (`hello`), bir fonksiyon (`hello.greet`), bir hook (`form.beforePublish` no-op), bir event aboneliği, bir HTTP route, dört entry. E2E testi: sunucu açılır, eklenti `installed`; Playwright ile bir test sayfası import map üzerinden `runtime`, `builder`, `print` bundle'larını yükler ve kayıtların gerçekleştiğini doğrular.
-- Kabul kriterleri: Çıkış kapısının ilk maddesi bu testle kanıtlanır.
-- Sunucu entegrasyonu: Gerçek eklenti bağlamı `ctx.http.route` ve `ctx.log` katkılarını karşılamalıdır. CLI uyumluluk testi rota kaydını kendi test bağlamında doğrular.
+- Kabul kriterleri: Çıkış kapısındaki dört ortam doğrulaması bu testle kanıtlanır.
+- Sunucu entegrasyonu: `ctx.log` üzerinden event log çıktısı P1-T16i'ye bağlıdır.
+
+### P1-T23c — Canlı sunucu ve tarayıcı eklenti yükleme testi
+
+- [x] Durum
+- Bağımlılık: P1-T16d, P1-T16h, P1-T23b
+- Referans: `06 §7–§10`, `07 §1, §3`, `ADR 0077`, `ADR 0079`
+- Dosyalar: `apps/server/test/plugin-environments.e2e.ts`, `apps/server/{package.json,tsconfig.json}`, `vitest.config.ts`
+- İş: CLI ile üretilen `example-hello` dağıtımını kurulum kilidiyle kernel'e yükle. Gerçek HTTP sunucusundan sunucu katkısını çağır. Chromium'da tenant ve entry kapsamlı import map ile runtime, builder ve print modüllerini çalıştır.
+- Kabul kriterleri: Kernel sunucu alanını, WFX işlevini ve event aboneliğini kaydeder, HTTP rotası selamlama döner. Chromium üç istemci kaydını ve runtime ile print bileşenlerinin çıktısını doğrular.
+- Doğrulama: `pnpm verify` içindeki canlı sunucu testi, üretim CLI ve ortak tarayıcı paketleriyle dört ortamı doğrular.
 
 ### P1-T24 — Paketleme ve kurulum
 - [ ] Durum
@@ -890,7 +900,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 ## 4. Çıkış kapısı
 
 - [ ] `pnpm verify` ve tüm E2E testleri yeşil; kapsam eşikleri sağlanıyor.
-- [ ] P1-T23 testi: `example-hello` eklentisi dört ortamda yükleniyor.
+- [x] P1-T23c testi: `example-hello` eklentisi dört ortamda yükleniyor.
 - [x] P1-T25a: istemci-sunucu engine sapması sıfır (3 tarayıcı motoru + Node).
 - [ ] P1-T09 RLS testi: tenant'lar arası sıfır sızıntı.
 - [ ] Docker compose ile sıfırdan kurulum çalışıyor (P1-T24).

@@ -1,5 +1,5 @@
 import { playwright } from '@vitest/browser-playwright'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
@@ -18,6 +18,7 @@ export default defineConfig({
       {
         test: {
           name: 'node',
+          include: [...configDefaults.include, 'apps/server/test/plugin-environments.e2e.ts'],
           exclude: ['**/node_modules/**', '**/dist/**', '**/*.browser.test.{ts,tsx}'],
         },
       },

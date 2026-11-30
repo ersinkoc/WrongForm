@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean && wrongform-browser-assets dist/browser-assets",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
-    "lint": "eslint src"
+    "lint": "eslint src test"
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
