@@ -46,14 +46,16 @@ Tenant içi rol ve workspace referansları `(tenant_id, id)` çiftine bağlanır
 core.plans (
   id text PK, name text NOT NULL,
   limits jsonb NOT NULL,            -- {forms, members, submissionsPerMonth, storageBytes, aiTokensPerMonth, customDomains}; null = sınırsız
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  revision bigint NOT NULL DEFAULT 1
 )
 core.tenants (
   id text PK, slug text UNIQUE NOT NULL CHECK (slug ~ '^[a-z0-9][a-z0-9-]{1,47}$'),
   name text NOT NULL, status text NOT NULL CHECK (status IN ('active','suspended','deleted')),
   plan_id text NOT NULL REFERENCES core.plans,
   settings jsonb NOT NULL DEFAULT '{}',   -- locale, timezone, ai, branding varsayılanları
-  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  revision bigint NOT NULL DEFAULT 1
 )  -- RLS: id alanına §2 kalıbı
 core.tenant_domains (
   id text PK, tenant_id text NOT NULL REFERENCES core.tenants,
@@ -111,6 +113,8 @@ core.api_keys (
 `0005_identity_lookup.sql`, oturum doğrulamasında kullanıcıya ait MFA kaydını aramak için `auth_identities (user_id, provider)` indeksini ekler. Oturum token özeti mevcut tekil indeksle bulunur.
 
 Yeni tenant kurulumu, ilgili satırları ve `tenant.created` ile ilk `member.joined` event'lerini `withPlatform('tenancy')` transaction'ında hedef tenant kimliğiyle yazar. `core.platform_creation_requests` platform oluşturma işlemlerinin idempotency kayıtlarını aktör, eylem ve anahtar özetiyle ayırır. Başarılı yanıt ve sona erme zamanı aynı transaction'da saklanır. Yeni oluşturma isteklerinde süresi dolan kayıtlar sınırlı gruplar halinde temizlenir. Uygulama rolüne tablo izni verilmez.
+
+`0010_platform_resource_revisions.sql`, mevcut plan ve tenant satırlarına başlangıç revizyonu verir. Postgres trigger'ı her satır güncellemesinde revizyonu artırır. Platform PATCH mevcut satırı kilitledikten sonra revizyon etiketini karşılaştırır ve değişiklik event'ini aynı transaction'da yazar.
 
 TOTP, `auth_identities` satırında `provider = 'totp'` ve `subject = user_id` kullanır. Bekleyen kaydın şifreli sırrı oturum kimliği ve son kullanma zamanı ile saklanır. Etkin kayıt şifreli sırrı, son başarılı TOTP adımını ve kalan kurtarma kodlarının özetlerini taşır.
 

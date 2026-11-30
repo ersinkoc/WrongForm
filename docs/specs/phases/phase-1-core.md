@@ -827,9 +827,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Platform yetkisi, tenant seçiminden bağımsız MFA ve CSRF gerçek HTTP üzerinden sınanır. Postgres testleri plan sınırını, başlangıç kayıtları ve event'lerin atomikliğini, eşzamanlı idempotent tekrarları, benzersiz slug'ı, cursor sayfalamayı ve tenant izolasyonunu kapsar.
 - Doğrulama: Canlı HTTP dinleyicisi ve Postgres 19, eşzamanlı üç isteğin tek tenant oluşturduğunu ve ikinci event yazımı hata verdiğinde tenant, roller, workspace, üyelik ve outbox satırlarının geri alındığını doğrular. Süresi dolan anahtar tekrar kullanılabilir.
 
+### P1-T18c — Sürümlü platform plan ve tenant güncellemeleri
+
+- [x] Durum
+- Bağımlılık: P1-T10, P1-T17f, P1-T18a, P1-T18b
+- Referans: `03 §3`, `06 §6.4`, `07 §2, §4.3`, `ADR 0089`
+- Dosyalar: `apps/server/src/{api/schemas/platform-tenancy,http/route,openapi,services/tenancy/*}.ts`, `packages/kernel/{migrations/0010_platform_resource_revisions.sql,src/{db/migrate.test,events/catalog}.ts}`, `packages/postgres/src/{platform-tenancy.integration.test,schema/{identity,phase-1-schema.test}}.ts`
+- İş: Platform MFA uçlarında plan ve tenant ayrıntısını sürüm etiketiyle oku. Aynı etiketle plan sınırlarını güncelle, tenant planını değiştir veya tenant'ı askıya al ve yeniden etkinleştir.
+- Kabul kriterleri: Eşzamanlı iki PATCH'te aynı ETag ile bir yazım kazanır. Başarılı yazım yeni ETag ve tek outbox olayı döndürür. Askıya alınan tenant'ın yönetim istekleri 403 döner ve yeniden açılınca mevcut oturum çalışır. Outbox hatası durum ve revizyonu geri alır.
+- Doğrulama: Canlı HTTP ve Postgres 19 testleri ETag yarışını, outbox geri alımını, askıya alma ve tekrar etkinleştirmeyi, başka aktif üyeliğin görünmesini ve doğrudan SQL güncellemesinin eski etiketi geçersiz kılmasını kapsar.
+
 ### P1-T18 — Tenancy, RBAC, workspace'ler
 - [ ] Durum
-- Bağımlılık: P1-T17, P1-T18a, P1-T18b
+- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c
 - Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
 - Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.

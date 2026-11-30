@@ -19,5 +19,13 @@ export const tenantSchema = v.strictObject({
   createdAt: timestamp, updatedAt: timestamp,
 })
 
+export const updatePlanSchema = v.strictObject({
+  name: name.exactOptional(), limits: planLimitsSchema.partial().exactOptional(),
+}).refine(update => update.name !== undefined || Object.keys(update.limits ?? {}).length > 0, 'Choose at least one plan field to update.')
+
+export const updateTenantSchema = v.strictObject({
+  name: name.exactOptional(), planId: planIdSchema.exactOptional(), status: v.enum(['active', 'suspended']).exactOptional(),
+}).refine(update => Object.keys(update).length > 0, 'Choose at least one tenant field to update.')
+
 export const plansPageSchema = v.strictObject({ items: v.array(planSchema), nextCursor: v.string().nullable() })
 export const tenantsPageSchema = v.strictObject({ items: v.array(tenantSchema), nextCursor: v.string().nullable() })

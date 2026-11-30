@@ -286,6 +286,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `member.updated` | membership | `{ userId, roleKey }` | 1 |
 | `role.created` / `role.updated` / `role.deleted` | role | `{ key }` | 1 |
 | `workspace.created` / `workspace.updated` / `workspace.deleted` / `workspace.grants_changed` | workspace | `{ workspaceId }` | 1 |
+| `plan.updated` | plan | `{ name }` (platform kapsamı) | 1 |
 | `form.created` / `form.archived` / `form.deleted` | form | `{ title, workspaceId }` | 2 |
 | `form.published` | form | `{ versionId, version, schemaHash }` | 2 |
 | `link.created` / `link.revoked` | access_link | `{ formId, kind }` | 3 |

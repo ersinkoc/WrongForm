@@ -50,6 +50,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'workspace.updated': workspace,
   'workspace.deleted': workspace,
   'workspace.grants_changed': workspace,
+  'plan.updated': v.strictObject({ name: nonEmpty }),
 }
 
 export class EventCatalog {

@@ -7,21 +7,20 @@ const directory = new URL('../../../kernel/migrations/', import.meta.url)
 const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort()
   .map(name => readFileSync(new URL(name, directory), 'utf8')).join('\n')
 const tablePattern = /^CREATE TABLE core\.([a-z_]+) \(\n([\s\S]+?)^\);/gm
+const addedColumnPattern = /^ALTER TABLE core\.([a-z_]+) ADD COLUMN ([^;]+);/gm
 const columnPattern = /^ {2}([a-z_]+) (\S+)([^\n]*)$/gm
 
 test('all Drizzle tables have the same column names, types and nullability as the core migrations', () => {
   const normalizeType = (type: string) => type.replace('timestamp with time zone', 'timestamptz').replace('integer', 'int')
   const definitions = new Map([...migrations.matchAll(tablePattern)].map(match => [match[1], match[2] ?? '']))
+  for (const [, table, column] of migrations.matchAll(addedColumnPattern)) {
+    definitions.set(table, `${definitions.get(table) ?? ''}\n  ${column}`)
+  }
   const runtimeTables = Object.values(phaseOneTables).map(table => getTableConfig(table))
   expect(runtimeTables).toHaveLength(22)
   expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
   for (const table of runtimeTables) {
-    let sql = definitions.get(table.name) ?? ''
-    if (table.name === 'event_consumptions') {
-      const added = /^ALTER TABLE core\.event_consumptions ADD COLUMN ([^;]+);/m.exec(migrations)?.[1]
-      expect(added).toBeDefined()
-      sql += `\n  ${added}`
-    }
+    const sql = definitions.get(table.name) ?? ''
     const expected = [...sql.matchAll(columnPattern)].map(match => ({
       name: match[1],
       type: match[2]?.replace(/,$/, ''),

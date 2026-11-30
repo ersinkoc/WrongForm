@@ -24,6 +24,7 @@ export type HttpParameter = {
 export interface HttpResponseContract {
   readonly description: string
   readonly schema?: JsonSchemaSource
+  readonly headers?: Readonly<Record<string, JsonSchemaSource>>
 }
 
 export interface HttpRoute {

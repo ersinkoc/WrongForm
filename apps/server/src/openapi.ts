@@ -16,8 +16,12 @@ function operation(route: HttpRoute) {
     }),
     ...(requestBody && { requestBody: { required: true, content: jsonContent(requestBody) } }),
     responses: {
-      ...Object.fromEntries(Object.entries(route.responses).map(([status, { description, schema }]) => [
-        status, { description, ...(schema && { content: jsonContent(schema) }) },
+      ...Object.fromEntries(Object.entries(route.responses).map(([status, { description, schema, headers }]) => [
+        status, {
+          description,
+          ...(schema && { content: jsonContent(schema) }),
+          ...(headers && { headers: Object.fromEntries(Object.entries(headers).map(([name, header]) => [name, { schema: header.toJSONSchema() }])) }),
+        },
       ])),
       default: {
         description: 'Problem details',

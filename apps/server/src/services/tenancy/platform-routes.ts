@@ -2,40 +2,20 @@ import { v } from '@oxog/vld'
 import { newId, systemRolePermissions, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, EventOrigin, Outbox, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import {
-  createPlanSchema, createTenantSchema, planIdSchema, planLimitsSchema, planSchema, plansPageSchema, tenantSchema, tenantsPageSchema,
+  createPlanSchema, createTenantSchema, planIdSchema, planSchema, plansPageSchema, tenantSchema, tenantsPageSchema,
 } from '../../api/schemas/platform-tenancy.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { replayCreation } from './creation-requests.js'
+import { noStore, planColumns, platformPath, readPlan, readTenant, storedLimits, tenantColumns } from './platform-records.js'
+import { createPlatformTenancyUpdateRoutes } from './platform-updates.js'
 
-const noStore = { 'Cache-Control': 'no-store' }
-const basePath = '/api/platform/v1'
 const paging: readonly HttpParameter[] = [
   { in: 'query', name: 'limit', required: false, schema: v.string().regex(/^(?:[1-9][0-9]?|1[0-9]{2}|200)$/u) },
   { in: 'query', name: 'cursor', required: false, schema: v.string().max(96).regex(/^[A-Za-z0-9_-]+$/u) },
 ]
 const idempotencyKey: HttpParameter = {
   in: 'header', name: 'Idempotency-Key', required: false, schema: v.string().max(128).regex(/^[!-~]+$/u),
-}
-const planColumns = 'id, name, limits, created_at AS "createdAt"'
-const tenantColumns = 'id, slug, name, status, plan_id AS "planId", created_at AS "createdAt", updated_at AS "updatedAt"'
-const storedLimits = planLimitsSchema.partial()
-const planRow = planSchema.extend({ createdAt: v.date(), limits: storedLimits })
-const tenantRow = tenantSchema.extend({ createdAt: v.date(), updatedAt: v.date() })
-
-function readPlan(value: unknown) {
-  const data = planRow.parse(value)
-  const { forms, members, submissionsPerMonth, storageBytes, aiTokensPerMonth, customDomains } = data.limits
-  const limits = {
-    forms: forms ?? null, members: members ?? null, submissionsPerMonth: submissionsPerMonth ?? null,
-    storageBytes: storageBytes ?? null, aiTokensPerMonth: aiTokensPerMonth ?? null, customDomains: customDomains ?? null,
-  }
-  return { ...data, limits, createdAt: data.createdAt.toISOString() }
-}
-
-function readTenant(value: unknown) {
-  const data = tenantRow.parse(value)
-  return { ...data, createdAt: data.createdAt.toISOString(), updatedAt: data.updatedAt.toISOString() }
 }
 
 function pagination(request: Request, collection: 'plans' | 'tenants') {
@@ -107,7 +87,7 @@ export function createPlatformTenancyRoutes({ database, kernel }: {
     return { requestId: scope.requestId, now: scope.now, actor: scope.actor }
   }
   return [{
-    method: 'get', path: `${basePath}/plans`, operationId: 'listPlatformPlans', summary: 'List plans',
+    method: 'get', path: `${platformPath}/plans`, operationId: 'listPlatformPlans', summary: 'List plans',
     authentication: 'platform', parameters: paging, responses: { 200: { description: 'Plan page', schema: plansPageSchema } },
     async handler({ request }) {
       const { limit, after } = pagination(request, 'plans')
@@ -117,7 +97,7 @@ export function createPlatformTenancyRoutes({ database, kernel }: {
       return jsonResponse(page('plans', rows.map(readPlan), limit), 200, noStore)
     },
   }, jsonBodyRoute({
-    method: 'post', path: `${basePath}/plans`, operationId: 'createPlatformPlan', summary: 'Create a plan',
+    method: 'post', path: `${platformPath}/plans`, operationId: 'createPlatformPlan', summary: 'Create a plan',
     authentication: 'platform', parameters: [idempotencyKey], body: createPlanSchema, maxBodyBytes: 4_096,
     responses: { 201: { description: 'Plan created', schema: planSchema } },
   }, async ({ request }, { id, name, limits }) => {
@@ -135,7 +115,7 @@ export function createPlatformTenancyRoutes({ database, kernel }: {
     ))
     return jsonResponse(result, 201, noStore)
   }), {
-    method: 'get', path: `${basePath}/tenants`, operationId: 'listPlatformTenants', summary: 'List tenants',
+    method: 'get', path: `${platformPath}/tenants`, operationId: 'listPlatformTenants', summary: 'List tenants',
     authentication: 'platform', parameters: paging, responses: { 200: { description: 'Tenant page', schema: tenantsPageSchema } },
     async handler({ request }) {
       const { limit, after } = pagination(request, 'tenants')
@@ -145,7 +125,7 @@ export function createPlatformTenancyRoutes({ database, kernel }: {
       return jsonResponse(page('tenants', rows.map(readTenant), limit), 200, noStore)
     },
   }, jsonBodyRoute({
-    method: 'post', path: `${basePath}/tenants`, operationId: 'createPlatformTenant', summary: 'Provision a tenant',
+    method: 'post', path: `${platformPath}/tenants`, operationId: 'createPlatformTenant', summary: 'Provision a tenant',
     authentication: 'platform', parameters: [idempotencyKey], body: createTenantSchema, maxBodyBytes: 4_096,
     responses: { 201: { description: 'Tenant created', schema: tenantSchema } },
   }, async ({ request }, input) => {
@@ -155,5 +135,5 @@ export function createPlatformTenancyRoutes({ database, kernel }: {
       [input.slug, input.name, input.planId, input.ownerUserId], tenantSchema, () => provisionTenant(sql, outbox, scope, input),
     ))
     return jsonResponse(result, 201, noStore)
-  })]
+  }), ...createPlatformTenancyUpdateRoutes(database, outbox, origin)]
 }

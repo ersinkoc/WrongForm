@@ -1,5 +1,8 @@
 import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations, systemRolePermissions } from '@wrongform/kernel'
-import { createHttpApp, createPlatformAuthenticator, createPlatformTenancyRoutes, sessionCookies, startServer } from '@wrongform/server'
+import {
+  createHttpApp, createPlatformAuthenticator, createPlatformTenancyRoutes, createSessionAuthenticator, createSessionManagementRoutes,
+  sessionCookies, startServer,
+} from '@wrongform/server'
 import type { RunningServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -27,23 +30,31 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions an isolated
       const verified = await sessions.issue(admin, { mfaSatisfied: true })
       const pending = await sessions.issue(admin, { mfaSatisfied: false })
       const ownerSession = await sessions.issue(owner, { mfaSatisfied: true })
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing permission resolver')
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-        security: { requests: kernel.requests, authenticatePlatform: createPlatformAuthenticator({ sessions }) },
-        routes: createPlatformTenancyRoutes({ database, kernel }),
+        security: { requests: kernel.requests, authenticatePlatform: createPlatformAuthenticator({ sessions }),
+          authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: [
+          ...createPlatformTenancyRoutes({ database, kernel }), ...createSessionManagementRoutes({ sessions, resolvePermissions }),
+          { method: 'get', path: '/api/v1/tenant-fixture', operationId: 'checkTenantAccess', summary: 'Tenant access fixture',
+            authentication: 'required', responses: { 200: { description: 'Current tenant' } },
+            handler: () => Response.json({ tenantId: kernel.requests.require().tenantId }) },
+        ],
       })
       server = await startServer({ mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, kernel, async closeInfrastructure() {} })
       const origin = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing HTTP listener')}`
-      function request(path: string, { body, proof = verified, csrf = proof?.csrfToken, key, anonymous = false }: {
-        body?: object; proof?: typeof verified; csrf?: string; key?: string; anonymous?: boolean
+      function request(path: string, { body, proof = verified, csrf = proof.csrfToken, key, anonymous = false, method, ifMatch }: {
+        body?: object; proof?: typeof verified; csrf?: string; key?: string; anonymous?: boolean; method?: 'PATCH'; ifMatch?: string
       } = {}) {
         const headers = new Headers()
         if (!anonymous) headers.set('cookie', sessionCookies(proof).map(cookie => cookie.split(';', 1)[0]).join('; '))
         if (csrf) headers.set('x-wf-csrf', csrf)
         if (body) headers.set('content-type', 'application/json')
         if (key) headers.set('idempotency-key', key)
-        return fetch(`${origin}/api/platform/v1/${path}`, {
-          method: body ? 'POST' : 'GET', headers, ...(body && { body: JSON.stringify(body) }),
+        if (ifMatch) headers.set('if-match', ifMatch)
+        return fetch(origin + (path.startsWith('/') ? path : `/api/platform/v1/${path}`), {
+          method: method ?? (body ? 'POST' : 'GET'), headers, ...(body && { body: JSON.stringify(body) }),
         })
       }
       expect((await request('tenants', { anonymous: true })).status).toBe(401)
@@ -114,9 +125,88 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions an isolated
       await database.withTenant(tenantId, async sql => {
         expect(await sql.query('SELECT id FROM core.tenants')).toEqual([{ id: tenantId }])
       })
+      const patch = (path: string, body: object, ifMatch?: string) =>
+        request(path, { method: 'PATCH', body, ...(ifMatch && { ifMatch }) })
+      async function currentTag(path: string) {
+        const response = await request(path)
+        expect(response.status).toBe(200)
+        const etag = response.headers.get('etag')
+        expect(etag).toMatch(/^"[a-f0-9]{64}"$/u)
+        await response.arrayBuffer()
+        return etag ?? expect.unreachable('Missing revision tag')
+      }
+      const planPath = 'plans/starter'
+      const openapi = await request('/api/v1/openapi.json', { anonymous: true })
+      expect(await openapi.json()).toMatchObject({
+        paths: { '/api/platform/v1/plans/{id}': {
+          get: { responses: { 200: { headers: { ETag: { schema: { type: 'string' } } } } } },
+          patch: { parameters: expect.arrayContaining([{ in: 'header', name: 'If-Match', required: true, schema: expect.any(Object) }]) },
+        } },
+      })
+      expect((await request('plans/missing')).status).toBe(404)
+      const planTag = await currentTag(planPath)
+      expect((await patch(planPath, { limits: { submissionsPerMonth: 20 } })).status).toBe(422)
+      expect((await patch(planPath, { limits: {} }, planTag)).status).toBe(422)
+      expect((await patch(planPath, { name: 'Starter' }, `W/${planTag}`)).status).toBe(422)
+      const noChange = await patch(planPath, { limits: { members: 3 } }, planTag)
+      expect(noChange.status).toBe(200)
+      expect(noChange.headers.get('etag')).toBe(planTag)
+      const planWrites = await Promise.all([
+        patch(planPath, { limits: { submissionsPerMonth: 20 } }, planTag),
+        patch(planPath, { limits: { submissionsPerMonth: 50 } }, planTag),
+      ])
+      expect(planWrites.map(response => response.status).sort()).toEqual([200, 409])
+      const planWinner = planWrites.find(response => response.ok) ?? expect.unreachable('Expected one plan update')
+      expect(planWinner.headers.get('etag')).not.toBe(planTag)
+      expect(await planWinner.json()).toMatchObject({ limits: { forms: 10, members: 3, submissionsPerMonth: expect.any(Number) } })
+      expect(await planWrites.find(response => !response.ok)?.json()).toMatchObject({ code: 'conflict.stale' })
+      expect(await pool.query(`SELECT tenant_id, type FROM core.outbox WHERE type = 'plan.updated'`)).toEqual([{ tenant_id: null, type: 'plan.updated' }])
+
+      const tenantPath = `tenants/${tenantId}`
+      const tenantTag = await currentTag(tenantPath)
+      expect((await patch(tenantPath, { name: 'Different' }, planTag)).status).toBe(409)
+      expect((await patch(tenantPath, { planId: 'missing' }, tenantTag)).status).toBe(404)
+      expect((await patch(tenantPath, { status: 'deleted' }, tenantTag)).status).toBe(422)
+      const reassigned = await patch(tenantPath, { planId: 'renewed', name: 'Reassigned' }, tenantTag)
+      expect(reassigned.status).toBe(200)
+      expect(await reassigned.json()).toMatchObject({ status: 'active', planId: 'renewed', name: 'Reassigned' })
+      const activeTag = reassigned.headers.get('etag') ?? expect.unreachable('Missing updated tenant revision')
+      expect(activeTag).not.toBe(tenantTag)
+      expect((await request('/api/v1/tenant-fixture', { proof: ownerSession })).status).toBe(200)
+      await pool.query(`ALTER TABLE core.outbox ADD CONSTRAINT fixture_suspend_rollback CHECK (type <> 'tenant.suspended')`)
+      expect((await patch(tenantPath, { status: 'suspended' }, activeTag)).status).toBe(500)
+      expect(await currentTag(tenantPath)).toBe(activeTag)
+      expect((await request('/api/v1/tenant-fixture', { proof: ownerSession })).status).toBe(200)
+      await pool.query('ALTER TABLE core.outbox DROP CONSTRAINT fixture_suspend_rollback')
+      const suspendWrites = await Promise.all([
+        patch(tenantPath, { status: 'suspended' }, activeTag), patch(tenantPath, { status: 'suspended' }, activeTag),
+      ])
+      expect(suspendWrites.map(response => response.status).sort()).toEqual([200, 409])
+      const suspended = suspendWrites.find(response => response.ok) ?? expect.unreachable('Expected one suspension')
+      expect(await suspended.json()).toMatchObject({ status: 'suspended' })
       await pool.query(`UPDATE core.sessions SET active_tenant_id = $1 WHERE id = $2`, [tenantId, verified.id])
-      await pool.query(`UPDATE core.tenants SET status = 'suspended' WHERE id = $1`, [tenantId])
       expect((await request('tenants')).status).toBe(200)
+      const denied = await request('/api/v1/tenant-fixture', { proof: ownerSession })
+      expect(denied.status).toBe(403)
+      expect(await denied.json()).toMatchObject({ code: 'tenant.suspended' })
+      expect(await (await request('/api/v1/me', { proof: ownerSession })).json()).toMatchObject({
+        activeTenantId: null, memberships: [{ tenantSlug: 'another' }],
+      })
+      const suspendedTag = suspended.headers.get('etag') ?? expect.unreachable('Missing suspended tenant revision')
+      expect((await patch(tenantPath, { status: 'active' }, suspendedTag)).status).toBe(200)
+      expect((await request('/api/v1/tenant-fixture', { proof: ownerSession })).status).toBe(200)
+      expect(await pool.query(`SELECT type, count(*)::int AS count FROM core.outbox
+        WHERE tenant_id = $1 AND type IN ('tenant.updated', 'tenant.suspended') GROUP BY type ORDER BY type`, [tenantId]))
+        .toEqual([{ type: 'tenant.suspended', count: 1 }, { type: 'tenant.updated', count: 2 }])
+
+      const beforeExternalUpdate = await currentTag(tenantPath)
+      await pool.query(`UPDATE core.tenants SET name = 'Renamed externally' WHERE id = $1`, [tenantId])
+      expect(await currentTag(tenantPath)).not.toBe(beforeExternalUpdate)
+      expect((await patch(tenantPath, { name: 'Overwritten' }, beforeExternalUpdate)).status).toBe(409)
+      await pool.query(`UPDATE core.tenants SET status = 'deleted' WHERE id = $1`, [tenantId])
+      const archived = await patch(tenantPath, { status: 'active' }, await currentTag(tenantPath))
+      expect(archived.status).toBe(409)
+      expect(await archived.json()).toMatchObject({ code: 'conflict.tenant_deleted' })
     } finally { await (server ? server.stop() : kernel.stop()) }
   })
 }, 25_000)

@@ -107,8 +107,8 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 
 | Metot ve yol | Açıklama |
 | --- | --- |
-| `GET/POST /api/platform/v1/tenants`, `PATCH /tenants/:id` | Oluştur, askıya al, plan değiştir |
-| `GET/POST/PATCH /api/platform/v1/plans` | Planlar ve limitler |
+| `GET/POST /api/platform/v1/tenants`, `GET/PATCH /api/platform/v1/tenants/:id` | Oluştur, askıya al, etkinleştir, plan değiştir |
+| `GET/POST /api/platform/v1/plans`, `GET/PATCH /api/platform/v1/plans/:id` | Planlar ve limitler |
 | `GET /api/platform/v1/plugins` | Kurulu eklentiler, durum, hata |
 | `POST /api/platform/v1/plugins/:id/approve-permissions` | Yeni izinleri onayla |
 | `GET /api/platform/v1/jobs`, `POST /jobs/:id/retry` | Kuyruk durumu, dead işler |
@@ -120,6 +120,8 @@ Platform uçları etkin tenant seçiminden bağımsız olarak aktif platform yö
 - `POST /api/platform/v1/tenants` gövdesi `{ slug, name, planId, ownerUserId }` olur. Plan var olmalı ve en az bir üyeye izin vermelidir. Kullanıcı aktif olmalıdır. Yanıt `201 { id, slug, name, status, planId, createdAt, updatedAt }`. Tenant sistem rolleri, aktif ilk sahip üyeliği ve `Root` adlı kök çalışma alanıyla açılır. Kullanıcının oturumunda tenant seçimi ayrıca yapılır.
 - Listelemeler kimliğe göre artan sırada `{ items, nextCursor }` döner. Varsayılan sınır 50'dir. Cursor aynı koleksiyonun bir sonraki sayfasını seçer. Yanıtlar önbelleğe alınmaz.
 - İki oluşturma ucu `Idempotency-Key` ile aktör ve uç kapsamında başarılı yanıtı 24 saat tekrarlar. Aynı anahtarla farklı bir gövde `409 conflict.idempotency_key` döner. Çakışan tenant slug'ı veya plan kimliği `409` döner. Listelerden ve oluşturma yanıtlarından platform dışındaki oturumlar yararlanamaz.
+- Ayrıntı GET ve başarılı PATCH mevcut kaydı `200` ve `ETag` başlığıyla döndürür. PATCH, son ayrıntı yanıtındaki tek güçlü etiketi `If-Match` başlığında ister. OpenAPI her iki başlığı belgeler. Eksik veya biçimi geçersiz başlık `422`, geçerli biçimdeki eski etiket `409 conflict.stale` döner. Aynı değerleri yazan PATCH mevcut etiketi döndürür ve event üretmez.
+- Plan PATCH gövdesi `{ name?, limits? }` olur. `limits` yalnız değiştirilecek kota alanlarını içerir. Tenant PATCH gövdesi `{ name?, planId?, status?: 'active' | 'suspended' }` olur. Her PATCH en az bir alan ister. Silinmiş tenant'ın güncellenmesi `409 conflict.tenant_deleted` döner. Plan değişimi mevcut kayıtları korur. Askıya alma tenant izinlerini kapatır. Yeniden etkinleştirme halen geçerli oturumlarla tenant erişimini açar.
 
 ### 4.4 Formlar ve builder (Faz 2)
 

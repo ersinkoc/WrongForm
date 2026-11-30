@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, foreignKey, index, inet, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, foreignKey, index, inet, text, unique } from 'drizzle-orm/pg-core'
 import { citext, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 
 export const plans = core.table('plans', {
@@ -7,6 +7,7 @@ export const plans = core.table('plans', {
   name: text('name').notNull(),
   limits: jsonObject('limits').notNull(),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
 })
 
 export const tenants = core.table('tenants', {
@@ -18,6 +19,7 @@ export const tenants = core.table('tenants', {
   settings: jsonObject('settings').notNull().default({}),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
 }, table => [
   check('tenants_slug_check', sql`${table.slug} ~ '^[a-z0-9][a-z0-9-]{1,47}$'`),
   check('tenants_status_check', sql`${table.status} IN ('active', 'suspended', 'deleted')`),
