@@ -24,3 +24,6 @@ export type { PopoverContentProps, TooltipContentProps } from './components/popu
 export { ContextMenu, DropdownMenu } from './components/menus.js'
 export type { ContextMenuContentProps, DropdownMenuContentProps } from './components/menus.js'
 export { Accordion, Tabs } from './components/panels.js'
+export { Toast } from './components/toast.js'
+export type { ToastProps } from './components/toast.js'
+export * from './icons/index.js'

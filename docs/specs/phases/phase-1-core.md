@@ -720,9 +720,17 @@ core.rate_limit_buckets (
 - İş: Radix `DropdownMenu`, `ContextMenu`, `Tabs` ve `Accordion` sarmalayıcıları.
 - Kabul kriterleri: Eylem menüleri fare ve klavyeyle çalışır. Tab ve Accordion yön, etkin durum ve panel bağlarını korur. Devre dışı öğeler atlanır. Açık LTR ve koyu RTL için axe ve RTL snapshot çalışır.
 
+### P1-T21g — `@wrongform/ui` bildirim ve ikonlar
+- [x] Durum
+- Bağımlılık: P1-T21f
+- Referans: `02 §7`
+- Dosyalar: `packages/ui/src/{components/toast*,icons/*,index.ts}`, `packages/ui/package.json`
+- İş: Radix `Toast`, RTL bildirim görünümü ve ayrı export edilen erişilebilir SVG ikon seti.
+- Kabul kriterleri: Bildirim klavye kısayolu, eylem ve kapama çalışır. Axe ve RTL snapshot alınır. SVG ikonları gerektiğinde erişilebilir başlık alır ve tek ikon importu diğer ikonları bundle'a çekmez.
+
 ### P1-T21 — `@wrongform/ui` temel tasarım sistemi
 - [ ] Durum
-- Bağımlılık: P1-T21f
+- Bağımlılık: P1-T21g
 - Referans: `02 §7`
 - Dosyalar: `packages/ui/src/{tokens.css,theme.ts,components/*,icons/*}`
 - İş: token'lar (renk, tipografi, boşluk, radius, gölge; açık/koyu), tenant teması token ezme API'si, Radix sarmalayıcıları: Button, IconButton, Input, Textarea, Select, Combobox, Checkbox, RadioGroup, Switch, Slider, Dialog, AlertDialog, Popover, Tooltip, DropdownMenu, ContextMenu, Tabs, Accordion, Toast, Badge, Card, Table (sanal liste `@oxog/scrollex` ile), Field (label + açıklama + hata + aria bağları), Skeleton, EmptyState. İkon seti (SVG, tree-shakeable). RTL ve `prefers-reduced-motion` desteği. Bileşen galerisi sayfası (`apps/docs`).

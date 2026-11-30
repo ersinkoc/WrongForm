@@ -1,0 +1,10 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`announces and operates a toast and SVG icons in rtl 1`] = `
+{
+  "announcement": "Notification Changes savedYour form settings are up to date.Undo the latest save",
+  "direction": "rtl",
+  "name": "Notifications (F8)",
+  "swipe": "left",
+}
+`;
