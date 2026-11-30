@@ -1334,6 +1334,8 @@ Temiz WrongForm kopyası altı arşivi npm sürümleri üzerinden kilitledi ve `
 
 Yayın adayının kilit dosyası altı npm sürümünü provada doğrulanan SHA-512 özetleriyle kaydeder. Yerel kayıt sunucusu ve yayın yaşı istisnaları yalnız doğrulama sırasında kullanılır. Genel npm kurulumu, bu sürümlerin yayımlanmasına ve arşivlerinin kayıtlı özetlerle eşleşmesine bağlıdır.
 
+Yayın adayı `pnpm build`, SDK API raporu ve motor boyutu denetimlerinden geçti. Motor çıktısı 23.881 bayt gzip. Aynı 5.000 senaryonun sonuçları Node ile Chromium, Firefox ve WebKit'te eşleşti. Temiz Compose provası ilk yönetici oluşturmayı, MFA gerektiren girişi ve kurulum verilerinin yeniden başlatmada korunmasını doğruladı.
+
 Faz 1 görevleri için genel npm dağıtımları bekleniyor. Paket koşulları ve ayrı doğrulama kayıtları ADR 0043, 0057, 0075, 0078 ve 0083'te yer alır.
 
 Config (`d168817`), EnvGuard (`49bb422`) ve RequestKit (`123e2ea`) kaynak adaylarında `.github/workflows/publish.yml` elle çalıştırılır. Akış, seçilen sürümü manifestle doğrular ve yayın öncesi kontrollerden üretilen arşivi npm'e gönderir. Paket bazında GitHub Trusted Publishing veya ilgili deponun `NPM_TOKEN` sırrı kullanılabilir. Üç akışın sürüm denetimi ve yayın öncesi adımları yerelde çalıştırıldı. Doğru sürümler provadaki arşivlerle bayt düzeyinde eşleşti.
