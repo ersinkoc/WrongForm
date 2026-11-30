@@ -28,7 +28,7 @@ docker inspect --format '{{json .HostConfig.PortBindings}}' "$(compose ps -q pos
   node -e 'if (Object.keys(JSON.parse(require("node:fs").readFileSync(0)) ?? {}).length) process.exitCode = 1'
 compose exec -T app node --input-type=module -e '
   if (process.getuid() === 0) throw new Error("Application user is root")
-  for (const developmentPackage of ["typescript", "vitest", "@playwright/test"]) {
+  for (const developmentPackage of ["typescript", "vitest", "@playwright/test", "@oxog/codeguardian"]) {
     try { import.meta.resolve(developmentPackage) } catch (error) {
       if (error.code === "ERR_MODULE_NOT_FOUND") continue
       throw error
