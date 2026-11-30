@@ -1,23 +1,95 @@
-import { Badge } from '@wrongform/ui'
-import type { TenantPlugin } from '@wrongform/sdk'
-import { useApi } from '../../api.js'
+import { v } from '@oxog/vld'
+import { Badge, Button } from '@wrongform/ui'
+import type { Revision, TenantPlugin } from '@wrongform/sdk'
+import { useState } from 'react'
+import { useApi, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
 import styles from '../../app.module.css'
+import settings from './settings.module.css'
+import { pluginFields } from './plugin-config.js'
+import { PluginConfigEditor } from './plugin-config-editor.js'
+import type { PluginEditorMode } from './plugin-config-editor.js'
+import { RecordDetails, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
+
+const writeSecretSchema = v.strictObject({ value: v.string().min(1) })
+
+function localText(text: Record<string, string>, locale: string, fallback: string) {
+  return text[locale] ?? text.en ?? fallback
+}
+
+function PluginStatus({ plugin }: { readonly plugin: TenantPlugin }) {
+  const { t } = useMessages()
+  if (plugin.status === 'failed') return <Badge tone="danger">{t('plugins.failed')}</Badge>
+  if (plugin.status !== 'installed' || (plugin.configuredEnabled && !plugin.enabled)) return <Badge>{t('plugins.unavailable')}</Badge>
+  return <Badge tone={plugin.enabled ? 'success' : 'neutral'}>{t(plugin.enabled ? 'plugins.enabled' : 'plugins.disabled')}</Badge>
+}
+
+function PluginDetail({ record, manage, done }: { readonly record: Revision<TenantPlugin>; readonly manage: boolean; readonly done: () => void }) {
+  const { t, locale } = useMessages()
+  const client = useApi()
+  const [mode, setMode] = useState<PluginEditorMode | null>(null)
+  const [secretName, selectSecret] = useState<string | null>(null)
+  const plugin = record.value
+  const secret = plugin.secrets.find(entry => entry.name === secretName)
+  const installed = plugin.status === 'installed'
+
+  if (mode) return <PluginConfigEditor record={record} mode={mode} done={done} />
+  if (secret) return <>
+    <p>{localText(secret.label, locale, secret.name)}</p>
+    <p>{t('plugins.secretHelp')}</p>
+    <SettingsForm initial={{ value: '' }} schema={writeSecretSchema} submitLabel={t('plugins.writeSecret')}
+      save={async ({ value }) => { await client.putPluginSecret(plugin.id, secret.name, value); done() }}>
+      {form => <TextField form={form} name="value" label={t('plugins.secretValue')} type="password" autoComplete="new-password" required />}
+    </SettingsForm>
+  </>
+
+  return <>
+    <dl className={styles.details}>
+      <div><dt>{t('plugins.effective')}</dt><dd><PluginStatus plugin={plugin} /></dd></div>
+      <div><dt>{t('plugins.requirements')}</dt><dd>{plugin.dependsOn.join(', ') || t('app.none')}</dd></div>
+    </dl>
+    {manage && (installed || plugin.configuredEnabled) && <div className={settings.rowActions}>
+      {(!installed || !plugin.configSchema || pluginFields(plugin.configSchema, plugin.config).length > 0) &&
+        <Button onClick={() => setMode(installed && plugin.configSchema ? 'fields' : 'activation')}>{t('plugins.configure')}</Button>}
+      {installed && plugin.configSchema && <Button variant="secondary" onClick={() => setMode('json')}>{t('plugins.editJson')}</Button>}
+    </div>}
+    {plugin.configSchema && <section className={settings.pluginSection}>
+      <h2>{t('plugins.config')}</h2>
+      <pre className={settings.jsonEditor}>{JSON.stringify(plugin.config, null, 2)}</pre>
+    </section>}
+    {plugin.secrets.length > 0 && <section className={settings.pluginSection}>
+      <h2>{t('plugins.secrets')}</h2>
+      {plugin.secrets.map(entry => <div key={entry.name} className={settings.workspaceNode}>
+        <span>{localText(entry.label, locale, entry.name)}</span>
+        <Badge>{t(entry.configured ? 'plugins.secretPresent' : 'plugins.secretMissing')}</Badge>
+        {manage && installed && <Button variant="secondary" onClick={() => selectSecret(entry.name)}
+          aria-label={`${t('plugins.writeSecret')} · ${localText(entry.label, locale, entry.name)}`}>{t('plugins.writeSecret')}</Button>}
+      </div>)}
+    </section>}
+  </>
+}
 
 export default function Plugins() {
   const client = useApi()
   const { t, locale } = useMessages()
-  const name = (plugin: TenantPlugin) => plugin.displayName[locale] ?? plugin.displayName.en ?? plugin.id
-  function status(plugin: TenantPlugin) {
-    if (plugin.status === 'failed') return <Badge tone="danger">{t('plugins.failed')}</Badge>
-    if (plugin.status !== 'installed' || (plugin.configuredEnabled && !plugin.enabled)) return <Badge>{t('plugins.unavailable')}</Badge>
-    return <Badge tone={plugin.enabled ? 'success' : 'neutral'}>{t(plugin.enabled ? 'plugins.enabled' : 'plugins.disabled')}</Badge>
-  }
-  return <PagedTable title={t('navigation.plugins')} empty={t('plugins.empty')} load={client.plugins} columns={[
-    { id: 'name', header: t('navigation.plugins'), rowHeader: true, cell: plugin => <div>{name(plugin)}
-      <p className={styles.tableDescription}>{plugin.description[locale] ?? plugin.description.en}</p></div> },
-    { id: 'version', header: t('plugins.version'), cell: plugin => plugin.version },
-    { id: 'status', header: t('plugins.status'), cell: status },
-  ]} />
+  const manage = useTenantPermissions().includes('plugins:manage')
+  const [selected, select] = useState<TenantPlugin | null>(null)
+  const [generation, refresh] = useState(0)
+  const name = (plugin: TenantPlugin) => localText(plugin.displayName, locale, plugin.id)
+  return <>
+    <PagedTable key={generation} title={t('navigation.plugins')} empty={t('plugins.empty')} load={client.plugins} columns={[
+      { id: 'name', header: t('navigation.plugins'), rowHeader: true, cell: plugin => <div>{name(plugin)}
+        <p className={styles.tableDescription}>{localText(plugin.description, locale, '')}</p></div> },
+      { id: 'version', header: t('plugins.version'), cell: plugin => plugin.version },
+      { id: 'status', header: t('plugins.status'), cell: plugin => <PluginStatus plugin={plugin} /> },
+      { id: 'action', header: t('settings.action'), cell: plugin => <Button variant="secondary" onClick={() => select(plugin)}
+        aria-label={`${t('plugins.details')} · ${name(plugin)}`}>{t('plugins.details')}</Button> },
+    ]} />
+    {selected && <SettingsDialog title={name(selected)} close={() => select(null)}>
+      <RecordDetails id={selected.id} load={client.plugin}>
+        {record => <PluginDetail record={record} manage={manage} done={() => { select(null); refresh(previous => previous + 1) }} />}
+      </RecordDetails>
+    </SettingsDialog>}
+  </>
 }

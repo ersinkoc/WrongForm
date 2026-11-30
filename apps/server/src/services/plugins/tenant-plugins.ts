@@ -7,19 +7,20 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { noStore } from '../tenancy/platform-records.js'
+import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
 
 const path = '/api/v1/plugins'
 const idParameter = { name: 'id', in: 'path', required: true, schema: pluginId } as const
-const installRecord = tenantPluginSchema.extend({ candidate: v.string().nullable() })
-  .transform(({ candidate, ...state }) => ({ candidate, state }))
+const installRecord = tenantPluginSchema.extend({ candidate: v.string().nullable(), preferenceRevision: v.string().nullable() })
+  .transform(({ candidate, preferenceRevision, ...state }) => ({ candidate, preferenceRevision, state }))
 type Installation = v.infer<typeof installRecord>
 type PluginKernel = Pick<WrongformKernel, 'events' | 'requests' | 'configurations' | 'secrets' | 'isCurrentPlugin'>
 
 const catalog = `
   SELECT p.id, p.version, p.status, p.candidate_digest AS candidate, p.display_name AS "displayName", p.description,
     p.depends_on AS "dependsOn", COALESCE(choice.enabled, false) AS "configuredEnabled", active.plugin_id IS NOT NULL AS enabled,
-    p.config_schema AS "configSchema", COALESCE(choice.config, '{}'::jsonb) AS config,
+    p.config_schema AS "configSchema", COALESCE(choice.config, '{}'::jsonb) AS config, choice.updated_at::text AS "preferenceRevision",
     COALESCE((SELECT jsonb_agg(declaration || jsonb_build_object('configured', EXISTS (
       SELECT 1 FROM core.secrets s WHERE s.tenant_id = $1 AND s.owner = p.id AND s.name = declaration->>'name'
     )) ORDER BY position) FROM jsonb_array_elements(p.secrets) WITH ORDINALITY AS declared(declaration, position)), '[]'::jsonb) AS secrets
@@ -33,6 +34,10 @@ async function loadPlugin(tx: SqlExecutor, tenantId: string, id: string) {
   const [row] = await tx.query(`${catalog} AND p.id = $2`, [tenantId, id])
   if (!row) throw new WfError('plugin.not_found', 'The plugin was not found')
   return installRecord.parse(row)
+}
+
+function pluginRevision(tenantId: string, { state, candidate, preferenceRevision }: Installation) {
+  return { body: state, etag: recordTag(['tenant-plugin', tenantId, candidate, preferenceRevision, state]) }
 }
 
 function requireCurrent(kernel: PluginKernel, plugin: Installation): void {
@@ -75,15 +80,26 @@ export function createTenantPluginRoutes(kernel: PluginKernel): readonly HttpRou
       })
       return jsonResponse(page('tenant-plugins', items, limit), 200, noStore)
     },
+  }, {
+    path: `${path}/{id}`, method: 'get', operationId: 'getTenantPlugin', summary: 'Read tenant plugin activation and configuration',
+    authentication: 'required', parameters: [idParameter],
+    responses: { 200: { description: 'Tenant plugin state', schema: tenantPluginSchema, headers: etagHeader } },
+    async handler({ params }) {
+      const id = pluginId.parse(params.id)
+      const result = await read(async (tx, { tenantId }) => pluginRevision(tenantId, await loadPlugin(tx, tenantId, id)))
+      return jsonResponse(result.body, 200, { ...noStore, ETag: result.etag })
+    },
   }, jsonBodyRoute({
     path: `${path}/{id}`, method: 'patch', operationId: 'updateTenantPlugin', summary: 'Set tenant plugin activation and configuration',
-    authentication: 'required', parameters: [idParameter], body: updateTenantPlugin, maxBodyBytes: 65_536,
-    responses: { 200: { description: 'Tenant plugin state', schema: tenantPluginSchema } },
-  }, async ({ params }, patch) => {
+    authentication: 'required', parameters: [idParameter, { ...ifMatch, required: false }], body: updateTenantPlugin, maxBodyBytes: 65_536,
+    responses: { 200: { description: 'Tenant plugin state', schema: tenantPluginSchema, headers: etagHeader } },
+  }, async ({ params, request }, patch) => {
     const id = pluginId.parse(params.id)
     const result = await mutate(async (tx, { tenantId }) => {
       await lockTenantPluginCatalog(tx)
       const installation = await loadPlugin(tx, tenantId, id)
+      const revision = pluginRevision(tenantId, installation)
+      if (request.headers.has('if-match')) checkRevision(request, revision.etag)
       const current = installation.state
       if (patch.enabled === true || patch.config !== undefined) requireCurrent(kernel, installation)
       if (patch.config !== undefined && !current.configSchema) throw new WfError('validation.plugin_config', 'The plugin has no tenant configuration')
@@ -99,7 +115,7 @@ export function createTenantPluginRoutes(kernel: PluginKernel): readonly HttpRou
       const configChanged = difference?.changed === true
       const enabled = patch.enabled ?? current.configuredEnabled
       const stateChanged = enabled !== current.configuredEnabled
-      if (!stateChanged && !configChanged) return { body: current, changedTenant: null }
+      if (!stateChanged && !configChanged) return { ...revision, changedTenant: null }
 
       await tx.query(`
         INSERT INTO core.tenant_plugins AS choice (tenant_id, plugin_id, enabled, config)
@@ -111,10 +127,10 @@ export function createTenantPluginRoutes(kernel: PluginKernel): readonly HttpRou
       const subject = { type: 'plugin', id }
       if (stateChanged) await tx.emit(enabled ? 'plugin.enabled' : 'plugin.disabled', data, { subject })
       if (configChanged) await tx.emit('plugin.config_updated', data, { subject })
-      return { body: (await loadPlugin(tx, tenantId, id)).state, changedTenant: configChanged ? tenantId : null }
+      return { ...pluginRevision(tenantId, await loadPlugin(tx, tenantId, id)), changedTenant: configChanged ? tenantId : null }
     })
     if (result.changedTenant) configurations.invalidateTenant(id, result.changedTenant)
-    return jsonResponse(result.body, 200, noStore)
+    return jsonResponse(result.body, 200, { ...noStore, ETag: result.etag })
   }), jsonBodyRoute({
     path: `${path}/{id}/secrets/{name}`, method: 'put', operationId: 'putTenantPluginSecret', summary: 'Store a declared tenant plugin secret',
     authentication: 'required', parameters: [idParameter, { name: 'name', in: 'path', required: true, schema: pluginSecretName }],

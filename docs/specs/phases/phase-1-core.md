@@ -1067,9 +1067,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Canlı tarayıcı, tenant ayarı güncellemesini ve eski sürümün reddini, roller ve üye daveti/ataması, çalışma alanı ve grant değişikliklerini ve tek sefer gösterilen API anahtarını doğrular. Önceki tenant'a ait açık ekran değişiklik yapamaz.
 - Doğrulama: Canlı Chromium ve Postgres 19, iki sekmede eski ETag ve değişmiş tenant kapsamının reddini, üye davet ve rol atamasını, çalışma alanı ve grant düzenleme ile arşivlemeyi, API anahtarı oluşturma ve iptalini doğruladı. Anahtar listede ve kalıcı tarayıcı depolamasında görünmedi.
 
+### P1-T22c — Tenant eklenti ayarları ekranı
+
+- [x] Durum
+- Bağımlılık: P1-T19b, P1-T22b
+- Referans: `02 §6–§7`, `07 §2, §4.2`, `ADR 0099`, `ADR 0103`
+- Dosyalar: `apps/admin/{locales/*,src/{api.tsx,pages/settings/*}}`, `apps/server/src/services/{plugins/tenant-plugins,tenancy/record-revision}.ts`, `packages/sdk-js/src/{index,schemas}.ts`, `packages/postgres/src/{admin.integration.test,tenant-plugins.integration.test,plugin-test-fixture}.ts`
+- İş: Eklenti ayrıntısını, bağımlılıkları, tenant tercih ve etkinlik durumunu göster. JSON Schema alanlarını düzenle, desteklenen basit alanlar ve genel JSON düzenleme yoluyla tenant override'larını kaydet. Manifest sırlarını salt yazım arayüzüne bağla.
+- Kabul kriterleri: Canlı tarayıcı etkinleştirme, bağımlılık reddi, tipli ayar girişi, güncel olmayan ayarların reddi ve şifreli sır yazımını doğrular. Okuma izni yazım arayüzü açmaz.
+- Doğrulama: Chromium ve Postgres ile tipli ve JSON ayar kaydı, eşzamanlı yazım, bağımlılık, sır girişi ve salt okuma izni doğrulandı. `pnpm verify`, `pnpm test:db` ve `pnpm build` başarılı.
+
 ### P1-T22 — `apps/admin` kabuğu ve ayar ekranları
 - [ ] Durum
-- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T22a, P1-T22b
+- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T22a, P1-T22b, P1-T22c
 - Referans: `07 §4.1–§4.3`
 - Dosyalar: `apps/admin/src/{main,router,app-shell,api}.tsx`, `pages/auth/*`, `pages/settings/*`, `pages/platform/*`
 - İş: küçük kendi router'ımız (History API + desen eşleme, kod bölme), `@wrongform/sdk` taslağı (Faz 1 uçları), oturum ve izin bağlamı, tenant değiştirici, gezinme. Sayfalar: giriş, MFA, magic link, davet kabul; ayarlar: genel, üyeler, roller, workspace'ler, API anahtarları, eklentiler (JSON Schema'dan otomatik config formu), audit; platform: tenant'lar, planlar, eklentiler, işler. i18n `tr`, `en`.

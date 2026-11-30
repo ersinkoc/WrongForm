@@ -1,8 +1,9 @@
 import type { v } from '@oxog/vld'
-import { auditSchema, loginSchema, platformTenantsSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
+import { auditSchema, loginSchema, platformTenantsSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { invitationSchema, issuedKeySchema, managementPages, managementSchemas } from './schemas.js'
+import type { JsonValue } from './schemas.js'
 
-export type { AccountProfile, AuditEntry, LoginResult, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
+export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
 
 export class WrongformApiError extends Error {
@@ -23,6 +24,7 @@ export interface TenantSettingsPatch {
   readonly name?: string
   readonly settings?: { readonly locale?: string; readonly timezone?: string; readonly branding?: { readonly primary?: string | null; readonly primaryContrast?: string | null } }
 }
+export interface TenantPluginPatch { readonly enabled?: boolean; readonly config?: Readonly<Record<string, JsonValue>> }
 interface RoleInput { readonly name: string; readonly permissions: readonly string[] }
 interface WorkspaceInput { readonly name: string; readonly parentId: string }
 interface GrantInput { readonly principalType: 'user' | 'role'; readonly principalId: string; readonly permissions: readonly string[] }
@@ -39,7 +41,7 @@ function withCursor(path: string, cursor?: string | null) {
 }
 
 export function createWrongformClient(options: WrongformClientOptions = {}) {
-  async function send(path: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', input?: object, signal?: AbortSignal, extra?: Record<string, string>): Promise<Response> {
+  async function send(path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', input?: object, signal?: AbortSignal, extra?: Record<string, string>): Promise<Response> {
     const headers = new Headers({ Accept: 'application/json' })
     const csrf = method !== 'GET' ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
@@ -102,6 +104,11 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     updateTenant: (input: TenantSettingsPatch, etag: string) => update('/tenant', tenantSchema, input, etag),
     usage: (signal?: AbortSignal) => json(send('/tenant/usage', 'GET', undefined, signal), usageSchema),
     plugins: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/plugins', cursor), 'GET', undefined, signal), pluginsSchema),
+    plugin: (id: string, signal?: AbortSignal) => revision(send(resource('/plugins', id), 'GET', undefined, signal), pluginSchema),
+    updatePlugin: (id: string, input: TenantPluginPatch, etag: string) => update(resource('/plugins', id), pluginSchema, input, etag),
+    async putPluginSecret(id: string, name: string, value: string) {
+      await send(resource(`${resource('/plugins', id)}/secrets`, name), 'PUT', { value })
+    },
     audit: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/audit', cursor), 'GET', undefined, signal), auditSchema),
     platformTenants: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/api/platform/v1/tenants', cursor), 'GET', undefined, signal), platformTenantsSchema),
     members: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/members', cursor), 'GET', undefined, signal), managementPages.members),

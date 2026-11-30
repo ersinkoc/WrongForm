@@ -100,7 +100,7 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 | `GET/POST /api/v1/workspaces`, `GET/PATCH/DELETE /api/v1/workspaces/:id` | `workspaces:manage` |
 | `GET/POST /api/v1/workspaces/:id/grants`, `GET/PATCH/DELETE /api/v1/workspaces/:id/grants/:grantId` | `workspaces:manage` |
 | `GET/POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/:id` | Tenant oturumu ve `apikeys:manage` |
-| `GET /api/v1/plugins` | `plugins:read` — kurulu eklentiler, tenant'ta etkinlik, config şeması (JSON Schema) |
+| `GET /api/v1/plugins`, `GET /api/v1/plugins/:id` | `plugins:read` — kurulu eklentiler, tenant'ta etkinlik, config şeması (JSON Schema) |
 | `PATCH /api/v1/plugins/:id` | `plugins:manage` — `{ enabled, config }` |
 | `PUT /api/v1/plugins/:id/secrets/:name` | `plugins:manage` |
 | `GET/POST/PATCH/DELETE /api/v1/themes` | `themes:manage` (Faz 3) |
@@ -116,6 +116,8 @@ Yönetim uygulaması genel ayarlar ile `/admin/settings/members`, `/admin/settin
 `PATCH /api/v1/plugins/:id`, `enabled` ve `config` alanlarından en az birini alır ve güncel öğeyi döner. Verilen `config` önceki tenant girdisinin tamamını değiştirir. Sunucu bu girdiyi, varsa platform değerleriyle birleştirip çalışan adayın vld şemasıyla doğrular. Ayarlar eklenti tenant'ta kapalıyken hazırlanabilir. Etkinleştirme geçerli ayarlar, hazır ve onaylı kurulum ile tenant'ta etkin doğrudan ve dolaylı bağımlılıklar gerektirir. Etkin bir bağımlıyı bozacak kapatma `409 conflict.plugin_in_use`, eksik etkin bağımlılık `409 conflict.plugin_dependency`, hazır olmayan kurulum `409 conflict.plugin_unavailable` döner. Kapatma ayarları ve sırları korur. Tekrarlanan aynı etkinlik ve ayar yazımı yeni olay üretmez.
 
 `PUT /api/v1/plugins/:id/secrets/:name`, `{ value }` alır ve `204` döner. Yalnız hazır eklentinin izin verilen tenant sırları yazılabilir. Listede sır içeriği yer almaz. Tenant yazımları ve `plugin.enabled`, `plugin.disabled`, `plugin.config_updated`, `plugin.secret_updated` olayları aynı transaction'da işlenir.
+
+Eklenti ayrıntısı GET ve başarılı PATCH, güncel tenant gösterimi için güçlü `ETag` döndürür. PATCH `If-Match` verilmişse transaction içinde doğrular. Yönetim uygulaması ayrıntıda alınan etiketi gönderir ve eski gösterimde `409 conflict.stale` alır. Yönetim formu JSON Schema'nın basit özellikleri için tipli alanlar, bileşik değerler için JSON girişi gösterir. Tam JSON görünümü de düzenlenebilir. Varsayılanlar ve devralınan değerler açık bir tenant girdisi eklenene kadar saklanmaz. Sırlar ayrı formdan yazılır ve yeniden açıldığında giriş boştur.
 
 `GET /api/v1/tenant`, etkin tenant için `{ id, slug, name, status, planId, createdAt, updatedAt, settings: { locale, timezone, branding: { primary, primaryContrast } } }` döner. Eksik veya geçersiz eski genel ayarlar için `en`, `UTC` ve her renk için `null` döner. `null`, varsayılan tema rengini kullanır.
 

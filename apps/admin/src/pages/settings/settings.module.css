@@ -14,3 +14,9 @@
 .workspaceTree { list-style: none; margin: 0; padding-inline-start: 1.25rem; }
 .workspaceTree li { margin-block: .625rem; }
 .workspaceNode { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.inlineControl { display: flex; align-items: center; gap: .625rem; }
+.pluginField, .pluginSection { display: grid; gap: .75rem; min-inline-size: 0; }
+.pluginField { border: 1px solid var(--wf-color-border); border-radius: var(--wf-radius); padding: .75rem; margin: 0; }
+.pluginField legend { padding-inline: .25rem; font-weight: 600; }
+.jsonEditor { font-family: var(--wf-font-family-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.jsonEditor { margin: 0; border: 1px solid var(--wf-color-border); border-radius: var(--wf-radius); padding: .75rem; max-block-size: 16rem; overflow: auto; }

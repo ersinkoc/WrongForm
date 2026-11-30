@@ -6,9 +6,13 @@ import type { HttpParameter } from '../../http/route.js'
 
 const etagSchema = v.string().regex(/^"[0-9a-f]{64}"$/u)
 const revisionSchema = v.string().regex(/^[1-9][0-9]{0,18}$/u)
-export const ifMatch: HttpParameter = { in: 'header', name: 'If-Match', required: true, schema: etagSchema }
+export const ifMatch = { in: 'header', name: 'If-Match', required: true, schema: etagSchema } as const satisfies HttpParameter
 export const etagHeader = { ETag: etagSchema }
 export const revisionColumn = 'revision::text AS revision'
+
+export function recordTag(parts: readonly unknown[]): string {
+  return `"${createHash('sha256').update(JSON.stringify(parts)).digest('hex')}"`
+}
 
 export function versioned<Body extends { readonly id: string }>(
   kind: 'plan' | 'tenant' | 'role' | 'workspace' | 'workspace_grant' | 'member', row: SqlRow | undefined, read: (value: unknown) => Body,
@@ -18,8 +22,7 @@ export function versioned<Body extends { readonly id: string }>(
   const { revision, ...record } = row
   const body = read(record)
   const version = revisionSchema.parse(revision)
-  const tag = createHash('sha256').update(JSON.stringify(includeRepresentation ? [kind, body.id, version, body] : [kind, body.id, version])).digest('hex')
-  return { body, etag: `"${tag}"` }
+  return { body, etag: recordTag(includeRepresentation ? [kind, body.id, version, body] : [kind, body.id, version]) }
 }
 
 export function checkRevision(request: Request, etag: string) {

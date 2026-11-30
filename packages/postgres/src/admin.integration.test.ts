@@ -10,6 +10,7 @@ import { startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { authenticatorCode, identityDatabase, installAuthPlugins, magicInstallation, passwordInstallation, totpInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
+import { consumer, installations, secretValue, writeDistribution } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const example = { id: 'example-hello', package: '@wrongform/plugin-example-hello', version: '0.1.0', trust: 'platform' } as const
@@ -39,8 +40,12 @@ async function selectOrganization(page: Page, name: string) {
 }
 
 async function post(page: Page, path: string, data: object) {
+  return write(page, path, 'POST', data)
+}
+
+async function write(page: Page, path: string, method: 'POST' | 'PATCH', data: object, headers?: Record<string, string>) {
   const csrf = (await page.context().cookies()).find(cookie => cookie.name === 'wf_csrf')?.value ?? expect.unreachable('Missing browser CSRF cookie')
-  return page.request.post(new URL(path, page.url()).href, { data, headers: { 'X-WF-CSRF': csrf } })
+  return page.request.fetch(new URL(path, page.url()).href, { method, data, headers: { ...headers, 'X-WF-CSRF': csrf } })
 }
 
 async function choose(page: Page, field: string, option: string) {
@@ -108,23 +113,94 @@ async function exerciseAccessManagement(page: Page) {
   await browserExpect(page.getByRole('row', { name: /Browser integration/ })).toContainText('Revoked')
 }
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admin through real HTTP for MFA, tenant access, invitations and email links', async () => {
+async function exercisePluginManagement(page: Page) {
+  const dialog = page.getByRole('dialog')
+  const details = (name = 'Fixture configuration') => page.getByRole('button', { name: `Details · ${name}`, exact: true }).click()
+  const configure = () => dialog.getByRole('button', { name: 'Configure plugin' }).click()
+  const enabled = dialog.getByRole('checkbox', { name: 'Enable in this organization' })
+  const save = () => dialog.getByRole('button', { name: 'Save changes' }).click()
+  const close = () => dialog.getByRole('button', { name: 'Close' }).click()
+  const limit = dialog.getByRole('spinbutton', { name: 'limit' })
+  const path = `/api/v1/plugins/${consumer}`
+  const get = (path: string) => page.request.get(new URL(path, page.url()).href)
+
+  await details()
+  await browserExpect(dialog.getByText('fixture-middle', { exact: true })).toBeVisible()
+  await configure()
+  await enabled.check()
+  await save()
+  await browserExpect(dialog.getByRole('alert')).toContainText('Enable the required plugins')
+  await close()
+  for (const name of ['Fixture base', 'Fixture middle']) {
+    await details(name)
+    await configure()
+    await enabled.check()
+    await save()
+    await browserExpect(dialog).toHaveCount(0)
+  }
+  await details()
+  await configure()
+  await enabled.check()
+  await dialog.getByRole('checkbox', { name: 'Set organization value · limit' }).check()
+  await limit.fill('3')
+  await save()
+  await browserExpect(dialog).toHaveCount(0)
+  expect(await (await get(`${path}/evidence`)).json()).toEqual({ limit: 3, secretSet: false })
+
+  await details()
+  await configure()
+  await browserExpect(limit).toHaveValue('3')
+  const etag = (await get(path)).headers().etag ?? expect.unreachable('Missing plugin revision')
+  expect((await write(page, path, 'PATCH', { config: { limit: 5 } }, { 'If-Match': etag })).status()).toBe(200)
+  await limit.fill('6')
+  await save()
+  await browserExpect(dialog.getByRole('alert')).toContainText('This record changed')
+  expect(await (await get(path)).json()).toMatchObject({ config: { limit: 5 } })
+  await close()
+
+  await details()
+  await dialog.getByRole('button', { name: 'Edit configuration JSON' }).click()
+  await dialog.getByRole('textbox', { name: 'Configuration JSON' }).fill('{')
+  await save()
+  await browserExpect(dialog.getByRole('alert')).toBeVisible()
+  await dialog.getByRole('textbox', { name: 'Configuration JSON' }).fill('{"limit":7}')
+  await save()
+  await browserExpect(dialog).toHaveCount(0)
+
+  await details()
+  await dialog.getByRole('button', { name: 'Set secret · Provider key' }).click()
+  const secret = dialog.getByLabel('New secret value')
+  await browserExpect(secret).toHaveAttribute('type', 'password')
+  await secret.fill(secretValue)
+  await dialog.getByRole('button', { name: 'Set secret', exact: true }).click()
+  await browserExpect(dialog).toHaveCount(0)
+  expect(await (await get(`${path}/evidence`)).json()).toEqual({ limit: 7, secretSet: true })
+  expect(await (await get(path)).text()).not.toContain(secretValue)
+  await details()
+  await browserExpect(dialog.getByText('Set', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Set secret · Provider key' }).click()
+  await browserExpect(secret).toHaveValue('')
+  await close()
+}
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admin through real HTTP for identity, tenant access and plugins', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-admin-browser-'))
   try {
     await installAuthPlugins(directory, auth)
     await addPackage(directory, example, ['http:routes', 'hooks:form.beforePublish', 'events:subscribe:tenant.created'])
     await addPackage(directory, audit, ['audit:capture'])
+    await writeDistribution(directory)
     await withTestDatabase(async ({ pool, url }) => {
       const masterKey = Buffer.alloc(32, 52)
       const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy', 'plugins'])
       const queue = new PostgresJobQueue(url, () => {})
       const send = vi.fn<(message: { readonly template: string; readonly data: Readonly<Record<string, unknown>> }) => Promise<Record<string, never>>>(async () => ({}))
-      const plugins = [...auth, audit, example]
+      const plugins = [...auth, audit, example, ...installations]
       const server = await startConfiguredServer({
         directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(),
         corePackages: new Map(plugins.filter(plugin => plugin.trust === 'core').map(plugin => [plugin.id, plugin.package])), hookLogger: { warn() {}, error() {} },
         config: { publicUrl: 'http://127.0.0.1', database: { url, platformUrl: url }, masterKey: masterKey.toString('base64'), storage: { default: 'local' }, plugins },
-        platformNotify: { send }, http: { hostname: '127.0.0.1', port: 0,
+        platformNotify: { send }, platformPluginConfig: { [consumer]: { host: 'platform.fixture' } }, http: { hostname: '127.0.0.1', port: 0,
           adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
           browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) },
       })
@@ -182,6 +258,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           expect(await primaryDocument.text()).toContain('@wrongform/plugin-example-hello/builder')
           await browserExpect(heading(member, 'Plugins')).toBeVisible()
           await browserExpect(member.getByRole('rowheader', { name: /Hello example/u })).toBeVisible()
+          await exercisePluginManagement(member)
           await member.getByRole('link', { name: 'Organization', exact: true }).click()
           await browserExpect(heading(member, 'Primary team')).toBeVisible()
           await member.getByRole('textbox', { name: 'Time zone', exact: true }).fill('Europe/Istanbul')
@@ -266,6 +343,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(editor.getByRole('link', { name: 'Plugins' })).toHaveCount(0)
           await editor.goto(`${base}/admin/settings/plugins`)
           await browserExpect(heading(editor, 'You don’t have access to this page')).toBeVisible()
+          const viewerRole = newId('rol')
+          await pool.query(`INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ($1, $2, 'plugin-viewer', 'Plugin viewer', ARRAY['plugins:read'])`, [viewerRole, tenantId])
+          await pool.query(`UPDATE core.memberships SET role_id = $1 WHERE tenant_id = $2 AND role_id = $3`, [viewerRole, tenantId, String(editorRole?.id)])
+          await editor.reload()
+          await editor.getByRole('button', { name: 'Details · Fixture configuration' }).click()
+          const viewer = editor.getByRole('dialog')
+          await browserExpect(viewer.getByText('fixture-middle', { exact: true })).toBeVisible()
+          await browserExpect(viewer.getByRole('button', { name: 'Configure plugin' })).toHaveCount(0)
+          await browserExpect(viewer.getByRole('button', { name: 'Edit configuration JSON' })).toHaveCount(0)
+          await browserExpect(viewer.getByRole('button', { name: 'Set secret · Provider key' })).toHaveCount(0)
           expect(errors).toEqual([])
         } finally { await browser.close() }
       } finally { await server.stop() }

@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
@@ -7,44 +6,8 @@ import { createIdentitySessions, createWrongformKernel, EventProcessor, newId, S
 import { createHttpApp, createTenantAuthenticator, createTenantPluginRoutes, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
+import { configuration, consumer, foundation, installations, middle, secretValue, writeDistribution } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
-
-const foundation = 'fixture-base'
-const middle = 'fixture-middle'
-const consumer = 'fixture-worker'
-const installations = [foundation, middle, consumer].map(id => ({ id, package: `@fixture/${id}`, version: '1.0.0', trust: 'platform' as const }))
-const configuration = v.strictObject({ host: v.string().min(1), limit: v.number().int().positive().default(1) })
-const secretValue = 'tenant-fixture-value'
-
-async function writeDistribution(directory: string) {
-  const lock = Object.fromEntries(await Promise.all(installations.map(async ({ id, ...entry }) => {
-    const dir = join(directory, 'node_modules', entry.package)
-    const hasSettings = id === consumer
-    const permissions = hasSettings ? ['http:routes', 'secrets'] : []
-    const label = { en: 'Fixture' }
-    const config = hasSettings ? {
-      config: configuration.toJSONSchema(), configScope: 'both', contributes: ['httpRoutes'],
-      secrets: [{ name: 'provider-key', scope: 'tenant', label }, { name: 'fleet-key', scope: 'platform', label }],
-    } : {}
-    const code = hasSettings ? `import { v } from ${JSON.stringify(import.meta.resolve('@oxog/vld'))};
-      export const configSchema = v.strictObject({ host: v.string().min(1), limit: v.number().int().positive().default(1) });
-      export default ({http, config, secrets}) => http.route('GET', '/evidence', async (_, {tenantId}) => {
-        const current = await config.forTenant(tenantId);
-        const secret = await secrets.get('provider-key');
-        return Response.json({ limit: current.limit, secretSet: secret === ${JSON.stringify(secretValue)} });
-      }, {auth: 'admin'});` : 'export default () => {};'
-    await mkdir(join(dir, 'dist'), { recursive: true })
-    await writeFile(join(dir, 'package.json'), JSON.stringify({ name: entry.package, version: entry.version, type: 'module' }))
-    await writeFile(join(dir, 'dist', 'server.js'), code)
-    await writeFile(join(dir, 'dist', 'plugin.json'), JSON.stringify({ id, version: entry.version, trust: entry.trust,
-      engine: '*', license: 'MIT', author: 'Fixture', displayName: label, description: label, permissions,
-      dependsOn: id === middle ? { [foundation]: '*' } : hasSettings ? { [middle]: '*' } : {},
-      entries: { server: './server.js' }, integrity: { server: `sha256-${createHash('sha256').update(code).digest('base64')}` }, ...config,
-    }))
-    return [id, { ...entry, permissions }]
-  })))
-  await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: lock }))
-}
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages tenant plugin dependencies, settings and encrypted secrets through live HTTP', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-tenant-plugins-'))
@@ -99,7 +62,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages tenant plugin 
         expect(initial.headers.get('cache-control')).toBe('no-store')
         expect(await initial.json()).toMatchObject({ items: [{ id: foundation }, { id: middle }, {
           id: consumer, enabled: false, configuredEnabled: false, config: {}, configSchema: configuration.toJSONSchema(),
-          dependsOn: [middle], secrets: [{ name: 'provider-key', label: { en: 'Fixture' }, configured: false }],
+          dependsOn: [middle], secrets: [{ name: 'provider-key', label: { en: 'Provider key' }, configured: false }],
         }], nextCursor: null })
         const first = v.object({ nextCursor: v.string() }).parse(await (await request('?limit=1')).json())
         expect(await (await request(`?cursor=${first.nextCursor}`)).json()).toMatchObject({ items: [{ id: middle }, { id: consumer }] })
@@ -112,7 +75,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages tenant plugin 
         expect((await patch(consumer, {})).status).toBe(422)
         expect((await patch(consumer, { enabled: true })).status).toBe(409)
         expect((await patch(consumer, { config: { limit: -1 } })).status).toBe(422)
-        expect((await patch(consumer, { config: { limit: 3 } })).status).toBe(200)
+        const worker = `/${consumer}`
+        const detail = await request(worker, 'GET', undefined, readerHeaders)
+        expect(detail.status).toBe(200)
+        expect(detail.headers.get('cache-control')).toBe('no-store')
+        expect(await detail.json()).toMatchObject({ id: consumer, config: {} })
+        const etag = detail.headers.get('etag') ?? expect.unreachable('Missing plugin revision')
+        expect(etag).toMatch(/^"[0-9a-f]{64}"$/u)
+        expect((await request(worker, 'GET', undefined, foreignHeaders)).headers.get('etag')).not.toBe(etag)
+        const revisionHeaders = { ...primaryHeaders, 'if-match': etag }
+        const updated = await request(worker, 'PATCH', { config: { limit: 3 } }, revisionHeaders)
+        expect(updated.status).toBe(200)
+        const current = (await request(worker)).headers.get('etag')
+        expect(current).toBe(updated.headers.get('etag'))
+        expect(current).not.toBe(etag)
+        const stale = await request(worker, 'PATCH', { config: { limit: 5 } }, revisionHeaders)
+        expect(stale.status).toBe(409)
+        expect(await stale.json()).toMatchObject({ code: 'conflict.stale' })
         expect((await patch(foundation, { enabled: true })).status).toBe(200)
         expect((await patch(consumer, { enabled: true })).status).toBe(409)
         expect((await patch(middle, { enabled: true })).status).toBe(200)
