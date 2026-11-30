@@ -50,6 +50,7 @@ export function createServerContext(
   manifest: PluginManifest,
   registries: RegistryCatalog,
   services: ServiceRegistry,
+  reloading = false,
 ): ServerContextSession {
   const { id, version } = manifest
   let registrationOpen = true
@@ -70,7 +71,8 @@ export function createServerContext(
 
   function register<T extends Contribution>(name: RegistryName, definition: T): void {
     requireSetup()
-    registries[name].register(id, definition)
+    if (reloading) registries[name].registerForReload(id, definition)
+    else registries[name].register(id, definition)
   }
 
   const contributions: Partial<Record<StandardRegistryName, RegistryFacade>> = {}

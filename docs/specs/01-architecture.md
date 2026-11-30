@@ -61,6 +61,8 @@ Bir eklentinin `setup`'ı hata verirse: çekirdek eklentiyse süreç durur; plat
 
 Setup ve `onStart` bağımlı eklentilerden önce sağlayıcıları çalıştırır. Eksik veya başarısız sağlayıcının tüketicisi kendi aşamasını atlayarak başarısız olur. Başlatma callback'i hata verdiğinde setup hatasıyla aynı güven seviyesi politikası uygulanır. Kapanışta tamamlanan setup'lar ters sırayla temizlenir. Her eklenti kendi `onStop` callback'lerini ters kayıt sırasıyla yürütür.
 
+Geliştirme seçeneğiyle açılan kernel, `reloadPlugin(id)` ile yeniden derlenen kurulu sürümü tekrar doğrular. Hedef ve doğrudan ya da dolaylı tüketicileri önce ters sırayla durur, eskiden alınan bağlamlar iptal edilir ve yeni ESM yüklemesi bağımlılık sırasıyla çalışır. Bağımsız eklentiler çalışmaya devam eder. Yeni paket veya grafik doğrulanamazsa açık eklentiler korunur. Yeniden başlatmadaki çekirdek hatası kernel'i durdurur.
+
 ## 5. İstek yaşam döngüsü ve bağlam
 
 Her istek bir `RequestContext` taşır ve `AsyncLocalStorage` ile yayılır:

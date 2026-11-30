@@ -164,6 +164,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 ## 9. Test
 
 - Birim: `vitest`. İzomorfik paketler için aynı testler Vitest'in Node ve Playwright Chromium projelerinde çalışır. Property-based: `fast-check`. E2E: `@playwright/test`. Erişilebilirlik: `axe-core`.
+- Tam Vitest koşusu, süre sınırıyla çalışan Node ve Chromium motor testlerinin işlemci rekabetini sınırlamak için en fazla dört worker kullanır.
 - Kapsam: `engine`, `kernel`, `schema`, `builder-core`, `workflow-engine` ≥ %95 satır; diğer paketler ≥ %80.
 - DB testleri gerçek Postgres'e karşı çalışır (testcontainers yerine `pnpm dev`'in başlattığı postgres + her test dosyası için ayrı schema veya transaction rollback).
 - Her eklenti `@wrongform/testing` plugin test kit'inden geçer (`06-plugin-sdk.md §10`).

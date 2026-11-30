@@ -19,6 +19,15 @@ export class Registry<T extends Contribution> {
 
   register(pluginId: string, contribution: T): void {
     if (this.#frozen) throw new WfError('plugin.registry_frozen', 'The registry is frozen')
+    this.#register(pluginId, contribution)
+  }
+
+  /** The host uses this only for setup inside a development reload. */
+  registerForReload(pluginId: string, contribution: T): void {
+    this.#register(pluginId, contribution)
+  }
+
+  #register(pluginId: string, contribution: T): void {
     if (!/^[a-z][a-z0-9-]{1,39}$/.test(pluginId) || !/^[^/\s]+$/.test(contribution.name)) {
       throw new WfError('plugin.invalid_contribution', 'Invalid contribution name')
     }

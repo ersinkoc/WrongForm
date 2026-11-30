@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { v } from '@oxog/vld'
 import { pluginIdSchema } from '@wrongform/schema'
 import { WfError } from '../errors.js'
-import type { PluginRegistration, PluginStartupFailure } from './host.js'
+import type { PluginRegistration, PluginStartupFailure, PluginStartupPlan } from './host.js'
 import { parsePluginManifest, pluginEntryNames, versionSchema } from './manifest.js'
 import type { PluginManifest } from './manifest.js'
 import { pluginPermissionSchema } from './permissions.js'
@@ -140,16 +140,18 @@ export async function discoverPlugins(options: PluginDiscoveryOptions): Promise<
   return outcomes
 }
 
-function serverRegistration(plugin: VerifiedPlugin): PluginRegistration {
+function serverRegistration(plugin: VerifiedPlugin, revision: string | undefined): PluginRegistration {
   const entry = plugin.manifest.entries.server
   if (entry === undefined) return { manifest: plugin.manifest }
   return {
     manifest: plugin.manifest,
     async setup(context) {
       const file = await verifiedBundle(plugin, 'server', entry)
+      const url = pathToFileURL(file)
+      if (revision !== undefined) url.searchParams.set('wrongform-reload', revision)
       let module: unknown
       try {
-        module = await import(/* @vite-ignore */ pathToFileURL(file).href)
+        module = await import(/* @vite-ignore */ url.href)
       } catch (error) {
         throw new WfError('plugin.server_import_failed', `Could not import the server entry for ${plugin.id}`, undefined, error)
       }
@@ -161,10 +163,11 @@ function serverRegistration(plugin: VerifiedPlugin): PluginRegistration {
   }
 }
 
-export function preparePluginStartup(discoveries: readonly PluginDiscovery[], engineVersion: string): {
-  readonly installations: readonly PluginRegistration[]
-  readonly failures: readonly PluginStartupFailure[]
-} {
+export function preparePluginStartup(
+  discoveries: readonly PluginDiscovery[],
+  engineVersion: string,
+  revision?: string,
+): PluginStartupPlan {
   const eligible = new Map<string, VerifiedPlugin>()
   const failures: PluginStartupFailure[] = []
   function reject(plugin: VerifiedPlugin, error: WfError): void {
@@ -199,5 +202,5 @@ export function preparePluginStartup(discoveries: readonly PluginDiscovery[], en
     }
   } while (previousCount !== eligible.size)
 
-  return { installations: [...eligible.values()].map(serverRegistration), failures }
+  return { installations: [...eligible.values()].map(plugin => serverRegistration(plugin, revision)), failures }
 }

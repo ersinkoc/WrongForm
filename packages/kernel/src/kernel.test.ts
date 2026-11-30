@@ -23,13 +23,10 @@ async function bootFixture(plugins: readonly TestPlugin[]) {
   const installations: PluginDiscoveryOptions['plugins'][number][] = []
   const lock: Record<string, unknown> = {}
   const corePackages = new Map<string, string>()
-  for (const plugin of plugins) {
+  const version = '1.2.0'
+  async function rebuild(plugin: TestPlugin) {
     const { id, code, trust = 'platform', engine = '*' } = plugin
-    const version = '1.2.0'
     const packageName = `@fixture/${id}`
-    installations.push({ id, trust, version, package: packageName })
-    if (trust === 'core') corePackages.set(id, packageName)
-    lock[id] = { trust, version, package: packageName, permissions: [] }
     const root = join(directory, 'node_modules', packageName)
     const dist = join(root, 'dist')
     await mkdir(dist, { recursive: true })
@@ -46,9 +43,17 @@ async function bootFixture(plugins: readonly TestPlugin[]) {
       writeFile(join(dist, 'server.js'), source),
     ])
   }
+  for (const { id, trust = 'platform' } of plugins) {
+    const packageName = `@fixture/${id}`
+    installations.push({ id, trust, version, package: packageName })
+    if (trust === 'core') corePackages.set(id, packageName)
+    lock[id] = { trust, version, package: packageName, permissions: [] }
+  }
+  await Promise.all(plugins.map(rebuild))
   await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: lock }))
   return {
     trace,
+    rebuild,
     options: { directory, plugins: installations, corePackages, enabledPluginIds: () => new Set(['consumer']) },
   }
 }
@@ -112,4 +117,100 @@ test('a compatible version cycle rejects before evaluating modules', async () =>
   ])
   await expect(createWrongformKernel(options)).rejects.toThrow(/circular dependency/i)
   await expect(readFile(trace)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+test('reloads a provider and its consumers in development without restarting unrelated plugins', async () => {
+  const provider = (value: string, dependsOn?: Record<string, string>): TestPlugin => ({
+    id: 'provider',
+    ...(dependsOn ? { dependsOn } : {}),
+    code: `log('import ${value}')
+      export default ctx => {
+        ctx.services.provide('provider.name', '${value}')
+        ctx.services.provide('provider.register', ctx.fields.register)
+        ctx.fields.register({ name: '${value}' })
+        ctx.lifecycle.onStop(() => log('stop ${value}'))
+      }`,
+  })
+  const { options, trace, rebuild } = await bootFixture([
+    {
+      id: 'consumer', dependsOn: { provider: '*' },
+      code: `export default ctx => {
+        const value = ctx.services.use('provider.name')
+        ctx.fields.register({ name: value })
+        ctx.lifecycle.onStart(() => log('start consumer ' + value))
+        ctx.lifecycle.onStop(() => log('stop consumer ' + ctx.services.use('provider.name')))
+      }`,
+    },
+    provider('before'),
+    { id: 'independent', code: `export default ctx => {
+      ctx.lifecycle.onStart(() => log('start independent'))
+      ctx.lifecycle.onStop(() => log('stop independent'))
+    }` },
+  ])
+  const kernel = await createWrongformKernel({ ...options, development: true })
+  try {
+    const oldRegister = kernel.services.use('provider.register')
+    const original = await readFile(trace, 'utf8')
+    await rebuild(provider('would-cycle', { consumer: '*' }))
+    await expect(kernel.reloadPlugin('provider')).rejects.toThrow(/circular dependency/i)
+    expect(await readFile(trace, 'utf8')).toBe(original)
+    expect(kernel.services.use('provider.name')).toBe('before')
+
+    await rebuild(provider('after'))
+    await kernel.reloadPlugin('provider')
+    expect((await readFile(trace, 'utf8')).slice(original.length)).toBe(
+      'stop consumer before\nstop before\nimport after\nstart consumer after\n',
+    )
+    expect(kernel.registries.fields.list().map(field => field.fullName)).toEqual(['provider/after', 'consumer/after'])
+    expect(kernel.plugins.status('consumer')).toEqual({ state: 'ready' })
+    expect(kernel.plugins.status('independent')).toEqual({ state: 'ready' })
+    expect(oldRegister).toEqual(expect.any(Function))
+    if (typeof oldRegister === 'function') {
+      expect(() => oldRegister({ name: 'late' })).toThrow(expect.objectContaining({ code: 'plugin.permission_denied' }))
+    }
+    expect(() => kernel.registries.fields.register('independent', { name: 'late' })).toThrow(
+      expect.objectContaining({ code: 'plugin.registry_frozen' }),
+    )
+    await expect(kernel.reloadPlugin('unknown')).rejects.toMatchObject({ code: 'plugin.not_found' })
+  } finally {
+    await kernel.stop()
+  }
+})
+
+test('production rejects reload and development keeps an existing plugin if new bytes fail verification', async () => {
+  const { options } = await bootFixture([
+    { id: 'example-plugin', code: 'export default ctx => ctx.fields.register({ name: "active" })' },
+  ])
+  const production = await createWrongformKernel(options)
+  try {
+    await expect(production.reloadPlugin('example-plugin')).rejects.toMatchObject({ code: 'plugin.reload_disabled' })
+  } finally {
+    await production.stop()
+  }
+  const development = await createWrongformKernel({ ...options, development: true })
+  try {
+    await writeFile(join(options.directory, 'node_modules/@fixture/example-plugin/dist/server.js'), 'export default () => {}')
+    await expect(development.reloadPlugin('example-plugin')).rejects.toMatchObject({ code: 'plugin.integrity_mismatch' })
+    expect(development.registries.fields.get('example-plugin/active')).toBeDefined()
+  } finally {
+    await development.stop()
+  }
+})
+
+test('a core reload failure closes the kernel and clears active contributions', async () => {
+  const core: TestPlugin = {
+    id: 'core-example', trust: 'core', code: 'export default ctx => ctx.fields.register({ name: "core-field" })',
+  }
+  const { options, rebuild, trace } = await bootFixture([
+    core,
+    { id: 'independent', code: 'export default ctx => { ctx.fields.register({ name: "field" }); ctx.lifecycle.onStop(() => log("stop independent")) }' },
+  ])
+  const kernel = await createWrongformKernel({ ...options, development: true })
+  await rebuild({ ...core, code: 'export default () => { throw Error("core setup failed") }' })
+  await expect(kernel.reloadPlugin(core.id)).rejects.toMatchObject({ code: 'plugin.core_failed' })
+  expect(await readFile(trace, 'utf8')).toBe('stop independent\n')
+  expect(kernel.registries.fields.list()).toEqual([])
+  expect(kernel.plugins.status('independent')).toEqual({ state: 'stopped' })
+  await expect(kernel.reloadPlugin(core.id)).rejects.toMatchObject({ code: 'plugin.host_state' })
+  await kernel.stop()
 })

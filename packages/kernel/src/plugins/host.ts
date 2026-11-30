@@ -23,6 +23,11 @@ export interface PluginStartupFailure {
   readonly error: unknown
 }
 
+export interface PluginStartupPlan {
+  readonly installations: readonly PluginRegistration[]
+  readonly failures: readonly PluginStartupFailure[]
+}
+
 interface PluginRecord extends PluginRegistration {
   readonly dependencies: readonly string[]
   state: PluginState
@@ -30,15 +35,20 @@ interface PluginRecord extends PluginRegistration {
   session?: ServerContextSession
 }
 
+function pluginRecord(installation: PluginRegistration): PluginRecord {
+  return { ...installation, state: 'registered', dependencies: Object.keys(installation.manifest.dependsOn) }
+}
+
 export class PluginHost {
   readonly #records = new Map<string, PluginRecord>()
   readonly #rejections = new Map<string, PluginStartupFailure>()
-  readonly #setupOrder: PluginRecord[] = []
-  #phase: 'idle' | 'starting' | 'running' | 'stopping' | 'stopped' = 'idle'
+  #setupOrder: PluginRecord[] = []
+  #phase: 'idle' | 'starting' | 'running' | 'reloading' | 'stopping' | 'stopped' = 'idle'
 
   constructor(
     private readonly registries: RegistryCatalog,
     private readonly services: ServiceRegistry,
+    private readonly development = false,
   ) {}
 
   status(pluginId: string): PluginStatus | undefined {
@@ -56,15 +66,15 @@ export class PluginHost {
     try {
       for (const failure of failures) this.#rejections.set(failure.id, failure)
       for (const installation of installations) {
-        const { id, dependsOn } = installation.manifest
+        const { id } = installation.manifest
         if (this.#records.has(id) || this.#rejections.has(id)) {
           throw new WfError('plugin.duplicate_installation', `Duplicate plugin installation: ${id}`)
         }
-        this.#records.set(id, { ...installation, state: 'registered', dependencies: Object.keys(dependsOn) })
+        this.#records.set(id, pluginRecord(installation))
       }
-      await this.#setupPlugins()
+      await this.#setupPlugins(this.#records)
       for (const registry of Object.values(this.registries)) registry.freeze()
-      await this.#startPlugins()
+      await this.#startPlugins(this.#setupOrder)
       this.#phase = 'running'
     } catch (error) {
       const cleanupErrors = await this.#shutdownPlugins()
@@ -85,27 +95,99 @@ export class PluginHost {
     if (errors.length) throw new AggregateError(errors, 'Plugin shutdown failed')
   }
 
-  async #setupPlugins(): Promise<void> {
+  async reload(pluginId: string, prepare: () => Promise<PluginStartupPlan>): Promise<void> {
+    if (!this.development) throw new WfError('plugin.reload_disabled', 'Plugin reload requires development mode')
+    if (this.#phase !== 'running') throw new WfError('plugin.host_state', 'The plugin host is not ready for reload')
+    this.#phase = 'reloading'
+    let activated = false
+    try {
+      const plan = await prepare()
+      if (!plan.installations.some(plugin => plugin.manifest.id === pluginId)) {
+        const failure = plan.failures.find(plugin => plugin.id === pluginId)
+        if (failure) throw failure.error
+        throw new WfError('plugin.not_found', `Plugin ${pluginId} is not configured`)
+      }
+
+      const affected = this.#affectedPlugins(pluginId, plan.installations)
+      const replacements = new Map(plan.installations
+        .filter(plugin => affected.has(plugin.manifest.id))
+        .map(installation => [installation.manifest.id, pluginRecord(installation)]))
+      let startIndex = 0
+      await this.#setupPlugins(replacements, async () => {
+        const errors = await this.#shutdownPlugins(affected)
+        if (errors.length) throw new AggregateError(errors, 'Plugin reload cleanup failed')
+        startIndex = this.#setupOrder.length
+        for (const id of affected) {
+          this.#records.delete(id)
+          this.#rejections.delete(id)
+        }
+        for (const [id, replacement] of replacements) this.#records.set(id, replacement)
+        for (const failure of plan.failures) {
+          if (affected.has(failure.id)) this.#rejections.set(failure.id, failure)
+        }
+        activated = true
+      })
+      await this.#startPlugins(this.#setupOrder.slice(startIndex))
+    } catch (error) {
+      if (activated) {
+        const cleanupErrors = await this.#shutdownPlugins()
+        this.#phase = 'stopped'
+        if (cleanupErrors.length) {
+          throw new AggregateError([error, ...cleanupErrors], 'Plugin reload and shutdown failed', { cause: error })
+        }
+      }
+      throw error
+    } finally {
+      if (this.#phase === 'reloading') this.#phase = 'running'
+    }
+  }
+
+  #affectedPlugins(pluginId: string, installations: readonly PluginRegistration[]): ReadonlySet<string> {
+    const consumers = new Map<string, Set<string>>()
+    for (const { manifest } of [...this.#records.values(), ...installations]) {
+      for (const dependency of Object.keys(manifest.dependsOn)) {
+        const registered = consumers.get(dependency) ?? new Set<string>()
+        registered.add(manifest.id)
+        consumers.set(dependency, registered)
+      }
+    }
+    const affected = new Set([pluginId])
+    for (const id of affected) {
+      for (const consumer of consumers.get(id) ?? []) affected.add(consumer)
+    }
+    return affected
+  }
+
+  async #setupPlugins(records: ReadonlyMap<string, PluginRecord>, beforeReload?: () => Promise<void>): Promise<void> {
     let coreFailure: WfError | undefined
+    let activation: Promise<void> | undefined
     const kernel = createKernel({
       errorStrategy: 'isolate',
       onError: (_error, pluginId) => {
-        const plugin = this.#records.get(pluginId)
+        const plugin = records.get(pluginId)
         if (plugin?.manifest.trust === 'core') coreFailure = this.#coreFailure(plugin)
       },
     })
-    for (const plugin of this.#records.values()) {
+    for (const plugin of records.values()) {
       kernel.use({
         name: plugin.manifest.id,
         version: plugin.manifest.version,
-        dependencies: plugin.dependencies.filter(id => this.#records.has(id)),
+        dependencies: plugin.dependencies.filter(id => records.has(id)),
         install() {},
         onInit: async () => {
           if (coreFailure) return
+          if (beforeReload) {
+            // The graph has been resolved before the first initializer runs.
+            activation ??= beforeReload()
+            await activation
+          }
           try {
-            const missing = plugin.dependencies.find(id => this.#records.get(id)?.state !== 'prepared')
+            const missing = plugin.dependencies.find(id => {
+              const provider = this.#records.get(id)
+              return provider?.state !== 'prepared' && provider?.state !== 'ready'
+            })
             if (missing) throw this.#dependencyFailure(plugin, missing)
-            const session = createServerContext(plugin.manifest, this.registries, this.services)
+            const session = createServerContext(plugin.manifest, this.registries, this.services, beforeReload !== undefined)
             plugin.session = session
             await plugin.setup?.(session.context)
             session.seal()
@@ -119,11 +201,12 @@ export class PluginHost {
       })
     }
     await kernel.init()
+    await activation
     if (coreFailure) throw coreFailure
   }
 
-  async #startPlugins(): Promise<void> {
-    for (const plugin of this.#setupOrder) {
+  async #startPlugins(plugins: readonly PluginRecord[]): Promise<void> {
+    for (const plugin of plugins) {
       if (!plugin.session) continue
       try {
         for (const handler of plugin.session.startHandlers) await handler()
@@ -131,7 +214,7 @@ export class PluginHost {
       } catch (error) {
         const failures = new Map<PluginRecord, unknown>([[plugin, error]])
         const failedIds = new Set([plugin.manifest.id])
-        for (const dependent of this.#setupOrder) {
+        for (const dependent of plugins) {
           if (dependent.state !== 'prepared' || dependent === plugin) continue
           const failedDependency = dependent.dependencies.find(id => failedIds.has(id))
           if (!failedDependency) continue
@@ -169,14 +252,14 @@ export class PluginHost {
       : error
   }
 
-  async #shutdownPlugins(): Promise<unknown[]> {
+  async #shutdownPlugins(selected?: ReadonlySet<string>): Promise<unknown[]> {
     const errors: unknown[] = []
     for (const plugin of [...this.#setupOrder].reverse()) {
-      if (!plugin.session) continue
+      if (!plugin.session || (selected && !selected.has(plugin.manifest.id))) continue
       errors.push(...await this.#close(plugin))
       if (plugin.state !== 'failed') plugin.state = 'stopped'
     }
-    this.#setupOrder.length = 0
+    this.#setupOrder = this.#setupOrder.filter(plugin => plugin.session !== undefined)
     return errors
   }
 

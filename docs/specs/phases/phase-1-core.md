@@ -341,15 +341,23 @@ core.rate_limit_buckets (
 - Kabul kriterleri: Uyumsuz ve bozuk platform eklentisi `failed`; çekirdek hatası açılışı reddeder. Modüller bağımlılık sırasıyla değerlendirilir.
 
 ### P1-T07 — Kernel: eklenti yükleme ve geliştirme modu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T07f
 - Referans: `01 §4, §9`, `06 §2, §4, §7, §9`, bu dosya §2.1
-- Dosyalar: `packages/kernel/src/index.ts`, `plugins/*`, `config/*`
+- Dosyalar: `packages/kernel/src/index.ts`, `plugins/*`, `registry/registry.ts`
 - İş:
   - Geliştirme modunda eklenti yeniden yükleme (unregister + tekrar setup).
 - Kabul kriterleri:
-  - Yeniden yüklemede eski katkılar ve lifecycle kayıtları temizlenir.
+  - Yeniden yüklemede hedefin ve tüketicilerinin eski katkıları, servisleri ve lifecycle kayıtları temizlenir. Bağımsız eklentiler çalışmaya devam eder. Uygun olmayan paket veya döngü çalışan kurulum kapatılmadan reddedilir.
   - Kapsam ≥ %95.
+
+### P1-T07g — Kernel: konfigürasyon
+- [ ] Durum
+- Bağımlılık: P1-T07e
+- Referans: `01 §4`, `02 §8`, bu dosya §2.2
+- Dosyalar: `packages/kernel/src/config/*`, `packages/kernel/src/index.ts`
+- İş: `WrongformConfig` vld şeması, `wrongform.config.ts`, `WRONGFORM_*` yükleme ve doğrulama.
+- Kabul kriterleri: Dosya ve env girdileriyle açılış, varsayılanlar ve geçersiz ayar hataları test edilir.
 
 ### P1-T08 — Kernel: hook pipeline
 - [ ] Durum
@@ -432,7 +440,7 @@ core.rate_limit_buckets (
 
 ### P1-T16 — `apps/server` kabuğu
 - [ ] Durum
-- Bağımlılık: P1-T09, P1-T10, P1-T12
+- Bağımlılık: P1-T07g, P1-T09, P1-T10, P1-T12
 - Referans: `01 §3, §5, §7, §12`, `07 §1, §2`, bu dosya §2.3
 - Dosyalar: `apps/server/src/{main,cli}.ts`, `http/*`, `api/schemas/*`, `openapi.ts`
 - İş: modlar (`all/api/worker`), middleware zinciri, Problem Details eşleme, OpenAPI üretimi (vld `toJSONSchema`), `/healthz` `/readyz` (`@oxog/health`), statik servis, eklenti bundle servisi ve import map üretimi, OpenTelemetry (opsiyonel), graceful shutdown.

@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
+import { WfError } from './errors.js'
 import { PluginHost } from './plugins/host.js'
 import { discoverPlugins, preparePluginStartup } from './plugins/loader.js'
 import type { PluginDiscoveryOptions } from './plugins/loader.js'
@@ -22,6 +24,7 @@ export * from './plugins/loader.js'
 
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly enabledPluginIds: EnabledPluginIds
+  readonly development?: boolean
 }
 
 export interface WrongformKernel {
@@ -29,16 +32,35 @@ export interface WrongformKernel {
   readonly registries: RegistryCatalog
   readonly requests: RequestContextStore
   readonly services: ServiceRegistry
+  reloadPlugin(pluginId: string): Promise<void>
   stop(): Promise<void>
 }
 
 export async function createWrongformKernel(options: WrongformKernelOptions): Promise<WrongformKernel> {
-  const discoveries = await discoverPlugins(options)
+  let discoveries = await discoverPlugins(options)
   const { installations, failures } = preparePluginStartup(discoveries, metadata.version)
   const registries = createRegistryCatalog(options.enabledPluginIds)
   const requests = new RequestContextStore()
   const services = new ServiceRegistry()
-  const plugins = new PluginHost(registries, services)
+  const plugins = new PluginHost(registries, services, options.development)
   await plugins.start(installations, failures)
-  return { plugins, registries, requests, services, stop: () => plugins.stop() }
+  return {
+    plugins, registries, requests, services,
+    async reloadPlugin(pluginId) {
+      let pendingDiscovery: typeof discoveries | undefined
+      await plugins.reload(pluginId, async () => {
+        const configured = options.plugins.find(plugin => plugin.id === pluginId)
+        if (!configured) throw new WfError('plugin.not_found', `Plugin ${pluginId} is not configured`)
+        const [refreshed] = await discoverPlugins({ ...options, plugins: [configured] })
+        if (!refreshed) throw new WfError('plugin.not_found', `Plugin ${pluginId} could not be rediscovered`)
+        const next = discoveries.map(plugin => plugin.id === pluginId ? refreshed : plugin)
+        const plan = preparePluginStartup(next, metadata.version, randomUUID())
+        // A cycle or failed teardown leaves the existing discovery snapshot in effect.
+        pendingDiscovery = next
+        return plan
+      })
+      if (pendingDiscovery) discoveries = pendingDiscovery
+    },
+    stop: () => plugins.stop(),
+  }
 }

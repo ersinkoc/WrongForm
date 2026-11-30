@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
+    // Leave CPU headroom for the measured Node and Chromium form-engine tests.
+    maxWorkers: 4,
     coverage: {
       include: ['packages/schema/src/**/*.ts', 'packages/engine/src/**/*.ts', 'packages/kernel/src/**/*.ts'],
       exclude: ['**/*.test.ts', '**/fixtures/**'],
