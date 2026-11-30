@@ -301,6 +301,21 @@ importers:
         specifier: 8.4.0
         version: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)
 
+  apps/server:
+    dependencies:
+      '@oxog/health':
+        specifier: 1.0.1
+        version: 1.0.1
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
+
   packages/engine:
     dependencies:
       '@oxog/vld':
@@ -878,6 +893,11 @@ packages:
   '@oxog/emitter@1.1.0':
     resolution: {integrity: sha512-NDHaftKJbvptcRm6/6KzFeYiWg3hNkGnnyW3WeggFuzSmDOkfs/8Zt6ncVJCd+fcd92+qbf4jrTiZ29PhDGpEw==}
     engines: {node: '>=18'}
+
+  '@oxog/health@1.0.1':
+    resolution: {integrity: sha512-xI+AQ+f0TOn1zxSsvER+mc/7UaWHQlA0pwQYoUVKLacXzERfOzC0Th3rzqCFsVGTT5RXYeg4KoW559cVW0D/bg==}
+    engines: {node: '>=18'}
+    hasBin: true
 
   '@oxog/i18n@0.1.2':
     resolution: {integrity: sha512-73OKxiVXrIIYm3RLDsCMgWZRWKPek1LjSlvH7H9d4Hez0I3gjO0AaTKvtJ8gM/iYJuxKUtqrlSjnrePJMbenKw==}
@@ -3289,6 +3309,8 @@ snapshots:
       react: 19.3.1
 
   '@oxog/emitter@1.1.0': {}
+
+  '@oxog/health@1.0.1': {}
 
   '@oxog/i18n@0.1.2': {}
 

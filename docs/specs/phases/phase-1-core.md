@@ -632,9 +632,17 @@ core.rate_limit_buckets (
 - Kabul kriterleri: `new` + `build` + `check` ile üretilen eklenti conformance'tan geçer.
 - Doğrulama: Dört şablon ayrı CLI süreçlerinde `new`, `build` ve `check` adımlarından geçer. `dev`, kaynak düzenlemesinden sonra manifest SRI değerini günceller ve SIGTERM ile kapanır.
 
+### P1-T16a — `apps/server` HTTP adaptörü ve sistem uçları
+- [x] Durum
+- Bağımlılık: P1-T07, P1-T07ga
+- Referans: `01 §5, §12`, `07 §1, §2`, `02 §4`, ADR 0008
+- Dosyalar: `apps/server/{package.json,tsconfig.json,src/{index,openapi}.ts,src/http/*,src/api/schemas/*}`, `packages/kernel/src/errors.ts`
+- İş: Hono adaptörü, istek kimliği, Problem Details, vld JSON sözleşmeleri, OpenAPI 3.1 belgesi ve `@oxog/health` sistem uçları.
+- Kabul kriterleri: Aynı rota kataloğu HTTP ve OpenAPI yüzeyini oluşturur. `/healthz` canlılığı, `/readyz` Postgres, migration ve kritik eklenti kontrollerini yansıtır. Hata yanıtları istek kimliğini taşır ve 5xx ayrıntılarını korur.
+
 ### P1-T16 — `apps/server` kabuğu
 - [ ] Durum
-- Bağımlılık: P1-T07g, P1-T09, P1-T10, P1-T12
+- Bağımlılık: P1-T16a, P1-T07g, P1-T09, P1-T10, P1-T12
 - Referans: `01 §3, §5, §7, §12`, `07 §1, §2`, bu dosya §2.3
 - Dosyalar: `apps/server/src/{main,cli}.ts`, `http/*`, `api/schemas/*`, `openapi.ts`
 - İş: modlar (`all/api/worker`), middleware zinciri, Problem Details eşleme, OpenAPI üretimi (vld `toJSONSchema`), `/healthz` `/readyz` (`@oxog/health`), statik servis, eklenti bundle servisi ve import map üretimi, OpenTelemetry (opsiyonel), graceful shutdown.

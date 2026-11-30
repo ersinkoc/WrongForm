@@ -1,0 +1,122 @@
+import { v } from '@oxog/vld'
+import { WfError, problemDetailsSchema } from '@wrongform/kernel'
+import { describe, expect, it, vi } from 'vitest'
+import { createHttpApp } from './app.js'
+import { jsonBodyRoute, jsonResponse } from './json.js'
+
+const request = v.strictObject({ label: v.string().min(1) })
+const response = v.strictObject({ id: v.string(), label: v.string() })
+const fixture = jsonBodyRoute({
+  method: 'post', path: '/api/v1/fixtures/{id}', operationId: 'createFixture', summary: 'Create fixture', body: request,
+  parameters: [{ name: 'id', in: 'path', required: true, schema: v.string().min(2) }],
+  responses: { 201: { description: 'Created', schema: response } },
+}, (event, body) => jsonResponse({ id: event.params.id, label: body.label }, 201))
+
+function setup() {
+  const postgres = vi.fn(async (): Promise<boolean> => true)
+  const migrations = vi.fn(async (): Promise<boolean> => true)
+  const criticalPlugins = vi.fn(async (): Promise<boolean> => true)
+  const app = createHttpApp({ version: '0.4.0', readiness: { postgres, migrations, criticalPlugins }, routes: [
+    fixture,
+    {
+      method: 'get', path: '/api/v1/unhandled', operationId: 'unhandled', summary: 'Unhandled fixture',
+      responses: { 500: { description: 'Internal error' } },
+      handler() { throw new WfError('internal.failed', 'private diagnostic', { secret: 'visible only to the service' }) },
+    },
+  ] })
+  return { app, postgres, migrations, criticalPlugins }
+}
+
+function makeRequest(path: string, init?: RequestInit) {
+  return new Request(`http://wrongform.test${path}`, init)
+}
+
+describe('system HTTP application', () => {
+  it('separates liveness and readiness and hides dependency errors', async () => {
+    const { app, postgres, migrations, criticalPlugins } = setup()
+    const live = await app.fetch(makeRequest('/healthz'))
+    expect(live.status).toBe(200)
+    expect(live.headers.get('cache-control')).toBe('no-store')
+    expect(await live.json()).toEqual({ status: 'ok' })
+    expect(postgres).not.toHaveBeenCalled()
+    const ready = await app.fetch(makeRequest('/readyz'))
+    expect(ready.status).toBe(200)
+    expect(await ready.json()).toEqual({ status: 'ready' })
+    expect([postgres, migrations, criticalPlugins].map(check => check.mock.calls.length)).toEqual([1, 1, 1])
+    for (const check of [postgres, migrations, criticalPlugins]) {
+      check.mockRejectedValueOnce(new Error('private dependency details'))
+      const failed = await app.fetch(makeRequest('/readyz'))
+      expect(failed.status).toBe(503)
+      expect(failed.headers.get('cache-control')).toBe('no-store')
+      expect(await failed.json()).toEqual({ status: 'not_ready' })
+    }
+    postgres.mockResolvedValueOnce(false)
+    expect((await app.fetch(makeRequest('/readyz'))).status).toBe(503)
+    expect((await app.fetch(makeRequest('/readyz'))).status).toBe(200)
+  })
+
+  it('shares concurrent dependency checks', async () => {
+    const { app, postgres, migrations, criticalPlugins } = setup()
+    const replies = await Promise.all([app.fetch(makeRequest('/readyz')), app.fetch(makeRequest('/readyz'))])
+    expect(replies.map(reply => reply.status)).toEqual([200, 200])
+    expect([postgres, migrations, criticalPlugins].map(check => check.mock.calls.length)).toEqual([1, 1, 1])
+    expect(replies[0]?.headers.get('x-request-id')).not.toEqual(replies[1]?.headers.get('x-request-id'))
+  })
+
+  it('runs and documents the same route, including its vld schemas', async () => {
+    const { app } = setup()
+    const created = await app.fetch(makeRequest('/api/v1/fixtures/item-1', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"label":"Example"}',
+    }))
+    expect(created.status).toBe(201)
+    expect(created.headers.get('x-request-id')).toMatch(/^req_[0-9A-Z]{26}$/)
+    expect(await created.json()).toEqual({ id: 'item-1', label: 'Example' })
+    const openapi = await app.fetch(makeRequest('/api/v1/openapi.json'))
+    expect(openapi.status).toBe(200)
+    expect(await openapi.json()).toMatchObject({
+      openapi: '3.1.2', info: { title: 'WrongForm API', version: '0.4.0' },
+      components: { schemas: { ProblemDetails: problemDetailsSchema.toJSONSchema() } },
+      paths: {
+        '/healthz': { get: { responses: { 200: { content: { 'application/json': { schema: { properties: { status: { const: 'ok' } } } } } } } } },
+        '/readyz': { get: { responses: { 200: expect.any(Object), 503: expect.any(Object) } } },
+        '/api/v1/openapi.json': { get: { operationId: 'getOpenApi' } },
+        '/api/v1/fixtures/{id}': { post: {
+          operationId: 'createFixture', parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }],
+          requestBody: { required: true, content: { 'application/json': { schema: request.toJSONSchema() } } },
+          responses: { 201: { content: { 'application/json': { schema: response.toJSONSchema() } } } },
+        } },
+      },
+    })
+  })
+
+  it('validates route parameters before calling the handler', async () => {
+    const { app } = setup()
+    const reply = await app.fetch(makeRequest('/api/v1/fixtures/x', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"label":"Example"}',
+    }))
+    expect(reply.status).toBe(422)
+    const problem = problemDetailsSchema.parse(await reply.json())
+    expect(problem.issues?.map(issue => issue.path)).toEqual([['id']])
+  })
+
+  it.each([
+    ['/api/v1/fixtures/item-1', 'POST', '{', 'application/json', 400, 'http.invalid_json'],
+    ['/api/v1/fixtures/item-1', 'POST', '{}', 'text/plain', 415, 'http.unsupported_media_type'],
+    ['/api/v1/fixtures/item-1', 'POST', '{"label":""}', 'application/vnd.wrongform+json', 422, 'validation.failed'],
+    ['/api/v1/missing', 'GET', undefined, undefined, 404, 'http.not_found'],
+    ['/api/v1/unhandled', 'GET', undefined, undefined, 500, 'internal.failed'],
+  ] as const)('normalizes HTTP failures for %s', async (path, method, body, mediaType, status, code) => {
+    const { app } = setup()
+    const headers = { 'x-request-id': 'external-request-id', ...(mediaType && { 'content-type': mediaType }) }
+    const reply = await app.fetch(makeRequest(path, { method, headers, ...(body !== undefined && { body }) }))
+    expect(reply.status).toBe(status)
+    expect(reply.headers.get('content-type')).toContain('application/problem+json')
+    expect(reply.headers.get('x-request-id')).toMatch(/^req_[0-9A-Z]{26}$/)
+    expect(reply.headers.get('cache-control')).toBe('no-store')
+    const raw: unknown = await reply.json()
+    const problem = problemDetailsSchema.parse(raw)
+    expect(problem).toMatchObject({ code, status, requestId: reply.headers.get('x-request-id') })
+    if (status === 422) expect(problem.issues?.map(issue => issue.path)).toEqual([['label']])
+    if (status === 500) expect(problem.detail).toBe('Internal Server Error')
+  })
+})

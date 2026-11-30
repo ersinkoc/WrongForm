@@ -1,0 +1,54 @@
+import type { v } from '@oxog/vld'
+
+export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'options'
+export type JsonSchemaSource = v.Schema<unknown, unknown, unknown>
+
+export interface HttpRequest {
+  readonly request: Request
+  readonly requestId: string
+  readonly params: Readonly<Record<string, string>>
+}
+
+export type HttpParameter = {
+  readonly name: string
+  readonly schema: JsonSchemaSource
+} & (
+  | { readonly in: 'path'; readonly required: true }
+  | { readonly in: 'query' | 'header'; readonly required: boolean }
+)
+
+export interface HttpResponseContract {
+  readonly description: string
+  readonly schema?: JsonSchemaSource
+}
+
+export interface HttpRoute {
+  readonly method: HttpMethod
+  readonly path: `/${string}`
+  readonly operationId: string
+  readonly summary: string
+  readonly parameters?: readonly HttpParameter[]
+  readonly requestBody?: JsonSchemaSource
+  readonly responses: Readonly<Record<number, HttpResponseContract>>
+  readonly handler: (event: HttpRequest) => Response | Promise<Response>
+}
+
+export function routePath(route: HttpRoute): string {
+  const names = new Set<string>()
+  const segments = route.path.split('/').map(segment => {
+    const match = /^\{([a-zA-Z][a-zA-Z0-9_]*)\}$/.exec(segment)
+    if (match?.[1]) {
+      const name = match[1]
+      if (names.has(name)) throw new TypeError(`Repeated path parameter in ${route.path}`)
+      names.add(name)
+      return `:${name}`
+    }
+    if (/[{}?:#*]/.test(segment)) throw new TypeError(`Invalid route template ${route.path}`)
+    return segment
+  })
+  const documented = route.parameters?.filter(parameter => parameter.in === 'path') ?? []
+  if (documented.length !== names.size || documented.some(parameter => !names.delete(parameter.name))) {
+    throw new TypeError(`Undocumented path parameters in ${route.path}`)
+  }
+  return segments.join('/')
+}

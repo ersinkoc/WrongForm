@@ -15,6 +15,8 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 ## 2. Ortak kurallar
 
 - JSON gövde; istek ve yanıt şemaları vld ile tanımlanır (`apps/server/src/api/schemas/*.ts`). OpenAPI 3.1 belgesi bu şemalardan `toJSONSchema()` ile üretilir: `GET /api/v1/openapi.json`.
+- HTTP adaptörü ve OpenAPI belgesi aynı rota tanımlarını kullanır. Rota şablonları `/api/v1/forms/{formId}` biçimindedir. `X-Request-ID` sunucuda üretilir ve Problem Details içindeki `requestId` ile eşleşir. Bozuk JSON `400 http.invalid_json`, JSON dışı medya türü `415 http.unsupported_media_type`, şema uyuşmazlığı `422 validation.failed` döner.
+- `GET /healthz` canlı süreçte `200` ve `{ "status": "ok" }` döner. `GET /readyz`, Postgres erişimi, tamamlanmış migration'lar ve kritik eklentiler hazırsa `200` ve `{ "status": "ready" }`, aksi halde `503` ve `{ "status": "not_ready" }` döner. Sağlık yanıtları önbelleğe alınmaz ve kontrol ayrıntıları dışarı açılmaz.
 - Hata formatı: RFC 9457 (`02-conventions.md §4`).
 - Sayfalama: cursor tabanlı. `?limit=50&cursor=<opaque>`; yanıt `{ items: [...], nextCursor: string | null }`. `limit` en fazla 200.
 - Filtreleme: `?filter=<url-encoded JSON>` sadece submissions ve audit uçlarında (`phase-3 §2.7` sorgu dili).

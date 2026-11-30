@@ -21,17 +21,21 @@ const issuesSchema = v.array(v.object({
   message: v.string(),
 }))
 
-export interface ProblemDetails {
-  readonly type: string
-  readonly status: number
-  readonly title: string
-  readonly detail: string
-  readonly code: ErrorCode
-  readonly requestId: string
-  readonly issues?: v.infer<typeof issuesSchema>
-}
+export const problemDetailsSchema = v.strictObject({
+  type: v.string(),
+  status: v.number().int().min(100).max(599),
+  title: v.string(),
+  detail: v.string(),
+  code: v.string(),
+  requestId: v.string(),
+  issues: issuesSchema.exactOptional(),
+})
+
+export type ProblemDetails = Omit<Readonly<v.infer<typeof problemDetailsSchema>>, 'code'> & { readonly code: ErrorCode }
 
 function problemStatus(code: ErrorCode): readonly [number, string] {
+  if (code === 'http.invalid_json') return [400, 'Bad Request']
+  if (code === 'http.unsupported_media_type') return [415, 'Unsupported Media Type']
   if (code.endsWith('.not_found')) return [404, 'Not Found']
   if (code === 'auth.unauthenticated' || code === 'auth.invalid_credentials') return [401, 'Unauthorized']
   if (code === 'auth.forbidden') return [403, 'Forbidden']
