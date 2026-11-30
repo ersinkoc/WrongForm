@@ -253,7 +253,9 @@ ctx.events.define('payment.captured', 1, v.object({ submissionId: v.string(), am
 await ctx.events.emit('payment.captured', { ... }, { subject: { type: 'submission', id } })
 ```
 
-Eklentiler sadece kendi ad alanlarında event tanımlar ve yayınlar. Çekirdek event'lere `events:subscribe:<desen>` izniyle abone olunur.
+Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına yönelik onaysız desenler yalnız eklentinin tanımladığı event'leri kapsar. Çekirdek ve diğer eklentilerin event'leri için aynı desenle `events:subscribe:<desen>` izni manifestte bildirilmiş ve kurulumda onaylanmış olmalıdır. Tanım ve abonelik setup'ta yapılır.
+
+`emit` etkin istek veya iş bağlamındaki tenant'ı ve eklenti aktörünü kullanır. `tenantId` verilirse etkin kapsamla eşleşir. Tenant'sız event'i çekirdek eklenti platform bağlamında yayınlayabilir. Handler `tenantId`, `now` ve `signal` alır. Handler çağrısında yayınlar mevcut transaction'ı, korelasyonu ve üst event kimliğini kullanır. Handler tamamlandığında bu transaction erişimi kapanır.
 
 ### 6.4 Çekirdek event kataloğu
 

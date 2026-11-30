@@ -15,6 +15,7 @@
     "lint": "eslint src"
   },
   "dependencies": {
+    "@oxog/vld": "3.3.3",
     "@wrongform/schema": "workspace:*"
   }
 }

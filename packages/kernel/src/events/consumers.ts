@@ -17,11 +17,12 @@ export interface EventSubscription {
   readonly owner: EventConsumerOwner
   readonly pattern: string
   readonly handler?: TransactionalEventHandler
+  readonly accepts?: (type: string) => boolean
 }
 
 export type TransactionalEventHandler = (
   event: EventEnvelope,
-  context: { readonly transaction: OutboxTransaction; readonly signal: AbortSignal },
+  context: { readonly transaction: OutboxTransaction; readonly signal: AbortSignal; readonly now: Date },
 ) => void | Promise<void>
 
 export function matchesEventPattern(type: string, pattern: string): boolean {
@@ -31,17 +32,29 @@ export function matchesEventPattern(type: string, pattern: string): boolean {
   return expected.length === segments.length && expected.every((part, index) => part === '*' || part === segments[index])
 }
 
+export function matchesSubscription(type: string, subscription: EventSubscription): boolean {
+  return matchesEventPattern(type, subscription.pattern) && (subscription.accepts?.(type) ?? true)
+}
+
 export class EventConsumers {
   readonly #subscriptions = new Map<string, EventSubscription>()
 
-  register(owner: EventConsumerOwner, pattern: string, name: string, handler?: TransactionalEventHandler): EventSubscription {
+  register(
+    owner: EventConsumerOwner,
+    pattern: string,
+    name: string,
+    handler?: TransactionalEventHandler,
+    accepts?: EventSubscription['accepts'],
+  ): EventSubscription {
     if (!pluginIdSchema.safeParse(owner.id).success || !consumerName.safeParse(name).success ||
         !eventPattern.safeParse(pattern).success) {
       throw new WfError('event.consumer_invalid', 'Invalid event consumer name or pattern')
     }
     const id = `${owner.id}.${name}`
     if (this.#subscriptions.has(id)) throw new WfError('event.consumer_duplicate', `Consumer ${id} already exists`)
-    const subscription = Object.freeze({ id, owner: Object.freeze({ ...owner }), pattern, ...(handler ? { handler } : {}) })
+    const subscription = Object.freeze({
+      id, owner: Object.freeze({ ...owner }), pattern, ...(handler ? { handler } : {}), ...(accepts ? { accepts } : {}),
+    })
     this.#subscriptions.set(id, subscription)
     return subscription
   }
@@ -55,7 +68,7 @@ export class EventConsumers {
   }
 
   match(type: string): readonly EventSubscription[] {
-    return [...this.#subscriptions.values()].filter(({ pattern }) => matchesEventPattern(type, pattern))
+    return [...this.#subscriptions.values()].filter(subscription => matchesSubscription(type, subscription))
   }
 
   unregisterPlugin(pluginId: string): void {

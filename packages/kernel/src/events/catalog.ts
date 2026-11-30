@@ -54,10 +54,16 @@ export class EventCatalog {
     }
     const type = `${pluginId}.${name}`
     const versions = this.#schemas.get(type) ?? new Map<number, EventSchema>()
-    if (versions.has(version)) throw new WfError('event.duplicate', `Event ${type} version ${version} already exists`)
+    if (Object.hasOwn(CORE_EVENTS, type) || versions.has(version)) {
+      throw new WfError('event.duplicate', `Event ${type} version ${version} already exists`)
+    }
     versions.set(version, schema)
     this.#schemas.set(type, versions)
     return type
+  }
+
+  isOwnedBy(type: string, pluginId: string): boolean {
+    return type.startsWith(`${pluginId}.`) && this.#schemas.has(type) && !Object.hasOwn(CORE_EVENTS, type)
   }
 
   unregisterPlugin(pluginId: string): void {

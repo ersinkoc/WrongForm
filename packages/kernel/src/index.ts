@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import { runMigrations } from './db/migrate.js'
-import type { DatabasePool } from './db/pools.js'
+import type { DatabasePool, DatabasePools } from './db/pools.js'
 import { WfError } from './errors.js'
+import { PluginEvents } from './events/plugin-events.js'
 import { HookPipeline } from './hooks/pipeline.js'
 import type { HookLogger } from './hooks/pipeline.js'
 import { PluginHost } from './plugins/host.js'
@@ -36,6 +37,7 @@ export * from './events/dispatcher.js'
 export * from './events/processor.js'
 export * from './events/deliveries.js'
 export * from './events/worker.js'
+export * from './events/plugin-events.js'
 export * from './jobs/queue.js'
 export type { PlatformOperation } from './db/platform.js'
 
@@ -43,6 +45,7 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly enabledPluginIds: EnabledPluginIds
   readonly hookLogger: HookLogger
   readonly installationPool?: DatabasePool
+  readonly database?: DatabasePools
   readonly development?: boolean
 }
 
@@ -52,6 +55,7 @@ export interface WrongformKernel {
   readonly requests: RequestContextStore
   readonly services: ServiceRegistry
   readonly hooks: HookPipeline
+  readonly events: PluginEvents
   reloadPlugin(pluginId: string): Promise<void>
   stop(): Promise<void>
 }
@@ -71,10 +75,11 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   const requests = new RequestContextStore()
   const services = new ServiceRegistry()
   const hooks = new HookPipeline(options.enabledPluginIds, options.hookLogger)
-  const plugins = new PluginHost(registries, services, options.development, hooks)
+  const events = new PluginEvents(requests, options.database)
+  const plugins = new PluginHost(registries, services, options.development, hooks, events)
   await plugins.start(installations, failures)
   return {
-    plugins, registries, requests, services, hooks,
+    plugins, registries, requests, services, hooks, events,
     async reloadPlugin(pluginId) {
       let pendingDiscovery: typeof discoveries | undefined
       await plugins.reload(pluginId, async () => {

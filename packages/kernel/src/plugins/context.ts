@@ -1,5 +1,6 @@
-import type { HookHandler, HookName, HookOptions } from '@wrongform/plugin-sdk'
+import type { HookHandler, HookName, HookOptions, PluginEventContext } from '@wrongform/plugin-sdk'
 import { WfError } from '../errors.js'
+import type { PluginEvents } from '../events/plugin-events.js'
 import type { HookPipeline } from '../hooks/pipeline.js'
 import type { RegistryCatalog, RegistryName } from '../registry/catalog.js'
 import type { Contribution } from '../registry/registry.js'
@@ -38,6 +39,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly hooks?: {
     on<Name extends HookName>(name: Name, handler: HookHandler<Name>, options?: HookOptions): void
   }
+  readonly events?: PluginEventContext
 }
 
 export interface ServerContextSession {
@@ -51,6 +53,7 @@ export interface ServerContextSession {
 interface ServerContextOptions {
   readonly reloading?: boolean
   readonly hooks?: HookPipeline
+  readonly events?: PluginEvents
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
@@ -65,7 +68,7 @@ export function createServerContext(
   options: ServerContextOptions = {},
 ): ServerContextSession {
   const { id, version } = manifest
-  const { hooks, reloading } = options
+  const { events, hooks, reloading } = options
   let registrationOpen = true
   let active = true
   const startHandlers: LifecycleHandler[] = []
@@ -96,6 +99,21 @@ export function createServerContext(
         register<T extends Contribution>(definition: T) { register(name, definition) },
       })
     }
+  }
+  const eventOwner = Object.freeze({ id, trust: manifest.trust })
+  const eventFacade: PluginEventContext | undefined = events && {
+    on(pattern, handler, options) {
+      requireSetup()
+      events.subscribe(eventOwner, pattern, options.consumer, handler, allows(`events:subscribe:${pattern}`))
+    },
+    define(name, version, schema) {
+      requireSetup()
+      events.catalog.define(id, name, version, schema)
+    },
+    async emit(name, data, options) {
+      requireActive()
+      await events.emit(eventOwner, name, data, options)
+    },
   }
   const target: ServerContext = {
     ...contributions,
@@ -131,6 +149,7 @@ export function createServerContext(
         },
       }),
     } : {}),
+    ...(eventFacade ? { events: Object.freeze(eventFacade) } : {}),
     ...(manifest.contributes.includes('locales') ? {
       locales: Object.freeze({
         registerMessages(locale: string, messages: Readonly<Record<string, string>>) {
@@ -165,6 +184,10 @@ export function createServerContext(
   return {
     context, startHandlers, stopHandlers,
     seal() { registrationOpen = false },
-    revoke() { active = false },
+    revoke() {
+      if (!active) return
+      active = false
+      events?.unregisterPlugin(id)
+    },
   }
 }

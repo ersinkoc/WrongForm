@@ -1,7 +1,7 @@
 import type { EventEnvelope } from '@wrongform/plugin-sdk'
 import type { SqlExecutor } from '../db/pools.js'
 import { eventEnvelopeSchema } from './catalog.js'
-import { matchesEventPattern } from './consumers.js'
+import { matchesSubscription } from './consumers.js'
 import type { EventConsumers } from './consumers.js'
 import type { Outbox, OutboxTransaction } from './outbox.js'
 
@@ -43,7 +43,7 @@ export class EventProcessor {
   private prepare(consumerId: string, event: EventEnvelope, signal: AbortSignal) {
     signal.throwIfAborted()
     const subscription = this.consumers.get(consumerId)
-    if (!subscription?.handler || !matchesEventPattern(event.type, subscription.pattern) ||
+    if (!subscription?.handler || !matchesSubscription(event.type, subscription) ||
         (event.tenantId === null && subscription.owner.trust !== 'core')) return
 
     const { handler, owner } = subscription
@@ -74,7 +74,7 @@ export class EventProcessor {
         signal.throwIfAborted()
         if (this.consumers.get(consumerId) !== subscription) throw new EventSubscriptionChanged()
         try {
-          await handler(event, { transaction, signal })
+          await handler(event, { transaction, signal, now: origin.now })
         } catch (error) {
           signal.throwIfAborted()
           throw new EventAttemptFailed(error)

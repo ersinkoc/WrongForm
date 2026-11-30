@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
-import { createWrongformKernel } from './index.js'
-import type { DatabasePool, PluginDiscoveryOptions } from './index.js'
+import { createWrongformKernel, EventProcessor, newId } from './index.js'
+import type { DatabasePool, DatabasePools, PluginDiscoveryOptions } from './index.js'
 
 const workspaces: string[] = []
 
@@ -152,6 +152,33 @@ test('startup waits for the migration transaction before evaluating server modul
   } finally {
     await kernel.stop()
   }
+})
+
+test('activates approved event subscriptions from the installed plugin and removes them on shutdown', async () => {
+  const { options, trace } = await bootFixture([{
+    id: 'core-listener', trust: 'core', permissions: ['events:subscribe:tenant.created'],
+    code: 'export default ctx => ctx.events.on("tenant.created", (event, scope) => log(scope.tenantId + ":" + event.subject.id), { consumer: "consume" })',
+  }])
+  const database: DatabasePools = {
+    async withTenant() { throw new Error('Expected a platform event') },
+    withPlatform(_operation, run) { return run({ async query() { return [{ event_id: 'reserved' }] } }) },
+    async close() {},
+  }
+  const kernel = await createWrongformKernel({ ...options, database })
+  try {
+    const { outbox, consumers } = kernel.events
+    expect(outbox).toBeDefined()
+    const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
+    expect(await processor.consume('core-listener.consume', {
+      id: newId('evt'), occurredAt: new Date().toISOString(), correlationId: newId('req'),
+      tenantId: null, type: 'tenant.created', version: 1, actor: { type: 'system', id: null },
+      subject: { type: 'tenant', id: 'fixture' }, data: { slug: 'demo', planId: 'development' },
+    })).toBe('consumed')
+    expect(await readFile(trace, 'utf8')).toBe('null:fixture\n')
+  } finally {
+    await kernel.stop()
+  }
+  expect(kernel.events.consumers.list()).toEqual([])
 })
 
 test('reloads a provider and its consumers in development without restarting unrelated plugins', async () => {
