@@ -353,6 +353,8 @@ interface ServerContext<Config> {
 
 Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tüm cephe çağrıları mevcut tenant bağlamında (iş veya istekten) çalışır; tenant bağlamı yoksa açıkça `ctx.withTenant(tenantId, fn)` gerekir (sadece `trust: core` ve `tenants:iterate` izinli eklentiler).
 
+İş tanımı setup'ta kısa adla kaydedilir. Kuyruk adı `<pluginId>.<name>` olur. Kuyruğa yazılacak JSON girişi vld ile doğrulanır ve iş çalışırken yeniden doğrulanarak handler'a vld çıktısı verilir. `cron` tanımının şeması boş nesneyi giriş olarak kabul eder. `JobContext`, `id`, `tenantId`, `now` ve `signal` taşır.
+
 Contribution, servis sağlama ve lifecycle callback kayıtları sunucu entry'sinin setup aşamasında yapılır. `onStart` ve `onStop` callback'leri senkron olabilir veya Promise döndürebilir. Stop sonrasında bağlam ile önceden alınan kayıt ve servis metotları iptal edilir. `adminPages` katkısının kayıt adı `id`'dir. Yerelleştirme girdileri `messages:<locale>`, `address:<country>` ve `phone:<country>` olarak ayrı kaydedilir.
 
 ## 8. İstemci bağlamları

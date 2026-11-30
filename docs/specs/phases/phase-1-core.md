@@ -468,9 +468,17 @@ core.rate_limit_buckets (
 - İş: Başarılı outbox dağıtımından sonra aynı süreçte `@oxog/emitter` ile event kimliği, türü ve tenant'ı bildir.
 - Kabul kriterleri: Rollback'te bildirim yapılmaz. Tam event adıyla dinleme ve abonelikten çıkma çalışır. Dinleyici hatası dağıtımı etkilemez.
 
+### P1-T10h — Kernel ve SDK: doğrulanmış iş tanımları
+- [x] Durum
+- Bağımlılık: P1-T10g
+- Referans: `06 §7, §9`, `01 §11`
+- Dosyalar: `packages/kernel/src/jobs/definition.ts`, `packages/kernel/src/{index,plugins/context,registry/catalog}.ts`, `packages/plugin-sdk/src/{index,jobs}.ts`
+- İş: Mevcut registry içinde eklentiye ait, vld ile doğrulanmış iş tanımı oluştur. pg-boss girişinin tipli handler'a dönüşümünü ve cron için boş nesne girişini doğrula.
+- Kabul kriterleri: Bozuk iş seçenekleri ve payload reddedilir. Dönüşümlü şema çalıştırıldığında handler doğrulanmış çıktıyı alır. Aynı kısa iş adı iki eklentide farklı pg-boss adları üretir.
+
 ### P1-T10 — Kernel: event tüketimi ve işler
 - [ ] Durum
-- Bağımlılık: P1-T10g
+- Bağımlılık: P1-T10h
 - Referans: `06 §6`, bu dosya §2.6, `01 §11`
 - Dosyalar: `packages/kernel/src/events/*`, `packages/kernel/src/jobs/*`
 - İş: pg-boss sarmalayıcısı (`define/enqueue/cron`, eklenti öneki). Tüketim, dead ve yerel bildirimleri önceki alt görevlerin birleşik kabul kriterleriyle doğrula.

@@ -40,6 +40,7 @@ export * from './events/worker.js'
 export * from './events/plugin-events.js'
 export * from './events/local.js'
 export * from './jobs/queue.js'
+export * from './jobs/definition.js'
 export type { PlatformOperation } from './db/platform.js'
 
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {

@@ -86,7 +86,7 @@ export function createServerContext(
     }
   }
 
-  function register<T extends Contribution>(name: RegistryName, definition: T): void {
+  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs'>, definition: T): void {
     requireSetup()
     if (reloading) registries[name].registerForReload(id, definition)
     else registries[name].register(id, definition)
