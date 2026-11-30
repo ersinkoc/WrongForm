@@ -1,0 +1,81 @@
+import { expect, test } from 'vitest'
+import { createRegistryCatalog } from '../registry/catalog.js'
+import { ServiceRegistry } from '../services/registry.js'
+import { createServerContext } from './context.js'
+import { parsePluginManifest } from './manifest.js'
+import { createPermissionCheck } from './permissions.js'
+
+const manifest = parsePluginManifest({
+  id: 'example-plugin', version: '1.0.0', engine: '*', trust: 'platform', author: 'WrongForm', license: 'MIT',
+  displayName: { en: 'Example' }, description: { en: 'An example plugin' }, entries: {}, integrity: {},
+  contributes: ['fields', 'locales', 'adminPages', 'builderPanels'],
+  permissions: ['forms:read', 'secrets', 'tenants:iterate'],
+})
+const denied = expect.objectContaining({ code: 'plugin.permission_denied' })
+
+test('provides only declared server contribution facades and assigns plugin ownership', () => {
+  const registries = createRegistryCatalog(() => new Set())
+  const { context } = createServerContext(manifest, registries, new ServiceRegistry())
+  const definition = { name: 'example', api: 'extra', pluginId: 'unrelated' }
+
+  context.fields?.register(definition)
+  context.locales?.registerMessages('en', { greeting: 'Hello' })
+  context.locales?.registerAddressFormat({ country: 'EE', fields: [] })
+  context.locales?.registerPhoneMeta({ country: 'EE', callingCode: '+372' })
+  context.adminPages?.register({ id: 'billing', path: '/billing' })
+
+  expect(registries.fields.get('example-plugin/example')).toMatchObject({
+    ...definition, pluginId: 'example-plugin',
+  })
+  expect(registries.locales.byPlugin(manifest.id).map(entry => entry.name)).toEqual([
+    'messages:en', 'address:EE', 'phone:EE',
+  ])
+  expect(registries.adminPages.get('example-plugin/billing')).toMatchObject({ path: '/billing' })
+  expect(context.plugin).toEqual({ id: manifest.id, version: manifest.version })
+  expect(() => context.validators).toThrow(denied)
+  expect(() => Reflect.get(context, 'builderPanels')).toThrow(denied)
+  expect(() => Reflect.get(context, '__proto__')).toThrow(denied)
+  expect(Reflect.get(context, Symbol.toStringTag)).toBeUndefined()
+  expect(Object.getPrototypeOf(context)).toBeNull()
+  expect('validators' in context).toBe(false)
+})
+
+test('closing registration and revoking the context also affect cached methods', async () => {
+  const services = new ServiceRegistry()
+  const { context, seal, revoke, startHandlers, stopHandlers } = createServerContext(
+    manifest, createRegistryCatalog(() => new Set()), services,
+  )
+  const fields = context.fields
+  const { provide, use } = context.services
+  const { onStart, onStop } = context.lifecycle
+  const lifecycle: unknown[] = []
+  provide('example.answer', 42)
+  onStart(async () => { lifecycle.push(use('example.answer')) })
+  onStop(() => { lifecycle.push('stopped') })
+  seal()
+
+  const closed = expect.objectContaining({ code: 'plugin.registration_closed' })
+  expect(() => fields?.register({ name: 'later' })).toThrow(closed)
+  expect(() => provide('example.later', 0)).toThrow(closed)
+  expect(() => onStart(() => undefined)).toThrow(closed)
+  expect(() => onStop(() => undefined)).toThrow(closed)
+  for (const callback of [...startHandlers, ...stopHandlers]) await callback()
+  expect(lifecycle).toEqual([42, 'stopped'])
+
+  revoke()
+  expect(() => context.plugin).toThrow(denied)
+  expect(() => use('example.answer')).toThrow(denied)
+  expect(() => fields?.register({ name: 'after-stop' })).toThrow(denied)
+})
+
+test('permissions are the intersection of declarations and approved installation grants', () => {
+  const approved = new Set(['forms:read', 'files:write', 'tenants:iterate'])
+  const allows = createPermissionCheck(manifest, approved)
+  expect(allows('forms:read')).toBe(true)
+  expect(allows('secrets')).toBe(false)
+  expect(allows('files:write')).toBe(false)
+  expect(allows('tenants:iterate')).toBe(false)
+  expect(createPermissionCheck({ ...manifest, trust: 'core' }, approved)('tenants:iterate')).toBe(true)
+  approved.add('secrets')
+  expect(allows('secrets')).toBe(false)
+})

@@ -1,0 +1,143 @@
+import { WfError } from '../errors.js'
+import type { RegistryCatalog, RegistryName } from '../registry/catalog.js'
+import type { Contribution } from '../registry/registry.js'
+import type { ServiceRegistry } from '../services/registry.js'
+import type { PluginManifest } from './manifest.js'
+
+const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints'] as const
+type StandardRegistryName = Exclude<RegistryName, (typeof specializedOrClientOnly)[number]>
+const nonstandard: ReadonlySet<RegistryName> = new Set(specializedOrClientOnly)
+
+type LifecycleHandler = () => void | Promise<void>
+
+interface RegistryFacade {
+  register<T extends Contribution>(definition: T): void
+}
+
+interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, RegistryFacade>>> {
+  readonly plugin: Readonly<Pick<PluginManifest, 'id' | 'version'>>
+  readonly services: {
+    provide(name: string, implementation: unknown): void
+    use(name: string): unknown
+  }
+  readonly lifecycle: {
+    onStart(handler: LifecycleHandler): void
+    onStop(handler: LifecycleHandler): void
+  }
+  readonly locales?: {
+    registerMessages(locale: string, messages: Readonly<Record<string, string>>): void
+    registerAddressFormat<T extends { readonly country: string }>(definition: T): void
+    registerPhoneMeta<T extends { readonly country: string }>(definition: T): void
+  }
+  readonly adminPages?: {
+    register<T extends { readonly id: string }>(definition: T): void
+  }
+}
+
+export interface ServerContextSession {
+  readonly context: ServerContext
+  readonly startHandlers: readonly LifecycleHandler[]
+  readonly stopHandlers: readonly LifecycleHandler[]
+  seal(): void
+  revoke(): void
+}
+
+function isStandardRegistry(name: RegistryName): name is StandardRegistryName {
+  return !nonstandard.has(name)
+}
+
+export function createServerContext(
+  manifest: PluginManifest,
+  registries: RegistryCatalog,
+  services: ServiceRegistry,
+): ServerContextSession {
+  const { id, version } = manifest
+  let registrationOpen = true
+  let active = true
+  const startHandlers: LifecycleHandler[] = []
+  const stopHandlers: LifecycleHandler[] = []
+
+  function requireActive(): void {
+    if (!active) throw new WfError('plugin.permission_denied', 'The plugin context has expired')
+  }
+
+  function requireSetup(): void {
+    requireActive()
+    if (!registrationOpen) {
+      throw new WfError('plugin.registration_closed', 'Plugin registration is limited to setup')
+    }
+  }
+
+  function register<T extends Contribution>(name: RegistryName, definition: T): void {
+    requireSetup()
+    registries[name].register(id, definition)
+  }
+
+  const contributions: Partial<Record<StandardRegistryName, RegistryFacade>> = {}
+  for (const name of manifest.contributes) {
+    if (isStandardRegistry(name)) {
+      contributions[name] = Object.freeze({
+        register<T extends Contribution>(definition: T) { register(name, definition) },
+      })
+    }
+  }
+  const target: ServerContext = {
+    ...contributions,
+    plugin: Object.freeze({ id, version }),
+    services: Object.freeze({
+      provide(name: string, implementation: unknown) {
+        requireSetup()
+        services.provide(id, name, implementation)
+      },
+      use(name: string) {
+        requireActive()
+        return services.use(name)
+      },
+    }),
+    lifecycle: Object.freeze({
+      onStart(handler: LifecycleHandler) {
+        requireSetup()
+        startHandlers.push(handler)
+      },
+      onStop(handler: LifecycleHandler) {
+        requireSetup()
+        stopHandlers.push(handler)
+      },
+    }),
+    ...(manifest.contributes.includes('locales') ? {
+      locales: Object.freeze({
+        registerMessages(locale: string, messages: Readonly<Record<string, string>>) {
+          register('locales', { name: `messages:${locale}`, locale, messages: Object.freeze({ ...messages }) })
+        },
+        registerAddressFormat<T extends { readonly country: string }>(definition: T) {
+          register('locales', { ...definition, name: `address:${definition.country}` })
+        },
+        registerPhoneMeta<T extends { readonly country: string }>(definition: T) {
+          register('locales', { ...definition, name: `phone:${definition.country}` })
+        },
+      }),
+    } : {}),
+    ...(manifest.contributes.includes('adminPages') ? {
+      adminPages: Object.freeze({
+        register<T extends { readonly id: string }>(definition: T) {
+          register('adminPages', { ...definition, name: definition.id })
+        },
+      }),
+    } : {}),
+  }
+  Object.setPrototypeOf(target, null)
+  const context = new Proxy(Object.freeze(target), {
+    get(value, key, receiver) {
+      requireActive()
+      if (typeof key === 'string' && !Object.hasOwn(value, key)) {
+        throw new WfError('plugin.permission_denied', `Plugin ${id} cannot access ${key}`)
+      }
+      return Reflect.get(value, key, receiver)
+    },
+  })
+  return {
+    context, startHandlers, stopHandlers,
+    seal() { registrationOpen = false },
+    revoke() { active = false },
+  }
+}

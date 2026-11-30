@@ -25,8 +25,9 @@ export class WfError extends Error {
   }
 }
 
+const pathSegmentSchema: v.Schema<string | number, unknown, unknown> = v.union([v.string(), v.number()])
 const issuesSchema = v.array(v.object({
-  path: v.array(v.union([v.string(), v.number()])),
+  path: v.array<string | number>(pathSegmentSchema),
   code: v.string(),
   message: v.string(),
 }))

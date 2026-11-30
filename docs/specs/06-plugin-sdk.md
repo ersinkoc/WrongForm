@@ -336,6 +336,8 @@ interface ServerContext<Config> {
 
 Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tüm cephe çağrıları mevcut tenant bağlamında (iş veya istekten) çalışır; tenant bağlamı yoksa açıkça `ctx.withTenant(tenantId, fn)` gerekir (sadece `trust: core` ve `tenants:iterate` izinli eklentiler).
 
+Contribution, servis sağlama ve lifecycle callback kayıtları sunucu entry'sinin setup aşamasında yapılır. `onStart` ve `onStop` callback'leri senkron olabilir veya Promise döndürebilir. Stop sonrasında bağlam ile önceden alınan kayıt ve servis metotları iptal edilir. `adminPages` katkısının kayıt adı `id`'dir. Yerelleştirme girdileri `messages:<locale>`, `address:<country>` ve `phone:<country>` olarak ayrı kaydedilir.
+
 ## 8. İstemci bağlamları
 
 ```ts
@@ -394,6 +396,8 @@ Inspector verilmezse builder, `propsSchema`'dan otomatik bir props formu üretir
 Host izinlerinde küçük harfli DNS adları ve başta tek `*.` kabul edilir. Hook adları ve event desenleri noktayla ayrılan bileşenlerden oluşur. Event desenlerinde `*` tam bir bileşen olarak kullanılabilir. İzin bildirimindeki bir kayıt yetki onayı yerine geçmez.
 
 Platform admin eklentiyi kurarken izin listesini görür ve onaylar. Sürüm güncellemesi yeni izin istiyorsa yeniden onay gerekir.
+
+Kernel, yetkili bir işlem için eklentinin bildirimi ile kurulum kaydındaki onayı birlikte arar. `tenants:iterate` yalnız doğrulanmış çekirdek kurulumlarında kullanılabilir.
 
 ## 10. Plugin test kit (`@wrongform/testing`)
 

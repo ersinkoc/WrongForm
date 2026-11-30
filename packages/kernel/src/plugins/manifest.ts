@@ -11,6 +11,7 @@ const versionSchema = v.string().regex(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1
     return !prerelease?.split('.').some(part => /^0[0-9]+$/.test(part))
   }, 'Numeric prerelease identifiers cannot have leading zeros.')
 const nonBlank = v.string().refine(value => value.trim().length > 0, 'Must not be blank.')
+const localizedText: v.Schema<Record<string, string>, unknown, unknown> = textSchema
 const sriSchema = v.string().regex(/^sha256-[a-zA-Z0-9+/]{42}[AEIMQUYcgkosw048]=$/)
 
 const entrySchema = v.strictObject({
@@ -35,18 +36,18 @@ export const pluginManifestSchema = v.strictObject({
   author: nonBlank,
   license: nonBlank,
   homepage: v.url().optional(),
-  displayName: textSchema,
-  description: textSchema,
-  dependsOn: v.record(pluginIdSchema, nonBlank).default({}),
+  displayName: localizedText,
+  description: localizedText,
+  dependsOn: v.record<string, string>(pluginIdSchema, nonBlank).default({}),
   functionsNamespace: nonBlank.optional(),
   contributes: v.array(v.enum(registryNames)).refine(distinct, 'Registry names must be unique.').default([]),
-  permissions: v.array(pluginPermissionSchema).refine(distinct, 'Permissions must be unique.').default([]),
+  permissions: v.array<string>(pluginPermissionSchema).refine(distinct, 'Permissions must be unique.').default([]),
   config: v.record(v.unknown()).optional(),
   configScope: v.enum(['platform', 'tenant', 'both']).optional(),
   secrets: v.array(v.strictObject({
     name: nonBlank,
     scope: v.enum(['platform', 'tenant']),
-    label: textSchema,
+    label: localizedText,
   })).refine(secrets => distinct(secrets.map(secret => secret.name)), 'Secret names must be unique.').default([]),
   entries: entrySchema,
   integrity: integritySchema,

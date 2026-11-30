@@ -16,5 +16,16 @@ const networkPermission = v.string().refine(permission => {
   return host.length <= 253 && hostname.test(host)
 }, 'Expected a network hostname permission.')
 
-export const pluginPermissionSchema = v.union([fixedPermissions, hookPermission, eventPermission, networkPermission])
+export const pluginPermissionSchema: v.Schema<string, unknown, unknown> = v.union([
+  fixedPermissions, hookPermission, eventPermission, networkPermission,
+])
 export type PluginPermission = v.infer<typeof pluginPermissionSchema>
+
+export function createPermissionCheck(
+  manifest: { readonly trust: string; readonly permissions: readonly PluginPermission[] },
+  approved: ReadonlySet<string>,
+): (permission: PluginPermission) => boolean {
+  const permissions = new Set(manifest.permissions.filter(permission => approved.has(permission)))
+  if (manifest.trust !== 'core') permissions.delete('tenants:iterate')
+  return permission => permissions.has(permission)
+}

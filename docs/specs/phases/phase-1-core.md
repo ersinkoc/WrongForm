@@ -308,20 +308,27 @@ core.rate_limit_buckets (
 - İş: Dağıtım manifestini ve izin bildirimlerini vld ile doğrula. Hatalı manifestin başlatma aşamasına geçmesini önle.
 - Kabul kriterleri: Yerelleştirilmiş manifest, contribution katalog adları, izin biçimleri ve entry ile SRI eşleşmesi test edilir. Kernel satır kapsamı ≥ %95.
 
+### P1-T07c — Kernel: eklenti izin bağlamı
+- [x] Durum
+- Bağımlılık: P1-T07b
+- Referans: `06 §4, §7, §9, §11`, bu dosya §2.1
+- Dosyalar: `packages/kernel/src/plugins/{context,permissions}.ts`, `packages/kernel/src/index.ts`
+- İş: Sunucu katkıları, servisler ve lifecycle kayıtları için izinli bağlam. Setup sonunda kayıt kapatma ve eklenti kapandığında bağlamı iptal etme.
+- Kabul kriterleri: Bildirilmemiş ve istemciye özel registry erişimi reddedilir. Yetki, bildirim ile kurulum onayının kesişimidir. Tutulan bağlam ve metot referansları iptalden sonra çalışmaz.
+
 ### P1-T07 — Kernel: eklenti yaşam döngüsü ve registry'ler
 - [ ] Durum
-- Bağımlılık: P1-T07b
+- Bağımlılık: P1-T07c
 - Referans: `01 §4, §9`, `06 §2, §4, §7, §9`, bu dosya §2.1
 - Dosyalar: `packages/kernel/src/index.ts`, `plugins/*`, `config/*`
 - İş:
   - `@oxog/plugin` üzerine `PluginHost`: manifest doğrulama, `engine` semver kontrolü, `dependsOn` sırası, `setup` çağrısı, hata izolasyonu (`trust: core` hata → süreç durur; `platform` → `failed`, contribution'lar geri alınır).
   - Tüm registry'ler (`06 §4` tablosu) `Registry<T>` ile; `freeze`.
-  - İzin proxy'si ve `plugin.permission_denied`.
-  - Service registry (`provide/use`), `lifecycle.onStart/onStop`.
+  - Setup ve lifecycle callback'lerini izin bağlamıyla çalıştır, başarısız eklentinin bağlamını iptal et.
   - Geliştirme modunda eklenti yeniden yükleme (unregister + tekrar setup).
 - Kabul kriterleri:
   - Döngüsel `dependsOn` → anlamlı hata. Eksik bağımlılık → eklenti `failed`, diğerleri çalışır.
-  - Bildirilmemiş registry'ye erişim testte yakalanır.
+  - Kapanış callback'leri tamamlandıktan sonra kayıtlar ve izin bağlamı temizlenir.
   - Kapsam ≥ %95.
 
 ### P1-T08 — Kernel: hook pipeline
