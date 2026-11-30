@@ -22,6 +22,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm verify
       - run: pnpm build
+      - run: pnpm sdk:api:check
       - run: pnpm size:engine
       - run: docker compose -f docker-compose.dev.yml up -d --wait postgres
       - run: pnpm test:db

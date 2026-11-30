@@ -2,6 +2,8 @@
 
 `@wrongform/plugin-sdk` eklenti yazarlarının kullandığı **tek** public API'dir. Birinci parti eklentiler de sadece bunu kullanır. 1.0'a kadar sürüm `0.x`'tir; 1.0'dan sonra semver sıkıdır (Faz 8 çıkış kapısı).
 
+`packages/plugin-sdk/api.md`, paket manifestindeki public entry'lerin derlenmiş TypeScript deklarasyonlarından üretilir. `pnpm sdk:api` raporu günceller. CI, `pnpm sdk:api:check` ile mevcut raporun derlemedeki public entry'lerle eşleştiğini denetler.
+
 ## 1. Eklenti paketi yapısı
 
 ```

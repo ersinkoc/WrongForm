@@ -536,9 +536,17 @@ core.rate_limit_buckets (
 - İş: Altı paylaşılan tanım yardımcısı, tipli kayıt arayüzleri ve `FieldRendererProps`. Engine'in işlev ve alan durumu tiplerini kullan.
 - Kabul kriterleri: Geçersiz alan ve validator tipi derlemede reddedilir. İfade fonksiyonu engine tarafından çağrılabilir. Sunucu ve istemci girişlerinin kayıt tipleri aynı paylaşılan tanımları kabul eder.
 
+### P1-T13c — SDK: public API raporu
+- [x] Durum
+- Bağımlılık: P1-T13b
+- Referans: `06` giriş ve bu dosya §4
+- Dosyalar: `tooling/sdk-api/report.ts`, `packages/plugin-sdk/api.md`, kök `package.json`, `.github/workflows/ci.yml`
+- İş: Derlenmiş deklarasyonlardan deterministik API raporu üret ve CI'da değişikliği denetle.
+- Kabul kriterleri: Tüm public paket girişleri raporda bulunur. Deklarasyon değişip rapor güncellenmediğinde kontrol başarısız olur.
+
 ### P1-T13 — `@wrongform/plugin-sdk`
 - [ ] Durum
-- Bağımlılık: P1-T13b
+- Bağımlılık: P1-T13c
 - Referans: `06-plugin-sdk.md` (tamamı)
 - Dosyalar: `packages/plugin-sdk/src/{index,manifest,define,server,runtime,builder,print,hooks,events,types}.ts`, `client.ts` (istemci giriş noktası)
 - İş: Tüm ctx arayüzleri (Faz 2-8 cepheleri dahil; henüz implementasyonu olmayan cepheler arayüz olarak tanımlı), public API dökümü ve CI denetimi.
