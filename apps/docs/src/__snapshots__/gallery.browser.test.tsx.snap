@@ -1,0 +1,19 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`renders the public component gallery and its live theme and direction controls 1`] = `
+{
+  "direction": "rtl",
+  "formats": [
+    "false",
+    "true",
+  ],
+  "headings": [
+    "Form kontrolleri",
+    "Modal ve açılır içerik",
+    "Menüler ve gezinme",
+    "Tablo ve bildirimler",
+    "SVG ikonlar",
+  ],
+  "links": 5,
+}
+`;

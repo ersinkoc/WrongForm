@@ -125,6 +125,8 @@ interface SigningProviderDef {
 
 ### 2.9 Dokümantasyon sitesi (`apps/docs`)
 
+Faz 1'deki bileşen galerisi bu uygulamanın ilk sayfasıdır. Bileşen örnekleri `@wrongform/ui` public girişlerini kullanır.
+
 Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'ten üretilir), Belgeler, Workflow, AI, Yönetim, Güvenlik, Kurulum (Compose, Helm, custom domain, yedekleme), API referansı (OpenAPI'den), Eklenti geliştirme (rehberler + SDK referansı tiplerden üretilir), Ülke paketleri. Diller: `tr`, `en`.
 
 ## 3. Görevler

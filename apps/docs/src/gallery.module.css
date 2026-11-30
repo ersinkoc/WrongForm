@@ -1,0 +1,150 @@
+:global(body) { margin: 0; }
+
+.gallery {
+  min-block-size: 100vh;
+  background: var(--wf-color-background);
+  color: var(--wf-color-text);
+  font-family: var(--wf-font-family);
+  font-size: var(--wf-font-size-base);
+  line-height: var(--wf-line-height);
+}
+
+.gallery :where(a):focus-visible {
+  outline: 2px solid var(--wf-color-focus);
+  outline-offset: 4px;
+}
+
+.gallery :where(p, code) { unicode-bidi: plaintext; }
+
+.header {
+  position: sticky;
+  z-index: 12;
+  inset-block-start: 0;
+  border-block-end: 1px solid var(--wf-color-border);
+  background: var(--wf-color-surface);
+}
+
+.headerInner,
+.layout {
+  box-sizing: border-box;
+  max-inline-size: 84rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 3.5rem);
+}
+
+.headerInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--wf-space-2);
+  min-block-size: 4.5rem;
+  padding-block: var(--wf-space-2);
+}
+
+.wordmark {
+  color: var(--wf-color-text);
+  font-size: 1.25rem;
+  font-weight: var(--wf-font-weight-bold);
+  letter-spacing: -0.04em;
+  text-decoration: none;
+}
+
+.toolbar,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wf-space-2);
+}
+
+.mode { inline-size: 8.25rem; }
+
+.layout {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: clamp(1.25rem, 4vw, 4rem);
+  padding-block: clamp(1.5rem, 4vw, 4rem);
+}
+
+.nav {
+  position: sticky;
+  inset-block-start: 6rem;
+  align-self: start;
+  padding-inline-start: var(--wf-space-3);
+  border-inline-start: 1px solid var(--wf-color-border);
+}
+
+.nav ul { display: grid; gap: var(--wf-space-1); margin: 0; padding: 0; list-style: none; }
+.nav a { display: inline-block; padding: var(--wf-space-2); color: var(--wf-color-text); text-decoration: none; }
+.nav a:hover { color: var(--wf-color-primary); text-decoration: underline; }
+
+.main { display: grid; gap: 3rem; min-inline-size: 0; max-inline-size: 63rem; scroll-margin-block-start: 6rem; }
+.intro { display: grid; gap: var(--wf-space-3); }
+.intro h1 { margin: 0; font-size: clamp(2.25rem, 4.4vw, 4.5rem); line-height: 1.02; letter-spacing: -0.055em; }
+.intro p { max-inline-size: 61ch; margin: 0; color: var(--wf-color-muted); }
+.section { display: grid; gap: var(--wf-space-4); min-inline-size: 0; scroll-margin-block-start: 6rem; }
+.section h2 { margin: 0; font-size: clamp(1.25rem, 2.2vw, 1.7rem); letter-spacing: -0.02em; }
+
+.example {
+  display: grid;
+  align-content: start;
+  gap: var(--wf-space-3);
+  min-inline-size: 0;
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+
+.example h3 { margin: 0; font-size: 1.0625rem; line-height: 1.35; }
+.example p { margin: 0; color: var(--wf-color-muted); }
+.pair, .formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--wf-space-4); }
+.formGrid { align-items: start; gap: var(--wf-space-6) var(--wf-space-4); padding-block-start: var(--wf-space-2); }
+.stack { display: grid; gap: var(--wf-space-2); }
+.toggle { grid-template-columns: minmax(6rem, max-content) auto; align-items: center; }
+
+.iconGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr));
+  gap: var(--wf-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.iconGrid li {
+  display: grid;
+  justify-items: center;
+  gap: var(--wf-space-2);
+  padding: var(--wf-space-4) var(--wf-space-2);
+  border: 1px solid var(--wf-color-border);
+  border-radius: var(--wf-radius);
+  background: var(--wf-color-surface);
+}
+
+.iconGrid code { font-family: var(--wf-font-family-mono); font-size: var(--wf-font-size-small); overflow-wrap: anywhere; }
+
+.skip {
+  position: fixed;
+  z-index: 15;
+  inset-block-start: var(--wf-space-2);
+  inset-inline-start: var(--wf-space-2);
+  translate: 0 -175%;
+  padding: var(--wf-space-2) var(--wf-space-3);
+  border-radius: var(--wf-radius);
+  background: var(--wf-color-primary);
+  color: var(--wf-color-primary-contrast);
+}
+
+.skip:focus { translate: 0; }
+
+@media (max-width: 55rem) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .nav { position: static; padding-inline-start: 0; border-inline-start: 0; }
+  .nav ul { display: flex; flex-wrap: wrap; }
+  .nav a { padding-inline-start: 0; }
+}
+
+@media (max-width: 38rem) {
+  .pair, .formGrid { grid-template-columns: minmax(0, 1fr); }
+  .main { gap: 2.25rem; }
+  .section { scroll-margin-block-start: 8rem; }
+}
