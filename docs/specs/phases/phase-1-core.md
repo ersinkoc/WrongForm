@@ -173,7 +173,7 @@ core.rate_limit_buckets (
 - Doğrulama: `pnpm verify` Node ve Chromium'da geçer. `packages/example` altına eklenen geçici `console.log` örneği doğrulamayı `wrongform/no-console-log` kuralıyla durdurur. Paket denemeleri ve eksikler ADR 0002–0008'de kayıtlıdır.
 
 ### P1-T02 — `@wrongform/schema`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T01
 - Referans: `04-form-schema.md` (tamamı), `02-conventions.md §3`
 - Dosyalar: `packages/schema/src/{types,validators,ids,text,migrations/index,checks/structural,fragment}.ts`
@@ -181,7 +181,7 @@ core.rate_limit_buckets (
   - Tüm tipler (`04 §2–§12`) ve karşılık gelen vld şemaları. `v.infer` ile tiplerin şemalardan türediği bir tip testi (tipler ve şemalar ayrışamaz).
   - `ids.ts`: ULID + önek (tarayıcı uyumlu).
   - `text.ts`: `resolveText(text, locale, defaultLocale)`, interpolasyon şablonlarını (`{{ ... }}`) ayrıştırma (değerlendirme engine'de).
-  - Migrasyon zinciri altyapısı (`migrateSchema(raw): FormSchema`), şimdilik sadece v1.
+  - Migrasyon zinciri altyapısı (`migrateSchema(raw): Result<FormSchema, Issue[]>`), şimdilik sadece v1.
   - Yapısal denetimler: `node.orphan`, `node.multi_parent`, `key.duplicate`, `key.invalid`, `text.missing_default`, `text.missing_translation`, `schema.invalid`.
   - `fragment.ts`: blok fragment'ını forma eklemek için id yeniden üretme + key çakışma çözümü (`04 §11`).
   - `emptySchema(locale)` ve `04 §14` örneğinin fixture'ı.
@@ -189,6 +189,7 @@ core.rate_limit_buckets (
   - `04 §14` örneği şemadan geçer; her yapısal denetim için en az bir olumlu ve bir olumsuz test.
   - Paket tarayıcı ortamında (vitest `environment: 'happy-dom'` veya Playwright) ve Node'da aynı testleri geçer.
   - Satır kapsamı ≥ %95.
+- Doğrulama: Node ve Chromium aynı 27 schema testini geçer. `pnpm verify` satır kapsamı %97,95 ölçer ve %95 altını reddeder.
 
 ### P1-T03 — Engine: lexer, parser, AST
 - [ ] Durum

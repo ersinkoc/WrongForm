@@ -17,7 +17,7 @@
     "build": "turbo run build",
     "typecheck": "node node_modules/typescript-native/bin/tsc --noEmit && turbo run typecheck",
     "lint": "eslint eslint.config.mjs tooling && turbo run lint",
-    "test": "vitest run",
+    "test": "vitest run --coverage",
     "test:spikes": "vitest run tooling/spikes",
     "codeguardian": "node tooling/codeguardian-rules/run.ts",
     "verify": "pnpm typecheck && pnpm lint && pnpm codeguardian && pnpm test",

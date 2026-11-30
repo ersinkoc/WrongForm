@@ -3,6 +3,11 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
+    coverage: {
+      include: ['packages/schema/src/**/*.ts'],
+      exclude: ['**/*.test.ts', '**/fixtures/**'],
+      thresholds: { 'packages/schema/src/**/*.ts': { lines: 95 } },
+    },
     projects: [
       {
         test: {

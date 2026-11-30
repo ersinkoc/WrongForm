@@ -25,6 +25,8 @@ type Text = Partial<Record<Locale, string>>   // settings.defaultLocale anahtar�
 
 `Text` içinde `{{ <expr> }}` interpolasyonu kullanılabilir: `"Merhaba {{ first_name }}"`. Interpolasyon engine tarafından değerlendirilir, sonuç string'e çevrilir, HTML olarak yorumlanmaz.
 
+`parseInterpolation` düz metni ve ifade kaynağını ayrı parçalar olarak verir. İfade içindeki tırnaklı dizgelerde `}}` kapanış sayılmaz. Eşleşmeyen açılış düz metin olarak kalır. `resolveText` istenen dili, ardından varsayılan dili dener. İkisi de eksikse boş dizge döner.
+
 ## 3. FormSchema
 
 ```ts
@@ -314,19 +316,22 @@ interface BlockFragment {
 
 Forma eklenirken node id'leri yeniden üretilir, data key çakışması varsa `_2` son eki eklenir ve kullanıcıya bildirilir. Kök node'lar `blockRef` taşır. Blok güncellendiğinde `detached: false` olan örnekler için builder "güncelleme mevcut" bildirimi gösterir; güncelleme kullanıcı onayıyla op'lar olarak uygulanır.
 
+`instantiateFragment` hedef kapsamdaki data key'leri alır. Önce çakışmayan özgün anahtarları ayırır, ardından çakışan kök kapsamı anahtarları için boş olan ilk sayısal son eki seçer. Anahtarlar 64 karakter sınırına sığdırılır. İç repeat kapsamları kendi anahtarlarını korur. Fonksiyon eski-yeni node kimliği ve data key eşlemelerini döndürür. İfade referanslarının kapsam duyarlı güncellemesi builder'ın engine parser'ı kullanan op aşamasında gerçekleşir.
+
 ## 12. Sürümleme ve migrasyon
 
 - `schemaVersion` şemanın genel biçimidir. Değiştiğinde `packages/schema/src/migrations/<n>-to-<n+1>.ts` eklenir; yükleme sırasında zincir halinde uygulanır.
 - Node tipi `propsSchema`'sı kırıcı şekilde değiştiğinde tip tanımı `version`'ını artırır ve `migrateProps(fromVersion, props)` sağlar. Node'daki `typeVersion` buna göre güncellenir.
 - Yayınlanmış `form_versions.schema` asla yerinde değiştirilmez; okunurken bellekte migrate edilir.
+- `migrateSchema(raw)` şema biçimini vld ile doğrulayan bir `Result<FormSchema, Issue[]>` döndürür. Desteklenmeyen sürüm ve biçim hatası `schema.invalid` olur. Taslakların yapısal sorunları ayrı denetlenir. Okuyucu §14'teki kısaltılmış node ve sayfa kimliklerini kabul eder. Üretici `02-conventions.md §3` içindeki tam ULID biçimini kullanır.
 
 ## 13. Yayın öncesi değişmezler (publish checks)
 
-`packages/schema/src/checks.ts` + engine + tip eklentilerinin `check` fonksiyonları. Hata (E) yayını engeller, uyarı (W) engellemez.
+`packages/schema/src/checks/structural.ts` + engine + tip eklentilerinin `check` fonksiyonları. Hata (E) yayını engeller, uyarı (W) engellemez. Schema bilinen DSL metinlerini denetler. Eklentiye özel `props` ve validator parametrelerindeki metinleri ilgili katkı denetler.
 
 | Kod | Seviye | Kural |
 | --- | --- | --- |
-| `schema.invalid` | E | vld şema doğrulaması |
+| `schema.invalid` | E | vld şema doğrulaması, bilinmeyen çocuk veya gezinme hedefi, sözlük kimliği uyuşmazlığı, tekrar derinliği, dil ve sayfa ayarı tutarsızlığı |
 | `node.orphan` | E | Hiçbir sayfaya/container'a bağlı olmayan node |
 | `node.multi_parent` | E | Bir node birden çok yerde |
 | `key.duplicate` | E | Aynı kapsamda tekrar eden data key |

@@ -275,6 +275,12 @@ importers:
 
   packages/example: {}
 
+  packages/schema:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+
 packages:
 
   '@babel/helper-string-parser@7.29.15':
@@ -615,6 +621,11 @@ packages:
   '@oxog/types@1.0.2':
     resolution: {integrity: sha512-XWYnhOkJN/yuDCyJ2xqfKwLWYdynuN0pAVQHs2Fz3vIBCLo3gGnMiNx6/sPb2Tl82090baxlP3D/8/drWqIcwA==}
     engines: {node: '>=18'}
+
+  '@oxog/vld@3.3.3':
+    resolution: {integrity: sha512-GhOD3v4gDPixdI/JVKrW34SgDv8iFbAYPhv6AmYQ/h8gXssU7aMlPDnMNZRZr1GaqscY0Qvw673YlEcvlh3BNQ==}
+    engines: {node: '>=18'}
+    hasBin: true
 
   '@playwright/test@1.65.1':
     resolution: {integrity: sha512-y+NCIRm2LvY4slUVWvGh1nujJ8RF/hEisIsq2mtUPgdQC4L701bq5hZGMhrpeXjACvwvO9tj5dJqhvM6TP9lbw==}
@@ -2121,6 +2132,8 @@ snapshots:
       react: 19.3.1
 
   '@oxog/types@1.0.2': {}
+
+  '@oxog/vld@3.3.3': {}
 
   '@playwright/test@1.65.1':
     dependencies:
