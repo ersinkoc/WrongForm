@@ -112,6 +112,8 @@ core.api_keys (
 
 TOTP, `auth_identities` satırında `provider = 'totp'` ve `subject = user_id` kullanır. Bekleyen kaydın şifreli sırrı oturum kimliği ve son kullanma zamanı ile saklanır. Etkin kayıt şifreli sırrı, son başarılı TOTP adımını ve kalan kurtarma kodlarının özetlerini taşır.
 
+`0006_magic_login_tokens.sql`, platform kimlik işlemlerine ait `core.magic_login_tokens` tablosunu ekler. `token_hash` tekil SHA-256 özetidir. `user_id`, `expires_at` ve `consumed_at` bağlantının sahibini ve geçerliliğini belirler. Tüketim ve `core.sessions` insert'i aynı transaction'da gerçekleşir.
+
 ## 4. Eklentiler, sırlar, konfigürasyon (Faz 1)
 
 ```sql

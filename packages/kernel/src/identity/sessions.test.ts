@@ -64,3 +64,19 @@ test('rejects inactive users and malformed database rows with structured errors'
     masterKey: new Uint8Array(31),
   })).toThrow(expect.objectContaining({ code: 'validation.session_config' }))
 })
+
+test('consumes the magic token and issues the management session inside one transaction', async () => {
+  const { sessions, query } = fixture()
+  expect(await sessions.redeemMagicLink('invalid', {})).toBeNull()
+  expect(query).not.toHaveBeenCalled()
+  const token = randomBytes(32).toString('base64url')
+  query.mockResolvedValueOnce([])
+  expect(await sessions.redeemMagicLink(token, {})).toBeNull()
+  query.mockResolvedValueOnce([{ user_id: userId }]).mockResolvedValueOnce([{ user_id: userId }])
+    .mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ ...row, mfa_required: true }])
+  const issued = await sessions.redeemMagicLink(token, { ip: '127.0.0.1' })
+  expect(issued).toMatchObject({ id: sessionId, mfaPending: true, userId })
+  expect(issued?.token).not.toBe(token)
+  expect(query.mock.calls[2]?.[0]).toContain('SET consumed_at')
+  expect(query.mock.calls[4]?.[0]).toContain('INSERT INTO core.sessions')
+})

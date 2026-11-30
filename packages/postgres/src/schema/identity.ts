@@ -126,6 +126,16 @@ export const sessions = core.table('sessions', {
   revokedAt: timestamptz('revoked_at'),
 })
 
+export const magicLoginTokens = core.table('magic_login_tokens', {
+  tokenHash: text('token_hash').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id),
+  expiresAt: timestamptz('expires_at').notNull(),
+  consumedAt: timestamptz('consumed_at'),
+}, table => [
+  check('magic_login_tokens_token_hash_check', sql`${table.tokenHash} ~ '^[a-f0-9]{64}$'`),
+  index('magic_login_tokens_expiry_idx').on(table.expiresAt),
+])
+
 export const apiKeys = core.table('api_keys', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull(),

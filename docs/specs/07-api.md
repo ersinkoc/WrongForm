@@ -62,8 +62,9 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 | `POST /api/v1/auth/mfa/verify` | — | `{ challengeId, method: 'totp' \| 'passkey', response }` |
 | `POST /api/v1/auth/mfa/totp/setup` | şifreyle açılmış oturum + CSRF | `{ secret, uri, expiresAt }` |
 | `POST /api/v1/auth/mfa/totp/confirm` | kurulumu başlatan oturum + CSRF | `{ code }` → `{ recoveryCodes }` ve yenilenen oturum |
-| `POST /api/v1/auth/magic-link` | — | `{ email }`; her durumda 202 (kullanıcı varlığını sızdırmaz) |
-| `GET /api/v1/auth/magic-link/:token` | — | Oturum açar, yönlendirir |
+| `POST /api/v1/auth/magic-link` | — | `{ email }`; geçerli biçim için hesap durumundan bağımsız 202 |
+| `GET /api/v1/auth/magic-link/:token` | — | Tarayıcı giriş onay formu |
+| `POST /api/v1/auth/magic-link/:token` | form kanıtı + cookie | Tek kullanımlık doğrulama, oturum ve 303 yönlendirmesi |
 | `POST /api/v1/auth/logout` | oturum | |
 | `GET /api/v1/auth/providers` | — | Tenant'ın etkin giriş yöntemleri (`?tenant=slug`) |
 | `GET /api/v1/auth/oidc/:providerId/start`, `/callback` | — | Faz 7 |
@@ -77,6 +78,8 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 `POST /api/v1/auth/mfa/verify`, `totp` yönteminde şifreyle açılmış oturum ve CSRF kontrolünden sonra altı haneli TOTP veya kurtarma kodu kabul eder. `challengeId` cookie'nin oturumuyla eşleşir. Başarı `200 { mfaRequired: false }` ve yeni oturum cookie'leri döndürür. Geçersiz veya kullanılmış kod `401 auth.invalid_mfa` döner.
 
 Geçerli yönetim oturumu `POST /api/v1/me/totp` ile de kayıt başlatabilir. Aynı oturum etkin kurulum süresi içinde yeniden istek gönderirse aynı sırrı alır.
+
+Magic link isteği IP başına 50 ve normalize e-posta başına 10 deneme kotasını 15 dakikalık pencerede kullanır. Kota aşımı 429 döner. Doğrulama POST'u yönetim cookie'lerini ayarlayıp `/admin/` yoluna yönlendirir. MFA gereken oturum `/admin/login?challengeId=...` yolunu alır. Geçersiz, süresi dolmuş veya kullanılmış bağlantılar `401 auth.invalid_magic_link` döner.
 
 ### 4.2 Tenant yönetimi (Faz 1)
 

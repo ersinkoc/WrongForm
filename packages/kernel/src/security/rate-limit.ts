@@ -8,7 +8,7 @@ const HOUR_MS = 3_600_000
 const MAX_POSTGRES_INT = 2_147_483_647
 const positiveInt = v.number().int().positive().max(MAX_POSTGRES_INT)
 const ruleSchema = v.strictObject({
-  namespace: v.enum(['api', 'login', 'login-ip', 'magic', 'mfa', 'mfa-ip']),
+  namespace: v.enum(['api', 'login', 'login-ip', 'magic', 'magic-ip', 'mfa', 'mfa-ip']),
   subject: v.string().min(1),
   limit: positiveInt,
   windowMs: positiveInt,

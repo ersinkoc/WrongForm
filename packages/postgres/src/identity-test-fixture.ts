@@ -6,7 +6,11 @@ import { expect } from 'vitest'
 
 export const passwordInstallation = { id: 'auth-password', package: '@wrongform/plugin-auth-password', version: '0.1.0', trust: 'core' } as const
 export const totpInstallation = { id: 'auth-totp', package: '@wrongform/plugin-auth-totp', version: '0.1.0', trust: 'core' } as const
-type Installation = typeof passwordInstallation | typeof totpInstallation
+export const magicInstallation = { id: 'auth-magic-link', package: '@wrongform/plugin-auth-magic-link', version: '0.1.0', trust: 'core' } as const
+type Installation = typeof passwordInstallation | typeof totpInstallation | typeof magicInstallation
+const approvals = {
+  'auth-password': ['identity:passwords'], 'auth-totp': ['identity:totp'], 'auth-magic-link': ['identity:magic-links', 'jobs', 'notify:send'],
+} as const
 
 export function identityDatabase(pool: DatabasePool): DatabasePools {
   return {
@@ -27,13 +31,13 @@ export async function installAuthPlugins(directory: string, plugins: readonly In
   await Promise.all(plugins.map(plugin => symlink(fileURLToPath(new URL(`../../../plugins/${plugin.id}/`, import.meta.url)),
     join(directory, 'node_modules', plugin.package), 'junction')))
   const lock = Object.fromEntries(plugins.map(({ id, ...plugin }) => [id, {
-    ...plugin, permissions: [id === 'auth-password' ? 'identity:passwords' : 'identity:totp'],
+    ...plugin, permissions: approvals[id],
   }]))
   await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: lock }))
 }
 
 export function readIdentityCookies(response: Response) {
-  const cookies = response.headers.getSetCookie()
+  const cookies = response.headers.getSetCookie().filter(cookie => cookie.startsWith('wf_session=') || cookie.startsWith('wf_csrf='))
   expect(cookies).toHaveLength(2)
   expect(cookies[0]).toMatch(/^wf_session=[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Lax$/)
   expect(cookies[1]).toMatch(/^wf_csrf=[A-Za-z0-9_-]+; Path=\/; Secure; SameSite=Lax$/)

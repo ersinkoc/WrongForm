@@ -450,6 +450,7 @@ Engine'in salt okunur `standardFunctions` kataloğu hem `@wrongform/plugin-sdk` 
 | `http:routes` | HTTP route eklemek |
 | `identity:passwords` | Çekirdek auth sağlayıcısı için e-posta ve şifreyi doğrulamak |
 | `identity:totp` | Çekirdek MFA sağlayıcısı için oturuma bağlı TOTP kaydı ve doğrulaması |
+| `identity:magic-links` | Çekirdek birincil sağlayıcısı için tek kullanımlık giriş bağlantısı üretme ve doğrulama |
 | `jobs` | İş tanımlamak |
 | `secrets` | Manifest'te tanımlı sırları okumak |
 | `tenants:iterate` | Tenant bağlamı dışında çalışıp tenant'lar arasında gezinmek (sadece `trust: core`) |
@@ -463,6 +464,8 @@ Kernel, yetkili bir işlem için eklentinin bildirimi ile kurulum kaydındaki on
 `AuthProviderDef.password`, birincil sağlayıcının şifre doğrulama girişidir. `ctx.passwords.verify` ile aynı sözleşmeyi taşır ve kullanıcı kimliği veya `null` döndürür. Bu giriş ve cephe, `authProviders` katkısı ve onaylanmış `identity:passwords` izni olan doğrulanmış çekirdek eklentilerine açıktır. Rota kaydeden sağlayıcılar `routes` girişini kullanabilir.
 
 `AuthProviderDef.totp` ve `ctx.totp`, onaylanmış `identity:totp` izni ve `authProviders` katkısı olan doğrulanmış çekirdek MFA sağlayıcılarına açıktır. İşlemler oturum cookie'si ve oturuma bağlı CSRF değerini birlikte doğrular. Başarılı doğrulamada yenilenen cookie bilgisi döner.
+
+`AuthProviderDef.magicLink` ve `ctx.magicLinks`, onaylanmış `identity:magic-links` izni ve `authProviders` katkısı olan doğrulanmış birincil sağlayıcılara açıktır. Sağlayıcı iş kuyruğunda e-postayı işler ve bağlantıyı `ctx.notify.send` ile teslim eder. Platform bildirim cephesi, platform kapsamı ve onaylı `notify:send` izni olan çekirdek eklentilerine verilir.
 
 ## 10. Plugin test kit (`@wrongform/testing`)
 

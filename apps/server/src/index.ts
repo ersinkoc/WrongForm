@@ -19,3 +19,4 @@ export type { SessionAuthenticatorOptions } from './services/identity/session-ht
 export { createPasswordLoginRoute } from './services/identity/password-login.js'
 export type { PasswordLoginOptions } from './services/identity/password-login.js'
 export { createTotpRoutes } from './services/identity/totp-http.js'
+export { createMagicLinkRoutes } from './services/identity/magic-link-http.js'

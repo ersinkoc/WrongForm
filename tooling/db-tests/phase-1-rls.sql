@@ -18,8 +18,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 20 THEN
-    RAISE EXCEPTION 'The Phase 1 core migrations must create 20 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 21 THEN
+    RAISE EXCEPTION 'The Phase 1 core migrations must create 21 tables';
   END IF;
 END
 $$;
@@ -113,6 +113,9 @@ BEGIN
   END LOOP;
   IF has_table_privilege(current_user, 'core.users', 'SELECT') THEN
     RAISE EXCEPTION 'Tenant connection can read global identities';
+  END IF;
+  IF has_table_privilege(current_user, 'core.magic_login_tokens', 'SELECT, INSERT, UPDATE, DELETE') THEN
+    RAISE EXCEPTION 'Tenant connection can access magic login tokens';
   END IF;
 
   PERFORM set_config('app.tenant_id', 'tnt_a', true);

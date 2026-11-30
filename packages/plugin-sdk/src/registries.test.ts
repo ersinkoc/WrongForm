@@ -6,7 +6,7 @@ import type { PaymentIntent, PrintModel } from './client.js'
 import type { ServerContext } from './index.js'
 
 test('covers the server registries in the SDK manifest catalog', () => {
-  type NonRegistry = 'plugin' | 'log' | 'config' | 'secrets' | 'kv' | 'events' | 'net' | 'db' | 'http' | 'passwords' | 'totp' |
+  type NonRegistry = 'plugin' | 'log' | 'config' | 'secrets' | 'kv' | 'events' | 'net' | 'db' | 'http' | 'passwords' | 'totp' | 'magicLinks' |
     'forms' | 'submissions' | 'files' | 'documents' | 'notify' | 'ai' | 'withTenant' | 'hooks' | 'services' | 'lifecycle'
   type ExtraRegistries = 'builderPanels' | 'builderLints' | 'httpRoutes'
   expectTypeOf<Exclude<keyof ServerContext, NonRegistry> | ExtraRegistries>()

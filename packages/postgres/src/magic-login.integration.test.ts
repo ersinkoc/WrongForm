@@ -1,0 +1,154 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from '@playwright/test'
+import { createIdentityMagicLinks, createIdentitySessions, createRateLimiter, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createMagicLinkRoutes, createSessionAuthenticator, startServer } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
+import { identityDatabase, installAuthPlugins, magicInstallation, readIdentityCookies } from './identity-test-fixture.js'
+import { PostgresJobQueue } from './pg-boss.js'
+import { withTestDatabase } from './test-database.js'
+
+const masterKey = new Uint8Array(32).fill(9)
+const publicUrl = 'https://wrongform.example.test'
+const requestPath = '/api/v1/auth/magic-link'
+
+function prepareConfirmation(page: string, cookies: readonly string[]) {
+  const nonce = /name="proof" value="([A-Za-z0-9+/=]+)"/u.exec(page)?.[1]
+  const cookie = cookies.find(value => value.startsWith('__Host-wf_magic_confirm='))?.split(';', 1)[0]
+  if (!nonce || !cookie) throw new Error('Missing magic link confirmation')
+  return { cookie, body: new URLSearchParams({ proof: nonce }) }
+}
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confirms browser sign-in and consumes each digest atomically', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-magic-login-'))
+  try {
+    await installAuthPlugins(directory, [magicInstallation])
+    await withTestDatabase(async ({ pool, url }) => {
+      await runCoreMigrations(pool)
+      const regular = newId('usr')
+      const admin = newId('usr')
+      await pool.query(`
+        INSERT INTO core.users (id, email, name, locale, status, is_platform_admin) VALUES
+          ($1, 'Person@EXAMPLE.test', 'Person', 'tr', 'active', false),
+          ($2, 'admin@example.test', 'Admin', 'en', 'active', true),
+          ($3, 'disabled@example.test', 'Disabled', 'en', 'disabled', false)
+      `, [regular, admin, newId('usr')])
+      const db = identityDatabase(pool)
+      const queue = new PostgresJobQueue(url, () => {})
+      await queue.start()
+      const sessions = createIdentitySessions(db, { masterKey })
+      const sent: { to: string; path: string }[] = []
+      try {
+        const kernel = await createWrongformKernel({
+          directory, database: db, jobQueue: queue, plugins: [magicInstallation],
+          corePackages: new Map([[magicInstallation.id, magicInstallation.package]]),
+          enabledPluginIds: () => new Set(), hookLogger: { warn() {}, error() {} },
+          magicLinks: createIdentityMagicLinks(db, sessions, { publicUrl }),
+          platformNotify: { async send(message) {
+            expect(message.template).toBe('magic-link')
+            expect(typeof message.data.url).toBe('string')
+            expect(typeof message.to).toBe('string')
+            if (typeof message.data.url !== 'string' || typeof message.to !== 'string') throw new Error('Invalid delivery')
+            const link = new URL(message.data.url)
+            expect(link.origin).toBe(publicUrl)
+            sent.push({ to: message.to, path: link.pathname })
+            return {}
+          } },
+        })
+        await kernel.jobs.startWorker(() => {})
+        const app = createHttpApp({
+          version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          rateLimiter: createRateLimiter(db, { secret: masterKey }),
+          security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, async resolvePermissions() { return null } }) },
+          routes: [...createMagicLinkRoutes(kernel), {
+            method: 'get', path: '/admin/', operationId: 'checkMagicSession', summary: 'Management session fixture', authentication: 'required',
+            responses: { 200: { description: 'Accepted' } }, handler: () => Response.json({ actor: kernel.requests.require().actor }),
+          }],
+        })
+        const server = await startServer({ mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, kernel, async closeInfrastructure() {} })
+        try {
+          const origin = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Expected a listening server')}`
+          async function requestLink(email: string) {
+            const response = await fetch(origin + requestPath, {
+              method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }),
+            })
+            expect(response.status).toBe(202)
+            expect(await response.text()).toBe('')
+            expect(response.headers.getSetCookie()).toEqual([])
+          }
+          for (const email of [' Person@Example.test ', 'missing@example.test', 'disabled@example.test', 'admin@example.test']) {
+            await requestLink(email)
+          }
+          await vi.waitFor(async () => {
+            const [row] = await pool.query(`SELECT count(*)::int AS count FROM pgboss.job WHERE name = 'auth-magic-link.send' AND state = 'completed'`)
+            expect(row?.count).toBe(4)
+          }, { timeout: 12_000, interval: 100 })
+          expect(sent.map(delivery => delivery.to).sort()).toEqual(['Person@EXAMPLE.test', 'admin@example.test'].sort())
+          const memberPath = sent.find(delivery => delivery.to.startsWith('Person'))?.path ?? expect.unreachable('Expected a member link')
+          const adminPath = sent.find(delivery => delivery.to.startsWith('admin'))?.path ?? expect.unreachable('Expected an admin link')
+          const token = memberPath.split('/').at(-1) ?? ''
+          const hash = createHash('sha256').update(token).digest('hex')
+          const [stored] = await pool.query(`
+            SELECT token_hash, consumed_at, extract(epoch FROM expires_at - clock_timestamp())::float8 AS ttl
+            FROM core.magic_login_tokens WHERE token_hash = $1
+          `, [hash])
+          expect(stored).toMatchObject({ token_hash: hash, consumed_at: null, ttl: expect.any(Number) })
+          expect(stored?.ttl).toBeGreaterThan(880)
+          expect(stored?.ttl).toBeLessThanOrEqual(900)
+          expect(JSON.stringify(await pool.query(`SELECT data FROM pgboss.job WHERE name = 'auth-magic-link.send'`))).not.toContain(token)
+
+          const preview = await fetch(origin + memberPath)
+          expect(preview.status).toBe(200)
+          expect(preview.headers.get('cache-control')).toBe('no-store')
+          const memberConfirmation = prepareConfirmation(await preview.text(), preview.headers.getSetCookie())
+          expect(await pool.query('SELECT consumed_at FROM core.magic_login_tokens WHERE token_hash = $1', [hash]))
+            .toEqual([{ consumed_at: null }])
+
+          const browser = await chromium.launch()
+          try {
+            const page = await browser.newPage({ locale: 'tr-TR' })
+            await page.goto(origin + memberPath)
+            await page.getByRole('button', { name: 'Giriş yap', exact: true }).click()
+            await page.waitForURL(origin + '/admin/')
+            expect(await page.locator('body').innerText()).toContain(regular)
+          } finally { await browser.close() }
+
+          function confirm(path: string, confirmation: ReturnType<typeof prepareConfirmation>) {
+            return fetch(origin + path, {
+              method: 'POST', headers: { cookie: confirmation.cookie }, body: confirmation.body, redirect: 'manual',
+            })
+          }
+          expect((await confirm(memberPath, memberConfirmation)).status).toBe(401)
+          expect((await confirm(adminPath, memberConfirmation)).status).toBe(403)
+          const adminPage = await fetch(origin + adminPath)
+          const confirmation = prepareConfirmation(await adminPage.text(), adminPage.headers.getSetCookie())
+          const attempts = await Promise.all([confirm(adminPath, confirmation), confirm(adminPath, confirmation)])
+          expect(attempts.map(attempt => attempt.status).sort()).toEqual([303, 401])
+          const admitted = attempts.find(attempt => attempt.status === 303) ?? expect.unreachable('Expected a single session')
+          expect(admitted.headers.get('location')).toMatch(/^\/admin\/login\?challengeId=ses_/u)
+          const pending = readIdentityCookies(admitted)
+          expect((await fetch(origin + '/admin/', { headers: { cookie: pending.cookie } })).status).toBe(401)
+          expect(await pool.query('SELECT count(*)::int AS count FROM core.sessions WHERE user_id = $1', [admin])).toEqual([{ count: 1 }])
+
+          await requestLink('person@example.test')
+          await vi.waitFor(() => expect(sent).toHaveLength(3), { timeout: 6_000, interval: 100 })
+          const unusedPath = sent.find(delivery => delivery.to.startsWith('Person') && delivery.path !== memberPath)?.path
+            ?? expect.unreachable('Expected another member link')
+          const unusedToken = unusedPath.split('/').at(-1) ?? ''
+          const unusedHash = createHash('sha256').update(unusedToken).digest('hex')
+          const unusedPage = await fetch(origin + unusedPath)
+          const unusedConfirmation = prepareConfirmation(await unusedPage.text(), unusedPage.headers.getSetCookie())
+          await pool.query(`UPDATE core.users SET status = 'disabled' WHERE id = $1`, [regular])
+          expect((await confirm(unusedPath, unusedConfirmation)).status).toBe(401)
+          await pool.query(`UPDATE core.users SET status = 'active' WHERE id = $1`, [regular])
+          await pool.query(`UPDATE core.magic_login_tokens SET expires_at = clock_timestamp() - interval '1 second' WHERE token_hash = $1`, [unusedHash])
+          expect((await confirm(unusedPath, unusedConfirmation)).status).toBe(401)
+          expect(await pool.query('SELECT consumed_at FROM core.magic_login_tokens WHERE token_hash = $1', [unusedHash]))
+            .toEqual([{ consumed_at: null }])
+        } finally { await server.stop() }
+      } finally { await queue.close() }
+    })
+  } finally { await rm(directory, { recursive: true, force: true }) }
+}, 30_000)

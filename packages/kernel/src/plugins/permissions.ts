@@ -3,7 +3,7 @@ import { v } from '@oxog/vld'
 const fixedPermissions = v.enum([
   'storage:own', 'forms:read', 'submissions:read', 'submissions:write',
   'files:read', 'files:write', 'documents:generate', 'notify:send',
-  'ai:invoke', 'http:routes', 'jobs', 'secrets', 'tenants:iterate', 'identity:passwords', 'identity:totp',
+  'ai:invoke', 'http:routes', 'jobs', 'secrets', 'tenants:iterate', 'identity:passwords', 'identity:totp', 'identity:magic-links',
 ])
 
 const hookPermission = v.string().regex(/^hooks:[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+$/)
@@ -30,6 +30,7 @@ export function createPermissionCheck(
     permissions.delete('tenants:iterate')
     permissions.delete('identity:passwords')
     permissions.delete('identity:totp')
+    permissions.delete('identity:magic-links')
   }
   return permission => permissions.has(permission)
 }

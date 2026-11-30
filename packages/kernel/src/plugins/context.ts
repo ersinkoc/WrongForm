@@ -1,5 +1,5 @@
 import type {
-  AuthProviderDef, HookHandler, HookName, HookOptions, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
+  AuthProviderDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
   PluginJobContext, PluginKvContext, PluginSecretContext, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
@@ -58,6 +58,8 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly authProviders?: { register<Config>(definition: AuthProviderDef<Config>): void }
   readonly passwords?: PasswordVerifier
   readonly totp?: TotpProvider
+  readonly magicLinks?: MagicLinkIdentity
+  readonly notify?: NotifyFacade
 }
 
 export interface ServerContextSession {
@@ -79,6 +81,8 @@ export interface ServerContextOptions {
   readonly kv?: PluginKvStorage
   readonly passwords?: PasswordVerifier
   readonly totp?: TotpProvider
+  readonly magicLinks?: MagicLinkIdentity
+  readonly platformNotify?: NotifyFacade
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
@@ -147,6 +151,31 @@ export function createServerContext(
   const passwordAllowed = manifest.contributes.includes('authProviders') && allows('identity:passwords')
   const totpSource = options.totp
   const totpAllowed = manifest.contributes.includes('authProviders') && allows('identity:totp')
+  const magicSource = options.magicLinks
+  const magicAllowed = manifest.contributes.includes('authProviders') && allows('identity:magic-links')
+  const magicLinks = magicSource && magicAllowed && requests ? Object.freeze<MagicLinkIdentity>({
+    async issue(email) {
+      requireActive()
+      const scope = requests.require()
+      if (scope.tenantId !== null || scope.actor?.kind !== 'plugin' || scope.actor.id !== id) {
+        throw new WfError('plugin.permission_denied', 'Magic link issuance requires the provider job')
+      }
+      return magicSource.issue(email)
+    },
+    async redeem(token, origin) {
+      requireActive()
+      if (requests.require().tenantId !== null) throw new WfError('plugin.permission_denied', 'Magic links require platform scope')
+      return magicSource.redeem(token, origin)
+    },
+  }) : undefined
+  const platformNotify = options.platformNotify
+  const notify = platformNotify && requests && manifest.trust === 'core' && allows('notify:send') ? Object.freeze<NotifyFacade>({
+    async send(message) {
+      requireActive()
+      if (requests.require().tenantId !== null) throw new WfError('plugin.permission_denied', 'Platform notifications require platform scope')
+      return platformNotify.send(message)
+    },
+  }) : undefined
   const totp = totpSource && totpAllowed ? Object.freeze<TotpProvider>({
     async setup(proof) {
       requireActive()
@@ -259,6 +288,8 @@ export function createServerContext(
     ...contributions,
     ...(passwords ? { passwords } : {}),
     ...(totp ? { totp } : {}),
+    ...(magicLinks ? { magicLinks } : {}),
+    ...(notify ? { notify } : {}),
     ...(manifest.contributes.includes('authProviders') ? {
       authProviders: Object.freeze({
         register<Config>(definition: AuthProviderDef<Config>) {
@@ -274,6 +305,12 @@ export function createServerContext(
             if (definition.kind !== 'mfa' || typeof definition.totp?.setup !== 'function' ||
               typeof definition.totp.confirm !== 'function' || typeof definition.totp.verify !== 'function') {
               throw new WfError('plugin.invalid_auth_provider', 'Expected a TOTP MFA provider')
+            }
+          }
+          if (definition.magicLink !== undefined) {
+            if (!magicAllowed) throw new WfError('plugin.permission_denied', 'Magic link authentication requires an approved core provider')
+            if (definition.kind !== 'primary' || typeof definition.magicLink?.request !== 'function' || typeof definition.magicLink.redeem !== 'function') {
+              throw new WfError('plugin.invalid_auth_provider', 'Expected a primary magic link provider')
             }
           }
           if (reloading) registries.authProviders.registerForReload(id, definition)

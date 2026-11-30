@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { DatabasePools } from '../db/pools.js'
+import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
 import { createSessionTokens } from './session-tokens.js'
@@ -35,6 +35,7 @@ interface SessionIssueOptions {
 
 export interface IdentitySessions {
   issue(userId: string, options: SessionIssueOptions): Promise<IssuedAdminSession>
+  redeemMagicLink(token: string, options: Omit<SessionIssueOptions, 'mfaSatisfied'>): Promise<IssuedAdminSession | null>
   verify(token: string): Promise<AdminSession | null>
   revoke(token: string): Promise<boolean>
 }
@@ -69,29 +70,53 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
   }
   const { create, csrf, digest, valid } = createSessionTokens(masterKey)
 
+  async function issueInTransaction(sql: SqlExecutor, userId: string, { mfaSatisfied, ip = null, userAgent = null }: SessionIssueOptions) {
+    const token = create()
+    // TOTP enrollment takes an exclusive account lock before changing the factor and revoking sessions.
+    const [account] = await sql.query(`SELECT id FROM core.users WHERE id = $1 AND status = 'active' FOR KEY SHARE`, [userId])
+    if (!account) throw new WfError('auth.unauthenticated', 'Authentication is required')
+    const [row] = await sql.query(`
+      WITH subject AS MATERIALIZED (
+        SELECT u.id, u.locale, u.is_platform_admin, (($7::boolean AND u.is_platform_admin) OR ${hasTotp}) AS mfa_required
+        FROM core.users u WHERE u.id = $2 AND u.status = 'active'
+      ), issued AS (
+        INSERT INTO core.sessions (id, user_id, token_hash, mfa_verified_at, ip, user_agent, expires_at)
+        SELECT $1, id, $3, CASE WHEN $4::boolean THEN statement_timestamp() END, $5::inet, $6,
+               statement_timestamp() + $8::double precision * interval '1 hour'
+        FROM subject
+        RETURNING id, user_id, active_tenant_id, mfa_verified_at, expires_at
+      )
+      SELECT ${resultColumns} FROM issued s JOIN subject u ON u.id = s.user_id
+    `, [newId('ses'), userId, digest(token), mfaSatisfied, ip, userAgent, mfaRequiredForPlatformAdmins, sessionTtlHours])
+    if (!row) throw new WfError('auth.unauthenticated', 'Authentication is required')
+    return { ...readSession(row, csrf(token)), token }
+  }
+
   return {
-    async issue(userId, { mfaSatisfied, ip = null, userAgent = null }) {
-      const token = create()
-      return database.withPlatform('identity', async sql => {
-        // TOTP enrollment takes an exclusive account lock before changing the factor and revoking sessions.
-        const [account] = await sql.query(`SELECT id FROM core.users WHERE id = $1 AND status = 'active' FOR KEY SHARE`, [userId])
-        if (!account) throw new WfError('auth.unauthenticated', 'Authentication is required')
-        const [row] = await sql.query(`
-          WITH subject AS MATERIALIZED (
-            SELECT u.id, u.locale, u.is_platform_admin, (($7::boolean AND u.is_platform_admin) OR ${hasTotp}) AS mfa_required
-            FROM core.users u WHERE u.id = $2 AND u.status = 'active'
-          ), issued AS (
-            INSERT INTO core.sessions (id, user_id, token_hash, mfa_verified_at, ip, user_agent, expires_at)
-            SELECT $1, id, $3, CASE WHEN $4::boolean THEN statement_timestamp() END, $5::inet, $6,
-                   statement_timestamp() + $8::double precision * interval '1 hour'
-            FROM subject
-            RETURNING id, user_id, active_tenant_id, mfa_verified_at, expires_at
-          )
-          SELECT ${resultColumns} FROM issued s JOIN subject u ON u.id = s.user_id
-        `, [newId('ses'), userId, digest(token), mfaSatisfied, ip, userAgent, mfaRequiredForPlatformAdmins, sessionTtlHours])
-        if (!row) throw new WfError('auth.unauthenticated', 'Authentication is required')
-        return { ...readSession(row, csrf(token)), token }
-      })
+    issue(userId, options) {
+      return database.withPlatform('identity', sql => issueInTransaction(sql, userId, options))
+    },
+    async redeemMagicLink(token, options) {
+      if (!valid(token)) return null
+      const hash = digest(token)
+      try {
+        return await database.withPlatform('identity', async sql => {
+          const [locked] = await sql.query(`
+            SELECT user_id FROM core.magic_login_tokens WHERE token_hash = $1 AND consumed_at IS NULL FOR UPDATE
+          `, [hash])
+          if (!locked) return null
+          // A waiter must check expiry against a new statement timestamp after the lock is granted.
+          const [claimed] = await sql.query(`
+            UPDATE core.magic_login_tokens SET consumed_at = statement_timestamp()
+            WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > statement_timestamp() RETURNING user_id
+          `, [hash])
+          if (typeof claimed?.user_id !== 'string') return null
+          return issueInTransaction(sql, claimed.user_id, { ...options, mfaSatisfied: false })
+        })
+      } catch (error) {
+        if (error instanceof WfError && error.code === 'auth.unauthenticated') return null
+        throw error
+      }
     },
     async verify(token) {
       if (!valid(token)) return null

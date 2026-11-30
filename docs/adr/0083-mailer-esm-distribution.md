@@ -1,0 +1,17 @@
+# 0083 — Mailer ESM dağıtımı
+
+Durum: Önerildi
+
+## Bağlam
+
+Faz 1 SMTP eklentisi `@oxog/mailer` kullanır. npm'deki `1.1.0` ve `1.0.0` dağıtımları `exports.import` ile `dist/index.mjs` dosyasına işaret ediyor. Dosya iki arşivde de bulunmuyor. Node 26'da temiz kurulumun public import'u `ERR_MODULE_NOT_FOUND` veriyor.
+
+## Karar
+
+Mailer paketinin public ESM girişini, çözülebilir iç modül yollarını ve NodeNext tip girişini yayımlaması istenir. Kabul testi kurulan npm arşivinden `import { Mailer } from '@oxog/mailer'` çalıştırır ve Mailpit'e test iletisi gönderir.
+
+## Sonuçlar
+
+`notify-smtp` ve gerçek Mailpit çıkış testi dağıtım düzeltildikten sonra tamamlanır. Kimlik işleyicisi onaylı bildirim cephesine teslim eder.
+
+[Mailer kaynak deposu](https://github.com/ersinkoc/Mailer)

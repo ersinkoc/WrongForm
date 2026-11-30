@@ -9,11 +9,11 @@ const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).
 const tablePattern = /^CREATE TABLE core\.([a-z_]+) \(\n([\s\S]+?)^\);/gm
 const columnPattern = /^ {2}([a-z_]+) (\S+)([^\n]*)$/gm
 
-test('all 20 Drizzle tables have the same column names, types and nullability as the core migrations', () => {
+test('all Drizzle tables have the same column names, types and nullability as the core migrations', () => {
   const normalizeType = (type: string) => type.replace('timestamp with time zone', 'timestamptz').replace('integer', 'int')
   const definitions = new Map([...migrations.matchAll(tablePattern)].map(match => [match[1], match[2] ?? '']))
   const runtimeTables = Object.values(phaseOneTables).map(table => getTableConfig(table))
-  expect(runtimeTables).toHaveLength(20)
+  expect(runtimeTables).toHaveLength(21)
   expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
   for (const table of runtimeTables) {
     let sql = definitions.get(table.name) ?? ''

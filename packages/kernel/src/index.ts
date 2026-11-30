@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { TotpProvider } from '@wrongform/plugin-sdk'
+import type { MagicLinkIdentity, NotifyFacade, TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import { runMigrations } from './db/migrate.js'
@@ -57,6 +57,8 @@ export * from './jobs/plugin-jobs.js'
 export * from './security/secrets.js'
 export * from './identity/sessions.js'
 export * from './identity/passwords.js'
+export * from './identity/magic-links.js'
+export { opaqueTokenSchema } from './identity/session-tokens.js'
 export { createIdentityTotp } from './identity/totp.js'
 export type { IdentityTotpOptions } from './identity/totp.js'
 export * from './security/rate-limit.js'
@@ -74,6 +76,8 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly jobQueue?: PluginJobQueue
   readonly secretKeys?: SecretKeyRing
   readonly totp?: TotpProvider
+  readonly magicLinks?: MagicLinkIdentity
+  readonly platformNotify?: NotifyFacade
   readonly platformPluginConfig?: Readonly<Record<string, unknown>>
   readonly development?: boolean
 }
@@ -118,6 +122,8 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   const plugins = new PluginHost(registries, services, options.development, {
     hooks, events, jobs, requests, configurations, ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}), ...(passwords ? { passwords } : {}),
     ...(options.totp ? { totp: options.totp } : {}),
+    ...(options.magicLinks ? { magicLinks: options.magicLinks } : {}),
+    ...(options.platformNotify ? { platformNotify: options.platformNotify } : {}),
   })
   await plugins.start(installations, failures)
   return {

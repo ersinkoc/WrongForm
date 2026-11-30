@@ -59,6 +59,25 @@ export interface TotpProvider {
   verify(proof: TotpSessionProof, challengeId: string, response: string): Promise<TotpSessionProof>
 }
 
+export interface MagicLinkOrigin {
+  readonly ip?: string | null
+  readonly userAgent?: string | null
+}
+
+export interface MagicLinkSession extends TotpSessionProof {
+  readonly id: string
+  readonly mfaPending: boolean
+}
+
+export interface MagicLinkIdentity {
+  issue(email: string): Promise<{ readonly recipient: string; readonly locale: string; readonly url: string } | null>
+  redeem(token: string, origin: MagicLinkOrigin): Promise<MagicLinkSession | null>
+}
+
+export interface MagicLinkProvider extends Pick<MagicLinkIdentity, 'redeem'> {
+  request(email: string): Promise<void>
+}
+
 export interface AuthProviderDef<Config = unknown> {
   readonly name: string
   readonly kind: 'primary' | 'mfa'
@@ -66,6 +85,7 @@ export interface AuthProviderDef<Config = unknown> {
   readonly routes?: (registrar: AuthRouteRegistrar) => void
   readonly password?: PasswordVerifier
   readonly totp?: TotpProvider
+  readonly magicLink?: MagicLinkProvider
   readonly loginUi?: string
 }
 

@@ -6,7 +6,7 @@ export function jsonResponse(value: unknown, status = 200, headers?: HeadersInit
   return Response.json(value, { status, ...(headers && { headers }) })
 }
 
-async function readLimitedJson(request: Request, maxBytes: number): Promise<unknown> {
+export async function readLimitedText(request: Request, maxBytes: number): Promise<string> {
   const reader = request.body?.getReader()
   const decoder = new TextDecoder()
   let bytes = 0
@@ -19,13 +19,13 @@ async function readLimitedJson(request: Request, maxBytes: number): Promise<unkn
         bytes += chunk.value.byteLength
         if (bytes > maxBytes) {
           void reader.cancel().catch(() => {})
-          throw new WfError('http.body_too_large', 'The JSON request body is too large')
+          throw new WfError('http.body_too_large', 'The request body is too large')
         }
         text += decoder.decode(chunk.value, { stream: true })
       }
     } finally { reader.releaseLock() }
   }
-  return JSON.parse(text + decoder.decode())
+  return text + decoder.decode()
 }
 
 export async function readJsonPayload(request: Request, maxBytes?: number): Promise<unknown> {
@@ -34,7 +34,8 @@ export async function readJsonPayload(request: Request, maxBytes?: number): Prom
     throw new WfError('http.unsupported_media_type', 'Expected an application/json request')
   }
   try {
-    return await (maxBytes === undefined ? request.json() : readLimitedJson(request, maxBytes))
+    if (maxBytes === undefined) return await request.json()
+    return JSON.parse(await readLimitedText(request, maxBytes))
   } catch (error) {
     if (error instanceof WfError) throw error
     throw new WfError('http.invalid_json', 'The JSON request body is malformed')

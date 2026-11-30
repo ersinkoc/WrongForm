@@ -5,7 +5,7 @@ import type { PluginEventContext } from './events.js'
 import type { AdminPageDef, AiToolDef, DashboardWidgetDef, FormTemplateDef } from './extensions.js'
 import type { DocumentsFacade, FilesFacade, FormsFacade, InboxActionDef, NotifyFacade, SubmissionsFacade } from './facades.js'
 import type { HookHandler, HookName, HookOptions } from './hooks.js'
-import type { AuthProviderDef, PasswordVerifier, PluginDbContext, PluginHttpContext, PluginLogger, PluginNetContext, TotpProvider } from './host-services.js'
+import type { AuthProviderDef, MagicLinkIdentity, PasswordVerifier, PluginDbContext, PluginHttpContext, PluginLogger, PluginNetContext, TotpProvider } from './host-services.js'
 import type { PluginJobContext } from './jobs.js'
 import type { PluginKvContext } from './kv.js'
 import type {
@@ -29,6 +29,7 @@ export interface ServerContext<Config = unknown> extends FormContributionRegistr
   readonly db: PluginDbContext
   readonly passwords: PasswordVerifier
   readonly totp: TotpProvider
+  readonly magicLinks: MagicLinkIdentity
   readonly forms: FormsFacade
   readonly submissions: SubmissionsFacade
   readonly files: FilesFacade

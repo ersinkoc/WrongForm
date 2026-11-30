@@ -96,7 +96,7 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 - İstemci IP'si TCP eşinin adresinden başlar. `X-Forwarded-For` sağdan sola yalnız `trustedProxies` eşleşmeleri boyunca izlenir ve ilk güvenilmeyen adres seçilir. Zincirin kullanılan bölümünde geçersiz adres varsa TCP eşine dönülür. IPv4 eşlemeli IPv6 adresleri tek IPv4 biçimine alınır.
 - CSRF: doğrulanmış cookie oturumuyla durum değiştiren isteklerde `X-WF-CSRF` ve tekil `wf_csrf` cookie'si, sunucunun oturuma bağladığı CSRF token'ıyla eşleşmelidir. Başarısızlık `403 auth.csrf_invalid` döner. Doğrulanmış API anahtarı ve respondent token'ı bu kontrolden muaftır.
 - HTTP yanıtları `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` ve CSP taşır. CSP, aynı origin modüllerine ve istek başına nonce'lu script ve stil öğelerine izin verir. HTML yanıtları önbelleğe alınmaz. Faz 1 varsayılanında iframe içinde gösterim kapalıdır. HTTPS public URL yapılandırıldığında HSTS uygulanır.
-- Rate limit: rota, güvenilir istek bağlamından politika ve anahtar seçer. `login`, `login-ip`, `magic` ve `api` anahtarlarının öznesi, kurulum anahtarından türetilen HMAC ile saklanır. Postgres, her anahtarın kayan penceresini ve kabul kararını yönetir (§2.8). Süreç içi `@oxog/cachekeeper` en fazla bir saniye süreyle yalnız ret kararını tutar.
+- Rate limit: rota, güvenilir istek bağlamından politika ve anahtar seçer. `login`, `login-ip`, `magic`, `magic-ip`, `mfa`, `mfa-ip` ve `api` anahtarlarının öznesi, kurulum anahtarından türetilen HMAC ile saklanır. Postgres, her anahtarın kayan penceresini ve kabul kararını yönetir (§2.8). Süreç içi `@oxog/cachekeeper` en fazla bir saniye süreyle yalnız ret kararını tutar.
 - Statik: `/admin/*` → `apps/admin/dist`. Admin Vite derlemesinin `base` değeri `/admin/` olur. `index.html`, modül script'lerinden önce tek bir `<!-- wrongform:import-map -->` işareti taşır. Sunucu açılışta dağıtımın dosyalarını yükler. HTML gezinmeleri shell'e döner ve aynı isteğin CSP nonce'u ile doğrulanmış admin oturumuna ait builder import map'i alır. Anonim shell yalnız ortak modülleri alır. Statik dosyalar ETag ile yeniden doğrulanabilir. `/_plugins/*` immutable cache kullanır.
 - **Import map** (`apps/server/src/http/import-map.ts`): güvenilir tenant bağlamında etkin eklentilerin seçilen istemci girişleri ve dağıtımın sağladığı ortak modül URL'leri, her biri için SRI (`01 §7`).
 
@@ -104,6 +104,7 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 
 - **Şifre:** scrypt (`02-conventions.md §11`). Giriş denemesi limitleri e-posta başına 10/15 dk ve IP başına 50/15 dk. IP güvenilir istek bağlamından okunur. Geçersiz kimlik hatası her durumda `auth.invalid_credentials` olur.
 - **Magic link:** 32 bayt token, 15 dk geçerli, tek kullanımlık; e-posta `notify-smtp` ile.
+- Magic link isteği hesap sorgulamadan kuyruğa alınır. Token işçi belleğinde üretilir, veritabanında yalnız özeti saklanır. GET onay formunu açar. Kullanıcı formu gönderdiğinde token ile oturum aynı transaction'da işlenir.
 - **TOTP:** RFC 6238, 30 sn, 6 hane, ±1 pencere; kurtarma kodları 10 adet, hash'li saklanır (`auth_identities.data`).
 - İlk TOTP kaydı oturum ve CSRF ile başlatılır. İlk kod doğrulaması faktörü etkinleştirir, diğer oturumları iptal eder ve mevcut oturum token'ını yeniler. Giriş doğrulamasında TOTP sayacı veya kurtarma kodu, oturum rotasyonuyla aynı transaction'da tüketilir.
 - **Oturum:** `wf_session` cookie (HttpOnly, Secure, SameSite=Lax), sunucu tarafında `sessions` tablosu, kayan son kullanma (varsayılan 12 sa), MFA zorunluysa `mfa_verified_at` olmadan sadece `/auth/mfa/*` uçları açık.
@@ -753,9 +754,28 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: RFC test vektörü, şifreli sır ve hash'li kurtarma kodu, oturuma bağlı CSRF, rotasyon, eşzamanlı tekrar reddi ve platform yöneticisi ilk kaydı doğrulanır.
 - Doğrulama: Canlı HTTP ve Postgres testleri şifre sonrası ilk kaydı, yönetim cookie'si rotasyonunu, TOTP ve kurtarma kodu yarışlarını, doğrulama kotasını ve eşzamanlı yeni girişin MFA durumunu kapsar.
 
+### P1-T17d — Kuyruklu magic link ve tek kullanımlık oturum
+
+- [x] Durum
+- Bağımlılık: P1-T10, P1-T15, P1-T17a, P1-T17b
+- Referans: `02 §11`, `03 §3`, `06 §9`, `07 §4.1`, `ADR 0084`
+- Dosyalar: `packages/kernel/{src/{index,errors,db/migrate.test,identity/*,plugins/*,security/rate-limit}.ts,migrations/0006_magic_login_tokens.sql}`, `packages/plugin-sdk/{src/*,api.md}`, `apps/server/src/{index,http/json,services/identity/*}.ts`, `packages/postgres/src/{identity-test-fixture,magic-login.integration.test,schema/*}.ts`, `plugins/auth-magic-link/*`, `tooling/db-tests/phase-1-rls.sql`, `package.json`, `pnpm-lock.yaml`
+- İş: Birinci parti sağlayıcıyla e-posta isteğini kuyruğa al, platform bildirim cephesini çağır ve tarayıcı onayını ortak oturum akışına bağla.
+- Kabul kriterleri: Hesap durumundan bağımsız kabul, token özeti, 15 dakika, GET önizlemesinde tüketim olmaması, eşzamanlı POST işlemlerinde tek oturum ve MFA durumu doğrulanır.
+- Doğrulama: Postgres işi ve Chromium tarayıcı testi, bildirim cephesine teslimi, onay formunu, süresi dolmuş token'ı, işlem geri almayı, eşzamanlı tüketimi ve MFA yönlendirmesini kapsar.
+
+### P1-T17e — SMTP bildirimi ve Mailpit testi
+
+- [ ] Durum
+- Bağımlılık: P1-T17d
+- Referans: `02 §8`, `06 §7, §9`, `ADR 0083`
+- Dosyalar: `plugins/notify-smtp/*`, `apps/server/src/services/identity/*`, `apps/server/test/*`
+- İş: `@oxog/mailer` ile `magic-link` ve `invite` şablonları. Çalışan Mailpit'ten bağlantı okuyarak HTTP akışını doğrula.
+- Açık bağımlılık: `@oxog/mailer` npm arşivi public ESM girişini içermiyor.
+
 ### P1-T17 — Kimlik servisi ve auth eklentileri
 - [ ] Durum
-- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b, P1-T17c
+- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b, P1-T17c, P1-T17d, P1-T17e
 - Referans: bu dosya §2.4, `07 §4.1`
 - Dosyalar: `apps/server/src/services/identity/*`, `plugins/auth-password`, `plugins/auth-magic-link`, `plugins/auth-totp`, `plugins/notify-smtp` (minimal: `notify.send({ to, template, data })`)
 - İş: kullanıcılar, şifre, oturumlar, magic link, TOTP + kurtarma kodları, `me`, tenant değiştirme, oturum iptali, rate limit, kimlik audit olayları. `notify-smtp`: `@oxog/mailer`, basit HTML+metin şablonları (`magic-link`, `invite`), i18n.
