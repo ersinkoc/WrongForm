@@ -518,6 +518,7 @@ core.rate_limit_buckets (
 - Dosyalar: `packages/kernel/src/security/safe-fetch.ts`
 - İş: `@oxog/requestkit` tabanlı; host allowlist eşleşmesi; DNS çözümleme sonrası IP denetimi (özel, loopback, link-local, CGNAT, metadata, IPv6 ULA/link-local); yönlendirmelerde her adımda tekrar denetim (en fazla 5); zaman aşımı; yanıt boyutu limiti (varsayılan 10 MB).
 - Kabul kriterleri: `127.0.0.1`, `169.254.169.254`, `[::1]`, `10.0.0.1`'e çözülen alan adları ve yönlendirmeler reddedilir.
+- Açık bağımlılık: RequestKit'in istek başına bağlanılacak doğrulanmış IP'yi taşıyan transport ve elle yönlendirme API'si gerekir. `ADR 0043` upstream gereksinimini kaydeder.
 
 ### P1-T13 — `@wrongform/plugin-sdk`
 - [ ] Durum
