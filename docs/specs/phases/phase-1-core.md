@@ -790,7 +790,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Dosyalar: `packages/kernel/src/{index.ts,kernel.test.ts,plugins/{context,platform-notify*}.ts,registry/catalog.ts}`, `apps/server/src/configured-server.ts`, `packages/postgres/src/{configured-server.integration.test,plugin-test-fixture}.ts`
 - İş: Doğrulanmış bir çekirdek eklentisinin `notifyChannels` katkısını kurulumda tam adıyla seç ve mevcut platform bildirim cephesine bağla.
 - Kabul kriterleri: Geçersiz kurulum ayarı veya eksik sağlayıcı açılışı sonlandırır. Alıcı ve ayarlar vld şemalarıyla doğrulanır. Açıkça verilen kanal aynı seçimle eşleşir. Ayrı API ve worker, davet ve giriş bağlantısını kayıtlı katkıya gönderir. Mevcut bildirim cephesiyle çalışan çağrılar korunur.
-- Doğrulama: PostgreSQL entegrasyonunda API kuyruğa yazdı, ayrı worker seçili katkıyla daveti teslim etti. Yeniden başlatılan sunucu aynı katkıyla giriş bağlantısını gönderdi. Kernel testleri geçersiz ayarı, sağlayıcı yokluğunu, eklenti yeniden yüklemesini ve iptal sinyalini kapsadı. `pnpm verify --maxWorkers=2` 1.236, `pnpm test:db` 44 testle geçti.
+- Doğrulama: PostgreSQL entegrasyonunda API daveti ve giriş bağlantısını kuyruğa yazdı. Ayrı worker iki akışta da kendi seçili kanal ayarıyla teslim yaptı. Kernel testleri geçersiz ayarı, sağlayıcı yokluğunu, eklenti yeniden yüklemesini ve iptal sinyalini kapsadı. `pnpm verify --maxWorkers=2` 1.236, `pnpm test:db` 44 testle geçti.
 
 ### P1-T17e — SMTP bildirimi ve Mailpit testi
 
