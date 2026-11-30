@@ -130,7 +130,7 @@ can(perms: PermissionSet, permission: string, scope?: { workspaceId?: string }):
 
 - `tx.emit(type, data, { subject })` çağrısı aynı transaction'da `core.outbox`'a yazar ve commit sonrası `NOTIFY wf_outbox` gönderir.
 - Dağıtıcı tek seferde 500 satır alır (`FOR UPDATE SKIP LOCKED`), her eşleşen abone için `evt.<consumer>` işi oluşturur.
-- Tüketici sarmalayıcısı: `event_consumptions` kontrolü → handler → `event_consumptions` insert, hepsi tek transaction'da (handler DB'ye yazıyorsa aynı tx'i kullanır).
+- Tüketici sarmalayıcısı, etkin abonelik ve tenant kontrolünden sonra `event_consumptions` kaydını `INSERT ... ON CONFLICT DO NOTHING RETURNING` ile almaya çalışır. Kaydı alan handler'ı aynı transaction'da çalıştırır. Eşzamanlı teslim kaydı bekler ve başarılı önceki teslimi atlar. Hata veya iptal kaydı ve işlem içi yazımları geri alır.
 
 ### 2.7 Audit (temel)
 
@@ -428,9 +428,17 @@ core.rate_limit_buckets (
 - İş: Abonelik desenleri ve atomik pg-boss dağıtımı. LISTEN ve saniyelik taramayla dağıtıcı tetiklenir.
 - Kabul kriterleri: Kuyruk yazımı başarısızsa dağıtım işaretlenmez. 10.000 event iki veya daha fazla dağıtıcıyla kayıpsız yazılır.
 
+### P1-T10c — Kernel: transaction içinde event tüketimi
+- [x] Durum
+- Bağımlılık: P1-T10b
+- Referans: `06 §6`, bu dosya §2.6, `03 §10`
+- Dosyalar: `packages/kernel/src/events/{consumers,processor}.ts`, `packages/kernel/migrations/0003_event_consumptions.sql`, `packages/postgres/src/schema/operations.ts`
+- İş: Teslim anında abonelik kapsamını ve tenant etkinliğini doğrula. Tüketim kaydı, handler yazımları ve handler'ın ürettiği event'ler tek transaction'a ait olsun.
+- Kabul kriterleri: Eşzamanlı iki teslim handler'ı bir kez çalıştırır. Başarısız işlemden sonra aynı event tekrar işlenebilir. Tenant rolü sadece kendi kayıtlarına erişir.
+
 ### P1-T10 — Kernel: event tüketimi ve işler
 - [ ] Durum
-- Bağımlılık: P1-T10b
+- Bağımlılık: P1-T10c
 - Referans: `06 §6`, bu dosya §2.6, `01 §11`
 - Dosyalar: `packages/kernel/src/events/*`, `packages/kernel/src/jobs/*`
 - İş: Tüketici idempotentliği, retry politikası, dead durumu, pg-boss sarmalayıcısı (`define/enqueue/cron`, eklenti öneki), işlem içi `@oxog/emitter` köprüsü (sadece bildirim amaçlı, kalıcı değil).

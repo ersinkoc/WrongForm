@@ -49,6 +49,7 @@ BEGIN
     INSERT INTO core.secrets (id, tenant_id, owner, name, ciphertext, key_version)
       VALUES ('scr_' || suffix, tenant, 'test-plugin', 'secret', decode('aa', 'hex'), 1);
     INSERT INTO core.outbox (id, tenant_id, type, version, payload) VALUES ('evt_' || suffix, tenant, 'tenant.test', 1, '{}');
+    INSERT INTO core.event_consumptions (consumer, event_id, tenant_id) VALUES ('test-plugin.handle', 'evt_' || suffix, tenant);
     INSERT INTO core.audit_seq (tenant_key, last_seq) VALUES (tenant, 1);
     INSERT INTO core.audit_log (id, tenant_id, seq, occurred_at, actor, action, subject_type)
       VALUES ('aud_' || suffix, tenant, 1, now(), '{}', 'tenant.test', 'tenant');
@@ -59,6 +60,7 @@ $$;
 INSERT INTO core.secrets (id, owner, name, ciphertext, key_version)
   VALUES ('scr_platform', 'core', 'platform', decode('aa', 'hex'), 1);
 INSERT INTO core.outbox (id, type, version, payload) VALUES ('evt_platform', 'platform.test', 1, '{}');
+INSERT INTO core.event_consumptions (consumer, event_id) VALUES ('test-plugin.handle', 'evt_platform');
 INSERT INTO core.audit_seq (tenant_key, last_seq) VALUES ('', 1);
 INSERT INTO core.audit_log (id, seq, occurred_at, actor, action, subject_type)
   VALUES ('aud_platform', 1, now(), '{}', 'platform.test', 'platform');
@@ -77,7 +79,7 @@ BEGIN
     ('tenants', 'id'), ('roles', 'tenant_id'), ('memberships', 'tenant_id'),
     ('workspaces', 'tenant_id'), ('workspace_grants', 'tenant_id'), ('api_keys', 'tenant_id'),
     ('tenant_plugins', 'tenant_id'), ('secrets', 'tenant_id'), ('outbox', 'tenant_id'),
-    ('audit_seq', 'tenant_key'), ('audit_log', 'tenant_id')
+    ('audit_seq', 'tenant_key'), ('audit_log', 'tenant_id'), ('event_consumptions', 'tenant_id')
   ) AS tenant_tables(table_name, scope_column) LOOP
     EXECUTE format('SELECT count(*) FROM core.%I', scoped.table_name) INTO visible;
     IF visible <> 0 THEN RAISE EXCEPTION 'Rows visible without tenant in %', scoped.table_name; END IF;
@@ -111,6 +113,11 @@ BEGIN
 
   PERFORM set_config('app.tenant_id', 'tnt_a', true);
   BEGIN
+    INSERT INTO core.event_consumptions (consumer, event_id, tenant_id) VALUES ('test-plugin.handle', 'evt_denied', 'tnt_b');
+    RAISE EXCEPTION 'Cross-tenant event consumption succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
     UPDATE core.memberships SET role_id = 'rol_b' WHERE id = 'mem_a';
     RAISE EXCEPTION 'Cross-tenant role assignment succeeded';
   EXCEPTION WHEN foreign_key_violation THEN NULL;
@@ -134,6 +141,9 @@ DO $$
 BEGIN
   IF (SELECT count(*) FROM core.audit_log) <> 3 THEN
     RAISE EXCEPTION 'Platform connection cannot read the full audit log';
+  END IF;
+  IF (SELECT count(*) FROM core.event_consumptions) <> 3 THEN
+    RAISE EXCEPTION 'Platform connection cannot read the full consumption ledger';
   END IF;
   BEGIN
     INSERT INTO core.secrets (id, owner, name, ciphertext, key_version)

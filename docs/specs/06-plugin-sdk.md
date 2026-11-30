@@ -238,7 +238,7 @@ interface EventEnvelope<T = unknown> {
 - Dağıtıcı (`core.outbox.dispatch`) her 1 sn'de ve `NOTIFY wf_outbox` geldiğinde çalışır; her abone için `evt.<consumer>` pg-boss kuyruğuna iş koyar, `dispatched_at`'i işaretler.
 - Her tarama en fazla 500 satırı kilitler. pg-boss yazımı ve `dispatched_at` aynı transaction'a aittir. Yerel tüketici adı eklenti kimliğiyle nitelenir. Tek başına `*` tüm türlerle eşleşir. Noktalı desende her `*` tek bir bileşeni karşılar.
 - Tenant event'leri yalnız tenant'ta etkin abonelere dağıtılır. Tenant'sız event'leri çekirdek eklentilerin aboneleri alır.
-- En az bir kez teslim. Tüketici, `core.event_consumptions (consumer, event_id)` ile idempotentlik sağlar (SDK bunu otomatik yapar).
+- En az bir kez teslim. SDK, handler'dan önce `core.event_consumptions (consumer, event_id)` kaydını aynı tenant veya platform transaction'ında ayırır. Yalnız kaydı alan teslim handler'ı çalıştırır. Hata veya iptalde kayıt, handler'ın aynı transaction'daki yazımları ve ürettiği event'ler birlikte geri alınır. Dış sistem etkileri için tüketici event kimliğini idempotentlik anahtarı olarak kullanır.
 - Retry: üstel geri çekilme (5 sn, 30 sn, 2 dk, 10 dk, 1 sa, 6 sa ×4); 10 başarısızlıktan sonra `dead` durumuna düşer, admin panelde görünür ve elle yeniden denenebilir.
 - Aynı subject için sıra garanti **edilmez**; tüketiciler `occurredAt` ve varlık sürümleriyle kendileri karar verir.
 

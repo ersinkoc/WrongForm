@@ -5,6 +5,7 @@ import { expect, test } from 'vitest'
 import { auditLog, memberships, outbox, phaseOneTables, roles, secrets, workspaceGrants, workspaces } from '../index.js'
 
 const migration = readFileSync(fileURLToPath(new URL('../../../kernel/migrations/0001_core.sql', import.meta.url)), 'utf8')
+const consumptions = readFileSync(new URL('../../../kernel/migrations/0003_event_consumptions.sql', import.meta.url), 'utf8')
 const tablePattern = /^CREATE TABLE core\.([a-z_]+) \(\n([\s\S]+?)^\);/gm
 const columnPattern = /^ {2}([a-z_]+) (\S+)([^\n]*)$/gm
 
@@ -15,7 +16,12 @@ test('all 19 Drizzle tables have the same column names, types and nullability as
   expect(runtimeTables).toHaveLength(19)
   expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
   for (const table of runtimeTables) {
-    const sql = definitions.get(table.name) ?? ''
+    let sql = definitions.get(table.name) ?? ''
+    if (table.name === 'event_consumptions') {
+      const added = /^ALTER TABLE core\.event_consumptions ADD COLUMN ([^;]+);/m.exec(consumptions)?.[1]
+      expect(added).toBeDefined()
+      sql += `\n  ${added}`
+    }
     const expected = [...sql.matchAll(columnPattern)].map(match => ({
       name: match[1],
       type: match[2]?.replace(/,$/, ''),

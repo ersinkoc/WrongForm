@@ -387,8 +387,9 @@ core.outbox (                          -- Faz 1
 )  -- index: (occurred_at) WHERE dispatched_at IS NULL
 core.event_consumptions (
   consumer text NOT NULL, event_id text NOT NULL, processed_at timestamptz NOT NULL DEFAULT now(),
+  tenant_id text,
   PRIMARY KEY (consumer, event_id)
-)
+)  -- FORCE RLS, tenant_id NULL ise yalnız platform rolü
 core.audit_log (                       -- Faz 1 (hash zinciri Faz 7)
   id text PK, tenant_id text, seq bigint NOT NULL, occurred_at timestamptz NOT NULL,
   actor jsonb NOT NULL, action text NOT NULL, subject_type text NOT NULL, subject_id text,

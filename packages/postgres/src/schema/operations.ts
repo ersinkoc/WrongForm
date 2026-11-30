@@ -30,7 +30,11 @@ export const eventConsumptions = core.table('event_consumptions', {
   consumer: text('consumer').notNull(),
   eventId: text('event_id').notNull(),
   processedAt: timestamptz('processed_at').notNull().defaultNow(),
-}, table => [primaryKey({ name: 'event_consumptions_pkey', columns: [table.consumer, table.eventId] })])
+  tenantId: text('tenant_id'),
+}, table => [
+  primaryKey({ name: 'event_consumptions_pkey', columns: [table.consumer, table.eventId] }),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
 
 export const auditLog = core.table('audit_log', {
   id: text('id').primaryKey(),

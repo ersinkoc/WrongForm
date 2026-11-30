@@ -1,6 +1,8 @@
 import { v } from '@oxog/vld'
+import type { EventEnvelope } from '@wrongform/plugin-sdk'
 import { pluginIdSchema } from '@wrongform/schema'
 import { WfError } from '../errors.js'
+import type { OutboxTransaction } from './outbox.js'
 
 const consumerName = v.string().regex(/^[a-z][a-z0-9-]{0,39}$/)
 const eventPattern = v.string().regex(/^(?:\*|[a-z][a-z0-9_-]*)(?:\.(?:\*|[a-z][a-z0-9_-]*))*$/)
@@ -14,30 +16,42 @@ export interface EventSubscription {
   readonly id: string
   readonly owner: EventConsumerOwner
   readonly pattern: string
+  readonly handler?: TransactionalEventHandler
+}
+
+export type TransactionalEventHandler = (
+  event: EventEnvelope,
+  context: { readonly transaction: OutboxTransaction; readonly signal: AbortSignal },
+) => void | Promise<void>
+
+export function matchesEventPattern(type: string, pattern: string): boolean {
+  if (pattern === '*') return true
+  const segments = type.split('.')
+  const expected = pattern.split('.')
+  return expected.length === segments.length && expected.every((part, index) => part === '*' || part === segments[index])
 }
 
 export class EventConsumers {
   readonly #subscriptions = new Map<string, EventSubscription>()
 
-  register(owner: EventConsumerOwner, pattern: string, name: string): EventSubscription {
+  register(owner: EventConsumerOwner, pattern: string, name: string, handler?: TransactionalEventHandler): EventSubscription {
     if (!pluginIdSchema.safeParse(owner.id).success || !consumerName.safeParse(name).success ||
         !eventPattern.safeParse(pattern).success) {
       throw new WfError('event.consumer_invalid', 'Invalid event consumer name or pattern')
     }
     const id = `${owner.id}.${name}`
     if (this.#subscriptions.has(id)) throw new WfError('event.consumer_duplicate', `Consumer ${id} already exists`)
-    const subscription = Object.freeze({ id, owner: Object.freeze({ ...owner }), pattern })
+    const subscription = Object.freeze({ id, owner: Object.freeze({ ...owner }), pattern, ...(handler ? { handler } : {}) })
     this.#subscriptions.set(id, subscription)
     return subscription
   }
 
+  get(id: string): EventSubscription | undefined {
+    return this.#subscriptions.get(id)
+  }
+
   match(type: string): readonly EventSubscription[] {
-    const segments = type.split('.')
-    return [...this.#subscriptions.values()].filter(({ pattern }) => {
-      if (pattern === '*') return true
-      const expected = pattern.split('.')
-      return expected.length === segments.length && expected.every((part, index) => part === '*' || part === segments[index])
-    })
+    return [...this.#subscriptions.values()].filter(({ pattern }) => matchesEventPattern(type, pattern))
   }
 
   unregisterPlugin(pluginId: string): void {

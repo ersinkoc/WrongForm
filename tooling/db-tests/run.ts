@@ -1,16 +1,18 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const root = new URL('../../', import.meta.url)
-const migration = readFileSync(new URL('packages/kernel/migrations/0001_core.sql', root), 'utf8')
+const directory = new URL('packages/kernel/migrations/', root)
+const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort()
+  .map(name => readFileSync(new URL(name, directory), 'utf8')).join('\n')
 const checks = readFileSync(new URL('phase-1-rls.sql', import.meta.url), 'utf8')
 const result = spawnSync('docker', [
   'compose', '-f', 'docker-compose.dev.yml', 'exec', '-T', 'postgres',
   'psql', '-X', '--quiet', '--set=ON_ERROR_STOP=1', '--username=wrongform', '--dbname=wrongform',
 ], {
   cwd: fileURLToPath(root),
-  input: `BEGIN;\n${migration}\n${checks}\nROLLBACK;\n`,
+  input: `BEGIN;\n${migrations}\n${checks}\nROLLBACK;\n`,
   stdio: ['pipe', 'inherit', 'inherit'],
 })
 if (result.error) throw result.error
