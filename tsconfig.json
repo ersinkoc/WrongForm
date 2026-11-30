@@ -7,6 +7,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["vitest.config.ts", "tooling/**/*.ts", "tooling/**/*.tsx"],
+  "include": ["vitest.config.ts", "playwright.isomorphic.config.ts", "tooling/**/*.ts", "tooling/**/*.tsx"],
   "exclude": ["tooling/create-wrongform-plugin"]
 }

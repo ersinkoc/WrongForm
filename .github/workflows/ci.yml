@@ -19,9 +19,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
       - run: pnpm verify
       - run: pnpm build
+      - run: pnpm test:isomorphic
       - run: pnpm sdk:api:check
       - run: pnpm size:engine
       - run: docker compose -f docker-compose.dev.yml up -d --wait postgres

@@ -86,6 +86,8 @@ function importViolation(root: string, file: string, specifier: string, typeOnly
 
   const test = /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)
   if (test && ['vitest', 'fast-check', '@vitest/browser', '@vitest/browser-playwright'].includes(dependency)) return
+  const engineE2E = file.startsWith('packages/engine/test/') && file.endsWith('.e2e.ts')
+  if (engineE2E && ['@playwright/test', 'fast-check', 'vite'].includes(dependency)) return
 
   if (group === 'packages' && Object.hasOwn(CORE_IMPORTS, name)) {
     if (name === 'kernel' && specifier === '@wrongform/plugin-sdk' && typeOnly) return

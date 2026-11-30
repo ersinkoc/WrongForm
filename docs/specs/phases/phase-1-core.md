@@ -778,9 +778,17 @@ core.rate_limit_buckets (
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
 - Kabul kriterleri: Temiz makinede `docker compose up` → sihirbaz → giriş 5 dakikadan kısa sürede.
 
+### P1-T25a — Node ve tarayıcılarda izomorfik doğrulama
+- [x] Durum
+- Bağımlılık: P1-T06
+- Referans: `00 §6`, `05 §1`, AGENTS.md §3
+- Dosyalar: `packages/engine/test/*`, `packages/engine/{package.json,tsconfig.json}`, `playwright.isomorphic.config.ts`, `package.json`, `tsconfig.json`, `tooling/codeguardian-rules/architecture.ts`, `.github/workflows/ci.yml`
+- İş: fast-check ile sabit tohumdan geçerli şemalar ve düzenleme dizileri üret. Node ile Playwright Chromium, Firefox ve WebKit'te başlangıç ve her düzenleme sonrasındaki `FormState` durumunu Map girdilerini de koruyarak karşılaştır. Bağımsız `pnpm test:isomorphic` komutunu CI'da çalıştır.
+- Kabul kriterleri: Aynı 5.000 senaryo üç tarayıcının her birinde Node ile eşleşir. Sapma halinde tohum ve senaryo indeksi görünür.
+
 ### P1-T25 — CI ve izomorfik doğrulama
 - [ ] Durum
-- Bağımlılık: P1-T06, P1-T23
+- Bağımlılık: P1-T25a, P1-T23
 - Referans: `00 §6`, AGENTS.md §3
 - Dosyalar: `.github/workflows/*`, `packages/engine/test/isomorphic.e2e.ts`
 - İş: CI'da verify + e2e + kapsam eşikleri + bundle boyut kontrolü. **İzomorfik test:** fast-check ile üretilen rastgele şemalar (geçerli ifadelerle) ve değer dizileri hem Node'da hem Playwright'ın Chromium/Firefox/WebKit'inde engine'den geçirilir; `FormState` serileştirilip karşılaştırılır.
@@ -790,7 +798,7 @@ core.rate_limit_buckets (
 
 - [ ] `pnpm verify` ve tüm E2E testleri yeşil; kapsam eşikleri sağlanıyor.
 - [ ] P1-T23 testi: `example-hello` eklentisi dört ortamda yükleniyor.
-- [ ] P1-T25: istemci-sunucu engine sapması sıfır (3 tarayıcı motoru + Node).
+- [x] P1-T25a: istemci-sunucu engine sapması sıfır (3 tarayıcı motoru + Node).
 - [ ] P1-T09 RLS testi: tenant'lar arası sıfır sızıntı.
 - [ ] Docker compose ile sıfırdan kurulum çalışıyor (P1-T24).
 - [ ] Spike ADR'leri kapandı; reddedilen @oxog paketleri için eksik özellik kayıtları açıldı.
