@@ -13,7 +13,7 @@ test('all Drizzle tables have the same column names, types and nullability as th
   const normalizeType = (type: string) => type.replace('timestamp with time zone', 'timestamptz').replace('integer', 'int')
   const definitions = new Map([...migrations.matchAll(tablePattern)].map(match => [match[1], match[2] ?? '']))
   const runtimeTables = Object.values(phaseOneTables).map(table => getTableConfig(table))
-  expect(runtimeTables).toHaveLength(21)
+  expect(runtimeTables).toHaveLength(22)
   expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
   for (const table of runtimeTables) {
     let sql = definitions.get(table.name) ?? ''

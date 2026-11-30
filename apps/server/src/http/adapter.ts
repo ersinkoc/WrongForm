@@ -85,7 +85,7 @@ export function createHttpAdapter(
       let identity: HttpIdentity | null | undefined
       if (route.authentication) {
         try {
-          identity = await security.authenticate?.(input)
+          identity = await (route.authentication === 'platform' ? security.authenticatePlatform?.(input) : security.authenticate?.(input))
         } catch (error) {
           if (!route.anonymousOnSuspension || !(error instanceof WfError) || error.code !== 'tenant.suspended') throw error
         }
@@ -99,7 +99,9 @@ export function createHttpAdapter(
         return route.handler(input)
       }
       if (!identity) {
-        if (route.authentication === 'required') throw new WfError('auth.unauthenticated', 'Authentication is required')
+        if (route.authentication === 'required' || route.authentication === 'platform') {
+          throw new WfError('auth.unauthenticated', 'Authentication is required')
+        }
         return dispatch()
       }
       checkSessionCsrf(request, identity)

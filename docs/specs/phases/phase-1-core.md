@@ -817,9 +817,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Sistem rollerinin her katalog izni test edilir. Gerçek DB ve HTTP testleri tenant izolasyonunu, devralmayı, aktif üyeliği, askıya alma yanıtını ve global oturum profilini doğrular. Birim testleri aynı istek içinde eşzamanlı sorgu birleştirmeyi ve olay sonrası yeniden okumayı kapsar.
 - Doğrulama: Beş sistem rolü 35 izinle karşılaştırılır. Postgres 19 ve HTTP testleri rol ve grant değişikliklerinin sonraki isteğe yansımasını, farklı tenant'taki grant'in dışarıda kalmasını, askıya alma sırasında 403 yanıtını ve global profil ile SPA kabuğunun erişilebilirliğini doğrular.
 
+### P1-T18b — Platform planları ve tenant kurulumu
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T10, P1-T17f, P1-T18a
+- Referans: `03 §1–§3`, `06 §6.4`, `07 §2, §4.3, §6`, `ADR 0088`
+- Dosyalar: `apps/server/src/{api/schemas/platform-tenancy,http/{adapter,route,security},index,services/{identity/session-http,tenancy/*}}.ts`, `packages/kernel/{migrations/0009_platform_creation_requests.sql,src/db/migrate.test.ts}`, `packages/postgres/src/{identity-test-fixture,platform-tenancy.integration.test,schema/{operations,phase-1-schema.test}}.ts`, `tooling/db-tests/phase-1-rls.sql`
+- İş: MFA doğrulanmış platform yöneticisi için plan ve tenant oluşturma ile cursor tabanlı listelemeyi bağla. Tenant'ı mevcut aktif kullanıcıya sahip olarak ata, sistem rollerini ve kök çalışma alanını tanımla, event'leri aynı transaction'da yaz.
+- Kabul kriterleri: Platform yetkisi, tenant seçiminden bağımsız MFA ve CSRF gerçek HTTP üzerinden sınanır. Postgres testleri plan sınırını, başlangıç kayıtları ve event'lerin atomikliğini, eşzamanlı idempotent tekrarları, benzersiz slug'ı, cursor sayfalamayı ve tenant izolasyonunu kapsar.
+- Doğrulama: Canlı HTTP dinleyicisi ve Postgres 19, eşzamanlı üç isteğin tek tenant oluşturduğunu ve ikinci event yazımı hata verdiğinde tenant, roller, workspace, üyelik ve outbox satırlarının geri alındığını doğrular. Süresi dolan anahtar tekrar kullanılabilir.
+
 ### P1-T18 — Tenancy, RBAC, workspace'ler
 - [ ] Durum
-- Bağımlılık: P1-T17, P1-T18a
+- Bağımlılık: P1-T17, P1-T18a, P1-T18b
 - Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
 - Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.

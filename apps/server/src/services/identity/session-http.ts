@@ -22,6 +22,21 @@ export function createSessionAuthenticator({ sessions, resolvePermissions }: Ses
   }
 }
 
+export function createPlatformAuthenticator({ sessions }: Pick<SessionAuthenticatorOptions, 'sessions'>) {
+  return async ({ request }: HttpRequest): Promise<Extract<HttpIdentity, { kind: 'session' }> | null> => {
+    const token = readUniqueCookie(request, 'wf_session')
+    const session = token ? await sessions.verify(token) : null
+    if (!session) return null
+    if (!session.isPlatformAdmin || session.mfaPending || session.mfaVerifiedAt === null) {
+      throw new WfError('auth.forbidden', 'Platform administration requires a verified second factor')
+    }
+    return {
+      kind: 'session', id: session.userId, tenantId: null, csrfToken: session.csrfToken, locale: session.locale,
+      permissions: { tenant: new Set(), workspaces: new Map() },
+    }
+  }
+}
+
 export function sessionCookies({ token, csrfToken }: Pick<IssuedAdminSession, 'token' | 'csrfToken'>): readonly [string, string] {
   return [
     `wf_session=${encodeURIComponent(token)}; Path=/; Secure; HttpOnly; SameSite=Lax`,

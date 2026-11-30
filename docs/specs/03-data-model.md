@@ -45,7 +45,7 @@ Tenant içi rol ve workspace referansları `(tenant_id, id)` çiftine bağlanır
 ```sql
 core.plans (
   id text PK, name text NOT NULL,
-  limits jsonb NOT NULL,            -- {forms, members, submissionsPerMonth, storageBytes, aiTokensPerMonth, customDomains}
+  limits jsonb NOT NULL,            -- {forms, members, submissionsPerMonth, storageBytes, aiTokensPerMonth, customDomains}; null = sınırsız
   created_at timestamptz NOT NULL DEFAULT now()
 )
 core.tenants (
@@ -109,6 +109,8 @@ core.api_keys (
 ```
 
 `0005_identity_lookup.sql`, oturum doğrulamasında kullanıcıya ait MFA kaydını aramak için `auth_identities (user_id, provider)` indeksini ekler. Oturum token özeti mevcut tekil indeksle bulunur.
+
+Yeni tenant kurulumu, ilgili satırları ve `tenant.created` ile ilk `member.joined` event'lerini `withPlatform('tenancy')` transaction'ında hedef tenant kimliğiyle yazar. `core.platform_creation_requests` platform oluşturma işlemlerinin idempotency kayıtlarını aktör, eylem ve anahtar özetiyle ayırır. Başarılı yanıt ve sona erme zamanı aynı transaction'da saklanır. Yeni oluşturma isteklerinde süresi dolan kayıtlar sınırlı gruplar halinde temizlenir. Uygulama rolüne tablo izni verilmez.
 
 TOTP, `auth_identities` satırında `provider = 'totp'` ve `subject = user_id` kullanır. Bekleyen kaydın şifreli sırrı oturum kimliği ve son kullanma zamanı ile saklanır. Etkin kayıt şifreli sırrı, son başarılı TOTP adımını ve kalan kurtarma kodlarının özetlerini taşır.
 

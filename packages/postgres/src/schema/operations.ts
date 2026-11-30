@@ -8,6 +8,18 @@ export const rateLimitBuckets = core.table('rate_limit_buckets', {
   count: integer('count').notNull(),
 }, table => [primaryKey({ name: 'rate_limit_buckets_pkey', columns: [table.key, table.windowStart] })])
 
+export const platformCreationRequests = core.table('platform_creation_requests', {
+  actorId: text('actor_id').notNull(),
+  operation: text('operation').notNull(),
+  keyHash: text('key_hash').notNull(),
+  requestHash: text('request_hash').notNull(),
+  response: jsonObject('response'),
+  expiresAt: timestamptz('expires_at').notNull(),
+}, table => [
+  primaryKey({ name: 'platform_creation_requests_pkey', columns: [table.actorId, table.operation, table.keyHash] }),
+  index('platform_creation_requests_expiry_idx').on(table.expiresAt),
+])
+
 export const auditSeq = core.table('audit_seq', {
   tenantKey: text('tenant_key').primaryKey(),
   lastSeq: bigint('last_seq', { mode: 'bigint' }).notNull(),

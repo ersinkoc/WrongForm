@@ -1,7 +1,7 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { DatabasePool, DatabasePools } from '@wrongform/kernel'
+import type { DatabasePool, DatabasePools, PlatformOperation } from '@wrongform/kernel'
 import { expect } from 'vitest'
 
 export const passwordInstallation = { id: 'auth-password', package: '@wrongform/plugin-auth-password', version: '0.1.0', trust: 'core' } as const
@@ -12,7 +12,7 @@ const approvals = {
   'auth-password': ['identity:passwords'], 'auth-totp': ['identity:totp'], 'auth-magic-link': ['identity:magic-links', 'jobs', 'notify:send'],
 } as const
 
-export function identityDatabase(pool: DatabasePool): DatabasePools {
+export function identityDatabase(pool: DatabasePool, additionalOperations: readonly PlatformOperation[] = []): DatabasePools {
   return {
     withTenant(tenantId, run) {
       return pool.transaction(async sql => {
@@ -22,7 +22,7 @@ export function identityDatabase(pool: DatabasePool): DatabasePools {
       })
     },
     withPlatform(operation, run) {
-      expect(['identity', 'rateLimit']).toContain(operation)
+      expect(['identity', 'rateLimit', ...additionalOperations]).toContain(operation)
       return pool.transaction(async sql => {
         await sql.query('SET LOCAL ROLE wrongform_platform')
         return run(sql)

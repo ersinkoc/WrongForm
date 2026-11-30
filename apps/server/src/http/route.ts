@@ -31,7 +31,7 @@ export interface HttpRoute {
   readonly path: `/${string}`
   readonly operationId: string
   readonly summary: string
-  readonly authentication?: 'optional' | 'required'
+  readonly authentication?: 'optional' | 'required' | 'platform'
   readonly rateLimit?: (request: HttpRequest, scope: RequestContext) => RateLimitRule | null | Promise<RateLimitRule | null>
   readonly parameters?: readonly HttpParameter[]
   readonly requestBody?: JsonSchemaSource

@@ -114,6 +114,13 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 | `GET /api/platform/v1/jobs`, `POST /jobs/:id/retry` | Kuyruk durumu, dead işler |
 | `GET /api/platform/v1/health` | Ayrıntılı sağlık |
 
+Platform uçları etkin tenant seçiminden bağımsız olarak aktif platform yöneticisi, yönetim oturumu ve tamamlanmış MFA ister. Değişiklikler oturuma bağlı CSRF ile doğrulanır.
+
+- `POST /api/platform/v1/plans` gövdesi `{ id, name, limits }` olur. `id` 2–48 karakterlik küçük harf, rakam, tire ve alt çizgi anahtarıdır. `limits`, `forms`, `members`, `submissionsPerMonth`, `storageBytes`, `aiTokensPerMonth` ve `customDomains` alanlarının her birini içerir. Her sınır negatif olmayan güvenli tam sayı veya sınırsız için `null` alır. Önceden elle oluşturulmuş planlarda tanımlanmamış sınırlar `null` olarak okunur. Yanıt `201 { id, name, limits, createdAt }`.
+- `POST /api/platform/v1/tenants` gövdesi `{ slug, name, planId, ownerUserId }` olur. Plan var olmalı ve en az bir üyeye izin vermelidir. Kullanıcı aktif olmalıdır. Yanıt `201 { id, slug, name, status, planId, createdAt, updatedAt }`. Tenant sistem rolleri, aktif ilk sahip üyeliği ve `Root` adlı kök çalışma alanıyla açılır. Kullanıcının oturumunda tenant seçimi ayrıca yapılır.
+- Listelemeler kimliğe göre artan sırada `{ items, nextCursor }` döner. Varsayılan sınır 50'dir. Cursor aynı koleksiyonun bir sonraki sayfasını seçer. Yanıtlar önbelleğe alınmaz.
+- İki oluşturma ucu `Idempotency-Key` ile aktör ve uç kapsamında başarılı yanıtı 24 saat tekrarlar. Aynı anahtarla farklı bir gövde `409 conflict.idempotency_key` döner. Çakışan tenant slug'ı veya plan kimliği `409` döner. Listelerden ve oluşturma yanıtlarından platform dışındaki oturumlar yararlanamaz.
+
 ### 4.4 Formlar ve builder (Faz 2)
 
 | Metot ve yol | İzin | Açıklama |

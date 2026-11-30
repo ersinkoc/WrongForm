@@ -18,8 +18,11 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 21 THEN
-    RAISE EXCEPTION 'The Phase 1 core migrations must create 21 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 22 THEN
+    RAISE EXCEPTION 'The Phase 1 core migrations must create 22 tables';
+  END IF;
+  IF has_table_privilege('wrongform_app', 'core.platform_creation_requests', 'SELECT,INSERT,UPDATE,DELETE') THEN
+    RAISE EXCEPTION 'Tenant connection can access platform creation requests';
   END IF;
 END
 $$;
