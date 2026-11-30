@@ -22,4 +22,9 @@ Yerel Log ve Pigment düzeltmelerinden üretilen iki `npm pack` arşivi aynı te
 
 Ayrı WrongForm çalışma kopyasında `example-hello` işçisi gerçek PostgreSQL olayından eklenti, tenant ve istek kimlikleriyle JSON satırı yazdı. Eşzamanlı bağlamlar, hassas veri maskeleme ve Node 24 ile 26'da stdout ve stderr çıktısı doğrulandı. Aday kopyada `pnpm verify` 1.232, `pnpm test:db` 44 testle geçti.
 
+Yerel Pigment `1.0.3` (`2d2fd0c`) ve Log `1.0.2` (`46d1f98`) için Node 22, 24 ve 26'da lint, tip, kapsam ve temiz npm kurulum kontrolleri geçti. Pigment 692, Log 537 kaynak testi çalıştırdı. Her sürümdeki ESM ve CommonJS paket testleri Node 18.20.8'de de geçti. Her paket için üç derleme aynı arşivi üretti. Log'un plugin sorguları gerçek kernel API'siyle, JSON çıkışı gerçek yazılabilir akışla doğrulandı.
+
+Log `1.0.2`, Pigment `^1.0.3` ister. Pigment arşivinin önce yayımlanması gerekir. İş akışları `actionlint` ile doğrulandı ve matris komutları yerelde çalıştırıldı.
+Aday dalda `900951c` iki arşivi kullanır. `pnpm verify --maxWorkers=2` 1.255, `pnpm test:db` 45 testle geçti. Temiz Docker kurulumunda Chromium ile ilk yönetici kurulumu, TOTP, Mailpit daveti ve yeniden başlatma sonrası giriş doğrulandı.
+
 [Log kaynak deposu](https://github.com/ersinkoc/Log), [Pigment kaynak deposu](https://github.com/ersinkoc/Pigment)
