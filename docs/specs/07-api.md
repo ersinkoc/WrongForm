@@ -96,7 +96,7 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 | `GET/POST /api/v1/roles`, `GET/PATCH/DELETE /api/v1/roles/:id` | `roles:manage` |
 | `GET/POST /api/v1/workspaces`, `GET/PATCH/DELETE /api/v1/workspaces/:id` | `workspaces:manage` |
 | `GET/POST /api/v1/workspaces/:id/grants`, `GET/PATCH/DELETE /api/v1/workspaces/:id/grants/:grantId` | `workspaces:manage` |
-| `GET/POST/DELETE /api/v1/api-keys` | `apikeys:manage` |
+| `GET/POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/:id` | Tenant oturumu ve `apikeys:manage` |
 | `GET /api/v1/plugins` | `plugins:read` — kurulu eklentiler, tenant'ta etkinlik, config şeması (JSON Schema) |
 | `PATCH /api/v1/plugins/:id` | `plugins:manage` — `{ enabled, config }` |
 | `PUT /api/v1/plugins/:id/secrets/:name` | `plugins:manage` |
@@ -115,6 +115,10 @@ Rol izinleri katalogdaki benzersiz izinlerden seçilir. Aktör yalnız kendi ten
 Grant oluşturma `{ principalType: 'user' | 'role', principalId, permissions }` ister. Hedef, aynı tenant'ta aktif üye veya aktif rol olmalıdır. Her hedef ve alan çifti için yeni aktif grant tekildir. PATCH `{ permissions }` ile aynı atamayı günceller. DELETE atamayı iptal eder. İptal etkin listeden ve izin hesabından çıkar. Grant yönetimi, aktörün doğrudan tenant izinlerinin alt kümesiyle sınırlıdır. Alan oluşturma, taşıma ve arşivlemede etkilenen üst zincirlerdeki grant'ler de aktörün doğrudan izinleri içinde olmalıdır.
 
 Çalışma alanı ve grant listeleri cursor kullanır. Oluşturma uçları `Idempotency-Key` destekler. Yeni grant kimliği `grt_<ulid>` biçimindedir. Eski URL güvenli grant kimlikleri okunabilir. Ayrıntı GET ve başarılı PATCH `ETag` döner. PATCH ve DELETE tek güçlü `If-Match` ister. Arşivlenen alanın ve iptal edilen grant'in geçmiş kaydı korunur.
+
+API anahtarı oluşturma `{ name, scopes, expiresAt? }` alır. Kapsamlar boş olmayan, benzersiz katalog izinleridir ve aktörün doğrudan tenant izinlerinin alt kümesi olmalıdır. `expiresAt` verilirse gelecekteki ISO tarihidir. `201` yanıtı `{ key: { id, name, prefix, scopes, createdBy, createdAt, expiresAt, lastUsedAt, revokedAt }, token }` olur. Token oluşturma yanıtında ve aynı aktörün geçerli idempotent tekrarında gösterilir. Liste cursor kullanır ve yalnız anahtar metadatasını döndürür. İptal `204` döner ve tekrarlanabilir.
+
+Bearer token `wf_live_<base64url-entropy>.<tenantId>` biçimindedir. Tenant kimliği yalnız RLS kapsamını kurar, erişim token özetinin eşleşmesini gerektirir. Bir `Authorization` başlığı verildiğinde başarısız Bearer doğrulaması `401` döner. Doğrulanmış anahtarın kapsamı, aktif sahibinin güncel doğrudan tenant izinleriyle kesişir. Askıya alınmış tenant'ın geçerli anahtarı `403 tenant.suspended` döner. Anahtar yanıtları önbelleğe alınmaz.
 
 ### 4.3 Platform (Faz 1)
 

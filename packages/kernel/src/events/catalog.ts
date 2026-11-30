@@ -51,6 +51,8 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'workspace.deleted': workspace,
   'workspace.grants_changed': workspace,
   'plan.updated': v.strictObject({ name: nonEmpty }),
+  'apikey.created': v.strictObject({ prefix: nonEmpty }),
+  'apikey.revoked': v.strictObject({ prefix: nonEmpty }),
 }
 
 export class EventCatalog {

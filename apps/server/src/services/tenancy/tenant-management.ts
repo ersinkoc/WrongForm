@@ -8,7 +8,7 @@ interface ManagementScope extends EventOrigin {
   readonly actor: { readonly kind: 'user' | 'apiKey'; readonly id: string }
   readonly permissions: PermissionSet
 }
-const permissionRow = v.strictObject({ permissions: v.array(v.string()) })
+const permissionRow = v.strictObject({ permissions: v.array(v.string()), scopes: v.array(v.string()).exactOptional() })
 
 async function requireActiveTenant(sql: SqlExecutor, tenantId: string, write: boolean) {
   const [tenant] = await sql.query(`
@@ -25,12 +25,16 @@ async function writablePermissions(sql: SqlExecutor, scope: ManagementScope, per
     WHERE m.tenant_id = $1 AND m.user_id = $2 AND m.status = 'active' AND r.archived_at IS NULL
     FOR SHARE OF m, r
   `, [tenantId, actor.id]) : await sql.query(`
-    SELECT scopes AS permissions FROM core.api_keys WHERE tenant_id = $1 AND id = $2 AND revoked_at IS NULL
-      AND (expires_at IS NULL OR expires_at > statement_timestamp()) FOR SHARE
+    SELECT k.scopes, r.permissions
+    FROM core.api_keys k JOIN core.memberships m ON m.tenant_id = k.tenant_id AND m.user_id = k.created_by
+    JOIN core.roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
+    WHERE k.tenant_id = $1 AND k.id = $2 AND k.revoked_at IS NULL AND m.status = 'active' AND r.archived_at IS NULL
+      AND (k.expires_at IS NULL OR k.expires_at > clock_timestamp()) FOR SHARE OF k, m, r
   `, [tenantId, actor.id])
   if (!row) throw new WfError('auth.forbidden', 'Tenant management permission is required')
-  const current = permissionRow.parse(row).permissions
-  const allowed = new Set(current.filter(name => permissions.tenant.has(name)))
+  const current = permissionRow.parse(row)
+  const scopes = current.scopes && new Set(current.scopes)
+  const allowed = new Set(current.permissions.filter(name => permissions.tenant.has(name) && (!scopes || scopes.has(name))))
   if (!allowed.has(permission)) throw new WfError('auth.forbidden', 'Tenant management permission is required')
   return allowed
 }
@@ -41,7 +45,7 @@ export function checkDelegation(allowed: ReadonlySet<string>, permissions: reado
   }
 }
 
-export function tenantManagement(kernel: TenantManagementKernel, permission: Permission) {
+export function tenantManagement(kernel: TenantManagementKernel, permission: Permission, credential?: 'session') {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Tenant management requires a transactional outbox')
 
@@ -50,6 +54,7 @@ export function tenantManagement(kernel: TenantManagementKernel, permission: Per
     if (!tenantId || !actor || (actor.kind !== 'user' && actor.kind !== 'apiKey') || !can(permissions, permission)) {
       throw new WfError('auth.forbidden', 'Tenant management permission is required')
     }
+    if (credential === 'session' && actor.kind !== 'user') throw new WfError('auth.forbidden', 'A tenant session is required')
     return { tenantId, actor: { kind: actor.kind, id: actor.id }, permissions, requestId, now }
   }
 

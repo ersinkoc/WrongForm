@@ -857,9 +857,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Canlı HTTP ve Postgres üzerinde çapraz tenant bağı, kök koruması, döngü, eşzamanlı taşıma, idempotent oluşturma, rol ve kullanıcı grant'leri, yetki devri sınırı, grant mirası ve iptalin izne etkisi doğrulanır.
 - Doğrulama: Postgres 19 ile canlı HTTP testi, eşzamanlı ters taşımalardan yalnız birinin gerçekleştiğini, taşınan dalda grant mirasının güncellendiğini ve outbox hatasında iptalin geri alındığını doğrular. Eski grant kimlikleri ve çalışma alanına bağlı grant cursor'ları test edilir.
 
+### P1-T18f — Tenant API anahtarları
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T10, P1-T11a, P1-T17f, P1-T18a, P1-T18e
+- Referans: `02 §11`, `03 §2–§3`, `06 §6.4`, `07 §1–§2, §4.2`, `ADR 0092`
+- Dosyalar: `apps/server/src/{api/schemas/tenant-api-keys,index,services/{identity/api-key-http,tenancy/*}}.ts`, `packages/kernel/src/{events/catalog,identity/api-key-tokens*,index}.ts`, `packages/postgres/src/tenant-api-keys.integration.test.ts`
+- İş: Tenant API anahtarlarının verilmesini, listelenmesini, iptalini ve Bearer doğrulamasını bağla. Kapsamı anahtar sahibinin güncel doğrudan tenant izinleriyle sınırla.
+- Kabul kriterleri: Canlı HTTP ve Postgres testleri kapsam aşımını, yalnız özetle doğrulamayı, şifreli idempotent tekrarı, zaman aşımı ve iptali, askıya alma, tenant izolasyonu ve sahibin izinleri değiştiğinde kapsam düşüşünü kapsar.
+- Doğrulama: Canlı HTTP ve Postgres 19 testi, sahibin izni kaldırıldığında rol yönetimi erişiminin kapandığını, outbox hatasında iptalin geri alındığını ve eşzamanlı oluşturma isteklerinin aynı anahtarı aldığını doğrular.
+
 ### P1-T18 — Tenancy, RBAC, workspace'ler
 - [ ] Durum
-- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e
+- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f
 - Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
 - Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.

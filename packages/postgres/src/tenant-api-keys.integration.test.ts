@@ -1,0 +1,133 @@
+import { createHash } from 'node:crypto'
+import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations, SecretKeyRing, systemRolePermissions } from '@wrongform/kernel'
+import { createHttpApp, createTenantApiKeyRoutes, createTenantAuthenticator, createTenantRoleRoutes, sessionCookies, startServer } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { identityDatabase } from './identity-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('issues tenant keys, protects their replay and resolves the current effective scopes', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const owner = newId('usr')
+    const limited = newId('usr')
+    const first = newId('tnt')
+    const second = newId('tnt')
+    const ownerRole = newId('rol')
+    await pool.query(`INSERT INTO core.users (id, name, email) VALUES
+      ($1, 'Owner', 'owner@example.test'), ($2, 'Limited', 'limited@example.test')`, [owner, limited])
+    await pool.query(`INSERT INTO core.plans (id, name, limits) VALUES ('starter', 'Starter', '{}')`)
+    for (const [scope, slug] of [[first, 'first'], [second, 'second']] as const) {
+      await pool.query(`INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1, $2, $2, 'active', 'starter')`, [scope, slug])
+      for (const [user, role, key, permissions] of [
+        [owner, scope === first ? ownerRole : newId('rol'), 'owner', systemRolePermissions.owner],
+        [limited, newId('rol'), 'limited', ['apikeys:manage', 'forms:read']],
+      ] as const) {
+        await pool.query('INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ($1, $2, $3, $3, $4)', [role, scope, key, permissions])
+        await pool.query(`INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status)
+          VALUES ($1, $2, $3, $4, 'active')`, [newId('mem'), scope, user, role])
+      }
+    }
+    const database = identityDatabase(pool)
+    const kernel = await createWrongformKernel({
+      directory: process.cwd(), database, plugins: [], enabledPluginIds: () => new Set(), hookLogger: { warn() {}, error() {} },
+    })
+    const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing permission resolver')
+    const masterKey = new Uint8Array(32).fill(25)
+    const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+    const sessions = createIdentitySessions(database, { masterKey })
+    async function signIn(userId: string, tenantId: string) {
+      const session = await sessions.issue(userId, { mfaSatisfied: false })
+      await sessions.switchTenant(session, tenantId)
+      return session
+    }
+    const [primary, foreign, limitedSession] = await Promise.all([signIn(owner, first), signIn(owner, second), signIn(limited, first)])
+    const app = createHttpApp({
+      version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+      security: { requests: kernel.requests, authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }) },
+      routes: [...createTenantApiKeyRoutes({ kernel, secretKeys }), ...createTenantRoleRoutes({ kernel }), {
+        path: '/api/v1/fixture-key', method: 'post', operationId: 'checkKeyScope', summary: 'Read verified API key scope',
+        authentication: 'required', responses: { 200: { description: 'Verified scope' } },
+        handler() {
+          const { actor, permissions, tenantId } = kernel.requests.require()
+          return Response.json({ actor, tenantId, scopes: [...permissions.tenant].sort(), workspaces: permissions.workspaces.size })
+        },
+      }],
+    })
+    const server = await startServer({ mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, kernel, async closeInfrastructure() {} })
+    const base = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing listener')}/api/v1`
+    function request(path: string, { method = 'GET', body, session, bearer, replayKey }: {
+      method?: string; body?: object; session?: typeof primary; bearer?: string; replayKey?: string
+    } = {}) {
+      return fetch(base + path, {
+        method, headers: {
+          ...(session && { cookie: sessionCookies(session).map(cookie => cookie.split(';', 1)[0]).join('; '), 'x-wf-csrf': session.csrfToken }),
+          ...(bearer && { authorization: `Bearer ${bearer}` }), ...(body && { 'content-type': 'application/json' }),
+          ...(replayKey && { 'idempotency-key': replayKey }),
+        },
+        ...(body && { body: JSON.stringify(body) }),
+      })
+    }
+    try {
+      const keysPath = '/api-keys'
+      const payload = { name: 'Integration', scopes: ['apikeys:manage', 'forms:read', 'forms:edit', 'roles:manage'] }
+      expect((await request(keysPath, { method: 'POST', body: payload, session: limitedSession })).status).toBe(403)
+      expect((await request(keysPath, { method: 'POST', body: { ...payload, expiresAt: '2000-01-01T00:00:00Z' }, session: primary })).status).toBe(422)
+      const issue = () => request(keysPath, { method: 'POST', body: payload, session: primary, replayKey: 'create-fixture-key' })
+      const created = await Promise.all([issue(), issue()])
+      expect(created.map(response => response.status)).toEqual([201, 201])
+      const [result, replay]: unknown[] = await Promise.all(created.map(response => response.json()))
+      expect(replay).toEqual(result)
+      if (!result || typeof result !== 'object' || !('token' in result) || typeof result.token !== 'string' ||
+          !('key' in result) || !result.key || typeof result.key !== 'object' || !('id' in result.key) || typeof result.key.id !== 'string') {
+        expect.unreachable('Missing issued key')
+      }
+      const { token, key: { id } } = result
+      const keyId = id
+      expect(token).toMatch(/^wf_live_[A-Za-z0-9_-]{43}\.tnt_/u)
+      expect(await pool.query('SELECT token_hash, prefix FROM core.api_keys WHERE tenant_id = $1 AND id = $2', [first, keyId]))
+        .toEqual([{ token_hash: createHash('sha256').update(token).digest('hex'), prefix: token.slice(0, 12) }])
+      const stored = await pool.query(`SELECT response FROM core.tenant_creation_requests WHERE tenant_id = $1 AND operation = 'apikey.create'`, [first])
+      expect(stored).toMatchObject([{ response: { wrapped: { keyVersion: 1, ciphertext: expect.any(String) } } }])
+      expect(JSON.stringify(stored)).not.toContain(token)
+      const list = await request(keysPath, { session: primary })
+      expect(await list.json()).toEqual({ items: [result.key], nextCursor: null })
+      expect(await (await request(keysPath, { session: foreign })).json()).toEqual({ items: [], nextCursor: null })
+
+      const verify = (bearer = token, session?: typeof primary) =>
+        request('/fixture-key', { method: 'POST', bearer, ...(session && { session }) })
+      const accepted = await verify()
+      expect(accepted.status).toBe(200)
+      expect(await accepted.json()).toEqual({ actor: { kind: 'apiKey', id: keyId }, tenantId: first, scopes: [...payload.scopes].sort(), workspaces: 0 })
+      expect((await verify(token.replace(first, second))).status).toBe(401)
+      expect((await verify('invalid', primary)).status).toBe(401)
+      expect((await request(keysPath, { bearer: token })).status).toBe(403)
+      expect((await request('/roles', { bearer: token })).status).toBe(200)
+      expect(await pool.query('SELECT last_used_at FROM core.api_keys WHERE id = $1', [keyId])).toEqual([{ last_used_at: expect.any(Date) }])
+      await pool.query(`UPDATE core.roles SET permissions = array_remove(array_remove(permissions, 'forms:edit'), 'roles:manage') WHERE id = $1`, [ownerRole])
+      expect(await (await verify()).json()).toMatchObject({ scopes: ['apikeys:manage', 'forms:read'] })
+      expect((await request('/roles', { bearer: token })).status).toBe(403)
+      await pool.query(`UPDATE core.tenants SET status = 'suspended' WHERE id = $1`, [first])
+      const suspended = await verify()
+      expect(suspended.status).toBe(403)
+      expect(await suspended.json()).toMatchObject({ code: 'tenant.suspended' })
+      await pool.query(`UPDATE core.tenants SET status = 'active' WHERE id = $1`, [first])
+      await pool.query(`UPDATE core.users SET status = 'disabled' WHERE id = $1`, [owner])
+      expect((await verify()).status).toBe(401)
+      await pool.query(`UPDATE core.users SET status = 'active' WHERE id = $1`, [owner])
+      await pool.query(`UPDATE core.api_keys SET expires_at = clock_timestamp() - interval '1 second' WHERE id = $1`, [keyId])
+      expect((await verify()).status).toBe(401)
+      await pool.query('UPDATE core.api_keys SET expires_at = NULL WHERE id = $1', [keyId])
+      expect((await request(`${keysPath}/${keyId}`, { method: 'DELETE', session: foreign })).status).toBe(404)
+      await pool.query(`ALTER TABLE core.outbox ADD CONSTRAINT fixture_api_key_failure CHECK (type <> 'apikey.revoked')`)
+      expect((await request(`${keysPath}/${keyId}`, { method: 'DELETE', session: primary })).status).toBe(500)
+      expect((await verify()).status).toBe(200)
+      await pool.query('ALTER TABLE core.outbox DROP CONSTRAINT fixture_api_key_failure')
+      expect((await request(`${keysPath}/${keyId}`, { method: 'DELETE', session: primary })).status).toBe(204)
+      expect((await request(`${keysPath}/${keyId}`, { method: 'DELETE', session: primary })).status).toBe(204)
+      expect((await verify()).status).toBe(401)
+      expect(await pool.query(`SELECT type, payload->'data' AS data FROM core.outbox
+        WHERE tenant_id = $1 AND type LIKE 'apikey.%' ORDER BY type`, [first]))
+        .toEqual(['apikey.created', 'apikey.revoked'].map(type => ({ type, data: { prefix: token.slice(0, 12) } })))
+    } finally { await server.stop() }
+  })
+}, 25_000)

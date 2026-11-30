@@ -123,6 +123,8 @@ Yeni tenant kurulumu, ilgili satırları ve `tenant.created` ile ilk `member.joi
 
 `0012_workspace_management.sql` çalışma alanı arşivi, grant iptali ve revizyonları ekler. Aktif alt alan ve grant yazımları hedef alan satırını paylaşımlı kilitle doğrular. Çalışma alanı ağacı ve grant yönetimi değişiklikleri tenant satırına yazım kilidi alır. İptal edilen grant rol arşivini engellemez.
 
+`api_keys.token_hash` tüm Bearer token'ın SHA-256 özetidir. `prefix` görüntülenebilir ilk 12 karakterdir. Token'ın tenant bölümü RLS kapsamını seçer. Anahtarın sahibi, rolü, geçerlilik süresi ve iptal durumu doğrulanır. Oluşturma tekrarında gereken token, tenant ve aktöre bağlı sürümlü şifreli zarf olarak `tenant_creation_requests` tablosunda saklanır.
+
 TOTP, `auth_identities` satırında `provider = 'totp'` ve `subject = user_id` kullanır. Bekleyen kaydın şifreli sırrı oturum kimliği ve son kullanma zamanı ile saklanır. Etkin kayıt şifreli sırrı, son başarılı TOTP adımını ve kalan kurtarma kodlarının özetlerini taşır.
 
 `0006_magic_login_tokens.sql`, platform kimlik işlemlerine ait `core.magic_login_tokens` tablosunu ekler. `token_hash` tekil SHA-256 özetidir. `user_id`, `expires_at` ve `consumed_at` bağlantının sahibini ve geçerliliğini belirler. Tüketim ve `core.sessions` insert'i aynı transaction'da gerçekleşir.
