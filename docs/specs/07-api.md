@@ -82,7 +82,7 @@ Yönetim sayfaları ve aynı URL içindeki kimlik adımları geçerli görünüm
 | `POST /api/v1/session/switch-tenant` | oturum + CSRF | `{ tenantId }` → 204 |
 | `GET /api/v1/me/totp` | yönetim oturumu | `{ enrolled: boolean, available: boolean }` |
 | `POST /api/v1/me/totp` | yönetim oturumu + CSRF | Kullanıcının kendi TOTP kaydını başlatır |
-| `DELETE /api/v1/me/totp` | yönetim oturumu + CSRF | Faktör kaldırma, [ADR 0127](../adr/0127-totp-self-service-removal.md) onayına bağlı |
+| `DELETE /api/v1/me/totp` | MFA doğrulanmış yönetim oturumu + CSRF | `{ code }` → `204` ve sona erdirilen yönetim cookie'leri |
 | `GET/POST/DELETE /api/v1/me/passkeys` | oturum | Faz 7 |
 
 `/api/v1/setup` uçları yalnız kurulum anahtarı dosyası verilen HTTP süreçlerinde kayıtlıdır ve yanıtları önbelleğe alınmaz. GET, `defaults=1` seçildiğinde ve ilk yönetici gerekiyorsa sihirbazda önceden doldurulacak dağıtım origin'ini de verir. POST anahtarı başlıktan doğrular, JSON gövdesini 16 KiB ile sınırlar ve oturum cookie'si üretmez. İstekte `Origin` varsa istek URL'sinin veya dağıtım public URL'sinin origin'iyle eşleşir. Geçersiz origin veya anahtar `403 auth.invalid_setup_key`, var olan yönetici `409 conflict.platform_admin_exists`, başka bir hesaba ait e-posta `409 conflict.platform_admin_email` döner. CLI ile yapılan kurulum da GET sonucunu hemen kapatır.
@@ -104,6 +104,10 @@ Geçerli yönetim oturumu `POST /api/v1/me/totp` ile de kayıt başlatabilir. Ay
 Her iki TOTP kurulum ucu yeni veya değiştirilen bekleyen faktörle aynı işlemde `auth.mfa.enrollment_started` platform denetim kaydını yazar. Mevcut bekleyen kurulumun aynı oturuma yeniden verilmesi kayıt sayısını artırmaz.
 
 `GET /api/v1/me/totp` MFA beklemeyen geçerli yönetim oturumunun hesabına ait iki boolean döndürür. `enrolled` MFA politikası için etkin faktörü, `available` hazır TOTP eklentisini bildirir. Yanıt önbelleğe alınmaz. Bekleyen kayıt, sır ve kurtarma kodu verileri yanıta girmez. Bkz. [ADR 0126](../adr/0126-totp-enrollment-status.md).
+
+`GET /api/v1/me/totp?includeRemoval=1` ayrıca `removable` döndürür. Etkin faktör, kaldırmayı destekleyen hazır sağlayıcı ve izin veren kurulum politikası bu değeri `true` yapar. Yönetim ekranı kaldırma formunu bu bilgiyle açar.
+
+`DELETE /api/v1/me/totp` kullanılmamış altı haneli güncel TOTP kodunu kabul eder ve mevcut MFA kotasını uygular. Geçersiz ya da kullanılmış kod `401 auth.invalid_mfa`, kurulumun zorunlu MFA kuralı `403 auth.forbidden` döndürür. Başarı hesabın bütün oturumlarını iptal eder ve yönetim ekranını girişe yönlendirir. Bkz. [ADR 0127](../adr/0127-totp-self-service-removal.md).
 
 `GET /api/v1/auth/providers` önbelleğe alınmaz. Parola ve e-posta bağlantısı, hazır çekirdek eklentiye göre sırasıyla listelenir. E-posta bağlantısı için çalışma zamanında doğrulanmış platform bildirim kanalı gerekir. Faz 1'de geçerli `tenant` slug değerleri aynı kurulum kapsamlı listeyi alır. Uç hesap veya tenant varlığına göre değişmez. Yönetim ekranı yalnız listelenen yöntemleri sunar. MFA bekleyen oturum, giriş yöntemi listesi yerine challenge akışını kullanır. Bkz. [ADR 0125](../adr/0125-auth-provider-discovery.md).
 

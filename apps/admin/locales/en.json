@@ -57,6 +57,8 @@
   "auth.setup": "Set up an authenticator",
   "auth.totpEnrolled": "Your authenticator is active.",
   "auth.totpUnavailable": "Authenticator setup is currently unavailable.",
+  "auth.totpRemovalHelp": "Enter a current six-digit code. Removing your authenticator signs you out on all devices.",
+  "auth.removeTotp": "Remove authenticator",
   "auth.setupHelp": "Open your authenticator or enter the setup key manually. Then enter the six-digit code it generates.",
   "auth.setupAction": "Open authenticator",
   "auth.setupKey": "Setup key",

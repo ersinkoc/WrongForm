@@ -1,6 +1,6 @@
 # 0127 — TOTP faktörünün kullanıcı tarafından kaldırılması
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 
@@ -16,4 +16,4 @@ API şartnamesindeki `DELETE /api/v1/me/totp` için kaldırma kanıtı, zorunlu 
 
 ## Sonuçlar
 
-Bir hesap faktörü kaldırdıktan sonra yeniden giriş yapar. Faktör sırrı denetim kaydına girmez. Zorunlu MFA ve güvenlik denetimleri korunur. Veri silme kararı uygulanmadan önce insan onayı gerektirir.
+Bir hesap faktörü kaldırdıktan sonra yeniden giriş yapar. Zorunlu MFA ve güvenlik denetimleri korunur. Operatör, faktör ve kurtarma kodu özetlerinin bu işlemde silinmesini onayladı.

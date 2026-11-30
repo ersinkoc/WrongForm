@@ -171,6 +171,8 @@ Yönetim kimliği denetim kayıtları platform kapsamındadır. `auth.login.acce
 
 `auth.mfa.enrollment_started`, bekleyen TOTP faktörü oluşturulduğunda veya yeni kurulumla değiştirildiğinde aynı transaction'da yazılır. Aktör hesap, özne kurulumu açan oturum ve veri `{ method: 'totp' }` olur. Aynı oturum kendi geçerli bekleyen kaydını yeniden aldığında olay tekrarlanmaz.
 
+`auth.mfa.removed`, faktör kaldırma ve toplu oturum iptaliyle aynı transaction'da yazılır. Aktör hesap, özne isteği yapan oturum ve veri `{ method: 'totp', revokedSessions }` olur. Geçersiz veya kullanılmış kod `auth.mfa.failed` kaydında `stage: 'removal'` olarak işaretlenir.
+
 Durum değişikliği ve audit kaydı aynı transaction'da yazılır. Başarısız doğrulamada denetim kaydı kimlik durumu değiştirilmeden commit edilir. Kimlik kayıtlarında e-posta, istek IP'si, kullanıcı aracısı, şifre, token, TOTP sırrı veya doğrulama kodu bulunmaz. Şema, CSRF veya kota kontrolünde reddedilen istekler ve link önizlemeleri kimlik doğrulama sonucu üretmez.
 
 ### 2.8 Faz 1'de eklenen ek tablo
@@ -934,20 +936,22 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 ### P1-T17j — TOTP faktörünü kaldırma
 
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P1-T17ja
-- Referans: bu dosya §2.4, `07 §4.1`, `03 §3`, `ADR 0127`, Faz 7 §2.2
-- İş: `DELETE /api/v1/me/totp` için faktör kaldırmayı uygula.
+- Referans: bu dosya §2.4, §2.7, `07 §4.1`, `03 §3`, `06 §7` ve `§9`, `ADR 0127`, Faz 7 §2.2
+- Dosyalar: `packages/kernel/src/{identity,plugins}/*`, `packages/plugin-sdk/{src/host-services.ts,api.md}`, `plugins/auth-totp/src/server.ts`, `apps/server/src/{configured-server,services/identity/*}.ts`, `packages/sdk-js/src/*`, `apps/admin/{src/pages/auth/totp.tsx,locales/*}`, `packages/postgres/src/totp-removal.integration.test.ts`
+- İş: `DELETE /api/v1/me/totp` için faktör kaldırmayı uygula. Uygun hesapta hesap güvenliği ekranından kullanılmasını sağla.
 - Kabul kriterleri: Platform yöneticisi için geçerli MFA politikası kaldırmayı engeller. İsteğe bağlı TOTP kaydı olan hesabın geçerli oturumu, bağlı CSRF ve kullanılmamış güncel TOTP kodu kaldırmaya izin verir. Başarılı kaldırmanın ardından hesabın bütün oturumları geçersizdir. Denetim kaydı yazılamazsa faktör ve oturumlar korunur.
-- Onay: [ADR 0127](../../adr/0127-totp-self-service-removal.md), faktör ve kurtarma özetlerinin silinmesi için operatör kararı bekler.
+- Doğrulama: Canlı HTTP ve PostgreSQL testi zorunlu MFA, CSRF, kullanılmış kod, kurtarma kodu, bekleyen oturum ve denetim hatasını sınadı. Chromium kaldırma sonrası cookie'lerin temizlendiğini ve giriş ekranına dönüşü doğruladı. İki oturum iptal edildi ve yeni giriş MFA beklemeden açıldı. `pnpm verify --maxWorkers=2` 1.272, `pnpm test:db` 52 testle geçti. Yerel provada altı npm sürümüne geçici yayın yaşı istisnası uygulandı.
 
 ### P1-T17 — Kimlik servisi ve auth eklentileri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b, P1-T17c, P1-T17d, P1-T17e, P1-T17f, P1-T17g, P1-T17h, P1-T17i, P1-T17j
 - Referans: bu dosya §2.4, `07 §4.1`
 - Dosyalar: `apps/server/src/services/identity/*`, `plugins/auth-password`, `plugins/auth-magic-link`, `plugins/auth-totp`, `plugins/notify-smtp` (minimal: `notify.send({ to, template, data })`)
 - İş: kullanıcılar, şifre, oturumlar, magic link, TOTP + kurtarma kodları, `me`, tenant değiştirme, oturum iptali, rate limit, kimlik audit olayları. `notify-smtp`: `@oxog/mailer`, basit HTML+metin şablonları (`magic-link`, `invite`), i18n.
 - Kabul kriterleri: E2E (Playwright): şifreyle giriş → MFA kurulumu → çıkış → magic link ile giriş (Mailpit'ten link okunur). Kaba kuvvet denemesi limitlenir.
+- Doğrulama: Üretim imajında temiz Mailpit kurulumu 24 saniyede ilk tarayıcı girişini tamamladı. Çıkış sonrası e-posta bağlantısı ve TOTP ile giriş yeniden başlatılan kurulumda geçti. Gerçek PostgreSQL testleri parola ve MFA deneme kotalarını doğruladı. Yerel imaj provasında altı npm sürümüne geçici yayın yaşı istisnası uygulandı.
 
 ### P1-T18a — Tenant ve workspace izin çözümleme
 

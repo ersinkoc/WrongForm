@@ -143,6 +143,8 @@ Yeni tenant kurulumu, ilgili satırları ve `tenant.created` ile ilk `member.joi
 
 TOTP, `auth_identities` satırında `provider = 'totp'` ve `subject = user_id` kullanır. Bekleyen kaydın şifreli sırrı oturum kimliği ve son kullanma zamanı ile saklanır. Etkin kayıt şifreli sırrı, son başarılı TOTP adımını ve kalan kurtarma kodlarının özetlerini taşır.
 
+İzinli TOTP kaldırma hesap kilidi altında etkin kimlik satırını ve içindeki şifreli sır ile kurtarma kodu özetlerini siler. Tüm oturumlar ve kaldırma denetimi aynı transaction'da güncellenir. Eşzamanlı oturum açma işlemi faktör durumunu hesap kilidini aldıktan sonra okur.
+
 `0006_magic_login_tokens.sql`, platform kimlik işlemlerine ait `core.magic_login_tokens` tablosunu ekler. `token_hash` tekil SHA-256 özetidir. `user_id`, `expires_at` ve `consumed_at` bağlantının sahibini ve geçerliliğini belirler. Tüketim ve `core.sessions` insert'i aynı transaction'da gerçekleşir.
 
 Oturumun `active_tenant_id` seçimi yalnız aktif hedef tenant ve isteği yapan kullanıcıya ait aktif üyelik doğrulandığında yazılır. Tenant ve üyelik, hedef tenant'ın RLS kapsamındaki transaction'da okunur ve oturum güncellemesi boyunca paylaşımlı satır kilidi tutulur. Kendi üyeliklerini listeleme, doğrulanmış kullanıcı kimliğine göre daraltılan platform kimlik işlemidir. `0007_identity_memberships.sql` bu sorgu için aktif üyelikleri kullanıcı kimliğiyle indeksler.

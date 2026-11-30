@@ -23,7 +23,7 @@ const activeFactor = v.strictObject({
 type Factor = v.infer<typeof pendingFactor> | v.infer<typeof activeFactor>
 const factorSchema: v.Schema<Factor, unknown, unknown> = v.union([pendingFactor, activeFactor])
 const candidateSchema = v.strictObject({ id: v.string(), user_id: v.string() })
-const userSchema = v.strictObject({ email: v.string() })
+const userSchema = v.strictObject({ email: v.string(), is_platform_admin: v.boolean() })
 const sessionSchema = v.strictObject({ expires_at: v.date(), mfa_verified_at: v.date().nullable() })
 const clockSchema = v.strictObject({ now: v.date() })
 const revokedCountSchema = v.strictObject({ count: v.number().int().min(0) })
@@ -35,6 +35,7 @@ interface LockedSession {
   readonly expiresAt: number
   readonly now: number
   readonly mfaVerified: boolean
+  readonly isPlatformAdmin: boolean
 }
 
 function secretAddress(userId: string) {
@@ -70,14 +71,27 @@ async function writeFactor(sql: SqlExecutor, userId: string, data: Factor): Prom
   if (!written) throw new WfError('db.invalid_totp', 'Invalid TOTP identity owner')
 }
 
+async function revokeSessions(sql: SqlExecutor, userId: string, except: string | null): Promise<number> {
+  const [revoked] = await sql.query(`
+    WITH changed AS (
+      UPDATE core.sessions SET revoked_at = clock_timestamp()
+      WHERE user_id = $1 AND ($2::text IS NULL OR id <> $2) AND revoked_at IS NULL
+      RETURNING id
+    )
+    SELECT count(*)::int AS count FROM changed
+  `, [userId, except])
+  return revokedCountSchema.parse(revoked).count
+}
+
 export interface IdentityTotpOptions {
   readonly masterKey: Uint8Array
   readonly secretKeys: SecretKeyRing
   readonly sessionTtlHours?: number
+  readonly mfaRequiredForPlatformAdmins?: boolean
 }
 
 export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
-  masterKey, secretKeys, sessionTtlHours = 12,
+  masterKey, secretKeys, sessionTtlHours = 12, mfaRequiredForPlatformAdmins = true,
 }: IdentityTotpOptions): TotpProvider {
   if (!sessionTtlSchema.safeParse(sessionTtlHours).success) throw new WfError('validation.session_config', 'Invalid management session configuration')
   const tokens = createSessionTokens(masterKey)
@@ -92,8 +106,8 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
       const candidate = candidateSchema.safeParse(row)
       if (!candidate.success || (challengeId !== undefined && candidate.data.id !== challengeId)) requireSession()
       const { id, user_id: userId } = candidate.data
-      // Lock the account before any session. Confirming enrollment can revoke other sessions for that account.
-      const [user] = await sql.query(`SELECT email::text FROM core.users WHERE id = $1 AND status = 'active' FOR UPDATE`, [userId])
+      // Factor changes take the account lock before locking or revoking its sessions.
+      const [user] = await sql.query(`SELECT email::text, is_platform_admin FROM core.users WHERE id = $1 AND status = 'active' FOR UPDATE`, [userId])
       const account = userSchema.safeParse(user)
       if (!account.success) requireSession()
       const [locked] = await sql.query(`
@@ -106,7 +120,10 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
       const now = clockSchema.parse(clock).now.getTime()
       const expiresAt = session.data.expires_at.getTime()
       if (expiresAt <= now) requireSession()
-      return run(sql, { id, userId, email: account.data.email, expiresAt, now, mfaVerified: session.data.mfa_verified_at !== null })
+      return run(sql, {
+        id, userId, email: account.data.email, expiresAt, now,
+        mfaVerified: session.data.mfa_verified_at !== null, isPlatformAdmin: account.data.is_platform_admin,
+      })
     })
   }
 
@@ -178,14 +195,7 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
         if (counter === undefined) return null
         const recoveryCodes = Array.from({ length: 10 }, () => randomBytes(16).toString('base64url'))
         await writeFactor(sql, session.userId, { state: 'active', seed: pending.seed, lastCounter: counter, recovery: recoveryCodes.map(hashRecovery) })
-        const [revoked] = await sql.query(`
-          WITH changed AS (
-            UPDATE core.sessions SET revoked_at = clock_timestamp() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
-            RETURNING id
-          )
-          SELECT count(*)::int AS count FROM changed
-        `, [session.userId, session.id])
-        const { count } = revokedCountSchema.parse(revoked)
+        const count = await revokeSessions(sql, session.userId, session.id)
         const rotated = await rotate(sql, session)
         await writeIdentityAudit(sql, {
           actorUserId: session.userId, subject: { type: 'session', id: session.id }, action: 'auth.mfa.enrolled', data: { method: 'totp' },
@@ -218,6 +228,24 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
           actorUserId: session.userId, subject: { type: 'session', id: session.id }, action: 'auth.mfa.verified', data: { method },
         })
         return rotated
+      })
+    },
+    async remove(proof, code) {
+      await withMfaAttempt(proof, undefined, 'removal', async (sql, session) => {
+        if (!session.mfaVerified) requireSession()
+        if (mfaRequiredForPlatformAdmins && session.isPlatformAdmin) {
+          throw new WfError('auth.forbidden', 'Platform administrators must keep a second factor')
+        }
+        const active = await readFactor(sql, session.userId)
+        if (active?.state !== 'active' ||
+          matchTotpCounter(decrypt(session.userId, active.seed), code, session.now, active.lastCounter) === undefined) return null
+        await sql.query(`DELETE FROM core.auth_identities WHERE user_id = $1 AND provider = 'totp' AND subject = $1`, [session.userId])
+        const revokedSessions = await revokeSessions(sql, session.userId, null)
+        await writeIdentityAudit(sql, {
+          actorUserId: session.userId, subject: { type: 'session', id: session.id },
+          action: 'auth.mfa.removed', data: { method: 'totp', revokedSessions },
+        })
+        return true
       })
     },
   }

@@ -18,7 +18,7 @@ export const loginSchema = v.union([
 export const authProvidersSchema = v.strictObject({ providers: v.array(v.enum(['password', 'magic-link'])) })
 export const verifiedSchema = v.object({ mfaRequired: v.literal(false) })
 export const totpSchema = v.object({ secret: v.string(), uri: v.string().startsWith('otpauth://totp/'), expiresAt: v.string() })
-export const totpStatusSchema = v.strictObject({ enrolled: v.boolean(), available: v.boolean() })
+export const totpStatusSchema = v.strictObject({ enrolled: v.boolean(), available: v.boolean(), removable: v.boolean().exactOptional() })
 export const recoverySchema = v.object({ recoveryCodes: strings })
 export const tenantSchema = v.object({ id: v.string(), slug: v.string(), name: v.string(), planId: v.string(),
   settings: v.object({ locale: v.string(), timezone: v.string(), branding: v.object({ primary: v.string().nullable(), primaryContrast: v.string().nullable() }) }),

@@ -4,7 +4,7 @@ import { meSchema, switchTenantSchema } from '../../api/schemas/identity.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { readUniqueCookie } from '../../http/security.js'
-import { sessionCookies, sessionProof } from './session-http.js'
+import { clearedSession, sessionProof } from './session-http.js'
 import type { SessionAuthenticatorOptions } from './session-http.js'
 
 interface SessionManagementOptions {
@@ -57,9 +57,7 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions }: 
     responses: { 204: { description: 'Session revoked' } },
     async handler({ request }) {
       await sessions.logout(sessionProof(request))
-      const headers = new Headers(noStore)
-      for (const cookie of sessionCookies({ token: '', csrfToken: '' })) headers.append('Set-Cookie', `${cookie}; Max-Age=0`)
-      return new Response(null, { status: 204, headers })
+      return clearedSession()
     },
   }]
 }

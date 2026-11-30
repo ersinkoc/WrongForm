@@ -2,7 +2,7 @@ import { appendAudit } from '../db/audit.js'
 import type { SqlExecutor } from '../db/pools.js'
 
 export type LoginMethod = 'password' | 'magic-link'
-export type MfaStage = 'enrollment' | 'verification'
+export type MfaStage = 'enrollment' | 'verification' | 'removal'
 
 interface AuditData {
   'auth.platform_admin.created': Record<string, never>
@@ -11,6 +11,7 @@ interface AuditData {
   'auth.mfa.enrollment_started': { method: 'totp' }
   'auth.mfa.enrolled': { method: 'totp' }
   'auth.mfa.verified': { method: 'totp' | 'recovery-code' }
+  'auth.mfa.removed': { method: 'totp'; revokedSessions: number }
   'auth.mfa.failed': { stage: MfaStage }
   'auth.session.revoked': { reason: 'logout' | 'system' }
   'auth.sessions.revoked': { reason: 'mfa-enrollment'; count: number }

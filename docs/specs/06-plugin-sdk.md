@@ -491,7 +491,7 @@ Yönlendirme varsayılan olarak en çok beş kez izlenir. `manual` ara cevabı d
 
 `AuthProviderDef.password`, birincil sağlayıcının şifre doğrulama girişidir. `ctx.passwords.verify` ile aynı sözleşmeyi taşır ve kullanıcı kimliği veya `null` döndürür. Bu giriş ve cephe, `authProviders` katkısı ve onaylanmış `identity:passwords` izni olan doğrulanmış çekirdek eklentilerine açıktır. Rota kaydeden sağlayıcılar `routes` girişini kullanabilir.
 
-`AuthProviderDef.totp` ve `ctx.totp`, onaylanmış `identity:totp` izni ve `authProviders` katkısı olan doğrulanmış çekirdek MFA sağlayıcılarına açıktır. İşlemler oturum cookie'si ve oturuma bağlı CSRF değerini birlikte doğrular. Başarılı doğrulamada yenilenen cookie bilgisi döner.
+`AuthProviderDef.totp` ve `ctx.totp`, onaylanmış `identity:totp` izni ve `authProviders` katkısı olan doğrulanmış çekirdek MFA sağlayıcılarına açıktır. İşlemler oturum cookie'si ve oturuma bağlı CSRF değerini birlikte doğrular. Başarılı giriş doğrulamasında yenilenen cookie bilgisi döner. İsteğe bağlı `remove` işlemi, güncel TOTP kodunu ve kurulum politikasını doğrulayıp faktörü kaldırır ve hesabın tüm oturumlarını iptal eder.
 
 `AuthProviderDef.magicLink` ve `ctx.magicLinks`, onaylanmış `identity:magic-links` izni ve `authProviders` katkısı olan doğrulanmış birincil sağlayıcılara açıktır. Sağlayıcı iş kuyruğunda e-postayı işler ve bağlantıyı `ctx.notify.send` ile teslim eder. Platform bildirim cephesi, platform kapsamı ve onaylı `notify:send` izni olan çekirdek eklentilerine verilir.
 

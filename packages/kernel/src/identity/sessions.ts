@@ -46,6 +46,7 @@ export interface IdentitySessions {
   redeemMagicLink(token: string, options: Omit<SessionIssueOptions, 'mfaSatisfied' | 'method'>): Promise<IssuedAdminSession | null>
   verify(token: string): Promise<AdminSession | null>
   totpEnrolled(token: string): Promise<boolean | null>
+  totpStatus(token: string): Promise<{ readonly enrolled: boolean; readonly removable: boolean } | null>
   profile(userId: string): Promise<AccountProfile | null>
   switchTenant(proof: SessionProof, tenantId: string): Promise<void>
   logout(proof: SessionProof): Promise<void>
@@ -153,6 +154,20 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     }))
   }
 
+  async function totpStatus(token: string) {
+    if (!valid(token)) return null
+    return database.withPlatform('identity', async sql => {
+      const session = await verifyInTransaction(sql, token)
+      if (!session || session.mfaPending) return null
+      const [row] = await sql.query(`
+        SELECT ${hasTotp} AS enrolled FROM core.users u WHERE u.id = $1 AND u.status = 'active'
+      `, [session.userId])
+      if (!row) return null
+      const { enrolled } = factorStatus.parse(row)
+      return { enrolled, removable: enrolled && !(mfaRequiredForPlatformAdmins && session.isPlatformAdmin) }
+    })
+  }
+
   return {
     issue(userId, options) {
       return database.withPlatform('identity', sql => issueInTransaction(sql, userId, options))
@@ -185,16 +200,9 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       return database.withPlatform('identity', sql => verifyInTransaction(sql, token))
     },
     async totpEnrolled(token) {
-      if (!valid(token)) return null
-      return database.withPlatform('identity', async sql => {
-        const session = await verifyInTransaction(sql, token)
-        if (!session || session.mfaPending) return null
-        const [row] = await sql.query(`
-          SELECT ${hasTotp} AS enrolled FROM core.users u WHERE u.id = $1 AND u.status = 'active'
-        `, [session.userId])
-        return row ? factorStatus.parse(row).enrolled : null
-      })
+      return (await totpStatus(token))?.enrolled ?? null
     },
+    totpStatus,
     profile(userId) {
       return database.withPlatform('identity', sql => readAccountProfile(sql, userId))
     },

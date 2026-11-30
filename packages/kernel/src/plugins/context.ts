@@ -157,6 +157,7 @@ export function createServerContext(
   const passwordSource = options.passwords
   const passwordAllowed = manifest.contributes.includes('authProviders') && allows('identity:passwords')
   const totpSource = options.totp
+  const removeTotp = totpSource?.remove?.bind(totpSource)
   const totpAllowed = manifest.contributes.includes('authProviders') && allows('identity:totp')
   const magicSource = options.magicLinks
   const magicAllowed = manifest.contributes.includes('authProviders') && allows('identity:magic-links')
@@ -196,6 +197,10 @@ export function createServerContext(
       requireActive()
       return totpSource.verify(proof, challengeId, response)
     },
+    ...(removeTotp && { async remove(proof, code) {
+      requireActive()
+      await removeTotp(proof, code)
+    } }),
   }) : undefined
   const passwords = passwordSource && passwordAllowed ? Object.freeze<PasswordVerifier>({
     async verify(credentials) {
@@ -335,7 +340,8 @@ export function createServerContext(
           if (definition.totp !== undefined) {
             if (!totpAllowed) throw new WfError('plugin.permission_denied', 'TOTP requires an approved core provider')
             if (definition.kind !== 'mfa' || typeof definition.totp?.setup !== 'function' ||
-              typeof definition.totp.confirm !== 'function' || typeof definition.totp.verify !== 'function') {
+              typeof definition.totp.confirm !== 'function' || typeof definition.totp.verify !== 'function' ||
+              (definition.totp.remove !== undefined && typeof definition.totp.remove !== 'function')) {
               throw new WfError('plugin.invalid_auth_provider', 'Expected a TOTP MFA provider')
             }
           }

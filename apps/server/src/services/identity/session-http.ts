@@ -44,6 +44,12 @@ export function sessionCookies({ token, csrfToken }: Pick<IssuedAdminSession, 't
   ]
 }
 
+export function clearedSession() {
+  const headers = new Headers({ 'Cache-Control': 'no-store' })
+  for (const cookie of sessionCookies({ token: '', csrfToken: '' })) headers.append('Set-Cookie', `${cookie}; Max-Age=0`)
+  return new Response(null, { status: 204, headers })
+}
+
 export function sessionProof(request: Request): Pick<IssuedAdminSession, 'token' | 'csrfToken'> {
   const token = readUniqueCookie(request, 'wf_session')
   if (!token) throw new WfError('auth.unauthenticated', 'Authentication is required')

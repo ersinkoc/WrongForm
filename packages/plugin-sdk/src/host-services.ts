@@ -57,6 +57,7 @@ export interface TotpProvider {
   setup(proof: TotpSessionProof): Promise<TotpEnrollment>
   confirm(proof: TotpSessionProof, code: string): Promise<TotpConfirmation>
   verify(proof: TotpSessionProof, challengeId: string, response: string): Promise<TotpSessionProof>
+  remove?(proof: TotpSessionProof, code: string): Promise<void>
 }
 
 export interface MagicLinkOrigin {

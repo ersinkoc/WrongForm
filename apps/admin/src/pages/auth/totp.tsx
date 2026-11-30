@@ -89,6 +89,27 @@ export function TotpChallenge({ challengeId, destination }: { readonly challenge
   return <AccountSecurity key={challengeId} challengeId={challengeId} destination={destination} />
 }
 
+function RemoveTotpForm() {
+  const { t } = useMessages()
+  const client = useApi()
+  const { busy, error, run } = useAction()
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    const code = inputCode(event)
+    void run(async () => {
+      await client.removeTotp(code)
+      window.location.replace(loginPath())
+    })
+  }
+
+  return <form className={styles.form} onSubmit={submit} aria-busy={busy}>
+    <Field label={t('auth.code')} description={t('auth.totpRemovalHelp')} required>{control =>
+      <Input {...control} name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" />}</Field>
+    <RequestError error={error} />
+    <Button type="submit" variant="danger" disabled={busy}>{t('auth.removeTotp')}</Button>
+  </form>
+}
+
 export default function TotpSettings() {
   const { t } = useMessages()
   const client = useApi()
@@ -102,5 +123,6 @@ export default function TotpSettings() {
       <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
     </>}
     {status.kind === 'ready' && <p>{t(status.value.enrolled ? 'auth.totpEnrolled' : 'auth.totpUnavailable')}</p>}
+    {status.kind === 'ready' && status.value.removable === true && <RemoveTotpForm />}
   </>
 }

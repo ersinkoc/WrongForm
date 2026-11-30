@@ -121,7 +121,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const notificationChannel = options.platformNotificationChannel ?? (smtpChannel && { ...smtpChannel, ...(signal && { signal }) })
     const kernel = await createWrongformKernel({
       directory: options.directory, plugins: config.plugins, installationPool, database, jobQueue: queue, secretKeys, hookLogger,
-      totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours }),
+      totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours, mfaRequiredForPlatformAdmins }),
       magicLinks: createIdentityMagicLinks(database, sessions, { publicUrl: config.publicUrl }),
       ...(options.logWriter && { logWriter: options.logWriter }),
       ...(options.corePackages && { corePackages: options.corePackages }),

@@ -21,7 +21,7 @@ const step = Math.floor(now.getTime() / 30_000)
 const code = totpCode(rawSeed, step)
 const pending = { state: 'pending', sessionId: id, expiresAt: now.getTime() + 10_000, seed } as const
 
-function fixture() {
+function fixture(mfaRequiredForPlatformAdmins = true) {
   const query = vi.fn<SqlExecutor['query']>()
   const database: Pick<DatabasePools, 'withPlatform'> = {
     withPlatform(operation, run) {
@@ -31,11 +31,11 @@ function fixture() {
   }
   const token = tokens.create()
   const proof = { token, csrfToken: tokens.csrf(token) }
-  const totp = createIdentityTotp(database, { masterKey: key, secretKeys: ring })
-  function session(factor?: object, expiry = expires) {
+  const totp = createIdentityTotp(database, { masterKey: key, secretKeys: ring, mfaRequiredForPlatformAdmins })
+  function session(factor?: object, expiry = expires, verified = false, platformAdmin = false) {
     query.mockResolvedValueOnce([{ id, user_id: userId }])
-      .mockResolvedValueOnce([{ email: 'person@example.test' }])
-      .mockResolvedValueOnce([{ expires_at: expiry, mfa_verified_at: null }])
+      .mockResolvedValueOnce([{ email: 'person@example.test', is_platform_admin: platformAdmin }])
+      .mockResolvedValueOnce([{ expires_at: expiry, mfa_verified_at: verified ? now : null }])
       .mockResolvedValueOnce([{ now }])
     if (expiry > now) query.mockResolvedValueOnce(factor ? [{ data: factor }] : [])
   }
@@ -52,6 +52,35 @@ test('checks both session credentials and expiry before reading MFA data', async
   session(undefined, now)
   await expect(totp.setup(proof)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
   expect(query.mock.calls.some(([statement]) => statement.includes('auth_identities'))).toBe(false)
+})
+
+test('requires a verified session and preserves the mandatory platform factor', async () => {
+  const { query, session, proof, totp } = fixture()
+  const remove = totp.remove ?? expect.unreachable('Expected TOTP removal support')
+  session()
+  await expect(remove(proof, code)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+  query.mockReset()
+  session(undefined, expires, true, true)
+  await expect(remove(proof, code)).rejects.toMatchObject({ code: 'auth.forbidden' })
+  expect(query.mock.calls).toHaveLength(4)
+})
+
+test('validates a fresh code and audits complete revocation for an optional platform factor', async () => {
+  const { query, session, proof, totp } = fixture(false)
+  const remove = totp.remove ?? expect.unreachable('Expected TOTP removal support')
+  session({ state: 'active', seed, lastCounter: step, recovery: [] }, expires, true, true)
+  query.mockResolvedValueOnce([])
+  await expect(remove(proof, code)).rejects.toMatchObject({ code: 'auth.invalid_mfa' })
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
+    null, null, null, { type: 'user', id: userId }, 'auth.mfa.failed', 'session', id, { stage: 'removal' },
+  ])
+  session({ state: 'active', seed, lastCounter: step - 1, recovery: [] }, expires, true, true)
+  query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ count: 2 }]).mockResolvedValueOnce([])
+  await remove(proof, code)
+  expect(query.mock.calls.at(-3)?.[1]).toEqual([userId])
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
+    null, null, null, { type: 'user', id: userId }, 'auth.mfa.removed', 'session', id, { method: 'totp', revokedSessions: 2 },
+  ])
 })
 
 test('returns a session-bound setup seed idempotently and refuses to overwrite an active factor', async () => {

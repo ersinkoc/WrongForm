@@ -57,6 +57,8 @@
   "auth.setup": "Doğrulama uygulamasını kur",
   "auth.totpEnrolled": "Doğrulama uygulamanız etkin.",
   "auth.totpUnavailable": "Doğrulama uygulaması kurulumu şu anda kullanılamıyor.",
+  "auth.totpRemovalHelp": "Güncel altı haneli kodu girin. Uygulamayı kaldırdığınızda tüm cihazlardaki oturumlarınız kapanır.",
+  "auth.removeTotp": "Doğrulama uygulamasını kaldır",
   "auth.setupHelp": "Doğrulama uygulamanızı açın veya kurulum anahtarını elle girin. Ardından üretilen altı haneli kodu girin.",
   "auth.setupAction": "Doğrulama uygulamasını aç",
   "auth.setupKey": "Kurulum anahtarı",
