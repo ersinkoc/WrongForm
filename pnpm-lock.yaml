@@ -350,8 +350,8 @@ importers:
         specifier: 2.0.2
         version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.1.0)(@oxog/plugin@1.0.3)(@oxog/types@1.1.2)
       '@oxog/config':
-        specifier: 1.0.0
-        version: 1.0.0
+        specifier: 2.0.0
+        version: 2.0.0
       '@oxog/health':
         specifier: 1.0.1
         version: 1.0.1
@@ -1060,8 +1060,8 @@ packages:
     peerDependencies:
       typescript: '>=5.0.0'
 
-  '@oxog/config@1.0.0':
-    resolution: {integrity: sha512-bguiImnoEVIsltwxiFz4k3lsDKDHfW1sIwtOqw7/7rmbzZKbglx37RkMbrW1IyhcDckQHnZFoZEn6lEowiks3Q==}
+  '@oxog/config@2.0.0':
+    resolution: {integrity: sha512-zo/f6Kkf/scolp5lT3MCfkxh9pjtPWyWCL3n7PKyK5WFH51ZpTGgRrETtBbLcDEz4C4xckSVrXV5puN1/A1RFg==}
     engines: {node: '>=18'}
 
   '@oxog/dragkit@1.0.1':
@@ -1161,10 +1161,6 @@ packages:
         optional: true
       vue:
         optional: true
-
-  '@oxog/types@1.0.2':
-    resolution: {integrity: sha512-XWYnhOkJN/yuDCyJ2xqfKwLWYdynuN0pAVQHs2Fz3vIBCLo3gGnMiNx6/sPb2Tl82090baxlP3D/8/drWqIcwA==}
-    engines: {node: '>=18'}
 
   '@oxog/types@1.1.2':
     resolution: {integrity: sha512-S5ykd1BTqvd3R87wRVJFuuTlPu9R4nmfUt03lbQMc554D6fUOm71aAH4Is68eE8svQPCjMmi3k6f1o0pFkgTuw==}
@@ -3530,7 +3526,7 @@ snapshots:
     dependencies:
       typescript: 6.0.3
 
-  '@oxog/config@1.0.0': {}
+  '@oxog/config@2.0.0': {}
 
   '@oxog/dragkit@1.0.1(react@19.3.1)':
     optionalDependencies:
@@ -3569,7 +3565,7 @@ snapshots:
 
   '@oxog/plugin@1.0.3':
     dependencies:
-      '@oxog/types': 1.0.2
+      '@oxog/types': 1.1.2
 
   '@oxog/plugin@1.1.0':
     dependencies:
@@ -3585,8 +3581,6 @@ snapshots:
   '@oxog/statekeeper@1.0.0(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
-
-  '@oxog/types@1.0.2': {}
 
   '@oxog/types@1.1.2': {}
 

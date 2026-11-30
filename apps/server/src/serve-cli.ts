@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { stdout } from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { jsonParser } from '@oxog/config'
+import { detectFormat, jsonParser, loadTypeScriptSource } from '@oxog/config'
 import { createDatabasePools, createJsonLogWriter, opaqueTokenSchema, parseWrongformConfig, WfError } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor, SubscribeOutbox, WrongformConfig } from '@wrongform/kernel'
 import { startConfiguredServer } from './configured-server.js'
@@ -32,8 +32,11 @@ const probeTenant = 'tnt_00000000000000000000000000'
 
 async function loadConfig(path: string, mode?: WrongformConfig['mode']): Promise<WrongformConfig> {
   let input: unknown
-  try { input = jsonParser.parse(await readFile(path, 'utf8'), path) }
-  catch { throw new WfError('validation.server_config_file', 'The JSON deployment configuration could not be read') }
+  try {
+    input = detectFormat(path) === 'typescript' ? await loadTypeScriptSource(path) : jsonParser.parse(await readFile(path, 'utf8'), path)
+  } catch {
+    throw new WfError('validation.server_config_file', 'The deployment configuration could not be read')
+  }
   const config = parseWrongformConfig(input)
   return mode === undefined ? config : { ...config, mode }
 }

@@ -16,7 +16,7 @@
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "@oxog/cli": "2.0.2",
-    "@oxog/config": "1.0.0",
+    "@oxog/config": "2.0.0",
     "@oxog/health": "1.0.1",
     "@oxog/vld": "3.3.3",
     "@wrongform/kernel": "workspace:*",

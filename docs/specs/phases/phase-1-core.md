@@ -379,15 +379,24 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: `WrongformConfig` vld şemasını ve hassas değerleri taşımayan hata modelini hazırla.
 - Kabul kriterleri: Tam ve asgari geçerli ayarlar kabul edilir. Protokol, anahtar, proxy, sayı ve eklenti kurulum hataları ayrıştırılır.
 
+### P1-T07gb — CLI ile TypeScript dağıtım dosyası
+
+- [x] Durum
+- Bağımlılık: P1-T07ga, P1-T16j
+- Referans: `01 §3–§4`, `02 §8`, `ADR 0075`
+- Dosyalar: `apps/server/{package.json,src/{cli,serve-cli}.ts}`, `packages/postgres/src/serve-cli.integration.test.ts`, `pnpm-lock.yaml`, `README.md`
+- İş: Açık `--config-file` yolundaki `.ts` ve `.mts` dağıtım dosyalarını yayımlanan `@oxog/config` ile yükle. Mevcut JSON girişini ve ayar doğrulamasını koru.
+- Kabul kriterleri: Yayımlanan paket TypeScript varsayılan export'unu yükler. Derlenmiş CLI JSON ile API, `.ts` ile worker ve `.mts` ile birleşik modda hazır olur. Başarısız modül içeriği veya ayar değerleri kullanıcı hatasına yazılmaz.
+- Doğrulama: Config `2.0.0` ile API, worker ve birleşik mod gerçek PostgreSQL rolleriyle çalıştı. Hatalı TypeScript kaynağının içeriği CLI çıktısına yazılmadı. `pnpm verify --maxWorkers=2` 1.242 testle geçti.
+
 ### P1-T07g — Kernel: konfigürasyon
 - [ ] Durum
-- Bağımlılık: P1-T07ga
+- Bağımlılık: P1-T07ga, P1-T07gb
 - Referans: `01 §4`, `02 §8`, bu dosya §2.2
 - Dosyalar: `packages/kernel/src/config/*`, `packages/kernel/src/index.ts`
 - İş: `WrongformConfig` vld şeması, `wrongform.config.ts`, `WRONGFORM_*` yükleme ve doğrulama.
 - Kabul kriterleri: Dosya ve env girdileriyle açılış, varsayılanlar ve geçersiz ayar hataları test edilir.
 - Açık bağımlılık: `@oxog/envguard@1.0.0` çalışma zamanı girişlerini yayınlıyor. TypeScript deklarasyon dosyaları npm dağıtımında eksik. `ADR 0057` upstream gereksinimini kaydeder.
-- Açık bağımlılık: `@oxog/config@1.0.0` açıkça verilen `wrongform.config.ts` dosyasını yüklemiyor. `ADR 0075` TypeScript kaynak desteği gereksinimini kaydeder.
 
 ### P1-T08 — Kernel: hook pipeline
 - [x] Durum
@@ -1367,6 +1376,8 @@ Yerel npm kayıt sunucusuna Config `1.0.1`, EnvGuard `1.0.1`, Pigment `1.0.3`, L
 Temiz WrongForm kopyası altı arşivi npm sürümleri üzerinden kilitledi ve `pnpm install --frozen-lockfile` ile kurdu. `pnpm` deneme kopyasına yeni yayımlanan altı tam sürüm için yayın yaşı istisnası ekledi. `pnpm verify --maxWorkers=2` 1.255, `pnpm test:db` 45 testle geçti. Aynı kilit dosyasıyla oluşturulan Docker imajında Chromium, ilk yönetici kurulumu, TOTP, Mailpit daveti ve yeniden başlatma sonrası bağlantıyla giriş akışlarını tamamladı.
 
 Faz 1 görevleri için genel npm dağıtımları bekleniyor. Paket koşulları ve ayrı doğrulama kayıtları ADR 0043, 0057, 0075, 0078 ve 0083'te yer alır.
+
+Yayımlanan Config `2.0.0`, Log `1.1.0` ve Pigment `1.1.0` ilgili prova adaylarının yerini aldı. EnvGuard, RequestKit ve Mailer dağıtımları izlenmeye devam ediyor.
 
 Mevcut kilitteki `@oxog/codeguardian@1.0.2` için npm sürüm uç noktası ve arşiv adresi 404 döndü. Yerel imaj provası, önbellekte bulunup kilit dosyasındaki SHA-512 ile eşleşen arşivi geçici kayıt sunucusundan kurdu.
 

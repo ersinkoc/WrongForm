@@ -60,7 +60,7 @@ node tooling/wrongform-cli/dist/cli.js create-platform-admin \
 
 Komut kullanıcının kimliğini yazdırır. Varsayılan ayarlarda ilk girişte doğrulama uygulaması kurulumu gerekir.
 
-Dağıtımı yerelde açmak için JSON ayar dosyasını ve yönetim derlemesini verin. JSON içindeki veritabanı URL'leri doğrudan `wrongform_app` ve `wrongform_platform` rollerine bağlanır. Ayrı kurulum URL dosyası migration bağlantısını sağlar.
+Dağıtımı yerelde açmak için JSON ya da TypeScript ayar dosyasını ve yönetim derlemesini verin. `.ts` ve `.mts` dosyaları ayar nesnesini varsayılan export olarak verir. Ayardaki veritabanı URL'leri doğrudan `wrongform_app` ve `wrongform_platform` rollerine bağlanır. Ayrı kurulum URL dosyası migration bağlantısını sağlar.
 
 ```sh
 node tooling/wrongform-cli/dist/cli.js serve \

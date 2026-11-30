@@ -1,6 +1,6 @@
 # 0075 — Config TypeScript kaynak yükleme
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 
@@ -27,3 +27,5 @@ Yerel `1.0.1` adayı (`bbf4da2`) yayın öncesinde ESLint 10, tip denetimi, kayn
 Her iki `1.0.1` arşivini kullanan `p1-integration-candidate` sürümünde (`25c336c`) `pnpm verify --maxWorkers=2` 1.255, `pnpm test:db` 45 testle geçti. Temiz Docker kurulumunda Chromium üzerinden ilk yönetici kurulumu, TOTP, Mailpit daveti ve sunucu yeniden başladıktan sonra e-posta bağlantısıyla giriş doğrulandı. npm'de iki paketin en son sürümü `1.0.0` olarak doğrulandı.
 
 [Config npm dağıtımı](https://www.npmjs.com/package/@oxog/config/v/1.0.0)
+
+Yayımlanan Config `2.0.0` arşivi `loadTypeScriptSource` girişini sağlıyor ve TypeScript varsayılan export'unu yükledi. Derlenmiş WrongForm CLI bu girişle açıkça seçilen TypeScript dosyalarını okur. Ortam ayarları için EnvGuard dağıtım bağımlılığı ADR 0057'de izlenir.

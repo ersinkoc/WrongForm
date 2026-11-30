@@ -99,7 +99,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
   cli.command('serve')
     .describe('Start the API, worker or combined server')
     .option(connectionFlag, connectionDescription, { required: true })
-    .option('--config-file <path>', 'JSON deployment configuration file', { required: true })
+    .option('--config-file <path>', 'JSON or TypeScript deployment configuration file', { required: true })
     .option('--directory <path>', 'Plugin installation directory')
     .option('--mode <name>', 'Override the configured mode with api, worker or all')
     .option('--host <name>', 'HTTP listener address', { default: '127.0.0.1' })
