@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@oxog/pigment': file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.2.tgz
+  '@oxog/pigment': file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz
 
 importers:
 
@@ -348,7 +348,7 @@ importers:
         version: 2.1.11(hono@4.13.23)
       '@oxog/cli':
         specifier: 2.0.2
-        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.2.tgz)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)
+        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)
       '@oxog/health':
         specifier: 1.0.1
         version: 1.0.1
@@ -411,8 +411,8 @@ importers:
         specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz
         version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz
       '@oxog/log':
-        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-stream-1.0.1.tgz
-        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-stream-1.0.1.tgz
+        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-1.0.2.tgz
+        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-1.0.2.tgz
       '@oxog/plugin':
         specifier: 1.0.3
         version: 1.0.3
@@ -708,7 +708,7 @@ importers:
     dependencies:
       '@oxog/cli':
         specifier: 2.0.2
-        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.2.tgz)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)
+        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -1145,9 +1145,9 @@ packages:
     resolution: {integrity: sha512-qBzJM2mWvflZu+/UGp53kp/iJS/crEODCcPfuUf6Pbu/SpH437ZbpO4OBOxzDiMGyHXphnaTGPwnvymVsM2ZqA==}
     engines: {node: '>=14.0.0'}
 
-  '@oxog/log@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-stream-1.0.1.tgz':
-    resolution: {integrity: sha512-jSpv4bLeVUWhPddgLj6q4oX2kzAv9ptuA7U1YhCgcOc8y5q7kqWuF/Zu3Dwj/JQ+DYNpg7aKFhctXFdnB+6Q/g==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-stream-1.0.1.tgz}
-    version: 1.0.1
+  '@oxog/log@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-1.0.2.tgz':
+    resolution: {integrity: sha512-WYoYS/EYLkE30FvTwGxMGItDbNjKXL6f7NJRsnd/Nsx2GARH5oxhtoKcQQyNKDMPxgGq8rRViKeCAtsluDYDXQ==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-1.0.2.tgz}
+    version: 1.0.2
     engines: {node: '>=18'}
 
   '@oxog/mailer@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz':
@@ -1155,9 +1155,9 @@ packages:
     version: 1.1.1
     engines: {node: '>=14.0.0'}
 
-  '@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.2.tgz':
-    resolution: {integrity: sha512-0iqdyp9ySxWDgdOdwBSfhDEAA0F6mbHkSB4LSpnJEubPPK8q/8xUOd21FVBgZPiIwFkNulX9NN5hbsMO2Ndf7w==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.2.tgz}
-    version: 1.0.2
+  '@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz':
+    resolution: {integrity: sha512-GT46U3MeSu4uAEoZe0Hyovl7MOAiqMjQU8j0smgC0H76hXYtiptzUxZcSqgL2vgzccTrx5L6mrlvAMD3q3fiRQ==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz}
+    version: 1.0.3
     engines: {node: '>=18.0.0'}
 
   '@oxog/plugin@1.0.3':
@@ -3553,10 +3553,10 @@ snapshots:
 
   '@oxog/classix@1.0.0': {}
 
-  '@oxog/cli@2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.2.tgz)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)':
+  '@oxog/cli@2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)':
     dependencies:
       '@oxog/emitter': 1.1.0
-      '@oxog/pigment': file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.2.tgz
+      '@oxog/pigment': file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz
       '@oxog/plugin': 1.0.3
       '@oxog/types': 1.0.2
 
@@ -3589,16 +3589,16 @@ snapshots:
 
   '@oxog/kairos@1.1.0': {}
 
-  '@oxog/log@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-stream-1.0.1.tgz':
+  '@oxog/log@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-1.0.2.tgz':
     dependencies:
       '@oxog/emitter': 1.1.0
-      '@oxog/pigment': file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.2.tgz
+      '@oxog/pigment': file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz
       '@oxog/plugin': 1.0.3
       '@oxog/types': 1.0.2
 
   '@oxog/mailer@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz': {}
 
-  '@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.2.tgz':
+  '@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz':
     dependencies:
       '@oxog/plugin': 1.0.3
       '@oxog/types': 1.0.2

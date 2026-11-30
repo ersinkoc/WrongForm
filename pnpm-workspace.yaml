@@ -12,4 +12,4 @@ allowBuilds:
   esbuild: true
 
 overrides:
-  '@oxog/pigment': 'file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.2.tgz'
+  '@oxog/pigment': 'file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz'
