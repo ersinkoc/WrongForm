@@ -118,6 +118,48 @@ test('delivers platform notifications through the selected core plugin', async (
   }
 })
 
+test('resolves deferred notification settings for readiness and each delivery', async () => {
+  const { options, trace } = await bootFixture([{
+    id: 'notify-fixture', trust: 'core', contributes: ['notifyChannels'], code: notificationFixture,
+  }])
+  let config: unknown
+  const resolveConfig = vi.fn(async () => config)
+  const controller = new AbortController()
+  const kernel = await createWrongformKernel({
+    ...options, platformNotificationChannel: { name: 'notify-fixture/email', resolveConfig, signal: controller.signal },
+  })
+  try {
+    const notify = kernel.platformNotify ?? expect.unreachable('Expected platform notifications')
+    expect(resolveConfig).not.toHaveBeenCalled()
+    const message = { to: 'recipient@example.test', template: 'invite', data: {} }
+    await expect(kernel.platformNotificationsAvailable()).resolves.toBe(false)
+    await expect(notify.send(message)).rejects.toMatchObject({ code: 'plugin.unavailable' })
+    config = { from: 'invalid-address' }
+    await expect(kernel.platformNotificationsAvailable()).resolves.toBe(false)
+    await expect(notify.send(message)).rejects.toMatchObject({
+      code: 'validation.notification', details: undefined, cause: undefined,
+    })
+    config = { from: 'first@example.test' }
+    await expect(kernel.platformNotificationsAvailable()).resolves.toBe(true)
+    await notify.send(message)
+    config = { from: 'updated@example.test' }
+    await notify.send(message)
+    let complete!: (value: unknown) => void
+    const pendingConfig = new Promise<unknown>(resolve => { complete = resolve })
+    resolveConfig.mockImplementationOnce(() => pendingConfig)
+    const pendingSend = notify.send(message)
+    controller.abort()
+    complete(config)
+    await expect(pendingSend).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(kernel.platformNotificationsAvailable()).resolves.toBe(false)
+    const lines = (await readFile(trace, 'utf8')).trim().split('\n')
+    expect(lines.map(line => JSON.parse(line))).toEqual([
+      { message: { ...message, locale: 'en' }, config: { from: 'first@example.test' }, tenantId: null },
+      { message: { ...message, locale: 'en' }, config, tenantId: null },
+    ])
+  } finally { await kernel.stop() }
+})
+
 test('rejects a core notification contribution without a complete definition', async () => {
   const { options } = await bootFixture([{
     id: 'notify-fixture', trust: 'core', contributes: ['notifyChannels'],

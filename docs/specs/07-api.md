@@ -69,7 +69,7 @@ Yönetim uygulaması `/admin/login`, `/admin/account/security`, `/admin/invitati
 | `POST /api/v1/auth/mfa/verify` | — | `{ challengeId, method: 'totp' \| 'passkey', response }` |
 | `POST /api/v1/auth/mfa/totp/setup` | şifreyle açılmış oturum + CSRF | `{ secret, uri, expiresAt }` |
 | `POST /api/v1/auth/mfa/totp/confirm` | kurulumu başlatan oturum + CSRF | `{ code }` → `{ recoveryCodes }` ve yenilenen oturum |
-| `POST /api/v1/auth/magic-link` | — | `{ email }`; geçerli biçim için hesap durumundan bağımsız 202 |
+| `POST /api/v1/auth/magic-link` | — | `{ email }` → e-posta teslimi hazırsa hesap durumundan bağımsız 202, teslim kullanılamıyorsa 503 |
 | `GET /api/v1/auth/magic-link/:token` | — | Tarayıcı giriş onay formu |
 | `POST /api/v1/auth/magic-link/:token` | form kanıtı + cookie | Tek kullanımlık doğrulama, oturum ve 303 yönlendirmesi |
 | `POST /api/v1/auth/logout` | oturum + CSRF | Oturumu iptal eder, iki cookie'yi siler ve 204 döner |

@@ -21,7 +21,7 @@ function invalidInvitation(): WfError {
 export function createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable = true }: {
   readonly kernel: TenantManagementKernel
   readonly secretKeys: SecretKeyRing
-  readonly deliveryAvailable?: boolean
+  readonly deliveryAvailable?: boolean | (() => Promise<boolean>)
 }): readonly HttpRoute[] {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Tenant invitations require a transactional outbox')
@@ -32,11 +32,12 @@ export function createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvail
     authentication: 'required', body: createInvitationSchema, maxBodyBytes: 1_024, parameters: [idempotencyKey],
     responses: { 201: { description: 'Member invited', schema: invitationSchema }, 503: { description: 'Invitation delivery is unavailable' } },
   }, async ({ request }, { email, roleId }) => {
+    const canDeliver = typeof deliveryAvailable === 'function' ? await deliveryAvailable() : deliveryAvailable
     const result = await mutate(async (tx, { tenantId, actor }, allowed) => {
       const role = await checkMemberRole(tx, tenantId, roleId, allowed)
       return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'invitation.create' }, request.headers.get('idempotency-key'),
         [email, roleId], invitationSchema, async () => {
-          if (!deliveryAvailable) throw new WfError('plugin.unavailable', 'Invitation delivery is not configured')
+          if (!canDeliver) throw new WfError('plugin.unavailable', 'Invitation delivery is not configured')
           const [account] = await tx.query('SELECT core.resolve_invitee($1, $2, $3, $4, $5) AS id', [tenantId, actor.kind, actor.id, email, newId('usr')])
           if (typeof account?.id !== 'string') throw new WfError('conflict.invitee_unavailable', 'The invitee cannot be added')
           const userId = account.id

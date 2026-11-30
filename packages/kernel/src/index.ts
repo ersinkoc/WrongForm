@@ -114,6 +114,7 @@ export interface WrongformKernel {
   readonly secrets?: SecretStore
   readonly configurations: PluginConfigurations
   readonly platformNotify?: NotifyFacade
+  platformNotificationsAvailable(): Promise<boolean>
   isCurrentPlugin?(pluginId: string, candidate: string | null): boolean
   listClientBundles(tenantId: string): Promise<readonly ClientPluginBundle[]>
   readClientBundle(pluginId: string, version: string, entry: string): Promise<(ClientPluginBundle & { readonly bytes: Uint8Array<ArrayBuffer> }) | undefined>
@@ -189,6 +190,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     ...(migrations ? { migrations } : {}),
     ...(pluginInstallations ? { pluginInstallations } : {}),
     ...(platformNotify ? { platformNotify } : {}),
+    platformNotificationsAvailable: channel?.available ?? (async () => platformNotify !== undefined),
     isCurrentPlugin(pluginId, candidate) {
       if (!candidate || plugins.status(pluginId)?.state !== 'ready') return false
       const plugin = discoveries.find(plugin => plugin.id === pluginId)
