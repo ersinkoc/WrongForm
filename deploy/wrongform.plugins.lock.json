@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "plugins": {
+    "audit": {
+      "package": "@wrongform/plugin-audit",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["audit:capture"]
+    },
+    "auth-password": {
+      "package": "@wrongform/plugin-auth-password",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["identity:passwords"]
+    },
+    "auth-totp": {
+      "package": "@wrongform/plugin-auth-totp",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["identity:totp"]
+    }
+  }
+}

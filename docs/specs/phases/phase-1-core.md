@@ -1174,9 +1174,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Derlenmiş komut doğru rolleri ve aynı PostgreSQL hedefini doğrular. API yönetim dağıtımını açar, ayrı worker olay teslim eder ve birleşik mod iki işi yapar. SIGINT ve SIGTERM düzgün kapanır. Geçersiz ayar değerleri çıktıya girmez.
 - Doğrulama: İzole PostgreSQL 19 üzerinde derlenmiş CLI üç modda çalıştı. PostgreSQL rolleri ve veritabanı hedefi, API hazır yanıtı, ayrı ve birleşik worker'ın olay işlemesi, SIGINT/SIGTERM ve ayar hatasında sırların korunması doğrulandı. `pnpm verify`, `pnpm test:db` ve `pnpm build` başarılı.
 
+### P1-T24d — Docker imajı ve Compose dağıtımı
+
+- [x] Durum
+- Bağımlılık: P1-T19a, P1-T22a, P1-T24a, P1-T24b, P1-T24c
+- Referans: `01 §3–§4`, `02 §1, §11`, `ADR 0108`, `ADR 0109`
+- Dosyalar: `Dockerfile`, `.dockerignore`, `deploy/*`, `tooling/wrongform-cli/{package.json,src/compose.ts}`, çalışma zamanı paketlerinin `package.json` dosyaları, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `README.md`
+- İş: Root yetkisiyle çalışmayan çok aşamalı üretim imajını, kilitli çekirdek denetim ve kimlik eklentilerini, PostgreSQL ve opsiyonel Mailpit Compose servislerini hazırla.
+- Kabul kriterleri: Temiz Compose kurulumu migration ve doğrudan PostgreSQL rollerini tamamlayıp yönetim arayüzünü açar. Compose yeniden başlatması sır ve hesap durumunu korur. İmajda geliştirme bağımlılıkları bulunmaz ve geçerli eklenti kilidi kullanılır. İlk yönetici CLI ile oluşturulabilir.
+- Doğrulama: `deploy/smoke.sh` temiz Docker imajını, PostgreSQL rolleri, kilitli audit eklentisi, Mailpit, ilk yönetici girişi ve yeniden başlatma sonrası sır ile hesap kalıcılığıyla doğruladı. `pnpm verify --maxWorkers=2`, `pnpm test:db` ve `pnpm build` başarılı.
+
 ### P1-T24 — Paketleme ve kurulum
 - [ ] Durum
-- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c
+- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d
 - Referans: `01 §3`, `02 §1`
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).

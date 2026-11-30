@@ -3,13 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "files": ["dist"],
   "bin": { "wrongform": "./dist/cli.js" },
   "scripts": {
-    "build": "tsup src/cli.ts --format esm --clean",
+    "build": "tsup src/cli.ts src/compose.ts --format esm --clean",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },
   "dependencies": {
+    "@wrongform/kernel": "workspace:*",
     "@wrongform/postgres": "workspace:*",
     "@wrongform/server": "workspace:*"
   }

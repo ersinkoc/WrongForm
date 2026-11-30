@@ -366,6 +366,21 @@ importers:
         specifier: workspace:*
         version: link:../../tooling/browser-assets
 
+  deploy:
+    dependencies:
+      '@wrongform/cli':
+        specifier: workspace:*
+        version: link:../tooling/wrongform-cli
+      '@wrongform/plugin-audit':
+        specifier: workspace:*
+        version: link:../plugins/audit
+      '@wrongform/plugin-auth-password':
+        specifier: workspace:*
+        version: link:../plugins/auth-password
+      '@wrongform/plugin-auth-totp':
+        specifier: workspace:*
+        version: link:../plugins/auth-totp
+
   packages/engine:
     dependencies:
       '@oxog/vld':
@@ -691,6 +706,9 @@ importers:
 
   tooling/wrongform-cli:
     dependencies:
+      '@wrongform/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@wrongform/postgres':
         specifier: workspace:*
         version: link:../../packages/postgres

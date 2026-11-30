@@ -1,0 +1,13 @@
+{
+  "name": "@wrongform/deployment",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "files": ["wrongform.plugins.lock.json"],
+  "dependencies": {
+    "@wrongform/cli": "workspace:*",
+    "@wrongform/plugin-audit": "workspace:*",
+    "@wrongform/plugin-auth-password": "workspace:*",
+    "@wrongform/plugin-auth-totp": "workspace:*"
+  }
+}

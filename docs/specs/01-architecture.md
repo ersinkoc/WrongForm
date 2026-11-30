@@ -44,6 +44,10 @@
 
 Tek Docker imajı `api`, `worker` ve `all` modlarını içerir. Chromium ayrı imajdır ve PDF eklentisi kapalıysa hiç gerekmez.
 
+Çok aşamalı imaj, CLI ve çalışma zamanı bağımlılıklarını üretim paketinden alır. Yönetim ve ortak tarayıcı derlemeleri, çekirdek migration'ları ve kilitli `audit`, `auth-password`, `auth-totp` eklentileri imajla gelir. Uygulama ayrıcalıksız Node kullanıcısı olarak çalışır.
+
+`deploy/docker-compose.yml` PostgreSQL ve uygulamayı çalıştırır. Başlangıç servisleri ilk açılışta kalıcı volume'lara rastgele Postgres parolası ve master anahtarı yazıp veritabanı rol parolalarını ve dağıtım JSON'unu hazırlar. PostgreSQL yalnız Compose ağında dinler. Uygulamanın varsayılan host yayın adresi `127.0.0.1:3000` olur. `mail` profili Mailpit'i açar. İlk yönetici CLI veya P1-T24 kurulum sihirbazı ile oluşturulur.
+
 Sunucu yaşam döngüsü başlatılmış kernel ve altyapının kapanışını devralır. `all` modunda eklenti işleri ve outbox, HTTP dinleyicisinden önce başlar. `SIGINT` ve `SIGTERM` aynı kapanışı başlatır. HTTP yeni bağlantıları durdurur ve bekleyen yanıtları en fazla 30 saniye bekler. Ardından outbox worker'ı, kernel ve veritabanı/kuyruk altyapısı sırasıyla kapanır. Açılış yarıda kalırsa açılmış kaynaklar aynı sırayla temizlenir.
 
 `startConfiguredServer`, doğrulanacak ayar nesnesini ve kurulum bağlantısı, çalışma zamanı havuzları, kuyruk, outbox dinleyicisi ve kapanış fonksiyonundan oluşan altyapıyı alır. Kernel migration'ları tamamlanır, pg-boss başlatılır ve yapılandırılmış mod çalışır. HTTP modlarında yönetim dağıtımı, ortak tarayıcı modülleri ve hazır çekirdek API rotaları birlikte açılır. Worker modu statik dağıtım okumaz. Hazır olma kontrolü çalışma zamanı bağlantılarını, açılışta doğrulanmış migration kayıtlarını ve yapılandırılmış çekirdek eklentileri denetler.

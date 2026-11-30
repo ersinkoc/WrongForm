@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+FROM node:26.13.1-bookworm-slim AS build
+WORKDIR /workspace
+RUN npm install --global pnpm@12.23.0
+COPY . .
+RUN pnpm install --frozen-lockfile
+RUN pnpm exec turbo run build --filter=@wrongform/deployment... --filter=@wrongform/admin
+RUN pnpm --filter=@wrongform/deployment --prod deploy /output
+
+FROM node:26.13.1-bookworm-slim AS runtime
+ENV NODE_ENV=production
+WORKDIR /opt/wrongform
+COPY --from=build /output/ ./
+COPY --from=build /workspace/apps/admin/dist ./admin
+COPY LICENSE ./LICENSE
+RUN chmod 0755 node_modules/@wrongform/cli/dist/cli.js \
+    && ln -s /opt/wrongform/node_modules/@wrongform/cli/dist/cli.js /usr/local/bin/wrongform \
+    && install -d -o node -g node -m 0700 /var/lib/wrongform /var/lib/wrongform-postgres
+USER node
+EXPOSE 3000
+ENTRYPOINT ["wrongform"]
+CMD ["serve", "--config-file", "/var/lib/wrongform/config.json", "--database-url-file", "/var/lib/wrongform/installation-url", "--directory", "/opt/wrongform", "--admin-directory", "/opt/wrongform/admin", "--host", "0.0.0.0"]

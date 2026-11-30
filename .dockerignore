@@ -1,0 +1,16 @@
+.git
+.wrongstack
+.temp_files
+**/.turbo
+**/.vitest
+**/.codeguardian
+**/node_modules
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*
+**/*.tsbuildinfo
+acp-sessions
+deploy/smoke.sh

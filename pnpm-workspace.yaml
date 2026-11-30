@@ -1,4 +1,5 @@
 packages:
+  - "deploy"
   - "apps/*"
   - "packages/*"
   - "plugins/*"
