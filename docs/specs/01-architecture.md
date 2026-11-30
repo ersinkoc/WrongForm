@@ -72,6 +72,8 @@ interface RequestContext {
 }
 ```
 
+Bağlam deposu her kernel örneğine özeldir. Yetki kümesi tenant düzeyi izinleri ve workspace kimliğiyle anahtarlanan izin kümelerini taşır. Bağlam gerektiren çağrı, etkin istek yoksa `request.no_context` döndürür.
+
 Veritabanı işlemleri `withTenant(tenantId, tx => ...)` içinde yapılır; bu yardımcı transaction başında `SET LOCAL app.tenant_id = $1` ve `SET LOCAL app.actor_id = $2` çalıştırır. RLS politikaları bu değişkenleri okur (`03-data-model.md §2`).
 
 ## 6. Repo yapısı ve bağımlılık kuralları

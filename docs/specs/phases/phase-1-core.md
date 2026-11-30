@@ -292,11 +292,19 @@ core.rate_limit_buckets (
   - Satır kapsamı ≥ %95.
 - Doğrulama: §14 senaryosu, kaynak değişimleri ve uzak doğrulama sonuçları Node ve Chromium'da geçer. CI'da ESM boyut kapısı etkin.
 
+### P1-T07a — Kernel: kayıtlar ve istek bağlamı
+- [x] Durum
+- Bağımlılık: P1-T02
+- Referans: `01 §5`, `02 §3–§4`, `06 §4`, bu dosya §2.1
+- Dosyalar: `packages/kernel/src/{index,ids,errors}.ts`, `registry/*`, `context/*`, `services/*`
+- İş: Katkı ve servis kayıtlarını, tenant filtresini, istek bağlamını, ULID girişini ve Problem Details eşlemesini uygula.
+- Kabul kriterleri: Çakışma ve donma testleri, tenant ve eşzamanlı istek izolasyonu, problem yanıtında iç detayların gizlenmesi. Kernel satır kapsamı ≥ %95.
+
 ### P1-T07 — Kernel: eklenti yaşam döngüsü ve registry'ler
 - [ ] Durum
-- Bağımlılık: P1-T02
+- Bağımlılık: P1-T07a
 - Referans: `01 §4, §9`, `06 §2, §4, §7, §9`, bu dosya §2.1
-- Dosyalar: `packages/kernel/src/{index,ids,errors}.ts`, `plugins/*`, `registry/*`, `config/*`, `context/*`
+- Dosyalar: `packages/kernel/src/index.ts`, `plugins/*`, `config/*`
 - İş:
   - `@oxog/plugin` üzerine `PluginHost`: manifest doğrulama, `engine` semver kontrolü, `dependsOn` sırası, `setup` çağrısı, hata izolasyonu (`trust: core` hata → süreç durur; `platform` → `failed`, contribution'lar geri alınır).
   - Tüm registry'ler (`06 §4` tablosu) `Registry<T>` ile; `freeze`.

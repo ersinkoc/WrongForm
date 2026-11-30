@@ -28,7 +28,7 @@
 
 ## 3. Kimlikler
 
-- Format: `<önek>_<ulid>`; ULID zamana göre sıralanabilir, 26 karakter Crockford base32. Üretici: `packages/kernel/src/ids.ts` (sıfır bağımlılık, `crypto.getRandomValues`). Tarayıcı tarafı için aynı fonksiyon `packages/schema/src/ids.ts`'de (builder yeni node üretirken).
+- Format: `<önek>_<ulid>`; ULID zamana göre sıralanabilir, 26 karakter Crockford base32. Üretici `packages/schema/src/ids.ts` içindedir ve `crypto.getRandomValues` kullanır. Kernel aynı üreticiyi `packages/kernel/src/ids.ts` üzerinden sunar.
 - Önekler:
 
 | Önek | Varlık | Önek | Varlık |
@@ -82,6 +82,7 @@ class WfError extends Error {
 ```
 
 - Kod → HTTP: `*.not_found` 404, `auth.unauthenticated` 401, `auth.forbidden` 403, `validation.*` 422, `conflict.*` 409, `rate_limited` 429, `quota.*` 402, `plugin.*` 500/503, diğer 500.
+- `auth.invalid_credentials` 401 ve `plugin.unavailable` 503 döner. 5xx yanıtları genel açıklama taşır. Yanıta neden zinciri ve iç hata detayları eklenmez. Doğrulama sorunları yalnız yanıtın belgelenmiş alanlarını içerir.
 - `engine` ve `schema` exception fırlatmaz; `Result<T, Issue[]>` döner (`@oxog/vld`'nin `Ok`/`Err` tipleri).
 - Hata mesajları kullanıcıya gidiyorsa i18n anahtarıyla üretilir (`§6`).
 
