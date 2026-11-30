@@ -198,8 +198,8 @@ importers:
         specifier: file:tooling/vendor/oxog-codeguardian-1.0.2.tgz
         version: file:tooling/vendor/oxog-codeguardian-1.0.2.tgz(typescript@6.0.3)
       '@oxog/dragkit':
-        specifier: 1.0.1
-        version: 1.0.1(react@19.3.1)
+        specifier: file:tooling/vendor/oxog-dragkit-1.0.2.tgz
+        version: file:tooling/vendor/oxog-dragkit-1.0.2.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@oxog/emitter':
         specifier: 1.1.0
         version: 1.1.0
@@ -1093,15 +1093,19 @@ packages:
     resolution: {integrity: sha512-zo/f6Kkf/scolp5lT3MCfkxh9pjtPWyWCL3n7PKyK5WFH51ZpTGgRrETtBbLcDEz4C4xckSVrXV5puN1/A1RFg==}
     engines: {node: '>=18'}
 
-  '@oxog/dragkit@1.0.1':
-    resolution: {integrity: sha512-RUya4iWOVk57eyMpzD/3hJOB0wf6T2koP+UaEgaTHMEKZNzspJ9q7gsqqV5l8fEMJxiaxG+ibWg1oScsNpfPeA==}
+  '@oxog/dragkit@file:tooling/vendor/oxog-dragkit-1.0.2.tgz':
+    resolution: {integrity: sha512-6unrg1kccbzGGoXj2/JPHkNH8ReRpeDh/iP28Ct7/U+fL4KKjEecVMbE5z8j6kj5fqlmWHJimBJWo+qrIJTtEQ==, tarball: file:tooling/vendor/oxog-dragkit-1.0.2.tgz}
+    version: 1.0.2
     engines: {node: '>=18.0.0'}
     peerDependencies:
       react: '>=17.0.0'
+      react-dom: '>=17.0.0'
       svelte: '>=3.0.0'
       vue: '>=3.0.0'
     peerDependenciesMeta:
       react:
+        optional: true
+      react-dom:
         optional: true
       svelte:
         optional: true
@@ -3579,9 +3583,10 @@ snapshots:
 
   '@oxog/config@2.0.0': {}
 
-  '@oxog/dragkit@1.0.1(react@19.3.1)':
+  '@oxog/dragkit@file:tooling/vendor/oxog-dragkit-1.0.2.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@oxog/emitter@1.1.0': {}
 

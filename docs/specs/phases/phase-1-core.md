@@ -219,6 +219,24 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Genel argüman adları, dile özgü çoğul kategorileri, iç içe seçim ve yedek dil çalışır. Mevcut mesajlar korunur. Chromium gerçek kurtarma kodu sayısını okur.
 - Doğrulama: 0.1.3 arşivleri temiz kurulum, React 19 ve NodeNext ile doğrulandı. WrongForm için `pnpm verify --maxWorkers=2` 1.266, `pnpm test:db --maxWorkers=2` 51 testle geçti. Temiz üretim imajı Chromium ile kurtarma kodu sayısını gösterdi ve yeniden başlatma sonrası Mailpit bağlantısıyla giriş yaptı.
 
+### P1-T01b — DragKit React klavye taşıması
+
+- [x] Durum
+- Bağımlılık: P1-T01
+- Referans: `02 §7–§8`, Faz 2 §2.6, `ADR 0006`
+- Dosyalar: `tooling/spikes/dragkit.browser.test.tsx`, `tooling/vendor/*`, `package.json`, `pnpm-lock.yaml`
+- İş: Klavye sensörünü React sağlayıcısına bağlayan @oxog/dragkit düzeltmesini doğrula. Ok tuşları görünür ve etkin hedefi gerçek geometriye göre seçer.
+- Kabul kriterleri: Chromium klavye ile alıp iki eksende hareket ettirir ve bırakır. İç içe listeler arasında taşıma ve iptal çalışır. Odak korunur ve iki sağlayıcının öğeleri birbirine karışmaz.
+- Doğrulama: DragKit 1.0.2, 788 paket testi, tip, lint ve boyut sınırlarını geçti. Arşiv temiz derlemede bayt düzeyinde yeniden üretildi. `pnpm verify --maxWorkers=1` 1.267 testle geçti ve iki Chromium klavye senaryosunu kapsadı.
+
+### P1-T01c — DragKit pointer ve grid doğrulaması
+
+- [ ] Durum
+- Bağımlılık: P1-T01b
+- Referans: `02 §7–§8`, Faz 2 §2.6, `ADR 0006`
+- İş: React adaptöründe pointer ile iç içe listeye giriş ve çıkışı ve iki eksenli grid yer değişimini doğrula.
+- Kabul kriterleri: Gerçek pointer hareketi doğru hedefin kimliğini ve konteyneri bildirir. Grid öğelerinin görsel konumu doğru satır ve kolonu izler.
+
 ### P1-T02 — `@wrongform/schema`
 - [x] Durum
 - Bağımlılık: P1-T01
