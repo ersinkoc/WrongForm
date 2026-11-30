@@ -93,7 +93,7 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 | `GET /api/v1/tenant/usage` | `tenant:read` |
 | `GET/POST /api/v1/members`, `PATCH/DELETE /api/v1/members/:id` | `members:manage` |
 | `POST /api/v1/invitations/:token/accept` | — (token) |
-| `GET/POST/PATCH/DELETE /api/v1/roles` | `roles:manage` |
+| `GET/POST /api/v1/roles`, `GET/PATCH/DELETE /api/v1/roles/:id` | `roles:manage` |
 | `GET/POST/PATCH/DELETE /api/v1/workspaces`, `/workspaces/:id/grants` | `workspaces:manage` |
 | `GET/POST/DELETE /api/v1/api-keys` | `apikeys:manage` |
 | `GET /api/v1/plugins` | `plugins:read` — kurulu eklentiler, tenant'ta etkinlik, config şeması (JSON Schema) |
@@ -102,6 +102,12 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 | `GET/POST/PATCH/DELETE /api/v1/themes` | `themes:manage` (Faz 3) |
 | `GET/POST/DELETE /api/v1/domains`, `POST /domains/:id/verify` | `domains:manage` (Faz 3) |
 | `GET /api/v1/audit` | `audit:read` |
+
+Rol uçları aktif tenant kapsamında çalışır. Liste kimliğe göre cursor ile sayfalanır. Kayıt biçimi `{ id, key, name, permissions, isSystem }` olur. Oluşturma `{ key, name, permissions }` alır ve `201` döner. `key` 2–48 karakterlik küçük harf, rakam ve tire anahtarıdır. Tenant içinde tekildir. Beş sistem rolü anahtarı ayrılmıştır. `Idempotency-Key` başarılı oluşturmayı aktör ve tenant kapsamında 24 saat tekrarlar.
+
+Ayrıntı GET ve başarılı PATCH `ETag` döner. PATCH `{ name?, permissions? }` alır. PATCH ve DELETE tek güçlü `If-Match` değeri ister. Eski etiket `409 conflict.stale` döner. Geçerli sistem rolleri okunabilir. Sistem rolleri değiştirilmek veya arşivlenmek istendiğinde `409 conflict.system_role` döner.
+
+Rol izinleri katalogdaki benzersiz izinlerden seçilir. Aktör yalnız kendi tenant izinlerinin alt kümesini verebilir ve mevcut izinleri bu kapsamda olan rolleri yönetebilir. Aktif veya davetli üyenin rolü ve çalışma alanı yetkisine bağlı roller arşivlenemez. Kullanılmayan özel role DELETE `204` döner ve rolü arşivler. Arşivlenen rol listede görünmez ve anahtarı ayrılmış kalır.
 
 ### 4.3 Platform (Faz 1)
 

@@ -1,34 +1,13 @@
-import { createHash } from 'node:crypto'
-import { v } from '@oxog/vld'
 import { tenantIdSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, EventOrigin, Outbox, SqlExecutor, SqlRow } from '@wrongform/kernel'
+import type { DatabasePools, EventOrigin, Outbox, SqlExecutor } from '@wrongform/kernel'
 import { planIdSchema, planSchema, tenantSchema, updatePlanSchema, updateTenantSchema } from '../../api/schemas/platform-tenancy.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { noStore, planColumns, platformPath, readPlan, readTenant, tenantColumns } from './platform-records.js'
+import { checkRevision, etagHeader, ifMatch, revisionColumn, versioned } from './record-revision.js'
 
 const planId: HttpParameter = { in: 'path', name: 'id', required: true, schema: planIdSchema }
 const tenantId: HttpParameter = { in: 'path', name: 'id', required: true, schema: tenantIdSchema }
-const etagSchema = v.string().regex(/^"[0-9a-f]{64}"$/u)
-const ifMatch: HttpParameter = { in: 'header', name: 'If-Match', required: true, schema: etagSchema }
-const etagHeader = { ETag: etagSchema }
-const revisionSchema = v.string().regex(/^[1-9][0-9]{0,18}$/u)
-const revisionColumn = 'revision::text AS revision'
-
-function versioned<Body extends { readonly id: string }>(
-  kind: 'plan' | 'tenant', row: SqlRow | undefined, read: (value: unknown) => Body,
-) {
-  if (!row) throw new WfError(`${kind}.not_found`, 'The requested resource was not found')
-  const { revision, ...record } = row
-  const body = read(record)
-  const version = revisionSchema.parse(revision)
-  const tag = createHash('sha256').update(JSON.stringify([kind, body.id, version])).digest('hex')
-  return { body, etag: `"${tag}"` }
-}
-
-function checkRevision(request: Request, etag: string) {
-  if (request.headers.get('if-match') !== etag) throw new WfError('conflict.stale', 'The resource has changed since it was read')
-}
 
 async function loadPlan(sql: SqlExecutor, id: string, lock = false) {
   const [row] = await sql.query(`

@@ -1,0 +1,26 @@
+import { createHash } from 'node:crypto'
+import { v } from '@oxog/vld'
+import { WfError } from '@wrongform/kernel'
+import type { SqlRow } from '@wrongform/kernel'
+import type { HttpParameter } from '../../http/route.js'
+
+const etagSchema = v.string().regex(/^"[0-9a-f]{64}"$/u)
+const revisionSchema = v.string().regex(/^[1-9][0-9]{0,18}$/u)
+export const ifMatch: HttpParameter = { in: 'header', name: 'If-Match', required: true, schema: etagSchema }
+export const etagHeader = { ETag: etagSchema }
+export const revisionColumn = 'revision::text AS revision'
+
+export function versioned<Body extends { readonly id: string }>(
+  kind: 'plan' | 'tenant' | 'role', row: SqlRow | undefined, read: (value: unknown) => Body,
+) {
+  if (!row) throw new WfError(`${kind}.not_found`, 'The requested resource was not found')
+  const { revision, ...record } = row
+  const body = read(record)
+  const version = revisionSchema.parse(revision)
+  const tag = createHash('sha256').update(JSON.stringify([kind, body.id, version])).digest('hex')
+  return { body, etag: `"${tag}"` }
+}
+
+export function checkRevision(request: Request, etag: string) {
+  if (request.headers.get('if-match') !== etag) throw new WfError('conflict.stale', 'The resource has changed since it was read')
+}

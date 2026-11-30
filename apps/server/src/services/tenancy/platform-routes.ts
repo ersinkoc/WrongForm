@@ -1,42 +1,15 @@
-import { v } from '@oxog/vld'
+import type { v } from '@oxog/vld'
 import { newId, systemRolePermissions, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, EventOrigin, Outbox, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import {
   createPlanSchema, createTenantSchema, planIdSchema, planSchema, plansPageSchema, tenantSchema, tenantsPageSchema,
 } from '../../api/schemas/platform-tenancy.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
-import type { HttpParameter, HttpRoute } from '../../http/route.js'
-import { replayCreation } from './creation-requests.js'
+import type { HttpRoute } from '../../http/route.js'
+import { idempotencyKey, replayCreation } from './creation-requests.js'
+import { page, pagination, paging } from './pagination.js'
 import { noStore, planColumns, platformPath, readPlan, readTenant, storedLimits, tenantColumns } from './platform-records.js'
 import { createPlatformTenancyUpdateRoutes } from './platform-updates.js'
-
-const paging: readonly HttpParameter[] = [
-  { in: 'query', name: 'limit', required: false, schema: v.string().regex(/^(?:[1-9][0-9]?|1[0-9]{2}|200)$/u) },
-  { in: 'query', name: 'cursor', required: false, schema: v.string().max(96).regex(/^[A-Za-z0-9_-]+$/u) },
-]
-const idempotencyKey: HttpParameter = {
-  in: 'header', name: 'Idempotency-Key', required: false, schema: v.string().max(128).regex(/^[!-~]+$/u),
-}
-
-function pagination(request: Request, collection: 'plans' | 'tenants') {
-  const { searchParams } = new URL(request.url)
-  const limit = Number(searchParams.get('limit') ?? 50)
-  const cursor = searchParams.get('cursor')
-  if (cursor === null) return { limit, after: null }
-  const decoded = Buffer.from(cursor, 'base64url')
-  const [kind, id, extra] = decoded.toString('utf8').split(':')
-  const schema = collection === 'plans' ? planIdSchema : tenantIdSchema
-  if (decoded.toString('base64url') !== cursor || kind !== collection || extra !== undefined || !schema.safeParse(id).success) {
-    throw new WfError('validation.cursor', 'Invalid pagination cursor')
-  }
-  return { limit, after: id ?? null }
-}
-
-function page<Item extends { id: string }>(collection: 'plans' | 'tenants', rows: readonly Item[], limit: number) {
-  const items = rows.slice(0, limit)
-  const last = items.at(-1)
-  return { items, nextCursor: rows.length > limit && last ? Buffer.from(`${collection}:${last.id}`).toString('base64url') : null }
-}
 
 async function provisionTenant(
   sql: SqlExecutor, outbox: Outbox, origin: Omit<EventOrigin, 'tenantId'>, input: v.infer<typeof createTenantSchema>,
@@ -90,7 +63,7 @@ export function createPlatformTenancyRoutes({ database, kernel }: {
     method: 'get', path: `${platformPath}/plans`, operationId: 'listPlatformPlans', summary: 'List plans',
     authentication: 'platform', parameters: paging, responses: { 200: { description: 'Plan page', schema: plansPageSchema } },
     async handler({ request }) {
-      const { limit, after } = pagination(request, 'plans')
+      const { limit, after } = pagination(request, 'plans', planIdSchema)
       const rows = await database.withPlatform('tenancy', sql => sql.query(`
         SELECT ${planColumns} FROM core.plans WHERE ($1::text IS NULL OR id > $1) ORDER BY id LIMIT $2
       `, [after, limit + 1]))
@@ -104,7 +77,7 @@ export function createPlatformTenancyRoutes({ database, kernel }: {
     const { actor } = origin()
     const parts = [id, name, limits.forms, limits.members, limits.submissionsPerMonth, limits.storageBytes, limits.aiTokensPerMonth, limits.customDomains]
     const result = await database.withPlatform('tenancy', sql => replayCreation(
-      sql, actor.id, 'plan.create', request.headers.get('idempotency-key'), parts, planSchema, async () => {
+      sql, { actorId: actor.id, operation: 'plan.create' }, request.headers.get('idempotency-key'), parts, planSchema, async () => {
         const [row] = await sql.query(`
           INSERT INTO core.plans (id, name, limits) VALUES ($1, $2, $3::jsonb)
           ON CONFLICT (id) DO NOTHING RETURNING ${planColumns}
@@ -118,7 +91,7 @@ export function createPlatformTenancyRoutes({ database, kernel }: {
     method: 'get', path: `${platformPath}/tenants`, operationId: 'listPlatformTenants', summary: 'List tenants',
     authentication: 'platform', parameters: paging, responses: { 200: { description: 'Tenant page', schema: tenantsPageSchema } },
     async handler({ request }) {
-      const { limit, after } = pagination(request, 'tenants')
+      const { limit, after } = pagination(request, 'tenants', tenantIdSchema)
       const rows = await database.withPlatform('tenancy', sql => sql.query(`
         SELECT ${tenantColumns} FROM core.tenants WHERE ($1::text IS NULL OR id > $1) ORDER BY id LIMIT $2
       `, [after, limit + 1]))
@@ -131,7 +104,7 @@ export function createPlatformTenancyRoutes({ database, kernel }: {
   }, async ({ request }, input) => {
     const scope = origin()
     const result = await database.withPlatform('tenancy', sql => replayCreation(
-      sql, scope.actor.id, 'tenant.create', request.headers.get('idempotency-key'),
+      sql, { actorId: scope.actor.id, operation: 'tenant.create' }, request.headers.get('idempotency-key'),
       [input.slug, input.name, input.planId, input.ownerUserId], tenantSchema, () => provisionTenant(sql, outbox, scope, input),
     ))
     return jsonResponse(result, 201, noStore)

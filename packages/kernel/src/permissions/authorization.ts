@@ -67,7 +67,8 @@ async function readPermissions(sql: SqlExecutor, userId: string, tenantId: strin
       FROM core.memberships m
       JOIN core.tenants t ON t.id = m.tenant_id
       JOIN core.roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
-      WHERE m.tenant_id = $2 AND m.user_id = $1 AND m.status = 'active' AND t.status <> 'deleted'
+      WHERE m.tenant_id = $2 AND m.user_id = $1 AND m.status = 'active'
+        AND t.status <> 'deleted' AND r.archived_at IS NULL
     ), workspace_permissions AS (
       SELECT g.workspace_id, array_agg(DISTINCT p.permission) AS permissions
       FROM member m JOIN core.workspace_grants g ON g.tenant_id = $2 AND

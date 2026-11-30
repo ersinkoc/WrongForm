@@ -837,9 +837,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Eşzamanlı iki PATCH'te aynı ETag ile bir yazım kazanır. Başarılı yazım yeni ETag ve tek outbox olayı döndürür. Askıya alınan tenant'ın yönetim istekleri 403 döner ve yeniden açılınca mevcut oturum çalışır. Outbox hatası durum ve revizyonu geri alır.
 - Doğrulama: Canlı HTTP ve Postgres 19 testleri ETag yarışını, outbox geri alımını, askıya alma ve tekrar etkinleştirmeyi, başka aktif üyeliğin görünmesini ve doğrudan SQL güncellemesinin eski etiketi geçersiz kılmasını kapsar.
 
+### P1-T18d — Tenant rol yönetimi
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T10, P1-T18a, P1-T18c
+- Referans: `03 §2–§3`, `06 §6.4`, `07 §2, §4.2, §6`, `ADR 0090`
+- Dosyalar: `apps/server/src/{api/schemas/tenant-roles,index,services/tenancy/*}.ts`, `packages/kernel/{migrations/0011_tenant_role_management.sql,src/{db/migrate.test,permissions/authorization}.ts}`, `packages/postgres/src/{tenant-roles.integration.test,schema/{identity,operations,phase-1-schema.test}}.ts`, `tooling/db-tests/phase-1-rls.sql`
+- İş: Tenant rol CRUD uçlarını, yetki kapsamını, sistem rolü korumasını ve koşullu arşivi bağla. Oluşturmayı idempotent yap. Mutasyonları role event'leriyle aynı transaction'da yaz.
+- Kabul kriterleri: Canlı HTTP ve Postgres üzerinden tenant izolasyonu, yetki devri sınırı, sistem rolü, ETag yarışı, bağlı rol arşivinin reddi, idempotent tekrar ve event hatasında geri alma doğrulanır.
+- Doğrulama: Postgres 19 ve canlı HTTP testleri, davetli üyelik yazımıyla yarışan arşivin bekleyip 409 döndüğünü ve arşivden sonra yeni rol atamalarının reddedildiğini doğrular. Tenant idempotency tablosu zorunlu RLS kontrollerinden geçer.
+
 ### P1-T18 — Tenancy, RBAC, workspace'ler
 - [ ] Durum
-- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c
+- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d
 - Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
 - Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.

@@ -20,6 +20,20 @@ export const platformCreationRequests = core.table('platform_creation_requests',
   index('platform_creation_requests_expiry_idx').on(table.expiresAt),
 ])
 
+export const tenantCreationRequests = core.table('tenant_creation_requests', {
+  tenantId: text('tenant_id').notNull(),
+  actorId: text('actor_id').notNull(),
+  operation: text('operation').notNull(),
+  keyHash: text('key_hash').notNull(),
+  requestHash: text('request_hash').notNull(),
+  response: jsonObject('response'),
+  expiresAt: timestamptz('expires_at').notNull(),
+}, table => [
+  primaryKey({ name: 'tenant_creation_requests_pkey', columns: [table.tenantId, table.actorId, table.operation, table.keyHash] }),
+  index('tenant_creation_requests_expiry_idx').on(table.tenantId, table.expiresAt),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
 export const auditSeq = core.table('audit_seq', {
   tenantKey: text('tenant_key').primaryKey(),
   lastSeq: bigint('last_seq', { mode: 'bigint' }).notNull(),

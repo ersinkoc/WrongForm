@@ -2,34 +2,54 @@ import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
+import type { HttpParameter } from '../../http/route.js'
 
 const storedResult = v.strictObject({ request_hash: v.string(), response: v.unknown() })
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 
+export const idempotencyKey: HttpParameter = {
+  in: 'header', name: 'Idempotency-Key', required: false, schema: v.string().max(128).regex(/^[!-~]+$/u),
+}
+
+type CreationScope =
+  | { readonly actorId: string; readonly operation: 'plan.create' | 'tenant.create'; readonly tenantId?: never }
+  | { readonly actorId: string; readonly operation: 'role.create'; readonly tenantId: string }
+
 export async function replayCreation<Body extends Record<string, unknown>>(
-  sql: SqlExecutor, actorId: string, operation: 'plan.create' | 'tenant.create', key: string | null,
+  sql: SqlExecutor, { actorId, operation, tenantId }: CreationScope, key: string | null,
   input: readonly (string | number | null)[], schema: v.Schema<Body, unknown, unknown>, create: () => Promise<Body>,
 ): Promise<Body> {
+  const table = tenantId === undefined ? 'core.platform_creation_requests' : 'core.tenant_creation_requests'
   await sql.query(`
-    DELETE FROM core.platform_creation_requests WHERE ctid IN (
-      SELECT ctid FROM core.platform_creation_requests WHERE expires_at <= statement_timestamp()
+    DELETE FROM ${table} WHERE ctid IN (
+      SELECT ctid FROM ${table} WHERE expires_at <= statement_timestamp()
+      ${tenantId === undefined ? '' : 'AND tenant_id = $1'}
       ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED
     )
-  `)
+  `, tenantId === undefined ? [] : [tenantId])
   if (key === null) return create()
   const identity = [actorId, operation, hash(key)]
+  const columns = ['actor_id', 'operation', 'key_hash']
+  if (tenantId !== undefined) {
+    identity.push(tenantId)
+    columns.push('tenant_id')
+  }
+  const keyColumns = columns.join(', ')
+  const keyParams = columns.map((_, index) => `$${index + 1}`).join(', ')
+  const keyFilter = columns.map((column, index) => `${column} = $${index + 1}`).join(' AND ')
+  const valueParam = `$${identity.length + 1}`
   const requestHash = hash(JSON.stringify(input))
   const [claimed] = await sql.query(`
-    INSERT INTO core.platform_creation_requests AS previous (actor_id, operation, key_hash, request_hash, expires_at)
-    VALUES ($1, $2, $3, $4, clock_timestamp() + interval '24 hours')
-    ON CONFLICT (actor_id, operation, key_hash) DO UPDATE SET
+    INSERT INTO ${table} AS previous (${keyColumns}, request_hash, expires_at)
+    VALUES (${keyParams}, ${valueParam}, clock_timestamp() + interval '24 hours')
+    ON CONFLICT (${keyColumns}) DO UPDATE SET
       request_hash = EXCLUDED.request_hash, response = NULL, expires_at = EXCLUDED.expires_at
     WHERE previous.expires_at <= clock_timestamp()
     RETURNING key_hash
   `, [...identity, requestHash])
   if (!claimed) {
     const [row] = await sql.query(`
-      SELECT request_hash, response FROM core.platform_creation_requests WHERE actor_id = $1 AND operation = $2 AND key_hash = $3
+      SELECT request_hash, response FROM ${table} WHERE ${keyFilter}
     `, identity)
     const previous = storedResult.safeParse(row)
     if (!previous.success) throw new WfError('db.invalid_creation_request', 'Invalid stored creation request')
@@ -42,8 +62,8 @@ export async function replayCreation<Body extends Record<string, unknown>>(
   }
   const response = await create()
   await sql.query(`
-    UPDATE core.platform_creation_requests SET response = $4::jsonb, expires_at = clock_timestamp() + interval '24 hours'
-    WHERE actor_id = $1 AND operation = $2 AND key_hash = $3
+    UPDATE ${table} SET response = ${valueParam}::jsonb, expires_at = clock_timestamp() + interval '24 hours'
+    WHERE ${keyFilter}
   `, [...identity, response])
   return response
 }

@@ -73,6 +73,7 @@ core.users (
 core.roles (
   id text PK, tenant_id text NOT NULL, key text NOT NULL, name text NOT NULL,
   permissions text[] NOT NULL, is_system boolean NOT NULL DEFAULT false,
+  archived_at timestamptz, revision bigint NOT NULL DEFAULT 1,
   UNIQUE (tenant_id, key), UNIQUE (tenant_id, id)
 )
 core.memberships (
@@ -115,6 +116,8 @@ core.api_keys (
 Yeni tenant kurulumu, ilgili satırları ve `tenant.created` ile ilk `member.joined` event'lerini `withPlatform('tenancy')` transaction'ında hedef tenant kimliğiyle yazar. `core.platform_creation_requests` platform oluşturma işlemlerinin idempotency kayıtlarını aktör, eylem ve anahtar özetiyle ayırır. Başarılı yanıt ve sona erme zamanı aynı transaction'da saklanır. Yeni oluşturma isteklerinde süresi dolan kayıtlar sınırlı gruplar halinde temizlenir. Uygulama rolüne tablo izni verilmez.
 
 `0010_platform_resource_revisions.sql`, mevcut plan ve tenant satırlarına başlangıç revizyonu verir. Postgres trigger'ı her satır güncellemesinde revizyonu artırır. Platform PATCH mevcut satırı kilitledikten sonra revizyon etiketini karşılaştırır ve değişiklik event'ini aynı transaction'da yazar.
+
+`0011_tenant_role_management.sql` rol revizyonu, arşiv zamanı ve RLS korumalı `core.tenant_creation_requests` tablosunu ekler. Tenant oluşturma istekleri tenant, aktör, işlem ve anahtar özetiyle ayrılır. Aktif veya davetli üyelikler ve role atanmış workspace grant'leri aktif rol ister. Rol arşivi rolü kilitleyip bağlı kayıtları denetler. Arşivlenmiş roller izin çözümlemesinde kullanılmaz.
 
 TOTP, `auth_identities` satırında `provider = 'totp'` ve `subject = user_id` kullanır. Bekleyen kaydın şifreli sırrı oturum kimliği ve son kullanma zamanı ile saklanır. Etkin kayıt şifreli sırrı, son başarılı TOTP adımını ve kalan kurtarma kodlarının özetlerini taşır.
 

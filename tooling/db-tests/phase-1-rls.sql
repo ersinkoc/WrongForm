@@ -18,8 +18,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 22 THEN
-    RAISE EXCEPTION 'The Phase 1 core migrations must create 22 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 23 THEN
+    RAISE EXCEPTION 'The Phase 1 core migrations must create 23 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.platform_creation_requests', 'SELECT,INSERT,UPDATE,DELETE') THEN
     RAISE EXCEPTION 'Tenant connection can access platform creation requests';
@@ -41,6 +41,8 @@ BEGIN
     INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES (tenant, 'tenant-' || suffix, suffix, 'active', 'pln_dev');
     INSERT INTO core.users (id, email, name) VALUES ('usr_' || suffix, suffix || '@example.test', suffix);
     INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ('rol_' || suffix, tenant, 'owner', 'Owner', '{}');
+    INSERT INTO core.tenant_creation_requests (tenant_id, actor_id, operation, key_hash, request_hash, expires_at)
+      VALUES (tenant, 'usr_' || suffix, 'role.create', 'fixture-key', 'fixture-request', now() + interval '1 day');
     INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status)
       VALUES ('mem_' || suffix, tenant, 'usr_' || suffix, 'rol_' || suffix, 'active');
     INSERT INTO core.workspaces (id, tenant_id, name) VALUES ('ws_' || suffix, tenant, 'Workspace');
@@ -86,7 +88,8 @@ BEGIN
     ('tenants', 'id'), ('roles', 'tenant_id'), ('memberships', 'tenant_id'),
     ('workspaces', 'tenant_id'), ('workspace_grants', 'tenant_id'), ('api_keys', 'tenant_id'),
     ('tenant_plugins', 'tenant_id'), ('secrets', 'tenant_id'), ('outbox', 'tenant_id'),
-    ('audit_seq', 'tenant_key'), ('audit_log', 'tenant_id'), ('event_consumptions', 'tenant_id'), ('event_deliveries', 'tenant_id')
+    ('audit_seq', 'tenant_key'), ('audit_log', 'tenant_id'), ('event_consumptions', 'tenant_id'), ('event_deliveries', 'tenant_id'),
+    ('tenant_creation_requests', 'tenant_id')
   ) AS tenant_tables(table_name, scope_column) LOOP
     EXECUTE format('SELECT count(*) FROM core.%I', scoped.table_name) INTO visible;
     IF visible <> 0 THEN RAISE EXCEPTION 'Rows visible without tenant in %', scoped.table_name; END IF;
@@ -110,6 +113,8 @@ BEGIN
           USING other_tenant, tenant;
         RAISE EXCEPTION 'Cross-tenant reassignment succeeded in %', scoped.table_name;
       EXCEPTION WHEN insufficient_privilege THEN NULL;
+      WHEN foreign_key_violation THEN
+        IF scoped.table_name NOT IN ('memberships', 'workspace_grants') THEN RAISE; END IF;
       END;
     END LOOP;
     PERFORM set_config('app.tenant_id', '', true);

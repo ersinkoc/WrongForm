@@ -45,6 +45,8 @@ export const roles = core.table('roles', {
   name: text('name').notNull(),
   permissions: text('permissions').array().notNull(),
   isSystem: boolean('is_system').notNull().default(false),
+  archivedAt: timestamptz('archived_at'),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
 }, table => [
   unique('roles_tenant_id_key_key').on(table.tenantId, table.key),
   unique('roles_tenant_id_id_key').on(table.tenantId, table.id),
@@ -64,6 +66,7 @@ export const memberships = core.table('memberships', {
   check('memberships_status_check', sql`${table.status} IN ('invited', 'active', 'removed')`),
   unique('memberships_tenant_id_user_id_key').on(table.tenantId, table.userId),
   index('memberships_active_user_idx').on(table.userId, table.tenantId).where(sql`${table.status} = 'active'`),
+  index('memberships_live_role_idx').on(table.tenantId, table.roleId).where(sql`${table.status} IN ('active', 'invited')`),
   foreignKey({
     name: 'memberships_tenant_id_role_id_fkey',
     columns: [table.tenantId, table.roleId],

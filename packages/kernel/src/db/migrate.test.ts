@@ -77,6 +77,7 @@ const coreFiles = [
   '0006_magic_login_tokens.sql', '0007_identity_memberships.sql', '0008_workspace_grants_lookup.sql',
   '0009_platform_creation_requests.sql',
   '0010_platform_resource_revisions.sql',
+  '0011_tenant_role_management.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {
