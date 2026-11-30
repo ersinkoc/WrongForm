@@ -168,6 +168,7 @@ interface ExprFunctionDef {
 
 - `matches` ikinci argümanı **literal string** olmak zorundadır (çalışma zamanında üretilen desen yasak).
 - Yayın öncesi desen denetimi: en fazla 200 karakter; iç içe niceleyici yok (`(a+)+`, `(a*)*` gibi yıldız yüksekliği > 1 yasak); geri referans yok; lookbehind yok. Geçmeyen desen `expr.regex_unsafe` hatasıdır.
+- `checkRegexSafety`, bu kontrollerden sonra deseni ECMAScript Unicode (`u`) grameriyle doğrular ve desen üzerinde eşleştirme çalıştırmaz. Çalışma zamanı ayrıca eşleştirmenin iş yükünü sınırlar. Bir desenin yayın denetiminden geçmesi, geri izlemeli bir çalıştırıcı için süre garantisi vermez.
 - `matches` uygulandığı string en fazla 10.000 karakterdir; uzunsa `false`.
 - Aynı kural validator'larda (`core-validators/pattern`) da geçerlidir.
 
@@ -208,6 +209,7 @@ Engine, şemayı **hücrelere** ayırır. Her hücre bir ifade ve bir sonuç ta�
 - Kenar kuralları: bir hücre, referans verdiği her key'in **değer** hücresine ve o key'in **etkin görünürlük ve enabled** hücrelerine bağımlıdır (etkin değer bunlara bağlı olduğu için).
 - Döngü (`A.visible` → `B` değeri, `B.visible` → `A` değeri) `expr.cycle` yayın hatasıdır; hata mesajı döngüdeki hücreleri sırayla listeler.
 - Topolojik sıra yayın öncesi hesaplanır ve `FormAnalysis` içinde önbelleğe alınır.
+- Grafikte önce bağımlılık, sonra onu kullanan hücre gelir. Bağımlılık listeleri sabit giriş sırasıyla çözülür. Artımlı değerlendirme için ters kenarlar da elde edilir. Döngü tanılaması başlangıç hücresini son öğede tekrarlayarak kapalı yolu gösterir.
 
 ### 9.4 Artımlı değerlendirme
 

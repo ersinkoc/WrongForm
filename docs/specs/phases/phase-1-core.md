@@ -207,11 +207,19 @@ core.rate_limit_buckets (
   - Hatalı girdilerde exception yok; `Result` döner.
 - Doğrulama: 10.000 gidiş-dönüş örneği ve konumlu hata testleri Node ve Chromium'da geçer. Engine ifade ayrıştırıcısı satır kapsamı %99,08.
 
+### P1-T04a — Engine: bağımlılık grafiği ve desen denetimi
+- [x] Durum
+- Bağımlılık: P1-T03
+- Referans: `05 §7, §9.3`
+- Dosyalar: `packages/engine/src/analysis/{graph,regex-safety}.ts`
+- İş: Hücreler için topolojik sıra ve ters bağımlılıkları üret. Döngünün hücrelerini oluşan sırayla göster. Desenlerin yayın denetimini `matches` ve pattern validator tarafından paylaşılabilir kıl.
+- Kabul kriterleri: Kendine dönen ve dolaylı kenarlar kapalı yol olarak raporlanır. Geçerli desenler kabul edilir. İç içe niceleyici, geri referans, lookbehind, hatalı sözdizimi ve 200 karakterin üstündeki desenler reddedilir.
+
 ### P1-T04 — Engine: statik analiz
 - [ ] Durum
-- Bağımlılık: P1-T03
+- Bağımlılık: P1-T04a
 - Referans: `05 §3, §4, §7, §9.3`, `04 §13`
-- Dosyalar: `packages/engine/src/analysis/{refs,types,graph,analyze-form,regex-safety}.ts`
+- Dosyalar: `packages/engine/src/analysis/{refs,types,analyze-form}.ts`
 - İş:
   - Referans çıkarımı (kapsam farkındalıklı: repeat içi `$item`, `$parent`).
   - Tip çıkarımı ve denetimi: alan tiplerinin `exprType`'ı `EngineRegistry` üzerinden; fonksiyon imzaları.
