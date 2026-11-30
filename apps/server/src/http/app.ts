@@ -6,6 +6,7 @@ import { createHttpAdapter } from './adapter.js'
 import type { HttpApp } from './adapter.js'
 import { jsonResponse } from './json.js'
 import type { HttpRoute } from './route.js'
+import type { HttpSecurityOptions } from './security.js'
 
 type ReadinessCheck = () => boolean | Promise<boolean>
 
@@ -17,6 +18,7 @@ export interface HttpAppOptions {
     readonly criticalPlugins: ReadinessCheck
   }
   readonly routes?: readonly HttpRoute[]
+  readonly security?: HttpSecurityOptions
 }
 
 const noStore = { 'Cache-Control': 'no-store' } as const
@@ -62,5 +64,5 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
     ...(options.routes ?? []),
   ]
   const openApi = createOpenApiDocument(options.version, routes)
-  return createHttpAdapter(routes)
+  return createHttpAdapter(routes, options.security)
 }

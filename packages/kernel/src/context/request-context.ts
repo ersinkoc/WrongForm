@@ -13,10 +13,11 @@ export interface PermissionSet {
 export interface RequestContext {
   readonly tenantId: string | null
   readonly requestId: string
-  readonly actor: Actor
+  readonly actor: Actor | null
   readonly locale: string
   readonly permissions: PermissionSet
   readonly now: Date
+  readonly clientIp?: string | null
 }
 
 export class RequestContextStore {

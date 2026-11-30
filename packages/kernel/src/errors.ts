@@ -38,7 +38,7 @@ function problemStatus(code: ErrorCode): readonly [number, string] {
   if (code === 'http.unsupported_media_type') return [415, 'Unsupported Media Type']
   if (code.endsWith('.not_found')) return [404, 'Not Found']
   if (code === 'auth.unauthenticated' || code === 'auth.invalid_credentials') return [401, 'Unauthorized']
-  if (code === 'auth.forbidden') return [403, 'Forbidden']
+  if (code === 'auth.forbidden' || code === 'auth.csrf_invalid') return [403, 'Forbidden']
   if (code.startsWith('validation.')) return [422, 'Validation failed']
   if (code.startsWith('conflict.')) return [409, 'Conflict']
   if (code === 'rate_limited') return [429, 'Too Many Requests']

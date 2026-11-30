@@ -1,11 +1,11 @@
 import type { EventEnvelope, EventSubject } from '@wrongform/plugin-sdk'
-import type { RequestContext } from '../context/request-context.js'
+import type { Actor, RequestContext } from '../context/request-context.js'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { newId } from '../ids.js'
 import { eventEnvelopeSchema } from './catalog.js'
 import type { EventCatalog } from './catalog.js'
 
-export type EventOrigin = Pick<RequestContext, 'tenantId' | 'actor' | 'requestId' | 'now'>
+export type EventOrigin = Pick<RequestContext, 'tenantId' | 'requestId' | 'now'> & { readonly actor: Actor }
 
 export interface EmitEventOptions {
   readonly subject: EventSubject

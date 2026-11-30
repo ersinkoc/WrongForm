@@ -44,13 +44,13 @@ function fixture(development = false, kernel?: PluginAssetsOptions['kernel']) {
       {
         method: 'get', path: '/test-page', operationId: 'testPage', summary: 'Client module test page',
         responses: { 200: { description: 'HTML' } },
-        async handler({ request }) {
+        async handler({ request, cspNonce }) {
           const map = await assets.importMap('active', { entry: 'runtime', pluginIds: new Set(['demo-client']) })
           const integrity = new URL(request.url).searchParams.has('bad-integrity')
             ? { ...map.integrity, [sharedUrl]: runtime.integrity }
             : map.integrity
-          return new Response(`<script type="importmap">${JSON.stringify({ ...map, integrity })}</script>
-            <script type="module">
+          return new Response(`<script type="importmap" nonce="${cspNonce}">${JSON.stringify({ ...map, integrity })}</script>
+            <script type="module" nonce="${cspNonce}">
               try {
                 const { default: greeting } = await import("${entrySpecifier}");
                 document.title = greeting;

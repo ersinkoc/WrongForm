@@ -18,6 +18,7 @@ function isProxyAddress(value: string): boolean {
   if (family === 0 || address.includes('%') || extra.length) return false
   return prefix === undefined || (/^(0|[1-9]\d{0,2})$/.test(prefix) && Number(prefix) <= (family === 4 ? 32 : 128))
 }
+export const trustedProxySchema = v.string().refine(isProxyAddress, 'Expected an IP address or CIDR range.')
 
 const http = endpoint(['http:', 'https:'])
 const postgres = endpoint(['postgres:', 'postgresql:'])
@@ -29,7 +30,7 @@ const masterKey = v.string().length(44).refine(value => {
 const security = v.strictObject({
   sessionTtlHours: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).default(12),
   mfaRequiredForPlatformAdmins: v.boolean().default(true),
-  trustedProxies: v.array(v.string().refine(isProxyAddress, 'Expected an IP address or CIDR range.')).default(() => []),
+  trustedProxies: v.array(trustedProxySchema).default(() => []),
 }).default(() => ({ sessionTtlHours: 12, mfaRequiredForPlatformAdmins: true, trustedProxies: [] }))
 
 export const wrongformConfigSchema = v.strictObject({

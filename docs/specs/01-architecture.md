@@ -75,14 +75,17 @@ Her istek bir `RequestContext` taşır ve `AsyncLocalStorage` ile yayılır:
 interface RequestContext {
   requestId: string
   tenantId: TenantId | null        // platform admin isteklerinde null
-  actor: Actor                      // user | respondent | apiKey | system | plugin
+  actor: Actor | null               // user | respondent | apiKey | system | plugin
   locale: string
   permissions: PermissionSet        // çözülmüş yetkiler
   now: Date                         // isteğin başlangıç zamanı
+  clientIp?: string | null           // HTTP bağlantısının güvenilen proxy çözümlemesi
 }
 ```
 
 Bağlam deposu her kernel örneğine özeldir. Yetki kümesi tenant düzeyi izinleri ve workspace kimliğiyle anahtarlanan izin kümelerini taşır. Bağlam gerektiren çağrı, etkin istek yoksa `request.no_context` döndürür.
+
+HTTP bağlamı anonim olarak başlar ve `actor: null` taşır. Kimlik doğrulamayı kullanan rotalar, sunucunun doğruladığı kimliği ve tenant izinlerini handler kapsamına alır. Kalıcı event üreticisi somut bir actor belirtir.
 
 Veritabanı işlemleri `withTenant(tenantId, tx => ...)` içinde yapılır; bu yardımcı transaction başında `SET LOCAL app.tenant_id = $1` ve `SET LOCAL app.actor_id = $2` çalıştırır. RLS politikaları bu değişkenleri okur (`03-data-model.md §2`).
 

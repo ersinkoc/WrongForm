@@ -82,7 +82,7 @@ class WfError extends Error {
 ```
 
 - Kod → HTTP: `http.invalid_json` 400, `*.not_found` 404, `auth.unauthenticated` 401, `auth.forbidden` 403, `http.unsupported_media_type` 415, `validation.*` 422, `conflict.*` 409, `rate_limited` 429, `quota.*` 402, `plugin.*` 500/503, diğer 500.
-- `auth.invalid_credentials` 401 ve `plugin.unavailable` 503 döner. 5xx yanıtları genel açıklama taşır. Yanıta neden zinciri ve iç hata detayları eklenmez. Doğrulama sorunları yalnız yanıtın belgelenmiş alanlarını içerir.
+- `auth.invalid_credentials` 401, `auth.csrf_invalid` 403 ve `plugin.unavailable` 503 döner. 5xx yanıtları genel açıklama taşır. Yanıta neden zinciri ve iç hata detayları eklenmez. Doğrulama sorunları yalnız yanıtın belgelenmiş alanlarını içerir.
 - `engine` ve `schema` exception fırlatmaz; `Result<T, Issue[]>` döner (`@oxog/vld`'nin `Ok`/`Err` tipleri).
 - Hata mesajları kullanıcıya gidiyorsa i18n anahtarıyla üretilir (`§6`).
 

@@ -14,7 +14,10 @@ export async function startHttpListener({ app, hostname, port, drainTimeoutMs = 
   if (!Number.isInteger(drainTimeoutMs) || drainTimeoutMs < 1 || drainTimeoutMs > 2_147_483_647) {
     throw new RangeError('HTTP drain timeout must be a positive timer duration')
   }
-  const server = createServer(getRequestListener(request => app.fetch(request), { overrideGlobalObjects: false }))
+  const server = createServer(getRequestListener(
+    (request, { incoming }) => app.fetch(request, incoming.socket.remoteAddress),
+    { overrideGlobalObjects: false },
+  ))
   server.listen(port, hostname)
   await once(server, 'listening')
   const address = server.address()

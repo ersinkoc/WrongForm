@@ -38,10 +38,11 @@ test('production browser assets resolve through one import map and share React w
     const app = createHttpApp({ version: '1.0.0', readiness, routes: [shared.route, {
       method: 'get', path: '/test-page', operationId: 'getBrowserTestPage', summary: 'Browser test page',
       responses: { 200: { description: 'HTML' } },
-      handler: () => new Response(`
+      handler: ({ cspNonce }) => new Response(`
         <div id="root"></div>
-        <script type="importmap">${JSON.stringify(map)}</script>
-        <script type="module">
+        <script>document.title = 'Nonced script was bypassed'</script>
+        <script type="importmap" nonce="${cspNonce}">${JSON.stringify(map)}</script>
+        <script type="module" nonce="${cspNonce}">
           import React, { useState } from 'react';
           import { createPortal } from 'react-dom';
           import { createRoot } from 'react-dom/client';
@@ -85,11 +86,13 @@ test('production browser assets resolve through one import map and share React w
         const address = server.address ?? expect.unreachable('Expected a listening address')
         const errors: string[] = []
         page.on('pageerror', error => errors.push(error.message))
-        await page.goto(`http://127.0.0.1:${address.port}/test-page`)
+        const pageResponse = await page.goto(`http://127.0.0.1:${address.port}/test-page`)
+        expect(pageResponse?.headers()['cache-control']).toBe('no-store')
         const counter = page.getByRole('button', { name: '0', exact: true })
         await vi.waitFor(async () => expect(await counter.count(), errors.join('\n')).toBe(1))
         await counter.click({ timeout: 5_000 })
         await vi.waitFor(async () => expect(await page.getByRole('button', { name: '1', exact: true }).count()).toBe(1))
+        expect(await page.title()).toBe('')
       } finally {
         await browser.close()
       }

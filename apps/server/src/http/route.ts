@@ -6,6 +6,8 @@ export type JsonSchemaSource = v.Schema<unknown, unknown, unknown>
 export interface HttpRequest {
   readonly request: Request
   readonly requestId: string
+  readonly clientIp: string | null
+  readonly cspNonce: string
   readonly params: Readonly<Record<string, string>>
 }
 
@@ -27,6 +29,7 @@ export interface HttpRoute {
   readonly path: `/${string}`
   readonly operationId: string
   readonly summary: string
+  readonly authentication?: 'optional' | 'required'
   readonly parameters?: readonly HttpParameter[]
   readonly requestBody?: JsonSchemaSource
   readonly responses: Readonly<Record<number, HttpResponseContract>>

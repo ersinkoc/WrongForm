@@ -92,8 +92,10 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 ### 2.3 HTTP kabuğu
 
 - Varsayılan Hono (P1-T01 spike'ı `@oxog/spark`'ı kabul ederse ADR ile değişir; route kodu `apps/server/src/http/adapter.ts` arkasında soyutlanır).
-- Middleware sırası: request id → gerçek IP (trustedProxies) → RequestContext başlat → güvenlik header'ları (CSP, HSTS, X-Content-Type-Options, Referrer-Policy) → CSRF → kimlik çözümleme → tenant çözümleme → rate limit → route → hata eşleme (Problem Details).
-- CSRF: cookie ile kimlik doğrulanan durum değiştiren isteklerde `X-WF-CSRF` header'ı, `wf_csrf` cookie'si ile eşleşmeli (double submit). API anahtarlı istekler muaf.
+- Middleware sırası: request id → güvenilen proxy zincirinden istemci IP'si → anonim RequestContext → kimlik bilgisini doğrula → CSRF → doğrulanan actor, tenant ve izin bağlamını etkinleştir → rate limit → route → Problem Details ve güvenlik header'ları.
+- İstemci IP'si TCP eşinin adresinden başlar. `X-Forwarded-For` sağdan sola yalnız `trustedProxies` eşleşmeleri boyunca izlenir ve ilk güvenilmeyen adres seçilir. Zincirin kullanılan bölümünde geçersiz adres varsa TCP eşine dönülür. IPv4 eşlemeli IPv6 adresleri tek IPv4 biçimine alınır.
+- CSRF: doğrulanmış cookie oturumuyla durum değiştiren isteklerde `X-WF-CSRF` ve tekil `wf_csrf` cookie'si, sunucunun oturuma bağladığı CSRF token'ıyla eşleşmelidir. Başarısızlık `403 auth.csrf_invalid` döner. Doğrulanmış API anahtarı ve respondent token'ı bu kontrolden muaftır.
+- HTTP yanıtları `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` ve CSP taşır. CSP, aynı origin modüllerine ve istek başına nonce'lu script ve stil öğelerine izin verir. HTML yanıtları önbelleğe alınmaz. Faz 1 varsayılanında iframe içinde gösterim kapalıdır. HTTPS public URL yapılandırıldığında HSTS uygulanır.
 - Rate limit: Postgres tabanlı kayan pencere (`core.rate_limit_buckets`, §2.8); anahtarlar `login:<email>`, `login-ip:<ip>`, `magic:<email>`, `api:<keyId>`. Süreç içi kısa önbellek (`@oxog/cachekeeper`) ile DB yükü azaltılır.
 - Statik: `/admin/*` → `apps/admin/dist`, SPA fallback; `/_plugins/*` immutable cache.
 - **Import map** (`apps/server/src/http/import-map.ts`): güvenilir tenant bağlamında etkin eklentilerin seçilen istemci girişleri ve dağıtımın sağladığı ortak modül URL'leri, her biri için SRI (`01 §7`).
@@ -664,9 +666,17 @@ core.rate_limit_buckets (
 - İş: React, React DOM, JSX runtime, SDK, UI ve vld girişlerini tek üretim ESM grafiğinde paketle. Sunucu çıktısına manifesti ve dosyaları ekle. Açılışta doğrulanmış giriş ve parçaları sürümlü yoldan sun ve import map'e bütünlük değerlerini aktar.
 - Kabul kriterleri: `pnpm build` sunucu dağıtımında doğrulanabilir modüller üretir. Chromium bunları import map ile yükler ve React hook kullanan bir UI bileşenini işler. Eksik veya değişen dağıtım dosyası açılışta reddedilir.
 
+### P1-T16e — HTTP istek bağlamı ve güvenlik politikası
+- [x] Durum
+- Bağımlılık: P1-T07, P1-T07ga, P1-T16b, P1-T16d
+- Referans: `01 §5, §7`, `02 §11`, `07 §1, §2`, bu dosya §2.3
+- Dosyalar: `apps/server/src/{index,http/*}.ts`, `packages/kernel/src/{config/schema,context/request-context,errors,events/outbox}.ts`
+- İş: Bağlantı eşinden istemci IP'sini çöz. Anonim ve kimliği doğrulanmış bağlamları kernel deposuna taşı. Oturum doğrulayıcısının verdiği oturuma bağlı CSRF token'ını denetle ve güvenlik başlıklarını uygula.
+- Kabul kriterleri: Güvenilmeyen proxy başlığı IP'yi değiştiremez. Eşzamanlı isteklerde kernel bağlamları ayrıdır. Geçerli oturum token çiftine izin verilir ve doğrulanmış API anahtarı muaf tutulur. Normal yanıtlar ve Problem Details aynı güvenlik başlıklarını taşır.
+
 ### P1-T16 — `apps/server` kabuğu
 - [ ] Durum
-- Bağımlılık: P1-T16d, P1-T07g, P1-T09, P1-T10, P1-T12
+- Bağımlılık: P1-T16e, P1-T07g, P1-T09, P1-T10, P1-T12
 - Referans: `01 §3, §5, §7, §12`, `07 §1, §2`, bu dosya §2.3
 - Dosyalar: `apps/server/src/{main,cli}.ts`, `http/*`, `api/schemas/*`, `openapi.ts`
 - İş: modlar (`all/api/worker`), middleware zinciri, Problem Details eşleme, OpenAPI üretimi (vld `toJSONSchema`), `/healthz` `/readyz` (`@oxog/health`), statik servis, eklenti bundle servisi ve import map üretimi, OpenTelemetry (opsiyonel), graceful shutdown.

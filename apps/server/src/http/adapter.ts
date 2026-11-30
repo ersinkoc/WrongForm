@@ -1,15 +1,20 @@
-import { newId, toProblem, WfError } from '@wrongform/kernel'
+import { randomBytes } from 'node:crypto'
+import { newId, RequestContextStore, toProblem, WfError } from '@wrongform/kernel'
+import type { RequestContext } from '@wrongform/kernel'
 import { Hono } from 'hono'
+import { createClientIpResolver } from './client-ip.js'
 import { routePath } from './route.js'
-import type { HttpParameter, HttpRoute } from './route.js'
+import type { HttpParameter, HttpRequest, HttpRoute } from './route.js'
+import { checkSessionCsrf, createResponsePolicy } from './security.js'
+import type { HttpSecurityOptions } from './security.js'
 
-type ServerEnvironment = { Bindings: { readonly requestId: string } }
+type ServerEnvironment = { Bindings: { readonly scope: RequestContext; readonly cspNonce: string } }
 
 function problemResponse(error: unknown, requestId: string): Response {
   const problem = toProblem(error, requestId)
   return Response.json(problem, {
     status: problem.status,
-    headers: { 'Content-Type': 'application/problem+json', 'Cache-Control': 'no-store', 'X-Request-ID': requestId },
+    headers: { 'Content-Type': 'application/problem+json', 'Cache-Control': 'no-store' },
   })
 }
 
@@ -37,34 +42,58 @@ function validateParameters(request: Request, params: Record<string, string>, pa
 }
 
 export interface HttpApp {
-  fetch(request: Request): Promise<Response>
+  fetch(request: Request, peerAddress?: string): Promise<Response>
 }
 
-export function createHttpAdapter(routes: readonly HttpRoute[]): HttpApp {
+export function createHttpAdapter(routes: readonly HttpRoute[], security: HttpSecurityOptions = {}): HttpApp {
+  const requests = security.requests ?? new RequestContextStore()
+  const resolveClientIp = createClientIpResolver(security.trustedProxies ?? [])
+  const applyResponsePolicy = createResponsePolicy(security.publicUrl)
   const router = new Hono<ServerEnvironment>()
-  router.use('*', async (context, next) => {
-    await next()
-    context.header('X-Request-ID', context.env.requestId)
-  })
-  router.notFound(context => problemResponse(new WfError('http.not_found', 'The requested route was not found'), context.env.requestId))
-  router.onError((error, context) => problemResponse(error, context.env.requestId))
+  router.notFound(context => problemResponse(new WfError('http.not_found', 'The requested route was not found'), context.env.scope.requestId))
+  router.onError((error, context) => problemResponse(error, context.env.scope.requestId))
 
   for (const route of routes) {
-    router.on(route.method.toUpperCase(), routePath(route), context => {
+    router.on(route.method.toUpperCase(), routePath(route), async context => {
       const request = context.req.raw
       const params = context.req.param()
-      if (route.parameters?.length) validateParameters(request, params, route.parameters)
-      return route.handler({ request, params, requestId: context.env.requestId })
+      const { scope, cspNonce } = context.env
+      const input: HttpRequest = { request, params, requestId: scope.requestId, clientIp: scope.clientIp ?? null, cspNonce }
+      const identity = route.authentication ? await security.authenticate?.(input) : undefined
+      const dispatch = () => {
+        if (route.parameters?.length) validateParameters(request, params, route.parameters)
+        return route.handler(input)
+      }
+      if (!identity) {
+        if (route.authentication === 'required') throw new WfError('auth.unauthenticated', 'Authentication is required')
+        return dispatch()
+      }
+      checkSessionCsrf(request, identity)
+      return requests.run({
+        ...scope,
+        tenantId: identity.tenantId,
+        actor: { kind: identity.kind === 'session' ? 'user' : identity.kind, id: identity.id },
+        permissions: identity.permissions,
+        locale: identity.locale ?? scope.locale,
+      }, dispatch)
     })
   }
   return {
-    async fetch(request) {
+    async fetch(request, peerAddress) {
       const requestId = newId('req')
-      try {
-        return await router.fetch(request, { requestId })
-      } catch (error) {
-        return problemResponse(error, requestId)
+      const cspNonce = randomBytes(16).toString('base64')
+      const scope: RequestContext = {
+        requestId, tenantId: null, actor: null, locale: 'en', now: new Date(),
+        clientIp: resolveClientIp(peerAddress, request.headers.get('x-forwarded-for')),
+        permissions: { tenant: new Set(), workspaces: new Map() },
       }
+      return requests.run(scope, async () => {
+        try {
+          return applyResponsePolicy(await router.fetch(request, { scope, cspNonce }), requestId, cspNonce)
+        } catch (error) {
+          return applyResponsePolicy(problemResponse(error, requestId), requestId, cspNonce)
+        }
+      })
     },
   }
 }
