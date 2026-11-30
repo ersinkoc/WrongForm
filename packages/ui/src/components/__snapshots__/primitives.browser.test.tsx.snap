@@ -1,0 +1,48 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`renders accessible controls and keyboard interactions in dark rtl 1`] = `
+[
+  {
+    "describedBy": null,
+    "for": null,
+    "id": null,
+    "tag": "button",
+    "text": "Clear validation",
+  },
+  {
+    "describedBy": null,
+    "for": "email",
+    "id": null,
+    "tag": "label",
+    "text": "Email *",
+  },
+  {
+    "describedBy": "email-description email-error",
+    "for": null,
+    "id": "email",
+    "tag": "input",
+    "text": "",
+  },
+  {
+    "describedBy": null,
+    "for": null,
+    "id": "email-error",
+    "tag": "div",
+    "text": "Email is required.",
+  },
+  {
+    "describedBy": null,
+    "for": "notes",
+    "id": null,
+    "tag": "label",
+    "text": "Notes",
+  },
+  {
+    "describedBy": null,
+    "for": null,
+    "id": null,
+    "tag": "h2",
+    "text": "No submissions",
+  },
+]
+`;

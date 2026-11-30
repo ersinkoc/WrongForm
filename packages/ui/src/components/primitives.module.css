@@ -1,0 +1,184 @@
+.button,
+.control {
+  box-sizing: border-box;
+  min-block-size: var(--wf-control-size);
+  border: 1px solid transparent;
+  border-radius: var(--wf-radius);
+  font-family: var(--wf-font-family);
+  font-size: var(--wf-font-size-base);
+  line-height: var(--wf-line-height);
+  transition: background-color var(--wf-motion-duration) var(--wf-motion-easing),
+    border-color var(--wf-motion-duration) var(--wf-motion-easing);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--wf-space-2);
+  padding-block: var(--wf-space-1);
+  padding-inline: var(--wf-space-3);
+  background-color: var(--wf-color-primary);
+  color: var(--wf-color-primary-contrast);
+  font-weight: var(--wf-font-weight-medium);
+  cursor: pointer;
+}
+
+.button[data-variant='secondary'] {
+  border-color: var(--wf-color-border);
+  background-color: var(--wf-color-surface);
+  color: var(--wf-color-text);
+}
+
+.button[data-variant='danger'] {
+  background-color: var(--wf-color-danger);
+  color: var(--wf-color-surface);
+}
+
+.button[data-variant='ghost'] {
+  background-color: transparent;
+  color: var(--wf-color-text);
+}
+
+.button:enabled:hover {
+  box-shadow: var(--wf-shadow-small);
+}
+
+.button:disabled,
+.control:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.button:focus-visible,
+.control:focus-visible {
+  outline: 2px solid var(--wf-color-focus);
+  outline-offset: 2px;
+}
+
+.iconButton {
+  min-inline-size: var(--wf-control-size);
+  padding-inline: var(--wf-space-1);
+}
+
+.iconButton > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.control {
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding-block: var(--wf-space-2);
+  padding-inline: var(--wf-space-3);
+  border-color: var(--wf-color-border);
+  background-color: var(--wf-color-surface);
+  color: var(--wf-color-text);
+}
+
+.control[aria-invalid='true'] {
+  border-color: var(--wf-color-danger);
+}
+
+.control::placeholder {
+  color: var(--wf-color-muted);
+  opacity: 1;
+}
+
+.textarea {
+  min-block-size: calc(2 * var(--wf-control-size));
+  resize: vertical;
+  resize: block;
+}
+
+.field {
+  display: grid;
+  gap: var(--wf-space-2);
+  min-inline-size: 0;
+  color: var(--wf-color-text);
+  font-family: var(--wf-font-family);
+  line-height: var(--wf-line-height);
+  text-align: start;
+}
+
+.label {
+  inline-size: fit-content;
+  font-weight: var(--wf-font-weight-medium);
+}
+
+.description,
+.error {
+  color: var(--wf-color-muted);
+  font-size: var(--wf-font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.error {
+  color: var(--wf-color-danger);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding-block: var(--wf-space-1);
+  padding-inline: var(--wf-space-2);
+  border-radius: var(--wf-radius-full);
+  background-color: var(--wf-color-background);
+  color: var(--wf-color-text);
+  font-family: var(--wf-font-family);
+  font-size: var(--wf-font-size-small);
+  font-weight: var(--wf-font-weight-medium);
+  line-height: var(--wf-line-height);
+}
+
+.badge[data-tone='success'] {
+  color: var(--wf-color-success);
+}
+
+.badge[data-tone='danger'] {
+  color: var(--wf-color-danger);
+}
+
+.card {
+  padding: var(--wf-space-4);
+  border: 1px solid var(--wf-color-border);
+  border-radius: var(--wf-radius);
+  background-color: var(--wf-color-surface);
+  color: var(--wf-color-text);
+  box-shadow: var(--wf-shadow-small);
+  font-family: var(--wf-font-family);
+}
+
+.skeleton {
+  display: block;
+  min-block-size: 1rem;
+  border-radius: var(--wf-radius);
+  background-color: var(--wf-color-border);
+  opacity: 0.22;
+  animation: skeletonPulse 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes skeletonPulse {
+  to { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}
+
+.emptyState {
+  display: grid;
+  justify-items: start;
+  gap: var(--wf-space-3);
+  padding: var(--wf-space-4);
+  color: var(--wf-color-text);
+  font-family: var(--wf-font-family);
+  text-align: start;
+}
+
+.emptyState > h2 {
+  margin: 0;
+  font-size: var(--wf-font-size-heading);
+  line-height: var(--wf-line-height);
+}

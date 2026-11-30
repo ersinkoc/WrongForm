@@ -108,6 +108,7 @@ class WfError extends Error {
 - UI primitive'leri: Radix UI. Doğrudan Radix kullanımı sadece `packages/ui` içinde; uygulamalar ve eklentiler `@wrongform/ui` bileşenlerini kullanır.
 - Stil: CSS Modules + tasarım token'ları (CSS değişkenleri, `packages/ui/src/tokens.css`). Tenant teması token'ları ezer. Sınıf birleştirme: `@oxog/classix`. Runtime CSS-in-JS yok.
 - Uygulama `@wrongform/ui/tokens.css` stil girişini yükler. `themeAttributes(options)` seçilen `light`, `dark` veya sistem renk modunu ve doğrulanmış tenant token'larını temanın kök öğesine bağlar. Renk değerleri üç veya altı basamaklı hex'tir. Font, temel boyut, radius ve yoğunluk sabit seçeneklerden gelir. Kök öğe yönü uygulama tarafından `dir` ile verilir.
+- UI bileşenleri için `@wrongform/ui/styles.css` yüklenir. Temel form kontrolleri yerel HTML semantiğini korur. `Field`, render fonksiyonuna kontrol kimliği, zorunluluk ve açıklama/hata ARIA bağlantılarını verir. `IconButton` görünür metin yerine erişilebilir bir `label` alır.
 - Durum: yerel durum için React state; paylaşılan durum için `@oxog/state`; sunucu verisi için `packages/sdk-js` + basit önbellek (`@oxog/cachekeeper`). TanStack Query kullanılmaz.
 - Formlar (admin ayar ekranları): `@oxog/formkeeper/react` + vld. (Runtime formları kendi engine'imizle çalışır; `formkeeper` kullanmaz.)
 - Erişilebilirlik: her etkileşimli öğe klavyeyle kullanılabilir, görünür focus, `aria-*` doğru; `axe` testleri CI'da.

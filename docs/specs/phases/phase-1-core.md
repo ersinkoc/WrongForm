@@ -680,9 +680,17 @@ core.rate_limit_buckets (
 - İş: Renk, tipografi, boşluk, radius, gölge ve hareket token'ları. Tema moduna ve tenant kapsamına CSS özel değerleri uygula.
 - Kabul kriterleri: Varsayılan açık ve koyu paletler, sistem tercihi, bağımsız ve iç içe tema kapsamları gerçek tarayıcıda çalışır. Geçersiz token değeri reddedilir.
 
+### P1-T21b — `@wrongform/ui` temel kontroller ve içerik
+- [x] Durum
+- Bağımlılık: P1-T21a
+- Referans: `02 §7`
+- Dosyalar: `packages/ui/src/{components/*,index.ts}`, `packages/ui/package.json`
+- İş: `Button`, `IconButton`, `Input`, `Textarea`, `Field`, `Badge`, `Card`, `Skeleton` ve `EmptyState`.
+- Kabul kriterleri: Temel bileşenler açık LTR ve koyu RTL bağlamlarında axe denetiminden geçer. Klavye sırası ve alan bağlantıları Chromium'da doğrulanır. RTL erişilebilirlik görünümü snapshot ile korunur.
+
 ### P1-T21 — `@wrongform/ui` temel tasarım sistemi
 - [ ] Durum
-- Bağımlılık: P1-T21a
+- Bağımlılık: P1-T21b
 - Referans: `02 §7`
 - Dosyalar: `packages/ui/src/{tokens.css,theme.ts,components/*,icons/*}`
 - İş: token'lar (renk, tipografi, boşluk, radius, gölge; açık/koyu), tenant teması token ezme API'si, Radix sarmalayıcıları: Button, IconButton, Input, Textarea, Select, Combobox, Checkbox, RadioGroup, Switch, Slider, Dialog, AlertDialog, Popover, Tooltip, DropdownMenu, ContextMenu, Tabs, Accordion, Toast, Badge, Card, Table (sanal liste `@oxog/scrollex` ile), Field (label + açıklama + hata + aria bağları), Skeleton, EmptyState. İkon seti (SVG, tree-shakeable). RTL ve `prefers-reduced-motion` desteği. Bileşen galerisi sayfası (`apps/docs`).
