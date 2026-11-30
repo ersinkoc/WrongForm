@@ -19,7 +19,7 @@
     "typecheck": "node node_modules/typescript-native/bin/tsc --noEmit && turbo run typecheck",
     "lint": "eslint eslint.config.mjs tooling && turbo run lint",
     "test": "vitest run --coverage",
-    "test:db": "node tooling/db-tests/run.ts",
+    "test:db": "node tooling/db-tests/run.ts && turbo run build --filter=@wrongform/kernel && WRONGFORM_DATABASE_TESTS=1 vitest run --project node packages/postgres/src/migrations.integration.test.ts",
     "test:spikes": "vitest run tooling/spikes",
     "codeguardian": "node tooling/codeguardian-rules/run.ts",
     "verify": "pnpm typecheck && pnpm lint && pnpm codeguardian && pnpm test",

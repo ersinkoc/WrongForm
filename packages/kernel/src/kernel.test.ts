@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import { createWrongformKernel } from './index.js'
-import type { PluginDiscoveryOptions } from './index.js'
+import type { DatabasePool, PluginDiscoveryOptions } from './index.js'
 
 const workspaces: string[] = []
 
@@ -122,6 +122,36 @@ test('a compatible version cycle rejects before evaluating modules', async () =>
   ])
   await expect(createWrongformKernel(options)).rejects.toThrow(/circular dependency/i)
   await expect(readFile(trace)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+test('startup waits for the migration transaction before evaluating server modules', async () => {
+  const { options, trace } = await bootFixture([
+    { id: 'boot-plugin', code: 'log("module loaded"); export default () => {}' },
+  ])
+  const seen: string[] = []
+  const installationPool: DatabasePool = {
+    async query() { throw new Error('Migrations must run in a transaction') },
+    async close() {},
+    async transaction(run) {
+      const result = await run({
+        async query(statement) {
+          if (statement.includes('to_regclass')) return [{ present: false }]
+          if (statement.startsWith('INSERT INTO core.schema_migrations')) seen.push('recorded')
+          return []
+        },
+      })
+      await expect(readFile(trace)).rejects.toMatchObject({ code: 'ENOENT' })
+      seen.push('committed')
+      return result
+    },
+  }
+  const kernel = await createWrongformKernel({ ...options, installationPool })
+  try {
+    expect(seen).toEqual(['recorded', 'committed'])
+    expect(await readFile(trace, 'utf8')).toBe('module loaded\n')
+  } finally {
+    await kernel.stop()
+  }
 })
 
 test('reloads a provider and its consumers in development without restarting unrelated plugins', async () => {

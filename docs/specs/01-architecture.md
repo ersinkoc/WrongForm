@@ -57,6 +57,8 @@ Tek Docker imajı `api`, `worker` ve `all` modlarını içerir. Chromium ayrı i
 
 Kurulum dizinindeki `wrongform.plugins.lock.json` biçimi `{ version: 1, plugins: { [id]: { package, version, trust, permissions } } }` olur. Kernel, konfigürasyonda listelenen npm paketlerini bu dizinden çözer. Paket ve dağıtım manifestinin sürümü kilitli kurulumla aynı olmalıdır. Manifestte yeni izin varsa doğrulama, kurulum onayı güncellenene kadar başarısız olur. `core` kaydı, sunucu tarafından sağlanan birinci parti eklenti listesinde kimlik ve paket adıyla eşleşmelidir. Dağıtım dosyalarının SHA-256 değerleri eklenti kodu çalıştırılmadan önce denetlenir.
 
+Kurulum bağlantısı verildiğinde kernel, doğrulanmış paketlerin migration'larını ilk sunucu modülü değerlendirilmeden önce uygular. Migration hatası açılışı reddeder. Geliştirme modundaki modül yenilemesi derlenmiş girişleri yeniler. Migration güncellemeleri kurulum akışı üzerinden uygulanır.
+
 Bir eklentinin `setup`'ı hata verirse: çekirdek eklentiyse süreç durur; platform eklentisiyse eklenti `failed` durumuna geçer, kayıtlı contribution'ları geri alınır, sistem devam eder ve admin panelde görünür (`@oxog/plugin` errorStrategy `isolate`).
 
 Setup ve `onStart` bağımlı eklentilerden önce sağlayıcıları çalıştırır. Eksik veya başarısız sağlayıcının tüketicisi kendi aşamasını atlayarak başarısız olur. Başlatma callback'i hata verdiğinde setup hatasıyla aynı güven seviyesi politikası uygulanır. Kapanışta tamamlanan setup'lar ters sırayla temizlenir. Her eklenti kendi `onStop` callback'lerini ters kayıt sırasıyla yürütür.

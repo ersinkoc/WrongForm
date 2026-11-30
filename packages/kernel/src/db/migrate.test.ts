@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
-import { runCoreMigrations } from './migrate.js'
+import { runCoreMigrations, runMigrations } from './migrate.js'
+import type { PluginMigrationSource } from './migrate.js'
 import type { DatabasePool, SqlExecutor } from './pools.js'
 
 const paths: string[] = []
@@ -15,7 +16,17 @@ async function migrationDirectory(files: Readonly<Record<string, string>>) {
   return path
 }
 
-function fixture() {
+async function pluginSource(id: string, body?: string, dependsOn: Record<string, string> = {}): Promise<PluginMigrationSource> {
+  const packageDirectory = await migrationDirectory({})
+  if (body !== undefined) {
+    const folder = join(packageDirectory, 'migrations')
+    await mkdir(folder)
+    await writeFile(join(folder, '0001_init.sql'), body)
+  }
+  return { packageDirectory, manifest: { id, version: '1.0.0', dependsOn } }
+}
+
+function fixture(isolated = true) {
   let hasLedger = false
   let ledger = new Map<string, string>()
   const commands: string[] = []
@@ -30,15 +41,21 @@ function fixture() {
           commands.push(statement)
           if (statement.includes('to_regclass')) return [{ present }]
           if (statement.startsWith('SELECT name, checksum')) {
-            return [...pendingLedger].map(([name, checksum]) => ({ name, checksum }))
+            const [owner] = values
+            return [...pendingLedger]
+              .filter(([key]) => key.startsWith(`${owner}/`))
+              .map(([key, checksum]) => ({ name: key.split('/')[1], checksum }))
           }
           if (statement.startsWith('INSERT INTO core.schema_migrations')) {
-            const [, name, checksum] = values
-            if (typeof name !== 'string' || typeof checksum !== 'string' || !present) throw new Error('Invalid migration ledger write')
-            pendingLedger.set(name, checksum)
+            const [owner, name, checksum] = values
+            if (typeof owner !== 'string' || typeof name !== 'string' || typeof checksum !== 'string' || !present) {
+              throw new Error('Invalid migration ledger write')
+            }
+            pendingLedger.set(`${owner}/${name}`, checksum)
           }
           if (statement.includes('CREATE TABLE core.schema_migrations')) present = true
-          if (statement === 'broken sql') throw new Error('Invalid SQL')
+          if (statement.includes('AS isolated')) return [{ isolated }]
+          if (statement === 'broken sql' || values[0] === 'broken sql') throw new Error('Invalid SQL')
           return []
         },
       }
@@ -61,7 +78,7 @@ test('uses the installed core baseline and records exact file checksums', async 
   expect(commands[0]).toMatch(/ISOLATION LEVEL READ COMMITTED/)
   expect(commands[1]).toMatch(/pg_advisory_xact_lock/)
   const baseline = commands.find(statement => statement.includes('CREATE TABLE core.schema_migrations'))
-  expect(getLedger().get('0001_core.sql')).toBe(createHash('sha256').update(baseline ?? '').digest('hex'))
+  expect(getLedger().get('core/0001_core.sql')).toBe(createHash('sha256').update(baseline ?? '').digest('hex'))
   await expect(runCoreMigrations(pool)).resolves.toEqual({ applied: [], skipped: ['0001_core.sql'] })
 })
 
@@ -99,6 +116,53 @@ test('preserves the SQL error and rolls the applied ledger back on failure', asy
     '0002_invalid.sql': 'broken sql',
   })
   await expect(runCoreMigrations(pool, path)).rejects.toMatchObject({
+    code: 'db.migration_failed', cause: expect.objectContaining({ message: 'Invalid SQL' }),
+  })
+  expect(getLedger().size).toBe(0)
+})
+
+test('migrates verified plugin packages in dependency order and maintains an owner-scoped ledger', async () => {
+  const { pool, commands, getLedger } = fixture()
+  const plugins = await Promise.all([
+    pluginSource('consumer', 'CREATE TABLE consumer_table (id integer)', { provider: '^1.0.0' }),
+    pluginSource('provider', 'CREATE TABLE provider_table (id integer)'),
+    pluginSource('client-only'),
+  ])
+  const result = await runMigrations(pool, { plugins })
+  expect(result).toMatchObject({
+    core: { applied: ['0001_core.sql'] },
+    plugins: {
+      provider: { applied: ['0001_init.sql'] }, consumer: { applied: ['0001_init.sql'] },
+      'client-only': { applied: [] },
+    },
+  })
+  const runs = commands.filter(statement => statement.startsWith('SELECT "plugin_'))
+  expect(runs).toEqual([
+    'SELECT "plugin_provider"."__wrongform_apply_migration"($1)',
+    'SELECT "plugin_consumer"."__wrongform_apply_migration"($1)',
+  ])
+  expect(getLedger().size).toBe(3)
+  expect((await runMigrations(pool, { plugins })).plugins.consumer).toEqual({ applied: [], skipped: ['0001_init.sql'] })
+  expect(commands.filter(statement => statement.startsWith('SELECT "plugin_'))).toEqual(runs)
+})
+
+test('rejects a non-isolated migration role and rolls back the complete run', async () => {
+  const { pool, commands, getLedger } = fixture(false)
+  const plugin = await pluginSource('example-plugin', 'CREATE TABLE example (id integer)')
+  await expect(runMigrations(pool, { plugins: [plugin] })).rejects.toMatchObject({
+    code: 'db.migration_role_unsafe',
+  })
+  expect(commands.some(statement => statement.startsWith('SELECT "plugin_'))).toBe(false)
+  expect(getLedger().size).toBe(0)
+})
+
+test('rejects a reserved migration owner and rolls back SQL failures', async () => {
+  const { pool, commands, getLedger } = fixture()
+  await expect(runMigrations(pool, { plugins: [await pluginSource('core')] })).rejects.toMatchObject({
+    code: 'db.migration_owner_invalid',
+  })
+  expect(commands).toEqual([])
+  await expect(runMigrations(pool, { plugins: [await pluginSource('broken-plugin', 'broken sql')] })).rejects.toMatchObject({
     code: 'db.migration_failed', cause: expect.objectContaining({ message: 'Invalid SQL' }),
   })
   expect(getLedger().size).toBe(0)

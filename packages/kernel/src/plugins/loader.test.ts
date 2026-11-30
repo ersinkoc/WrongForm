@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import { discoverPlugins } from './loader.js'
 
@@ -52,7 +52,7 @@ test('discovers and verifies a scoped ESM package before executing any entry', a
   expect(discovered).toEqual([
     {
       state: 'verified', id: allowed.id, manifest: expect.objectContaining({ id: allowed.id, version: allowed.version }),
-      directory: dist, permissions: new Set(['forms:read']),
+      directory: dist, packageDirectory: dirname(dist), permissions: new Set(['forms:read']),
     },
     { state: 'failed', id: 'missing-lock', error: expect.objectContaining({ code: 'plugin.lock_mismatch' }) },
   ])

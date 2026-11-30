@@ -20,6 +20,8 @@ Kernel, iki bağlantı adresini ayrı ayrı doğrular ve doğrudan beklenen otur
 
 `runCoreMigrations` kurulum bağlantısıyla çalışır. `NNNN_ad.sql` dosyaları leksikografik sırada, `0001_core.sql` ile başlayarak yürütülür. PostgreSQL transaction advisory lock'ı uygulamaları serileştirir. Dosya baytlarının SHA-256 değeri `core.schema_migrations` tablosunda tutulur. Eşleşen uygulamalar atlanır. Değişmiş checksum görüldüğünde transaction geri alınır.
 
+`runMigrations`, çekirdek migration'ını ve doğrulanmış eklentilerin `migrations/` dosyalarını aynı transaction içinde uygular. Eklentiler bağımlılık sırasıyla işlenir. Her eklentinin kalıcı şeması `plugin_<id_alt_cizgili>` ve migration rolü `wrongform_migrate_<id_alt_cizgili>` olur. Rol oturum açamaz, başka rollerin üyesi olamaz ve kendi şeması haricinde kalıcı nesne oluşturma yetkisi taşımaz. Geçici çalıştırma fonksiyonu eklentinin rolüne ait olur. Fonksiyonun varsayılan PUBLIC çalıştırma yetkisi kaldırılır ve fonksiyon uygulamadan sonra silinir. Eklentinin arama yolu kendi şemasıdır ve sistem katalogları PostgreSQL tarafından çözümlenir.
+
 Başlangıç migration'ı veritabanı kurulum rolüyle transaction içinde yürütülür. `wrongform_platform`, `core` schema'sının ve çekirdek tabloların sahibi olur. `wrongform_app` üyesiz ve `NOBYPASSRLS` bir login rolüdür. Uygulama rolü tenant tablolarına ve plan okumalarına erişir. Global kimlik, sıraya alma yönetimi ve migration kayıtları kernel'in izinli platform yollarından erişilir. Rol kimlik bilgileri kurulumda sağlanır.
 
 ## 2. RLS kalıbı

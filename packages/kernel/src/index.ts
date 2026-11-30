@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
+import { runMigrations } from './db/migrate.js'
+import type { DatabasePool } from './db/pools.js'
 import { WfError } from './errors.js'
 import { HookPipeline } from './hooks/pipeline.js'
 import type { HookLogger } from './hooks/pipeline.js'
@@ -32,6 +34,7 @@ export type { PlatformOperation } from './db/platform.js'
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly enabledPluginIds: EnabledPluginIds
   readonly hookLogger: HookLogger
+  readonly installationPool?: DatabasePool
   readonly development?: boolean
 }
 
@@ -48,6 +51,14 @@ export interface WrongformKernel {
 export async function createWrongformKernel(options: WrongformKernelOptions): Promise<WrongformKernel> {
   let discoveries = await discoverPlugins(options)
   const { installations, failures } = preparePluginStartup(discoveries, metadata.version)
+  if (options.installationPool) {
+    const eligible = new Set(installations.map(plugin => plugin.manifest.id))
+    await runMigrations(options.installationPool, {
+      plugins: discoveries.flatMap(plugin => plugin.state === 'verified' && eligible.has(plugin.id)
+        ? [{ packageDirectory: plugin.packageDirectory, manifest: plugin.manifest }]
+        : []),
+    })
+  }
   const registries = createRegistryCatalog(options.enabledPluginIds)
   const requests = new RequestContextStore()
   const services = new ServiceRegistry()

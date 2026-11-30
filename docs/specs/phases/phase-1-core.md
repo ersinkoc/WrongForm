@@ -403,10 +403,10 @@ core.rate_limit_buckets (
 - Kabul kriterleri: Başlangıç, tekrar çağrı, değişmiş checksum, transaction rollback ve eşzamanlı ilk çalışma doğrulanır.
 
 ### P1-T09 — Kernel: eklenti migration koşucusu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T09d
 - Referans: `03-data-model.md §1–§4, §10, §11`, bu dosya §2.8
-- Dosyalar: `packages/kernel/src/db/*`, `packages/postgres/src/*`
+- Dosyalar: `packages/kernel/src/db/*`, `packages/kernel/src/plugins/loader.ts`, `packages/kernel/src/index.ts`
 - İş:
   - Çekirdek migration'larından sonra her eklentinin `migrations/` klasörünü kendi schema'sında çalıştır (`search_path` sadece o schema). Kurulum kaydını `core.schema_migrations` içinde tut.
 - Kabul kriterleri:

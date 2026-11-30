@@ -39,6 +39,7 @@ interface VerifiedPlugin {
   readonly state: 'verified'
   readonly id: string
   readonly directory: string
+  readonly packageDirectory: string
   readonly manifest: PluginManifest
   readonly permissions: ReadonlySet<string>
 }
@@ -113,7 +114,7 @@ async function verifyPlugin(
   if (requestedPermissions.some(permission => !permissions.has(permission))) {
     throw new WfError('plugin.permissions_unapproved', `Plugin ${id} requests permissions outside its installation approval`)
   }
-  const verified: VerifiedPlugin = { state: 'verified', id, manifest, directory, permissions }
+  const verified: VerifiedPlugin = { state: 'verified', id, manifest, directory, packageDirectory: root, permissions }
   for (const name of pluginEntryNames) {
     const entry = manifest.entries[name]
     if (entry !== undefined) await verifiedBundle(verified, name, entry)
