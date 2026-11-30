@@ -84,6 +84,8 @@ Yönetim uygulaması `/admin/login`, `/admin/account/security`, `/admin/invitati
 
 P1-T24h kapsamında kurulum açıkken `GET /api/v1/setup?defaults=1`, sihirbazdan ayar girilebildiği durumlarda `smtpSetupAvailable: true` döner. `POST /api/v1/setup` isteğe bağlı `smtp: { url, from }` alır. Hazır çekirdek SMTP kanalı ve dağıtım ayarının bulunmaması, bu alanı kabul etmenin koşullarıdır. Sağlayıcı şemasına uymayan veya kullanılamayan SMTP alanı `422` döner. Genel yanıtlar kullanılabilirlik bilgisini ve varsa doğrulama alan yollarını taşır.
 
+Sağlayıcının reddettiği veya bu kurulumda alınamayan SMTP çifti `422 validation.setup_smtp` döner. Ayar, ilk yönetici ve denetim kaydıyla aynı işlemde yazılır. Yanıt SMTP değerlerini içermez.
+
 Sihirbaz SMTP alanlarını `smtpSetupAvailable: true` olduğunda gösterir ve URL'yi maskeler. İki alan da boşsa `smtp` gönderilmez. Yalnız bir alan doluysa sihirbaz isteği durdurur ve iki alanın da doldurulmasını ister.
 
 Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) origin'idir. Kullanıcı bilgisi, kök dışı yol, sorgu ve fragment reddedilir. Sunucu origin'i kanonik biçimde ilk hesapla birlikte kaydeder. Geçersiz adres `422 validation.failed` döner. Önceki HTTP istemcileri bu alanı göndermeden hesap oluşturabilir ve dağıtım adresi geçerli kalır.

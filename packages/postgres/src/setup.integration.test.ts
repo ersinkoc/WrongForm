@@ -10,6 +10,7 @@ import { startConfiguredServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { authenticatorCode, identityDatabase, installAuthPlugins, passwordInstallation, totpInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
+import { writeNotificationFixture } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const key = Buffer.alloc(32, 19).toString('base64url')
@@ -21,19 +22,23 @@ const smtpSecret = { owner: 'notify-smtp', name: 'installation-settings' }
 const smtpSecretAddress = { tenantId: null, ...smtpSecret }
 const smtpSettings = { url: 'smtps://fixture:fixture-password@smtp.example.test', from: 'fixture@example.test' }
 const smtpSecretValue = JSON.stringify(smtpSettings)
+const setupMasterKey = Buffer.alloc(32, 35)
 
-async function withSetupServer(run: (base: string, pool: DatabasePool) => Promise<void>) {
+async function withSetupServer(run: (base: string, pool: DatabasePool) => Promise<void>, smtp?: 'available' | 'configured') {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-setup-'))
   try {
     await installAuthPlugins(directory, plugins)
+    const channel = smtp && await writeNotificationFixture(directory, 'smtp')
+    const installedPlugins = channel ? [...plugins, channel.installation] : plugins
     await withTestDatabase(async ({ pool, url }) => {
       const queue = new PostgresJobQueue(url, () => {})
       const server = await startConfiguredServer({
         directory, database: identityDatabase(pool, ['migrations', 'plugins']), installationPool: pool, queue,
         subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} },
-        corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])),
+        corePackages: new Map(installedPlugins.map(plugin => [plugin.id, plugin.package])),
         config: { mode: 'api', publicUrl: 'http://127.0.0.1', database: { url, platformUrl: url },
-          masterKey: Buffer.alloc(32, 35).toString('base64'), storage: { default: 'local' }, plugins },
+          masterKey: setupMasterKey.toString('base64'), storage: { default: 'local' }, plugins: installedPlugins,
+          ...(smtp === 'configured' && { smtp: smtpSettings }) },
         http: { hostname: '127.0.0.1', port: 0, setupKeyDigest: createHash('sha256').update(key).digest(),
           adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
           browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) },
@@ -45,11 +50,52 @@ async function withSetupServer(run: (base: string, pool: DatabasePool) => Promis
   } finally { await rm(directory, { recursive: true, force: true }) }
 }
 
-function submit(base: string, headers: Record<string, string>, input: typeof account & { readonly publicUrl?: string } = account) {
+function submit(base: string, headers: Record<string, string>, input: typeof account & {
+  readonly publicUrl?: string
+  readonly smtp?: typeof smtpSettings
+} = account) {
   return fetch(`${base}/api/v1/setup`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(input),
   })
 }
+
+dbTest('validates and saves setup SMTP only through the available core provider', async () => {
+  await withSetupServer(async (base, pool) => {
+    const statusUrl = `${base}/api/v1/setup`
+    expect(await (await fetch(statusUrl)).json()).toEqual({ required: true })
+    expect(await (await fetch(statusUrl + '?defaults=1')).json()).toEqual({
+      required: true, publicUrl: 'http://127.0.0.1', smtpSetupAvailable: true,
+    })
+    const headers = { 'X-WF-Setup-Key': key }
+    const input = { ...account, publicUrl: installedUrl, smtp: smtpSettings }
+    expect((await submit(base, {}, input)).status).toBe(403)
+    const invalid = await submit(base, headers, { ...input, smtp: { ...smtpSettings, url: 'https://fixture-invalid.example.test' } })
+    expect(invalid.status).toBe(422)
+    const problem = await invalid.text()
+    expect(problem).toContain('validation.setup_smtp')
+    expect(problem).not.toContain('fixture-invalid')
+    expect(await pool.query('SELECT id FROM core.users')).toEqual([])
+    expect(await pool.query('SELECT id FROM core.secrets')).toEqual([])
+    expect((await submit(base, headers, input)).status).toBe(204)
+    const store = new SecretStore(identityDatabase(pool, ['plugins']), new SecretKeyRing(1, [{ version: 1, key: setupMasterKey }]))
+    expect(await store.get(smtpSecretAddress)).toBe(smtpSecretValue)
+    expect(await (await fetch(statusUrl + '?defaults=1')).json()).toEqual({ required: false })
+    expect((await submit(base, headers, { ...input, smtp: { ...smtpSettings, from: 'different@example.test' } })).status).toBe(409)
+    expect(await store.get(smtpSecretAddress)).toBe(smtpSecretValue)
+  }, 'available')
+}, 60_000)
+
+dbTest('keeps deployment SMTP authoritative when the setup route receives a pair', async () => {
+  await withSetupServer(async (base, pool) => {
+    expect(await (await fetch(`${base}/api/v1/setup?defaults=1`)).json())
+      .toEqual({ required: true, publicUrl: 'http://127.0.0.1' })
+    const headers = { 'X-WF-Setup-Key': key }
+    expect((await submit(base, headers, { ...account, smtp: smtpSettings })).status).toBe(422)
+    expect(await pool.query('SELECT id FROM core.users')).toEqual([])
+    expect(await pool.query('SELECT id FROM core.secrets')).toEqual([])
+    expect((await submit(base, headers)).status).toBe(204)
+  }, 'configured')
+}, 60_000)
 
 dbTest('sets up the first administrator in Chromium and reaches the platform through normal MFA', async () => {
   await withSetupServer(async (base, pool) => {

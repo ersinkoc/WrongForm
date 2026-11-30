@@ -1,6 +1,6 @@
 import {
   createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createRateLimiter, createWrongformKernel,
-  EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, SecretKeyRing, WfError,
+  EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, SecretKeyRing, SecretStore, WfError,
 } from '@wrongform/kernel'
 import { createAuditRoute } from './api/audit.js'
 import type {
@@ -14,6 +14,7 @@ import { createPluginAssets } from './http/plugin-assets.js'
 import { startServer } from './main.js'
 import type { ServerOptions } from './main.js'
 import { createTenantAuthenticator } from './services/identity/api-key-http.js'
+import { createInstallationSmtp, smtpChannelName, smtpPluginId } from './services/identity/installation-smtp.js'
 import { activeMagicLinkProvider, createMagicLinkRoutes } from './services/identity/magic-link-http.js'
 import { createPasswordLoginRoute } from './services/identity/password-login.js'
 import { createPlatformAuthenticator } from './services/identity/session-http.js'
@@ -104,6 +105,13 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
     const { sessionTtlHours, mfaRequiredForPlatformAdmins, trustedProxies } = config.security
     const sessions = createIdentitySessions(database, { masterKey, sessionTtlHours, mfaRequiredForPlatformAdmins })
+    const automaticSmtp = !options.platformNotify && !options.platformNotificationChannel
+    const installationSmtp = automaticSmtp && !config.smtp && config.plugins.some(plugin => plugin.id === smtpPluginId && plugin.trust === 'core')
+      ? createInstallationSmtp(new SecretStore(database, secretKeys)) : undefined
+    const smtpChannel: WrongformKernelOptions['platformNotificationChannel'] = automaticSmtp && config.smtp
+      ? { name: smtpChannelName, config: config.smtp }
+      : installationSmtp && { name: smtpChannelName, resolveConfig: installationSmtp.resolveConfig }
+    const notificationChannel = options.platformNotificationChannel ?? (smtpChannel && { ...smtpChannel, ...(signal && { signal }) })
     const kernel = await createWrongformKernel({
       directory: options.directory, plugins: config.plugins, installationPool, database, jobQueue: queue, secretKeys, hookLogger,
       totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours }),
@@ -112,7 +120,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       ...(options.corePackages && { corePackages: options.corePackages }),
       ...(options.platformPluginConfig && { platformPluginConfig: options.platformPluginConfig }),
       ...(options.platformNotify && { platformNotify: options.platformNotify }),
-      ...(options.platformNotificationChannel && { platformNotificationChannel: options.platformNotificationChannel }),
+      ...(notificationChannel && { platformNotificationChannel: notificationChannel }),
       ...(options.development !== undefined && { development: options.development }),
     })
     startedKernel = kernel
@@ -141,7 +149,13 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const shared = await loadBrowserAssets(httpOptions.browserDirectory)
       const assets = createPluginAssets({ kernel, development: options.development ?? false, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const adminSpa = await loadAdminSpa(httpOptions.adminDirectory, assets)
-      const setupRoutes = httpOptions.setupKeyDigest ? createSetupRoutes(database, httpOptions.setupKeyDigest, config.publicUrl) : []
+      const smtpSetup = installationSmtp && {
+        toSecret: installationSmtp.toSecret,
+        provider: () => kernel.plugins.status(smtpPluginId)?.state === 'ready'
+          ? kernel.registries.notifyChannels.get(smtpChannelName) : undefined,
+      }
+      const setupRoutes = httpOptions.setupKeyDigest
+        ? createSetupRoutes(database, httpOptions.setupKeyDigest, config.publicUrl, smtpSetup) : []
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
