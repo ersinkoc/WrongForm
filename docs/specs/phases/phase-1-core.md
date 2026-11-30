@@ -1351,9 +1351,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: CI tanımları doğrulanır. Kaynak doğrulaması %95 satır kapsamı eşiklerini, dört ortam eklenti testini, SDK raporunu ve 25.000 bayt gzip motor sınırını uygular. İzomorfik, PostgreSQL ve Compose komutları kendi işlerinde başarılı olur. Bir iş başarısız, atlanmış veya iptal edilmişse birleşik `verify` sonucu başarıya dönmez.
 - Doğrulama: `actionlint` geçti. Birleşik kapının 256 sonuç kombinasyonunu sınadık. Kaynak işi 1.229 testi, motor boyutu 23.881 bayt gzip'i, PostgreSQL 43 testi geçti. Node ile Chromium, Firefox ve WebKit'te 5.000 senaryo aynı sonucu verdi. Temiz Compose ve yeniden başlatma testi başarılı.
 
+### P1-T25c — CodeGuardian arşiviyle tekrarlanabilir doğrulama
+
+- [x] Durum
+- Bağımlılık: P1-T01, P1-T25b
+- Referans: `02 §8`, `ADR 0001`, `ADR 0122`
+- Dosyalar: `package.json`, `pnpm-lock.yaml`, `tooling/vendor/*`, `deploy/smoke.sh`
+- İş: npm'de erişilemeyen CodeGuardian arşivini doğrulanmış bütünlük özetiyle yerel geliştirme bağımlılığı olarak kilitle.
+- Kabul kriterleri: Temiz `pnpm install --frozen-lockfile` CodeGuardian'ı npm'den istemeden kurar. Mimari kurallar çalışır. Üretim imajı CodeGuardian içermez.
+- Doğrulama: Dolu olmayan paket deposuyla CodeGuardian arşivi kuruldu, arşiv baytları değiştirildiğinde kilit kurulumu bütünlük hatası verdi. Temiz WrongForm kopyasının kaynak denetimi 1.242 testle geçti. Üretim imajı CodeGuardian içermedi ve Chromium ilk kurulumu 56 saniyede tamamladı. Altı yeni npm sürümünün yayın yaşı için yalnız geçici prova kopyasında istisna kullanıldı.
+
 ### P1-T25 — CI ve izomorfik doğrulama
 - [ ] Durum
-- Bağımlılık: P1-T25a, P1-T25b, P1-T23
+- Bağımlılık: P1-T25a, P1-T25b, P1-T25c, P1-T23
 - Referans: `00 §6`, AGENTS.md §3
 - Dosyalar: `.github/workflows/*`, `packages/engine/test/isomorphic.e2e.ts`
 - İş: CI'da verify + e2e + kapsam eşikleri + bundle boyut kontrolü. **İzomorfik test:** fast-check ile üretilen rastgele şemalar (geçerli ifadelerle) ve değer dizileri hem Node'da hem Playwright'ın Chromium/Firefox/WebKit'inde engine'den geçirilir; `FormState` serileştirilip karşılaştırılır.
@@ -1379,7 +1389,7 @@ Faz 1 görevleri için genel npm dağıtımları bekleniyor. Paket koşulları v
 
 Yayımlanan Config `2.0.0`, Log `1.1.0` ve Pigment `1.1.0` ilgili prova adaylarının yerini aldı. EnvGuard, RequestKit ve Mailer dağıtımları izlenmeye devam ediyor.
 
-Mevcut kilitteki `@oxog/codeguardian@1.0.2` için npm sürüm uç noktası ve arşiv adresi 404 döndü. Yerel imaj provası, önbellekte bulunup kilit dosyasındaki SHA-512 ile eşleşen arşivi geçici kayıt sunucusundan kurdu.
+`@oxog/codeguardian@1.0.2` için npm sürüm uç noktası ve arşiv adresi 404 döndü. Aynı SHA-512 özetine sahip önbellek arşivi geliştirme bağımlılığı olarak repoya alındı. [ADR 0122](../../adr/0122-codeguardian-archive.md)
 
 Config (`d168817`), EnvGuard (`49bb422`) ve RequestKit (`123e2ea`) kaynak adaylarında `.github/workflows/publish.yml` elle çalıştırılır. Akış, seçilen sürümü manifestle doğrular ve yayın öncesi kontrollerden üretilen arşivi npm'e gönderir. Paket bazında GitHub Trusted Publishing veya ilgili deponun `NPM_TOKEN` sırrı kullanılabilir. Üç akışın sürüm denetimi ve yayın öncesi adımları yerelde çalıştırıldı. Doğru sürümler provadaki arşivlerle bayt düzeyinde eşleşti.
 
