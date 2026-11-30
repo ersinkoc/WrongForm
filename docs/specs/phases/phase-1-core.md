@@ -1334,4 +1334,6 @@ Temiz WrongForm kopyası altı arşivi npm sürümleri üzerinden kilitledi ve `
 
 Faz 1 görevleri için genel npm dağıtımları bekleniyor. Paket koşulları ve ayrı doğrulama kayıtları ADR 0043, 0057, 0075, 0078 ve 0083'te yer alır.
 
-Config (`d168817`), EnvGuard (`c2ee963`) ve RequestKit (`123e2ea`) kaynak adaylarında `.github/workflows/publish.yml` elle çalıştırılır. Akış, seçilen sürümü manifestle doğrular ve yayın öncesi kontrollerden üretilen arşivi npm'e gönderir. Paket bazında GitHub Trusted Publishing veya ilgili deponun `NPM_TOKEN` sırrı kullanılabilir. Üç akışın sürüm denetimi ve yayın öncesi adımları yerelde çalıştırıldı. Doğru sürümler provadaki arşivlerle bayt düzeyinde eşleşti.
+Config (`d168817`), EnvGuard (`49bb422`) ve RequestKit (`123e2ea`) kaynak adaylarında `.github/workflows/publish.yml` elle çalıştırılır. Akış, seçilen sürümü manifestle doğrular ve yayın öncesi kontrollerden üretilen arşivi npm'e gönderir. Paket bazında GitHub Trusted Publishing veya ilgili deponun `NPM_TOKEN` sırrı kullanılabilir. Üç akışın sürüm denetimi ve yayın öncesi adımları yerelde çalıştırıldı. Doğru sürümler provadaki arşivlerle bayt düzeyinde eşleşti.
+
+Altı adayın temiz kaynak kurulumları ve yayın öncesi adımları Node `26.13.1` ile npm `12.2.3` üzerinde de geçti. EnvGuard (`49bb422`) ve Mailer (`c314b7b`) paket testleri, geçici dizinde üretilen tek arşivi dosya olarak alır. İki testin npm 11 uyumluluğu da doğrulandı. Altı derleme provada kullanılan arşivleri bayt düzeyinde yeniden üretti.
