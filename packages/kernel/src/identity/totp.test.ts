@@ -57,10 +57,13 @@ test('checks both session credentials and expiry before reading MFA data', async
 test('returns a session-bound setup seed idempotently and refuses to overwrite an active factor', async () => {
   const { query, session, proof, totp } = fixture()
   session()
-  query.mockResolvedValueOnce([{ id: 'factor' }])
+  query.mockResolvedValueOnce([{ id: 'factor' }]).mockResolvedValueOnce([])
   const setup = await totp.setup(proof)
   expect(setup).toMatchObject({ secret: expect.stringMatching(/^[A-Z2-7]{32}$/u), expiresAt: '2026-12-01T12:10:00.000Z' })
-  const stored = query.mock.lastCall?.[1]?.[2]
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
+    null, null, null, { type: 'user', id: userId }, 'auth.mfa.enrollment_started', 'session', id, { method: 'totp' },
+  ])
+  const stored = query.mock.calls.at(-2)?.[1]?.[2]
   expect(stored).toMatchObject({ state: 'pending', sessionId: id, seed: { keyVersion: 1, ciphertext: expect.any(String) } })
   expect(JSON.stringify(stored)).not.toContain(setup.secret)
   if (typeof stored !== 'object' || stored === null) expect.unreachable('Expected a stored factor')
@@ -68,6 +71,7 @@ test('returns a session-bound setup seed idempotently and refuses to overwrite a
   await expect(totp.setup(proof)).resolves.toEqual(setup)
   session({ state: 'active', seed, lastCounter: step, recovery: [] })
   await expect(totp.setup(proof)).rejects.toMatchObject({ code: 'conflict.totp_enrolled' })
+  expect(query.mock.calls.filter(([statement]) => statement.includes('INSERT INTO core.audit_log'))).toHaveLength(1)
 })
 
 test('only confirms the pending factor for its session and rotates the accepted credential', async () => {

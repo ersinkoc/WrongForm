@@ -160,6 +160,10 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
             state: 'pending', sessionId: session.id, expiresAt,
             seed: { ciphertext: Buffer.from(encrypted.ciphertext).toString('base64url'), keyVersion: encrypted.keyVersion },
           })
+          await writeIdentityAudit(sql, {
+            actorUserId: session.userId, subject: { type: 'session', id: session.id },
+            action: 'auth.mfa.enrollment_started', data: { method: 'totp' },
+          })
         }
         const secret = encodeBase32(seed)
         const uri = `otpauth://totp/WrongForm:${encodeURIComponent(session.email)}?secret=${secret}&issuer=WrongForm&algorithm=SHA1&digits=6&period=30`

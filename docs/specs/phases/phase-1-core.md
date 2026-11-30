@@ -169,6 +169,8 @@ Kurulumda onaylanan `audit:capture` cephesi, eklentiyi çekirdek olaylarının t
 
 Yönetim kimliği denetim kayıtları platform kapsamındadır. `auth.login.accepted` birincil kimliğin kabulünü ve MFA beklenip beklenmediğini kaydeder. `auth.login.failed` şifre veya tarayıcı onayıyla gönderilen magic link doğrulamasındaki başarısızlığı kaydeder. Bilinmeyen kimlikte aktör system ve özne kimliği null olur. `auth.mfa.enrolled`, `auth.mfa.verified` ve `auth.mfa.failed` doğrulanmış oturumdaki TOTP kurulumunu ve giriş faktörü sonuçlarını kaydeder. `auth.session.revoked` çıkış veya sistem iptalini, `auth.sessions.revoked` ise yeni TOTP faktörü nedeniyle toplu iptali kaydeder. `auth.session.tenant_selected` doğrulanan tenant seçimini kaydeder.
 
+`auth.mfa.enrollment_started`, bekleyen TOTP faktörü oluşturulduğunda veya yeni kurulumla değiştirildiğinde aynı transaction'da yazılır. Aktör hesap, özne kurulumu açan oturum ve veri `{ method: 'totp' }` olur. Aynı oturum kendi geçerli bekleyen kaydını yeniden aldığında olay tekrarlanmaz.
+
 Durum değişikliği ve audit kaydı aynı transaction'da yazılır. Başarısız doğrulamada denetim kaydı kimlik durumu değiştirilmeden commit edilir. Kimlik kayıtlarında e-posta, istek IP'si, kullanıcı aracısı, şifre, token, TOTP sırrı veya doğrulama kodu bulunmaz. Şema, CSRF veya kota kontrolünde reddedilen istekler ve link önizlemeleri kimlik doğrulama sonucu üretmez.
 
 ### 2.8 Faz 1'de eklenen ek tablo
@@ -1113,9 +1115,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Gerçek Postgres ve pg-boss, çekirdek olaylarının tenant etkinliği olmadan ve tekrar teslimde tek kez kaydedildiğini doğrular. Canlı HTTP, tenant izolasyonunu, audit iznini, süzgeçleri ve sayfalamayı doğrular. Denetim yazımı hatası tüketim kaydını geri alır. Mevcut append-only koruması geçerlidir.
 - Doğrulama: Canlı Postgres 19 ve pg-boss, tenant'ta etkin olmayan `audit` eklentisinin yönetim olaylarını kaydettiğini, başarısız tüketimi geri alıp yeniden işlediğini ve iki tüketicinin aynı olayı çoğaltamadığını doğruladı. Canlı HTTP, izin ve tenant sınırları içinde tarih, aktör, eylem ve özne filtreleriyle sayfalamayı doğruladı.
 
+### P1-T20b — TOTP kurulum başlangıcını denetim kaydına al
+
+- [x] Durum
+- Bağımlılık: P1-T17g, P1-T17ja, P1-T20a
+- Referans: `03 §10`, `07 §4.1`, bu dosya §2.7, `ADR 0086`, `ADR 0130`
+- Dosyalar: `packages/kernel/src/identity/{audit,totp,totp.test}.ts`, `packages/postgres/src/totp.integration.test.ts`
+- İş: Bekleyen TOTP faktörü yazımıyla platform denetim kaydını atomik olarak tamamla.
+- Kabul kriterleri: Her iki kurulum ucu yeni kayıt için oturum ve yöntemi kaydeder. Aynı oturumdaki eşzamanlı tekrar tek kayıt üretir. Başarısız audit yazımı önceki bekleyen faktörü korur. Sır ve kullanıcı e-postası denetim kaydında bulunmaz.
+- Doğrulama: Canlı HTTP ve PostgreSQL testinde her iki kurulum yolu, önceki faktörün geri yüklenmesi ve eşzamanlı tekrar sınandı. `pnpm verify --maxWorkers=1` 1.270, `pnpm test:db --maxWorkers=2` 51 testle geçti. Temiz Mailpit Compose kurulumunda ilk giriş 46 saniyede tamamlandı. Yeniden başlatılan veritabanında başlangıç ve tamamlama kaydı birer kez bulundu ve Chromium tekrar giriş yaptı. Altı npm sürümünün yayın yaşı için yerel provada geçici istisna kullanıldı.
+
 ### P1-T20 — Temel audit
 - [ ] Durum
-- Bağımlılık: P1-T10, P1-T18, P1-T20a
+- Bağımlılık: P1-T10, P1-T18, P1-T20a, P1-T20b
 - Referans: bu dosya §2.7, `03 §10`
 - Dosyalar: `plugins/audit/*`, `apps/server/src/api/audit.ts`
 - İş: audit eklentisi, kimlik olayları, `GET /api/v1/audit` (filtre: aktör, eylem, tarih, subject).

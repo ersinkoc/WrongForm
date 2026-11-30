@@ -101,6 +101,8 @@ Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) orig
 
 Geçerli yönetim oturumu `POST /api/v1/me/totp` ile de kayıt başlatabilir. Aynı oturum etkin kurulum süresi içinde yeniden istek gönderirse aynı sırrı alır.
 
+Her iki TOTP kurulum ucu yeni veya değiştirilen bekleyen faktörle aynı işlemde `auth.mfa.enrollment_started` platform denetim kaydını yazar. Mevcut bekleyen kurulumun aynı oturuma yeniden verilmesi kayıt sayısını artırmaz.
+
 `GET /api/v1/me/totp` MFA beklemeyen geçerli yönetim oturumunun hesabına ait iki boolean döndürür. `enrolled` MFA politikası için etkin faktörü, `available` hazır TOTP eklentisini bildirir. Yanıt önbelleğe alınmaz. Bekleyen kayıt, sır ve kurtarma kodu verileri yanıta girmez. Bkz. [ADR 0126](../adr/0126-totp-enrollment-status.md).
 
 `GET /api/v1/auth/providers` önbelleğe alınmaz. Parola ve e-posta bağlantısı, hazır çekirdek eklentiye göre sırasıyla listelenir. E-posta bağlantısı için çalışma zamanında doğrulanmış platform bildirim kanalı gerekir. Faz 1'de geçerli `tenant` slug değerleri aynı kurulum kapsamlı listeyi alır. Uç hesap veya tenant varlığına göre değişmez. Yönetim ekranı yalnız listelenen yöntemleri sunar. MFA bekleyen oturum, giriş yöntemi listesi yerine challenge akışını kullanır. Bkz. [ADR 0125](../adr/0125-auth-provider-discovery.md).

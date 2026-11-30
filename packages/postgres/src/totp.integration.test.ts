@@ -21,9 +21,10 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
       const email = 'operator@example.test'
       const password = 'Fixture password'
       const userId = newId('usr')
+      const personId = newId('usr')
       await pool.query(`INSERT INTO core.users (id, email, name, password_hash, is_platform_admin) VALUES
         ($1, $2, 'Operator', $3, true), ($4, 'person@example.test', 'Person', $3, false)`,
-      [userId, email, await hashPassword(password), newId('usr')])
+      [userId, email, await hashPassword(password), personId])
       const db = identityDatabase(pool)
       const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
       const sessions = createIdentitySessions(db, { masterKey })
@@ -77,7 +78,8 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         expect(await initialStatus.json()).toEqual({ enrolled: false, available: true })
         const ownSetup = await post('/api/v1/me/totp', undefined, normalCookies)
         expect(ownSetup.status).toBe(200)
-        await ownSetup.arrayBuffer()
+        const ownFactor = await ownSetup.json() as { secret: string }
+        const [ownSession] = await pool.query('SELECT id FROM core.sessions WHERE user_id = $1', [personId])
         expect((await post('/protected', undefined, normalCookies)).status).toBe(204)
         expect(await (await status(normalCookies)).json()).toEqual({ enrolled: false, available: true })
 
@@ -88,7 +90,21 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         expect((await post(setupPath, undefined, first.auth, '')).status).toBe(403)
         const wrongCsrf = { cookie: first.auth.cookie.split(';', 1)[0] + `; wf_csrf=${other.auth.csrf}`, csrf: other.auth.csrf }
         expect((await post(setupPath, undefined, wrongCsrf)).status).toBe(403)
-        const enrollment = await post(setupPath, undefined, first.auth)
+        const previous = await post(setupPath, undefined, other.auth)
+        expect(previous.status).toBe(200)
+        const previousFactor = await previous.json() as { secret: string }
+        const pendingFactor = () => pool.query(`SELECT data FROM core.auth_identities WHERE user_id = $1 AND provider = 'totp'`, [userId])
+        const saved = await pendingFactor()
+        expect(saved).toMatchObject([{ data: { state: 'pending', sessionId: other.challengeId } }])
+        await pool.query(`ALTER TABLE core.audit_log ADD CONSTRAINT audit_setup_fixture_failure CHECK (action <> 'auth.mfa.enrollment_started') NOT VALID`)
+        try {
+          const rejected = await post(setupPath, undefined, first.auth)
+          expect(rejected.status).toBe(500)
+          await rejected.arrayBuffer()
+          expect(await pendingFactor()).toEqual(saved)
+        } finally { await pool.query('ALTER TABLE core.audit_log DROP CONSTRAINT audit_setup_fixture_failure') }
+
+        const [enrollment, concurrent] = await Promise.all([post(setupPath, undefined, first.auth), post(setupPath, undefined, first.auth)])
         expect(enrollment.status).toBe(200)
         expect(enrollment.headers.get('cache-control')).toBe('no-store')
         const data: unknown = await enrollment.json()
@@ -96,7 +112,9 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         if (typeof data !== 'object' || data === null || !('secret' in data) || typeof data.secret !== 'string') {
           throw new Error('Missing TOTP seed')
         }
-        expect(await (await post(setupPath, undefined, first.auth)).json()).toEqual(data)
+        expect(concurrent.status).toBe(200)
+        expect(await concurrent.json()).toEqual(data)
+        expect(data.secret).not.toBe(previousFactor.secret)
         const counter = Math.floor(Date.now() / 30_000)
         const initialCode = authenticatorCode(data.secret, counter)
         expect((await post(confirmPath, { code: initialCode }, other.auth)).status).toBe(401)
@@ -151,10 +169,19 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         expect(blocked.headers.get('ratelimit-limit')).toBe('10')
         expect(await blocked.json()).toMatchObject({ code: 'rate_limited' })
         const audit = await pool.query(`
-          SELECT actor, action, subject_id, data FROM core.audit_log
+          SELECT tenant_id, actor, action, subject_type, subject_id, data FROM core.audit_log
           WHERE action LIKE 'auth.mfa.%' OR action = 'auth.sessions.revoked' ORDER BY seq
         `)
-        expect(audit.slice(0, 3)).toEqual([
+        expect(audit.every(record => record.tenant_id === null)).toBe(true)
+        expect(audit.filter(record => record.action === 'auth.mfa.enrollment_started')).toEqual([
+          { tenant_id: null, actor: { type: 'user', id: personId }, action: 'auth.mfa.enrollment_started',
+            subject_type: 'session', subject_id: ownSession?.id, data: { method: 'totp' } },
+          { tenant_id: null, actor: { type: 'user', id: userId }, action: 'auth.mfa.enrollment_started',
+            subject_type: 'session', subject_id: other.challengeId, data: { method: 'totp' } },
+          { tenant_id: null, actor: { type: 'user', id: userId }, action: 'auth.mfa.enrollment_started',
+            subject_type: 'session', subject_id: first.challengeId, data: { method: 'totp' } },
+        ])
+        expect(audit.slice(3, 6)).toMatchObject([
           { actor: { type: 'user', id: userId }, action: 'auth.mfa.failed', subject_id: other.challengeId, data: { stage: 'enrollment' } },
           { actor: { type: 'user', id: userId }, action: 'auth.mfa.enrolled', subject_id: first.challengeId, data: { method: 'totp' } },
           { actor: { type: 'user', id: userId }, action: 'auth.sessions.revoked', subject_id: userId, data: { reason: 'mfa-enrollment', count: 1 } },
@@ -164,7 +191,9 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         ])
         expect(audit.filter(record => record.action === 'auth.mfa.failed')).toHaveLength(14)
         const entries = JSON.stringify(audit)
-        for (const secret of [data.secret, recoveryCode, rotated.csrf, rotated.cookie, password, email]) expect(entries).not.toContain(secret)
+        for (const secret of [data.secret, ownFactor.secret, previousFactor.secret, recoveryCode, rotated.csrf, rotated.cookie, password, email]) {
+          expect(entries).not.toContain(secret)
+        }
       } finally { await server.stop() }
     })
   } finally { await rm(directory, { recursive: true, force: true }) }
