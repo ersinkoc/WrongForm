@@ -9,10 +9,10 @@ Tek CI işi bütün tarayıcıları kurup kaynak, paket ve veritabanı kontrolle
 ## Karar
 
 - Kaynak ve paket, izomorfik motor, PostgreSQL ve üretim Compose kontrollerini bağımsız GitHub Actions işlerine bağla.
-- Her iş için 15 dakikalık çalıştırma sınırı koy. Kapsamlı kaynak doğrulamasını iki Vitest worker ile çalıştır. Birim ve PostgreSQL işleri Chromium kurar. İzomorfik iş üç tarayıcıyı kurar.
+- Her iş için 15 dakikalık çalıştırma sınırı koy. Kapsamlı kaynak doğrulamasını iki Vitest worker ile çalıştır. Birim, PostgreSQL ve dağıtım işleri Chromium kurar. İzomorfik iş üç tarayıcıyı kurar.
 - Mevcut `verify` adıyla bütün işlerin sonucunu denetle. Sonuçların her biri `success` olunca kontrol geçer.
 - Mevcut action sürümlerini doğrulanmış commit özetleriyle kullan. pnpm kuran işler ortak bağımlılık kurulum adımını paylaşır.
 
 ## Sonuçlar
 
-CI, temiz Compose kurulumunu da denetler ve başarısız işin türünü ayrı gösterir. Uçtan uca 15 dakika hedefi barındırılan CI çalıştırmasının süresiyle doğrulanır.
+CI, temiz Compose kurulumunu tarayıcıdan ilk hesap ve MFA girişiyle denetler. Dağıtım yeniden başlatıldığında giriş yeni bir tarayıcı oturumunda tekrarlanır. Uçtan uca 15 dakika hedefi barındırılan CI çalıştırmasının süresiyle doğrulanır.

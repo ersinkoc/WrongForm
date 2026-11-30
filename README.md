@@ -24,7 +24,7 @@ CLI için parola dosyasını önceden hazırlayın. İlk yönetici oluşturuldu�
 
 Compose, PostgreSQL'i kendi ağı içinde tutar. Kurulum anahtarı, veritabanı parolası ve hesap verileri named volume'larda saklanır. Host portunu `WRONGFORM_PORT`, dağıtımın varsayılan dış adresini `WRONGFORM_PUBLIC_URL` ile belirleyebilirsiniz. Sihirbazda kaydedilen adres, dağıtım yeniden başlatıldığında da giriş ve davet bağlantılarında kullanılır. TLS ve proxy ayarlarını dağıtımda yapın. Mailpit'i açmak için `docker compose` komutuna `--profile mail` ekleyin.
 
-`deploy/smoke.sh` ayrı bir Compose projesinde imajı, ilk yönetici girişini ve yeniden başlatmayı doğrular.
+`deploy/smoke.sh` ayrı bir Compose projesinde imajı, ilk yönetici girişini ve yeniden başlatmayı doğrular. Geliştirme bağımlılıklarını ve Chromium'u kurduktan sonra `deploy/smoke.sh --browser` ile ilk hesabı sihirbazdan oluşturup parola ve TOTP girişini sınayabilirsiniz.
 
 ## Geliştirme
 

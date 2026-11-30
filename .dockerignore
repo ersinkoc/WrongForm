@@ -14,3 +14,4 @@
 **/*.tsbuildinfo
 acp-sessions
 deploy/smoke.sh
+deploy/smoke-browser.mjs

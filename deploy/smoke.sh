@@ -17,6 +17,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 
+started=$(date +%s)
 compose up -d --build --wait --wait-timeout 90
 app="http://$(compose port app 3000)"
 mail="http://$(compose port mailpit 8025)"
@@ -47,14 +48,22 @@ check_setup() {
     if (JSON.parse(require("node:fs").readFileSync(0)).required !== (process.argv[1] === "true")) process.exitCode = 1
   ' "$1"
 }
-check_setup true
-printf '%s\n' wrongform-container-test-password | compose exec -T app wrongform create-platform-admin \
-  --database-url-file "$installation" --email packaging@example.test --name 'Packaging test'
 check_login() {
   curl --fail --silent --show-error --header 'Content-Type: application/json' --data-binary "$credentials" "$app/api/v1/auth/login" |
     node -e 'if (JSON.parse(require("node:fs").readFileSync(0)).mfaRequired !== true) process.exitCode = 1'
 }
-check_login
+check_setup true
+if [ "${1:-}" = "--browser" ]; then
+  compose exec -T app cat /var/lib/wrongform/setup-key |
+    node "$directory/smoke-browser.mjs" setup "$app" "$state/totp"
+  elapsed=$(($(date +%s) - started))
+  printf 'First browser login took %s seconds.\n' "$elapsed"
+  test "$elapsed" -lt 300
+else
+  printf '%s\n' wrongform-container-test-password | compose exec -T app wrongform create-platform-admin \
+    --database-url-file "$installation" --email packaging@example.test --name 'Packaging test'
+  check_login
+fi
 check_setup false
 
 installation_state() {
@@ -77,6 +86,10 @@ compose up -d --wait --wait-timeout 90
 app="http://$(compose port app 3000)"
 installation_state >"$state/after"
 cmp -s "$state/before" "$state/after"
-check_login
+if [ "${1:-}" = "--browser" ]; then
+  node "$directory/smoke-browser.mjs" login "$app" "$state/totp"
+else
+  check_login
+fi
 check_setup false
 printf '%s\n' 'Docker Compose deployment smoke test passed.'
