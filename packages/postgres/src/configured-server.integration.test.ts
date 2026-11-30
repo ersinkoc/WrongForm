@@ -105,6 +105,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
             queue: noNotifyQueue, closeInfrastructure: () => noNotifyQueue.close() })
           try {
             const endpoint = `http://127.0.0.1:${noNotify.address?.port ?? expect.unreachable('Missing API listener')}/api/v1`
+            const unavailableOwner = await fetch(new URL('/api/platform/v1/tenants', endpoint), body({
+              slug: 'unavailable-owner', name: 'Unavailable owner', planId: 'demo', ownerEmail: 'pending@example.test',
+            }, platformHeaders))
+            expect(unavailableOwner.status).toBe(503)
+            expect(await unavailableOwner.json()).toMatchObject({ code: 'plugin.unavailable' })
+            expect(await pool.query("SELECT id FROM core.tenants WHERE slug = 'unavailable-owner'")).toEqual([])
+            expect(await pool.query("SELECT id FROM core.users WHERE email = 'pending@example.test'")).toEqual([])
             const unavailable = await fetch(`${endpoint}/members`, body({ email: 'another@example.test', roleId: viewer?.id }, tenantHeaders))
             expect(unavailable.status).toBe(503)
             expect(await unavailable.json()).toMatchObject({ code: 'plugin.unavailable' })

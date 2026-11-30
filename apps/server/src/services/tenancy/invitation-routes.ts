@@ -1,11 +1,11 @@
 import { v } from '@oxog/vld'
-import { createInvitationToken, invitationDigest, newId, readInvitationToken, WfError } from '@wrongform/kernel'
+import { newId, readInvitationToken, WfError } from '@wrongform/kernel'
 import type { SecretKeyRing } from '@wrongform/kernel'
 import { createInvitationSchema, invitationSchema } from '../../api/schemas/tenant-invitations.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { idempotencyKey, replayCreation } from './creation-requests.js'
-import { invitationSecretAddress, isInvitationToken, readPendingInvitation } from './invitation-records.js'
+import { isInvitationToken, readPendingInvitation, writeMemberInvitation } from './invitation-records.js'
 import { checkMemberGrants, checkMemberRole } from './member-routes.js'
 import { tenantManagement } from './tenant-management.js'
 import type { TenantManagementKernel } from './tenant-management.js'
@@ -49,21 +49,7 @@ export function createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvail
           await checkMemberGrants(tx, tenantId, userId, member?.status === 'invited' ? [member.role_id, roleId] : [roleId], allowed)
           const id = member?.id ?? newId('mem')
           await requireMemberCapacity(tx, tenantId, 'reserved', id)
-          const token = createInvitationToken(tenantId, id)
-          const event = await tx.emit('member.invited', { userId, roleKey: role.key }, { subject: { type: 'membership', id } })
-          const { keyVersion, ciphertext } = secretKeys.encrypt(invitationSecretAddress(tenantId, id, event.id), token)
-          const [row] = await tx.query(`
-            INSERT INTO core.memberships AS m (id, tenant_id, user_id, role_id, status, invite_token_hash, invited_by, invite_expires_at, invite_delivery)
-            VALUES ($1, $2, $3, $4, 'invited', $5, $6, statement_timestamp() + interval '48 hours', $7::jsonb)
-            ON CONFLICT (tenant_id, user_id) DO UPDATE SET role_id = EXCLUDED.role_id, status = 'invited',
-              invite_token_hash = EXCLUDED.invite_token_hash, invited_by = EXCLUDED.invited_by,
-              invite_expires_at = EXCLUDED.invite_expires_at, invite_delivery = EXCLUDED.invite_delivery
-            WHERE m.status <> 'active'
-            RETURNING invite_expires_at
-          `, [id, tenantId, userId, roleId, invitationDigest(token, email), actor.id,
-            { eventId: event.id, keyVersion, ciphertext: Buffer.from(ciphertext).toString('base64url') }])
-          if (!row) throw new WfError('conflict.member_active', 'The user is already an active member')
-          return { id, roleId, status: 'invited', expiresAt: v.date().parse(row.invite_expires_at).toISOString() }
+          return writeMemberInvitation(tx, secretKeys, { tenantId, id, userId, roleId, roleKey: role.key, email, invitedBy: actor.id })
         })
     })
     return jsonResponse(result, 201, noStore)

@@ -1,6 +1,6 @@
 import type { v } from '@oxog/vld'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
-import { invitationSchema, issuedKeySchema, managementPages, managementSchemas, setupStatusSchema } from './schemas.js'
+import { invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import type { JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
@@ -29,7 +29,10 @@ export interface TenantSettingsPatch {
 export interface TenantPluginPatch { readonly enabled?: boolean; readonly config?: Readonly<Record<string, JsonValue>> }
 type PlatformPlanInput = Pick<PlatformPlan, 'id' | 'name' | 'limits'>
 interface PlatformPlanPatch { readonly name?: string; readonly limits?: Partial<PlatformPlan['limits']> }
-type PlatformTenantInput = Pick<PlatformTenant, 'slug' | 'name' | 'planId'> & { readonly ownerUserId: string }
+type PlatformTenantInput = Pick<PlatformTenant, 'slug' | 'name' | 'planId'> & (
+  | { readonly ownerUserId: string; readonly ownerEmail?: never }
+  | { readonly ownerEmail: string; readonly ownerUserId?: never }
+)
 interface PlatformTenantPatch { readonly name?: string; readonly planId?: string; readonly status?: Exclude<PlatformTenant['status'], 'deleted'> }
 interface SendOptions { readonly headers?: Record<string, string>; readonly acceptStatus?: number }
 interface RoleInput { readonly name: string; readonly permissions: readonly string[] }
@@ -96,6 +99,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   const resource = (collection: string, id: string) => `${collection}/${encodeURIComponent(id)}`
   const grants = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/grants`
   const platformTenants = '/api/platform/v1/tenants'
+  const ownerInvitation = (id: string) => `${resource(platformTenants, id)}/owner-invitation`
   const platformPlans = '/api/platform/v1/plans'
   const platformPlugins = '/api/platform/v1/plugins'
   const platformJobs = '/api/platform/v1/jobs'
@@ -135,6 +139,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     platformTenants: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor(platformTenants, cursor), 'GET', undefined, signal), platformTenantsSchema),
     platformTenant: (id: string, signal?: AbortSignal) => revision(send(resource(platformTenants, id), 'GET', undefined, signal), platformTenantSchema),
     createPlatformTenant: (input: PlatformTenantInput, key?: string) => create(platformTenants, platformTenantSchema, input, key),
+    platformOwnerInvitation: (id: string, signal?: AbortSignal) => json(send(ownerInvitation(id), 'GET', undefined, signal), ownerInvitationStatusSchema),
+    resendPlatformOwnerInvitation: (id: string, key?: string) => create(ownerInvitation(id), invitationSchema, {}, key),
     updatePlatformTenant: (id: string, input: PlatformTenantPatch, etag: string) => update(resource(platformTenants, id), platformTenantSchema, input, etag),
     platformPlans: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor(platformPlans, cursor), 'GET', undefined, signal), platformPlansSchema),
     platformPlan: (id: string, signal?: AbortSignal) => revision(send(resource(platformPlans, id), 'GET', undefined, signal), platformPlanSchema),

@@ -37,6 +37,7 @@ function errorKey(error: unknown): Message {
     case 'auth.invalid_credentials': return 'error.credentials'
     case 'auth.invalid_setup_key': return 'setup.invalidKey'
     case 'conflict.platform_admin_email': return 'setup.emailInUse'
+    case 'conflict.owner_invitation_closed': return 'platform.ownerInvitationClosed'
     case 'validation.setup_password_mismatch': return 'setup.passwordMismatch'
     case 'auth.invalid_mfa': return 'error.factor'
     case 'rate_limited': return 'error.rate'

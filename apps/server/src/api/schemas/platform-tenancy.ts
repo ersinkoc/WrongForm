@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { tenantIdSchema } from '@wrongform/kernel'
+import { magicLinkRequestSchema, tenantIdSchema } from '@wrongform/kernel'
 
 export const slugSchema = v.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/u)
 export const planIdSchema = v.string().regex(/^[a-z0-9][a-z0-9_-]{1,47}$/u)
@@ -12,7 +12,11 @@ export const planLimitsSchema = v.strictObject({
   forms: quota, members: quota, submissionsPerMonth: quota, storageBytes: quota, aiTokensPerMonth: quota, customDomains: quota,
 })
 export const createPlanSchema = v.strictObject({ id: planIdSchema, name, limits: planLimitsSchema })
-export const createTenantSchema = v.strictObject({ slug: slugSchema, name, planId: planIdSchema, ownerUserId: userId })
+const tenantInput = { slug: slugSchema, name, planId: planIdSchema }
+export const createTenantSchema = v.union([
+  v.strictObject({ ...tenantInput, ownerUserId: userId }),
+  v.strictObject({ ...tenantInput, ownerEmail: magicLinkRequestSchema.shape.email }),
+])
 export const planSchema = createPlanSchema.extend({ createdAt: timestamp })
 export const tenantSchema = v.strictObject({
   id: tenantIdSchema, slug: slugSchema, name, status: v.enum(['active', 'suspended', 'deleted']), planId: planIdSchema,

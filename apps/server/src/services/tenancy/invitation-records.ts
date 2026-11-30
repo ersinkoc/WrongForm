@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
-import { invitationDigest } from '@wrongform/kernel'
-import type { SqlExecutor } from '@wrongform/kernel'
+import { createInvitationToken, invitationDigest, WfError } from '@wrongform/kernel'
+import type { OutboxTransaction, SecretKeyRing, SqlExecutor } from '@wrongform/kernel'
+import type { invitationSchema } from '../../api/schemas/tenant-invitations.js'
 
 const invitationState = v.strictObject({
   userId: v.string(), email: v.string(), locale: v.string(), roleKey: v.string(),
@@ -29,4 +30,31 @@ export function isInvitationToken(token: string, invite: Pick<v.infer<typeof inv
 
 export function invitationSecretAddress(tenantId: string, id: string, eventId: string) {
   return { tenantId, owner: 'core-invitations', name: `${id}:${eventId}` }
+}
+
+export async function writeMemberInvitation(tx: OutboxTransaction, secretKeys: SecretKeyRing, input: {
+  readonly tenantId: string
+  readonly id: string
+  readonly userId: string
+  readonly roleId: string
+  readonly roleKey: string
+  readonly email: string
+  readonly invitedBy: string
+}): Promise<v.infer<typeof invitationSchema>> {
+  const { tenantId, id, userId, roleId, roleKey, email, invitedBy } = input
+  const token = createInvitationToken(tenantId, id)
+  const event = await tx.emit('member.invited', { userId, roleKey }, { subject: { type: 'membership', id } })
+  const { keyVersion, ciphertext } = secretKeys.encrypt(invitationSecretAddress(tenantId, id, event.id), token)
+  const [row] = await tx.query(`
+    INSERT INTO core.memberships AS m (id, tenant_id, user_id, role_id, status, invite_token_hash, invited_by, invite_expires_at, invite_delivery)
+    VALUES ($1, $2, $3, $4, 'invited', $5, $6, statement_timestamp() + interval '48 hours', $7::jsonb)
+    ON CONFLICT (tenant_id, user_id) DO UPDATE SET role_id = EXCLUDED.role_id, status = 'invited',
+      invite_token_hash = EXCLUDED.invite_token_hash, invited_by = EXCLUDED.invited_by,
+      invite_expires_at = EXCLUDED.invite_expires_at, invite_delivery = EXCLUDED.invite_delivery
+    WHERE m.status <> 'active'
+    RETURNING invite_expires_at
+  `, [id, tenantId, userId, roleId, invitationDigest(token, email), invitedBy,
+    { eventId: event.id, keyVersion, ciphertext: Buffer.from(ciphertext).toString('base64url') }])
+  if (!row) throw new WfError('conflict.member_active', 'The user is already an active member')
+  return { id, roleId, status: 'invited', expiresAt: v.date().parse(row.invite_expires_at).toISOString() }
 }

@@ -14,7 +14,7 @@ import { createPluginAssets } from './http/plugin-assets.js'
 import { startServer } from './main.js'
 import type { ServerOptions } from './main.js'
 import { createTenantAuthenticator } from './services/identity/api-key-http.js'
-import { createMagicLinkRoutes } from './services/identity/magic-link-http.js'
+import { activeMagicLinkProvider, createMagicLinkRoutes } from './services/identity/magic-link-http.js'
 import { createPasswordLoginRoute } from './services/identity/password-login.js'
 import { createPlatformAuthenticator } from './services/identity/session-http.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
@@ -141,7 +141,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel), ...createMagicLinkRoutes(kernel),
-          ...createSessionManagementRoutes({ sessions, resolvePermissions }), ...createPlatformTenancyRoutes({ database, kernel }),
+          ...createSessionManagementRoutes({ sessions, resolvePermissions }), ...createPlatformTenancyRoutes({
+            database, kernel, ...(platformNotify && { ownerInvitations: { secretKeys, ready: () => activeMagicLinkProvider(kernel) !== null } }),
+          }),
           ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: Boolean(platformNotify) }), ...createTenantRoleRoutes({ kernel }),

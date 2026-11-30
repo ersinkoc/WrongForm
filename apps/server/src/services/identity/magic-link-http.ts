@@ -41,13 +41,16 @@ async function checkConfirmation(request: Request, token: string): Promise<void>
   throw new WfError('auth.csrf_invalid', 'The sign-in confirmation is missing or invalid')
 }
 
+export function activeMagicLinkProvider(kernel: Pick<WrongformKernel, 'plugins' | 'registries'>) {
+  const provider = kernel.registries.authProviders.get('auth-magic-link/magic-link')
+  return provider?.magicLink && kernel.plugins.status(provider.pluginId)?.state === 'ready' ? provider.magicLink : null
+}
+
 export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 'registries'>): readonly HttpRoute[] {
   function findMagicLink() {
-    const provider = kernel.registries.authProviders.get('auth-magic-link/magic-link')
-    if (!provider?.magicLink || kernel.plugins.status(provider.pluginId)?.state !== 'ready') {
-      throw new WfError('plugin.unavailable', 'The magic link provider is not available')
-    }
-    return provider.magicLink
+    const provider = activeMagicLinkProvider(kernel)
+    if (!provider) throw new WfError('plugin.unavailable', 'The magic link provider is not available')
+    return provider
   }
   return [jsonBodyRoute({
     method: 'post', path: basePath, operationId: 'requestMagicLink', summary: 'Request a sign-in link',

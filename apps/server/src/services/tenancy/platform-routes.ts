@@ -1,24 +1,26 @@
 import type { v } from '@oxog/vld'
 import { newId, systemRolePermissions, tenantIdSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, EventOrigin, Outbox, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, Outbox, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import {
   createPlanSchema, createTenantSchema, planIdSchema, planSchema, plansPageSchema, tenantSchema, tenantsPageSchema,
 } from '../../api/schemas/platform-tenancy.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { idempotencyKey, replayCreation } from './creation-requests.js'
+import { createInitialOwnerRoutes, resolveInitialOwner } from './initial-owner.js'
+import type { OwnerInvitationDelivery, PlatformOrigin } from './initial-owner.js'
+import { writeMemberInvitation } from './invitation-records.js'
 import { page, pagination, paging } from './pagination.js'
 import { noStore, planColumns, platformPath, readPlan, readTenant, storedLimits, tenantColumns } from './platform-records.js'
 import { createPlatformTenancyUpdateRoutes } from './platform-updates.js'
 
 async function provisionTenant(
-  sql: SqlExecutor, outbox: Outbox, origin: Omit<EventOrigin, 'tenantId'>, input: v.infer<typeof createTenantSchema>,
+  sql: SqlExecutor, outbox: Outbox, origin: PlatformOrigin, input: v.infer<typeof createTenantSchema>, ownerInvitations?: OwnerInvitationDelivery,
 ) {
   const [plan] = await sql.query('SELECT limits FROM core.plans WHERE id = $1 FOR SHARE', [input.planId])
   if (!plan) throw new WfError('plan.not_found', 'The selected plan was not found')
   if (storedLimits.parse(plan.limits).members === 0) throw new WfError('quota.members', 'The plan does not allow the initial owner')
-  const [owner] = await sql.query(`SELECT id FROM core.users WHERE id = $1 AND status = 'active' FOR SHARE`, [input.ownerUserId])
-  if (!owner) throw new WfError('user.not_found', 'An active owner was not found')
+  const owner = await resolveInitialOwner(sql, input, ownerInvitations)
 
   const tenantId = newId('tnt')
   const [row] = await sql.query(`
@@ -38,26 +40,36 @@ async function provisionTenant(
   `, [tenantId, JSON.stringify(roles)])
   await sql.query(`INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1, $2, 'Root')`, [newId('ws'), tenantId])
   const membershipId = newId('mem')
-  await sql.query(`
-    INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status) VALUES ($1, $2, $3, $4, 'active')
-  `, [membershipId, tenantId, input.ownerUserId, ownerRoleId])
+  if (!owner.invitation) {
+    await sql.query(`
+      INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status) VALUES ($1, $2, $3, $4, 'active')
+    `, [membershipId, tenantId, owner.userId, ownerRoleId])
+  }
   const events = outbox.bind(sql, { ...origin, tenantId })
   await events.emit('tenant.created', { slug: input.slug, planId: input.planId }, { subject: { type: 'tenant', id: tenantId } })
-  await events.emit('member.joined', { userId: input.ownerUserId, roleKey: 'owner' }, { subject: { type: 'membership', id: membershipId } })
+  if (owner.invitation) {
+    await writeMemberInvitation(events, owner.invitation.secretKeys, {
+      tenantId, id: membershipId, userId: owner.userId, roleId: ownerRoleId, roleKey: 'owner',
+      email: owner.invitation.email, invitedBy: origin.actor.id,
+    })
+  } else {
+    await events.emit('member.joined', { userId: owner.userId, roleKey: 'owner' }, { subject: { type: 'membership', id: membershipId } })
+  }
   return readTenant(row)
 }
 
-export function createPlatformTenancyRoutes({ database, kernel }: {
+export function createPlatformTenancyRoutes({ database, kernel, ownerInvitations }: {
   readonly database: Pick<DatabasePools, 'withPlatform'>
   readonly kernel: Pick<WrongformKernel, 'requests' | 'events'>
+  readonly ownerInvitations?: OwnerInvitationDelivery
 }): readonly HttpRoute[] {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Tenant provisioning requires a transactional outbox')
 
-  function origin() {
+  function origin(): PlatformOrigin {
     const scope = kernel.requests.require()
     if (scope.tenantId !== null || scope.actor?.kind !== 'user') throw new WfError('auth.forbidden', 'A platform session is required')
-    return { requestId: scope.requestId, now: scope.now, actor: scope.actor }
+    return { requestId: scope.requestId, now: scope.now, actor: { kind: 'user', id: scope.actor.id } }
   }
   return [{
     method: 'get', path: `${platformPath}/plans`, operationId: 'listPlatformPlans', summary: 'List plans',
@@ -101,13 +113,14 @@ export function createPlatformTenancyRoutes({ database, kernel }: {
   }, jsonBodyRoute({
     method: 'post', path: `${platformPath}/tenants`, operationId: 'createPlatformTenant', summary: 'Provision a tenant',
     authentication: 'platform', parameters: [idempotencyKey], body: createTenantSchema, maxBodyBytes: 4_096,
-    responses: { 201: { description: 'Tenant created', schema: tenantSchema } },
+    responses: { 201: { description: 'Tenant created', schema: tenantSchema }, 503: { description: 'Owner invitation delivery is unavailable' } },
   }, async ({ request }, input) => {
     const scope = origin()
+    const owner = 'ownerUserId' in input ? [input.ownerUserId] : ['invite', input.ownerEmail]
     const result = await database.withPlatform('tenancy', sql => replayCreation(
       sql, { actorId: scope.actor.id, operation: 'tenant.create' }, request.headers.get('idempotency-key'),
-      [input.slug, input.name, input.planId, input.ownerUserId], tenantSchema, () => provisionTenant(sql, outbox, scope, input),
+      [input.slug, input.name, input.planId, ...owner], tenantSchema, () => provisionTenant(sql, outbox, scope, input, ownerInvitations),
     ))
     return jsonResponse(result, 201, noStore)
-  }), ...createPlatformTenancyUpdateRoutes(database, outbox, origin)]
+  }), ...createPlatformTenancyUpdateRoutes(database, outbox, origin), ...createInitialOwnerRoutes(database, outbox, origin, ownerInvitations)]
 }

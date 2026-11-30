@@ -919,9 +919,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Canlı HTTP ile MFA ve CSRF sınırı, cursor'lar, veri maskeleme, eşzamanlı yeniden deneme, işlem geri alımı ve pg-boss teslimi doğrulanır. Ayrıntılı ve genel sağlık yanıtları aynı kontrol sonucunu kullanır.
 - Doğrulama: Postgres 19 ve canlı HTTP testi, eşzamanlı isteklerin bir nesil ve bir denetim olayı oluşturduğunu, olay yazımı hatasının yeniden deneme durumunu geri aldığını ve gerçek pg-boss worker'ının yeni nesli işlediğini doğrular.
 
+### P1-T18k — İlk kuruluş sahibini e-postayla davet etme
+
+- [x] Durum
+- Bağımlılık: P1-T17d, P1-T18b, P1-T18h, P1-T22d
+- Referans: `02 §11`, `07 §4.2–§4.3`, `ADR 0094`, `ADR 0114`
+- Dosyalar: `apps/server/src/{api/schemas/platform-tenancy,configured-server,services/identity/magic-link-http,services/tenancy/{creation-requests,initial-owner,invitation-records,invitation-routes,platform-routes}}.ts`, `apps/admin/{src/{api.tsx,pages/platform/tenants.tsx},locales/*}`, `packages/sdk-js/src/*`, `packages/postgres/src/{admin,configured-server,platform-tenancy}.integration.test.ts`
+- İş: Platform yöneticisi kuruluşu ilk sahip davetiyle açabilir. Var olan hesap kimliğiyle tahsis sürer. Daveti yeniden gönderme yetkisi, kabul edilmemiş ilk sahiplik ile sınırlıdır.
+- Kabul kriterleri: Tarayıcıdaki kuruluş oluşturma e-posta ile ilk sahip davetini kuyruğa alır. Davet kabul edilene kadar tenant erişimi verilmez. Süresi dolmuş davet aynı alıcıya yenilenir ve eski bağlantı geçersiz kalır. Sahibin daveti ve normal girişi ardından editör daveti ve eklenti erişim reddi doğrulanır. Bildirim kullanılamadığında e-posta ile oluşturma 503 döner ve kısmi kayıt bırakmaz.
+- Doğrulama: Chromium canlı HTTP ve PostgreSQL üzerinde ilk sahip davetini, idempotent yeniden gönderimi, kabul öncesi erişim yokluğunu, editör davetini ve eklenti erişim reddini kapsadı. Bildirim kullanılamadığında 503 yanıtı ve boş kayıtlar doğrulandı. `pnpm verify --maxWorkers=2`, `pnpm test:db`, `pnpm build` ve `deploy/smoke.sh` geçti.
+
 ### P1-T18 — Tenancy, RBAC, workspace'ler
 - [ ] Durum
-- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h, P1-T18i, P1-T18j
+- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h, P1-T18i, P1-T18j, P1-T18k
 - Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
 - Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.
@@ -1099,11 +1109,12 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 ### P1-T22 — `apps/admin` kabuğu ve ayar ekranları
 - [ ] Durum
-- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T22a, P1-T22b, P1-T22c, P1-T22d, P1-T22e
+- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T18k, P1-T22a, P1-T22b, P1-T22c, P1-T22d, P1-T22e
 - Referans: `07 §4.1–§4.3`
 - Dosyalar: `apps/admin/src/{main,router,app-shell,api}.tsx`, `pages/auth/*`, `pages/settings/*`, `pages/platform/*`
 - İş: küçük kendi router'ımız (History API + desen eşleme, kod bölme), `@wrongform/sdk` taslağı (Faz 1 uçları), oturum ve izin bağlamı, tenant değiştirici, gezinme. Sayfalar: giriş, MFA, magic link, davet kabul; ayarlar: genel, üyeler, roller, workspace'ler, API anahtarları, eklentiler (JSON Schema'dan otomatik config formu), audit; platform: tenant'lar, planlar, eklentiler, işler. i18n `tr`, `en`.
-- Kabul kriterleri: E2E: platform admin tenant oluşturur → owner davet eder → owner editör davet eder → editör eklenti ayarlarını göremez (izin) .
+- Kabul kriterleri: E2E: platform admin tenant oluşturur → owner davet eder → owner editör davet eder → editör eklenti ayarlarını göremez (izin).
+- Doğrulama: P1-T18k testi bu tarayıcı akışını hazır bildirim cephesiyle kapsar. SMTP taşıması P1-T17e kapsamındadır.
 
 ### P1-T23a — `core-functions` eklentisinin dağıtımı
 

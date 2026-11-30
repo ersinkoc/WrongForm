@@ -50,7 +50,7 @@ async function choose(page: Page, field: string, option: string) {
   await page.getByRole('option', { name: option, exact: true }).click()
 }
 
-async function exercisePlatformTenancy(page: Page, owner: string) {
+async function exercisePlatformTenancy(page: Page, pool: DatabasePool) {
   const dialog = page.getByRole('dialog')
   const open = (name: string) => page.getByRole('button', { name, exact: true }).click()
   const nameField = dialog.getByRole('textbox', { name: 'Name', exact: true })
@@ -98,9 +98,20 @@ async function exercisePlatformTenancy(page: Page, owner: string) {
     await open('Create organization')
     await nameField.fill(name)
     await dialog.getByRole('textbox', { name: 'Slug', exact: true }).fill(slug)
-    await dialog.getByRole('textbox', { name: 'Owner account ID', exact: true }).fill(owner)
+    if (slug === 'primary') {
+      await choose(page, 'First owner', 'Invite by email')
+      await dialog.getByRole('textbox', { name: 'Owner email address', exact: true }).fill('Owner@Example.test')
+    } else {
+      const [owner] = await pool.query("SELECT id FROM core.users WHERE email = 'owner@example.test'")
+      if (typeof owner?.id !== 'string') expect.unreachable('Missing provisioned owner account')
+      await dialog.getByRole('textbox', { name: 'Owner account ID', exact: true }).fill(owner.id)
+    }
     await choose(page, 'Plan', 'Standard · fixture')
+    const creation = page.waitForResponse(response => new URL(response.url()).pathname === '/api/platform/v1/tenants'
+      && response.request().method() === 'POST', { timeout: 10_000 })
     await save()
+    const result = await creation
+    expect(result.status(), await result.text()).toBe(201)
     await browserExpect(page.getByRole('rowheader', { name })).toBeVisible()
   }
 
@@ -353,7 +364,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
         return connection.withPlatform(operation, run)
       } }
       const queue = new PostgresJobQueue(url, () => {})
-      const send = vi.fn<(message: { readonly template: string; readonly data: Readonly<Record<string, unknown>> }) => Promise<Record<string, never>>>(async () => ({}))
+      const send = vi.fn<(message: { readonly to: unknown; readonly template: string; readonly data: Readonly<Record<string, unknown>> }) => Promise<Record<string, never>>>(async () => ({}))
       const hookLogger = { warn() {}, error() {} }
       const initial = await createWrongformKernel({ ...initialRelease, database, installationPool: pool, hookLogger })
       try { expect(initial.plugins.status(approvalPluginId)).toEqual({ state: 'ready' }) } finally { await initial.stop() }
@@ -369,11 +380,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
       try {
         await pool.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
         await queue.ensureQueue('evt.core.browser-retry')
-        const owner = newId('usr')
         await pool.query(`INSERT INTO core.users (id, name, email, password_hash, is_platform_admin) VALUES
-          ($1, 'Operator', 'operator@example.test', $4, true), ($2, 'Owner', 'owner@example.test', $4, false),
-          ($3, 'Editor', 'editor@example.test', $4, false)`, [newId('usr'), owner, newId('usr'), await hashPassword(password)])
+          ($1, 'Operator', 'operator@example.test', $3, true), ($2, 'Editor', 'editor@example.test', $3, false)`,
+        [newId('usr'), newId('usr'), await hashPassword(password)])
         const base = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing admin listener')}`
+        function linkFrom(template: string, recipient: string) {
+          const value = send.mock.calls.findLast(([message]) => message.template === template && message.to === recipient)?.[0].data.url
+          if (typeof value !== 'string') throw new Error(`Missing ${template} delivery`)
+          const link = new URL(value)
+          return base + link.pathname + link.search + link.hash
+        }
         const browser = await chromium.launch()
         try {
           const operator = await browser.newPage({ locale: 'en-US' })
@@ -394,7 +410,48 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(heading(operator, 'Platform tenants')).toBeVisible()
           expect(new URL(operator.url()).pathname).toBe('/admin/platform/tenants')
 
-          const tenantId = await exercisePlatformTenancy(operator, owner)
+          const tenantId = await exercisePlatformTenancy(operator, pool)
+          await vi.waitFor(() => expect(linkFrom('invite', 'owner@example.test')).toContain('/admin/invitations/accept#'), { timeout: 7_000 })
+          const expiredLink = linkFrom('invite', 'owner@example.test')
+          const ownerInvitation = `/api/platform/v1/tenants/${tenantId}/owner-invitation`
+          expect(await (await operator.request.get(base + ownerInvitation)).json()).toEqual({ pending: true })
+          expect(await pool.query('SELECT status FROM core.memberships WHERE tenant_id = $1', [tenantId])).toEqual([{ status: 'invited' }])
+          await pool.query("UPDATE core.memberships SET invite_expires_at = statement_timestamp() - interval '1 second' WHERE tenant_id = $1", [tenantId])
+          await operator.getByRole('button', { name: 'Edit Primary team', exact: true }).click()
+          const renewedResponse = operator.waitForResponse(response => response.url() === base + ownerInvitation && response.request().method() === 'POST')
+          await operator.getByRole('button', { name: 'Resend owner invitation', exact: true }).click()
+          const renewed = await renewedResponse
+          expect(renewed.status()).toBe(201)
+          const retryKey = renewed.request().headers()['idempotency-key'] ?? expect.unreachable('Missing resend retry key')
+          const csrf = (await operator.context().cookies()).find(cookie => cookie.name === 'wf_csrf')?.value ?? expect.unreachable('Missing browser CSRF cookie')
+          const replay = await operator.request.post(base + ownerInvitation, { headers: { 'X-WF-CSRF': csrf, 'Idempotency-Key': retryKey } })
+          expect(replay.status()).toBe(201)
+          expect(await replay.json()).toEqual(await renewed.json())
+          expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'member.invited'", [tenantId])).toHaveLength(2)
+          await browserExpect(operator.getByRole('dialog').getByRole('status')).toContainText('Owner invitation queued.')
+          await vi.waitFor(() => expect(linkFrom('invite', 'owner@example.test')).not.toBe(expiredLink), { timeout: 7_000 })
+          await operator.getByRole('button', { name: 'Close', exact: true }).click()
+          const staleToken = new URL(expiredLink).hash.slice(1)
+          expect((await operator.request.post(`${base}/api/v1/invitations/${staleToken}/accept`)).status()).toBe(404)
+
+          const memberContext = await browser.newContext({ locale: 'en-US', viewport: { width: 390, height: 844 } })
+          const member = await memberContext.newPage()
+          member.on('pageerror', error => errors.push(error))
+          await member.goto(`${base}/admin/login`)
+          await member.getByRole('link', { name: 'Sign in with an email link' }).click()
+          await member.getByLabel('Email address').fill('owner@example.test')
+          await member.getByRole('button', { name: 'Send link' }).click()
+          await vi.waitFor(() => expect(linkFrom('magic-link', 'owner@example.test')).toContain('/api/v1/auth/magic-link/'), { timeout: 7_000 })
+          await member.goto(linkFrom('magic-link', 'owner@example.test'))
+          await member.getByRole('button', { name: 'Sign in', exact: true }).click()
+          await browserExpect(heading(member, 'Overview')).toBeVisible()
+          const before = await (await member.request.get(base + '/api/v1/me')).json()
+          expect(before).toMatchObject({ memberships: [{ tenantSlug: 'other' }] })
+          await member.goto(linkFrom('invite', 'owner@example.test'))
+          await member.getByRole('button', { name: 'Accept invitation' }).click()
+          await browserExpect(heading(member, 'Invitation accepted')).toBeVisible()
+          expect(await (await operator.request.get(base + ownerInvitation)).json()).toEqual({ pending: false })
+          expect((await operator.request.post(base + ownerInvitation, { headers: { 'X-WF-CSRF': csrf } })).status()).toBe(409)
           await pool.query(`INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1, $2, true)`, [tenantId, example.id])
           await operator.reload()
           await browserExpect(operator.getByRole('rowheader', { name: 'Primary team' })).toBeVisible()
@@ -406,11 +463,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(heading(operator, 'Overview')).toBeVisible()
           expect(await operator.evaluate(() => Object.keys(localStorage))).toEqual([])
 
-          const memberContext = await browser.newContext({ locale: 'en-US', viewport: { width: 390, height: 844 } })
-          const member = await memberContext.newPage()
-          member.on('pageerror', error => errors.push(error))
           await member.goto(`${base}/admin/settings/plugins`)
-          await signIn(member, 'owner@example.test')
           await browserExpect(heading(member, 'You don’t have access to this page')).toBeVisible()
           const primaryDocument = await selectOrganization(member, 'Primary team')
           expect(await primaryDocument.text()).toContain('@wrongform/plugin-example-hello/builder')
@@ -472,15 +525,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await member.getByRole('dialog').getByRole('button', { name: 'Değişiklikleri kaydet' }).click()
           await browserExpect(member.getByRole('row', { name: /editor@example.test/ })).toContainText('Editor')
           const [editorRole] = await pool.query(`SELECT id FROM core.roles WHERE tenant_id = $1 AND key = 'editor'`, [tenantId])
-          function linkFrom(template: string) {
-            const value = send.mock.calls.find(([message]) => message.template === template)?.[0].data.url
-            if (typeof value !== 'string') throw new Error(`Missing ${template} delivery`)
-            const link = new URL(value)
-            return base + link.pathname + link.search + link.hash
-          }
           const editor = await browser.newPage({ locale: 'en-US' })
-          await vi.waitFor(() => expect(linkFrom('invite')).toContain('/admin/invitations/accept#'), { timeout: 7_000 })
-          await editor.goto(linkFrom('invite'))
+          await vi.waitFor(() => expect(linkFrom('invite', 'editor@example.test')).toContain('/admin/invitations/accept#'), { timeout: 7_000 })
+          await editor.goto(linkFrom('invite', 'editor@example.test'))
           await browserExpect(heading(editor, 'Accept invitation')).toBeVisible()
           expect(await pool.query(`SELECT status FROM core.memberships WHERE tenant_id = $1 AND role_id = $2`, [tenantId, String(editorRole?.id)]))
             .toEqual([{ status: 'invited' }])
@@ -492,8 +539,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await editor.getByLabel('Email address').fill('editor@example.test')
           await editor.getByRole('button', { name: 'Send link' }).click()
           await browserExpect(editor.getByRole('status')).toContainText('If an account exists')
-          await vi.waitFor(() => expect(linkFrom('magic-link')).toContain('/api/v1/auth/magic-link/'), { timeout: 7_000 })
-          await editor.goto(linkFrom('magic-link'))
+          await vi.waitFor(() => expect(linkFrom('magic-link', 'editor@example.test')).toContain('/api/v1/auth/magic-link/'), { timeout: 7_000 })
+          await editor.goto(linkFrom('magic-link', 'editor@example.test'))
           await editor.getByRole('button', { name: 'Sign in', exact: true }).click()
           await browserExpect(heading(editor, 'Overview')).toBeVisible()
           await selectOrganization(editor, 'Primary team')

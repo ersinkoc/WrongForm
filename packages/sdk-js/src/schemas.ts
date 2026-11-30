@@ -69,6 +69,7 @@ const apiKey = v.object({ id: v.string(), name: v.string(), prefix: v.string(), 
   expiresAt: v.string().nullable(), lastUsedAt: v.string().nullable(), revokedAt: v.string().nullable() })
 export const managementSchemas = { member, role, workspace, grant, apiKey }
 export const invitationSchema = v.object({ id: v.string(), roleId: v.string(), status: v.literal('invited'), expiresAt: v.string() })
+export const ownerInvitationStatusSchema = v.strictObject({ pending: v.boolean() })
 export const issuedKeySchema = v.object({ key: apiKey, token: v.string() })
 export const managementPages = {
   members: v.object({ items: v.array(member), nextCursor: v.string().nullable() }),
