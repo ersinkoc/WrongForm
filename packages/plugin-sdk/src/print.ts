@@ -1,7 +1,8 @@
+import type { FormContributionRegistries } from './define.js'
 import type { ClientComponent, ContributionRegistry, PluginSetup } from './types.js'
 
 export interface PrintContext {
-  readonly fields: ContributionRegistry & { registerPrinter<Props>(name: string, component: ClientComponent<Props>): void }
+  readonly fields: FormContributionRegistries['fields'] & { registerPrinter<Props>(name: string, component: ClientComponent<Props>): void }
   readonly pdfElements: ContributionRegistry
 }
 

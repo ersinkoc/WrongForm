@@ -21,7 +21,7 @@ test('retains source bundle paths, runtime config schema and manifest literals',
 test('returns the setup function with the declared context for each environment', () => {
   const setup = (context: ServerContext) => context.lifecycle.onStart(() => {})
   expect(defineServer(setup)).toBe(setup)
-  const runtime = defineRuntime(context => context.fields.register({ name: 'field' }))
+  const runtime = defineRuntime(context => context.locales.registerMessages('en', { sample: 'Field' }))
   const builder = defineBuilder(context => context.palette.add({ type: 'demo-plugin/field', group: 'basic' }))
   const print = definePrint(context => context.fields.registerPrinter('field', () => 'preview'))
   expect(browser.defineRuntime(runtime)).toBe(runtime)

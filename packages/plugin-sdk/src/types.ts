@@ -1,7 +1,8 @@
 import type { v } from '@oxog/vld'
 import type { Text } from '@wrongform/schema'
 
-export type { Text } from '@wrongform/schema'
+export type { BlockFragment, FieldNode, FileRef, FormSchema, FormValues, Option, Text } from '@wrongform/schema'
+export type { ContributionIssue, ExprCallContext, ExprFunctionSignature, ExprType, ExprValue, FieldValidationContext, NodeState } from '@wrongform/engine'
 
 export type VldSchema<Value = unknown> = v.Schema<Value, unknown, unknown>
 export type PluginSetup<Context> = (context: Context) => void | Promise<void>

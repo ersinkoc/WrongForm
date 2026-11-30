@@ -1,7 +1,8 @@
+import type { FormContributionRegistries } from './define.js'
 import type { ClientComponent, ContributionRegistry, LocaleRegistry, PluginSetup } from './types.js'
 
 export interface BuilderContext {
-  readonly fields: ContributionRegistry & { registerInspector<Props>(name: string, component: ClientComponent<Props>): void }
+  readonly fields: FormContributionRegistries['fields'] & { registerInspector<Props>(name: string, component: ClientComponent<Props>): void }
   readonly palette: { add(entry: { readonly type: string; readonly group: string; readonly keywords?: readonly string[] }): void }
   readonly builderPanels: ContributionRegistry
   readonly builderLints: ContributionRegistry

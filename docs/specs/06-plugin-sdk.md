@@ -133,6 +133,8 @@ interface RemoteValidatorDef<Params> {
 interface BlockDef { name: string; label: Text; category: string; fragment: BlockFragment; ai: { description: string } }
 ```
 
+Paylaşılan tanım yardımcıları vld şemalarının props, değer ve parametre çıktı tiplerini taşır. `kind: 'field'` kaydı değer şemasını gerektirir. İfade fonksiyonu imzası ve alan doğrulama bağlamı engine'in public tiplerinden gelir. Veri kaynağı ve uzak validator çağrıları tenant, dil ve iptal sinyali alır.
+
 ## 4. Contribution registry'leri
 
 | Registry | Entry | Kayıt | Tanım |
@@ -406,6 +408,8 @@ export default definePrint((ctx: PrintContext) => {
 ```
 
 Inspector verilmezse builder, `propsSchema`'dan otomatik bir props formu üretir (vld şema yürüyücüsü: string, number, boolean, enum, array of object desteklenir). Printer verilmezse `export.cells` çıktısı metin olarak basılır.
+
+Renderer'ın alan durumu engine'in public `NodeState` tipini kullanır. Yükleme cephesi `upload(file, { signal?, onProgress? })` ile bir şema dosya referansı döner. İstemci girişinde paylaşılan tanım yardımcıları da bulunur.
 
 ## 9. İzinler
 

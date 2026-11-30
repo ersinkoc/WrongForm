@@ -1,0 +1,116 @@
+import type { ContributionIssue, ExprFunctionDef, ExprType, FieldValidationContext } from '@wrongform/engine'
+import type { BlockFragment, FieldNode, FormSchema, Issue, Node, Option, Text } from '@wrongform/schema'
+import type { VldSchema } from './types.js'
+
+export type { ExprFunctionDef } from '@wrongform/engine'
+export type FieldValidateContext = FieldValidationContext
+export type ValidateContext = FieldValidationContext
+
+interface FieldDefinition<Props, Value> {
+  readonly name: string
+  readonly version: number
+  readonly category: 'basic' | 'choice' | 'date' | 'media' | 'structure' | 'computed' | 'locale' | 'payment'
+  readonly icon: string
+  readonly label: Text
+  readonly propsSchema: VldSchema<Props>
+  readonly defaultProps: NoInfer<Props>
+  readonly exprType: ExprType | ((props: Props) => ExprType)
+  readonly normalize?: (raw: unknown, props: Props) => Value | null
+  readonly isEmpty?: (value: Value, props: Props) => boolean
+  readonly validate?: (value: Value, props: Props, context: FieldValidateContext) => readonly ContributionIssue[]
+  readonly check?: (node: Node, schema: FormSchema) => readonly Issue[]
+  readonly migrateProps?: (fromVersion: number, props: unknown) => Props
+  readonly pii?: boolean
+  readonly export?: {
+    columns(node: FieldNode, props: Props): readonly { readonly suffix: string; readonly label: Text }[]
+    cells(value: Value | undefined, props: Props, locale: string): readonly (string | number | boolean | null)[]
+  }
+  readonly ai: {
+    readonly description: string
+    readonly propsHint?: string
+    readonly examples?: readonly { readonly prompt: string; readonly props: Partial<Props> }[]
+  }
+}
+
+export type FieldTypeDef<Props, Value> = FieldDefinition<Props, Value> & (
+  | { readonly kind: 'field'; readonly valueSchema: (props: Props) => VldSchema<Value> }
+  | { readonly kind: 'section' | 'repeat' | 'display'; readonly valueSchema?: (props: Props) => VldSchema<Value> }
+)
+
+export interface ValidatorDef<Params> {
+  readonly name: string
+  readonly paramsSchema: VldSchema<Params>
+  readonly appliesTo: readonly ExprType[] | 'any'
+  readonly validate: (value: unknown, params: NoInfer<Params>, context: ValidateContext) => ContributionIssue | null
+  readonly messageKey: string
+  readonly ai: { readonly description: string }
+}
+
+export interface DataSourceContext {
+  readonly tenantId: string
+  readonly locale: string
+  readonly signal: AbortSignal
+}
+
+export type RemoteValidatorContext = DataSourceContext
+
+export interface DataSourceDef<Params> {
+  readonly name: string
+  readonly paramsSchema: VldSchema<Params>
+  readonly cacheTtlSeconds: number
+  readonly fetch: (params: NoInfer<Params>, context: DataSourceContext) => Promise<readonly Option[]>
+  readonly static?: boolean
+}
+
+export interface RemoteValidatorDef<Params> {
+  readonly name: string
+  readonly paramsSchema: VldSchema<Params>
+  readonly timeoutMs: number
+  readonly cacheTtlSeconds: number
+  readonly run: (params: NoInfer<Params>, context: RemoteValidatorContext) => Promise<{
+    readonly valid: boolean
+    readonly data?: Readonly<Record<string, unknown>>
+    readonly messageKey?: string
+  }>
+}
+
+export interface BlockDef {
+  readonly name: string
+  readonly label: Text
+  readonly category: string
+  readonly fragment: BlockFragment
+  readonly ai: { readonly description: string }
+}
+
+export interface FormContributionRegistries {
+  readonly fields: { register<Props, Value>(definition: FieldTypeDef<Props, Value>): void }
+  readonly validators: { register<Params>(definition: ValidatorDef<Params>): void }
+  readonly functions: { register(definition: ExprFunctionDef): void }
+  readonly dataSources: { register<Params>(definition: DataSourceDef<Params>): void }
+  readonly remoteValidators: { register<Params>(definition: RemoteValidatorDef<Params>): void }
+  readonly blocks: { register(definition: BlockDef): void }
+}
+
+export function defineFieldType<Props, Value>(definition: FieldTypeDef<Props, Value>): FieldTypeDef<Props, Value> {
+  return definition
+}
+
+export function defineValidator<Params>(definition: ValidatorDef<Params>): ValidatorDef<Params> {
+  return definition
+}
+
+export function defineFunction<const Definition extends ExprFunctionDef>(definition: Definition): Definition {
+  return definition
+}
+
+export function defineDataSource<Params>(definition: DataSourceDef<Params>): DataSourceDef<Params> {
+  return definition
+}
+
+export function defineRemoteValidator<Params>(definition: RemoteValidatorDef<Params>): RemoteValidatorDef<Params> {
+  return definition
+}
+
+export function defineBlock<const Definition extends BlockDef>(definition: Definition): Definition {
+  return definition
+}

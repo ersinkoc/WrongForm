@@ -528,12 +528,20 @@ core.rate_limit_buckets (
 - İş: Kaynak manifesti ve dört giriş için tipli tanım yardımcıları. İstemci alt yolu ve kernel katkı adlarıyla derleme denetimi.
 - Kabul kriterleri: Yardımcılar kaynak manifestin literal tipini ve giriş fonksiyonlarının kimliğini korur. İstemci alt yolu sunucu girişini içermez.
 
+### P1-T13b — SDK: paylaşılan katkı tanımları
+- [x] Durum
+- Bağımlılık: P1-T13a
+- Referans: `06 §3, §4, §8`, `05 §6.1`, `phase-3 §2.6`
+- Dosyalar: `packages/plugin-sdk/src/{define,types,server,runtime,builder,print,client}.ts`
+- İş: Altı paylaşılan tanım yardımcısı, tipli kayıt arayüzleri ve `FieldRendererProps`. Engine'in işlev ve alan durumu tiplerini kullan.
+- Kabul kriterleri: Geçersiz alan ve validator tipi derlemede reddedilir. İfade fonksiyonu engine tarafından çağrılabilir. Sunucu ve istemci girişlerinin kayıt tipleri aynı paylaşılan tanımları kabul eder.
+
 ### P1-T13 — `@wrongform/plugin-sdk`
 - [ ] Durum
-- Bağımlılık: P1-T13a
+- Bağımlılık: P1-T13b
 - Referans: `06-plugin-sdk.md` (tamamı)
 - Dosyalar: `packages/plugin-sdk/src/{index,manifest,define,server,runtime,builder,print,hooks,events,types}.ts`, `client.ts` (istemci giriş noktası)
-- İş: `defineFieldType/Validator/Function/DataSource/RemoteValidator/Block`, tüm ctx arayüzleri (Faz 2-8 cepheleri dahil; henüz implementasyonu olmayan cepheler arayüz olarak tanımlı), `HookMap`, event tipleri, `FieldRendererProps`.
+- İş: Tüm ctx arayüzleri (Faz 2-8 cepheleri dahil; henüz implementasyonu olmayan cepheler arayüz olarak tanımlı), public API dökümü ve CI denetimi.
 - Kabul kriterleri: SDK'nın public API'si `api-extractor` benzeri kendi scriptimizle `packages/plugin-sdk/api.md`'ye dökülür ve CI'da değişiklik denetlenir.
 
 ### P1-T14 — `@wrongform/testing`

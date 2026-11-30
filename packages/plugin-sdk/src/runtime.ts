@@ -1,9 +1,34 @@
+import type { NodeState } from '@wrongform/engine'
+import type { FieldNode, FileRef, Option } from '@wrongform/schema'
+import type { FormContributionRegistries } from './define.js'
 import type { ClientComponent, ContributionRegistry, LocaleRegistry, PluginSetup } from './types.js'
 
-export interface RuntimeContext {
-  readonly fields: ContributionRegistry & { registerRenderer<Props>(name: string, component: ClientComponent<Props>): void }
-  readonly validators: ContributionRegistry
-  readonly functions: ContributionRegistry
+export interface UploadApi {
+  upload(file: File, options?: {
+    readonly signal?: AbortSignal
+    readonly onProgress?: (loaded: number, total: number) => void
+  }): Promise<FileRef>
+}
+
+export interface FieldRendererProps<Props, Value> {
+  readonly node: FieldNode
+  readonly props: Props
+  readonly value: Value | null
+  readonly state: NodeState
+  readonly mode: 'fill' | 'design' | 'readonly'
+  readonly locale: string
+  readonly t: (key: string, params?: Readonly<Record<string, unknown>>) => string
+  readonly onChange: (value: Value | null) => void
+  readonly onBlur: () => void
+  readonly ids: { readonly input: string; readonly label: string; readonly description: string; readonly error: string }
+  readonly uploads: UploadApi
+  readonly dataSource: (id: string, params: Readonly<Record<string, unknown>>) => Promise<readonly Option[]>
+}
+
+export interface RuntimeContext extends Pick<FormContributionRegistries, 'validators' | 'functions'> {
+  readonly fields: FormContributionRegistries['fields'] & {
+    registerRenderer<Props, Value>(name: string, component: ClientComponent<FieldRendererProps<Props, Value>>): void
+  }
   readonly locales: LocaleRegistry
   readonly paymentProviders: ContributionRegistry
 }
