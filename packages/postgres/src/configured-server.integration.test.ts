@@ -81,7 +81,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
           expect(worker.address).toBeNull()
           const base = `http://127.0.0.1:${api.address?.port ?? expect.unreachable('Missing API listener')}`
           const request = (path: string, init?: RequestInit) => fetch(base + path, init)
+          const providers = '/api/v1/auth/providers'
           expect(await (await request('/readyz')).json()).toEqual({ status: 'ready' })
+          const advertised = await request(providers)
+          expect(advertised.status).toBe(200)
+          expect(advertised.headers.get('cache-control')).toBe('no-store')
+          expect(await advertised.json()).toEqual({ providers: ['password'] })
+          expect((await request(providers + '?tenant=INVALID')).status).toBe(422)
           const adminPage = await request('/admin/settings/members', { headers: { accept: 'text/html' } })
           expect(adminPage.status).toBe(200)
           expect(await adminPage.text()).toMatch(/type="importmap".*Configured admin/su)
@@ -191,8 +197,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
             try {
               const endpoint = `http://127.0.0.1:${restartedApi.address?.port ?? expect.unreachable('Missing restarted API listener')}`
               await updateSettings({ from: 'invalid-address' })
+              expect(await (await fetch(endpoint + providers)).json()).toEqual({ providers: ['password'] })
               expect((await fetch(endpoint + '/api/v1/auth/magic-link', body({ email: 'owner@example.test' }))).status).toBe(503)
               await updateSettings(updatedSettings)
+              for (const slug of ['demo', 'unregistered-tenant']) {
+                expect(await (await fetch(`${endpoint}${providers}?tenant=${slug}`)).json())
+                  .toEqual({ providers: ['password', 'magic-link'] })
+              }
               expect((await fetch(endpoint + '/api/v1/auth/magic-link', body({ email: 'owner@example.test' }))).status).toBe(202)
               await vi.waitFor(async () => expect(await readNotifications()).toContainEqual({
                 message: { to: 'owner@example.test', locale: 'en', template: 'magic-link',

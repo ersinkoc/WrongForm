@@ -81,6 +81,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sig
         expect(await (await fetch(base + '/api/v1/setup?defaults=1')).json()).toEqual({
           required: true, publicUrl: config.publicUrl, ...(!deployment && { smtpSetupAvailable: true }),
         })
+        expect(await (await fetch(base + '/api/v1/auth/providers')).json()).toEqual({ providers: deployment ? ['magic-link'] : [] })
         const post = (path: string, body: object, headers: Record<string, string>) => fetch(base + path, {
           method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body),
         })
@@ -88,6 +89,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sig
         expect((await post('/api/v1/setup', { email: operatorEmail, name: 'Operator', password: 'setup fixture password',
           publicUrl: base, ...(!deployment && { smtp: smtpSettings }) },
           { 'X-WF-Setup-Key': setupKey })).status).toBe(204)
+        expect(await (await fetch(base + '/api/v1/auth/providers')).json()).toEqual({ providers: ['magic-link'] })
         const [row] = await pool.query('SELECT id FROM core.users WHERE email = $1', [operatorEmail])
         const session = await createIdentitySessions(database, { masterKey }).issue(identifier.parse(row).id, { mfaSatisfied: true })
         const headers = { cookie: sessionCookies(session).map(cookie => cookie.split(';', 1)[0]).join('; '), 'x-wf-csrf': session.csrfToken }
@@ -116,7 +118,8 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sig
             await page.getByRole('button', { name: 'Accept invitation' }).click()
             await browserExpect(page.getByRole('heading', { name: 'Invitation accepted' })).toBeVisible()
             await page.goto(base + '/admin/login')
-            await page.getByRole('link', { name: 'Sign in with an email link' }).click()
+            await browserExpect(page.getByRole('heading', { name: 'Request a sign-in link' })).toBeVisible()
+            await browserExpect(page.getByLabel('Password')).toHaveCount(0)
             await page.getByLabel('Email address').fill(owner)
             await page.getByRole('button', { name: 'Send link' }).click()
             await page.goto(await deliveredLink(owner, 'Your WrongForm sign-in link', '/api/v1/auth/magic-link/'))

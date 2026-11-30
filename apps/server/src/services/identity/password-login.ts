@@ -17,10 +17,15 @@ export interface PasswordLoginOptions {
   readonly sessions: Pick<IdentitySessions, 'issue' | 'recordLoginFailure'>
 }
 
+export function activePasswordProvider(kernel: PasswordLoginOptions['kernel']) {
+  const provider = kernel.registries.authProviders.get(providerName)
+  return provider?.password && kernel.plugins.status(provider.pluginId)?.state === 'ready' ? provider : null
+}
+
 export function createPasswordLoginRoute({ kernel, sessions }: PasswordLoginOptions): HttpRoute {
   function findProvider() {
-    const provider = kernel.registries.authProviders.get(providerName)
-    if (!provider?.password || kernel.plugins.status(provider.pluginId)?.state !== 'ready') {
+    const provider = activePasswordProvider(kernel)
+    if (!provider) {
       throw new WfError('plugin.unavailable', 'The password provider is not available')
     }
     return provider

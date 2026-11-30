@@ -50,6 +50,7 @@ try {
   }
 
   await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
+  if (!mailbox) await expect(page.getByRole('link', { name: 'Sign in with an email link' })).toHaveCount(0)
   if (mailbox && saved) {
     step = 'request an administrator sign-in link'
     await page.getByRole('link', { name: 'Sign in with an email link' }).click()
@@ -103,6 +104,10 @@ try {
     await page.goto(new URL(platformPath, origin).href)
   }
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
+  step = 'read the enrolled authenticator status'
+  await page.getByRole('link', { name: 'Account security', exact: true }).click()
+  await page.getByText('Your authenticator is active.', { exact: true }).waitFor()
+  await expect(page.getByRole('button', { name: 'Set up an authenticator', exact: true })).toHaveCount(0)
   if (mailbox && !saved) {
     step = 'sign out and verify session revocation'
     const session = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')

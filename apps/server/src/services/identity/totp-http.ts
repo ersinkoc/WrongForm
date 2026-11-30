@@ -1,8 +1,9 @@
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
-import type { RateLimitRule, WrongformKernel } from '@wrongform/kernel'
+import type { IdentitySessions, RateLimitRule, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
+import { readUniqueCookie } from '../../http/security.js'
 import { sessionCookies, sessionProof } from './session-http.js'
 
 const windowMs = 15 * 60_000
@@ -12,6 +13,26 @@ const verificationCode: v.Schema<string, unknown, unknown> = v.union([code, reco
 const enrollmentSchema = v.strictObject({ secret: v.string(), uri: v.string(), expiresAt: v.iso.datetime({ offset: true }) })
 const confirmedSchema = v.strictObject({ recoveryCodes: v.array(recoveryCode).length(10) })
 const verifiedSchema = v.strictObject({ mfaRequired: v.literal(false) })
+const statusSchema = v.strictObject({ enrolled: v.boolean(), available: v.boolean() })
+type TotpHost = Pick<WrongformKernel, 'plugins' | 'registries'>
+
+function activeTotpProvider(kernel: TotpHost) {
+  const provider = kernel.registries.authProviders.get('auth-totp/totp')
+  return provider?.totp && kernel.plugins.status(provider.pluginId)?.state === 'ready' ? provider.totp : null
+}
+
+export function createTotpStatusRoute(kernel: TotpHost, sessions: Pick<IdentitySessions, 'totpEnrolled'>): HttpRoute {
+  return {
+    method: 'get', path: '/api/v1/me/totp', operationId: 'getOwnTotpStatus', summary: 'Read TOTP enrollment status',
+    responses: { 200: { description: 'Current TOTP status', schema: statusSchema } },
+    async handler({ request }) {
+      const token = readUniqueCookie(request, 'wf_session')
+      const enrolled = token ? await sessions.totpEnrolled(token) : null
+      if (enrolled === null) throw new WfError('auth.unauthenticated', 'Authentication is required')
+      return Response.json({ enrolled, available: activeTotpProvider(kernel) !== null }, { headers: { 'Cache-Control': 'no-store' } })
+    },
+  }
+}
 
 function ipLimit({ clientIp }: HttpRequest): RateLimitRule {
   return { namespace: 'mfa-ip', subject: clientIp ?? 'unavailable', limit: 50, windowMs }
@@ -23,13 +44,13 @@ function rotatedSession(credentials: Parameters<typeof sessionCookies>[0], paylo
   return Response.json(payload, { headers })
 }
 
-export function createTotpRoutes(kernel: Pick<WrongformKernel, 'plugins' | 'registries'>): readonly HttpRoute[] {
+export function createTotpRoutes(kernel: TotpHost): readonly HttpRoute[] {
   function findTotp() {
-    const provider = kernel.registries.authProviders.get('auth-totp/totp')
-    if (!provider?.totp || kernel.plugins.status(provider.pluginId)?.state !== 'ready') {
+    const provider = activeTotpProvider(kernel)
+    if (!provider) {
       throw new WfError('plugin.unavailable', 'The TOTP provider is not available')
     }
-    return provider.totp
+    return provider
   }
 
   const setup: HttpRoute = {

@@ -73,12 +73,15 @@ Yönetim uygulaması `/admin/login`, `/admin/account/security`, `/admin/invitati
 | `GET /api/v1/auth/magic-link/:token` | — | Tarayıcı giriş onay formu |
 | `POST /api/v1/auth/magic-link/:token` | form kanıtı + cookie | Tek kullanımlık doğrulama, oturum ve 303 yönlendirmesi |
 | `POST /api/v1/auth/logout` | oturum + CSRF | Oturumu iptal eder, iki cookie'yi siler ve 204 döner |
-| `GET /api/v1/auth/providers` | — | Tenant'ın etkin giriş yöntemleri (`?tenant=slug`) |
+| `GET /api/v1/auth/providers` | — | `{ providers: Array<'password' \| 'magic-link'> }`, Faz 1'de hazır birincil yöntemler (`?tenant=slug`) |
 | `GET /api/v1/auth/oidc/:providerId/start`, `/callback` | — | Faz 7 |
 | `POST /api/v1/auth/saml/:providerId/acs`, `GET .../metadata` | — | Faz 7 |
 | `GET /api/v1/me` | oturum | Kullanıcı, üyelikler, aktif tenant, çözülmüş izinler |
 | `POST /api/v1/session/switch-tenant` | oturum + CSRF | `{ tenantId }` → 204 |
-| `GET/POST/DELETE /api/v1/me/passkeys`, `/me/totp` | oturum | Faz 1 (TOTP), Faz 7 (passkey) |
+| `GET /api/v1/me/totp` | yönetim oturumu | `{ enrolled: boolean, available: boolean }` |
+| `POST /api/v1/me/totp` | yönetim oturumu + CSRF | Kullanıcının kendi TOTP kaydını başlatır |
+| `DELETE /api/v1/me/totp` | yönetim oturumu + CSRF | Faktör kaldırma, [ADR 0127](../adr/0127-totp-self-service-removal.md) onayına bağlı |
+| `GET/POST/DELETE /api/v1/me/passkeys` | oturum | Faz 7 |
 
 `/api/v1/setup` uçları yalnız kurulum anahtarı dosyası verilen HTTP süreçlerinde kayıtlıdır ve yanıtları önbelleğe alınmaz. GET, `defaults=1` seçildiğinde ve ilk yönetici gerekiyorsa sihirbazda önceden doldurulacak dağıtım origin'ini de verir. POST anahtarı başlıktan doğrular, JSON gövdesini 16 KiB ile sınırlar ve oturum cookie'si üretmez. İstekte `Origin` varsa istek URL'sinin veya dağıtım public URL'sinin origin'iyle eşleşir. Geçersiz origin veya anahtar `403 auth.invalid_setup_key`, var olan yönetici `409 conflict.platform_admin_exists`, başka bir hesaba ait e-posta `409 conflict.platform_admin_email` döner. CLI ile yapılan kurulum da GET sonucunu hemen kapatır.
 
@@ -95,6 +98,10 @@ Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) orig
 `POST /api/v1/auth/mfa/verify`, `totp` yönteminde şifreyle açılmış oturum ve CSRF kontrolünden sonra altı haneli TOTP veya kurtarma kodu kabul eder. `challengeId` cookie'nin oturumuyla eşleşir. Başarı `200 { mfaRequired: false }` ve yeni oturum cookie'leri döndürür. Geçersiz veya kullanılmış kod `401 auth.invalid_mfa` döner.
 
 Geçerli yönetim oturumu `POST /api/v1/me/totp` ile de kayıt başlatabilir. Aynı oturum etkin kurulum süresi içinde yeniden istek gönderirse aynı sırrı alır.
+
+`GET /api/v1/me/totp` MFA beklemeyen geçerli yönetim oturumunun hesabına ait iki boolean döndürür. `enrolled` MFA politikası için etkin faktörü, `available` hazır TOTP eklentisini bildirir. Yanıt önbelleğe alınmaz. Bekleyen kayıt, sır ve kurtarma kodu verileri yanıta girmez. Bkz. [ADR 0126](../adr/0126-totp-enrollment-status.md).
+
+`GET /api/v1/auth/providers` önbelleğe alınmaz. Parola ve e-posta bağlantısı, hazır çekirdek eklentiye göre sırasıyla listelenir. E-posta bağlantısı için çalışma zamanında doğrulanmış platform bildirim kanalı gerekir. Faz 1'de geçerli `tenant` slug değerleri aynı kurulum kapsamlı listeyi alır. Uç hesap veya tenant varlığına göre değişmez. Yönetim ekranı yalnız listelenen yöntemleri sunar. MFA bekleyen oturum, giriş yöntemi listesi yerine challenge akışını kullanır. Bkz. [ADR 0125](../adr/0125-auth-provider-discovery.md).
 
 Magic link isteği IP başına 50 ve normalize e-posta başına 10 deneme kotasını 15 dakikalık pencerede kullanır. Kota aşımı 429 döner. Doğrulama POST'u yönetim cookie'lerini ayarlayıp `/admin/` yoluna yönlendirir. MFA gereken oturum `/admin/login?challengeId=...` yolunu alır. Geçersiz, süresi dolmuş veya kullanılmış bağlantılar `401 auth.invalid_magic_link` döner.
 

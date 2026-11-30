@@ -1,23 +1,38 @@
 import { Button, Field, Input } from '@wrongform/ui'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { RequestError, useAction, useApi } from '../../api.js'
+import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { afterLogin, Link, loginPath, navigate } from '../../router.js'
 import styles from '../../app.module.css'
 import { TotpChallenge } from './totp.js'
 
 export default function Login({ url }: { readonly url: URL }) {
-  const { t } = useMessages()
-  const client = useApi()
-  const { busy, error, run } = useAction()
-  const [sent, setSent] = useState(false)
   const challenge = url.searchParams.get('challengeId')
-  const magic = url.searchParams.get('mode') === 'magic'
   const destination = afterLogin(url)
   if (challenge && /^ses_[0-9A-HJKMNP-TV-Z]{26}$/u.test(challenge)) {
     return <TotpChallenge challengeId={challenge} destination={destination} />
   }
+  return <SignInForm destination={destination} preferMagic={url.searchParams.get('mode') === 'magic'} />
+}
+
+function SignInForm({ destination, preferMagic }: { readonly destination: string; readonly preferMagic: boolean }) {
+  const { t } = useMessages()
+  const client = useApi()
+  const { busy, error, run } = useAction()
+  const [sent, setSent] = useState(false)
+  const [availability, retry] = useResource(client.authProviders)
+  if (availability.kind === 'loading') return <p role="status">{t('app.loading')}</p>
+  if (availability.kind === 'error' || availability.value.providers.length === 0) {
+    return <>
+      <h1>{t('auth.signIn')}</h1>
+      {availability.kind === 'error' ? <RequestError error={availability.error} /> : <p>{t('auth.noProviders')}</p>}
+      <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
+    </>
+  }
+  const password = availability.value.providers.includes('password')
+  const emailLink = availability.value.providers.includes('magic-link')
+  const magic = emailLink && (preferMagic || !password)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -44,8 +59,8 @@ export default function Login({ url }: { readonly url: URL }) {
       {magic && sent && <p role="status" className={styles.success}>{t('auth.linkSent')}</p>}
       <Button type="submit" disabled={busy}>{t(magic ? 'auth.sendLink' : 'auth.signIn')}</Button>
     </form>
-    <Link className={styles.secondaryLink} href={loginPath(destination, magic ? {} : { mode: 'magic' })}>
+    {password && emailLink && <Link className={styles.secondaryLink} href={loginPath(destination, magic ? {} : { mode: 'magic' })}>
       {t(magic ? 'auth.signIn' : 'auth.useLink')}
-    </Link>
+    </Link>}
   </>
 }

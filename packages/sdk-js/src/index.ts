@@ -1,6 +1,6 @@
 import type { v } from '@oxog/vld'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
-import { invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema } from './schemas.js'
+import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import type { JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
@@ -123,8 +123,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       }) {
       await send('/setup', 'POST', input, undefined, { headers: { 'X-WF-Setup-Key': key } })
     },
+    authProviders: (signal?: AbortSignal) => json(send('/auth/providers', 'GET', undefined, signal), authProvidersSchema),
     login: (email: string, password: string) => json(send('/auth/login', 'POST', { email, password }), loginSchema),
     verifyTotp: (challengeId: string, response: string) => json(send('/auth/mfa/verify', 'POST', { challengeId, method: 'totp', response }), verifiedSchema),
+    totpStatus: (signal?: AbortSignal) => json(send('/me/totp', 'GET', undefined, signal), totpStatusSchema),
     beginTotp: () => json(send('/auth/mfa/totp/setup', 'POST'), totpSchema),
     confirmTotp: (code: string) => json(send('/auth/mfa/totp/confirm', 'POST', { code }), recoverySchema),
     async requestMagicLink(email: string) { await send('/auth/magic-link', 'POST', { email }) },

@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createIdentitySessions, createIdentityTotp, createRateLimiter, createWrongformKernel, hashPassword, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createHttpApp, createPasswordLoginRoute, createSessionAuthenticator, createTotpRoutes, startServer } from '@wrongform/server'
+import { createHttpApp, createPasswordLoginRoute, createSessionAuthenticator, createTotpRoutes, createTotpStatusRoute, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { authenticatorCode, identityDatabase, installAuthPlugins, passwordInstallation, readIdentityCookies, totpInstallation } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -36,7 +36,7 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         rateLimiter: createRateLimiter(db, { secret: masterKey }),
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, async resolvePermissions() { return null } }) },
-        routes: [createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel), {
+        routes: [createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel), createTotpStatusRoute(kernel, sessions), {
           method: 'post', path: '/protected', operationId: 'totpFixture', summary: 'Session fixture', authentication: 'required',
           responses: { 204: { description: 'Authenticated' } }, handler: () => new Response(null, { status: 204 }),
         }],
@@ -53,6 +53,7 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         const setupPath = '/api/v1/auth/mfa/totp/setup'
         const confirmPath = '/api/v1/auth/mfa/totp/confirm'
         const verifyPath = '/api/v1/auth/mfa/verify'
+        const status = (auth?: Cookies) => fetch(`${origin}/api/v1/me/totp`, auth ? { headers: { cookie: auth.cookie } } : {})
         async function pending() {
           const result = await post('/api/v1/auth/login', { email, password })
           expect(result.status).toBe(200)
@@ -69,14 +70,20 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
 
         const normal = await post('/api/v1/auth/login', { email: 'person@example.test', password })
         expect(await normal.json()).toEqual({ mfaRequired: false })
+        expect((await status()).status).toBe(401)
         const normalCookies = readIdentityCookies(normal)
+        const initialStatus = await status(normalCookies)
+        expect(initialStatus.headers.get('cache-control')).toBe('no-store')
+        expect(await initialStatus.json()).toEqual({ enrolled: false, available: true })
         const ownSetup = await post('/api/v1/me/totp', undefined, normalCookies)
         expect(ownSetup.status).toBe(200)
         await ownSetup.arrayBuffer()
         expect((await post('/protected', undefined, normalCookies)).status).toBe(204)
+        expect(await (await status(normalCookies)).json()).toEqual({ enrolled: false, available: true })
 
         const first = await pending()
         const other = await pending()
+        expect((await status(first.auth)).status).toBe(401)
         expect((await post('/api/v1/me/totp', undefined, first.auth)).status).toBe(401)
         expect((await post(setupPath, undefined, first.auth, '')).status).toBe(403)
         const wrongCsrf = { cookie: first.auth.cookie.split(';', 1)[0] + `; wf_csrf=${other.auth.csrf}`, csrf: other.auth.csrf }
@@ -105,6 +112,8 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         expect((await post('/protected', undefined, first.auth)).status).toBe(401)
         expect((await post(setupPath, undefined, other.auth)).status).toBe(401)
         expect((await post('/protected', undefined, rotated)).status).toBe(204)
+        expect(await (await status(rotated)).json()).toEqual({ enrolled: true, available: true })
+        expect(await (await status(normalCookies)).json()).toEqual({ enrolled: false, available: true })
         expect((await post(setupPath, undefined, rotated)).status).toBe(409)
         const [before] = await pool.query(`SELECT data FROM core.auth_identities WHERE user_id = $1 AND provider = 'totp'`, [userId])
         expect(before?.data).toMatchObject({ state: 'active', seed: { keyVersion: 1, ciphertext: expect.any(String) }, lastCounter: counter })

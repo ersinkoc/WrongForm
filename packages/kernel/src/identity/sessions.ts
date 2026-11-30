@@ -45,6 +45,7 @@ export interface IdentitySessions {
   recordLoginFailure(method: LoginMethod): Promise<void>
   redeemMagicLink(token: string, options: Omit<SessionIssueOptions, 'mfaSatisfied' | 'method'>): Promise<IssuedAdminSession | null>
   verify(token: string): Promise<AdminSession | null>
+  totpEnrolled(token: string): Promise<boolean | null>
   profile(userId: string): Promise<AccountProfile | null>
   switchTenant(proof: SessionProof, tenantId: string): Promise<void>
   logout(proof: SessionProof): Promise<void>
@@ -61,6 +62,7 @@ const resultColumns = `s.id, s.user_id, s.active_tenant_id, s.mfa_verified_at, s
                        u.locale, u.is_platform_admin, u.mfa_required`
 const hasTotp = `EXISTS (SELECT 1 FROM core.auth_identities a WHERE a.user_id = u.id AND a.provider = 'totp'
                           AND COALESCE(a.data->>'state', 'active') = 'active')`
+const factorStatus = v.strictObject({ enrolled: v.boolean() })
 
 function readSession(row: unknown, csrfToken: string): AdminSession {
   const parsed = sessionRow.safeParse(row)
@@ -181,6 +183,17 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     async verify(token) {
       if (!valid(token)) return null
       return database.withPlatform('identity', sql => verifyInTransaction(sql, token))
+    },
+    async totpEnrolled(token) {
+      if (!valid(token)) return null
+      return database.withPlatform('identity', async sql => {
+        const session = await verifyInTransaction(sql, token)
+        if (!session || session.mfaPending) return null
+        const [row] = await sql.query(`
+          SELECT ${hasTotp} AS enrolled FROM core.users u WHERE u.id = $1 AND u.status = 'active'
+        `, [session.userId])
+        return row ? factorStatus.parse(row).enrolled : null
+      })
     },
     profile(userId) {
       return database.withPlatform('identity', sql => readAccountProfile(sql, userId))

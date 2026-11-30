@@ -3,7 +3,7 @@ import type { TotpEnrollment } from '@wrongform/sdk'
 import { Button, Field, Input } from '@wrongform/ui'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { RequestError, useAction, useApi } from '../../api.js'
+import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { homePath, loginPath } from '../../router.js'
 import styles from '../../app.module.css'
@@ -44,7 +44,7 @@ function SetupForm({ enrollment, onConfirmed }: { readonly enrollment: TotpEnrol
   </>
 }
 
-export default function AccountSecurity({ challengeId, destination = homePath }: { readonly challengeId?: string; readonly destination?: string }) {
+function AccountSecurity({ challengeId, destination = homePath }: { readonly challengeId?: string; readonly destination?: string }) {
   const { t } = useMessages()
   const client = useApi()
   const { busy, error, run } = useAction()
@@ -86,4 +86,20 @@ export default function AccountSecurity({ challengeId, destination = homePath }:
 
 export function TotpChallenge({ challengeId, destination }: { readonly challengeId: string; readonly destination: string }) {
   return <AccountSecurity key={challengeId} challengeId={challengeId} destination={destination} />
+}
+
+export default function TotpSettings() {
+  const { t } = useMessages()
+  const client = useApi()
+  const [status, retry] = useResource(client.totpStatus)
+  if (status.kind === 'ready' && status.value.available && !status.value.enrolled) return <AccountSecurity />
+  return <>
+    <h1>{t('navigation.security')}</h1>
+    {status.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
+    {status.kind === 'error' && <>
+      <RequestError error={status.error} />
+      <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
+    </>}
+    {status.kind === 'ready' && <p>{t(status.value.enrolled ? 'auth.totpEnrolled' : 'auth.totpUnavailable')}</p>}
+  </>
 }

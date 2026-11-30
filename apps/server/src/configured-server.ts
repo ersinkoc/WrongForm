@@ -13,6 +13,7 @@ import { loadBrowserAssets } from './http/browser-assets.js'
 import { createPluginAssets } from './http/plugin-assets.js'
 import { startServer } from './main.js'
 import type { ServerOptions } from './main.js'
+import { createAuthProvidersRoute } from './services/identity/auth-providers.js'
 import { createTenantAuthenticator } from './services/identity/api-key-http.js'
 import { createInstallationSmtp, smtpChannelName, smtpPluginId } from './services/identity/installation-smtp.js'
 import { activeMagicLinkProvider, createMagicLinkRoutes } from './services/identity/magic-link-http.js'
@@ -20,7 +21,7 @@ import { createPasswordLoginRoute } from './services/identity/password-login.js'
 import { createPlatformAuthenticator } from './services/identity/session-http.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
 import { createSetupRoutes } from './services/identity/setup-http.js'
-import { createTotpRoutes } from './services/identity/totp-http.js'
+import { createTotpRoutes, createTotpStatusRoute } from './services/identity/totp-http.js'
 import { createPlatformPluginRoutes } from './services/plugins/platform-plugins.js'
 import { createTenantPluginRoutes } from './services/plugins/tenant-plugins.js'
 import { createTenantApiKeyRoutes } from './services/tenancy/api-key-routes.js'
@@ -170,6 +171,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),
+          createTotpStatusRoute(kernel, sessions),
+          createAuthProvidersRoute(kernel, () => hookLogger.warn({}, 'Sign-in email availability check failed')),
           ...createMagicLinkRoutes(kernel, platformNotificationsAvailable),
           ...createSessionManagementRoutes({ sessions, resolvePermissions }), ...createPlatformTenancyRoutes({
             database, kernel, ...(platformNotify && { ownerInvitations: {

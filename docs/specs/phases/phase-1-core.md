@@ -882,19 +882,32 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 ### P1-T17i — Etkin giriş yöntemlerini keşfetme
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T16, P1-T17b, P1-T17d, P1-T17e
-- Referans: bu dosya §2.4, `07 §4.1`, `06 §4`
+- Referans: bu dosya §2.4, `07 §4.1`, `06 §4`, `ADR 0125`
+- Dosyalar: `apps/server/src/{configured-server,services/identity/*}.ts`, `packages/sdk-js/src/*`, `apps/admin/{src/pages/auth/login.tsx,locales/*}`, `packages/postgres/src/{configured-server,smtp}.integration.test.ts`, `deploy/smoke-browser.mjs`
 - İş: `GET /api/v1/auth/providers` ile hazır, kullanılabilir giriş yöntemlerini duyur. Yönetim giriş ekranı yöntemleri bu yüzeyden okur.
 - Kabul kriterleri: Bildirim ayarı ve sağlayıcı hazır olduğunda e-posta bağlantısıyla giriş duyurulur. Kullanılamayan sağlayıcı giriş seçeneği olarak açılmaz.
+- Doğrulama: Canlı PostgreSQL üzerinde eksik ve kullanılabilir sağlayıcılar, geçersiz SMTP ayarı, geçerli ve bilinmeyen tenant slug'ı ile önbellek başlığı sınandı. Chromium tek yöntem e-posta olduğunda ilgili formu doğrudan açtı. Üretim imajı SMTP'siz girişte e-posta bağlantısını gizledi ve Mailpit ile bağlantılı girişi tamamladı.
 
-### P1-T17j — TOTP durumu ve faktör yönetimi
+### P1-T17ja — TOTP kayıt durumunu gösterme
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T17c, P1-T17f, P1-T17g
+- Referans: bu dosya §2.4, `07 §4.1`, `03 §3`, `ADR 0126`
+- Dosyalar: `packages/kernel/src/identity/sessions*.ts`, `apps/server/src/{configured-server,index,services/identity/totp-http}.ts`, `packages/sdk-js/src/*`, `apps/admin/{src/pages/auth/totp.tsx,locales/*}`, `packages/postgres/src/totp.integration.test.ts`, `deploy/smoke-browser.mjs`
+- İş: Geçerli yönetim oturumu için `GET /api/v1/me/totp` ile faktör durumunu ve sağlayıcı kullanılabilirliğini bildir. Hesap güvenliği sayfası kurulum eylemini bu bilgiye göre açar.
+- Kabul kriterleri: Yalnız oturumun hesabı okunur, MFA bekleyen oturum reddedilir. Bekleyen faktör kaydı ve kurtarma kodu ayrıntıları yanıta girmez.
+- Doğrulama: PostgreSQL testi iki hesabın sonuçlarını, MFA bekleyen oturum reddini, bekleyen kaydın etkin sayılmamasını ve doğrulama sonrası etkin durumu doğruladı. Temiz Compose kurulumlarında Chromium hesap güvenliği ekranında etkin faktörü gördü. `pnpm verify --maxWorkers=2` 1.265 ve PostgreSQL 51 testle geçti.
+
+### P1-T17j — TOTP faktörünü kaldırma
+
+- [?] Durum
+- Bağımlılık: P1-T17ja
 - Referans: bu dosya §2.4, `07 §4.1`, `03 §3`
-- İş: `GET /api/v1/me/totp` ve `DELETE /api/v1/me/totp` uçlarını belgeleyip uygula.
-- Kabul kriterleri: Oturum yalnız kendi faktör durumunu okur. Geçerli MFA zorunluluğu korunur. İzin verilen kaldırma işlemi oturum güvenliğini ve denetim kaydını korur.
+- İş: `DELETE /api/v1/me/totp` için faktör kaldırmayı uygula.
+- Kabul kriterleri: Geçerli MFA zorunluluğu korunur. İzin verilen kaldırma işlemi oturum güvenliğini ve denetim kaydını korur.
+- Onay: [ADR 0127](../../adr/0127-totp-self-service-removal.md), faktör ve kurtarma özetlerinin silinmesi için operatör kararı bekler.
 
 ### P1-T17 — Kimlik servisi ve auth eklentileri
 - [ ] Durum

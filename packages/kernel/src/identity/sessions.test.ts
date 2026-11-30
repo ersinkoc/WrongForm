@@ -103,6 +103,21 @@ test('validates the account profile returned by the platform connection', async 
   await expect(sessions.profile(userId)).rejects.toMatchObject({ code: 'db.invalid_profile' })
 })
 
+test('reads only the active factor flag for the account bound to a verified session', async () => {
+  const { sessions, query } = fixture()
+  await expect(sessions.totpEnrolled('invalid')).resolves.toBeNull()
+  expect(query).not.toHaveBeenCalled()
+  const token = randomBytes(32).toString('base64url')
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([{ ...row, mfa_required: true }])
+  await expect(sessions.totpEnrolled(token)).resolves.toBeNull()
+  expect(query).toHaveBeenCalledTimes(2)
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([{ enrolled: false }])
+  await expect(sessions.totpEnrolled(token)).resolves.toBe(false)
+  expect(query.mock.lastCall?.[1]).toEqual([userId])
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([{ enrolled: true }])
+  await expect(sessions.totpEnrolled(token)).resolves.toBe(true)
+})
+
 test('requires the session proof and locks the target membership before switching only the authenticated session', async () => {
   const { sessions, query, tenantQuery } = fixture()
   query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([row])
