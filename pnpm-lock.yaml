@@ -204,8 +204,8 @@ importers:
         specifier: 1.1.0
         version: 1.1.0
       '@oxog/i18n':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: file:tooling/vendor/oxog-i18n-0.1.3.tgz
+        version: file:tooling/vendor/oxog-i18n-0.1.3.tgz
       '@oxog/kairos':
         specifier: 1.1.0
         version: 1.1.0
@@ -282,11 +282,11 @@ importers:
         specifier: 1.0.2
         version: 1.0.2(react@19.3.1)
       '@oxog/i18n':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: file:../../tooling/vendor/oxog-i18n-0.1.3.tgz
+        version: file:tooling/vendor/oxog-i18n-0.1.3.tgz
       '@oxog/i18n-react':
-        specifier: 0.1.2
-        version: 0.1.2(@oxog/i18n@0.1.2)(react@19.3.1)
+        specifier: file:../../tooling/vendor/oxog-i18n-react-0.1.3.tgz
+        version: file:tooling/vendor/oxog-i18n-react-0.1.3.tgz(@oxog/i18n@file:tooling/vendor/oxog-i18n-0.1.3.tgz)(react@19.3.1)
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -1141,14 +1141,16 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  '@oxog/i18n-react@0.1.2':
-    resolution: {integrity: sha512-mRN8jSSxJ1+kB8cJMdiFrUUDk4xNLUhG9yNInlii3nDaLjaXzVUsvvwK1uFfIowiVRoVG90rz76eCRcyuMiOTg==}
+  '@oxog/i18n-react@file:tooling/vendor/oxog-i18n-react-0.1.3.tgz':
+    resolution: {integrity: sha512-TYu7vt9DD01u+HIGiUYH4tX8H+Eu3XG1mITzmjunS/+CqnyXN/7r9MnF17lZTrYFy307eBOC1K9LdRC9nuvEeQ==, tarball: file:tooling/vendor/oxog-i18n-react-0.1.3.tgz}
+    version: 0.1.3
     peerDependencies:
-      '@oxog/i18n': 0.1.2
+      '@oxog/i18n': 0.1.3
       react: '>=18.0.0'
 
-  '@oxog/i18n@0.1.2':
-    resolution: {integrity: sha512-73OKxiVXrIIYm3RLDsCMgWZRWKPek1LjSlvH7H9d4Hez0I3gjO0AaTKvtJ8gM/iYJuxKUtqrlSjnrePJMbenKw==}
+  '@oxog/i18n@file:tooling/vendor/oxog-i18n-0.1.3.tgz':
+    resolution: {integrity: sha512-Bq0SIvwpCYFSYUu/C59erxW1vpB7Nid6Zjg65KulyKuCuNB+6trrzqhkgEL9+5xUUZRuDg8ZAubIy1JO5YTDGQ==, tarball: file:tooling/vendor/oxog-i18n-0.1.3.tgz}
+    version: 0.1.3
 
   '@oxog/kairos@1.1.0':
     resolution: {integrity: sha512-qBzJM2mWvflZu+/UGp53kp/iJS/crEODCcPfuUf6Pbu/SpH437ZbpO4OBOxzDiMGyHXphnaTGPwnvymVsM2ZqA==}
@@ -3593,12 +3595,12 @@ snapshots:
 
   '@oxog/health@1.0.1': {}
 
-  '@oxog/i18n-react@0.1.2(@oxog/i18n@0.1.2)(react@19.3.1)':
+  '@oxog/i18n-react@file:tooling/vendor/oxog-i18n-react-0.1.3.tgz(@oxog/i18n@file:tooling/vendor/oxog-i18n-0.1.3.tgz)(react@19.3.1)':
     dependencies:
-      '@oxog/i18n': 0.1.2
+      '@oxog/i18n': file:tooling/vendor/oxog-i18n-0.1.3.tgz
       react: 19.3.1
 
-  '@oxog/i18n@0.1.2': {}
+  '@oxog/i18n@file:tooling/vendor/oxog-i18n-0.1.3.tgz': {}
 
   '@oxog/kairos@1.1.0': {}
 

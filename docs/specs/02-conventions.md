@@ -95,7 +95,7 @@ class WfError extends Error {
 
 ## 6. i18n
 
-- Kütüphane: `@oxog/i18n` + `@oxog/i18n-react`. Mesaj formatı ICU MessageFormat (çoğul, select). `@oxog/i18n` ICU çoğul desteği Faz 1 spike'ında doğrulanır; eksikse pakete eklenir (bkz. §8).
+- Kütüphane: `@oxog/i18n` + `@oxog/i18n-react`. ICU MessageFormat, genel parametre adlarıyla dile özgü çoğul, sayısal eşleşme ve iç içe `select` mesajlarını destekler. Yedek mesajın dil kuralları kullanılır. Yönetim arayüzü kurtarma kodu sayısını bu biçimde gösterir. Bkz. [ADR 0004](../adr/0004-icu-mesajlari.md).
 - Anahtar: `<alan>.<bölüm>.<anlam>`, ör. `builder.inspector.required`. Eklentiler kendi ad alanlarını kullanır: `locale-tr.tckn.invalid`.
 - Admin arayüzü mesajları `apps/admin/locales/<locale>.json`; eklentiler `ctx.locales.registerMessages(locale, messages)`.
 - Form içeriği (etiketler, seçenekler) i18n'i şemanın kendisindedir (`04-form-schema.md §8`), uygulama mesajlarından ayrıdır.

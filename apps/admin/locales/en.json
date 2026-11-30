@@ -62,7 +62,7 @@
   "auth.setupKey": "Setup key",
   "auth.confirm": "Confirm setup",
   "auth.recovery": "Recovery codes",
-  "auth.recoveryHelp": "Save these codes now. Each one can be used once to sign in if you lose access to your authenticator.",
+  "auth.recoveryHelp": "{codes, plural, one {Save this recovery code now.} other {Save these # recovery codes now.}} Each code can be used once to sign in if you lose access to your authenticator.",
   "auth.invite": "Accept invitation",
   "auth.inviteBody": "Confirm that you want to join the organization that invited you.",
   "auth.inviteDone": "Invitation accepted",

@@ -62,7 +62,7 @@
   "auth.setupKey": "Kurulum anahtarı",
   "auth.confirm": "Kurulumu onayla",
   "auth.recovery": "Kurtarma kodları",
-  "auth.recoveryHelp": "Bu kodları şimdi kaydedin. Doğrulama uygulamanıza erişemezseniz her birini giriş için bir kez kullanabilirsiniz.",
+  "auth.recoveryHelp": "{codes, plural, one {Kurtarma kodunu şimdi kaydedin.} other {# kurtarma kodunu şimdi kaydedin.}} Doğrulama uygulamanıza erişemezseniz her kodu giriş için bir kez kullanabilirsiniz.",
   "auth.invite": "Daveti kabul et",
   "auth.inviteBody": "Sizi davet eden kuruluşa katılmak istediğinizi onaylayın.",
   "auth.inviteDone": "Davet kabul edildi",

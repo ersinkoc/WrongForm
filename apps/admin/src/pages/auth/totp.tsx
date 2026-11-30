@@ -17,7 +17,7 @@ function Recovery({ codes, complete }: { readonly codes: readonly string[]; read
   const { t } = useMessages()
   return <>
     <h1>{t('auth.recovery')}</h1>
-    <p>{t('auth.recoveryHelp')}</p>
+    <p>{t('auth.recoveryHelp', { codes: codes.length })}</p>
     <ul className={styles.codes}>{codes.map(code => <li key={code}><code>{code}</code></li>)}</ul>
     <Button onClick={complete}>{t('app.continue')}</Button>
   </>

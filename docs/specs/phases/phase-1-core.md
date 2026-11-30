@@ -209,6 +209,16 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
   - Spike ADR'leri yazılmış, her biri `Durum: Kabul edildi` veya `Önerildi`.
 - Doğrulama: `pnpm verify` Node ve Chromium'da geçer. `packages/example` altına eklenen geçici `console.log` örneği doğrulamayı `wrongform/no-console-log` kuralıyla durdurur. Paket denemeleri ve eksikler ADR 0002–0008'de kayıtlıdır.
 
+### P1-T01a — ICU mesaj desteğini doğrulama
+
+- [x] Durum
+- Bağımlılık: P1-T01
+- Referans: `02 §6, §8`, `ADR 0004`, `ADR 0123`
+- Dosyalar: `tooling/spikes/i18n.test.ts`, `tooling/vendor/*`, `package.json`, `pnpm-lock.yaml`, `apps/admin/{package.json,locales/*,src/pages/auth/totp.tsx}`, `deploy/smoke-browser.mjs`
+- İş: ICU düzeltmesi içeren `@oxog/i18n` arşivi ve eşleşen React bağlayıcısını kilitle. Yönetim arayüzünde kurtarma kodu sayısını ICU mesajıyla göster.
+- Kabul kriterleri: Genel argüman adları, dile özgü çoğul kategorileri, iç içe seçim ve yedek dil çalışır. Mevcut mesajlar korunur. Chromium gerçek kurtarma kodu sayısını okur.
+- Doğrulama: 0.1.3 arşivleri temiz kurulum, React 19 ve NodeNext ile doğrulandı. WrongForm için `pnpm verify --maxWorkers=2` 1.266, `pnpm test:db --maxWorkers=2` 51 testle geçti. Temiz üretim imajı Chromium ile kurtarma kodu sayısını gösterdi ve yeniden başlatma sonrası Mailpit bağlantısıyla giriş yaptı.
+
 ### P1-T02 — `@wrongform/schema`
 - [x] Durum
 - Bağımlılık: P1-T01

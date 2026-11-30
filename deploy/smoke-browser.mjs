@@ -88,6 +88,7 @@ try {
     await page.getByLabel('Verification code').fill(verificationCode(secret, counter))
     await page.getByRole('button', { name: 'Confirm setup', exact: true }).click()
     await page.getByRole('heading', { name: 'Recovery codes', exact: true }).waitFor()
+    await page.getByText(/^Save these 10 recovery codes now\./u).waitFor()
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
     writeFileSync(totpFile, JSON.stringify({ secret, counter, publicUrl: origin }), { flag: 'wx', mode: 0o600 })
   } else {
