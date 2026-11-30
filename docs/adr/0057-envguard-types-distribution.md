@@ -14,4 +14,6 @@ EnvGuard'a npm dağıtımı için deklarasyon üretimi ve kurulu paket üzerinde
 
 WrongForm'un bağımsız vld ayar şeması kullanılabilir. Ortamdan tam açılış akışı TypeScript dağıtımı düzeltildikten sonra tamamlanır.
 
+Kaynak dalı için hazırlanan yerel düzeltme deklarasyon üretimini açtı ve üretimi durduran tip hatalarını giderdi. 524 EnvGuard testi geçti. Temiz kuruluma eklenen `npm pack` arşivinde NodeNext derlemesi, ESM ve CommonJS ile ana giriş ve `/node` entegrasyonu doğrulandı. `P1-T07g` yeni npm sürümünü bekliyor.
+
 Kaynak [EnvGuard npm dağıtımı](https://www.npmjs.com/package/@oxog/envguard/v/1.0.0).
