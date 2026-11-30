@@ -91,7 +91,7 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 | --- | --- |
 | `GET/PATCH /api/v1/tenant` | `tenant:read` / `tenant:manage` |
 | `GET /api/v1/tenant/usage` | `tenant:read` |
-| `GET/POST /api/v1/members`, `PATCH/DELETE /api/v1/members/:id` | `members:manage` |
+| `GET/POST /api/v1/members`, `GET/PATCH/DELETE /api/v1/members/:id` | `members:manage` |
 | `POST /api/v1/invitations/:token/accept` | — (token) |
 | `GET/POST /api/v1/roles`, `GET/PATCH/DELETE /api/v1/roles/:id` | `roles:manage` |
 | `GET/POST /api/v1/workspaces`, `GET/PATCH/DELETE /api/v1/workspaces/:id` | `workspaces:manage` |
@@ -103,6 +103,12 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 | `GET/POST/PATCH/DELETE /api/v1/themes` | `themes:manage` (Faz 3) |
 | `GET/POST/DELETE /api/v1/domains`, `POST /domains/:id/verify` | `domains:manage` (Faz 3) |
 | `GET /api/v1/audit` | `audit:read` |
+
+Üye listesi kimliğe göre cursor ile sayfalanır ve aktif veya davetli üyelikleri içerir. Üyelik biçimi `{ id, userId, email, name, roleId, status, createdAt }` olur. Profil alanları yalnız etkin tenant'ın bu üyelikleri için okunur. Liste ve ayrıntı yanıtları önbelleğe alınmaz.
+
+Ayrıntı GET ve başarılı PATCH `ETag` döner. PATCH `{ roleId }` ister. PATCH ve DELETE tek güçlü `If-Match` değeri ister. Eski etiket `409 conflict.stale`, başka tenant'taki veya kaldırılmış kayıt `404` döner. Aktörün doğrudan tenant izinleri, mevcut ve hedef rolün izinlerini, bu rollere ve kullanıcıya ait etkin çalışma alanı grant'lerini kapsamalıdır. Son aktif sistem `owner` üyeliğinin rolünü değiştirmek veya üyeliğini kaldırmak `409 conflict.last_owner` döner.
+
+DELETE `204` döner, üyeliği kaldırılmış olarak işaretler, davet token özetini temizler ve bu tenant'ta üyeye doğrudan verilmiş grant'leri ve üyeye ait API anahtarlarını iptal eder. Üyelik değişimi ve ilgili olay aynı transaction'da yazılır. Değişiklik gerçekleştiğinde rol ataması `member.updated`, kaldırma `member.removed` üretir. Kaldırma olayı bağlı erişim iptallerini de temsil eder.
 
 Rol uçları aktif tenant kapsamında çalışır. Liste kimliğe göre cursor ile sayfalanır. Kayıt biçimi `{ id, key, name, permissions, isSystem }` olur. Oluşturma `{ key, name, permissions }` alır ve `201` döner. `key` 2–48 karakterlik küçük harf, rakam ve tire anahtarıdır. Tenant içinde tekildir. Beş sistem rolü anahtarı ayrılmıştır. `Idempotency-Key` başarılı oluşturmayı aktör ve tenant kapsamında 24 saat tekrarlar.
 

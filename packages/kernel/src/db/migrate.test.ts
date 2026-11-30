@@ -79,6 +79,7 @@ const coreFiles = [
   '0010_platform_resource_revisions.sql',
   '0011_tenant_role_management.sql',
   '0012_workspace_management.sql',
+  '0013_tenant_membership_management.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

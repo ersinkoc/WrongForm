@@ -24,6 +24,10 @@ BEGIN
   IF has_table_privilege('wrongform_app', 'core.platform_creation_requests', 'SELECT,INSERT,UPDATE,DELETE') THEN
     RAISE EXCEPTION 'Tenant connection can access platform creation requests';
   END IF;
+  IF has_table_privilege('wrongform_app', 'core.users', 'SELECT') OR
+     has_table_privilege('wrongform_app', 'core.tenant_member_directory', 'INSERT,UPDATE,DELETE') THEN
+    RAISE EXCEPTION 'Tenant connection has broad identity privileges';
+  END IF;
 END
 $$;
 
@@ -75,6 +79,19 @@ INSERT INTO core.audit_log (id, seq, occurred_at, actor, action, subject_type)
   VALUES ('aud_platform', 1, now(), '{}', 'platform.test', 'platform');
 
 SET LOCAL ROLE wrongform_app;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM core.tenant_member_directory) THEN
+    RAISE EXCEPTION 'Member directory has rows without a tenant';
+  END IF;
+  PERFORM set_config('app.tenant_id', 'tnt_a', true);
+  IF (SELECT array_agg(email ORDER BY email) FROM core.tenant_member_directory) IS DISTINCT FROM ARRAY['a@example.test']::text[] THEN
+    RAISE EXCEPTION 'Member directory does not restrict profiles to the current tenant';
+  END IF;
+  PERFORM set_config('app.tenant_id', '', true);
+END
+$$;
 
 DO $$
 DECLARE

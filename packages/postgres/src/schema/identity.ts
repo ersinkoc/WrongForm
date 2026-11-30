@@ -62,11 +62,13 @@ export const memberships = core.table('memberships', {
   inviteTokenHash: text('invite_token_hash'),
   invitedBy: text('invited_by'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
 }, table => [
   check('memberships_status_check', sql`${table.status} IN ('invited', 'active', 'removed')`),
   unique('memberships_tenant_id_user_id_key').on(table.tenantId, table.userId),
   index('memberships_active_user_idx').on(table.userId, table.tenantId).where(sql`${table.status} = 'active'`),
   index('memberships_live_role_idx').on(table.tenantId, table.roleId).where(sql`${table.status} IN ('active', 'invited')`),
+  index('memberships_live_directory_idx').on(table.tenantId, table.id).where(sql`${table.status} IN ('active', 'invited')`),
   foreignKey({
     name: 'memberships_tenant_id_role_id_fkey',
     columns: [table.tenantId, table.roleId],
@@ -161,4 +163,7 @@ export const apiKeys = core.table('api_keys', {
   lastUsedAt: timestamptz('last_used_at'),
   revokedAt: timestamptz('revoked_at'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
-}, table => [tenantPolicy(table.tenantId)]).enableRLS()
+}, table => [
+  index('api_keys_live_owner_idx').on(table.tenantId, table.createdBy).where(sql`${table.revokedAt} IS NULL`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()

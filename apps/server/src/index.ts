@@ -26,3 +26,4 @@ export { createPlatformTenancyRoutes } from './services/tenancy/platform-routes.
 export { createTenantRoleRoutes } from './services/tenancy/role-routes.js'
 export { createTenantWorkspaceRoutes } from './services/tenancy/workspace-routes.js'
 export { createTenantApiKeyRoutes } from './services/tenancy/api-key-routes.js'
+export { createTenantMemberRoutes } from './services/tenancy/member-routes.js'

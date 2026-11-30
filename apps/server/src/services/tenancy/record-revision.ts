@@ -11,13 +11,14 @@ export const etagHeader = { ETag: etagSchema }
 export const revisionColumn = 'revision::text AS revision'
 
 export function versioned<Body extends { readonly id: string }>(
-  kind: 'plan' | 'tenant' | 'role' | 'workspace' | 'workspace_grant', row: SqlRow | undefined, read: (value: unknown) => Body,
+  kind: 'plan' | 'tenant' | 'role' | 'workspace' | 'workspace_grant' | 'member', row: SqlRow | undefined, read: (value: unknown) => Body,
+  includeRepresentation = false,
 ) {
   if (!row) throw new WfError(`${kind}.not_found`, 'The requested resource was not found')
   const { revision, ...record } = row
   const body = read(record)
   const version = revisionSchema.parse(revision)
-  const tag = createHash('sha256').update(JSON.stringify([kind, body.id, version])).digest('hex')
+  const tag = createHash('sha256').update(JSON.stringify(includeRepresentation ? [kind, body.id, version, body] : [kind, body.id, version])).digest('hex')
   return { body, etag: `"${tag}"` }
 }
 

@@ -18,7 +18,7 @@ async function requireActiveTenant(sql: SqlExecutor, tenantId: string, write: bo
   if (tenant?.status !== 'active') throw new WfError('tenant.not_found', 'The tenant was not found')
 }
 
-async function writablePermissions(sql: SqlExecutor, scope: ManagementScope, permission: Permission): Promise<ReadonlySet<string>> {
+async function currentPermissions(sql: SqlExecutor, scope: ManagementScope, permission: Permission): Promise<ReadonlySet<string>> {
   const { actor, tenantId, permissions } = scope
   const [row] = actor.kind === 'user' ? await sql.query(`
     SELECT r.permissions FROM core.memberships m JOIN core.roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
@@ -63,6 +63,7 @@ export function tenantManagement(kernel: TenantManagementKernel, permission: Per
       const scope = requestScope()
       return outbox.transaction(scope, async tx => {
         await requireActiveTenant(tx, scope.tenantId, false)
+        await currentPermissions(tx, scope, permission)
         return run(tx, scope)
       })
     },
@@ -70,7 +71,7 @@ export function tenantManagement(kernel: TenantManagementKernel, permission: Per
       const scope = requestScope()
       return outbox.transaction(scope, async tx => {
         await requireActiveTenant(tx, scope.tenantId, true)
-        return run(tx, scope, await writablePermissions(tx, scope, permission))
+        return run(tx, scope, await currentPermissions(tx, scope, permission))
       })
     },
   }

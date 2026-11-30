@@ -308,6 +308,8 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `workflow.sla.breached` | workflow_task | `{ dueAt }` | 6 |
 | `gdpr.request.completed` | gdpr_request | `{ kind }` | 3 |
 
+`member.removed`, üyelikle birlikte kaldırılan doğrudan workspace grant'lerini ve iptal edilen tenant API anahtarlarını da temsil eder.
+
 `submission.created` payload'ı değerleri içerir; `sensitive` alanlar Faz 7'den itibaren payload'da `"[encrypted]"` olarak yer alır.
 
 ## 7. Sunucu bağlamı (`defineServer`)
