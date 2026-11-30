@@ -1,0 +1,109 @@
+import axe from 'axe-core'
+import { useState } from 'react'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { expect, test } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { Card, Checkbox, DirectionProvider, Field, RadioGroup, Select, Slider, SliderThumb, Switch, themeAttributes } from '../index.js'
+import '../tokens.css'
+
+const choices = [
+  { value: 'starter', label: 'Starter' },
+  { value: 'retired', label: 'Retired', disabled: true },
+  { value: 'business', label: 'Business' },
+]
+
+function Choices({ dir }: { dir: 'ltr' | 'rtl' }) {
+  const [limit, setLimit] = useState([20])
+  const [plan, setPlan] = useState('starter')
+  return (
+    <main dir={dir} {...themeAttributes({ mode: dir === 'rtl' ? 'dark' : 'light' })}>
+      <DirectionProvider dir={dir}>
+        <Card><form aria-label="Account preferences">
+          <Field label="Plan" description="Choose a plan." required>
+            {field => <Select name="plan" options={choices} triggerProps={field} value={plan} onValueChange={setPlan} />}
+          </Field>
+          <Field label="Digest">{field => <Checkbox {...field} name="digest" defaultChecked="indeterminate" />}</Field>
+          <Field label="Reminder">{field => <Switch {...field} name="reminder" />}</Field>
+          <RadioGroup aria-label="Billing" name="billing" defaultValue="starter" options={choices} orientation="horizontal" />
+          <Slider name="limit" value={limit} onValueChange={setLimit} min={0} max={100} step={10}>
+            <SliderThumb label="Limit" />
+          </Slider>
+        </form></Card>
+      </DirectionProvider>
+    </main>
+  )
+}
+
+const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+
+test.each(['ltr', 'rtl'] as const)('checks keyboard, form values and accessibility in %s', async dir => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<Choices dir={dir} />))
+    const form = host.querySelector('form')
+    if (!form) throw new Error('Form did not mount')
+    const plan = page.getByRole('combobox', { name: 'Plan' })
+    const digest = page.getByRole('checkbox', { name: 'Digest' })
+    const reminder = page.getByRole('switch', { name: 'Reminder' })
+    const starter = page.getByRole('radio', { name: 'Starter' })
+    const business = page.getByRole('radio', { name: 'Business' })
+    const limit = page.getByRole('slider', { name: 'Limit' })
+    await expect.element(plan).toHaveAccessibleDescription('Choose a plan.')
+    await expect.element(plan).toHaveAttribute('aria-required', 'true')
+    await expect.element(digest).toHaveAttribute('aria-checked', 'mixed')
+    expect((await axe.run(form, { runOnly: tags })).violations).toEqual([])
+
+    await userEvent.tab()
+    await expect.element(plan).toHaveFocus()
+    expect(getComputedStyle(plan.element()).outlineWidth).toBe('2px')
+    await userEvent.keyboard('{Enter}')
+    const listbox = page.getByRole('listbox')
+    await expect.element(listbox).toBeVisible()
+    expect(getComputedStyle(listbox.element()).colorScheme).toBe(dir === 'rtl' ? 'dark' : 'light')
+    expect((await axe.run(listbox.element(), { runOnly: tags })).violations).toEqual([])
+    await expect.element(page.getByRole('option', { name: 'Retired' })).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.keyboard('{ArrowDown}{Enter}')
+    await expect.element(plan).toHaveFocus()
+    await expect.element(plan).toHaveTextContent('Business')
+
+    await userEvent.tab()
+    await expect.element(digest).toHaveFocus()
+    await userEvent.keyboard(' ')
+    await expect.element(digest).toBeChecked()
+    await userEvent.tab()
+    await expect.element(reminder).toHaveFocus()
+    await userEvent.keyboard(' ')
+    await expect.element(reminder).toBeChecked()
+    await userEvent.tab()
+    await expect.element(starter).toHaveFocus()
+    const arrow = dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight'
+    // Radix roving focus moves to the next item asynchronously while the key is held.
+    await userEvent.keyboard(`{${arrow}>}`)
+    try {
+      await expect.element(business).toBeChecked()
+    } finally {
+      await userEvent.keyboard(`{/${arrow}}`)
+    }
+    await userEvent.tab()
+    await expect.element(limit).toHaveFocus()
+    await userEvent.keyboard(`{${arrow}}`)
+    await expect.element(limit).toHaveAttribute('aria-valuenow', '30')
+    expect(Object.fromEntries(new FormData(form))).toEqual({
+      plan: 'business', digest: 'on', reminder: 'on', billing: 'business', limit: '30',
+    })
+
+    if (dir === 'rtl') {
+      expect(Array.from(form.querySelectorAll('[role]'), element => [
+        element.getAttribute('role'),
+        element.getAttribute('aria-label'),
+        element.getAttribute('aria-checked') ?? element.getAttribute('aria-valuenow'),
+      ])).toMatchSnapshot()
+    }
+  } finally {
+    root.unmount()
+    host.remove()
+  }
+})

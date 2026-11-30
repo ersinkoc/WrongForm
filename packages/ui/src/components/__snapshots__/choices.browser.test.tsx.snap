@@ -1,0 +1,46 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`checks keyboard, form values and accessibility in rtl 1`] = `
+[
+  [
+    "combobox",
+    null,
+    null,
+  ],
+  [
+    "checkbox",
+    null,
+    "true",
+  ],
+  [
+    "switch",
+    null,
+    "true",
+  ],
+  [
+    "radiogroup",
+    "Billing",
+    null,
+  ],
+  [
+    "radio",
+    null,
+    "false",
+  ],
+  [
+    "radio",
+    null,
+    "false",
+  ],
+  [
+    "radio",
+    null,
+    "true",
+  ],
+  [
+    "slider",
+    "Limit",
+    "30",
+  ],
+]
+`;

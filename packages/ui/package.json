@@ -4,19 +4,38 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
     "./tokens.css": "./src/tokens.css",
     "./styles.css": "./dist/index.css"
   },
-  "files": ["dist", "src/tokens.css"],
-  "sideEffects": ["*.css"],
+  "files": [
+    "dist",
+    "src/tokens.css"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --platform browser --dts --clean",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },
-  "dependencies": { "@oxog/classix": "1.0.0", "@oxog/vld": "3.3.3" },
-  "peerDependencies": { "react": "^19.3.1" },
+  "dependencies": {
+    "@oxog/classix": "1.0.0",
+    "@oxog/vld": "3.3.3",
+    "@radix-ui/react-checkbox": "1.4.1",
+    "@radix-ui/react-direction": "1.2.0",
+    "@radix-ui/react-radio-group": "1.5.1",
+    "@radix-ui/react-select": "2.4.1",
+    "@radix-ui/react-slider": "1.6.1",
+    "@radix-ui/react-switch": "1.4.1"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
   "devDependencies": {
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
