@@ -303,6 +303,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@hono/node-server':
+        specifier: 2.1.11
+        version: 2.1.11(hono@4.13.23)
       '@oxog/health':
         specifier: 1.0.1
         version: 1.0.1

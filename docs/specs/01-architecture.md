@@ -44,6 +44,8 @@
 
 Tek Docker imajı `api`, `worker` ve `all` modlarını içerir. Chromium ayrı imajdır ve PDF eklentisi kapalıysa hiç gerekmez.
 
+Sunucu yaşam döngüsü başlatılmış kernel ve altyapının kapanışını devralır. `all` modunda eklenti işleri ve outbox, HTTP dinleyicisinden önce başlar. `SIGINT` ve `SIGTERM` aynı kapanışı başlatır. HTTP yeni bağlantıları durdurur ve bekleyen yanıtları en fazla 30 saniye bekler. Ardından outbox worker'ı, kernel ve veritabanı/kuyruk altyapısı sırasıyla kapanır. Açılış yarıda kalırsa açılmış kaynaklar aynı sırayla temizlenir.
+
 ## 4. Kernel açılış sırası
 
 1. Konfigürasyonu yükle (`@oxog/config` + `@oxog/envguard`); `WRONGFORM_*` ortam değişkenleri ve `wrongform.config.ts`.

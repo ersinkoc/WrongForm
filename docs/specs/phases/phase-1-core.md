@@ -640,9 +640,17 @@ core.rate_limit_buckets (
 - İş: Hono adaptörü, istek kimliği, Problem Details, vld JSON sözleşmeleri, OpenAPI 3.1 belgesi ve `@oxog/health` sistem uçları.
 - Kabul kriterleri: Aynı rota kataloğu HTTP ve OpenAPI yüzeyini oluşturur. `/healthz` canlılığı, `/readyz` Postgres, migration ve kritik eklenti kontrollerini yansıtır. Hata yanıtları istek kimliğini taşır ve 5xx ayrıntılarını korur.
 
+### P1-T16b — Sunucu modları ve süreç yaşam döngüsü
+- [x] Durum
+- Bağımlılık: P1-T16a, P1-T07ga, P1-T10
+- Referans: `01 §3, §4`, bu dosya §2.3, ADR 0008
+- Dosyalar: `apps/server/{package.json,src/{main,index}.ts,src/main.test.ts,src/http/listener.ts}`, `pnpm-lock.yaml`
+- İş: Başlatılmış kernel ile `api`, `worker` ve `all` modlarını çalıştır. Hono Node adaptörünü HTTP dinleyicisine bağla. Kernel'in iş ve outbox worker'larını ilgili modda aç. Sinyal ve açılış hatalarında kaynakları ters sırayla kapat.
+- Kabul kriterleri: `api` HTTP açar, `worker` port açmadan iş ve outbox worker'larını başlatır, `all` ikisini yapar. Kapanış devam eden HTTP yanıtlarını bekler, süreyi aşan bağlantıları kapatır ve sonraki kaynak temizliğini sürdürür.
+
 ### P1-T16 — `apps/server` kabuğu
 - [ ] Durum
-- Bağımlılık: P1-T16a, P1-T07g, P1-T09, P1-T10, P1-T12
+- Bağımlılık: P1-T16b, P1-T07g, P1-T09, P1-T10, P1-T12
 - Referans: `01 §3, §5, §7, §12`, `07 §1, §2`, bu dosya §2.3
 - Dosyalar: `apps/server/src/{main,cli}.ts`, `http/*`, `api/schemas/*`, `openapi.ts`
 - İş: modlar (`all/api/worker`), middleware zinciri, Problem Details eşleme, OpenAPI üretimi (vld `toJSONSchema`), `/healthz` `/readyz` (`@oxog/health`), statik servis, eklenti bundle servisi ve import map üretimi, OpenTelemetry (opsiyonel), graceful shutdown.

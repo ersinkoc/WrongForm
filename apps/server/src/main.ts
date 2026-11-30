@@ -1,0 +1,77 @@
+import { once } from 'node:events'
+import type { AddressInfo } from 'node:net'
+import { startEventWorker } from '@wrongform/kernel'
+import type { EventWorkerOptions, WrongformKernel } from '@wrongform/kernel'
+import { startHttpListener } from './http/listener.js'
+import type { HttpListenerOptions } from './http/listener.js'
+
+type Stop = () => Promise<void>
+
+interface WorkerOptions {
+  readonly events: EventWorkerOptions
+  readonly reportJobFailure: Parameters<WrongformKernel['jobs']['startWorker']>[0]
+}
+
+export type ServerOptions = {
+  readonly kernel: Pick<WrongformKernel, 'stop'> & { readonly jobs: Pick<WrongformKernel['jobs'], 'startWorker'> }
+  readonly closeInfrastructure: Stop
+} & (
+  | { readonly mode: 'api'; readonly http: HttpListenerOptions }
+  | { readonly mode: 'worker'; readonly worker: WorkerOptions }
+  | { readonly mode: 'all'; readonly http: HttpListenerOptions; readonly worker: WorkerOptions }
+)
+
+export interface RunningServer {
+  readonly address: AddressInfo | null
+  stop(): Promise<void>
+}
+
+export async function startServer(options: ServerOptions, signal?: AbortSignal): Promise<RunningServer> {
+  const cleanup: Stop[] = [() => options.closeInfrastructure(), () => options.kernel.stop()]
+  let closing: Promise<void> | undefined
+  const stop = () => closing ??= (async () => {
+    const failures: unknown[] = []
+    for (const close of cleanup.reverse()) {
+      try { await close() } catch (error) { failures.push(error) }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Server shutdown failed')
+  })()
+
+  try {
+    signal?.throwIfAborted()
+    if (options.mode !== 'api') {
+      await options.kernel.jobs.startWorker(options.worker.reportJobFailure)
+      signal?.throwIfAborted()
+      cleanup.push(await startEventWorker(options.worker.events))
+      signal?.throwIfAborted()
+    }
+    if (options.mode === 'worker') return { address: null, stop }
+    const listener = await startHttpListener(options.http)
+    cleanup.push(listener.stop)
+    signal?.throwIfAborted()
+    return { address: listener.address, stop }
+  } catch (error) {
+    try { await stop() } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], 'Server startup and cleanup failed', { cause: cleanupError })
+    }
+    throw error
+  }
+}
+
+export async function runServer(options: ServerOptions): Promise<void> {
+  const controller = new AbortController()
+  const { signal } = controller
+  const shutdown = () => controller.abort()
+  process.on('SIGINT', shutdown)
+  process.on('SIGTERM', shutdown)
+  try {
+    const server = await startServer(options, signal)
+    if (!signal.aborted) await once(signal, 'abort')
+    await server.stop()
+  } catch (error) {
+    if (!signal.aborted || error !== signal.reason) throw error
+  } finally {
+    process.off('SIGINT', shutdown)
+    process.off('SIGTERM', shutdown)
+  }
+}
