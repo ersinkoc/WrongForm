@@ -1,0 +1,160 @@
+import { v } from '@oxog/vld'
+import {
+  createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createRateLimiter, createWrongformKernel,
+  EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, SecretKeyRing, WfError,
+} from '@wrongform/kernel'
+import type {
+  DatabasePool, DatabasePools, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
+  TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
+} from '@wrongform/kernel'
+import { loadAdminSpa } from './http/admin-spa.js'
+import { createHttpApp } from './http/app.js'
+import { loadBrowserAssets } from './http/browser-assets.js'
+import { createPluginAssets } from './http/plugin-assets.js'
+import { startServer } from './main.js'
+import type { ServerOptions } from './main.js'
+import { createTenantAuthenticator } from './services/identity/api-key-http.js'
+import { createMagicLinkRoutes } from './services/identity/magic-link-http.js'
+import { createPasswordLoginRoute } from './services/identity/password-login.js'
+import { createPlatformAuthenticator } from './services/identity/session-http.js'
+import { createSessionManagementRoutes } from './services/identity/session-management.js'
+import { createTotpRoutes } from './services/identity/totp-http.js'
+import { createTenantApiKeyRoutes } from './services/tenancy/api-key-routes.js'
+import { registerTenantInvitationDelivery } from './services/tenancy/invitation-delivery.js'
+import { createTenantInvitationRoutes } from './services/tenancy/invitation-routes.js'
+import { createTenantMemberRoutes } from './services/tenancy/member-routes.js'
+import { createPlatformJobRoutes } from './services/tenancy/platform-jobs.js'
+import { createPlatformTenancyRoutes } from './services/tenancy/platform-routes.js'
+import { createTenantRoleRoutes } from './services/tenancy/role-routes.js'
+import { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.js'
+import { createTenantWorkspaceRoutes } from './services/tenancy/workspace-routes.js'
+
+interface ConfiguredQueue extends PluginJobQueue, TransactionalJobQueue, WorkerJobQueue, InspectableJobQueue {
+  start(): Promise<void>
+}
+
+export interface ConfiguredServerOptions {
+  readonly config: unknown
+  readonly directory: string
+  readonly database: DatabasePools
+  readonly installationPool: DatabasePool
+  readonly queue: ConfiguredQueue
+  readonly subscribe: SubscribeOutbox
+  readonly closeInfrastructure: () => Promise<void>
+  readonly hookLogger: HookLogger
+  readonly corePackages?: ReadonlyMap<string, string>
+  readonly platformPluginConfig?: Readonly<Record<string, unknown>>
+  readonly platformNotify?: NonNullable<WrongformKernelOptions['platformNotify']>
+  readonly development?: boolean
+  readonly http?: {
+    readonly hostname: string
+    readonly port: number
+    readonly adminDirectory: string
+    readonly browserDirectory: string
+  }
+}
+
+const pluginIds = v.array(v.strictObject({ plugin_id: v.string() }))
+const readinessTenant = 'tnt_00000000000000000000000000'
+
+function readiness(database: DatabasePools, kernel: WrongformKernel, config: WrongformConfig, migrations: MigrationResult) {
+  const entries = Object.entries({ ...migrations.plugins, core: migrations.core }).map(([owner, history]) =>
+    [owner, [...history.applied, ...history.skipped]] as const)
+  const required = Object.fromEntries(entries)
+  const critical = config.plugins.filter(plugin => plugin.trust === 'core')
+  return {
+    async postgres() {
+      const [app, platform] = await Promise.all([
+        database.withTenant(readinessTenant, tx => tx.query('SELECT true AS ready')),
+        database.withPlatform('identity', tx => tx.query('SELECT true AS ready')),
+      ])
+      return app[0]?.ready === true && platform[0]?.ready === true
+    },
+    async migrations() {
+      return database.withPlatform('migrations', async tx => {
+        const [row] = await tx.query(`
+          SELECT NOT EXISTS (
+            SELECT 1 FROM jsonb_each($1::jsonb) AS required(owner, names)
+            CROSS JOIN LATERAL jsonb_array_elements_text(required.names) AS files(name)
+            WHERE NOT EXISTS (SELECT 1 FROM core.schema_migrations m WHERE m.owner = required.owner AND m.name = files.name)
+          ) AS ready
+        `, [required])
+        return row?.ready === true
+      })
+    },
+    criticalPlugins: () => critical.every(plugin => kernel.plugins.status(plugin.id)?.state === 'ready'),
+  }
+}
+
+export async function startConfiguredServer(options: ConfiguredServerOptions, signal?: AbortSignal) {
+  const { installationPool, database, queue, subscribe, closeInfrastructure, platformNotify, hookLogger, http } = options
+  let startedKernel: WrongformKernel | undefined
+  let processOptions: ServerOptions
+  try {
+    signal?.throwIfAborted()
+    const config = parseWrongformConfig(options.config)
+    const httpOptions = config.mode === 'worker' ? null : http
+    if (httpOptions === undefined) throw new WfError('validation.server_http', 'HTTP mode requires the admin and browser distributions')
+    const masterKey = Buffer.from(config.masterKey, 'base64')
+    const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+    const { sessionTtlHours, mfaRequiredForPlatformAdmins, trustedProxies } = config.security
+    const sessions = createIdentitySessions(database, { masterKey, sessionTtlHours, mfaRequiredForPlatformAdmins })
+    const kernel = await createWrongformKernel({
+      directory: options.directory, plugins: config.plugins, installationPool, database, jobQueue: queue, secretKeys, hookLogger,
+      enabledPluginIds: tenantId => database.withTenant(tenantId, async tx => new Set(pluginIds.parse(await tx.query(`
+        SELECT plugin_id FROM core.tenant_plugins WHERE tenant_id = $1 AND enabled
+      `, [tenantId])).map(row => row.plugin_id))),
+      totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours }),
+      magicLinks: createIdentityMagicLinks(database, sessions, { publicUrl: config.publicUrl }),
+      ...(options.corePackages && { corePackages: options.corePackages }),
+      ...(options.platformPluginConfig && { platformPluginConfig: options.platformPluginConfig }),
+      ...(platformNotify && { platformNotify }), ...(options.development !== undefined && { development: options.development }),
+    })
+    startedKernel = kernel
+    const { outbox, consumers, local } = kernel.events
+    if (!outbox || !kernel.authorization || !kernel.migrations) {
+      throw new WfError('server.infrastructure_unavailable', 'The configured kernel has incomplete infrastructure')
+    }
+    const { resolvePermissions } = kernel.authorization
+    registerTenantInvitationDelivery({ consumers, ...(platformNotify && { notify: platformNotify }), publicUrl: config.publicUrl, secretKeys })
+    signal?.throwIfAborted()
+    await queue.start()
+    signal?.throwIfAborted()
+
+    const rateLimiter = createRateLimiter(database, { secret: masterKey })
+    const deliveries = new EventDeliveries(database, new EventProcessor(outbox, consumers), queue)
+    const base = { kernel, closeInfrastructure }
+    const worker: Extract<ServerOptions, { mode: 'worker' }>['worker'] = {
+      events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries, queue, subscribe,
+        report: stage => hookLogger.error({ stage }, 'Event worker operation failed') },
+      reportJobFailure: stage => hookLogger.error({ stage }, 'Plugin job failed'),
+      rateLimitCleanup: { limiter: rateLimiter, reportFailure: () => hookLogger.error({}, 'Rate limit cleanup failed') },
+    }
+    if (httpOptions === null) processOptions = { ...base, mode: 'worker', worker }
+    else {
+      const shared = await loadBrowserAssets(httpOptions.browserDirectory)
+      const assets = createPluginAssets({ kernel, development: options.development ?? false, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
+      const adminSpa = await loadAdminSpa(httpOptions.adminDirectory, assets)
+      const app = createHttpApp({
+        version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
+        security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
+          authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
+        routes: [shared.route, assets.route, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel), ...createMagicLinkRoutes(kernel),
+          ...createSessionManagementRoutes({ sessions, resolvePermissions }), ...createPlatformTenancyRoutes({ database, kernel }),
+          ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createTenantSettingsRoutes({ kernel }), ...createTenantMemberRoutes({ kernel }),
+          ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: Boolean(platformNotify) }), ...createTenantRoleRoutes({ kernel }),
+          ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys })],
+      })
+      const listener = { app, hostname: httpOptions.hostname, port: httpOptions.port }
+      processOptions = config.mode === 'all' ? { ...base, mode: 'all', http: listener, worker } : { ...base, mode: 'api', http: listener }
+    }
+  } catch (error) {
+    const failures: unknown[] = [error]
+    for (const stop of [() => startedKernel?.stop(), closeInfrastructure]) {
+      try { await stop() } catch (cleanup) { failures.push(cleanup) }
+    }
+    if (failures.length > 1) throw new AggregateError(failures, 'Configured server startup and cleanup failed', { cause: error })
+    throw error
+  }
+  return startServer(processOptions, signal)
+}

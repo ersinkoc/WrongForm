@@ -703,9 +703,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: Yönetim dağıtımını HTTP uygulamasına bağla. Statik dosya, tarayıcı gezinmesi ve kök yönlendirmesini karşıla. SPA HTML'ine istek nonce'u ve builder import map'i yerleştir.
 - Kabul kriterleri: Vite üretim çıktısı Chromium'da derin admin bağlantısından açılır. Doğrulanmış oturum kendi tenant'ının builder paketini yükler. Eksik statik dosya 404, eşleşen ETag 304 döner. Gizli, kaynak haritası ve sembolik bağlantı dosyaları sunulmaz.
 
+### P1-T16j — Doğrulanmış ayarlarla sunucu bileşimi
+
+- [x] Durum
+- Bağımlılık: P1-T16b, P1-T16g, P1-T16h, P1-T17c, P1-T17f, P1-T18i, P1-T18j
+- Referans: `01 §3–§5, §11–§12`, `07 §1–§4.3`, `ADR 0067`, `ADR 0097`
+- Dosyalar: `apps/server/src/{configured-server,index,services/tenancy/{invitation-delivery,invitation-routes}}.ts`, `packages/kernel/src/index.ts`, `packages/postgres/src/configured-server.integration.test.ts`
+- İş: Ayar nesnesi, mevcut Postgres bağlantıları, kuyruk ve dağıtım dosyalarıyla gerçek sunucuyu başlat. Kimliği, yönetim rotalarını, açık hazır olma kontrollerini, kapatma sırasını ve worker'ı tek girişe bağla.
+- Kabul kriterleri: Gerçek Postgres ve pg-boss ile API ve ayrı worker süreç düzeni, çekirdek migration'ları, platform MFA uçları, tenant oturumu, statik dağıtım, bildirim teslimi ve başarısız başlangıçta altyapı kapanışı doğrulanır.
+- Doğrulama: Postgres 19 ile API, ayrı worker ve birleşik mod çalışır. HTTP üzerinden tenant oluşturma, parola girişi ve davet doğrulanır. Eksik migration kaydı 503 döndürür. Bildirim cephesi olmayan worker teslimi yeniden denemeye bırakır. Geçersiz admin dağıtımında açılmış kuyruk kapanır.
+
 ### P1-T16 — `apps/server` kabuğu
 - [ ] Durum
-- Bağımlılık: P1-T16g, P1-T16h, P1-T16i, P1-T07g, P1-T09, P1-T10, P1-T12
+- Bağımlılık: P1-T16g, P1-T16h, P1-T16i, P1-T16j, P1-T07g, P1-T09, P1-T10, P1-T12
 - Referans: `01 §3, §5, §7, §12`, `07 §1, §2`, bu dosya §2.3
 - Dosyalar: `apps/server/src/{main,cli}.ts`, `http/*`, `api/schemas/*`, `openapi.ts`
 - İş: modlar (`all/api/worker`), middleware zinciri, Problem Details eşleme, OpenAPI üretimi (vld `toJSONSchema`), `/healthz` `/readyz` (`@oxog/health`), statik servis, eklenti bundle servisi ve import map üretimi, OpenTelemetry (opsiyonel), graceful shutdown.

@@ -46,6 +46,8 @@ Tek Docker imajı `api`, `worker` ve `all` modlarını içerir. Chromium ayrı i
 
 Sunucu yaşam döngüsü başlatılmış kernel ve altyapının kapanışını devralır. `all` modunda eklenti işleri ve outbox, HTTP dinleyicisinden önce başlar. `SIGINT` ve `SIGTERM` aynı kapanışı başlatır. HTTP yeni bağlantıları durdurur ve bekleyen yanıtları en fazla 30 saniye bekler. Ardından outbox worker'ı, kernel ve veritabanı/kuyruk altyapısı sırasıyla kapanır. Açılış yarıda kalırsa açılmış kaynaklar aynı sırayla temizlenir.
 
+`startConfiguredServer`, doğrulanacak ayar nesnesini ve kurulum bağlantısı, çalışma zamanı havuzları, kuyruk, outbox dinleyicisi ve kapanış fonksiyonundan oluşan altyapıyı alır. Kernel migration'ları tamamlanır, pg-boss başlatılır ve yapılandırılmış mod çalışır. HTTP modlarında yönetim dağıtımı, ortak tarayıcı modülleri ve hazır çekirdek API rotaları birlikte açılır. Worker modu statik dağıtım okumaz. Hazır olma kontrolü çalışma zamanı bağlantılarını, açılışta doğrulanmış migration kayıtlarını ve yapılandırılmış çekirdek eklentileri denetler.
+
 ## 4. Kernel açılış sırası
 
 1. Konfigürasyonu yükle (`@oxog/config` + `@oxog/envguard`); `WRONGFORM_*` ortam değişkenleri ve `wrongform.config.ts`.

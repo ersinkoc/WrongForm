@@ -4,7 +4,7 @@ import { deliveryEnvelope, invitationSecretAddress, isInvitationToken, readPendi
 
 export function registerTenantInvitationDelivery({ consumers, notify, publicUrl, secretKeys }: {
   readonly consumers: EventConsumers
-  readonly notify: NonNullable<WrongformKernelOptions['platformNotify']>
+  readonly notify?: NonNullable<WrongformKernelOptions['platformNotify']>
   readonly publicUrl: string
   readonly secretKeys: SecretKeyRing
 }) {
@@ -25,6 +25,7 @@ export function registerTenantInvitationDelivery({ consumers, notify, publicUrl,
       const token = secretKeys.decrypt(invitationSecretAddress(tenantId, memberId, event.id),
         Buffer.from(ciphertext, 'base64url'), keyVersion)
       if (isInvitationToken(token, invite)) {
+        if (!notify) throw new WfError('plugin.unavailable', 'Invitation delivery is not configured')
         const link = new URL('/admin/invitations/accept', base)
         link.hash = token
         signal.throwIfAborted()

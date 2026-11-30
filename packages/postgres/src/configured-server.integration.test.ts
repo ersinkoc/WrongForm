@@ -1,0 +1,128 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createIdentitySessions, hashPassword, newId } from '@wrongform/kernel'
+import { sessionCookies, startConfiguredServer } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
+import { identityDatabase, installAuthPlugins, passwordInstallation, readIdentityCookies, totpInstallation } from './identity-test-fixture.js'
+import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
+import { withTestDatabase } from './test-database.js'
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured API and a separate worker with the composed application routes', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-configured-server-'))
+  try {
+    const plugins = [passwordInstallation, totpInstallation]
+    await installAuthPlugins(directory, plugins)
+    await writeFile(join(directory, 'index.html'), '<!doctype html><html><head><!-- wrongform:import-map --></head><body><main>Configured admin</main></body></html>')
+    await withTestDatabase(async ({ pool, url }) => {
+      const masterKey = Buffer.alloc(32, 44)
+      const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy'])
+      const apiQueue = new PostgresJobQueue(url, () => {})
+      const workerQueue = new PostgresJobQueue(url, () => {})
+      const config = { publicUrl: 'https://configured.example.test', database: { url, platformUrl: url },
+        storage: { default: 'local' }, masterKey: masterKey.toString('base64'), plugins }
+      const apiSend = vi.fn(async () => ({}))
+      const workerSend = vi.fn<(message: { readonly data: Readonly<Record<string, unknown>> }) => Promise<Record<string, never>>>(async () => ({}))
+      const closeApi = vi.fn(() => apiQueue.close())
+      const closeWorker = vi.fn(() => workerQueue.close())
+      const options = { directory, database, installationPool: pool, subscribe: postgresOutboxSubscriber(url),
+        corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])), hookLogger: { warn() {}, error() {} } }
+      const http = { hostname: '127.0.0.1', port: 0, adminDirectory: directory,
+        browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) }
+      const api = await startConfiguredServer({ ...options, config: { ...config, mode: 'api' }, http,
+        queue: apiQueue, closeInfrastructure: closeApi, platformNotify: { send: apiSend } })
+      try {
+        await pool.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
+        const worker = await startConfiguredServer({ ...options, config: { ...config, mode: 'worker' },
+          queue: workerQueue, closeInfrastructure: closeWorker, platformNotify: { send: workerSend } })
+        try {
+          expect(worker.address).toBeNull()
+          const base = `http://127.0.0.1:${api.address?.port ?? expect.unreachable('Missing API listener')}`
+          const request = (path: string, init?: RequestInit) => fetch(base + path, init)
+          expect(await (await request('/readyz')).json()).toEqual({ status: 'ready' })
+          const adminPage = await request('/admin/settings/members', { headers: { accept: 'text/html' } })
+          expect(adminPage.status).toBe(200)
+          expect(await adminPage.text()).toMatch(/type="importmap".*Configured admin/su)
+          expect(await (await request('/api/v1/openapi.json')).json()).toMatchObject({ paths: {
+            '/api/platform/v1/jobs': expect.any(Object), '/api/v1/tenant/usage': expect.any(Object),
+            '/api/v1/api-keys': expect.any(Object), '/api/v1/workspaces': expect.any(Object),
+          } })
+
+          const admin = newId('usr')
+          const owner = newId('usr')
+          const password = 'configured test password'
+          await pool.query(`INSERT INTO core.users (id, name, email, is_platform_admin, password_hash) VALUES
+            ($1, 'Admin', 'admin@example.test', true, NULL), ($2, 'Owner', 'owner@example.test', false, $3)`, [admin, owner, await hashPassword(password)])
+          const sessions = createIdentitySessions(database, { masterKey })
+          const platform = await sessions.issue(admin, { mfaSatisfied: true })
+          const platformHeaders = { cookie: sessionCookies(platform).map(cookie => cookie.split(';', 1)[0]).join('; '), 'x-wf-csrf': platform.csrfToken }
+          expect((await request('/api/platform/v1/health', { headers: platformHeaders })).status).toBe(200)
+          const body = (payload: object, headers: Record<string, string> = {}): RequestInit => ({ method: 'POST',
+            headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(payload) })
+          const plans = { members: 4, forms: null, submissionsPerMonth: null, storageBytes: null, aiTokensPerMonth: null, customDomains: null }
+          expect((await request('/api/platform/v1/plans', body({ id: 'demo', name: 'Demo', limits: plans }, platformHeaders))).status).toBe(201)
+          const created = await request('/api/platform/v1/tenants', body({ slug: 'demo', name: 'Demo', planId: 'demo', ownerUserId: owner }, platformHeaders))
+          expect(created.status).toBe(201)
+          const [tenant] = await pool.query(`SELECT id FROM core.tenants WHERE slug = 'demo'`)
+          const login = await request('/api/v1/auth/login', body({ email: 'owner@example.test', password }))
+          expect(login.status).toBe(200)
+          const { cookie, csrf } = readIdentityCookies(login)
+          const tenantHeaders = { cookie, 'x-wf-csrf': csrf }
+          expect((await request('/api/v1/session/switch-tenant', body({ tenantId: tenant?.id }, tenantHeaders))).status).toBe(204)
+          expect(await (await request('/api/v1/tenant/usage', { headers: tenantHeaders })).json()).toMatchObject({ limits: plans, usage: { members: 1 } })
+          const [viewer] = await pool.query(`SELECT id FROM core.roles WHERE tenant_id = $1 AND key = 'viewer'`, [String(tenant?.id)])
+          expect((await request('/api/v1/members', body({ email: 'invitee@example.test', roleId: viewer?.id }, tenantHeaders))).status).toBe(201)
+          await vi.waitFor(() => expect(workerSend).toHaveBeenCalledExactlyOnceWith({ to: 'invitee@example.test', locale: 'en',
+            template: 'invite', data: { url: expect.stringMatching(/^https:\/\/configured\.example\.test\/admin\/invitations\/accept#/u), tenantName: 'Demo' },
+          }), { timeout: 7_000, interval: 50 })
+          expect(apiSend).not.toHaveBeenCalled()
+          expect(await (await request('/api/v1/tenant/usage', { headers: tenantHeaders })).json()).toMatchObject({ usage: { members: 2 } })
+
+          const [removed] = await pool.query(`DELETE FROM core.schema_migrations WHERE owner = 'core' AND name = '0014_tenant_invitations.sql' RETURNING checksum`)
+          if (typeof removed?.checksum !== 'string') expect.unreachable('Missing migration fixture')
+          try {
+            const unready = await request('/api/platform/v1/health', { headers: platformHeaders })
+            expect(unready.status).toBe(503)
+            expect(await unready.json()).toEqual({ status: 'not_ready', checks: { postgres: 'ready', migrations: 'not_ready', criticalPlugins: 'ready' } })
+          } finally {
+            await pool.query(`INSERT INTO core.schema_migrations (owner, name, checksum) VALUES ('core', '0014_tenant_invitations.sql', $1)`, [removed.checksum])
+          }
+
+          await worker.stop()
+          const noNotifyQueue = new PostgresJobQueue(url, () => {})
+          const noNotify = await startConfiguredServer({ ...options, config, http,
+            queue: noNotifyQueue, closeInfrastructure: () => noNotifyQueue.close() })
+          try {
+            const endpoint = `http://127.0.0.1:${noNotify.address?.port ?? expect.unreachable('Missing API listener')}/api/v1`
+            const unavailable = await fetch(`${endpoint}/members`, body({ email: 'another@example.test', roleId: viewer?.id }, tenantHeaders))
+            expect(unavailable.status).toBe(503)
+            expect(await unavailable.json()).toMatchObject({ code: 'plugin.unavailable' })
+            const link = workerSend.mock.calls[0]?.[0].data.url
+            if (typeof link !== 'string') expect.unreachable('Missing delivered link')
+            const token = new URL(link).hash.slice(1)
+            expect((await fetch(`${endpoint}/invitations/${token}/accept`, { method: 'POST' })).status).toBe(204)
+
+            expect((await request('/api/v1/members', body({ email: 'another@example.test', roleId: viewer?.id }, tenantHeaders))).status).toBe(201)
+            await vi.waitFor(async () => {
+              expect(await pool.query(`
+                SELECT d.status, d.attempt FROM core.memberships m
+                JOIN core.event_deliveries d ON d.tenant_id = m.tenant_id AND d.event_id = m.invite_delivery->>'eventId'
+                WHERE m.tenant_id = $1 AND m.invite_delivery IS NOT NULL
+              `, [String(tenant?.id)])).toEqual([{ status: 'retry_wait', attempt: 2 }])
+            }, { timeout: 5_000, interval: 50 })
+          } finally { await noNotify.stop() }
+        } finally { await Promise.all([worker.stop(), worker.stop()]) }
+        expect(closeWorker).toHaveBeenCalledOnce()
+      } finally { await api.stop() }
+      expect(closeApi).toHaveBeenCalledOnce()
+
+      const failedQueue = new PostgresJobQueue(url, () => {})
+      const closeFailed = vi.fn(() => failedQueue.close())
+      await expect(startConfiguredServer({ ...options, config: { ...config, mode: 'api' },
+        http: { ...http, adminDirectory: join(directory, 'absent') }, queue: failedQueue, closeInfrastructure: closeFailed,
+      })).rejects.toMatchObject({ code: 'http.invalid_admin_spa' })
+      expect(closeFailed).toHaveBeenCalledOnce()
+    })
+  } finally { await rm(directory, { recursive: true, force: true }) }
+}, 30_000)

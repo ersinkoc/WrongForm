@@ -3,6 +3,7 @@ import type { MagicLinkIdentity, NotifyFacade, TotpProvider } from '@wrongform/p
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import { runMigrations } from './db/migrate.js'
+import type { MigrationResult } from './db/migrate.js'
 import type { DatabasePool, DatabasePools } from './db/pools.js'
 import { WfError } from './errors.js'
 import { PluginEvents } from './events/plugin-events.js'
@@ -99,6 +100,7 @@ export interface WrongformKernel {
   readonly events: PluginEvents
   readonly jobs: PluginJobs
   readonly authorization?: PermissionResolver
+  readonly migrations?: MigrationResult
   readonly secrets?: SecretStore
   readonly configurations: PluginConfigurations
   listClientBundles(tenantId: string): Promise<readonly ClientPluginBundle[]>
@@ -110,9 +112,10 @@ export interface WrongformKernel {
 export async function createWrongformKernel(options: WrongformKernelOptions): Promise<WrongformKernel> {
   let discoveries = await discoverPlugins(options)
   const { installations, failures } = preparePluginStartup(discoveries, kernelVersion)
+  let migrations: MigrationResult | undefined
   if (options.installationPool) {
     const eligible = new Set(installations.map(plugin => plugin.manifest.id))
-    await runMigrations(options.installationPool, {
+    migrations = await runMigrations(options.installationPool, {
       plugins: discoveries.flatMap(plugin => plugin.state === 'verified' && eligible.has(plugin.id)
         ? [{ packageDirectory: plugin.packageDirectory, manifest: plugin.manifest }]
         : []),
@@ -139,6 +142,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   return {
     plugins, registries, requests, services, hooks, events, jobs, configurations, ...(secrets ? { secrets } : {}),
     ...(authorization ? { authorization } : {}),
+    ...(migrations ? { migrations } : {}),
     async listClientBundles(tenantId) {
       const enabled = await options.enabledPluginIds(tenantId)
       return discoveries.flatMap(plugin => {
