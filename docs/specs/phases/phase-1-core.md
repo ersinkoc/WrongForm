@@ -360,14 +360,14 @@ core.rate_limit_buckets (
 - Kabul kriterleri: Dosya ve env girdileriyle açılış, varsayılanlar ve geçersiz ayar hataları test edilir.
 
 ### P1-T08 — Kernel: hook pipeline
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T07
 - Referans: `06 §5`
-- Dosyalar: `packages/kernel/src/hooks/*`, `packages/plugin-sdk/src/hooks.ts`
+- Dosyalar: `packages/kernel/src/hooks/*`, `packages/kernel/src/{index,errors}.ts`, `plugins/{host,context,loader}.ts`, `packages/plugin-sdk/src/hooks.ts`
 - İş:
   - `HookMap` tip haritası (tüm katalog, Faz 1'de çağrılmayanlar dahil), `HookPipeline.run`.
   - Öncelik, veto, 200 ms uyarı, 2 sn zaman aşımı, `failMode`.
-  - Tenant'ta etkin olmayan eklentilerin handler'larını atlama.
+  - Tenant'ta etkin olmayan eklentilerin handler'larını atlama. Setup sırasında izinli kayıt ve eklenti kapanışında temizleme.
 - Kabul kriterleri: öncelik sırası, veto yayılımı, zaman aşımı (fake timers), failMode open/closed testleri.
 
 ### P1-T09 — Kernel: veritabanı katmanı ve RLS

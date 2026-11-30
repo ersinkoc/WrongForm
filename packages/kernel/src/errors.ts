@@ -1,17 +1,6 @@
 import { v } from '@oxog/vld'
 
-export type ErrorCode =
-  | `${string}.not_found`
-  | `validation.${string}`
-  | `conflict.${string}`
-  | `quota.${string}`
-  | `plugin.${string}`
-  | 'auth.unauthenticated'
-  | 'auth.invalid_credentials'
-  | 'auth.forbidden'
-  | 'rate_limited'
-  | 'internal.unexpected'
-  | 'request.no_context'
+export type ErrorCode = `${string}.${string}` | 'rate_limited'
 
 export class WfError extends Error {
   constructor(

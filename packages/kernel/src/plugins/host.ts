@@ -1,5 +1,6 @@
 import { createKernel } from '@oxog/plugin'
 import { WfError } from '../errors.js'
+import type { HookPipeline } from '../hooks/pipeline.js'
 import type { RegistryCatalog } from '../registry/catalog.js'
 import type { ServiceRegistry } from '../services/registry.js'
 import { createServerContext } from './context.js'
@@ -8,6 +9,7 @@ import type { PluginManifest } from './manifest.js'
 
 export interface PluginRegistration {
   readonly manifest: PluginManifest
+  readonly approvedPermissions?: ReadonlySet<string>
   readonly setup?: (context: ServerContextSession['context']) => void | Promise<void>
 }
 
@@ -49,6 +51,7 @@ export class PluginHost {
     private readonly registries: RegistryCatalog,
     private readonly services: ServiceRegistry,
     private readonly development = false,
+    private readonly hooks?: HookPipeline,
   ) {}
 
   status(pluginId: string): PluginStatus | undefined {
@@ -187,7 +190,11 @@ export class PluginHost {
               return provider?.state !== 'prepared' && provider?.state !== 'ready'
             })
             if (missing) throw this.#dependencyFailure(plugin, missing)
-            const session = createServerContext(plugin.manifest, this.registries, this.services, beforeReload !== undefined)
+            const session = createServerContext(plugin.manifest, this.registries, this.services, {
+              reloading: beforeReload !== undefined,
+              ...(this.hooks ? { hooks: this.hooks } : {}),
+              ...(plugin.approvedPermissions ? { approvedPermissions: plugin.approvedPermissions } : {}),
+            })
             plugin.session = session
             await plugin.setup?.(session.context)
             session.seal()
@@ -276,6 +283,7 @@ export class PluginHost {
       }
     }
     session.revoke()
+    this.hooks?.unregisterPlugin(plugin.manifest.id)
     this.services.unregisterPlugin(plugin.manifest.id)
     for (const registry of Object.values(this.registries)) registry.unregisterPlugin(plugin.manifest.id)
     delete plugin.session

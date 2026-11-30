@@ -179,17 +179,21 @@ ctx.hooks.on('submission.beforeSave', async (input, h) => {
 - `h.veto(code, message)` zinciri durdurur; çağıran çekirdek servis işlemi `WfError(code)` ile reddeder.
 - Zaman bütçesi: 200 ms üstü uyarı log'u; 2 sn'de zaman aşımı. Zaman aşımı veya exception, hook'un `failMode`'una göre işlenir: `closed` → işlem reddedilir; `open` → handler atlanır, hata log'lanır.
 - Hook handler'ı tenant için etkin olmayan bir eklentiye aitse o tenant'ın işlemlerinde çağrılmaz.
+- Eşit öncelikte kayıt sırası korunur. Her handler önceki başarılı adımdan kalan durumu alır ve yalnız katalogda belirtilen alanları değiştirebilir. Handler'ın döndürdüğü `issues`, mevcut sorunlara eklenir. Veto alanı değiştirilemeyen hook'larda da kullanılabilir ve hata politikasından bağımsız olarak işlemi durdurur.
+- Hook durumu ve dönüş değerleri bağımsız veri kopyaları olarak işlenir. Handler'ın girdi üzerindeki değişiklikleri ancak döndürdüğü izinli alanlar üzerinden uygulanır.
+- `h.signal` her handler'ın zaman aşımında iptal edilir. Uyarı ve hata kayıtları hook, eklenti, tenant ve istek kimliklerini taşır. Handler'ın girdisi ve hata metni log'a eklenmez. Tenant bağlamı olmayan işlemlerde yalnız izinli çekirdek eklenti handler'ları çalışır.
+- `ctx.hooks.on` setup sırasında ilgili `hooks:<ad>` bildirimi ve kurulum onayı gerektirir. Eklenti başarısız olduğunda, durduğunda veya yenilendiğinde kendi kayıtları kaldırılır.
 
 ### 5.2 Katalog
 
 | Hook | Girdi → Çıktı | failMode | Faz |
 | --- | --- | --- | --- |
-| `form.ops.beforeApply` | `{ form, ops, actor }` → aynı (op reddi veto ile) | closed | 2 |
+| `form.ops.beforeApply` | `{ form, ops, actor }` → `ops` (op reddi veto ile) | closed | 2 |
 | `form.beforePublish` | `{ form, schema, issues }` → `issues` eklenebilir | open | 2 |
 | `runtime.bootstrap` | `{ form, version, link, payload }` → `payload` | open | 3 |
 | `session.beforeStart` | `{ link, request: { ip, country, userAgent } }` → veto | closed | 3 |
 | `submission.beforeValidate` | `{ schema, values, session }` → `values` | closed | 3 |
-| `submission.validate` | `{ schema, values, session }` → `{ issues }` eklenebilir | closed | 3 |
+| `submission.validate` | `{ schema, values, session, issues }` → `{ issues }` eklenebilir | closed | 3 |
 | `submission.beforeSave` | `{ submission }` → `submission` | closed | 3 |
 | `submission.beforeStatusChange` | `{ submission, from, to, actor }` → veto | closed | 3 |
 | `file.beforeAccept` | `{ file, owner, sniffedMime }` → `{ action: 'accept' \| 'quarantine' \| 'reject', reason? }` | closed | 3 |

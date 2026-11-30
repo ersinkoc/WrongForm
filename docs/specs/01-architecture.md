@@ -130,7 +130,7 @@ tooling/
 | --- | --- |
 | `schema` | `@oxog/vld`, `@oxog/types` |
 | `engine` | `schema`, `@oxog/*` |
-| `kernel` | `schema`, `@oxog/*`, Node built-in |
+| `kernel` | `schema`, `@oxog/*`, Node built-in, `plugin-sdk` (sadece `import type`) |
 | `plugin-sdk` | `schema`, `engine` (sadece tipler ve saf yardımcılar), `@oxog/vld` |
 | `builder-core` | `schema`, `engine`, `@oxog/*` |
 | `renderer` | `schema`, `engine`, `ui`, `plugin-sdk` (runtime tipleri), React |

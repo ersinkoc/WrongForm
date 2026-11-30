@@ -19,5 +19,8 @@
     "@oxog/plugin": "1.0.3",
     "@oxog/vld": "3.3.3",
     "@wrongform/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@wrongform/plugin-sdk": "workspace:*"
   }
 }

@@ -1,8 +1,11 @@
+import type { HookHandler, HookName, HookOptions } from '@wrongform/plugin-sdk'
 import { WfError } from '../errors.js'
+import type { HookPipeline } from '../hooks/pipeline.js'
 import type { RegistryCatalog, RegistryName } from '../registry/catalog.js'
 import type { Contribution } from '../registry/registry.js'
 import type { ServiceRegistry } from '../services/registry.js'
 import type { PluginManifest } from './manifest.js'
+import { createPermissionCheck } from './permissions.js'
 
 const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints'] as const
 type StandardRegistryName = Exclude<RegistryName, (typeof specializedOrClientOnly)[number]>
@@ -32,6 +35,9 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly adminPages?: {
     register<T extends { readonly id: string }>(definition: T): void
   }
+  readonly hooks?: {
+    on<Name extends HookName>(name: Name, handler: HookHandler<Name>, options?: HookOptions): void
+  }
 }
 
 export interface ServerContextSession {
@@ -42,6 +48,12 @@ export interface ServerContextSession {
   revoke(): void
 }
 
+interface ServerContextOptions {
+  readonly reloading?: boolean
+  readonly hooks?: HookPipeline
+  readonly approvedPermissions?: ReadonlySet<string>
+}
+
 function isStandardRegistry(name: RegistryName): name is StandardRegistryName {
   return !nonstandard.has(name)
 }
@@ -50,13 +62,15 @@ export function createServerContext(
   manifest: PluginManifest,
   registries: RegistryCatalog,
   services: ServiceRegistry,
-  reloading = false,
+  options: ServerContextOptions = {},
 ): ServerContextSession {
   const { id, version } = manifest
+  const { hooks, reloading } = options
   let registrationOpen = true
   let active = true
   const startHandlers: LifecycleHandler[] = []
   const stopHandlers: LifecycleHandler[] = []
+  const allows = createPermissionCheck(manifest, options.approvedPermissions ?? new Set())
 
   function requireActive(): void {
     if (!active) throw new WfError('plugin.permission_denied', 'The plugin context has expired')
@@ -106,6 +120,17 @@ export function createServerContext(
         stopHandlers.push(handler)
       },
     }),
+    ...(hooks ? {
+      hooks: Object.freeze({
+        on<Name extends HookName>(name: Name, handler: HookHandler<Name>, options?: HookOptions) {
+          requireSetup()
+          if (!allows(`hooks:${name}`)) {
+            throw new WfError('plugin.permission_denied', `Plugin ${id} cannot register hook ${name}`)
+          }
+          hooks.on({ id, trust: manifest.trust }, name, handler, options)
+        },
+      }),
+    } : {}),
     ...(manifest.contributes.includes('locales') ? {
       locales: Object.freeze({
         registerMessages(locale: string, messages: Readonly<Record<string, string>>) {

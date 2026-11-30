@@ -142,9 +142,10 @@ export async function discoverPlugins(options: PluginDiscoveryOptions): Promise<
 
 function serverRegistration(plugin: VerifiedPlugin, revision: string | undefined): PluginRegistration {
   const entry = plugin.manifest.entries.server
-  if (entry === undefined) return { manifest: plugin.manifest }
+  const identity = { manifest: plugin.manifest, approvedPermissions: plugin.permissions }
+  if (entry === undefined) return identity
   return {
-    manifest: plugin.manifest,
+    ...identity,
     async setup(context) {
       const file = await verifiedBundle(plugin, 'server', entry)
       const url = pathToFileURL(file)

@@ -64,7 +64,7 @@ function moduleReference(node: ts.Node): ts.StringLiteralLike | undefined {
   }
 }
 
-function importViolation(root: string, file: string, specifier: string): string | undefined {
+function importViolation(root: string, file: string, specifier: string, typeOnly: boolean): string | undefined {
   const workspace = workspaceDirectory(file)
   if (!workspace) return
   const [group, name] = workspace.split('/')
@@ -88,6 +88,7 @@ function importViolation(root: string, file: string, specifier: string): string 
   if (test && ['vitest', 'fast-check', '@vitest/browser', '@vitest/browser-playwright'].includes(dependency)) return
 
   if (group === 'packages' && Object.hasOwn(CORE_IMPORTS, name)) {
+    if (name === 'kernel' && specifier === '@wrongform/plugin-sdk' && typeOnly) return
     const permitted = CORE_IMPORTS[name] ?? []
     if (!allows(permitted, dependency)) return `Dependency ${dependency} is outside the ${name} import boundary.`
   }
@@ -121,7 +122,8 @@ export function architecturePlugin(root: string) {
           const findings: Finding[] = []
           function visit(node: ts.Node) {
             const reference = moduleReference(node)
-            const error = reference && importViolation(root, context.file.path, reference.text)
+            const typeOnly = ts.isImportDeclaration(node) && node.importClause?.isTypeOnly === true
+            const error = reference && importViolation(root, context.file.path, reference.text, typeOnly)
             if (reference && error) findings.push(finding(context, reference, error))
             ts.forEachChild(node, visit)
           }

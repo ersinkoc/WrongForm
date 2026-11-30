@@ -299,6 +299,16 @@ importers:
       '@wrongform/schema':
         specifier: workspace:*
         version: link:../schema
+    devDependencies:
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
+
+  packages/plugin-sdk:
+    dependencies:
+      '@wrongform/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/schema:
     dependencies:

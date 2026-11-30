@@ -14,6 +14,7 @@ interface TestPlugin {
   readonly trust?: 'core' | 'platform'
   readonly engine?: string
   readonly dependsOn?: Record<string, string>
+  readonly permissions?: readonly string[]
 }
 
 async function bootFixture(plugins: readonly TestPlugin[]) {
@@ -35,6 +36,7 @@ async function bootFixture(plugins: readonly TestPlugin[]) {
     const manifest = {
       id, trust, engine, version, dependsOn: plugin.dependsOn ?? {}, displayName: { en: id },
       description: { en: id }, author: 'WrongForm', license: 'MIT', contributes: ['fields'],
+      permissions: plugin.permissions ?? [],
       entries: { server: './server.js' }, integrity: { server: integrity },
     }
     await Promise.all([
@@ -43,18 +45,21 @@ async function bootFixture(plugins: readonly TestPlugin[]) {
       writeFile(join(dist, 'server.js'), source),
     ])
   }
-  for (const { id, trust = 'platform' } of plugins) {
+  for (const { id, trust = 'platform', permissions = [] } of plugins) {
     const packageName = `@fixture/${id}`
     installations.push({ id, trust, version, package: packageName })
     if (trust === 'core') corePackages.set(id, packageName)
-    lock[id] = { trust, version, package: packageName, permissions: [] }
+    lock[id] = { trust, version, package: packageName, permissions }
   }
   await Promise.all(plugins.map(rebuild))
   await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: lock }))
   return {
     trace,
     rebuild,
-    options: { directory, plugins: installations, corePackages, enabledPluginIds: () => new Set(['consumer']) },
+    options: {
+      directory, plugins: installations, corePackages, enabledPluginIds: () => new Set(['consumer']),
+      hookLogger: { warn() {}, error() {} },
+    },
   }
 }
 
@@ -213,4 +218,41 @@ test('a core reload failure closes the kernel and clears active contributions', 
   expect(kernel.plugins.status('independent')).toEqual({ state: 'stopped' })
   await expect(kernel.reloadPlugin(core.id)).rejects.toMatchObject({ code: 'plugin.host_state' })
   await kernel.stop()
+})
+
+test('only approved setup hooks run for enabled tenants and their registrations follow reload and stop', async () => {
+  const redact = (value: string): TestPlugin => ({
+    id: 'redactor', permissions: ['hooks:audit.redact'],
+    code: `export default ctx => ctx.hooks.on('audit.redact', ({ entry }) => ({
+      entry: { ...entry, label: '${value}' },
+    }))`,
+  })
+  const { options, rebuild } = await bootFixture([
+    redact('before'),
+    { id: 'out-of-scope', code: `export default ctx => ctx.hooks.on('audit.redact', () => ({
+      entry: { label: 'denied' },
+    }))` },
+    { id: 'failed-plugin', permissions: ['hooks:audit.redact'], code: `export default ctx => {
+      ctx.hooks.on('audit.redact', () => ({ entry: { label: 'failed plugin' } }), { priority: 200 })
+      throw Error('setup failed')
+    }` },
+  ])
+  const kernel = await createWrongformKernel({
+    ...options, development: true,
+    enabledPluginIds: tenant => new Set(tenant === 'tenant-a' ? ['redactor', 'out-of-scope', 'failed-plugin'] : []),
+  })
+  const input = { entry: { label: 'private' } }
+  const run = (tenantId: string) => kernel.hooks.run('audit.redact', input, { tenantId })
+  try {
+    expect(kernel.plugins.status('out-of-scope')).toMatchObject({ state: 'failed', error: { code: 'plugin.permission_denied' } })
+    expect(kernel.plugins.status('failed-plugin')).toMatchObject({ state: 'failed' })
+    await expect(run('tenant-b')).resolves.toBe(input)
+    await expect(run('tenant-a')).resolves.toEqual({ entry: { label: 'before' } })
+    await rebuild(redact('after'))
+    await kernel.reloadPlugin('redactor')
+    await expect(run('tenant-a')).resolves.toEqual({ entry: { label: 'after' } })
+  } finally {
+    await kernel.stop()
+  }
+  await expect(run('tenant-a')).resolves.toBe(input)
 })

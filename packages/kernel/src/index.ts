@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import { WfError } from './errors.js'
+import { HookPipeline } from './hooks/pipeline.js'
+import type { HookLogger } from './hooks/pipeline.js'
 import { PluginHost } from './plugins/host.js'
 import { discoverPlugins, preparePluginStartup } from './plugins/loader.js'
 import type { PluginDiscoveryOptions } from './plugins/loader.js'
@@ -21,9 +23,12 @@ export * from './plugins/permissions.js'
 export * from './plugins/context.js'
 export * from './plugins/host.js'
 export * from './plugins/loader.js'
+export * from './hooks/catalog.js'
+export * from './hooks/pipeline.js'
 
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly enabledPluginIds: EnabledPluginIds
+  readonly hookLogger: HookLogger
   readonly development?: boolean
 }
 
@@ -32,6 +37,7 @@ export interface WrongformKernel {
   readonly registries: RegistryCatalog
   readonly requests: RequestContextStore
   readonly services: ServiceRegistry
+  readonly hooks: HookPipeline
   reloadPlugin(pluginId: string): Promise<void>
   stop(): Promise<void>
 }
@@ -42,10 +48,11 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   const registries = createRegistryCatalog(options.enabledPluginIds)
   const requests = new RequestContextStore()
   const services = new ServiceRegistry()
-  const plugins = new PluginHost(registries, services, options.development)
+  const hooks = new HookPipeline(options.enabledPluginIds, options.hookLogger)
+  const plugins = new PluginHost(registries, services, options.development, hooks)
   await plugins.start(installations, failures)
   return {
-    plugins, registries, requests, services,
+    plugins, registries, requests, services, hooks,
     async reloadPlugin(pluginId) {
       let pendingDiscovery: typeof discoveries | undefined
       await plugins.reload(pluginId, async () => {
