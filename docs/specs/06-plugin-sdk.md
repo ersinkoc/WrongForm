@@ -387,6 +387,8 @@ interface ServerContext<Config> {
 
 Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tüm cephe çağrıları mevcut tenant bağlamında (iş veya istekten) çalışır; tenant bağlamı yoksa açıkça `ctx.withTenant(tenantId, fn)` gerekir (sadece `trust: core` ve `tenants:iterate` izinli eklentiler).
 
+`ctx.log` alanları ve kısa sabit iletiyi ayrı alır. Kernel `pluginId`, `tenantId` ve `requestId` alanlarını etkin bağlamdan yazar. Bağlam dışındaki tenant ve istek kimlikleri `null` olur. Bilinen hassas anahtarların değerleri ve `{ sensitive: true, value }` ile işaretlenen nesneler yazıcıya gitmeden maskelenir. Şemasında `sensitive: true` olan girdiler için bu işareti kullanın. Hata ve ikili veri alanları maskelenir. Yazıcı seçimini kurulum yapar.
+
 `ctx.http.route` setup sırasında `httpRoutes` katkısı ve kurulumda onaylanmış `http:routes` izniyle çağrılır. Yol eklentinin önekine göre yereldir ve `/` ile başlar. Sabit bileşenler URL'nin ayrılmamış karakterlerini, dinamik bileşenler `{name}` biçimini kullanır. Her parametre adı tekil olmalıdır. `bodySchema` verildiğinde işleyiciye vld ayrıştırma çıktısı iletilir. Şemasız işleyicinin `body` değeri `undefined` olur. İstek bağlamı çözülmüş tenant'ı, parametreleri ve iptal sinyalini taşır. Eklenti gövde okunurken durursa eski şema ve işleyici çalıştırılmaz.
 
 İş tanımı setup'ta kısa adla kaydedilir. Kuyruk adı `<pluginId>.<name>` olur. Kuyruğa yazılacak JSON girişi vld ile doğrulanır ve iş çalışırken yeniden doğrulanarak handler'a vld çıktısı verilir. `cron` tanımının şeması boş nesneyi giriş olarak kabul eder. `JobContext`, `id`, `tenantId`, `now` ve `signal` taşır.
@@ -494,8 +496,6 @@ Yönlendirme varsayılan olarak en çok beş kez izlenir. `manual` ara cevabı d
 Sunucu bileşimi bir çekirdek eklentisinin `notifyChannels` katkısını `platformNotificationChannel` seçeneğinde `eklenti/kanal` tam adı ve ayar nesnesiyle seçebilir. Kernel açılışta katkının hazır olduğunu ve ayar şemasını doğrular. Her teslimde seçili katkı alıcı ve ayar şemalarını uygular. Sağlayıcı platform kapsamını ve iptal sinyalini alır. Dil belirtilmezse `en` kullanılır. Çağrı kanal belirtiyorsa aynı tam adı kullanır.
 
 Sunucuya SMTP ayarı verildiğinde varsayılan seçim `notify-smtp/email` katkısıdır. Eklenti SMTP bağlantısını ve `magic-link` ile `invite` metinlerini yönetir.
-
-`ctx.log` alanları ve iletiyi ayrı alır. Sır ve PII alanları iç içe de olsa maskelenir. Şemasında `sensitive: true` olan değeri kaydederken `{ sensitive: true, value }` işaretini taşıyın. Serbest iletide uygulama verisi yerine sabit bir olay açıklaması kullanın. Eklenti, tenant ve istek kimliklerini kernel ekler.
 
 ## 10. Plugin test kit (`@wrongform/testing`)
 

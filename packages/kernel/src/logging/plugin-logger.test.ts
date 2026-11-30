@@ -1,17 +1,17 @@
-import { Writable } from 'node:stream'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { RequestContextStore } from '../context/request-context.js'
-import { createJsonLogWriter, createPluginLogger } from './plugin-logger.js'
+import { createPluginLogger } from './plugin-logger.js'
 
-test('binds concurrent request scopes and masks private values before emitting JSON', async () => {
-  let output = ''
-  const stream = new Writable({ write(chunk: Buffer, _encoding, done) { output += chunk.toString(); done() } })
+test('uses the kernel scope and masks private fields in concurrent plugin logs', async () => {
   const requests = new RequestContextStore()
-  const logger = createPluginLogger(createJsonLogWriter(stream), requests, 'fixture-logger', () => {})
-  const fields = { pluginId: 'caller-value', tenantId: 'caller-value', requestId: 'caller-value',
-    detail: { email: 'private@example.test', phone: '+1 555 010 9999', nationalId: 'private-id',
-      nested: [{ token: 'private-token' }], answer: { sensitive: true, value: 'private-answer' } },
-    diagnostic: new Error('private-stack'), status: 'ok' }
+  const info = vi.fn()
+  const logger = createPluginLogger({ info, debug: vi.fn(), warn: vi.fn(), error: vi.fn() }, requests, 'fixture-logger', () => {})
+  const fields = {
+    pluginId: 'caller-value', tenantId: 'caller-value', requestId: 'caller-value', status: 'ok',
+    detail: { 'Email-Address': 'private@example.test', nationalId: 'private-id', phone: '+1 555 010 9999',
+      entries: [{ token: 'private-token', value: { sensitive: true, value: 'private-answer' } }] },
+    error: new Error('private-stack'), bytes: Buffer.from('private-binary'),
+  }
   logger.info({}, 'Startup')
   await Promise.all(['a', 'b'].map(id => requests.run({
     tenantId: 'tenant-' + id, requestId: 'request-' + id, actor: null, locale: 'en', now: new Date(),
@@ -20,36 +20,42 @@ test('binds concurrent request scopes and masks private values before emitting J
     await Promise.resolve()
     logger.info(fields, 'Processed private@example.test')
   })))
-  const entries: unknown[] = output.trim().split('\n').map(line => JSON.parse(line) as unknown)
-  expect(entries[0]).toMatchObject({ pluginId: 'fixture-logger', tenantId: null, requestId: null, msg: 'Startup' })
-  expect(entries.slice(1)).toEqual(expect.arrayContaining(['a', 'b'].map(id => expect.objectContaining({
-    pluginId: 'fixture-logger', requestId: 'request-' + id, tenantId: 'tenant-' + id, msg: 'Processed [REDACTED]',
-    detail: { email: '[REDACTED]', phone: '[REDACTED]', nationalId: '[REDACTED]',
-      nested: [{ token: '[REDACTED]' }], answer: '[REDACTED]' },
-    diagnostic: '[REDACTED]', status: 'ok',
-  }))))
-  expect(output).not.toMatch(/private|caller-value/u)
+
+  expect(info.mock.calls[0]).toEqual([{ pluginId: 'fixture-logger', tenantId: null, requestId: null }, 'Startup'])
+  expect(info.mock.calls.slice(1)).toEqual(expect.arrayContaining(['a', 'b'].map(id => [{
+    pluginId: 'fixture-logger', requestId: 'request-' + id, tenantId: 'tenant-' + id, status: 'ok',
+    detail: { 'Email-Address': '[REDACTED]', nationalId: '[REDACTED]', phone: '[REDACTED]',
+      entries: [{ token: '[REDACTED]', value: '[REDACTED]' }] },
+    error: '[REDACTED]', bytes: '[REDACTED]',
+  }, 'Processed [REDACTED]'])))
 })
 
-test('masks circular and accessor fields and respects context revocation', () => {
-  let output = ''
-  const sink = new Writable({ write(chunk: Buffer, _encoding, done) { output += chunk.toString(); done() } })
+test('avoids interpreting accessors and rejects calls from closed plugin contexts', () => {
+  const write = vi.fn()
   let active = true
-  const logger = createPluginLogger(createJsonLogWriter(sink, 'debug'), undefined, 'fixture-logger', () => {
+  const logger = createPluginLogger({ info: write, debug: write, warn: write, error: write }, undefined, 'fixture-logger', () => {
     if (!active) throw new Error('Context closed')
   })
   const cyclic: Record<string, unknown> = {}
   cyclic['self'] = cyclic
-  const fields = { cyclic, get unsafe() { throw new Error('Must not read an accessor') } }
-  logger.debug(fields, 'postgres://user:pass@db.example.test')
+  const field = { cyclic, get unsafe(): never { throw new Error('Accessors must not run') } }
+  logger.debug(field, 'postgres://user:pass@db.example.test')
   logger.warn({}, 'Warning')
   logger.error({ sensitive: true, value: 'private-root' }, 'Error')
-  expect(output).toContain('"self":"[REDACTED]"')
-  expect(output).toContain('"unsafe":"[REDACTED]"')
-  expect(output).not.toContain('user:pass')
-  expect(output).toContain('"msg":"Warning"')
-  expect(output).toContain('"msg":"Error"')
-  expect(output).not.toContain('private-root')
+  expect(write.mock.calls).toEqual([
+    [{ cyclic: { self: '[REDACTED]' }, unsafe: '[REDACTED]', pluginId: 'fixture-logger', tenantId: null, requestId: null },
+      'postgres://[REDACTED]@db.example.test'],
+    [{ pluginId: 'fixture-logger', tenantId: null, requestId: null }, 'Warning'],
+    [{ data: '[REDACTED]', pluginId: 'fixture-logger', tenantId: null, requestId: null }, 'Error'],
+  ])
   active = false
   expect(() => logger.info({}, 'Stale')).toThrow('Context closed')
+  expect(write).toHaveBeenCalledTimes(3)
+})
+
+test('accepts plugin logging when there is no configured writer', () => {
+  const requireActive = vi.fn()
+  const logger = createPluginLogger(undefined, undefined, 'fixture-logger', requireActive)
+  logger.debug({}, 'Startup')
+  expect(requireActive).toHaveBeenCalledOnce()
 })

@@ -79,11 +79,11 @@ export interface ServerContextSession {
 export interface ServerContextOptions {
   readonly reloading?: boolean
   readonly hooks?: HookPipeline
-  readonly logWriter?: PluginLogger
   readonly events?: PluginEvents
   readonly jobs?: PluginJobs
   readonly secrets?: SecretStore
   readonly requests?: RequestContextStore
+  readonly logWriter?: PluginLogger
   readonly configurations?: PluginConfigurations
   readonly kv?: PluginKvStorage
   readonly passwords?: PasswordVerifier

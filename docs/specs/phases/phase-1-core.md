@@ -749,13 +749,23 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: İzin, kayıt ömrü, yöntem ve parametre eşleşmesi, tenant etkinliği, kimlik türü, CSRF ve vld gövde ayrıştırması test edilir.
 - Doğrulama: Kernel ve HTTP adaptörü testleri kapatılan ve yeniden yüklenen rotaları, ayrı tenant isteklerini, CSRF'yi ve vld çıktısını doğrular.
 
+### P1-T16ia — Eklenti log bağlamı ve maskeleme
+
+- [x] Durum
+- Bağımlılık: P1-T07, P1-T16j, P1-T23b
+- Referans: `01 §12`, `02 §11`, `06 §7`, `ADR 0121`
+- Dosyalar: `packages/kernel/src/{index.ts,plugins/context.ts,logging/plugin-logger*}`, `apps/server/src/configured-server.ts`, `packages/postgres/src/audit.integration.test.ts`
+- İş: `ctx.log` kayıtlarını sunucu bileşiminin verdiği yazıcıya bağla. Kernel bağlam kimliklerini ekler ve hassas alanları yazımdan önce maskeler.
+- Kabul kriterleri: Eşzamanlı işler kendi bağlamlarını taşır. Eklentinin verdiği bağlam alanlarını kernel değerleri geçersiz kılar. Sır ve PII alanları iç içe de maskelenir. Kapanmış bağlamdan kayıt alınmaz. PostgreSQL olayında `example-hello`, eklenti, tenant ve korelasyon kimliğiyle yazıcıya ulaşır.
+- Doğrulama: Eşzamanlı kayıt ve maskeleme birim testleri geçti. Canlı PostgreSQL olayından `example-hello` kaydı yazıcıya eklenti, tenant ve korelasyon kimliğiyle ulaştı. `pnpm verify --maxWorkers=2` 1.239, `pnpm test:db` 44 testle geçti.
+
 ### P1-T16i — Eklenti log bağlamı
 
 - [ ] Durum
-- Bağımlılık: P1-T07
+- Bağımlılık: P1-T16ia
 - Referans: `01 §12`, `02 §8`, `06 §7`, `ADR 0078`
 - Dosyalar: `packages/kernel/src/{index,logging/*,plugins/*}.ts`, `apps/server/src/{configured-server,serve-cli}.ts`, `plugins/example-hello/src/*`, `packages/postgres/src/audit.integration.test.ts` ve paket bağımlılıkları
-- İş: `@oxog/log` JSON çıktısına `pluginId`, `tenantId` ve `requestId` alanlarını bağla. Hassas verileri maskele.
+- İş: Kernel'in eklenti log yazıcısını `@oxog/log` JSON taşıyıcısına ve sunucu CLI çıktı akışına bağla.
 - Açık bağımlılık: `@oxog/log@1.0.1` npm dağıtımında tip bildirimleri eksik.
 
 ### P1-T17a — Postgres yönetim oturumları ve HTTP kimliği

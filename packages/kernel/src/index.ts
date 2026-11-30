@@ -11,7 +11,6 @@ import type { HookLogger } from './hooks/pipeline.js'
 import { createPasswordVerifier } from './identity/passwords.js'
 import { PluginJobs } from './jobs/plugin-jobs.js'
 import type { PluginJobQueue } from './jobs/queue.js'
-import { createJsonLogWriter } from './logging/plugin-logger.js'
 import { createPermissionResolver } from './permissions/authorization.js'
 import type { PermissionResolver } from './permissions/authorization.js'
 import { PluginConfigurations } from './plugins/config.js'
@@ -32,7 +31,7 @@ import type { SecretKeyRing } from './security/secrets.js'
 import { ServiceRegistry } from './services/registry.js'
 
 export * from './ids.js'
-export { createJsonLogWriter } from './logging/plugin-logger.js'
+export { createJsonLogWriter } from './logging/json-log-writer.js'
 export * from './errors.js'
 export * from './config/schema.js'
 export * from './config/load.js'
@@ -168,7 +167,8 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   })
   const platformNotify = options.platformNotify ?? channel?.notify
   const plugins: PluginHost = new PluginHost(registries, services, options.development, {
-    hooks, events, jobs, requests, configurations, logWriter: options.logWriter ?? createJsonLogWriter(), ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}), ...(passwords ? { passwords } : {}),
+    hooks, events, jobs, requests, configurations, ...(options.logWriter ? { logWriter: options.logWriter } : {}),
+    ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}), ...(passwords ? { passwords } : {}),
     ...(options.totp ? { totp: options.totp } : {}),
     ...(options.magicLinks ? { magicLinks: options.magicLinks } : {}),
     ...(platformNotify ? { platformNotify } : {}),
