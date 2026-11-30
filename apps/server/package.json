@@ -7,7 +7,7 @@
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
   },
   "scripts": {
-    "build": "tsup src/index.ts --format esm --dts --clean",
+    "build": "tsup src/index.ts --format esm --dts --clean && wrongform-browser-assets dist/browser-assets",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },
@@ -17,5 +17,8 @@
     "@oxog/vld": "3.3.3",
     "@wrongform/kernel": "workspace:*",
     "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "@wrongform/browser-assets": "workspace:*"
   }
 }

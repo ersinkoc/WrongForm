@@ -656,9 +656,17 @@ core.rate_limit_buckets (
 - İş: Kernel'den hazır eklentilerin istemci girişlerini ve tenant'ta etkin girişlerin metadata'sını al. Doğrulanmış baytları sürümlü HTTP yolundan sun. Seçilen ortam, eklentiler ve dağıtımın ortak modülleri için bütünlük bilgili import map üret.
 - Kabul kriterleri: GET ve HEAD sürümlü istemci paketini sunar. Sunucu girişi, başarısız eklenti ve bütünlüğü bozulmuş dosya sunulmaz. Import map tenant etkinliği, ortam seçimi ve SRI değerlerini korur. Geliştirmede yeniden derlenen giriş yeni URL alır.
 
+### P1-T16d — Ortak tarayıcı modüllerinin dağıtımı
+- [x] Durum
+- Bağımlılık: P1-T16c, P1-T21
+- Referans: `01 §7`, `06 §1`, `07 §3`, ADR 0054, ADR 0070
+- Dosyalar: `tooling/browser-assets/*`, `apps/server/{package.json,src/index.ts,src/http/*}`, `tsconfig.json`, `pnpm-lock.yaml`
+- İş: React, React DOM, JSX runtime, SDK, UI ve vld girişlerini tek üretim ESM grafiğinde paketle. Sunucu çıktısına manifesti ve dosyaları ekle. Açılışta doğrulanmış giriş ve parçaları sürümlü yoldan sun ve import map'e bütünlük değerlerini aktar.
+- Kabul kriterleri: `pnpm build` sunucu dağıtımında doğrulanabilir modüller üretir. Chromium bunları import map ile yükler ve React hook kullanan bir UI bileşenini işler. Eksik veya değişen dağıtım dosyası açılışta reddedilir.
+
 ### P1-T16 — `apps/server` kabuğu
 - [ ] Durum
-- Bağımlılık: P1-T16c, P1-T07g, P1-T09, P1-T10, P1-T12
+- Bağımlılık: P1-T16d, P1-T07g, P1-T09, P1-T10, P1-T12
 - Referans: `01 §3, §5, §7, §12`, `07 §1, §2`, bu dosya §2.3
 - Dosyalar: `apps/server/src/{main,cli}.ts`, `http/*`, `api/schemas/*`, `openapi.ts`
 - İş: modlar (`all/api/worker`), middleware zinciri, Problem Details eşleme, OpenAPI üretimi (vld `toJSONSchema`), `/healthz` `/readyz` (`@oxog/health`), statik servis, eklenti bundle servisi ve import map üretimi, OpenTelemetry (opsiyonel), graceful shutdown.

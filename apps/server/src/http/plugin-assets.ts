@@ -3,12 +3,14 @@ import { clientPluginEntryNames, WfError } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { createImportMapBuilder, pluginBundlePath, pluginBundleUrl } from './import-map.js'
 import type { ClientImportMap, ImportMapSelection, SharedModule } from './import-map.js'
+import { javascriptResponse } from './javascript-response.js'
 import type { HttpRoute } from './route.js'
 
 export interface PluginAssetsOptions {
   readonly kernel: Pick<WrongformKernel, 'listClientBundles' | 'readClientBundle'>
   readonly development?: boolean
   readonly sharedModules?: Readonly<Record<string, SharedModule>>
+  readonly sharedIntegrity?: Readonly<Record<string, string>>
 }
 
 export interface PluginAssets {
@@ -20,8 +22,8 @@ function bundleNotFound() {
   return new WfError('plugin.bundle.not_found', 'The requested client bundle was not found')
 }
 
-export function createPluginAssets({ kernel, development = false, sharedModules = {} }: PluginAssetsOptions): PluginAssets {
-  const createImportMap = createImportMapBuilder(sharedModules, development)
+export function createPluginAssets({ kernel, development = false, sharedModules = {}, sharedIntegrity }: PluginAssetsOptions): PluginAssets {
+  const createImportMap = createImportMapBuilder(sharedModules, development, sharedIntegrity)
   const route: HttpRoute = {
     method: 'get',
     path: '/_plugins/{pluginId}/{version}/{file}',
@@ -39,12 +41,7 @@ export function createPluginAssets({ kernel, development = false, sharedModules 
       if (!bundle || (url.search && url.pathname + url.search !== pluginBundleUrl(bundle, development))) {
         throw bundleNotFound()
       }
-      return new Response(bundle.bytes, { headers: {
-        'Content-Type': 'text/javascript; charset=utf-8',
-        'Content-Length': String(bundle.bytes.byteLength),
-        'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': development ? 'no-store' : 'public, max-age=31536000, immutable',
-      } })
+      return javascriptResponse(bundle.bytes, development ? 'no-store' : undefined)
     },
   }
   return {

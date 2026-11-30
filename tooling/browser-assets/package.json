@@ -1,0 +1,21 @@
+{
+  "name": "@wrongform/browser-assets",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "wrongform-browser-assets": "./dist/cli.js" },
+  "exports": { "./cli": "./dist/cli.js" },
+  "scripts": {
+    "build": "tsup src/cli.ts --format esm --clean",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@oxog/vld": "3.3.3",
+    "@wrongform/plugin-sdk": "workspace:*",
+    "@wrongform/ui": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.4.0"
+  }
+}

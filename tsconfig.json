@@ -8,5 +8,5 @@
     "types": ["node"]
   },
   "include": ["vitest.config.ts", "playwright.isomorphic.config.ts", "tooling/**/*.ts", "tooling/**/*.tsx"],
-  "exclude": ["tooling/create-wrongform-plugin"]
+  "exclude": ["tooling/create-wrongform-plugin", "tooling/browser-assets"]
 }
