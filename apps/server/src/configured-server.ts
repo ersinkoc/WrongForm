@@ -45,6 +45,7 @@ export interface ConfiguredServerOptions {
   readonly subscribe: SubscribeOutbox
   readonly closeInfrastructure: () => Promise<void>
   readonly hookLogger: HookLogger
+  readonly logWriter?: NonNullable<WrongformKernelOptions['logWriter']>
   readonly corePackages?: ReadonlyMap<string, string>
   readonly platformPluginConfig?: Readonly<Record<string, unknown>>
   readonly platformNotify?: NonNullable<WrongformKernelOptions['platformNotify']>
@@ -107,6 +108,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       directory: options.directory, plugins: config.plugins, installationPool, database, jobQueue: queue, secretKeys, hookLogger,
       totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours }),
       magicLinks: createIdentityMagicLinks(database, sessions, { publicUrl: config.publicUrl }),
+      ...(options.logWriter && { logWriter: options.logWriter }),
       ...(options.corePackages && { corePackages: options.corePackages }),
       ...(options.platformPluginConfig && { platformPluginConfig: options.platformPluginConfig }),
       ...(options.platformNotify && { platformNotify: options.platformNotify }),

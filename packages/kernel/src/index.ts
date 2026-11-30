@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { MagicLinkIdentity, NotifyFacade, TotpProvider } from '@wrongform/plugin-sdk'
+import type { MagicLinkIdentity, NotifyFacade, PluginLogger, TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import type { MigrationResult } from './db/migrate.js'
@@ -87,6 +87,7 @@ export const kernelVersion: string = metadata.version
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly enabledPluginIds?: EnabledPluginIds
   readonly hookLogger: HookLogger
+  readonly logWriter?: PluginLogger
   readonly installationPool?: DatabasePool
   readonly database?: DatabasePools
   readonly jobQueue?: PluginJobQueue
@@ -163,7 +164,8 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   })
   const platformNotify = options.platformNotify ?? channel?.notify
   const plugins: PluginHost = new PluginHost(registries, services, options.development, {
-    hooks, events, jobs, requests, configurations, ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}), ...(passwords ? { passwords } : {}),
+    hooks, events, jobs, requests, configurations, ...(options.logWriter ? { logWriter: options.logWriter } : {}),
+    ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}), ...(passwords ? { passwords } : {}),
     ...(options.totp ? { totp: options.totp } : {}),
     ...(options.magicLinks ? { magicLinks: options.magicLinks } : {}),
     ...(platformNotify ? { platformNotify } : {}),

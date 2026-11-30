@@ -1,6 +1,6 @@
 import type {
   AuthProviderDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
-  PluginAuditContext, PluginJobContext, PluginKvContext, PluginSecretContext, TotpProvider,
+  PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginSecretContext, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
@@ -8,6 +8,7 @@ import type { PluginEvents } from '../events/plugin-events.js'
 import type { HookPipeline } from '../hooks/pipeline.js'
 import { createJobDefinition } from '../jobs/definition.js'
 import type { PluginJobs } from '../jobs/plugin-jobs.js'
+import { createPluginLogger } from '../logging/plugin-logger.js'
 import type { RegistryCatalog, RegistryName } from '../registry/catalog.js'
 import type { Contribution } from '../registry/registry.js'
 import type { SecretStore } from '../security/secrets.js'
@@ -30,6 +31,7 @@ interface RegistryFacade {
 
 interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, RegistryFacade>>> {
   readonly plugin: Readonly<Pick<PluginManifest, 'id' | 'version'>>
+  readonly log: PluginLogger
   readonly services: {
     provide(name: string, implementation: unknown): void
     use(name: string): unknown
@@ -79,6 +81,7 @@ export interface ServerContextOptions {
   readonly jobs?: PluginJobs
   readonly secrets?: SecretStore
   readonly requests?: RequestContextStore
+  readonly logWriter?: PluginLogger
   readonly configurations?: PluginConfigurations
   readonly kv?: PluginKvStorage
   readonly passwords?: PasswordVerifier
@@ -287,6 +290,7 @@ export function createServerContext(
     },
   } : undefined
   const target: ServerContext = {
+    log: createPluginLogger(options.logWriter, requests, id, requireActive),
     ...contributions,
     ...(passwords ? { passwords } : {}),
     ...(totp ? { totp } : {}),
