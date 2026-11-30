@@ -347,6 +347,19 @@ importers:
         specifier: 3.3.3
         version: 3.3.3
 
+  packages/testing:
+    dependencies:
+      '@wrongform/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
+    devDependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+
 packages:
 
   '@babel/helper-string-parser@7.29.15':

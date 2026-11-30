@@ -78,6 +78,23 @@ function isStandardRegistry(name: RegistryName): name is StandardRegistryName {
   return !nonstandard.has(name)
 }
 
+export function guardPluginContext<Context extends object>(
+  pluginId: string,
+  target: Context,
+  requireActive: () => void = () => {},
+): Context {
+  Object.setPrototypeOf(target, null)
+  return new Proxy(Object.freeze(target), {
+    get(value, key, receiver) {
+      requireActive()
+      if (typeof key === 'string' && !Object.hasOwn(value, key)) {
+        throw new WfError('plugin.permission_denied', `Plugin ${pluginId} cannot access ${key}`)
+      }
+      return Reflect.get(value, key, receiver)
+    },
+  })
+}
+
 export function createServerContext(
   manifest: PluginManifest,
   registries: RegistryCatalog,
@@ -254,16 +271,7 @@ export function createServerContext(
       }),
     } : {}),
   }
-  Object.setPrototypeOf(target, null)
-  const context = new Proxy(Object.freeze(target), {
-    get(value, key, receiver) {
-      requireActive()
-      if (typeof key === 'string' && !Object.hasOwn(value, key)) {
-        throw new WfError('plugin.permission_denied', `Plugin ${id} cannot access ${key}`)
-      }
-      return Reflect.get(value, key, receiver)
-    },
-  })
+  const context = guardPluginContext(id, target, requireActive)
   return {
     context, startHandlers, stopHandlers,
     seal() { registrationOpen = false },

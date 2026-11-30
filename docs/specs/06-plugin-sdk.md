@@ -455,6 +455,8 @@ import plugin from '../wrongform.plugin'
 runConformance(plugin)                      // vitest describe bloğu üretir
 ```
 
+Test kiti kaynak manifesti dağıtım biçimine dönüştürür ve kernel'in vld doğrulamasını kullanır. Girişler proje dizinine göre yüklenir. Testler setup fonksiyonlarını doğrudan da verebilir. Kayıt bağlamında izin proxy'si gerçek kernel ile ortaktır. Sunucu, runtime, builder ve print kayıtları ortamlarıyla birlikte tutulur. Onaylı HTTP rotası yalnız kaydedilir ve test kiti sunucu açmaz.
+
 Uyumluluk kontrolleri:
 
 1. Manifest vld şemasından geçer; `engine` aralığı mevcut kernel ile uyumlu.

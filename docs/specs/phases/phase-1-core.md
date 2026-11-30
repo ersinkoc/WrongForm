@@ -569,9 +569,17 @@ core.rate_limit_buckets (
 - Kabul kriterleri: SDK'nın public API'si `api-extractor` benzeri kendi scriptimizle `packages/plugin-sdk/api.md`'ye dökülür ve CI'da değişiklik denetlenir.
 - Kabul kriterleri: Faz 2–8 sağlayıcıları ve istemci genişletmeleri yalnız public SDK ile tiplenir.
 
+### P1-T14a — Testing: manifest ve kayıt bağlamı
+- [x] Durum
+- Bağımlılık: P1-T13
+- Referans: `06 §2, §4, §8–§10`
+- Dosyalar: `packages/testing/src/{fake-context,fixtures,index}.ts`, `packages/kernel/src/{index,plugins/context,plugins/manifest}.ts`
+- İş: Kaynak manifestten doğrulanmış dağıtım biçimi üret. Dört girişin kayıtlarını aynı izin proxy'siyle topla.
+- Kabul kriterleri: Kaynak girişleri ile SRI anahtarları eşleştirilir. Bildirilmemiş katkı ve izin reddedilir. Bildirilen sunucu ve istemci kayıtları ortamıyla gözlemlenir.
+
 ### P1-T14 — `@wrongform/testing`
 - [ ] Durum
-- Bağımlılık: P1-T13
+- Bağımlılık: P1-T14a
 - Referans: `06 §10`
 - Dosyalar: `packages/testing/src/{conformance,test-kernel,fake-context,purity,fixtures}.ts`
 - İş: `runConformance(plugin)` (Faz 1'de renderer/inspector/printer kontrolleri bileşen varsa çalışır), `createTestKernel({ plugins, db?: 'memory' | 'postgres' })`, saflık denetimi, kayıt modunda ctx proxy'si.

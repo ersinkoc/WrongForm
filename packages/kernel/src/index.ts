@@ -53,6 +53,8 @@ export * from './plugins/config.js'
 export * from './plugins/kv.js'
 export type { PlatformOperation } from './db/platform.js'
 
+export const kernelVersion: string = metadata.version
+
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly enabledPluginIds: EnabledPluginIds
   readonly hookLogger: HookLogger
@@ -80,7 +82,7 @@ export interface WrongformKernel {
 
 export async function createWrongformKernel(options: WrongformKernelOptions): Promise<WrongformKernel> {
   let discoveries = await discoverPlugins(options)
-  const { installations, failures } = preparePluginStartup(discoveries, metadata.version)
+  const { installations, failures } = preparePluginStartup(discoveries, kernelVersion)
   if (options.installationPool) {
     const eligible = new Set(installations.map(plugin => plugin.manifest.id))
     await runMigrations(options.installationPool, {
@@ -112,7 +114,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
         const [refreshed] = await discoverPlugins({ ...options, plugins: [configured] })
         if (!refreshed) throw new WfError('plugin.not_found', `Plugin ${pluginId} could not be rediscovered`)
         const next = discoveries.map(plugin => plugin.id === pluginId ? refreshed : plugin)
-        const plan = preparePluginStartup(next, metadata.version, randomUUID())
+        const plan = preparePluginStartup(next, kernelVersion, randomUUID())
         // A cycle or failed teardown leaves the existing discovery snapshot in effect.
         pendingDiscovery = next
         return plan
