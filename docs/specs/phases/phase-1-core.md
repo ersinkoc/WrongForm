@@ -847,9 +847,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Canlı HTTP ve Postgres üzerinden tenant izolasyonu, yetki devri sınırı, sistem rolü, ETag yarışı, bağlı rol arşivinin reddi, idempotent tekrar ve event hatasında geri alma doğrulanır.
 - Doğrulama: Postgres 19 ve canlı HTTP testleri, davetli üyelik yazımıyla yarışan arşivin bekleyip 409 döndüğünü ve arşivden sonra yeni rol atamalarının reddedildiğini doğrular. Tenant idempotency tablosu zorunlu RLS kontrollerinden geçer.
 
+### P1-T18e — Çalışma alanı ağacı ve izin atamaları
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T10, P1-T18a, P1-T18d
+- Referans: `03 §2–§3`, `06 §6.4`, `07 §2, §4.2, §6`, `ADR 0091`
+- Dosyalar: `apps/server/src/{api/schemas/{tenant-roles,tenant-workspaces},index,services/tenancy/*}.ts`, `packages/kernel/{migrations/0012_workspace_management.sql,src/{db/migrate.test,permissions/authorization}.ts}`, `packages/postgres/src/{tenant-workspaces.integration.test,schema/identity}.ts`, `tooling/db-tests/phase-1-rls.sql`
+- İş: Çalışma alanı listeleme, oluşturma, taşıma, arşiv ve kullanıcı/rol izin ataması uçlarını ekle. Tenant yönetimi iznini ve atanabilen izinleri transaction içinde yeniden doğrula.
+- Kabul kriterleri: Canlı HTTP ve Postgres üzerinde çapraz tenant bağı, kök koruması, döngü, eşzamanlı taşıma, idempotent oluşturma, rol ve kullanıcı grant'leri, yetki devri sınırı, grant mirası ve iptalin izne etkisi doğrulanır.
+- Doğrulama: Postgres 19 ile canlı HTTP testi, eşzamanlı ters taşımalardan yalnız birinin gerçekleştiğini, taşınan dalda grant mirasının güncellendiğini ve outbox hatasında iptalin geri alındığını doğrular. Eski grant kimlikleri ve çalışma alanına bağlı grant cursor'ları test edilir.
+
 ### P1-T18 — Tenancy, RBAC, workspace'ler
 - [ ] Durum
-- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d
+- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e
 - Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
 - Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.

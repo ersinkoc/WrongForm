@@ -114,7 +114,7 @@ BEGIN
         RAISE EXCEPTION 'Cross-tenant reassignment succeeded in %', scoped.table_name;
       EXCEPTION WHEN insufficient_privilege THEN NULL;
       WHEN foreign_key_violation THEN
-        IF scoped.table_name NOT IN ('memberships', 'workspace_grants') THEN RAISE; END IF;
+        IF scoped.table_name NOT IN ('memberships', 'workspaces', 'workspace_grants') THEN RAISE; END IF;
       END;
     END LOOP;
     PERFORM set_config('app.tenant_id', '', true);

@@ -81,8 +81,11 @@ export const workspaces = core.table('workspaces', {
   parentId: text('parent_id'),
   name: text('name').notNull(),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
+  archivedAt: timestamptz('archived_at'),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
 }, table => [
   unique('workspaces_tenant_id_id_key').on(table.tenantId, table.id),
+  index('workspaces_live_parent_idx').on(table.tenantId, table.parentId).where(sql`${table.archivedAt} IS NULL`),
   foreignKey({
     name: 'workspaces_tenant_id_parent_id_fkey',
     columns: [table.tenantId, table.parentId],
@@ -98,9 +101,12 @@ export const workspaceGrants = core.table('workspace_grants', {
   principalType: text('principal_type', { enum: ['user', 'role'] }).notNull(),
   principalId: text('principal_id').notNull(),
   permissions: text('permissions').array().notNull(),
+  revokedAt: timestamptz('revoked_at'),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
 }, table => [
   check('workspace_grants_principal_type_check', sql`${table.principalType} IN ('user', 'role')`),
   index('workspace_grants_tenant_principal_idx').on(table.tenantId, table.principalType, table.principalId),
+  index('workspace_grants_live_workspace_idx').on(table.tenantId, table.workspaceId, table.id).where(sql`${table.revokedAt} IS NULL`),
   foreignKey({
     name: 'workspace_grants_tenant_id_workspace_id_fkey',
     columns: [table.tenantId, table.workspaceId],

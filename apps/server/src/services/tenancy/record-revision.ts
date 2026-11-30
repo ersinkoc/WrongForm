@@ -11,7 +11,7 @@ export const etagHeader = { ETag: etagSchema }
 export const revisionColumn = 'revision::text AS revision'
 
 export function versioned<Body extends { readonly id: string }>(
-  kind: 'plan' | 'tenant' | 'role', row: SqlRow | undefined, read: (value: unknown) => Body,
+  kind: 'plan' | 'tenant' | 'role' | 'workspace' | 'workspace_grant', row: SqlRow | undefined, read: (value: unknown) => Body,
 ) {
   if (!row) throw new WfError(`${kind}.not_found`, 'The requested resource was not found')
   const { revision, ...record } = row

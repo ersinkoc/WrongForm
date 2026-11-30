@@ -74,7 +74,7 @@ async function readPermissions(sql: SqlExecutor, userId: string, tenantId: strin
       FROM member m JOIN core.workspace_grants g ON g.tenant_id = $2 AND
         ((g.principal_type = 'user' AND g.principal_id = $1) OR (g.principal_type = 'role' AND g.principal_id = m.role_id))
       CROSS JOIN LATERAL unnest(g.permissions) AS p(permission)
-      WHERE m.status = 'active'
+      WHERE m.status = 'active' AND g.revoked_at IS NULL
       GROUP BY g.workspace_id
     )
     SELECT status, permissions,
@@ -82,7 +82,7 @@ async function readPermissions(sql: SqlExecutor, userId: string, tenantId: strin
              SELECT jsonb_agg(jsonb_build_object('id', w.id, 'parentId', w.parent_id,
                                                 'permissions', COALESCE(p.permissions, ARRAY[]::text[])))
              FROM core.workspaces w LEFT JOIN workspace_permissions p ON p.workspace_id = w.id
-             WHERE w.tenant_id = $2
+             WHERE w.tenant_id = $2 AND w.archived_at IS NULL
            ), '[]'::jsonb) ELSE '[]'::jsonb END AS workspaces
     FROM member
   `, [userId, tenantId])

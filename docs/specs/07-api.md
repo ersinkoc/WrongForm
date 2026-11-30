@@ -94,7 +94,8 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 | `GET/POST /api/v1/members`, `PATCH/DELETE /api/v1/members/:id` | `members:manage` |
 | `POST /api/v1/invitations/:token/accept` | — (token) |
 | `GET/POST /api/v1/roles`, `GET/PATCH/DELETE /api/v1/roles/:id` | `roles:manage` |
-| `GET/POST/PATCH/DELETE /api/v1/workspaces`, `/workspaces/:id/grants` | `workspaces:manage` |
+| `GET/POST /api/v1/workspaces`, `GET/PATCH/DELETE /api/v1/workspaces/:id` | `workspaces:manage` |
+| `GET/POST /api/v1/workspaces/:id/grants`, `GET/PATCH/DELETE /api/v1/workspaces/:id/grants/:grantId` | `workspaces:manage` |
 | `GET/POST/DELETE /api/v1/api-keys` | `apikeys:manage` |
 | `GET /api/v1/plugins` | `plugins:read` — kurulu eklentiler, tenant'ta etkinlik, config şeması (JSON Schema) |
 | `PATCH /api/v1/plugins/:id` | `plugins:manage` — `{ enabled, config }` |
@@ -108,6 +109,12 @@ Rol uçları aktif tenant kapsamında çalışır. Liste kimliğe göre cursor i
 Ayrıntı GET ve başarılı PATCH `ETag` döner. PATCH `{ name?, permissions? }` alır. PATCH ve DELETE tek güçlü `If-Match` değeri ister. Eski etiket `409 conflict.stale` döner. Geçerli sistem rolleri okunabilir. Sistem rolleri değiştirilmek veya arşivlenmek istendiğinde `409 conflict.system_role` döner.
 
 Rol izinleri katalogdaki benzersiz izinlerden seçilir. Aktör yalnız kendi tenant izinlerinin alt kümesini verebilir ve mevcut izinleri bu kapsamda olan rolleri yönetebilir. Aktif veya davetli üyenin rolü ve çalışma alanı yetkisine bağlı roller arşivlenemez. Kullanılmayan özel role DELETE `204` döner ve rolü arşivler. Arşivlenen rol listede görünmez ve anahtarı ayrılmış kalır.
+
+Çalışma alanı listesi `{ id, parentId, name, createdAt }` kayıtlarını döndürür. Oluşturma `{ parentId, name }` ister. PATCH `{ parentId?, name? }` kabul eder. Üst alan aynı tenant'ın etkin ağacında olmalıdır. Kökler yeniden adlandırılabilir ve yerinde kalır. Döngü oluşturan taşıma reddedilir. Silme aktif alt alanı veya grant'i olmayan yaprağı arşivler. Arşivli alanlar listelenmez ve miras yoluna katılmaz.
+
+Grant oluşturma `{ principalType: 'user' | 'role', principalId, permissions }` ister. Hedef, aynı tenant'ta aktif üye veya aktif rol olmalıdır. Her hedef ve alan çifti için yeni aktif grant tekildir. PATCH `{ permissions }` ile aynı atamayı günceller. DELETE atamayı iptal eder. İptal etkin listeden ve izin hesabından çıkar. Grant yönetimi, aktörün doğrudan tenant izinlerinin alt kümesiyle sınırlıdır. Alan oluşturma, taşıma ve arşivlemede etkilenen üst zincirlerdeki grant'ler de aktörün doğrudan izinleri içinde olmalıdır.
+
+Çalışma alanı ve grant listeleri cursor kullanır. Oluşturma uçları `Idempotency-Key` destekler. Yeni grant kimliği `grt_<ulid>` biçimindedir. Eski URL güvenli grant kimlikleri okunabilir. Ayrıntı GET ve başarılı PATCH `ETag` döner. PATCH ve DELETE tek güçlü `If-Match` ister. Arşivlenen alanın ve iptal edilen grant'in geçmiş kaydı korunur.
 
 ### 4.3 Platform (Faz 1)
 

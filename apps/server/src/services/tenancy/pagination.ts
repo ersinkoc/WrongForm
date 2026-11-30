@@ -4,7 +4,7 @@ import type { HttpParameter } from '../../http/route.js'
 
 export const paging: readonly HttpParameter[] = [
   { in: 'query', name: 'limit', required: false, schema: v.string().regex(/^(?:[1-9][0-9]?|1[0-9]{2}|200)$/u) },
-  { in: 'query', name: 'cursor', required: false, schema: v.string().max(96).regex(/^[A-Za-z0-9_-]+$/u) },
+  { in: 'query', name: 'cursor', required: false, schema: v.string().max(160).regex(/^[A-Za-z0-9_-]+$/u) },
 ]
 
 export function pagination(request: Request, collection: string, schema: v.Schema<string, unknown, unknown>) {

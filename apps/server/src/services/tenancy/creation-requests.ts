@@ -13,7 +13,7 @@ export const idempotencyKey: HttpParameter = {
 
 type CreationScope =
   | { readonly actorId: string; readonly operation: 'plan.create' | 'tenant.create'; readonly tenantId?: never }
-  | { readonly actorId: string; readonly operation: 'role.create'; readonly tenantId: string }
+  | { readonly actorId: string; readonly operation: 'role.create' | 'workspace.create' | 'workspace_grant.create'; readonly tenantId: string }
 
 export async function replayCreation<Body extends Record<string, unknown>>(
   sql: SqlExecutor, { actorId, operation, tenantId }: CreationScope, key: string | null,

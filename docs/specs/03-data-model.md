@@ -86,12 +86,14 @@ core.memberships (
 core.workspaces (
   id text PK, tenant_id text NOT NULL, parent_id text,
   name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  archived_at timestamptz, revision bigint NOT NULL DEFAULT 1,
   UNIQUE (tenant_id, id), FOREIGN KEY (tenant_id, parent_id) REFERENCES core.workspaces (tenant_id, id)
 )
 core.workspace_grants (
   id text PK, tenant_id text NOT NULL, workspace_id text NOT NULL,
   principal_type text NOT NULL CHECK (principal_type IN ('user','role')), principal_id text NOT NULL,
-  permissions text[] NOT NULL, FOREIGN KEY (tenant_id, workspace_id) REFERENCES core.workspaces (tenant_id, id)
+  permissions text[] NOT NULL, revoked_at timestamptz, revision bigint NOT NULL DEFAULT 1,
+  FOREIGN KEY (tenant_id, workspace_id) REFERENCES core.workspaces (tenant_id, id)
 )
 core.auth_identities (
   id text PK, user_id text NOT NULL REFERENCES core.users,
@@ -118,6 +120,8 @@ Yeni tenant kurulumu, ilgili satırları ve `tenant.created` ile ilk `member.joi
 `0010_platform_resource_revisions.sql`, mevcut plan ve tenant satırlarına başlangıç revizyonu verir. Postgres trigger'ı her satır güncellemesinde revizyonu artırır. Platform PATCH mevcut satırı kilitledikten sonra revizyon etiketini karşılaştırır ve değişiklik event'ini aynı transaction'da yazar.
 
 `0011_tenant_role_management.sql` rol revizyonu, arşiv zamanı ve RLS korumalı `core.tenant_creation_requests` tablosunu ekler. Tenant oluşturma istekleri tenant, aktör, işlem ve anahtar özetiyle ayrılır. Aktif veya davetli üyelikler ve role atanmış workspace grant'leri aktif rol ister. Rol arşivi rolü kilitleyip bağlı kayıtları denetler. Arşivlenmiş roller izin çözümlemesinde kullanılmaz.
+
+`0012_workspace_management.sql` çalışma alanı arşivi, grant iptali ve revizyonları ekler. Aktif alt alan ve grant yazımları hedef alan satırını paylaşımlı kilitle doğrular. Çalışma alanı ağacı ve grant yönetimi değişiklikleri tenant satırına yazım kilidi alır. İptal edilen grant rol arşivini engellemez.
 
 TOTP, `auth_identities` satırında `provider = 'totp'` ve `subject = user_id` kullanır. Bekleyen kaydın şifreli sırrı oturum kimliği ve son kullanma zamanı ile saklanır. Etkin kayıt şifreli sırrı, son başarılı TOTP adımını ve kalan kurtarma kodlarının özetlerini taşır.
 
