@@ -31,6 +31,9 @@ export * from './db/pools.js'
 export * from './db/migrate.js'
 export * from './events/catalog.js'
 export * from './events/outbox.js'
+export * from './events/consumers.js'
+export * from './events/dispatcher.js'
+export * from './jobs/queue.js'
 export type { PlatformOperation } from './db/platform.js'
 
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {

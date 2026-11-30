@@ -148,7 +148,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 | `hono` | `apps/server` HTTP katmanı | Web Standard Request/Response, WebSocket, tip güvenli router. Alternatif `@oxog/spark` Faz 1 spike'ında değerlendirilir (P1-T01) |
 | `postgres` (postgres.js) | `packages/postgres` adaptörü | Kernel'in bağlantı arayüzünün sürücüsü |
 | `drizzle-orm`, `drizzle-kit` | `packages/postgres` adaptörü | Şema ve migration; eklentiler ham SQL migration da yazabilir |
-| `pg-boss` | `kernel` jobs | Postgres kuyruk |
+| `pg-boss` | `packages/postgres` adaptörü | Kernel kuyruk arayüzünün Postgres uygulaması |
 | `playwright-core` | `plugins/pdf-chromium` | HTML → PDF |
 | `pdf-lib`, `@pdf-lib/fontkit` | `plugins/pdf-overlay`, `pdf-designer`, belge servisi | PDF üzerine yazma, birleştirme, PDF/A son işlemi, Unicode font gömme |
 | `@modelcontextprotocol/sdk` | `plugins/mcp` | Faz 8; P8-T04 ADR'sine bağlı (kendi JSON-RPC katmanımız alternatif) |

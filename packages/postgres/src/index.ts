@@ -3,6 +3,7 @@ import type { ISql } from 'postgres'
 import type { DatabaseDriver, SqlExecutor } from '@wrongform/kernel'
 
 export * from './schema/index.js'
+export * from './pg-boss.js'
 
 function executor(connection: ISql): SqlExecutor {
   return {

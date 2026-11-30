@@ -180,7 +180,7 @@ Tenant script'leri sadece şu contribution türlerinde kullanılabilir: expressi
 
 ## 11. Kuyruk ve zamanlanmış işler
 
-- pg-boss, `pgboss` schema'sında.
+- pg-boss, `pgboss` schema'sında. Schema'nın sahibi platform rolüdür. pg-boss kütüphanesi `packages/postgres` adaptöründedir ve kernel'e transaction içinde çalışan kuyruk bağlantısı verir.
 - İş adları: `<owner>.<name>`; çekirdek: `core.outbox.dispatch`, `core.retention.run`, `core.files.cleanup`, `core.workflow.sla`; eklenti: `<pluginId>.<name>` (SDK otomatik önek ekler).
 - Her iş vld şemasıyla doğrulanmış payload alır; retry politikası iş tanımında belirtilir.
 

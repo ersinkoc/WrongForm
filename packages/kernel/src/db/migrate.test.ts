@@ -74,12 +74,13 @@ afterEach(async () => {
 
 test('uses the installed core baseline and records exact file checksums', async () => {
   const { pool, commands, getLedger } = fixture()
-  await expect(runCoreMigrations(pool)).resolves.toEqual({ applied: ['0001_core.sql'], skipped: [] })
+  const coreFiles = ['0001_core.sql', '0002_pgboss.sql']
+  await expect(runCoreMigrations(pool)).resolves.toEqual({ applied: coreFiles, skipped: [] })
   expect(commands[0]).toMatch(/ISOLATION LEVEL READ COMMITTED/)
   expect(commands[1]).toMatch(/pg_advisory_xact_lock/)
   const baseline = commands.find(statement => statement.includes('CREATE TABLE core.schema_migrations'))
   expect(getLedger().get('core/0001_core.sql')).toBe(createHash('sha256').update(baseline ?? '').digest('hex'))
-  await expect(runCoreMigrations(pool)).resolves.toEqual({ applied: [], skipped: ['0001_core.sql'] })
+  await expect(runCoreMigrations(pool)).resolves.toEqual({ applied: [], skipped: coreFiles })
 })
 
 test('sorts files and rejects changes to a migration already recorded in the ledger', async () => {
@@ -130,7 +131,7 @@ test('migrates verified plugin packages in dependency order and maintains an own
   ])
   const result = await runMigrations(pool, { plugins })
   expect(result).toMatchObject({
-    core: { applied: ['0001_core.sql'] },
+    core: { applied: ['0001_core.sql', '0002_pgboss.sql'] },
     plugins: {
       provider: { applied: ['0001_init.sql'] }, consumer: { applied: ['0001_init.sql'] },
       'client-only': { applied: [] },
@@ -141,7 +142,7 @@ test('migrates verified plugin packages in dependency order and maintains an own
     'SELECT "plugin_provider"."__wrongform_apply_migration"($1)',
     'SELECT "plugin_consumer"."__wrongform_apply_migration"($1)',
   ])
-  expect(getLedger().size).toBe(3)
+  expect(getLedger().size).toBe(4)
   expect((await runMigrations(pool, { plugins })).plugins.consumer).toEqual({ applied: [], skipped: ['0001_init.sql'] })
   expect(commands.filter(statement => statement.startsWith('SELECT "plugin_'))).toEqual(runs)
 })

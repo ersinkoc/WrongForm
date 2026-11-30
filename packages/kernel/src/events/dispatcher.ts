@@ -1,0 +1,126 @@
+import { v } from '@oxog/vld'
+import type { DatabasePools } from '../db/pools.js'
+import { WfError } from '../errors.js'
+import type { JobPayload, TransactionalJobQueue } from '../jobs/queue.js'
+import { eventEnvelopeSchema } from './catalog.js'
+import type { EventConsumers } from './consumers.js'
+
+const BATCH_SIZE = 500
+const POLL_INTERVAL = 1_000
+const outboxRow = v.strictObject({
+  id: v.string(),
+  tenant_id: v.string().nullable(),
+  type: v.string(),
+  version: v.number(),
+  payload: v.unknown(),
+})
+const installed = v.array(v.strictObject({ plugin_id: v.string() }))
+
+export class OutboxDispatcher {
+  constructor(
+    private readonly db: DatabasePools,
+    private readonly consumers: EventConsumers,
+    private readonly queue: TransactionalJobQueue,
+  ) {}
+
+  runOnce(): Promise<number> {
+    return this.db.withPlatform('outbox', async tx => {
+      const rows = await tx.query(`
+        SELECT id, tenant_id, type, version, payload
+        FROM core.outbox WHERE dispatched_at IS NULL
+        ORDER BY occurred_at, id LIMIT ${BATCH_SIZE} FOR UPDATE SKIP LOCKED
+      `)
+      const deliveries = new Map<string, JobPayload[]>()
+      const enabledByTenant = new Map<string, ReadonlySet<string>>()
+      const idsByTenant = new Map<string | null, string[]>()
+      for (const row of rows) {
+        const stored = outboxRow.parse(row)
+        const event = eventEnvelopeSchema.parse(stored.payload)
+        if (stored.id !== event.id || stored.type !== event.type || stored.tenant_id !== event.tenantId || stored.version !== event.version) {
+          throw new WfError('event.outbox_mismatch', 'Stored routing metadata does not match the event')
+        }
+        const tenant = event.tenantId
+        const ids = idsByTenant.get(tenant) ?? []
+        ids.push(event.id)
+        idsByTenant.set(tenant, ids)
+
+        const matches = this.consumers.match(event.type)
+        if (!matches.length) continue
+        let enabled = tenant === null ? undefined : enabledByTenant.get(tenant)
+        if (tenant !== null && !enabled) {
+          const rows: readonly { readonly plugin_id: string }[] = installed.parse(await tx.query(
+            'SELECT plugin_id FROM core.tenant_plugins WHERE tenant_id = $1 AND enabled', [tenant],
+          ))
+          enabled = new Set(rows.map(({ plugin_id }) => plugin_id))
+          enabledByTenant.set(tenant, enabled)
+        }
+        for (const consumer of matches) {
+          if (enabled ? !enabled.has(consumer.owner.id) : consumer.owner.trust !== 'core') continue
+          const name = `evt.${consumer.id}`
+          const batch = deliveries.get(name) ?? []
+          batch.push({ event })
+          deliveries.set(name, batch)
+        }
+      }
+      for (const [name, batch] of deliveries) await this.queue.enqueueBatch(name, batch, tx)
+      for (const [tenant, ids] of idsByTenant) {
+        const updated = await tx.query(`
+          UPDATE core.outbox SET dispatched_at = now()
+          WHERE tenant_id IS NOT DISTINCT FROM $1 AND id = ANY($2::text[]) AND dispatched_at IS NULL
+          RETURNING id
+        `, [tenant, ids])
+        if (updated.length !== ids.length) throw new WfError('event.outbox_incomplete', 'A selected outbox row could not be dispatched')
+      }
+      return rows.length
+    })
+  }
+}
+
+export type SubscribeOutbox = (wake: () => void) => Promise<() => Promise<void>>
+
+export async function startOutboxWorker(
+  dispatcher: Pick<OutboxDispatcher, 'runOnce'>,
+  subscribe: SubscribeOutbox,
+  reportFailure: (stage: 'listen' | 'dispatch') => void,
+): Promise<() => Promise<void>> {
+  let stopped = false
+  let requested = false
+  let active: Promise<void> | undefined
+
+  async function drain() {
+    while (requested && !stopped) {
+      requested = false
+      try {
+        if (await dispatcher.runOnce() === BATCH_SIZE) requested = true
+      } catch {
+        requested = false
+        reportFailure('dispatch')
+        return
+      }
+    }
+  }
+
+  function wake() {
+    if (stopped) return
+    requested = true
+    active ??= drain().finally(() => {
+      active = undefined
+      if (requested && !stopped) wake()
+    })
+  }
+
+  let unsubscribe: (() => Promise<void>) | undefined
+  try {
+    unsubscribe = await subscribe(wake)
+  } catch {
+    reportFailure('listen')
+  }
+  const interval = setInterval(wake, POLL_INTERVAL)
+  wake()
+  let shutdown: Promise<void> | undefined
+  return () => shutdown ??= (async () => {
+    stopped = true
+    clearInterval(interval)
+    try { await unsubscribe?.() } finally { await active }
+  })()
+}

@@ -236,6 +236,8 @@ interface EventEnvelope<T = unknown> {
 - `tx.emit` işlem bağlamındaki tenant, aktör ve zamanı kullanır. Bir üst event varsa korelasyonu korunur ve üst event kimliği `causationId` olur. Payload yayınlanmadan önce tanımın vld şemasından ve JSON doğrulamasından geçer. Sürüm belirtilmediğinde en yeni tanım kullanılır.
 - PostgreSQL bildirimi event kimliğini taşır ve satırı yazan transaction commit edildiğinde teslim edilir.
 - Dağıtıcı (`core.outbox.dispatch`) her 1 sn'de ve `NOTIFY wf_outbox` geldiğinde çalışır; her abone için `evt.<consumer>` pg-boss kuyruğuna iş koyar, `dispatched_at`'i işaretler.
+- Her tarama en fazla 500 satırı kilitler. pg-boss yazımı ve `dispatched_at` aynı transaction'a aittir. Yerel tüketici adı eklenti kimliğiyle nitelenir. Tek başına `*` tüm türlerle eşleşir. Noktalı desende her `*` tek bir bileşeni karşılar.
+- Tenant event'leri yalnız tenant'ta etkin abonelere dağıtılır. Tenant'sız event'leri çekirdek eklentilerin aboneleri alır.
 - En az bir kez teslim. Tüketici, `core.event_consumptions (consumer, event_id)` ile idempotentlik sağlar (SDK bunu otomatik yapar).
 - Retry: üstel geri çekilme (5 sn, 30 sn, 2 dk, 10 dk, 1 sa, 6 sa ×4); 10 başarısızlıktan sonra `dead` durumuna düşer, admin panelde görünür ve elle yeniden denenebilir.
 - Aynı subject için sıra garanti **edilmez**; tüketiciler `occurredAt` ve varlık sürümleriyle kendileri karar verir.

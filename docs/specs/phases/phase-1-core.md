@@ -420,16 +420,23 @@ core.rate_limit_buckets (
 - İş: Event zarfı ve sürümlü payload doğrulaması. Tenant veya platform transaction'ı içinde çalışan `tx.emit`.
 - Kabul kriterleri: Geçersiz payload yazılmaz. Event ve veri değişikliği birlikte commit edilir. Rollback sonrasında event satırı ve bildirim çıkmaz.
 
-### P1-T10 — Kernel: event dağıtımı ve işler
-- [ ] Durum
+### P1-T10b — Kernel: pg-boss ve outbox dağıtımı
+- [x] Durum
 - Bağımlılık: P1-T10a
 - Referans: `06 §6`, bu dosya §2.6, `01 §11`
+- Dosyalar: `packages/kernel/src/events/{consumers,dispatcher}.ts`, `packages/kernel/src/jobs/queue.ts`, `packages/postgres/src/pg-boss.ts`
+- İş: Abonelik desenleri ve atomik pg-boss dağıtımı. LISTEN ve saniyelik taramayla dağıtıcı tetiklenir.
+- Kabul kriterleri: Kuyruk yazımı başarısızsa dağıtım işaretlenmez. 10.000 event iki veya daha fazla dağıtıcıyla kayıpsız yazılır.
+
+### P1-T10 — Kernel: event tüketimi ve işler
+- [ ] Durum
+- Bağımlılık: P1-T10b
+- Referans: `06 §6`, bu dosya §2.6, `01 §11`
 - Dosyalar: `packages/kernel/src/events/*`, `packages/kernel/src/jobs/*`
-- İş: Dispatcher (SKIP LOCKED, NOTIFY), abonelik desenleri (wildcard), tüketici idempotentliği, retry politikası, dead durumu, pg-boss sarmalayıcısı (`define/enqueue/cron`, eklenti öneki), işlem içi `@oxog/emitter` köprüsü (sadece bildirim amaçlı, kalıcı değil).
+- İş: Tüketici idempotentliği, retry politikası, dead durumu, pg-boss sarmalayıcısı (`define/enqueue/cron`, eklenti öneki), işlem içi `@oxog/emitter` köprüsü (sadece bildirim amaçlı, kalıcı değil).
 - Kabul kriterleri:
   - Handler iki kez tetiklense de bir kez işlenir (idempotentlik testi).
   - 10 başarısızlık → `dead`; elle yeniden deneme çalışır.
-  - 10.000 event'lik yük testinde kayıp yok.
 
 ### P1-T11 — Kernel: sırlar, eklenti konfigürasyonu, KV
 - [ ] Durum
