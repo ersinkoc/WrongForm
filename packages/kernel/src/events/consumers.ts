@@ -50,6 +50,10 @@ export class EventConsumers {
     return this.#subscriptions.get(id)
   }
 
+  list(): readonly EventSubscription[] {
+    return [...this.#subscriptions.values()]
+  }
+
   match(type: string): readonly EventSubscription[] {
     return [...this.#subscriptions.values()].filter(({ pattern }) => matchesEventPattern(type, pattern))
   }

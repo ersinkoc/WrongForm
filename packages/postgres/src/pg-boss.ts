@@ -1,8 +1,8 @@
 import { PgBoss } from 'pg-boss'
 import postgres from 'postgres'
-import type { JobPayload, SqlExecutor, SubscribeOutbox, TransactionalJobQueue } from '@wrongform/kernel'
+import type { JobPayload, QueueJobHandler, SqlExecutor, SubscribeOutbox, TransactionalJobQueue, WorkerJobQueue } from '@wrongform/kernel'
 
-export class PostgresJobQueue implements TransactionalJobQueue {
+export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue {
   readonly #boss: PgBoss
 
   constructor(connectionString: string, reportFailure: () => void) {
@@ -16,6 +16,14 @@ export class PostgresJobQueue implements TransactionalJobQueue {
 
   ensureQueue(name: string): Promise<void> {
     return this.#boss.createQueue(name)
+  }
+
+  async work(name: string, handler: QueueJobHandler): Promise<() => Promise<void>> {
+    const id = await this.#boss.work<unknown, void>(name, { batchSize: 1, pollingIntervalSeconds: 1 }, async ([job]) => {
+      if (job) await handler({ id: job.id, data: job.data, signal: job.signal })
+    })
+    let stopped: Promise<void> | undefined
+    return () => stopped ??= this.#boss.offWork(name, { id, wait: true })
   }
 
   async enqueueBatch(name: string, jobs: readonly JobPayload[], transaction: SqlExecutor): Promise<void> {

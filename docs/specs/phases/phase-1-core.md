@@ -444,9 +444,17 @@ core.rate_limit_buckets (
 - İş: pg-boss teslim girişinde tenant kapsamlı teslim kaydı kullan. Handler'ın transaction savepoint'i ile tekrar deneme ve dead kararını atomik tut. Platform için süre dolan teslimleri kuyruğa alma, dead kayıtları listeleme ve yeniden deneme işlemleri sun.
 - Kabul kriterleri: Dokuz gecikme sırasıyla uygulanır, onuncu handler hatası dead durumuna geçer. Yinelenen ve eski nesil işler handler'ı çağırmaz. Dead kayıt platformdan yeniden denenebilir.
 
+### P1-T10e — Kernel: pg-boss event worker'ı
+- [x] Durum
+- Bağımlılık: P1-T10d
+- Referans: `06 §6.2`, `01 §11`, bu dosya §2.6
+- Dosyalar: `packages/kernel/src/events/{consumers,worker}.ts`, `packages/kernel/src/jobs/queue.ts`, `packages/postgres/src/pg-boss.ts`
+- İş: Tanımlı tüketiciler için kuyruk ve worker aç. Outbox dağıtımını ve zamanı gelen tekrarları aynı saniyelik tarama ile tetikle. Worker kapanışında dinleyicileri ve çalışan teslimleri bekle.
+- Kabul kriterleri: Gerçek worker, outbox'tan pg-boss'a aktarılan event'i tüketir ve handler hatasından sonraki teslimi işler. Worker değişiklikleri ve kapanış testi geçer.
+
 ### P1-T10 — Kernel: event tüketimi ve işler
 - [ ] Durum
-- Bağımlılık: P1-T10d
+- Bağımlılık: P1-T10e
 - Referans: `06 §6`, bu dosya §2.6, `01 §11`
 - Dosyalar: `packages/kernel/src/events/*`, `packages/kernel/src/jobs/*`
 - İş: Tüketici idempotentliği, retry politikası, dead durumu, pg-boss sarmalayıcısı (`define/enqueue/cron`, eklenti öneki), işlem içi `@oxog/emitter` köprüsü (sadece bildirim amaçlı, kalıcı değil).
