@@ -1,5 +1,5 @@
 import type {
-  HookHandler, HookName, HookOptions, PluginConfigContext, PluginEventContext, PluginJobContext, PluginSecretContext,
+  HookHandler, HookName, HookOptions, PluginConfigContext, PluginEventContext, PluginJobContext, PluginKvContext, PluginSecretContext,
 } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
@@ -12,6 +12,7 @@ import type { Contribution } from '../registry/registry.js'
 import type { SecretStore } from '../security/secrets.js'
 import type { ServiceRegistry } from '../services/registry.js'
 import type { PluginConfigurations } from './config.js'
+import type { PluginKv } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
@@ -50,6 +51,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly jobs?: PluginJobContext
   readonly secrets?: PluginSecretContext
   readonly config?: PluginConfigContext
+  readonly kv?: PluginKvContext
 }
 
 export interface ServerContextSession {
@@ -68,6 +70,7 @@ export interface ServerContextOptions {
   readonly secrets?: SecretStore
   readonly requests?: RequestContextStore
   readonly configurations?: PluginConfigurations
+  readonly kv?: PluginKv
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
@@ -82,7 +85,7 @@ export function createServerContext(
   options: ServerContextOptions = {},
 ): ServerContextSession {
   const { id, version } = manifest
-  const { configurations, events, hooks, jobs, secrets, requests, reloading } = options
+  const { configurations, events, hooks, jobs, kv, secrets, requests, reloading } = options
   let registrationOpen = true
   let active = true
   const startHandlers: LifecycleHandler[] = []
@@ -172,6 +175,25 @@ export function createServerContext(
       return value
     },
   } : undefined
+  function requireKvTenant(): string {
+    requireActive()
+    const tenantId = requests?.require().tenantId
+    if (!tenantId) throw new WfError('plugin.permission_denied', 'Plugin KV requires the active tenant')
+    return tenantId
+  }
+  const kvFacade: PluginKvContext | undefined = kv && requests && allows('storage:own') ? {
+    async get<Value>(key: string): Promise<Value | null> {
+      const value = await kv.get(id, requireKvTenant(), key)
+      requireActive()
+      return value as Value | null
+    },
+    async set(key, value, ttlSeconds) {
+      await kv.set(id, requireKvTenant(), key, value, ttlSeconds)
+    },
+    async delete(key) {
+      await kv.delete(id, requireKvTenant(), key)
+    },
+  } : undefined
   const target: ServerContext = {
     ...contributions,
     plugin: Object.freeze({ id, version }),
@@ -210,6 +232,7 @@ export function createServerContext(
     ...(jobFacade ? { jobs: Object.freeze(jobFacade) } : {}),
     ...(secretFacade ? { secrets: Object.freeze(secretFacade) } : {}),
     ...(configFacade ? { config: Object.freeze(configFacade) } : {}),
+    ...(kvFacade ? { kv: Object.freeze(kvFacade) } : {}),
     ...(manifest.contributes.includes('locales') ? {
       locales: Object.freeze({
         registerMessages(locale: string, messages: Readonly<Record<string, string>>) {

@@ -5,8 +5,8 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createKernel } from '@oxog/plugin'
 import { v } from '@oxog/vld'
-import { pluginIdSchema } from '@wrongform/schema'
 import { WfError } from '../errors.js'
+import { pluginDatabaseNames } from '../plugins/database-names.js'
 import type { PluginManifest } from '../plugins/manifest.js'
 import type { DatabasePool, SqlExecutor } from './pools.js'
 import { scopedTransaction } from './tenant.js'
@@ -34,7 +34,7 @@ export interface CoreMigrationResult {
 
 export interface PluginMigrationSource {
   readonly packageDirectory: string
-  readonly manifest: Readonly<Pick<PluginManifest, 'id' | 'version' | 'dependsOn'>>
+  readonly manifest: Readonly<Pick<PluginManifest, 'id' | 'version' | 'dependsOn'>> & { readonly permissions?: readonly string[] }
 }
 
 export interface MigrationOptions {
@@ -77,9 +77,7 @@ async function pluginMigrations(sources: readonly PluginMigrationSource[]) {
   const solver = createKernel()
   for (const source of sources) {
     const { id, version, dependsOn } = source.manifest
-    if (id === 'core' || !pluginIdSchema.safeParse(id).success) {
-      throw new WfError('db.migration_owner_invalid', 'Invalid plugin migration owner')
-    }
+    pluginDatabaseNames(id)
     solver.use({
       name: id, version, dependencies: Object.keys(dependsOn),
       install() {},
@@ -96,7 +94,7 @@ async function pluginMigrations(sources: readonly PluginMigrationSource[]) {
     if (entry && !entry.isDirectory()) {
       throw new WfError('db.migration_directory_invalid', `Plugin ${manifest.id} migrations must be a package directory`)
     }
-    return { owner: manifest.id, files: entry ? await readMigrations(directory) : [] }
+    return { owner: manifest.id, files: entry ? await readMigrations(directory) : [], kv: manifest.permissions?.includes('storage:own') ?? false }
   }))
 }
 
@@ -147,14 +145,31 @@ async function applyFiles(
   return applied
 }
 
-async function applyPluginFiles(sql: SqlExecutor, owner: string, files: readonly MigrationFile[]): Promise<CoreMigrationResult> {
-  const { pending, skipped } = await pendingFiles(sql, owner, files, true)
+function pluginKvMigration(schema: string): MigrationFile {
+  const table = `"${schema}".kv`
+  const sql = `
+    CREATE TABLE ${table} (
+      tenant_id text NOT NULL, key text NOT NULL, value jsonb NOT NULL,
+      expires_at timestamptz, PRIMARY KEY (tenant_id, key)
+    );
+    ALTER TABLE ${table} OWNER TO wrongform_platform;
+    ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE ${table} FORCE ROW LEVEL SECURITY;
+    CREATE POLICY tenant_isolation ON ${table}
+      USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), ''))
+      WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), ''));
+    GRANT USAGE ON SCHEMA "${schema}" TO wrongform_app, wrongform_platform;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ${table} TO wrongform_app;
+  `
+  return { name: 'kernel:kv-v1', sql, checksum: createHash('sha256').update(sql).digest('hex') }
+}
+
+async function applyPluginFiles(sql: SqlExecutor, owner: string, files: readonly MigrationFile[], kv: boolean): Promise<CoreMigrationResult> {
+  const { schema, migrationRole: role } = pluginDatabaseNames(owner)
+  const managed = kv ? pluginKvMigration(schema) : undefined
+  const { pending, skipped } = await pendingFiles(sql, owner, managed ? [managed, ...files] : files, true)
   if (!pending.length) return { applied: [], skipped }
 
-  // pluginMigrations validates the ID alphabet before these identifiers are constructed.
-  const suffix = owner.replaceAll('-', '_')
-  const schema = `plugin_${suffix}`
-  const role = `wrongform_migrate_${suffix}`
   await sql.query(`
     DO $roles$
     BEGIN
@@ -188,6 +203,12 @@ async function applyPluginFiles(sql: SqlExecutor, owner: string, files: readonly
     throw new WfError('db.migration_role_unsafe', `Plugin ${owner} migration role is not isolated`)
   }
 
+  const [first] = pending
+  const hasManagedMigration = managed !== undefined && first === managed
+  const managedApplied = hasManagedMigration ? await applyFiles(sql, owner, [managed]) : []
+  const pluginPending = hasManagedMigration ? pending.slice(1) : pending
+  if (pluginPending.length === 0) return { applied: managedApplied, skipped }
+
   const delegated = `"${schema}"."__wrongform_apply_migration"`
   await sql.query(`
     CREATE FUNCTION ${delegated}(source text)
@@ -200,9 +221,9 @@ async function applyPluginFiles(sql: SqlExecutor, owner: string, files: readonly
     ALTER FUNCTION ${delegated}(text) OWNER TO "${role}";
     REVOKE ALL ON FUNCTION ${delegated}(text) FROM PUBLIC;
   `)
-  const applied = await applyFiles(sql, owner, pending, delegated)
+  const applied = await applyFiles(sql, owner, pluginPending, delegated)
   await sql.query(`DROP FUNCTION ${delegated}(text)`)
-  return { applied, skipped }
+  return { applied: [...managedApplied, ...applied], skipped }
 }
 
 export async function runCoreMigrations(
@@ -231,8 +252,8 @@ export async function runMigrations(installationPool: DatabasePool, options: Mig
     const { pending, skipped } = await pendingFiles(sql, 'core', core, present)
     const applied = await applyFiles(sql, 'core', pending)
     const results: [string, CoreMigrationResult][] = []
-    for (const { owner, files } of plugins) {
-      results.push([owner, await applyPluginFiles(sql, owner, files)])
+    for (const { owner, files, kv } of plugins) {
+      results.push([owner, await applyPluginFiles(sql, owner, files, kv)])
     }
     return { core: { applied, skipped }, plugins: Object.fromEntries(results) }
   })

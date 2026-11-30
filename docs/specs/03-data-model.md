@@ -132,6 +132,10 @@ core.schema_migrations (               -- migration kaydı; RLS yok
   name text NOT NULL, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (owner, name)
 )
+plugin_<id>.kv (                        -- storage:own izinli eklenti, tireler alt çizgi olur
+  tenant_id text NOT NULL, key text NOT NULL, value jsonb NOT NULL,
+  expires_at timestamptz, PRIMARY KEY (tenant_id, key)
+)  -- FORCE RLS; kernel tarafından ayrılmış tablo
 core.rate_limit_buckets (              -- RLS yok; eski pencereler saatlik silinir
   key text NOT NULL, window_start timestamptz NOT NULL, count int NOT NULL,
   PRIMARY KEY (key, window_start)

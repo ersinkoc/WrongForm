@@ -147,6 +147,20 @@ test('migrates verified plugin packages in dependency order and maintains an own
   expect(commands.filter(statement => statement.startsWith('SELECT "plugin_'))).toEqual(runs)
 })
 
+test('provisions a reserved KV table for approved storage without requiring a plugin migration', async () => {
+  const { pool, commands, getLedger } = fixture()
+  const plugin = await pluginSource('storage-plugin')
+  const storage = { ...plugin, manifest: { ...plugin.manifest, permissions: ['storage:own'] } }
+  expect((await runMigrations(pool, { plugins: [storage] })).plugins[storage.manifest.id])
+    .toEqual({ applied: ['kernel:kv-v1'], skipped: [] })
+  const statement = commands.find(sql => sql.includes('CREATE TABLE "plugin_storage_plugin".kv'))
+  expect(statement).toContain('FORCE ROW LEVEL SECURITY')
+  expect(getLedger().get('storage-plugin/kernel:kv-v1')).toBe(createHash('sha256').update(statement ?? '').digest('hex'))
+  expect((await runMigrations(pool, { plugins: [storage] })).plugins[storage.manifest.id])
+    .toEqual({ applied: [], skipped: ['kernel:kv-v1'] })
+  expect(commands.filter(sql => sql.includes('CREATE TABLE "plugin_storage_plugin".kv'))).toHaveLength(1)
+})
+
 test('rejects a non-isolated migration role and rolls back the complete run', async () => {
   const { pool, commands, getLedger } = fixture(false)
   const plugin = await pluginSource('example-plugin', 'CREATE TABLE example (id integer)')

@@ -504,10 +504,10 @@ core.rate_limit_buckets (
 - Kabul kriterleri: Varsayılanlar uygulanır. Geçersiz config kaydedilemez. Geçerli yazım yerel önbelleğin eski girdisini geçersiz kılar. Plugin başka tenant'ın config'ini okuyamaz.
 
 ### P1-T11 — Kernel: eklenti KV
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T11b
-- Referans: `02 §11`, `06 §2, §7`
-- Dosyalar: `packages/kernel/src/security/secrets.ts`, `plugins/config.ts`, `plugins/kv.ts`
+- Referans: `03 §4`, `06 §7, §9`, `ADR 0030`
+- Dosyalar: `packages/kernel/src/plugins/{kv,context,database-names}.ts`, `packages/kernel/src/{index,db/migrate}.ts`, `packages/plugin-sdk/src/kv.ts`
 - İş: `ctx.kv` (eklenti schema'sında `kv` tablosu, TTL).
 - Kabul kriterleri: KV tenant ve eklenti kapsamında çalışır ve TTL süresi dolan değer okunmaz.
 

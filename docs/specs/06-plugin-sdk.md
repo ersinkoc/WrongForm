@@ -361,6 +361,8 @@ Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tü
 
 `config.platform()` kuruluma verilen eklenti konfigürasyonunu okur. `config.forTenant(tenantId)` etkin tenant kapsamını gerektirir. `both` kapsamındaki tenant değerleri platform girdisinin üst düzey alanlarını ezer. Her iki görünüm vld ile doğrulanır ve varsayılan değerleri alır. Tenant yazımı doğrulamadan sonra ham JSON girdisini saklar. Okuma önbelleği süreç başına en fazla 30 saniye yaşar ve yerel yazımdan sonra geçersiz kılınır.
 
+`kv` yalnız onaylanmış `storage:own` izni ve etkin tenant bağlamında açılır. Anahtar 1–256 karakter uzunluğundadır ve NUL içermez. Değerler JSON'dur. `set` mevcut değeri ve TTL'yi değiştirir. TTL verilirse pozitif tam saniye olur ve PostgreSQL saatiyle değerlendirilir. Süresi dolmuş veya eksik değeri okumak `null` döner. `delete` yalnız etkin tenant ve eklentinin anahtarını siler.
+
 `jobs` katkısı ile bildirilen ve onaylanan `jobs` izni, eklentiye kendi işlerini kaydetme ve sıraya alma yetkisi verir. İş, çağrının etkin tenant kapsamını taşır. Platform kapsamındaki bir çağrıdan yalnız çekirdek eklenti platform işi oluşturabilir. Eklentinin tenant'taki etkinliği sıraya alırken ve handler çağrısından önce denetlenir. `startAfter` en erken başlama zamanıdır. Aynı tenant, iş adı ve `singletonKey` için sırada, yeniden denemede veya çalışan bir iş varsa `conflict.job_singleton` döner.
 
 Cron UTC'de çalışır. Bir cron tetiklemesi, eklentinin etkin olduğu aktif tenant'lara boş nesne girdisiyle iş dağıtır. Aynı tetiklemenin aynı tenant'a tekrar yazılması iş kimliğiyle tekilleştirilir. İşler en az bir kez teslim edilir. Handler hatası kuyrukta sabit bir mesajla saklanır.

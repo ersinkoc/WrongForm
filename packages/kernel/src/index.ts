@@ -11,6 +11,7 @@ import { PluginJobs } from './jobs/plugin-jobs.js'
 import type { PluginJobQueue } from './jobs/queue.js'
 import { PluginConfigurations } from './plugins/config.js'
 import { PluginHost } from './plugins/host.js'
+import { PluginKv } from './plugins/kv.js'
 import { discoverPlugins, preparePluginStartup } from './plugins/loader.js'
 import type { PluginDiscoveryOptions } from './plugins/loader.js'
 import { createRegistryCatalog } from './registry/catalog.js'
@@ -49,6 +50,7 @@ export * from './jobs/definition.js'
 export * from './jobs/plugin-jobs.js'
 export * from './security/secrets.js'
 export * from './plugins/config.js'
+export * from './plugins/kv.js'
 export type { PlatformOperation } from './db/platform.js'
 
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {
@@ -95,8 +97,9 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   const jobs = new PluginJobs(registries.jobs, requests, options.enabledPluginIds, options.jobQueue, options.database)
   const secrets = options.database && options.secretKeys ? new SecretStore(options.database, options.secretKeys) : undefined
   const configurations = new PluginConfigurations(options.platformPluginConfig, options.database)
+  const kv = options.database ? new PluginKv(options.database) : undefined
   const plugins = new PluginHost(registries, services, options.development, {
-    hooks, events, jobs, requests, configurations, ...(secrets ? { secrets } : {}),
+    hooks, events, jobs, requests, configurations, ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}),
   })
   await plugins.start(installations, failures)
   return {
