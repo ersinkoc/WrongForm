@@ -144,7 +144,7 @@ Bearer token `wf_live_<base64url-entropy>.<tenantId>` biçimindedir. Tenant kiml
 | `GET/POST /api/platform/v1/plans`, `GET/PATCH /api/platform/v1/plans/:id` | Planlar ve limitler |
 | `GET /api/platform/v1/plugins` | Kurulu eklentiler, durum, hata |
 | `POST /api/platform/v1/plugins/:id/approve-permissions` | Yeni izinleri onayla |
-| `GET /api/platform/v1/jobs`, `POST /jobs/:id/retry` | Kuyruk durumu, dead işler |
+| `GET /api/platform/v1/jobs`, `POST /api/platform/v1/jobs/:id/retry` | Kuyruk durumu, dead olay teslimleri |
 | `GET /api/platform/v1/health` | Ayrıntılı sağlık |
 
 Platform uçları etkin tenant seçiminden bağımsız olarak aktif platform yöneticisi, yönetim oturumu ve tamamlanmış MFA ister. Değişiklikler oturuma bağlı CSRF ile doğrulanır.
@@ -155,6 +155,12 @@ Platform uçları etkin tenant seçiminden bağımsız olarak aktif platform yö
 - İki oluşturma ucu `Idempotency-Key` ile aktör ve uç kapsamında başarılı yanıtı 24 saat tekrarlar. Aynı anahtarla farklı bir gövde `409 conflict.idempotency_key` döner. Çakışan tenant slug'ı veya plan kimliği `409` döner. Listelerden ve oluşturma yanıtlarından platform dışındaki oturumlar yararlanamaz.
 - Ayrıntı GET ve başarılı PATCH mevcut kaydı `200` ve `ETag` başlığıyla döndürür. PATCH, son ayrıntı yanıtındaki tek güçlü etiketi `If-Match` başlığında ister. OpenAPI her iki başlığı belgeler. Eksik veya biçimi geçersiz başlık `422`, geçerli biçimdeki eski etiket `409 conflict.stale` döner. Aynı değerleri yazan PATCH mevcut etiketi döndürür ve event üretmez.
 - Plan PATCH gövdesi `{ name?, limits? }` olur. `limits` yalnız değiştirilecek kota alanlarını içerir. Tenant PATCH gövdesi `{ name?, planId?, status?: 'active' | 'suspended' }` olur. Her PATCH en az bir alan ister. Silinmiş tenant'ın güncellenmesi `409 conflict.tenant_deleted` döner. Plan değişimi mevcut kayıtları korur. Askıya alma tenant izinlerini kapatır. Yeniden etkinleştirme halen geçerli oturumlarla tenant erişimini açar.
+
+`GET /api/platform/v1/jobs` `view=queues` (varsayılan) veya `view=dead` alır. Her görünüm `{ view, items, nextCursor }` döndürür ve kendi cursor'ını kullanır. Kuyruklar adlarına göre artan sıralanır. Her kayıt `{ id, paused, queued, deferred, blocked, ready, active, failed, total }` döner. `id` kuyruk adıdır ve sayılar pg-boss'un son izleme ölçümleridir. `dead` görünümü olay teslimlerini kimliğe göre azalan sırada `{ id, eventId, tenantId, consumer, attempt }` üstverisiyle gösterir. İş girdileri, olay zarfları ve hata ayrıntıları yanıta eklenmez.
+
+`POST /api/platform/v1/jobs/:id/retry` gövde istemez. Depodaki dead olay teslimine ilk deneme için yeni nesil açar ve `202` döner. Tek geçiş yapılır. Bilinmeyen veya artık dead olmayan kayıt `404 job.not_found` döner. Durum değişikliği platform kapsamlı `job.retry_requested` olayıyla aynı transaction'da yazılır.
+
+`GET /api/platform/v1/health` `/readyz` ile aynı kontrolleri paylaşır. `{ status, checks: { postgres, migrations, criticalPlugins } }` döner. Alanlar `ready` veya `not_ready` değerini alır. Her kontrol hazırsa `200`, aksi halde `503` döner. Kontrol hatalarının metni, bağlantı bilgileri ve yapılandırma değerleri yayımlanmaz. Platform iş ve sağlık yanıtları önbelleğe alınmaz.
 
 ### 4.4 Formlar ve builder (Faz 2)
 

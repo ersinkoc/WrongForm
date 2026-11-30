@@ -259,6 +259,7 @@ interface EventEnvelope<T = unknown> {
 - En az bir kez teslim. SDK, handler'dan önce `core.event_consumptions (consumer, event_id)` kaydını aynı tenant veya platform transaction'ında ayırır. Yalnız kaydı alan teslim handler'ı çalıştırır. Hata veya iptalde kayıt, handler'ın aynı transaction'daki yazımları ve ürettiği event'ler birlikte geri alınır. Dış sistem etkileri için tüketici event kimliğini idempotentlik anahtarı olarak kullanır.
 - Handler hatasından sonra yeniden deneme gecikmeleri 5 sn, 30 sn, 2 dk, 10 dk, 1 sa ve dört kez 6 sa olur. Onuncu handler hatasında teslim `dead` olur. Teslim satırı, aynı deneme numarasını taşıyan eşzamanlı işleri seri hale getirir. Her handler, dış transaction içindeki bir savepoint'te çalışır. Savepoint geri alındığında dış transaction deneme kararını kaydeder. Worker iptali veya transaction'ın tamamlanmasını engelleyen altyapı hatası deneme hakkı tüketmez.
 - Dağıtıcı, süresi gelen tekrarları pg-boss'a aynı transaction içinde taşır. Platform işlemi, dead teslim için yeni bir nesil açar ve ilk denemeyi kuyruğa hazırlar. Eski nesil işler atlanır. Platform listesine yalnız teslim üstverisi dahil edilir.
+- Platform HTTP üzerinden yeniden deneme isteği, yeni nesil kaydıyla aynı transaction'da platform kapsamlı `job.retry_requested` olayı yazar.
 - Worker, handler'ı bulunan her tüketici için `evt.<consumer>` kuyruğuna bağlanır. Bir saniyelik tarama kayıtları yeniden okur ve yeni abonelerin kuyruklarını dağıtımdan önce hazırlar. Kapanışta tarama durur ve worker'lar devam eden teslimleri bekler. pg-boss hatalarında payload ve handler hatasının ayrıntıları yer almaz.
 - Kernel'in süreç içi dinleyicileri, outbox dağıtım transaction'ı commit edildikten sonra event kimliğini, türünü ve tenant'ını alır. Bildirim tam event adına göre ve dağıtımı yapan süreçte gönderilir. Dinleyici hatası kalıcı teslimi etkilemez.
 - Aynı subject için sıra garanti **edilmez**; tüketiciler `occurredAt` ve varlık sürümleriyle kendileri karar verir.
@@ -288,6 +289,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `workspace.created` / `workspace.updated` / `workspace.deleted` / `workspace.grants_changed` | workspace | `{ workspaceId }` | 1 |
 | `plan.updated` | plan | `{ name }` (platform kapsamı) | 1 |
 | `apikey.created` / `apikey.revoked` | api_key | `{ prefix }` | 1 |
+| `job.retry_requested` | job | `{}` (platform kapsamı) | 1 |
 | `form.created` / `form.archived` / `form.deleted` | form | `{ title, workspaceId }` | 2 |
 | `form.published` | form | `{ versionId, version, schemaHash }` | 2 |
 | `link.created` / `link.revoked` | access_link | `{ formId, kind }` | 3 |

@@ -2,13 +2,13 @@ import { PgBoss } from 'pg-boss'
 import type { JobInsert, Schedule } from 'pg-boss'
 import postgres from 'postgres'
 import type {
-  CronQueueJob, JobPayload, PluginJobQueue, QueueJobHandler, QueueSendOptions,
+  CronQueueJob, InspectableJobQueue, JobPayload, PluginJobQueue, QueueJobHandler, QueueSendOptions,
   SqlExecutor, SubscribeOutbox, TransactionalJobQueue, WorkerJobQueue,
 } from '@wrongform/kernel'
 
 const PLUGIN_CRON_KEY = 'wrongform-plugin'
 
-export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue, PluginJobQueue {
+export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue, PluginJobQueue, InspectableJobQueue {
   readonly #boss: PgBoss
 
   constructor(connectionString: string, reportFailure: () => void) {
@@ -26,6 +26,14 @@ export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue, 
 
   ensurePluginQueue(name: string): Promise<void> {
     return this.#boss.createQueue(name, { policy: 'exclusive' })
+  }
+
+  async listQueueStatus(after: string | null, limit: number) {
+    const queues = await this.#boss.getQueues(undefined, { limit, ...(after === null ? {} : { after }) })
+    return queues.map(queue => ({
+      id: queue.name, paused: queue.paused, queued: queue.queuedCount, deferred: queue.deferredCount, blocked: queue.blockedCount,
+      ready: queue.readyCount, active: queue.activeCount, failed: queue.failedCount, total: queue.totalCount,
+    }))
   }
 
   send(name: string, data: JobPayload, options: QueueSendOptions): Promise<string | null> {

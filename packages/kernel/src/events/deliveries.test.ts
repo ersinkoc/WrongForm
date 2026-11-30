@@ -49,7 +49,7 @@ test('handles the initial job under its tenant and waits five seconds after a ha
 })
 
 test('counts ten failures, keeps the last attempt number and lists only dead delivery metadata', async () => {
-  const { deliveries, handler, query, withPlatform } = fixture()
+  const { deliveries, handler, query, withPlatform, tx } = fixture()
   const global = { ...event, tenantId: null }
   query.mockResolvedValueOnce([{ ...queued, event: global, attempt: 10 }])
     .mockResolvedValueOnce([{ event_id: event.id }]).mockResolvedValueOnce([{ id }])
@@ -58,9 +58,12 @@ test('counts ten failures, keeps the last attempt number and lists only dead del
   expect(query.mock.lastCall?.[1]).toEqual([null, id, 'dead', 10, null])
   const row = { id, consumer, eventId: event.id, tenantId: null, attempt: 10 }
   query.mockResolvedValueOnce([row]).mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([])
-  expect(await deliveries.listDead('job_next')).toEqual([row])
-  expect(await deliveries.retryDead(id)).toBe(true)
-  expect(await deliveries.retryDead(id)).toBe(false)
+  expect(await deliveries.listDead('job_next', 3)).toEqual([row])
+  expect(query.mock.lastCall?.[1]).toEqual(['job_next', 3])
+  const record = vi.fn(async () => {})
+  expect(await deliveries.retryDead(id, record)).toBe(true)
+  expect(await deliveries.retryDead(id, record)).toBe(false)
+  expect(record).toHaveBeenCalledExactlyOnceWith(tx)
   expect(withPlatform.mock.calls).toEqual([['outbox'], ['jobs'], ['jobs'], ['jobs']])
 })
 

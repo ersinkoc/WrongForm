@@ -53,6 +53,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'plan.updated': v.strictObject({ name: nonEmpty }),
   'apikey.created': v.strictObject({ prefix: nonEmpty }),
   'apikey.revoked': v.strictObject({ prefix: nonEmpty }),
+  'job.retry_requested': v.strictObject({}),
 }
 
 export class EventCatalog {

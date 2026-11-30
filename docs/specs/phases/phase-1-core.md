@@ -897,9 +897,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Canlı HTTP ve Postgres testleri rol, CSRF, tenant izolasyonu, platform revizyon yarışı, eski JSON ayarlarının korunması, değişmeyen yazım, outbox geri alımı ve davet kotasıyla eşleşen ölçümü doğrular.
 - Doğrulama: Postgres 19 ve canlı HTTP testi ortak revizyon yarışını, görünmeyen JSON alanlarının tam sayı hassasiyetiyle korunmasını ve son koltuğu dolduran davetten sonra kullanımın kota ile eşleşmesini doğrular.
 
+### P1-T18j — Platform kuyruk yönetimi ve ayrıntılı sağlık
+
+- [x] Durum
+- Bağımlılık: P1-T10, P1-T16a, P1-T16e, P1-T17a, P1-T18c
+- Referans: `01 §11–§12`, `03 §10`, `06 §6.2`, `07 §2, §4.3`, `ADR 0034`, `ADR 0067`, `ADR 0096`
+- Dosyalar: `apps/server/src/{api/schemas/{platform-jobs,system},http/{app,app.test},index,services/tenancy/platform-jobs}.ts`, `packages/kernel/src/{events/{catalog,deliveries,deliveries.test},jobs/queue}.ts`, `packages/postgres/src/{pg-boss,platform-operations.integration.test}.ts`
+- İş: İzleme sayaçlarını ve dead olay teslimlerini sayfala. Dead teslimi yeni nesil ve denetim olayıyla yeniden denemeye al. Mevcut hazır olma kontrollerini ayrıntılı platform sağlık ucuna bağla.
+- Kabul kriterleri: Canlı HTTP ile MFA ve CSRF sınırı, cursor'lar, veri maskeleme, eşzamanlı yeniden deneme, işlem geri alımı ve pg-boss teslimi doğrulanır. Ayrıntılı ve genel sağlık yanıtları aynı kontrol sonucunu kullanır.
+- Doğrulama: Postgres 19 ve canlı HTTP testi, eşzamanlı isteklerin bir nesil ve bir denetim olayı oluşturduğunu, olay yazımı hatasının yeniden deneme durumunu geri aldığını ve gerçek pg-boss worker'ının yeni nesli işlediğini doğrular.
+
 ### P1-T18 — Tenancy, RBAC, workspace'ler
 - [ ] Durum
-- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h, P1-T18i
+- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h, P1-T18i, P1-T18j
 - Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
 - Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.

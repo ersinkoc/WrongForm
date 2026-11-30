@@ -1,7 +1,7 @@
 import { createCheckRunner } from '@oxog/health'
 import type { CheckConfig } from '@oxog/health'
 import type { RateLimiter } from '@wrongform/kernel'
-import { livenessSchema, notReadySchema, openApiDocumentSchema, readinessSchema } from '../api/schemas/system.js'
+import { livenessSchema, notReadySchema, openApiDocumentSchema, platformHealthSchema, readinessSchema } from '../api/schemas/system.js'
 import { createOpenApiDocument } from '../openapi.js'
 import { createHttpAdapter } from './adapter.js'
 import type { HttpApp } from './adapter.js'
@@ -29,22 +29,33 @@ export interface HttpAppOptions {
 
 const noStore = { 'Cache-Control': 'no-store' } as const
 
-function checkReadiness(readiness: HttpAppOptions['readiness']): () => Promise<boolean> {
+type DependencyStatus = 'ready' | 'not_ready'
+type ReadinessSnapshot = Readonly<Record<keyof HttpAppOptions['readiness'], DependencyStatus>>
+
+function checkReadiness(readiness: HttpAppOptions['readiness']): () => Promise<ReadinessSnapshot> {
   const runner = createCheckRunner()
   const checks = new Map<string, CheckConfig>(Object.entries(readiness).map(([name, handler]) => [
     name, { handler, timeout: 2000, retries: 0 },
   ]))
-  let pending: Promise<boolean> | undefined
+  let pending: Promise<ReadinessSnapshot> | undefined
   return () => {
     pending ??= runner.runAll(checks, { parallel: true })
-      .then(results => results.size === checks.size && [...results.values()].every(({ result }) => result.status === 'healthy'), () => false)
+      .then(results => {
+        const status = (key: keyof ReadinessSnapshot): DependencyStatus => results.get(key)?.result.status === 'healthy' ? 'ready' : 'not_ready'
+        return { postgres: status('postgres'), migrations: status('migrations'), criticalPlugins: status('criticalPlugins') }
+      }, (): ReadinessSnapshot => ({ postgres: 'not_ready', migrations: 'not_ready', criticalPlugins: 'not_ready' }))
       .finally(() => { pending = undefined })
     return pending
   }
 }
 
 export function createHttpApp(options: HttpAppOptions): HttpApp {
-  const isReady = checkReadiness(options.readiness)
+  const readiness = checkReadiness(options.readiness)
+  const health = async () => {
+    const checks = await readiness()
+    const status = Object.values(checks).every(value => value === 'ready') ? 'ready' : 'not_ready'
+    return { status, checks } as const
+  }
   const routes: readonly HttpRoute[] = [
     {
       method: 'get', path: '/healthz', operationId: 'getLiveness', summary: 'Get process liveness',
@@ -58,8 +69,19 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
         503: { description: 'A required dependency is unavailable', schema: notReadySchema },
       },
       handler: async () => {
-        const ready = await isReady()
-        return ready ? jsonResponse({ status: 'ready' }, 200, noStore) : jsonResponse({ status: 'not_ready' }, 503, noStore)
+        const { status } = await health()
+        return jsonResponse({ status }, status === 'ready' ? 200 : 503, noStore)
+      },
+    },
+    {
+      method: 'get', path: '/api/platform/v1/health', operationId: 'getPlatformHealth', summary: 'Read detailed platform readiness',
+      authentication: 'platform', responses: {
+        200: { description: 'Platform dependencies are ready', schema: platformHealthSchema },
+        503: { description: 'A platform dependency is unavailable', schema: platformHealthSchema },
+      },
+      async handler() {
+        const snapshot = await health()
+        return jsonResponse(snapshot, snapshot.status === 'ready' ? 200 : 503, noStore)
       },
     },
     {

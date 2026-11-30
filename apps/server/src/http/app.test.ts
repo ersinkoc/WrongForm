@@ -63,6 +63,25 @@ describe('system HTTP application', () => {
     expect(replies[0]?.headers.get('x-request-id')).not.toEqual(replies[1]?.headers.get('x-request-id'))
   })
 
+  it('shares a single dependency snapshot between the platform detail and public readiness', async () => {
+    const postgres = vi.fn(() => true)
+    const migrations = vi.fn(() => false)
+    const criticalPlugins = vi.fn(async () => { throw new Error('private plugin setup error') })
+    const app = createHttpApp({ version: '0.4.0', readiness: { postgres, migrations, criticalPlugins }, security: {
+      authenticatePlatform: () => ({ kind: 'session', id: 'usr_platform', tenantId: null, csrfToken: 'fixture',
+        permissions: { tenant: new Set(), workspaces: new Map() } }),
+    } })
+    const [publicResponse, detailed] = await Promise.all([
+      app.fetch(makeRequest('/readyz')), app.fetch(makeRequest('/api/platform/v1/health')),
+    ])
+    expect(publicResponse.status).toBe(503)
+    expect(await publicResponse.json()).toEqual({ status: 'not_ready' })
+    expect(detailed.status).toBe(503)
+    expect(detailed.headers.get('cache-control')).toBe('no-store')
+    expect(await detailed.json()).toEqual({ status: 'not_ready', checks: { postgres: 'ready', migrations: 'not_ready', criticalPlugins: 'not_ready' } })
+    expect([postgres, migrations, criticalPlugins].map(check => check.mock.calls.length)).toEqual([1, 1, 1])
+  })
+
   it('runs and documents the same route, including its vld schemas', async () => {
     const { app } = setup()
     const created = await app.fetch(makeRequest('/api/v1/fixtures/item-1', {

@@ -191,9 +191,11 @@ Tenant script'leri sadece şu contribution türlerinde kullanılabilir: expressi
 - İş adları: `<owner>.<name>`; çekirdek: `core.outbox.dispatch`, `core.retention.run`, `core.files.cleanup`, `core.workflow.sla`; eklenti: `<pluginId>.<name>` (SDK otomatik önek ekler).
 - Her iş vld şemasıyla doğrulanmış payload alır; retry politikası iş tanımında belirtilir.
 - Eklenti cron kayıtları pg-boss'ta UTC ile çalışır. Tetiklemeyi işleyen kernel worker'ı, etkin tenant'ların işlerini aynı PostgreSQL transaction'ında yazar. Event kuyrukları ve eklenti iş kuyrukları kendi kuyruk politikalarını kullanır.
+- Platform kuyruk görünümü pg-boss izleme sayaçlarını okur. Dead olay teslimlerini listeleme ve yeni nesle alma `core.event_deliveries` üzerinden çalışır.
 
 ## 12. Gözlemlenebilirlik
 
 - Log: `@oxog/log`, JSON çıktı; her satırda `requestId`, `tenantId`, `pluginId`.
 - Trace/metric: OpenTelemetry (OTLP exporter opsiyonel). Span adları `wf.<servis>.<işlem>`.
 - Sağlık: `@oxog/health` ile `/healthz` (canlılık), `/readyz` (Postgres, migration, kritik eklentiler).
+- MFA doğrulanmış platform oturumu `/api/platform/v1/health` üzerinden aynı çalıştırmanın kontrol durumlarını görür.

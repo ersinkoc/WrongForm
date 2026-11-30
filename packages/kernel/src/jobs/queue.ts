@@ -19,6 +19,22 @@ export interface WorkerJobQueue {
   work(name: string, handler: QueueJobHandler): Promise<() => Promise<void>>
 }
 
+export interface QueueStatus {
+  readonly id: string
+  readonly paused: boolean
+  readonly queued: number
+  readonly deferred: number
+  readonly blocked: number
+  readonly ready: number
+  readonly active: number
+  readonly failed: number
+  readonly total: number
+}
+
+export interface InspectableJobQueue {
+  listQueueStatus(after: string | null, limit: number): Promise<readonly QueueStatus[]>
+}
+
 export interface QueueSendOptions {
   readonly singletonKey: string
   readonly startAfter?: Date

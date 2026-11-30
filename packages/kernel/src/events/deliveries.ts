@@ -133,22 +133,24 @@ export class EventDeliveries {
     })
   }
 
-  listDead(beforeId: string | null = null): Promise<readonly DeadEventDelivery[]> {
+  listDead(beforeId: string | null = null, limit = 100): Promise<readonly DeadEventDelivery[]> {
     return this.db.withPlatform('jobs', async tx => v.array(deadDelivery).parse(await tx.query(`
       SELECT id, consumer, event_id AS "eventId", tenant_id AS "tenantId", attempt
       FROM core.event_deliveries WHERE status = 'dead' AND ($1::text IS NULL OR id < $1)
-      ORDER BY id DESC LIMIT 100
-    `, [beforeId])))
+      ORDER BY id DESC LIMIT $2
+    `, [beforeId, limit])))
   }
 
-  retryDead(id: string): Promise<boolean> {
+  retryDead(id: string, recordRetry?: (tx: SqlExecutor) => Promise<void>): Promise<boolean> {
     return this.db.withPlatform('jobs', async tx => {
       const rows = await tx.query(`
         UPDATE core.event_deliveries
         SET status = 'retry_wait', generation = generation + 1, attempt = 1, next_attempt_at = $2::timestamptz
         WHERE id = $1 AND status = 'dead' RETURNING id
       `, [id, this.now().toISOString()])
-      return rows.length === 1
+      if (rows.length === 0) return false
+      await recordRetry?.(tx)
+      return true
     })
   }
 }
