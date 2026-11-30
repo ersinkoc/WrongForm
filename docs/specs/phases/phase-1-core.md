@@ -870,9 +870,35 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Gerçek HTTP ve Postgres akışları eylemleri, PII içermeyen payload'u, platform izolasyonunu, eşzamanlı sıra atamasını ve başarısız audit yazımında oturum değişikliğinin geri alınmasını doğrular.
 - Doğrulama: Postgres 19 testleri şifre, magic link, TOTP ve oturum uçlarının audit kayıtlarını kapsar. Zorlanan audit hataları magic link tüketimini, TOTP sayacı güncellemesini ve çıkışı geri alır. Bağımsız beş oturum iptali kesintisiz sıra numarası alır.
 
+### P1-T17h — Üretim imajında birleşik kimlik akışı
+
+- [x] Durum
+- Bağımlılık: P1-T16, P1-T17b, P1-T17c, P1-T17d, P1-T17e, P1-T17f, P1-T24h
+- Referans: bu dosya §2.4, `07 §4.1`, `ADR 0084`, `ADR 0085`
+- Dosyalar: `deploy/smoke-browser.mjs`
+- İş: Chromium üretim imajında parolayla giriş ve MFA kaydından sonra yönetim arayüzünden oturumu kapatır. Mailpit bağlantısıyla yeniden girer ve TOTP doğrulamasını tamamlar.
+- Kabul kriterleri: Çıkış sonrası eski oturum bilgisiyle profil okunamaz. Bağlantıyla yeni oturum platform yetkisi kazanır. Hatalı parola denemeleri HTTP entegrasyon testinde hesaba ve IP'ye göre sınırlandırılır.
+- Doğrulama: `deploy/smoke.sh --browser-smtp` Chromium'da parolayla giriş, TOTP kaydı, çıkış, önceki cookie ile profil için 401 ve Mailpit bağlantısıyla yeniden MFA doğrulamasını geçti. PostgreSQL parola giriş testi kullanıcı ve IP kotasında 429 doğruladı.
+
+### P1-T17i — Etkin giriş yöntemlerini keşfetme
+
+- [ ] Durum
+- Bağımlılık: P1-T16, P1-T17b, P1-T17d, P1-T17e
+- Referans: bu dosya §2.4, `07 §4.1`, `06 §4`
+- İş: `GET /api/v1/auth/providers` ile hazır, kullanılabilir giriş yöntemlerini duyur. Yönetim giriş ekranı yöntemleri bu yüzeyden okur.
+- Kabul kriterleri: Bildirim ayarı ve sağlayıcı hazır olduğunda e-posta bağlantısıyla giriş duyurulur. Kullanılamayan sağlayıcı giriş seçeneği olarak açılmaz.
+
+### P1-T17j — TOTP durumu ve faktör yönetimi
+
+- [ ] Durum
+- Bağımlılık: P1-T17c, P1-T17f, P1-T17g
+- Referans: bu dosya §2.4, `07 §4.1`, `03 §3`
+- İş: `GET /api/v1/me/totp` ve `DELETE /api/v1/me/totp` uçlarını belgeleyip uygula.
+- Kabul kriterleri: Oturum yalnız kendi faktör durumunu okur. Geçerli MFA zorunluluğu korunur. İzin verilen kaldırma işlemi oturum güvenliğini ve denetim kaydını korur.
+
 ### P1-T17 — Kimlik servisi ve auth eklentileri
 - [ ] Durum
-- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b, P1-T17c, P1-T17d, P1-T17e, P1-T17f, P1-T17g
+- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b, P1-T17c, P1-T17d, P1-T17e, P1-T17f, P1-T17g, P1-T17h, P1-T17i, P1-T17j
 - Referans: bu dosya §2.4, `07 §4.1`
 - Dosyalar: `apps/server/src/services/identity/*`, `plugins/auth-password`, `plugins/auth-magic-link`, `plugins/auth-totp`, `plugins/notify-smtp` (minimal: `notify.send({ to, template, data })`)
 - İş: kullanıcılar, şifre, oturumlar, magic link, TOTP + kurtarma kodları, `me`, tenant değiştirme, oturum iptali, rate limit, kimlik audit olayları. `notify-smtp`: `@oxog/mailer`, basit HTML+metin şablonları (`magic-link`, `invite`), i18n.

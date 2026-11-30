@@ -103,6 +103,17 @@ try {
     await page.goto(new URL(platformPath, origin).href)
   }
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
+  if (mailbox && !saved) {
+    step = 'sign out and verify session revocation'
+    const session = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')
+    if (!session) throw new Error('Missing administrator session')
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
+    const stale = await fetch(new URL('/api/v1/me', origin), {
+      headers: { Cookie: `${session.name}=${session.value}` }, signal: AbortSignal.timeout(3_000),
+    })
+    if (stale.status !== 401) throw new Error('The previous session still grants access')
+  }
   process.stdout.write(`Browser smoke ${phase} passed.\n`)
 } catch {
   // Browser error traces can contain the values supplied to fill().
