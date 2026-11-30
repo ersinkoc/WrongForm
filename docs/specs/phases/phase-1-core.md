@@ -585,9 +585,17 @@ core.rate_limit_buckets (
 - İş: Manifest, yetki, şema, props geçişi, yerelleştirme ve saflık denetimini birleştir. CLI ve Vitest girişlerini aç.
 - Kabul kriterleri: Beş bozuk eklenti örneği ve geçerli kontrol eklentisi beklenen sonucu verir.
 
+### P1-T14c — Testing: React bileşen denetimi
+- [x] Durum
+- Bağımlılık: P1-T14b
+- Referans: `06 §8, §10`
+- Dosyalar: `packages/testing/src/{check,render,fixtures}.ts`, `packages/testing/package.json`
+- İş: Runtime renderer, inspector ve printer'ı gerçek React ile jsdom'da çalıştır.
+- Kabul kriterleri: Üç renderer modu çalışır. Hatalı inspector veya printer ilgili ortamı içeren sorun döndürür.
+
 ### P1-T14 — `@wrongform/testing`
 - [ ] Durum
-- Bağımlılık: P1-T14b
+- Bağımlılık: P1-T14c
 - Referans: `06 §10`
 - Dosyalar: `packages/testing/src/{conformance,test-kernel,fake-context,purity,fixtures}.ts`
 - İş: `runConformance(plugin)` (Faz 1'de renderer/inspector/printer kontrolleri bileşen varsa çalışır), `createTestKernel({ plugins, db?: 'memory' | 'postgres' })`, saflık denetimi, kayıt modunda ctx proxy'si.

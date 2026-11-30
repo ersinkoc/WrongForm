@@ -144,6 +144,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 | Paket | Nerede | Neden |
 | --- | --- | --- |
 | `react`, `react-dom` | UI | Karar D11 |
+| `jsdom` | `packages/testing` | Eklenti bileşenlerini DOM ile mount etme. ADR 0052. |
 | `@radix-ui/*` | `packages/ui` | Karar D11 |
 | `hono` | `apps/server` HTTP katmanı | Web Standard Request/Response, WebSocket, tip güvenli router. Alternatif `@oxog/spark` Faz 1 spike'ında değerlendirilir (P1-T01) |
 | `postgres` (postgres.js) | `packages/postgres` adaptörü | Kernel'in bağlantı arayüzünün sürücüsü |

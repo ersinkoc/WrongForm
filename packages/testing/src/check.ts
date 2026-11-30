@@ -161,5 +161,9 @@ export async function checkPlugin(plugin: PluginManifest, options: FixtureOption
     }
   }
   checkMessages(records, issues)
+  if (records.some(record => record.registry === 'fields' && record.method !== 'register')) {
+    const { checkRendering } = await import('./render.js')
+    issues.push(...checkRendering(plugin.id, records, options))
+  }
   return issues
 }

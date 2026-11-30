@@ -469,6 +469,8 @@ Uyumluluk kontrolleri:
 
 `checkPlugin(plugin, options)` kontrol sonucunu yapılandırılmış sorun listesi olarak döndürür. `runConformance` aynı sonucu Vitest koşusunda doğrular. Şemadan üretilemeyen değerler ve gerçek eski props örnekleri test seçeneklerinde verilir. Saflık denetimi iki eşdeğer çağrıyı, dondurulmuş girdileri, saat ve rastgelelik erişimini ve global anahtar değişikliğini kontrol eder.
 
+Kayıtlı alan bileşeni yerel adıyla paylaşılmış alan tanımından fixture alır. Runtime renderer React ve jsdom ile üç modda mount edilir. Inspector ve printer aynı fixture ile mount edilir. Kontrol her mount'ı kapatır ve DOM global bağlantılarını geri yükler.
+
 ## 11. Yerelleştirme katkıları
 
 ```ts
