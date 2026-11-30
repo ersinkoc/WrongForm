@@ -21,6 +21,10 @@ function isProxyAddress(value: string): boolean {
 export const trustedProxySchema = v.string().refine(isProxyAddress, 'Expected an IP address or CIDR range.')
 
 const http = endpoint(['http:', 'https:'])
+const otlp = http.refine(value => {
+  const url = URL.parse(value)
+  return url !== null && !url.username && !url.password && !/[?#]/u.test(url.href)
+}, 'Expected a collector URL without credentials, query or fragment.')
 const postgres = endpoint(['postgres:', 'postgresql:'])
 const masterKey = v.string().length(44).refine(value => {
   const key = Buffer.from(value, 'base64')
@@ -51,7 +55,7 @@ export const wrongformConfigSchema = v.strictObject({
     from: v.string().refine(value => value.trim().length > 0 && !['\r', '\n', '\0'].some(character => value.includes(character)), 'Expected an SMTP sender.'),
   }).exactOptional(),
   security,
-  telemetry: v.strictObject({ otlpEndpoint: http.exactOptional() }).exactOptional(),
+  telemetry: v.strictObject({ otlpEndpoint: otlp.exactOptional() }).exactOptional(),
 })
 
 export type WrongformConfig = v.infer<typeof wrongformConfigSchema>

@@ -104,6 +104,7 @@ Ortam değişkenleri dosyadaki eşleşen alanları geçersiz kılar. Verilmeyen 
 
 EnvGuard metin, tam sayı, boolean ve JSON girdilerini okur. Eşleşmeyen ortam değişkenleri yoksayılır. Birleşik nesne katı vld şemasından geçer ve varsayılanlar bu adımda uygulanır. Başarılı doğrulamadan sonra açık `--mode` seçeneği modu belirler.
 
+`telemetry.otlpEndpoint` kurulum operatörünün verdiği OTLP/HTTP taban adresidir. URL kimlik bilgisi, sorgu ve fragment içeremez. `/v1/traces` veya `/v1/metrics` ile biten tam adresler aynı tabanı paylaşır.
 
 ### 2.3 HTTP kabuğu
 
@@ -740,13 +741,24 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Gerçek Postgres ve pg-boss ile API ve ayrı worker süreç düzeni, çekirdek migration'ları, platform MFA uçları, tenant oturumu, statik dağıtım, bildirim teslimi ve başarısız başlangıçta altyapı kapanışı doğrulanır.
 - Doğrulama: Postgres 19 ile API, ayrı worker ve birleşik mod çalışır. HTTP üzerinden tenant oluşturma, parola girişi ve davet doğrulanır. Eksik migration kaydı 503 döndürür. Bildirim cephesi olmayan worker teslimi yeniden denemeye bırakır. Geçersiz admin dağıtımında açılmış kuyruk kapanır.
 
+### P1-T16k — İsteğe bağlı HTTP iz ve metrik aktarımı
+
+- [x] Durum
+- Bağımlılık: P1-T07g, P1-T16a, P1-T16b, P1-T16j
+- Referans: `01 §12`, `02 §11`, bu dosya §2.2–§2.3, `ADR 0124`
+- Dosyalar: `apps/server/src/{configured-server.ts,http/*,telemetry/*}`, `packages/kernel/src/config/{schema,schema.test}.ts`, `packages/postgres/src/configured-server.integration.test.ts`, `README.md`
+- İş: Ayar verildiğinde HTTP span ve histogram verilerini OTLP/HTTP olarak gönder. Yalnız sabit rota metadata'sını, normalleştirilmiş yöntemi ve durum kodunu aktar. Tamponu ve ağ beklemesini sınırla. Kapanışta mevcut partiyi gönder.
+- Kabul kriterleri: Gerçek HTTP toplayıcısı valid span ve histogram alır. 5xx durumu izde hata olarak görülür. Ham istek verisi aktarılmaz. Toplayıcı arızası istekleri etkilemez ve temiz kapanış tamamlanır. Worker modunda HTTP gözlemi açılmaz.
+- Doğrulama: Üretim imajından çıkan iz ve histogramı OpenTelemetry Collector 0.166.0 çözdü. Gerçek HTTP testleri 5xx durumunu, sorgu ve kimlik bilgilerinin dışlanmasını, yönlendirme reddini, devre dışı toplayıcıyla yanıtı ve son parti aktarımını kapsadı. PostgreSQL bileşim testi API ve worker modlarını doğruladı.
+
 ### P1-T16 — `apps/server` kabuğu
-- [ ] Durum
-- Bağımlılık: P1-T16g, P1-T16h, P1-T16i, P1-T16j, P1-T07g, P1-T09, P1-T10, P1-T12
+- [x] Durum
+- Bağımlılık: P1-T16g, P1-T16h, P1-T16i, P1-T16j, P1-T16k, P1-T07g, P1-T09, P1-T10, P1-T12
 - Referans: `01 §3, §5, §7, §12`, `07 §1, §2`, bu dosya §2.3
 - Dosyalar: `apps/server/src/{main,cli}.ts`, `http/*`, `api/schemas/*`, `openapi.ts`
 - İş: modlar (`all/api/worker`), middleware zinciri, Problem Details eşleme, OpenAPI üretimi (vld `toJSONSchema`), `/healthz` `/readyz` (`@oxog/health`), statik servis, eklenti bundle servisi ve import map üretimi, OpenTelemetry (opsiyonel), graceful shutdown.
 - Kabul kriterleri: `GET /api/v1/openapi.json` geçerli OpenAPI 3.1; CSRF ve güvenlik header testleri; worker modu HTTP açmaz.
+- Doğrulama: Üretim imajındaki 43 rotalı OpenAPI belgesi, 2026-11-05 tarihli OpenAPI 3.1 şemasından geçti. `pnpm verify --maxWorkers=2` 1.264 testte CSRF, güvenlik başlıkları, statik dağıtım ve kapanışı kapsadı. 51 PostgreSQL testi API, birleşik ve HTTP portu olmayan worker süreçlerini doğruladı.
 
 ### P1-T16h — Eklenti HTTP rotalarının çalıştırılması
 

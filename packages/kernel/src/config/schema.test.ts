@@ -47,6 +47,10 @@ test.each([
   [{ security: { trustedProxies: ['2001:db8::/64/1'] } }, ['security', 'trustedProxies', 0]],
   [{ storage: { default: ' ' } }, ['storage', 'default']],
   [{ smtp: { url: 'smtp://example.test', from: 'invalid\nvalue' } }, ['smtp', 'from']],
+  [{ telemetry: { otlpEndpoint: 'not-an-absolute-url' } }, ['telemetry', 'otlpEndpoint']],
+  [{ telemetry: { otlpEndpoint: 'https://user:secret@collector.example.test' } }, ['telemetry', 'otlpEndpoint']],
+  [{ telemetry: { otlpEndpoint: 'https://collector.example.test/?token=secret' } }, ['telemetry', 'otlpEndpoint']],
+  [{ telemetry: { otlpEndpoint: 'https://collector.example.test/#fragment' } }, ['telemetry', 'otlpEndpoint']],
   [{ mode: 'cli' }, ['mode']],
 ])('rejects invalid settings and names the failing path for %j', (override, path) => {
   expect(() => parseWrongformConfig({ ...minimum, ...override })).toThrow(expect.objectContaining({

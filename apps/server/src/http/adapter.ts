@@ -3,6 +3,7 @@ import { newId, RequestContextStore, toProblem, WfError } from '@wrongform/kerne
 import type { RateLimitDecision, RateLimiter, RateLimitRule, RequestContext } from '@wrongform/kernel'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
+import type { HttpTelemetry, TelemetryRoute } from '../telemetry/http-telemetry.js'
 import type { AdminSpa } from './admin-spa.js'
 import { createClientIpResolver } from './client-ip.js'
 import { findPluginRoute, invokePluginRoute, pluginRouteNotFound } from './plugin-routes.js'
@@ -12,7 +13,12 @@ import type { HttpParameter, HttpRequest, HttpRoute } from './route.js'
 import { checkSessionCsrf, createResponsePolicy } from './security.js'
 import type { HttpIdentity, HttpSecurityOptions } from './security.js'
 
-type RequestBindings = { readonly scope: RequestContext; readonly cspNonce: string; rateLimit?: RateLimitDecision }
+type RequestBindings = {
+  readonly scope: RequestContext
+  readonly cspNonce: string
+  rateLimit?: RateLimitDecision
+  telemetryRoute?: TelemetryRoute
+}
 type ServerEnvironment = { Bindings: RequestBindings }
 type RouteBehavior = Pick<HttpRoute, 'authentication' | 'parameters' | 'rateLimit' | 'handler'> & {
   readonly anonymousOnSuspension?: true
@@ -55,11 +61,12 @@ export interface HttpApp {
 
 export function createHttpAdapter(
   routes: readonly HttpRoute[],
-  { security = {}, rateLimiter, adminSpa, pluginRoutes }: {
+  { security = {}, rateLimiter, adminSpa, pluginRoutes, telemetry }: {
     readonly security?: HttpSecurityOptions
     readonly rateLimiter?: Pick<RateLimiter, 'consume'>
     readonly adminSpa?: AdminSpa
     readonly pluginRoutes?: PluginRouteHost
+    readonly telemetry?: HttpTelemetry
   } = {},
 ): HttpApp {
   const requests = security.requests ?? pluginRoutes?.requests ?? new RequestContextStore()
@@ -120,12 +127,17 @@ export function createHttpAdapter(
   }
   for (const route of routes) {
     if (route.rateLimit && !rateLimiter) throw new TypeError(`Missing rate limiter for route ${route.operationId}`)
-    router.on(route.method.toUpperCase(), routePath(route), handle(route))
+    const dispatch = handle(route)
+    router.on(route.method.toUpperCase(), routePath(route), context => {
+      context.env.telemetryRoute = route
+      return dispatch(context)
+    })
   }
   if (pluginRoutes) {
     router.all('/api/v1/plugins/:pluginId/*', context => {
       const match = findPluginRoute(pluginRoutes, context.req.raw)
       if (!match) throw pluginRouteNotFound()
+      context.env.telemetryRoute = { path: '/api/v1/plugins/{pluginId}/{path}', operationId: 'pluginRoute' }
       const { route, params } = match
       return handle({
         authentication: route.auth === 'public' && route.permission === undefined ? 'optional' : 'required',
@@ -142,13 +154,20 @@ export function createHttpAdapter(
         return adminSpa.render(request, actor?.kind === 'user' ? tenantId : null)
       },
     })
-    router.get('/admin', context => new Response(null, { status: 308, headers: {
-      Location: `/admin/${new URL(context.req.raw.url).search}`, 'Cache-Control': 'no-store',
-    } }))
-    router.get('/admin/*', context => adminSpa.asset(context.req.raw) ?? render(context))
+    router.get('/admin', context => {
+      context.env.telemetryRoute = { path: '/admin', operationId: 'redirectAdmin' }
+      return new Response(null, { status: 308, headers: {
+        Location: `/admin/${new URL(context.req.raw.url).search}`, 'Cache-Control': 'no-store',
+      } })
+    })
+    router.get('/admin/*', context => {
+      context.env.telemetryRoute = { path: '/admin/{path}', operationId: 'serveAdmin' }
+      return adminSpa.asset(context.req.raw) ?? render(context)
+    })
   }
   return {
     async fetch(request, peerAddress) {
+      const finish = telemetry?.start(request.method)
       const requestId = newId('req')
       const cspNonce = randomBytes(16).toString('base64')
       const scope: RequestContext = {
@@ -157,13 +176,15 @@ export function createHttpAdapter(
         permissions: { tenant: new Set(), workspaces: new Map() },
       }
       const bindings: RequestBindings = { scope, cspNonce }
-      return requests.run(scope, async () => {
+      const response = await requests.run(scope, async () => {
         try {
           return applyResponsePolicy(await router.fetch(request, bindings), requestId, cspNonce, bindings.rateLimit)
         } catch (error) {
           return applyResponsePolicy(problemResponse(error, requestId), requestId, cspNonce, bindings.rateLimit)
         }
       })
+      finish?.(response.status, bindings.telemetryRoute)
+      return response
     },
   }
 }

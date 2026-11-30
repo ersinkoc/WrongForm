@@ -3,6 +3,7 @@ import type { CheckConfig } from '@oxog/health'
 import type { RateLimiter } from '@wrongform/kernel'
 import { livenessSchema, notReadySchema, openApiDocumentSchema, platformHealthSchema, readinessSchema } from '../api/schemas/system.js'
 import { createOpenApiDocument } from '../openapi.js'
+import type { HttpTelemetry } from '../telemetry/http-telemetry.js'
 import { createHttpAdapter } from './adapter.js'
 import type { HttpApp } from './adapter.js'
 import type { AdminSpa } from './admin-spa.js'
@@ -25,6 +26,7 @@ export interface HttpAppOptions {
   readonly rateLimiter?: Pick<RateLimiter, 'consume'>
   readonly adminSpa?: AdminSpa
   readonly pluginRoutes?: PluginRouteHost
+  readonly telemetry?: HttpTelemetry
 }
 
 const noStore = { 'Cache-Control': 'no-store' } as const

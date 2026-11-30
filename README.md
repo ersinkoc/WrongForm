@@ -28,6 +28,8 @@ Compose, PostgreSQL'i kendi ağı içinde tutar. Kurulum anahtarı, veritabanı 
 
 `deploy/smoke.sh` ayrı bir Compose projesinde imajı, ilk yönetici girişini ve yeniden başlatmayı doğrular. Geliştirme bağımlılıklarını ve Chromium'u kurduktan sonra `deploy/smoke.sh --browser` ile ilk hesabı sihirbazdan oluşturup parola ve TOTP girişini sınayabilirsiniz. `deploy/smoke.sh --browser-smtp` sihirbazda Mailpit'i yapılandırır ve yeniden başlatma sonrası gelen bağlantıyla yönetici girişini sınar.
 
+HTTP izlerini ve istek süresi histogramını OpenTelemetry Collector'a göndermek için API sürecine `WRONGFORM_TELEMETRY_OTLP_ENDPOINT` verin. Compose'ta bu değişkeni `app` servisinin ortamına ekleyin. Değer, örneğin `http://otel-collector:4318` gibi bir OTLP/HTTP taban adresidir.
+
 ## Geliştirme
 
 `.nvmrc` dosyasındaki Node.js sürümü ve `package.json` dosyasındaki pnpm sürümüyle:

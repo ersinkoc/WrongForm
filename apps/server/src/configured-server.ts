@@ -32,6 +32,8 @@ import { createPlatformTenancyRoutes } from './services/tenancy/platform-routes.
 import { createTenantRoleRoutes } from './services/tenancy/role-routes.js'
 import { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.js'
 import { createTenantWorkspaceRoutes } from './services/tenancy/workspace-routes.js'
+import { createHttpTelemetry } from './telemetry/http-telemetry.js'
+import type { HttpTelemetry } from './telemetry/http-telemetry.js'
 
 interface ConfiguredQueue extends PluginJobQueue, TransactionalJobQueue, WorkerJobQueue, InspectableJobQueue {
   start(): Promise<void>
@@ -95,6 +97,10 @@ function readiness(database: DatabasePools, kernel: WrongformKernel, config: Wro
 export async function startConfiguredServer(options: ConfiguredServerOptions, signal?: AbortSignal) {
   const { installationPool, database, queue, subscribe, closeInfrastructure, hookLogger, http } = options
   let startedKernel: WrongformKernel | undefined
+  let telemetry: HttpTelemetry | undefined
+  const close = async () => {
+    try { await telemetry?.stop() } finally { await closeInfrastructure() }
+  }
   let processOptions: ServerOptions
   try {
     signal?.throwIfAborted()
@@ -137,7 +143,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
 
     const rateLimiter = createRateLimiter(database, { secret: masterKey })
     const deliveries = new EventDeliveries(database, new EventProcessor(outbox, consumers), queue)
-    const base = { kernel, closeInfrastructure }
+    const base = { kernel, closeInfrastructure: close }
     const worker: Extract<ServerOptions, { mode: 'worker' }>['worker'] = {
       events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries, queue, subscribe,
         report: stage => hookLogger.error({ stage }, 'Event worker operation failed') },
@@ -156,8 +162,11 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       }
       const setupRoutes = httpOptions.setupKeyDigest
         ? createSetupRoutes(database, httpOptions.setupKeyDigest, config.publicUrl, smtpSetup) : []
+      const endpoint = config.telemetry?.otlpEndpoint
+      if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
+        ...(telemetry && { telemetry }),
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),
@@ -177,7 +186,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     }
   } catch (error) {
     const failures: unknown[] = [error]
-    for (const stop of [() => startedKernel?.stop(), closeInfrastructure]) {
+    for (const stop of [() => startedKernel?.stop(), close]) {
       try { await stop() } catch (cleanup) { failures.push(cleanup) }
     }
     if (failures.length > 1) throw new AggregateError(failures, 'Configured server startup and cleanup failed', { cause: error })

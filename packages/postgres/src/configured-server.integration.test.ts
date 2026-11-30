@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,13 +31,30 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
       .map(line => notification.parse(JSON.parse(line)))
     await writeFile(join(directory, 'index.html'), '<!doctype html><html><head><!-- wrongform:import-map --></head><body><main>Configured admin</main></body></html>')
     await withTestDatabase(async ({ pool, url }) => {
+      const exports = new Map<string, string[]>()
+      await using collector = createServer((request, response) => {
+        const path = request.url ?? ''
+        let body = ''
+        request.setEncoding('utf8')
+        request.on('data', (chunk: string) => { body += chunk })
+        request.on('end', () => {
+          const records = exports.get(path) ?? []
+          records.push(body)
+          exports.set(path, records)
+          response.end('{}')
+        })
+      }).listen(0, '127.0.0.1')
+      await once(collector, 'listening')
+      const collectorAddress = collector.address()
+      if (!collectorAddress || typeof collectorAddress === 'string') expect.unreachable('Missing collector TCP address')
       const masterKey = Buffer.alloc(32, 44)
       const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy', 'plugins'])
       const apiQueue = new PostgresJobQueue(url, () => {})
       const workerQueue = new PostgresJobQueue(url, () => {})
       const setupKey = Buffer.alloc(32, 17).toString('base64url')
       const config = { publicUrl: 'https://configured.example.test', database: { url, platformUrl: url },
-        storage: { default: 'local' }, masterKey: masterKey.toString('base64'), plugins }
+        storage: { default: 'local' }, masterKey: masterKey.toString('base64'), plugins,
+        telemetry: { otlpEndpoint: `http://127.0.0.1:${collectorAddress.port}` } }
       const name = `${installation.id}/email`
       const secrets = new SecretStore(database, new SecretKeyRing(1, [{ version: 1, key: masterKey }]))
       const address = { tenantId: null, owner: installation.id, name: 'installation-settings' } as const
@@ -186,6 +205,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
         expect(closeWorker).toHaveBeenCalledOnce()
       } finally { await api.stop() }
       expect(closeApi).toHaveBeenCalledOnce()
+      const traces = exports.get('/v1/traces')?.join('')
+      expect(traces).toContain('"name":"wf.http.getReadiness"')
+      expect(traces).toContain('"name":"wf.http.requestMagicLink"')
+      expect(exports.get('/v1/metrics')?.join('')).toContain('"name":"http.server.request.duration"')
+      expect(traces).not.toContain('owner@example.test')
+      expect(traces).not.toContain(setupKey)
 
       const failedQueue = new PostgresJobQueue(url, () => {})
       const closeFailed = vi.fn(() => failedQueue.close())

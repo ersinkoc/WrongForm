@@ -44,7 +44,7 @@
 
 Tek Docker imajı `api`, `worker` ve `all` modlarını içerir. Chromium ayrı imajdır ve PDF eklentisi kapalıysa hiç gerekmez.
 
-Çok aşamalı imaj, CLI ve çalışma zamanı bağımlılıklarını üretim paketinden alır. Yönetim ve ortak tarayıcı derlemeleri, çekirdek migration'ları ve kilitli `audit`, `auth-password`, `auth-totp` eklentileri imajla gelir. Uygulama ayrıcalıksız Node kullanıcısı olarak çalışır.
+Çok aşamalı imaj, CLI ve çalışma zamanı bağımlılıklarını üretim paketinden alır. Yönetim ve ortak tarayıcı derlemeleri, çekirdek migration'ları ve kilitli `audit`, `auth-magic-link`, `auth-password`, `auth-totp`, `notify-smtp` eklentileri imajla gelir. Uygulama ayrıcalıksız Node kullanıcısı olarak çalışır.
 
 `deploy/docker-compose.yml` PostgreSQL ve uygulamayı çalıştırır. Başlangıç servisleri ilk açılışta kalıcı volume'lara rastgele Postgres parolası, master anahtarı ve ilk yönetici kurulum anahtarı yazıp veritabanı rol parolalarını ve dağıtım JSON'unu hazırlar. PostgreSQL yalnız Compose ağında dinler. Uygulamanın varsayılan host yayın adresi `127.0.0.1:3000` olur. `mail` profili Mailpit'i açar. İlk yönetici CLI veya `/admin/setup` sihirbazı ile oluşturulur.
 
@@ -226,6 +226,6 @@ Tenant script'leri sadece şu contribution türlerinde kullanılabilir: expressi
 
 - Log çıktısı `@oxog/log` ile stderr'e JSON olarak yazılır. Her satır `requestId`, `tenantId` ve `pluginId` taşır. Eklenti kaydı alanları yazım anındaki bağlamdan alır. Bağlam bulunmayan alanlar `null` olur. Sürecin hazır olma bildirimi stdout'a yazılır.
 - Kernel, eklenti log alanlarını taşıyıcıdan önce maskeler ve etkin istek ya da iş bağlamını ekler. Sunucu bileşimi yazıcıyı sağlar.
-- Trace/metric: OpenTelemetry (OTLP exporter opsiyonel). Span adları `wf.<servis>.<işlem>`.
+- Trace/metric: OpenTelemetry. `telemetry.otlpEndpoint` ile API ve birleşik süreç, HTTP işlem span'larını ve istek süresi histogramını OTLP/HTTP JSON ile gönderir. Span adları `wf.<servis>.<işlem>`. Ölçümler sabit rota şablonu, bilinen HTTP yöntemi ve yanıt durumuyla sınırlıdır. Toplayıcı arızası HTTP yanıtını bekletmez. Bkz. [ADR 0124](../adr/0124-http-otlp-export.md).
 - Sağlık: `@oxog/health` ile `/healthz` (canlılık), `/readyz` (Postgres, migration, kritik eklentiler).
 - MFA doğrulanmış platform oturumu `/api/platform/v1/health` üzerinden aynı çalıştırmanın kontrol durumlarını görür.
