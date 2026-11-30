@@ -672,9 +672,17 @@ core.rate_limit_buckets (
 - İş: audit eklentisi, kimlik olayları, `GET /api/v1/audit` (filtre: aktör, eylem, tarih, subject).
 - Kabul kriterleri: Faz 1'deki her yönetim eylemi bir audit satırı üretir (test listesi); audit satırı güncellenemez.
 
+### P1-T21a — `@wrongform/ui` token ve tema temeli
+- [x] Durum
+- Bağımlılık: P1-T01
+- Referans: `02 §7`, Faz 3 §2.12
+- Dosyalar: `packages/ui/package.json`, `packages/ui/src/{index,theme,tokens.css}`
+- İş: Renk, tipografi, boşluk, radius, gölge ve hareket token'ları. Tema moduna ve tenant kapsamına CSS özel değerleri uygula.
+- Kabul kriterleri: Varsayılan açık ve koyu paletler, sistem tercihi, bağımsız ve iç içe tema kapsamları gerçek tarayıcıda çalışır. Geçersiz token değeri reddedilir.
+
 ### P1-T21 — `@wrongform/ui` temel tasarım sistemi
 - [ ] Durum
-- Bağımlılık: P1-T01
+- Bağımlılık: P1-T21a
 - Referans: `02 §7`
 - Dosyalar: `packages/ui/src/{tokens.css,theme.ts,components/*,icons/*}`
 - İş: token'lar (renk, tipografi, boşluk, radius, gölge; açık/koyu), tenant teması token ezme API'si, Radix sarmalayıcıları: Button, IconButton, Input, Textarea, Select, Combobox, Checkbox, RadioGroup, Switch, Slider, Dialog, AlertDialog, Popover, Tooltip, DropdownMenu, ContextMenu, Tabs, Accordion, Toast, Badge, Card, Table (sanal liste `@oxog/scrollex` ile), Field (label + açıklama + hata + aria bağları), Skeleton, EmptyState. İkon seti (SVG, tree-shakeable). RTL ve `prefers-reduced-motion` desteği. Bileşen galerisi sayfası (`apps/docs`).

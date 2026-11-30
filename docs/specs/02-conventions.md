@@ -107,6 +107,7 @@ class WfError extends Error {
 - React (son kararlı sürüm), fonksiyon bileşenleri, hooks. Sunucu tarafı render yok (runtime ilk HTML'i sunucu üretir ama hidrate etmez; SPA olarak açılır).
 - UI primitive'leri: Radix UI. Doğrudan Radix kullanımı sadece `packages/ui` içinde; uygulamalar ve eklentiler `@wrongform/ui` bileşenlerini kullanır.
 - Stil: CSS Modules + tasarım token'ları (CSS değişkenleri, `packages/ui/src/tokens.css`). Tenant teması token'ları ezer. Sınıf birleştirme: `@oxog/classix`. Runtime CSS-in-JS yok.
+- Uygulama `@wrongform/ui/tokens.css` stil girişini yükler. `themeAttributes(options)` seçilen `light`, `dark` veya sistem renk modunu ve doğrulanmış tenant token'larını temanın kök öğesine bağlar. Renk değerleri üç veya altı basamaklı hex'tir. Font, temel boyut, radius ve yoğunluk sabit seçeneklerden gelir. Kök öğe yönü uygulama tarafından `dir` ile verilir.
 - Durum: yerel durum için React state; paylaşılan durum için `@oxog/state`; sunucu verisi için `packages/sdk-js` + basit önbellek (`@oxog/cachekeeper`). TanStack Query kullanılmaz.
 - Formlar (admin ayar ekranları): `@oxog/formkeeper/react` + vld. (Runtime formları kendi engine'imizle çalışır; `formkeeper` kullanmaz.)
 - Erişilebilirlik: her etkileşimli öğe klavyeyle kullanılabilir, görünür focus, `aria-*` doğru; `axe` testleri CI'da.
