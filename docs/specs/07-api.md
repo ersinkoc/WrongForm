@@ -47,6 +47,8 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 
 `/_modules` GET ve HEAD için açılışta doğrulanan ortak JavaScript dosyalarını sunar. Manifest özeti veya dosya bilinmiyorsa 404 döner.
 
+`/admin` aynı origin'deki `/admin/` yoluna 308 ile yönlendirir. `/admin/` ve `/admin/index.html` yönetim SPA'sını açar. `Accept: text/html` taşıyan uzantısız derin bağlantılar aynı shell'i alır. `/admin/assets/` altındaki istekler statik dosya ister. Bilinmeyen dosya 404 döner. HTML yanıtı önbelleğe alınmaz ve import map'i yalnız doğrulanmış yönetim oturumunun etkin tenant'ından builder girişleriyle genişler.
+
 ## 4. Uç noktalar
 
 ### 4.1 Oturum ve kimlik (Faz 1, Faz 7)

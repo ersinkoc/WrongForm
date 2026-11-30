@@ -97,7 +97,7 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 - CSRF: doğrulanmış cookie oturumuyla durum değiştiren isteklerde `X-WF-CSRF` ve tekil `wf_csrf` cookie'si, sunucunun oturuma bağladığı CSRF token'ıyla eşleşmelidir. Başarısızlık `403 auth.csrf_invalid` döner. Doğrulanmış API anahtarı ve respondent token'ı bu kontrolden muaftır.
 - HTTP yanıtları `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` ve CSP taşır. CSP, aynı origin modüllerine ve istek başına nonce'lu script ve stil öğelerine izin verir. HTML yanıtları önbelleğe alınmaz. Faz 1 varsayılanında iframe içinde gösterim kapalıdır. HTTPS public URL yapılandırıldığında HSTS uygulanır.
 - Rate limit: rota, güvenilir istek bağlamından politika ve anahtar seçer. `login`, `login-ip`, `magic` ve `api` anahtarlarının öznesi, kurulum anahtarından türetilen HMAC ile saklanır. Postgres, her anahtarın kayan penceresini ve kabul kararını yönetir (§2.8). Süreç içi `@oxog/cachekeeper` en fazla bir saniye süreyle yalnız ret kararını tutar.
-- Statik: `/admin/*` → `apps/admin/dist`, SPA fallback; `/_plugins/*` immutable cache.
+- Statik: `/admin/*` → `apps/admin/dist`. Admin Vite derlemesinin `base` değeri `/admin/` olur. `index.html`, modül script'lerinden önce tek bir `<!-- wrongform:import-map -->` işareti taşır. Sunucu açılışta dağıtımın dosyalarını yükler. HTML gezinmeleri shell'e döner ve aynı isteğin CSP nonce'u ile doğrulanmış admin oturumuna ait builder import map'i alır. Anonim shell yalnız ortak modülleri alır. Statik dosyalar ETag ile yeniden doğrulanabilir. `/_plugins/*` immutable cache kullanır.
 - **Import map** (`apps/server/src/http/import-map.ts`): güvenilir tenant bağlamında etkin eklentilerin seçilen istemci girişleri ve dağıtımın sağladığı ortak modül URL'leri, her biri için SRI (`01 §7`).
 
 ### 2.4 Kimlik akışları
@@ -684,9 +684,17 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: Anahtar başına Postgres işlemiyle kayan pencere hesapla. Rota politikalarını uygula, HTTP limit başlıklarını taşı ve worker yaşam döngüsüne sayaç temizliğini bağla.
 - Kabul kriterleri: İki Postgres bağlantı havuzundan eşzamanlı istekler tek kotayı aşmaz. Son istekler pencere dışına çıktığında kapasite geri gelir. Rota, limit dolduğunda 429 döner ve worker yalnız pencere dışındaki eski sayaçları siler.
 
+### P1-T16g — Admin SPA statik dağıtımı
+- [x] Durum
+- Bağımlılık: P1-T16c, P1-T16d, P1-T16e, P1-T16f
+- Referans: `01 §5, §7`, `07 §3`, bu dosya §2.3
+- Dosyalar: `apps/server/src/{index,http/*}.ts`
+- İş: Yönetim dağıtımını HTTP uygulamasına bağla. Statik dosya, tarayıcı gezinmesi ve kök yönlendirmesini karşıla. SPA HTML'ine istek nonce'u ve builder import map'i yerleştir.
+- Kabul kriterleri: Vite üretim çıktısı Chromium'da derin admin bağlantısından açılır. Doğrulanmış oturum kendi tenant'ının builder paketini yükler. Eksik statik dosya 404, eşleşen ETag 304 döner. Gizli, kaynak haritası ve sembolik bağlantı dosyaları sunulmaz.
+
 ### P1-T16 — `apps/server` kabuğu
 - [ ] Durum
-- Bağımlılık: P1-T16f, P1-T07g, P1-T09, P1-T10, P1-T12
+- Bağımlılık: P1-T16g, P1-T07g, P1-T09, P1-T10, P1-T12
 - Referans: `01 §3, §5, §7, §12`, `07 §1, §2`, bu dosya §2.3
 - Dosyalar: `apps/server/src/{main,cli}.ts`, `http/*`, `api/schemas/*`, `openapi.ts`
 - İş: modlar (`all/api/worker`), middleware zinciri, Problem Details eşleme, OpenAPI üretimi (vld `toJSONSchema`), `/healthz` `/readyz` (`@oxog/health`), statik servis, eklenti bundle servisi ve import map üretimi, OpenTelemetry (opsiyonel), graceful shutdown.

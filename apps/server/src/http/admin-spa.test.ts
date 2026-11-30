@@ -1,0 +1,181 @@
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { chromium } from '@playwright/test'
+import type { ClientPluginBundle } from '@wrongform/kernel'
+import { build } from 'vite'
+import { expect, test, vi } from 'vitest'
+import { startServer } from '../main.js'
+import { loadAdminSpa } from './admin-spa.js'
+import { createHttpApp } from './app.js'
+import { loadBrowserAssets } from './browser-assets.js'
+import { createPluginAssets } from './plugin-assets.js'
+import type { HttpSecurityOptions } from './security.js'
+
+const origin = 'http://wrongform.test'
+const readiness = { postgres: () => true, migrations: () => true, criticalPlugins: () => true }
+const marker = '<!-- wrongform:import-map -->'
+const builderModule = '@wrongform/plugin-demo-admin/builder'
+const builderCode = 'export const value = "Tenant A settings"'
+const permissions = { tenant: new Set<string>(), workspaces: new Map<string, ReadonlySet<string>>() }
+const bundle: ClientPluginBundle = {
+  pluginId: 'demo-admin', version: '1.0.0', entry: 'builder',
+  integrity: `sha256-${createHash('sha256').update(builderCode).digest('base64')}`,
+}
+
+function fixtureKernel() {
+  return {
+    listClientBundles: vi.fn(async (tenantId: string) => tenantId === 'tenant-a' ? [bundle] : []),
+    async readClientBundle(id: string, version: string, entry: string) {
+      if (id === bundle.pluginId && version === bundle.version && entry === bundle.entry) {
+        return { ...bundle, bytes: Buffer.from(builderCode) }
+      }
+    },
+    jobs: { async startWorker() {} },
+    async stop() {},
+  }
+}
+
+const authenticate: NonNullable<HttpSecurityOptions['authenticate']> = ({ request }) => {
+  if (request.headers.get('authorization') === 'Bearer verified') {
+    return { kind: 'apiKey', id: 'key-a', tenantId: 'tenant-a', permissions }
+  }
+  if (request.headers.get('cookie') === 'wf_session=verified') {
+    return { kind: 'session', id: 'user-a', tenantId: 'tenant-a', permissions, csrfToken: 'expected' }
+  }
+  return null
+}
+
+test('distinguishes documents from assets and supplies only the authenticated admin tenant map', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-admin-assets-'))
+  try {
+    const dist = join(directory, 'dist')
+    await mkdir(join(dist, 'assets'), { recursive: true })
+    await Promise.all([
+      writeFile(join(dist, 'index.html'), `<!DOCTYPE html><html><head>${marker}</head><body>Admin shell</body></html>`),
+      writeFile(join(dist, 'assets', 'main.js'), 'export {}'),
+      writeFile(join(dist, 'assets', 'main.js.map'), '{}'),
+      writeFile(join(dist, '.private.json'), '{}'),
+      writeFile(join(directory, 'outside.js'), '// outside'),
+    ])
+    await symlink(join(directory, 'outside.js'), join(dist, 'assets', 'linked.js'))
+    const kernel = fixtureKernel()
+    const pluginAssets = createPluginAssets({ kernel, sharedModules: {
+      'test</script>': { url: '/shared.js', integrity: bundle.integrity },
+    } })
+    const adminSpa = await loadAdminSpa(dist, pluginAssets)
+    const verifyIdentity = vi.fn(authenticate)
+    const app = createHttpApp({ version: '1.0.0', readiness, adminSpa, security: { authenticate: verifyIdentity } })
+    const fetch = (path: string, init?: RequestInit) => app.fetch(new Request(origin + path, init))
+
+    const redirect = await fetch('/admin?view=setup')
+    expect(redirect.status).toBe(308)
+    expect(redirect.headers.get('location')).toBe('/admin/?view=setup')
+    const staticAsset = await fetch('/admin/assets/main.js')
+    expect(staticAsset.status).toBe(200)
+    expect(staticAsset.headers.get('content-type')).toContain('javascript')
+    expect(await staticAsset.text()).toBe('export {}')
+    const etag = staticAsset.headers.get('etag') ?? expect.unreachable('Expected a static ETag')
+    expect((await fetch('/admin/assets/main.js', { headers: { 'If-None-Match': `W/${etag}` } })).status).toBe(304)
+    const head = await fetch('/admin/assets/main.js', { method: 'HEAD' })
+    expect(head.headers.get('content-length')).toBe('9')
+    expect(await head.text()).toBe('')
+    for (const path of [
+      '/admin/assets/missing.js', '/admin/assets/missing', '/admin/assets/main.js.map', '/admin/.private.json',
+      '/admin/assets/linked.js', '/admin/assets/main.js%2F',
+    ]) {
+      expect((await fetch(path, { headers: { Accept: 'text/html' } })).status).toBe(404)
+    }
+    expect((await fetch('/admin/settings/members')).status).toBe(404)
+    expect((await fetch('/admin/settings/members', { headers: { Accept: 'text/html;q=0, */*;q=1' } })).status).toBe(404)
+    expect(verifyIdentity).not.toHaveBeenCalled()
+
+    const anonymous = await fetch('/admin/')
+    const anonHtml = await anonymous.text()
+    expect(anonHtml).toContain('Admin shell')
+    expect(anonHtml).toContain('test\\u003c/script>')
+    expect(anonHtml).not.toContain(builderModule)
+    const bearer = await fetch('/admin/index.html', { headers: { Authorization: 'Bearer verified' } })
+    expect(await bearer.text()).not.toContain(builderModule)
+    expect(kernel.listClientBundles).not.toHaveBeenCalled()
+
+    const member = await fetch('/admin/settings/members?tenant=other-tenant', {
+      headers: { Accept: 'text/html;q=0.7', Cookie: 'wf_session=verified' },
+    })
+    expect(member.status).toBe(200)
+    expect(member.headers.get('cache-control')).toBe('no-store')
+    const nonce = /'nonce-([^']+)'/.exec(member.headers.get('content-security-policy') ?? '')?.[1]
+    expect(nonce).toBeTruthy()
+    const html = await member.text()
+    expect(html).toContain(`type="importmap" nonce="${nonce}"`)
+    expect(html).toContain(builderModule)
+    expect(html).toContain('/_plugins/demo-admin/1.0.0/builder.js')
+    expect(kernel.listClientBundles).toHaveBeenCalledExactlyOnceWith('tenant-a')
+    await writeFile(join(dist, 'index.html'), `<script type="module" src="/admin/assets/main.js"></script>${marker}`)
+    await expect(loadAdminSpa(dist, pluginAssets)).rejects.toMatchObject({ code: 'http.invalid_admin_spa' })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('loads the built admin application and verified modules from a deep Chromium navigation', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-admin-browser-'))
+  try {
+    const dist = join(directory, 'dist')
+    const sharedDirectory = join(directory, 'shared')
+    await Promise.all([
+      writeFile(join(directory, 'index.html'), `<!DOCTYPE html><html><head>${marker}</head>
+        <body><main id="content"></main><script type="module" src="/main.js"></script></body></html>`),
+      writeFile(join(directory, 'main.js'), `
+        import { v } from '@oxog/vld'
+        import './style.css'
+        const { value } = await import('${builderModule}')
+        document.querySelector('#content').textContent = v.string().parse(value)
+      `),
+      writeFile(join(directory, 'style.css'), 'main { color: rgb(0, 72, 64); }'),
+    ])
+    await build({
+      root: directory, base: '/admin/', configFile: false, logLevel: 'error',
+      build: { outDir: dist, rolldownOptions: { external: ['@oxog/vld', builderModule] } },
+    })
+    const bundleTool = fileURLToPath(import.meta.resolve('@wrongform/browser-assets/cli'))
+    await promisify(execFile)(process.execPath, [bundleTool, sharedDirectory])
+    const shared = await loadBrowserAssets(sharedDirectory)
+    const kernel = fixtureKernel()
+    const plugins = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
+    const adminSpa = await loadAdminSpa(dist, plugins)
+    const app = createHttpApp({
+      version: '1.0.0', readiness, routes: [plugins.route, shared.route], adminSpa, security: { authenticate },
+    })
+    const server = await startServer({
+      mode: 'api', kernel, http: { app, hostname: '127.0.0.1', port: 0 }, async closeInfrastructure() {},
+    })
+    try {
+      const address = server.address ?? expect.unreachable('Expected a listening address')
+      const base = `http://127.0.0.1:${address.port}`
+      const browser = await chromium.launch()
+      try {
+        const page = await browser.newPage()
+        await page.context().addCookies([{ name: 'wf_session', value: 'verified', url: base }])
+        const errors: string[] = []
+        page.on('pageerror', error => errors.push(error.message))
+        const response = await page.goto(`${base}/admin/settings/members?tenant=tenant-b`)
+        expect(response?.status()).toBe(200)
+        const main = page.locator('main')
+        await vi.waitFor(async () => expect(await main.textContent(), errors.join('\n')).toBe('Tenant A settings'))
+        expect(await main.evaluate(element => getComputedStyle(element).color)).toBe('rgb(0, 72, 64)')
+        expect(errors).toEqual([])
+      } finally {
+        await browser.close()
+      }
+    } finally {
+      await server.stop()
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+}, 20_000)

@@ -1,6 +1,8 @@
 export { createHttpApp } from './http/app.js'
 export type { HttpAppOptions } from './http/app.js'
 export type { HttpApp } from './http/adapter.js'
+export { loadAdminSpa } from './http/admin-spa.js'
+export type { AdminSpa } from './http/admin-spa.js'
 export { loadBrowserAssets } from './http/browser-assets.js'
 export type { BrowserAssets } from './http/browser-assets.js'
 export { jsonBodyRoute, jsonResponse } from './http/json.js'

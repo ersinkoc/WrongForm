@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto'
 import { newId, RequestContextStore, toProblem, WfError } from '@wrongform/kernel'
 import type { RateLimitDecision, RateLimiter, RequestContext } from '@wrongform/kernel'
 import { Hono } from 'hono'
+import type { Context } from 'hono'
+import type { AdminSpa } from './admin-spa.js'
 import { createClientIpResolver } from './client-ip.js'
 import { routePath } from './route.js'
 import type { HttpParameter, HttpRequest, HttpRoute } from './route.js'
@@ -10,6 +12,7 @@ import type { HttpSecurityOptions } from './security.js'
 
 type RequestBindings = { readonly scope: RequestContext; readonly cspNonce: string; rateLimit?: RateLimitDecision }
 type ServerEnvironment = { Bindings: RequestBindings }
+type RouteBehavior = Pick<HttpRoute, 'authentication' | 'parameters' | 'rateLimit' | 'handler'>
 
 function problemResponse(error: unknown, requestId: string): Response {
   const problem = toProblem(error, requestId)
@@ -48,8 +51,11 @@ export interface HttpApp {
 
 export function createHttpAdapter(
   routes: readonly HttpRoute[],
-  security: HttpSecurityOptions = {},
-  rateLimiter?: Pick<RateLimiter, 'consume'>,
+  { security = {}, rateLimiter, adminSpa }: {
+    readonly security?: HttpSecurityOptions
+    readonly rateLimiter?: Pick<RateLimiter, 'consume'>
+    readonly adminSpa?: AdminSpa
+  } = {},
 ): HttpApp {
   const requests = security.requests ?? new RequestContextStore()
   const resolveClientIp = createClientIpResolver(security.trustedProxies ?? [])
@@ -58,9 +64,8 @@ export function createHttpAdapter(
   router.notFound(context => problemResponse(new WfError('http.not_found', 'The requested route was not found'), context.env.scope.requestId))
   router.onError((error, context) => problemResponse(error, context.env.scope.requestId))
 
-  for (const route of routes) {
-    if (route.rateLimit && !rateLimiter) throw new TypeError(`Missing rate limiter for route ${route.operationId}`)
-    router.on(route.method.toUpperCase(), routePath(route), async context => {
+  function handle(route: RouteBehavior) {
+    return async (context: Context<ServerEnvironment>) => {
       const request = context.req.raw
       const params = context.req.param()
       const { scope, cspNonce } = context.env
@@ -90,7 +95,24 @@ export function createHttpAdapter(
         permissions: identity.permissions,
         locale: identity.locale ?? scope.locale,
       }, dispatch)
+    }
+  }
+  for (const route of routes) {
+    if (route.rateLimit && !rateLimiter) throw new TypeError(`Missing rate limiter for route ${route.operationId}`)
+    router.on(route.method.toUpperCase(), routePath(route), handle(route))
+  }
+  if (adminSpa) {
+    const render = handle({
+      authentication: 'optional',
+      handler(request) {
+        const { actor, tenantId } = requests.require()
+        return adminSpa.render(request, actor?.kind === 'user' ? tenantId : null)
+      },
     })
+    router.get('/admin', context => new Response(null, { status: 308, headers: {
+      Location: `/admin/${new URL(context.req.raw.url).search}`, 'Cache-Control': 'no-store',
+    } }))
+    router.get('/admin/*', context => adminSpa.asset(context.req.raw) ?? render(context))
   }
   return {
     async fetch(request, peerAddress) {

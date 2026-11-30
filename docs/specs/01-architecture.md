@@ -156,6 +156,7 @@ Tablodaki WrongForm paketleri çalışma alanının iç bağımlılıklarıdır.
 - Ortak bağımlılıklar **import map** ile tek kopya paylaşılır: `react`, `react-dom`, `react/jsx-runtime`, `@wrongform/plugin-sdk`, `@wrongform/plugin-sdk/client`, `@wrongform/ui`, `@oxog/vld`. Harita, güvenilir tenant bağlamında etkin eklentileri seçer ve her ortam için ilgili girişleri `@wrongform/plugin-<id>/<entry>` adıyla eşler. Eklenti ve ortak modül URL'lerinin SRI değerleri haritanın `integrity` alanına yazılır.
 - Sunucu derlemesi, ortak modülleri `dist/browser-assets` altında tek ESM grafiği olarak üretir. `manifest.json` modül adlarını giriş dosyalarına eşler ve her JavaScript dosyasının SHA-256 değerini taşır. Paketlenen bağımlılıkların bildirimleri aynı dizinde `licenses.md` dosyasına eklenir. Sunucu dağıtımı açılışta doğrular. Girişler ve ortak parçalar `/_modules/<manifest-sha256>/<file>.js` altında aynı kökten sunulur. Import map her parçanın bütünlük kaydını içerir.
 - Runtime HTML'i sadece formun **kullandığı** alan tiplerinin eklentilerinin `runtime` entry'lerini yükler (şemanın `plugins` alanından hesaplanır).
+- Admin HTML'i yönetim oturumunun etkin tenant'ındaki `builder` girişlerini içerir. Statik dosyalar ortak kalır. Sonraki tam gezinme o andaki tenant için yeni bir import map ve CSP nonce'u alır.
 - Her `<script type="module">` için SRI hash'i `plugin.json`'daki `integrity` alanından gelir; CSP `script-src` listesi otomatik üretilir.
 
 ## 8. Genişletme mekanizmaları (özet)

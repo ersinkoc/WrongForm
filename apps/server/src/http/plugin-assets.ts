@@ -15,7 +15,7 @@ export interface PluginAssetsOptions {
 
 export interface PluginAssets {
   readonly route: HttpRoute
-  importMap(tenantId: string, selection: ImportMapSelection): Promise<ClientImportMap>
+  importMap(tenantId: string | null, selection: ImportMapSelection): Promise<ClientImportMap>
 }
 
 function bundleNotFound() {
@@ -47,7 +47,7 @@ export function createPluginAssets({ kernel, development = false, sharedModules 
   return {
     route,
     async importMap(tenantId, selection) {
-      return createImportMap(await kernel.listClientBundles(tenantId), selection)
+      return createImportMap(tenantId === null ? [] : await kernel.listClientBundles(tenantId), selection)
     },
   }
 }

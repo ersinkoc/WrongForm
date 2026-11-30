@@ -5,6 +5,7 @@ import { livenessSchema, notReadySchema, openApiDocumentSchema, readinessSchema 
 import { createOpenApiDocument } from '../openapi.js'
 import { createHttpAdapter } from './adapter.js'
 import type { HttpApp } from './adapter.js'
+import type { AdminSpa } from './admin-spa.js'
 import { jsonResponse } from './json.js'
 import type { HttpRoute } from './route.js'
 import type { HttpSecurityOptions } from './security.js'
@@ -21,6 +22,7 @@ export interface HttpAppOptions {
   readonly routes?: readonly HttpRoute[]
   readonly security?: HttpSecurityOptions
   readonly rateLimiter?: Pick<RateLimiter, 'consume'>
+  readonly adminSpa?: AdminSpa
 }
 
 const noStore = { 'Cache-Control': 'no-store' } as const
@@ -66,5 +68,5 @@ export function createHttpApp(options: HttpAppOptions): HttpApp {
     ...(options.routes ?? []),
   ]
   const openApi = createOpenApiDocument(options.version, routes)
-  return createHttpAdapter(routes, options.security, options.rateLimiter)
+  return createHttpAdapter(routes, options)
 }
