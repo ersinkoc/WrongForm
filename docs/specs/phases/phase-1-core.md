@@ -394,13 +394,21 @@ core.rate_limit_buckets (
 - İş: Faz 1'in 19 tablosunu Drizzle'a aktar. RLS, bileşik tenant referansları, tekillik ve indeksleri modelle.
 - Kabul kriterleri: Drizzle tablo ve kolonları 0001 SQL migration'ıyla eşleşir. FORCE RLS ve append-only trigger gerçek DB testinde doğrulanır.
 
-### P1-T09 — Kernel: migration koşucusu
-- [ ] Durum
+### P1-T09d — Kernel: çekirdek migration koşucusu
+- [x] Durum
 - Bağımlılık: P1-T09c
+- Referans: `03-data-model.md §1, §4`, `01-architecture.md §4`
+- Dosyalar: `packages/kernel/src/db/migrate.ts`, `packages/kernel/src/index.ts`
+- İş: Çekirdek migration dosyalarını sıra ve SHA-256 kaydıyla tek transaction içinde uygula. Eşzamanlı çalıştırmaları PostgreSQL advisory lock ile serileştir.
+- Kabul kriterleri: Başlangıç, tekrar çağrı, değişmiş checksum, transaction rollback ve eşzamanlı ilk çalışma doğrulanır.
+
+### P1-T09 — Kernel: eklenti migration koşucusu
+- [ ] Durum
+- Bağımlılık: P1-T09d
 - Referans: `03-data-model.md §1–§4, §10, §11`, bu dosya §2.8
 - Dosyalar: `packages/kernel/src/db/*`, `packages/postgres/src/*`
 - İş:
-  - Migration koşucusu: çekirdek migration'lar, ardından her eklentinin `migrations/` klasörü kendi schema'sında (`search_path` sadece o schema), `core.schema_migrations (owner, name, applied_at)`.
+  - Çekirdek migration'larından sonra her eklentinin `migrations/` klasörünü kendi schema'sında çalıştır (`search_path` sadece o schema). Kurulum kaydını `core.schema_migrations` içinde tut.
 - Kabul kriterleri:
   - Eklenti migration'ı başka schema'ya tablo oluşturamaz.
 
