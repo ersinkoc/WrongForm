@@ -85,6 +85,10 @@ interface WrongformConfig {
 }
 ```
 
+Zorunlu başlangıç ayarları `publicUrl`, `database.url`, `masterKey` ve `storage.default` alanlarıdır. `database.poolSize` varsayılanı 10, `mode` varsayılanı `all`, `plugins` varsayılanı boş listedir. `security` varsayılanları 12 saat, platform admin MFA açık ve boş trusted proxy listesidir. Proxy girdileri IP adresi veya CIDR aralığıdır.
+
+Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL'si SMTP veya SMTPS protokolü kullanır. `masterKey`, dolgu karakteriyle birlikte 32 baytın kanonik Base64 biçimidir. Doğrulama hatası yapılandırma yollarını taşır ve ayar değerlerini hata çıktısından çıkarır.
+
 ### 2.3 HTTP kabuğu
 
 - Varsayılan Hono (P1-T01 spike'ı `@oxog/spark`'ı kabul ederse ADR ile değişir; route kodu `apps/server/src/http/adapter.ts` arkasında soyutlanır).
@@ -351,13 +355,22 @@ core.rate_limit_buckets (
   - Yeniden yüklemede hedefin ve tüketicilerinin eski katkıları, servisleri ve lifecycle kayıtları temizlenir. Bağımsız eklentiler çalışmaya devam eder. Uygun olmayan paket veya döngü çalışan kurulum kapatılmadan reddedilir.
   - Kapsam ≥ %95.
 
+### P1-T07ga — Kernel: konfigürasyon şeması
+- [x] Durum
+- Bağımlılık: P1-T07e
+- Referans: `01 §4`, `02 §8`, bu dosya §2.2
+- Dosyalar: `packages/kernel/src/config/schema.ts`, `packages/kernel/src/index.ts`
+- İş: `WrongformConfig` vld şemasını ve hassas değerleri taşımayan hata modelini hazırla.
+- Kabul kriterleri: Tam ve asgari geçerli ayarlar kabul edilir. Protokol, anahtar, proxy, sayı ve eklenti kurulum hataları ayrıştırılır.
+
 ### P1-T07g — Kernel: konfigürasyon
 - [ ] Durum
-- Bağımlılık: P1-T07e
+- Bağımlılık: P1-T07ga
 - Referans: `01 §4`, `02 §8`, bu dosya §2.2
 - Dosyalar: `packages/kernel/src/config/*`, `packages/kernel/src/index.ts`
 - İş: `WrongformConfig` vld şeması, `wrongform.config.ts`, `WRONGFORM_*` yükleme ve doğrulama.
 - Kabul kriterleri: Dosya ve env girdileriyle açılış, varsayılanlar ve geçersiz ayar hataları test edilir.
+- Açık bağımlılık: `@oxog/envguard@1.0.0` çalışma zamanı girişlerini yayınlıyor. TypeScript deklarasyon dosyaları npm dağıtımında eksik. `ADR 0057` upstream gereksinimini kaydeder.
 
 ### P1-T08 — Kernel: hook pipeline
 - [x] Durum

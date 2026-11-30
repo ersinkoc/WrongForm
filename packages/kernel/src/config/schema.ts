@@ -1,0 +1,65 @@
+import { isIP } from 'node:net'
+import { v } from '@oxog/vld'
+import { databasePoolSchema } from '../db/pools.js'
+import { WfError } from '../errors.js'
+import { pluginInstallationSchema } from '../plugins/loader.js'
+
+function endpoint(protocols: readonly string[]) {
+  return v.string().refine(value => {
+    if (!URL.canParse(value)) return false
+    const url = new URL(value)
+    return Boolean(url.hostname) && protocols.includes(url.protocol)
+  }, 'Expected an endpoint URL with a supported protocol.')
+}
+
+function isProxyAddress(value: string): boolean {
+  const [address = '', prefix, ...extra] = value.split('/')
+  const family = isIP(address)
+  if (family === 0 || address.includes('%') || extra.length) return false
+  return prefix === undefined || (/^(0|[1-9]\d{0,2})$/.test(prefix) && Number(prefix) <= (family === 4 ? 32 : 128))
+}
+
+const http = endpoint(['http:', 'https:'])
+const postgres = endpoint(['postgres:', 'postgresql:'])
+const masterKey = v.string().length(44).refine(value => {
+  const key = Buffer.from(value, 'base64')
+  return key.byteLength === 32 && key.toString('base64') === value
+}, 'Expected a 32-byte Base64 master key.')
+
+const security = v.strictObject({
+  sessionTtlHours: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).default(12),
+  mfaRequiredForPlatformAdmins: v.boolean().default(true),
+  trustedProxies: v.array(v.string().refine(isProxyAddress, 'Expected an IP address or CIDR range.')).default(() => []),
+}).default(() => ({ sessionTtlHours: 12, mfaRequiredForPlatformAdmins: true, trustedProxies: [] }))
+
+export const wrongformConfigSchema = v.strictObject({
+  publicUrl: http,
+  database: databasePoolSchema.extend({
+    url: postgres,
+    platformUrl: postgres.exactOptional(),
+    poolSize: databasePoolSchema.shape.poolSize.default(10),
+  }),
+  masterKey,
+  mode: v.enum(['all', 'api', 'worker']).default('all'),
+  plugins: v.array(pluginInstallationSchema)
+    .refine(plugins => new Set(plugins.map(plugin => plugin.id)).size === plugins.length, 'Plugin IDs must be unique.')
+    .default(() => []),
+  storage: v.strictObject({ default: v.string().refine(value => value.trim().length > 0, 'Expected a storage adapter name.') }),
+  smtp: v.strictObject({
+    url: endpoint(['smtp:', 'smtps:']),
+    from: v.string().refine(value => value.trim().length > 0 && !['\r', '\n', '\0'].some(character => value.includes(character)), 'Expected an SMTP sender.'),
+  }).exactOptional(),
+  security,
+  telemetry: v.strictObject({ otlpEndpoint: http.exactOptional() }).exactOptional(),
+})
+
+export type WrongformConfig = v.infer<typeof wrongformConfigSchema>
+
+export function parseWrongformConfig(input: unknown): WrongformConfig {
+  const result = wrongformConfigSchema.safeParse(input)
+  if (!result.success) {
+    const paths = result.error.issues.map(issue => issue.path)
+    throw new WfError('validation.wrongform_config', 'Invalid WrongForm configuration', { paths })
+  }
+  return result.data
+}
