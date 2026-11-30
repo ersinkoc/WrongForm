@@ -1,0 +1,32 @@
+import { v } from '@oxog/vld'
+import { localeSchema } from '@wrongform/kernel'
+import { planIdSchema, planLimitsSchema, tenantSchema } from './platform-tenancy.js'
+
+const timezone = v.string().max(128).regex(/^[a-z][a-z0-9_+./-]*$/iu).refine(zone => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone })
+    return true
+  } catch {
+    return false
+  }
+}, 'Expected an IANA time zone name.')
+const color = v.string().regex(/^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/iu).toLowerCase().nullable()
+const branding = v.strictObject({ primary: color, primaryContrast: color })
+const settings = v.strictObject({ locale: localeSchema, timezone, branding })
+const settingsPatch = settings.partial().extend({ branding: branding.partial().exactOptional() })
+
+export const tenantDetailsSchema = tenantSchema.extend({ settings })
+export const updateTenantSettingsSchema = v.strictObject({
+  name: tenantSchema.shape.name.exactOptional(), settings: settingsPatch.exactOptional(),
+}).refine(({ name, settings }) => name !== undefined || settings?.locale !== undefined || settings?.timezone !== undefined ||
+  Object.keys(settings?.branding ?? {}).length > 0, 'Choose at least one tenant field to update.')
+
+export const storedTenantSettings = v.object({
+  locale: localeSchema.catch('en'), timezone: timezone.catch('UTC'),
+  branding: v.object({ primary: color.catch(null), primaryContrast: color.catch(null) }).catch({ primary: null, primaryContrast: null }),
+})
+
+export const tenantUsageSchema = v.strictObject({
+  planId: planIdSchema, limits: planLimitsSchema,
+  usage: planLimitsSchema.extend({ members: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }),
+})

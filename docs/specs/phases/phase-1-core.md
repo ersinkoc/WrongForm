@@ -887,9 +887,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Canlı HTTP, Postgres ve olay işçisiyle rol kapsamı, idempotent tekrar, tek kullanımlık tüketim, expiry, yeniden davet, tenant ve kota yarışları, rollback ve bildirim cephesine güvenli teslim doğrulanır. SMTP ve Mailpit teslimi P1-T17e, yönetim davet sayfası P1-T22 kapsamındadır.
 - Doğrulama: Postgres 19 ve pg-boss testi, son koltuğu eşzamanlı iki davetten yalnız birinin ayırdığını, yenilenen davetin eski kuyruk işini etkisiz kıldığını ve eşzamanlı iki kabulden yalnız birinin üyeliği etkinleştirdiğini gösterir. Geçici bildirim hatası yeniden denenir ve kabul olayı hatasında durum geri alınır.
 
+### P1-T18i — Tenant genel ayarları ve plan kullanımı
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T10, P1-T18c, P1-T18h
+- Referans: `00 §3`, `02 §5–§7`, `03 §2–§3`, `06 §6.4`, `07 §2, §4.2, §6`, `ADR 0089`, `ADR 0095`
+- Dosyalar: `apps/server/src/{api/schemas/tenant-settings,index,services/tenancy/{tenant-settings,tenant-usage,platform-records,invitation-records,invitation-routes}}.ts`, `packages/kernel/src/index.ts`, `packages/postgres/src/tenant-settings.integration.test.ts`
+- İş: Tenant sahibi için genel ayarları sürümlü güncelle. Tenant erişimiyle plan sınırlarını ve davetler dahil üye kullanımını göster.
+- Kabul kriterleri: Canlı HTTP ve Postgres testleri rol, CSRF, tenant izolasyonu, platform revizyon yarışı, eski JSON ayarlarının korunması, değişmeyen yazım, outbox geri alımı ve davet kotasıyla eşleşen ölçümü doğrular.
+- Doğrulama: Postgres 19 ve canlı HTTP testi ortak revizyon yarışını, görünmeyen JSON alanlarının tam sayı hassasiyetiyle korunmasını ve son koltuğu dolduran davetten sonra kullanımın kota ile eşleşmesini doğrular.
+
 ### P1-T18 — Tenancy, RBAC, workspace'ler
 - [ ] Durum
-- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h
+- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h, P1-T18i
 - Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
 - Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.

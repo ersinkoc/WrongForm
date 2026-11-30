@@ -104,6 +104,12 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 | `GET/POST/DELETE /api/v1/domains`, `POST /domains/:id/verify` | `domains:manage` (Faz 3) |
 | `GET /api/v1/audit` | `audit:read` |
 
+`GET /api/v1/tenant`, etkin tenant için `{ id, slug, name, status, planId, createdAt, updatedAt, settings: { locale, timezone, branding: { primary, primaryContrast } } }` döner. Eksik veya geçersiz eski genel ayarlar için `en`, `UTC` ve her renk için `null` döner. `null`, varsayılan tema rengini kullanır.
+
+`PATCH /api/v1/tenant` gövdesi `{ name?, settings?: { locale?, timezone?, branding?: { primary?, primaryContrast? } } }` olur. En az bir alan istenir. Dil BCP 47 etiketi, saat dilimi IANA adı, renkler üç veya altı basamaklı hex ya da `null` olur. Hex değerleri küçük harfe dönüştürülür. Gönderilen alanlar iç içe kısmi güncellenir. Faz 1 genel ayarları dışındaki kalıcı ayarlar korunur. GET ve başarılı PATCH `ETag` döndürür. PATCH bir güçlü `If-Match` ister. Tenant ve platform uçları aynı tenant revizyonunu kullanır. Gerçek değişiklik `tenant.updated` olayıyla aynı transaction'da yazılır.
+
+`GET /api/v1/tenant/usage` `{ planId, limits, usage }` döner. `limits`, platform planının altı kota alanını içerir ve `null` sınırsızdır. `usage.members`, aktif üyelerin ve süresi dolmamış davetlerin toplamıdır. Başka bir ölçümün kaynağı devreye girene kadar karşılık gelen `usage` alanı `null` döner. Üyelik kullanımının plan sınırını aşması mevcut üyelikleri etkilemez. Üç uç da `Cache-Control: no-store` taşır.
+
 Üye listesi kimliğe göre cursor ile sayfalanır ve aktif veya davetli üyelikleri içerir. Üyelik biçimi `{ id, userId, email, name, roleId, status, createdAt }` olur. Profil alanları yalnız etkin tenant'ın bu üyelikleri için okunur. Liste ve ayrıntı yanıtları önbelleğe alınmaz.
 
 `POST /api/v1/members` `{ email, roleId }` alır. E-posta kırpılır ve küçük harfe çevrilir. `201` yanıtı `{ id, roleId, status: 'invited', expiresAt }` olur ve `Idempotency-Key` desteklenir. Rol ve etkin grant kapsamı aktörün doğrudan tenant izinleriyle sınırlıdır. Aktif üye yeniden davet edilirse `409` döner. Yeni davet aynı tenant ve kullanıcıya ait önceki davet bağlantısını geçersiz kılar. Aktif üyelikler ve süresi dolmamış davetler üye kotasında yer tutar. Davet bildirimi `invite` şablonuyla kuyruğa alınır. Yanıtta token gösterilmez.

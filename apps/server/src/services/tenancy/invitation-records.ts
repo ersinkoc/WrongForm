@@ -1,7 +1,6 @@
 import { v } from '@oxog/vld'
-import { invitationDigest, WfError } from '@wrongform/kernel'
+import { invitationDigest } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
-import { storedLimits } from './platform-records.js'
 
 const invitationState = v.strictObject({
   userId: v.string(), email: v.string(), locale: v.string(), roleKey: v.string(),
@@ -30,19 +29,4 @@ export function isInvitationToken(token: string, invite: Pick<v.infer<typeof inv
 
 export function invitationSecretAddress(tenantId: string, id: string, eventId: string) {
   return { tenantId, owner: 'core-invitations', name: `${id}:${eventId}` }
-}
-
-export async function requireMemberCapacity(sql: SqlExecutor, tenantId: string, replacedInvite?: string) {
-  const [plan] = await sql.query(`SELECT p.limits FROM core.plans p JOIN core.tenants t ON t.plan_id = p.id WHERE t.id = $1`, [tenantId])
-  if (!plan) throw new WfError('tenant.not_found', 'The tenant was not found')
-  const { members } = storedLimits.parse(plan.limits)
-  if (members === undefined || members === null) return
-  const [usage] = await sql.query(`
-    SELECT count(*)::text AS used FROM core.memberships
-    WHERE tenant_id = $1 AND (status = 'active' OR ($2::text IS NOT NULL AND id <> $2
-      AND status = 'invited' AND invite_expires_at > statement_timestamp()))
-  `, [tenantId, replacedInvite ?? null])
-  if (BigInt(v.string().regex(/^\d+$/u).parse(usage?.used)) >= BigInt(members)) {
-    throw new WfError('quota.members', 'The tenant has no member seat available')
-  }
 }

@@ -5,10 +5,11 @@ import { createInvitationSchema, invitationSchema } from '../../api/schemas/tena
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { idempotencyKey, replayCreation } from './creation-requests.js'
-import { invitationSecretAddress, isInvitationToken, readPendingInvitation, requireMemberCapacity } from './invitation-records.js'
+import { invitationSecretAddress, isInvitationToken, readPendingInvitation } from './invitation-records.js'
 import { checkMemberGrants, checkMemberRole } from './member-routes.js'
 import { tenantManagement } from './tenant-management.js'
 import type { TenantManagementKernel } from './tenant-management.js'
+import { requireMemberCapacity } from './tenant-usage.js'
 
 const noStore = { 'Cache-Control': 'no-store' }
 const existingMember = v.strictObject({ id: v.string(), role_id: v.string(), status: v.enum(['active', 'invited', 'removed']) })
@@ -45,7 +46,7 @@ export function createTenantInvitationRoutes({ kernel, secretKeys }: {
           if (member?.status === 'invited') await checkMemberRole(tx, tenantId, member.role_id, allowed)
           await checkMemberGrants(tx, tenantId, userId, member?.status === 'invited' ? [member.role_id, roleId] : [roleId], allowed)
           const id = member?.id ?? newId('mem')
-          await requireMemberCapacity(tx, tenantId, id)
+          await requireMemberCapacity(tx, tenantId, 'reserved', id)
           const token = createInvitationToken(tenantId, id)
           const event = await tx.emit('member.invited', { userId, roleKey: role.key }, { subject: { type: 'membership', id } })
           const { keyVersion, ciphertext } = secretKeys.encrypt(invitationSecretAddress(tenantId, id, event.id), token)
@@ -79,7 +80,7 @@ export function createTenantInvitationRoutes({ kernel, secretKeys }: {
         const invite = await readPendingInvitation(tx, tenantId, memberId)
         if (!invite || !isInvitationToken(token, invite)) throw invalidInvitation()
         if (invite.tenantStatus === 'suspended') throw new WfError('tenant.suspended', 'The tenant is suspended')
-        await requireMemberCapacity(tx, tenantId)
+        await requireMemberCapacity(tx, tenantId, 'active')
         const [updated] = await tx.query(`
           UPDATE core.memberships SET status = 'active', invite_token_hash = NULL, invite_expires_at = NULL, invite_delivery = NULL
           WHERE tenant_id = $1 AND id = $2 AND status = 'invited' AND invite_token_hash = $3 AND invite_expires_at > statement_timestamp()

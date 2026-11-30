@@ -128,6 +128,8 @@ Yeni tenant kurulumu, ilgili satırları ve `tenant.created` ile ilk `member.joi
 
 `0014_tenant_invitations.sql` davet süresini, şifreli teslim zarfını ve tenant izniyle sınırlı hesap eşleme işlevini ekler. Görünüm, teslim için hesap dilini ve hesabın etkinlik durumunu da sunar. Davet durumundaki üyelik, etkin tenant kapsamında ve doğrulanmış üyelik yönetimi yetkisiyle kullanıcı adresine eşlenir. Yeni adres asgari, parolasız kullanıcı kaydı oluşturur. Hesap eşleme, kota, üyelik ve olay aynı transaction'da işlenir. Token özeti geçerli hesap adresini, tenant ve üye kimliklerini bağlar. Teslim, kabul ve kaldırma şifreli zarfı temizler. Zarfın tek başına temizlenmesi üyelik revizyonunu değiştirmez.
 
+`tenants.settings` içindeki Faz 1 genel ayarları `locale`, `timezone` ve `branding.{primary,primaryContrast}` alanlarıdır. Yöneticinin kısmi güncellemesi diğer ayarları ve marka alanlarını korur. Üye kullanım okuması plan ve üyelikleri tek tenant kapsamlı sorgudan alır. Davet ayırma ile aynı aktif üye ve geçerli davet hesabını kullanır. Davet kabulü yalnız etkin üyelik sayısına bakar.
+
 `api_keys.token_hash` tüm Bearer token'ın SHA-256 özetidir. `prefix` görüntülenebilir ilk 12 karakterdir. Token'ın tenant bölümü RLS kapsamını seçer. Anahtarın sahibi, rolü, geçerlilik süresi ve iptal durumu doğrulanır. Oluşturma tekrarında gereken token, tenant ve aktöre bağlı sürümlü şifreli zarf olarak `tenant_creation_requests` tablosunda saklanır.
 
 TOTP, `auth_identities` satırında `provider = 'totp'` ve `subject = user_id` kullanır. Bekleyen kaydın şifreli sırrı oturum kimliği ve son kullanma zamanı ile saklanır. Etkin kayıt şifreli sırrı, son başarılı TOTP adımını ve kalan kurtarma kodlarının özetlerini taşır.
