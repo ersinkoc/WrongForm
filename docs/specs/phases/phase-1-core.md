@@ -1070,12 +1070,13 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Doğrulama: Canlı HTTP ve PostgreSQL testi OpenAPI'deki 31 tenant yönetim işlemini, geçerli Bearer anahtarını ve yönetim oturumu isteyen eklenti ucunu kapsadı. Yönetim kabuğu, genel oturum işlemleri ve yeniden etkinleştirme doğrulandı. `pnpm verify --maxWorkers=2` 1.230, `pnpm test:db` 44 testle geçti.
 
 ### P1-T18 — Tenancy, RBAC, workspace'ler
-- [ ] Durum
-- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h, P1-T18i, P1-T18j, P1-T18k, P1-T18l
-- Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
-- Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
+- [x] Durum
+- Bağımlılık: P1-T17c, P1-T17d, P1-T17e, P1-T17f, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h, P1-T18i, P1-T18j, P1-T18k, P1-T18l
+- Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5, `ADR 0131`
+- Dosyalar: `apps/server/src/services/tenancy/*`, `packages/kernel/src/permissions/*`, `packages/postgres/src/{permissions,platform-tenancy,tenant-*}.integration.test.ts`
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.
 - Kabul kriterleri: Yetki matrisi testi (her sistem rolü × her izin); API anahtarı kapsam aşımı reddedilir; askıya alınan tenant'ın tüm uçları 403 `tenant.suspended`.
+- Doğrulama: `authorization.test.ts` beş sistem rolünü 35 izinle karşılaştırdı. `tenant-api-keys.integration.test.ts` kapsam aşımında 403 döndüğünü doğruladı. `tenant-suspension.integration.test.ts` OpenAPI'deki 31 işleme, eklenti ucuna ve Bearer anahtarına askıya alma korumasını uyguladı ve yeniden etkinleştirmeyi sınadı. `pnpm verify --maxWorkers=1` 1.270, `pnpm test:db --maxWorkers=2` 51 testle geçti.
 
 ### P1-T19a — Eklenti kurulum kaydı ve sürüm izin onayı
 
@@ -1098,12 +1099,13 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Doğrulama: Postgres 19 ve canlı HTTP, yarışan etkinleştirme ve kapatma işlemlerinden birinin reddedildiğini, kurulum kapandığında bağımlı HTTP rotası ve event tüketicisinin durduğunu, ayar ve sır yazımlarının outbox hatasında geri alındığını doğruladı.
 
 ### P1-T19 — Eklenti yönetimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T18, P1-T15, P1-T19a, P1-T19b
 - Referans: `07 §4.2, §4.3`, `06 §9`
 - Dosyalar: `apps/server/src/services/plugins/*`
 - İş: açılışta `plugin_installations` senkronu; yeni izin isteyen sürümde `status: 'disabled'` + platform onayı; tenant etkinleştirme/devre dışı bırakma (`dependsOn` zinciri kontrolü), config ve sırların API'si; `plugin.enabled/disabled` event'leri; `config` vld şemasının JSON Schema'ya çevrilip admin'e verilmesi.
 - Kabul kriterleri: Bağımlı eklenti etkinken bağımlılığı devre dışı bırakılamaz; yeni izinli sürüm onaysız çalışmaz.
+- Doğrulama: `tenant-plugins.integration.test.ts` bağımlılık zincirini, ayar şemasını ve şifreli sır yazımını sınadı. `plugin-installations.integration.test.ts` izin bekleyen adayın ve bağımlısının migration ile sunucu girişinden önce durdurulduğunu, güncel onayın yeniden başlatmada uygulandığını doğruladı.
 
 ### P1-T20a — Yönetim olaylarının denetim kaydı ve tenant okuma ucu
 
@@ -1278,13 +1280,13 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Doğrulama: Canlı Chromium 51 eşleşmeyi 50 ve 1 kayıtlık iki sayfada okudu. Kaydedilmemiş form değişikliği devam sorgusuna yansımadı. UTC dönüşümü, ters aralık, sonuçsuz filtre, temizleme ve tenant değişimi sınandı. `pnpm verify --maxWorkers=1` 1.270, `pnpm test:db --maxWorkers=2` 51 testle geçti. Temiz Mailpit Compose kurulumu ve yeniden başlatma sonrası giriş başarılı. Altı npm sürümünün yayın yaşı için yerel provada geçici istisna kullanıldı.
 
 ### P1-T22 — `apps/admin` kabuğu ve ayar ekranları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T18k, P1-T22a, P1-T22b, P1-T22c, P1-T22d, P1-T22e, P1-T22f, P1-T22g
 - Referans: `07 §4.1–§4.3`
 - Dosyalar: `apps/admin/src/{main,router,app-shell,api}.tsx`, `pages/auth/*`, `pages/settings/*`, `pages/platform/*`
 - İş: küçük kendi router'ımız (History API + desen eşleme, kod bölme), `@wrongform/sdk` taslağı (Faz 1 uçları), oturum ve izin bağlamı, tenant değiştirici, gezinme. Sayfalar: giriş, MFA, magic link, davet kabul; ayarlar: genel, üyeler, roller, workspace'ler, API anahtarları, eklentiler (JSON Schema'dan otomatik config formu), audit; platform: tenant'lar, planlar, eklentiler, işler. i18n `tr`, `en`.
 - Kabul kriterleri: E2E: platform admin tenant oluşturur → owner davet eder → owner editör davet eder → editör eklenti ayarlarını göremez (izin).
-- Doğrulama: P1-T18k testi bu tarayıcı akışını hazır bildirim cephesiyle kapsar. SMTP taşıması P1-T17e kapsamındadır.
+- Doğrulama: `admin.integration.test.ts` derlenmiş uygulamada Chromium ve PostgreSQL ile platform yöneticisinin ilk sahibi davet etmesini, sahibin editörü davet etmesini ve editörün eklenti ayarlarına erişememesini doğruladı. `smtp.integration.test.ts` gerçek Mailpit üzerinden davet ve giriş bağlantısı teslimini sınadı. Her iki test 51 testlik `pnpm test:db --maxWorkers=2` koşusunda geçti.
 
 ### P1-T23a — `core-functions` eklentisinin dağıtımı
 
@@ -1464,6 +1466,8 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
 - Kabul kriterleri: Temiz makinede `docker compose up` → sihirbaz → giriş 5 dakikadan kısa sürede.
+- Yerel doğrulama: `6f2cc50` kaynak sürümünde geçici yayın yaşı istisnasıyla temiz Mailpit Compose kurulumu 46 saniyede ilk girişi tamamladı. Yeniden başlatma sonrası giriş geçti.
+- Açık doğrulama: `2026-11-30T20:52:01Z` temiz Docker derlemesi altı npm sürümünün yayın yaşı nedeniyle kilitli kurulumda durdu. En yeni sürüm için 24 saat eşiği `2026-12-01T17:35:38Z` sonrasında aşılır. Varsayılan kilitli kurulum ve sihirbaz provası bu eşikten sonra yeniden çalıştırılır.
 
 ### P1-T25a — Node ve tarayıcılarda izomorfik doğrulama
 - [x] Durum
@@ -1500,7 +1504,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Dosyalar: `.github/workflows/*`, `packages/engine/test/isomorphic.e2e.ts`
 - İş: CI'da verify + e2e + kapsam eşikleri + bundle boyut kontrolü. **İzomorfik test:** fast-check ile üretilen rastgele şemalar (geçerli ifadelerle) ve değer dizileri hem Node'da hem Playwright'ın Chromium/Firefox/WebKit'inde engine'den geçirilir; `FormState` serileştirilip karşılaştırılır.
 - Kabul kriterleri: 5.000 rastgele senaryoda sıfır sapma; CI süresi < 15 dk.
-- Yerel doğrulama: Node 26.13.1 ile kaynak denetiminde 1.264, PostgreSQL'de 51 test geçti. Üretim derlemesi, SDK API raporu ve 23.881 bayt gzip motor sınırı doğrulandı. Temiz Chromium Compose provasında ilk giriş SMTP ile 42, SMTP'siz 15 saniye sürdü. Playwright 1.65.1'in Noble imajında Node, Chromium, Firefox ve WebKit'te 5.000 senaryo 30,7 saniyede eşleşti.
+- Yerel doğrulama: `6f2cc50` kaynak sürümü Node 26.13.1 ile kaynak denetiminde 1.270 ve PostgreSQL'de 51 testle geçti. Üretim derlemesi, SDK API raporu ve 23.881 bayt gzip motor sınırı doğrulandı. Playwright 1.65.1'in Noble imajında Node ile Chromium, Firefox ve WebKit karşılaştırmalarının her birinde 5.000 senaryo eşleşti. Üç iş 47 saniyede tamamlandı. Kaynak ve derleme provasında altı npm sürümüne geçici yayın yaşı istisnası uygulandı.
 - Açık doğrulama: Barındırılan CI çalıştırmasının uçtan uca süresi.
 
 ## 4. Çıkış kapısı
