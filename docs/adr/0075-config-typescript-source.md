@@ -16,6 +16,8 @@ Yerel düzeltme Node'un yerleşik TypeScript desteğiyle `.ts` ve `.mts` dosyala
 
 Dosya tabanlı sunucu açılışı TypeScript kaynağı yayımlandığında tamamlanabilir. Ortam ayarları için ADR 0057 de geçerlidir.
 
-Yerel düzeltmede 861 kaynak testi geçti. `npm pack` arşivinden temiz kurulan paket Node 24 ve 26'da altı dağıtım testini geçti. ESM ve CommonJS için NodeNext tipleri doğrulandı. Yüklenen `wrongform.config.ts`, WrongForm şemasında havuz, çalışma modu ve oturum süresi varsayılanlarını aldı. `P1-T07g` yeni npm sürümlerini bekliyor.
+Yerel düzeltmede 861 kaynak testi geçti. `npm pack` arşivinden temiz kurulan paket Node 24 ve 26'da yedi dağıtım testini geçti. ESM ve CommonJS için NodeNext tipleri doğrulandı. Tek dosyayı okuyan `loadTypeScriptSource` girişi de dağıtım testinde doğrulandı.
+
+Ayrı WrongForm çalışma kopyasında Config ve EnvGuard aday arşivleriyle JSON'dan API, TypeScript ve ortam değişkenleriyle worker, yalnız ortam değişkenleriyle birleşik mod başlatıldı. Postgres, hazır olma ucu ve audit worker teslimi doğrulandı. Aday kopyada `pnpm verify` 1.235, `pnpm test:db` 44 testle geçti. `P1-T07g` yeni npm sürümlerini bekliyor.
 
 [Config npm dağıtımı](https://www.npmjs.com/package/@oxog/config/v/1.0.0)
