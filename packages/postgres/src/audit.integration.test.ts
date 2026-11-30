@@ -1,9 +1,10 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, EventCatalog, EventProcessor, newId, Outbox, PluginEvents, RequestContextStore } from '@wrongform/kernel'
+import { createIdentitySessions, createJsonLogWriter, EventCatalog, EventProcessor, newId, Outbox, PluginEvents, RequestContextStore } from '@wrongform/kernel'
 import { sessionCookies, startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -33,11 +34,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('captures core manageme
       const masterKey = Buffer.alloc(32, 41)
       const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy', 'plugins'])
       const queue = new PostgresJobQueue(url, () => {})
-      const debug = vi.fn<(fields: Readonly<Record<string, unknown>>, message: string) => void>()
+      const logs: unknown[] = []
+      const logWriter = createJsonLogWriter(new Writable({
+        write(chunk: Buffer, _encoding, done) { logs.push(JSON.parse(chunk.toString()) as unknown); done() },
+      }))
       const server = await startConfiguredServer({
         directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(),
-        corePackages: new Map([[id, installation.package]]), hookLogger: { warn() {}, error() {} },
-        logWriter: { debug, info() {}, warn() {}, error() {} },
+        corePackages: new Map([[id, installation.package]]), logWriter, hookLogger: { warn() {}, error() {} },
         config: { publicUrl: 'https://audit.example.test', database: { url, platformUrl: url }, masterKey: masterKey.toString('base64'),
           storage: { default: 'local' }, plugins: [deployment, example] },
         http: { hostname: '127.0.0.1', port: 0, adminDirectory: directory,
@@ -147,9 +150,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('captures core manageme
 
         await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1, $2, true)', [firstId, example.id])
         const observed = await emit('tenant.created', { slug: 'primary', planId: 'audit-demo' }, { id: firstId, type: 'tenant' })
-        await vi.waitFor(() => expect(debug).toHaveBeenCalledWith({
-          pluginId: example.id, tenantId: firstId, requestId: observed.correlationId,
-        }, 'Hello example observed tenant creation'), { timeout: 7_000, interval: 50 })
+        await vi.waitFor(() => expect(logs).toContainEqual(expect.objectContaining({
+          msg: 'Hello example observed tenant creation', levelName: 'info', pluginId: example.id, tenantId: firstId,
+          requestId: observed.correlationId,
+        })), { timeout: 7_000, interval: 50 })
       } finally { await server.stop() }
     })
   } finally { await rm(directory, { recursive: true, force: true }) }

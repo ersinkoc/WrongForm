@@ -15,7 +15,7 @@ test('registers the server contributions and serves a fixed greeting', async () 
   const route = vi.fn<PluginHttpContext['route']>()
   server({
     fields: { register: field }, functions: { register: fn }, hooks: { on: hook },
-    events: { on }, http: { route }, log: { debug: vi.fn() },
+    events: { on }, http: { route }, log: { info: vi.fn() },
   })
 
   expect(field).toHaveBeenCalledExactlyOnceWith(helloField)

@@ -745,12 +745,13 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 ### P1-T16i — Eklenti log bağlamı
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T16ia
 - Referans: `01 §12`, `02 §8`, `06 §7`, `ADR 0078`
-- Dosyalar: `packages/kernel/src/{index,plugins/*}.ts`, `apps/server/src/{main,cli}.ts`
+- Dosyalar: `packages/kernel/{package.json,src/{index,logging/json-log-writer*}.ts}`, `apps/server/src/serve-cli.ts`, `plugins/example-hello/src/{server,registration.test}.ts`, `packages/postgres/src/audit.integration.test.ts`, `pnpm-{workspace,lock}.yaml`
 - İş: Kernel'in eklenti log yazıcısını `@oxog/log` JSON taşıyıcısına ve sunucu CLI çıktı akışına bağla.
-- Açık bağımlılık: `@oxog/log@1.0.1` npm dağıtımında tip bildirimleri eksik.
+- Kabul kriterleri: Yayımlanmış Log ve Pigment arşivlerinin ESM ve CommonJS girişleri açılır. Log'un ana ve alt girişlerinin NodeNext tipleri çözülür. CLI, bağlamlı ve maskelenmiş JSON kayıtlarını stderr'e yazar. Hazır olma bildirimi stdout'ta kalır. Gerçek PostgreSQL olayından eklenti, tenant ve korelasyon kimlikleriyle JSON satırı yazılır.
+- Doğrulama: Log `1.1.0` ve Pigment `1.1.0` npm arşivleriyle NodeNext ve JSON akış kontrolleri geçti. `pnpm verify --maxWorkers=2` 1.242, PostgreSQL paketi 49 testle geçti. Gerçek eklenti olayı bağlam kimlikleriyle JSON olarak işlendi.
 
 ### P1-T17a — Postgres yönetim oturumları ve HTTP kimliği
 

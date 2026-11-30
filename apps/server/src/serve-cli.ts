@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { stderr, stdout } from 'node:process'
+import { stdout } from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { jsonParser } from '@oxog/config'
-import { createDatabasePools, opaqueTokenSchema, parseWrongformConfig, WfError } from '@wrongform/kernel'
+import { createDatabasePools, createJsonLogWriter, opaqueTokenSchema, parseWrongformConfig, WfError } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor, SubscribeOutbox, WrongformConfig } from '@wrongform/kernel'
 import { startConfiguredServer } from './configured-server.js'
 import type { ConfiguredServerOptions } from './configured-server.js'
@@ -77,6 +77,7 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
   if (!platformUrl) throw new WfError('validation.server_platform_database', 'The platform role connection is required')
   signal.throwIfAborted()
   const installationPool = infrastructure.driver({ url: installationUrl, max: 1 })
+  const logWriter = createJsonLogWriter()
   let database: DatabasePools | undefined
   let queue: ReturnType<CliInfrastructure['queue']>
   let subscribe: SubscribeOutbox
@@ -89,7 +90,7 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
     await verifyDatabaseTarget(installationPool, database)
     signal.throwIfAborted()
     subscribe = infrastructure.subscribe(platformUrl)
-    queue = infrastructure.queue(platformUrl, () => stderr.write('WrongForm PostgreSQL queue error\n'))
+    queue = infrastructure.queue(platformUrl, () => logWriter.error({}, 'WrongForm PostgreSQL queue error'))
   } catch (error) {
     try { await close() } catch (cleanup) { throw new AggregateError([error, cleanup], 'Server connection setup and cleanup failed', { cause: cleanup }) }
     throw error
@@ -97,7 +98,7 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
   return startConfiguredServer({ config, directory, database, installationPool, queue, subscribe,
     ...(http && { http }), corePackages: firstPartyCorePackages(),
     closeInfrastructure: async () => { try { await queue.close() } finally { await close() } },
-    hookLogger: { warn() { stderr.write('WrongForm server warning\n') }, error() { stderr.write('WrongForm server error\n') } },
+    logWriter, hookLogger: logWriter,
   }, signal)
 }
 
