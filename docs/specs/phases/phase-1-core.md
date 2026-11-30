@@ -815,13 +815,34 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: küçük kendi router'ımız (History API + desen eşleme, kod bölme), `@wrongform/sdk` taslağı (Faz 1 uçları), oturum ve izin bağlamı, tenant değiştirici, gezinme. Sayfalar: giriş, MFA, magic link, davet kabul; ayarlar: genel, üyeler, roller, workspace'ler, API anahtarları, eklentiler (JSON Schema'dan otomatik config formu), audit; platform: tenant'lar, planlar, eklentiler, işler. i18n `tr`, `en`.
 - Kabul kriterleri: E2E: platform admin tenant oluşturur → owner davet eder → owner editör davet eder → editör eklenti ayarlarını göremez (izin) .
 
+### P1-T23a — `core-functions` eklentisinin dağıtımı
+
+- [x] Durum
+- Bağımlılık: P1-T05, P1-T14, P1-T15
+- Referans: `05 §6`, `06 §8`, `ADR 0076`
+- Dosyalar: `plugins/core-functions/*`, `packages/plugin-sdk/{src/client.ts,api.md}`, `packages/testing/src/purity*.ts`, `pnpm-lock.yaml`
+- İş: Standart fonksiyon kataloğunu public SDK'dan sun. Kataloğu sunucu ve runtime girişlerinde kaydet, CLI ile dağıtımı paketle.
+- Kabul kriterleri: İki giriş aynı kataloğu WFX çağrı adlarıyla birer kez kaydeder. CLI dağıtımın bütünlüğünü ve iki girişin uyumluluğunu doğrular.
+- Doğrulama: Kernel kurulum kontrolünde 54 fonksiyon kaydedildi ve runtime girişinin metadata'sı bulundu. İki girişin kayıt testi ve CLI uyumluluk denetimi geçer.
+
+### P1-T23b — `example-hello` eklentisinin dağıtımı
+
+- [x] Durum
+- Bağımlılık: P1-T14, P1-T15
+- Referans: `06 §5, §8–§10`, `07 §1`, `ADR 0077`
+- Dosyalar: `plugins/example-hello/*`, `pnpm-lock.yaml`
+- İş: Örnek alanı, WFX fonksiyonunu, hook'u, event aboneliğini ve HTTP rotasını public SDK ile kaydet. Dört girişi CLI ile paketle.
+- Kabul kriterleri: Sunucu ve üç istemci girişindeki kayıtlar test edilir. CLI dört girişin bütünlüğünü ve uyumluluğunu doğrular.
+- Doğrulama: Dört girişin kaynak kayıt testleri ve paket üzerinde `wrongform-plugin check` geçer.
+
 ### P1-T23 — `core-functions` ve `example-hello` eklentileri
 - [ ] Durum
-- Bağımlılık: P1-T05, P1-T14, P1-T16
+- Bağımlılık: P1-T23a, P1-T23b, P1-T16
 - Referans: `05 §6`, `06 §8`
 - Dosyalar: `plugins/core-functions/*`, `plugins/example-hello/*`, `apps/server/test/plugin-environments.e2e.ts`
 - İş: `core-functions` engine stdlib'ini `functions` registry'sine kaydeder (sunucu ve runtime). `example-hello`: bir alan tipi (`hello`), bir fonksiyon (`hello.greet`), bir hook (`form.beforePublish` no-op), bir event aboneliği, bir HTTP route, dört entry. E2E testi: sunucu açılır, eklenti `installed`; Playwright ile bir test sayfası import map üzerinden `runtime`, `builder`, `print` bundle'larını yükler ve kayıtların gerçekleştiğini doğrular.
 - Kabul kriterleri: Çıkış kapısının ilk maddesi bu testle kanıtlanır.
+- Sunucu entegrasyonu: Gerçek eklenti bağlamı `ctx.http.route` ve `ctx.log` katkılarını karşılamalıdır. CLI uyumluluk testi rota kaydını kendi test bağlamında doğrular.
 
 ### P1-T24 — Paketleme ve kurulum
 - [ ] Durum

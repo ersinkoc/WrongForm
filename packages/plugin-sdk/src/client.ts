@@ -1,3 +1,4 @@
+export { standardFunctions } from '@wrongform/engine'
 export * from './runtime.js'
 export * from './builder.js'
 export * from './print.js'

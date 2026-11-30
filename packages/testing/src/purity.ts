@@ -11,6 +11,17 @@ function freezeInput(value: unknown, visited = new WeakSet<object>()): void {
   Object.freeze(value)
 }
 
+function snapshotGlobalKeys(): ReadonlyMap<PropertyKey, PropertyDescriptor | undefined> {
+  const descriptors = new Map<PropertyKey, PropertyDescriptor | undefined>()
+  let pending = Reflect.ownKeys(globalThis)
+  while (pending.length > 0) {
+    for (const key of pending) descriptors.set(key, Reflect.getOwnPropertyDescriptor(globalThis, key))
+    // Node may initialize a lazy web API and add globals during descriptor lookup.
+    pending = Reflect.ownKeys(globalThis).filter(key => !descriptors.has(key))
+  }
+  return descriptors
+}
+
 export function checkPurity<Input>(input: Input, run: (input: Input) => unknown): readonly PurityIssue[] {
   const issues = new Set<PurityIssue>()
   const interruption = new Error('Impure operation')
@@ -18,7 +29,7 @@ export function checkPurity<Input>(input: Input, run: (input: Input) => unknown)
     issues.add(code)
     throw interruption
   }
-  const keys = new Map(Reflect.ownKeys(globalThis).map(key => [key, Reflect.getOwnPropertyDescriptor(globalThis, key)]))
+  const keys = snapshotGlobalKeys()
   const clock = Date.now
   const random = Math.random
   const fetch = globalThis.fetch

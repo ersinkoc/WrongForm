@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { checkPurity } from './purity.js'
 
 test('detects named nondeterminism and restores the originals and global keys', () => {
@@ -23,4 +23,20 @@ test('checks frozen inputs, asynchronous callbacks and unequal outputs', () => {
   let count = 0
   expect(checkPurity(null, () => ++count)).toContain('purity.result_changed')
   expect(checkPurity({ value: 1 }, input => ({ result: input.value + 1 }))).toEqual([])
+})
+
+test('preserves runtime keys created during the initial global descriptor reads', () => {
+  const runtimeKey = Symbol('lazy runtime dispatch')
+  const getDescriptor = Reflect.getOwnPropertyDescriptor
+  const read = vi.spyOn(Reflect, 'getOwnPropertyDescriptor').mockImplementation((target, key) => {
+    if (target === globalThis && key === 'FormData') Reflect.set(globalThis, runtimeKey, true)
+    return getDescriptor(target, key)
+  })
+  try {
+    expect(checkPurity('sample', value => value)).toEqual([])
+    expect(Reflect.has(globalThis, runtimeKey)).toBe(true)
+  } finally {
+    read.mockRestore()
+    Reflect.deleteProperty(globalThis, runtimeKey)
+  }
 })

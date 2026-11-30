@@ -427,6 +427,10 @@ Inspector verilmezse builder, `propsSchema`'dan otomatik bir props formu üretir
 
 Renderer'ın alan durumu engine'in public `NodeState` tipini kullanır. Yükleme cephesi `upload(file, { signal?, onProgress? })` ile bir şema dosya referansı döner. İstemci girişinde paylaşılan tanım yardımcıları da bulunur.
 
+Engine'in salt okunur `standardFunctions` kataloğu hem `@wrongform/plugin-sdk` hem `@wrongform/plugin-sdk/client` üzerinden kullanılabilir. `core-functions` kayıt işlevini sunucu ve runtime girişleri arasında paylaşır.
+
+`plugins/example-hello`, `example-hello/hello` alanını ve `hello.greet(name)` fonksiyonunu gösterir. Alan sunucuda ve runtime'da aynı şemayı kullanır. Builder alanı palete ekler, print değeri metin olarak gösterir. Örneğin sunucu katkıları ve izinleri ADR 0077'de tanımlanır.
+
 ## 9. İzinler
 
 | İzin | Verdiği |
@@ -474,6 +478,8 @@ Uyumluluk kontrolleri:
 7. `en` dilinde tüm mesaj anahtarları mevcut.
 
 `checkPlugin(plugin, options)` kontrol sonucunu yapılandırılmış sorun listesi olarak döndürür. `runConformance` aynı sonucu Vitest koşusunda doğrular. Şemadan üretilemeyen değerler ve gerçek eski props örnekleri test seçeneklerinde verilir. Saflık denetimi iki eşdeğer çağrıyı, dondurulmuş girdileri, saat ve rastgelelik erişimini ve global anahtar değişikliğini kontrol eder.
+
+Saflık denetimi, başlangıçtaki global özellik tanımlayıcılarını okurken çalışma zamanının oluşturduğu global anahtarları başlangıç durumuna dahil eder. Eklenti çağrısının eklediği veya sildiği anahtarlar saflık hatası üretir.
 
 Kayıtlı alan bileşeni yerel adıyla paylaşılmış alan tanımından fixture alır. Runtime renderer React ve jsdom ile üç modda mount edilir. Inspector ve printer aynı fixture ile mount edilir. Kontrol her mount'ı kapatır ve DOM global bağlantılarını geri yükler.
 

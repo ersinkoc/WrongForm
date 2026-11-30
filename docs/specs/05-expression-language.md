@@ -116,6 +116,8 @@ Engine listeleri öğe tipiyle, kayıtları isteğe bağlı alan tipleriyle ve b
 
 Uygulama `packages/engine/src/stdlib/`; kayıt `plugins/core-functions` üzerinden (dogfooding). "Tembel" (lazy) argümanlar `$item` bağlamında her öğe için ayrı değerlendirilir.
 
+`core-functions`, SDK'nın `standardFunctions` kataloğundaki her tanımı sunucu ve runtime `functions` registry'lerine aynı WFX adıyla kaydeder. Örneğin `upper` ve `sum` ön eksiz çağrılır.
+
 | Fonksiyon | İmza | Not |
 | --- | --- | --- |
 | `if` | `(cond, a, b) → T` | `a`, `b` tembel |
