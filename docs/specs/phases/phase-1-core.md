@@ -929,9 +929,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Tarayıcıdaki kuruluş oluşturma e-posta ile ilk sahip davetini kuyruğa alır. Davet kabul edilene kadar tenant erişimi verilmez. Süresi dolmuş davet aynı alıcıya yenilenir ve eski bağlantı geçersiz kalır. Sahibin daveti ve normal girişi ardından editör daveti ve eklenti erişim reddi doğrulanır. Bildirim kullanılamadığında e-posta ile oluşturma 503 döner ve kısmi kayıt bırakmaz.
 - Doğrulama: Chromium canlı HTTP ve PostgreSQL üzerinde ilk sahip davetini, idempotent yeniden gönderimi, kabul öncesi erişim yokluğunu, editör davetini ve eklenti erişim reddini kapsadı. Bildirim kullanılamadığında 503 yanıtı ve boş kayıtlar doğrulandı. `pnpm verify --maxWorkers=2`, `pnpm test:db`, `pnpm build` ve `deploy/smoke.sh` geçti.
 
+### P1-T18l — Askıya alınan tenant'ın HTTP erişimi
+
+- [x] Durum
+- Bağımlılık: P1-T16j, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h, P1-T18i, P1-T19b, P1-T20a
+- Referans: `07 §4.1–§4.3, §6`, bu dosya §2.5, `ADR 0087`, `ADR 0089`, `ADR 0092`
+- Dosyalar: `packages/postgres/src/tenant-suspension.integration.test.ts`
+- İş: Çalışan sunucunun tenant yönetim işlemlerini OpenAPI envanteriyle karşılaştır. Kuruluşu platform API'siyle askıya al ve yeniden etkinleştir.
+- Kabul kriterleri: Askıda tüm tenant yönetim işlemleri ve kimlik isteyen eklenti ucu geçerli tenant kimlik bilgileriyle `403 tenant.suspended` döner. Reddedilen işlemler tenant yönetim olayı üretmez. Profil, çıkış, başka tenant seçimi ve platform yönetimi çalışır. Yeniden etkinleştirme mevcut oturum ve anahtarla erişimi geri getirir. Geçerli davetin askıda reddedilmesi P1-T18h testinde doğrulanır.
+- Doğrulama: Canlı HTTP ve PostgreSQL testi OpenAPI'deki 31 tenant yönetim işlemini, geçerli Bearer anahtarını ve yönetim oturumu isteyen eklenti ucunu kapsadı. Yönetim kabuğu, genel oturum işlemleri ve yeniden etkinleştirme doğrulandı. `pnpm verify --maxWorkers=2` 1.230, `pnpm test:db` 44 testle geçti.
+
 ### P1-T18 — Tenancy, RBAC, workspace'ler
 - [ ] Durum
-- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h, P1-T18i, P1-T18j, P1-T18k
+- Bağımlılık: P1-T17, P1-T18a, P1-T18b, P1-T18c, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h, P1-T18i, P1-T18j, P1-T18k, P1-T18l
 - Referans: `07 §4.2, §4.3, §6`, bu dosya §2.5
 - Dosyalar: `apps/server/src/services/tenancy/*`, `services/authz/*`
 - İş: tenant oluşturma (sistem rolleri + kök workspace ile), plan ve kota tanımları, üye davet/kabul/çıkarma, rol CRUD, workspace ağacı ve grant'ler, izin çözümleme ve önbellek, API anahtarları (kapsam alt küme kuralı), platform API'si.
