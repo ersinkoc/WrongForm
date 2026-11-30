@@ -936,9 +936,9 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 - [?] Durum
 - Bağımlılık: P1-T17ja
-- Referans: bu dosya §2.4, `07 §4.1`, `03 §3`
+- Referans: bu dosya §2.4, `07 §4.1`, `03 §3`, `ADR 0127`, Faz 7 §2.2
 - İş: `DELETE /api/v1/me/totp` için faktör kaldırmayı uygula.
-- Kabul kriterleri: Geçerli MFA zorunluluğu korunur. İzin verilen kaldırma işlemi oturum güvenliğini ve denetim kaydını korur.
+- Kabul kriterleri: Platform yöneticisi için geçerli MFA politikası kaldırmayı engeller. İsteğe bağlı TOTP kaydı olan hesabın geçerli oturumu, bağlı CSRF ve kullanılmamış güncel TOTP kodu kaldırmaya izin verir. Başarılı kaldırmanın ardından hesabın bütün oturumları geçersizdir. Denetim kaydı yazılamazsa faktör ve oturumlar korunur.
 - Onay: [ADR 0127](../../adr/0127-totp-self-service-removal.md), faktör ve kurtarma özetlerinin silinmesi için operatör kararı bekler.
 
 ### P1-T17 — Kimlik servisi ve auth eklentileri

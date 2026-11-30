@@ -9,7 +9,9 @@ API şartnamesindeki `DELETE /api/v1/me/totp` için kaldırma kanıtı, zorunlu 
 ## Karar
 
 - Geçerli yönetim oturumu, bağlı CSRF ve kullanılmamış güncel TOTP kodu gerekir. Oturumda önceki MFA doğrulaması veya kurtarma kodu tek başına yeterli değildir.
-- Kurulum ya da tenant politikası MFA gerektiriyorsa istek reddedilir. Mevcut TOTP kodu doğrulama kotası kaldırma için de geçerlidir.
+- Faz 1’de kaldırmayı engelleyen kurulum politikası `security.mfaRequiredForPlatformAdmins` ayarına tabidir. Ayar etkinse platform yöneticisinin isteği reddedilir. Platform API uçları MFA doğrulaması ister.
+- Faz 7’de P7-T05 kapsamındaki tenant politikaları, hesabın bütün aktif tenant üyelikleri ve bu üyeliklerin rolleri üzerinden değerlendirilir. Bu politikalardan biri MFA gerektiriyorsa bütün tenant seçimlerinde istek reddedilir.
+- Mevcut TOTP kodu doğrulama kotası kaldırma için de geçerlidir.
 - İzinli işlem hesap kilidi altında etkin faktör kaydını ve uygulamanın sakladığı şifreli sır ile kurtarma kodu özetlerini siler. Tüm oturumlar aynı transaction'da iptal edilir ve denetim olayı kaydedilir. Yanıt yönetim cookie'lerini sona erdirir.
 
 ## Sonuçlar
