@@ -1,16 +1,28 @@
 import { createWrongformClient, csrfFromCookie, WrongformApiError } from '@wrongform/sdk'
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import type { WrongformClient } from '@wrongform/sdk'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { AccountProfile, WrongformClient } from '@wrongform/sdk'
 import type { ReactNode } from 'react'
 import { useMessages } from './i18n.js'
 import type { Message } from './i18n.js'
 import styles from './app.module.css'
 
 const ApiContext = createContext<WrongformClient | null>(null)
+const ProfileContext = createContext<AccountProfile | null>(null)
+const readCsrf = () => csrfFromCookie(document.cookie)
 
 export function ApiProvider({ children }: { readonly children: ReactNode }) {
-  const [client] = useState(() => createWrongformClient({ csrfToken: () => csrfFromCookie(document.cookie) }))
+  const [client] = useState(() => createWrongformClient({ csrfToken: readCsrf }))
   return <ApiContext value={client}>{children}</ApiContext>
+}
+
+export function TenantScope({ profile, children }: { readonly profile: AccountProfile; readonly children: ReactNode }) {
+  const tenantId = profile.activeTenantId
+  const client = useMemo(() => createWrongformClient({ csrfToken: readCsrf, ...(tenantId && { tenantId }) }), [tenantId])
+  return <ProfileContext value={profile}><ApiContext value={client}>{children}</ApiContext></ProfileContext>
+}
+
+export function useTenantPermissions(): readonly string[] {
+  return useContext(ProfileContext)?.permissions.tenant ?? []
 }
 
 export function useApi(): WrongformClient {
@@ -32,6 +44,14 @@ function errorKey(error: unknown): Message {
     case 'invitation.not_found': return 'error.invitation'
     case 'conflict.totp_enrolled': return 'error.enrolled'
     case 'plugin.unavailable': return 'error.unavailable'
+    case 'conflict.stale': return 'error.stale'
+    case 'conflict.tenant_changed': return 'error.tenantChanged'
+    case 'conflict.last_owner': return 'error.lastOwner'
+    case 'conflict.role_in_use': return 'error.roleInUse'
+    case 'conflict.workspace_in_use': return 'error.workspaceInUse'
+    case 'conflict.workspace_cycle': return 'error.workspaceCycle'
+    case 'quota.members': return 'error.memberQuota'
+    case 'validation.failed': return 'error.invalidForm'
     default: return 'error.generic'
   }
 }

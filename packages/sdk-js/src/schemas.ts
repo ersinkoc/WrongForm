@@ -28,6 +28,29 @@ const platformTenant = v.object({ id: v.string(), slug: v.string(), name: v.stri
 export const platformTenantsSchema = v.object({ items: v.array(platformTenant), nextCursor: v.string().nullable() })
 export const problemSchema = v.object({ code: v.string(), requestId: v.string().optional() })
 
+const member = v.object({ id: v.string(), userId: v.string(), email: v.string(), name: v.string(), roleId: v.string(),
+  status: v.enum(['active', 'invited']), createdAt: v.string() })
+const role = v.object({ id: v.string(), key: v.string(), name: v.string(), permissions: strings, isSystem: v.boolean() })
+const workspace = v.object({ id: v.string(), parentId: v.string().nullable(), name: v.string(), createdAt: v.string() })
+const grant = v.object({ id: v.string(), workspaceId: v.string(), principalType: v.enum(['user', 'role']), principalId: v.string(), permissions: strings })
+const apiKey = v.object({ id: v.string(), name: v.string(), prefix: v.string(), scopes: strings, createdBy: v.string(), createdAt: v.string(),
+  expiresAt: v.string().nullable(), lastUsedAt: v.string().nullable(), revokedAt: v.string().nullable() })
+export const managementSchemas = { member, role, workspace, grant, apiKey }
+export const invitationSchema = v.object({ id: v.string(), roleId: v.string(), status: v.literal('invited'), expiresAt: v.string() })
+export const issuedKeySchema = v.object({ key: apiKey, token: v.string() })
+export const managementPages = {
+  members: v.object({ items: v.array(member), nextCursor: v.string().nullable() }),
+  roles: v.object({ items: v.array(role), nextCursor: v.string().nullable() }),
+  workspaces: v.object({ items: v.array(workspace), nextCursor: v.string().nullable() }),
+  grants: v.object({ items: v.array(grant), nextCursor: v.string().nullable() }),
+  apiKeys: v.object({ items: v.array(apiKey), nextCursor: v.string().nullable() }),
+}
+export type TenantMember = v.infer<typeof member>
+export type TenantRole = v.infer<typeof role>
+export type Workspace = v.infer<typeof workspace>
+export type WorkspaceGrant = v.infer<typeof grant>
+export type TenantApiKey = v.infer<typeof apiKey>
+
 export type AccountProfile = v.infer<typeof profileSchema>
 export type LoginResult = v.infer<typeof loginSchema>
 export type TotpEnrollment = v.infer<typeof totpSchema>

@@ -105,6 +105,10 @@ export function createHttpAdapter(
         return dispatch()
       }
       checkSessionCsrf(request, identity)
+      const expectedTenant = request.headers.get('x-wf-tenant')
+      if (route.authentication === 'required' && expectedTenant !== null && expectedTenant !== identity.tenantId) {
+        throw new WfError('conflict.tenant_changed', 'The active tenant has changed')
+      }
       return requests.run({
         ...scope,
         tenantId: identity.tenantId,

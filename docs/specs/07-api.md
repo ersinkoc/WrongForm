@@ -26,6 +26,7 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 - Filtreleme: `?filter=<url-encoded JSON>` sadece submissions (`phase-3 §2.7`) ve audit (§4.2) uçlarında.
 - Idempotency: `POST` uçları `Idempotency-Key` header'ını kabul eder; 24 saat boyunca aynı anahtar aynı yanıtı döner.
 - Eşzamanlılık: güncellemelerde `If-Match: <etag>`; uyuşmazlıkta `409 conflict.stale`.
+- Tenant kimliği gerektiren isteklerde `X-WF-Tenant` verilirse doğrulanmış etkin tenant ile eşleşmelidir. Uyuşmazlık işleyici çağrılmadan `409 conflict.tenant_changed` döner. Başlık oturum kapsamını veya izinleri değiştirmez.
 - Hız limiti uygulanan yanıtlar önbelleğe alınmaz ve `RateLimit-Limit`, `RateLimit-Remaining` ve `RateLimit-Reset` başlıklarını taşır. Sonuncusu, pencerede yeni kapasiteye kadar kalan saniyedir. Limit dolduğunda yanıt `429 rate_limited` ve aynı saniye değeriyle `Retry-After` taşır.
 - Yetki: her uç bir izin gerektirir (`resource:action`). Tablo §4'te.
 
@@ -105,6 +106,8 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 | `GET/POST/PATCH/DELETE /api/v1/themes` | `themes:manage` (Faz 3) |
 | `GET/POST/DELETE /api/v1/domains`, `POST /domains/:id/verify` | `domains:manage` (Faz 3) |
 | `GET /api/v1/audit` | `audit:read` |
+
+Yönetim uygulaması genel ayarlar ile `/admin/settings/members`, `/admin/settings/roles`, `/admin/settings/workspaces` ve `/admin/settings/api-keys` ekranlarında etkin tenant kimliğini isteğe bağlar. Düzenlemeler açıldığında alınan ETag ile gönderilir. Sürüm uyuşmazlığında sunucudaki değeri yeniden okumak kullanıcı eylemidir. Oluşturulan API anahtarı kapatılana kadar sonuç ekranında gösterilir. Anahtar tarayıcının kalıcı depolamasına yazılmaz.
 
 `GET /api/v1/audit`, etkin tenant'ın denetim kayıtlarını azalan `seq` sırasıyla sayfalar. Öğeler `{ id, seq, occurredAt, actor: { type, id }, action, subject: { type, id }, data, sourceEventId }` biçimindedir. `seq` ondalık metindir. `filter` nesnesinin isteğe bağlı `{ actor: { type?, id? }, action?, from?, to?, subject: { type?, id? } }` alanları birlikte uygulanır. `from` dahil, `to` hariç ISO 8601 zamanıdır. Tarih filtreleri milisaniye hassasiyetini ve `±15:59` aralığındaki UTC farklarını destekler. Geçersiz alanlar veya ters zaman aralığı `422` döner. Devam sayfası aynı filtreyle istenir. Platform denetim kayıtları bu tenant ucunda görünmez.
 

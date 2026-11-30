@@ -68,6 +68,7 @@
 .stats dd, .details dd { margin: 0; }
 .details { display: flex; flex-wrap: wrap; gap: 1rem 3rem; overflow-wrap: anywhere; }
 .tablePanel { inline-size: 100%; padding: 0; overflow: auto; }
+.pageHeading { display: flex; flex-wrap: wrap; inline-size: 100%; align-items: center; justify-content: space-between; gap: 1rem; }
 
 @media (max-width: 48rem) {
   .publicFrame, .shell { grid-template-columns: minmax(0, 1fr); }

@@ -275,6 +275,9 @@ importers:
 
   apps/admin:
     dependencies:
+      '@oxog/formkeeper':
+        specifier: 1.0.2
+        version: 1.0.2(react@19.3.1)
       '@oxog/i18n':
         specifier: 0.1.2
         version: 0.1.2
@@ -1036,6 +1039,21 @@ packages:
   '@oxog/emitter@1.1.0':
     resolution: {integrity: sha512-NDHaftKJbvptcRm6/6KzFeYiWg3hNkGnnyW3WeggFuzSmDOkfs/8Zt6ncVJCd+fcd92+qbf4jrTiZ29PhDGpEw==}
     engines: {node: '>=18'}
+
+  '@oxog/formkeeper@1.0.2':
+    resolution: {integrity: sha512-on5vTKyTdrRd/gUw2MT6Yp5rIeOlWboS1MKHo1PtOgSeN1tyktE06y5sJQNDxZLuY9lQjeyXXEyMfrPHyi+6mw==}
+    engines: {node: '>=18.0.0'}
+    peerDependencies:
+      react: '>=17.0.0'
+      svelte: '>=3.0.0'
+      vue: '>=3.0.0'
+    peerDependenciesMeta:
+      react:
+        optional: true
+      svelte:
+        optional: true
+      vue:
+        optional: true
 
   '@oxog/health@1.0.1':
     resolution: {integrity: sha512-xI+AQ+f0TOn1zxSsvER+mc/7UaWHQlA0pwQYoUVKLacXzERfOzC0Th3rzqCFsVGTT5RXYeg4KoW559cVW0D/bg==}
@@ -3458,6 +3476,10 @@ snapshots:
       react: 19.3.1
 
   '@oxog/emitter@1.1.0': {}
+
+  '@oxog/formkeeper@1.0.2(react@19.3.1)':
+    optionalDependencies:
+      react: 19.3.1
 
   '@oxog/health@1.0.1': {}
 

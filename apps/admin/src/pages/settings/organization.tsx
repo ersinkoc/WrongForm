@@ -1,18 +1,53 @@
+import { v } from '@oxog/vld'
 import { Button, Card } from '@wrongform/ui'
-import { useCallback } from 'react'
-import { RequestError, useApi, useResource } from '../../api.js'
+import type { Revision, TenantDetails } from '@wrongform/sdk'
+import { useCallback, useState } from 'react'
+import { RequestError, useApi, useResource, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import styles from '../../app.module.css'
+import { SettingsForm, TextField } from './settings-form.js'
+import management from './settings.module.css'
+
+const color = v.string().trim().regex(/^(?:#[0-9a-f]{3}|#[0-9a-f]{6})?$/iu).transform(value => value.toLowerCase() || null)
+const settings = v.strictObject({ name: v.string().trim().min(1).max(160), locale: v.string().trim().min(2).max(64),
+  timezone: v.string().trim().min(1).max(128).refine(value => {
+    try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false }
+  }, 'Invalid time zone.'), primary: color, primaryContrast: color })
+
+function EditOrganization({ record, onSaved }: { readonly record: Revision<TenantDetails>; readonly onSaved: (updated: Revision<TenantDetails>) => void }) {
+  const { t } = useMessages()
+  const client = useApi()
+  const { value: tenant, etag } = record
+  return <Card className={management.settingsCard}>
+    <SettingsForm initial={{ name: tenant.name, locale: tenant.settings.locale, timezone: tenant.settings.timezone,
+      primary: tenant.settings.branding.primary ?? '', primaryContrast: tenant.settings.branding.primaryContrast ?? '' }}
+      schema={settings} save={async ({ name, locale, timezone, primary, primaryContrast }) => {
+        onSaved(await client.updateTenant({ name, settings: { locale, timezone, branding: { primary, primaryContrast } } }, etag))
+      }}>
+      {form => <>
+        <TextField form={form} name="name" label={t('settings.name')} maxLength={160} required />
+        <TextField form={form} name="locale" label={t('tenant.locale')} placeholder="tr-TR" required />
+        <TextField form={form} name="timezone" label={t('tenant.timezone')} placeholder="Europe/Istanbul" required />
+        <TextField form={form} name="primary" label={t('tenant.primary')} placeholder="#1e40af" />
+        <TextField form={form} name="primaryContrast" label={t('tenant.primaryContrast')} placeholder="#ffffff" />
+      </>}
+    </SettingsForm>
+  </Card>
+}
 
 export default function Organization() {
   const client = useApi()
   const { t, formatNumber } = useMessages()
-  const load = useCallback((signal: AbortSignal) => Promise.all([client.tenant(signal), client.usage(signal)]), [client])
+  const editable = useTenantPermissions().includes('tenant:manage')
+  const load = useCallback((signal: AbortSignal) => Promise.all([client.tenantRevision(signal), client.usage(signal)]), [client])
   const [data, retry] = useResource(load)
+  const [saved, setSaved] = useState<Revision<TenantDetails> | null>(null)
   if (data.kind === 'loading') return <><h1>{t('navigation.general')}</h1><p role="status">{t('app.loading')}</p></>
   if (data.kind === 'error') return <><h1>{t('navigation.general')}</h1><RequestError error={data.error} />
     <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>
-  const [tenant, { usage, limits }] = data.value
+  const [current, { usage, limits }] = data.value
+  const record = saved ?? current
+  const tenant = record.value
   return <>
     <h1>{tenant.name}</h1>
     <div className={styles.stats}>
@@ -20,11 +55,15 @@ export default function Organization() {
       <Card><dl><dt>{t('tenant.members')}</dt><dd>{formatNumber(usage.members)}</dd></dl></Card>
       <Card><dl><dt>{t('tenant.limit')}</dt><dd>{limits.members === null ? t('app.unlimited') : formatNumber(limits.members)}</dd></dl></Card>
     </div>
-    <Card>
+    {editable ? <>
+      <EditOrganization key={record.etag} record={record} onSaved={setSaved} />
+      {saved && <p role="status">{t('settings.saved')}</p>}
+      <Button variant="secondary" onClick={() => { setSaved(null); retry() }}>{t('settings.reload')}</Button>
+    </> : <Card>
       <dl className={styles.details}>
         <div><dt>{t('tenant.locale')}</dt><dd>{tenant.settings.locale}</dd></div>
         <div><dt>{t('tenant.timezone')}</dt><dd>{tenant.settings.timezone}</dd></div>
       </dl>
-    </Card>
+    </Card>}
   </>
 }

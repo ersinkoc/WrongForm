@@ -1057,9 +1057,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Üretim dağıtımı Chromium ve gerçek HTTP/Postgres üzerinde açılır. Derin bağlantı girişten sonra korunur, tenant seçimi yeni HTML ve import map yükler, okuyamayan rol eklenti menüsünü ve sayfayı açamaz. Kimlik formları, tarayıcı gezinmesi, iki dil ve klavye erişimi doğrulanır.
 - Doğrulama: Canlı Chromium, Postgres 19 ve pg-boss testi parola ile girişi, TOTP kaydı ve kurtarma kodunu, davet ve e-posta bağlantısı kabulünü, Türkçe dil seçimini, tenant'a bağlı import map'i ve editörün eklenti sayfasından dışlanmasını doğruladı. E-posta bağlantıları test bildirim cephesinden alındı.
 
+### P1-T22b — Tenant ayarları ve erişim yönetimi ekranları
+
+- [x] Durum
+- Bağımlılık: P1-T22a, P1-T18d, P1-T18e, P1-T18f, P1-T18g, P1-T18h, P1-T18i
+- Referans: `02 §6–§7`, `07 §2, §4.2`, `ADR 0090–0095`, `ADR 0102`
+- Dosyalar: `apps/admin/*`, `packages/sdk-js/*`, `apps/server/src/http/adapter.ts`, `packages/postgres/src/admin.integration.test.ts`, `pnpm-lock.yaml`
+- İş: Genel ayarları, üye ve davetleri, rolleri, çalışma alanları ve grant'leri, API anahtarlarını yönetim kabuğunda düzenle. Sürümlü yazımları, tenant kapsamı ve izinleri mevcut HTTP API'sine bağla.
+- Kabul kriterleri: Canlı tarayıcı, tenant ayarı güncellemesini ve eski sürümün reddini, roller ve üye daveti/ataması, çalışma alanı ve grant değişikliklerini ve tek sefer gösterilen API anahtarını doğrular. Önceki tenant'a ait açık ekran değişiklik yapamaz.
+- Doğrulama: Canlı Chromium ve Postgres 19, iki sekmede eski ETag ve değişmiş tenant kapsamının reddini, üye davet ve rol atamasını, çalışma alanı ve grant düzenleme ile arşivlemeyi, API anahtarı oluşturma ve iptalini doğruladı. Anahtar listede ve kalıcı tarayıcı depolamasında görünmedi.
+
 ### P1-T22 — `apps/admin` kabuğu ve ayar ekranları
 - [ ] Durum
-- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T22a
+- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T22a, P1-T22b
 - Referans: `07 §4.1–§4.3`
 - Dosyalar: `apps/admin/src/{main,router,app-shell,api}.tsx`, `pages/auth/*`, `pages/settings/*`, `pages/platform/*`
 - İş: küçük kendi router'ımız (History API + desen eşleme, kod bölme), `@wrongform/sdk` taslağı (Faz 1 uçları), oturum ve izin bağlamı, tenant değiştirici, gezinme. Sayfalar: giriş, MFA, magic link, davet kabul; ayarlar: genel, üyeler, roller, workspace'ler, API anahtarları, eklentiler (JSON Schema'dan otomatik config formu), audit; platform: tenant'lar, planlar, eklentiler, işler. i18n `tr`, `en`.

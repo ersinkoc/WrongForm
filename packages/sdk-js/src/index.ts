@@ -1,7 +1,9 @@
 import type { v } from '@oxog/vld'
 import { auditSchema, loginSchema, platformTenantsSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
+import { invitationSchema, issuedKeySchema, managementPages, managementSchemas } from './schemas.js'
 
 export type { AccountProfile, AuditEntry, LoginResult, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
+export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
 
 export class WrongformApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly requestId?: string) {
@@ -13,7 +15,18 @@ export class WrongformApiError extends Error {
 export interface WrongformClientOptions {
   readonly fetch?: typeof globalThis.fetch
   readonly csrfToken?: () => string | undefined
+  readonly tenantId?: string
 }
+
+export interface Revision<T> { readonly value: T; readonly etag: string }
+export interface TenantSettingsPatch {
+  readonly name?: string
+  readonly settings?: { readonly locale?: string; readonly timezone?: string; readonly branding?: { readonly primary?: string | null; readonly primaryContrast?: string | null } }
+}
+interface RoleInput { readonly name: string; readonly permissions: readonly string[] }
+interface WorkspaceInput { readonly name: string; readonly parentId: string }
+interface GrantInput { readonly principalType: 'user' | 'role'; readonly principalId: string; readonly permissions: readonly string[] }
+interface ApiKeyInput { readonly name: string; readonly scopes: readonly string[]; readonly expiresAt?: string }
 
 export function csrfFromCookie(cookies: string): string | undefined {
   const values = cookies.split(';').map(cookie => cookie.trim()).filter(cookie => cookie.startsWith('wf_csrf='))
@@ -26,11 +39,13 @@ function withCursor(path: string, cursor?: string | null) {
 }
 
 export function createWrongformClient(options: WrongformClientOptions = {}) {
-  async function send(path: string, method: 'GET' | 'POST', input?: object, signal?: AbortSignal): Promise<Response> {
+  async function send(path: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', input?: object, signal?: AbortSignal, extra?: Record<string, string>): Promise<Response> {
     const headers = new Headers({ Accept: 'application/json' })
-    const csrf = method === 'POST' ? options.csrfToken?.() : undefined
+    const csrf = method !== 'GET' ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const response = await request(path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
       method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
@@ -49,6 +64,29 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     return parsed.data
   }
 
+  async function revision<T>(response: Promise<Response>, schema: v.Schema<T, unknown, unknown>): Promise<Revision<T>> {
+    const reply = await response
+    const etag = reply.headers.get('etag')
+    if (!etag) throw new WrongformApiError(reply.status, 'http.invalid_response')
+    return { value: await json(Promise.resolve(reply), schema), etag }
+  }
+
+  function create<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, key?: string) {
+    return json(send(path, 'POST', input, undefined, key ? { 'Idempotency-Key': key } : undefined), schema)
+  }
+
+  function update<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, etag: string) {
+    return revision(send(path, 'PATCH', input, undefined, { 'If-Match': etag }), schema)
+  }
+
+  async function remove(path: string, etag?: string) {
+    await send(path, 'DELETE', undefined, undefined, etag ? { 'If-Match': etag } : undefined)
+  }
+
+  const resource = (collection: string, id: string) => `${collection}/${encodeURIComponent(id)}`
+  const grants = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/grants`
+  const { member, role, workspace, grant } = managementSchemas
+
   return {
     profile: (signal?: AbortSignal) => json(send('/me', 'GET', undefined, signal), profileSchema),
     login: (email: string, password: string) => json(send('/auth/login', 'POST', { email, password }), loginSchema),
@@ -60,10 +98,35 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async selectTenant(tenantId: string) { await send('/session/switch-tenant', 'POST', { tenantId }) },
     async logout() { await send('/auth/logout', 'POST') },
     tenant: (signal?: AbortSignal) => json(send('/tenant', 'GET', undefined, signal), tenantSchema),
+    tenantRevision: (signal?: AbortSignal) => revision(send('/tenant', 'GET', undefined, signal), tenantSchema),
+    updateTenant: (input: TenantSettingsPatch, etag: string) => update('/tenant', tenantSchema, input, etag),
     usage: (signal?: AbortSignal) => json(send('/tenant/usage', 'GET', undefined, signal), usageSchema),
     plugins: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/plugins', cursor), 'GET', undefined, signal), pluginsSchema),
     audit: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/audit', cursor), 'GET', undefined, signal), auditSchema),
     platformTenants: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/api/platform/v1/tenants', cursor), 'GET', undefined, signal), platformTenantsSchema),
+    members: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/members', cursor), 'GET', undefined, signal), managementPages.members),
+    member: (id: string, signal?: AbortSignal) => revision(send(resource('/members', id), 'GET', undefined, signal), member),
+    inviteMember: (input: { email: string; roleId: string }, key?: string) => create('/members', invitationSchema, input, key),
+    updateMember: (id: string, input: { roleId: string }, etag: string) => update(resource('/members', id), member, input, etag),
+    removeMember: (id: string, etag: string) => remove(resource('/members', id), etag),
+    roles: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/roles', cursor), 'GET', undefined, signal), managementPages.roles),
+    role: (id: string, signal?: AbortSignal) => revision(send(resource('/roles', id), 'GET', undefined, signal), role),
+    createRole: (input: RoleInput & { key: string }, key?: string) => create('/roles', role, input, key),
+    updateRole: (id: string, input: Partial<RoleInput>, etag: string) => update(resource('/roles', id), role, input, etag),
+    archiveRole: (id: string, etag: string) => remove(resource('/roles', id), etag),
+    workspaces: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/workspaces', cursor), 'GET', undefined, signal), managementPages.workspaces),
+    workspace: (id: string, signal?: AbortSignal) => revision(send(resource('/workspaces', id), 'GET', undefined, signal), workspace),
+    createWorkspace: (input: WorkspaceInput, key?: string) => create('/workspaces', workspace, input, key),
+    updateWorkspace: (id: string, input: Partial<WorkspaceInput>, etag: string) => update(resource('/workspaces', id), workspace, input, etag),
+    archiveWorkspace: (id: string, etag: string) => remove(resource('/workspaces', id), etag),
+    grants: (workspaceId: string, cursor?: string | null, signal?: AbortSignal) => json(send(withCursor(grants(workspaceId), cursor), 'GET', undefined, signal), managementPages.grants),
+    grant: (workspaceId: string, id: string, signal?: AbortSignal) => revision(send(resource(grants(workspaceId), id), 'GET', undefined, signal), grant),
+    createGrant: (workspaceId: string, input: GrantInput, key?: string) => create(grants(workspaceId), grant, input, key),
+    updateGrant: (workspaceId: string, id: string, permissions: readonly string[], etag: string) => update(resource(grants(workspaceId), id), grant, { permissions }, etag),
+    revokeGrant: (workspaceId: string, id: string, etag: string) => remove(resource(grants(workspaceId), id), etag),
+    apiKeys: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/api-keys', cursor), 'GET', undefined, signal), managementPages.apiKeys),
+    createApiKey: (input: ApiKeyInput, key?: string) => create('/api-keys', issuedKeySchema, input, key),
+    revokeApiKey: (id: string) => remove(resource('/api-keys', id)),
   }
 }
 

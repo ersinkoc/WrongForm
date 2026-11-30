@@ -7,7 +7,7 @@ import type { ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
-import { ApiProvider, RequestError, useApi, useResource } from './api.js'
+import { ApiProvider, RequestError, TenantScope, useApi, useResource } from './api.js'
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
@@ -20,6 +20,10 @@ const Security = lazy(() => import('./pages/auth/totp.js'))
 const Organization = lazy(() => import('./pages/settings/organization.js'))
 const Plugins = lazy(() => import('./pages/settings/plugins.js'))
 const Audit = lazy(() => import('./pages/settings/audit.js'))
+const Members = lazy(() => import('./pages/settings/members.js'))
+const Roles = lazy(() => import('./pages/settings/roles.js'))
+const Workspaces = lazy(() => import('./pages/settings/workspaces.js'))
+const ApiKeys = lazy(() => import('./pages/settings/api-keys.js'))
 const PlatformTenants = lazy(() => import('./pages/platform/tenants.js'))
 
 interface ProtectedPage extends NavigationPage {
@@ -31,6 +35,10 @@ interface ProtectedPage extends NavigationPage {
 const pages: readonly ProtectedPage[] = [
   { path: homePath, label: 'navigation.home' },
   { path: '/admin/settings/general', label: 'navigation.general', component: Organization, permission: 'tenant:read' },
+  { path: '/admin/settings/members', label: 'navigation.members', component: Members, permission: 'members:manage' },
+  { path: '/admin/settings/roles', label: 'navigation.roles', component: Roles, permission: 'roles:manage' },
+  { path: '/admin/settings/workspaces', label: 'navigation.workspaces', component: Workspaces, permission: 'workspaces:manage' },
+  { path: '/admin/settings/api-keys', label: 'navigation.apiKeys', component: ApiKeys, permission: 'apikeys:manage' },
   { path: '/admin/settings/plugins', label: 'navigation.plugins', component: Plugins, permission: 'plugins:read' },
   { path: '/admin/settings/audit', label: 'navigation.audit', component: Audit, permission: 'audit:read' },
   { path: '/admin/platform/tenants', label: 'navigation.platform', component: PlatformTenants, platform: true },
@@ -104,7 +112,7 @@ function Admin() {
     <Suspense fallback={<Loading />}>
       {!current || !visible.includes(current) ? <>
         <h1>{t(current ? 'app.noAccess' : 'app.notFound')}</h1><Link href={homePath}>{t('app.backHome')}</Link>
-      </> : Page ? <Page /> : <Overview profile={profile} />}
+      </> : Page ? <TenantScope profile={profile}><Page /></TenantScope> : <Overview profile={profile} />}
     </Suspense>
   </AppShell>
 }
