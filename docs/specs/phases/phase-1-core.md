@@ -1425,6 +1425,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Dosyalar: `.github/workflows/*`, `packages/engine/test/isomorphic.e2e.ts`
 - İş: CI'da verify + e2e + kapsam eşikleri + bundle boyut kontrolü. **İzomorfik test:** fast-check ile üretilen rastgele şemalar (geçerli ifadelerle) ve değer dizileri hem Node'da hem Playwright'ın Chromium/Firefox/WebKit'inde engine'den geçirilir; `FormState` serileştirilip karşılaştırılır.
 - Kabul kriterleri: 5.000 rastgele senaryoda sıfır sapma; CI süresi < 15 dk.
+- Yerel doğrulama: Node 26.13.1 ile kaynak denetiminde 1.264, PostgreSQL'de 51 test geçti. Üretim derlemesi, SDK API raporu ve 23.881 bayt gzip motor sınırı doğrulandı. Temiz Chromium Compose provasında ilk giriş SMTP ile 42, SMTP'siz 15 saniye sürdü. Playwright 1.65.1'in Noble imajında Node, Chromium, Firefox ve WebKit'te 5.000 senaryo 30,7 saniyede eşleşti.
 - Açık doğrulama: Barındırılan CI çalıştırmasının uçtan uca süresi.
 
 ## 4. Çıkış kapısı
