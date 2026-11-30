@@ -375,6 +375,8 @@ Cron UTC'de çalışır. Bir cron tetiklemesi, eklentinin etkin olduğu aktif te
 
 Contribution, servis sağlama ve lifecycle callback kayıtları sunucu entry'sinin setup aşamasında yapılır. `onStart` ve `onStop` callback'leri senkron olabilir veya Promise döndürebilir. Stop sonrasında bağlam ile önceden alınan kayıt ve servis metotları iptal edilir. `adminPages` katkısının kayıt adı `id`'dir. Yerelleştirme girdileri `messages:<locale>`, `address:<country>` ve `phone:<country>` olarak ayrı kaydedilir.
 
+HTTP handler Web Standard `Request`, tenant kimliği, rota parametreleri, iptal sinyali ve `bodySchema` ile doğrulanmış gövde alır. Auth sağlayıcısı aynı rota kayıt arayüzünü kendi auth öneki altında kullanır. SDK erişim tipleri manifestteki izin koşullarını ve ilgili fazda etkinleşen runtime yeteneklerini korur.
+
 ## 8. İstemci bağlamları
 
 ```ts

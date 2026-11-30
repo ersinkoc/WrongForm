@@ -1,0 +1,58 @@
+import type { EventData } from './events.js'
+import type { VldSchema } from './types.js'
+
+export type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS'
+
+export interface PluginRouteContext<Body = unknown> {
+  readonly tenantId: string | null
+  readonly params: Readonly<Record<string, string>>
+  readonly body: Body
+  readonly signal: AbortSignal
+}
+
+export type RouteHandler<Body = unknown> = (request: Request, context: PluginRouteContext<Body>) => Response | Promise<Response>
+
+export interface PluginRouteOptions<Body = unknown> {
+  readonly auth: 'admin' | 'apiKey' | 'public'
+  readonly permission?: string
+  readonly bodySchema?: VldSchema<Body>
+}
+
+export interface PluginHttpContext {
+  route<Body = unknown>(
+    method: HttpMethod,
+    path: string,
+    handler: RouteHandler<NoInfer<Body>>,
+    options: PluginRouteOptions<Body>,
+  ): void
+}
+
+export type AuthRouteRegistrar = PluginHttpContext
+
+export interface AuthProviderDef<Config = unknown> {
+  readonly name: string
+  readonly kind: 'primary' | 'mfa'
+  readonly configSchema?: VldSchema<Config>
+  readonly routes: (registrar: AuthRouteRegistrar) => void
+  readonly loginUi?: string
+}
+
+export interface PluginNetContext {
+  fetch(url: string, init?: RequestInit & { readonly timeoutMs?: number }): Promise<Response>
+}
+
+export type SqlValue = EventData | Date | Uint8Array | bigint
+export type SqlRow = Readonly<Record<string, unknown>>
+export type SqlTag = (parts: TemplateStringsArray, ...values: readonly SqlValue[]) => Promise<readonly SqlRow[]>
+
+export interface PluginDbContext {
+  readonly sql: SqlTag
+  transaction<Result>(run: (sql: SqlTag) => Promise<Result>): Promise<Result>
+}
+
+export interface PluginLogger {
+  debug(fields: Readonly<Record<string, unknown>>, message: string): void
+  info(fields: Readonly<Record<string, unknown>>, message: string): void
+  warn(fields: Readonly<Record<string, unknown>>, message: string): void
+  error(fields: Readonly<Record<string, unknown>>, message: string): void
+}

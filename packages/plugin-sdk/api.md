@@ -227,6 +227,49 @@ interface PluginEventContext {
     }): Promise<void>;
 }
 
+type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS';
+interface PluginRouteContext<Body = unknown> {
+    readonly tenantId: string | null;
+    readonly params: Readonly<Record<string, string>>;
+    readonly body: Body;
+    readonly signal: AbortSignal;
+}
+type RouteHandler<Body = unknown> = (request: Request, context: PluginRouteContext<Body>) => Response | Promise<Response>;
+interface PluginRouteOptions<Body = unknown> {
+    readonly auth: 'admin' | 'apiKey' | 'public';
+    readonly permission?: string;
+    readonly bodySchema?: VldSchema<Body>;
+}
+interface PluginHttpContext {
+    route<Body = unknown>(method: HttpMethod, path: string, handler: RouteHandler<NoInfer<Body>>, options: PluginRouteOptions<Body>): void;
+}
+type AuthRouteRegistrar = PluginHttpContext;
+interface AuthProviderDef<Config = unknown> {
+    readonly name: string;
+    readonly kind: 'primary' | 'mfa';
+    readonly configSchema?: VldSchema<Config>;
+    readonly routes: (registrar: AuthRouteRegistrar) => void;
+    readonly loginUi?: string;
+}
+interface PluginNetContext {
+    fetch(url: string, init?: RequestInit & {
+        readonly timeoutMs?: number;
+    }): Promise<Response>;
+}
+type SqlValue = EventData | Date | Uint8Array | bigint;
+type SqlRow = Readonly<Record<string, unknown>>;
+type SqlTag = (parts: TemplateStringsArray, ...values: readonly SqlValue[]) => Promise<readonly SqlRow[]>;
+interface PluginDbContext {
+    readonly sql: SqlTag;
+    transaction<Result>(run: (sql: SqlTag) => Promise<Result>): Promise<Result>;
+}
+interface PluginLogger {
+    debug(fields: Readonly<Record<string, unknown>>, message: string): void;
+    info(fields: Readonly<Record<string, unknown>>, message: string): void;
+    warn(fields: Readonly<Record<string, unknown>>, message: string): void;
+    error(fields: Readonly<Record<string, unknown>>, message: string): void;
+}
+
 interface JobContext {
     readonly id: string;
     readonly tenantId: string | null;
@@ -258,17 +301,25 @@ interface PluginSecretContext {
     get(name: string, tenantId?: string): Promise<string | null>;
 }
 
-type ServerRegistration = Exclude<PluginContribution, keyof FormContributionRegistries | 'adminPages' | 'builderPanels' | 'builderLints' | 'httpRoutes' | 'jobs' | 'locales'>;
+type ServerRegistration = Exclude<PluginContribution, keyof FormContributionRegistries | 'adminPages' | 'authProviders' | 'builderPanels' | 'builderLints' | 'httpRoutes' | 'jobs' | 'locales'>;
 interface ServerContext<Config = unknown> extends Readonly<Record<ServerRegistration, ContributionRegistry>>, FormContributionRegistries {
     readonly plugin: {
         readonly id: string;
         readonly version: string;
     };
+    readonly log: PluginLogger;
     readonly config: PluginConfigContext<Config>;
     readonly secrets: PluginSecretContext;
     readonly kv: PluginKvContext;
     readonly events: PluginEventContext;
     readonly jobs: PluginJobContext;
+    readonly http: PluginHttpContext;
+    readonly net: PluginNetContext;
+    readonly db: PluginDbContext;
+    readonly authProviders: {
+        register<ProviderConfig>(definition: AuthProviderDef<ProviderConfig>): void;
+    };
+    withTenant<Value>(tenantId: string, run: () => Value | Promise<Value>): Promise<Value>;
     readonly hooks: {
         on<Name extends HookName>(name: Name, handler: HookHandler<Name>, options?: HookOptions): void;
     };
@@ -290,7 +341,7 @@ interface ServerContext<Config = unknown> extends Readonly<Record<ServerRegistra
 declare function defineServer<Config = unknown, Setup extends PluginSetup<ServerContext<Config>> = PluginSetup<ServerContext<Config>>>(setup: Setup): Setup;
 
 export { ContributionRegistry, FormContributionRegistries, LocaleRegistry, PluginSetup, VldSchema, definePlugin, defineServer };
-export type { EnqueueJobOptions, EventData, EventEnvelope, EventHandler, EventHandlerContext, EventSubject, HookActor, HookContext, HookHandler, HookInput, HookInvocation, HookIssue, HookMap, HookName, HookOptions, HookOutput, JobContext, JobDefinitionOptions, JobHandler, PluginConfigContext, PluginConfigScope, PluginContribution, PluginEntry, PluginEventContext, PluginJobContext, PluginKvContext, PluginManifest, PluginPermission, PluginSecretContext, PluginSecretDefinition, PluginTrust, ServerContext };
+export type { AuthProviderDef, AuthRouteRegistrar, EnqueueJobOptions, EventData, EventEnvelope, EventHandler, EventHandlerContext, EventSubject, HookActor, HookContext, HookHandler, HookInput, HookInvocation, HookIssue, HookMap, HookName, HookOptions, HookOutput, HttpMethod, JobContext, JobDefinitionOptions, JobHandler, PluginConfigContext, PluginConfigScope, PluginContribution, PluginDbContext, PluginEntry, PluginEventContext, PluginHttpContext, PluginJobContext, PluginKvContext, PluginLogger, PluginManifest, PluginNetContext, PluginPermission, PluginRouteContext, PluginRouteOptions, PluginSecretContext, PluginSecretDefinition, PluginTrust, RouteHandler, ServerContext, SqlRow, SqlTag, SqlValue };
 ```
 
 ## `@wrongform/plugin-sdk/client`

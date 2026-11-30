@@ -544,9 +544,17 @@ core.rate_limit_buckets (
 - İş: Derlenmiş deklarasyonlardan deterministik API raporu üret ve CI'da değişikliği denetle.
 - Kabul kriterleri: Tüm public paket girişleri raporda bulunur. Deklarasyon değişip rapor güncellenmediğinde kontrol başarısız olur.
 
+### P1-T13d — SDK: Faz 1 sunucu servis sözleşmeleri
+- [x] Durum
+- Bağımlılık: P1-T13c
+- Referans: `06 §7, §9`, bu dosya §2.3 ve §2.4
+- Dosyalar: `packages/plugin-sdk/src/{server,host-services,index}.ts`, `packages/plugin-sdk/api.md`
+- İş: HTTP, ağ, SQL, log, tenant yürütme ve auth sağlayıcısı tiplerini sunucu girişine ekle.
+- Kabul kriterleri: Bir auth sağlayıcısı ve bir eklenti rotası SDK üzerinden tiplenir. Doğrulanmış gövde tipi handler içinde çıkarılır.
+
 ### P1-T13 — `@wrongform/plugin-sdk`
 - [ ] Durum
-- Bağımlılık: P1-T13c
+- Bağımlılık: P1-T13d
 - Referans: `06-plugin-sdk.md` (tamamı)
 - Dosyalar: `packages/plugin-sdk/src/{index,manifest,define,server,runtime,builder,print,hooks,events,types}.ts`, `client.ts` (istemci giriş noktası)
 - İş: Tüm ctx arayüzleri (Faz 2-8 cepheleri dahil; henüz implementasyonu olmayan cepheler arayüz olarak tanımlı), public API dökümü ve CI denetimi.
