@@ -1333,3 +1333,5 @@ Yerel npm kayıt sunucusuna Config `1.0.1`, EnvGuard `1.0.1`, Pigment `1.0.3`, L
 Temiz WrongForm kopyası altı arşivi npm sürümleri üzerinden kilitledi ve `pnpm install --frozen-lockfile` ile kurdu. `pnpm` deneme kopyasına yeni yayımlanan altı tam sürüm için yayın yaşı istisnası ekledi. `pnpm verify --maxWorkers=2` 1.255, `pnpm test:db` 45 testle geçti. Aynı kilit dosyasıyla oluşturulan Docker imajında Chromium, ilk yönetici kurulumu, TOTP, Mailpit daveti ve yeniden başlatma sonrası bağlantıyla giriş akışlarını tamamladı.
 
 Faz 1 görevleri için genel npm dağıtımları bekleniyor. Paket koşulları ve ayrı doğrulama kayıtları ADR 0043, 0057, 0075, 0078 ve 0083'te yer alır.
+
+Config (`d168817`), EnvGuard (`c2ee963`) ve RequestKit (`123e2ea`) kaynak adaylarında `.github/workflows/publish.yml` elle çalıştırılır. Akış, seçilen sürümü manifestle doğrular ve yayın öncesi kontrollerden üretilen arşivi npm'e gönderir. Paket bazında GitHub Trusted Publishing veya ilgili deponun `NPM_TOKEN` sırrı kullanılabilir. Üç akışın sürüm denetimi ve yayın öncesi adımları yerelde çalıştırıldı. Doğru sürümler provadaki arşivlerle bayt düzeyinde eşleşti.
