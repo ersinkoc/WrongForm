@@ -2,6 +2,8 @@ import postgres from 'postgres'
 import type { ISql } from 'postgres'
 import type { DatabaseDriver, SqlExecutor } from '@wrongform/kernel'
 
+export * from './schema/index.js'
+
 function executor(connection: ISql): SqlExecutor {
   return {
     async query(statement, parameters) {

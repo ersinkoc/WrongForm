@@ -1,0 +1,49 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { getTableConfig } from 'drizzle-orm/pg-core'
+import { expect, test } from 'vitest'
+import { auditLog, memberships, outbox, phaseOneTables, roles, secrets, workspaceGrants, workspaces } from '../index.js'
+
+const migration = readFileSync(fileURLToPath(new URL('../../../kernel/migrations/0001_core.sql', import.meta.url)), 'utf8')
+const tablePattern = /^CREATE TABLE core\.([a-z_]+) \(\n([\s\S]+?)^\);/gm
+const columnPattern = /^ {2}([a-z_]+) (\S+)([^\n]*)$/gm
+
+test('all 19 Drizzle tables have the same column names, types and nullability as the core migration', () => {
+  const normalizeType = (type: string) => type.replace('timestamp with time zone', 'timestamptz').replace('integer', 'int')
+  const definitions = new Map([...migration.matchAll(tablePattern)].map(match => [match[1], match[2] ?? '']))
+  const runtimeTables = Object.values(phaseOneTables).map(table => getTableConfig(table))
+  expect(runtimeTables).toHaveLength(19)
+  expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
+  for (const table of runtimeTables) {
+    const sql = definitions.get(table.name) ?? ''
+    const expected = [...sql.matchAll(columnPattern)].map(match => ({
+      name: match[1],
+      type: match[2]?.replace(/,$/, ''),
+      notNull: /\b(?:NOT NULL|PRIMARY KEY)\b/.test(match[3] ?? ''),
+    }))
+    expect(table.schema).toBe('core')
+    expect(table.columns.map(column => ({
+      name: column.name, type: normalizeType(column.getSQLType()), notNull: column.notNull,
+    }))).toEqual(expected)
+    const isolated = table.name === 'tenants' || table.name === 'audit_seq' || expected.some(column => column.name === 'tenant_id')
+    expect(table.enableRLS).toBe(isolated)
+    expect(table.policies.map(policy => policy.name)).toEqual(isolated ? ['tenant_isolation'] : [])
+  }
+})
+
+test('tenant references and null-safe global identities remain in the Drizzle schema', () => {
+  for (const [table, target, column] of [
+    [memberships, roles, 'role_id'], [workspaces, workspaces, 'parent_id'], [workspaceGrants, workspaces, 'workspace_id'],
+  ] as const) {
+    const reference = getTableConfig(table).foreignKeys.map(key => key.reference()).find(key => key.foreignTable === target)
+    expect(reference?.columns.map(col => col.name)).toEqual(['tenant_id', column])
+    expect(reference?.foreignColumns.map(col => col.name)).toEqual(['tenant_id', 'id'])
+  }
+  for (const table of [secrets, auditLog]) {
+    expect(getTableConfig(table).uniqueConstraints.some(key => key.nullsNotDistinct)).toBe(true)
+  }
+  expect(getTableConfig(outbox).indexes[0]?.config.where).toBeDefined()
+  expect(getTableConfig(auditLog).indexes.map(index => index.config.name)).toEqual([
+    'audit_log_tenant_occurred_idx', 'audit_log_tenant_subject_idx',
+  ])
+})

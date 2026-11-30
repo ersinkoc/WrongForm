@@ -1,0 +1,138 @@
+import { sql } from 'drizzle-orm'
+import { boolean, check, foreignKey, inet, text, unique } from 'drizzle-orm/pg-core'
+import { citext, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+
+export const plans = core.table('plans', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  limits: jsonObject('limits').notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+})
+
+export const tenants = core.table('tenants', {
+  id: text('id').primaryKey(),
+  slug: text('slug').unique('tenants_slug_key').notNull(),
+  name: text('name').notNull(),
+  status: text('status', { enum: ['active', 'suspended', 'deleted'] }).notNull(),
+  planId: text('plan_id').notNull().references(() => plans.id),
+  settings: jsonObject('settings').notNull().default({}),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+}, table => [
+  check('tenants_slug_check', sql`${table.slug} ~ '^[a-z0-9][a-z0-9-]{1,47}$'`),
+  check('tenants_status_check', sql`${table.status} IN ('active', 'suspended', 'deleted')`),
+  tenantPolicy(table.id),
+]).enableRLS()
+
+export const users = core.table('users', {
+  id: text('id').primaryKey(),
+  email: citext('email').unique('users_email_key').notNull(),
+  name: text('name').notNull(),
+  passwordHash: text('password_hash'),
+  locale: text('locale').notNull().default('en'),
+  isPlatformAdmin: boolean('is_platform_admin').notNull().default(false),
+  status: text('status', { enum: ['active', 'disabled'] }).notNull().default('active'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  lastLoginAt: timestamptz('last_login_at'),
+})
+
+export const roles = core.table('roles', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  key: text('key').notNull(),
+  name: text('name').notNull(),
+  permissions: text('permissions').array().notNull(),
+  isSystem: boolean('is_system').notNull().default(false),
+}, table => [
+  unique('roles_tenant_id_key_key').on(table.tenantId, table.key),
+  unique('roles_tenant_id_id_key').on(table.tenantId, table.id),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const memberships = core.table('memberships', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  userId: text('user_id').notNull().references(() => users.id),
+  roleId: text('role_id').notNull(),
+  status: text('status', { enum: ['invited', 'active', 'removed'] }).notNull(),
+  inviteTokenHash: text('invite_token_hash'),
+  invitedBy: text('invited_by'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+}, table => [
+  check('memberships_status_check', sql`${table.status} IN ('invited', 'active', 'removed')`),
+  unique('memberships_tenant_id_user_id_key').on(table.tenantId, table.userId),
+  foreignKey({
+    name: 'memberships_tenant_id_role_id_fkey',
+    columns: [table.tenantId, table.roleId],
+    foreignColumns: [roles.tenantId, roles.id],
+  }),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const workspaces = core.table('workspaces', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  parentId: text('parent_id'),
+  name: text('name').notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+}, table => [
+  unique('workspaces_tenant_id_id_key').on(table.tenantId, table.id),
+  foreignKey({
+    name: 'workspaces_tenant_id_parent_id_fkey',
+    columns: [table.tenantId, table.parentId],
+    foreignColumns: [table.tenantId, table.id],
+  }),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const workspaceGrants = core.table('workspace_grants', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  workspaceId: text('workspace_id').notNull(),
+  principalType: text('principal_type', { enum: ['user', 'role'] }).notNull(),
+  principalId: text('principal_id').notNull(),
+  permissions: text('permissions').array().notNull(),
+}, table => [
+  check('workspace_grants_principal_type_check', sql`${table.principalType} IN ('user', 'role')`),
+  foreignKey({
+    name: 'workspace_grants_tenant_id_workspace_id_fkey',
+    columns: [table.tenantId, table.workspaceId],
+    foreignColumns: [workspaces.tenantId, workspaces.id],
+  }),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const authIdentities = core.table('auth_identities', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id),
+  provider: text('provider').notNull(),
+  subject: text('subject').notNull(),
+  data: jsonObject('data').notNull().default({}),
+}, table => [unique('auth_identities_provider_subject_key').on(table.provider, table.subject)])
+
+export const sessions = core.table('sessions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id),
+  tokenHash: text('token_hash').unique('sessions_token_hash_key').notNull(),
+  activeTenantId: text('active_tenant_id'),
+  mfaVerifiedAt: timestamptz('mfa_verified_at'),
+  ip: inet('ip'),
+  userAgent: text('user_agent'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  expiresAt: timestamptz('expires_at').notNull(),
+  revokedAt: timestamptz('revoked_at'),
+})
+
+export const apiKeys = core.table('api_keys', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  name: text('name').notNull(),
+  prefix: text('prefix').notNull(),
+  tokenHash: text('token_hash').unique('api_keys_token_hash_key').notNull(),
+  scopes: text('scopes').array().notNull(),
+  createdBy: text('created_by').notNull(),
+  expiresAt: timestamptz('expires_at'),
+  lastUsedAt: timestamptz('last_used_at'),
+  revokedAt: timestamptz('revoked_at'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+}, table => [tenantPolicy(table.tenantId)]).enableRLS()

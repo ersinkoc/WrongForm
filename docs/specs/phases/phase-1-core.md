@@ -386,13 +386,20 @@ core.rate_limit_buckets (
 - İş: postgres.js adaptörü, uygulama ve platform role bağlı havuzlar, transaction kapsamı ve `withTenant/withPlatform`.
 - Kabul kriterleri: Yanlış rol reddedilir, tenant ayarı transaction sonunda temizlenir, yalnız katalogda belirtilen platform işlemleri çalışır.
 
-### P1-T09 — Kernel: Drizzle şeması ve migration koşucusu
-- [ ] Durum
+### P1-T09c — Postgres: Faz 1 Drizzle şeması
+- [x] Durum
 - Bağımlılık: P1-T09b
+- Referans: `03-data-model.md §3–§4, §10–§11`
+- Dosyalar: `packages/postgres/src/schema/*`, `packages/postgres/src/index.ts`
+- İş: Faz 1'in 19 tablosunu Drizzle'a aktar. RLS, bileşik tenant referansları, tekillik ve indeksleri modelle.
+- Kabul kriterleri: Drizzle tablo ve kolonları 0001 SQL migration'ıyla eşleşir. FORCE RLS ve append-only trigger gerçek DB testinde doğrulanır.
+
+### P1-T09 — Kernel: migration koşucusu
+- [ ] Durum
+- Bağımlılık: P1-T09c
 - Referans: `03-data-model.md §1–§4, §10, §11`, bu dosya §2.8
 - Dosyalar: `packages/kernel/src/db/*`, `packages/postgres/src/*`
 - İş:
-  - Drizzle şemaları: Faz 1 tabloları (plans, tenants, users, roles, memberships, workspaces, workspace_grants, auth_identities, sessions, api_keys, plugin_installations, tenant_plugins, secrets, schema_migrations, rate_limit_buckets, audit_seq, outbox, event_consumptions, audit_log).
   - Migration koşucusu: çekirdek migration'lar, ardından her eklentinin `migrations/` klasörü kendi schema'sında (`search_path` sadece o schema), `core.schema_migrations (owner, name, applied_at)`.
 - Kabul kriterleri:
   - Eklenti migration'ı başka schema'ya tablo oluşturamaz.

@@ -1,0 +1,53 @@
+import { sql } from 'drizzle-orm'
+import { bigint, index, inet, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
+import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+
+export const rateLimitBuckets = core.table('rate_limit_buckets', {
+  key: text('key').notNull(),
+  windowStart: timestamptz('window_start').notNull(),
+  count: integer('count').notNull(),
+}, table => [primaryKey({ name: 'rate_limit_buckets_pkey', columns: [table.key, table.windowStart] })])
+
+export const auditSeq = core.table('audit_seq', {
+  tenantKey: text('tenant_key').primaryKey(),
+  lastSeq: bigint('last_seq', { mode: 'bigint' }).notNull(),
+}, table => [tenantPolicy(table.tenantKey)]).enableRLS()
+
+export const outbox = core.table('outbox', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id'),
+  type: text('type').notNull(),
+  version: integer('version').notNull(),
+  payload: jsonObject('payload').notNull(),
+  occurredAt: timestamptz('occurred_at').notNull().defaultNow(),
+  dispatchedAt: timestamptz('dispatched_at'),
+}, table => [
+  index('outbox_pending_occurred_idx').on(table.occurredAt).where(sql`${table.dispatchedAt} IS NULL`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const eventConsumptions = core.table('event_consumptions', {
+  consumer: text('consumer').notNull(),
+  eventId: text('event_id').notNull(),
+  processedAt: timestamptz('processed_at').notNull().defaultNow(),
+}, table => [primaryKey({ name: 'event_consumptions_pkey', columns: [table.consumer, table.eventId] })])
+
+export const auditLog = core.table('audit_log', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id'),
+  seq: bigint('seq', { mode: 'bigint' }).notNull(),
+  occurredAt: timestamptz('occurred_at').notNull(),
+  actor: jsonObject('actor').notNull(),
+  action: text('action').notNull(),
+  subjectType: text('subject_type').notNull(),
+  subjectId: text('subject_id'),
+  data: jsonObject('data').notNull().default({}),
+  ip: inet('ip'),
+  prevHash: text('prev_hash'),
+  hash: text('hash'),
+}, table => [
+  unique('audit_log_tenant_id_seq_key').on(table.tenantId, table.seq).nullsNotDistinct(),
+  index('audit_log_tenant_occurred_idx').on(table.tenantId, table.occurredAt.desc()),
+  index('audit_log_tenant_subject_idx').on(table.tenantId, table.subjectType, table.subjectId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()

@@ -4,6 +4,8 @@ Tüm çekirdek tablolar `core` schema'sındadır. Kuyruk `pgboss` schema'sında,
 
 Aşağıdaki DDL normatiftir: kolon adları, tipleri ve kısıtlar birebir uygulanır. "Faz" sütunu tablonun hangi fazda oluşturulduğunu gösterir.
 
+Drizzle tablo tanımları tipli sorgulara açıktır. `FORCE ROW LEVEL SECURITY`, rol izinleri ve audit trigger'ı `0001_core.sql` üzerinden uygulanır. Şema eşleştirme testi Drizzle tablosu, kolon tipi, zorunluluk ve temel kısıtları başlangıç migration'ıyla birlikte kontrol eder.
+
 ## 1. Roller ve bağlantılar
 
 | DB rolü | Kullanım | RLS |
