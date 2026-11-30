@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { optionSchema, resolveText } from '@wrongform/schema'
-import type { FormSchema, FormValues, Node, NodeId, PageId } from '@wrongform/schema'
+import { resolveText } from '@wrongform/schema'
+import type { ChoiceProps, FormSchema, FormValues, Node, NodeId, PageId } from '@wrongform/schema'
 import type { AnalyzedExpression, EngineFieldDefinition, FormCell } from '../analysis/analyze-form.js'
 import type { Expression } from '../expr/ast.js'
 import { sameValue } from '../stdlib/logic.js'
@@ -9,7 +9,10 @@ import type { ExprFunctionDef, ExprRecord, ExprValue } from '../stdlib/types.js'
 import { EvaluationBudget } from './budget.js'
 import type { ChangeSet, FormContext, FormEngineInput, FormState, NodeState, ValuePath } from './form-engine.js'
 import { evaluateExpression } from './interpreter.js'
-import type { EvaluationDiagnostic, EvaluationOptions, EvaluationResult } from './interpreter.js'
+import type { EvaluationDiagnostic, EvaluationOptions, EvaluationResult, EvaluationScope } from './interpreter.js'
+import { availableSelection, choiceLabel, choiceSettings, datasetOptions, matchesRequest, optionListSchema } from './options.js'
+import type { OptionsRequest, OptionsSupply } from './options.js'
+import type { RemoteEntry, RemoteRequest, RemoteResult } from './remote.js'
 import { repeatCount, repeatLimits } from './repeat.js'
 import { effectiveValue, effectiveVisibility } from './visibility.js'
 import type { ValidationField } from './validation.js'
@@ -36,6 +39,7 @@ interface NodePlan {
   limits?: ReturnType<typeof repeatLimits>
   field: EngineFieldDefinition | undefined
   props: Record<string, unknown>
+  choice: ChoiceProps | undefined
 }
 
 interface Template {
@@ -57,6 +61,8 @@ interface Row {
   repeats: Map<NodeId, RepeatState>
   defaults: Map<NodeId, EvaluationResult>
   prepared: boolean
+  supplies: Map<NodeId, OptionsSupply>
+  remote: Map<NodeId, Map<string, RemoteEntry>>
 }
 
 interface RepeatState {
@@ -68,6 +74,7 @@ interface ChangeBuffer {
   cells: Set<string>
   nodes: Set<string>
   values: Map<string, ValuePath>
+  clearedOptions: Map<string, ValuePath>
 }
 
 interface CellEntry {
@@ -102,6 +109,11 @@ function copyValue(value: ExprValue): ExprValue {
 
 function readValue(values: ExprRecord, key: string): ExprValue | undefined {
   return Object.hasOwn(values, key) ? values[key] : undefined
+}
+
+function equalCellValue(a: ExprValue | undefined, b: ExprValue): boolean {
+  return a === b || a !== undefined && a !== null && b !== null
+    && typeof a === 'object' && typeof b === 'object' && sameValue(a, b)
 }
 
 function normalize(plan: NodePlan, raw: unknown): ExprValue {
@@ -139,7 +151,7 @@ function makePlans(schema: FormSchema, root: ScopePlan, fields: FormEngineInput[
     const parsed = field?.propsSchema?.safeParse(node.props)?.data
     // Field schemas accept record props. A draft analyzed without a props schema uses its original record.
     const props = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? { ...parsed } : node.props
-    const plan: NodePlan = { node, page: next.page, parent: next.parent, scope: next.scope, field, props }
+    const plan: NodePlan = { node, page: next.page, parent: next.parent, scope: next.scope, field, props, choice: choiceSettings(props) }
     plans.set(node.id, plan)
     next.scope.nodes.push(plan)
     if (node.kind === 'field' || node.kind === 'repeat') next.scope.keys.set(node.key, plan)
@@ -160,7 +172,7 @@ function makePlans(schema: FormSchema, root: ScopePlan, fields: FormEngineInput[
 function makeRow(scope: ScopePlan, input: ExprRecord, parent?: Row): Row {
   return {
     scope, parent, input, path: [], index: 0, suffix: '', stored: {}, effective: {},
-    repeats: new Map(), defaults: new Map(), prepared: false,
+    repeats: new Map(), defaults: new Map(), prepared: false, supplies: new Map(), remote: new Map(),
   }
 }
 
@@ -178,13 +190,14 @@ export class FormCells {
   private readonly order: Template[] = []
   private readonly active = new Map<ScopePlan, Set<Row>>()
   private readonly values = new Map<string, CellEntry>()
+  private readonly rowViews = new WeakMap<ExprRecord, Row>()
   private readonly root: Row
   private vars: Values = {}
   private readonly context: ExprRecord
   private readonly functions = new Map<string, ExprFunctionDef>()
   private pending = new Map<Template, Set<Row>>()
   private budget = new EvaluationBudget()
-  private changes: ChangeBuffer = { cells: new Set(), nodes: new Set(), values: new Map() }
+  private changes: ChangeBuffer = { cells: new Set(), nodes: new Set(), values: new Map(), clearedOptions: new Map() }
 
   constructor(private readonly input: FormEngineInput) {
     const rootScope = newScope()
@@ -208,17 +221,20 @@ export class FormCells {
       submission: input.context.submission ?? null, page: input.context.page ?? null, pages: input.context.pages ?? null,
     }
     this.rebuild()
+    for (const entry of input.remote ?? []) {
+      this.setRemote(entry.request.validatorId, entry.request.path, entry.result, entry.request)
+    }
   }
 
   private reset(): void {
-    this.changes = { cells: new Set(), nodes: new Set(), values: new Map() }
+    this.changes = { cells: new Set(), nodes: new Set(), values: new Map(), clearedOptions: new Map() }
     this.pending.clear()
     this.budget = new EvaluationBudget()
   }
 
   private setStored(row: Row, key: string, value: ExprValue): void {
     const previous = readValue(row.stored, key)
-    if (previous !== undefined && sameValue(previous, value)) return
+    if (equalCellValue(previous, value)) return
     row.stored[key] = value
     const path = [...row.path, key]
     this.changes.values.set(path.join('.'), path)
@@ -239,6 +255,10 @@ export class FormCells {
     for (const next of this.input.analysis.dependents.get(id) ?? []) {
       const target = this.templates.get(next)
       if (!target) continue
+      if (target.scope === producer.scope) {
+        this.addPending(target, producer)
+        continue
+      }
       let common: Row | undefined = producer
       while (common && !sharesScope(target.scope, common.scope)) common = common.parent
       if (!common) continue
@@ -276,9 +296,12 @@ export class FormCells {
   private activate(row: Row, path: ValuePath, index = 0): boolean {
     if (row.parent && !this.budget.spend(row.scope.templates.length + 1)) return false
     this.prepare(row)
+    const suffix = path.length ? `@${path.join('.')}` : ''
+    if (row.suffix && row.suffix !== suffix) row.remote.clear()
     row.path = path
     row.index = index
-    row.suffix = path.length ? `@${path.join('.')}` : ''
+    row.suffix = suffix
+    this.rowViews.set(row.effective, row)
     const active = this.active.get(row.scope)
     if (active) active.add(row)
     else this.active.set(row.scope, new Set([row]))
@@ -339,62 +362,208 @@ export class FormCells {
     return state.active
   }
 
-  evaluate(expression: AnalyzedExpression, row: Row = this.root, extra?: ExprRecord, budget = new EvaluationBudget()) {
+  evaluate(expression: AnalyzedExpression, row: Row = this.root, extra?: ExprRecord, budget = new EvaluationBudget(), node?: NodeId) {
     if (expression.ast?.kind === 'literal') return { value: expression.ast.value, diagnostics: [] }
     if (!expression.ast) return { value: null, diagnostics: [] }
     const options: EvaluationOptions = {
       values: this.root.effective,
       context: {
         ...this.context, var: this.vars,
+        ...(this.input.registry.remoteValidators?.size && { remote: this.remoteContext(row, node) }),
         ...(row.parent && { item: row.effective, index: row.index, parent: row.parent.parent ? row.parent.effective : null }),
         ...extra,
       },
       locale: this.input.context.locale, budget, functions: this.functions,
       typeOf: node => expression.datetimeExpressions?.has(node) ? 'datetime' : undefined,
-      label: reference => this.label(reference, row),
+      label: (reference, scope) => this.label(reference, scope, budget),
     }
     return evaluateExpression(expression.ast, options)
   }
 
-  private referencePath(reference: Expression, row: Row): ValuePath | undefined {
+  private referencePath(reference: Expression, scope: EvaluationScope, budget: EvaluationBudget): ValuePath | undefined {
     switch (reference.kind) {
       case 'ref': return [reference.name]
       case 'contextRef': {
-        if (reference.name === 'item' && row.parent) return row.path
-        if (reference.name === 'parent' && row.parent?.parent) return row.parent.path
+        if (reference.name !== 'item' && reference.name !== 'parent') return
+        const record = readValue(scope.context, reference.name)
+        if (isExprRecord(record)) return this.rowViews.get(record)?.path
         return
       }
       case 'member': {
-        const parent = this.referencePath(reference.object, row)
+        const parent = this.referencePath(reference.object, scope, budget)
         return parent && [...parent, reference.property]
       }
       case 'index': {
-        const parent = this.referencePath(reference.object, row)
-        const key = reference.index.kind === 'literal' ? reference.index.value : null
-        return parent && (typeof key === 'number' || typeof key === 'string') ? [...parent, key] : undefined
+        const parent = this.referencePath(reference.object, scope, budget)
+        if (!parent) return
+        const key = evaluateExpression(reference.index, {
+          ...scope, budget, locale: this.input.context.locale, functions: this.functions,
+          label: (target, nested) => this.label(target, nested, budget),
+        }).value
+        return typeof key === 'number' || typeof key === 'string' ? [...parent, key] : undefined
       }
       default: return
     }
   }
 
-  private label(reference: Expression, scope: Row): string | null {
-    const path = this.referencePath(reference, scope)
+  private label(reference: Expression, scope: EvaluationScope, budget: EvaluationBudget): string | null {
+    const path = this.referencePath(reference, scope, budget)
     const field = path && this.locate(path)
-    if (!field || field.plan.node.kind !== 'field' || !Array.isArray(field.plan.props.options)) return null
-    const value = this.getCell(`${field.plan.node.id}.value`, field.row)
-    const selected = isExprList(value) ? value : [value]
-    const labels = selected.flatMap(key => {
-      const option = field.plan.props.options
-      if (!Array.isArray(option)) return []
-      for (const raw of option) {
-        const choice = optionSchema.safeParse(raw)
-        if (choice.success && choice.data.value === key) return [
-          resolveText(choice.data.label, this.input.context.locale, this.input.schema.settings.defaultLocale),
-        ]
+    if (!field || field.plan.node.kind !== 'field' || !field.plan.choice) return null
+    const { plan, row } = field
+    const source = plan.choice?.optionsSource
+    const choices = source?.kind === 'dataset' || source?.kind === 'dataSource'
+      ? optionListSchema.safeParse(this.getCell(`${plan.node.id}.options.source`, row)).data
+      : plan.choice?.options
+    return choiceLabel(this.getCell(`${plan.node.id}.value`, row), choices ?? [],
+      this.input.context.locale, this.input.schema.settings.defaultLocale)
+  }
+
+  private optionRequest(plan: NodePlan, row: Row): OptionsRequest | undefined {
+    const source = plan.choice?.optionsSource
+    if (source?.kind === 'dataset') return { kind: 'dataset', key: source.datasetKey }
+    if (source?.kind === 'dataSource') return {
+      kind: 'dataSource', id: source.id,
+      params: Object.fromEntries(Object.keys(source.params).map(name => [
+        name, copyValue(this.getCell(`${plan.node.id}.options.source.${name}`, row)),
+      ])),
+    }
+  }
+
+  getOptionsRequest(path: ValuePath): OptionsRequest | undefined {
+    const target = this.locate(path)
+    return target && this.optionRequest(target.plan, target.row)
+  }
+
+  setOptions(path: ValuePath, supply: OptionsSupply): ChangeSet {
+    const target = this.locate(path)
+    if (!target) return EMPTY_CHANGES
+    const { row, plan } = target
+    const request = this.optionRequest(plan, row)
+    if (!request || !matchesRequest(request, supply)) return EMPTY_CHANGES
+    if (supply.kind === 'dataset') {
+      const rows = jsonValue(supply.rows)
+      if (!isExprList(rows)) return EMPTY_CHANGES
+      row.supplies.set(plan.node.id, { kind: 'dataset', key: supply.key, rows: rows.filter(isExprRecord) })
+    } else {
+      const parsed = optionListSchema.safeParse(supply.options)
+      if (!parsed.success) return EMPTY_CHANGES
+      if (request.kind !== 'dataSource') return EMPTY_CHANGES
+      row.supplies.set(plan.node.id, { ...request, options: parsed.data })
+    }
+    this.reset()
+    this.enqueue(`${plan.node.id}.options.source`, row)
+    this.run()
+    return this.changeSet()
+  }
+
+  private evaluateOptions(plan: NodePlan, row: Row, sourceOnly: boolean): EvaluationResult {
+    const diagnostics: EvaluationDiagnostic[] = []
+    const id = plan.node.id
+    const config = plan.choice
+    const source = config?.optionsSource
+    const dynamic = source?.kind === 'dataset' || source?.kind === 'dataSource'
+    let options = config?.options ?? []
+    const test = (expressionId: string, extra: ExprRecord): boolean => {
+      const expression = this.templates.get(expressionId)?.cell
+      if (!expression) return true
+      const result = this.evaluate(expression, row, extra, this.budget, id)
+      diagnostics.push(...result.diagnostics)
+      return result.value === true
+    }
+    if (sourceOnly) {
+      const request = this.optionRequest(plan, row)
+      const supply = row.supplies.get(id)
+      if (!request || !supply || !matchesRequest(request, supply)) return { value: null, diagnostics }
+      if (source?.kind === 'dataset' && supply.kind === 'dataset') {
+        options = datasetOptions(source, supply.rows, this.input.schema.settings.defaultLocale,
+          item => test(`${id}.options.source.filter`, { row: item }), this.budget)
+      } else if (supply.kind === 'dataSource') {
+        options = [...supply.options]
       }
-      return []
-    })
-    return labels.length ? labels.join(', ') : null
+    } else {
+      if (dynamic) {
+        const available = optionListSchema.safeParse(this.getCell(`${id}.options.source`, row))
+        if (!available.success) return { value: null, diagnostics }
+        options = available.data
+      }
+      if (config?.optionsFilter !== undefined) options = options.filter(option => this.budget.spend() && test(
+        `${id}.options.filter`,
+        { option: { value: option.value, label: resolveText(option.label, this.input.context.locale, this.input.schema.settings.defaultLocale) } },
+      ))
+    }
+    return { value: this.budget.exhausted ? null : jsonValue(options), diagnostics }
+  }
+
+  private remoteRequest(plan: NodePlan, row: Row, validatorId: string): RemoteRequest | undefined {
+    if (plan.node.kind !== 'field' || !this.input.registry.remoteValidators?.has(validatorId)) return
+    const index = plan.node.validations?.findIndex(rule => rule.id === validatorId) ?? -1
+    const rule = plan.node.validations?.[index]
+    const id = plan.node.id
+    if (!rule || this.getCell(`${id}.validation.${index}.when`, row) !== true
+      || this.getCell(`${id}.visible`, row) !== true || this.getCell(`${id}.enabled`, row) !== true) return
+    return {
+      validatorId, path: [...row.path, plan.node.key], value: copyValue(this.getCell(`${id}.value`, row)),
+      params: Object.fromEntries(Object.entries(rule.params ?? {}).map(([key, raw]) => [
+        key, raw !== null && typeof raw === 'object' && '$expr' in raw && typeof raw.$expr === 'string'
+          ? copyValue(this.getCell(`${id}.validation.${index}.params.${key}`, row)) : jsonValue(raw),
+      ])),
+    }
+  }
+
+  getRemoteRequest(validatorId: string, path: ValuePath): RemoteRequest | undefined {
+    const target = this.locate(path)
+    return target && this.remoteRequest(target.plan, target.row, validatorId)
+  }
+
+  setRemote(validatorId: string, path: ValuePath, result: RemoteResult, original?: RemoteRequest): ChangeSet {
+    const target = this.locate(path)
+    if (!target) return EMPTY_CHANGES
+    const { row, plan } = target
+    const request = this.remoteRequest(plan, row, validatorId)
+    if (!request || original && !this.sameRequest(original, request)) return EMPTY_CHANGES
+    const data = jsonValue(result.data)
+    const entries = row.remote.get(plan.node.id) ?? new Map<string, RemoteEntry>()
+    entries.set(validatorId, { request, result: { ...result, data: isExprRecord(data) ? data : null } })
+    row.remote.set(plan.node.id, entries)
+    this.reset()
+    this.changes.nodes.add(plan.node.id + row.suffix)
+    this.markConsumers('$remote', row)
+    this.run()
+    return this.changeSet()
+  }
+
+  private sameRequest(first: RemoteRequest, second: RemoteRequest): boolean {
+    return first.validatorId === second.validatorId && sameValue(first.path, second.path)
+      && sameValue(first.params, second.params) && sameValue(first.value, second.value)
+  }
+
+  private remoteContext(row: Row, owner?: NodeId): ExprRecord {
+    const result: Values = {}
+    for (let current: Row | undefined = row; current; current = current.parent) {
+      const local = new Map<string, ExprValue>()
+      for (const [id, entries] of current.remote) for (const [validator, { result: entry }] of entries) {
+        const name = validator.split('/').at(-1) ?? validator
+        if (!local.has(name)) local.set(name, { status: entry.status, valid: entry.valid, data: entry.data })
+        else local.set(name, null)
+        if (current === row && id === owner) result[name] = { status: entry.status, valid: entry.valid, data: entry.data }
+      }
+      for (const [name, value] of local) if (!Object.hasOwn(result, name)) result[name] = value
+    }
+    return result
+  }
+
+  private invalidateRemote(plan: NodePlan, row: Row): void {
+    const entries = row.remote.get(plan.node.id)
+    if (!entries?.size) return
+    for (const [id, entry] of entries) {
+      const current = this.remoteRequest(plan, row, id)
+      if (!current || !this.sameRequest(entry.request, current)) {
+        entries.delete(id)
+        this.changes.nodes.add(plan.node.id + row.suffix)
+        this.markConsumers('$remote', row)
+      }
+    }
   }
 
   evaluateAt(expression: AnalyzedExpression, path?: ValuePath): ExprValue {
@@ -430,6 +599,12 @@ export class FormCells {
         id: node.id + row.suffix, node, page, path, value: cell('value'), cell,
         visible: cell('visible') === true, enabled: cell('enabled') === true, required: cell('required') === true,
         definition: field, props,
+        optionsPending: !plan.choice?.allowOther && this.optionRequest(plan, row) !== undefined && cell('options.source') === null,
+        remote: id => {
+          const entry = row.remote.get(node.id)?.get(id)
+          const request = entry && this.remoteRequest(plan, row, id)
+          return entry && request && this.sameRequest(entry.request, request) ? entry.result : undefined
+        },
         context: {
           locale: this.input.context.locale, now: this.input.context.now, path,
           expressionProps: Object.fromEntries(Object.keys(field?.expressions ?? {}).map(key => [key, cell(`props.${key}`)])),
@@ -470,9 +645,11 @@ export class FormCells {
     const node = plan?.node
     const evaluated = name === 'default' && node?.kind === 'field' && plan
       ? this.defaultValue(cell, plan, row)
-      : name === 'options.filter' || name === 'options.source.filter'
-        ? { value: null, diagnostics: [] }
-        : this.evaluate(cell, row, undefined, this.budget)
+      : plan && (name === 'options.source' || name === 'options')
+        ? this.evaluateOptions(plan, row, name === 'options.source')
+        : name === 'options.filter' || name === 'options.source.filter'
+          ? { value: null, diagnostics: [] }
+          : this.evaluate(cell, row, undefined, this.budget, node?.id)
     let value = evaluated.value
     if (node && plan) {
       const state = row.repeats.get(node.id)
@@ -492,8 +669,25 @@ export class FormCells {
         if (node.kind === 'field') {
           if (node.logic?.value !== undefined) this.setStored(row, node.key, normalize(plan, value))
           value = readValue(row.stored, node.key) ?? null
+          if (value !== null && plan.choice && !plan.choice.allowOther && node.logic?.value === undefined
+            && (plan.choice?.optionsSource?.kind === 'dataset' || plan.choice?.optionsSource?.kind === 'dataSource')) {
+            const options = optionListSchema.safeParse(this.getCell(`${node.id}.options.source`, row))
+            if (options.success) {
+              const selection = availableSelection(value, options.data)
+              if (!sameValue(selection, value)) {
+                this.setStored(row, node.key, selection)
+                const path = [...row.path, node.key]
+                this.changes.clearedOptions.set(path.join('.'), path)
+                value = selection
+              }
+            }
+          }
         } else if (state) {
-          value = state.rows.slice(0, state.active).map(child => ({ ...child.effective }))
+          value = state.rows.slice(0, state.active).map(child => {
+            const view = { ...child.effective }
+            this.rowViews.set(view, child)
+            return view
+          })
         }
         value = effectiveValue(value, this.getCell(`${node.id}.visible`, row), this.getCell(`${node.id}.enabled`, row))
         if (node.kind === 'field' || node.kind === 'repeat') row.effective[node.key] = value
@@ -522,17 +716,18 @@ export class FormCells {
   }
 
   private run(previous = this.values): void {
-    for (const template of this.order) {
+    while (this.pending.size) for (const template of this.order) {
       const pending = this.pending.get(template)
       if (!pending) continue
+      this.pending.delete(template)
       for (const row of pending) {
         const address = template.cell.id + row.suffix
         const before = previous.get(address)
         const result = this.valueOf(template, row)
         this.values.set(address, result)
-        const changed = !before || !sameValue(before.value, result.value)
+        const changed = !before || !equalCellValue(before.value, result.value)
         const diagnosticChanged = before?.diagnostics.length !== result.diagnostics.length
-          || result.diagnostics.some((diagnostic, index) => {
+          || result.diagnostics.length > 0 && result.diagnostics.some((diagnostic, index) => {
             const prior = before?.diagnostics[index]
             return prior?.code !== diagnostic.code || prior.function !== diagnostic.function
           })
@@ -540,13 +735,22 @@ export class FormCells {
           this.changes.cells.add(address)
           if (result.node) this.changes.nodes.add(result.node)
         }
-        if (changed || this.budget.exhausted) this.markConsumers(template.cell.id, row)
+        if (changed && row.remote.size && template.node && (template.name === 'value' || template.name === 'visible'
+          || template.name === 'enabled' || template.name.startsWith('validation.'))) {
+          this.invalidateRemote(template.node, row)
+        }
+        if (changed || this.budget.exhausted || template.name === 'options.filter' || template.name === 'options.source.filter') {
+          this.markConsumers(template.cell.id, row)
+        }
       }
     }
   }
 
   private changeSet(): ChangeSet {
-    return { cells: [...this.changes.cells], nodes: [...this.changes.nodes], values: [...this.changes.values.values()] }
+    return {
+      cells: [...this.changes.cells], nodes: [...this.changes.nodes], values: [...this.changes.values.values()],
+      ...(this.changes.clearedOptions.size && { clearedOptions: [...this.changes.clearedOptions.values()] }),
+    }
   }
 
   private rebuild(path?: ValuePath): ChangeSet {
@@ -629,12 +833,26 @@ export class FormCells {
     const nodes = new Map<string, NodeState>()
     for (const [scope, rows] of this.active) for (const row of rows) for (const { node } of scope.nodes) {
       const state = (name: string): ExprValue => this.getCell(`${node.id}.${name}`, row)
+      const options = optionListSchema.safeParse(state('options')).data
       nodes.set(node.id + row.suffix, {
         visible: state('visible') === true, enabled: state('enabled') === true, required: state('required') === true,
         readonly: node.logic?.value !== undefined || state('readonly') === true, value: copyValue(state('value')), issues: [],
+        ...(options && { options }),
       })
     }
     const diagnostics = [...this.values].flatMap(([cell, value]) => value.diagnostics.map(issue => ({ ...issue, cell })))
+    const remote: RemoteEntry[] = []
+    for (const rows of this.active.values()) for (const row of rows) {
+      for (const entries of row.remote.values()) for (const entry of entries.values()) {
+        const { request, result } = entry
+        const params = copyValue(request.params)
+        const data = copyValue(result.data)
+        remote.push({
+          request: { ...request, path: [...request.path], value: copyValue(request.value), params: isExprRecord(params) ? params : {} },
+          result: { ...result, data: isExprRecord(data) ? data : null },
+        })
+      }
+    }
     return {
       values: Object.fromEntries(Object.entries(this.stored(this.root)).map(([key, value]) => [key, copyValue(value)])),
       nodes,
@@ -643,6 +861,7 @@ export class FormCells {
         page.id, { visible: this.getCell(`${page.id}.visible`, this.root) === true, visited: false },
       ])),
       vars: Object.fromEntries(Object.entries(this.vars).map(([key, value]) => [key, copyValue(value)])),
+      remote,
       diagnostics,
     }
   }

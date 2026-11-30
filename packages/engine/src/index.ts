@@ -24,3 +24,5 @@ export type { EvaluationDiagnostic, EvaluationOptions, EvaluationResult, Evaluat
 export { createFormEngine } from './runtime/form-engine.js'
 export type { CellAddress, ChangeSet, FormContext, FormEngine, FormEngineInput, FormState, NodeInstanceId, NodeState, ValuePath } from './runtime/form-engine.js'
 export type { ContributionIssue, EngineValidator, FieldValidationContext, FormIssue, RuntimeSchema, ValidationScope } from './runtime/validation.js'
+export type { OptionsRequest, OptionsSupply } from './runtime/options.js'
+export type { RemoteEntry, RemoteRequest, RemoteResult, RemoteState } from './runtime/remote.js'

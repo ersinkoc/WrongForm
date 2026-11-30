@@ -31,6 +31,7 @@ export interface EngineRegistry {
   fields: ReadonlyMap<string, EngineFieldDefinition>
   functions: ReadonlyMap<string, ExprFunctionSignature | ExprFunctionDef>
   validators?: ReadonlyMap<string, EngineValidator>
+  remoteValidators?: ReadonlySet<string>
 }
 
 export interface AnalysisIssue {
@@ -307,6 +308,9 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
     const item = node.kind === 'repeat' ? rowBinding(row) : undefined
     scope.set(node.key, {
       cells: [`${node.id}.value`, `${node.id}.visible`, `${node.id}.enabled`],
+      ...(node.kind === 'field' && isRecord(node.props.optionsSource)
+        && (node.props.optionsSource.kind === 'dataset' || node.props.optionsSource.kind === 'dataSource')
+        && { labelCell: `${node.id}.options.source` }),
       get type(): ExprType { return item ? { kind: 'list', item: item.type } : declared },
       ...(item ? { item } : { field: true }),
     })
@@ -357,6 +361,7 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
       if (typeof source === 'string') addNode(`props.${key}`, ['props', key], type, source)
     }
     const optionsDependencies: string[] = []
+    const sourceDependencies: string[] = []
     if (typeof node.props.optionsFilter === 'string') {
       const option = record({ value: 'string', label: 'string' })
       add(`${id}.options.filter`, [...path, 'props', 'optionsFilter'], new Map([...context, ['option', option]]),
@@ -367,14 +372,19 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
     if (isRecord(source) && source.kind === 'dataset' && typeof source.filter === 'string') {
       add(`${id}.options.source.filter`, [...path, 'props', 'optionsSource', 'filter'],
         new Map([...context, ['row', { type: 'record' }]]), 'boolean', source.filter)
-      optionsDependencies.push(`${id}.options.source.filter`)
+      sourceDependencies.push(`${id}.options.source.filter`)
     }
     if (isRecord(source) && source.kind === 'dataSource' && isRecord(source.params)) {
       for (const [name, param] of Object.entries(source.params)) {
         if (typeof param !== 'string') continue
         addNode(`options.source.${name}`, ['props', 'optionsSource', 'params', name], 'unknown', param)
-        optionsDependencies.push(`${id}.options.source.${name}`)
+        sourceDependencies.push(`${id}.options.source.${name}`)
       }
+    }
+    if (isRecord(source) && (source.kind === 'dataset' || source.kind === 'dataSource')) {
+      addNode('options.source', ['props', 'optionsSource'], { kind: 'list', item: 'record' }, undefined, sourceDependencies)
+      optionsDependencies.push(`${id}.options.source`)
+      valueDependencies.push(`${id}.options.source`)
     }
     if (Array.isArray(node.props.options) || isRecord(source) || optionsDependencies.length > 0) {
       addNode('options', ['props', 'options'], { kind: 'list', item: 'record' }, undefined, optionsDependencies)

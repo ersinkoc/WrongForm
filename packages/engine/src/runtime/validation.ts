@@ -5,6 +5,7 @@ import type { EngineFieldDefinition, EngineRegistry } from '../analysis/analyze-
 import { isEmpty } from '../stdlib/logic.js'
 import type { ExprRecord, ExprValue } from '../stdlib/types.js'
 import type { ValuePath } from './form-engine.js'
+import type { RemoteResult } from './remote.js'
 
 export type RuntimeSchema = Pick<v.Schema<unknown, unknown, unknown>, 'safeParse'>
 
@@ -45,6 +46,8 @@ export interface ValidationField {
   definition: EngineFieldDefinition | undefined
   props: Record<string, unknown>
   context: FieldValidationContext
+  optionsPending: boolean
+  remote(validator: string): RemoteResult | undefined
   cell(name: string): ExprValue
 }
 
@@ -83,6 +86,7 @@ export function validateField(field: ValidationField, registry: EngineRegistry):
     if (empty && field.required) return { issues: [issue('core.required', path)] }
     let value: unknown = field.value
     if (!empty) {
+      if (field.optionsPending) return { issues: [issue('core.options_pending', path)] }
       const schema = definition?.valueSchema?.(field.props)
       if (!schema) return { issues: [issue('core.value_schema_missing', path)] }
       const parsed = schema.safeParse(field.value)
@@ -95,8 +99,13 @@ export function validateField(field: ValidationField, registry: EngineRegistry):
       for (const result of definition?.validate?.(value, field.props, field.context) ?? []) {
         issues.push(contributionIssue(result, path))
       }
+      const remoteRules: ValidationRef[] = []
       for (const [index, rule] of (field.node.validations ?? []).entries()) {
         if (field.cell(`validation.${index}.when`) !== true) continue
+        if (registry.remoteValidators?.has(rule.id)) {
+          remoteRules.push(rule)
+          continue
+        }
         const validator = registry.validators?.get(rule.id)
         if (!validator) {
           issues.push(issue('core.validator_unknown', path))
@@ -109,6 +118,13 @@ export function validateField(field: ValidationField, registry: EngineRegistry):
         }
         const failure = validator.validate(value, params.data, field.context)
         if (failure) issues.push(contributionIssue(failure, path, rule.message))
+      }
+      for (const rule of remoteRules) {
+        const remote = field.remote(rule.id)
+        if (remote?.status === 'done' && remote.valid === true) continue
+        const code = remote?.status === 'done' ? 'core.remote_invalid'
+          : remote?.status === 'error' ? 'core.remote_error' : 'core.remote_pending'
+        issues.push({ code, path, message: rule.message ?? remote?.messageKey ?? code })
       }
     }
     const formValue = valueSchema.safeParse(value)

@@ -216,6 +216,8 @@ interface Option { value: string; label: Text; description?: Text; image?: strin
 
 Dataset `filter` ifadesinde `$row.<kolon>` kullanılır. Dinamik seçenek kaynağı değiştiğinde mevcut değer yeni listede yoksa değer temizlenir ve kullanıcıya bildirilir.
 
+Engine, veri kümesi satırlarını veya eklenti seçeneklerini çağırandan alır. Bekleyen bir kaynak mevcut seçimi korur. Gelen sonuç, alanın güncel isteğiyle eşleştiğinde kaynak listesinde bulunmayan seçimleri kaldırır. Çoklu seçimde kalan geçerli öğeler korunur. `allowOther` açıkken seçim korunur. `optionsFilter` görünür seçenek listesini değiştirir.
+
 ## 7. Çekirdek tipler kataloğu
 
 `core-fields`, `core-display` eklentilerinin sağladığı tipler. Değer tipleri §9'daki `Value` biçimindedir.

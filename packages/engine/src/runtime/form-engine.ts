@@ -1,5 +1,5 @@
 import type { Result } from '@oxog/vld'
-import type { FormSchema, FormValues, PageId, Text } from '@wrongform/schema'
+import type { FormSchema, FormValues, Option, PageId, Text } from '@wrongform/schema'
 import type { EngineRegistry, FormAnalysis } from '../analysis/analyze-form.js'
 import { parseExpression } from '../expr/parser.js'
 import type { ExprRecord, ExprValue } from '../stdlib/types.js'
@@ -8,6 +8,8 @@ import { collectSubmission } from './collect.js'
 import { interpolateText } from './interpolate.js'
 import type { EvaluationDiagnostic } from './interpreter.js'
 import { Navigation } from './navigation.js'
+import type { OptionsRequest, OptionsSupply } from './options.js'
+import type { RemoteRequest, RemoteResult, RemoteState } from './remote.js'
 import { scopedField, validateField } from './validation.js'
 import type { FormIssue, ValidationScope } from './validation.js'
 
@@ -34,6 +36,7 @@ export interface FormEngineInput {
   context: FormContext
   initialValues?: Readonly<Record<string, unknown>>
   mode?: 'interactive' | 'submission'
+  remote?: RemoteState
 }
 
 export interface NodeState {
@@ -43,6 +46,7 @@ export interface NodeState {
   readonly: boolean
   value: ExprValue
   issues: readonly FormIssue[]
+  options?: readonly Option[]
 }
 
 export interface FormState {
@@ -51,6 +55,7 @@ export interface FormState {
   nodes: ReadonlyMap<NodeInstanceId, NodeState>
   pages: ReadonlyMap<PageId, { visible: boolean; visited: boolean }>
   vars: ExprRecord
+  remote: RemoteState
   diagnostics: readonly (EvaluationDiagnostic & { cell: CellAddress })[]
 }
 
@@ -59,6 +64,7 @@ export interface ChangeSet {
   nodes: readonly NodeInstanceId[]
   values: readonly ValuePath[]
   pages?: readonly PageId[]
+  clearedOptions?: readonly ValuePath[]
 }
 
 export interface FormEngine {
@@ -66,6 +72,10 @@ export interface FormEngine {
   setValue(path: ValuePath, value: unknown): ChangeSet
   addRepeatItem(path: ValuePath, at?: number): ChangeSet
   removeRepeatItem(path: ValuePath, index: number): ChangeSet
+  getOptionsRequest(path: ValuePath): OptionsRequest | undefined
+  setOptions(path: ValuePath, supply: OptionsSupply): ChangeSet
+  getRemoteRequest(validatorId: string, path: ValuePath): RemoteRequest | undefined
+  setRemote(validatorId: string, path: ValuePath, result: RemoteResult, request?: RemoteRequest): ChangeSet
   enterPage(page: PageId): void
   nextPage(): PageId | '$submit'
   previousPage(): PageId | null
@@ -137,6 +147,10 @@ export function createFormEngine(input: FormEngineInput): FormEngine {
     setValue: (path, value) => edit(cells.setValue(path, value)),
     addRepeatItem: (path, at) => edit(cells.editRepeat(path, 'add', at)),
     removeRepeatItem: (path, index) => edit(cells.editRepeat(path, 'remove', index)),
+    getOptionsRequest: path => cells.getOptionsRequest(path),
+    setOptions: (path, supply) => edit(cells.setOptions(path, supply)),
+    getRemoteRequest: (validator, path) => cells.getRemoteRequest(validator, path),
+    setRemote: (validator, path, result, request) => edit(cells.setRemote(validator, path, result, request)),
     enterPage(page) {
       const before = navigation.current()
       if (navigation.enter(page, validateCurrent)) notifyNavigation(before)

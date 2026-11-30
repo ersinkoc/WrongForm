@@ -175,7 +175,7 @@ test('compiles dataset, provider and inline expressions with their own context',
     print: { ...schema.print, header: { en: 'Page {{ $page }} of {{ $pages }} for {{ $submission.number }}' } },
     submit: { ...schema.submit, rules: [{ when: '$session.verified.email != null', confirmation: { kind: 'redirect', url: '"https://example.test"' } }] },
   })
-  expect(result.cells.get('nd_01.options')?.dependencies).toEqual(['nd_01.options.filter', 'nd_01.options.source.filter'])
+  expect(result.cells.get('nd_01.options')?.dependencies).toEqual(['nd_01.options.filter', 'nd_01.options.source'])
   expect(result.cells.get('nd_02.options.source.province')?.dependencies).toContain('nd_01.value')
   expect(result.cells.get('nd_03.validation.0.when')?.dependencies).toContain('nd_02.value')
   expect(result.cells.get('nd_03.validation.1.params.city')?.type).toBe('string')

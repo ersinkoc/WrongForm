@@ -278,10 +278,10 @@ core.rate_limit_buckets (
 - Kabul kriterleri: Örnek formda dal atlama, geriye gezinme ve özet çalışır. Sunucu modu ulaşılabilir sayfaları ham girdilerden yeniden hesaplar.
 
 ### P1-T06 — Engine: değerlendirici
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T06c
 - Referans: `05 §9, §10, §11`, `04 §5, §6.1, §6.2, §9`
-- Dosyalar: `packages/engine/src/runtime/{cells,form-engine,options,navigation,validation,collect,interpolate}.ts`
+- Dosyalar: `packages/engine/src/runtime/{cells,form-engine,options,remote,validation}.ts`, `tooling/size-limit/engine.ts`, `.github/workflows/ci.yml`
 - İş:
   - Seçenek filtreleme (`optionsFilter`, dataset `filter` için `$row` bağlamı; seçenek listesini getiren kısım engine dışında, engine sadece filtreler).
   - `$remote` durumu ve son doğrulama. Paket boyutu kapısı ve tam form motoru kabul senaryoları.
@@ -290,6 +290,7 @@ core.rate_limit_buckets (
   - 500 node'luk formda tek değişiklik < 5 ms; tam değerlendirme < 50 ms.
   - Engine bundle'ı (stdlib dahil) < 25 KB gzip (CI'da `size-limit` benzeri kendi scriptimizle ölçülür).
   - Satır kapsamı ≥ %95.
+- Doğrulama: §14 senaryosu, kaynak değişimleri ve uzak doğrulama sonuçları Node ve Chromium'da geçer. CI'da ESM boyut kapısı etkin.
 
 ### P1-T07 — Kernel: eklenti yaşam döngüsü ve registry'ler
 - [ ] Durum

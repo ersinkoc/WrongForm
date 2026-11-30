@@ -279,6 +279,8 @@ Sunucu bu fonksiyonu istemciden gelen ham değerler ve oturumun `now_anchor`'ı 
 - Engine `$remote` değerini sadece **okur**; ifadelerde kullanılabilir (`$remote.mernis.valid == true`).
 - Gönderimde sunucu tüm uzak validator'ları yeniden çalıştırır (önbellek: aynı parametre hash'i için oturum boyunca 10 dk).
 
+`getRemoteRequest` alanın etkin değerini ve çözülmüş parametreleri verir. Asenkron çağıran, aynı isteği `setRemote` ile geri verir. Uyuşmayan sonuç uygulanmaz. Değer veya parametre değişince önceki sonuç temizlenir. `$remote` en yakın satırda geçerli sonuçları kısa validator adıyla sunar. Aynı satırda bir ad birden çok alanda kullanılıyorsa alan kendi sonucunu görür. Diğer ifadelerde belirsiz kısa ad `null` olur. Aktif bir uzak kuralın sonucu bekliyorsa veya başarısızsa gönderim hata döndürür.
+
 ## 11. Engine API
 
 ```ts
@@ -291,6 +293,7 @@ export function createFormEngine(input: {
   registry: EngineRegistry               // alan tipleri (valueSchema, validate, normalize, exprType) + fonksiyonlar
   context: { now: string; timezone: string; locale: string; link?: LinkContext; session?: SessionContext }
   initialValues?: FormValues
+  mode?: 'interactive' | 'submission'
   remote?: RemoteState
 }): FormEngine
 
@@ -299,7 +302,10 @@ interface FormEngine {
   setValue(path: ValuePath, value: unknown): ChangeSet
   addRepeatItem(path: ValuePath, at?: number): ChangeSet
   removeRepeatItem(path: ValuePath, index: number): ChangeSet
-  setRemote(validatorId: string, path: ValuePath, result: RemoteResult): ChangeSet
+  setRemote(validatorId: string, path: ValuePath, result: RemoteResult, request?: RemoteRequest): ChangeSet
+  getRemoteRequest(validatorId: string, path: ValuePath): RemoteRequest | undefined
+  getOptionsRequest(path: ValuePath): OptionsRequest | undefined
+  setOptions(path: ValuePath, supply: OptionsSupply): ChangeSet
   enterPage(pageId: PageId): void
   nextPage(): PageId | '$submit'
   previousPage(): PageId | null
@@ -325,4 +331,4 @@ interface NodeState {
 }
 ```
 
-Engine'in tarayıcı paketi < 25 KB gzip (stdlib dahil, alan tipleri hariç) olmalıdır.
+Engine'in tarayıcı paketi < 25 KB gzip olmalıdır. CI, `pnpm build` sonrasında `pnpm size:engine` ile küçültülmüş ESM'i ölçer. Standart kütüphane bu pakete dahildir. Paylaşılan schema ve vld modülleri ile alan tipi eklentileri ayrı yüklenir.

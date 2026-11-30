@@ -12,6 +12,7 @@ export interface ExprBinding {
   readonly lookup?: (name: string) => ExprBinding | undefined
   readonly item?: ExprBinding
   readonly field?: true
+  readonly labelCell?: string
 }
 
 export interface InferredExpression extends ExprBinding {
@@ -126,6 +127,7 @@ export function inspectExpression(
       if (signature.fieldArgs?.includes(index) && !arg.field) {
         report({ code: 'expr.type', severity: 'error', message: `${node.name} requires a field reference at argument ${index + 1}.` })
       }
+      if (node.name === 'label' && index === 0 && arg.labelCell) dependencies.add(arg.labelCell)
     }
     return { type: typeof signature.returns === 'function' ? signature.returns(args.map(arg => arg.type)) : signature.returns }
   }
