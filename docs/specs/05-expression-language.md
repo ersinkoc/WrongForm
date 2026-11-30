@@ -67,6 +67,8 @@ Tanımlayıcılar ASCII harfle başlar. `true`, `false`, `null`, `and`, `or`, `n
 
 Bir data key tanımlı değilse `expr.unknown_ref` yayın hatasıdır.
 
+Düz data key formun kök kapsamına çözülür. Repeat satırında `$item` aynı kapsamı, `$parent` bir üst repeat kapsamını kullanır. Liste fonksiyonuna verilen kapsamlı argüman `$item` ve `$index` için listenin öğesini kullanır. `$row` ve `$option` yalnız ilgili seçenek filtrelerine açıktır. `$remote.<ad>` uzak sonuç kaynağına bağlanır.
+
 ## 4. Tipler
 
 | Tip | Değerler | Not |
@@ -84,6 +86,8 @@ Bir data key tanımlı değilse `expr.unknown_ref` yayın hatasıdır.
 | `unknown` | eklenti tipleri için | Statik denetimde her yere uyar, uyarı üretir |
 
 Her alan tipinin tanımı `exprType` bildirir (ör. `core-fields/multiselect` → `list<string>`). Statik tip denetimi yayın öncesi yapılır (`expr.type`).
+
+Engine listeleri öğe tipiyle, kayıtları isteğe bağlı alan tipleriyle ve birden çok olası sonucu birleşim tipiyle gösterir. `null` boş değeri temsil eder. Somut tip beklenen konumdaki `unknown` uyarı üretir. Değişkenlerin tipleri topolojik sırada çıkarılır. Fonksiyon imzası opsiyonel parametreleri ve tekrar eden son parametreyi bildirebilir. Liste fonksiyonu, kapsamlı argüman indeksini önceki liste argümanının indeksine bağlar.
 
 ### 4.1 Null ve tip kuralları
 
@@ -210,6 +214,8 @@ Engine, şemayı **hücrelere** ayırır. Her hücre bir ifade ve bir sonuç ta�
 - Döngü (`A.visible` → `B` değeri, `B.visible` → `A` değeri) `expr.cycle` yayın hatasıdır; hata mesajı döngüdeki hücreleri sırayla listeler.
 - Topolojik sıra yayın öncesi hesaplanır ve `FormAnalysis` içinde önbelleğe alınır.
 - Grafikte önce bağımlılık, sonra onu kullanan hücre gelir. Bağımlılık listeleri sabit giriş sırasıyla çözülür. Artımlı değerlendirme için ters kenarlar da elde edilir. Döngü tanılaması başlangıç hücresini son öğede tekrarlayarak kapalı yolu gösterir.
+- Hücre kimliği `<nodeId|pageId>.<özellik>` veya `$var.<ad>` biçimindedir. Alanın etkin değeri görünürlük ve enabled hücrelerini kullanır. Node durumları kapsayıcıdan, tekrar öğeleri varsa `count` hücresinden, repeat değeri ise o satırın alanlarından etkilenir. `default` etkin değerin bağımlılığıdır.
+- Gezinme, teşekkür ve metin interpolasyonu ifadeleri yerinde değerlendirilir. Analiz kaynaklarını ve tiplerini hücrelerin dışında saklar. Erişim uyarısı ancak görünürlük ve sıralı dallanma kuralları bir sayfaya olası bir yol bırakmadığında üretilir.
 
 ### 9.4 Artımlı değerlendirme
 

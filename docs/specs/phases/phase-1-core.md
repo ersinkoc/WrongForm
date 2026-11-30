@@ -216,7 +216,7 @@ core.rate_limit_buckets (
 - Kabul kriterleri: Kendine dönen ve dolaylı kenarlar kapalı yol olarak raporlanır. Geçerli desenler kabul edilir. İç içe niceleyici, geri referans, lookbehind, hatalı sözdizimi ve 200 karakterin üstündeki desenler reddedilir.
 
 ### P1-T04 — Engine: statik analiz
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T04a
 - Referans: `05 §3, §4, §7, §9.3`, `04 §13`
 - Dosyalar: `packages/engine/src/analysis/{refs,types,analyze-form}.ts`
@@ -229,6 +229,7 @@ core.rate_limit_buckets (
 - Kabul kriterleri:
   - Döngü örnekleri (doğrudan, dolaylı, görünürlük üzerinden) yakalanır ve mesaj döngüyü listeler.
   - 500 node'luk üretilmiş formda `analyzeForm` < 50 ms.
+- Doğrulama: Doğrudan, dolaylı ve görünürlük kaynaklı çevrimler ile 500 alanlı performans testi Node ve Chromium'da geçer.
 
 ### P1-T05 — Engine: standart kütüphane
 - [ ] Durum

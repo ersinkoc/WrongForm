@@ -16,7 +16,8 @@
     "test": "vitest run --root ../.. packages/engine"
   },
   "dependencies": {
-    "@oxog/vld": "3.3.3"
+    "@oxog/vld": "3.3.3",
+    "@wrongform/schema": "workspace:*"
   },
   "devDependencies": {
     "fast-check": "4.11.0"
