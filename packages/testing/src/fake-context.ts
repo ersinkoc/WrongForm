@@ -1,5 +1,5 @@
 import {
-  createPermissionCheck, createRegistryCatalog, createServerContext, guardPluginContext,
+  createRegistryCatalog, createServerContext, guardPluginContext,
   HookPipeline, PluginConfigurations, PluginEvents, PluginJobs, RequestContextStore, ServiceRegistry, WfError,
 } from '@wrongform/kernel'
 import type { PluginManifest as DistributionManifest } from '@wrongform/kernel'
@@ -56,7 +56,6 @@ export async function recordPlugin(plugin: PluginManifest, options: FixtureOptio
   const { id } = manifest
   const records: RecordedContribution[] = []
   const approved = options.approvedPermissions ?? new Set<string>(manifest.permissions)
-  const allows = createPermissionCheck(manifest, approved)
   const enabled = () => new Set<string>([id])
   const registries = createRegistryCatalog(enabled)
   const requests = new RequestContextStore()
@@ -72,15 +71,17 @@ export async function recordPlugin(plugin: PluginManifest, options: FixtureOptio
   function requireRecording() {
     if (!recording) throw new WfError('plugin.registration_closed', 'Plugin test registration has ended')
   }
-  const http: PluginHttpContext = {
+  const serverHttp = Object.hasOwn(session.context, 'http') ? session.context.http : undefined
+  const http: PluginHttpContext | undefined = serverHttp && {
     route(method, path, handler, opts) {
       requireRecording()
+      serverHttp.route(method, path, handler, opts)
       records.push({ environment: 'server', registry: 'httpRoutes', method: 'route', arguments: [method, path, handler, opts] })
     },
   }
   const server = guardPluginContext(id, {
     ...session.context,
-    ...(manifest.contributes.includes('httpRoutes') && allows('http:routes') ? { http: Object.freeze(http) } : {}),
+    ...(http ? { http: Object.freeze(http) } : {}),
   }, requireRecording)
   try {
     const serverPath = sourceEntries.server
@@ -90,6 +91,7 @@ export async function recordPlugin(plugin: PluginManifest, options: FixtureOptio
     }
     session.seal()
     for (const [registry, definitions] of Object.entries(registries)) {
+      if (registry === 'httpRoutes') continue
       for (const definition of definitions.byPlugin(id)) {
         records.push({ environment: 'server', registry, method: 'register', arguments: [definition] })
       }

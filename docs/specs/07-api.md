@@ -12,10 +12,12 @@
 
 Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtarının tenant'ı. Kullanıcı birden çok tenant'a üyeyse `POST /api/v1/session/switch-tenant` ile değiştirir.
 
+`/api/v1/plugins/<pluginId>/...` rotaları hazır eklentilerin güncel kayıtlarından çözülür. `admin` ve `apiKey` rotaları belirtilen kimlik türünün etkin tenant'ını gerektirir. `public` rotalar anonim istekte platform kapsamında çalışır. Bir tenant çözüldüğünde eklentinin o tenant'ta etkin olması gerekir. `permission` belirtilirse doğrulanmış tenant üyeliğinden veya API anahtarından çözülmüş tenant izni aranır. Tenant'ta kapalı eklenti 404 döner. Eklenti yanıtları önbelleğe alınmaz. `HEAD` için aynı yoldaki açık `HEAD` kaydı, yoksa `GET` kaydı kullanılır.
+
 ## 2. Ortak kurallar
 
 - JSON gövde; istek ve yanıt şemaları vld ile tanımlanır (`apps/server/src/api/schemas/*.ts`). OpenAPI 3.1 belgesi bu şemalardan `toJSONSchema()` ile üretilir: `GET /api/v1/openapi.json`.
-- HTTP adaptörü ve OpenAPI belgesi aynı rota tanımlarını kullanır. Rota şablonları `/api/v1/forms/{formId}` biçimindedir. `X-Request-ID` sunucuda üretilir ve Problem Details içindeki `requestId` ile eşleşir. Bozuk JSON `400 http.invalid_json`, JSON dışı medya türü `415 http.unsupported_media_type`, şema uyuşmazlığı `422 validation.failed` döner.
+- HTTP adaptörü ve OpenAPI belgesi çekirdek API için aynı rota tanımlarını kullanır. Rota şablonları `/api/v1/forms/{formId}` biçimindedir. `X-Request-ID` sunucuda üretilir ve Problem Details içindeki `requestId` ile eşleşir. Bozuk JSON `400 http.invalid_json`, JSON dışı medya türü `415 http.unsupported_media_type`, şema uyuşmazlığı `422 validation.failed` döner.
 - `GET /healthz` canlı süreçte `200` ve `{ "status": "ok" }` döner. `GET /readyz`, Postgres erişimi, tamamlanmış migration'lar ve kritik eklentiler hazırsa `200` ve `{ "status": "ready" }`, aksi halde `503` ve `{ "status": "not_ready" }` döner. Sağlık yanıtları önbelleğe alınmaz ve kontrol ayrıntıları dışarı açılmaz.
 - Hata formatı: RFC 9457 (`02-conventions.md §4`).
 - Oturum cookie'siyle yapılan değişiklik istekleri, oturuma bağlanmış `wf_csrf` cookie'si ve aynı değerli `X-WF-CSRF` başlığını taşır. Eksik veya uyuşmayan token `403 auth.csrf_invalid` döner.

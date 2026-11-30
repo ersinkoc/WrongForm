@@ -1,5 +1,5 @@
 import type {
-  HookHandler, HookName, HookOptions, PluginConfigContext, PluginEventContext, PluginJobContext, PluginKvContext, PluginSecretContext,
+  HookHandler, HookName, HookOptions, PluginConfigContext, PluginEventContext, PluginHttpContext, PluginJobContext, PluginKvContext, PluginSecretContext,
 } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
@@ -12,6 +12,7 @@ import type { Contribution } from '../registry/registry.js'
 import type { SecretStore } from '../security/secrets.js'
 import type { ServiceRegistry } from '../services/registry.js'
 import type { PluginConfigurations } from './config.js'
+import { createPluginHttpRoute } from './http-routes.js'
 import type { PluginKvStorage } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
@@ -48,6 +49,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
     on<Name extends HookName>(name: Name, handler: HookHandler<Name>, options?: HookOptions): void
   }
   readonly events?: PluginEventContext
+  readonly http?: PluginHttpContext
   readonly jobs?: PluginJobContext
   readonly secrets?: PluginSecretContext
   readonly config?: PluginConfigContext
@@ -120,7 +122,7 @@ export function createServerContext(
     }
   }
 
-  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs'>, definition: T): void {
+  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes'>, definition: T): void {
     requireSetup()
     if (reloading) registries[name].registerForReload(id, definition)
     else registries[name].register(id, definition)
@@ -135,6 +137,16 @@ export function createServerContext(
     }
   }
   const owner = Object.freeze({ id, trust: manifest.trust })
+  const httpFacade: PluginHttpContext | undefined = manifest.contributes.includes('httpRoutes') && allows('http:routes') ? {
+    route(method, path, handler, options) {
+      requireSetup()
+      const definition = createPluginHttpRoute(method, path, handler, options, () => {
+        if (!active) throw new WfError('plugin.unavailable', 'The plugin route is no longer available')
+      })
+      if (reloading) registries.httpRoutes.registerForReload(id, definition)
+      else registries.httpRoutes.register(id, definition)
+    },
+  } : undefined
   const eventFacade: PluginEventContext | undefined = events && {
     on(pattern, handler, options) {
       requireSetup()
@@ -246,6 +258,7 @@ export function createServerContext(
       }),
     } : {}),
     ...(eventFacade ? { events: Object.freeze(eventFacade) } : {}),
+    ...(httpFacade ? { http: Object.freeze(httpFacade) } : {}),
     ...(jobFacade ? { jobs: Object.freeze(jobFacade) } : {}),
     ...(secretFacade ? { secrets: Object.freeze(secretFacade) } : {}),
     ...(configFacade ? { config: Object.freeze(configFacade) } : {}),

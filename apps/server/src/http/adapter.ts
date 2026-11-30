@@ -5,6 +5,8 @@ import { Hono } from 'hono'
 import type { Context } from 'hono'
 import type { AdminSpa } from './admin-spa.js'
 import { createClientIpResolver } from './client-ip.js'
+import { findPluginRoute, invokePluginRoute, pluginRouteNotFound } from './plugin-routes.js'
+import type { PluginRouteHost } from './plugin-routes.js'
 import { routePath } from './route.js'
 import type { HttpParameter, HttpRequest, HttpRoute } from './route.js'
 import { checkSessionCsrf, createResponsePolicy } from './security.js'
@@ -51,23 +53,25 @@ export interface HttpApp {
 
 export function createHttpAdapter(
   routes: readonly HttpRoute[],
-  { security = {}, rateLimiter, adminSpa }: {
+  { security = {}, rateLimiter, adminSpa, pluginRoutes }: {
     readonly security?: HttpSecurityOptions
     readonly rateLimiter?: Pick<RateLimiter, 'consume'>
     readonly adminSpa?: AdminSpa
+    readonly pluginRoutes?: PluginRouteHost
   } = {},
 ): HttpApp {
-  const requests = security.requests ?? new RequestContextStore()
+  const requests = security.requests ?? pluginRoutes?.requests ?? new RequestContextStore()
+  if (pluginRoutes && requests !== pluginRoutes.requests) throw new TypeError('Plugin routes require the kernel request context')
   const resolveClientIp = createClientIpResolver(security.trustedProxies ?? [])
   const applyResponsePolicy = createResponsePolicy(security.publicUrl)
   const router = new Hono<ServerEnvironment>()
   router.notFound(context => problemResponse(new WfError('http.not_found', 'The requested route was not found'), context.env.scope.requestId))
   router.onError((error, context) => problemResponse(error, context.env.scope.requestId))
 
-  function handle(route: RouteBehavior) {
+  function handle(route: RouteBehavior, resolvedParams?: Readonly<Record<string, string>>) {
     return async (context: Context<ServerEnvironment>) => {
       const request = context.req.raw
-      const params = context.req.param()
+      const params = resolvedParams ?? context.req.param()
       const { scope, cspNonce } = context.env
       const input: HttpRequest = { request, params, requestId: scope.requestId, clientIp: scope.clientIp ?? null, cspNonce }
       const identity = route.authentication ? await security.authenticate?.(input) : undefined
@@ -100,6 +104,17 @@ export function createHttpAdapter(
   for (const route of routes) {
     if (route.rateLimit && !rateLimiter) throw new TypeError(`Missing rate limiter for route ${route.operationId}`)
     router.on(route.method.toUpperCase(), routePath(route), handle(route))
+  }
+  if (pluginRoutes) {
+    router.all('/api/v1/plugins/:pluginId/*', context => {
+      const match = findPluginRoute(pluginRoutes, context.req.raw)
+      if (!match) throw pluginRouteNotFound()
+      const { route, params } = match
+      return handle({
+        authentication: route.auth === 'public' && route.permission === undefined ? 'optional' : 'required',
+        handler: event => invokePluginRoute(pluginRoutes, route, event),
+      }, params)(context)
+    })
   }
   if (adminSpa) {
     const render = handle({

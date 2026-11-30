@@ -695,11 +695,30 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 ### P1-T16 — `apps/server` kabuğu
 - [ ] Durum
-- Bağımlılık: P1-T16g, P1-T07g, P1-T09, P1-T10, P1-T12
+- Bağımlılık: P1-T16g, P1-T16h, P1-T16i, P1-T07g, P1-T09, P1-T10, P1-T12
 - Referans: `01 §3, §5, §7, §12`, `07 §1, §2`, bu dosya §2.3
 - Dosyalar: `apps/server/src/{main,cli}.ts`, `http/*`, `api/schemas/*`, `openapi.ts`
 - İş: modlar (`all/api/worker`), middleware zinciri, Problem Details eşleme, OpenAPI üretimi (vld `toJSONSchema`), `/healthz` `/readyz` (`@oxog/health`), statik servis, eklenti bundle servisi ve import map üretimi, OpenTelemetry (opsiyonel), graceful shutdown.
 - Kabul kriterleri: `GET /api/v1/openapi.json` geçerli OpenAPI 3.1; CSRF ve güvenlik header testleri; worker modu HTTP açmaz.
+
+### P1-T16h — Eklenti HTTP rotalarının çalıştırılması
+
+- [x] Durum
+- Bağımlılık: P1-T07, P1-T16e
+- Referans: `06 §7, §9`, `07 §1–§2`, `ADR 0079`
+- Dosyalar: `packages/kernel/src/{index,plugins/*,registry/catalog}.ts`, `packages/testing/src/fake-context.ts`, `apps/server/src/{index,http/*}.ts`
+- İş: Onaylanmış eklenti HTTP kayıtlarını kernel yaşam döngüsüne bağla ve HTTP adaptöründe eklenti öneki altında çalıştır.
+- Kabul kriterleri: İzin, kayıt ömrü, yöntem ve parametre eşleşmesi, tenant etkinliği, kimlik türü, CSRF ve vld gövde ayrıştırması test edilir.
+- Doğrulama: Kernel ve HTTP adaptörü testleri kapatılan ve yeniden yüklenen rotaları, ayrı tenant isteklerini, CSRF'yi ve vld çıktısını doğrular.
+
+### P1-T16i — Eklenti log bağlamı
+
+- [ ] Durum
+- Bağımlılık: P1-T07
+- Referans: `01 §12`, `02 §8`, `06 §7`, `ADR 0078`
+- Dosyalar: `packages/kernel/src/{index,plugins/*}.ts`, `apps/server/src/{main,cli}.ts`
+- İş: `@oxog/log` JSON çıktısına `pluginId`, `tenantId` ve `requestId` alanlarını bağla. Hassas verileri maskele.
+- Açık bağımlılık: `@oxog/log@1.0.1` npm dağıtımında tip bildirimleri eksik.
 
 ### P1-T17 — Kimlik servisi ve auth eklentileri
 - [ ] Durum

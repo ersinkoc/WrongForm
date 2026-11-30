@@ -371,6 +371,8 @@ interface ServerContext<Config> {
 
 Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tüm cephe çağrıları mevcut tenant bağlamında (iş veya istekten) çalışır; tenant bağlamı yoksa açıkça `ctx.withTenant(tenantId, fn)` gerekir (sadece `trust: core` ve `tenants:iterate` izinli eklentiler).
 
+`ctx.http.route` setup sırasında `httpRoutes` katkısı ve kurulumda onaylanmış `http:routes` izniyle çağrılır. Yol eklentinin önekine göre yereldir ve `/` ile başlar. Sabit bileşenler URL'nin ayrılmamış karakterlerini, dinamik bileşenler `{name}` biçimini kullanır. Her parametre adı tekil olmalıdır. `bodySchema` verildiğinde işleyiciye vld ayrıştırma çıktısı iletilir. Şemasız işleyicinin `body` değeri `undefined` olur. İstek bağlamı çözülmüş tenant'ı, parametreleri ve iptal sinyalini taşır. Eklenti gövde okunurken durursa eski şema ve işleyici çalıştırılmaz.
+
 İş tanımı setup'ta kısa adla kaydedilir. Kuyruk adı `<pluginId>.<name>` olur. Kuyruğa yazılacak JSON girişi vld ile doğrulanır ve iş çalışırken yeniden doğrulanarak handler'a vld çıktısı verilir. `cron` tanımının şeması boş nesneyi giriş olarak kabul eder. `JobContext`, `id`, `tenantId`, `now` ve `signal` taşır.
 
 `secrets.get`, onaylanmış `secrets` izniyle eklentinin manifestinde tanımlı sırları okur. Platform sırrı her zaman eklentinin platform kaydından okunur ve `tenantId` almaz. Tenant sırrı etkin tenant kapsamını kullanır. İsteğe bağlı `tenantId` bu kapsamla eşleşir. Tanımlı fakat henüz yazılmamış sır `null` döner.

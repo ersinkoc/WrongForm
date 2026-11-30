@@ -6,17 +6,20 @@ export function jsonResponse(value: unknown, status = 200, headers?: HeadersInit
   return Response.json(value, { status, ...(headers && { headers }) })
 }
 
-async function readJson<Body>(request: Request, schema: v.Schema<Body, unknown, unknown>): Promise<Body> {
+export async function readJsonPayload(request: Request): Promise<unknown> {
   const mediaType = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
   if (!mediaType || !/^application\/(?:json|[a-z0-9!#$&^_.+-]+\+json)$/.test(mediaType)) {
     throw new WfError('http.unsupported_media_type', 'Expected an application/json request')
   }
-  let body: unknown
   try {
-    body = await request.json()
+    return await request.json()
   } catch {
     throw new WfError('http.invalid_json', 'The JSON request body is malformed')
   }
+}
+
+async function readJson<Body>(request: Request, schema: v.Schema<Body, unknown, unknown>): Promise<Body> {
+  const body = await readJsonPayload(request)
   const parsed = schema.safeParse(body)
   if (!parsed.success) throw new WfError('validation.failed', 'The request body failed validation', { issues: parsed.error.issues })
   return parsed.data
