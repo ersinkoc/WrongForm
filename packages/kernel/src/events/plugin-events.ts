@@ -6,6 +6,7 @@ import { WfError } from '../errors.js'
 import { EventCatalog } from './catalog.js'
 import { EventConsumers } from './consumers.js'
 import type { EventConsumerOwner } from './consumers.js'
+import { LocalEventNotifications } from './local.js'
 import { Outbox } from './outbox.js'
 import type { OutboxTransaction } from './outbox.js'
 
@@ -20,6 +21,7 @@ interface DeliveryScope {
 export class PluginEvents {
   readonly catalog = new EventCatalog()
   readonly consumers = new EventConsumers()
+  readonly local = new LocalEventNotifications()
   readonly outbox: Outbox | undefined
   readonly #delivery = new AsyncLocalStorage<DeliveryScope>()
 

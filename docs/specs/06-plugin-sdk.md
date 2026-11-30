@@ -242,6 +242,7 @@ interface EventEnvelope<T = unknown> {
 - Handler hatasından sonra yeniden deneme gecikmeleri 5 sn, 30 sn, 2 dk, 10 dk, 1 sa ve dört kez 6 sa olur. Onuncu handler hatasında teslim `dead` olur. Teslim satırı, aynı deneme numarasını taşıyan eşzamanlı işleri seri hale getirir. Her handler, dış transaction içindeki bir savepoint'te çalışır. Savepoint geri alındığında dış transaction deneme kararını kaydeder. Worker iptali veya transaction'ın tamamlanmasını engelleyen altyapı hatası deneme hakkı tüketmez.
 - Dağıtıcı, süresi gelen tekrarları pg-boss'a aynı transaction içinde taşır. Platform işlemi, dead teslim için yeni bir nesil açar ve ilk denemeyi kuyruğa hazırlar. Eski nesil işler atlanır. Platform listesine yalnız teslim üstverisi dahil edilir.
 - Worker, handler'ı bulunan her tüketici için `evt.<consumer>` kuyruğuna bağlanır. Bir saniyelik tarama kayıtları yeniden okur ve yeni abonelerin kuyruklarını dağıtımdan önce hazırlar. Kapanışta tarama durur ve worker'lar devam eden teslimleri bekler. pg-boss hatalarında payload ve handler hatasının ayrıntıları yer almaz.
+- Kernel'in süreç içi dinleyicileri, outbox dağıtım transaction'ı commit edildikten sonra event kimliğini, türünü ve tenant'ını alır. Bildirim tam event adına göre ve dağıtımı yapan süreçte gönderilir. Dinleyici hatası kalıcı teslimi etkilemez.
 - Aynı subject için sıra garanti **edilmez**; tüketiciler `occurredAt` ve varlık sürümleriyle kendileri karar verir.
 
 ### 6.3 Abonelik ve yayın

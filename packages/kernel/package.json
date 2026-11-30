@@ -16,6 +16,7 @@
     "test": "vitest run --root ../.. packages/kernel"
   },
   "dependencies": {
+    "@oxog/emitter": "1.1.0",
     "@oxog/plugin": "1.0.3",
     "@oxog/vld": "3.3.3",
     "@wrongform/schema": "workspace:*"

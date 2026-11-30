@@ -5,13 +5,13 @@ import { WfError } from '../errors.js'
 
 const nonEmpty = v.string().min(1)
 const eventId = v.string().regex(/^evt_[0-9A-HJKMNP-TV-Z]{26}$/)
-const eventType = v.string().regex(/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/)
+export const eventTypeSchema = v.string().regex(/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/)
 const versionSchema = v.number().int().positive().max(2_147_483_647)
 const jsonData = v.json<EventData>()
 
 export const eventEnvelopeSchema = v.strictObject({
   id: eventId,
-  type: eventType,
+  type: eventTypeSchema,
   version: versionSchema,
   tenantId: v.string().regex(/^tnt_[0-9A-HJKMNP-TV-Z]{26}$/).nullable(),
   occurredAt: v.iso.datetime({ offset: true }),
@@ -49,7 +49,7 @@ export class EventCatalog {
 
   define(pluginId: string, name: string, version: number, schema: EventSchema): string {
     if (pluginId === 'core' || !pluginIdSchema.safeParse(pluginId).success ||
-        !eventType.safeParse(name).success || !versionSchema.safeParse(version).success) {
+        !eventTypeSchema.safeParse(name).success || !versionSchema.safeParse(version).success) {
       throw new WfError('event.invalid_definition', 'Invalid event owner, name or version')
     }
     const type = `${pluginId}.${name}`

@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { EventConsumers } from './consumers.js'
 import { OutboxDispatcher, startOutboxWorker } from './dispatcher.js'
+import { LocalEventNotifications } from './local.js'
 
 const tenantId = 'tnt_00000000000000000000000001'
 
@@ -14,7 +15,7 @@ function row(tenant: string | null) {
   return { id, tenant_id: tenant, type: payload.type, version: 1, payload }
 }
 
-function fixture(rows = [row(tenantId), row(null)]) {
+function fixture(rows = [row(tenantId), row(null)], notices?: LocalEventNotifications) {
   const query = vi.fn<SqlExecutor['query']>(async (sql, values) => {
     if (sql.includes('SKIP LOCKED')) return rows
     if (sql.includes('FROM core.tenant_plugins')) return [{ plugin_id: 'enabled-plugin' }]
@@ -22,9 +23,14 @@ function fixture(rows = [row(tenantId), row(null)]) {
     return []
   })
   const tx = { query }
+  const commit = vi.fn()
   const db: DatabasePools = {
     async withTenant() { throw new Error('Expected platform dispatcher') },
-    withPlatform(_, run) { return run(tx) },
+    async withPlatform(_, run) {
+      const result = await run(tx)
+      commit()
+      return result
+    },
     async close() {},
   }
   const consumers = new EventConsumers()
@@ -32,8 +38,8 @@ function fixture(rows = [row(tenantId), row(null)]) {
   consumers.register({ id: 'disabled-plugin', trust: 'platform' }, '*', 'consumer')
   consumers.register({ id: 'audit-core', trust: 'core' }, '*', 'events')
   const enqueueBatch = vi.fn(async () => {})
-  const dispatcher = new OutboxDispatcher(db, consumers, { enqueueBatch })
-  return { dispatcher, enqueueBatch, query, tx }
+  const dispatcher = new OutboxDispatcher(db, consumers, { enqueueBatch }, notices)
+  return { dispatcher, enqueueBatch, query, tx, commit }
 }
 
 afterEach(() => { vi.useRealTimers() })
@@ -73,6 +79,30 @@ test('leaves outbox rows pending when queueing fails or the stored routing metad
   const bad = fixture([{ ...row(tenantId), payload: row(null).payload }])
   await expect(bad.dispatcher.runOnce()).rejects.toMatchObject({ code: 'event.outbox_mismatch' })
   expect(bad.enqueueBatch).not.toHaveBeenCalled()
+})
+
+test('notifies local listeners only after commit and isolates listener errors', async () => {
+  const local = new LocalEventNotifications()
+  const payload = row(tenantId)
+  const { dispatcher, enqueueBatch, commit } = fixture([payload], local)
+  const listener = vi.fn()
+  const other = vi.fn()
+  local.on('tenant.updated', other)
+  local.on('tenant.created', () => { throw new Error('Observer failed') })
+  local.on('tenant.created', async () => { throw new Error('Async observer failed') })
+  const off = local.on('tenant.created', listener)
+  expect(() => local.on('tenant.*', listener)).toThrow()
+  enqueueBatch.mockRejectedValueOnce(new Error('Queue failure'))
+  await expect(dispatcher.runOnce()).rejects.toThrow('Queue failure')
+  expect(commit).not.toHaveBeenCalled()
+  expect(listener).not.toHaveBeenCalled()
+  expect(await dispatcher.runOnce()).toBe(1)
+  expect(commit.mock.invocationCallOrder[0]).toBeLessThan(listener.mock.invocationCallOrder[0] ?? 0)
+  expect(listener).toHaveBeenCalledExactlyOnceWith({ id: payload.id, tenantId, type: 'tenant.created' })
+  expect(other).not.toHaveBeenCalled()
+  off()
+  await dispatcher.runOnce()
+  expect(listener).toHaveBeenCalledOnce()
 })
 
 test('drains on startup, wakes on notices and continues on the one-second poll', async () => {

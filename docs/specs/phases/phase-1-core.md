@@ -460,12 +460,20 @@ core.rate_limit_buckets (
 - İş: Sunucu eklentisinde ad alanı, kurulum izni ve istek kapsamıyla `events.on/define/emit` sağla. Handler içinden yayınlanan event'i mevcut transaction'a bağla. Eklenti durduğunda kayıtları ve elde tutulmuş metotları iptal et.
 - Kabul kriterleri: Onaysız çekirdek aboneliği başarısız olur. Eklenti kendi event'ini tanımlayıp alır. Tenant kapsamı değiştirilemez ve handler içi yayın üst event bilgilerini korur.
 
+### P1-T10g — Kernel: süreç içi event bildirimi
+- [x] Durum
+- Bağımlılık: P1-T10f
+- Referans: `06 §6.2`, `02 §8`, `ADR 0003`
+- Dosyalar: `packages/kernel/src/events/{catalog,dispatcher,local,plugin-events}.ts`
+- İş: Başarılı outbox dağıtımından sonra aynı süreçte `@oxog/emitter` ile event kimliği, türü ve tenant'ı bildir.
+- Kabul kriterleri: Rollback'te bildirim yapılmaz. Tam event adıyla dinleme ve abonelikten çıkma çalışır. Dinleyici hatası dağıtımı etkilemez.
+
 ### P1-T10 — Kernel: event tüketimi ve işler
 - [ ] Durum
-- Bağımlılık: P1-T10f
+- Bağımlılık: P1-T10g
 - Referans: `06 §6`, bu dosya §2.6, `01 §11`
 - Dosyalar: `packages/kernel/src/events/*`, `packages/kernel/src/jobs/*`
-- İş: Tüketici idempotentliği, retry politikası, dead durumu, pg-boss sarmalayıcısı (`define/enqueue/cron`, eklenti öneki), işlem içi `@oxog/emitter` köprüsü (sadece bildirim amaçlı, kalıcı değil).
+- İş: pg-boss sarmalayıcısı (`define/enqueue/cron`, eklenti öneki). Tüketim, dead ve yerel bildirimleri önceki alt görevlerin birleşik kabul kriterleriyle doğrula.
 - Kabul kriterleri:
   - Handler iki kez tetiklense de bir kez işlenir (idempotentlik testi).
   - 10 başarısızlık → `dead`; elle yeniden deneme çalışır.

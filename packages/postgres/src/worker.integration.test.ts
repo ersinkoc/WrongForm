@@ -1,4 +1,4 @@
-import { EventCatalog, EventConsumers, EventDeliveries, EventProcessor, newId, Outbox, OutboxDispatcher, runCoreMigrations, startEventWorker } from '@wrongform/kernel'
+import { EventCatalog, EventConsumers, EventDeliveries, EventProcessor, LocalEventNotifications, newId, Outbox, OutboxDispatcher, runCoreMigrations, startEventWorker } from '@wrongform/kernel'
 import type { DatabasePools } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
@@ -29,7 +29,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
           await transaction.emit('tenant.updated', event.data, { subject: event.subject })
           if (runs === 1) throw new Error('Handler fixture failed')
         })
-        const dispatcher = new OutboxDispatcher(db, consumers, queue)
+        const notifications = new LocalEventNotifications()
+        const notice = vi.fn()
+        notifications.on('tenant.created', notice)
+        const dispatcher = new OutboxDispatcher(db, consumers, queue, notifications)
         const processor = new EventProcessor(outbox, consumers, now)
         const deliveries = new EventDeliveries(db, processor, queue, now)
         const report = vi.fn()
@@ -50,6 +53,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
             expect(await pool.query('SELECT event_id FROM core.event_consumptions')).toEqual([{ event_id: event.id }])
           }, wait)
           expect(runs).toBe(2)
+          expect(notice).toHaveBeenCalledExactlyOnceWith({ id: event.id, tenantId: null, type: 'tenant.created' })
           expect(await pool.query("SELECT payload->>'causationId' AS cause FROM core.outbox WHERE id <> $1", [event.id])).toEqual([{ cause: event.id }])
           expect(report).not.toHaveBeenCalled()
           expect(reportQueue).not.toHaveBeenCalled()

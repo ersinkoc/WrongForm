@@ -4,6 +4,7 @@ import { WfError } from '../errors.js'
 import type { JobPayload, TransactionalJobQueue } from '../jobs/queue.js'
 import { eventEnvelopeSchema } from './catalog.js'
 import type { EventConsumers } from './consumers.js'
+import type { LocalEventNotice, LocalEventNotifications } from './local.js'
 
 const BATCH_SIZE = 500
 const POLL_INTERVAL = 1_000
@@ -21,10 +22,12 @@ export class OutboxDispatcher {
     private readonly db: DatabasePools,
     private readonly consumers: EventConsumers,
     private readonly queue: TransactionalJobQueue,
+    private readonly notifications?: LocalEventNotifications,
   ) {}
 
-  runOnce(): Promise<number> {
-    return this.db.withPlatform('outbox', async tx => {
+  async runOnce(): Promise<number> {
+    const notices: LocalEventNotice[] = []
+    const count = await this.db.withPlatform('outbox', async tx => {
       const rows = await tx.query(`
         SELECT id, tenant_id, type, version, payload
         FROM core.outbox WHERE dispatched_at IS NULL
@@ -40,6 +43,7 @@ export class OutboxDispatcher {
           throw new WfError('event.outbox_mismatch', 'Stored routing metadata does not match the event')
         }
         const tenant = event.tenantId
+        if (this.notifications) notices.push({ id: event.id, type: event.type, tenantId: tenant })
         const ids = idsByTenant.get(tenant) ?? []
         ids.push(event.id)
         idsByTenant.set(tenant, ids)
@@ -73,6 +77,8 @@ export class OutboxDispatcher {
       }
       return rows.length
     })
+    for (const notice of notices) this.notifications?.publish(notice)
+    return count
   }
 }
 

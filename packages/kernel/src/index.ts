@@ -38,6 +38,7 @@ export * from './events/processor.js'
 export * from './events/deliveries.js'
 export * from './events/worker.js'
 export * from './events/plugin-events.js'
+export * from './events/local.js'
 export * from './jobs/queue.js'
 export type { PlatformOperation } from './db/platform.js'
 
