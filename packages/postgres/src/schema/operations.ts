@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, index, inet, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, check, index, inet, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
 import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 
 export const rateLimitBuckets = core.table('rate_limit_buckets', {
@@ -33,6 +33,28 @@ export const eventConsumptions = core.table('event_consumptions', {
   tenantId: text('tenant_id'),
 }, table => [
   primaryKey({ name: 'event_consumptions_pkey', columns: [table.consumer, table.eventId] }),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const eventDeliveries = core.table('event_deliveries', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id'),
+  consumer: text('consumer').notNull(),
+  eventId: text('event_id').notNull(),
+  generation: integer('generation').notNull(),
+  attempt: integer('attempt').notNull(),
+  status: text('status', { enum: ['queued', 'retry_wait', 'dead', 'finished'] }).notNull(),
+  nextAttemptAt: timestamptz('next_attempt_at'),
+  event: jsonObject('event'),
+}, table => [
+  unique('event_deliveries_consumer_event_id_key').on(table.consumer, table.eventId),
+  check('event_deliveries_generation_check', sql`${table.generation} >= 0`),
+  check('event_deliveries_attempt_check', sql`${table.attempt} BETWEEN 1 AND 10`),
+  check('event_deliveries_status_check', sql`${table.status} IN ('queued', 'retry_wait', 'dead', 'finished')`),
+  check('event_deliveries_check', sql`(${table.status} = 'retry_wait') = (${table.nextAttemptAt} IS NOT NULL)`),
+  check('event_deliveries_check1', sql`(${table.status} = 'finished') = (${table.event} IS NULL)`),
+  index('event_deliveries_due_idx').on(table.nextAttemptAt, table.id).where(sql`${table.status} = 'retry_wait'`),
+  index('event_deliveries_dead_idx').on(table.id).where(sql`${table.status} = 'dead'`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 

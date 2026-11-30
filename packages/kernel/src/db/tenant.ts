@@ -8,19 +8,32 @@ export function scopedTransaction<Value>(
   pool: DatabasePool,
   run: (sql: SqlExecutor) => Promise<Value>,
 ): Promise<Value> {
-  return pool.transaction(async sql => {
-    let active = true
-    try {
-      return await run(Object.freeze({
-        async query(statement, parameters) {
-          if (!active) throw new WfError('db.transaction_closed', 'The database transaction has ended')
-          return sql.query(statement, parameters)
-        },
-      } satisfies SqlExecutor))
-    } finally {
-      active = false
+  return pool.transaction(sql => scopedExecutor(sql, run))
+}
+
+async function scopedExecutor<Value>(sql: SqlExecutor, run: (scope: SqlExecutor) => Promise<Value>): Promise<Value> {
+  let active = true
+  function requireActive() {
+    if (!active) throw new WfError('db.transaction_closed', 'The database transaction has ended')
+  }
+  const scope: SqlExecutor = {
+    async query(statement, parameters) {
+      requireActive()
+      return sql.query(statement, parameters)
+    },
+  }
+  const savepoint = sql.savepoint
+  if (savepoint) {
+    scope.savepoint = async <Result>(callback: (nested: SqlExecutor) => Promise<Result>): Promise<Result> => {
+      requireActive()
+      return (savepoint<Result>).call(sql, nested => scopedExecutor(nested, callback))
     }
-  })
+  }
+  try {
+    return await run(Object.freeze(scope))
+  } finally {
+    active = false
+  }
 }
 
 export async function withTenant<Value>(

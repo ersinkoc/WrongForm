@@ -390,6 +390,14 @@ core.event_consumptions (
   tenant_id text,
   PRIMARY KEY (consumer, event_id)
 )  -- FORCE RLS, tenant_id NULL ise yalnız platform rolü
+core.event_deliveries (
+  id text PK, tenant_id text, consumer text NOT NULL, event_id text NOT NULL,
+  generation int NOT NULL, attempt int NOT NULL,
+  status text NOT NULL,                 -- queued | retry_wait | dead | finished
+  next_attempt_at timestamptz,
+  event jsonb,                          -- yeniden teslim için zarf, finished durumunda NULL
+  UNIQUE (consumer, event_id)
+)  -- FORCE RLS, tenant_id NULL ise yalnız platform rolü
 core.audit_log (                       -- Faz 1 (hash zinciri Faz 7)
   id text PK, tenant_id text, seq bigint NOT NULL, occurred_at timestamptz NOT NULL,
   actor jsonb NOT NULL, action text NOT NULL, subject_type text NOT NULL, subject_id text,
@@ -423,6 +431,7 @@ core.notifications (                   -- Faz 6, uygulama içi bildirimler
 | `respondent_sessions` | `(last_seen_at)` (temizlik) |
 | `workflow_tasks` | `(tenant_id, assignee_type, assignee_id, status)`, `(status, due_at)` |
 | `outbox` | `(occurred_at) WHERE dispatched_at IS NULL` |
+| `event_deliveries` | `(next_attempt_at, id) WHERE status = 'retry_wait'`, `(id) WHERE status = 'dead'` |
 | `audit_log` | `(tenant_id, occurred_at DESC)`, `(tenant_id, subject_type, subject_id)` |
 
 ## 12. Büyük tabloların bölümlenmesi (Faz 7)

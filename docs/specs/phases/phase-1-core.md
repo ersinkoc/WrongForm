@@ -436,9 +436,17 @@ core.rate_limit_buckets (
 - İş: Teslim anında abonelik kapsamını ve tenant etkinliğini doğrula. Tüketim kaydı, handler yazımları ve handler'ın ürettiği event'ler tek transaction'a ait olsun.
 - Kabul kriterleri: Eşzamanlı iki teslim handler'ı bir kez çalıştırır. Başarısız işlemden sonra aynı event tekrar işlenebilir. Tenant rolü sadece kendi kayıtlarına erişir.
 
+### P1-T10d — Kernel: kalıcı event yeniden denemeleri
+- [x] Durum
+- Bağımlılık: P1-T10c
+- Referans: `06 §6.2`, `03 §10`, `07 §4.3`, bu dosya §2.6
+- Dosyalar: `packages/kernel/src/events/{processor,deliveries}.ts`, `packages/kernel/src/db/{pools,tenant}.ts`, `packages/kernel/migrations/0004_event_deliveries.sql`, `packages/postgres/src/{index,schema/operations}.ts`
+- İş: pg-boss teslim girişinde tenant kapsamlı teslim kaydı kullan. Handler'ın transaction savepoint'i ile tekrar deneme ve dead kararını atomik tut. Platform için süre dolan teslimleri kuyruğa alma, dead kayıtları listeleme ve yeniden deneme işlemleri sun.
+- Kabul kriterleri: Dokuz gecikme sırasıyla uygulanır, onuncu handler hatası dead durumuna geçer. Yinelenen ve eski nesil işler handler'ı çağırmaz. Dead kayıt platformdan yeniden denenebilir.
+
 ### P1-T10 — Kernel: event tüketimi ve işler
 - [ ] Durum
-- Bağımlılık: P1-T10c
+- Bağımlılık: P1-T10d
 - Referans: `06 §6`, bu dosya §2.6, `01 §11`
 - Dosyalar: `packages/kernel/src/events/*`, `packages/kernel/src/jobs/*`
 - İş: Tüketici idempotentliği, retry politikası, dead durumu, pg-boss sarmalayıcısı (`define/enqueue/cron`, eklenti öneki), işlem içi `@oxog/emitter` köprüsü (sadece bildirim amaçlı, kalıcı değil).

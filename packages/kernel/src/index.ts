@@ -34,6 +34,7 @@ export * from './events/outbox.js'
 export * from './events/consumers.js'
 export * from './events/dispatcher.js'
 export * from './events/processor.js'
+export * from './events/deliveries.js'
 export * from './jobs/queue.js'
 export type { PlatformOperation } from './db/platform.js'
 

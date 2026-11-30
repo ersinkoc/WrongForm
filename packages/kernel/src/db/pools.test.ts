@@ -64,6 +64,29 @@ test('opens separate roles and binds the tenant only inside its transaction', as
   await expect(db.withTenant(tenant, async () => {})).rejects.toMatchObject({ code: 'db.closed' })
 })
 
+test('invalidates nested executors at savepoint exit and blocks savepoints after transaction exit', async () => {
+  const { app, driver } = fixture()
+  app.pool.transaction = run => run({
+    query: app.transactionQuery,
+    savepoint: nested => nested({ query: app.transactionQuery }),
+  })
+  const db = await createDatabasePools(configuration, driver)
+  try {
+    const outer = await db.withTenant(newId('tnt'), async tx => {
+      const nested = await tx.savepoint?.(async scope => {
+        await scope.query('SELECT 1')
+        return scope
+      })
+      expect(nested).toBeDefined()
+      await expect(nested?.query('SELECT 2')).rejects.toMatchObject({ code: 'db.transaction_closed' })
+      return tx
+    })
+    await expect(outer.savepoint?.(async () => undefined)).rejects.toMatchObject({ code: 'db.transaction_closed' })
+  } finally {
+    await db.close()
+  }
+})
+
 test('rejects invalid tenant and platform scopes before acquiring a transaction', async () => {
   const { app, platform, driver } = fixture()
   const db = await createDatabasePools(configuration, driver)

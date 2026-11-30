@@ -10,6 +10,7 @@ export type SqlRow = Readonly<Record<string, unknown>>
 
 export interface SqlExecutor {
   query(statement: string, parameters?: readonly SqlParameter[]): Promise<readonly SqlRow[]>
+  savepoint?<Value>(run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
 }
 
 export interface DatabasePool extends SqlExecutor {

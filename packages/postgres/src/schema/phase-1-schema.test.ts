@@ -1,24 +1,24 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { readdirSync, readFileSync } from 'node:fs'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { expect, test } from 'vitest'
 import { auditLog, memberships, outbox, phaseOneTables, roles, secrets, workspaceGrants, workspaces } from '../index.js'
 
-const migration = readFileSync(fileURLToPath(new URL('../../../kernel/migrations/0001_core.sql', import.meta.url)), 'utf8')
-const consumptions = readFileSync(new URL('../../../kernel/migrations/0003_event_consumptions.sql', import.meta.url), 'utf8')
+const directory = new URL('../../../kernel/migrations/', import.meta.url)
+const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort()
+  .map(name => readFileSync(new URL(name, directory), 'utf8')).join('\n')
 const tablePattern = /^CREATE TABLE core\.([a-z_]+) \(\n([\s\S]+?)^\);/gm
 const columnPattern = /^ {2}([a-z_]+) (\S+)([^\n]*)$/gm
 
-test('all 19 Drizzle tables have the same column names, types and nullability as the core migration', () => {
+test('all 20 Drizzle tables have the same column names, types and nullability as the core migrations', () => {
   const normalizeType = (type: string) => type.replace('timestamp with time zone', 'timestamptz').replace('integer', 'int')
-  const definitions = new Map([...migration.matchAll(tablePattern)].map(match => [match[1], match[2] ?? '']))
+  const definitions = new Map([...migrations.matchAll(tablePattern)].map(match => [match[1], match[2] ?? '']))
   const runtimeTables = Object.values(phaseOneTables).map(table => getTableConfig(table))
-  expect(runtimeTables).toHaveLength(19)
+  expect(runtimeTables).toHaveLength(20)
   expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
   for (const table of runtimeTables) {
     let sql = definitions.get(table.name) ?? ''
     if (table.name === 'event_consumptions') {
-      const added = /^ALTER TABLE core\.event_consumptions ADD COLUMN ([^;]+);/m.exec(consumptions)?.[1]
+      const added = /^ALTER TABLE core\.event_consumptions ADD COLUMN ([^;]+);/m.exec(migrations)?.[1]
       expect(added).toBeDefined()
       sql += `\n  ${added}`
     }

@@ -1,5 +1,5 @@
 import postgres from 'postgres'
-import type { ISql } from 'postgres'
+import type { ISql, TransactionSql } from 'postgres'
 import type { DatabaseDriver, SqlExecutor } from '@wrongform/kernel'
 
 export * from './schema/index.js'
@@ -13,12 +13,22 @@ function executor(connection: ISql): SqlExecutor {
   }
 }
 
+function transactionExecutor(connection: TransactionSql): SqlExecutor {
+  return {
+    ...executor(connection),
+    async savepoint(run) {
+      const result = await connection.savepoint(async nested => ({ value: await run(transactionExecutor(nested)) }))
+      return result.value
+    },
+  }
+}
+
 export const postgresDriver: DatabaseDriver = ({ url, max }) => {
   const pool = postgres(url, { max, connection: { application_name: 'WrongForm', search_path: 'pg_catalog, core' } })
   return {
     ...executor(pool),
     async transaction(run) {
-      const result = await pool.begin(async transaction => ({ value: await run(executor(transaction)) }))
+      const result = await pool.begin(async transaction => ({ value: await run(transactionExecutor(transaction)) }))
       return result.value
     },
     close: () => pool.end(),

@@ -1,4 +1,5 @@
-import { EventCatalog, EventConsumers, EventProcessor, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
+import { EventCatalog, EventConsumers, EventDeliveries, EventProcessor, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
+import type { DatabasePools } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { withTestDatabase } from './test-database.js'
 
@@ -11,7 +12,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves a delivery tr
     await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status)
       VALUES ('example-plugin', '1.0.0', 'platform', '{}', 'installed')`)
     await pool.query("INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1, 'example-plugin', true)", [tenantId])
-    const outbox = new Outbox({
+    const db: DatabasePools = {
       withTenant(scope, run) {
         return pool.transaction(async tx => {
           await tx.query('SET LOCAL ROLE wrongform_app')
@@ -21,7 +22,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves a delivery tr
       },
       async withPlatform() { throw new Error('Expected a tenant transaction') },
       close: () => pool.close(),
-    }, new EventCatalog())
+    }
+    const outbox = new Outbox(db, new EventCatalog())
     const consumers = new EventConsumers()
     const processor = new EventProcessor(outbox, consumers)
     let runs = 0
@@ -43,5 +45,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves a delivery tr
     expect(runs).toBe(2)
     expect(await pool.query('SELECT event_id, tenant_id FROM core.event_consumptions')).toEqual([{ event_id: event.id, tenant_id: tenantId }])
     expect(await pool.query("SELECT payload->>'causationId' AS cause FROM core.outbox WHERE id <> $1", [event.id])).toEqual([{ cause: event.id }])
+
+    const deliveries = new EventDeliveries(db, processor, { async enqueueBatch() { throw new Error('Expected an already queued job') } })
+    expect(await deliveries.handle(consumer.id, { event })).toBe('duplicate')
+    expect(await pool.query('SELECT tenant_id, status FROM core.event_deliveries')).toEqual([{ tenant_id: tenantId, status: 'finished' }])
   })
 })
