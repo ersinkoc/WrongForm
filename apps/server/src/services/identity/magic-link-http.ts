@@ -46,7 +46,8 @@ export function activeMagicLinkProvider(kernel: Pick<WrongformKernel, 'plugins' 
   return provider?.magicLink && kernel.plugins.status(provider.pluginId)?.state === 'ready' ? provider.magicLink : null
 }
 
-export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 'registries'>): readonly HttpRoute[] {
+export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 'registries'>,
+  deliveryAvailable: () => boolean | Promise<boolean> = () => true): readonly HttpRoute[] {
   function findMagicLink() {
     const provider = activeMagicLinkProvider(kernel)
     if (!provider) throw new WfError('plugin.unavailable', 'The magic link provider is not available')
@@ -55,10 +56,13 @@ export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 
   return [jsonBodyRoute({
     method: 'post', path: basePath, operationId: 'requestMagicLink', summary: 'Request a sign-in link',
     body: magicLinkRequestSchema, maxBodyBytes: 4_096, rateLimit: ipLimit,
-    responses: { 202: { description: 'Request accepted' }, 429: { description: 'Too many attempts' } },
+    responses: { 202: { description: 'Request accepted' }, 429: { description: 'Too many attempts' },
+      503: { description: 'Email delivery is unavailable' } },
   }, async (event, input) => {
     await event.consumeRateLimit({ namespace: 'magic', subject: input.email, limit: 10, windowMs })
-    await findMagicLink().request(input.email)
+    const provider = findMagicLink()
+    if (!await deliveryAvailable()) throw new WfError('plugin.unavailable', 'Sign-in link delivery is not configured')
+    await provider.request(input.email)
     return new Response(null, { status: 202, headers: { 'Cache-Control': 'no-store' } })
   }), {
     method: 'get', path: `${basePath}/{token}`, operationId: 'showMagicLinkConfirmation', summary: 'Show the sign-in confirmation form',

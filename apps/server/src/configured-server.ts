@@ -119,7 +119,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       ...(options.development !== undefined && { development: options.development }),
     })
     startedKernel = kernel
-    const platformNotify = kernel.platformNotify
+    const { platformNotify, platformNotificationsAvailable } = kernel
     const { outbox, consumers, local } = kernel.events
     if (!outbox || !kernel.authorization || !kernel.migrations) {
       throw new WfError('server.infrastructure_unavailable', 'The configured kernel has incomplete infrastructure')
@@ -149,13 +149,16 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
-        routes: [shared.route, assets.route, ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel), ...createMagicLinkRoutes(kernel),
+        routes: [shared.route, assets.route, ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),
+          ...createMagicLinkRoutes(kernel, platformNotificationsAvailable),
           ...createSessionManagementRoutes({ sessions, resolvePermissions }), ...createPlatformTenancyRoutes({
-            database, kernel, ...(platformNotify && { ownerInvitations: { secretKeys, ready: () => activeMagicLinkProvider(kernel) !== null } }),
+            database, kernel, ...(platformNotify && { ownerInvitations: {
+              secretKeys, ready: async () => activeMagicLinkProvider(kernel) !== null && await platformNotificationsAvailable(),
+            } }),
           }),
           ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantMemberRoutes({ kernel }),
-          ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: Boolean(platformNotify) }), ...createTenantRoleRoutes({ kernel }),
+          ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel)],
       })
       const listener = { app, hostname: httpOptions.hostname, port: httpOptions.port }

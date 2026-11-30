@@ -499,6 +499,8 @@ Sunucu bileşimi bir çekirdek eklentisinin `notifyChannels` katkısını `platf
 
 Sunucuya SMTP ayarı verildiğinde varsayılan seçim `notify-smtp/email` katkısıdır. Eklenti SMTP bağlantısını ve `magic-link` ile `invite` metinlerini yönetir.
 
+Ayar kurulumdan sonra kaydedilecekse sunucu bileşimi sabit `config` yerine eşzamansız `resolveConfig` okuyucusu verir. Kernel açılışta katkının hazır olduğunu doğrular. Kullanılabilirlik denetimi ve her teslim güncel ayarı okuyup şemayla doğrular. Okuyucu `undefined` dönerse e-posta teslimi kullanılamaz.
+
 ## 10. Plugin test kit (`@wrongform/testing`)
 
 ```ts

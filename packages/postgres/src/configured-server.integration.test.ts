@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, hashPassword, newId } from '@wrongform/kernel'
+import { createIdentitySessions, hashPassword, newId, SecretKeyRing, SecretStore } from '@wrongform/kernel'
 import { sessionCookies, startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { identityDatabase, installAuthPlugins, magicInstallation, passwordInstallation, readIdentityCookies, totpInstallation } from './identity-test-fixture.js'
@@ -37,8 +37,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
       const config = { publicUrl: 'https://configured.example.test', database: { url, platformUrl: url },
         storage: { default: 'local' }, masterKey: masterKey.toString('base64'), plugins }
       const name = `${installation.id}/email`
-      const apiChannel = { name, config: { from: 'api@example.test' } }
-      const workerChannel = { name, config: { from: 'worker@example.test' } }
+      const secrets = new SecretStore(database, new SecretKeyRing(1, [{ version: 1, key: masterKey }]))
+      const address = { tenantId: null, owner: installation.id, name: 'installation-settings' } as const
+      const notificationChannel = { name, async resolveConfig() {
+        const value = await secrets.get(address)
+        return value === null ? undefined : JSON.parse(value) as unknown
+      } }
+      const firstSettings = { from: 'worker@example.test' }
+      const updatedSettings = { from: 'updated-worker@example.test' }
+      const updateSettings = (settings: { readonly from: string }) => secrets.put(address, JSON.stringify(settings))
       const closeApi = vi.fn(() => apiQueue.close())
       const closeWorker = vi.fn(() => workerQueue.close())
       const options = { directory, database, installationPool: pool, subscribe: postgresOutboxSubscriber(url),
@@ -46,11 +53,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
       const http = { hostname: '127.0.0.1', port: 0, adminDirectory: directory, setupKeyDigest: createHash('sha256').update(setupKey).digest(),
         browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) }
       const api = await startConfiguredServer({ ...options, config: { ...config, mode: 'api' }, http,
-        queue: apiQueue, closeInfrastructure: closeApi, platformNotificationChannel: apiChannel })
+        queue: apiQueue, closeInfrastructure: closeApi, platformNotificationChannel: notificationChannel })
       try {
         await pool.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
         const worker = await startConfiguredServer({ ...options, config: { ...config, mode: 'worker' },
-          queue: workerQueue, closeInfrastructure: closeWorker, platformNotificationChannel: workerChannel })
+          queue: workerQueue, closeInfrastructure: closeWorker, platformNotificationChannel: notificationChannel })
         try {
           expect(worker.address).toBeNull()
           const base = `http://127.0.0.1:${api.address?.port ?? expect.unreachable('Missing API listener')}`
@@ -95,12 +102,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
             { id: installation.id, configuredEnabled: false },
           ] })
           const [viewer] = await pool.query(`SELECT id FROM core.roles WHERE tenant_id = $1 AND key = 'viewer'`, [String(tenant?.id)])
-          expect((await request('/api/v1/members', body({ email: 'invitee@example.test', roleId: viewer?.id }, tenantHeaders))).status).toBe(201)
+          const invite = body({ email: 'invitee@example.test', roleId: viewer?.id }, { ...tenantHeaders, 'idempotency-key': 'first-invite' })
+          expect((await request('/api/v1/members', invite)).status).toBe(503)
+          expect(await pool.query("SELECT id FROM core.users WHERE email = 'invitee@example.test'")).toEqual([])
+          await updateSettings(firstSettings)
+          const accepted = await request('/api/v1/members', invite)
+          expect(accepted.status).toBe(201)
+          const invitation: unknown = await accepted.json()
           await vi.waitFor(async () => expect(await readNotifications()).toEqual([{
             message: { to: 'invitee@example.test', locale: 'en', template: 'invite',
               data: { url: expect.stringMatching(/^https:\/\/installed\.example\.test\/admin\/invitations\/accept#/u), tenantName: 'Demo' } },
-            config: workerChannel.config, tenantId: null,
+            config: firstSettings, tenantId: null,
           }]), { timeout: 7_000, interval: 50 })
+          await updateSettings({ from: 'invalid-address' })
+          const replayed = await request('/api/v1/members', invite)
+          expect(replayed.status).toBe(201)
+          expect(await replayed.json()).toEqual(invitation)
+          await updateSettings(firstSettings)
           expect(await (await request('/api/v1/tenant/usage', { headers: tenantHeaders })).json()).toMatchObject({ usage: { members: 2 } })
 
           const [removed] = await pool.query(`DELETE FROM core.schema_migrations WHERE owner = 'core' AND name = '0014_tenant_invitations.sql' RETURNING checksum`)
@@ -146,18 +164,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
 
           const restartedWorkerQueue = new PostgresJobQueue(url, () => {})
           const restartedWorker = await startConfiguredServer({ ...options, config: { ...config, mode: 'worker', plugins: pluginsWithMagic },
-            queue: restartedWorkerQueue, closeInfrastructure: () => restartedWorkerQueue.close(), platformNotificationChannel: workerChannel })
+            queue: restartedWorkerQueue, closeInfrastructure: () => restartedWorkerQueue.close(), platformNotificationChannel: notificationChannel })
           try {
             const restartedApiQueue = new PostgresJobQueue(url, () => {})
             const restartedApi = await startConfiguredServer({ ...options, config: { ...config, mode: 'api', plugins: pluginsWithMagic },
-              http, queue: restartedApiQueue, closeInfrastructure: () => restartedApiQueue.close(), platformNotificationChannel: apiChannel })
+              http, queue: restartedApiQueue, closeInfrastructure: () => restartedApiQueue.close(), platformNotificationChannel: notificationChannel })
             try {
               const endpoint = `http://127.0.0.1:${restartedApi.address?.port ?? expect.unreachable('Missing restarted API listener')}`
+              await updateSettings({ from: 'invalid-address' })
+              expect((await fetch(endpoint + '/api/v1/auth/magic-link', body({ email: 'owner@example.test' }))).status).toBe(503)
+              await updateSettings(updatedSettings)
               expect((await fetch(endpoint + '/api/v1/auth/magic-link', body({ email: 'owner@example.test' }))).status).toBe(202)
               await vi.waitFor(async () => expect(await readNotifications()).toContainEqual({
                 message: { to: 'owner@example.test', locale: 'en', template: 'magic-link',
                   data: { url: expect.stringMatching(/^https:\/\/installed\.example\.test\/api\/v1\/auth\/magic-link\//u) } },
-                config: workerChannel.config, tenantId: null,
+                config: updatedSettings, tenantId: null,
               }), { timeout: 7_000, interval: 50 })
             } finally { await restartedApi.stop() }
           } finally { await restartedWorker.stop() }

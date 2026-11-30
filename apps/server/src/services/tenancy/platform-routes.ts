@@ -1,13 +1,13 @@
 import type { v } from '@oxog/vld'
 import { newId, systemRolePermissions, tenantIdSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, Outbox, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, Outbox, SecretKeyRing, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import {
   createPlanSchema, createTenantSchema, planIdSchema, planSchema, plansPageSchema, tenantSchema, tenantsPageSchema,
 } from '../../api/schemas/platform-tenancy.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { idempotencyKey, replayCreation } from './creation-requests.js'
-import { createInitialOwnerRoutes, resolveInitialOwner } from './initial-owner.js'
+import { availableOwnerInvitationKeys, createInitialOwnerRoutes, resolveInitialOwner } from './initial-owner.js'
 import type { OwnerInvitationDelivery, PlatformOrigin } from './initial-owner.js'
 import { writeMemberInvitation } from './invitation-records.js'
 import { page, pagination, paging } from './pagination.js'
@@ -15,12 +15,12 @@ import { noStore, planColumns, platformPath, readPlan, readTenant, storedLimits,
 import { createPlatformTenancyUpdateRoutes } from './platform-updates.js'
 
 async function provisionTenant(
-  sql: SqlExecutor, outbox: Outbox, origin: PlatformOrigin, input: v.infer<typeof createTenantSchema>, ownerInvitations?: OwnerInvitationDelivery,
+  sql: SqlExecutor, outbox: Outbox, origin: PlatformOrigin, input: v.infer<typeof createTenantSchema>, ownerInvitationKeys?: SecretKeyRing,
 ) {
   const [plan] = await sql.query('SELECT limits FROM core.plans WHERE id = $1 FOR SHARE', [input.planId])
   if (!plan) throw new WfError('plan.not_found', 'The selected plan was not found')
   if (storedLimits.parse(plan.limits).members === 0) throw new WfError('quota.members', 'The plan does not allow the initial owner')
-  const owner = await resolveInitialOwner(sql, input, ownerInvitations)
+  const owner = await resolveInitialOwner(sql, input, ownerInvitationKeys)
 
   const tenantId = newId('tnt')
   const [row] = await sql.query(`
@@ -117,9 +117,10 @@ export function createPlatformTenancyRoutes({ database, kernel, ownerInvitations
   }, async ({ request }, input) => {
     const scope = origin()
     const owner = 'ownerUserId' in input ? [input.ownerUserId] : ['invite', input.ownerEmail]
+    const ownerInvitationKeys = 'ownerEmail' in input ? await availableOwnerInvitationKeys(ownerInvitations) : undefined
     const result = await database.withPlatform('tenancy', sql => replayCreation(
       sql, { actorId: scope.actor.id, operation: 'tenant.create' }, request.headers.get('idempotency-key'),
-      [input.slug, input.name, input.planId, ...owner], tenantSchema, () => provisionTenant(sql, outbox, scope, input, ownerInvitations),
+      [input.slug, input.name, input.planId, ...owner], tenantSchema, () => provisionTenant(sql, outbox, scope, input, ownerInvitationKeys),
     ))
     return jsonResponse(result, 201, noStore)
   }), ...createPlatformTenancyUpdateRoutes(database, outbox, origin), ...createInitialOwnerRoutes(database, outbox, origin, ownerInvitations)]

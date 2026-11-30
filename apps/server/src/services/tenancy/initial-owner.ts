@@ -16,21 +16,25 @@ export type PlatformOrigin = Omit<EventOrigin, 'tenantId' | 'actor'> & {
 
 export interface OwnerInvitationDelivery {
   readonly secretKeys: SecretKeyRing
-  readonly ready: () => boolean
+  readonly ready: () => boolean | Promise<boolean>
 }
 
-function invitationKeys(delivery: OwnerInvitationDelivery | undefined): SecretKeyRing {
-  if (!delivery?.ready()) throw new WfError('plugin.unavailable', 'Owner invitations require email delivery and sign-in links')
-  return delivery.secretKeys
+export async function availableOwnerInvitationKeys(delivery: OwnerInvitationDelivery | undefined) {
+  return delivery && await delivery.ready() ? delivery.secretKeys : undefined
 }
 
-export async function resolveInitialOwner(sql: SqlExecutor, input: v.infer<typeof createTenantSchema>, delivery?: OwnerInvitationDelivery) {
+function requireOwnerInvitationKeys(keys: SecretKeyRing | undefined): SecretKeyRing {
+  if (!keys) throw new WfError('plugin.unavailable', 'Owner invitations require email delivery and sign-in links')
+  return keys
+}
+
+export async function resolveInitialOwner(sql: SqlExecutor, input: v.infer<typeof createTenantSchema>, keys?: SecretKeyRing) {
   if ('ownerUserId' in input) {
     const [owner] = await sql.query("SELECT id FROM core.users WHERE id = $1 AND status = 'active' FOR SHARE", [input.ownerUserId])
     if (!owner) throw new WfError('user.not_found', 'An active owner was not found')
     return { userId: input.ownerUserId }
   }
-  const secretKeys = invitationKeys(delivery)
+  const secretKeys = requireOwnerInvitationKeys(keys)
   const email = input.ownerEmail
   await sql.query(`
     INSERT INTO core.users (id, email, name) VALUES ($1, $2::text, split_part($2::text, '@', 1)) ON CONFLICT (email) DO NOTHING
@@ -90,6 +94,7 @@ export function createInitialOwnerRoutes(database: Pick<DatabasePools, 'withPlat
     async handler({ params, request }) {
       const tenantId = tenantIdSchema.parse(params.id)
       const scope = origin()
+      const availableKeys = await availableOwnerInvitationKeys(delivery)
       const result = await database.withPlatform('tenancy', sql => replayCreation(
         sql, { actorId: scope.actor.id, operation: 'owner.invitation.resend' }, request.headers.get('idempotency-key'),
         [tenantId], invitationSchema, async () => {
@@ -98,7 +103,7 @@ export function createInitialOwnerRoutes(database: Pick<DatabasePools, 'withPlat
           if (tenant.status === 'suspended') throw new WfError('tenant.suspended', 'The tenant is suspended')
           const owner = await readInitialOwnerInvitation(sql, tenantId)
           if (!owner) throw new WfError('conflict.owner_invitation_closed', 'There is no pending initial owner invitation')
-          const keys = invitationKeys(delivery)
+          const keys = requireOwnerInvitationKeys(availableKeys)
           await requireMemberCapacity(sql, tenantId, 'reserved', owner.id)
           return writeMemberInvitation(outbox.bind(sql, { ...scope, tenantId }), keys, {
             ...owner, tenantId, roleKey: 'owner', invitedBy: scope.actor.id,
