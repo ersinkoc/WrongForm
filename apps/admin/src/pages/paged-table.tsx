@@ -15,7 +15,7 @@ export function PagedTable<Row extends { id: string }>({ title, empty, load, col
   readonly load: (cursor?: string | null, signal?: AbortSignal) => Promise<Page<Row>>
   readonly columns: readonly TableColumn<Row>[]
   readonly action?: ReactNode
-  readonly heading?: 'h1' | 'h2'
+  readonly heading?: 'h1' | 'h2' | false
 }) {
   const { t } = useMessages()
   const first = useCallback((signal: AbortSignal) => load(null, signal), [load])
@@ -24,7 +24,9 @@ export function PagedTable<Row extends { id: string }>({ title, empty, load, col
   const { busy, error, run } = useAction()
   const cursor = more ? more.nextCursor : result.kind === 'ready' ? result.value.nextCursor : null
   return <>
-    <div className={styles.pageHeading}>{heading === 'h1' ? <PageHeading>{title}</PageHeading> : <h2>{title}</h2>}{action}</div>
+    {(heading || action) && <div className={styles.pageHeading}>
+      {heading === 'h1' && <PageHeading>{title}</PageHeading>}{heading === 'h2' && <h2>{title}</h2>}{action}
+    </div>}
     {result.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
     {result.kind === 'error' && <><RequestError error={result.error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>}
     {result.kind === 'ready' && <>

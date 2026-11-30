@@ -20,3 +20,6 @@
 .pluginField legend { padding-inline: .25rem; font-weight: 600; }
 .jsonEditor { font-family: var(--wf-font-family-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 pre.jsonEditor { margin: 0; border: 1px solid var(--wf-color-border); border-radius: var(--wf-radius); padding: .75rem; max-block-size: 16rem; overflow: auto; }
+.auditFilters { inline-size: 100%; }
+.auditFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .875rem 1rem; }
+.auditFields legend { margin-block-end: .75rem; font-weight: 600; }

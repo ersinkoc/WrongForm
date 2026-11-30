@@ -1,6 +1,24 @@
 import { expect, test, vi } from 'vitest'
 import { createWrongformClient, csrfFromCookie } from './index.js'
 
+test('encodes an audit filter alongside the cursor and keeps the tenant and abort signal', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ items: [], nextCursor: null }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture' })
+  const filter = { actor: { type: 'user' as const, id: 'alice & bob' }, subject: { id: 'role/one?' }, action: 'role.created' }
+  const signal = new AbortController().signal
+  await client.audit('next+page', signal, filter)
+  const [path, request] = fetch.mock.calls[0] ?? []
+  expect(typeof path).toBe('string')
+  const url = new URL(String(path), 'https://forms.example.test')
+  expect(url.pathname).toBe('/api/v1/audit')
+  expect(url.searchParams.get('cursor')).toBe('next+page')
+  expect(url.searchParams.get('filter')).toBe(JSON.stringify(filter))
+  expect(new Headers(request?.headers).get('x-wf-tenant')).toBe('tnt_fixture')
+  expect(request?.signal).toBe(signal)
+  await client.audit(null, undefined, {})
+  expect(fetch.mock.calls[1]?.[0]).toBe('/api/v1/audit')
+})
+
 test('only reads a unique CSRF cookie and sends the current value on each write', async () => {
   const first = 'A'.repeat(43)
   const second = 'B'.repeat(43)

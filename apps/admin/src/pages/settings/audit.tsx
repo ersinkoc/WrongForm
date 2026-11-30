@@ -1,15 +1,85 @@
+import { v } from '@oxog/vld'
+import type { AuditFilter } from '@wrongform/sdk'
+import { Button, Card, Field, Input, Select } from '@wrongform/ui'
+import { useCallback, useState } from 'react'
+import type { FormEvent } from 'react'
 import { useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { PageHeading } from '../../page-heading.js'
 import { PagedTable } from '../paged-table.js'
+import styles from './settings.module.css'
+
+const actorTypes = ['all', 'user', 'respondent', 'apiKey', 'system', 'plugin'] as const
+const filterText = v.string().trim().max(160).refine(value => !value.includes('\0'), 'Expected text')
+const localTime = v.string().transform(input => input ? new Date(input) : undefined)
+  .refine(date => date === undefined || (date.getUTCFullYear() >= 1 && date.getUTCFullYear() <= 9999), 'Expected a valid time')
+  .transform(date => date?.toISOString())
+const filters = v.object({
+  action: filterText.max(128).refine(value => value === '' || /^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/u.test(value), 'Expected an event name'),
+  actorType: v.enum(actorTypes), actorId: filterText, subjectType: filterText, subjectId: filterText,
+  from: localTime, to: localTime,
+}).refine(({ from, to }) => from === undefined || to === undefined || from <= to, 'Expected an ordered time range')
+
+function AuditFilters({ onApply }: { readonly onApply: (filter: AuditFilter) => void }) {
+  const { t } = useMessages()
+  const [actorType, setActorType] = useState('all')
+  const [invalid, setInvalid] = useState(false)
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const parsed = filters.safeParse(Object.fromEntries(new FormData(event.currentTarget)))
+    setInvalid(!parsed.success)
+    if (!parsed.success) return
+    const { action, actorType, actorId, subjectType, subjectId, from, to } = parsed.data
+    const actor = { ...(actorType !== 'all' && { type: actorType }), ...(actorId && { id: actorId }) }
+    const subject = { ...(subjectType && { type: subjectType }), ...(subjectId && { id: subjectId }) }
+    onApply({
+      ...(action && { action }), ...(Object.keys(actor).length && { actor }), ...(Object.keys(subject).length && { subject }),
+      ...(from && { from }), ...(to && { to }),
+    })
+  }
+
+  return <Card className={styles.auditFilters}>
+    <form className={styles.form} onSubmit={submit}
+      onReset={() => { setActorType('all'); setInvalid(false); onApply({}) }}>
+      <fieldset className={`${styles.fields} ${styles.auditFields}`}>
+        <legend>{t('audit.filters')}</legend>
+        <Field label={t('audit.action')}>{control => <Input {...control} name="action" maxLength={128} />}</Field>
+        <Field label={t('audit.actorType')}>{control =>
+          <Select name="actorType" triggerProps={control} value={actorType} onValueChange={setActorType}
+            options={actorTypes.map(value => ({ value, label: t(`audit.actor.${value}`) }))} />}
+        </Field>
+        <Field label={t('audit.actorId')}>{control => <Input {...control} name="actorId" maxLength={160} />}</Field>
+        <Field label={t('audit.subjectType')}>{control => <Input {...control} name="subjectType" maxLength={160} />}</Field>
+        <Field label={t('audit.subjectId')}>{control => <Input {...control} name="subjectId" maxLength={160} />}</Field>
+        <Field label={t('audit.from')}>{control => <Input {...control} name="from" type="datetime-local" />}</Field>
+        <Field label={t('audit.to')}>{control => <Input {...control} name="to" type="datetime-local" />}</Field>
+      </fieldset>
+      {invalid && <p className={styles.error} role="alert">{t('audit.invalidFilters')}</p>}
+      <div className={styles.rowActions}>
+        <Button type="submit">{t('audit.apply')}</Button>
+        <Button type="reset" variant="secondary">{t('audit.clear')}</Button>
+      </div>
+    </form>
+  </Card>
+}
 
 export default function Audit() {
   const client = useApi()
   const { t, locale } = useMessages()
+  const [{ filter, revision }, setApplied] = useState<{ filter: AuditFilter; revision: number }>({ filter: {}, revision: 0 })
+  const load = useCallback((cursor?: string | null, signal?: AbortSignal) => client.audit(cursor, signal, filter), [client, filter])
   const dates = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
-  return <PagedTable title={t('navigation.audit')} empty={t('audit.empty')} load={client.audit} columns={[
-    { id: 'time', header: t('audit.time'), cell: entry => <time dateTime={entry.occurredAt}>{dates.format(new Date(entry.occurredAt))}</time> },
-    { id: 'action', header: t('audit.action'), rowHeader: true, cell: entry => entry.action },
-    { id: 'actor', header: t('audit.actor'), cell: entry => entry.actor.id ?? entry.actor.type },
-    { id: 'subject', header: t('audit.subject'), cell: entry => entry.subject.id ?? entry.subject.type },
-  ]} />
+  const title = t('navigation.audit')
+  const empty = t(Object.keys(filter).length ? 'audit.noMatches' : 'audit.empty')
+  return <>
+    <PageHeading>{title}</PageHeading>
+    <AuditFilters onApply={filter => setApplied(current => ({ filter, revision: current.revision + 1 }))} />
+    <PagedTable key={revision} heading={false} title={title} empty={empty} load={load} columns={[
+      { id: 'time', header: t('audit.time'), cell: entry => <time dateTime={entry.occurredAt}>{dates.format(new Date(entry.occurredAt))}</time> },
+      { id: 'action', header: t('audit.action'), rowHeader: true, cell: entry => entry.action },
+      { id: 'actor', header: t('audit.actor'), cell: entry => entry.actor.id ?? entry.actor.type },
+      { id: 'subject', header: t('audit.subject'), cell: entry => entry.subject.id ?? entry.subject.type },
+    ]} />
+  </>
 }

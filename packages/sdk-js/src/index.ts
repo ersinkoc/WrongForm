@@ -2,7 +2,7 @@ import type { v } from '@oxog/vld'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
-import type { JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
+import type { AuditEntry, JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
@@ -27,6 +27,13 @@ export interface TenantSettingsPatch {
   readonly settings?: { readonly locale?: string; readonly timezone?: string; readonly branding?: { readonly primary?: string | null; readonly primaryContrast?: string | null } }
 }
 export interface TenantPluginPatch { readonly enabled?: boolean; readonly config?: Readonly<Record<string, JsonValue>> }
+export interface AuditFilter {
+  readonly action?: string
+  readonly actor?: { readonly type?: AuditEntry['actor']['type']; readonly id?: string }
+  readonly subject?: { readonly type?: string; readonly id?: string }
+  readonly from?: string
+  readonly to?: string
+}
 type PlatformPlanInput = Pick<PlatformPlan, 'id' | 'name' | 'limits'>
 interface PlatformPlanPatch { readonly name?: string; readonly limits?: Partial<PlatformPlan['limits']> }
 type PlatformTenantInput = Pick<PlatformTenant, 'slug' | 'name' | 'planId'> & (
@@ -143,7 +150,12 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async putPluginSecret(id: string, name: string, value: string) {
       await send(resource(`${resource('/plugins', id)}/secrets`, name), 'PUT', { value })
     },
-    audit: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/audit', cursor), 'GET', undefined, signal), auditSchema),
+    audit(cursor?: string | null, signal?: AbortSignal, filter?: AuditFilter) {
+      const query = new URLSearchParams()
+      if (cursor) query.set('cursor', cursor)
+      if (filter && Object.keys(filter).length) query.set('filter', JSON.stringify(filter))
+      return json(send(query.size ? `/audit?${query}` : '/audit', 'GET', undefined, signal), auditSchema)
+    },
     platformTenants: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor(platformTenants, cursor), 'GET', undefined, signal), platformTenantsSchema),
     platformTenant: (id: string, signal?: AbortSignal) => revision(send(resource(platformTenants, id), 'GET', undefined, signal), platformTenantSchema),
     createPlatformTenant: (input: PlatformTenantInput, key?: string) => create(platformTenants, platformTenantSchema, input, key),

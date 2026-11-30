@@ -278,6 +278,76 @@ async function exerciseAccessManagement(page: Page) {
   await browserExpect(page.getByRole('row', { name: /Browser integration/ })).toContainText('Revoked')
 }
 
+async function exerciseAuditFilters(page: Page, pool: DatabasePool, tenantId: string) {
+  const actorId = newId('usr')
+  const ids = Array.from({ length: 55 }, () => newId('aud'))
+  await pool.query(`
+    WITH sequence AS (
+      INSERT INTO core.audit_seq (tenant_key, last_seq) VALUES ($1, cardinality($2::text[]))
+      ON CONFLICT (tenant_key) DO UPDATE SET last_seq = audit_seq.last_seq + EXCLUDED.last_seq
+      RETURNING last_seq
+    )
+    INSERT INTO core.audit_log (id, tenant_id, seq, occurred_at, actor, action, subject_type, subject_id)
+    SELECT id, $1, last_seq - cardinality($2) + position,
+      CASE WHEN position = 53 THEN '2025-01-15T21:00:00Z' ELSE '2025-01-15T20:00:00Z' END::timestamptz,
+      jsonb_build_object('type', 'user', 'id', CASE WHEN position = 54 THEN 'other' ELSE $3::text END),
+      CASE WHEN position = 52 THEN 'role.deleted' ELSE 'role.updated' END,
+      'role', CASE WHEN position = 55 THEN 'other' ELSE 'audit fixture' END
+    FROM sequence CROSS JOIN unnest($2::text[]) WITH ORDINALITY AS fixture(id, position)
+  `, [tenantId, ids, actorId])
+
+  const form = page.getByRole('group', { name: 'Audit filters' })
+  const action = form.getByLabel('Action', { exact: true })
+  const apply = page.getByRole('button', { name: 'Apply filters' })
+  const more = page.getByRole('button', { name: 'Load more' })
+  const from = form.getByLabel('From (local time)')
+  const auditRequest = () => page.waitForRequest(request => new URL(request.url()).pathname === '/api/v1/audit')
+  await action.fill(' role.updated ')
+  await form.getByRole('combobox', { name: 'Actor type' }).click()
+  await page.getByRole('option', { name: 'User', exact: true }).click()
+  await form.getByLabel('Actor ID').fill(actorId)
+  await form.getByLabel('Subject type').fill('role')
+  await form.getByLabel('Subject ID').fill('audit fixture')
+  await from.fill('2025-01-15T14:00')
+  await form.getByLabel('Before (local time)').fill('2025-01-15T16:00')
+  const first = auditRequest()
+  await apply.click()
+  const request = await first
+  const query = new URL(request.url()).searchParams
+  const filter = query.get('filter')
+  expect(JSON.parse(filter ?? 'null')).toEqual({ actor: { type: 'user', id: actorId }, subject: { type: 'role', id: 'audit fixture' },
+    action: 'role.updated', from: '2025-01-15T19:00:00.000Z', to: '2025-01-15T21:00:00.000Z' })
+  expect(query.has('cursor')).toBe(false)
+  expect(request.headers()['x-wf-tenant']).toBe(tenantId)
+  await browserExpect(page.getByRole('rowheader', { name: 'role.updated', exact: true })).toHaveCount(50)
+
+  await action.fill('role.deleted')
+  const continuation = auditRequest()
+  await more.click()
+  const next = new URL((await continuation).url()).searchParams
+  expect(next.get('filter')).toBe(filter)
+  expect(next.get('cursor')).toBeTruthy()
+  await browserExpect(page.getByRole('rowheader', { name: 'role.updated', exact: true })).toHaveCount(51)
+  await browserExpect(more).toHaveCount(0)
+  await from.fill('2025-01-15T17:00')
+  await apply.click()
+  await browserExpect(page.getByRole('alert')).toContainText('Enter valid audit filters')
+  await browserExpect(page.getByRole('rowheader', { name: 'role.updated', exact: true })).toHaveCount(51)
+  await from.fill('2025-01-15T14:00')
+  await apply.click()
+  await browserExpect(page.getByRole('rowheader', { name: 'role.deleted', exact: true })).toHaveCount(1)
+  await browserExpect(page.getByRole('rowheader', { name: 'role.updated', exact: true })).toHaveCount(0)
+  await browserExpect(more).toHaveCount(0)
+  await action.fill('role.archived')
+  await apply.click()
+  await browserExpect(page.getByText('No audit events match these filters')).toBeVisible()
+  const cleared = auditRequest()
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  expect(new URL((await cleared).url()).search).toBe('')
+  await browserExpect(action).toHaveValue('')
+  await browserExpect(form.getByRole('combobox', { name: 'Actor type' })).toHaveText('Any actor type')
+}
+
 async function exercisePluginManagement(page: Page) {
   const dialog = page.getByRole('dialog')
   const details = (name = 'Fixture configuration') => page.getByRole('button', { name: `Details · ${name}`, exact: true }).click()
@@ -436,7 +506,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           const staleToken = new URL(expiredLink).hash.slice(1)
           expect((await operator.request.post(`${base}/api/v1/invitations/${staleToken}/accept`)).status()).toBe(404)
 
-          const memberContext = await browser.newContext({ locale: 'en-US', viewport: { width: 390, height: 844 } })
+          const memberContext = await browser.newContext({ locale: 'en-US', timezoneId: 'America/New_York', viewport: { width: 390, height: 844 } })
           const member = await memberContext.newPage()
           member.on('pageerror', error => errors.push(error))
           await member.goto(`${base}/admin/login`)
@@ -492,9 +562,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(heading(member, 'Plugins')).toBeVisible()
           await member.getByRole('link', { name: 'Audit history' }).click()
           await browserExpect(member.getByRole('rowheader', { name: 'tenant.created' })).toBeVisible()
+          await member.getByRole('textbox', { name: 'Action', exact: true }).fill('tenant.created')
+          await member.getByRole('button', { name: 'Apply filters' }).click()
           const otherDocument = await selectOrganization(member, 'Other team')
           expect(await otherDocument.text()).not.toContain('@wrongform/plugin-example-hello/builder')
           await browserExpect(member.getByRole('combobox', { name: 'Organization' })).toHaveText('Other team')
+          await browserExpect(member.getByRole('textbox', { name: 'Action', exact: true })).toHaveValue('')
           await stale.getByRole('textbox', { name: 'Name', exact: true }).fill('Wrong tenant')
           await stale.getByRole('button', { name: 'Save changes' }).click()
           await browserExpect(stale.getByRole('alert')).toContainText('The active organization changed')
@@ -506,10 +579,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await exerciseAccessManagement(member)
           await member.getByRole('link', { name: 'Audit history' }).click()
           await browserExpect(heading(member, 'Audit history')).toBeVisible()
+          await exerciseAuditFilters(member, pool, tenantId)
           await member.setViewportSize({ width: 390, height: 844 })
           await member.getByRole('combobox', { name: 'Language' }).click()
           await member.getByRole('option', { name: 'Türkçe' }).click()
           await browserExpect(heading(member, 'Denetim geçmişi')).toBeVisible()
+          await browserExpect(member.getByRole('button', { name: 'Filtreleri uygula' })).toBeVisible()
           await browserExpect(member.locator('html')).toHaveAttribute('lang', 'tr')
           await member.reload()
           await browserExpect(heading(member, 'Denetim geçmişi')).toBeVisible()
