@@ -402,14 +402,14 @@ importers:
         specifier: 1.0.0
         version: 1.0.0(react@19.3.1)
       '@oxog/config':
-        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.0.tgz
-        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.0.tgz
+        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz
+        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz
       '@oxog/emitter':
         specifier: 1.1.0
         version: 1.1.0
       '@oxog/envguard':
-        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.0.tgz
-        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.0.tgz
+        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz
+        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz
       '@oxog/log':
         specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-stream-1.0.1.tgz
         version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-stream-1.0.1.tgz
@@ -1083,9 +1083,9 @@ packages:
     peerDependencies:
       typescript: '>=5.0.0'
 
-  '@oxog/config@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.0.tgz':
-    resolution: {integrity: sha512-T1VUPlFPPeNaG4sDne6SIu7yQA8nUEo0GniCdNk4AkLo68ymY9q/3dsrQF1yKJB8N8szuAuVoetAciy5wMUOAA==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.0.tgz}
-    version: 1.0.0
+  '@oxog/config@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz':
+    resolution: {integrity: sha512-78QzGIN1ElF8tOh2y8O7MQYwL31cely5jtyYHbOiDkUx4OArFwI/YqppmXHp0O0xQicIuvSONg81e75Pm85H8w==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz}
+    version: 1.0.1
     engines: {node: '>=18'}
 
   '@oxog/dragkit@1.0.1':
@@ -1107,9 +1107,9 @@ packages:
     resolution: {integrity: sha512-NDHaftKJbvptcRm6/6KzFeYiWg3hNkGnnyW3WeggFuzSmDOkfs/8Zt6ncVJCd+fcd92+qbf4jrTiZ29PhDGpEw==}
     engines: {node: '>=18'}
 
-  '@oxog/envguard@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.0.tgz':
-    resolution: {integrity: sha512-IH8bz5KoTYtXO7kt7FOJOOvH6vGOEKfdfDs40N+IPz7mkJowWQvzqd5BzTmMldyA9TkF0K77SkR3ZefHxQTmAw==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.0.tgz}
-    version: 1.0.0
+  '@oxog/envguard@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz':
+    resolution: {integrity: sha512-VtX1HMY5c3eA2CrgbiiRID4xk4/tr8VleIUOpVu24YUG86K3yhLxA7UU+KfmYlN5CZ0k4VDHcH6rnqlBQXtTLg==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz}
+    version: 1.0.1
     engines: {node: '>=18.0.0'}
 
   '@oxog/formkeeper@1.0.2':
@@ -3564,7 +3564,7 @@ snapshots:
     dependencies:
       typescript: 6.0.3
 
-  '@oxog/config@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.0.tgz': {}
+  '@oxog/config@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz': {}
 
   '@oxog/dragkit@1.0.1(react@19.3.1)':
     optionalDependencies:
@@ -3572,7 +3572,7 @@ snapshots:
 
   '@oxog/emitter@1.1.0': {}
 
-  '@oxog/envguard@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.0.tgz': {}
+  '@oxog/envguard@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz': {}
 
   '@oxog/formkeeper@1.0.2(react@19.3.1)':
     optionalDependencies:
