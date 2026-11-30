@@ -704,9 +704,17 @@ core.rate_limit_buckets (
 - İş: Filtrelenebilir seçenek listesi, metin girdisi odağı ve seçilmiş değerin form ile entegrasyonu.
 - Kabul kriterleri: Klavye ve fareyle seçim, devre dışı seçenek, zorunlu alan, Escape ve form reset davranışı Chromium'da doğrulanır. Açık LTR ve koyu RTL için axe ve RTL snapshot çalışır.
 
+### P1-T21e — `@wrongform/ui` odak katmanları
+- [x] Durum
+- Bağımlılık: P1-T21d
+- Referans: `02 §7`
+- Dosyalar: `packages/ui/src/{components/*,index.ts}`, `packages/ui/package.json`
+- İş: Radix `Dialog`, `AlertDialog`, `Popover` ve `Tooltip` sarmalayıcıları ve odak katmanı bileşimi.
+- Kabul kriterleri: Açma ve kapama klavye ve fareyle çalışır. Modal odak içeride kalır ve açıcıya döner. İç içe etkileşimlerde Escape en üst katmanı kapatır. Açık LTR ve koyu RTL bağlamlarında axe ve RTL snapshot çalışır.
+
 ### P1-T21 — `@wrongform/ui` temel tasarım sistemi
 - [ ] Durum
-- Bağımlılık: P1-T21d
+- Bağımlılık: P1-T21e
 - Referans: `02 §7`
 - Dosyalar: `packages/ui/src/{tokens.css,theme.ts,components/*,icons/*}`
 - İş: token'lar (renk, tipografi, boşluk, radius, gölge; açık/koyu), tenant teması token ezme API'si, Radix sarmalayıcıları: Button, IconButton, Input, Textarea, Select, Combobox, Checkbox, RadioGroup, Switch, Slider, Dialog, AlertDialog, Popover, Tooltip, DropdownMenu, ContextMenu, Tabs, Accordion, Toast, Badge, Card, Table (sanal liste `@oxog/scrollex` ile), Field (label + açıklama + hata + aria bağları), Skeleton, EmptyState. İkon seti (SVG, tree-shakeable). RTL ve `prefers-reduced-motion` desteği. Bileşen galerisi sayfası (`apps/docs`).

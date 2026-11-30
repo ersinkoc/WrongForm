@@ -1,5 +1,6 @@
 import { cx } from '@oxog/classix'
 import { useComposedRefs } from '@radix-ui/react-compose-refs'
+import { DismissableLayer } from '@radix-ui/react-dismissable-layer'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Input } from './input.js'
@@ -122,8 +123,11 @@ export function Combobox({
         onKeyDown={handleKeyDown}
       />
       {name !== undefined && <input type="hidden" name={name} form={form} disabled={disabled} value={selected?.value ?? ''} />}
-      {hasOptions && (
-        <ul id={listId} role="listbox" aria-label={listLabel} className={styles.popup}>
+      {open && <DismissableLayer asChild onEscapeKeyDown={event => {
+        event.preventDefault()
+        setPopup(null)
+      }}>
+        {hasOptions ? <ul id={listId} role="listbox" aria-label={listLabel} className={styles.popup}>
           {matches.map((option, index) => (
             <li
               key={option.value} id={`${listId}-${index}`} role="option" className={styles.option}
@@ -133,9 +137,8 @@ export function Combobox({
               onClick={() => choose(option)}
             >{option.label}</li>
           ))}
-        </ul>
-      )}
-      {open && !hasOptions && <div role="status" className={cx(styles.popup, styles.empty)}>{emptyMessage}</div>}
+        </ul> : <div role="status" className={cx(styles.popup, styles.empty)}>{emptyMessage}</div>}
+      </DismissableLayer>}
     </div>
   )
 }

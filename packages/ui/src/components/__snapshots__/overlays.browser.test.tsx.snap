@@ -1,0 +1,13 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`manages keyboard focus, Escape and accessible overlays in rtl 1`] = `
+{
+  "actions": [
+    "Cancel",
+    "Confirm removal",
+  ],
+  "direction": "rtl",
+  "role": "alertdialog",
+  "title": "Remove this draft?",
+}
+`;
