@@ -1,8 +1,15 @@
-import type { FormSchema, PageId } from '@wrongform/schema'
+import type { Result } from '@oxog/vld'
+import type { FormSchema, FormValues, PageId, Text } from '@wrongform/schema'
 import type { EngineRegistry, FormAnalysis } from '../analysis/analyze-form.js'
+import { parseExpression } from '../expr/parser.js'
 import type { ExprRecord, ExprValue } from '../stdlib/types.js'
 import { FormCells } from './cells.js'
+import { collectSubmission } from './collect.js'
+import { interpolateText } from './interpolate.js'
 import type { EvaluationDiagnostic } from './interpreter.js'
+import { Navigation } from './navigation.js'
+import { scopedField, validateField } from './validation.js'
+import type { FormIssue, ValidationScope } from './validation.js'
 
 export type ValuePath = readonly (string | number)[]
 export type CellAddress = string
@@ -15,6 +22,9 @@ export interface FormContext {
   form?: ExprRecord
   link?: ExprRecord
   session?: ExprRecord
+  submission?: ExprRecord
+  page?: number
+  pages?: number
 }
 
 export interface FormEngineInput {
@@ -23,6 +33,7 @@ export interface FormEngineInput {
   registry: EngineRegistry
   context: FormContext
   initialValues?: Readonly<Record<string, unknown>>
+  mode?: 'interactive' | 'submission'
 }
 
 export interface NodeState {
@@ -31,6 +42,7 @@ export interface NodeState {
   required: boolean
   readonly: boolean
   value: ExprValue
+  issues: readonly FormIssue[]
 }
 
 export interface FormState {
@@ -46,6 +58,7 @@ export interface ChangeSet {
   cells: readonly CellAddress[]
   nodes: readonly NodeInstanceId[]
   values: readonly ValuePath[]
+  pages?: readonly PageId[]
 }
 
 export interface FormEngine {
@@ -53,23 +66,107 @@ export interface FormEngine {
   setValue(path: ValuePath, value: unknown): ChangeSet
   addRepeatItem(path: ValuePath, at?: number): ChangeSet
   removeRepeatItem(path: ValuePath, index: number): ChangeSet
+  enterPage(page: PageId): void
+  nextPage(): PageId | '$submit'
+  previousPage(): PageId | null
+  validate(scope: ValidationScope): FormIssue[]
+  collectSubmission(): Result<FormValues, FormIssue[]>
+  interpolate(text: Text, scope?: ValuePath): string
   subscribe(listener: (changes: ChangeSet) => void): () => void
 }
 
 export function createFormEngine(input: FormEngineInput): FormEngine {
   const cells = new FormCells(input)
+  const navigation = new Navigation(input.schema, input.analysis, page => cells.isPageVisible(page),
+    (expression, budget) => cells.evaluate(expression, undefined, undefined, budget))
   const listeners = new Set<(changes: ChangeSet) => void>()
+  const issues = new Map<string, readonly FormIssue[]>()
+  const empty = { cells: [], nodes: [], values: [] }
   function publish(changes: ChangeSet): ChangeSet {
-    if (changes.cells.length || changes.nodes.length || changes.values.length) {
+    if (changes.cells.length || changes.nodes.length || changes.values.length || changes.pages?.length) {
       for (const listener of listeners) listener(changes)
     }
     return changes
   }
+  function store(results: ReadonlyMap<string, readonly FormIssue[]>, replace = false): void {
+    const changed: string[] = []
+    if (replace) {
+      for (const id of issues.keys()) if (!results.has(id)) {
+        issues.delete(id)
+        changed.push(id)
+      }
+    }
+    for (const [id, selected] of results) {
+      const previous = issues.get(id) ?? []
+      if (previous.length || selected.length) changed.push(id)
+      if (selected.length) issues.set(id, selected)
+      else issues.delete(id)
+    }
+    if (changed.length) publish({ ...empty, nodes: changed })
+  }
+  function validate(scope: ValidationScope): FormIssue[] {
+    const results = new Map<string, FormIssue[]>()
+    for (const field of cells.fields()) {
+      if (scopedField(field, scope)) results.set(field.id, validateField(field, input.registry).issues)
+    }
+    store(results, scope === 'all')
+    return [...results.values()].flat()
+  }
+  function validateCurrent(): boolean {
+    const page = navigation.current()
+    return !page || !input.schema.settings.wizard?.validateOnNext || validate({ page }).length === 0
+  }
+  function notifyNavigation(before: PageId | undefined): void {
+    const current = navigation.current()
+    const pages = before === current ? [] : [before, current].filter(page => page !== undefined)
+    if (pages.length) publish({ ...empty, pages })
+  }
+  function edit(changes: ChangeSet): ChangeSet {
+    for (const id of changes.nodes) issues.delete(id)
+    return publish(changes)
+  }
   return {
-    getState: () => cells.getState(),
-    setValue: (path, value) => publish(cells.setValue(path, value)),
-    addRepeatItem: (path, at) => publish(cells.editRepeat(path, 'add', at)),
-    removeRepeatItem: (path, index) => publish(cells.editRepeat(path, 'remove', index)),
+    getState() {
+      const state = cells.getState()
+      return {
+        ...state,
+        nodes: new Map([...state.nodes].map(([id, node]) => [id, { ...node, issues: [...issues.get(id) ?? []] }])),
+        pages: new Map([...state.pages].map(([id, page]) => [id, { ...page, visited: navigation.hasVisited(id) }])),
+      }
+    },
+    setValue: (path, value) => edit(cells.setValue(path, value)),
+    addRepeatItem: (path, at) => edit(cells.editRepeat(path, 'add', at)),
+    removeRepeatItem: (path, index) => edit(cells.editRepeat(path, 'remove', index)),
+    enterPage(page) {
+      const before = navigation.current()
+      if (navigation.enter(page, validateCurrent)) notifyNavigation(before)
+    },
+    nextPage() {
+      const before = navigation.current()
+      const next = navigation.next(validateCurrent)
+      notifyNavigation(before)
+      return next
+    },
+    previousPage() {
+      const before = navigation.current()
+      const previous = navigation.previous()
+      notifyNavigation(before)
+      return previous
+    },
+    validate,
+    collectSubmission() {
+      const changes = cells.recalculate()
+      for (const id of changes.nodes) issues.delete(id)
+      const result = collectSubmission(cells, navigation, input.registry, input.mode === 'submission', results => store(results, true))
+      publish(changes)
+      return result
+    },
+    interpolate(text, scope) {
+      return interpolateText(text, input.context.locale, input.schema.settings.defaultLocale, source => {
+        const parsed = parseExpression(source)
+        return parsed.success ? cells.evaluateAt({ ast: parsed.data, type: 'unknown', path: [], dependencies: [] }, scope) : null
+      })
+    },
     subscribe(listener) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

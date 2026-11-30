@@ -1,0 +1,137 @@
+import { v } from '@oxog/vld'
+import { emptySchema, fileRefSchema } from '@wrongform/schema'
+import type { FormSchema, Node, Page } from '@wrongform/schema'
+import { expect, test, vi } from 'vitest'
+import { analyzeForm } from '../analysis/analyze-form.js'
+import type { EngineFieldDefinition } from '../analysis/analyze-form.js'
+import { exampleSchema } from '../fixtures/example.js'
+import { standardFunctions } from '../stdlib/index.js'
+import { createFormEngine } from './form-engine.js'
+import type { FormEngineInput } from './form-engine.js'
+
+const functions = new Map(standardFunctions.map(definition => [definition.name, definition]))
+const fields = new Map<string, EngineFieldDefinition>([
+  ['core-fields/radio', { exprType: 'string', valueSchema: () => v.string() }],
+  ['core-fields/text', { exprType: 'string', valueSchema: () => v.string() }],
+  ['core-fields/number', { exprType: 'number', valueSchema: () => v.number() }],
+  ['core-fields/date', { exprType: 'date', valueSchema: () => v.iso.date(), expressions: { max: 'date' } }],
+  ['core-fields/checkbox', { exprType: 'boolean', valueSchema: () => v.boolean(), isEmpty: value => value !== true }],
+  ['core-fields/repeat', { exprType: 'record' }],
+  ['test/file', { exprType: 'file', valueSchema: () => fileRefSchema }],
+])
+
+function engine(schema: FormSchema, overrides?: Partial<FormEngineInput>) {
+  const registry = overrides?.registry ?? { fields, functions }
+  const analysis = analyzeForm(schema, registry)
+  if (!analysis.success) throw new Error(JSON.stringify(analysis.error))
+  return createFormEngine({ schema, analysis: analysis.data, registry,
+    context: { now: '2026-11-29T22:30:00Z', timezone: 'Europe/Istanbul', locale: 'tr' }, ...overrides })
+}
+
+function node(id: Node['id'], key: string, logic: Node['logic'] = {}): Node {
+  return { id, key, type: 'core-fields/text', kind: 'field', typeVersion: 1, props: {}, layout: { span: 12 }, logic }
+}
+
+function form(nodes: Node[], pages: Page[]): FormSchema {
+  const schema = emptySchema('en')
+  return { ...schema, nodes: Object.fromEntries(nodes.map(node => [node.id, node])), pages,
+    settings: { ...schema.settings, mode: pages.length > 1 ? 'wizard' : 'single' } }
+}
+
+test('wizard validates on advance, records the real branch and builds a plain-text summary', () => {
+  const form = engine(exampleSchema)
+  expect(form.getState().pages.get('pg_01')?.visited).toBe(true)
+  form.enterPage('pg_02')
+  expect(form.getState().pages.get('pg_02')?.visited).toBe(false)
+  expect(form.nextPage()).toBe('pg_01')
+  expect(form.getState().nodes.get('nd_01')?.issues[0]?.code).toBe('core.required')
+  form.setValue(['marital_status'], 'single')
+  expect(form.nextPage()).toBe('pg_03')
+  expect(form.previousPage()).toBe('pg_01')
+  expect(form.nextPage()).toBe('pg_03')
+  form.setValue(['kvkk_consent'], true)
+  expect(form.nextPage()).toBe('$submit')
+  expect(form.collectSubmission().data).toMatchObject({ marital_status: 'single', child_count: 0, kvkk_consent: true })
+  expect(Object.hasOwn(form.collectSubmission().data ?? {}, 'children')).toBe(false)
+  expect(form.interpolate({ tr: '{{ label(marital_status) }} {{ $today }} <b>\n{{ unknown }}' }))
+    .toBe('Bekar 2026-11-30 <b>\n')
+})
+
+test('server replay discards hidden, disabled, excess repeat and skipped page data', () => {
+  const schema = form([
+    node('nd_01', 'switcher'), node('nd_02', 'hidden', { visible: 'false', required: true }),
+    node('nd_03', 'disabled', { enabled: 'false', required: true }), node('nd_04', 'skipped', { required: true }),
+    node('nd_05', 'derived', { value: 'concat(switcher, "-kept")' }),
+    { id: 'nd_06', kind: 'repeat', key: 'rows', type: 'core-fields/repeat', typeVersion: 1,
+      layout: { span: 12 }, props: { min: 0, max: 2, count: '1' }, children: ['nd_07'] },
+    node('nd_07', 'name', { required: true }),
+  ], [
+    { id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03'], next: [{ when: 'switcher == "done"', goto: 'pg_03' }] },
+    { id: 'pg_02', children: ['nd_04'] },
+    { id: 'pg_03', children: ['nd_05', 'nd_06'] },
+  ])
+  const values = { switcher: 'done', hidden: 'discard', disabled: 'discard', skipped: 7, derived: 'fake',
+    rows: [{ name: 'Ada' }, { name: 'discard' }], unknown: 'discard' }
+  expect(engine(schema, { initialValues: values }).collectSubmission().error).toContainEqual(expect.objectContaining({
+    code: 'core.page_unvisited', path: ['pg_03'],
+  }))
+  expect(engine(schema, { mode: 'submission', initialValues: values }).collectSubmission().data)
+    .toEqual({ switcher: 'done', derived: 'done-kept', rows: [{ name: 'Ada' }] })
+})
+
+test('validation order applies emptiness, vld, field and conditional contributions', () => {
+  const fieldValidation = vi.fn(() => [{ code: 'field.test', message: 'example.field' }])
+  const secondary = vi.fn(() => ({ code: 'field.secondary', message: 'example.secondary' }))
+  const registry = {
+    functions,
+    fields: new Map(fields).set('test/file', {
+      exprType: 'file', valueSchema: () => fileRefSchema, validate: fieldValidation,
+    }),
+    validators: new Map([['test/secondary', { paramsSchema: v.object({ minimum: v.number() }), validate: secondary }]]),
+  }
+  const schema = form([
+    { ...node('nd_01', 'proof', { required: true }), kind: 'field', key: 'proof', type: 'test/file',
+      validations: [{ id: 'test/secondary', params: { minimum: { $expr: '2 + 3' } }, when: 'true', message: { en: 'Custom' } }] },
+    node('nd_02', 'unused'),
+  ], [{ id: 'pg_01', children: ['nd_01', 'nd_02'] }])
+  const formEngine = engine(schema, { registry })
+  expect(formEngine.validate({ path: ['proof'] }).map(issue => issue.code)).toEqual(['core.required'])
+  formEngine.setValue(['proof'], { name: 'missing' })
+  expect(formEngine.validate('all').map(issue => issue.code)).toContain('core.value_invalid')
+  expect(fieldValidation).not.toHaveBeenCalled()
+  expect(secondary).not.toHaveBeenCalled()
+  formEngine.setValue(['proof'], { fileId: 'fil_01', name: 'A', mime: 'text/plain', size: 2 })
+  expect(formEngine.validate({ page: 'pg_01' })).toEqual([
+    { code: 'field.test', message: 'example.field', path: ['proof'] },
+    { code: 'field.secondary', message: { en: 'Custom' }, path: ['proof'] },
+  ])
+  expect(secondary).toHaveBeenCalledWith(expect.anything(), { minimum: 5 }, expect.anything())
+})
+
+test('replay fails a navigation loop and skips a hidden branch destination', () => {
+  const nodes = [node('nd_01', 'a'), node('nd_02', 'b'), node('nd_03', 'c')]
+  const pages: Page[] = [
+    { id: 'pg_01', children: ['nd_01'], next: [{ when: 'true', goto: 'pg_02' }] },
+    { id: 'pg_02', children: ['nd_02'], visible: 'false' },
+    { id: 'pg_03', children: ['nd_03'], next: [{ when: 'true', goto: 'pg_01' }] },
+  ]
+  expect(engine(form(nodes, pages), { mode: 'submission' }).collectSubmission().error)
+    .toContainEqual(expect.objectContaining({ code: 'core.navigation_cycle' }))
+  const shown = engine(form(nodes, pages))
+  expect(shown.nextPage()).toBe('pg_03')
+  expect(shown.nextPage()).toBe('pg_03')
+  expect(shown.previousPage()).toBe('pg_01')
+  expect(shown.previousPage()).toBeNull()
+})
+
+test('text interpolation uses the repeat row, fallback locale and injected print context', () => {
+  const formEngine = engine(exampleSchema, { context: {
+    now: '2026-11-30T00:00:00Z', timezone: 'UTC', locale: 'en',
+    page: 3, pages: 4, submission: { number: 'WF-21' },
+  } })
+  formEngine.setValue(['child_count'], 2)
+  formEngine.setValue(['children', 1, 'name'], 'Ada')
+  expect(formEngine.interpolate({ tr: 'Ad {{ $index + 1 }} {{ $item.name }}' }, ['children', 1])).toBe('Ad 2 Ada')
+  expect(formEngine.interpolate({ en: '{{ $page }} / {{ $pages }} {{ $submission.number }} {{ [1, 2] }} {{ )) }}' }))
+    .toBe('3 / 4 WF-21 [1,2] ')
+})

@@ -269,15 +269,22 @@ core.rate_limit_buckets (
 - İş: Hücreleri örnekle, repeat satırlarını sakla, değişen etkin sonuçlardan bağımlı hücrelere ilerle ve değişiklikleri abonelere bildir.
 - Kabul kriterleri: Örnek formda görünürlük, varsayılan değer ve 0→3→1→2 tekrar verisi doğrulanır. 500 node'luk formda tek değişiklik < 5 ms ve tam değerlendirme < 50 ms.
 
+### P1-T06c — Engine: gezinme ve gönderim doğrulaması
+- [x] Durum
+- Bağımlılık: P1-T06b
+- Referans: `05 §9.5–9.6, §11`, `04 §5, §9`
+- Dosyalar: `packages/engine/src/runtime/{navigation,validation,collect,interpolate,form-engine,cells}.ts`
+- İş: Wizard geçmişi, yerel doğrulama sırası, etkin gönderim izdüşümü ve metin interpolasyonunu uygula.
+- Kabul kriterleri: Örnek formda dal atlama, geriye gezinme ve özet çalışır. Sunucu modu ulaşılabilir sayfaları ham girdilerden yeniden hesaplar.
+
 ### P1-T06 — Engine: değerlendirici
 - [ ] Durum
-- Bağımlılık: P1-T06b
+- Bağımlılık: P1-T06c
 - Referans: `05 §9, §10, §11`, `04 §5, §6.1, §6.2, §9`
 - Dosyalar: `packages/engine/src/runtime/{cells,form-engine,options,navigation,validation,collect,interpolate}.ts`
 - İş:
   - Seçenek filtreleme (`optionsFilter`, dataset `filter` için `$row` bağlamı; seçenek listesini getiren kısım engine dışında, engine sadece filtreler).
-  - Gezinme (`05 §5`'teki `next` + ziyaret yığını), doğrulama sırası (`05 §9.5`), `collectSubmission` (`05 §9.6`), `$remote` durumu.
-  - `interpolate(text, scope)`.
+  - `$remote` durumu ve son doğrulama. Paket boyutu kapısı ve tam form motoru kabul senaryoları.
 - Kabul kriterleri:
   - `04 §14` örneği üzerinde senaryo testleri: evli/bekar, çocuk sayısı 0→3→1→2 (veri korunması), gezinme atlaması, özet.
   - 500 node'luk formda tek değişiklik < 5 ms; tam değerlendirme < 50 ms.

@@ -11,6 +11,7 @@ import { expectedType, inspectExpression } from './refs.js'
 import type { ExprBinding, ExpressionScope, StaticIssue } from './refs.js'
 import type { ExprFunctionSignature, ExprType } from './types.js'
 import type { ExprFunctionDef } from '../stdlib/types.js'
+import type { ContributionIssue, EngineValidator, FieldValidationContext, RuntimeSchema } from '../runtime/validation.js'
 
 type Path = Issue['path']
 type Bindings = ReadonlyMap<string, ExprBinding>
@@ -21,11 +22,15 @@ export interface EngineFieldDefinition {
   propsSchema?: Pick<v.Schema<unknown, unknown, unknown>, 'safeParse'>
   expressions?: Readonly<Record<string, ExprType>>
   normalize?: (raw: unknown, props: Props) => unknown
+  valueSchema?: (props: Props) => RuntimeSchema
+  isEmpty?: (value: unknown, props: Props) => boolean
+  validate?: (value: unknown, props: Props, context: FieldValidationContext) => readonly ContributionIssue[]
 }
 
 export interface EngineRegistry {
   fields: ReadonlyMap<string, EngineFieldDefinition>
   functions: ReadonlyMap<string, ExprFunctionSignature | ExprFunctionDef>
+  validators?: ReadonlyMap<string, EngineValidator>
 }
 
 export interface AnalysisIssue {

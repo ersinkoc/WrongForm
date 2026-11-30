@@ -1,0 +1,115 @@
+import type { FormSchema, Page, PageId } from '@wrongform/schema'
+import type { AnalyzedExpression, FormAnalysis } from '../analysis/analyze-form.js'
+import { EvaluationBudget } from './budget.js'
+import type { EvaluationResult } from './interpreter.js'
+
+type Target = PageId | '$submit'
+
+export class Navigation {
+  private readonly rules = new Map<string, AnalyzedExpression>()
+  private readonly positions: ReadonlyMap<PageId, number>
+  private readonly stack: PageId[] = []
+  private readonly visited = new Set<PageId>()
+
+  constructor(
+    private readonly schema: FormSchema,
+    analysis: FormAnalysis,
+    private readonly visible: (page: PageId) => boolean,
+    private readonly evaluate: (expression: AnalyzedExpression, budget: EvaluationBudget) => EvaluationResult,
+  ) {
+    for (const rule of analysis.inline) {
+      if (rule.path[0] === 'pages' && rule.path[2] === 'next') this.rules.set(rule.path.join('.'), rule)
+    }
+    this.positions = new Map(schema.pages.map((page, index) => [page.id, index]))
+    const first = this.nextVisible(0)
+    if (first !== '$submit') this.record(first)
+  }
+
+  private nextVisible(start: number): Target {
+    for (let index = start; index < this.schema.pages.length; index++) {
+      const page = this.schema.pages[index]
+      if (page && this.visible(page.id)) return page.id
+    }
+    return '$submit'
+  }
+
+  current(): PageId | undefined {
+    return this.stack.at(-1)
+  }
+
+  hasVisited(page: PageId): boolean {
+    return this.visited.has(page)
+  }
+
+  private record(page: PageId): void {
+    this.visited.add(page)
+    this.stack.push(page)
+  }
+
+  private ruleTarget(page: Page, index: number, budget: EvaluationBudget): Target {
+    if (!this.visible(page.id)) return this.nextVisible(index + 1)
+    for (const [ruleIndex, rule] of (page.next ?? []).entries()) {
+      const expression = this.rules.get(`pages.${index}.next.${ruleIndex}.when`)
+      if (!expression || this.evaluate(expression, budget).value !== true) continue
+      if (rule.goto === '$submit') return '$submit'
+      const destination = this.positions.get(rule.goto)
+      return destination === undefined ? '$submit' : this.nextVisible(destination)
+    }
+    return this.nextVisible(index + 1)
+  }
+
+  private target(from: PageId | undefined, budget = new EvaluationBudget()): Target {
+    const index = from === undefined ? undefined : this.positions.get(from)
+    const page = index === undefined ? undefined : this.schema.pages[index]
+    return page && index !== undefined ? this.ruleTarget(page, index, budget) : this.nextVisible(0)
+  }
+
+  enter(page: PageId, validateCurrent: () => boolean): boolean {
+    if (!this.visible(page) || this.current() === page) return false
+    const previous = this.stack.lastIndexOf(page)
+    if (previous !== -1) {
+      if (this.schema.settings.wizard?.allowBack === false) return false
+      this.stack.length = previous + 1
+      return true
+    }
+    if (this.target(this.current()) !== page || !validateCurrent()) return false
+    this.record(page)
+    return true
+  }
+
+  next(validateCurrent: () => boolean): Target {
+    const current = this.current()
+    if (current && !validateCurrent()) return current
+    const budget = new EvaluationBudget()
+    const destination = this.target(current, budget)
+    if (budget.exhausted && current) return current
+    if (destination !== '$submit') {
+      if (this.stack.includes(destination)) return current ?? destination
+      this.record(destination)
+    }
+    return destination
+  }
+
+  previous(): PageId | null {
+    if (this.schema.settings.wizard?.allowBack === false) return null
+    for (let index = this.stack.length - 2; index >= 0; index--) {
+      const candidate = this.stack[index]
+      if (candidate && this.visible(candidate)) {
+        this.stack.length = index + 1
+        return candidate
+      }
+    }
+    return null
+  }
+
+  replay(): { pages: ReadonlySet<PageId>; cycle?: PageId; exhausted: boolean } {
+    const budget = new EvaluationBudget()
+    const pages = new Set<PageId>()
+    for (let current = this.nextVisible(0); current !== '$submit'; current = this.target(current, budget)) {
+      if (budget.exhausted) return { pages, exhausted: true }
+      if (pages.has(current)) return { pages, cycle: current, exhausted: false }
+      pages.add(current)
+    }
+    return { pages, exhausted: budget.exhausted }
+  }
+}

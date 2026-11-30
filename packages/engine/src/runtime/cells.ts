@@ -1,6 +1,8 @@
 import { v } from '@oxog/vld'
-import type { FormSchema, Node, NodeId, PageId } from '@wrongform/schema'
+import { optionSchema, resolveText } from '@wrongform/schema'
+import type { FormSchema, FormValues, Node, NodeId, PageId } from '@wrongform/schema'
 import type { AnalyzedExpression, EngineFieldDefinition, FormCell } from '../analysis/analyze-form.js'
+import type { Expression } from '../expr/ast.js'
 import { sameValue } from '../stdlib/logic.js'
 import { isExprList, isExprRecord } from '../stdlib/types.js'
 import type { ExprFunctionDef, ExprRecord, ExprValue } from '../stdlib/types.js'
@@ -10,6 +12,7 @@ import { evaluateExpression } from './interpreter.js'
 import type { EvaluationDiagnostic, EvaluationOptions, EvaluationResult } from './interpreter.js'
 import { repeatCount, repeatLimits } from './repeat.js'
 import { effectiveValue, effectiveVisibility } from './visibility.js'
+import type { ValidationField } from './validation.js'
 
 type Values = Record<string, ExprValue>
 const exprValue: v.Schema<ExprValue, unknown, unknown> = v.union([
@@ -126,7 +129,9 @@ function today(context: FormContext): ExprValue {
 function makePlans(schema: FormSchema, root: ScopePlan, fields: FormEngineInput['registry']['fields']): Map<string, NodePlan> {
   const plans = new Map<string, NodePlan>()
   const pending: { id: NodeId; page: PageId; scope: ScopePlan; parent?: NodePlan }[] = []
-  for (const page of schema.pages) for (const id of page.children) pending.push({ id, page: page.id, scope: root })
+  for (const page of [...schema.pages].reverse()) {
+    for (const id of [...page.children].reverse()) pending.push({ id, page: page.id, scope: root })
+  }
   for (let next = pending.pop(); next; next = pending.pop()) {
     const node = schema.nodes[next.id]
     if (!node || plans.has(node.id)) continue
@@ -200,6 +205,7 @@ export class FormCells {
     this.context = {
       now: input.context.now, today: today(input.context), form: { ...input.context.form, locale: input.context.locale },
       link: input.context.link ?? {}, session: input.context.session ?? {},
+      submission: input.context.submission ?? null, page: input.context.page ?? null, pages: input.context.pages ?? null,
     }
     this.rebuild()
   }
@@ -345,8 +351,107 @@ export class FormCells {
       },
       locale: this.input.context.locale, budget, functions: this.functions,
       typeOf: node => expression.datetimeExpressions?.has(node) ? 'datetime' : undefined,
+      label: reference => this.label(reference, row),
     }
     return evaluateExpression(expression.ast, options)
+  }
+
+  private referencePath(reference: Expression, row: Row): ValuePath | undefined {
+    switch (reference.kind) {
+      case 'ref': return [reference.name]
+      case 'contextRef': {
+        if (reference.name === 'item' && row.parent) return row.path
+        if (reference.name === 'parent' && row.parent?.parent) return row.parent.path
+        return
+      }
+      case 'member': {
+        const parent = this.referencePath(reference.object, row)
+        return parent && [...parent, reference.property]
+      }
+      case 'index': {
+        const parent = this.referencePath(reference.object, row)
+        const key = reference.index.kind === 'literal' ? reference.index.value : null
+        return parent && (typeof key === 'number' || typeof key === 'string') ? [...parent, key] : undefined
+      }
+      default: return
+    }
+  }
+
+  private label(reference: Expression, scope: Row): string | null {
+    const path = this.referencePath(reference, scope)
+    const field = path && this.locate(path)
+    if (!field || field.plan.node.kind !== 'field' || !Array.isArray(field.plan.props.options)) return null
+    const value = this.getCell(`${field.plan.node.id}.value`, field.row)
+    const selected = isExprList(value) ? value : [value]
+    const labels = selected.flatMap(key => {
+      const option = field.plan.props.options
+      if (!Array.isArray(option)) return []
+      for (const raw of option) {
+        const choice = optionSchema.safeParse(raw)
+        if (choice.success && choice.data.value === key) return [
+          resolveText(choice.data.label, this.input.context.locale, this.input.schema.settings.defaultLocale),
+        ]
+      }
+      return []
+    })
+    return labels.length ? labels.join(', ') : null
+  }
+
+  evaluateAt(expression: AnalyzedExpression, path?: ValuePath): ExprValue {
+    if (!path?.length) return this.evaluate(expression).value
+    const index = path.at(-1)
+    const location = this.locate(typeof index === 'number' ? path.slice(0, -1) : path)
+    const row = location && typeof index === 'number'
+      ? (index < (location.row.repeats.get(location.plan.node.id)?.active ?? 0)
+        ? location.row.repeats.get(location.plan.node.id)?.rows[index] : undefined)
+      : location?.row
+    return row ? this.evaluate(expression, row).value : null
+  }
+
+  isPageVisible(page: PageId): boolean {
+    return this.getCell(`${page}.visible`, this.root) === true
+  }
+
+  exhausted(): boolean {
+    return this.budget.exhausted
+  }
+
+  recalculate(): ChangeSet {
+    return this.rebuild()
+  }
+
+  *fields(): Iterable<ValidationField> {
+    for (const [scope, rows] of this.active) for (const row of rows) for (const plan of scope.nodes) {
+      const { node, page, field, props } = plan
+      if (node.kind !== 'field') continue
+      const cell = (name: string): ExprValue => this.getCell(`${node.id}.${name}`, row)
+      const path = [...row.path, node.key]
+      yield {
+        id: node.id + row.suffix, node, page, path, value: cell('value'), cell,
+        visible: cell('visible') === true, enabled: cell('enabled') === true, required: cell('required') === true,
+        definition: field, props,
+        context: {
+          locale: this.input.context.locale, now: this.input.context.now, path,
+          expressionProps: Object.fromEntries(Object.keys(field?.expressions ?? {}).map(key => [key, cell(`props.${key}`)])),
+        },
+      }
+    }
+  }
+
+  project(pages: ReadonlySet<PageId>, values: ReadonlyMap<string, FormValues[string]>, row = this.root): FormValues {
+    const record: FormValues = {}
+    for (const { node, page } of row.scope.nodes) {
+      if (!pages.has(page)) continue
+      if (node.kind === 'field') {
+        const value = values.get(node.id + row.suffix)
+        if (value !== undefined) record[node.key] = value
+      }
+      if (node.kind === 'repeat' && this.getCell(`${node.id}.visible`, row) === true && this.getCell(`${node.id}.enabled`, row) === true) {
+        const repeat = row.repeats.get(node.id)
+        if (repeat) record[node.key] = repeat.rows.slice(0, repeat.active).map(child => this.project(pages, values, child))
+      }
+    }
+    return record
   }
 
   private getCell(id: string, row: Row): ExprValue {
@@ -526,7 +631,7 @@ export class FormCells {
       const state = (name: string): ExprValue => this.getCell(`${node.id}.${name}`, row)
       nodes.set(node.id + row.suffix, {
         visible: state('visible') === true, enabled: state('enabled') === true, required: state('required') === true,
-        readonly: node.logic?.value !== undefined || state('readonly') === true, value: copyValue(state('value')),
+        readonly: node.logic?.value !== undefined || state('readonly') === true, value: copyValue(state('value')), issues: [],
       })
     }
     const diagnostics = [...this.values].flatMap(([cell, value]) => value.diagnostics.map(issue => ({ ...issue, cell })))

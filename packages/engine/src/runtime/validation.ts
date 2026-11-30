@@ -1,0 +1,119 @@
+import type { v } from '@oxog/vld'
+import { valueSchema } from '@wrongform/schema'
+import type { FieldNode, PageId, Text, ValidationRef, Value } from '@wrongform/schema'
+import type { EngineFieldDefinition, EngineRegistry } from '../analysis/analyze-form.js'
+import { isEmpty } from '../stdlib/logic.js'
+import type { ExprRecord, ExprValue } from '../stdlib/types.js'
+import type { ValuePath } from './form-engine.js'
+
+export type RuntimeSchema = Pick<v.Schema<unknown, unknown, unknown>, 'safeParse'>
+
+export interface ContributionIssue {
+  code: string
+  message: Text | string
+  params?: Readonly<Record<string, unknown>>
+  path?: ValuePath
+}
+
+export interface FormIssue extends ContributionIssue {
+  path: ValuePath
+}
+
+export interface FieldValidationContext {
+  locale: string
+  now: string
+  path: ValuePath
+  expressionProps: ExprRecord
+}
+
+export interface EngineValidator {
+  paramsSchema: RuntimeSchema
+  validate(value: unknown, params: unknown, context: FieldValidationContext): ContributionIssue | null
+}
+
+export type ValidationScope = 'all' | { page: PageId } | { path: ValuePath }
+
+export interface ValidationField {
+  id: string
+  node: FieldNode
+  page: PageId
+  path: ValuePath
+  visible: boolean
+  enabled: boolean
+  required: boolean
+  value: ExprValue
+  definition: EngineFieldDefinition | undefined
+  props: Record<string, unknown>
+  context: FieldValidationContext
+  cell(name: string): ExprValue
+}
+
+export interface ValidatedField {
+  issues: FormIssue[]
+  value?: Value
+}
+
+export function scopedField(field: ValidationField, scope: ValidationScope): boolean {
+  if (scope === 'all') return true
+  if ('page' in scope) return scope.page === field.page
+  return scope.path.length <= field.path.length && scope.path.every((key, index) => key === field.path[index])
+}
+
+function issue(code: string, path: ValuePath): FormIssue {
+  return { code, path, message: code }
+}
+
+function contributionIssue(result: ContributionIssue, path: ValuePath, message?: Text): FormIssue {
+  return { ...result, path: [...path, ...result.path ?? []], message: message ?? result.message }
+}
+
+function paramsFor(field: ValidationField, rule: ValidationRef, index: number): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(rule.params ?? {}).map(([name, param]) => [
+    name, typeof param === 'object' && param !== null && '$expr' in param && typeof param.$expr === 'string'
+      ? field.cell(`validation.${index}.params.${name}`) : param,
+  ]))
+}
+
+export function validateField(field: ValidationField, registry: EngineRegistry): ValidatedField {
+  if (!field.visible || !field.enabled) return { issues: [] }
+  const issues: FormIssue[] = []
+  const { path, definition } = field
+  try {
+    const empty = definition?.isEmpty?.(field.value, field.props) ?? isEmpty(field.value)
+    if (empty && field.required) return { issues: [issue('core.required', path)] }
+    let value: unknown = field.value
+    if (!empty) {
+      const schema = definition?.valueSchema?.(field.props)
+      if (!schema) return { issues: [issue('core.value_schema_missing', path)] }
+      const parsed = schema.safeParse(field.value)
+      if (!parsed.success) return {
+        issues: parsed.error.issues.map(entry => issue('core.value_invalid', [
+          ...path, ...entry.path.map(key => typeof key === 'number' ? key : String(key)),
+        ])),
+      }
+      value = parsed.data
+      for (const result of definition?.validate?.(value, field.props, field.context) ?? []) {
+        issues.push(contributionIssue(result, path))
+      }
+      for (const [index, rule] of (field.node.validations ?? []).entries()) {
+        if (field.cell(`validation.${index}.when`) !== true) continue
+        const validator = registry.validators?.get(rule.id)
+        if (!validator) {
+          issues.push(issue('core.validator_unknown', path))
+          continue
+        }
+        const params = validator.paramsSchema.safeParse(paramsFor(field, rule, index))
+        if (!params.success) {
+          issues.push(issue('core.validator_params', path))
+          continue
+        }
+        const failure = validator.validate(value, params.data, field.context)
+        if (failure) issues.push(contributionIssue(failure, path, rule.message))
+      }
+    }
+    const formValue = valueSchema.safeParse(value)
+    return formValue.success ? { issues, value: formValue.data } : { issues: [...issues, issue('core.value_invalid', path)] }
+  } catch {
+    return { issues: [...issues, issue('core.validation_fault', path)] }
+  }
+}
