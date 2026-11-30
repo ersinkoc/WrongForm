@@ -73,12 +73,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       await pool.query("ALTER ROLE wrongform_platform PASSWORD 'serve-test-platform'")
       await pool.query('CREATE DATABASE wrongform_other')
       const configPath = join(directory, 'wrongform-config')
+      const tsConfigPath = join(directory, 'wrongform.config.ts')
+      const mtsConfigPath = join(directory, 'wrongform.config.mts')
       const installationPath = join(directory, 'installation-url')
       const otherPath = join(directory, 'other-url')
       const config = { publicUrl: 'http://127.0.0.1', masterKey: Buffer.alloc(32, 65).toString('base64'), storage: { default: 'local' },
         database: { url: url('wrongform_app', 'serve-test-app'), platformUrl: url('wrongform_platform', 'serve-test-platform'), poolSize: 2 },
         plugins: [audit] }
       await writeFile(configPath, JSON.stringify(config))
+      const typedConfig = `const settings: object = ${JSON.stringify(config)}\nexport default settings\n`
+      await writeFile(join(directory, 'package.json'), '{"type":"module"}')
+      await writeFile(tsConfigPath, typedConfig)
+      await writeFile(mtsConfigPath, typedConfig)
       await writeFile(installationPath, installer)
       await writeFile(otherPath, url('wrongform', 'serve-test-installer', 'wrongform_other'))
       await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
@@ -92,6 +98,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       expect(invalid.code).toBe(1)
       expect(invalid.stderr).toContain('validation.wrongform_config')
       expect(invalid.stderr).not.toContain('private-invalid-secret')
+      const brokenModulePath = join(directory, 'broken.config.ts')
+      await writeFile(brokenModulePath, 'throw new Error("private-config-module-text")\n')
+      const brokenModule = await run([...flags(installationPath, brokenModulePath), '--mode=worker'])
+      expect(brokenModule.code).toBe(1)
+      expect(brokenModule.stderr).toContain('validation.server_config_file')
+      expect(brokenModule.stderr).not.toContain('private-config-module-text')
       const wrongRolePath = join(directory, 'wrong-role.json')
       await writeFile(wrongRolePath, JSON.stringify({ ...config, database: { ...config.database, url: installer } }))
       const wrongRole = await run([...flags(installationPath, wrongRolePath), '--mode=worker'])
@@ -129,9 +141,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       const auditEntry = (event: string) => pool.query('SELECT action FROM core.audit_log WHERE source_event_id = $1', [event])
       const first = await emit('first-plan')
       expect(await pool.query('SELECT dispatched_at FROM core.outbox WHERE id = $1', [first.id])).toEqual([{ dispatched_at: null }])
-      const typedConfig = join(directory, 'wrongform.config.ts')
-      await writeFile(join(directory, 'package.json'), '{"type":"module"}')
-      await writeFile(typedConfig, `const config: object = ${JSON.stringify({ ...config, mode: 'api' })}; export default config;`)
+      await writeFile(tsConfigPath, `const settings: object = ${JSON.stringify({ ...config, mode: 'api' })}\nexport default settings\n`)
       const withoutFile = ['--directory', directory, '--database-url-file', installationPath]
       const worker = start([...withoutFile, '--admin-directory', join(directory, 'absent')], { WRONGFORM_MODE: 'worker' })
       expect(await waitForReady(worker)).toEqual({ mode: 'worker', port: null })
@@ -139,7 +149,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       expect((await stop(worker)).code).toBe(0)
       expect((await stop(api, 'SIGINT')).code).toBe(0)
 
-      await rm(typedConfig)
+      const typed = start([...flags(installationPath, mtsConfigPath), ...httpFlags])
+      expect(await waitForReady(typed)).toMatchObject({ mode: 'all', port: expect.any(Number) })
+      expect((await stop(typed)).code).toBe(0)
+      await rm(tsConfigPath)
       const envConfig = {
         WRONGFORM_PUBLIC_URL: config.publicUrl, WRONGFORM_MASTER_KEY: config.masterKey,
         WRONGFORM_DATABASE_URL: config.database.url, WRONGFORM_DATABASE_PLATFORM_URL: config.database.platformUrl,

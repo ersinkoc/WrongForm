@@ -395,15 +395,24 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: `WrongformConfig` vld şemasını ve hassas değerleri taşımayan hata modelini hazırla.
 - Kabul kriterleri: Tam ve asgari geçerli ayarlar kabul edilir. Protokol, anahtar, proxy, sayı ve eklenti kurulum hataları ayrıştırılır.
 
+### P1-T07gb — CLI ile TypeScript dağıtım dosyası
+
+- [x] Durum
+- Bağımlılık: P1-T07ga, P1-T16j
+- Referans: `01 §3–§4`, `02 §8`, `ADR 0075`
+- Dosyalar: `apps/server/{package.json,src/{cli,serve-cli}.ts}`, `packages/postgres/src/serve-cli.integration.test.ts`, `pnpm-lock.yaml`, `README.md`
+- İş: Açık `--config-file` yolundaki `.ts` ve `.mts` dağıtım dosyalarını yayımlanan `@oxog/config` ile yükle. Mevcut JSON girişini ve ayar doğrulamasını koru.
+- Kabul kriterleri: Yayımlanan paket TypeScript varsayılan export'unu yükler. Derlenmiş CLI JSON ile API, `.ts` ile worker ve `.mts` ile birleşik modda hazır olur. Başarısız modül içeriği veya ayar değerleri kullanıcı hatasına yazılmaz.
+- Doğrulama: Config `2.0.0` ile API, worker ve birleşik mod gerçek PostgreSQL rolleriyle çalıştı. Hatalı TypeScript kaynağının içeriği CLI çıktısına yazılmadı. `pnpm verify --maxWorkers=2` 1.242 testle geçti.
+
 ### P1-T07g — Kernel: konfigürasyon
 - [ ] Durum
-- Bağımlılık: P1-T07ga
+- Bağımlılık: P1-T07ga, P1-T07gb
 - Referans: `01 §4`, `02 §8`, bu dosya §2.2
 - Dosyalar: `packages/kernel/src/{config/*,index}.ts`, `apps/server/src/{cli,serve-cli}.ts`, `packages/postgres/src/{serve-cli.integration.test,installation-cli-test-fixture}.ts`, paket bağımlılıkları ve dağıtım belgeleri
 - İş: `WrongformConfig` vld şeması, `wrongform.config.ts`, `WRONGFORM_*` yükleme ve doğrulama.
 - Kabul kriterleri: Dosya ve env girdileriyle açılış, varsayılanlar ve geçersiz ayar hataları test edilir.
 - Açık bağımlılık: `@oxog/envguard@1.0.0` çalışma zamanı girişlerini yayınlıyor. TypeScript deklarasyon dosyaları npm dağıtımında eksik. `ADR 0057` upstream gereksinimini kaydeder.
-- Açık bağımlılık: `@oxog/config@1.0.0` açıkça verilen `wrongform.config.ts` dosyasını yüklemiyor. `ADR 0075` TypeScript kaynak desteği gereksinimini kaydeder.
 
 ### P1-T08 — Kernel: hook pipeline
 - [x] Durum
@@ -761,12 +770,13 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 ### P1-T16i — Eklenti log bağlamı
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T16ia
 - Referans: `01 §12`, `02 §8`, `06 §7`, `ADR 0078`
-- Dosyalar: `packages/kernel/src/{index,logging/*,plugins/*}.ts`, `apps/server/src/{configured-server,serve-cli}.ts`, `plugins/example-hello/src/*`, `packages/postgres/src/audit.integration.test.ts` ve paket bağımlılıkları
+- Dosyalar: `packages/kernel/{package.json,src/{index,logging/json-log-writer*}.ts}`, `apps/server/src/serve-cli.ts`, `plugins/example-hello/src/{server,registration.test}.ts`, `packages/postgres/src/audit.integration.test.ts`, `pnpm-{workspace,lock}.yaml`
 - İş: Kernel'in eklenti log yazıcısını `@oxog/log` JSON taşıyıcısına ve sunucu CLI çıktı akışına bağla.
-- Açık bağımlılık: `@oxog/log@1.0.1` npm dağıtımında tip bildirimleri eksik.
+- Kabul kriterleri: Yayımlanmış Log ve Pigment arşivlerinin ESM ve CommonJS girişleri açılır. Log'un ana ve alt girişlerinin NodeNext tipleri çözülür. CLI, bağlamlı ve maskelenmiş JSON kayıtlarını stderr'e yazar. Hazır olma bildirimi stdout'ta kalır. Gerçek PostgreSQL olayından eklenti, tenant ve korelasyon kimlikleriyle JSON satırı yazılır.
+- Doğrulama: Log `1.1.0` ve Pigment `1.1.0` npm arşivleriyle NodeNext ve JSON akış kontrolleri geçti. `pnpm verify --maxWorkers=2` 1.242, PostgreSQL paketi 49 testle geçti. Gerçek eklenti olayı bağlam kimlikleriyle JSON olarak işlendi.
 
 ### P1-T17a — Postgres yönetim oturumları ve HTTP kimliği
 
@@ -1388,6 +1398,10 @@ Yayın adayının kilit dosyası altı npm sürümünü provada doğrulanan SHA-
 Yayın adayı `pnpm build`, SDK API raporu ve motor boyutu denetimlerinden geçti. Motor çıktısı 23.881 bayt gzip. Aynı 5.000 senaryonun sonuçları Node ile Chromium, Firefox ve WebKit'te eşleşti. Temiz Compose provası ilk yönetici oluşturmayı, MFA gerektiren girişi ve kurulum verilerinin yeniden başlatmada korunmasını doğruladı.
 
 Faz 1 görevleri için genel npm dağıtımları bekleniyor. Paket koşulları ve ayrı doğrulama kayıtları ADR 0043, 0057, 0075, 0078 ve 0083'te yer alır.
+
+Yayımlanan Config `2.0.0`, Log `1.1.0` ve Pigment `1.1.0` ilgili prova adaylarının yerini aldı. EnvGuard, RequestKit ve Mailer dağıtımları izlenmeye devam ediyor.
+
+Yayın adayı yeni sürümlerle `pnpm verify --maxWorkers=2` altında 1.257, PostgreSQL paketinde 51 test geçti. Ortam değişkenleriyle açılış, şifreli SMTP kurulumu ve Mailpit teslimi bu provaya dahildi.
 
 Mevcut kilitteki `@oxog/codeguardian@1.0.2` için npm sürüm uç noktası ve arşiv adresi 404 döndü. Yerel imaj provası, önbellekte bulunup kilit dosyasındaki SHA-512 ile eşleşen arşivi geçici kayıt sunucusundan kurdu.
 

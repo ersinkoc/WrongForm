@@ -181,6 +181,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@oxog/pigment': 1.1.0
+
 importers:
 
   .:
@@ -345,7 +348,7 @@ importers:
         version: 2.1.11(hono@4.13.23)
       '@oxog/cli':
         specifier: 2.0.2
-        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.0.3)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)
+        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.1.0)(@oxog/plugin@1.0.3)(@oxog/types@1.1.2)
       '@oxog/health':
         specifier: 1.0.1
         version: 1.0.1
@@ -399,8 +402,8 @@ importers:
         specifier: 1.0.0
         version: 1.0.0(react@19.3.1)
       '@oxog/config':
-        specifier: 1.0.1
-        version: 1.0.1
+        specifier: 2.0.0
+        version: 2.0.0
       '@oxog/emitter':
         specifier: 1.1.0
         version: 1.1.0
@@ -408,8 +411,8 @@ importers:
         specifier: 1.0.1
         version: 1.0.1
       '@oxog/log':
-        specifier: 1.0.2
-        version: 1.0.2
+        specifier: 1.1.0
+        version: 1.1.0
       '@oxog/plugin':
         specifier: 1.0.3
         version: 1.0.3
@@ -705,7 +708,7 @@ importers:
     dependencies:
       '@oxog/cli':
         specifier: 2.0.2
-        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.0.3)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)
+        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.1.0)(@oxog/plugin@1.0.3)(@oxog/types@1.1.2)
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -1068,7 +1071,7 @@ packages:
     engines: {node: '>=18'}
     peerDependencies:
       '@oxog/emitter': ^1.0.0
-      '@oxog/pigment': ^1.0.0
+      '@oxog/pigment': 1.1.0
       '@oxog/plugin': ^1.0.1
       '@oxog/types': ^1.0.1
 
@@ -1079,8 +1082,8 @@ packages:
     peerDependencies:
       typescript: '>=5.0.0'
 
-  '@oxog/config@1.0.1':
-    resolution: {integrity: sha512-ZwluHbL9AnlCcR9bGWvUw9ht+U/NlQ3TiBsPUsSPlUUEpUJS88HaUg9ZytB1dfZBT4Y79sGqonBtJ8r+Jiwqlw==}
+  '@oxog/config@2.0.0':
+    resolution: {integrity: sha512-zo/f6Kkf/scolp5lT3MCfkxh9pjtPWyWCL3n7PKyK5WFH51ZpTGgRrETtBbLcDEz4C4xckSVrXV5puN1/A1RFg==}
     engines: {node: '>=18'}
 
   '@oxog/dragkit@1.0.1':
@@ -1100,6 +1103,10 @@ packages:
 
   '@oxog/emitter@1.1.0':
     resolution: {integrity: sha512-NDHaftKJbvptcRm6/6KzFeYiWg3hNkGnnyW3WeggFuzSmDOkfs/8Zt6ncVJCd+fcd92+qbf4jrTiZ29PhDGpEw==}
+    engines: {node: '>=18'}
+
+  '@oxog/emitter@1.2.0':
+    resolution: {integrity: sha512-E9Vw1DcX7ZVrrbJJAI/3Gcp1mrWWFrF/v0EmjjXsffpvgzuTEwPDy6EZitmGmi4LMyYIveUxL7yvLVGh2HTiNg==}
     engines: {node: '>=18'}
 
   '@oxog/envguard@1.0.1':
@@ -1139,20 +1146,24 @@ packages:
     resolution: {integrity: sha512-qBzJM2mWvflZu+/UGp53kp/iJS/crEODCcPfuUf6Pbu/SpH437ZbpO4OBOxzDiMGyHXphnaTGPwnvymVsM2ZqA==}
     engines: {node: '>=14.0.0'}
 
-  '@oxog/log@1.0.2':
-    resolution: {integrity: sha512-WYoYS/EYLkE30FvTwGxMGItDbNjKXL6f7NJRsnd/Nsx2GARH5oxhtoKcQQyNKDMPxgGq8rRViKeCAtsluDYDXQ==}
+  '@oxog/log@1.1.0':
+    resolution: {integrity: sha512-H4L+QQx066RK6A8Pvq2Lm64vHKhmgMWwjrlcGUvpnMTpVn8Tvn8rhOPm6kRjVHC9HfXtK2l4XHisFNrJ7ESj8g==}
     engines: {node: '>=18'}
 
   '@oxog/mailer@1.1.1':
     resolution: {integrity: sha512-Gi6KS9hl0ggRB/qmRK6S13DmrMEu0FQdrDoVKHZYKTekF504fBDsZoN6ZWktQhd5rctLmemJNnscI2L2jDp/Vw==}
     engines: {node: '>=14.0.0'}
 
-  '@oxog/pigment@1.0.3':
-    resolution: {integrity: sha512-GT46U3MeSu4uAEoZe0Hyovl7MOAiqMjQU8j0smgC0H76hXYtiptzUxZcSqgL2vgzccTrx5L6mrlvAMD3q3fiRQ==}
+  '@oxog/pigment@1.1.0':
+    resolution: {integrity: sha512-mGkCapq6OeEdi8VHSiYc20Td2VPIpfNZzaU7iyK2D3crFdmtx5zASokcrhH9Kl5SZKDIMRcifWPv3s+7uzdbVg==}
     engines: {node: '>=18.0.0'}
 
   '@oxog/plugin@1.0.3':
     resolution: {integrity: sha512-ULyWI7Uz77EQ8zq7hjumqSq8hJyDyjOrhm3o9hK145/qTbIV8pm3VHJkiLbMfuTf/f6s4SPdInOEwtSeh+X70Q==}
+    engines: {node: '>=18.0.0'}
+
+  '@oxog/plugin@1.1.0':
+    resolution: {integrity: sha512-sc9HDxGWEyduqGsew5SKToOBK6Xij5GIUuiZoRDODQF8f0S7gRQ3arsHyZ7sQocIKf934om7oYhmKOGSemB2EQ==}
     engines: {node: '>=18.0.0'}
 
   '@oxog/requestkit@1.1.0':
@@ -1192,6 +1203,10 @@ packages:
 
   '@oxog/types@1.0.2':
     resolution: {integrity: sha512-XWYnhOkJN/yuDCyJ2xqfKwLWYdynuN0pAVQHs2Fz3vIBCLo3gGnMiNx6/sPb2Tl82090baxlP3D/8/drWqIcwA==}
+    engines: {node: '>=18'}
+
+  '@oxog/types@1.1.2':
+    resolution: {integrity: sha512-S5ykd1BTqvd3R87wRVJFuuTlPu9R4nmfUt03lbQMc554D6fUOm71aAH4Is68eE8svQPCjMmi3k6f1o0pFkgTuw==}
     engines: {node: '>=18'}
 
   '@oxog/vld@3.3.3':
@@ -3543,24 +3558,26 @@ snapshots:
 
   '@oxog/classix@1.0.0': {}
 
-  '@oxog/cli@2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.0.3)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)':
+  '@oxog/cli@2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.1.0)(@oxog/plugin@1.0.3)(@oxog/types@1.1.2)':
     dependencies:
       '@oxog/emitter': 1.1.0
-      '@oxog/pigment': 1.0.3
+      '@oxog/pigment': 1.1.0
       '@oxog/plugin': 1.0.3
-      '@oxog/types': 1.0.2
+      '@oxog/types': 1.1.2
 
   '@oxog/codeguardian@1.0.2(typescript@6.0.3)':
     dependencies:
       typescript: 6.0.3
 
-  '@oxog/config@1.0.1': {}
+  '@oxog/config@2.0.0': {}
 
   '@oxog/dragkit@1.0.1(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 
   '@oxog/emitter@1.1.0': {}
+
+  '@oxog/emitter@1.2.0': {}
 
   '@oxog/envguard@1.0.1': {}
 
@@ -3579,23 +3596,27 @@ snapshots:
 
   '@oxog/kairos@1.1.0': {}
 
-  '@oxog/log@1.0.2':
+  '@oxog/log@1.1.0':
     dependencies:
-      '@oxog/emitter': 1.1.0
-      '@oxog/pigment': 1.0.3
-      '@oxog/plugin': 1.0.3
-      '@oxog/types': 1.0.2
+      '@oxog/emitter': 1.2.0
+      '@oxog/pigment': 1.1.0
+      '@oxog/plugin': 1.1.0
+      '@oxog/types': 1.1.2
 
   '@oxog/mailer@1.1.1': {}
 
-  '@oxog/pigment@1.0.3':
+  '@oxog/pigment@1.1.0':
     dependencies:
-      '@oxog/plugin': 1.0.3
-      '@oxog/types': 1.0.2
+      '@oxog/plugin': 1.1.0
+      '@oxog/types': 1.1.2
 
   '@oxog/plugin@1.0.3':
     dependencies:
       '@oxog/types': 1.0.2
+
+  '@oxog/plugin@1.1.0':
+    dependencies:
+      '@oxog/types': 1.1.2
 
   '@oxog/requestkit@1.1.0(react@19.3.1)':
     optionalDependencies:
@@ -3613,6 +3634,8 @@ snapshots:
       react: 19.3.1
 
   '@oxog/types@1.0.2': {}
+
+  '@oxog/types@1.1.2': {}
 
   '@oxog/vld@3.3.3': {}
 

@@ -224,7 +224,7 @@ Tenant script'leri sadece şu contribution türlerinde kullanılabilir: expressi
 
 ## 12. Gözlemlenebilirlik
 
-- Log: `@oxog/log` ile stderr'e JSON çıktı. Her satır `requestId`, `tenantId` ve `pluginId` taşır. Eklenti kaydı alanları yazım anındaki bağlamdan alır. Bağlam bulunmayan alanlar `null` olur. Stdout süreç hazır olma çıktısını taşır.
+- Log çıktısı `@oxog/log` ile stderr'e JSON olarak yazılır. Her satır `requestId`, `tenantId` ve `pluginId` taşır. Eklenti kaydı alanları yazım anındaki bağlamdan alır. Bağlam bulunmayan alanlar `null` olur. Sürecin hazır olma bildirimi stdout'a yazılır.
 - Kernel, eklenti log alanlarını taşıyıcıdan önce maskeler ve etkin istek ya da iş bağlamını ekler. Sunucu bileşimi yazıcıyı sağlar.
 - Trace/metric: OpenTelemetry (OTLP exporter opsiyonel). Span adları `wf.<servis>.<işlem>`.
 - Sağlık: `@oxog/health` ile `/healthz` (canlılık), `/readyz` (Postgres, migration, kritik eklentiler).

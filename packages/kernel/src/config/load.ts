@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { env as processEnv } from 'node:process'
-import { ConfigNotFoundError, detectFormat, jsonParser, loadTypeScriptSource, mergeConfigs, set } from '@oxog/config'
+import { detectFormat, jsonParser, loadTypeScriptSource, mergeConfigs, set } from '@oxog/config'
 import { createEnv } from '@oxog/envguard'
 import type { EnvSchema } from '@oxog/envguard'
 import { v } from '@oxog/vld'
@@ -59,7 +59,7 @@ async function readConfigFile(path: string, optional: boolean): Promise<Record<s
       ? await loadTypeScriptSource(path)
       : jsonParser.parse(await readFile(path, 'utf8'), path)
   } catch (error) {
-    if (optional && error instanceof ConfigNotFoundError) return {}
+    if (optional && typeof error === 'object' && error !== null && 'code' in error && error.code === 'CONFIG_NOT_FOUND') return {}
     throw new WfError('validation.server_config_file', 'The deployment configuration could not be read')
   }
   const parsed = configObject.safeParse(input)

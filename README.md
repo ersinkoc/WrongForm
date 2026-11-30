@@ -69,7 +69,7 @@ node tooling/wrongform-cli/dist/cli.js serve \
   --admin-directory apps/admin/dist
 ```
 
-`--config-file` JSON veya TypeScript dağıtım dosyasını seçer. Yol verilmediğinde eklenti dizinindeki `wrongform.config.ts` isteğe bağlıdır. `WRONGFORM_*` değişkenleri dosyanın ilgili alanlarını geçersiz kılar. Değişken adları Faz 1 konfigürasyon tasarımında yer alır. [Faz 1 konfigürasyonu](docs/specs/phases/phase-1-core.md#22-konfigürasyon)
+`--config-file` JSON veya TypeScript dağıtım dosyasını seçer. `.ts` ve `.mts` dosyaları ayar nesnesini varsayılan export olarak verir. Yol verilmediğinde eklenti dizinindeki `wrongform.config.ts` isteğe bağlıdır. `WRONGFORM_*` değişkenleri dosyanın ilgili alanlarını geçersiz kılar. Değişken adları Faz 1 konfigürasyon tasarımında yer alır. [Faz 1 konfigürasyonu](docs/specs/phases/phase-1-core.md#22-konfigürasyon)
 
 Varsayılan birleşik mod yönetim arayüzünü `http://127.0.0.1:3000/admin/` adresinde açar. Dağıtım ayarını `--mode=api` veya `--mode=worker` ile geçersiz kılabilirsiniz.
 
