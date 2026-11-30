@@ -12,7 +12,7 @@
     "lint": "eslint src wrongform.plugin.ts"
   },
   "dependencies": {
-    "@oxog/mailer": "file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz",
+    "@oxog/mailer": "1.1.1",
     "@oxog/vld": "3.3.3",
     "@wrongform/plugin-sdk": "workspace:*"
   },

@@ -181,9 +181,6 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-overrides:
-  '@oxog/pigment': file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz
-
 importers:
 
   .:
@@ -348,7 +345,7 @@ importers:
         version: 2.1.11(hono@4.13.23)
       '@oxog/cli':
         specifier: 2.0.2
-        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)
+        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.0.3)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)
       '@oxog/health':
         specifier: 1.0.1
         version: 1.0.1
@@ -402,23 +399,23 @@ importers:
         specifier: 1.0.0
         version: 1.0.0(react@19.3.1)
       '@oxog/config':
-        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz
-        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz
+        specifier: 1.0.1
+        version: 1.0.1
       '@oxog/emitter':
         specifier: 1.1.0
         version: 1.1.0
       '@oxog/envguard':
-        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz
-        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz
+        specifier: 1.0.1
+        version: 1.0.1
       '@oxog/log':
-        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-1.0.2.tgz
-        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-1.0.2.tgz
+        specifier: 1.0.2
+        version: 1.0.2
       '@oxog/plugin':
         specifier: 1.0.3
         version: 1.0.3
       '@oxog/requestkit':
-        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.1.0.tgz
-        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.1.0.tgz(react@19.3.1)
+        specifier: 1.1.0
+        version: 1.1.0(react@19.3.1)
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -670,8 +667,8 @@ importers:
   plugins/notify-smtp:
     dependencies:
       '@oxog/mailer':
-        specifier: file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz
-        version: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz
+        specifier: 1.1.1
+        version: 1.1.1
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -708,7 +705,7 @@ importers:
     dependencies:
       '@oxog/cli':
         specifier: 2.0.2
-        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)
+        version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.0.3)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -1068,7 +1065,6 @@ packages:
 
   '@oxog/cli@2.0.2':
     resolution: {integrity: sha512-UF7TRoQORtZDwbTNDKsYV1nNdR7H5xyYozhfMOzqWNjTOHk0tqQ6o//MFMtgwWJtnCg8BVclR/BYP4bPnHyVoQ==}
-    version: 2.0.2
     engines: {node: '>=18'}
     peerDependencies:
       '@oxog/emitter': ^1.0.0
@@ -1083,9 +1079,8 @@ packages:
     peerDependencies:
       typescript: '>=5.0.0'
 
-  '@oxog/config@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz':
-    resolution: {integrity: sha512-ZwluHbL9AnlCcR9bGWvUw9ht+U/NlQ3TiBsPUsSPlUUEpUJS88HaUg9ZytB1dfZBT4Y79sGqonBtJ8r+Jiwqlw==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz}
-    version: 1.0.1
+  '@oxog/config@1.0.1':
+    resolution: {integrity: sha512-ZwluHbL9AnlCcR9bGWvUw9ht+U/NlQ3TiBsPUsSPlUUEpUJS88HaUg9ZytB1dfZBT4Y79sGqonBtJ8r+Jiwqlw==}
     engines: {node: '>=18'}
 
   '@oxog/dragkit@1.0.1':
@@ -1107,9 +1102,8 @@ packages:
     resolution: {integrity: sha512-NDHaftKJbvptcRm6/6KzFeYiWg3hNkGnnyW3WeggFuzSmDOkfs/8Zt6ncVJCd+fcd92+qbf4jrTiZ29PhDGpEw==}
     engines: {node: '>=18'}
 
-  '@oxog/envguard@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz':
-    resolution: {integrity: sha512-1Au7GdrmP10JT08vkIDiQULY/AZgBdH3Gp7WgJqsjkE8rznEOvJBqlei/Ncb+2hrm5z/5heuZ3IlXkxuNayhLA==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz}
-    version: 1.0.1
+  '@oxog/envguard@1.0.1':
+    resolution: {integrity: sha512-1Au7GdrmP10JT08vkIDiQULY/AZgBdH3Gp7WgJqsjkE8rznEOvJBqlei/Ncb+2hrm5z/5heuZ3IlXkxuNayhLA==}
     engines: {node: '>=18.0.0'}
 
   '@oxog/formkeeper@1.0.2':
@@ -1145,28 +1139,24 @@ packages:
     resolution: {integrity: sha512-qBzJM2mWvflZu+/UGp53kp/iJS/crEODCcPfuUf6Pbu/SpH437ZbpO4OBOxzDiMGyHXphnaTGPwnvymVsM2ZqA==}
     engines: {node: '>=14.0.0'}
 
-  '@oxog/log@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-1.0.2.tgz':
-    resolution: {integrity: sha512-WYoYS/EYLkE30FvTwGxMGItDbNjKXL6f7NJRsnd/Nsx2GARH5oxhtoKcQQyNKDMPxgGq8rRViKeCAtsluDYDXQ==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-1.0.2.tgz}
-    version: 1.0.2
+  '@oxog/log@1.0.2':
+    resolution: {integrity: sha512-WYoYS/EYLkE30FvTwGxMGItDbNjKXL6f7NJRsnd/Nsx2GARH5oxhtoKcQQyNKDMPxgGq8rRViKeCAtsluDYDXQ==}
     engines: {node: '>=18'}
 
-  '@oxog/mailer@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz':
-    resolution: {integrity: sha512-Gi6KS9hl0ggRB/qmRK6S13DmrMEu0FQdrDoVKHZYKTekF504fBDsZoN6ZWktQhd5rctLmemJNnscI2L2jDp/Vw==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz}
-    version: 1.1.1
+  '@oxog/mailer@1.1.1':
+    resolution: {integrity: sha512-Gi6KS9hl0ggRB/qmRK6S13DmrMEu0FQdrDoVKHZYKTekF504fBDsZoN6ZWktQhd5rctLmemJNnscI2L2jDp/Vw==}
     engines: {node: '>=14.0.0'}
 
-  '@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz':
-    resolution: {integrity: sha512-GT46U3MeSu4uAEoZe0Hyovl7MOAiqMjQU8j0smgC0H76hXYtiptzUxZcSqgL2vgzccTrx5L6mrlvAMD3q3fiRQ==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz}
-    version: 1.0.3
+  '@oxog/pigment@1.0.3':
+    resolution: {integrity: sha512-GT46U3MeSu4uAEoZe0Hyovl7MOAiqMjQU8j0smgC0H76hXYtiptzUxZcSqgL2vgzccTrx5L6mrlvAMD3q3fiRQ==}
     engines: {node: '>=18.0.0'}
 
   '@oxog/plugin@1.0.3':
     resolution: {integrity: sha512-ULyWI7Uz77EQ8zq7hjumqSq8hJyDyjOrhm3o9hK145/qTbIV8pm3VHJkiLbMfuTf/f6s4SPdInOEwtSeh+X70Q==}
     engines: {node: '>=18.0.0'}
 
-  '@oxog/requestkit@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.1.0.tgz':
-    resolution: {integrity: sha512-245RGfb6xnUQvkLPDeZM0EzYIg2BiHgeUrvwvJGfYwMan2/7MaSxZK9uxbcfPk/d54GnNxWrArYUzqJtvP2hiA==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.1.0.tgz}
-    version: 1.1.0
+  '@oxog/requestkit@1.1.0':
+    resolution: {integrity: sha512-245RGfb6xnUQvkLPDeZM0EzYIg2BiHgeUrvwvJGfYwMan2/7MaSxZK9uxbcfPk/d54GnNxWrArYUzqJtvP2hiA==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
       react: '>=17.0.0'
@@ -3553,10 +3543,10 @@ snapshots:
 
   '@oxog/classix@1.0.0': {}
 
-  '@oxog/cli@2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)':
+  '@oxog/cli@2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.0.3)(@oxog/plugin@1.0.3)(@oxog/types@1.0.2)':
     dependencies:
       '@oxog/emitter': 1.1.0
-      '@oxog/pigment': file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz
+      '@oxog/pigment': 1.0.3
       '@oxog/plugin': 1.0.3
       '@oxog/types': 1.0.2
 
@@ -3564,7 +3554,7 @@ snapshots:
     dependencies:
       typescript: 6.0.3
 
-  '@oxog/config@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz': {}
+  '@oxog/config@1.0.1': {}
 
   '@oxog/dragkit@1.0.1(react@19.3.1)':
     optionalDependencies:
@@ -3572,7 +3562,7 @@ snapshots:
 
   '@oxog/emitter@1.1.0': {}
 
-  '@oxog/envguard@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz': {}
+  '@oxog/envguard@1.0.1': {}
 
   '@oxog/formkeeper@1.0.2(react@19.3.1)':
     optionalDependencies:
@@ -3589,16 +3579,16 @@ snapshots:
 
   '@oxog/kairos@1.1.0': {}
 
-  '@oxog/log@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-1.0.2.tgz':
+  '@oxog/log@1.0.2':
     dependencies:
       '@oxog/emitter': 1.1.0
-      '@oxog/pigment': file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz
+      '@oxog/pigment': 1.0.3
       '@oxog/plugin': 1.0.3
       '@oxog/types': 1.0.2
 
-  '@oxog/mailer@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-mailer-1.1.1.tgz': {}
+  '@oxog/mailer@1.1.1': {}
 
-  '@oxog/pigment@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-pigment-1.0.3.tgz':
+  '@oxog/pigment@1.0.3':
     dependencies:
       '@oxog/plugin': 1.0.3
       '@oxog/types': 1.0.2
@@ -3607,7 +3597,7 @@ snapshots:
     dependencies:
       '@oxog/types': 1.0.2
 
-  '@oxog/requestkit@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.1.0.tgz(react@19.3.1)':
+  '@oxog/requestkit@1.1.0(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 

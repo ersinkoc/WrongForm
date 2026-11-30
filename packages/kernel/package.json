@@ -18,12 +18,12 @@
   },
   "dependencies": {
     "@oxog/cachekeeper": "1.0.0",
-    "@oxog/config": "file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz",
-    "@oxog/envguard": "file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-envguard-1.0.1.tgz",
+    "@oxog/config": "1.0.1",
+    "@oxog/envguard": "1.0.1",
     "@oxog/emitter": "1.1.0",
-    "@oxog/log": "file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-log-1.0.2.tgz",
+    "@oxog/log": "1.0.2",
     "@oxog/plugin": "1.0.3",
-    "@oxog/requestkit": "file:/home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-requestkit-1.1.0.tgz",
+    "@oxog/requestkit": "1.1.0",
     "@oxog/vld": "3.3.3",
     "@wrongform/schema": "workspace:*"
   },
