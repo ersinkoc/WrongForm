@@ -1325,3 +1325,11 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - [x] P1-T09 RLS testi iki tenant ve boş bağlamda izolasyonu doğruladı (`pnpm test:db`).
 - [ ] Docker compose ile sıfırdan kurulum çalışıyor (P1-T24).
 - [ ] Spike ADR'leri kapandı; reddedilen @oxog paketleri için eksik özellik kayıtları açıldı.
+
+### Paket yayın provası
+
+Yerel npm kayıt sunucusuna Config `1.0.1`, EnvGuard `1.0.1`, Pigment `1.0.3`, Log `1.0.2`, Mailer `1.1.1` ve RequestKit `1.1.0` arşivleri yüklendi. Sunucudan indirilen arşivlerin baytları ve bütünlük özetleri adaylarla eşleşti. Log'un Pigment bağımlılığı kayıt sunucusundan çözüldü.
+
+Temiz WrongForm kopyası altı arşivi npm sürümleri üzerinden kilitledi ve `pnpm install --frozen-lockfile` ile kurdu. `pnpm` deneme kopyasına yeni yayımlanan altı tam sürüm için yayın yaşı istisnası ekledi. `pnpm verify --maxWorkers=2` 1.255, `pnpm test:db` 45 testle geçti. Aynı kilit dosyasıyla oluşturulan Docker imajında Chromium, ilk yönetici kurulumu, TOTP, Mailpit daveti ve yeniden başlatma sonrası bağlantıyla giriş akışlarını tamamladı.
+
+Faz 1 görevleri için genel npm dağıtımları bekleniyor. Paket koşulları ve ayrı doğrulama kayıtları ADR 0043, 0057, 0075, 0078 ve 0083'te yer alır.
