@@ -552,9 +552,17 @@ core.rate_limit_buckets (
 - İş: HTTP, ağ, SQL, log, tenant yürütme ve auth sağlayıcısı tiplerini sunucu girişine ekle.
 - Kabul kriterleri: Bir auth sağlayıcısı ve bir eklenti rotası SDK üzerinden tiplenir. Doğrulanmış gövde tipi handler içinde çıkarılır.
 
+### P1-T13e — SDK: çekirdek servis cepheleri
+- [x] Durum
+- Bağımlılık: P1-T13d
+- Referans: `06 §7`, `07 §4.4–§4.8`, `03 §5–§8`, Faz 2 §2.11, Faz 3 §2.7 ve §2.10
+- Dosyalar: `packages/plugin-sdk/src/{facades,ai,server,index}.ts`, `packages/plugin-sdk/api.md`
+- İş: Form, submission, dosya, belge, bildirim ve AI gateway sözleşmelerini public tip olarak aç.
+- Kabul kriterleri: Bir sunucu eklentisi çekirdek servisleri SDK üzerinden tipleyebilir. Sorgu ve AI sonuçları kaynak faz sözleşmelerini korur.
+
 ### P1-T13 — `@wrongform/plugin-sdk`
 - [ ] Durum
-- Bağımlılık: P1-T13d
+- Bağımlılık: P1-T13e
 - Referans: `06-plugin-sdk.md` (tamamı)
 - Dosyalar: `packages/plugin-sdk/src/{index,manifest,define,server,runtime,builder,print,hooks,events,types}.ts`, `client.ts` (istemci giriş noktası)
 - İş: Tüm ctx arayüzleri (Faz 2-8 cepheleri dahil; henüz implementasyonu olmayan cepheler arayüz olarak tanımlı), public API dökümü ve CI denetimi.

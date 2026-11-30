@@ -1,6 +1,8 @@
+import type { AiFacade, AiProviderDef } from './ai.js'
 import type { PluginConfigContext } from './config.js'
 import type { FormContributionRegistries } from './define.js'
 import type { PluginEventContext } from './events.js'
+import type { DocumentsFacade, FilesFacade, FormsFacade, InboxActionDef, NotifyFacade, SubmissionsFacade } from './facades.js'
 import type { HookHandler, HookName, HookOptions } from './hooks.js'
 import type { AuthProviderDef, PluginDbContext, PluginHttpContext, PluginLogger, PluginNetContext } from './host-services.js'
 import type { PluginJobContext } from './jobs.js'
@@ -10,7 +12,8 @@ import type { PluginSecretContext } from './secrets.js'
 import type { ContributionRegistry, LocaleRegistry, PluginSetup } from './types.js'
 
 type ServerRegistration = Exclude<PluginContribution,
-  keyof FormContributionRegistries | 'adminPages' | 'authProviders' | 'builderPanels' | 'builderLints' | 'httpRoutes' | 'jobs' | 'locales'>
+  keyof FormContributionRegistries | 'adminPages' | 'aiProviders' | 'authProviders' | 'builderPanels' | 'builderLints' |
+  'httpRoutes' | 'inboxActions' | 'jobs' | 'locales'>
 
 export interface ServerContext<Config = unknown> extends Readonly<Record<ServerRegistration, ContributionRegistry>>, FormContributionRegistries {
   readonly plugin: { readonly id: string; readonly version: string }
@@ -23,6 +26,14 @@ export interface ServerContext<Config = unknown> extends Readonly<Record<ServerR
   readonly http: PluginHttpContext
   readonly net: PluginNetContext
   readonly db: PluginDbContext
+  readonly forms: FormsFacade
+  readonly submissions: SubmissionsFacade
+  readonly files: FilesFacade
+  readonly documents: DocumentsFacade
+  readonly notify: NotifyFacade
+  readonly ai: AiFacade
+  readonly aiProviders: { register<ProviderConfig>(definition: AiProviderDef<ProviderConfig>): void }
+  readonly inboxActions: { register<Params>(definition: InboxActionDef<Params>): void }
   readonly authProviders: { register<ProviderConfig>(definition: AuthProviderDef<ProviderConfig>): void }
   withTenant<Value>(tenantId: string, run: () => Value | Promise<Value>): Promise<Value>
   readonly hooks: {

@@ -183,11 +183,6 @@ interface PluginManifest<Config = unknown> {
 }
 declare function definePlugin<const Manifest extends PluginManifest>(manifest: Manifest): Manifest;
 
-interface PluginConfigContext<Config = unknown> {
-    platform(): Config;
-    forTenant(tenantId: string): Promise<Config>;
-}
-
 interface EventSubject {
     readonly type: string;
     readonly id: string;
@@ -225,6 +220,238 @@ interface PluginEventContext {
         readonly subject: EventSubject;
         readonly tenantId?: string;
     }): Promise<void>;
+}
+
+type AiFeature = 'builder.generate' | 'builder.edit' | 'builder.chat' | 'builder.rule' | 'builder.lint' | 'builder.translate' | 'digitize' | 'template.generate' | 'submission.extract' | 'submission.summarize' | 'submission.classify' | 'data.ask';
+type AiContentPart = {
+    readonly type: 'text';
+    readonly text: string;
+} | {
+    readonly type: 'image';
+    readonly mime: 'image/png' | 'image/jpeg' | 'image/webp';
+    readonly data: Uint8Array;
+};
+interface AiToolCall {
+    readonly id: string;
+    readonly name: string;
+    readonly input: EventData;
+}
+type AiMessage = {
+    readonly role: 'system' | 'user';
+    readonly content: string | readonly AiContentPart[];
+} | {
+    readonly role: 'assistant';
+    readonly content: string | readonly AiContentPart[];
+    readonly toolCalls?: readonly AiToolCall[];
+} | {
+    readonly role: 'tool';
+    readonly toolCallId: string;
+    readonly content: string;
+};
+interface AiToolSpec {
+    readonly name: string;
+    readonly description: string;
+    readonly inputSchema: Readonly<Record<string, unknown>>;
+}
+interface AiChatRequest {
+    readonly feature: AiFeature;
+    readonly messages: readonly AiMessage[];
+    readonly tools?: readonly AiToolSpec[];
+    readonly toolChoice?: 'auto' | {
+        readonly name: string;
+    };
+    readonly responseFormat?: {
+        readonly type: 'json_schema';
+        readonly schema: Readonly<Record<string, unknown>>;
+    };
+    readonly maxOutputTokens?: number;
+    readonly stream: boolean;
+    readonly signal?: AbortSignal;
+}
+type AiChunk = {
+    readonly type: 'text';
+    readonly delta: string;
+} | {
+    readonly type: 'toolCall';
+    readonly id: string;
+    readonly name?: string;
+    readonly inputDelta: string;
+} | {
+    readonly type: 'usage';
+    readonly inputTokens: number;
+    readonly outputTokens: number;
+} | {
+    readonly type: 'done';
+};
+interface AiModelInfo {
+    readonly id: string;
+    readonly contextTokens: number;
+    readonly vision: boolean;
+    readonly tools: boolean;
+    readonly jsonSchema: boolean;
+    readonly local: boolean;
+}
+interface AiProviderDef<Config = unknown> {
+    readonly name: string;
+    readonly configSchema: VldSchema<Config>;
+    listModels(config: NoInfer<Config>): Promise<readonly AiModelInfo[]>;
+    chat(config: NoInfer<Config>, request: AiChatRequest & {
+        readonly model: string;
+    }): AsyncIterable<AiChunk>;
+}
+interface AiFacade {
+    chat(request: AiChatRequest): AsyncIterable<AiChunk>;
+}
+
+interface PluginConfigContext<Config = unknown> {
+    platform(): Config;
+    forTenant(tenantId: string): Promise<Config>;
+}
+
+interface PageOptions {
+    readonly cursor?: string;
+    readonly limit?: number;
+}
+interface ResultPage<Item> {
+    readonly items: readonly Item[];
+    readonly nextCursor: string | null;
+}
+interface FormSummary {
+    readonly id: string;
+    readonly workspaceId: string;
+    readonly slug: string;
+    readonly title: string;
+    readonly status: 'draft' | 'published' | 'closed' | 'archived';
+    readonly currentVersionId: string | null;
+}
+interface PublishedFormVersion {
+    readonly id: string;
+    readonly formId: string;
+    readonly version: number;
+    readonly schema: FormSchema;
+    readonly schemaHash: string;
+    readonly publishedAt: string;
+}
+interface FormsFacade {
+    get(formId: string): Promise<FormSummary>;
+    list(options?: PageOptions & {
+        readonly workspaceId?: string;
+    }): Promise<ResultPage<FormSummary>>;
+    getVersion(formId: string, versionId: string): Promise<PublishedFormVersion>;
+}
+type SubmissionQueryField = 'number' | 'status' | 'createdAt' | 'updatedAt' | 'assignee' | 'tags' | 'respondentEmail' | 'version' | `values.${string}` | `meta.${'locale' | 'country' | 'device' | 'source'}`;
+type SubmissionCondition = {
+    readonly and: readonly SubmissionCondition[];
+} | {
+    readonly or: readonly SubmissionCondition[];
+} | {
+    readonly not: SubmissionCondition;
+} | {
+    readonly field: SubmissionQueryField;
+    readonly op: 'eq' | 'neq' | 'lt' | 'lte' | 'gt' | 'gte' | 'in' | 'contains' | 'startsWith' | 'isEmpty' | 'isNotEmpty' | 'between';
+    readonly value?: unknown;
+};
+interface SubmissionQuery {
+    readonly filter?: SubmissionCondition;
+    readonly sort?: readonly {
+        readonly field: SubmissionQueryField;
+        readonly dir: 'asc' | 'desc';
+    }[];
+    readonly columns?: readonly SubmissionQueryField[];
+}
+interface SubmissionSummary {
+    readonly id: string;
+    readonly formId: string;
+    readonly formVersionId: string;
+    readonly number: number;
+    readonly status: string;
+    readonly tags: readonly string[];
+    readonly assigneeId: string | null;
+    readonly createdAt: string;
+    readonly updatedAt: string;
+}
+interface SubmissionDetail extends SubmissionSummary {
+    readonly values: Readonly<FormValues>;
+    readonly meta: Readonly<Record<string, EventData>>;
+}
+interface SubmissionListItem extends SubmissionSummary {
+    readonly columns: Readonly<Partial<Record<SubmissionQueryField, EventData>>>;
+}
+interface SubmissionPatch {
+    readonly values?: Readonly<FormValues>;
+    readonly status?: string;
+    readonly assigneeId?: string | null;
+    readonly tags?: readonly string[];
+}
+interface SubmissionsFacade {
+    get(submissionId: string): Promise<SubmissionDetail>;
+    list(formId: string, options?: PageOptions & {
+        readonly query?: SubmissionQuery;
+    }): Promise<ResultPage<SubmissionListItem>>;
+    update(submissionId: string, changes: SubmissionPatch): Promise<SubmissionDetail>;
+    addNote(submissionId: string, text: string): Promise<void>;
+}
+interface InboxActionDef<Params = unknown> {
+    readonly name: string;
+    readonly label: Text;
+    readonly icon: string;
+    readonly permission: string;
+    readonly scope: 'single' | 'bulk' | 'both';
+    readonly paramsSchema?: VldSchema<Params>;
+    run(input: {
+        readonly submissionIds: readonly string[];
+        readonly params: NoInfer<Params>;
+    }, context: ServerContext): Promise<{
+        readonly message?: Text;
+    }>;
+}
+interface FileInfo {
+    readonly id: string;
+    readonly name: string;
+    readonly mime: string;
+    readonly size: number;
+    readonly status: 'uploading' | 'quarantined' | 'clean' | 'rejected' | 'deleted';
+}
+interface FileOwner {
+    readonly type: 'respondent_session' | 'submission' | 'theme' | 'template' | 'document' | 'export' | 'gdpr' | 'ai';
+    readonly id: string;
+}
+interface FilesFacade {
+    get(fileId: string): Promise<FileInfo>;
+    open(fileId: string): Promise<ReadableStream<Uint8Array>>;
+    downloadUrl(fileId: string): Promise<{
+        readonly url: string;
+        readonly expiresAt: string;
+    }>;
+    put(input: Omit<FileInfo, 'id' | 'status'> & {
+        readonly owner: FileOwner;
+        readonly body: ReadableStream<Uint8Array>;
+    }): Promise<FileInfo>;
+}
+interface DocumentsFacade {
+    generate(submissionId: string, options?: {
+        readonly templateId?: string;
+    }): Promise<{
+        readonly jobId: string;
+    }>;
+}
+interface NotifyMessage<Recipient = unknown> {
+    readonly template: string;
+    readonly locale: string;
+    readonly data: Readonly<Record<string, unknown>>;
+    readonly to: Recipient;
+    readonly attachments?: readonly {
+        readonly fileId: string;
+    }[];
+}
+interface NotifyResult {
+    readonly providerId?: string;
+}
+interface NotifyFacade {
+    send(message: Omit<NotifyMessage, 'locale'> & {
+        readonly locale?: string;
+        readonly channel?: string;
+    }): Promise<NotifyResult>;
 }
 
 type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS';
@@ -301,7 +528,7 @@ interface PluginSecretContext {
     get(name: string, tenantId?: string): Promise<string | null>;
 }
 
-type ServerRegistration = Exclude<PluginContribution, keyof FormContributionRegistries | 'adminPages' | 'authProviders' | 'builderPanels' | 'builderLints' | 'httpRoutes' | 'jobs' | 'locales'>;
+type ServerRegistration = Exclude<PluginContribution, keyof FormContributionRegistries | 'adminPages' | 'aiProviders' | 'authProviders' | 'builderPanels' | 'builderLints' | 'httpRoutes' | 'inboxActions' | 'jobs' | 'locales'>;
 interface ServerContext<Config = unknown> extends Readonly<Record<ServerRegistration, ContributionRegistry>>, FormContributionRegistries {
     readonly plugin: {
         readonly id: string;
@@ -316,6 +543,18 @@ interface ServerContext<Config = unknown> extends Readonly<Record<ServerRegistra
     readonly http: PluginHttpContext;
     readonly net: PluginNetContext;
     readonly db: PluginDbContext;
+    readonly forms: FormsFacade;
+    readonly submissions: SubmissionsFacade;
+    readonly files: FilesFacade;
+    readonly documents: DocumentsFacade;
+    readonly notify: NotifyFacade;
+    readonly ai: AiFacade;
+    readonly aiProviders: {
+        register<ProviderConfig>(definition: AiProviderDef<ProviderConfig>): void;
+    };
+    readonly inboxActions: {
+        register<Params>(definition: InboxActionDef<Params>): void;
+    };
     readonly authProviders: {
         register<ProviderConfig>(definition: AuthProviderDef<ProviderConfig>): void;
     };
@@ -341,7 +580,7 @@ interface ServerContext<Config = unknown> extends Readonly<Record<ServerRegistra
 declare function defineServer<Config = unknown, Setup extends PluginSetup<ServerContext<Config>> = PluginSetup<ServerContext<Config>>>(setup: Setup): Setup;
 
 export { ContributionRegistry, FormContributionRegistries, LocaleRegistry, PluginSetup, VldSchema, definePlugin, defineServer };
-export type { AuthProviderDef, AuthRouteRegistrar, EnqueueJobOptions, EventData, EventEnvelope, EventHandler, EventHandlerContext, EventSubject, HookActor, HookContext, HookHandler, HookInput, HookInvocation, HookIssue, HookMap, HookName, HookOptions, HookOutput, HttpMethod, JobContext, JobDefinitionOptions, JobHandler, PluginConfigContext, PluginConfigScope, PluginContribution, PluginDbContext, PluginEntry, PluginEventContext, PluginHttpContext, PluginJobContext, PluginKvContext, PluginLogger, PluginManifest, PluginNetContext, PluginPermission, PluginRouteContext, PluginRouteOptions, PluginSecretContext, PluginSecretDefinition, PluginTrust, RouteHandler, ServerContext, SqlRow, SqlTag, SqlValue };
+export type { AiChatRequest, AiChunk, AiContentPart, AiFacade, AiFeature, AiMessage, AiModelInfo, AiProviderDef, AiToolCall, AiToolSpec, AuthProviderDef, AuthRouteRegistrar, DocumentsFacade, EnqueueJobOptions, EventData, EventEnvelope, EventHandler, EventHandlerContext, EventSubject, FileInfo, FileOwner, FilesFacade, FormSummary, FormsFacade, HookActor, HookContext, HookHandler, HookInput, HookInvocation, HookIssue, HookMap, HookName, HookOptions, HookOutput, HttpMethod, InboxActionDef, JobContext, JobDefinitionOptions, JobHandler, NotifyFacade, NotifyMessage, NotifyResult, PageOptions, PluginConfigContext, PluginConfigScope, PluginContribution, PluginDbContext, PluginEntry, PluginEventContext, PluginHttpContext, PluginJobContext, PluginKvContext, PluginLogger, PluginManifest, PluginNetContext, PluginPermission, PluginRouteContext, PluginRouteOptions, PluginSecretContext, PluginSecretDefinition, PluginTrust, PublishedFormVersion, ResultPage, RouteHandler, ServerContext, SqlRow, SqlTag, SqlValue, SubmissionCondition, SubmissionDetail, SubmissionListItem, SubmissionPatch, SubmissionQuery, SubmissionQueryField, SubmissionSummary, SubmissionsFacade };
 ```
 
 ## `@wrongform/plugin-sdk/client`

@@ -377,6 +377,8 @@ Contribution, servis sağlama ve lifecycle callback kayıtları sunucu entry'sin
 
 HTTP handler Web Standard `Request`, tenant kimliği, rota parametreleri, iptal sinyali ve `bodySchema` ile doğrulanmış gövde alır. Auth sağlayıcısı aynı rota kayıt arayüzünü kendi auth öneki altında kullanır. SDK erişim tipleri manifestteki izin koşullarını ve ilgili fazda etkinleşen runtime yeteneklerini korur.
 
+Çekirdek servis cepheleri etkin tenant'ı bağlamdan alır. Form cephesi form meta verisini, sayfalanmış listeyi ve yayınlanmış versiyonu okur. Submission cephesi Faz 3 sorgu diliyle sayfalanmış okuma, düzenleme, atama, durum, etiket ve not işlemlerini sunar. Hassas alanlar ve iç depolama anahtarları bu okuma tiplerine dahil edilmez. Dosya cephesi metadata, izinli akış, süreli indirme adresi ve sahibine bağlı akışlı yazım sunar. Belge üretimi kuyruk iş kimliği döndürür. Bildirim cephesi şablon ve alıcıyı alır. AI cephesi, sağlayıcı çağrılarını gateway'deki `chat` akışı üzerinden yapar. Bir servis henüz etkin değilse giriş tipi korunur ve çalışma zamanı erişimi ilgili fazda açılır.
+
 ## 8. İstemci bağlamları
 
 ```ts
