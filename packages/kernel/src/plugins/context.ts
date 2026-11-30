@@ -1,4 +1,5 @@
-import type { HookHandler, HookName, HookOptions, PluginEventContext, PluginJobContext } from '@wrongform/plugin-sdk'
+import type { HookHandler, HookName, HookOptions, PluginEventContext, PluginJobContext, PluginSecretContext } from '@wrongform/plugin-sdk'
+import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
 import type { PluginEvents } from '../events/plugin-events.js'
 import type { HookPipeline } from '../hooks/pipeline.js'
@@ -6,8 +7,9 @@ import { createJobDefinition } from '../jobs/definition.js'
 import type { PluginJobs } from '../jobs/plugin-jobs.js'
 import type { RegistryCatalog, RegistryName } from '../registry/catalog.js'
 import type { Contribution } from '../registry/registry.js'
+import type { SecretStore } from '../security/secrets.js'
 import type { ServiceRegistry } from '../services/registry.js'
-import type { PluginManifest } from './manifest.js'
+import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
 const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints'] as const
@@ -43,6 +45,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   }
   readonly events?: PluginEventContext
   readonly jobs?: PluginJobContext
+  readonly secrets?: PluginSecretContext
 }
 
 export interface ServerContextSession {
@@ -53,11 +56,13 @@ export interface ServerContextSession {
   revoke(): void
 }
 
-interface ServerContextOptions {
+export interface ServerContextOptions {
   readonly reloading?: boolean
   readonly hooks?: HookPipeline
   readonly events?: PluginEvents
   readonly jobs?: PluginJobs
+  readonly secrets?: SecretStore
+  readonly requests?: RequestContextStore
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
@@ -72,7 +77,7 @@ export function createServerContext(
   options: ServerContextOptions = {},
 ): ServerContextSession {
   const { id, version } = manifest
-  const { events, hooks, jobs, reloading } = options
+  const { events, hooks, jobs, secrets, requests, reloading } = options
   let registrationOpen = true
   let active = true
   const startHandlers: LifecycleHandler[] = []
@@ -131,6 +136,21 @@ export function createServerContext(
       return jobs.enqueue(owner, name, payload, options)
     },
   } : undefined
+  const declaredSecrets: readonly PluginSecretDeclaration[] = manifest.secrets
+  const secretFacade: PluginSecretContext | undefined = secrets && requests && declaredSecrets.length > 0 && allows('secrets') ? {
+    async get(name, tenantId) {
+      requireActive()
+      const declaration = declaredSecrets.find(entry => entry.name === name)
+      if (!declaration) throw new WfError('plugin.permission_denied', 'Secret is not declared by the plugin')
+      const scope = declaration.scope === 'tenant' ? requests.require().tenantId : null
+      if ((declaration.scope === 'tenant' && scope === null) || (tenantId !== undefined && scope !== tenantId)) {
+        throw new WfError('plugin.permission_denied', 'Secret requires its declared scope')
+      }
+      const value = await secrets.get({ owner: id, name, tenantId: scope })
+      requireActive()
+      return value
+    },
+  } : undefined
   const target: ServerContext = {
     ...contributions,
     plugin: Object.freeze({ id, version }),
@@ -167,6 +187,7 @@ export function createServerContext(
     } : {}),
     ...(eventFacade ? { events: Object.freeze(eventFacade) } : {}),
     ...(jobFacade ? { jobs: Object.freeze(jobFacade) } : {}),
+    ...(secretFacade ? { secrets: Object.freeze(secretFacade) } : {}),
     ...(manifest.contributes.includes('locales') ? {
       locales: Object.freeze({
         registerMessages(locale: string, messages: Readonly<Record<string, string>>) {

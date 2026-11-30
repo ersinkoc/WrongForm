@@ -355,6 +355,8 @@ Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tü
 
 İş tanımı setup'ta kısa adla kaydedilir. Kuyruk adı `<pluginId>.<name>` olur. Kuyruğa yazılacak JSON girişi vld ile doğrulanır ve iş çalışırken yeniden doğrulanarak handler'a vld çıktısı verilir. `cron` tanımının şeması boş nesneyi giriş olarak kabul eder. `JobContext`, `id`, `tenantId`, `now` ve `signal` taşır.
 
+`secrets.get`, onaylanmış `secrets` izniyle eklentinin manifestinde tanımlı sırları okur. Platform sırrı her zaman eklentinin platform kaydından okunur ve `tenantId` almaz. Tenant sırrı etkin tenant kapsamını kullanır. İsteğe bağlı `tenantId` bu kapsamla eşleşir. Tanımlı fakat henüz yazılmamış sır `null` döner.
+
 `jobs` katkısı ile bildirilen ve onaylanan `jobs` izni, eklentiye kendi işlerini kaydetme ve sıraya alma yetkisi verir. İş, çağrının etkin tenant kapsamını taşır. Platform kapsamındaki bir çağrıdan yalnız çekirdek eklenti platform işi oluşturabilir. Eklentinin tenant'taki etkinliği sıraya alırken ve handler çağrısından önce denetlenir. `startAfter` en erken başlama zamanıdır. Aynı tenant, iş adı ve `singletonKey` için sırada, yeniden denemede veya çalışan bir iş varsa `conflict.job_singleton` döner.
 
 Cron UTC'de çalışır. Bir cron tetiklemesi, eklentinin etkin olduğu aktif tenant'lara boş nesne girdisiyle iş dağıtır. Aynı tetiklemenin aynı tenant'a tekrar yazılması iş kimliğiyle tekilleştirilir. İşler en az bir kez teslim edilir. Handler hatası kuyrukta sabit bir mesajla saklanır.

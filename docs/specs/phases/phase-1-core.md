@@ -487,13 +487,21 @@ core.rate_limit_buckets (
   - 10 başarısızlık → `dead`; elle yeniden deneme çalışır.
   - Kurulu eklenti tanımladığı işi gecikmeli ve tenant kapsamlı sıraya alır. Aynı anahtar iki tenant arasında çakışmaz. Cron aktif tenant'lara dağıtılır ve aynı tetikleme tekrar iş yazmaz.
 
-### P1-T11 — Kernel: sırlar, eklenti konfigürasyonu, KV
-- [ ] Durum
+### P1-T11a — Kernel: sürümlü eklenti sırları
+- [x] Durum
 - Bağımlılık: P1-T09
+- Referans: `02 §11`, `03 §4`, `06 §2, §7, §9`
+- Dosyalar: `packages/kernel/src/security/secrets.ts`, `packages/kernel/src/{index,plugins/context,plugins/host,plugins/manifest}.ts`, `packages/plugin-sdk/src/secrets.ts`
+- İş: Etkin ve okunabilir sürümlere sahip anahtar halkası, tenant ve eklenti kapsamlı secret store ve izinli SDK okuma cephesi.
+- Kabul kriterleri: Eski sürümle yazılmış sır yeni anahtar halkasından okunur. Yeni yazımlar etkin sürümü kullanır. Şifreli zarf kapsam değişince doğrulanmaz. SDK yalnız manifestteki yetkili sırları okur.
+
+### P1-T11 — Kernel: eklenti konfigürasyonu ve KV
+- [ ] Durum
+- Bağımlılık: P1-T11a
 - Referans: `02 §11`, `06 §2, §7`
 - Dosyalar: `packages/kernel/src/security/secrets.ts`, `plugins/config.ts`, `plugins/kv.ts`
-- İş: AES-256-GCM + HKDF (anahtar sürümü), `ctx.secrets.get`, `ctx.config.platform/forTenant` (vld ile doğrulanmış, varsayılanlar uygulanmış, önbellekli), `ctx.kv` (eklenti schema'sında `kv` tablosu, TTL).
-- Kabul kriterleri: master key değişiminde eski sürümle şifrelenmiş sırlar okunabilir (anahtar halkası); geçersiz config kaydedilemez.
+- İş: `ctx.config.platform/forTenant` (vld ile doğrulanmış, varsayılanlar uygulanmış, önbellekli), `ctx.kv` (eklenti schema'sında `kv` tablosu, TTL).
+- Kabul kriterleri: Geçersiz config kaydedilemez. KV tenant ve eklenti kapsamında çalışır ve TTL süresi dolan değer okunmaz.
 
 ### P1-T12 — Kernel: güvenli fetch
 - [ ] Durum

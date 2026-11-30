@@ -1,12 +1,9 @@
 import { createKernel } from '@oxog/plugin'
 import { WfError } from '../errors.js'
-import type { PluginEvents } from '../events/plugin-events.js'
-import type { HookPipeline } from '../hooks/pipeline.js'
-import type { PluginJobs } from '../jobs/plugin-jobs.js'
 import type { RegistryCatalog } from '../registry/catalog.js'
 import type { ServiceRegistry } from '../services/registry.js'
 import { createServerContext } from './context.js'
-import type { ServerContextSession } from './context.js'
+import type { ServerContextOptions, ServerContextSession } from './context.js'
 import type { PluginManifest } from './manifest.js'
 
 export interface PluginRegistration {
@@ -53,9 +50,7 @@ export class PluginHost {
     private readonly registries: RegistryCatalog,
     private readonly services: ServiceRegistry,
     private readonly development = false,
-    private readonly hooks?: HookPipeline,
-    private readonly events?: PluginEvents,
-    private readonly jobs?: PluginJobs,
+    private readonly contextOptions: Omit<ServerContextOptions, 'reloading' | 'approvedPermissions'> = {},
   ) {}
 
   status(pluginId: string): PluginStatus | undefined {
@@ -196,9 +191,7 @@ export class PluginHost {
             if (missing) throw this.#dependencyFailure(plugin, missing)
             const session = createServerContext(plugin.manifest, this.registries, this.services, {
               reloading: beforeReload !== undefined,
-              ...(this.hooks ? { hooks: this.hooks } : {}),
-              ...(this.events ? { events: this.events } : {}),
-              ...(this.jobs ? { jobs: this.jobs } : {}),
+              ...this.contextOptions,
               ...(plugin.approvedPermissions ? { approvedPermissions: plugin.approvedPermissions } : {}),
             })
             plugin.session = session
@@ -289,7 +282,7 @@ export class PluginHost {
       }
     }
     session.revoke()
-    this.hooks?.unregisterPlugin(plugin.manifest.id)
+    this.contextOptions.hooks?.unregisterPlugin(plugin.manifest.id)
     this.services.unregisterPlugin(plugin.manifest.id)
     for (const registry of Object.values(this.registries)) registry.unregisterPlugin(plugin.manifest.id)
     delete plugin.session

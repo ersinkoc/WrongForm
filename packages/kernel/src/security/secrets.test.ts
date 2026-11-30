@@ -1,0 +1,111 @@
+import { expect, test, vi } from 'vitest'
+import { RequestContextStore } from '../context/request-context.js'
+import type { RequestContext } from '../context/request-context.js'
+import type { DatabasePools, SqlExecutor } from '../db/pools.js'
+import { createServerContext } from '../plugins/context.js'
+import { parsePluginManifest } from '../plugins/manifest.js'
+import { createRegistryCatalog } from '../registry/catalog.js'
+import { ServiceRegistry } from '../services/registry.js'
+import { SecretKeyRing, SecretStore } from './secrets.js'
+
+const current = { version: 2, key: new Uint8Array(32).fill(99) }
+const previous = { version: 1, key: new Uint8Array(32).fill(50) }
+const tenantId = 'tnt_00000000000000000000000001'
+const owner = 'demo-plugin'
+const address = { tenantId, owner, name: 'apiKey' }
+
+test('reads old keys, uses the active version for writes and authenticates the scope', () => {
+  const original = new SecretKeyRing(1, [previous])
+  const rotated = new SecretKeyRing(2, [previous, current])
+  const { ciphertext, keyVersion } = original.encrypt(address, 'örnek')
+  expect(keyVersion).toBe(1)
+  expect(rotated.decrypt(address, ciphertext, 1)).toBe('örnek')
+  expect(rotated.encrypt(address, 'örnek').keyVersion).toBe(2)
+  expect(original.encrypt(address, 'örnek').ciphertext).not.toEqual(ciphertext)
+  const empty = rotated.encrypt(address, '')
+  expect(rotated.decrypt(address, empty.ciphertext, empty.keyVersion)).toBe('')
+  for (const scope of [{ ...address, name: 'other' }, { ...address, owner: 'foreign' }, { ...address, tenantId: null }]) {
+    expect(() => rotated.decrypt(scope, ciphertext, 1)).toThrow(expect.objectContaining({ code: 'secret.invalid_ciphertext' }))
+  }
+  expect(() => rotated.decrypt(address, ciphertext, 2)).toThrow(expect.objectContaining({ code: 'secret.invalid_ciphertext' }))
+  expect(() => new SecretKeyRing(2, [current]).decrypt(address, ciphertext, 1))
+    .toThrow(expect.objectContaining({ code: 'secret.key_unavailable' }))
+  const damaged = ciphertext.slice()
+  damaged[15] = (damaged[15] ?? 0) ^ 1
+  expect(() => rotated.decrypt(address, damaged, 1)).toThrow(expect.objectContaining({ code: 'secret.invalid_ciphertext' }))
+  expect(() => rotated.decrypt(address, new Uint8Array(4), 1)).toThrow(expect.objectContaining({ code: 'secret.invalid_ciphertext' }))
+})
+
+test('rejects missing, duplicate, malformed or nonpositive key versions', () => {
+  const invalid = expect.objectContaining({ code: 'secret.invalid_key_ring' })
+  expect(() => new SecretKeyRing(2, [previous])).toThrow(invalid)
+  expect(() => new SecretKeyRing(2, [current, current])).toThrow(invalid)
+  expect(() => new SecretKeyRing(2, [{ ...current, key: new Uint8Array(31) }])).toThrow(invalid)
+  expect(() => new SecretKeyRing(0, [{ ...current, version: 0 }])).toThrow(invalid)
+})
+
+function fixture(approved = true) {
+  const ring = new SecretKeyRing(2, [current])
+  const query = vi.fn<SqlExecutor['query']>().mockImplementation(async (_sql, args) => {
+    const platform = args?.[0] === null
+    const { ciphertext, keyVersion } = ring.encrypt(platform ? { tenantId: null, owner, name: 'signingKey' } : address,
+      platform ? 'platform-value' : 'tenant-value')
+    return [{ ciphertext, key_version: keyVersion }]
+  })
+  const withPlatform = vi.fn()
+  const withTenant = vi.fn()
+  const db: DatabasePools = {
+    withTenant(id, run) { withTenant(id); return run({ query }) },
+    withPlatform(operation, run) { withPlatform(operation); return run({ query }) },
+    async close() {},
+  }
+  const requests = new RequestContextStore()
+  const store = new SecretStore(db, ring)
+  const manifest = parsePluginManifest({
+    id: owner, version: '1.0.0', engine: '*', trust: 'platform', author: 'WrongForm', license: 'MIT',
+    displayName: { en: 'Test' }, description: { en: 'Fixture' }, entries: {}, integrity: {},
+    permissions: ['secrets'],
+    secrets: ['apiKey', 'signingKey'].map((name, index) => ({
+      name, label: { en: name }, scope: index === 0 ? 'tenant' : 'platform',
+    })),
+  })
+  const session = createServerContext(manifest, createRegistryCatalog(() => new Set()), new ServiceRegistry(), {
+    secrets: store, requests, approvedPermissions: new Set(approved ? ['secrets'] : []),
+  })
+  return { store, session, requests, withPlatform, withTenant, query }
+}
+
+test('routes approved secrets to explicit tenant and owner filters and revokes cached access', async () => {
+  const { session, requests, query, withTenant, withPlatform } = fixture()
+  const { get } = session.context.secrets ?? expect.unreachable('Expected a secret facade')
+  const scope: RequestContext = {
+    tenantId, requestId: 'req_fixture', now: new Date(), actor: { kind: 'system' }, locale: 'en',
+    permissions: { tenant: new Set(), workspaces: new Map() },
+  }
+  await expect(get('undeclared')).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  await expect(get('apiKey')).rejects.toMatchObject({ code: 'request.no_context' })
+  await expect(get('signingKey', tenantId)).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  await requests.run(scope, async () => {
+    await expect(get('apiKey', 'another-tenant')).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+    await expect(get('apiKey', tenantId)).resolves.toBe('tenant-value')
+  })
+  await expect(get('signingKey')).resolves.toBe('platform-value')
+  expect(withTenant).toHaveBeenCalledExactlyOnceWith(tenantId)
+  expect(withPlatform).toHaveBeenCalledExactlyOnceWith('plugins')
+  expect(query.mock.calls.map(([, args]) => args)).toEqual([[tenantId, owner, 'apiKey'], [null, owner, 'signingKey']])
+  session.revoke()
+  await expect(get('signingKey')).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  expect(() => fixture(false).session.context.secrets).toThrow(expect.objectContaining({ code: 'plugin.permission_denied' }))
+})
+
+test('stores only ciphertext and preserves absent rows', async () => {
+  const { store, query } = fixture()
+  query.mockResolvedValueOnce([])
+  await expect(store.get(address)).resolves.toBeNull()
+  await store.put(address, 'private-value')
+  expect(query.mock.lastCall?.[1]).toEqual([
+    expect.stringMatching(/^scr_/), tenantId, owner, 'apiKey', expect.any(Uint8Array), 2,
+  ])
+  query.mockResolvedValueOnce([{ ciphertext: 'invalid', key_version: 2 }])
+  await expect(store.get(address)).rejects.toMatchObject({ code: 'secret.invalid_ciphertext' })
+})

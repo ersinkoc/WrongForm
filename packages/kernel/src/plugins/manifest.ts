@@ -25,6 +25,12 @@ const integritySchema = v.strictObject({
   print: sriSchema.optional(),
 })
 const distinct = (names: readonly string[]): boolean => new Set(names).size === names.length
+const secretDeclarationSchema = v.strictObject({
+  name: nonBlank,
+  scope: v.enum(['platform', 'tenant']),
+  label: localizedText,
+})
+export type PluginSecretDeclaration = v.infer<typeof secretDeclarationSchema>
 
 export const pluginManifestSchema = v.strictObject({
   id: pluginIdSchema,
@@ -42,11 +48,8 @@ export const pluginManifestSchema = v.strictObject({
   permissions: v.array<string>(pluginPermissionSchema).refine(distinct, 'Permissions must be unique.').default([]),
   config: v.record(v.unknown()).optional(),
   configScope: v.enum(['platform', 'tenant', 'both']).optional(),
-  secrets: v.array(v.strictObject({
-    name: nonBlank,
-    scope: v.enum(['platform', 'tenant']),
-    label: localizedText,
-  })).refine(secrets => distinct(secrets.map(secret => secret.name)), 'Secret names must be unique.').default([]),
+  secrets: v.array<PluginSecretDeclaration>(secretDeclarationSchema)
+    .refine(secrets => distinct(secrets.map(secret => secret.name)), 'Secret names must be unique.').default([]),
   entries: entrySchema,
   integrity: integritySchema,
 }).refine(manifest => pluginEntryNames.every(entry => (
