@@ -14,6 +14,8 @@ Aşağıdaki DDL normatiftir: kolon adları, tipleri ve kısıtlar birebir uygul
 
 Kod `db.app` ve `db.platform` olarak iki havuz kullanır. `db.platform` sadece `kernel/src/db/platform.ts` içinden, açık bir izin listesiyle erişilebilir.
 
+Kernel, iki bağlantı adresini ayrı ayrı doğrular ve doğrudan beklenen oturum rolünü arar. Platform adresi isteğe bağlıdır. Adres verilmediyse yalnız tenant işlemleri açılır. İzinli platform işlem adları `identity`, `tenancy`, `plugins`, `migrations`, `jobs`, `outbox`, `audit` ve `rateLimit` olur. Her işlem kendine ait transaction içinde yürütülür. DB adaptörü sorgu yolunu `pg_catalog, core` olarak sabitler. Callback kapsamı bittiğinde transaction sorgu nesnesi geçersiz olur.
+
 Başlangıç migration'ı veritabanı kurulum rolüyle transaction içinde yürütülür. `wrongform_platform`, `core` schema'sının ve çekirdek tabloların sahibi olur. `wrongform_app` üyesiz ve `NOBYPASSRLS` bir login rolüdür. Uygulama rolü tenant tablolarına ve plan okumalarına erişir. Global kimlik, sıraya alma yönetimi ve migration kayıtları kernel'in izinli platform yollarından erişilir. Rol kimlik bilgileri kurulumda sağlanır.
 
 ## 2. RLS kalıbı

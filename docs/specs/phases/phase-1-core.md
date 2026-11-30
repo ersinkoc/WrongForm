@@ -378,17 +378,23 @@ core.rate_limit_buckets (
 - İş: Faz 1 tablolarını, Postgres rollerini, tenant politikalarını, temel indeksleri ve append-only audit korumasını kur.
 - Kabul kriterleri: Gerçek Postgres üzerinde tüm tenant tabloları ve özel tenant anahtarları iki tenant ve boş bağlamla sınanır. Platform audit değişikliği trigger ile reddedilir.
 
-### P1-T09 — Kernel: veritabanı katmanı ve migration koşucusu
-- [ ] Durum
+### P1-T09b — Kernel: Postgres bağlantıları ve tenant transaction'ı
+- [x] Durum
 - Bağımlılık: P1-T09a
+- Referans: `03-data-model.md §1–§2`, bu dosya §2.2
+- Dosyalar: `packages/kernel/src/db/{pools,tenant,platform}.ts`, `packages/postgres/src/index.ts`
+- İş: postgres.js adaptörü, uygulama ve platform role bağlı havuzlar, transaction kapsamı ve `withTenant/withPlatform`.
+- Kabul kriterleri: Yanlış rol reddedilir, tenant ayarı transaction sonunda temizlenir, yalnız katalogda belirtilen platform işlemleri çalışır.
+
+### P1-T09 — Kernel: Drizzle şeması ve migration koşucusu
+- [ ] Durum
+- Bağımlılık: P1-T09b
 - Referans: `03-data-model.md §1–§4, §10, §11`, bu dosya §2.8
 - Dosyalar: `packages/kernel/src/db/*`, `packages/postgres/src/*`
 - İş:
-  - postgres.js havuzları (`app`, `platform`), `withTenant`, `withPlatform`.
   - Drizzle şemaları: Faz 1 tabloları (plans, tenants, users, roles, memberships, workspaces, workspace_grants, auth_identities, sessions, api_keys, plugin_installations, tenant_plugins, secrets, schema_migrations, rate_limit_buckets, audit_seq, outbox, event_consumptions, audit_log).
   - Migration koşucusu: çekirdek migration'lar, ardından her eklentinin `migrations/` klasörü kendi schema'sında (`search_path` sadece o schema), `core.schema_migrations (owner, name, applied_at)`.
 - Kabul kriterleri:
-  - Tenant ve platform havuzları kimlikleri doğrulanarak açılır. Tenant transaction'ı bağlamı sonunda temizler.
   - Eklenti migration'ı başka schema'ya tablo oluşturamaz.
 
 ### P1-T10 — Kernel: outbox, event'ler, işler

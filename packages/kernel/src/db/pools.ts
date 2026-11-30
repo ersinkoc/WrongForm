@@ -1,0 +1,117 @@
+import { v } from '@oxog/vld'
+import { WfError } from '../errors.js'
+import { withPlatform } from './platform.js'
+import type { PlatformOperation } from './platform.js'
+import { withTenant } from './tenant.js'
+
+export type SqlParameter = null | boolean | number | bigint | string | Date | Uint8Array
+  | readonly SqlParameter[] | Readonly<Record<string, unknown>>
+export type SqlRow = Readonly<Record<string, unknown>>
+
+export interface SqlExecutor {
+  query(statement: string, parameters?: readonly SqlParameter[]): Promise<readonly SqlRow[]>
+}
+
+export interface DatabasePool extends SqlExecutor {
+  transaction<Value>(run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
+  close(): Promise<void>
+}
+
+export interface DriverPoolOptions {
+  readonly url: string
+  readonly max: number
+}
+
+export type DatabaseDriver = (options: DriverPoolOptions) => DatabasePool
+
+export const databasePoolSchema = v.strictObject({
+  url: v.string().min(1),
+  platformUrl: v.string().min(1).optional(),
+  poolSize: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+})
+
+export type DatabasePoolConfig = v.infer<typeof databasePoolSchema>
+
+export interface DatabasePools {
+  withTenant<Value>(tenantId: string, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
+  withPlatform<Value>(operation: PlatformOperation, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
+  close(): Promise<void>
+}
+
+const roleSchema = v.strictObject({
+  role_name: v.string(),
+  login_role: v.string(),
+  database_name: v.string(),
+  bypass: v.boolean(),
+  superuser: v.boolean(),
+  inherits: v.boolean(),
+  creates_roles: v.boolean(),
+  creates_databases: v.boolean(),
+  replication: v.boolean(),
+  can_login: v.boolean(),
+  has_membership: v.boolean(),
+})
+
+async function verifyRole(pool: DatabasePool, roleName: 'wrongform_app' | 'wrongform_platform'): Promise<string> {
+  const [identity] = await pool.query(`
+    SELECT current_user::text AS role_name, session_user::text AS login_role, current_database() AS database_name,
+           r.rolbypassrls AS bypass, r.rolsuper AS superuser, r.rolinherit AS inherits,
+           r.rolcreaterole AS creates_roles, r.rolcreatedb AS creates_databases, r.rolreplication AS replication,
+           r.rolcanlogin AS can_login,
+           EXISTS (SELECT FROM pg_catalog.pg_auth_members m WHERE m.member = r.oid) AS has_membership
+    FROM pg_catalog.pg_roles r WHERE r.rolname = current_user
+  `)
+  const role = roleSchema.safeParse(identity)
+  if (!role.success || role.data.role_name !== roleName || role.data.login_role !== roleName ||
+       role.data.bypass !== (roleName === 'wrongform_platform') || !role.data.can_login ||
+       role.data.superuser || role.data.inherits || role.data.creates_roles ||
+       role.data.creates_databases || role.data.replication || role.data.has_membership) {
+    throw new WfError('db.role_mismatch', `Database pool requires a direct ${roleName} connection with its configured role privileges`)
+  }
+  return role.data.database_name
+}
+
+async function closePools(pools: readonly DatabasePool[]): Promise<void> {
+  const results = await Promise.allSettled(pools.map(async pool => pool.close()))
+  const errors = results.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+  if (errors.length) throw new AggregateError(errors, 'Database pool shutdown failed')
+}
+
+export async function createDatabasePools(config: DatabasePoolConfig, driver: DatabaseDriver): Promise<DatabasePools> {
+  const { url, platformUrl, poolSize: max } = databasePoolSchema.parse(config)
+  const opened: DatabasePool[] = []
+  try {
+    const app = driver({ url, max })
+    opened.push(app)
+    const platform = platformUrl === undefined ? undefined : driver({ url: platformUrl, max })
+    if (platform) opened.push(platform)
+
+    const appDatabase = await verifyRole(app, 'wrongform_app')
+    if (platform && await verifyRole(platform, 'wrongform_platform') !== appDatabase) {
+      throw new WfError('db.database_mismatch', 'The application and platform pools must use the same database')
+    }
+
+    let closed: Promise<void> | undefined
+    function requireOpen() {
+      if (closed) throw new WfError('db.closed', 'The database pools are closed')
+    }
+    return {
+      async withTenant(tenantId, run) {
+        requireOpen()
+        return withTenant(app, tenantId, run)
+      },
+      async withPlatform(operation, run) {
+        requireOpen()
+        return withPlatform(platform, operation, run)
+      },
+      close() { return closed ??= closePools(opened) },
+    }
+  } catch (error) {
+    try {
+      await closePools(opened)
+    } catch (cleanup) {
+      throw new AggregateError([error, cleanup], 'Database pool startup and cleanup failed', { cause: cleanup })
+    }
+    throw error
+  }
+}

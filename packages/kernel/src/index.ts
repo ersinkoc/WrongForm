@@ -25,6 +25,8 @@ export * from './plugins/host.js'
 export * from './plugins/loader.js'
 export * from './hooks/catalog.js'
 export * from './hooks/pipeline.js'
+export * from './db/pools.js'
+export type { PlatformOperation } from './db/platform.js'
 
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly enabledPluginIds: EnabledPluginIds
