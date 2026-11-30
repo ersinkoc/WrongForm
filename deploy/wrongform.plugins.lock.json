@@ -7,6 +7,12 @@
       "trust": "core",
       "permissions": ["audit:capture"]
     },
+    "auth-magic-link": {
+      "package": "@wrongform/plugin-auth-magic-link",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["identity:magic-links", "jobs", "notify:send"]
+    },
     "auth-password": {
       "package": "@wrongform/plugin-auth-password",
       "version": "0.1.0",
@@ -18,6 +24,12 @@
       "version": "0.1.0",
       "trust": "core",
       "permissions": ["identity:totp"]
+    },
+    "notify-smtp": {
+      "package": "@wrongform/plugin-notify-smtp",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
     }
   }
 }

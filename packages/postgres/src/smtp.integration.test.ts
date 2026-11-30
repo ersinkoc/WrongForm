@@ -29,7 +29,7 @@ async function docker(args: string[]) {
   return stdout.trim()
 }
 
-dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sign-in links with %s settings', async source => {
+dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sign-in links before and after restart with %s settings', async source => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-smtp-'))
   let container: string | undefined
   try {
@@ -58,22 +58,23 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sig
         storage: { default: 'local' }, plugins, ...(deployment && { smtp: { from: smtpSettings.from } }),
       })}\nexport default config\n`)
       const config = await loadWrongformConfig({ directory, env: deployment ? { WRONGFORM_SMTP_URL: smtpSettings.url } : {} })
-      function start(mode: 'api' | 'worker') {
+      function start(mode: 'api' | 'worker', port = 0) {
         const queue = new PostgresJobQueue(url, () => {})
         return startConfiguredServer({
           directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url),
           closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} },
           corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])),
           config: { ...config, mode },
-          http: { hostname: '127.0.0.1', port: 0, setupKeyDigest: createHash('sha256').update(setupKey).digest(),
+          http: { hostname: '127.0.0.1', port, setupKeyDigest: createHash('sha256').update(setupKey).digest(),
             adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
             browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) },
         })
       }
-      const server = await start('api')
+      let server = await start('api')
       let worker: Awaited<ReturnType<typeof start>> | undefined
       try {
-        const base = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing listener')}`
+        const port = server.address?.port ?? expect.unreachable('Missing listener')
+        const base = `http://127.0.0.1:${port}`
         expect(await (await fetch(base + '/readyz')).json()).toEqual({ status: 'ready' })
         await pool.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
         worker = await start('worker')
@@ -91,12 +92,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sig
         const session = await createIdentitySessions(database, { masterKey }).issue(identifier.parse(row).id, { mfaSatisfied: true })
         const headers = { cookie: sessionCookies(session).map(cookie => cookie.split(';', 1)[0]).join('; '), 'x-wf-csrf': session.csrfToken }
         expect((await post('/api/platform/v1/plans', { id: 'demo', name: 'Demo', limits }, headers)).status).toBe(201)
-        const owner = 'owner@example.test'
-        const created = await post('/api/platform/v1/tenants', { name: 'SMTP Demo', slug: 'smtp-demo', planId: 'demo', ownerEmail: owner }, headers)
-        expect(created.status).toBe(201)
-        const { id: tenantId } = identifier.parse(await created.json())
-
-        const deliveredLink = (subject: string, pathPrefix: string) => vi.waitFor(async () => {
+        const deliveredLink = (owner: string, subject: string, pathPrefix: string) => vi.waitFor(async () => {
           const list = mailList.parse(await (await fetch(mailbox + '/api/v1/messages')).json())
           const found = list.messages.find(mail => mail.Subject === subject && mail.To.some(entry => entry.Address === owner))
           if (!found) throw new Error('Waiting for the expected email')
@@ -107,23 +103,35 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sig
           return link
         }, { timeout: 12_000, interval: 100 })
 
-        const invitation = await deliveredLink('Your WrongForm invitation', '/admin/invitations/accept#')
         const browser = await chromium.launch()
-        try {
+        async function verifyDelivery(phase: 'before' | 'after') {
+          const owner = `owner-${phase}@example.test`
+          const slug = `smtp-${phase}`
+          const created = await post('/api/platform/v1/tenants', { name: 'SMTP Demo', slug, planId: 'demo', ownerEmail: owner }, headers)
+          expect(created.status).toBe(201)
+          const { id: tenantId } = identifier.parse(await created.json())
           const page = await browser.newPage({ locale: 'en-US' })
-          await page.goto(invitation)
-          await page.getByRole('button', { name: 'Accept invitation' }).click()
-          await browserExpect(page.getByRole('heading', { name: 'Invitation accepted' })).toBeVisible()
+          try {
+            await page.goto(await deliveredLink(owner, 'Your WrongForm invitation', '/admin/invitations/accept#'))
+            await page.getByRole('button', { name: 'Accept invitation' }).click()
+            await browserExpect(page.getByRole('heading', { name: 'Invitation accepted' })).toBeVisible()
+            await page.goto(base + '/admin/login')
+            await page.getByRole('link', { name: 'Sign in with an email link' }).click()
+            await page.getByLabel('Email address').fill(owner)
+            await page.getByRole('button', { name: 'Send link' }).click()
+            await page.goto(await deliveredLink(owner, 'Your WrongForm sign-in link', '/api/v1/auth/magic-link/'))
+            await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+            await browserExpect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+            expect(await (await page.request.get(base + '/api/v1/me')).json()).toMatchObject({ memberships: [{ tenantId, tenantSlug: slug }] })
+          } finally { await page.close() }
+        }
+        try {
+          await verifyDelivery('before')
+          await server.stop()
           await worker.stop()
+          server = await start('api', port)
           worker = await start('worker')
-          await page.goto(base + '/admin/login')
-          await page.getByRole('link', { name: 'Sign in with an email link' }).click()
-          await page.getByLabel('Email address').fill(owner)
-          await page.getByRole('button', { name: 'Send link' }).click()
-          await page.goto(await deliveredLink('Your WrongForm sign-in link', '/api/v1/auth/magic-link/'))
-          await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-          await browserExpect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
-          expect(await (await page.request.get(base + '/api/v1/me')).json()).toMatchObject({ memberships: [{ tenantId, tenantSlug: 'smtp-demo' }] })
+          await verifyDelivery('after')
         } finally { await browser.close() }
       } finally {
         try { await worker?.stop() } finally { await server.stop() }

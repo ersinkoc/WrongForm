@@ -8,7 +8,9 @@
   "dependencies": {
     "@wrongform/cli": "workspace:*",
     "@wrongform/plugin-audit": "workspace:*",
+    "@wrongform/plugin-auth-magic-link": "workspace:*",
     "@wrongform/plugin-auth-password": "workspace:*",
-    "@wrongform/plugin-auth-totp": "workspace:*"
+    "@wrongform/plugin-auth-totp": "workspace:*",
+    "@wrongform/plugin-notify-smtp": "workspace:*"
   }
 }

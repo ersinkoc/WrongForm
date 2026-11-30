@@ -60,6 +60,7 @@ jobs:
       - uses: ./.github/actions/setup-workspace
       - run: pnpm exec playwright install --with-deps chromium
       - run: deploy/smoke.sh --browser
+      - run: deploy/smoke.sh --browser-smtp
 
   verify:
     if: ${{ always() }}

@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { chromium } from '@playwright/test'
+import { chromium, expect } from '@playwright/test'
 import { totpCode } from '../packages/kernel/src/identity/totp-code.ts'
 
-const [phase, origin, totpFile] = process.argv.slice(2)
+const [phase, origin, totpFile, mailbox] = process.argv.slice(2)
 if ((phase !== 'setup' && phase !== 'login') || !origin || !totpFile) {
   throw new Error('Expected the smoke phase, application origin and TOTP state path')
 }
@@ -22,6 +22,7 @@ function verificationCode(secret, counter) {
 const browser = await chromium.launch()
 let step = 'open the administration page'
 try {
+  const saved = phase === 'login' ? JSON.parse(readFileSync(totpFile, 'utf8')) : null
   const page = await browser.newPage({ locale: 'en-US' })
   page.setDefaultTimeout(15_000)
   await page.goto(new URL(platformPath, origin).href)
@@ -36,6 +37,10 @@ try {
     await page.getByLabel('Email address').fill(email)
     await page.getByLabel(/^Password\b/u).fill(password)
     await page.getByLabel('Confirm password').fill(password)
+    if (mailbox) {
+      await page.getByLabel('SMTP server URL').fill('smtp://mailpit:1025')
+      await page.getByLabel('SMTP sender').fill('wrongform@example.test')
+    }
     step = 'submit the first administrator'
     const [submitted] = await Promise.all([
       page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/setup' && response.request().method() === 'POST'),
@@ -44,16 +49,38 @@ try {
     if (submitted.status() !== 204) throw new Error('Setup request was rejected')
   }
 
-  step = 'sign in with the administrator password'
   await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
-  await page.getByLabel('Email address').fill(email)
-  await page.getByLabel(/^Password\b/u).fill(password)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  if (mailbox && saved) {
+    step = 'request an administrator sign-in link'
+    await page.getByRole('link', { name: 'Sign in with an email link' }).click()
+    await page.getByLabel('Email address').fill(email)
+    await page.getByRole('button', { name: 'Send link' }).click()
+    step = 'read the administrator sign-in link from Mailpit'
+    let link
+    await expect.poll(async () => {
+      const { messages } = await (await fetch(new URL('/api/v1/messages', mailbox), { signal: AbortSignal.timeout(3_000) })).json()
+      const message = messages.find(candidate => candidate.To.some(recipient => recipient.Address === email))
+      if (!message) return false
+      const { Text, HTML } = await (await fetch(new URL('/api/v1/message/' + encodeURIComponent(message.ID), mailbox),
+        { signal: AbortSignal.timeout(3_000) })).json()
+      link = Text.split(/\r?\n/u).find(line => line.startsWith(saved.publicUrl + '/api/v1/auth/magic-link/'))
+      return Boolean(link && HTML.includes(`href="${link}"`))
+    }, { timeout: 15_000 }).toBe(true)
+    step = 'confirm the administrator sign-in link'
+    // Docker may assign a different host port after a restart.
+    await page.goto(new URL(new URL(link).pathname, origin).href)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  } else {
+    step = 'sign in with the administrator password'
+    await page.getByLabel('Email address').fill(email)
+    await page.getByLabel(/^Password\b/u).fill(password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  }
   await page.getByRole('heading', { name: 'Verify your identity', exact: true }).waitFor()
 
   step = 'verify the authenticator'
   const currentCounter = () => Math.floor(Date.now() / 30_000)
-  if (phase === 'setup') {
+  if (!saved) {
     await page.getByRole('button', { name: 'Set up an authenticator', exact: true }).click()
     const secret = await page.getByLabel('Setup key').inputValue()
     const counter = currentCounter()
@@ -61,9 +88,9 @@ try {
     await page.getByRole('button', { name: 'Confirm setup', exact: true }).click()
     await page.getByRole('heading', { name: 'Recovery codes', exact: true }).waitFor()
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
-    writeFileSync(totpFile, JSON.stringify({ secret, counter }), { flag: 'wx', mode: 0o600 })
+    writeFileSync(totpFile, JSON.stringify({ secret, counter, publicUrl: origin }), { flag: 'wx', mode: 0o600 })
   } else {
-    const { secret, counter } = JSON.parse(readFileSync(totpFile, 'utf8'))
+    const { secret, counter } = saved
     // A fresh login can happen within the enrollment code's validity window.
     const next = Math.max(currentCounter(), counter + 1)
     await page.getByLabel('Verification code').fill(verificationCode(secret, next))
@@ -71,6 +98,10 @@ try {
   }
 
   step = 'open the platform after MFA'
+  if (mailbox && saved) {
+    await page.getByRole('heading', { name: 'Overview', exact: true }).waitFor()
+    await page.goto(new URL(platformPath, origin).href)
+  }
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   process.stdout.write(`Browser smoke ${phase} passed.\n`)
 } catch {

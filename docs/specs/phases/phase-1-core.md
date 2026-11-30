@@ -1326,12 +1326,13 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 ### P1-T24h — Sihirbazda SMTP kurulumu
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T17e, P1-T24d, P1-T24f, P1-T24ha, P1-T24hb, P1-T24hc, P1-T24hd
 - Referans: `01 §3`, `03 §4`, `07 §4.1`, `ADR 0119`
-- Dosyalar: `packages/kernel/src/{config/*,identity/platform-admin*,plugins/platform-notify*,security/secrets*,index.ts}`, `apps/server/src/{configured-server.ts,services/{identity,tenancy}/*}`, `packages/sdk-js/src/*`, `apps/admin/{src/{main.tsx,pages/setup/*},locales/*}`, `deploy/{package.json,wrongform.plugins.lock.json,smoke.sh}`, `packages/postgres/src/{setup,smtp}.integration.test.ts`, `README.md`
+- Dosyalar: `packages/kernel/src/{config/*,identity/platform-admin*,plugins/platform-notify*,security/secrets*,index.ts}`, `apps/server/src/{configured-server.ts,services/{identity,tenancy}/*}`, `packages/sdk-js/src/*`, `apps/admin/{src/{main.tsx,pages/setup/*},locales/*}`, `deploy/{package.json,wrongform.plugins.lock.json,smoke.sh,smoke-browser.mjs}`, `packages/postgres/src/{setup,smtp}.integration.test.ts`, `pnpm-lock.yaml`, `.github/workflows/ci.yml`, `README.md`
 - İş: Paketlenmiş SMTP ve e-posta bağlantısı sağlayıcılarını kurulum kilidine al. Sihirbazda operatörün isteğe bağlı girdiği SMTP ayarını ilk yönetici, dış adres ve denetim kaydıyla birlikte kaydet. Dağıtımın SMTP ayarına öncelik ver. E-posta kullanılabilirliğini güncel yapılandırmadan çöz.
 - Kabul kriterleri: Temiz Compose kurulumu SMTP atlanarak veya Mailpit ile tamamlanır. Geçersiz SMTP çifti veya geri alınan ilk hesap işlemi kalıcı SMTP ayarı bırakmaz. Eşzamanlı CLI ve HTTP işlemlerinde yalnız kazananın ayarı yazılır. Başarılı sihirbaz kurulumundan sonra ayrı API ve worker, yeniden başlatma öncesi ve sonrasında davet ve tek kullanımlık giriş e-postalarını gönderir. SMTP değerleri şifreli saklanır. Genel HTTP yanıtları yalnız kurulum kullanılabilirliğini bildirir.
+- Doğrulama: Üretim imajı kilitli e-posta bağlantısı ve SMTP eklentilerini içerir. Temiz Compose kurulumlarında Chromium ilk girişi Mailpit ile 50 saniyede, SMTP atlandığında 46 saniyede tamamladı. Yeniden başlatmanın ardından Mailpit'ten okunan giriş bağlantısı ve TOTP ile platform oturumu açıldı. Ayrı API ve worker testi, her iki SMTP ayar kaynağıyla yeniden başlatmanın öncesinde ve sonrasında daveti ve e-posta girişini doğruladı. `pnpm verify --maxWorkers=2` 1.258, `pnpm test:db --maxWorkers=2` 51 testle geçti.
 
 ### P1-T24i — Üretim imajında tarayıcı kurulumunu doğrula
 

@@ -374,12 +374,18 @@ importers:
       '@wrongform/plugin-audit':
         specifier: workspace:*
         version: link:../plugins/audit
+      '@wrongform/plugin-auth-magic-link':
+        specifier: workspace:*
+        version: link:../plugins/auth-magic-link
       '@wrongform/plugin-auth-password':
         specifier: workspace:*
         version: link:../plugins/auth-password
       '@wrongform/plugin-auth-totp':
         specifier: workspace:*
         version: link:../plugins/auth-totp
+      '@wrongform/plugin-notify-smtp':
+        specifier: workspace:*
+        version: link:../plugins/notify-smtp
 
   packages/engine:
     dependencies:
@@ -1204,10 +1210,6 @@ packages:
         optional: true
       vue:
         optional: true
-
-  '@oxog/types@1.0.2':
-    resolution: {integrity: sha512-XWYnhOkJN/yuDCyJ2xqfKwLWYdynuN0pAVQHs2Fz3vIBCLo3gGnMiNx6/sPb2Tl82090baxlP3D/8/drWqIcwA==}
-    engines: {node: '>=18'}
 
   '@oxog/types@1.1.2':
     resolution: {integrity: sha512-S5ykd1BTqvd3R87wRVJFuuTlPu9R4nmfUt03lbQMc554D6fUOm71aAH4Is68eE8svQPCjMmi3k6f1o0pFkgTuw==}
@@ -3616,7 +3618,7 @@ snapshots:
 
   '@oxog/plugin@1.0.3':
     dependencies:
-      '@oxog/types': 1.0.2
+      '@oxog/types': 1.1.2
 
   '@oxog/plugin@1.1.0':
     dependencies:
@@ -3636,8 +3638,6 @@ snapshots:
   '@oxog/statekeeper@1.0.0(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
-
-  '@oxog/types@1.0.2': {}
 
   '@oxog/types@1.1.2': {}
 

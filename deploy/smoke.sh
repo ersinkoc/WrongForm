@@ -3,8 +3,13 @@ set -eu
 
 directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 project="wrongform-smoke-$(date +%s)-$$"
-state=$(mktemp -d)
 export WRONGFORM_PORT=0 WRONGFORM_MAILPIT_PORT=0
+mode=${1:-}
+case "$mode" in
+  ''|--browser|--browser-smtp) ;;
+  *) printf 'Usage: %s [--browser|--browser-smtp]\n' "$0" >&2; exit 2 ;;
+esac
+state=$(mktemp -d)
 
 compose() { docker compose -f "$directory/docker-compose.yml" -p "$project" --profile mail "$@"; }
 
@@ -39,8 +44,22 @@ compose exec -T app node --input-type=module -e '
 installation=/var/lib/wrongform/installation-url
 compose exec -T app wrongform plugins list --database-url-file "$installation" | node -e '
   const rows = JSON.parse(require("node:fs").readFileSync(0))
-  const audit = rows.find(row => row.id === "audit")
-  if (rows.length !== 3 || !audit || audit.status !== "installed" || !audit.approvedPermissions.includes("audit:capture")) process.exitCode = 1
+  const expected = new Map([
+    ["audit", ["audit:capture"]],
+    ["auth-magic-link", ["identity:magic-links", "jobs", "notify:send"]],
+    ["auth-password", ["identity:passwords"]],
+    ["auth-totp", ["identity:totp"]],
+    ["notify-smtp", []],
+  ])
+  for (const row of rows) {
+    const permissions = expected.get(row.id)
+    if (!permissions || row.status !== "installed" ||
+        JSON.stringify([...row.approvedPermissions].sort()) !== JSON.stringify(permissions)) {
+      throw new Error("Unexpected installed plugin or permissions: " + row.id)
+    }
+    expected.delete(row.id)
+  }
+  if (expected.size) throw new Error("Missing installed plugins: " + [...expected.keys()].join(", "))
 '
 credentials='{"email":"packaging@example.test","password":"wrongform-container-test-password"}'
 check_setup() {
@@ -53,9 +72,11 @@ check_login() {
     node -e 'if (JSON.parse(require("node:fs").readFileSync(0)).mfaRequired !== true) process.exitCode = 1'
 }
 check_setup true
-if [ "${1:-}" = "--browser" ]; then
+smtp_mailbox=
+if [ "$mode" = "--browser-smtp" ]; then smtp_mailbox=$mail; fi
+if [ -n "$mode" ]; then
   compose exec -T app cat /var/lib/wrongform/setup-key |
-    node "$directory/smoke-browser.mjs" setup "$app" "$state/totp"
+    node "$directory/smoke-browser.mjs" setup "$app" "$state/totp" "$smtp_mailbox"
   elapsed=$(($(date +%s) - started))
   printf 'First browser login took %s seconds.\n' "$elapsed"
   test "$elapsed" -lt 300
@@ -84,10 +105,11 @@ installation_state >"$state/before"
 compose stop
 compose up -d --wait --wait-timeout 90
 app="http://$(compose port app 3000)"
+if [ "$mode" = "--browser-smtp" ]; then smtp_mailbox="http://$(compose port mailpit 8025)"; fi
 installation_state >"$state/after"
 cmp -s "$state/before" "$state/after"
-if [ "${1:-}" = "--browser" ]; then
-  node "$directory/smoke-browser.mjs" login "$app" "$state/totp"
+if [ -n "$mode" ]; then
+  node "$directory/smoke-browser.mjs" login "$app" "$state/totp" "$smtp_mailbox"
 else
   check_login
 fi
