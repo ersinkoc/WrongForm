@@ -6,7 +6,7 @@ import { useMessages } from '../../i18n.js'
 import { loginPath } from '../../router.js'
 import styles from '../../app.module.css'
 
-export default function Setup({ destination }: { readonly destination: string }) {
+export default function Setup({ destination, publicUrl }: { readonly destination: string; readonly publicUrl: string }) {
   const client = useApi()
   const { t } = useMessages()
   const { busy, error, run } = useAction()
@@ -20,6 +20,7 @@ export default function Setup({ destination }: { readonly destination: string })
       try {
         await client.createFirstAdministrator(String(form.get('key') ?? '').trim(), {
           name: String(form.get('name') ?? ''), email: String(form.get('email') ?? ''), password,
+          publicUrl: String(form.get('publicUrl') ?? ''),
         })
       } catch (failure) {
         if (!(failure instanceof WrongformApiError) || failure.code !== 'conflict.platform_admin_exists') throw failure
@@ -34,6 +35,8 @@ export default function Setup({ destination }: { readonly destination: string })
     <form method="post" className={styles.form} onSubmit={submit} aria-busy={busy}>
       <Field label={t('setup.key')} description={t('setup.keyHelp')} required>{control =>
         <Input {...control} name="key" type="password" autoComplete="off" maxLength={43} />}</Field>
+      <Field label={t('setup.publicUrl')} description={t('setup.publicUrlHelp')} required>{control =>
+        <Input {...control} name="publicUrl" type="url" defaultValue={publicUrl} maxLength={2_048} />}</Field>
       <Field label={t('setup.name')} required>{control => <Input {...control} name="name" autoComplete="name" maxLength={160} />}</Field>
       <Field label={t('auth.email')} required>{control =>
         <Input {...control} name="email" type="email" autoComplete="username" maxLength={254} />}</Field>

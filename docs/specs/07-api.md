@@ -63,8 +63,8 @@ Yönetim uygulaması `/admin/login`, `/admin/account/security`, `/admin/invitati
 
 | Metot ve yol | İzin | Açıklama |
 | --- | --- | --- |
-| `GET /api/v1/setup` | — | `{ required: boolean }` |
-| `POST /api/v1/setup` | `X-WF-Setup-Key` | `{ email, name, password }` → 204 |
+| `GET /api/v1/setup` | — | `{ required: boolean }`; `?defaults=1` ve kurulum açıksa `publicUrl` da döner |
+| `POST /api/v1/setup` | `X-WF-Setup-Key` | `{ email, name, password, publicUrl? }` → 204 |
 | `POST /api/v1/auth/login` | — | `{ email, password }` → oturum; MFA gerekiyorsa `{ mfaRequired: true, challengeId }` |
 | `POST /api/v1/auth/mfa/verify` | — | `{ challengeId, method: 'totp' \| 'passkey', response }` |
 | `POST /api/v1/auth/mfa/totp/setup` | şifreyle açılmış oturum + CSRF | `{ secret, uri, expiresAt }` |
@@ -80,7 +80,9 @@ Yönetim uygulaması `/admin/login`, `/admin/account/security`, `/admin/invitati
 | `POST /api/v1/session/switch-tenant` | oturum + CSRF | `{ tenantId }` → 204 |
 | `GET/POST/DELETE /api/v1/me/passkeys`, `/me/totp` | oturum | Faz 1 (TOTP), Faz 7 (passkey) |
 
-`/api/v1/setup` uçları yalnız kurulum anahtarı dosyası verilen HTTP süreçlerinde kayıtlıdır ve yanıtları önbelleğe alınmaz. GET yalnız ilk yöneticinin gerekip gerekmediğini bildirir. POST anahtarı başlıktan doğrular, JSON gövdesini 16 KiB ile sınırlar ve oturum cookie'si üretmez. İstekte `Origin` varsa istek URL'sinin veya yapılandırılmış public URL'nin origin'iyle eşleşir. Geçersiz origin veya anahtar `403 auth.invalid_setup_key`, var olan yönetici `409 conflict.platform_admin_exists`, başka bir hesaba ait e-posta `409 conflict.platform_admin_email` döner. CLI ile yapılan kurulum da GET sonucunu hemen kapatır.
+`/api/v1/setup` uçları yalnız kurulum anahtarı dosyası verilen HTTP süreçlerinde kayıtlıdır ve yanıtları önbelleğe alınmaz. GET, `defaults=1` seçildiğinde ve ilk yönetici gerekiyorsa sihirbazda önceden doldurulacak dağıtım origin'ini de verir. POST anahtarı başlıktan doğrular, JSON gövdesini 16 KiB ile sınırlar ve oturum cookie'si üretmez. İstekte `Origin` varsa istek URL'sinin veya dağıtım public URL'sinin origin'iyle eşleşir. Geçersiz origin veya anahtar `403 auth.invalid_setup_key`, var olan yönetici `409 conflict.platform_admin_exists`, başka bir hesaba ait e-posta `409 conflict.platform_admin_email` döner. CLI ile yapılan kurulum da GET sonucunu hemen kapatır.
+
+Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) origin'idir. Kullanıcı bilgisi, kök dışı yol, sorgu ve fragment reddedilir. Sunucu origin'i kanonik biçimde ilk hesapla birlikte kaydeder. Geçersiz adres `422 validation.failed` döner. Önceki HTTP istemcileri bu alanı göndermeden hesap oluşturabilir ve dağıtım adresi geçerli kalır.
 
 `POST /api/v1/auth/login` başarılı doğrulamada `200` ve `{ mfaRequired: false }` veya `{ mfaRequired: true, challengeId }` döndürür. `challengeId` bekleyen oturumun kimliğidir. HTTP, doğrulanmış girişte oturum ve CSRF cookie'lerini yazar. Geçersiz kimlik `401 auth.invalid_credentials`, kota dolumu `429 rate_limited`, 16 KiB'yi aşan gövde `413 http.body_too_large` döner.
 

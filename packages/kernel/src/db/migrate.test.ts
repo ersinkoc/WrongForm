@@ -84,6 +84,7 @@ const coreFiles = [
   '0015_plugin_installation_approvals.sql',
   '0016_tenant_plugin_catalog.sql',
   '0017_audit_source_events.sql',
+  '0018_installation_settings.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

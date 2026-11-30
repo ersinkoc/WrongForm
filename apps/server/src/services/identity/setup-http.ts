@@ -1,26 +1,29 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { v } from '@oxog/vld'
-import { createFirstPlatformAdminInDatabase, firstPlatformAdminSchema, hasPlatformAdmin, opaqueTokenSchema, WfError } from '@wrongform/kernel'
+import { createFirstPlatformAdminInDatabase, firstPlatformAdminSetupSchema, hasPlatformAdmin, opaqueTokenSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 
 const path = '/api/v1/setup'
-const statusSchema = v.strictObject({ required: v.boolean() })
+const statusSchema = v.strictObject({ required: v.boolean(), publicUrl: v.string().exactOptional() })
 const noStore = { 'Cache-Control': 'no-store' }
 
 export function createSetupRoutes(database: DatabasePools, setupKeyDigest: Uint8Array, publicUrl: string): readonly HttpRoute[] {
   const publicOrigin = new URL(publicUrl).origin
   const status: HttpRoute = {
     method: 'get', path, operationId: 'setupStatus', summary: 'Check if the first administrator is required',
+    parameters: [{ in: 'query', name: 'defaults', required: false, schema: v.literal('1') }],
     responses: { 200: { description: 'Installation setup status', schema: statusSchema } },
-    async handler() {
-      return jsonResponse({ required: !await database.withPlatform('identity', hasPlatformAdmin) }, 200, noStore)
+    async handler({ request }) {
+      const required = !await database.withPlatform('identity', hasPlatformAdmin)
+      const includeDefaults = new URL(request.url).searchParams.get('defaults') === '1'
+      return jsonResponse({ required, ...(required && includeDefaults && { publicUrl: publicOrigin }) }, 200, noStore)
     },
   }
   const create = jsonBodyRoute({
     method: 'post', path, operationId: 'createFirstAdministrator', summary: 'Create the first platform administrator',
-    body: firstPlatformAdminSchema, maxBodyBytes: 16_384,
+    body: firstPlatformAdminSetupSchema, maxBodyBytes: 16_384,
     responses: {
       204: { description: 'Administrator created' }, 403: { description: 'Invalid installation key or origin' },
       409: { description: 'An administrator already exists or the email is in use' },

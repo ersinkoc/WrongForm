@@ -1,4 +1,4 @@
-import { WfError } from '@wrongform/kernel'
+import { resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
 import type { EventConsumers, SecretKeyRing, WrongformKernelOptions } from '@wrongform/kernel'
 import { deliveryEnvelope, invitationSecretAddress, isInvitationToken, readPendingInvitation } from './invitation-records.js'
 
@@ -26,7 +26,8 @@ export function registerTenantInvitationDelivery({ consumers, notify, publicUrl,
         Buffer.from(ciphertext, 'base64url'), keyVersion)
       if (isInvitationToken(token, invite)) {
         if (!notify) throw new WfError('plugin.unavailable', 'Invitation delivery is not configured')
-        const link = new URL('/admin/invitations/accept', base)
+        const origin = await resolveInstallationPublicUrl(transaction, base)
+        const link = new URL('/admin/invitations/accept', origin)
         link.hash = token
         signal.throwIfAborted()
         await notify.send({ to: invite.email, locale: invite.locale, template: 'invite', data: { url: link.href, tenantName: invite.tenantName } })

@@ -3,6 +3,8 @@
   "setup.intro": "Create the first platform administrator.",
   "setup.key": "Installation key",
   "setup.keyHelp": "Use the key from the setup-key file on your server.",
+  "setup.publicUrl": "Public URL",
+  "setup.publicUrlHelp": "Enter the address recipients will use for sign-in and invitation links, for example https://forms.example.com.",
   "setup.name": "Name",
   "setup.confirmPassword": "Confirm password",
   "setup.create": "Create administrator",

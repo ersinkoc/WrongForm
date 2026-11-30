@@ -1,6 +1,11 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, index, inet, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, index, inet, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
 import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+
+export const installationSettings = core.table('installation_settings', {
+  singleton: boolean('singleton').primaryKey().default(true),
+  publicUrl: text('public_url').notNull(),
+}, table => [check('installation_settings_singleton_check', sql`${table.singleton}`)])
 
 export const rateLimitBuckets = core.table('rate_limit_buckets', {
   key: text('key').notNull(),

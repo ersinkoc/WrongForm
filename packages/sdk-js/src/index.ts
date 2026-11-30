@@ -105,11 +105,12 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
 
   return {
     profile: (signal?: AbortSignal) => json(send('/me', 'GET', undefined, signal), profileSchema),
-    async setupStatus(signal?: AbortSignal) {
-      const response = await send('/setup', 'GET', undefined, signal, { acceptStatus: 404 })
+    async setupStatus(signal?: AbortSignal): Promise<v.infer<typeof setupStatusSchema>> {
+      const response = await send('/setup?defaults=1', 'GET', undefined, signal, { acceptStatus: 404 })
       return response.status === 404 ? { required: false } : json(Promise.resolve(response), setupStatusSchema)
     },
-    async createFirstAdministrator(key: string, input: { readonly name: string; readonly email: string; readonly password: string }) {
+    async createFirstAdministrator(key: string,
+      input: { readonly name: string; readonly email: string; readonly password: string; readonly publicUrl?: string }) {
       await send('/setup', 'POST', input, undefined, { headers: { 'X-WF-Setup-Key': key } })
     },
     login: (email: string, password: string) => json(send('/auth/login', 'POST', { email, password }), loginSchema),

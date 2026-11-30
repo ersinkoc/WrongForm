@@ -9,7 +9,7 @@ docker compose -f deploy/docker-compose.yml up -d --build --wait
 docker compose -f deploy/docker-compose.yml exec -T app cat /var/lib/wrongform/setup-key
 ```
 
-[Yönetim arayüzünü açın](http://localhost:3000/admin/). Kurulum ekranına ikinci komutun verdiği anahtarı ve ilk yöneticinin bilgilerini girin. Hesap oluşturulduktan sonra parolanızla giriş yapıp doğrulama uygulamanızı kurun.
+[Yönetim arayüzünü açın](http://localhost:3000/admin/). Kurulum ekranına ikinci komutun verdiği anahtarı ve ilk yöneticinin bilgilerini girin. Giriş ve davet bağlantılarında kullanılacak dış erişim adresini burada düzenleyebilirsiniz. Hesap oluşturulduktan sonra parolanızla giriş yapıp doğrulama uygulamanızı kurun.
 
 İlk yöneticiyi komut satırından da oluşturabilirsiniz.
 
@@ -22,7 +22,7 @@ docker compose -f deploy/docker-compose.yml exec -T app wrongform create-platfor
 
 CLI için parola dosyasını önceden hazırlayın. İlk yönetici oluşturulduğunda kurulum anahtarı kullanımdan kalkar.
 
-Compose, PostgreSQL'i kendi ağı içinde tutar. Kurulum anahtarı, veritabanı parolası ve hesap verileri named volume'larda saklanır. Host portunu `WRONGFORM_PORT`, dış URL'yi `WRONGFORM_PUBLIC_URL` ile belirleyebilirsiniz. Mailpit'i açmak için `docker compose` komutuna `--profile mail` ekleyin.
+Compose, PostgreSQL'i kendi ağı içinde tutar. Kurulum anahtarı, veritabanı parolası ve hesap verileri named volume'larda saklanır. Host portunu `WRONGFORM_PORT`, dağıtımın varsayılan dış adresini `WRONGFORM_PUBLIC_URL` ile belirleyebilirsiniz. Sihirbazda kaydedilen adres, dağıtım yeniden başlatıldığında da giriş ve davet bağlantılarında kullanılır. TLS ve proxy ayarlarını dağıtımda yapın. Mailpit'i açmak için `docker compose` komutuna `--profile mail` ekleyin.
 
 `deploy/smoke.sh` ayrı bir Compose projesinde imajı, ilk yönetici girişini ve yeniden başlatmayı doğrular.
 

@@ -42,6 +42,15 @@ Tenant içi rol ve workspace referansları `(tenant_id, id)` çiftine bağlanır
 
 ## 3. Platform ve kimlik (Faz 1)
 
+Açık bağlantılarda kullanılan kurulum adresi globaldir. Tarayıcıdan ilk yönetici oluşturulurken hesap ve denetim satırıyla aynı transaction'da yazılır. `singleton` anahtarı tek satırı zorunlu kılar. Platform rolü tablonun sahibidir. Uygulama rolü, tenant davet işinde yalnız public URL sütununu okuyabilir.
+
+```sql
+core.installation_settings (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  public_url text NOT NULL
+)
+```
+
 ```sql
 core.plans (
   id text PK, name text NOT NULL,

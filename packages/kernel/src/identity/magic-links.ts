@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import type { MagicLinkIdentity } from '@wrongform/plugin-sdk'
+import { resolveInstallationPublicUrl } from '../config/installation-public-url.js'
 import type { DatabasePools } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import { passwordCredentialsSchema } from './passwords.js'
@@ -32,7 +33,8 @@ export function createIdentityMagicLinks(db: Pick<DatabasePools, 'withPlatform'>
         `, [checked.data.email, digestOpaqueToken(token)])
         if (!row) return null
         const { email, locale } = delivery.parse(row)
-        return { recipient: email, locale, url: new URL(`/api/v1/auth/magic-link/${token}`, base).href }
+        const origin = await resolveInstallationPublicUrl(sql, base)
+        return { recipient: email, locale, url: new URL(`/api/v1/auth/magic-link/${token}`, origin).href }
       })
     },
     redeem(token, origin) { return sessions.redeemMagicLink(token, origin) },

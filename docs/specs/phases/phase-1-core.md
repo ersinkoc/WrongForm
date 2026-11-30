@@ -1194,13 +1194,23 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Temiz kurulumda yönetim girişi sihirbaza açılır. Anahtar veya gönderilen origin geçersizse hesap yazılmaz. Anahtar URL ve yanıtlarda görünmez. CLI ve HTTP eşzamanlı çalışsa da en çok bir hesap oluşturulur. Hesap oluşturulduktan sonra sihirbaz kapanır. Tarayıcı, parola ve MFA ile panele ulaşır.
 - Doğrulama: Chromium ilk hesabı oluşturup parola ve TOTP ile platform ekranına ulaştı. PostgreSQL eşzamanlı CLI ve HTTP kurulumunda tek hesap ve tek denetim kaydı yazdı. `pnpm verify --maxWorkers=2`, `pnpm test:db`, `pnpm build` ve `deploy/smoke.sh` başarılı.
 
+### P1-T24f — Sihirbazda dış erişim adresi
+
+- [x] Durum
+- Bağımlılık: P1-T17d, P1-T18h, P1-T24e
+- Referans: `01 §3–§4`, `03 §3`, `07 §3, §4.1`, `ADR 0111`
+- Dosyalar: `packages/kernel/{migrations/0018_installation_settings.sql,src/{config/installation-public-url*,db/migrate.test.ts,identity/{platform-admin*,magic-links*},index.ts}}`, `packages/postgres/src/{schema/{operations.ts,phase-1-schema.test.ts},setup.integration.test.ts,configured-server.integration.test.ts}`, `apps/server/src/services/{identity/setup-http.ts,tenancy/invitation-delivery.ts}`, `packages/sdk-js/src/*`, `apps/admin/{src/{main.tsx,pages/setup/*},locales/*}`, `tooling/db-tests/phase-1-rls.sql`, `README.md`
+- İş: Kurulum ekranında dağıtım adresini varsayılan göster, düzenlenen HTTP(S) origin'i ilk yöneticiyle birlikte kaydet. API ve worker yeni giriş ve davet bağlantılarını kalıcı adresten üretir.
+- Kabul kriterleri: Geçersiz adres hesap veya kurulum kaydı yazmaz. Hesap, adres ve kimlik denetimi birlikte commit veya rollback olur. CLI yarışı yalnız kazanan işlemin verisini bırakır. Başarılı tarayıcı kurulumundan sonra aynı dağıtımda ve yeniden başlatmada e-posta bağlantıları kayıtlı adresi kullanır. Mevcut kurulumlar ve CLI ile kurulanlar dağıtım adresini kullanmaya devam eder.
+- Doğrulama: Chromium, kaydedilen kanonik adresi ve giriş akışını doğruladı. PostgreSQL testleri denetim hatasında geri almayı, CLI yarışını, ayrı worker ile davet ve yeniden başlatılan süreçle giriş bağlantısı üretimini kapsadı. `pnpm verify --maxWorkers=2`, `pnpm test:db`, `pnpm build` ve `deploy/smoke.sh` başarılı.
+
 ### P1-T24 — Paketleme ve kurulum
 - [ ] Durum
-- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T17e
+- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T24f, P1-T17e
 - Referans: `01 §3`, `02 §1`
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
-- Kalan kurulum adımları: SMTP ve public URL ayarlarını sihirbaza ekle ve temiz kurulumda birlikte doğrula.
+- Kalan kurulum adımı: SMTP ayarını sihirbaza ekle ve temiz kurulumda diğer adımlarla birlikte doğrula.
 - Kabul kriterleri: Temiz makinede `docker compose up` → sihirbaz → giriş 5 dakikadan kısa sürede.
 
 ### P1-T25a — Node ve tarayıcılarda izomorfik doğrulama

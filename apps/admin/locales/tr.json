@@ -3,6 +3,8 @@
   "setup.intro": "İlk platform yöneticisini oluşturun.",
   "setup.key": "Kurulum anahtarı",
   "setup.keyHelp": "Sunucunuzdaki setup-key dosyasında yer alan anahtarı kullanın.",
+  "setup.publicUrl": "Dış erişim adresi",
+  "setup.publicUrlHelp": "Giriş ve davet bağlantılarının açılacağı adresi girin. Örneğin https://forms.example.com.",
   "setup.name": "Ad",
   "setup.confirmPassword": "Parolayı doğrula",
   "setup.create": "Yöneticiyi oluştur",

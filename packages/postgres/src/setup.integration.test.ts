@@ -14,6 +14,7 @@ import { withTestDatabase } from './test-database.js'
 
 const key = Buffer.alloc(32, 19).toString('base64url')
 const account = { name: 'First Operator', email: 'operator@example.test', password: 'WrongForm Browser Setup Passphrase' }
+const installedUrl = 'https://portal.example.test:8443'
 const plugins = [passwordInstallation, totpInstallation]
 const dbTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
 
@@ -40,7 +41,7 @@ async function withSetupServer(run: (base: string, pool: DatabasePool) => Promis
   } finally { await rm(directory, { recursive: true, force: true }) }
 }
 
-function submit(base: string, headers: Record<string, string>, input = account) {
+function submit(base: string, headers: Record<string, string>, input: typeof account & { readonly publicUrl?: string } = account) {
   return fetch(`${base}/api/v1/setup`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(input),
   })
@@ -51,6 +52,7 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
     const status = await fetch(`${base}/api/v1/setup`)
     expect(status.headers.get('cache-control')).toBe('no-store')
     expect(await status.json()).toEqual({ required: true })
+    expect(await (await fetch(`${base}/api/v1/setup?defaults=1`)).json()).toEqual({ required: true, publicUrl: 'http://127.0.0.1' })
     const refusedHeaders: readonly Record<string, string>[] = [
       {}, { 'X-WF-Setup-Key': 'invalid' }, { 'X-WF-Setup-Key': key, Origin: 'https://elsewhere.example.test' },
     ]
@@ -61,7 +63,16 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
       expect(problem).toContain('auth.invalid_setup_key')
       expect(problem).not.toContain(key)
     }
+    const setupHeaders = { 'X-WF-Setup-Key': key }
+    const malformed = await submit(base, setupHeaders, { ...account, publicUrl: 'https://portal.example.test/path' })
+    expect(malformed.status).toBe(422)
+    expect(await malformed.json()).toMatchObject({ issues: [{ path: ['publicUrl'] }] })
+    await pool.query("ALTER TABLE core.audit_log ADD CONSTRAINT setup_audit_fixture CHECK (action <> 'auth.platform_admin.created')")
+    try {
+      expect((await submit(base, setupHeaders, { ...account, publicUrl: installedUrl })).status).toBe(500)
+    } finally { await pool.query('ALTER TABLE core.audit_log DROP CONSTRAINT setup_audit_fixture') }
     expect(await pool.query('SELECT id FROM core.users')).toHaveLength(0)
+    expect(await pool.query('SELECT public_url FROM core.installation_settings')).toEqual([])
 
     const browser = await chromium.launch()
     try {
@@ -72,6 +83,9 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
       await browserExpect(page.getByRole('heading', { name: 'Set up WrongForm' })).toBeVisible()
       expect(new URL(page.url()).pathname).toBe('/admin/setup')
       await page.getByLabel('Installation key').fill(key)
+      const address = page.getByRole('textbox', { name: 'Public URL', exact: true })
+      await browserExpect(address).toHaveValue('http://127.0.0.1')
+      await address.fill(`${installedUrl}/`)
       await page.getByRole('textbox', { name: 'Name', exact: true }).fill(account.name)
       await page.getByLabel('Email address').fill(account.email)
       await page.getByLabel(/^Password\b/u).fill(account.password)
@@ -88,7 +102,8 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
       expect(response.url()).not.toContain(key)
       await browserExpect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
       expect(new URL(page.url()).searchParams.get('returnTo')).toBe('/admin/platform/tenants')
-      expect(await (await fetch(`${base}/api/v1/setup`)).json()).toEqual({ required: false })
+      expect(await (await fetch(`${base}/api/v1/setup?defaults=1`)).json()).toEqual({ required: false })
+      expect(await pool.query('SELECT public_url FROM core.installation_settings')).toEqual([{ public_url: installedUrl }])
       expect((await submit(base, { 'X-WF-Setup-Key': key })).status).toBe(409)
 
       await page.getByLabel('Email address').fill(account.email)
@@ -110,7 +125,7 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
 dbTest('serializes HTTP setup and the CLI provisioning entry point', async () => {
   await withSetupServer(async (base, pool) => {
     const [web, cli] = await Promise.all([
-      submit(base, { 'X-WF-Setup-Key': key }),
+      submit(base, { 'X-WF-Setup-Key': key }, { ...account, publicUrl: installedUrl }),
       createFirstPlatformAdmin(pool, { ...account, email: 'cli@example.test' }).then(() => 204, (error: unknown) => {
         expect(error).toMatchObject({ code: 'conflict.platform_admin_exists' })
         return 409
@@ -120,5 +135,6 @@ dbTest('serializes HTTP setup and the CLI provisioning entry point', async () =>
     expect(await (await fetch(`${base}/api/v1/setup`)).json()).toEqual({ required: false })
     expect(await pool.query('SELECT id FROM core.users WHERE is_platform_admin')).toHaveLength(1)
     expect(await pool.query("SELECT id FROM core.audit_log WHERE action = 'auth.platform_admin.created'")).toHaveLength(1)
+    expect(await pool.query('SELECT public_url FROM core.installation_settings')).toEqual(web.ok ? [{ public_url: installedUrl }] : [])
   })
 }, 60_000)

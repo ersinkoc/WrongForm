@@ -18,8 +18,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 23 THEN
-    RAISE EXCEPTION 'The Phase 1 core migrations must create 23 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 24 THEN
+    RAISE EXCEPTION 'The Phase 1 core migrations must create 24 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.platform_creation_requests', 'SELECT,INSERT,UPDATE,DELETE') THEN
     RAISE EXCEPTION 'Tenant connection can access platform creation requests';
@@ -27,6 +27,11 @@ BEGIN
   IF has_table_privilege('wrongform_app', 'core.users', 'SELECT') OR
      has_table_privilege('wrongform_app', 'core.tenant_member_directory', 'INSERT,UPDATE,DELETE') THEN
     RAISE EXCEPTION 'Tenant connection has broad identity privileges';
+  END IF;
+  IF has_table_privilege('wrongform_app', 'core.installation_settings', 'SELECT,INSERT,UPDATE,DELETE') OR
+     has_column_privilege('wrongform_app', 'core.installation_settings', 'singleton', 'SELECT') OR
+     NOT has_column_privilege('wrongform_app', 'core.installation_settings', 'public_url', 'SELECT') THEN
+    RAISE EXCEPTION 'Tenant connection must have read access to the public URL column only';
   END IF;
 END
 $$;

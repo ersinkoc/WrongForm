@@ -77,7 +77,9 @@ function SignInEntry({ url, atSetup }: { readonly url: URL; readonly atSetup: bo
     if (setup.kind === 'error') {
       return <><RequestError error={setup.error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>
     }
-    return setup.value.required ? <Setup destination={destination} /> : <Redirect path={loginPath(destination)} />
+    return setup.value.required
+      ? <Setup destination={destination} publicUrl={setup.value.publicUrl ?? url.origin} />
+      : <Redirect path={loginPath(destination)} />
   }
   if (setup.kind === 'ready' && setup.value.required) {
     const path = destination === homePath ? setupPath : `${setupPath}?${new URLSearchParams({ returnTo: destination })}`
