@@ -1084,7 +1084,7 @@ packages:
       typescript: '>=5.0.0'
 
   '@oxog/config@file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz':
-    resolution: {integrity: sha512-78QzGIN1ElF8tOh2y8O7MQYwL31cely5jtyYHbOiDkUx4OArFwI/YqppmXHp0O0xQicIuvSONg81e75Pm85H8w==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz}
+    resolution: {integrity: sha512-ZwluHbL9AnlCcR9bGWvUw9ht+U/NlQ3TiBsPUsSPlUUEpUJS88HaUg9ZytB1dfZBT4Y79sGqonBtJ8r+Jiwqlw==, tarball: file:../../home/ersinkoc/Codebox/WrongForm/.temp_files/upstream-phase1/packages/oxog-config-1.0.1.tgz}
     version: 1.0.1
     engines: {node: '>=18'}
 
