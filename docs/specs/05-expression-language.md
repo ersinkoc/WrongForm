@@ -215,6 +215,10 @@ Engine, şemayı **hücrelere** ayırır. Her hücre bir ifade ve bir sonuç ta�
 
 `Text` interpolasyonları hücre değildir; render anında mevcut duruma göre değerlendirilir.
 
+Değer yolu data key ve sıfır tabanlı repeat indeksinden oluşur. Section değer yoluna girmez. Hücre adresi, şablon hücre kimliğine varsa satır yolunu `@` işaretinden sonra ekler. Örneğin `nd_05.value@children.2`. `getState()` her çağrıda saklanan değerlerin ve etkin hücrelerin bir anlık görüntüsünü verir.
+
+Yeni satırların örneklenmesi de değerlendirme bütçesinden düşer. Bu sırada her satırın şablon hücreleri için yer ayrılır.
+
 ### 9.2 Etkin değer ve görünürlük
 
 - **Etkin görünürlük** = node'un `visible` sonucu ∧ tüm atalarının (container, repeat öğesi, sayfa) etkin görünürlüğü.
@@ -222,6 +226,7 @@ Engine, şemayı **hücrelere** ayırır. Her hücre bir ifade ve bir sonuç ta�
 - Saklanan değer gizlenince silinmez (kullanıcı koşulu geri alırsa değeri geri gelir); gönderimde atılır.
 - Hesaplanan (`value` ifadeli) alanların saklanan değeri her değerlendirmede ifadeden yazılır; kullanıcı düzenleyemez.
 - `default` sadece alan ilk kez örneklendiğinde ve saklanan değer `undefined` iken uygulanır.
+- Alan tipi katkıları düzenleme sırasında normalizasyon sağlayabilir. Hesaplanan veya readonly alanlar `setValue` ile yazılamaz. Dinamik repeat sayısı alt ve üst sınırlar arasında bir tamsayıya indirilir. Daralan satırların verisi taslakta kalır. Etkin hücreler satır geri geldiğinde örneklenir ve bir kez uygulanmış varsayılanlar korunur.
 
 ### 9.3 Bağımlılık grafiği
 
@@ -238,9 +243,11 @@ Engine, şemayı **hücrelere** ayırır. Her hücre bir ifade ve bir sonuç ta�
 `setValue(path, v)`:
 1. Saklanan değeri yaz (tipin `normalize` fonksiyonundan geçirerek).
 2. Kirli küme = bu key'e geçişli bağımlı hücreler.
-3. Kirli hücreleri topolojik sırada yeniden hesapla; sonucu değişmeyen hücrenin bağımlılarını kirli kümeden çıkar (erken kesme).
+3. Kirli hücreleri topolojik sırada yeniden hesapla. Her hücre, etkin sonucu değiştiğinde doğrudan bağımlılarını kirli işaretler. Birden çok değişmiş girdisi olan hücre sırada bir kez çalışır.
 4. Repeat `count` hücresi değiştiyse öğe sayısını ayarla, yeni öğelerin hücrelerini örnekle.
 5. Abonelere değişen hücre adreslerini bildir.
+
+Boş bir düzenleme abone bildirimi üretmez. Değişiklik kümesi, değişmiş veya kaldırılmış hücre ve node adreslerini ve saklanan değer yollarını taşır. Bir repeat ekleme/silme işlemi indeksleri değiştirdiğinde kapsam hücreleri yeniden örneklenir.
 
 ### 9.5 Doğrulama
 
@@ -299,7 +306,7 @@ interface FormEngine {
 }
 
 interface FormState {
-  values: FormValues                     // saklanan değerler
+  values: ExprRecord                     // taslakta saklanan JSON değerleri
   cells: Map<CellAddress, CellResult>
   nodes: Map<NodeInstanceId, NodeState>  // 'nd_05' veya 'nd_05@children.2'
   pages: Map<PageId, { visible: boolean; visited: boolean }>

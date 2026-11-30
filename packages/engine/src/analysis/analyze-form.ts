@@ -10,6 +10,7 @@ import { checkRegexSafety } from './regex-safety.js'
 import { expectedType, inspectExpression } from './refs.js'
 import type { ExprBinding, ExpressionScope, StaticIssue } from './refs.js'
 import type { ExprFunctionSignature, ExprType } from './types.js'
+import type { ExprFunctionDef } from '../stdlib/types.js'
 
 type Path = Issue['path']
 type Bindings = ReadonlyMap<string, ExprBinding>
@@ -19,11 +20,12 @@ export interface EngineFieldDefinition {
   exprType: ExprType | ((props: Props) => ExprType)
   propsSchema?: Pick<v.Schema<unknown, unknown, unknown>, 'safeParse'>
   expressions?: Readonly<Record<string, ExprType>>
+  normalize?: (raw: unknown, props: Props) => unknown
 }
 
 export interface EngineRegistry {
   fields: ReadonlyMap<string, EngineFieldDefinition>
-  functions: ReadonlyMap<string, ExprFunctionSignature>
+  functions: ReadonlyMap<string, ExprFunctionSignature | ExprFunctionDef>
 }
 
 export interface AnalysisIssue {
@@ -253,8 +255,11 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
   const locations = nodeLocations(schema)
   const fieldTypes = new Map<NodeId, ExprType>()
   const navRules = new Map<Page, Input[]>()
+  const repeatOwners = new Map<string, Node | undefined>(locations.map(location => [location.node.id, location.repeat?.node]))
   const add = (id: string, path: Path, context: Bindings, expected: ExprType, source?: string | boolean, inputs?: readonly string[]): void => {
-    definitions.set(id, { path, context, expected, ...(source !== undefined && { source }), ...(inputs && { inputs }) })
+    const owner = typeof path[1] === 'string' ? repeatOwners.get(path[1]) : undefined
+    const prerequisites = typeof owner?.props.count === 'string' ? [...inputs ?? [], `${owner.id}.count`] : inputs
+    definitions.set(id, { path, context, expected, ...(source !== undefined && { source }), ...(prerequisites && { inputs: prerequisites }) })
   }
   const addInline = (path: Path, context: Bindings, expected: ExprType, source: string): Input => {
     const input = { path, context, expected, source }
@@ -312,7 +317,6 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
       add(`${id}.${name}`, [...path, ...suffix], context, type, source, inputs)
     }
     const visibility = [`${parent?.node.id ?? page.id}.visible`]
-    if (typeof repeat?.node.props.count === 'string') visibility.push(`${repeat.node.id}.count`)
     addNode('visible', ['logic', 'visible'], 'boolean', node.logic?.visible ?? true, visibility)
     addNode('enabled', ['logic', 'enabled'], 'boolean', node.logic?.enabled ?? true, parent ? [`${parent.node.id}.enabled`] : [])
     addNode('required', ['logic', 'required'], 'boolean', node.logic?.required ?? false)
@@ -401,7 +405,10 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
   addText(schema.print.header, ['print', 'header'], printScope)
   addText(schema.print.footer, ['print', 'footer'], printScope)
 
-  const scope = (context: Bindings): ExpressionScope => ({ roots, context, functions: registry.functions })
+  const functions = new Map([...registry.functions].map(([name, definition]) =>
+    [name, 'signature' in definition ? definition.signature : definition],
+  ))
+  const scope = (context: Bindings): ExpressionScope => ({ roots, context, functions })
   const dependencies = new Map<string, readonly string[]>()
   for (const [id, input] of definitions) {
     parseInput(input, diagnostics)
