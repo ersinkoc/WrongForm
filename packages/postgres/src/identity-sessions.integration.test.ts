@@ -1,23 +1,13 @@
 import { createHash } from 'node:crypto'
 import { createIdentitySessions, newId, runCoreMigrations } from '@wrongform/kernel'
-import type { DatabasePool, DatabasePools } from '@wrongform/kernel'
+import type { DatabasePool, PermissionSet } from '@wrongform/kernel'
+import { createHttpApp, createSessionManagementRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const databaseTests = process.env.WRONGFORM_DATABASE_TESTS === '1'
 const masterKey = new Uint8Array(32).fill(7)
-
-function platform(pool: DatabasePool): Pick<DatabasePools, 'withPlatform'> {
-  return {
-    withPlatform(operation, run) {
-      expect(operation).toBe('identity')
-      return pool.transaction(async sql => {
-        await sql.query('SET LOCAL ROLE wrongform_platform')
-        return run(sql)
-      })
-    },
-  }
-}
 
 async function addUser(pool: DatabasePool, platformAdmin = false) {
   const id = newId('usr')
@@ -30,7 +20,7 @@ test.runIf(databaseTests)('persists only the hash and manages sliding expiry, re
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const userId = await addUser(pool)
-    const sessions = createIdentitySessions(platform(pool), { masterKey })
+    const sessions = createIdentitySessions(identityDatabase(pool), { masterKey })
     const issued = await sessions.issue(userId, { mfaSatisfied: false, ip: '127.0.0.1', userAgent: 'Fixture' })
     const digest = createHash('sha256').update(issued.token).digest('hex')
     expect(await pool.query(`SELECT token_hash, user_agent, host(ip) AS ip FROM core.sessions WHERE id = $1`, [issued.id]))
@@ -59,7 +49,7 @@ test.runIf(databaseTests)('withholds MFA access and does not renew the pending l
     const admin = await addUser(pool, true)
     const enrolled = await addUser(pool)
     await pool.query(`INSERT INTO core.auth_identities (id, user_id, provider, subject) VALUES ($1, $2, 'totp', $2)`, [newId('aid'), enrolled])
-    const sessions = createIdentitySessions(platform(pool), { masterKey })
+    const sessions = createIdentitySessions(identityDatabase(pool), { masterKey })
     for (const userId of [admin, enrolled]) {
       const pending = await sessions.issue(userId, { mfaSatisfied: false })
       expect(pending.mfaPending).toBe(true)
@@ -67,7 +57,7 @@ test.runIf(databaseTests)('withholds MFA access and does not renew the pending l
       const verified = await sessions.issue(userId, { mfaSatisfied: true })
       expect(await sessions.verify(verified.token)).toMatchObject({ mfaPending: false, mfaVerifiedAt: expect.any(Date) })
     }
-    const noPlatformRule = createIdentitySessions(platform(pool), { masterKey, mfaRequiredForPlatformAdmins: false })
+    const noPlatformRule = createIdentitySessions(identityDatabase(pool), { masterKey, mfaRequiredForPlatformAdmins: false })
     expect(await noPlatformRule.issue(admin, { mfaSatisfied: false })).toMatchObject({ mfaPending: false })
     expect(await noPlatformRule.issue(enrolled, { mfaSatisfied: false })).toMatchObject({ mfaPending: true })
   })
@@ -77,7 +67,7 @@ test.runIf(databaseTests)('rechecks expiry and revocation after waiting for the 
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const userId = await addUser(pool)
-    const sessions = createIdentitySessions(platform(pool), { masterKey })
+    const sessions = createIdentitySessions(identityDatabase(pool), { masterKey })
     for (const change of ['expired', 'revoked'] as const) {
       const issued = await sessions.issue(userId, { mfaSatisfied: false })
       const { verification } = await pool.transaction(async sql => {
@@ -106,7 +96,7 @@ test.runIf(databaseTests)('sees a newly activated factor when session issuance w
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const userId = await addUser(pool)
-    const sessions = createIdentitySessions(platform(pool), { masterKey })
+    const sessions = createIdentitySessions(identityDatabase(pool), { masterKey })
     const { issuance } = await pool.transaction(async sql => {
       await sql.query('SELECT id FROM core.users WHERE id = $1 FOR UPDATE', [userId])
       const issuance = sessions.issue(userId, { mfaSatisfied: false })
@@ -121,5 +111,109 @@ test.runIf(databaseTests)('sees a newly activated factor when session issuance w
       return { issuance }
     })
     expect(await issuance).toMatchObject({ userId, mfaPending: true })
+  })
+}, 20_000)
+
+test.runIf(databaseTests)('manages account visibility, tenant selection and logout through the HTTP application', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const userId = await addUser(pool)
+    const otherUser = await addUser(pool)
+    const administrator = await addUser(pool, true)
+    await pool.query(`INSERT INTO core.plans (id, name, limits) VALUES ('fixture', 'Fixture', '{}')`)
+    const first = { id: newId('tnt'), role: newId('rol') }
+    const second = { id: newId('tnt'), role: newId('rol') }
+    const suspended = { id: newId('tnt'), role: newId('rol') }
+    const foreign = { id: newId('tnt'), role: newId('rol') }
+    const invited = { id: newId('tnt'), role: newId('rol') }
+    for (const [slug, tenant] of Object.entries({ first, second, suspended, foreign, invited })) {
+      await pool.query(`INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1, $2, $2, $3, 'fixture')`,
+        [tenant.id, slug, slug === 'suspended' ? 'suspended' : 'active'])
+      await pool.query(`INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ($1, $2, 'editor', 'Editor', '{}')`,
+        [tenant.role, tenant.id])
+      await pool.query(`INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status) VALUES ($1, $2, $3, $4, $5)`,
+        [newId('mem'), tenant.id, slug === 'foreign' ? otherUser : userId, tenant.role, slug === 'invited' ? 'invited' : 'active'])
+    }
+    const sessions = createIdentitySessions(identityDatabase(pool), { masterKey })
+    const issued = await sessions.issue(userId, { mfaSatisfied: false })
+    const another = await sessions.issue(userId, { mfaSatisfied: false })
+    const pending = await sessions.issue(administrator, { mfaSatisfied: false })
+    const workspaceId = newId('wsp')
+    const resolvePermissions = vi.fn<(_userId: string, _tenantId: string) => Promise<PermissionSet | null>>(async () => ({
+      tenant: new Set(['forms:read', 'forms:edit']), workspaces: new Map([[workspaceId, new Set(['forms:read'])]]),
+    }))
+    const app = createHttpApp({
+      version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+      routes: createSessionManagementRoutes({ sessions, resolvePermissions }),
+    })
+    function request(path: string, session = issued, { tenantId, csrf = session.csrfToken }: { tenantId?: string; csrf?: string } = {}) {
+      const headers = new Headers({ cookie: sessionCookies(session).map(cookie => cookie.split(';', 1)[0]).join('; '), 'x-wf-csrf': csrf })
+      if (tenantId !== undefined) headers.set('Content-Type', 'application/json')
+      return app.fetch(new Request(`https://wrongform.test/api/v1/${path}`, {
+        method: path === 'me' ? 'GET' : 'POST', headers,
+        ...(tenantId !== undefined && { body: JSON.stringify({ tenantId }) }),
+      }))
+    }
+
+    const before = await request('me')
+    expect(before.status).toBe(200)
+    expect(before.headers.get('cache-control')).toBe('no-store')
+    expect(await before.json()).toEqual({
+      user: { id: userId, email: `${userId.toLowerCase()}@example.test`, name: 'Identity fixture', locale: 'tr', isPlatformAdmin: false },
+      memberships: [
+        { tenantId: first.id, tenantSlug: 'first', tenantName: 'first', roleId: first.role },
+        { tenantId: second.id, tenantSlug: 'second', tenantName: 'second', roleId: second.role },
+      ],
+      activeTenantId: null, permissions: { tenant: [], workspaces: {} },
+    })
+    expect(resolvePermissions).not.toHaveBeenCalled()
+    expect((await request('session/switch-tenant', issued, { tenantId: first.id, csrf: another.csrfToken })).status).toBe(403)
+    expect((await request('session/switch-tenant', issued, { tenantId: first.id, csrf: '' })).status).toBe(403)
+    expect((await request('session/switch-tenant', issued, { tenantId: 'invalid' })).status).toBe(422)
+    expect((await request('me', pending)).status).toBe(401)
+    expect((await request('session/switch-tenant', pending, { tenantId: first.id })).status).toBe(401)
+    for (const tenantId of [suspended.id, foreign.id, invited.id, newId('tnt')]) {
+      const denied = await request('session/switch-tenant', issued, { tenantId })
+      expect(denied.status).toBe(403)
+      expect(await denied.json()).toMatchObject({ code: 'auth.forbidden' })
+    }
+    expect((await request('session/switch-tenant', issued, { tenantId: first.id })).status).toBe(204)
+    expect(await (await request('me')).json()).toMatchObject({
+      activeTenantId: first.id, permissions: { tenant: ['forms:edit', 'forms:read'], workspaces: { [workspaceId]: ['forms:read'] } },
+    })
+    expect(resolvePermissions).toHaveBeenCalledExactlyOnceWith(userId, first.id)
+    expect(await sessions.verify(another.token)).toMatchObject({ tenantId: null })
+    resolvePermissions.mockResolvedValueOnce(null)
+    expect(await (await request('me')).json()).toMatchObject({ activeTenantId: null, permissions: { tenant: [], workspaces: {} } })
+
+    const { switchAfterRemoval } = await pool.transaction(async sql => {
+      await sql.query(`UPDATE core.memberships SET status = 'removed' WHERE tenant_id = $1 AND user_id = $2`, [first.id, userId])
+      const switchAfterRemoval = request('session/switch-tenant', another, { tenantId: first.id })
+      await vi.waitFor(async () => {
+        const [row] = await pool.query(`
+          SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+            AND wait_event_type = 'Lock' AND query LIKE '%FOR SHARE OF m, t%') AS waiting
+        `)
+        expect(row?.waiting).toBe(true)
+      }, { timeout: 2_000 })
+      return { switchAfterRemoval }
+    })
+    expect((await switchAfterRemoval).status).toBe(403)
+    expect(await sessions.verify(another.token)).toMatchObject({ tenantId: null })
+    expect(await (await request('me')).json()).toMatchObject({ activeTenantId: null, permissions: { tenant: [], workspaces: {} } })
+    expect(resolvePermissions).toHaveBeenCalledTimes(2)
+    expect((await request('session/switch-tenant', issued, { tenantId: second.id })).status).toBe(204)
+    expect(await sessions.verify(issued.token)).toMatchObject({ tenantId: second.id })
+    await pool.query(`UPDATE core.tenants SET status = 'suspended' WHERE id = $1`, [second.id])
+    expect((await request('auth/logout', issued, { csrf: another.csrfToken })).status).toBe(403)
+    expect((await request('auth/logout', pending)).status).toBe(204)
+    expect(await sessions.verify(pending.token)).toBeNull()
+    const logout = await request('auth/logout')
+    expect(logout.status).toBe(204)
+    expect(logout.headers.getSetCookie()).toEqual([
+      'wf_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0', 'wf_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0',
+    ])
+    expect((await request('me')).status).toBe(401)
+    expect(await sessions.verify(another.token)).toMatchObject({ tenantId: null })
   })
 }, 20_000)

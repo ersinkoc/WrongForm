@@ -74,7 +74,7 @@ afterEach(async () => {
 
 const coreFiles = [
   '0001_core.sql', '0002_pgboss.sql', '0003_event_consumptions.sql', '0004_event_deliveries.sql', '0005_identity_lookup.sql',
-  '0006_magic_login_tokens.sql',
+  '0006_magic_login_tokens.sql', '0007_identity_memberships.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

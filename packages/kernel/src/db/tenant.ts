@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { WfError } from '../errors.js'
 import type { DatabasePool, SqlExecutor } from './pools.js'
 
-const tenantIdSchema = v.string().regex(/^tnt_[0-9A-HJKMNP-TV-Z]{26}$/)
+export const tenantIdSchema = v.string().regex(/^tnt_[0-9A-HJKMNP-TV-Z]{26}$/)
 
 export function scopedTransaction<Value>(
   pool: DatabasePool,

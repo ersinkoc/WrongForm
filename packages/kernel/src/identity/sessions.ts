@@ -2,6 +2,8 @@ import { v } from '@oxog/vld'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
+import { readAccountProfile } from './account-profile.js'
+import type { AccountProfile } from './account-profile.js'
 import { createSessionTokens } from './session-tokens.js'
 
 export const sessionTtlSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
@@ -33,10 +35,15 @@ interface SessionIssueOptions {
   readonly userAgent?: string | null
 }
 
+type SessionProof = Pick<IssuedAdminSession, 'token' | 'csrfToken'>
+
 export interface IdentitySessions {
   issue(userId: string, options: SessionIssueOptions): Promise<IssuedAdminSession>
   redeemMagicLink(token: string, options: Omit<SessionIssueOptions, 'mfaSatisfied'>): Promise<IssuedAdminSession | null>
   verify(token: string): Promise<AdminSession | null>
+  profile(userId: string): Promise<AccountProfile | null>
+  switchTenant(proof: SessionProof, tenantId: string): Promise<void>
+  logout(proof: SessionProof): Promise<void>
   revoke(token: string): Promise<boolean>
 }
 
@@ -62,13 +69,13 @@ function readSession(row: unknown, csrfToken: string): AdminSession {
   }
 }
 
-export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatform'>, {
+export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>, {
   masterKey, sessionTtlHours = 12, mfaRequiredForPlatformAdmins = true,
 }: IdentitySessionOptions): IdentitySessions {
   if (!sessionTtlSchema.safeParse(sessionTtlHours).success) {
     throw new WfError('validation.session_config', 'Invalid management session configuration')
   }
-  const { create, csrf, digest, valid } = createSessionTokens(masterKey)
+  const { create, csrf, digest, valid, matchesCsrf } = createSessionTokens(masterKey)
 
   async function issueInTransaction(sql: SqlExecutor, userId: string, { mfaSatisfied, ip = null, userAgent = null }: SessionIssueOptions) {
     const token = create()
@@ -90,6 +97,41 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     `, [newId('ses'), userId, digest(token), mfaSatisfied, ip, userAgent, mfaRequiredForPlatformAdmins, sessionTtlHours])
     if (!row) throw new WfError('auth.unauthenticated', 'Authentication is required')
     return { ...readSession(row, csrf(token)), token }
+  }
+
+  async function verifyInTransaction(sql: SqlExecutor, token: string): Promise<AdminSession | null> {
+    const [locked] = await sql.query(`
+      SELECT id FROM core.sessions WHERE token_hash = $1 AND revoked_at IS NULL FOR UPDATE
+    `, [digest(token)])
+    if (!locked) return null
+    if (typeof locked.id !== 'string') throw new WfError('db.invalid_session', 'Invalid management session returned from the database')
+    // Read the clock and user state in a new statement after any lock wait.
+    const [row] = await sql.query(`
+      WITH db_time AS MATERIALIZED (SELECT statement_timestamp() AS at), subject AS MATERIALIZED (
+        SELECT u.id, u.locale, u.is_platform_admin, (($3::boolean AND u.is_platform_admin) OR ${hasTotp}) AS mfa_required
+        FROM core.users u JOIN core.sessions current_session ON current_session.user_id = u.id
+        WHERE current_session.id = $1 AND u.status = 'active'
+      )
+      UPDATE core.sessions s
+      SET expires_at = CASE
+        WHEN s.mfa_verified_at IS NULL AND u.mfa_required THEN s.expires_at
+        ELSE db_time.at + $2::double precision * interval '1 hour'
+      END
+      FROM subject u, db_time
+      WHERE s.id = $1 AND s.user_id = u.id AND s.expires_at > db_time.at AND s.revoked_at IS NULL
+      RETURNING ${resultColumns}
+    `, [locked.id, sessionTtlHours, mfaRequiredForPlatformAdmins])
+    return row ? readSession(row, csrf(token)) : null
+  }
+
+  async function withSessionProof({ token, csrfToken }: SessionProof, run: (sql: SqlExecutor, session: AdminSession) => Promise<void>) {
+    if (!valid(token)) throw new WfError('auth.unauthenticated', 'Authentication is required')
+    if (!matchesCsrf(token, csrfToken)) throw new WfError('auth.csrf_invalid', 'The CSRF token is missing or invalid')
+    return database.withPlatform('identity', async sql => {
+      const session = await verifyInTransaction(sql, token)
+      if (!session) throw new WfError('auth.unauthenticated', 'Authentication is required')
+      await run(sql, session)
+    })
   }
 
   return {
@@ -120,29 +162,34 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     },
     async verify(token) {
       if (!valid(token)) return null
-      return database.withPlatform('identity', async sql => {
-        const [locked] = await sql.query(`
-          SELECT id FROM core.sessions WHERE token_hash = $1 AND revoked_at IS NULL FOR UPDATE
-        `, [digest(token)])
-        if (!locked) return null
-        if (typeof locked.id !== 'string') throw new WfError('db.invalid_session', 'Invalid management session returned from the database')
-        // Read the clock and user state in a new statement after any lock wait.
-        const [row] = await sql.query(`
-          WITH db_time AS MATERIALIZED (SELECT statement_timestamp() AS at), subject AS MATERIALIZED (
-            SELECT u.id, u.locale, u.is_platform_admin, (($3::boolean AND u.is_platform_admin) OR ${hasTotp}) AS mfa_required
-            FROM core.users u JOIN core.sessions current_session ON current_session.user_id = u.id
-            WHERE current_session.id = $1 AND u.status = 'active'
-          )
-          UPDATE core.sessions s
-          SET expires_at = CASE
-            WHEN s.mfa_verified_at IS NULL AND u.mfa_required THEN s.expires_at
-            ELSE db_time.at + $2::double precision * interval '1 hour'
-          END
-          FROM subject u, db_time
-          WHERE s.id = $1 AND s.user_id = u.id AND s.expires_at > db_time.at AND s.revoked_at IS NULL
-          RETURNING ${resultColumns}
-        `, [locked.id, sessionTtlHours, mfaRequiredForPlatformAdmins])
-        return row ? readSession(row, csrf(token)) : null
+      return database.withPlatform('identity', sql => verifyInTransaction(sql, token))
+    },
+    profile(userId) {
+      return database.withPlatform('identity', sql => readAccountProfile(sql, userId))
+    },
+    switchTenant(proof, tenantId) {
+      return withSessionProof(proof, async (sql, session) => {
+        if (session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
+        await database.withTenant(tenantId, async tenantSql => {
+          const [membership] = await tenantSql.query(`
+            SELECT m.id FROM core.memberships m JOIN core.tenants t ON t.id = m.tenant_id
+            WHERE m.tenant_id = $1 AND m.user_id = $2 AND m.status = 'active' AND t.status = 'active'
+            FOR SHARE OF m, t
+          `, [tenantId, session.userId])
+          if (!membership) throw new WfError('auth.forbidden', 'The target tenant is unavailable')
+          const [updated] = await sql.query(`
+            UPDATE core.sessions s SET active_tenant_id = $1
+            WHERE s.id = $2 AND s.user_id = $3 AND s.revoked_at IS NULL AND s.expires_at > statement_timestamp()
+              AND EXISTS (SELECT 1 FROM core.users u WHERE u.id = s.user_id AND u.status = 'active')
+            RETURNING s.id
+          `, [tenantId, session.id, session.userId])
+          if (!updated) throw new WfError('auth.unauthenticated', 'Authentication is required')
+        })
+      })
+    },
+    logout(proof) {
+      return withSessionProof(proof, async (sql, session) => {
+        await sql.query('UPDATE core.sessions SET revoked_at = clock_timestamp() WHERE id = $1', [session.id])
       })
     },
     async revoke(token) {

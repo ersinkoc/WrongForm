@@ -107,7 +107,7 @@ Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL
 - Magic link isteği hesap sorgulamadan kuyruğa alınır. Token işçi belleğinde üretilir, veritabanında yalnız özeti saklanır. GET onay formunu açar. Kullanıcı formu gönderdiğinde token ile oturum aynı transaction'da işlenir.
 - **TOTP:** RFC 6238, 30 sn, 6 hane, ±1 pencere; kurtarma kodları 10 adet, hash'li saklanır (`auth_identities.data`).
 - İlk TOTP kaydı oturum ve CSRF ile başlatılır. İlk kod doğrulaması faktörü etkinleştirir, diğer oturumları iptal eder ve mevcut oturum token'ını yeniler. Giriş doğrulamasında TOTP sayacı veya kurtarma kodu, oturum rotasyonuyla aynı transaction'da tüketilir.
-- **Oturum:** `wf_session` cookie (HttpOnly, Secure, SameSite=Lax), sunucu tarafında `sessions` tablosu, kayan son kullanma (varsayılan 12 sa), MFA zorunluysa `mfa_verified_at` olmadan sadece `/auth/mfa/*` uçları açık.
+- **Oturum:** `wf_session` cookie (HttpOnly, Secure, SameSite=Lax), sunucu tarafında `sessions` tablosu, kayan son kullanma (varsayılan 12 sa), MFA zorunluysa `mfa_verified_at` olmadan sadece `/auth/mfa/*` ve `/auth/logout` uçları açık.
 - Oturum deposu süre kontrolünü satır kilidini aldıktan sonra Postgres saatiyle yapar. Yeni oturum tenant seçilmeden oluşturulur. Etkin TOTP kaydı veya platform MFA kuralı uygulanıyorsa doğrulama bekleyen oturumun süresi ilk oluşturulduğu değerde kalır. Genel HTTP kimliği yalnız doğrulaması tamamlanmış oturumdan üretilir.
 - **Platform admin:** ilk kurulumda CLI veya kurulum sihirbazı ile oluşturulur; MFA zorunlu (`security.mfaRequiredForPlatformAdmins`, varsayılan true).
 
@@ -773,9 +773,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: `@oxog/mailer` ile `magic-link` ve `invite` şablonları. Çalışan Mailpit'ten bağlantı okuyarak HTTP akışını doğrula.
 - Açık bağımlılık: `@oxog/mailer` npm arşivi public ESM girişini içermiyor.
 
+### P1-T17f — Oturum profili, tenant seçimi ve çıkış
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T16e, P1-T17a
+- Referans: `03 §3, §11`, `07 §4.1`, bu dosya §2.4, `ADR 0085`
+- Dosyalar: `packages/kernel/{migrations/0007_identity_memberships.sql,src/{db/{migrate.test,tenant},index,identity/*}.ts}`, `apps/server/src/{api/schemas/identity,index,services/identity/*}.ts`, `packages/postgres/src/{identity-sessions.integration.test,identity-test-fixture,schema/identity}.ts`
+- İş: Oturumla profil ve çözümlenmiş izinleri döndür, aktif üyeliği olan tenant'a geçişi kaydet ve çıkışta mevcut oturumu iptal et.
+- Kabul kriterleri: Profil aktörün aktif üyelikleriyle sınırlanır. Tenant seçiminde RLS, aktif üyelik, askıya alma ve eşzamanlı üyelik kaybı doğrulanır. Oturum değişiklikleri CSRF gerektirir. Çıkış MFA bekleyen oturumda da çalışır, iki cookie'yi siler ve yalnız ilgili oturumu iptal eder.
+- Doğrulama: Postgres 19 üzerinde HTTP profil, tenant seçimi ve çıkış uçları çalıştırılır. Üyelik kaldırma işlemini bekleyen seçim reddedilir. Kapsam içi izinler, MFA ve CSRF kontrolleri ile cookie'lerin süresi doğrulanır.
+
 ### P1-T17 — Kimlik servisi ve auth eklentileri
 - [ ] Durum
-- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b, P1-T17c, P1-T17d, P1-T17e
+- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b, P1-T17c, P1-T17d, P1-T17e, P1-T17f
 - Referans: bu dosya §2.4, `07 §4.1`
 - Dosyalar: `apps/server/src/services/identity/*`, `plugins/auth-password`, `plugins/auth-magic-link`, `plugins/auth-totp`, `plugins/notify-smtp` (minimal: `notify.send({ to, template, data })`)
 - İş: kullanıcılar, şifre, oturumlar, magic link, TOTP + kurtarma kodları, `me`, tenant değiştirme, oturum iptali, rate limit, kimlik audit olayları. `notify-smtp`: `@oxog/mailer`, basit HTML+metin şablonları (`magic-link`, `invite`), i18n.

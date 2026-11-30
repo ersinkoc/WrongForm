@@ -14,7 +14,13 @@ const approvals = {
 
 export function identityDatabase(pool: DatabasePool): DatabasePools {
   return {
-    async withTenant() { throw new Error('Expected the platform identity or rate limit operation') },
+    withTenant(tenantId, run) {
+      return pool.transaction(async sql => {
+        await sql.query('SET LOCAL ROLE wrongform_app')
+        await sql.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId])
+        return run(sql)
+      })
+    },
     withPlatform(operation, run) {
       expect(['identity', 'rateLimit']).toContain(operation)
       return pool.transaction(async sql => {

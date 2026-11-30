@@ -61,6 +61,7 @@ export const memberships = core.table('memberships', {
 }, table => [
   check('memberships_status_check', sql`${table.status} IN ('invited', 'active', 'removed')`),
   unique('memberships_tenant_id_user_id_key').on(table.tenantId, table.userId),
+  index('memberships_active_user_idx').on(table.userId, table.tenantId).where(sql`${table.status} = 'active'`),
   foreignKey({
     name: 'memberships_tenant_id_role_id_fkey',
     columns: [table.tenantId, table.roleId],

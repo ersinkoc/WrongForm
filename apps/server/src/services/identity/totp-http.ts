@@ -3,8 +3,7 @@ import { WfError } from '@wrongform/kernel'
 import type { RateLimitRule, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
-import { readUniqueCookie } from '../../http/security.js'
-import { sessionCookies } from './session-http.js'
+import { sessionCookies, sessionProof } from './session-http.js'
 
 const windowMs = 15 * 60_000
 const code = v.string().regex(/^\d{6}$/u)
@@ -13,16 +12,6 @@ const verificationCode: v.Schema<string, unknown, unknown> = v.union([code, reco
 const enrollmentSchema = v.strictObject({ secret: v.string(), uri: v.string(), expiresAt: v.iso.datetime({ offset: true }) })
 const confirmedSchema = v.strictObject({ recoveryCodes: v.array(recoveryCode).length(10) })
 const verifiedSchema = v.strictObject({ mfaRequired: v.literal(false) })
-
-function sessionProof(request: Request) {
-  const token = readUniqueCookie(request, 'wf_session')
-  if (!token) throw new WfError('auth.unauthenticated', 'Authentication is required')
-  const csrfToken = readUniqueCookie(request, 'wf_csrf')
-  if (!csrfToken || csrfToken !== request.headers.get('x-wf-csrf')) {
-    throw new WfError('auth.csrf_invalid', 'The CSRF token is missing or invalid')
-  }
-  return { token, csrfToken }
-}
 
 function ipLimit({ clientIp }: HttpRequest): RateLimitRule {
   return { namespace: 'mfa-ip', subject: clientIp ?? 'unavailable', limit: 50, windowMs }

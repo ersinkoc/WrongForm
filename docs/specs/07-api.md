@@ -65,12 +65,12 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 | `POST /api/v1/auth/magic-link` | — | `{ email }`; geçerli biçim için hesap durumundan bağımsız 202 |
 | `GET /api/v1/auth/magic-link/:token` | — | Tarayıcı giriş onay formu |
 | `POST /api/v1/auth/magic-link/:token` | form kanıtı + cookie | Tek kullanımlık doğrulama, oturum ve 303 yönlendirmesi |
-| `POST /api/v1/auth/logout` | oturum | |
+| `POST /api/v1/auth/logout` | oturum + CSRF | Oturumu iptal eder, iki cookie'yi siler ve 204 döner |
 | `GET /api/v1/auth/providers` | — | Tenant'ın etkin giriş yöntemleri (`?tenant=slug`) |
 | `GET /api/v1/auth/oidc/:providerId/start`, `/callback` | — | Faz 7 |
 | `POST /api/v1/auth/saml/:providerId/acs`, `GET .../metadata` | — | Faz 7 |
 | `GET /api/v1/me` | oturum | Kullanıcı, üyelikler, aktif tenant, çözülmüş izinler |
-| `POST /api/v1/session/switch-tenant` | oturum | `{ tenantId }` |
+| `POST /api/v1/session/switch-tenant` | oturum + CSRF | `{ tenantId }` → 204 |
 | `GET/POST/DELETE /api/v1/me/passkeys`, `/me/totp` | oturum | Faz 1 (TOTP), Faz 7 (passkey) |
 
 `POST /api/v1/auth/login` başarılı doğrulamada `200` ve `{ mfaRequired: false }` veya `{ mfaRequired: true, challengeId }` döndürür. `challengeId` bekleyen oturumun kimliğidir. HTTP, doğrulanmış girişte oturum ve CSRF cookie'lerini yazar. Geçersiz kimlik `401 auth.invalid_credentials`, kota dolumu `429 rate_limited`, 16 KiB'yi aşan gövde `413 http.body_too_large` döner.
@@ -80,6 +80,10 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 Geçerli yönetim oturumu `POST /api/v1/me/totp` ile de kayıt başlatabilir. Aynı oturum etkin kurulum süresi içinde yeniden istek gönderirse aynı sırrı alır.
 
 Magic link isteği IP başına 50 ve normalize e-posta başına 10 deneme kotasını 15 dakikalık pencerede kullanır. Kota aşımı 429 döner. Doğrulama POST'u yönetim cookie'lerini ayarlayıp `/admin/` yoluna yönlendirir. MFA gereken oturum `/admin/login?challengeId=...` yolunu alır. Geçersiz, süresi dolmuş veya kullanılmış bağlantılar `401 auth.invalid_magic_link` döner.
+
+`GET /api/v1/me` 200 ve `{ user: { id, email, name, locale, isPlatformAdmin }, memberships: [{ tenantId, tenantSlug, tenantName, roleId }], activeTenantId, permissions: { tenant, workspaces } }` döner. Yalnız aktif tenant'lardaki aktif üyelikler listelenir. `permissions.tenant` izin dizisidir. `permissions.workspaces` çalışma alanı kimliğini bir izin dizisine eşler. Etkin seçim için üyelik veya izin çözümlemesi yoksa `activeTenantId` null, izinler boş döner. Profil ve tenant değiştirme MFA tamamlanmış veya MFA gerektirmeyen yönetim oturumu ister. Oturum uçlarının yanıtları önbelleğe alınmaz.
+
+Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gerektirir. Bilinmeyen, askıya alınmış veya üye olunmayan hedef `403 auth.forbidden` döner. Başarılı seçim sadece isteğin oturumuna yazılır. Çıkış ve tenant seçimi önceki tenant'ın erişimi kaybedildikten sonra da çalışır. Çıkış sırasında MFA bekleyen oturum da kendi CSRF kanıtıyla iptal edilebilir.
 
 ### 4.2 Tenant yönetimi (Faz 1)
 

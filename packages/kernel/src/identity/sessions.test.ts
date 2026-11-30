@@ -14,13 +14,18 @@ const row = {
 
 function fixture() {
   const query = vi.fn<SqlExecutor['query']>()
-  const database: Pick<DatabasePools, 'withPlatform'> = {
+  const tenantQuery = vi.fn<SqlExecutor['query']>()
+  const database: Pick<DatabasePools, 'withPlatform' | 'withTenant'> = {
     withPlatform(operation, run) {
       expect(operation).toBe('identity')
       return run({ query })
     },
+    withTenant(tenantId, run) {
+      expect(tenantId).toMatch(/^tnt_/)
+      return run({ query: tenantQuery })
+    },
   }
-  return { query, sessions: createIdentitySessions(database, { masterKey: new Uint8Array(32).fill(7) }) }
+  return { query, tenantQuery, sessions: createIdentitySessions(database, { masterKey: new Uint8Array(32).fill(7) }) }
 }
 
 test('issues a canonical random credential and reproduces its bound CSRF value during verification', async () => {
@@ -60,7 +65,8 @@ test('rejects inactive users and malformed database rows with structured errors'
   await expect(sessions.issue(userId, { mfaSatisfied: false })).rejects.toMatchObject({ code: 'auth.unauthenticated' })
   query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ ...row, expires_at: 'invalid' }])
   await expect(sessions.issue(userId, { mfaSatisfied: false })).rejects.toMatchObject({ code: 'db.invalid_session' })
-  expect(() => createIdentitySessions({ withPlatform() { throw new Error('No database expected') } }, {
+  const noDatabase = () => { throw new Error('No database expected') }
+  expect(() => createIdentitySessions({ withPlatform: noDatabase, withTenant: noDatabase }, {
     masterKey: new Uint8Array(31),
   })).toThrow(expect.objectContaining({ code: 'validation.session_config' }))
 })
@@ -79,4 +85,52 @@ test('consumes the magic token and issues the management session inside one tran
   expect(issued?.token).not.toBe(token)
   expect(query.mock.calls[2]?.[0]).toContain('SET consumed_at')
   expect(query.mock.calls[4]?.[0]).toContain('INSERT INTO core.sessions')
+})
+
+test('validates the account profile returned by the platform connection', async () => {
+  const { sessions, query } = fixture()
+  const profile = { user: { id: userId, name: 'Example', email: 'example@test.invalid', locale: 'tr', isPlatformAdmin: false }, memberships: [] }
+  query.mockResolvedValueOnce([profile]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...profile, memberships: 'invalid' }])
+  await expect(sessions.profile(userId)).resolves.toEqual(profile)
+  expect(query.mock.calls[0]?.[1]).toEqual([userId])
+  await expect(sessions.profile(userId)).resolves.toBeNull()
+  await expect(sessions.profile(userId)).rejects.toMatchObject({ code: 'db.invalid_profile' })
+})
+
+test('requires the session proof and locks the target membership before switching only the authenticated session', async () => {
+  const { sessions, query, tenantQuery } = fixture()
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([row])
+  const issued = await sessions.issue(userId, { mfaSatisfied: false })
+  query.mockClear()
+  const tenantId = newId('tnt')
+  await expect(sessions.switchTenant({ ...issued, token: '' }, tenantId)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+  await expect(sessions.logout({ ...issued, csrfToken: 'invalid' })).rejects.toMatchObject({ code: 'auth.csrf_invalid' })
+  expect(query).not.toHaveBeenCalled()
+
+  query.mockResolvedValueOnce([])
+  await expect(sessions.logout(issued)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([{ ...row, mfa_required: true }])
+  await expect(sessions.switchTenant(issued, tenantId)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+  expect(tenantQuery).not.toHaveBeenCalled()
+  query.mockClear()
+
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
+  tenantQuery.mockResolvedValueOnce([])
+  await expect(sessions.switchTenant(issued, tenantId)).rejects.toMatchObject({ code: 'auth.forbidden' })
+  expect(tenantQuery.mock.calls[0]?.[1]).toEqual([tenantId, userId])
+  expect(query).toHaveBeenCalledTimes(2)
+  query.mockClear()
+
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([])
+  tenantQuery.mockResolvedValueOnce([{ id: 'membership' }])
+  await expect(sessions.switchTenant(issued, tenantId)).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row]).mockResolvedValueOnce([{ id: sessionId }])
+  tenantQuery.mockResolvedValueOnce([{ id: 'membership' }])
+  await expect(sessions.switchTenant(issued, tenantId)).resolves.toBeUndefined()
+  expect(query.mock.lastCall?.[1]).toEqual([tenantId, sessionId, userId])
+
+  query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([{ ...row, mfa_required: true }]).mockResolvedValueOnce([])
+  await expect(sessions.logout(issued)).resolves.toBeUndefined()
+  expect(query.mock.lastCall?.[0]).toContain('SET revoked_at')
+  expect(query.mock.lastCall?.[1]).toEqual([sessionId])
 })
