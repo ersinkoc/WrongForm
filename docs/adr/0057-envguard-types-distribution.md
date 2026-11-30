@@ -16,6 +16,10 @@ WrongForm'un bağımsız vld ayar şeması kullanılabilir. Ortamdan tam açıl�
 
 Kaynak dalı için hazırlanan yerel düzeltme deklarasyon üretimini açtı ve üretimi durduran tip hatalarını giderdi. 524 EnvGuard testi geçti. Temiz kuruluma eklenen `npm pack` arşivinde NodeNext derlemesi, ESM ve CommonJS ile ana giriş ve `/node` entegrasyonu doğrulandı. `P1-T07g` yeni npm sürümünü bekliyor.
 
-Yerel `1.0.1` adayı (`94848a6`), ana giriş ile Node, Vite ve Next.js girişlerinde ESM için `.d.ts`, CommonJS için `.d.cts` eşlemesini yayın haritasına ekledi. Yayın öncesi kontrol, arşivi temiz projeye kurup NodeNext ile derliyor ve iki modda sekiz çalışma zamanı testini çalıştırıyor. Node 22, 24 ve 26'da bu kontroller geçti. Temiz kaynak kopyasından yeniden paketleme aynı SHA-256 değerini üretti. Kaynak deponun mevcut lint komutu ESLint 9 yapılandırması eksik olduğu için başlatılamadı.
+Yerel `1.0.1` adayı (`daae0f5`), ana giriş ile Node, Vite ve Next.js girişlerinde ESM için `.d.ts`, CommonJS için `.d.cts` eşlemesini yayın haritasına ekledi. Yayın öncesi komut ESLint 10 tipli lint, tip denetimi, 524 kaynak testi ve npm arşivinin temiz projeden NodeNext derlemesini çalıştırıyor. Dört girişte doğrulama ve `/node` girişinde gerçek `.env` yükleme ESM ve CommonJS üzerinden 10 dağıtım testiyle doğrulandı.
+
+Node 22.23.5, 24.22.3 ve 26.13.1'de temiz kurulum ve yayın öncesi komut tamamlandı. Üç derleme arşivi bayt düzeyinde aynı. Node 18.20.8 ile kurulu arşivin 10 çalışma zamanı testi de geçti. GitHub Actions iş akışı `actionlint` ile doğrulandı ve matris komutları yerelde çalıştırıldı.
+
+WrongForm adayındaki `4c17c6d` bu arşivi kullanıyor. `pnpm verify --maxWorkers=2` kapsamında 1.255, Postgres grubunda 45 test geçti. Sıfırdan Docker Compose kurulumu Chromium'da yönetici kurulumu, TOTP, Mailpit daveti ve yeniden başlatma sonrası bağlantıyla giriş akışlarını tamamladı.
 
 Kaynak [EnvGuard npm dağıtımı](https://www.npmjs.com/package/@oxog/envguard/v/1.0.0).
