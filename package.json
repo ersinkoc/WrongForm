@@ -15,6 +15,7 @@
   },
   "scripts": {
     "build": "turbo run build",
+    "db:migrate": "node tooling/wrongform-cli/dist/cli.js migrate",
     "plugin:new": "turbo run build --filter=@wrongform/create-wrongform-plugin && WRONGFORM_PLUGIN_WORKSPACE_ROOT=plugins node tooling/create-wrongform-plugin/dist/cli.js new",
     "size:engine": "node tooling/size-limit/engine.ts",
     "sdk:api": "turbo run build --filter=@wrongform/plugin-sdk && node tooling/sdk-api/report.ts",

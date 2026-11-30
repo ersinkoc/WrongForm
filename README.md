@@ -15,10 +15,17 @@ pnpm build
 
 Yerel PostgreSQL ve Mailpit'i başlatmak için `pnpm dev:services` çalıştırın. Mailpit arayüzü yerel 8025 portunda, SMTP 1025 portunda ve PostgreSQL 5432 portunda dinler.
 
-Migration'ları uygulanmış PostgreSQL'de ilk platform yöneticisini oluşturmak için kurulum komutunu derleyip parola dosyasını standart girdiye yönlendirin. Veritabanı URL dosyasındaki rolün `wrongform_platform` rolüne geçiş yetkisi olmalıdır.
+Kurulum komutlarını derledikten sonra migration'ları uygulayabilirsiniz. Eklenti migration'larını dahil etmek için `--directory <kurulum>` seçeneğini ekleyin. Eklenti listesi o dizindeki `wrongform.plugins.lock.json` dosyasından okunur. `plugins list` veritabanındaki kurulum ve izin durumunu JSON olarak listeler.
 
 ```sh
 pnpm exec turbo run build --filter=@wrongform/cli
+pnpm db:migrate --database-url-file /run/secrets/wrongform-database-url
+node tooling/wrongform-cli/dist/cli.js plugins list --database-url-file /run/secrets/wrongform-database-url
+```
+
+Migration'ları uygulanmış PostgreSQL'de ilk platform yöneticisini oluşturmak için parola dosyasını standart girdiye yönlendirin. Veritabanı URL dosyasındaki rolün `wrongform_platform` rolüne geçiş yetkisi olmalıdır.
+
+```sh
 node tooling/wrongform-cli/dist/cli.js create-platform-admin \
   --database-url-file /run/secrets/wrongform-database-url \
   --email admin@example.test --name "Platform yöneticisi" \

@@ -7,6 +7,7 @@ import { createKernel } from '@oxog/plugin'
 import { v } from '@oxog/vld'
 import { WfError } from '../errors.js'
 import { pluginDatabaseNames } from '../plugins/database-names.js'
+import { validatePluginMigrationCandidates } from '../plugins/installations.js'
 import type { PluginManifest } from '../plugins/manifest.js'
 import type { DatabasePool, SqlExecutor } from './pools.js'
 import { scopedTransaction } from './tenant.js'
@@ -40,6 +41,7 @@ export interface PluginMigrationSource {
 export interface MigrationOptions {
   readonly coreDirectory?: string | URL
   readonly plugins?: readonly PluginMigrationSource[]
+  readonly pluginCandidates?: ReadonlyMap<string, string>
 }
 
 export interface MigrationResult {
@@ -251,6 +253,7 @@ export async function runMigrations(installationPool: DatabasePool, options: Mig
     const { present } = ledgerPresence.parse(ledger)
     const { pending, skipped } = await pendingFiles(sql, 'core', core, present)
     const applied = await applyFiles(sql, 'core', pending)
+    if (options.pluginCandidates) await validatePluginMigrationCandidates(sql, options.pluginCandidates)
     const results: [string, CoreMigrationResult][] = []
     for (const { owner, files, kv } of plugins) {
       results.push([owner, await applyPluginFiles(sql, owner, files, kv)])

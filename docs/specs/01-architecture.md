@@ -50,6 +50,10 @@ Sunucu yaşam döngüsü başlatılmış kernel ve altyapının kapanışını d
 
 Kurulum binarisi `tooling/wrongform-cli` içinden sunucu komutlarını Postgres adaptörüyle birleştirir. Migration'lar uygulanmış bir veritabanında `wrongform create-platform-admin --database-url-file <yol> --email <adres> --name <ad>` ilk platform yöneticisini oluşturur. Parola stdin'den bir UTF-8 satırı olarak alınır. Bağlantının `wrongform_platform` rolüne geçiş yetkisi olmalıdır. Komut hesap kimliğini yazdırır. Herhangi bir platform yöneticisi zaten kayıtlıysa veya e-posta başka hesaba aitse işlem reddedilir.
 
+`wrongform migrate --database-url-file <yol>` çekirdek migration'larını uygular. `--directory <kurulum>` verildiğinde o dizindeki `wrongform.plugins.lock.json` dosyası komutun tam eklenti kurulum listesidir. Sunucu açılışıyla aynı paket, çekirdek allowlist, manifest, bütünlük, bağımlılık ve veritabanı izin denetimleri kullanılır. `migrate` JSON biçiminde uygulanan, önceden uygulanmış ve engelli kayıtları bildirir. Eklenti SQL'i uygulanmadan önce planın aday özetleri transaction içinde yeniden kontrol edilir. Sunucu giriş modülleri normal süreç başlangıcında çalışır ve kurulum durumu o aşamada kesinleşir.
+
+`wrongform plugins list --database-url-file <yol>` PostgreSQL'deki platform eklenti envanterini kimliğe göre sıralı JSON olarak okur. Kayıtlar kurulum durumu, aday özeti ve izin üstverisini içerir. `pnpm db:migrate` migration komutuna aynı seçenekleri geçirir.
+
 ## 4. Kernel açılış sırası
 
 1. Konfigürasyonu yükle (`@oxog/config` + `@oxog/envguard`); `WRONGFORM_*` ortam değişkenleri ve `wrongform.config.ts`.

@@ -66,6 +66,11 @@ async function readPluginLock(directory: string): Promise<v.infer<typeof lockSch
   }
 }
 
+export async function readLockedPluginInstallations(directory: string): Promise<readonly PluginInstallation[]> {
+  const { plugins } = await readPluginLock(directory)
+  return Object.entries(plugins).map(([id, { package: packageName, version, trust }]) => ({ id, package: packageName, version, trust }))
+}
+
 async function packageArtifact(root: string, filename: string): Promise<string> {
   const candidate = await realpath(resolve(root, filename))
   const local = relative(root, candidate)

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import type { MagicLinkIdentity, NotifyFacade, TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
-import { runCoreMigrations, runMigrations } from './db/migrate.js'
 import type { MigrationResult } from './db/migrate.js'
 import type { DatabasePool, DatabasePools } from './db/pools.js'
 import { WfError } from './errors.js'
@@ -16,6 +15,7 @@ import { createPermissionResolver } from './permissions/authorization.js'
 import type { PermissionResolver } from './permissions/authorization.js'
 import { PluginConfigurations } from './plugins/config.js'
 import { PluginHost } from './plugins/host.js'
+import { migratePreparedInstallation } from './plugins/installation-preparation.js'
 import { pluginCandidateDigest, PluginInstallations, readEnabledTenantPlugins } from './plugins/installations.js'
 import { PluginKv } from './plugins/kv.js'
 import { clientBundleMetadata, discoverPlugins, preparePluginStartup, readVerifiedClientBundle } from './plugins/loader.js'
@@ -42,7 +42,7 @@ export * from './plugins/context.js'
 export * from './plugins/host.js'
 export { lockTenantPluginCatalog, PluginInstallations } from './plugins/installations.js'
 export type { PluginHttpRoute } from './plugins/http-routes.js'
-export { discoverPlugins, pluginInstallationSchema, preparePluginStartup, resolvePluginDependencies } from './plugins/loader.js'
+export { discoverPlugins, pluginInstallationSchema, preparePluginStartup, readLockedPluginInstallations, resolvePluginDependencies } from './plugins/loader.js'
 export type { ClientPluginBundle, PluginDiscovery, PluginDiscoveryOptions } from './plugins/loader.js'
 export * from './hooks/catalog.js'
 export * from './hooks/pipeline.js'
@@ -114,23 +114,28 @@ export interface WrongformKernel {
   stop(): Promise<void>
 }
 
+export async function migratePluginInstallation(options: PluginDiscoveryOptions & {
+  readonly installationPool: DatabasePool
+  readonly database: Pick<DatabasePools, 'withPlatform'>
+}) {
+  const discoveries = await discoverPlugins(options)
+  const startup = preparePluginStartup(discoveries, kernelVersion)
+  const inventory = new PluginInstallations(options.database)
+  const { migrations, plan } = await migratePreparedInstallation(options.installationPool, options.plugins, discoveries, startup, inventory)
+  const blocked = plan.failures.map(({ id, error }) => ({ id, code: error instanceof WfError ? error.code : 'plugin.verification_failed' }))
+  return { ...migrations, blocked }
+}
+
 export async function createWrongformKernel(options: WrongformKernelOptions): Promise<WrongformKernel> {
   let discoveries = await discoverPlugins(options)
   const startup = preparePluginStartup(discoveries, kernelVersion)
   const pluginInstallations = options.installationPool && options.database ? new PluginInstallations(options.database) : undefined
-  const core = pluginInstallations && options.installationPool ? await runCoreMigrations(options.installationPool) : undefined
-  const recorded = await pluginInstallations?.synchronize(options.plugins, discoveries, startup)
-  const plan = recorded?.plan ?? startup
-  let migrations: MigrationResult | undefined
-  if (options.installationPool) {
-    const eligible = new Set(plan.installations.map(plugin => plugin.manifest.id))
-    migrations = await runMigrations(options.installationPool, {
-      plugins: discoveries.flatMap(plugin => plugin.state === 'verified' && eligible.has(plugin.id)
-        ? [{ packageDirectory: plugin.packageDirectory, manifest: plugin.manifest }]
-        : []),
-    })
-    if (core) migrations = { ...migrations, core }
-  }
+  const installation = options.installationPool
+    ? await migratePreparedInstallation(options.installationPool, options.plugins, discoveries, startup, pluginInstallations)
+    : undefined
+  const plan = installation?.plan ?? startup
+  const recorded = installation?.recorded
+  const migrations = installation?.migrations
   const database = options.database
   const enabledPluginIds: EnabledPluginIds = options.enabledPluginIds ?? (tenantId =>
     database ? database.withTenant(tenantId, tx => readEnabledTenantPlugins(tx, tenantId)) : new Set())

@@ -26,6 +26,20 @@ export async function lockTenantPluginCatalog(tx: SqlExecutor): Promise<void> {
   await tx.query('SELECT pg_catalog.pg_advisory_xact_lock_shared($1::integer, 1)', [mutex])
 }
 
+export async function validatePluginMigrationCandidates(tx: SqlExecutor, expected: ReadonlyMap<string, string>): Promise<void> {
+  if (expected.size === 0) return
+  await lockTenantPluginCatalog(tx)
+  const rows = await tx.query(`
+    SELECT plugin_id AS id, candidate_digest AS candidate
+    FROM core.plugin_installations WHERE plugin_id = ANY($1::text[])
+      AND (status = 'installed' OR (status = 'disabled' AND error = 'plugin.start_pending'))
+  `, [[...expected.keys()]])
+  if (rows.length !== expected.size || rows.some(({ id, candidate }) =>
+    typeof id !== 'string' || typeof candidate !== 'string' || expected.get(id) !== candidate)) {
+    throw new WfError('conflict.plugin_migration_plan', 'The plugin installation plan changed before migration')
+  }
+}
+
 export async function readEnabledTenantPlugins(tx: SqlExecutor, tenantId: string): Promise<ReadonlySet<string>> {
   const rows = await tx.query('SELECT plugin_id FROM core.effective_tenant_plugins($1)', [tenantId])
   return new Set(effectiveIds.parse(rows).map(row => row.plugin_id))
@@ -149,13 +163,13 @@ export class PluginInstallations {
     })
   }
 
-  list(after: string | null, limit: number) {
+  list(after: string | null, limit?: number) {
     return this.db.withPlatform('plugins', tx => tx.query(`
       SELECT plugin_id AS id, package_name AS "packageName", version, trust, status, error,
         candidate_digest AS candidate, approved_permissions AS "approvedPermissions",
         COALESCE(manifest->'permissions', '[]'::jsonb) AS "requestedPermissions"
       FROM core.plugin_installations WHERE ($1::text IS NULL OR plugin_id > $1) ORDER BY plugin_id LIMIT $2
-    `, [after, limit]))
+    `, [after, limit ?? null]))
   }
 
   approve(id: string, candidate: string, onApproval: (tx: SqlExecutor, version: string) => Promise<void>) {

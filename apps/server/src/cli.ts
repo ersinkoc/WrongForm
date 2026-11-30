@@ -2,11 +2,17 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { createFirstPlatformAdmin, WfError } from '@wrongform/kernel'
-import type { DatabaseDriver, DatabasePool } from '@wrongform/kernel'
+import { createFirstPlatformAdmin, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, runCoreMigrations, WfError } from '@wrongform/kernel'
+import type { DatabaseDriver, DatabasePool, DatabasePools } from '@wrongform/kernel'
+import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
+import { firstPartyCorePackages } from './core-packages.js'
 
 const maxPasswordBytes = 4 * 1_024 + 2
-const adminOptions = v.object({ 'database-url-file': v.string().min(1), email: v.string().min(1), name: v.string().min(1) })
+const connectionOptions = v.object({ 'database-url-file': v.string().min(1) })
+const adminOptions = connectionOptions.extend({ email: v.string().min(1), name: v.string().min(1) })
+const migrateOptions = connectionOptions.extend({ directory: v.string().min(1).exactOptional() })
+const connectionFlag = '--database-url-file <path>'
+const connectionDescription = 'File containing the PostgreSQL installation connection URL'
 const databaseUrl = v.string().trim().refine(value => {
   const endpoint = URL.parse(value)
   return endpoint !== null && Boolean(endpoint.hostname) && ['postgres:', 'postgresql:'].includes(endpoint.protocol)
@@ -48,32 +54,82 @@ function provisioningError(error: unknown): CLIError {
   return new CLIError('Could not create the platform administrator. Check database access and migrations.', 'PLATFORM_ADMIN_FAILED')
 }
 
+async function withDatabase<T>(driver: DatabaseDriver, path: string, run: (pool: DatabasePool) => Promise<T>,
+  describeError: (error: unknown) => CLIError): Promise<T> {
+  const url = await readDatabaseUrl(path)
+  let pool: DatabasePool | undefined
+  try {
+    pool = driver({ url, max: 1 })
+    return await run(pool)
+  } catch (error) {
+    throw error instanceof CLIError ? error : describeError(error)
+  } finally {
+    await pool?.close().catch(() => {
+      throw new CLIError('Could not close the installation database connection', 'DATABASE_CLOSE_FAILED')
+    })
+  }
+}
+
+function platformDatabase(pool: DatabasePool): Pick<DatabasePools, 'withPlatform'> {
+  return {
+    withPlatform(_operation, run) {
+      return pool.transaction(async sql => {
+        await sql.query('SET LOCAL ROLE wrongform_platform')
+        return run(sql)
+      })
+    },
+  }
+}
+
+function installationFailure(message: string, error: unknown): CLIError {
+  return new CLIError(error instanceof WfError ? `${message} (${error.code})` : message, 'INSTALLATION_FAILED')
+}
+
 export async function runWrongformCli(driver: DatabaseDriver, args = process.argv.slice(2)): Promise<void> {
   const cli = new CLIImplementation({ name: 'wrongform', description: 'WrongForm installation commands', strict: true })
   cli.command('create-platform-admin')
     .describe('Create the first platform administrator using a password from stdin')
-    .option('--database-url-file <path>', 'File containing the PostgreSQL installation connection URL', { required: true })
+    .option(connectionFlag, connectionDescription, { required: true })
     .option('--email <address>', 'Administrator email', { required: true })
     .option('--name <name>', 'Administrator name', { required: true })
     .action(async ({ options }) => {
       const parsed = adminOptions.safeParse(options)
       if (!parsed.success) throw new CLIError('Database URL file, email and name are required', 'INVALID_OPTIONS')
       const { 'database-url-file': path, email, name } = parsed.data
-      const url = await readDatabaseUrl(path)
-      const password = await readPassword(stdin)
-      let pool: DatabasePool | undefined
-      let result: { readonly id: string }
-      try {
-        pool = driver({ url, max: 1 })
-        result = await createFirstPlatformAdmin(pool, { email, name, password })
-      } catch (error) {
-        throw provisioningError(error)
-      } finally {
-        await pool?.close().catch(() => {
-          throw new CLIError('Could not close the installation database connection', 'DATABASE_CLOSE_FAILED')
-        })
-      }
+      const result = await withDatabase(driver, path, async pool => {
+        const password = await readPassword(stdin)
+        return createFirstPlatformAdmin(pool, { email, name, password })
+      }, provisioningError)
       stdout.write(`${result.id}\n`)
+    })
+  cli.command('migrate')
+    .describe('Apply core migrations and migrations from an optional installation lock')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--directory <path>', 'Installation directory containing wrongform.plugins.lock.json')
+    .action(async ({ options }) => {
+      const parsed = migrateOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('Invalid migration options', 'INVALID_OPTIONS')
+      const { 'database-url-file': path, directory } = parsed.data
+      const result = await withDatabase(driver, path, async pool => {
+        if (directory === undefined) return { core: await runCoreMigrations(pool), plugins: {}, blocked: [] }
+        const plugins = await readLockedPluginInstallations(directory)
+        return migratePluginInstallation({ directory, plugins, corePackages: firstPartyCorePackages(),
+          installationPool: pool, database: platformDatabase(pool) })
+      }, error => installationFailure('Could not apply database migrations', error))
+      stdout.write(`${JSON.stringify(result)}\n`)
+    })
+  cli.command('plugins').describe('Inspect the plugin installation inventory')
+    .addCommand('list')
+    .describe('List persisted plugin installations as JSON')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .action(async ({ options }) => {
+      const parsed = connectionOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file is required', 'INVALID_OPTIONS')
+      const records = await withDatabase(driver, parsed.data['database-url-file'], async pool => {
+        const inventory = new PluginInstallations(platformDatabase(pool))
+        return pluginInstallationsPage.shape.items.parse(await inventory.list(null))
+      }, error => installationFailure('Could not read the plugin inventory', error))
+      stdout.write(`${JSON.stringify(records)}\n`)
     })
   await cli.runAsync(args.includes('--help') || args.includes('-h') ? [] : args)
 }

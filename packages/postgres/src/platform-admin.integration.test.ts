@@ -1,28 +1,16 @@
-import { spawn } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { createIdentitySessions, createPasswordVerifier, newId, runCoreMigrations } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
+import { runInstallationCli } from './installation-cli-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-const executable = fileURLToPath(new URL('../../../tooling/wrongform-cli/dist/cli.js', import.meta.url))
 const password = '  Örnek WrongForm parolası  '
 
 function createAdmin(databaseFile: string, email: string, input = password + '\n') {
-  return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
-    const child = spawn(process.execPath, [executable, 'create-platform-admin', '--database-url-file', databaseFile, '--email', email, '--name', 'Platform Operator'])
-    const output: Buffer[] = []
-    const errors: Buffer[] = []
-    child.stdout.on('data', (chunk: Buffer) => output.push(chunk))
-    child.stderr.on('data', (chunk: Buffer) => errors.push(chunk))
-    child.stdin.on('error', reject)
-    child.on('error', reject)
-    child.on('close', code => resolve({ code, stdout: Buffer.concat(output).toString(), stderr: Buffer.concat(errors).toString() }))
-    child.stdin.end(input)
-  })
+  return runInstallationCli(['create-platform-admin', '--database-url-file', databaseFile, '--email', email, '--name', 'Platform Operator'], input)
 }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions one platform administrator through the built CLI and retains MFA', async () => {

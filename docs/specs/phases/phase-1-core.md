@@ -1154,9 +1154,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: İki eşzamanlı komuttan yalnızca biri hesap oluşturur. Var olan kullanıcı yükseltilmez ve yönetici parolası değiştirilmez. Geçerli parola scrypt ile doğrulanır, ilk girişte MFA uygulanır ve denetim kaydı sır içermez.
 - Doğrulama: Derlenmiş CLI ve PostgreSQL 19 testleri eşzamanlı kurulum, e-posta çakışması, şifrenin korunması, denetim hatasında geri alma ve MFA gereksinimini doğruladı. `pnpm verify`, `pnpm test:db` ve `pnpm build` başarılı.
 
+### P1-T24b — CLI migration ve eklenti envanteri
+
+- [x] Durum
+- Bağımlılık: P1-T09, P1-T16j, P1-T19a, P1-T24a
+- Referans: `01 §3–§4`, `06 §9`, `ADR 0098`, `ADR 0107`
+- Dosyalar: `apps/server/src/{cli,core-packages}.ts`, `packages/kernel/src/{index,db/migrate,plugins/{installation-preparation,installations,loader}}.ts`, `packages/postgres/src/{installation-cli.integration.test,platform-admin.integration.test,installation-cli-test-fixture}.ts`, kök `package.json`, `README.md`
+- İş: `migrate` ve `plugins list` komutlarını, ardından `pnpm db:migrate` geliştirme komutunu ekle. Migration eklenti planını sunucu açılışıyla paylaş. Eklenti envanteri çalışma zamanı durumunu PostgreSQL'den okur.
+- Kabul kriterleri: Temiz ve ikinci çalıştırmada migration defteri doğrulanır. Kurulum kilidindeki doğrulanmış eklentiler için migration çalışır. Onay bekleyen yükseltme ve bağımlıları bekler, onay sonrası migration uygulanır. CLI eklenti sunucu girişini çalıştırmaz ve kurulu olarak işaretlemez. Envanter yalnız mevcut kayıtların platform üstverisini döndürür.
+- Doğrulama: PostgreSQL 19 üzerinde derlenmiş CLI eşzamanlı temiz kurulum, yeniden çalıştırma, bekleyen ve onaylı aday, güncelliğini yitiren planın reddi ve yalnız normal başlatmada eklenti yüklenmesiyle doğrulandı. `pnpm db:migrate` ayrı temiz bir veritabanında çalıştı. `pnpm verify`, `pnpm test:db` ve `pnpm build` başarılı.
+
 ### P1-T24 — Paketleme ve kurulum
 - [ ] Durum
-- Bağımlılık: P1-T22, P1-T24a
+- Bağımlılık: P1-T22, P1-T24a, P1-T24b
 - Referans: `01 §3`, `02 §1`
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
