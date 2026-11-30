@@ -1,0 +1,5 @@
+.health, .tabs { inline-size: 100%; min-inline-size: 0; }
+.section, .tab:not([hidden]) { display: grid; justify-items: start; gap: 1rem; }
+.tab { min-inline-size: 0; }
+.tab > * { max-inline-size: 100%; }
+.permissionList ul { margin-block: .375rem 0; padding-inline-start: 1.5rem; overflow-wrap: anywhere; }

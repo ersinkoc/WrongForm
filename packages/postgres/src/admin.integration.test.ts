@@ -5,12 +5,13 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { hashPassword, newId } from '@wrongform/kernel'
+import { createWrongformKernel, hashPassword, newId } from '@wrongform/kernel'
+import type { DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { authenticatorCode, identityDatabase, installAuthPlugins, magicInstallation, passwordInstallation, totpInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
-import { consumer, installations, secretValue, writeDistribution } from './plugin-test-fixture.js'
+import { approvalPluginId, consumer, installations, secretValue, writeApprovalRelease, writeDistribution } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const example = { id: 'example-hello', package: '@wrongform/plugin-example-hello', version: '0.1.0', trust: 'platform' } as const
@@ -120,6 +121,88 @@ async function exercisePlatformTenancy(page: Page, owner: string) {
   await browserExpect(other.getByRole('cell', { name: 'Active' })).toBeVisible()
   expect(await (await get(`/api/platform/v1/tenants/${otherId}`)).json()).toMatchObject({ planId: 'advanced', status: 'active' })
   return tenants.items.find(tenant => tenant.slug === 'primary')?.id ?? expect.unreachable('Missing primary tenant')
+}
+
+async function exercisePlatformOperations(page: Page, pool: DatabasePool, tenantId: string, setMigrationsReady: (ready: boolean) => void) {
+  const dialog = page.getByRole('dialog')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.getByRole('link', { name: 'Platform plugins' }).click()
+  const row = page.getByRole('row', { name: /fixture-permissions/u })
+  await browserExpect(row).toContainText('Permission approval required')
+  const review = () => button(`Details · ${approvalPluginId}`).click()
+  const approve = () => dialog.getByRole('button', { name: 'Approve requested permissions' }).click()
+  await review()
+  await browserExpect(dialog.getByRole('heading', { name: 'New permissions' })).toBeVisible()
+  await browserExpect(dialog.getByText('storage:own', { exact: true })).toHaveCount(2)
+  const [plugin] = await pool.query('SELECT candidate_digest FROM core.plugin_installations WHERE plugin_id = $1', [approvalPluginId])
+  const candidate = v.string().parse(plugin?.candidate_digest)
+  await pool.query('UPDATE core.plugin_installations SET candidate_digest = $2 WHERE plugin_id = $1', [approvalPluginId, '0'.repeat(64)])
+  await approve()
+  await browserExpect(dialog.getByRole('alert')).toContainText('This record changed')
+  expect(await pool.query("SELECT id FROM core.outbox WHERE type = 'plugin.permissions_approved'")).toEqual([])
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await pool.query('UPDATE core.plugin_installations SET candidate_digest = $2 WHERE plugin_id = $1', [approvalPluginId, candidate])
+  await button('Refresh plugins').click()
+  await review()
+  await approve()
+  await browserExpect(row).toContainText('Restart required')
+  expect(await pool.query('SELECT permission_approval_digest FROM core.plugin_installations WHERE plugin_id = $1', [approvalPluginId]))
+    .toEqual([{ permission_approval_digest: candidate }])
+
+  const expectedDelivery = newId('job')
+  const firstDelivery = newId('job')
+  await pool.query(`
+    INSERT INTO core.event_deliveries (id, tenant_id, consumer, event_id, generation, attempt, status, event)
+    SELECT job.id, e.tenant_id, job.consumer, e.id, 0, 10, 'dead', e.payload
+    FROM core.outbox e CROSS JOIN (VALUES ($2, 'core.browser-retry'), ($3, 'core.browser-other')) job(id, consumer)
+    WHERE e.tenant_id = $1 AND e.type = 'tenant.created'
+  `, [tenantId, expectedDelivery, firstDelivery])
+  // Ask the real server for one row per page to exercise both independent cursors.
+  await page.route(url => url.pathname === '/api/platform/v1/jobs', route => {
+    const url = new URL(route.request().url())
+    url.searchParams.set('limit', '1')
+    return route.continue({ url: url.href })
+  })
+  await page.getByRole('link', { name: 'Platform jobs' }).click()
+  const health = page.getByRole('region', { name: 'System health' })
+  await browserExpect(health.getByText('Ready', { exact: true })).toHaveCount(4)
+  setMigrationsReady(false)
+  const degraded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/platform/v1/health' && response.status() === 503)
+  await button('Refresh health').click()
+  await degraded
+  await browserExpect(health.getByText('Not ready', { exact: true })).toHaveCount(2)
+  await browserExpect(health).toContainText('Database migrations')
+  await browserExpect(health).not.toContainText('private browser health diagnostic')
+  setMigrationsReady(true)
+  await button('Refresh health').click()
+  await browserExpect(health.getByText('Ready', { exact: true })).toHaveCount(4)
+
+  const panel = page.getByRole('tabpanel')
+  const more = () => panel.getByRole('button', { name: 'Load more' }).click()
+  const queues = page.getByRole('tab', { name: 'Queues' })
+  const deliveries = page.getByRole('tab', { name: 'Failed deliveries' })
+  await browserExpect(panel.getByRole('rowheader')).toHaveCount(1)
+  await more()
+  await browserExpect(panel.getByRole('rowheader')).toHaveCount(2)
+  await deliveries.click()
+  await browserExpect(panel.getByRole('rowheader')).toHaveCount(1)
+  await more()
+  await browserExpect(panel.getByRole('rowheader', { name: expectedDelivery })).toBeVisible()
+  await queues.click()
+  await browserExpect(panel.getByRole('rowheader', { name: expectedDelivery })).toHaveCount(0)
+  await deliveries.click()
+  if (expectedDelivery < firstDelivery) await more()
+  await button(`Retry · ${expectedDelivery}`).click()
+  await browserExpect(dialog.getByText(expectedDelivery, { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Retry delivery', exact: true }).click()
+  await browserExpect(page.getByRole('status').filter({ hasText: 'Retry scheduled' })).toBeVisible()
+  await browserExpect(panel.getByRole('rowheader', { name: firstDelivery })).toBeVisible()
+  await browserExpect(panel.getByRole('rowheader', { name: expectedDelivery })).toHaveCount(0)
+  expect(await pool.query('SELECT generation, attempt FROM core.event_deliveries WHERE id = $1', [expectedDelivery]))
+    .toEqual([{ generation: 1, attempt: 1 }])
+  expect(await pool.query("SELECT id FROM core.outbox WHERE type = 'job.retry_requested' AND payload->'subject'->>'id' = $1", [expectedDelivery]))
+    .toHaveLength(1)
+  await page.unrouteAll()
 }
 
 async function exerciseAccessManagement(page: Page) {
@@ -252,22 +335,32 @@ async function exercisePluginManagement(page: Page) {
   await close()
 }
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admin through real HTTP for identity, tenant access and plugins', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admin through real HTTP for identity, tenant access and platform operations', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-admin-browser-'))
   try {
     await installAuthPlugins(directory, auth)
     await addPackage(directory, example, ['http:routes', 'hooks:form.beforePublish', 'events:subscribe:tenant.created'])
     await addPackage(directory, audit, ['audit:capture'])
     await writeDistribution(directory)
+    const initialRelease = await writeApprovalRelease(join(directory, 'initial-release'), '1.0.0')
+    const upgrade = await writeApprovalRelease(directory, '1.1.0', true)
     await withTestDatabase(async ({ pool, url }) => {
       const masterKey = Buffer.alloc(32, 52)
-      const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy', 'plugins'])
+      const connection = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy', 'plugins'])
+      let migrationsReady = true
+      const database: DatabasePools = { ...connection, async withPlatform(operation, run) {
+        if (!migrationsReady && operation === 'migrations') throw new Error('private browser health diagnostic')
+        return connection.withPlatform(operation, run)
+      } }
       const queue = new PostgresJobQueue(url, () => {})
       const send = vi.fn<(message: { readonly template: string; readonly data: Readonly<Record<string, unknown>> }) => Promise<Record<string, never>>>(async () => ({}))
-      const plugins = [...auth, audit, example, ...installations]
+      const hookLogger = { warn() {}, error() {} }
+      const initial = await createWrongformKernel({ ...initialRelease, database, installationPool: pool, hookLogger })
+      try { expect(initial.plugins.status(approvalPluginId)).toEqual({ state: 'ready' }) } finally { await initial.stop() }
+      const plugins = [...auth, audit, example, ...installations, ...upgrade.plugins]
       const server = await startConfiguredServer({
         directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(),
-        corePackages: new Map(plugins.filter(plugin => plugin.trust === 'core').map(plugin => [plugin.id, plugin.package])), hookLogger: { warn() {}, error() {} },
+        corePackages: new Map(plugins.filter(plugin => plugin.trust === 'core').map(plugin => [plugin.id, plugin.package])), hookLogger,
         config: { publicUrl: 'http://127.0.0.1', database: { url, platformUrl: url }, masterKey: masterKey.toString('base64'), storage: { default: 'local' }, plugins },
         platformNotify: { send }, platformPluginConfig: { [consumer]: { host: 'platform.fixture' } }, http: { hostname: '127.0.0.1', port: 0,
           adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
@@ -275,6 +368,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
       })
       try {
         await pool.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
+        await queue.ensureQueue('evt.core.browser-retry')
         const owner = newId('usr')
         await pool.query(`INSERT INTO core.users (id, name, email, password_hash, is_platform_admin) VALUES
           ($1, 'Operator', 'operator@example.test', $4, true), ($2, 'Owner', 'owner@example.test', $4, false),
@@ -304,6 +398,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await pool.query(`INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1, $2, true)`, [tenantId, example.id])
           await operator.reload()
           await browserExpect(operator.getByRole('rowheader', { name: 'Primary team' })).toBeVisible()
+          await exercisePlatformOperations(operator, pool, tenantId, ready => { migrationsReady = ready })
           await operator.getByRole('button', { name: 'Sign out' }).click()
           await signIn(operator, 'operator@example.test')
           await operator.getByLabel('Verification code').fill(recovery)
@@ -408,6 +503,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(heading(editor, 'You don’t have access to this page')).toBeVisible()
           await editor.goto(`${base}/admin/platform/tenants`)
           await browserExpect(heading(editor, 'You don’t have access to this page')).toBeVisible()
+          for (const [path, label] of [['plugins', 'Platform plugins'], ['jobs', 'Platform jobs']] as const) {
+            await browserExpect(editor.getByRole('link', { name: label })).toHaveCount(0)
+            await editor.goto(`${base}/admin/platform/${path}`)
+            await browserExpect(heading(editor, 'You don’t have access to this page')).toBeVisible()
+          }
           await browserExpect(editor.getByRole('link', { name: 'Plugins' })).toHaveCount(0)
           await editor.goto(`${base}/admin/settings/plugins`)
           await browserExpect(heading(editor, 'You don’t have access to this page')).toBeVisible()

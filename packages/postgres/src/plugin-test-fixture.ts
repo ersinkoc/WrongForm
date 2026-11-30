@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { v } from '@oxog/vld'
 
 export const foundation = 'fixture-base'
@@ -10,13 +10,17 @@ export const installations = [foundation, middle, consumer].map(id => ({ id, pac
 export const configuration = v.strictObject({ host: v.string().min(1), limit: v.number().int().positive().default(1) })
 export const secretValue = 'tenant-fixture-value'
 
-export async function writeDistribution(directory: string) {
+async function mergeLock(directory: string, plugins: Record<string, unknown>) {
   const file = join(directory, 'wrongform.plugins.lock.json')
   const raw = await readFile(file, 'utf8').catch((error: unknown) => {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return '{"plugins":{}}'
     throw error
   })
   const existing = v.object({ plugins: v.record(v.unknown()) }).parse(JSON.parse(raw))
+  await writeFile(file, JSON.stringify({ version: 1, plugins: { ...existing.plugins, ...plugins } }))
+}
+
+export async function writeDistribution(directory: string) {
   const lock = Object.fromEntries(await Promise.all(installations.map(async ({ id, ...entry }) => {
     const dir = join(directory, 'node_modules', entry.package)
     const hasSettings = id === consumer
@@ -44,5 +48,36 @@ export async function writeDistribution(directory: string) {
     }))
     return [id, { ...entry, permissions }]
   })))
-  await writeFile(file, JSON.stringify({ version: 1, plugins: { ...existing.plugins, ...lock } }))
+  await mergeLock(directory, lock)
+}
+
+export const approvalPluginId = 'fixture-permissions'
+export const approvalDependentId = 'fixture-dependent'
+
+export async function writeApprovalRelease(directory: string, version: string, upgrade = false) {
+  const permissions = upgrade ? ['storage:own'] : []
+  const plugins = [{ id: approvalPluginId, package: '@fixture/permissions', version, trust: 'platform' },
+    { id: approvalDependentId, package: '@fixture/dependent', version, trust: 'platform' }] as const
+  const trace = join(directory, 'trace.txt')
+  for (const installation of plugins) {
+    const provider = installation.id === approvalPluginId
+    const root = join(directory, 'node_modules', installation.package)
+    const dist = join(root, 'dist')
+    await mkdir(dist, { recursive: true })
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: installation.package, version, type: 'module' }))
+    const code = `import { appendFile } from 'node:fs/promises';\nawait appendFile(${JSON.stringify(trace)}, ${JSON.stringify(`${installation.id}\n`)});\nexport default () => {};\n`
+    await writeFile(join(dist, 'server.js'), code)
+    await writeFile(join(dist, 'plugin.json'), JSON.stringify({ id: installation.id, version, trust: 'platform', engine: '*', license: 'MIT', author: 'Fixture',
+      displayName: { en: 'Fixture' }, description: { en: 'Fixture' }, entries: { server: './server.js' },
+      integrity: { server: `sha256-${createHash('sha256').update(code).digest('base64')}` }, permissions: provider ? permissions : [],
+      dependsOn: provider ? {} : { [approvalPluginId]: '*' } }))
+    if (provider && upgrade) {
+      const migration = join(root, 'migrations', '0001_evidence.sql')
+      await mkdir(dirname(migration), { recursive: true })
+      await writeFile(migration, 'CREATE TABLE evidence (id integer PRIMARY KEY);')
+    }
+  }
+  await mergeLock(directory, Object.fromEntries(plugins.map(({ id, ...installation }) =>
+    [id, { ...installation, permissions: id === approvalPluginId ? permissions : [] }])))
+  return { directory, plugins, trace }
 }

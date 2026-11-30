@@ -36,6 +36,26 @@ const platformLimits = v.object({ forms: platformLimit, members: platformLimit, 
 export const platformPlanSchema = v.object({ id: v.string(), name: v.string(), limits: platformLimits, createdAt: v.iso.datetime({ offset: true }) })
 export const platformTenantsSchema = v.object({ items: v.array(platformTenantSchema), nextCursor: v.string().nullable() })
 export const platformPlansSchema = v.object({ items: v.array(platformPlanSchema), nextCursor: v.string().nullable() })
+const platformPlugin = v.object({
+  id: v.string(), packageName: v.string().nullable(), version: v.string(), trust: v.enum(['core', 'platform']),
+  status: v.enum(['installed', 'disabled', 'failed']), error: v.string().nullable(), candidate: v.string().regex(/^[0-9a-f]{64}$/u).nullable(),
+  requestedPermissions: strings, approvedPermissions: strings,
+})
+export const platformPluginsSchema = v.object({ items: v.array(platformPlugin), nextCursor: v.string().nullable() })
+export const platformPluginApprovalSchema = v.object({ restartRequired: v.literal(true) })
+const queueCount = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+const platformQueue = v.object({
+  id: v.string(), paused: v.boolean(), queued: queueCount, deferred: queueCount, blocked: queueCount,
+  ready: queueCount, active: queueCount, failed: queueCount, total: queueCount,
+})
+const platformDelivery = v.object({ id: v.string(), eventId: v.string(), tenantId: v.string().nullable(),
+  consumer: v.string(), attempt: v.number().int().min(1).max(10) })
+export const platformQueuesSchema = v.object({ view: v.literal('queues'), items: v.array(platformQueue), nextCursor: v.string().nullable() })
+export const platformDeliveriesSchema = v.object({ view: v.literal('dead'), items: v.array(platformDelivery), nextCursor: v.string().nullable() })
+const readiness = v.enum(['ready', 'not_ready'])
+export const platformHealthSchema = v.strictObject({
+  status: readiness, checks: v.strictObject({ postgres: readiness, migrations: readiness, criticalPlugins: readiness }),
+})
 export const problemSchema = v.object({ code: v.string(), requestId: v.string().optional() })
 
 const member = v.object({ id: v.string(), userId: v.string(), email: v.string(), name: v.string(), roleId: v.string(),
@@ -69,3 +89,6 @@ export type TenantPlugin = v.infer<typeof pluginSchema>
 export type AuditEntry = v.infer<typeof audit>
 export type PlatformTenant = v.infer<typeof platformTenantSchema>
 export type PlatformPlan = v.infer<typeof platformPlanSchema>
+export type PlatformPlugin = v.infer<typeof platformPlugin>
+export type PlatformDelivery = v.infer<typeof platformDelivery>
+export type PlatformQueue = v.infer<typeof platformQueue>

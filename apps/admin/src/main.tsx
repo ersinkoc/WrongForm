@@ -26,6 +26,8 @@ const Workspaces = lazy(() => import('./pages/settings/workspaces.js'))
 const ApiKeys = lazy(() => import('./pages/settings/api-keys.js'))
 const PlatformTenants = lazy(() => import('./pages/platform/tenants.js'))
 const PlatformPlans = lazy(() => import('./pages/platform/plans.js'))
+const PlatformPlugins = lazy(() => import('./pages/platform/plugins.js'))
+const PlatformJobs = lazy(() => import('./pages/platform/jobs.js'))
 
 interface ProtectedPage extends NavigationPage {
   readonly component?: ComponentType
@@ -44,6 +46,8 @@ const pages: readonly ProtectedPage[] = [
   { path: '/admin/settings/audit', label: 'navigation.audit', component: Audit, permission: 'audit:read' },
   { path: '/admin/platform/tenants', label: 'navigation.platform', component: PlatformTenants, platform: true },
   { path: '/admin/platform/plans', label: 'navigation.platformPlans', component: PlatformPlans, platform: true },
+  { path: '/admin/platform/plugins', label: 'navigation.platformPlugins', component: PlatformPlugins, platform: true },
+  { path: '/admin/platform/jobs', label: 'navigation.platformJobs', component: PlatformJobs, platform: true },
   { path: '/admin/account/security', label: 'navigation.security', component: Security },
 ]
 

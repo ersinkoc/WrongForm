@@ -1,10 +1,12 @@
 import type { v } from '@oxog/vld'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { invitationSchema, issuedKeySchema, managementPages, managementSchemas } from './schemas.js'
+import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import type { JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
+export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
 
 export class WrongformApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly requestId?: string) {
@@ -29,6 +31,7 @@ type PlatformPlanInput = Pick<PlatformPlan, 'id' | 'name' | 'limits'>
 interface PlatformPlanPatch { readonly name?: string; readonly limits?: Partial<PlatformPlan['limits']> }
 type PlatformTenantInput = Pick<PlatformTenant, 'slug' | 'name' | 'planId'> & { readonly ownerUserId: string }
 interface PlatformTenantPatch { readonly name?: string; readonly planId?: string; readonly status?: Exclude<PlatformTenant['status'], 'deleted'> }
+interface SendOptions { readonly headers?: Record<string, string>; readonly acceptStatus?: number }
 interface RoleInput { readonly name: string; readonly permissions: readonly string[] }
 interface WorkspaceInput { readonly name: string; readonly parentId: string }
 interface GrantInput { readonly principalType: 'user' | 'role'; readonly principalId: string; readonly permissions: readonly string[] }
@@ -45,7 +48,8 @@ function withCursor(path: string, cursor?: string | null) {
 }
 
 export function createWrongformClient(options: WrongformClientOptions = {}) {
-  async function send(path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', input?: object, signal?: AbortSignal, extra?: Record<string, string>): Promise<Response> {
+  async function send(path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', input?: object, signal?: AbortSignal,
+    { headers: extra, acceptStatus }: SendOptions = {}): Promise<Response> {
     const headers = new Headers({ Accept: 'application/json' })
     const csrf = method !== 'GET' ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
@@ -57,7 +61,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
       ...(signal && { signal }), ...(input && { body: JSON.stringify(input) }),
     })
-    if (response.ok) return response
+    if (response.ok || response.status === acceptStatus) return response
     const problem = problemSchema.safeParse(await response.json().catch(() => null))
     throw new WrongformApiError(response.status, problem.success ? problem.data.code : 'http.failed',
       problem.success ? problem.data.requestId : undefined)
@@ -78,21 +82,25 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   }
 
   function create<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, key?: string) {
-    return json(send(path, 'POST', input, undefined, key ? { 'Idempotency-Key': key } : undefined), schema)
+    return json(send(path, 'POST', input, undefined, key ? { headers: { 'Idempotency-Key': key } } : undefined), schema)
   }
 
   function update<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, etag: string) {
-    return revision(send(path, 'PATCH', input, undefined, { 'If-Match': etag }), schema)
+    return revision(send(path, 'PATCH', input, undefined, { headers: { 'If-Match': etag } }), schema)
   }
 
   async function remove(path: string, etag?: string) {
-    await send(path, 'DELETE', undefined, undefined, etag ? { 'If-Match': etag } : undefined)
+    await send(path, 'DELETE', undefined, undefined, etag ? { headers: { 'If-Match': etag } } : undefined)
   }
 
   const resource = (collection: string, id: string) => `${collection}/${encodeURIComponent(id)}`
   const grants = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/grants`
   const platformTenants = '/api/platform/v1/tenants'
   const platformPlans = '/api/platform/v1/plans'
+  const platformPlugins = '/api/platform/v1/plugins'
+  const platformJobs = '/api/platform/v1/jobs'
+  const jobsPage = (view: 'queues' | 'dead', cursor: string | null | undefined) =>
+    `${platformJobs}?${new URLSearchParams({ view, ...(cursor && { cursor }) })}`
   const { member, role, workspace, grant } = managementSchemas
 
   return {
@@ -124,6 +132,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     platformPlan: (id: string, signal?: AbortSignal) => revision(send(resource(platformPlans, id), 'GET', undefined, signal), platformPlanSchema),
     createPlatformPlan: (input: PlatformPlanInput, key?: string) => create(platformPlans, platformPlanSchema, input, key),
     updatePlatformPlan: (id: string, input: PlatformPlanPatch, etag: string) => update(resource(platformPlans, id), platformPlanSchema, input, etag),
+    platformPlugins: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor(platformPlugins, cursor), 'GET', undefined, signal), platformPluginsSchema),
+    approvePlatformPlugin: (id: string, candidate: string) =>
+      json(send(`${resource(platformPlugins, id)}/approve-permissions`, 'POST', { candidate }), platformPluginApprovalSchema),
+    platformHealth: (signal?: AbortSignal) => json(send('/api/platform/v1/health', 'GET', undefined, signal, { acceptStatus: 503 }), platformHealthSchema),
+    platformQueues: (cursor?: string | null, signal?: AbortSignal) => json(send(jobsPage('queues', cursor), 'GET', undefined, signal), platformQueuesSchema),
+    platformDeliveries: (cursor?: string | null, signal?: AbortSignal) => json(send(jobsPage('dead', cursor), 'GET', undefined, signal), platformDeliveriesSchema),
+    async retryPlatformDelivery(id: string) { await send(`${resource(platformJobs, id)}/retry`, 'POST') },
     members: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/members', cursor), 'GET', undefined, signal), managementPages.members),
     member: (id: string, signal?: AbortSignal) => revision(send(resource('/members', id), 'GET', undefined, signal), member),
     inviteMember: (input: { email: string; roleId: string }, key?: string) => create('/members', invitationSchema, input, key),

@@ -8,12 +8,13 @@ import styles from '../app.module.css'
 
 interface Page<Row> { readonly items: readonly Row[]; readonly nextCursor: string | null }
 
-export function PagedTable<Row extends { id: string }>({ title, empty, load, columns, action }: {
+export function PagedTable<Row extends { id: string }>({ title, empty, load, columns, action, heading: Heading = 'h1' }: {
   readonly title: string
   readonly empty: string
   readonly load: (cursor?: string | null, signal?: AbortSignal) => Promise<Page<Row>>
   readonly columns: readonly TableColumn<Row>[]
   readonly action?: ReactNode
+  readonly heading?: 'h1' | 'h2'
 }) {
   const { t } = useMessages()
   const first = useCallback((signal: AbortSignal) => load(null, signal), [load])
@@ -22,7 +23,7 @@ export function PagedTable<Row extends { id: string }>({ title, empty, load, col
   const { busy, error, run } = useAction()
   const cursor = more ? more.nextCursor : result.kind === 'ready' ? result.value.nextCursor : null
   return <>
-    <div className={styles.pageHeading}><h1>{title}</h1>{action}</div>
+    <div className={styles.pageHeading}><Heading>{title}</Heading>{action}</div>
     {result.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
     {result.kind === 'error' && <><RequestError error={result.error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>}
     {result.kind === 'ready' && <>

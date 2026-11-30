@@ -1,53 +1,21 @@
-import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { createIdentitySessions, createWrongformKernel, newId } from '@wrongform/kernel'
 import { createHttpApp, createPlatformAuthenticator, createPlatformPluginRoutes, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
+import { approvalDependentId as dependent, approvalPluginId as pluginId, writeApprovalRelease } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
-
-const pluginId = 'fixture-permissions'
-const dependent = 'fixture-dependent'
-
-async function release(directory: string, version: string, upgrade = false) {
-  const permissions = upgrade ? ['storage:own'] : []
-  const plugins = [{ id: pluginId, package: '@fixture/permissions', version, trust: 'platform' },
-    { id: dependent, package: '@fixture/dependent', version, trust: 'platform' }] as const
-  const trace = join(directory, 'trace.txt')
-  for (const installation of plugins) {
-    const provider = installation.id === pluginId
-    const root = join(directory, 'node_modules', installation.package)
-    const dist = join(root, 'dist')
-    await mkdir(dist, { recursive: true })
-    await writeFile(join(root, 'package.json'), JSON.stringify({ name: installation.package, version, type: 'module' }))
-    const code = `import { appendFile } from 'node:fs/promises';\nawait appendFile(${JSON.stringify(trace)}, ${JSON.stringify(`${installation.id}\n`)});\nexport default () => {};\n`
-    await writeFile(join(dist, 'server.js'), code)
-    await writeFile(join(dist, 'plugin.json'), JSON.stringify({ id: installation.id, version, trust: 'platform', engine: '*', license: 'MIT', author: 'Fixture',
-      displayName: { en: 'Fixture' }, description: { en: 'Fixture' }, entries: { server: './server.js' },
-      integrity: { server: `sha256-${createHash('sha256').update(code).digest('base64')}` }, permissions: provider ? permissions : [],
-      dependsOn: provider ? {} : { [pluginId]: '*' } }))
-    if (provider && upgrade) {
-      const migration = join(root, 'migrations', '0001_evidence.sql')
-      await mkdir(dirname(migration), { recursive: true })
-      await writeFile(migration, 'CREATE TABLE evidence (id integer PRIMARY KEY);')
-    }
-  }
-  await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1,
-    plugins: Object.fromEntries(plugins.map(({ id, ...installation }) => [id, { ...installation, permissions: id === pluginId ? permissions : [] }])),
-  }))
-  return { directory, plugins, trace }
-}
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('blocks upgraded plugin migrations and imports until the current release is approved through HTTP', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-installations-'))
   try {
-    const initial = await release(join(directory, 'initial'), '1.0.0')
-    const upgrade = await release(join(directory, 'upgrade'), '1.1.0', true)
+    const initial = await writeApprovalRelease(join(directory, 'initial'), '1.0.0')
+    const upgrade = await writeApprovalRelease(join(directory, 'upgrade'), '1.1.0', true)
     await withTestDatabase(async ({ pool }) => {
       const database = identityDatabase(pool, ['plugins'])
-      const boot = (distribution: Awaited<ReturnType<typeof release>>) => createWrongformKernel({ ...distribution, database, installationPool: pool,
+      const boot = (distribution: Awaited<ReturnType<typeof writeApprovalRelease>>) => createWrongformKernel({ ...distribution, database, installationPool: pool,
         enabledPluginIds: () => new Set(), hookLogger: { warn() {}, error() {} } })
       const original = await boot(initial)
       try { expect(original.plugins.status(pluginId)).toEqual({ state: 'ready' }) } finally { await original.stop() }

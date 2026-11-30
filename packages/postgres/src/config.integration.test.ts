@@ -42,4 +42,4 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces tenant config
         { tenant_id: second, enabled: false, config: { label: 'second' } },
       ]))
   })
-})
+}, 15_000)

@@ -54,6 +54,8 @@ function errorKey(error: unknown): Message {
     case 'conflict.plugin_dependency': return 'error.pluginDependency'
     case 'conflict.plugin_in_use': return 'error.pluginInUse'
     case 'conflict.plugin_unavailable': return 'error.pluginUnavailable'
+    case 'conflict.plugin_not_pending': return 'error.pluginNotPending'
+    case 'job.not_found': return 'error.deliveryGone'
     case 'validation.plugin_config': return 'error.pluginConfig'
     case 'conflict.last_owner': return 'error.lastOwner'
     case 'conflict.role_in_use': return 'error.roleInUse'

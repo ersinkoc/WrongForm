@@ -1,0 +1,90 @@
+import { Badge, Button } from '@wrongform/ui'
+import type { PlatformPlugin } from '@wrongform/sdk'
+import { useState } from 'react'
+import { RequestError, useAction, useApi } from '../../api.js'
+import { useMessages } from '../../i18n.js'
+import type { Message } from '../../i18n.js'
+import { PagedTable } from '../paged-table.js'
+import { SettingsDialog } from '../settings/settings-form.js'
+import styles from '../../app.module.css'
+import operations from './operations.module.css'
+
+const errorLabels: Readonly<Record<string, Message>> = {
+  'plugin.permissions_pending': 'platformPlugins.pending',
+  'plugin.restart_required': 'platformPlugins.restart',
+  'plugin.permissions_unapproved': 'platformPlugins.unapproved',
+  'plugin.dependency_disabled': 'platformPlugins.dependency',
+  'plugin.verification_failed': 'platformPlugins.verificationFailed',
+  'plugin.start_failed': 'platformPlugins.startFailed',
+  'plugin.start_pending': 'platformPlugins.startPending',
+  'plugin.not_configured': 'platformPlugins.notConfigured',
+}
+
+function InstallationState({ plugin }: { readonly plugin: PlatformPlugin }) {
+  const { t } = useMessages()
+  const detail = plugin.error ? errorLabels[plugin.error] : undefined
+  return <>
+    <Badge tone={plugin.status === 'installed' ? 'success' : plugin.status === 'failed' ? 'danger' : 'neutral'}>
+      {t(`platformPlugins.${plugin.status}`)}
+    </Badge>
+    {plugin.error && <p className={styles.tableDescription}>{detail ? t(detail) : <code>{plugin.error}</code>}</p>}
+  </>
+}
+
+function PermissionList({ title, permissions }: { readonly title: string; readonly permissions: readonly string[] }) {
+  const { t } = useMessages()
+  return <section className={operations.permissionList}>
+    <h2>{title}</h2>
+    {permissions.length > 0 ? <ul>{permissions.map(permission => <li key={permission}><code>{permission}</code></li>)}</ul> : <p>{t('app.none')}</p>}
+  </section>
+}
+
+function ReviewPermissions({ plugin, complete }: { readonly plugin: PlatformPlugin; readonly complete: () => void }) {
+  const client = useApi()
+  const { t } = useMessages()
+  const { busy, error, run } = useAction()
+  const approved = new Set(plugin.approvedPermissions)
+  const candidate = plugin.status === 'disabled' && plugin.error === 'plugin.permissions_pending' ? plugin.candidate : null
+  return <>
+    <dl className={styles.details}>
+      <div><dt>{t('plugins.version')}</dt><dd>{plugin.version}</dd></div>
+      <div><dt>{t('platformPlugins.trust')}</dt><dd>{t(`platformPlugins.${plugin.trust}`)}</dd></div>
+      <div><dt>{t('plugins.status')}</dt><dd><InstallationState plugin={plugin} /></dd></div>
+    </dl>
+    <PermissionList title={t('platformPlugins.approved')} permissions={plugin.approvedPermissions} />
+    <PermissionList title={t('platformPlugins.requested')} permissions={plugin.requestedPermissions} />
+    {candidate && <>
+      <PermissionList title={t('platformPlugins.added')} permissions={plugin.requestedPermissions.filter(permission => !approved.has(permission))} />
+      <p>{t('platformPlugins.approvalHelp')}</p>
+      <RequestError error={error} />
+      <Button disabled={busy} onClick={() => void run(async () => {
+        await client.approvePlatformPlugin(plugin.id, candidate)
+        complete()
+      })}>{t('platformPlugins.approve')}</Button>
+    </>}
+  </>
+}
+
+export default function PlatformPlugins() {
+  const client = useApi()
+  const { t } = useMessages()
+  const [selected, select] = useState<PlatformPlugin | null>(null)
+  const [generation, refresh] = useState(0)
+  const [approved, setApproved] = useState(false)
+  const reload = () => refresh(previous => previous + 1)
+  return <>
+    <PagedTable key={generation} title={t('navigation.platformPlugins')} empty={t('plugins.empty')} load={client.platformPlugins}
+      action={<Button variant="secondary" onClick={() => { setApproved(false); reload() }}>{t('platformPlugins.refresh')}</Button>} columns={[
+        { id: 'name', header: t('navigation.plugins'), rowHeader: true, cell: plugin => <><code>{plugin.id}</code>
+          {plugin.packageName && <p className={styles.tableDescription}>{plugin.packageName}</p>}</> },
+        { id: 'version', header: t('plugins.version'), cell: plugin => plugin.version },
+        { id: 'status', header: t('plugins.status'), cell: plugin => <InstallationState plugin={plugin} /> },
+        { id: 'action', header: t('settings.action'), cell: plugin => <Button variant="secondary" onClick={() => select(plugin)}
+          aria-label={`${t('plugins.details')} · ${plugin.id}`}>{t('plugins.details')}</Button> },
+      ]} />
+    {approved && <p role="status">{t('platformPlugins.approvalSaved')}</p>}
+    {selected && <SettingsDialog title={selected.id} close={() => select(null)}>
+      <ReviewPermissions plugin={selected} complete={() => { select(null); setApproved(true); reload() }} />
+    </SettingsDialog>}
+  </>
+}
