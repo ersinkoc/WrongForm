@@ -27,6 +27,7 @@
     "@oxog/classix": "1.0.0",
     "@oxog/vld": "3.3.3",
     "@radix-ui/react-checkbox": "1.4.1",
+    "@radix-ui/react-compose-refs": "1.1.5",
     "@radix-ui/react-direction": "1.2.0",
     "@radix-ui/react-radio-group": "1.5.1",
     "@radix-ui/react-select": "2.4.1",

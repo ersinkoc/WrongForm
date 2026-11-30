@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`keeps combobox focus and form values in rtl 1`] = `
+[
+  [
+    "option",
+    "İzmir North",
+    "false",
+    "true",
+  ],
+  [
+    "option",
+    "İzmir",
+    "true",
+    null,
+  ],
+]
+`;
