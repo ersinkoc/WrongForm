@@ -1,11 +1,16 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runtimeConfigSchema } from '@wrongform/kernel'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { buildPluginPackage, checkPluginPackage } from './build.js'
+
+vi.mock('node:fs/promises', async importOriginal => {
+  const fs = await importOriginal<typeof import('node:fs/promises')>()
+  return { ...fs, mkdtemp: vi.fn(fs.mkdtemp) }
+})
 
 async function withPackage(testPackage: (directory: string) => Promise<void>): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-package-'))
@@ -59,6 +64,8 @@ test('compiles four ESM bundles, hashes them and runs conformance against the ar
   await withPackage(async directory => {
     const manifest = await buildPluginPackage(directory)
     const dist = join(directory, 'dist')
+    expect(vi.mocked(mkdtemp).mock.calls.map(([prefix]) => dirname(prefix))).not.toContain(dist)
+    expect((await readdir(dist)).sort()).toEqual(['builder.js', 'plugin.json', 'print.js', 'runtime.js', 'server.js'])
     expect(manifest.entries).toEqual({ server: './server.js', runtime: './runtime.js', builder: './builder.js', print: './print.js' })
     for (const [entry, integrity] of Object.entries(manifest.integrity)) {
       const bytes = await readFile(join(dist, `${entry}.js`))

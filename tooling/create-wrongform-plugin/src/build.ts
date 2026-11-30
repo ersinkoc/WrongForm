@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, mkdtemp, open, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -63,14 +64,22 @@ export async function buildPluginPackage(projectDirectory: string): Promise<Plug
     throw error
   })
   try {
-    const stage = await mkdtemp(join(dist, '.stage-'))
+    const buildId = randomUUID()
+    const files = [
+      ...bundles.map(({ name, contents }) => ({ name: `${name}.js`, contents })),
+      { name: manifestFile, contents: `${JSON.stringify(result, null, 2)}\n` },
+    ]
+    const staged: { temporary: string; destination: string }[] = []
     try {
-      for (const { name, contents } of bundles) await writeFile(join(stage, `${name}.js`), contents)
-      await writeFile(join(stage, manifestFile), `${JSON.stringify(result, null, 2)}\n`)
-      for (const { name } of bundles) await rename(join(stage, `${name}.js`), join(dist, `${name}.js`))
-      await rename(join(stage, manifestFile), join(dist, manifestFile))
+      for (const { name, contents } of files) {
+        const temporary = join(dist, `.stage-${buildId}-${name}`)
+        const file = await open(temporary, 'wx')
+        staged.push({ temporary, destination: join(dist, name) })
+        try { await file.writeFile(contents) } finally { await file.close() }
+      }
+      for (const { temporary, destination } of staged) await rename(temporary, destination)
     } finally {
-      await rm(stage, { recursive: true, force: true })
+      await Promise.all(staged.map(({ temporary }) => rm(temporary, { force: true })))
     }
   } finally {
     try { await lock.close() } finally { await rm(lockPath, { force: true }) }
