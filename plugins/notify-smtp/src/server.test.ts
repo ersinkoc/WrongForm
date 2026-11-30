@@ -15,12 +15,31 @@ vi.mock('@oxog/mailer', () => ({
 }))
 
 test('reports delivery failures without including message or connection data and releases the mailer', async () => {
+  vi.clearAllMocks()
   const context = { tenantId: null, signal: new AbortController().signal }
   const config = { url: 'smtp://user:private@example.test', from: 'sender@example.test' }
   const message = { template: 'magic-link', locale: 'tr-TR', data: { url: 'https://forms.example.test/sign-in' }, to: 'recipient@example.test' }
   await expect(smtpChannel.send(message, config, context))
     .rejects.toThrow(/^SMTP notification could not be delivered$/u)
   expect(failure.send).toHaveBeenCalledExactlyOnceWith({ from: config.from, to: message.to,
-    subject: 'WrongForm giriş bağlantısı', text: 'WrongForm hesabınıza giriş yapın.\n\nhttps://forms.example.test/sign-in' })
+    subject: 'WrongForm giriş bağlantısı',
+    text: 'WrongForm hesabınıza giriş yapın.\n\nhttps://forms.example.test/sign-in',
+    html: '<p>WrongForm hesabınıza giriş yapın.</p><p><a href="https://forms.example.test/sign-in">Giriş yap</a></p>',
+  })
   expect(failure.close).toHaveBeenCalledTimes(1)
+})
+
+test('escapes invitation data in the HTML email while preserving the plaintext link', async () => {
+  vi.clearAllMocks()
+  const url = 'https://forms.example.test/invite?source=mail&region=en'
+  const config = { url: 'smtp://mail.example.test', from: 'sender@example.test' }
+  await expect(smtpChannel.send({
+    template: 'invite', locale: 'en-US', data: { url, tenantName: 'Rain & <Sun>' }, to: 'recipient@example.test',
+  }, config, { tenantId: null, signal: new AbortController().signal })).rejects.toThrow()
+
+  expect(failure.send).toHaveBeenCalledExactlyOnceWith({
+    from: config.from, to: 'recipient@example.test', subject: 'Your WrongForm invitation',
+    text: `You were invited to join Rain & <Sun>.\n\n${url}`,
+    html: '<p>You were invited to join Rain &amp; &lt;Sun&gt;.</p><p><a href="https://forms.example.test/invite?source=mail&amp;region=en">Accept invitation</a></p>',
+  })
 })

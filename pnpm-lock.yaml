@@ -408,8 +408,8 @@ importers:
         specifier: 1.1.0
         version: 1.1.0
       '@oxog/envguard':
-        specifier: 1.0.1
-        version: 1.0.1
+        specifier: file:../../tooling/vendor/oxog-envguard-1.0.1.tgz
+        version: file:tooling/vendor/oxog-envguard-1.0.1.tgz
       '@oxog/log':
         specifier: 1.1.0
         version: 1.1.0
@@ -417,8 +417,8 @@ importers:
         specifier: 1.0.3
         version: 1.0.3
       '@oxog/requestkit':
-        specifier: 1.1.0
-        version: 1.1.0(react@19.3.1)
+        specifier: file:../../tooling/vendor/oxog-requestkit-1.1.0.tgz
+        version: file:tooling/vendor/oxog-requestkit-1.1.0.tgz(react@19.3.1)
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -670,8 +670,8 @@ importers:
   plugins/notify-smtp:
     dependencies:
       '@oxog/mailer':
-        specifier: 1.1.1
-        version: 1.1.1
+        specifier: file:../../tooling/vendor/oxog-mailer-1.1.1.tgz
+        version: file:tooling/vendor/oxog-mailer-1.1.1.tgz
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -1110,8 +1110,9 @@ packages:
     resolution: {integrity: sha512-E9Vw1DcX7ZVrrbJJAI/3Gcp1mrWWFrF/v0EmjjXsffpvgzuTEwPDy6EZitmGmi4LMyYIveUxL7yvLVGh2HTiNg==}
     engines: {node: '>=18'}
 
-  '@oxog/envguard@1.0.1':
-    resolution: {integrity: sha512-1Au7GdrmP10JT08vkIDiQULY/AZgBdH3Gp7WgJqsjkE8rznEOvJBqlei/Ncb+2hrm5z/5heuZ3IlXkxuNayhLA==}
+  '@oxog/envguard@file:tooling/vendor/oxog-envguard-1.0.1.tgz':
+    resolution: {integrity: sha512-1Au7GdrmP10JT08vkIDiQULY/AZgBdH3Gp7WgJqsjkE8rznEOvJBqlei/Ncb+2hrm5z/5heuZ3IlXkxuNayhLA==, tarball: file:tooling/vendor/oxog-envguard-1.0.1.tgz}
+    version: 1.0.1
     engines: {node: '>=18.0.0'}
 
   '@oxog/formkeeper@1.0.2':
@@ -1151,8 +1152,9 @@ packages:
     resolution: {integrity: sha512-H4L+QQx066RK6A8Pvq2Lm64vHKhmgMWwjrlcGUvpnMTpVn8Tvn8rhOPm6kRjVHC9HfXtK2l4XHisFNrJ7ESj8g==}
     engines: {node: '>=18'}
 
-  '@oxog/mailer@1.1.1':
-    resolution: {integrity: sha512-Gi6KS9hl0ggRB/qmRK6S13DmrMEu0FQdrDoVKHZYKTekF504fBDsZoN6ZWktQhd5rctLmemJNnscI2L2jDp/Vw==}
+  '@oxog/mailer@file:tooling/vendor/oxog-mailer-1.1.1.tgz':
+    resolution: {integrity: sha512-Gi6KS9hl0ggRB/qmRK6S13DmrMEu0FQdrDoVKHZYKTekF504fBDsZoN6ZWktQhd5rctLmemJNnscI2L2jDp/Vw==, tarball: file:tooling/vendor/oxog-mailer-1.1.1.tgz}
+    version: 1.1.1
     engines: {node: '>=14.0.0'}
 
   '@oxog/pigment@1.1.0':
@@ -1167,8 +1169,9 @@ packages:
     resolution: {integrity: sha512-sc9HDxGWEyduqGsew5SKToOBK6Xij5GIUuiZoRDODQF8f0S7gRQ3arsHyZ7sQocIKf934om7oYhmKOGSemB2EQ==}
     engines: {node: '>=18.0.0'}
 
-  '@oxog/requestkit@1.1.0':
-    resolution: {integrity: sha512-245RGfb6xnUQvkLPDeZM0EzYIg2BiHgeUrvwvJGfYwMan2/7MaSxZK9uxbcfPk/d54GnNxWrArYUzqJtvP2hiA==}
+  '@oxog/requestkit@file:tooling/vendor/oxog-requestkit-1.1.0.tgz':
+    resolution: {integrity: sha512-245RGfb6xnUQvkLPDeZM0EzYIg2BiHgeUrvwvJGfYwMan2/7MaSxZK9uxbcfPk/d54GnNxWrArYUzqJtvP2hiA==, tarball: file:tooling/vendor/oxog-requestkit-1.1.0.tgz}
+    version: 1.1.0
     engines: {node: '>=18.0.0'}
     peerDependencies:
       react: '>=17.0.0'
@@ -3580,7 +3583,7 @@ snapshots:
 
   '@oxog/emitter@1.2.0': {}
 
-  '@oxog/envguard@1.0.1': {}
+  '@oxog/envguard@file:tooling/vendor/oxog-envguard-1.0.1.tgz': {}
 
   '@oxog/formkeeper@1.0.2(react@19.3.1)':
     optionalDependencies:
@@ -3604,7 +3607,7 @@ snapshots:
       '@oxog/plugin': 1.1.0
       '@oxog/types': 1.1.2
 
-  '@oxog/mailer@1.1.1': {}
+  '@oxog/mailer@file:tooling/vendor/oxog-mailer-1.1.1.tgz': {}
 
   '@oxog/pigment@1.1.0':
     dependencies:
@@ -3619,7 +3622,7 @@ snapshots:
     dependencies:
       '@oxog/types': 1.1.2
 
-  '@oxog/requestkit@1.1.0(react@19.3.1)':
+  '@oxog/requestkit@file:tooling/vendor/oxog-requestkit-1.1.0.tgz(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 

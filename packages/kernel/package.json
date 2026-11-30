@@ -19,11 +19,11 @@
   "dependencies": {
     "@oxog/cachekeeper": "1.0.0",
     "@oxog/config": "2.0.0",
-    "@oxog/envguard": "1.0.1",
+    "@oxog/envguard": "file:../../tooling/vendor/oxog-envguard-1.0.1.tgz",
     "@oxog/emitter": "1.1.0",
     "@oxog/log": "1.1.0",
     "@oxog/plugin": "1.0.3",
-    "@oxog/requestkit": "1.1.0",
+    "@oxog/requestkit": "file:../../tooling/vendor/oxog-requestkit-1.1.0.tgz",
     "@oxog/vld": "3.3.3",
     "@wrongform/schema": "workspace:*"
   },

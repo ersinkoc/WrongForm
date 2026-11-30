@@ -1,6 +1,6 @@
 # 0043 — RequestKit güvenli transport gereksinimi
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 
@@ -14,7 +14,7 @@ Yerel düzeltmede `RequestTransport` istemci varsayılanı veya istek seçeneği
 
 ## Sonuçlar
 
-P1-T12 bu API yayımlanana kadar açık kalır. Ağ cephesi eksik transportla açılmaz.
+P1-T12, doğrulanmış transport API’sini içeren RequestKit `1.1.0` arşiviyle tamamlandı. Arşiv `ADR 0123` uyarınca kilitlendi.
 
 Yerel düzeltme 471 kaynak testini geçti. Temiz kurulan arşiv Node 24 ve 26'da elle yönlendirme kipini gerçek HTTP bağlantısıyla doğruladı. Yerel TLS bağlantısında özgün Host, sertifika adı ve SNI korundu. ESM ve CommonJS girişleri NodeNext tip denetimini geçti.
 

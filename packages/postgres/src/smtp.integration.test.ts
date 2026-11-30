@@ -19,7 +19,7 @@ const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', vers
 const mailList = v.object({ messages: v.array(v.object({
   ID: v.string(), Subject: v.string(), To: v.array(v.object({ Address: v.string() })),
 })) })
-const message = v.object({ Text: v.string() })
+const message = v.object({ Text: v.string(), HTML: v.string() })
 const identifier = v.object({ id: v.string() })
 const limits = { members: 4, forms: null, submissionsPerMonth: null, storageBytes: null, aiTokensPerMonth: null, customDomains: null }
 const dbTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
@@ -103,6 +103,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sig
           const email = message.parse(await (await fetch(mailbox + '/api/v1/message/' + encodeURIComponent(found.ID))).json())
           const link = email.Text.split(/\r?\n/u).find(line => line.startsWith(base + pathPrefix))
           if (!link) throw new Error('The email does not contain the expected link')
+          expect(email.HTML).toContain(`href="${link}"`)
           return link
         }, { timeout: 12_000, interval: 100 })
 

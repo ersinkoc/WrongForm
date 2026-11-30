@@ -1,6 +1,6 @@
 # 0083 — Mailer ESM dağıtımı
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 
@@ -24,6 +24,8 @@ Yerel Mailer `1.1.1` adayı `d34ec57` ile paketlendi. Yayın öncesi komutu 217 
 
 Yerel Mailer `709f611`, test dosyalarındaki 440 lint hatasını kurallar etkin kalacak şekilde temizledi. CI matrisi Node 22, 24 ve 26'yı kullanır. Temiz kurulum, tip kontrolü, lint ve 217 test üç ortamda da geçti. Paket kontrolü Node 14.0.0 üzerinde de çalıştı. Üç derleme, WrongForm testlerinde kullanılan arşivi bayt düzeyinde yeniden üretti. `actionlint` yayın iş akışını doğruladı. [Node.js sürüm tablosu](https://nodejs.org/en/about/previous-releases)
 
-WrongForm adayı `0543592` aynı arşivle 1.255 kaynak ve 45 PostgreSQL testini geçti. Temiz Compose kurulumunda Chromium ile ilk yönetici, TOTP, Mailpit daveti ve uygulama yeniden başlatıldıktan sonra e-posta girişi doğrulandı. npm dağıtımı `1.1.0` sürümünde kaldığı için `P1-T17e` açık.
+WrongForm adayı `0543592` aynı arşivle 1.255 kaynak ve 45 PostgreSQL testini geçti. Temiz Compose kurulumunda Chromium ile ilk yönetici, TOTP, Mailpit daveti ve uygulama yeniden başlatıldıktan sonra e-posta girişi doğrulandı.
+
+`P1-T17e`, `ADR 0123` uyarınca kilitlenen Mailer `1.1.1` arşiviyle tamamlandı. Mailpit, HTML ve düz metin gövdelerini birlikte aldı.
 
 [Mailer kaynak deposu](https://github.com/ersinkoc/Mailer)

@@ -406,13 +406,13 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Doğrulama: Config `2.0.0` ile API, worker ve birleşik mod gerçek PostgreSQL rolleriyle çalıştı. Hatalı TypeScript kaynağının içeriği CLI çıktısına yazılmadı. `pnpm verify --maxWorkers=2` 1.242 testle geçti.
 
 ### P1-T07g — Kernel: konfigürasyon
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T07ga, P1-T07gb
 - Referans: `01 §4`, `02 §8`, bu dosya §2.2
 - Dosyalar: `packages/kernel/src/{config/*,index}.ts`, `apps/server/src/{cli,serve-cli}.ts`, `packages/postgres/src/{serve-cli.integration.test,installation-cli-test-fixture}.ts`, paket bağımlılıkları ve dağıtım belgeleri
 - İş: `WrongformConfig` vld şeması, `wrongform.config.ts`, `WRONGFORM_*` yükleme ve doğrulama.
 - Kabul kriterleri: Dosya ve env girdileriyle açılış, varsayılanlar ve geçersiz ayar hataları test edilir.
-- Açık bağımlılık: `@oxog/envguard@1.0.0` çalışma zamanı girişlerini yayınlıyor. TypeScript deklarasyon dosyaları npm dağıtımında eksik. `ADR 0057` upstream gereksinimini kaydeder.
+- Doğrulama: EnvGuard `1.0.1` arşiviyle dosya ve ortam ayarları, şema varsayılanları ve hatalı girdiler doğrulanır. Derlenmiş CLI gerçek PostgreSQL üzerinde JSON, `.ts`, `.mts` ve yalnız ortam değişkenleriyle başlar. Bkz. `ADR 0057`, `ADR 0123`.
 
 ### P1-T08 — Kernel: hook pipeline
 - [x] Durum
@@ -567,13 +567,13 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: KV tenant ve eklenti kapsamında çalışır ve TTL süresi dolan değer okunmaz.
 
 ### P1-T12 — Kernel: güvenli fetch
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T07
 - Referans: `02 §11`, `06 §9`
 - Dosyalar: `packages/kernel/src/security/{safe-fetch*,address-policy,pinned-transport}.ts`, `packages/kernel/src/{index,plugins/context*}.ts` ve paket bağımlılıkları
 - İş: `@oxog/requestkit` tabanlı; host allowlist eşleşmesi; DNS çözümleme sonrası IP denetimi (özel, loopback, link-local, CGNAT, metadata, IPv6 ULA/link-local); yönlendirmelerde her adımda tekrar denetim (en fazla 5); zaman aşımı; yanıt boyutu limiti (varsayılan 10 MB).
 - Kabul kriterleri: `127.0.0.1`, `169.254.169.254`, `[::1]`, `10.0.0.1`'e çözülen alan adları ve yönlendirmeler reddedilir.
-- Açık bağımlılık: RequestKit'in istek başına bağlanılacak doğrulanmış IP'yi taşıyan transport ve elle yönlendirme API'si gerekir. `ADR 0043` upstream gereksinimini kaydeder.
+- Doğrulama: RequestKit `1.1.0` arşiviyle adres politikası, her yönlendirmede yeniden denetim, boyut sınırı, zaman aşımı, iptal ve TLS doğrulaması test edilir. Bkz. `ADR 0043`, `ADR 0123`.
 
 ### P1-T13a — SDK: kaynak manifesti ve girişler
 - [x] Durum
@@ -830,13 +830,13 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 ### P1-T17e — SMTP bildirimi ve Mailpit testi
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T17ea
 - Referans: `02 §8`, `06 §7, §9`, `ADR 0083`
 - Dosyalar: `plugins/notify-smtp/*`, `packages/kernel/src/{index,registry/catalog,plugins/{context,platform-notify*}}.ts`, `apps/server/src/{configured-server,core-packages}.ts`, `packages/postgres/src/smtp.integration.test.ts`, paket ve test yapılandırması
-- İş: `@oxog/mailer` ile `magic-link` ve `invite` şablonları. Çalışan Mailpit'ten bağlantı okuyarak HTTP akışını doğrula.
+- İş: `@oxog/mailer` ile `magic-link` ve `invite` için Türkçe ve İngilizce düz metin ve HTML şablonları. Değişken metin ve bağlantı HTML bağlamına uygun kodlanır. Çalışan Mailpit'ten bağlantı okuyarak HTTP akışını doğrula.
 - Kabul kriterleri: SMTP ayarı ve doğrulanmış eklentiyle platform daveti ve tek kullanımlık giriş e-postası teslim edilir. Chromium gerçek e-postalardaki bağlantılarla daveti kabul eder ve hesaba giriş yapar. Kanal hatası bağlantı bilgisi veya ileti içeriği taşımaz.
-- Açık bağımlılık: `@oxog/mailer` npm arşivi public ESM girişini içermiyor.
+- Doğrulama: Mailer `1.1.1` arşiviyle, dağıtım ve sihirbaz ayarlarının her biri için Mailpit düz metin ve HTML gövdelerini alır. Chromium daveti kabul eder ve ayrı worker yeniden başlatıldıktan sonra e-postayla giriş yapar. Bkz. `ADR 0083`, `ADR 0123`.
 
 ### P1-T17f — Oturum profili, tenant seçimi ve çıkış
 
@@ -1407,9 +1407,7 @@ Yayın adayının kilit dosyası altı npm sürümünü provada doğrulanan SHA-
 
 Yayın adayı `pnpm build`, SDK API raporu ve motor boyutu denetimlerinden geçti. Motor çıktısı 23.881 bayt gzip. Aynı 5.000 senaryonun sonuçları Node ile Chromium, Firefox ve WebKit'te eşleşti. Temiz Compose provası ilk yönetici oluşturmayı, MFA gerektiren girişi ve kurulum verilerinin yeniden başlatmada korunmasını doğruladı.
 
-Faz 1 görevleri için genel npm dağıtımları bekleniyor. Paket koşulları ve ayrı doğrulama kayıtları ADR 0043, 0057, 0075, 0078 ve 0083'te yer alır.
-
-Yayımlanan Config `2.0.0`, Log `1.1.0` ve Pigment `1.1.0` ilgili prova adaylarının yerini aldı. EnvGuard, RequestKit ve Mailer dağıtımları izlenmeye devam ediyor.
+Yayımlanan Config `2.0.0`, Log `1.1.0` ve Pigment `1.1.0` ilgili prova adaylarının yerini aldı. EnvGuard, RequestKit ve Mailer için doğrulanan arşivler göreli dosya bağımlılığıyla kurulur. [ADR 0123](../../adr/0123-phase-one-runtime-archives.md)
 
 Yayın adayı yeni sürümlerle `pnpm verify --maxWorkers=2` altında 1.257, PostgreSQL paketinde 51 test geçti. Ortam değişkenleriyle açılış, şifreli SMTP kurulumu ve Mailpit teslimi bu provaya dahildi.
 

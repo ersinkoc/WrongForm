@@ -20,21 +20,38 @@ const linkSchema = v.string().refine(value => {
 const magicLink = v.strictObject({ url: linkSchema })
 const invitation = v.strictObject({ url: linkSchema, tenantName: v.string().min(1) })
 
-function render(message: NotifyMessage<string>): { subject: string; text: string } {
+function escapeHtml(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;').replaceAll("'", '&#39;')
+}
+
+function emailContent(subject: string, intro: string, action: string, url: string) {
+  return {
+    subject,
+    text: `${intro}\n\n${url}`,
+    html: `<p>${escapeHtml(intro)}</p><p><a href="${escapeHtml(url)}">${action}</a></p>`,
+  }
+}
+
+function render(message: NotifyMessage<string>) {
   const turkish = message.locale.toLowerCase().split('-')[0] === 'tr'
   if (message.template === 'magic-link') {
     const { url } = magicLink.parse(message.data)
-    return {
-      subject: turkish ? 'WrongForm giriş bağlantısı' : 'Your WrongForm sign-in link',
-      text: turkish ? `WrongForm hesabınıza giriş yapın.\n\n${url}` : `Sign in to your WrongForm account.\n\n${url}`,
-    }
+    return emailContent(
+      turkish ? 'WrongForm giriş bağlantısı' : 'Your WrongForm sign-in link',
+      turkish ? 'WrongForm hesabınıza giriş yapın.' : 'Sign in to your WrongForm account.',
+      turkish ? 'Giriş yap' : 'Sign in',
+      url,
+    )
   }
   if (message.template === 'invite') {
     const { url, tenantName } = invitation.parse(message.data)
-    return {
-      subject: turkish ? 'WrongForm kuruluş daveti' : 'Your WrongForm invitation',
-      text: turkish ? `${tenantName} kuruluşuna davet edildiniz.\n\n${url}` : `You were invited to join ${tenantName}.\n\n${url}`,
-    }
+    return emailContent(
+      turkish ? 'WrongForm kuruluş daveti' : 'Your WrongForm invitation',
+      turkish ? `${tenantName} kuruluşuna davet edildiniz.` : `You were invited to join ${tenantName}.`,
+      turkish ? 'Daveti kabul et' : 'Accept invitation',
+      url,
+    )
   }
   throw new Error('Unsupported notification template')
 }
