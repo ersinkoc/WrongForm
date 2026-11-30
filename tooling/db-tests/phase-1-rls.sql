@@ -1,0 +1,166 @@
+DO $$
+BEGIN
+  IF to_regclass('core.schema_migrations') IS NULL OR to_regclass('core.event_consumptions') IS NULL THEN
+    RAISE EXCEPTION 'Core ledger or event-consumption table missing';
+  END IF;
+  IF has_schema_privilege('wrongform_app', 'core', 'CREATE') THEN
+    RAISE EXCEPTION 'Tenant connection can create objects in core';
+  END IF;
+  IF EXISTS (
+    SELECT FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
+    WHERE n.nspname = 'core' AND c.relkind = 'r' AND a.attname = 'tenant_id' AND NOT a.attisdropped
+      AND NOT (
+        c.relrowsecurity AND c.relforcerowsecurity
+        AND EXISTS (SELECT FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'tenant_isolation')
+      )
+  ) THEN
+    RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
+  END IF;
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 19 THEN
+    RAISE EXCEPTION 'The initial core migration must create 19 tables';
+  END IF;
+END
+$$;
+
+INSERT INTO core.plans (id, name, limits) VALUES ('pln_dev', 'Development', '{}');
+INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status)
+  VALUES ('test-plugin', '1.0.0', 'platform', '{}', 'installed');
+
+DO $$
+DECLARE
+  suffix text;
+  tenant text;
+BEGIN
+  FOREACH suffix IN ARRAY ARRAY['a', 'b'] LOOP
+    tenant := 'tnt_' || suffix;
+    INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES (tenant, 'tenant-' || suffix, suffix, 'active', 'pln_dev');
+    INSERT INTO core.users (id, email, name) VALUES ('usr_' || suffix, suffix || '@example.test', suffix);
+    INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ('rol_' || suffix, tenant, 'owner', 'Owner', '{}');
+    INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status)
+      VALUES ('mem_' || suffix, tenant, 'usr_' || suffix, 'rol_' || suffix, 'active');
+    INSERT INTO core.workspaces (id, tenant_id, name) VALUES ('ws_' || suffix, tenant, 'Workspace');
+    INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
+      VALUES ('grant_' || suffix, tenant, 'ws_' || suffix, 'role', 'rol_' || suffix, '{}');
+    INSERT INTO core.api_keys (id, tenant_id, name, prefix, token_hash, scopes, created_by)
+      VALUES ('key_' || suffix, tenant, 'API', suffix, 'hash-' || suffix, '{}', 'usr_' || suffix);
+    INSERT INTO core.tenant_plugins (tenant_id, plugin_id) VALUES (tenant, 'test-plugin');
+    INSERT INTO core.secrets (id, tenant_id, owner, name, ciphertext, key_version)
+      VALUES ('scr_' || suffix, tenant, 'test-plugin', 'secret', decode('aa', 'hex'), 1);
+    INSERT INTO core.outbox (id, tenant_id, type, version, payload) VALUES ('evt_' || suffix, tenant, 'tenant.test', 1, '{}');
+    INSERT INTO core.audit_seq (tenant_key, last_seq) VALUES (tenant, 1);
+    INSERT INTO core.audit_log (id, tenant_id, seq, occurred_at, actor, action, subject_type)
+      VALUES ('aud_' || suffix, tenant, 1, now(), '{}', 'tenant.test', 'tenant');
+  END LOOP;
+END
+$$;
+
+INSERT INTO core.secrets (id, owner, name, ciphertext, key_version)
+  VALUES ('scr_platform', 'core', 'platform', decode('aa', 'hex'), 1);
+INSERT INTO core.outbox (id, type, version, payload) VALUES ('evt_platform', 'platform.test', 1, '{}');
+INSERT INTO core.audit_seq (tenant_key, last_seq) VALUES ('', 1);
+INSERT INTO core.audit_log (id, seq, occurred_at, actor, action, subject_type)
+  VALUES ('aud_platform', 1, now(), '{}', 'platform.test', 'platform');
+
+SET LOCAL ROLE wrongform_app;
+
+DO $$
+DECLARE
+  scoped record;
+  tenant text;
+  other_tenant text;
+  visible bigint;
+  updated bigint;
+BEGIN
+  FOR scoped IN SELECT * FROM (VALUES
+    ('tenants', 'id'), ('roles', 'tenant_id'), ('memberships', 'tenant_id'),
+    ('workspaces', 'tenant_id'), ('workspace_grants', 'tenant_id'), ('api_keys', 'tenant_id'),
+    ('tenant_plugins', 'tenant_id'), ('secrets', 'tenant_id'), ('outbox', 'tenant_id'),
+    ('audit_seq', 'tenant_key'), ('audit_log', 'tenant_id')
+  ) AS tenant_tables(table_name, scope_column) LOOP
+    EXECUTE format('SELECT count(*) FROM core.%I', scoped.table_name) INTO visible;
+    IF visible <> 0 THEN RAISE EXCEPTION 'Rows visible without tenant in %', scoped.table_name; END IF;
+    FOREACH tenant IN ARRAY ARRAY['tnt_a', 'tnt_b'] LOOP
+      other_tenant := CASE WHEN tenant = 'tnt_a' THEN 'tnt_b' ELSE 'tnt_a' END;
+      PERFORM set_config('app.tenant_id', tenant, true);
+      EXECUTE format('SELECT count(*) FROM core.%I', scoped.table_name) INTO visible;
+      IF visible <> 1 THEN RAISE EXCEPTION 'Expected one tenant row in %', scoped.table_name; END IF;
+      EXECUTE format('SELECT count(*) FROM core.%I WHERE %I = $1', scoped.table_name, scoped.scope_column)
+        INTO visible USING other_tenant;
+      IF visible <> 0 THEN RAISE EXCEPTION 'Cross-tenant row visible in %', scoped.table_name; END IF;
+      BEGIN
+        EXECUTE format('UPDATE core.%I SET %I = $1 WHERE %I = $1', scoped.table_name, scoped.scope_column, scoped.scope_column)
+          USING other_tenant;
+        GET DIAGNOSTICS updated = ROW_COUNT;
+        IF updated <> 0 THEN RAISE EXCEPTION 'Cross-tenant update in %', scoped.table_name; END IF;
+      EXCEPTION WHEN insufficient_privilege THEN NULL;
+      END;
+      BEGIN
+        EXECUTE format('UPDATE core.%I SET %I = $1 WHERE %I = $2', scoped.table_name, scoped.scope_column, scoped.scope_column)
+          USING other_tenant, tenant;
+        RAISE EXCEPTION 'Cross-tenant reassignment succeeded in %', scoped.table_name;
+      EXCEPTION WHEN insufficient_privilege THEN NULL;
+      END;
+    END LOOP;
+    PERFORM set_config('app.tenant_id', '', true);
+  END LOOP;
+  IF has_table_privilege(current_user, 'core.users', 'SELECT') THEN
+    RAISE EXCEPTION 'Tenant connection can read global identities';
+  END IF;
+
+  PERFORM set_config('app.tenant_id', 'tnt_a', true);
+  BEGIN
+    UPDATE core.memberships SET role_id = 'rol_b' WHERE id = 'mem_a';
+    RAISE EXCEPTION 'Cross-tenant role assignment succeeded';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE core.workspaces SET parent_id = 'ws_b' WHERE id = 'ws_a';
+    RAISE EXCEPTION 'Cross-tenant workspace parent assignment succeeded';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE core.workspace_grants SET workspace_id = 'ws_b' WHERE id = 'grant_a';
+    RAISE EXCEPTION 'Cross-tenant workspace grant assignment succeeded';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+END
+$$;
+
+SET LOCAL ROLE wrongform_platform;
+
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM core.audit_log) <> 3 THEN
+    RAISE EXCEPTION 'Platform connection cannot read the full audit log';
+  END IF;
+  BEGIN
+    INSERT INTO core.secrets (id, owner, name, ciphertext, key_version)
+      VALUES ('scr_duplicate', 'core', 'platform', decode('ab', 'hex'), 1);
+    RAISE EXCEPTION 'Duplicate platform secret succeeded';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO core.audit_log (id, seq, occurred_at, actor, action, subject_type)
+      VALUES ('aud_duplicate', 1, now(), '{}', 'platform.test', 'platform');
+    RAISE EXCEPTION 'Duplicate platform audit sequence succeeded';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE core.audit_log SET action = 'changed';
+    RAISE EXCEPTION 'Audit update succeeded';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM core.audit_log;
+    RAISE EXCEPTION 'Audit delete succeeded';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
+  END;
+  BEGIN
+    TRUNCATE core.audit_log;
+    RAISE EXCEPTION 'Audit truncate succeeded';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
+  END;
+END
+$$;

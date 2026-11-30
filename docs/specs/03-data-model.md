@@ -1,6 +1,6 @@
 # 03 — Veri modeli
 
-Tüm çekirdek tablolar `core` schema'sındadır. Kuyruk `pgboss` schema'sında, her eklentinin kendi tabloları `plugin_<id_alt_cizgili>` schema'sındadır (`locale-tr` → `plugin_locale_tr`). Drizzle şeması `packages/kernel/src/db/schema/*.ts` altında, migration'lar `packages/kernel/migrations/` altındadır.
+Tüm çekirdek tablolar `core` schema'sındadır. Kuyruk `pgboss` schema'sında, her eklentinin kendi tabloları `plugin_<id_alt_cizgili>` schema'sındadır (`locale-tr` → `plugin_locale_tr`). Drizzle şeması Postgres adaptöründe (`packages/postgres/src/schema/*.ts`), migration'lar `packages/kernel/migrations/` altındadır.
 
 Aşağıdaki DDL normatiftir: kolon adları, tipleri ve kısıtlar birebir uygulanır. "Faz" sütunu tablonun hangi fazda oluşturulduğunu gösterir.
 
@@ -14,6 +14,8 @@ Aşağıdaki DDL normatiftir: kolon adları, tipleri ve kısıtlar birebir uygul
 
 Kod `db.app` ve `db.platform` olarak iki havuz kullanır. `db.platform` sadece `kernel/src/db/platform.ts` içinden, açık bir izin listesiyle erişilebilir.
 
+Başlangıç migration'ı veritabanı kurulum rolüyle transaction içinde yürütülür. `wrongform_platform`, `core` schema'sının ve çekirdek tabloların sahibi olur. `wrongform_app` üyesiz ve `NOBYPASSRLS` bir login rolüdür. Uygulama rolü tenant tablolarına ve plan okumalarına erişir. Global kimlik, sıraya alma yönetimi ve migration kayıtları kernel'in izinli platform yollarından erişilir. Rol kimlik bilgileri kurulumda sağlanır.
+
 ## 2. RLS kalıbı
 
 Tenant'a ait her tablo için:
@@ -22,11 +24,13 @@ Tenant'a ait her tablo için:
 ALTER TABLE core.<t> ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core.<t> FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON core.<t>
-  USING (tenant_id = current_setting('app.tenant_id', true))
-  WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+  USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), ''))
+  WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), ''));
 ```
 
-`withTenant(tenantId, fn)` her transaction başında `SELECT set_config('app.tenant_id', $1, true)` çalıştırır. `app.tenant_id` ayarlanmamışsa `current_setting(..., true)` NULL döner ve hiçbir satır görünmez (güvenli varsayılan). Migration'lar bir test ile her `tenant_id` kolonlu tabloda politikanın varlığını doğrular (P1-T06).
+`withTenant(tenantId, fn)` her transaction başında `SELECT set_config('app.tenant_id', $1, true)` çalıştırır. NULL ve boş ayar hiçbir tenant satırını görünür yapmaz. `tenants.id` ile `audit_seq.tenant_key` aynı politikayı kendi anahtarları üzerinden uygular. Platform sırrı, event'i, audit satırı ve boş audit sıra anahtarı yalnız platform rolüne görünür. Migration testi her `tenant_id` kolonlu tabloda politikayı doğrular (P1-T09a).
+
+Tenant içi rol ve workspace referansları `(tenant_id, id)` çiftine bağlanır. Bu kısıt üyelik rolü, workspace üstü ve workspace yetki kaydına uygulanır.
 
 ## 3. Platform ve kimlik (Faz 1)
 
@@ -42,7 +46,7 @@ core.tenants (
   plan_id text NOT NULL REFERENCES core.plans,
   settings jsonb NOT NULL DEFAULT '{}',   -- locale, timezone, ai, branding varsayılanları
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
-)  -- RLS: USING (id = current_setting('app.tenant_id', true))
+)  -- RLS: id alanına §2 kalıbı
 core.tenant_domains (
   id text PK, tenant_id text NOT NULL REFERENCES core.tenants,
   hostname text UNIQUE NOT NULL, verification_token_hash text NOT NULL,
@@ -59,23 +63,24 @@ core.users (
 core.roles (
   id text PK, tenant_id text NOT NULL, key text NOT NULL, name text NOT NULL,
   permissions text[] NOT NULL, is_system boolean NOT NULL DEFAULT false,
-  UNIQUE (tenant_id, key)
+  UNIQUE (tenant_id, key), UNIQUE (tenant_id, id)
 )
 core.memberships (
   id text PK, tenant_id text NOT NULL, user_id text NOT NULL REFERENCES core.users,
-  role_id text NOT NULL REFERENCES core.roles,
+  role_id text NOT NULL,
   status text NOT NULL CHECK (status IN ('invited','active','removed')),
   invite_token_hash text, invited_by text, created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (tenant_id, user_id)
+  UNIQUE (tenant_id, user_id), FOREIGN KEY (tenant_id, role_id) REFERENCES core.roles (tenant_id, id)
 )
 core.workspaces (
-  id text PK, tenant_id text NOT NULL, parent_id text REFERENCES core.workspaces,
-  name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+  id text PK, tenant_id text NOT NULL, parent_id text,
+  name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, id), FOREIGN KEY (tenant_id, parent_id) REFERENCES core.workspaces (tenant_id, id)
 )
 core.workspace_grants (
-  id text PK, tenant_id text NOT NULL, workspace_id text NOT NULL REFERENCES core.workspaces,
+  id text PK, tenant_id text NOT NULL, workspace_id text NOT NULL,
   principal_type text NOT NULL CHECK (principal_type IN ('user','role')), principal_id text NOT NULL,
-  permissions text[] NOT NULL
+  permissions text[] NOT NULL, FOREIGN KEY (tenant_id, workspace_id) REFERENCES core.workspaces (tenant_id, id)
 )
 core.auth_identities (
   id text PK, user_id text NOT NULL REFERENCES core.users,
@@ -112,7 +117,7 @@ core.secrets (
   id text PK, tenant_id text,            -- NULL = platform sırrı (RLS: tenant_id IS NULL satırları sadece platform rolü)
   owner text NOT NULL,                   -- 'core' veya plugin id
   name text NOT NULL, ciphertext bytea NOT NULL, key_version int NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, owner, name)
+  created_at timestamptz NOT NULL DEFAULT now(), UNIQUE NULLS NOT DISTINCT (tenant_id, owner, name)
 )
 core.schema_migrations (               -- migration kaydı; RLS yok
   owner text NOT NULL,                   -- 'core' veya plugin id
@@ -371,7 +376,7 @@ core.outbox (                          -- Faz 1
   id text PK, tenant_id text, type text NOT NULL, version int NOT NULL,
   payload jsonb NOT NULL,              -- tam EventEnvelope (06-plugin-sdk.md §6.1)
   occurred_at timestamptz NOT NULL DEFAULT now(), dispatched_at timestamptz
-)  -- index: (dispatched_at) WHERE dispatched_at IS NULL
+)  -- index: (occurred_at) WHERE dispatched_at IS NULL
 core.event_consumptions (
   consumer text NOT NULL, event_id text NOT NULL, processed_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (consumer, event_id)
@@ -380,8 +385,8 @@ core.audit_log (                       -- Faz 1 (hash zinciri Faz 7)
   id text PK, tenant_id text, seq bigint NOT NULL, occurred_at timestamptz NOT NULL,
   actor jsonb NOT NULL, action text NOT NULL, subject_type text NOT NULL, subject_id text,
   data jsonb NOT NULL DEFAULT '{}', ip inet, prev_hash text, hash text,
-  UNIQUE (tenant_id, seq)
-)  -- UPDATE/DELETE trigger ile yasak (append-only)
+  UNIQUE NULLS NOT DISTINCT (tenant_id, seq)
+)  -- UPDATE/DELETE/TRUNCATE trigger ile yasak (append-only)
 core.gdpr_requests (                   -- Faz 3
   id text PK, tenant_id text NOT NULL, kind text NOT NULL CHECK (kind IN ('export','erase')),
   subject_email_hash text NOT NULL, status text NOT NULL, result_file_id text,

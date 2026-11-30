@@ -370,20 +370,25 @@ core.rate_limit_buckets (
   - Tenant'ta etkin olmayan eklentilerin handler'larını atlama. Setup sırasında izinli kayıt ve eklenti kapanışında temizleme.
 - Kabul kriterleri: öncelik sırası, veto yayılımı, zaman aşımı (fake timers), failMode open/closed testleri.
 
-### P1-T09 — Kernel: veritabanı katmanı ve RLS
-- [ ] Durum
+### P1-T09a — Postgres başlangıç migration'ı ve RLS
+- [x] Durum
 - Bağımlılık: P1-T07
 - Referans: `03-data-model.md §1–§4, §10, §11`, bu dosya §2.8
-- Dosyalar: `packages/kernel/src/db/*`, `packages/kernel/migrations/0001_*.sql`…
+- Dosyalar: `packages/kernel/migrations/0001_core.sql`, `tooling/db-tests/*`
+- İş: Faz 1 tablolarını, Postgres rollerini, tenant politikalarını, temel indeksleri ve append-only audit korumasını kur.
+- Kabul kriterleri: Gerçek Postgres üzerinde tüm tenant tabloları ve özel tenant anahtarları iki tenant ve boş bağlamla sınanır. Platform audit değişikliği trigger ile reddedilir.
+
+### P1-T09 — Kernel: veritabanı katmanı ve migration koşucusu
+- [ ] Durum
+- Bağımlılık: P1-T09a
+- Referans: `03-data-model.md §1–§4, §10, §11`, bu dosya §2.8
+- Dosyalar: `packages/kernel/src/db/*`, `packages/postgres/src/*`
 - İş:
   - postgres.js havuzları (`app`, `platform`), `withTenant`, `withPlatform`.
   - Drizzle şemaları: Faz 1 tabloları (plans, tenants, users, roles, memberships, workspaces, workspace_grants, auth_identities, sessions, api_keys, plugin_installations, tenant_plugins, secrets, schema_migrations, rate_limit_buckets, audit_seq, outbox, event_consumptions, audit_log).
   - Migration koşucusu: çekirdek migration'lar, ardından her eklentinin `migrations/` klasörü kendi schema'sında (`search_path` sadece o schema), `core.schema_migrations (owner, name, applied_at)`.
-  - DB rolleri ve izinlerin oluşturulması (`wrongform_app`, `wrongform_platform`).
-  - `audit_log` için UPDATE/DELETE engelleyen trigger.
 - Kabul kriterleri:
-  - **RLS testi:** `tenant_id` kolonu olan her tabloda politika var; iki tenant'lı fixture ile her tabloda çapraz okuma/yazma denemesi 0 satır/hata döner.
-  - `app.tenant_id` ayarlanmadan sorgu 0 satır döner.
+  - Tenant ve platform havuzları kimlikleri doğrulanarak açılır. Tenant transaction'ı bağlamı sonunda temizler.
   - Eklenti migration'ı başka schema'ya tablo oluşturamaz.
 
 ### P1-T10 — Kernel: outbox, event'ler, işler

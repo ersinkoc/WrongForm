@@ -23,3 +23,5 @@ jobs:
       - run: pnpm verify
       - run: pnpm build
       - run: pnpm size:engine
+      - run: docker compose -f docker-compose.dev.yml up -d --wait postgres
+      - run: pnpm test:db

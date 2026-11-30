@@ -146,8 +146,8 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 | `react`, `react-dom` | UI | Karar D11 |
 | `@radix-ui/*` | `packages/ui` | Karar D11 |
 | `hono` | `apps/server` HTTP katmanı | Web Standard Request/Response, WebSocket, tip güvenli router. Alternatif `@oxog/spark` Faz 1 spike'ında değerlendirilir (P1-T01) |
-| `postgres` (postgres.js) | `kernel` DB katmanı | Sürücü |
-| `drizzle-orm`, `drizzle-kit` | çekirdek servisler | Şema ve migration; eklentiler ham SQL migration da yazabilir |
+| `postgres` (postgres.js) | `packages/postgres` adaptörü | Kernel'in bağlantı arayüzünün sürücüsü |
+| `drizzle-orm`, `drizzle-kit` | `packages/postgres` adaptörü | Şema ve migration; eklentiler ham SQL migration da yazabilir |
 | `pg-boss` | `kernel` jobs | Postgres kuyruk |
 | `playwright-core` | `plugins/pdf-chromium` | HTML → PDF |
 | `pdf-lib`, `@pdf-lib/fontkit` | `plugins/pdf-overlay`, `pdf-designer`, belge servisi | PDF üzerine yazma, birleştirme, PDF/A son işlemi, Unicode font gömme |
@@ -167,6 +167,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 - Tam Vitest koşusu, süre sınırıyla çalışan Node ve Chromium motor testlerinin işlemci rekabetini sınırlamak için en fazla dört worker kullanır.
 - Kapsam: `engine`, `kernel`, `schema`, `builder-core`, `workflow-engine` ≥ %95 satır; diğer paketler ≥ %80.
 - DB testleri gerçek Postgres'e karşı çalışır (testcontainers yerine `pnpm dev`'in başlattığı postgres + her test dosyası için ayrı schema veya transaction rollback).
+- Başlangıç migration'ı ve RLS testi, geliştirme Compose servisi açıkken `pnpm test:db` ile doğrulanır. Test değişiklikleri transaction sonunda geri alınır.
 - Her eklenti `@wrongform/testing` plugin test kit'inden geçer (`06-plugin-sdk.md §10`).
 - Test dosyaları kaynakla yan yana: `foo.ts` → `foo.test.ts`.
 
