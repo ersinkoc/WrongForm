@@ -602,9 +602,17 @@ core.rate_limit_buckets (
 - Kabul kriterleri: Bilerek kuralları çiğneyen 5 örnek eklenti (saf olmayan fonksiyon, bildirilmemiş izin, geçersiz defaultProps, eksik ai.description, eksik `en` mesajı) kit tarafından yakalanır.
 - Kabul kriterleri: Bellek fixture'ında eklenti sırası, tenant config ve KV izolasyonu ile shutdown doğrulanır. PostgreSQL fixture'ında gerçek migration ve tenant rolü ile KV çalışır.
 
+### P1-T15a — Eklenti paketleme ve dağıtım denetimi
+- [x] Durum
+- Bağımlılık: P1-T13
+- Referans: `06 §1`, `01 §7`
+- Dosyalar: `tooling/create-wrongform-plugin/{package.json,tsconfig.json,src/build.ts,src/source.ts}`, `tsconfig.json`
+- İş: Giriş başına ESM bundle ve SHA-256 SRI üret. Dağıtım manifestini kernel şemasıyla doğrula. Paketlenmiş girişleri conformance testine geçir.
+- Kabul kriterleri: Dört giriş ayrı paketlenir. Paylaşılan React, SDK ve vld harici kalır. Değişen bundle tespit edilir. Konfigürasyon şeması sunucu export'undan yüklenir.
+
 ### P1-T15 — Eklenti CLI'ı ve build
 - [ ] Durum
-- Bağımlılık: P1-T13
+- Bağımlılık: P1-T15a
 - Referans: `06 §1`, `01 §7`
 - Dosyalar: `tooling/create-wrongform-plugin/*`
 - İş: `@oxog/cli` ile `wrongform-plugin new|build|dev|check`. Şablonlar: alan tipi, ülke paketi, sağlayıcı, workflow adımı. `build`: entry başına ESM bundle (paylaşılan modüller external), `plugin.json` (manifest + `integrity` SRI hash'leri + `contributes` + istemci entry listesi).

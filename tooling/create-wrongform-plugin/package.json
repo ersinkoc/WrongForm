@@ -1,0 +1,21 @@
+{
+  "name": "@wrongform/create-wrongform-plugin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsup src/build.ts --format esm --dts --clean",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@oxog/vld": "3.3.3",
+    "@wrongform/kernel": "workspace:*",
+    "@wrongform/plugin-sdk": "workspace:*",
+    "@wrongform/testing": "workspace:*",
+    "esbuild": "0.28.2"
+  },
+  "devDependencies": {
+    "react": "19.3.1"
+  }
+}
