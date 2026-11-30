@@ -57,6 +57,8 @@ Tek Docker imajı `api`, `worker` ve `all` modlarını içerir. Chromium ayrı i
 
 Bir eklentinin `setup`'ı hata verirse: çekirdek eklentiyse süreç durur; platform eklentisiyse eklenti `failed` durumuna geçer, kayıtlı contribution'ları geri alınır, sistem devam eder ve admin panelde görünür (`@oxog/plugin` errorStrategy `isolate`).
 
+Setup ve `onStart` bağımlı eklentilerden önce sağlayıcıları çalıştırır. Eksik veya başarısız sağlayıcının tüketicisi kendi aşamasını atlayarak başarısız olur. Başlatma callback'i hata verdiğinde setup hatasıyla aynı güven seviyesi politikası uygulanır. Kapanışta tamamlanan setup'lar ters sırayla temizlenir. Her eklenti kendi `onStop` callback'lerini ters kayıt sırasıyla yürütür.
+
 ## 5. İstek yaşam döngüsü ve bağlam
 
 Her istek bir `RequestContext` taşır ve `AsyncLocalStorage` ile yayılır:
