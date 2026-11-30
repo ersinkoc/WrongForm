@@ -67,11 +67,13 @@ export const listFunctions = Object.freeze([
   listFunction('pluck', LIST, (list, [, key]) => (
     typeof key === 'string' ? list.map(item => isExprRecord(item) && Object.hasOwn(item, key) ? item[key] ?? null : null) : null
   ), { params: [{ type: 'string' }] }),
-  listFunction('includes', 'boolean', (list, [, needle = null]) => list.some(item => sameValue(item, needle)), { params: [MAPPED_VALUE] }),
-  listFunction('unique', listType, list => {
+  listFunction('includes', 'boolean', (list, [, needle = null], context) =>
+    list.some(item => sameValue(item, needle, context.spend)), { params: [MAPPED_VALUE] }),
+  listFunction('unique', listType, (list, _, context) => {
     const unique: ExprValue[] = []
     for (const item of list) {
-      if (!unique.some(previous => sameValue(previous, item))) unique.push(item)
+      if (context.spend && !context.spend(1)) return null
+      if (!unique.some(previous => sameValue(previous, item, context.spend))) unique.push(item)
     }
     return unique
   }),

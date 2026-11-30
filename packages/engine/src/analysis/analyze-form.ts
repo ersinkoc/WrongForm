@@ -44,6 +44,7 @@ export interface AnalyzedExpression {
   dependencies: readonly string[]
   type: ExprType
   constant?: Literal['value']
+  datetimeExpressions?: ReadonlySet<Expression>
 }
 
 export interface FormCell extends AnalyzedExpression {
@@ -420,10 +421,17 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
   const inspect = (input: Input, deps?: readonly string[]): AnalyzedExpression => {
     if (!input.ast) return summarize(input, input.expected, deps ?? [])
     if (typeof input.source === 'boolean') return summarize(input, 'boolean', deps ?? [], input.source)
-    const result = inspectExpression(input.ast, scope(input.context), issue => diagnostics.push({ ...issue, path: input.path }))
+    let datetimeExpressions: Set<Expression> | undefined
+    const result = inspectExpression(input.ast, scope(input.context), issue => diagnostics.push({ ...issue, path: input.path }),
+      (expression, type) => {
+        if (type === 'datetime') (datetimeExpressions ??= new Set()).add(expression)
+      })
     const issue = expectedType(result.binding.type, input.expected)
     if (issue) diagnostics.push({ ...issue, path: input.path })
-    return summarize(input, result.binding.type, deps ?? result.dependencies, result.binding.constant)
+    return {
+      ...summarize(input, result.binding.type, deps ?? result.dependencies, result.binding.constant),
+      ...(datetimeExpressions && { datetimeExpressions }),
+    }
   }
   const cells = new Map<string, FormCell>()
   for (const id of graph.order) {

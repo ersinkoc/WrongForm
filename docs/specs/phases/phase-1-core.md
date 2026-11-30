@@ -252,13 +252,22 @@ core.rate_limit_buckets (
   - Saflık testi (test kit'teki saflık denetiminin erken sürümü).
 - Doğrulama: Standart fonksiyonlar Node ve Chromium'da null, dil, sınır ve deterministik çıktı testlerinden geçer. Unicode desen eşleştirmesi geçersiz desen, uzun girdi ve iş bütçesi durumlarını kapsar.
 
+### P1-T06a — Engine: ifade yorumlayıcısı
+- [x] Durum
+- Bağımlılık: P1-T04, P1-T05
+- Referans: `05 §3, §4.1, §6.1, §8`
+- Dosyalar: `packages/engine/src/runtime/{interpreter,budget}.ts`
+- İş: AST değerlendirmesini, kısa devreyi, tembel çağrıları ve ortak değerlendirme bütçesini uygula.
+- Kabul kriterleri: Geçerli ifade, null yayılımı, kapsam, kısa devre, yabancı fonksiyon hatası ve bütçe testleri Node ile Chromium'da aynı sonucu verir.
+- Doğrulama: Yorumlayıcı ve statik datetime tipi entegrasyonu, paylaşılan bütçe dahil Node ile Chromium'da geçer.
+
 ### P1-T06 — Engine: değerlendirici
 - [ ] Durum
-- Bağımlılık: P1-T04, P1-T05
+- Bağımlılık: P1-T06a
 - Referans: `05 §9, §10, §11`, `04 §5, §6.1, §6.2, §9`
-- Dosyalar: `packages/engine/src/runtime/{interpreter,cells,form-engine,visibility,repeat,navigation,validation,collect,interpolate,budget}.ts`
+- Dosyalar: `packages/engine/src/runtime/{cells,form-engine,visibility,repeat,navigation,validation,collect,interpolate}.ts`
 - İş:
-  - AST yorumlayıcısı (adım bütçesiyle), hücre örnekleme (repeat öğeleri), etkin görünürlük/değer, artımlı yeniden hesaplama ve erken kesme, `default` uygulama, repeat `count`, seçenek filtreleme (`optionsFilter`, dataset `filter` için `$row` bağlamı; seçenek listesini getiren kısım engine dışında, engine sadece filtreler).
+  - Hücre örnekleme (repeat öğeleri), etkin görünürlük/değer, artımlı yeniden hesaplama ve erken kesme, `default` uygulama, repeat `count`, seçenek filtreleme (`optionsFilter`, dataset `filter` için `$row` bağlamı; seçenek listesini getiren kısım engine dışında, engine sadece filtreler).
   - Gezinme (`05 §5`'teki `next` + ziyaret yığını), doğrulama sırası (`05 §9.5`), `collectSubmission` (`05 §9.6`), `$remote` durumu.
   - `interpolate(text, scope)`.
 - Kabul kriterleri:

@@ -124,10 +124,14 @@ class PatternMatcher {
   private readonly memo = new Map<Pattern, Map<number, readonly number[]>>()
   exhausted = false
 
-  constructor(private readonly text: string, private steps: number) {}
+  constructor(
+    private readonly text: string,
+    private steps: number,
+    private readonly sharedSpend?: (count: number) => boolean,
+  ) {}
 
   private spend(count = 1): boolean {
-    if (count <= this.steps) {
+    if (count <= this.steps && (this.sharedSpend?.(count) ?? true)) {
       this.steps -= count
       return true
     }
@@ -222,13 +226,15 @@ class PatternMatcher {
   }
 }
 
-export function matchSafePattern(text: string, source: string, maxSteps = MAX_PATTERN_STEPS): PatternMatch {
+export function matchSafePattern(
+  text: string, source: string, maxSteps = MAX_PATTERN_STEPS, sharedSpend?: (count: number) => boolean,
+): PatternMatch {
   if (text.length > MAX_PATTERN_INPUT_LENGTH) return { matched: false }
   if (!checkRegexSafety(source).success) return { matched: false, diagnostic: 'expr.regex_unsafe' }
   const budget = Number.isSafeInteger(maxSteps) && maxSteps >= 0 ? Math.min(maxSteps, MAX_PATTERN_STEPS) : MAX_PATTERN_STEPS
   try {
     const pattern = new PatternReader(source).read()
-    const matcher = new PatternMatcher(text, budget)
+    const matcher = new PatternMatcher(text, budget, sharedSpend)
     const matched = matcher.search(pattern)
     return matcher.exhausted ? { matched: false, diagnostic: 'expr.regex_budget' } : { matched }
   } catch {

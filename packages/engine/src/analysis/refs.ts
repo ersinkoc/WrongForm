@@ -68,6 +68,7 @@ export function inspectExpression(
   expression: Expression,
   scope: ExpressionScope,
   report: (issue: StaticIssue) => void,
+  inferred?: (expression: Expression, type: ExprType) => void,
 ): { binding: InferredExpression; dependencies: string[] } {
   const dependencies = new Set<string>()
 
@@ -130,6 +131,12 @@ export function inspectExpression(
   }
 
   function read(node: Expression, context: ExpressionScope['context'], whole = true): InferredExpression {
+    const binding = visit(node, context, whole)
+    inferred?.(node, binding.type)
+    return binding
+  }
+
+  function visit(node: Expression, context: ExpressionScope['context'], whole: boolean): InferredExpression {
     switch (node.kind) {
       case 'literal':
         return { type: literalType(node.value), constant: node.value }

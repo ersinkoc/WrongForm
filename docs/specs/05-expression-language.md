@@ -97,6 +97,8 @@ Engine listeleri öğe tipiyle, kayıtları isteğe bağlı alan tipleriyle ve b
 - `<`, `<=`, `>`, `>=`: `number`–`number`, `string`–`string` (kod noktası sırası), `date`–`date`, `datetime`–`datetime`. Biri `null` ise `false`. Farklı tipler `false` + statik tip hatası.
 - `in`: `x in list` veya `substring in string`. `not in` tersi.
 - Mantıksal operatörler kısa devre yapar; `null` ve `false` yanlış, diğer her şey (0 ve `''` dahil) doğrudur. Bu "truthiness" **sadece** mantıksal operatörlerde ve `if` koşulunda geçerlidir; `visible`, `required` gibi alanlarda sonuç `true` değilse `false` kabul edilir.
+- Üçlü koşul `if` ile aynı doğruluk kurallarını kullanır. Mantıksal operatörlerin sonucu boolean'dır. Dizi indeksi negatif olmayan tamsayıdır. Kayıt özelliği yalnız kaydın kendi anahtarlarından okunur. Eksik değer `null` olur.
+- Analizde iki işlenen de `datetime` olarak biliniyorsa sıralama UTC zamanına göre yapılır. Diğer dizgeler Unicode kod noktası sırasını kullanır.
 
 ## 5. Operatör önceliği (yüksekten düşüğe)
 
@@ -197,6 +199,8 @@ interface ExprFunctionDef {
 | Tek tam değerlendirmede adım bütçesi | 200.000 AST düğüm ziyareti | Değerlendirme durur, kalan hücreler `null`, `engine.budget_exceeded` |
 | Liste fonksiyonu girdisi | 1.000 eleman | İlk 1.000 işlenir, tanılama |
 | Repeat iç içe derinliği | 3 | Yayın hatası |
+
+Hücreler aynı `EvaluationBudget` nesnesini kullanabilir. AST ziyaretlerinin yanında yapısal karşılaştırmalar ve düzenli ifade çalışmasının adımları bütçeden düşer. Bütçe tükendiğinde ilgili ifade sonucu `null` olur.
 
 ## 9. Değerlendirme semantiği
 

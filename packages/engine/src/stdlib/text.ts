@@ -66,7 +66,7 @@ export const textFunctions = Object.freeze([
   )),
   defineFunction('matches', { params: [STRING, STRING], returns: 'boolean' }, ([text, pattern], context) => {
     if (typeof text !== 'string' || typeof pattern !== 'string') return null
-    const match = matchSafePattern(text, pattern)
+    const match = matchSafePattern(text, pattern, undefined, context.spend)
     if (match.diagnostic) context.diagnose(match.diagnostic)
     return match.matched
   }),

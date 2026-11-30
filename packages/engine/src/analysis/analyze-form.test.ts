@@ -5,6 +5,7 @@ import { expect, test } from 'vitest'
 import { analyzeForm } from './analyze-form.js'
 import type { EngineRegistry, FormAnalysis } from './analyze-form.js'
 import type { ExprFunctionSignature } from './types.js'
+import { evaluateExpression } from '../runtime/interpreter.js'
 
 declare const performance: { now(): number }
 
@@ -201,4 +202,19 @@ test('tracks visibility through hidden containers and conditionally visited page
     expect.objectContaining({ code: 'page.unreachable', path: ['pages', 1] }),
   ]))
   expect(result.diagnostics).not.toContainEqual(expect.objectContaining({ code: 'page.unreachable', path: ['pages', 2] }))
+})
+
+test('carries datetime type information from a compiled cell into the interpreter', () => {
+  const fields = new Map(registry.fields).set('test/datetime', { exprType: 'datetime' })
+  const schema = form([
+    field('nd_01', 'start', undefined, 'test/datetime'),
+    field('nd_02', 'result', { visible: 'start > $now' }),
+  ], ['nd_01', 'nd_02'])
+  const cell = analyzeForm(schema, { ...registry, fields }).data?.cells.get('nd_02.visible')
+  expect(cell?.datetimeExpressions?.size).toBe(2)
+  if (!cell?.ast) throw new Error('Expected a compiled visibility rule')
+  expect(evaluateExpression(cell.ast, {
+    values: { start: '2026-11-29T23:50:00-01:00' }, context: { now: '2026-11-30T00:00:00Z' }, locale: 'en',
+    functions: new Map(), typeOf: expression => cell.datetimeExpressions?.has(expression) ? 'datetime' : undefined,
+  })).toEqual({ value: true, diagnostics: [] })
 })

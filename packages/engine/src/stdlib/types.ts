@@ -15,6 +15,7 @@ export interface ExprCallContext {
   evaluate(argument: number, scope?: ExprArgumentScope): ExprValue
   diagnose(code: string): void
   label?(argument: number): string | null
+  spend?(steps: number): boolean
 }
 
 export interface ExprFunctionDef {

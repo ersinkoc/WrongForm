@@ -43,6 +43,11 @@ function ordinal(date: CalendarDate): number {
   return daysBeforeYear(date.year) + (MONTH_STARTS[date.month - 1] ?? 0) + leapDay + date.day - 1
 }
 
+export function dayOrdinal(source: string): number | null {
+  const date = parseDate(source)
+  return date ? ordinal(date) : null
+}
+
 function fromOrdinal(value: number): CalendarDate | undefined {
   if (value < 0 || value >= daysBeforeYear(10_000)) return
   let low = 0
