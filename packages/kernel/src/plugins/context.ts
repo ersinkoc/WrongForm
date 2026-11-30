@@ -1,6 +1,6 @@
 import type {
   AuthProviderDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
-  PluginJobContext, PluginKvContext, PluginSecretContext, TotpProvider,
+  PluginAuditContext, PluginJobContext, PluginKvContext, PluginSecretContext, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
@@ -50,6 +50,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
     on<Name extends HookName>(name: Name, handler: HookHandler<Name>, options?: HookOptions): void
   }
   readonly events?: PluginEventContext
+  readonly audit?: PluginAuditContext
   readonly http?: PluginHttpContext
   readonly jobs?: PluginJobContext
   readonly secrets?: PluginSecretContext
@@ -351,6 +352,9 @@ export function createServerContext(
       }),
     } : {}),
     ...(eventFacade ? { events: Object.freeze(eventFacade) } : {}),
+    ...(events && allows('audit:capture') ? { audit: Object.freeze({
+      captureCoreEvents() { requireSetup(); events.captureAudit(owner) },
+    }) } : {}),
     ...(httpFacade ? { http: Object.freeze(httpFacade) } : {}),
     ...(jobFacade ? { jobs: Object.freeze(jobFacade) } : {}),
     ...(secretFacade ? { secrets: Object.freeze(secretFacade) } : {}),

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { EventEnvelope, EventHandler, PluginEventContext } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
+import { appendAudit } from '../db/audit.js'
 import type { DatabasePools } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import { EventCatalog } from './catalog.js'
@@ -27,6 +28,13 @@ export class PluginEvents {
 
   constructor(private readonly requests: RequestContextStore, db?: DatabasePools) {
     this.outbox = db && new Outbox(db, this.catalog)
+  }
+
+  captureAudit(owner: EventConsumerOwner): void {
+    this.consumers.registerCoreExtension(owner, 'audit-core-events', (event, { transaction }) => appendAudit(transaction, {
+      tenantId: event.tenantId, occurredAt: event.occurredAt, actor: event.actor, action: event.type,
+      subject: event.subject, sourceEventId: event.id, data: {},
+    }), type => this.catalog.isCoreEvent(type))
   }
 
   subscribe(owner: EventConsumerOwner, pattern: string, name: string, handler: EventHandler, approved: boolean): void {

@@ -37,3 +37,7 @@ export interface PluginEventContext {
   define(name: string, version: number, schema: v.Schema<unknown, unknown, unknown>): void
   emit(name: string, data: unknown, options: { readonly subject: EventSubject; readonly tenantId?: string }): Promise<void>
 }
+
+export interface PluginAuditContext {
+  captureCoreEvents(): void
+}

@@ -1,7 +1,7 @@
 import type { AiFacade, AiProviderDef } from './ai.js'
 import type { PluginConfigContext } from './config.js'
 import type { FormContributionRegistries } from './define.js'
-import type { PluginEventContext } from './events.js'
+import type { PluginAuditContext, PluginEventContext } from './events.js'
 import type { AdminPageDef, AiToolDef, DashboardWidgetDef, FormTemplateDef } from './extensions.js'
 import type { DocumentsFacade, FilesFacade, FormsFacade, InboxActionDef, NotifyFacade, SubmissionsFacade } from './facades.js'
 import type { HookHandler, HookName, HookOptions } from './hooks.js'
@@ -23,6 +23,7 @@ export interface ServerContext<Config = unknown> extends FormContributionRegistr
   readonly secrets: PluginSecretContext
   readonly kv: PluginKvContext
   readonly events: PluginEventContext
+  readonly audit: PluginAuditContext
   readonly jobs: PluginJobContext
   readonly http: PluginHttpContext
   readonly net: PluginNetContext

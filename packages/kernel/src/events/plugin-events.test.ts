@@ -23,7 +23,7 @@ const tenantRequest: RequestContext = {
 }
 const denied = expect.objectContaining({ code: 'plugin.permission_denied' })
 
-function fixture(trust: 'core' | 'platform' = 'platform', grant = false) {
+function fixture(trust: 'core' | 'platform' = 'platform', grant = false, audit = false) {
   const requests = new RequestContextStore()
   const query = vi.fn<SqlExecutor['query']>(async (sql) =>
     sql.includes('FROM core.tenant_plugins AS preference') ? [{}] : [{ event_id: 'reserved' }])
@@ -37,15 +37,43 @@ function fixture(trust: 'core' | 'platform' = 'platform', grant = false) {
   const manifest = parsePluginManifest({
     id: 'tenant', version: '1.0.0', engine: '*', trust, author: 'WrongForm', license: 'MIT',
     displayName: { en: 'Test' }, description: { en: 'Fixture' }, entries: {}, integrity: {},
-    permissions: ['events:subscribe:tenant.created'],
+    permissions: ['events:subscribe:tenant.created', ...(audit ? ['audit:capture'] : [])],
   })
   const session = createServerContext(manifest, createRegistryCatalog(() => new Set()), new ServiceRegistry(), {
-    events, approvedPermissions: new Set(grant ? ['events:subscribe:tenant.created'] : []),
+    events, approvedPermissions: new Set(grant ? ['events:subscribe:tenant.created', 'audit:capture'] : []),
   })
   const sdk: PluginEventContext = session.context.events ?? expect.unreachable('Missing plugin event context')
   const processor = new EventProcessor(events.outbox ?? expect.unreachable('Missing outbox'), events.consumers, () => now)
   return { events, session, requests, sdk, processor, query, withTenant, withPlatform }
 }
+
+test('audits core events only with approved core trust and within the consumption transaction', async () => {
+  expect(() => fixture('platform', true, true).session.context.audit).toThrow(denied)
+  expect(() => fixture('core', false, true).session.context.audit).toThrow(denied)
+  expect(() => fixture('core', true).session.context.audit).toThrow(denied)
+  const { session, sdk, events, processor, query, withTenant } = fixture('core', true, true)
+  const audit = session.context.audit ?? expect.unreachable('Missing audit activation facade')
+  audit.captureCoreEvents()
+  sdk.define('integration.created', 1, dataSchema)
+  expect(events.consumers.match('tenant.integration.created')).toEqual([])
+  const [consumer] = events.consumers.match('tenant.created')
+  expect(consumer).toMatchObject({ id: 'tenant.audit-core-events', tenantIndependent: true })
+  session.seal()
+  expect(() => audit.captureCoreEvents()).toThrow(expect.objectContaining({ code: 'plugin.registration_closed' }))
+  const event = {
+    id: newId('evt'), tenantId, type: 'tenant.created', version: 1, occurredAt: now.toISOString(), subject, data,
+    actor: { type: 'user', id: tenantRequest.actor?.id }, correlationId: 'request',
+  }
+  await expect(processor.consume(consumer?.id ?? '', event)).resolves.toBe('consumed')
+  expect(withTenant).toHaveBeenCalledExactlyOnceWith(tenantId)
+  expect(query.mock.calls).toHaveLength(2)
+  expect(query.mock.calls[0]?.[0]).toContain('INSERT INTO core.event_consumptions')
+  expect(query.mock.calls[1]?.[0]).toContain('INSERT INTO core.audit_log')
+  expect(query.mock.calls[1]?.[1]).toContain(event.id)
+  expect(query.mock.calls[1]?.[1]).not.toContainEqual(data)
+  session.revoke()
+  expect(events.consumers.match('tenant.created')).toEqual([])
+})
 
 test('matches an unapproved own pattern only against events defined by the plugin', () => {
   const { sdk, events, session } = fixture()

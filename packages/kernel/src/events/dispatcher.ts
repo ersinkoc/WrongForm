@@ -51,12 +51,12 @@ export class OutboxDispatcher {
         const matches = this.consumers.match(event.type)
         if (!matches.length) continue
         let enabled = tenant === null ? undefined : enabledByTenant.get(tenant)
-        if (tenant !== null && !enabled && matches.some(consumer => consumer.owner.id !== 'core')) {
+        if (tenant !== null && !enabled && matches.some(consumer => !consumer.tenantIndependent)) {
           enabled = await readEnabledTenantPlugins(tx, tenant)
           enabledByTenant.set(tenant, enabled)
         }
         for (const consumer of matches) {
-          if (consumer.owner.id !== 'core' && (tenant === null ? consumer.owner.trust !== 'core' : !enabled?.has(consumer.owner.id))) continue
+          if (tenant === null ? consumer.owner.trust !== 'core' : !consumer.tenantIndependent && !enabled?.has(consumer.owner.id)) continue
           const name = `evt.${consumer.id}`
           const batch = deliveries.get(name) ?? []
           batch.push({ event })

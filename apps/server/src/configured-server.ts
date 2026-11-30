@@ -2,6 +2,7 @@ import {
   createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createRateLimiter, createWrongformKernel,
   EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, SecretKeyRing, WfError,
 } from '@wrongform/kernel'
+import { createAuditRoute } from './api/audit.js'
 import type {
   DatabasePool, DatabasePools, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
   TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
@@ -141,7 +142,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: Boolean(platformNotify) }), ...createTenantRoleRoutes({ kernel }),
-          ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys })],
+          ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel)],
       })
       const listener = { app, hostname: httpOptions.hostname, port: httpOptions.port }
       processOptions = config.mode === 'all' ? { ...base, mode: 'all', http: listener, worker } : { ...base, mode: 'api', http: listener }

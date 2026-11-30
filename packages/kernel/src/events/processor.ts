@@ -54,7 +54,7 @@ export class EventProcessor {
     return {
       origin,
       run: async (transaction: OutboxTransaction): Promise<EventConsumption> => {
-        if (event.tenantId !== null && owner.id !== 'core') {
+        if (event.tenantId !== null && !subscription.tenantIndependent) {
           const enabled = await transaction.query(`
             SELECT 1 FROM core.tenant_plugins AS preference
             JOIN core.effective_tenant_plugins($1) AS active USING (plugin_id)

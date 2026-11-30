@@ -74,15 +74,16 @@ export function createPlatformTenancyRoutes({ database, kernel }: {
     authentication: 'platform', parameters: [idempotencyKey], body: createPlanSchema, maxBodyBytes: 4_096,
     responses: { 201: { description: 'Plan created', schema: planSchema } },
   }, async ({ request }, { id, name, limits }) => {
-    const { actor } = origin()
+    const scope = origin()
     const parts = [id, name, limits.forms, limits.members, limits.submissionsPerMonth, limits.storageBytes, limits.aiTokensPerMonth, limits.customDomains]
     const result = await database.withPlatform('tenancy', sql => replayCreation(
-      sql, { actorId: actor.id, operation: 'plan.create' }, request.headers.get('idempotency-key'), parts, planSchema, async () => {
+      sql, { actorId: scope.actor.id, operation: 'plan.create' }, request.headers.get('idempotency-key'), parts, planSchema, async () => {
         const [row] = await sql.query(`
           INSERT INTO core.plans (id, name, limits) VALUES ($1, $2, $3::jsonb)
           ON CONFLICT (id) DO NOTHING RETURNING ${planColumns}
         `, [id, name, limits])
         if (!row) throw new WfError('conflict.plan_id', 'The plan ID is already in use')
+        await outbox.bind(sql, { ...scope, tenantId: null }).emit('plan.created', { name }, { subject: { type: 'plan', id } })
         return readPlan(row)
       },
     ))

@@ -18,6 +18,7 @@ export interface EventSubscription {
   readonly pattern: string
   readonly handler?: TransactionalEventHandler
   readonly accepts?: (type: string) => boolean
+  readonly tenantIndependent?: true
 }
 
 export type TransactionalEventHandler = (
@@ -47,16 +48,19 @@ export class EventConsumers {
     accepts?: EventSubscription['accepts'],
   ): EventSubscription {
     if (owner.id === 'core') throw new WfError('event.consumer_invalid', 'The core consumer namespace is reserved')
-    return this.#register(owner, pattern, name, handler, accepts)
+    return this.#register(owner, pattern, name, { ...(handler ? { handler } : {}), ...(accepts ? { accepts } : {}) })
   }
 
   registerCore(pattern: string, name: string, handler: TransactionalEventHandler): EventSubscription {
-    return this.#register({ id: 'core', trust: 'core' }, pattern, name, handler)
+    return this.#register({ id: 'core', trust: 'core' }, pattern, name, { handler, tenantIndependent: true })
   }
 
-  #register(owner: EventConsumerOwner, pattern: string, name: string, handler?: TransactionalEventHandler,
-    accepts?: EventSubscription['accepts'],
-  ): EventSubscription {
+  registerCoreExtension(owner: EventConsumerOwner, name: string, handler: TransactionalEventHandler, accepts: NonNullable<EventSubscription['accepts']>): EventSubscription {
+    if (owner.trust !== 'core' || owner.id === 'core') throw new WfError('event.consumer_invalid', 'A trusted core extension is required')
+    return this.#register(owner, '*', name, { handler, accepts, tenantIndependent: true })
+  }
+
+  #register(owner: EventConsumerOwner, pattern: string, name: string, options: Pick<EventSubscription, 'handler' | 'accepts' | 'tenantIndependent'>): EventSubscription {
     if (!pluginIdSchema.safeParse(owner.id).success || !consumerName.safeParse(name).success ||
         !eventPattern.safeParse(pattern).success) {
       throw new WfError('event.consumer_invalid', 'Invalid event consumer name or pattern')
@@ -64,7 +68,7 @@ export class EventConsumers {
     const id = `${owner.id}.${name}`
     if (this.#subscriptions.has(id)) throw new WfError('event.consumer_duplicate', `Consumer ${id} already exists`)
     const subscription = Object.freeze({
-      id, owner: Object.freeze({ ...owner }), pattern, ...(handler ? { handler } : {}), ...(accepts ? { accepts } : {}),
+      id, owner: Object.freeze({ ...owner }), pattern, ...options,
     })
     this.#subscriptions.set(id, subscription)
     return subscription

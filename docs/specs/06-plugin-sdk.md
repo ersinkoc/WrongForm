@@ -289,7 +289,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `member.updated` | membership | `{ userId, roleKey }` | 1 |
 | `role.created` / `role.updated` / `role.deleted` | role | `{ key }` | 1 |
 | `workspace.created` / `workspace.updated` / `workspace.deleted` / `workspace.grants_changed` | workspace | `{ workspaceId }` | 1 |
-| `plan.updated` | plan | `{ name }` (platform kapsamı) | 1 |
+| `plan.created` / `plan.updated` | plan | `{ name }` (platform kapsamı) | 1 |
 | `apikey.created` / `apikey.revoked` | api_key | `{ prefix }` | 1 |
 | `job.retry_requested` | job | `{}` (platform kapsamı) | 1 |
 | `form.created` / `form.archived` / `form.deleted` | form | `{ title, workspaceId }` | 2 |
@@ -315,6 +315,8 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 `member.removed`, üyelikle birlikte kaldırılan doğrudan workspace grant'lerini ve iptal edilen tenant API anahtarlarını da temsil eder.
 
 Çekirdek bildirim tüketicisi `member.invited` olayından davet teslimini başlatır. Tüketici çekirdek tarafından kaydedilir ve eklenti etkinliğine bağlanmaz. Eklentilerin abonelik yetkileri normal şekilde denetlenir. Olay, bildirim kuyruğu ve audit yükleri e-posta adresi veya davet bağlantısı taşımaz.
+
+`ctx.audit.captureCoreEvents()` setup sırasında çekirdek kataloğu için kalıcı denetim tüketicisi kaydeder. Tenant eklenti etkinliğinden bağımsız çalışır ve eklentinin kendi tanımladığı olayları almaz. Kernel yalnız zarf üstverisini yazar. Cephe eklentiye olay yükü, SQL veya ayrı yazım yetkisi açmaz.
 
 `submission.created` payload'ı değerleri içerir; `sensitive` alanlar Faz 7'den itibaren payload'da `"[encrypted]"` olarak yer alır.
 
@@ -362,6 +364,7 @@ interface ServerContext<Config> {
     define(name: string, version: number, schema: VldSchema<unknown>): void
     emit(name: string, data: unknown, opts: { subject: { type: string; id: string }; tenantId?: string }): Promise<void>
   }
+  audit: { captureCoreEvents(): void }         // 'audit:capture'
   jobs: {
     define<P>(name: string, schema: VldSchema<P>, handler: (p: P, j: JobContext) => Promise<void>, opts?: { retryLimit?: number; expireInSeconds?: number; cron?: string }): void
     enqueue<P>(name: string, payload: P, opts?: { startAfter?: Date; singletonKey?: string }): Promise<string>
@@ -468,6 +471,7 @@ Engine'in salt okunur `standardFunctions` kataloğu hem `@wrongform/plugin-sdk` 
 | `identity:magic-links` | Çekirdek birincil sağlayıcısı için tek kullanımlık giriş bağlantısı üretme ve doğrulama |
 | `jobs` | İş tanımlamak |
 | `secrets` | Manifest'te tanımlı sırları okumak |
+| `audit:capture` | Çekirdek olaylarının denetim kaydını açmak (sadece doğrulanmış ve onaylı `trust: core`) |
 | `tenants:iterate` | Tenant bağlamı dışında çalışıp tenant'lar arasında gezinmek (sadece `trust: core`) |
 
 Host izinlerinde küçük harfli DNS adları ve başta tek `*.` kabul edilir. Hook adları ve event desenleri noktayla ayrılan bileşenlerden oluşur. Event desenlerinde `*` tam bir bileşen olarak kullanılabilir. İzin bildirimindeki bir kayıt yetki onayı yerine geçmez.

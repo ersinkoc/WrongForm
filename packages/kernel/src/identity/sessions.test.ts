@@ -56,7 +56,7 @@ test('rejects malformed tokens without database access and missing or invalid se
   await expect(sessions.verify(token)).resolves.toBeNull()
   query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([]).mockResolvedValueOnce([])
   await expect(sessions.revoke(token)).resolves.toBe(true)
-  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([{ type: 'system', id: null }, 'auth.session.revoked', 'session', sessionId, { reason: 'system' }])
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([null, null, null, { type: 'system', id: null }, 'auth.session.revoked', 'session', sessionId, { reason: 'system' }])
   await expect(sessions.revoke(token)).resolves.toBe(false)
 })
 
@@ -79,7 +79,7 @@ test('consumes the magic token and issues the management session inside one tran
   const token = randomBytes(32).toString('base64url')
   query.mockResolvedValueOnce([]).mockResolvedValueOnce([])
   expect(await sessions.redeemMagicLink(token, {})).toBeNull()
-  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([{ type: 'system', id: null }, 'auth.login.failed', 'session', null, { method: 'magic-link' }])
+  expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([null, null, null, { type: 'system', id: null }, 'auth.login.failed', 'session', null, { method: 'magic-link' }])
   query.mockClear()
   query.mockResolvedValueOnce([{ user_id: userId }]).mockResolvedValueOnce([{ user_id: userId }])
     .mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ ...row, mfa_required: true }]).mockResolvedValueOnce([])
@@ -89,7 +89,7 @@ test('consumes the magic token and issues the management session inside one tran
   expect(query.mock.calls[1]?.[0]).toContain('SET consumed_at')
   expect(query.mock.calls[3]?.[0]).toContain('INSERT INTO core.sessions')
   expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
-    { type: 'user', id: userId }, 'auth.login.accepted', 'session', sessionId, { method: 'magic-link', mfaPending: true },
+    null, null, null, { type: 'user', id: userId }, 'auth.login.accepted', 'session', sessionId, { method: 'magic-link', mfaPending: true },
   ])
 })
 
@@ -135,7 +135,7 @@ test('requires the session proof and locks the target membership before switchin
   await expect(sessions.switchTenant(issued, tenantId)).resolves.toBeUndefined()
   expect(query.mock.calls.at(-2)?.[1]).toEqual([tenantId, sessionId, userId])
   expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
-    { type: 'user', id: userId }, 'auth.session.tenant_selected', 'session', sessionId, { tenantId },
+    null, null, null, { type: 'user', id: userId }, 'auth.session.tenant_selected', 'session', sessionId, { tenantId },
   ])
 
   query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([{ ...row, mfa_required: true }])
@@ -144,6 +144,6 @@ test('requires the session proof and locks the target membership before switchin
   expect(query.mock.calls.at(-2)?.[0]).toContain('SET revoked_at')
   expect(query.mock.calls.at(-2)?.[1]).toEqual([sessionId])
   expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
-    { type: 'user', id: userId }, 'auth.session.revoked', 'session', sessionId, { reason: 'logout' },
+    null, null, null, { type: 'user', id: userId }, 'auth.session.revoked', 'session', sessionId, { reason: 'logout' },
   ])
 })

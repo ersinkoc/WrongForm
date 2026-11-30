@@ -64,6 +64,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions an isolated
       const starter = { id: 'starter', name: 'Starter', limits }
       expect((await request('plans', { body: starter, csrf: 'wrong' })).status).toBe(403)
       expect((await request('plans', { body: { ...starter, limits: { ...limits, members: -1 } } })).status).toBe(422)
+      await pool.query(`ALTER TABLE core.outbox ADD CONSTRAINT fixture_plan_rollback CHECK (type <> 'plan.created')`)
+      expect((await request('plans', { body: starter, key: 'create-plan' })).status).toBe(500)
+      expect(await pool.query(`SELECT id FROM core.plans WHERE id = 'starter'`)).toEqual([])
+      await pool.query('ALTER TABLE core.outbox DROP CONSTRAINT fixture_plan_rollback')
       const plan = await request('plans', { body: starter, key: 'create-plan' })
       expect(plan.status).toBe(201)
       const planBody: unknown = await plan.json()
@@ -86,9 +90,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions an isolated
       expect((await request('tenants', { body: { ...payload, planId: 'zero' } })).status).toBe(402)
       await pool.query(`ALTER TABLE core.outbox ADD CONSTRAINT fixture_provision_rollback CHECK (type <> 'member.joined')`)
       expect((await request('tenants', { body: payload, key: 'create-tenant' })).status).toBe(500)
-      for (const table of ['tenants', 'roles', 'workspaces', 'memberships', 'outbox'] as const) {
+      for (const table of ['tenants', 'roles', 'workspaces', 'memberships'] as const) {
         expect(await pool.query(`SELECT 1 FROM core.${table}`)).toEqual([])
       }
+      expect(await pool.query('SELECT type FROM core.outbox ORDER BY type')).toEqual(Array.from({ length: 3 }, () => ({ type: 'plan.created' })))
       await pool.query('ALTER TABLE core.outbox DROP CONSTRAINT fixture_provision_rollback')
       const results = await Promise.all(Array.from({ length: 3 }, () => request('tenants', { body: payload, key: 'create-tenant' })))
       expect(results.map(response => response.status)).toEqual([201, 201, 201])

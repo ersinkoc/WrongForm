@@ -20,8 +20,8 @@ export function pagination(request: Request, collection: string, schema: v.Schem
   return { limit, after: id ?? null }
 }
 
-export function page<Item extends { id: string }>(collection: string, rows: readonly Item[], limit: number) {
+export function page<Item extends { id: string }>(collection: string, rows: readonly Item[], limit: number, cursorKey: (item: Item) => string = item => item.id) {
   const items = rows.slice(0, limit)
   const last = items.at(-1)
-  return { items, nextCursor: rows.length > limit && last ? Buffer.from(`${collection}:${last.id}`).toString('base64url') : null }
+  return { items, nextCursor: rows.length > limit && last ? Buffer.from(`${collection}:${cursorKey(last)}`).toString('base64url') : null }
 }

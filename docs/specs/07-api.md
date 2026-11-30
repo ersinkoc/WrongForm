@@ -23,7 +23,7 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 - Oturum cookie'siyle yapılan değişiklik istekleri, oturuma bağlanmış `wf_csrf` cookie'si ve aynı değerli `X-WF-CSRF` başlığını taşır. Eksik veya uyuşmayan token `403 auth.csrf_invalid` döner.
 - `wf_session` ve `wf_csrf` cookie'leri `Secure`, `SameSite=Lax` ve `Path=/` taşır. `wf_session` ayrıca `HttpOnly` kullanır. Sunucu oturumun kayan süresini Postgres'te tutar. Aynı adlı birden fazla oturum cookie'si kimlik doğrulamaz.
 - Sayfalama: cursor tabanlı. `?limit=50&cursor=<opaque>`; yanıt `{ items: [...], nextCursor: string | null }`. `limit` en fazla 200.
-- Filtreleme: `?filter=<url-encoded JSON>` sadece submissions ve audit uçlarında (`phase-3 §2.7` sorgu dili).
+- Filtreleme: `?filter=<url-encoded JSON>` sadece submissions (`phase-3 §2.7`) ve audit (§4.2) uçlarında.
 - Idempotency: `POST` uçları `Idempotency-Key` header'ını kabul eder; 24 saat boyunca aynı anahtar aynı yanıtı döner.
 - Eşzamanlılık: güncellemelerde `If-Match: <etag>`; uyuşmazlıkta `409 conflict.stale`.
 - Hız limiti uygulanan yanıtlar önbelleğe alınmaz ve `RateLimit-Limit`, `RateLimit-Remaining` ve `RateLimit-Reset` başlıklarını taşır. Sonuncusu, pencerede yeni kapasiteye kadar kalan saniyedir. Limit dolduğunda yanıt `429 rate_limited` ve aynı saniye değeriyle `Retry-After` taşır.
@@ -103,6 +103,8 @@ Tenant değiştirmek, geçerli bir tenant kimliği ve hedefte aktif üyelik gere
 | `GET/POST/PATCH/DELETE /api/v1/themes` | `themes:manage` (Faz 3) |
 | `GET/POST/DELETE /api/v1/domains`, `POST /domains/:id/verify` | `domains:manage` (Faz 3) |
 | `GET /api/v1/audit` | `audit:read` |
+
+`GET /api/v1/audit`, etkin tenant'ın denetim kayıtlarını azalan `seq` sırasıyla sayfalar. Öğeler `{ id, seq, occurredAt, actor: { type, id }, action, subject: { type, id }, data, sourceEventId }` biçimindedir. `seq` ondalık metindir. `filter` nesnesinin isteğe bağlı `{ actor: { type?, id? }, action?, from?, to?, subject: { type?, id? } }` alanları birlikte uygulanır. `from` dahil, `to` hariç ISO 8601 zamanıdır. Tarih filtreleri milisaniye hassasiyetini ve `±15:59` aralığındaki UTC farklarını destekler. Geçersiz alanlar veya ters zaman aralığı `422` döner. Devam sayfası aynı filtreyle istenir. Platform denetim kayıtları bu tenant ucunda görünmez.
 
 `GET /api/v1/plugins`, kimliğe göre artan sırada `{ items, nextCursor }` döner. Öğeler `{ id, version, status, displayName, description, dependsOn, configuredEnabled, enabled, configSchema, config, secrets }` taşır. `configuredEnabled` saklanan tercihi, `enabled` kurulum ve tüm bağımlılıklar dikkate alındığında etkinliği gösterir. Kaldırılmış bir eklenti, tenant kaydı varsa görünür. `configSchema` yalnız tenant yazımına açık kapsamda JSON Schema'dır, diğer durumda `null` olur. `config` kaydedilmiş tenant girdisidir. Platform ayarları yanıta katılmaz. `secrets` onaylı tenant sırlarının `{ name, label, configured }` metadata'sını taşır.
 

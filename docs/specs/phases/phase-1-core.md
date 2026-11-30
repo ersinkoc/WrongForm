@@ -148,6 +148,8 @@ can(perms: PermissionSet, permission: string, scope?: { workspaceId?: string }):
 
 `audit` eklentisi (çekirdek güven seviyesinde) tüm çekirdek event'lere abone olur ve `core.audit_log`'a yazar; ayrıca kimlik olayları (giriş, başarısız giriş, MFA, oturum iptali) `identity` servisi tarafından doğrudan yazılır. `seq` tenant başına artar (`SELECT ... FOR UPDATE` yerine `core.audit_seq` sequence tablosu). Hash zinciri Faz 7.
 
+Kurulumda onaylanan `audit:capture` cephesi, eklentiyi çekirdek olaylarının tenant etkinliğinden bağımsız tüketicisi olarak kaydeder. Tüketim işçisi olay zarfının gerçekleşme zamanı, aktör, eylem ve özne alanlarını denetim kaydına aktarır. Olay verisini ve IP adresini eklemez. Kaynak olay kimliği tekildir. Denetim yazımı ve tüketim kaydı aynı transaction'da tamamlanır. `audit` eklentisi API ve işçi dağıtımlarının onaylı çekirdek kurulum listesine eklenir.
+
 Yönetim kimliği denetim kayıtları platform kapsamındadır. `auth.login.accepted` birincil kimliğin kabulünü ve MFA beklenip beklenmediğini kaydeder. `auth.login.failed` şifre veya tarayıcı onayıyla gönderilen magic link doğrulamasındaki başarısızlığı kaydeder. Bilinmeyen kimlikte aktör system ve özne kimliği null olur. `auth.mfa.enrolled`, `auth.mfa.verified` ve `auth.mfa.failed` doğrulanmış oturumdaki TOTP kurulumunu ve giriş faktörü sonuçlarını kaydeder. `auth.session.revoked` çıkış veya sistem iptalini, `auth.sessions.revoked` ise yeni TOTP faktörü nedeniyle toplu iptali kaydeder. `auth.session.tenant_selected` doğrulanan tenant seçimini kaydeder.
 
 Durum değişikliği ve audit kaydı aynı transaction'da yazılır. Başarısız doğrulamada denetim kaydı kimlik durumu değiştirilmeden commit edilir. Kimlik kayıtlarında e-posta, istek IP'si, kullanıcı aracısı, şifre, token, TOTP sırrı veya doğrulama kodu bulunmaz. Şema, CSRF veya kota kontrolünde reddedilen istekler ve link önizlemeleri kimlik doğrulama sonucu üretmez.
@@ -953,9 +955,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - İş: açılışta `plugin_installations` senkronu; yeni izin isteyen sürümde `status: 'disabled'` + platform onayı; tenant etkinleştirme/devre dışı bırakma (`dependsOn` zinciri kontrolü), config ve sırların API'si; `plugin.enabled/disabled` event'leri; `config` vld şemasının JSON Schema'ya çevrilip admin'e verilmesi.
 - Kabul kriterleri: Bağımlı eklenti etkinken bağımlılığı devre dışı bırakılamaz; yeni izinli sürüm onaysız çalışmaz.
 
+### P1-T20a — Yönetim olaylarının denetim kaydı ve tenant okuma ucu
+
+- [x] Durum
+- Bağımlılık: P1-T10, P1-T15, P1-T16j, P1-T17g, P1-T18i, P1-T18j, P1-T19b
+- Referans: bu dosya §2.7, `01 §1`, `03 §10`, `06 §6.4, §9`, `07 §2, §4.2`, `ADR 0086`, `ADR 0100`
+- Dosyalar: `plugins/audit/*`, `apps/server/src/{api/{audit,schemas/audit},configured-server,index,services/tenancy/{pagination,platform-routes}}.ts`, `packages/kernel/{migrations/0017_audit_source_events.sql,src/{db/{audit,migrate.test},events/{catalog,consumers,dispatcher,plugin-events*,processor},identity/{audit,sessions.test,totp.test},plugins/{context,permissions}}.ts}`, `packages/plugin-sdk/{api.md,src/{events,manifest,registries.test,server}.ts}`, `packages/postgres/src/{audit.integration.test,platform-tenancy.integration.test,schema/operations}.ts`, `package.json`, `pnpm-lock.yaml`
+- İş: İlk parti audit eklentisini SDK üzerinden çekirdek olaylarına bağla ve eksik plan oluşturma olayını tamamla. Tenant denetim kayıtlarını aktör, eylem, tarih ve özne süzgeçleriyle sayfala.
+- Kabul kriterleri: Gerçek Postgres ve pg-boss, çekirdek olaylarının tenant etkinliği olmadan ve tekrar teslimde tek kez kaydedildiğini doğrular. Canlı HTTP, tenant izolasyonunu, audit iznini, süzgeçleri ve sayfalamayı doğrular. Denetim yazımı hatası tüketim kaydını geri alır. Mevcut append-only koruması geçerlidir.
+- Doğrulama: Canlı Postgres 19 ve pg-boss, tenant'ta etkin olmayan `audit` eklentisinin yönetim olaylarını kaydettiğini, başarısız tüketimi geri alıp yeniden işlediğini ve iki tüketicinin aynı olayı çoğaltamadığını doğruladı. Canlı HTTP, izin ve tenant sınırları içinde tarih, aktör, eylem ve özne filtreleriyle sayfalamayı doğruladı.
+
 ### P1-T20 — Temel audit
 - [ ] Durum
-- Bağımlılık: P1-T10, P1-T18
+- Bağımlılık: P1-T10, P1-T18, P1-T20a
 - Referans: bu dosya §2.7, `03 §10`
 - Dosyalar: `plugins/audit/*`, `apps/server/src/api/audit.ts`
 - İş: audit eklentisi, kimlik olayları, `GET /api/v1/audit` (filtre: aktör, eylem, tarih, subject).
@@ -1087,7 +1099,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Bağımlılık: P1-T22
 - Referans: `01 §3`, `02 §1`
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
-- İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
+- İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
 - Kabul kriterleri: Temiz makinede `docker compose up` → sihirbaz → giriş 5 dakikadan kısa sürede.
 
 ### P1-T25a — Node ve tarayıcılarda izomorfik doğrulama

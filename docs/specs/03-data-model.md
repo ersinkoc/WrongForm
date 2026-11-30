@@ -421,6 +421,8 @@ ALTER TABLE core.form_versions ADD COLUMN script_lock jsonb NOT NULL DEFAULT '{}
 
 Global kimlik işlemleri `tenant_id = NULL` ve `audit_seq.tenant_key = ''` ile platform denetim kaydı üretir. Tek SQL ifadesi sırayı `INSERT ... ON CONFLICT ... DO UPDATE ... RETURNING` ile ayırır ve `audit_log` satırını yazar. Bu yazım, varsa ilgili kimlik değişikliğiyle aynı transaction'a katılır. Tenant rolleri platform denetim kayıtlarını okuyamaz.
 
+`0017_audit_source_events.sql`, kaynak olay kimliği için nullable `source_event_id` alanını ve tekillik kısıtını ekler. Çekirdek olayından gelen denetim kaydı olay tüketiminin transaction'ında yazılır. Doğrudan kimlik kayıtlarında kaynak olay kimliği null'dır. Tenant API'si sıra numarasını hassasiyet kaybını önlemek için ondalık metin olarak döndürür.
+
 
 ```sql
 core.outbox (                          -- Faz 1
@@ -444,7 +446,7 @@ core.event_deliveries (
 core.audit_log (                       -- Faz 1 (hash zinciri Faz 7)
   id text PK, tenant_id text, seq bigint NOT NULL, occurred_at timestamptz NOT NULL,
   actor jsonb NOT NULL, action text NOT NULL, subject_type text NOT NULL, subject_id text,
-  data jsonb NOT NULL DEFAULT '{}', ip inet, prev_hash text, hash text,
+  data jsonb NOT NULL DEFAULT '{}', ip inet, prev_hash text, hash text, source_event_id text UNIQUE,
   UNIQUE NULLS NOT DISTINCT (tenant_id, seq)
 )  -- UPDATE/DELETE/TRUNCATE trigger ile yasak (append-only)
 core.gdpr_requests (                   -- Faz 3

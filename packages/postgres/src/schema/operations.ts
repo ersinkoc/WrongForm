@@ -97,6 +97,7 @@ export const auditLog = core.table('audit_log', {
   ip: inet('ip'),
   prevHash: text('prev_hash'),
   hash: text('hash'),
+  sourceEventId: text('source_event_id').unique('audit_log_source_event_id_key'),
 }, table => [
   unique('audit_log_tenant_id_seq_key').on(table.tenantId, table.seq).nullsNotDistinct(),
   index('audit_log_tenant_occurred_idx').on(table.tenantId, table.occurredAt.desc()),

@@ -52,6 +52,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'workspace.updated': workspace,
   'workspace.deleted': workspace,
   'workspace.grants_changed': workspace,
+  'plan.created': v.strictObject({ name: nonEmpty }),
   'plan.updated': v.strictObject({ name: nonEmpty }),
   'apikey.created': v.strictObject({ prefix: nonEmpty }),
   'apikey.revoked': v.strictObject({ prefix: nonEmpty }),
@@ -63,6 +64,8 @@ export class EventCatalog {
   readonly #schemas = new Map<string, Map<number, EventSchema>>(
     Object.entries(CORE_EVENTS).map(([name, schema]) => [name, new Map([[1, schema]])]),
   )
+
+  isCoreEvent(type: string): boolean { return Object.hasOwn(CORE_EVENTS, type) }
 
   define(pluginId: string, name: string, version: number, schema: EventSchema): string {
     if (pluginId === 'core' || !pluginIdSchema.safeParse(pluginId).success ||
