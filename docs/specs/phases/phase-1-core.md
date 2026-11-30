@@ -412,14 +412,21 @@ core.rate_limit_buckets (
 - Kabul kriterleri:
   - Eklenti migration'ı başka schema'ya tablo oluşturamaz.
 
-### P1-T10 — Kernel: outbox, event'ler, işler
-- [ ] Durum
+### P1-T10a — Kernel: transactional outbox
+- [x] Durum
 - Bağımlılık: P1-T09
+- Referans: `06 §6`, bu dosya §2.6, `03 §10`
+- Dosyalar: `packages/kernel/src/events/{catalog,outbox}.ts`, `packages/plugin-sdk/src/events.ts`
+- İş: Event zarfı ve sürümlü payload doğrulaması. Tenant veya platform transaction'ı içinde çalışan `tx.emit`.
+- Kabul kriterleri: Geçersiz payload yazılmaz. Event ve veri değişikliği birlikte commit edilir. Rollback sonrasında event satırı ve bildirim çıkmaz.
+
+### P1-T10 — Kernel: event dağıtımı ve işler
+- [ ] Durum
+- Bağımlılık: P1-T10a
 - Referans: `06 §6`, bu dosya §2.6, `01 §11`
 - Dosyalar: `packages/kernel/src/events/*`, `packages/kernel/src/jobs/*`
-- İş: `tx.emit`, dispatcher (SKIP LOCKED, NOTIFY), abonelik desenleri (wildcard), tüketici idempotentliği, retry politikası, dead durumu, pg-boss sarmalayıcısı (`define/enqueue/cron`, eklenti öneki), işlem içi `@oxog/emitter` köprüsü (sadece bildirim amaçlı, kalıcı değil).
+- İş: Dispatcher (SKIP LOCKED, NOTIFY), abonelik desenleri (wildcard), tüketici idempotentliği, retry politikası, dead durumu, pg-boss sarmalayıcısı (`define/enqueue/cron`, eklenti öneki), işlem içi `@oxog/emitter` köprüsü (sadece bildirim amaçlı, kalıcı değil).
 - Kabul kriterleri:
-  - Transaction rollback olursa event yayılmaz.
   - Handler iki kez tetiklense de bir kez işlenir (idempotentlik testi).
   - 10 başarısızlık → `dead`; elle yeniden deneme çalışır.
   - 10.000 event'lik yük testinde kayıp yok.

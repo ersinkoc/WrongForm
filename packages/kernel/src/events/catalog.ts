@@ -1,0 +1,82 @@
+import { v } from '@oxog/vld'
+import type { EventData, EventEnvelope } from '@wrongform/plugin-sdk'
+import { pluginIdSchema } from '@wrongform/schema'
+import { WfError } from '../errors.js'
+
+const nonEmpty = v.string().min(1)
+const eventId = v.string().regex(/^evt_[0-9A-HJKMNP-TV-Z]{26}$/)
+const eventType = v.string().regex(/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/)
+const versionSchema = v.number().int().positive().max(2_147_483_647)
+const jsonData = v.json<EventData>()
+
+export const eventEnvelopeSchema = v.strictObject({
+  id: eventId,
+  type: eventType,
+  version: versionSchema,
+  tenantId: v.string().regex(/^tnt_[0-9A-HJKMNP-TV-Z]{26}$/).nullable(),
+  occurredAt: v.iso.datetime({ offset: true }),
+  actor: v.strictObject({
+    type: v.enum(['user', 'respondent', 'apiKey', 'system', 'plugin']),
+    id: nonEmpty.nullable(),
+  }),
+  subject: v.strictObject({ type: nonEmpty, id: nonEmpty }),
+  data: jsonData,
+  correlationId: nonEmpty,
+  causationId: eventId.exactOptional(),
+}).transform(({ causationId, ...event }): EventEnvelope<EventData> =>
+  causationId === undefined ? event : { ...event, causationId },
+)
+
+type EventSchema = v.Schema<unknown, unknown, unknown>
+const tenant = v.strictObject({ slug: nonEmpty, planId: nonEmpty })
+const member = v.strictObject({ userId: nonEmpty, roleKey: nonEmpty })
+const plugin = v.strictObject({ pluginId: pluginIdSchema, version: nonEmpty })
+const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
+  'tenant.created': tenant,
+  'tenant.updated': tenant,
+  'tenant.suspended': tenant,
+  'member.invited': member,
+  'member.joined': member,
+  'member.removed': member,
+  'plugin.enabled': plugin,
+  'plugin.disabled': plugin,
+}
+
+export class EventCatalog {
+  readonly #schemas = new Map<string, Map<number, EventSchema>>(
+    Object.entries(CORE_EVENTS).map(([name, schema]) => [name, new Map([[1, schema]])]),
+  )
+
+  define(pluginId: string, name: string, version: number, schema: EventSchema): string {
+    if (pluginId === 'core' || !pluginIdSchema.safeParse(pluginId).success ||
+        !eventType.safeParse(name).success || !versionSchema.safeParse(version).success) {
+      throw new WfError('event.invalid_definition', 'Invalid event owner, name or version')
+    }
+    const type = `${pluginId}.${name}`
+    const versions = this.#schemas.get(type) ?? new Map<number, EventSchema>()
+    if (versions.has(version)) throw new WfError('event.duplicate', `Event ${type} version ${version} already exists`)
+    versions.set(version, schema)
+    this.#schemas.set(type, versions)
+    return type
+  }
+
+  unregisterPlugin(pluginId: string): void {
+    for (const name of this.#schemas.keys()) {
+      if (name.startsWith(`${pluginId}.`) && !Object.hasOwn(CORE_EVENTS, name)) this.#schemas.delete(name)
+    }
+  }
+
+  parse(type: string, input: unknown, version?: number): { readonly version: number; readonly data: EventData } {
+    const versions = this.#schemas.get(type)
+    if (!versions) throw new WfError('event.not_defined', `Event ${type} is not defined`)
+    const selected = version ?? Math.max(...versions.keys())
+    const schema = versions.get(selected)
+    if (!schema) throw new WfError('event.not_defined', `Event ${type} version ${selected} is not defined`)
+    const result = schema.safeParse(input)
+    const checked = result.success ? jsonData.safeParse(result.data) : result
+    if (!checked.success) {
+      throw new WfError('event.invalid_payload', `Event ${type} has an invalid payload`)
+    }
+    return { version: selected, data: checked.data }
+  }
+}

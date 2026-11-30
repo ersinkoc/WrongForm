@@ -29,6 +29,8 @@ export * from './hooks/catalog.js'
 export * from './hooks/pipeline.js'
 export * from './db/pools.js'
 export * from './db/migrate.js'
+export * from './events/catalog.js'
+export * from './events/outbox.js'
 export type { PlatformOperation } from './db/platform.js'
 
 export interface WrongformKernelOptions extends PluginDiscoveryOptions {
