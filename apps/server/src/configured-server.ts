@@ -48,6 +48,7 @@ export interface ConfiguredServerOptions {
   readonly corePackages?: ReadonlyMap<string, string>
   readonly platformPluginConfig?: Readonly<Record<string, unknown>>
   readonly platformNotify?: NonNullable<WrongformKernelOptions['platformNotify']>
+  readonly platformNotificationChannel?: NonNullable<WrongformKernelOptions['platformNotificationChannel']>
   readonly development?: boolean
   readonly http?: {
     readonly hostname: string
@@ -90,7 +91,7 @@ function readiness(database: DatabasePools, kernel: WrongformKernel, config: Wro
 }
 
 export async function startConfiguredServer(options: ConfiguredServerOptions, signal?: AbortSignal) {
-  const { installationPool, database, queue, subscribe, closeInfrastructure, platformNotify, hookLogger, http } = options
+  const { installationPool, database, queue, subscribe, closeInfrastructure, hookLogger, http } = options
   let startedKernel: WrongformKernel | undefined
   let processOptions: ServerOptions
   try {
@@ -108,9 +109,12 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       magicLinks: createIdentityMagicLinks(database, sessions, { publicUrl: config.publicUrl }),
       ...(options.corePackages && { corePackages: options.corePackages }),
       ...(options.platformPluginConfig && { platformPluginConfig: options.platformPluginConfig }),
-      ...(platformNotify && { platformNotify }), ...(options.development !== undefined && { development: options.development }),
+      ...(options.platformNotify && { platformNotify: options.platformNotify }),
+      ...(options.platformNotificationChannel && { platformNotificationChannel: options.platformNotificationChannel }),
+      ...(options.development !== undefined && { development: options.development }),
     })
     startedKernel = kernel
+    const platformNotify = kernel.platformNotify
     const { outbox, consumers, local } = kernel.events
     if (!outbox || !kernel.authorization || !kernel.migrations) {
       throw new WfError('server.infrastructure_unavailable', 'The configured kernel has incomplete infrastructure')

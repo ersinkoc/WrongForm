@@ -1,21 +1,32 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { v } from '@oxog/vld'
 import { createIdentitySessions, hashPassword, newId } from '@wrongform/kernel'
 import { sessionCookies, startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { identityDatabase, installAuthPlugins, magicInstallation, passwordInstallation, readIdentityCookies, totpInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
+import { writeNotificationFixture } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
+
+const notification = v.strictObject({
+  message: v.strictObject({ to: v.email(), locale: v.string(), template: v.string(), data: v.record(v.unknown()) }),
+  config: v.strictObject({ from: v.email() }),
+  tenantId: v.literal(null),
+})
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured API and a separate worker with the composed application routes', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-configured-server-'))
   try {
-    const plugins = [passwordInstallation, totpInstallation]
+    await installAuthPlugins(directory, [passwordInstallation, totpInstallation, magicInstallation])
+    const { installation, trace } = await writeNotificationFixture(directory)
+    const plugins = [passwordInstallation, totpInstallation, installation]
     const pluginsWithMagic = [...plugins, magicInstallation]
-    await installAuthPlugins(directory, pluginsWithMagic)
+    const readNotifications = async () => (await readFile(trace, 'utf8')).trim().split('\n')
+      .map(line => notification.parse(JSON.parse(line)))
     await writeFile(join(directory, 'index.html'), '<!doctype html><html><head><!-- wrongform:import-map --></head><body><main>Configured admin</main></body></html>')
     await withTestDatabase(async ({ pool, url }) => {
       const masterKey = Buffer.alloc(32, 44)
@@ -25,8 +36,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
       const setupKey = Buffer.alloc(32, 17).toString('base64url')
       const config = { publicUrl: 'https://configured.example.test', database: { url, platformUrl: url },
         storage: { default: 'local' }, masterKey: masterKey.toString('base64'), plugins }
-      const apiSend = vi.fn(async () => ({}))
-      const workerSend = vi.fn<(message: { readonly data: Readonly<Record<string, unknown>> }) => Promise<Record<string, never>>>(async () => ({}))
+      const name = `${installation.id}/email`
+      const apiChannel = { name, config: { from: 'api@example.test' } }
+      const workerChannel = { name, config: { from: 'worker@example.test' } }
       const closeApi = vi.fn(() => apiQueue.close())
       const closeWorker = vi.fn(() => workerQueue.close())
       const options = { directory, database, installationPool: pool, subscribe: postgresOutboxSubscriber(url),
@@ -34,11 +46,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
       const http = { hostname: '127.0.0.1', port: 0, adminDirectory: directory, setupKeyDigest: createHash('sha256').update(setupKey).digest(),
         browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) }
       const api = await startConfiguredServer({ ...options, config: { ...config, mode: 'api' }, http,
-        queue: apiQueue, closeInfrastructure: closeApi, platformNotify: { send: apiSend } })
+        queue: apiQueue, closeInfrastructure: closeApi, platformNotificationChannel: apiChannel })
       try {
         await pool.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
         const worker = await startConfiguredServer({ ...options, config: { ...config, mode: 'worker' },
-          queue: workerQueue, closeInfrastructure: closeWorker, platformNotify: { send: workerSend } })
+          queue: workerQueue, closeInfrastructure: closeWorker, platformNotificationChannel: workerChannel })
         try {
           expect(worker.address).toBeNull()
           const base = `http://127.0.0.1:${api.address?.port ?? expect.unreachable('Missing API listener')}`
@@ -80,13 +92,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
           expect(await (await request('/api/v1/tenant/usage', { headers: tenantHeaders })).json()).toMatchObject({ limits: plans, usage: { members: 1 } })
           expect(await (await request('/api/v1/plugins', { headers: tenantHeaders })).json()).toMatchObject({ items: [
             { id: 'auth-password', configuredEnabled: false }, { id: 'auth-totp', configuredEnabled: false },
+            { id: installation.id, configuredEnabled: false },
           ] })
           const [viewer] = await pool.query(`SELECT id FROM core.roles WHERE tenant_id = $1 AND key = 'viewer'`, [String(tenant?.id)])
           expect((await request('/api/v1/members', body({ email: 'invitee@example.test', roleId: viewer?.id }, tenantHeaders))).status).toBe(201)
-          await vi.waitFor(() => expect(workerSend).toHaveBeenCalledExactlyOnceWith({ to: 'invitee@example.test', locale: 'en',
-            template: 'invite', data: { url: expect.stringMatching(/^https:\/\/installed\.example\.test\/admin\/invitations\/accept#/u), tenantName: 'Demo' },
-          }), { timeout: 7_000, interval: 50 })
-          expect(apiSend).not.toHaveBeenCalled()
+          await vi.waitFor(async () => expect(await readNotifications()).toEqual([{
+            message: { to: 'invitee@example.test', locale: 'en', template: 'invite',
+              data: { url: expect.stringMatching(/^https:\/\/installed\.example\.test\/admin\/invitations\/accept#/u), tenantName: 'Demo' } },
+            config: workerChannel.config, tenantId: null,
+          }]), { timeout: 7_000, interval: 50 })
           expect(await (await request('/api/v1/tenant/usage', { headers: tenantHeaders })).json()).toMatchObject({ usage: { members: 2 } })
 
           const [removed] = await pool.query(`DELETE FROM core.schema_migrations WHERE owner = 'core' AND name = '0014_tenant_invitations.sql' RETURNING checksum`)
@@ -115,7 +129,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
             const unavailable = await fetch(`${endpoint}/members`, body({ email: 'another@example.test', roleId: viewer?.id }, tenantHeaders))
             expect(unavailable.status).toBe(503)
             expect(await unavailable.json()).toMatchObject({ code: 'plugin.unavailable' })
-            const link = workerSend.mock.calls[0]?.[0].data.url
+            const link = (await readNotifications())[0]?.message.data.url
             if (typeof link !== 'string') expect.unreachable('Missing delivered link')
             const token = new URL(link).hash.slice(1)
             expect((await fetch(`${endpoint}/invitations/${token}/accept`, { method: 'POST' })).status).toBe(204)
@@ -132,12 +146,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
 
           const restartedQueue = new PostgresJobQueue(url, () => {})
           const restarted = await startConfiguredServer({ ...options, config: { ...config, plugins: pluginsWithMagic }, http, queue: restartedQueue,
-            closeInfrastructure: () => restartedQueue.close(), platformNotify: { send: workerSend } })
+            closeInfrastructure: () => restartedQueue.close(), platformNotificationChannel: workerChannel })
           try {
             const endpoint = `http://127.0.0.1:${restarted.address?.port ?? expect.unreachable('Missing restarted API listener')}`
             expect((await fetch(endpoint + '/api/v1/auth/magic-link', body({ email: 'owner@example.test' }))).status).toBe(202)
-            await vi.waitFor(() => expect(workerSend).toHaveBeenCalledWith({ to: 'owner@example.test', locale: 'en',
-              template: 'magic-link', data: { url: expect.stringMatching(/^https:\/\/installed\.example\.test\/api\/v1\/auth\/magic-link\//u) },
+            await vi.waitFor(async () => expect(await readNotifications()).toContainEqual({
+              message: { to: 'owner@example.test', locale: 'en', template: 'magic-link',
+                data: { url: expect.stringMatching(/^https:\/\/installed\.example\.test\/api\/v1\/auth\/magic-link\//u) } },
+              config: workerChannel.config, tenantId: null,
             }), { timeout: 7_000, interval: 50 })
           } finally { await restarted.stop() }
         } finally { await Promise.all([worker.stop(), worker.stop()]) }

@@ -21,6 +21,8 @@ import { PluginKv } from './plugins/kv.js'
 import { clientBundleMetadata, discoverPlugins, preparePluginStartup, readVerifiedClientBundle } from './plugins/loader.js'
 import type { ClientPluginBundle, PluginDiscoveryOptions } from './plugins/loader.js'
 import { clientPluginEntryNames } from './plugins/manifest.js'
+import { createPlatformNotify } from './plugins/platform-notify.js'
+import type { PlatformNotificationChannel } from './plugins/platform-notify.js'
 import { createRegistryCatalog } from './registry/catalog.js'
 import type { RegistryCatalog } from './registry/catalog.js'
 import type { EnabledPluginIds } from './registry/registry.js'
@@ -42,6 +44,7 @@ export * from './plugins/context.js'
 export * from './plugins/host.js'
 export { lockTenantPluginCatalog, PluginInstallations } from './plugins/installations.js'
 export type { PluginHttpRoute } from './plugins/http-routes.js'
+export type { PlatformNotificationChannel } from './plugins/platform-notify.js'
 export { discoverPlugins, pluginInstallationSchema, preparePluginStartup, readLockedPluginInstallations, resolvePluginDependencies } from './plugins/loader.js'
 export type { ClientPluginBundle, PluginDiscovery, PluginDiscoveryOptions } from './plugins/loader.js'
 export * from './hooks/catalog.js'
@@ -91,6 +94,7 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly totp?: TotpProvider
   readonly magicLinks?: MagicLinkIdentity
   readonly platformNotify?: NotifyFacade
+  readonly platformNotificationChannel?: PlatformNotificationChannel
   readonly platformPluginConfig?: Readonly<Record<string, unknown>>
   readonly development?: boolean
 }
@@ -108,6 +112,7 @@ export interface WrongformKernel {
   readonly pluginInstallations?: PluginInstallations
   readonly secrets?: SecretStore
   readonly configurations: PluginConfigurations
+  readonly platformNotify?: NotifyFacade
   isCurrentPlugin?(pluginId: string, candidate: string | null): boolean
   listClientBundles(tenantId: string): Promise<readonly ClientPluginBundle[]>
   readClientBundle(pluginId: string, version: string, entry: string): Promise<(ClientPluginBundle & { readonly bytes: Uint8Array<ArrayBuffer> }) | undefined>
@@ -150,22 +155,30 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   const configurations = new PluginConfigurations(options.platformPluginConfig, options.database)
   const kv = options.database ? new PluginKv(options.database) : undefined
   const passwords = options.database ? createPasswordVerifier(options.database) : undefined
-  const plugins = new PluginHost(registries, services, options.development, {
+  const selection = options.platformNotify ? undefined : options.platformNotificationChannel
+  const channel = selection && createPlatformNotify(selection, () => {
+    const provider = registries.notifyChannels.get(selection.name)
+    return provider && plugins.status(provider.pluginId)?.state === 'ready' && plan.installations.some(({ manifest }) =>
+      manifest.id === provider.pluginId && manifest.trust === 'core') ? provider : undefined
+  })
+  const platformNotify = options.platformNotify ?? channel?.notify
+  const plugins: PluginHost = new PluginHost(registries, services, options.development, {
     hooks, events, jobs, requests, configurations, ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}), ...(passwords ? { passwords } : {}),
     ...(options.totp ? { totp: options.totp } : {}),
     ...(options.magicLinks ? { magicLinks: options.magicLinks } : {}),
-    ...(options.platformNotify ? { platformNotify: options.platformNotify } : {}),
+    ...(platformNotify ? { platformNotify } : {}),
   })
   await plugins.start(plan.installations, plan.failures)
-  if (recorded && pluginInstallations) {
-    try {
+  try {
+    channel?.validate()
+    if (recorded && pluginInstallations) {
       await pluginInstallations.recordStartup(plan, recorded.byId, id => plugins.status(id))
-    } catch (error) {
-      const failures: unknown[] = [error]
-      try { await plugins.stop() } catch (cleanup) { failures.push(cleanup) }
-      if (failures.length > 1) throw new AggregateError(failures, 'Plugin inventory synchronization failed during startup', { cause: error })
-      throw error
     }
+  } catch (error) {
+    const failures: unknown[] = [error]
+    try { await plugins.stop() } catch (cleanup) { failures.push(cleanup) }
+    if (failures.length > 1) throw new AggregateError(failures, 'Kernel startup and plugin cleanup failed', { cause: error })
+    throw error
   }
   const authorization = options.database && createPermissionResolver(options.database, requests, events.local)
   return {
@@ -173,6 +186,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     ...(authorization ? { authorization } : {}),
     ...(migrations ? { migrations } : {}),
     ...(pluginInstallations ? { pluginInstallations } : {}),
+    ...(platformNotify ? { platformNotify } : {}),
     isCurrentPlugin(pluginId, candidate) {
       if (!candidate || plugins.status(pluginId)?.state !== 'ready') return false
       const plugin = discoveries.find(plugin => plugin.id === pluginId)

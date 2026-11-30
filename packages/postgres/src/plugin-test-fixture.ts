@@ -20,6 +20,36 @@ async function mergeLock(directory: string, plugins: Record<string, unknown>) {
   await writeFile(file, JSON.stringify({ version: 1, plugins: { ...existing.plugins, ...plugins } }))
 }
 
+export async function writeNotificationFixture(directory: string) {
+  const id = 'notify-fixture'
+  const installation = { id, package: '@fixture/notification', version: '1.0.0', trust: 'core' } as const
+  const trace = join(directory, 'notifications.jsonl')
+  const root = join(directory, 'node_modules', installation.package)
+  const dist = join(root, 'dist')
+  const code = `import { appendFile } from 'node:fs/promises';
+    import { v } from ${JSON.stringify(import.meta.resolve('@oxog/vld'))};
+    export default ctx => ctx.notifyChannels.register({
+      name: 'email', configSchema: v.strictObject({ from: v.email() }), recipientSchema: v.email(),
+      async send(message, config, { tenantId }) {
+        await appendFile(${JSON.stringify(trace)}, JSON.stringify({ message, config, tenantId }) + '\\n');
+        return { providerId: 'fixture' };
+      },
+    });`
+  await mkdir(dist, { recursive: true })
+  await Promise.all([
+    writeFile(join(root, 'package.json'), JSON.stringify({ name: installation.package, version: installation.version, type: 'module' })),
+    writeFile(join(dist, 'server.js'), code),
+    writeFile(join(dist, 'plugin.json'), JSON.stringify({
+      id, version: installation.version, trust: installation.trust, engine: '*', license: 'MIT', author: 'Fixture',
+      displayName: { en: 'Notification fixture' }, description: { en: 'Notification fixture' }, permissions: [],
+      contributes: ['notifyChannels'], entries: { server: './server.js' },
+      integrity: { server: `sha256-${createHash('sha256').update(code).digest('base64')}` },
+    })),
+  ])
+  await mergeLock(directory, { [id]: { package: installation.package, version: installation.version, trust: installation.trust, permissions: [] } })
+  return { installation, trace }
+}
+
 export async function writeDistribution(directory: string) {
   const lock = Object.fromEntries(await Promise.all(installations.map(async ({ id, ...entry }) => {
     const dir = join(directory, 'node_modules', entry.package)

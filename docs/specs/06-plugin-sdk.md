@@ -486,6 +486,8 @@ Kernel, yetkili bir işlem için eklentinin bildirimi ile kurulum kaydındaki on
 
 `AuthProviderDef.magicLink` ve `ctx.magicLinks`, onaylanmış `identity:magic-links` izni ve `authProviders` katkısı olan doğrulanmış birincil sağlayıcılara açıktır. Sağlayıcı iş kuyruğunda e-postayı işler ve bağlantıyı `ctx.notify.send` ile teslim eder. Platform bildirim cephesi, platform kapsamı ve onaylı `notify:send` izni olan çekirdek eklentilerine verilir.
 
+Sunucu bileşimi bir çekirdek eklentisinin `notifyChannels` katkısını `platformNotificationChannel` seçeneğinde `eklenti/kanal` tam adı ve ayar nesnesiyle seçebilir. Kernel açılışta katkının hazır olduğunu ve ayar şemasını doğrular. Her teslimde seçili katkı alıcı ve ayar şemalarını uygular. Sağlayıcı platform kapsamını ve iptal sinyalini alır. Dil belirtilmezse `en` kullanılır. Çağrı kanal belirtiyorsa aynı tam adı kullanır.
+
 ## 10. Plugin test kit (`@wrongform/testing`)
 
 ```ts

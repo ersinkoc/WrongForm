@@ -782,10 +782,20 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Hesap durumundan bağımsız kabul, token özeti, 15 dakika, GET önizlemesinde tüketim olmaması, eşzamanlı POST işlemlerinde tek oturum ve MFA durumu doğrulanır.
 - Doğrulama: Postgres işi ve Chromium tarayıcı testi, bildirim cephesine teslimi, onay formunu, süresi dolmuş token'ı, işlem geri almayı, eşzamanlı tüketimi ve MFA yönlendirmesini kapsar.
 
+### P1-T17ea — Platform bildirim kanalının seçilmesi
+
+- [x] Durum
+- Bağımlılık: P1-T07, P1-T17d
+- Referans: `06 §4, §7, §9`, `ADR 0120`
+- Dosyalar: `packages/kernel/src/{index.ts,kernel.test.ts,plugins/{context,platform-notify*}.ts,registry/catalog.ts}`, `apps/server/src/configured-server.ts`, `packages/postgres/src/{configured-server.integration.test,plugin-test-fixture}.ts`
+- İş: Doğrulanmış bir çekirdek eklentisinin `notifyChannels` katkısını kurulumda tam adıyla seç ve mevcut platform bildirim cephesine bağla.
+- Kabul kriterleri: Geçersiz kurulum ayarı veya eksik sağlayıcı açılışı sonlandırır. Alıcı ve ayarlar vld şemalarıyla doğrulanır. Açıkça verilen kanal aynı seçimle eşleşir. Ayrı API ve worker, davet ve giriş bağlantısını kayıtlı katkıya gönderir. Mevcut bildirim cephesiyle çalışan çağrılar korunur.
+- Doğrulama: PostgreSQL entegrasyonunda API kuyruğa yazdı, ayrı worker seçili katkıyla daveti teslim etti. Yeniden başlatılan sunucu aynı katkıyla giriş bağlantısını gönderdi. Kernel testleri geçersiz ayarı, sağlayıcı yokluğunu, eklenti yeniden yüklemesini ve iptal sinyalini kapsadı. `pnpm verify --maxWorkers=2` 1.236, `pnpm test:db` 44 testle geçti.
+
 ### P1-T17e — SMTP bildirimi ve Mailpit testi
 
 - [ ] Durum
-- Bağımlılık: P1-T17d
+- Bağımlılık: P1-T17ea
 - Referans: `02 §8`, `06 §7, §9`, `ADR 0083`
 - Dosyalar: `plugins/notify-smtp/*`, `apps/server/src/services/identity/*`, `apps/server/test/*`
 - İş: `@oxog/mailer` ile `magic-link` ve `invite` şablonları. Çalışan Mailpit'ten bağlantı okuyarak HTTP akışını doğrula.

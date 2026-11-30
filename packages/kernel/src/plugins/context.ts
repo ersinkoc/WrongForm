@@ -1,5 +1,5 @@
 import type {
-  AuthProviderDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
+  AuthProviderDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
   PluginAuditContext, PluginJobContext, PluginKvContext, PluginSecretContext, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
@@ -18,7 +18,7 @@ import type { PluginKvStorage } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
-const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders'] as const
+const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels'] as const
 type StandardRegistryName = Exclude<RegistryName, (typeof specializedOrClientOnly)[number]>
 const nonstandard: ReadonlySet<RegistryName> = new Set(specializedOrClientOnly)
 
@@ -57,6 +57,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly config?: PluginConfigContext
   readonly kv?: PluginKvContext
   readonly authProviders?: { register<Config>(definition: AuthProviderDef<Config>): void }
+  readonly notifyChannels?: { register<Config, Recipient>(definition: NotifyChannelDef<Config, Recipient>): void }
   readonly passwords?: PasswordVerifier
   readonly totp?: TotpProvider
   readonly magicLinks?: MagicLinkIdentity
@@ -133,7 +134,7 @@ export function createServerContext(
     }
   }
 
-  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders'>, definition: T): void {
+  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels'>, definition: T): void {
     requireSetup()
     if (reloading) registries[name].registerForReload(id, definition)
     else registries[name].register(id, definition)
@@ -291,6 +292,19 @@ export function createServerContext(
     ...(totp ? { totp } : {}),
     ...(magicLinks ? { magicLinks } : {}),
     ...(notify ? { notify } : {}),
+    ...(manifest.contributes.includes('notifyChannels') ? {
+      notifyChannels: Object.freeze({
+        register<Config, Recipient>(definition: NotifyChannelDef<Config, Recipient>) {
+          requireSetup()
+          if (typeof definition?.send !== 'function' || typeof definition.configSchema?.safeParse !== 'function' ||
+            typeof definition.recipientSchema?.safeParse !== 'function') {
+            throw new WfError('plugin.invalid_contribution', 'Expected a notification channel with sender and schemas')
+          }
+          if (reloading) registries.notifyChannels.registerForReload(id, definition)
+          else registries.notifyChannels.register(id, definition)
+        },
+      }),
+    } : {}),
     ...(manifest.contributes.includes('authProviders') ? {
       authProviders: Object.freeze({
         register<Config>(definition: AuthProviderDef<Config>) {
