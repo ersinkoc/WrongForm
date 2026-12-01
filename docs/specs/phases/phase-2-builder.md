@@ -66,7 +66,7 @@ Yollar JSON nesnelerinin kendi alanlarını izler. Diziler bütün olarak günce
 
 ### 2.2 Dönüşüm (OT-lite) kuralları
 
-Sunucu otoritedir. Gelen transaction `baseRev`'e göre, `baseRev`'den sonra işlenmiş op'lar (eş zamanlı küme C) üzerinden dönüştürülür. `transform(op, against: Op): Op | null` (null = op düşer) — `packages/builder-core/src/ops/transform.ts`.
+Sunucu otoritedir. Gelen transaction `baseRev`'e göre, `baseRev`'den sonra işlenmiş op'lar (eş zamanlı küme C) üzerinden dönüştürülür. `transform(base, op, against, registry?)` bir çifti, `transformTx(base, tx, concurrent, registry?)` atomik bir işlem grubunu, `rebase(base, baseRev, pending, remote, registry?, settled?)` iyimser kuyruğu dönüştürür. Sonuç kabul edilen op’u, tekrar silmede `null` veya gerekçeli ret taşır. Konum ve alt ağaç bilgisi `base` ve uygulanmış işlemlerden çıkarılır. Bkz. [ADR 0135](../../adr/0135-authoritative-builder-transform.md).
 
 | Gelen | C içinde | Sonuç |
 | --- | --- | --- |
@@ -83,7 +83,11 @@ Sunucu otoritedir. Gelen transaction `baseRev`'e göre, `baseRev`'den sonra işl
 
 Transaction atomiktir: bir op reddedilirse tüm transaction reddedilir ve istemci bunu kullanıcıya bildirir (`"Bu alan sen düzenlerken silindi"`). İstemci, kendi bekleyen transaction'larını gelen uzak op'lar üzerine **aynı transform fonksiyonlarıyla** yeniden tabanlar.
 
-**Yakınsama özelliği (test edilecek):** Herhangi iki istemcinin rastgele op dizileri, rastgele gecikmelerle sunucudan geçtikten sonra tüm istemcilerin şeması sunucunun şemasına eşittir.
+Uzak geçmiş `{ rev, txId, opId, op }` kayıtlarından oluşur ve `baseRev + 1` ile başlayan kesintisiz sırada verilir. Boşluk yeniden eşitleme gerektirir. Geçmiş işlem gruplarının arasında bölünür. Aynı aralığa gelen sunucu eklemesi önce gelir. Taşıma hedefi iki tarafta da kaynağın çıkarıldığı listeye göre hesaplanır.
+
+İstemci işlemleri kuyruk sırasıyla oluşturur ve baştaki grubu gönderir. Sunucu geçmişinde görülen grup, kendi son revizyonunda kuyruktan düşer. Sonraki uzak işlemler, bekleyen düzenlemelere bu onaydan sonra uygulanır. İstemci, sonucu ret veya boş kabul olan grupların kimliklerini `settled` ile bildirir. Reddedilen grubun ardındaki yerel düzenlemeler yeni tabana ayrı ayrı uygulanır. Değişkenlerde aynı ad üzerindeki yazılar sunucu sırasını izler. Zaten var olan değişkenin konumu, değer güncellenirken korunur.
+
+**Yakınsama özelliği:** Üç istemcinin rastgele op dizileri, rastgele gecikmelerle sunucudan geçtikten sonra tüm istemcilerin şeması sunucunun şemasına eşittir.
 
 ### 2.3 Draft servisi (sunucu)
 
@@ -260,12 +264,13 @@ interface AiProviderDef {
 - Doğrulama: Node ve Chromium’un her biri 5.000 düzenleme dizisinin ters uygulamasında özgün şemayı elde etti. Uygulama ve ters işlemlerde alt ağaç, dizin, değişmeyen şema dalları, geçersiz yol ve kayıtlı props şeması sınandı. İşlem paketinin satır kapsamı %99,09. Altı npm sürümüne geçici yayın yaşı istisnasıyla `pnpm verify --maxWorkers=2` 1.293 testle geçti. Üretim derlemesi, SDK API raporu ve motor boyutu denetimi başarılı.
 
 ### P2-T02 — Transform ve yakınsama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T01
 - Referans: §2.2
-- Dosyalar: `packages/builder-core/src/ops/transform.ts`, `test/convergence.test.ts`
-- İş: `transform(op, against)`, `transformTx(tx, concurrent)`, `rebase(pending, remote)`.
+- Dosyalar: `packages/builder-core/src/{index.ts,ops/{apply,schemas,transform,positions,transform.test,convergence.test}.ts,ops/fixtures/*}`
+- İş: `transform(base, op, against)`, `transformTx(base, tx, concurrent)`, `rebase(base, baseRev, pending, remote)`.
 - Kabul kriterleri: Simülasyon: 3 istemci, rastgele op'lar, rastgele ağ gecikmesi ve sıra, sahte sunucu; 2.000 senaryoda tüm istemciler sunucuya yakınsar. Tablo §2.2'deki her satır için birim test.
+- Doğrulama: Node ve Chromium’un her biri üç istemcili 2.000 senaryoyu tamamladı. Altı npm sürümüne geçici yayın yaşı istisnasıyla `pnpm verify --maxWorkers=2` 1.317 testle geçti. İşlem paketinin satır kapsamı %99,48. Üretim derlemesi, SDK API raporu ve motor boyutu denetimi başarılı.
 
 ### P2-T03 — Forms API ve draft servisi
 - [ ] Durum
@@ -414,7 +419,7 @@ interface AiProviderDef {
 ## 4. Çıkış kapısı
 
 - [ ] P2-T19 senaryosu yeşil (iki editör + AI, çakışmasız yakınsama).
-- [ ] P2-T02 yakınsama simülasyonu yeşil.
+- [x] P2-T02 yakınsama simülasyonu yeşil.
 - [ ] Bir form yayınlanıyor, versiyonlanıyor, diff'leniyor, eski versiyona geri dönülüyor.
 - [ ] Tüm `core-fields`, `core-display`, `core-validators` tipleri conformance'tan geçiyor.
 - [ ] Builder AI eval raporu üretiliyor.

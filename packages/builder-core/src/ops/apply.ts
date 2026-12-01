@@ -45,6 +45,11 @@ function parentRef(parent: Parent): ParentRef {
   return parent.kind === 'page' ? { page: parent.page.id } : { node: parent.node.id }
 }
 
+export function nodePosition(schema: FormSchema, nodeId: NodeId): { readonly parent: ParentRef; readonly index: number } | undefined {
+  const found = findParent(schema, nodeId)
+  return found && { parent: parentRef(found), index: childrenOf(found).indexOf(nodeId) }
+}
+
 function replaceChildren(schema: FormSchema, parent: Parent, children: NodeId[]): FormSchema {
   if (parent.kind === 'page') return { ...schema, pages: schema.pages.with(parent.index, { ...parent.page, children }) }
   return { ...schema, nodes: { ...schema.nodes, [parent.node.id]: { ...parent.node, children } } }

@@ -44,7 +44,10 @@ export const opSchema = v.json(v.discriminatedUnion('kind', [
 ]))
 
 export const opEnvelopeSchema = v.strictObject({ opId: identifier, op: opSchema })
-export const transactionSchema = v.strictObject({
+const transactionShape = v.strictObject({
   txId: identifier, baseRev: index, source: v.enum(['user', 'ai', 'mcp', 'system', 'import']),
   label: v.string().exactOptional(), ops: v.array(opEnvelopeSchema).min(1),
-}).refine(({ ops }) => new Set(ops.map(op => op.opId)).size === ops.length, 'Operation IDs must be unique within a transaction.')
+})
+export const transactionSchema: v.Schema<v.infer<typeof transactionShape>, unknown, unknown> = transactionShape.refine(
+  ({ ops }) => new Set(ops.map(op => op.opId)).size === ops.length, 'Operation IDs must be unique within a transaction.',
+)

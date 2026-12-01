@@ -1,3 +1,5 @@
 export { apply } from './ops/apply.js'
+export { rebase, transform, transformTx } from './ops/transform.js'
+export type { RebasedQueue, RejectedOperation, ResyncRequired, RevisionedOp, TransformedTransaction } from './ops/transform.js'
 export { formPathSchema, nodePathSchema, opEnvelopeSchema, opSchema, pagePathSchema, parentRefSchema, transactionSchema } from './ops/schemas.js'
 export type { AppliedOp, FormPath, NodeDefinition, NodePath, NodeRegistry, Op, OpEnvelope, OpError, PagePath, ParentRef, Transaction } from './ops/types.js'
