@@ -8,6 +8,7 @@ import { CanvasDragProvider, CanvasPaper, DesignCanvas } from './canvas.js'
 import { DraftCheck } from './draft-check.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
 import type { FieldAction, OutlineEntry } from './field-panels.js'
+import { PageSettings } from './page-settings.js'
 import { Publication } from './publication.js'
 import styles from './builder.module.css'
 
@@ -243,10 +244,14 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const actions = (compact: boolean) => <FieldActions enabled={edit && Boolean(selected)} act={actOnField} t={t}
     focusAfterRemove={() => (compact ? drawerClose.current : inspectorTitle.current)?.focus()} />
   const pages = <nav className={styles.pages} aria-label={t('builder.pages')}>
-    {schema.pages.map((item, index) => <Button key={item.id} variant={pageId === item.id ? 'secondary' : 'ghost'}
-      aria-current={pageId === item.id ? 'page' : undefined} onClick={() => choosePage(item.id)}>
-      <FileIcon width={15} height={15} />{item.title ? paletteLabel(item.title, localeOfForm) : t('builder.page', { number: index + 1 })}
-    </Button>)}
+    {schema.pages.map((item, index) => {
+      const title = item.title?.[localeOfForm] || t('builder.page', { number: index + 1 })
+      return <Button key={item.id} className={styles.pageTab} title={title} variant={pageId === item.id ? 'secondary' : 'ghost'}
+        aria-current={pageId === item.id ? 'page' : undefined} onClick={() => choosePage(item.id)}>
+        <FileIcon width={15} height={15} /><span>{title}</span>
+      </Button>
+    })}
+    {edit && mode === 'design' && page && <PageSettings key={page.id} page={page} locale={localeOfForm} save={save} t={t} />}
     {edit && mode === 'design' && <IconButton label={t('builder.addPage')} onClick={addPage}><AddIcon width={17} height={17} /></IconButton>}
   </nav>
 

@@ -186,6 +186,9 @@
 .pages, .deviceChoices { display: flex; min-inline-size: 0; align-items: center; flex-wrap: wrap; gap: .33rem; }
 .pages button { gap: .42rem; }
 .pages button[aria-current='page'] { background: var(--editor-accent); }
+.pageTab { min-inline-size: 0; max-inline-size: min(14rem, 100%); }
+.pageTab svg { flex: none; }
+.pageTab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .paper {
   inline-size: min(100%, 59rem);
   min-block-size: 18rem;
