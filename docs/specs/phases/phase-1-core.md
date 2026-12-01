@@ -1533,9 +1533,18 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Temiz `pnpm install --frozen-lockfile` CodeGuardian'ı npm'den istemeden kurar. Mimari kurallar çalışır. Üretim imajı CodeGuardian içermez.
 - Doğrulama: Dolu olmayan paket deposuyla CodeGuardian arşivi kuruldu, arşiv baytları değiştirildiğinde kilit kurulumu bütünlük hatası verdi. Temiz WrongForm kopyasının kaynak denetimi 1.242 testle geçti. Üretim imajı CodeGuardian içermedi ve Chromium ilk kurulumu 56 saniyede tamamladı. Altı yeni npm sürümünün yayın yaşı için yalnız geçici prova kopyasında istisna kullanıldı.
 
+### P1-T25d — Barındırılan CI ortamını kararlı hale getir
+
+- [ ] Durum
+- Bağımlılık: P1-T24, P1-T25b
+- Referans: `02 §9`, `ADR 0112`
+- Dosyalar: `.github/workflows/ci.yml`, `tooling/db-tests/run.ts`, `vitest.config.ts`, `package.json`, motor performans testleri
+- İş: Zaman ölçen motor testlerini kapsam ölçümü kapalı ve tek işçiyle çalıştır. PostgreSQL rollerini eşzamanlı geçici veritabanı testlerinden önce kur.
+- Kabul kriterleri: Sıfırdan CI'da kaynak ve PostgreSQL işleri geçer. Motor süre eşikleri korunur.
+
 ### P1-T25 — CI ve izomorfik doğrulama
 - [ ] Durum
-- Bağımlılık: P1-T25a, P1-T25b, P1-T25c, P1-T23
+- Bağımlılık: P1-T25a, P1-T25b, P1-T25c, P1-T25d, P1-T23
 - Referans: `00 §6`, AGENTS.md §3
 - Dosyalar: `.github/workflows/*`, `packages/engine/test/isomorphic.e2e.ts`
 - İş: CI'da verify + e2e + kapsam eşikleri + bundle boyut kontrolü. **İzomorfik test:** fast-check ile üretilen rastgele şemalar (geçerli ifadelerle) ve değer dizileri hem Node'da hem Playwright'ın Chromium/Firefox/WebKit'inde engine'den geçirilir; `FormState` serileştirilip karşılaştırılır.

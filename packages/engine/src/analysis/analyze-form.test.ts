@@ -149,7 +149,7 @@ test('only definitely unreachable pages and hidden required fields receive warni
   ]))
 })
 
-test('analyzes a 500-field form with per-field expressions in under 50 ms', () => {
+test('analyzes a 500-field form with per-field expressions in under 50 ms', { tags: ['engine-timing'] }, () => {
   const nodes = Array.from({ length: 500 }, (_, index) => field(`nd_${index}`, `field_${index}`, index === 0
     ? { default: '0' } : { visible: `field_${index - 1} >= 0`, value: `field_${index - 1} + 1` }))
   const schema = form(nodes, nodes.map(node => node.id))

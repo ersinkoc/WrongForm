@@ -3,6 +3,7 @@ import { configDefaults, defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
+    tags: [{ name: 'engine-timing', description: 'Engine timing on an uninstrumented runtime' }],
     // Leave CPU headroom for the measured Node and Chromium form-engine tests.
     maxWorkers: 4,
     coverage: {

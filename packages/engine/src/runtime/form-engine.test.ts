@@ -143,7 +143,7 @@ test('keeps snapshots independent and normalizes values with contribution props'
   expect(engine.getState().values.when).toBe(1)
 })
 
-test('evaluates 500 fields and updates a dependent chain within the runtime limits', () => {
+test('evaluates 500 fields and updates a dependent chain within the runtime limits', { tags: ['engine-timing'] }, () => {
   const nodes = Array.from({ length: 500 }, (_, index) => field(
     `nd_${index}`, `n${index}`, index === 0 ? { default: '0' } : { value: `n${index - 1} + 1` },
   ))
