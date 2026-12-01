@@ -9,11 +9,11 @@ Tek CI işi bütün tarayıcıları kurup kaynak, paket ve veritabanı kontrolle
 ## Karar
 
 - Kaynak ve paket, izomorfik motor, PostgreSQL ve üretim Compose kontrollerini bağımsız GitHub Actions işlerine bağla.
-- Her iş için 15 dakikalık çalıştırma sınırı koy. Kapsamlı kaynak doğrulamasını iki Vitest worker ile çalıştır. Birim, PostgreSQL ve dağıtım işleri Chromium kurar. İzomorfik iş üç tarayıcıyı kurar.
+- Her iş için 15 dakikalık çalıştırma sınırı koy. Kapsamlı kaynak doğrulamasını tek Vitest işçisiyle çalıştır. Birim, PostgreSQL ve dağıtım işleri Chromium kurar. İzomorfik iş üç tarayıcıyı kurar.
 - Mevcut `verify` adıyla bütün işlerin sonucunu denetle. Sonuçların her biri `success` olunca kontrol geçer.
 - Mevcut action sürümlerini doğrulanmış commit özetleriyle kullan. pnpm kuran işler ortak bağımlılık kurulum adımını paylaşır.
 
-- İlk taslak inceleme sırasında ölçüm, `p1-t16a-http-temeli` görev dalına yapılan push ile de tetiklenebilir.
+- PostgreSQL provasının hazırlık adımı, kümeye ait uygulama rollerini geçici veritabanı testleri başlamadan önce kurar. RLS ve şema provası rollback yapar. PR güncellemeleri barındırılan ölçümü tetikler.
 
 ## Sonuçlar
 

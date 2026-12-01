@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, p1-t16a-http-temeli]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm verify --maxWorkers=2
+      - run: pnpm verify --maxWorkers=1
       - run: pnpm build
       - run: pnpm sdk:api:check
       - run: pnpm size:engine
@@ -47,7 +47,7 @@ jobs:
       - uses: ./.github/actions/setup-workspace
       - run: pnpm exec playwright install --with-deps chromium
       - run: docker compose -f docker-compose.dev.yml up -d --wait postgres
-      - run: pnpm test:db
+      - run: pnpm test:db --maxWorkers=2
 
   deployment:
     name: Docker Compose deployment
