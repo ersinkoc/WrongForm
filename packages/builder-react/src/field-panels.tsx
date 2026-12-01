@@ -1,7 +1,7 @@
 import { paletteLabel } from '@wrongform/builder-core'
 import type { BuilderField, BuilderProperty, Node, NodeDefinition, NodeId, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { AddIcon, Button, DropdownMenu, Field, FileIcon, IconButton, Input, LayersIcon, MoreIcon, NumberIcon, SearchIcon, Select, StarIcon, Switch, Tabs, TextIcon, TrashIcon } from '@wrongform/ui'
+import { AddIcon, Button, ClockIcon, DropdownMenu, Field, FileIcon, IconButton, Input, LayersIcon, MoreIcon, NumberIcon, SearchIcon, Select, StarIcon, Switch, Tabs, TextIcon, TrashIcon } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { DraggableField } from './canvas.js'
 import { FieldOptions } from './field-options.js'
@@ -10,7 +10,7 @@ import styles from './builder.module.css'
 type Translate = FormViewProps['t']
 export interface OutlineEntry { readonly node: Node; readonly depth: number }
 export type FieldAction = 'duplicate' | 'remove'
-const kindIcons = { number: NumberIcon, star: StarIcon, text: TextIcon } as const
+const kindIcons = { clock: ClockIcon, number: NumberIcon, star: StarIcon, text: TextIcon } as const
 
 function FieldPalette({ fields, locale, add, drag, t }: {
   readonly fields: readonly BuilderField[]

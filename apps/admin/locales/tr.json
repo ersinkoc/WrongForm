@@ -421,6 +421,7 @@
   "builder.property.min": "En düşük değer",
   "builder.property.max": "En yüksek değer",
   "builder.property.step": "Artış adımı",
+  "builder.property.stepMinutes": "Dakika adımı",
   "builder.property.decimals": "Ondalık basamak",
   "builder.property.unit": "Birim",
   "builder.property.thousandsSeparator": "Binlik ayırıcı kullan",

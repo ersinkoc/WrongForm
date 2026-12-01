@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.3.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.4.0', trust: 'core' } as const
 
 async function localPort() {
   const listener = createServer().listen(0, '127.0.0.1')
@@ -370,6 +370,7 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
 
           await page.getByRole('button', { name: 'Add Rating', exact: true }).press('Enter')
           await page.getByRole('button', { name: 'Add Scale', exact: true }).press('Enter')
+          await page.getByRole('button', { name: 'Add Time', exact: true }).press('Enter')
           await browserExpect(draft).toBeVisible()
           await canvas.getByRole('button', { name: 'Select Rating', exact: true }).click()
           await page.getByRole('tab', { name: 'Field options', exact: true }).click()
@@ -377,6 +378,14 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await page.getByRole('option', { name: 'Hearts', exact: true }).click()
           await page.getByRole('button', { name: 'Apply options', exact: true }).click()
           await browserExpect(draft).toBeVisible()
+          await canvas.getByRole('button', { name: 'Select Time', exact: true }).click()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          await page.getByLabel('Minimum', { exact: true }).fill('08:05')
+          await page.getByLabel('Maximum', { exact: true }).fill('17:05')
+          await page.getByRole('spinbutton', { name: 'Minute step', exact: true }).fill('15')
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await browserExpect(draft).toBeVisible()
+          const beforeTimePreview = await revision()
           await page.getByRole('tab', { name: 'Preview', exact: true }).click()
           const rating = page.getByRole('radiogroup', { name: 'Rating', exact: true }).getByRole('radio', { name: '3 ♥', exact: true })
           await rating.press('Space')
@@ -384,10 +393,20 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           const zero = page.getByRole('radiogroup', { name: 'Scale', exact: true }).getByRole('radio', { name: '0', exact: true })
           await zero.press('Space')
           await browserExpect(zero).toHaveAttribute('aria-checked', 'true')
+          const time = page.getByLabel('Time', { exact: true })
+          await browserExpect(time).toHaveAttribute('type', 'time')
+          await browserExpect(time).toHaveAttribute('min', '08:05')
+          await browserExpect(time).toHaveAttribute('max', '17:05')
+          await browserExpect(time).toHaveAttribute('step', '900')
+          await time.fill('13:05')
+          await time.press('Tab')
+          await browserExpect(time).toHaveValue('13:05')
+          expect(await revision()).toBe(beforeTimePreview)
           await page.reload()
           await page.getByRole('button', { name: 'Page 2', exact: true }).click()
           await browserExpect(canvas.getByText('Rating', { exact: true })).toBeVisible()
           await browserExpect(canvas.getByText('Scale', { exact: true })).toBeVisible()
+          await browserExpect(canvas.getByText('Time', { exact: true })).toBeVisible()
 
           await page.getByRole('button', { name: 'Page 1', exact: true }).click()
           await browserExpect(canvas.getByText('Contact name', { exact: true })).toBeVisible()

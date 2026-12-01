@@ -266,6 +266,8 @@ Engine, veri kümesi satırlarını veya eklenti seçeneklerini çağırandan al
 
 `core-fields/rating` 1'den başlayıp ayarlanan 3–10 üst sınırına kadar tam sayı saklar. Varsayılan üst sınır 5 ve ikon yıldızdır. `core-fields/scale` varsayılan 0–10 aralığında iki uç dahil güvenli tam sayı alır. `minLabel` ve `maxLabel`, alan dilinde `Text` olarak görünür. Radix seçim grubu en fazla 21 puanı gösterir. Daha geniş aralıkta standart sayı denetimi kullanılır. Bkz. [ADR 0160](../adr/0160-core-score-fields.md).
 
+`core-fields/time` gün içindeki saati `HH:mm` metniyle saklar. Alt ve üst sınır dahildir. Varsayılan dakika adımı 1'dir. Adım alt sınırdan veya 00:00'dan başlar. Bkz. [ADR 0172](../adr/0172-core-time-field.md).
+
 ## 8. Çok dillilik
 
 - Form metinleri her `Text` içinde dil başına tutulur.

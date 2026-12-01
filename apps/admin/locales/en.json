@@ -421,6 +421,7 @@
   "builder.property.min": "Minimum",
   "builder.property.max": "Maximum",
   "builder.property.step": "Step",
+  "builder.property.stepMinutes": "Minute step",
   "builder.property.decimals": "Decimal places",
   "builder.property.unit": "Unit",
   "builder.property.thousandsSeparator": "Use thousands separators",

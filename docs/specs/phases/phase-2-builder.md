@@ -465,7 +465,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -497,6 +497,15 @@ interface AiProviderDef {
 - İş: Derecelendirme ve NPS dahil puan ölçeğini ortak tam sayı sözleşmesi ve klavyeli Radix seçimleriyle bağla.
 - Kabul kriterleri: Aralık dışı ve kesirli değerler reddedilir. Sıfır puan boş sayılmaz. Klavye ile puan seçilir, uç etiketleri erişilebilir ve geniş ölçek sayı denetimine geçer.
 - Doğrulama: Eklenti conformance, Node alan sözleşmesi ve Chromium denetimleri geçti. Üretim ve Vite düzenleyicisinde alanlar eklendi, kaydedildi ve önizlemede klavyeyle seçildi. `pnpm verify --maxWorkers=2` 1.430 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a4 — Saat alanı
+- [x] Durum
+- Bağımlılık: P2-T07a3, P2-T09a
+- Referans: `04 §7`, `06 §3.1, §8`, ADR 0172
+- Dosyalar: core-fields saat tanımı ve arayüzü, katalog kaydı ve sürümü, Chromium ve alan testleri
+- İş: Saat biçimi, dahili sınırları ve dakika adımını doğrula. Palet ve önizlemede yerleşik saat denetimini bağla.
+- Kabul kriterleri: Standart saat değeri ve dakika adımı ortak doğrulamadan geçer. Aralık dışı değer reddedilir. Saat alanı taslağa kaydolur ve önizleme değeri taslak revizyonunu değiştirmez.
+- Doğrulama: Eklenti conformance, Node saat doğrulaması ve iki Chromium düzenleyici senaryosu geçti. Alt/üst sınır, dakika adımı ve gerçek önizleme değeri sınandı. `pnpm verify --maxWorkers=2` 1.436 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

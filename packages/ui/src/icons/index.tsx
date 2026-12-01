@@ -97,6 +97,10 @@ export function PulseIcon(props: IconProps) {
   return <Icon {...props}><path d="M3 12h5l3-7 3 14 2-7h5" /></Icon>
 }
 
+export function ClockIcon(props: IconProps) {
+  return <Icon {...props}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Icon>
+}
+
 export function TextIcon(props: IconProps) {
   return <Icon {...props}><path d="M4 6V4h16v2M12 4v16m-4 0h8" /></Icon>
 }

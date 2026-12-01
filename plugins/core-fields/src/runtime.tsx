@@ -7,6 +7,7 @@ import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
 import type { ShortTextProps } from './types/text.js'
 import type { LongTextProps } from './types/textarea.js'
+import type { TimeProps } from './types/time.js'
 
 function useTextControl<Props>(field: FieldRendererProps<Props, string>) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -45,6 +46,12 @@ export function LongText(field: FieldRendererProps<LongTextProps, string>) {
     ? { fieldSizing: 'content', minBlockSize: `calc(${rows} * 1.5em + 1rem + 2px)` } : undefined} />
 }
 
+function TimeInput(field: FieldRendererProps<TimeProps, string>) {
+  const control = useTextControl(field)
+  const { min, max, stepMinutes } = field.props
+  return <Input {...control} type="time" min={min} max={max} step={stepMinutes * 60} lang={field.locale} />
+}
+
 export default defineRuntime(ctx => {
   registerCoreFields(ctx)
   ctx.fields.registerRenderer('text', ShortText)
@@ -52,4 +59,5 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('number', NumberControl)
   ctx.fields.registerRenderer('rating', RatingControl)
   ctx.fields.registerRenderer('scale', ScaleControl)
+  ctx.fields.registerRenderer('time', TimeInput)
 })

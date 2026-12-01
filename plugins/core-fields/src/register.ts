@@ -4,6 +4,7 @@ import { ratingField } from './types/rating.js'
 import { scaleField } from './types/scale.js'
 import { textField } from './types/text.js'
 import { textareaField } from './types/textarea.js'
+import { timeField } from './types/time.js'
 
 export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 'fields'>) {
   fields.register(textField)
@@ -11,4 +12,5 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(numberField)
   fields.register(ratingField)
   fields.register(scaleField)
+  fields.register(timeField)
 }
