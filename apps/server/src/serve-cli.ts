@@ -14,7 +14,7 @@ export interface CliInfrastructure {
   readonly driver: DatabaseDriver
   readonly queue: (url: string, reportFailure: () => void) => ConfiguredServerOptions['queue'] & { close(): Promise<void> }
   readonly subscribe: (url: string) => SubscribeOutbox
-  readonly subscribeDrafts?: (url: string) => NonNullable<ConfiguredServerOptions['subscribeDrafts']>
+  readonly realtime?: (url: string) => NonNullable<ConfiguredServerOptions['realtime']>
 }
 
 interface ServeOptions {
@@ -88,7 +88,7 @@ async function start(infrastructure: CliInfrastructure, installationUrl: string,
     throw error
   }
   return startConfiguredServer({ config, directory, database, installationPool, queue, subscribe,
-    ...(http && infrastructure.subscribeDrafts && { subscribeDrafts: infrastructure.subscribeDrafts(platformUrl) }),
+    ...(http && infrastructure.realtime && { realtime: infrastructure.realtime(platformUrl) }),
     ...(http && { http }), corePackages: firstPartyCorePackages(),
     closeInfrastructure: async () => { try { await queue.close() } finally { await close() } },
     logWriter, hookLogger: logWriter,

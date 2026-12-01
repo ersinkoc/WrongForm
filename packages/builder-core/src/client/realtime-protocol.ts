@@ -7,10 +7,11 @@ import {
 import type { DraftReceipt } from './draft-protocol.js'
 
 export const MAX_REALTIME_MESSAGE_BYTES = 1_048_576
+export const MAX_PRESENCE_MEMBERS = 256
 const MAX_HISTORY_ROWS = 1_000
 
 const presence = v.strictObject({
-  selection: v.array(nodeIdSchema),
+  selection: v.array(nodeIdSchema).max(64),
   view: v.enum(['design', 'logic', 'preview']),
   pageId: pageIdSchema.exactOptional(),
 })
@@ -34,7 +35,7 @@ export const realtimeClientMessageSchema: v.Schema<RealtimeClientMessage, unknow
 'Operation IDs must be unique within a transaction.')
 
 const history = v.array(revisionedDraftOpSchema).max(MAX_HISTORY_ROWS)
-const members = v.array(presenceMemberSchema)
+const members = v.array(presenceMemberSchema).max(MAX_PRESENCE_MEMBERS)
 const errorCode = v.string().max(128).regex(/^[a-z][a-z0-9_.-]*$/u)
 const serverMessages = v.discriminatedUnion('t', [
   v.strictObject({ t: v.literal('joined'), formId: formIdSchema, rev: revisionSchema, missed: history, members }),

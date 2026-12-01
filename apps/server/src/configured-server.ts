@@ -14,7 +14,7 @@ import { createPluginAssets } from './http/plugin-assets.js'
 import { startServer } from './main.js'
 import type { ServerOptions } from './main.js'
 import { createDraftGateway } from './realtime/gateway.js'
-import type { SubscribeDraftUpdates } from './realtime/gateway.js'
+import type { SubscribeRealtime } from './realtime/gateway.js'
 import { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-routes.js'
 import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createDraftService } from './services/drafts/draft-service.js'
@@ -54,7 +54,10 @@ export interface ConfiguredServerOptions {
   readonly installationPool: DatabasePool
   readonly queue: ConfiguredQueue
   readonly subscribe: SubscribeOutbox
-  readonly subscribeDrafts?: SubscribeDraftUpdates
+  readonly realtime?: {
+    readonly drafts: SubscribeRealtime
+    readonly presence: SubscribeRealtime
+  }
   readonly closeInfrastructure: () => Promise<void>
   readonly hookLogger: HookLogger
   readonly logWriter?: NonNullable<WrongformKernelOptions['logWriter']>
@@ -195,9 +198,16 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createFormRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })
-      const realtime = options.subscribeDrafts && createDraftGateway({
+      const realtime = options.realtime && createDraftGateway({
         origin: new URL(config.publicUrl).origin, requests: kernel.requests, drafts: createDraftService(kernel),
-        authenticate: request => authenticate({ request }), subscribe: options.subscribeDrafts,
+        authenticate: request => authenticate({ request }), displayName: async userId => (await sessions.profile(userId))?.user.name,
+        subscribeDrafts: options.realtime.drafts, subscribePresence: options.realtime.presence, secretKeys,
+        publishPresence: payloads => database.withPlatform('outbox', async tx => {
+          await tx.query(`
+            SELECT pg_catalog.pg_notify('wf_presence', payload)
+            FROM pg_catalog.jsonb_array_elements_text($1::text::jsonb) AS notification(payload)
+          `, [JSON.stringify(payloads)])
+        }),
       })
       const listener = { app, hostname: httpOptions.hostname, port: httpOptions.port, ...(realtime && { realtime }) }
       processOptions = config.mode === 'all' ? { ...base, mode: 'all', http: listener, worker } : { ...base, mode: 'api', http: listener }

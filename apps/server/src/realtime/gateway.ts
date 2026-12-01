@@ -3,15 +3,16 @@ import type { Duplex } from 'node:stream'
 import {
   encodeRealtimeFrame, formIdSchema, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeClientFrame, revisionQuerySchema,
 } from '@wrongform/builder-core'
-import type { RealtimeClientMessage, RealtimeServerMessage } from '@wrongform/builder-core'
+import type { PresenceMember, RealtimeClientMessage, RealtimeServerMessage } from '@wrongform/builder-core'
 import { newId, WfError } from '@wrongform/kernel'
-import type { RequestContextStore } from '@wrongform/kernel'
+import type { RequestContextStore, SecretKeyRing } from '@wrongform/kernel'
 import { WebSocket, WebSocketServer } from 'ws'
 import type { RawData } from 'ws'
 import type { HttpIdentity } from '../http/security.js'
 import type { createDraftService } from '../services/drafts/draft-service.js'
+import { PresenceHub } from './presence.js'
 
-export type SubscribeDraftUpdates = (commit: (payload: string) => void, reconnect: () => void) => Promise<() => Promise<void>>
+export type SubscribeRealtime = (receive: (payload: string) => void, reconnect: () => void) => Promise<() => Promise<void>>
 
 type Session = Extract<HttpIdentity, { kind: 'session' }> & { readonly tenantId: string }
 type Drafts = Pick<ReturnType<typeof createDraftService>, 'getOps' | 'submitTransaction'>
@@ -20,8 +21,12 @@ interface GatewayOptions {
   readonly origin: string
   readonly requests: RequestContextStore
   readonly authenticate: (request: Request) => Promise<HttpIdentity | null>
+  readonly displayName: (userId: string) => Promise<string | undefined>
   readonly drafts: Drafts
-  readonly subscribe: SubscribeDraftUpdates
+  readonly subscribeDrafts: SubscribeRealtime
+  readonly subscribePresence: SubscribeRealtime
+  readonly publishPresence: (payloads: readonly string[]) => Promise<void>
+  readonly secretKeys: SecretKeyRing
 }
 
 const route = '/api/v1/realtime'
@@ -55,9 +60,13 @@ function text(data: RawData): string {
 }
 
 class DraftConnection {
-  readonly #forms = new Map<string, number>()
+  readonly #id = newId('wsc')
+  readonly #forms = new Map<string, { readonly rev: number; readonly member: PresenceMember }>()
   readonly #dirty = new Set<string>()
+  readonly #showPresence = new Set<string>()
+  readonly #renewPresence = new Set<string>()
   readonly #messages: { message: RealtimeClientMessage; bytes: number }[] = []
+  #presenceTimes: number[] = []
   #pendingBytes = 0
   #running: Promise<void> | undefined
   readonly #idle: NodeJS.Timeout
@@ -66,15 +75,16 @@ class DraftConnection {
     readonly socket: WebSocket,
     readonly request: Request,
     readonly identity: Session,
+    readonly displayName: string,
     readonly options: GatewayOptions,
+    readonly presence: PresenceHub,
     dispose: () => void,
   ) {
     this.#idle = setTimeout(() => socket.terminate(), 65_000).unref()
     socket.on('error', () => socket.terminate())
     socket.once('close', () => {
       clearTimeout(this.#idle)
-      this.#forms.clear()
-      this.#dirty.clear()
+      for (const id of this.#forms.keys()) this.#leave(id)
       this.#messages.length = 0
       this.#pendingBytes = 0
       dispose()
@@ -85,6 +95,7 @@ class DraftConnection {
       const frame = text(data)
       const parsed = parseRealtimeClientFrame(frame)
       if (!parsed.success) { socket.close(1008, 'Invalid message'); return }
+      if (parsed.data.t === 'presence' && !this.#allowPresence()) return
       const bytes = Buffer.byteLength(frame)
       if (this.#messages.length >= pendingLimit || this.#pendingBytes + bytes > MAX_REALTIME_MESSAGE_BYTES) {
         socket.close(1013, 'Reconnect to sync')
@@ -101,15 +112,35 @@ class DraftConnection {
     if (formId === undefined) {
       for (const id of this.#forms.keys()) this.#dirty.add(id)
     } else {
-      const delivered = this.#forms.get(formId)
-      if (delivered !== undefined && (rev === undefined || rev > delivered)) this.#dirty.add(formId)
+      const state = this.#forms.get(formId)
+      if (state && (rev === undefined || rev > state.rev)) this.#dirty.add(formId)
     }
     if (this.#dirty.size) this.#schedule()
   }
 
+  showPresence(tenantId: string, formId: string) {
+    if (tenantId !== this.identity.tenantId || !this.#forms.has(formId)) return
+    this.#showPresence.add(formId)
+    this.wake(formId)
+  }
+
+  refreshPresence() {
+    for (const formId of this.#forms.keys()) this.#renewPresence.add(formId)
+    this.wake()
+  }
+
   async stop() {
+    for (const formId of this.#forms.keys()) this.#leave(formId)
     this.socket.terminate()
     await this.#running
+  }
+
+  #allowPresence(): boolean {
+    const now = performance.now()
+    this.#presenceTimes = this.#presenceTimes.filter(time => time > now - 1_000)
+    if (this.#presenceTimes.length >= 10) return false
+    this.#presenceTimes.push(now)
+    return true
   }
 
   #schedule() {
@@ -144,33 +175,50 @@ class DraftConnection {
     }
   }
 
-  #resync(formId: string) {
+  #leave(formId: string) {
     this.#forms.delete(formId)
     this.#dirty.delete(formId)
+    this.#showPresence.delete(formId)
+    this.#renewPresence.delete(formId)
+    this.presence.leave(this.identity.tenantId, formId, this.#id)
+  }
+
+  #resync(formId: string) {
+    this.#leave(formId)
     send(this.socket, { t: 'resync', formId })
   }
 
   async #history(formId: string, sinceRev?: number) {
-    const rev = sinceRev ?? this.#forms.get(formId)
+    const current = this.#forms.get(formId)
+    const rev = sinceRev ?? current?.rev
     if (rev === undefined) return
+    const tenantId = this.identity.tenantId
     try {
       const history = await this.options.drafts.getOps(formId, rev)
       if (this.socket.readyState !== WebSocket.OPEN) return
+      const member: PresenceMember = current?.member ?? {
+        connectionId: this.#id, userId: this.identity.id, displayName: this.displayName, selection: [], view: 'design',
+      }
       const frame: RealtimeServerMessage = sinceRev !== undefined
-        ? { t: 'joined', formId, rev: history.rev, missed: history.items, members: [] }
+        ? { t: 'joined', formId, rev: history.rev, missed: history.items, members: this.presence.roster(tenantId, formId, member) }
         : { t: 'ops', formId, ...history }
       if ((sinceRev !== undefined || history.items.length > 0) && !send(this.socket, frame)) {
         this.#resync(formId)
         return
       }
-      this.#forms.set(formId, history.rev)
+      this.#forms.set(formId, { rev: history.rev, member })
+      const show = this.#showPresence.delete(formId)
+      const refresh = this.#renewPresence.delete(formId)
+      if (!current || refresh) this.presence.update(tenantId, formId, member)
+      if (show && sinceRev === undefined) {
+        send(this.socket, { t: 'presence', formId, members: this.presence.roster(tenantId, formId, member) })
+      }
       if (sinceRev !== undefined) this.#dirty.add(formId)
     } catch (error) {
       const code = errorCode(error)
       if (code === 'conflict.resync_required') this.#resync(formId)
       else {
-        this.#forms.delete(formId)
-        this.#dirty.delete(formId)
+        this.#leave(formId)
         send(this.socket, { t: 'error', formId, code })
       }
     }
@@ -188,12 +236,20 @@ class DraftConnection {
         } else await this.#history(message.formId, message.sinceRev)
         return
       case 'leave':
-        this.#forms.delete(message.formId)
-        this.#dirty.delete(message.formId)
+        this.#leave(message.formId)
         return
-      case 'presence':
-        send(this.socket, { t: 'error', formId: message.formId, code: 'realtime.presence_unavailable' })
+      case 'presence': {
+        const { formId, selection, view, pageId } = message
+        await this.#history(formId)
+        const current = this.#forms.get(formId)
+        if (!current || this.socket.readyState !== WebSocket.OPEN) return
+        const member: PresenceMember = {
+          connectionId: this.#id, userId: this.identity.id, displayName: this.displayName, selection, view, ...(pageId && { pageId }),
+        }
+        this.#forms.set(formId, { rev: current.rev, member })
+        this.presence.update(this.identity.tenantId, formId, member)
         return
+      }
       case 'tx': {
         const { formId, baseRev, tx } = message
         try {
@@ -217,14 +273,27 @@ export function createDraftGateway(options: GatewayOptions) {
     const peers = new Set<DraftConnection>()
     const upgrades = new Map<Duplex, Promise<void>>()
     let stopping = false
-    const unsubscribe = await options.subscribe(payload => {
+    const presence = new PresenceHub(options.secretKeys, options.publishPresence, (tenantId, formId) => {
+      if (!stopping) for (const peer of peers) peer.showPresence(tenantId, formId)
+    })
+    const subscriptions = await Promise.allSettled([options.subscribeDrafts(payload => {
       const separator = payload.indexOf(':')
       if (separator < 0) return
       const id = formIdSchema.safeParse(payload.slice(0, separator))
       const rev = revisionQuerySchema.safeParse(payload.slice(separator + 1))
       if (id.success && rev.success) for (const peer of peers) peer.wake(id.data, Number(rev.data))
-    }, () => { for (const peer of peers) peer.wake() })
+    }, () => { for (const peer of peers) peer.wake() }), options.subscribePresence(payload => presence.receive(payload), () => {
+      for (const peer of peers) peer.refreshPresence()
+    })])
+    const unsubscribe = subscriptions.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
+    if (unsubscribe.length !== subscriptions.length) {
+      const stopped = await Promise.allSettled(unsubscribe.map(stop => stop()))
+      const failures = [...subscriptions, ...stopped].flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+      throw new AggregateError(failures, 'Realtime subscriptions could not be opened')
+    }
     const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_REALTIME_MESSAGE_BYTES, perMessageDeflate: false })
+    const renew = setInterval(() => { for (const peer of peers) peer.refreshPresence() }, 4_000).unref()
+    const expiry = setInterval(() => presence.expire(), 250).unref()
 
     async function upgrade(incoming: IncomingMessage, socket: Duplex, head: Buffer) {
       if (incoming.url !== route || incoming.method !== 'GET') return rejectUpgrade(socket, '404 Not Found')
@@ -233,10 +302,12 @@ export function createDraftGateway(options: GatewayOptions) {
       const cookie = incoming.headers.cookie
       const request = new Request(options.origin + route, cookie ? { headers: { cookie } } : {})
       const session = await options.authenticate(request)
+      const name = isSession(session) ? await options.displayName(session.id) : undefined
       if (stopping || socket.destroyed) return
-      if (!isSession(session)) return rejectUpgrade(socket, '401 Unauthorized')
+      if (!isSession(session) || name === undefined) return rejectUpgrade(socket, '401 Unauthorized')
+      const displayName = name.trim().slice(0, 200) || 'Editor'
       wss.handleUpgrade(incoming, socket, head, upgraded => {
-        const peer = new DraftConnection(upgraded, request, session, options, () => { peers.delete(peer) })
+        const peer = new DraftConnection(upgraded, request, session, displayName, options, presence, () => { peers.delete(peer) })
         peers.add(peer)
       })
     }
@@ -254,11 +325,15 @@ export function createDraftGateway(options: GatewayOptions) {
     return async () => {
       stopping = true
       server.off('upgrade', onUpgrade)
+      clearInterval(renew)
+      clearInterval(expiry)
       for (const socket of upgrades.keys()) socket.destroy()
-      await Promise.all([
-        unsubscribe(), ...upgrades.values(), ...Array.from(peers, peer => peer.stop()),
+      const closed = await Promise.allSettled([
+        ...unsubscribe.map(stop => stop()), ...upgrades.values(), ...Array.from(peers, peer => peer.stop()), presence.stop(),
         new Promise<void>((resolve, reject) => wss.close(error => error ? reject(error) : resolve())),
       ])
+      const failures = closed.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+      if (failures.length) throw new AggregateError(failures, 'Realtime shutdown failed')
     }
   }
 }

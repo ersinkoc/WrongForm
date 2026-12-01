@@ -211,7 +211,7 @@ Tenant script'leri sadece şu contribution türlerinde kullanılabilir: expressi
 
 - WebSocket: `wss://<host>/api/v1/realtime`. Kimlik: admin oturum cookie'si.
 - Kanal türleri: `form:<formId>` (builder op'ları, presence, kilitler, yorumlar), `submission:<id>` (inbox'ta eş zamanlı görüntüleme), `tenant` (bildirimler).
-- Çok süreçli kurulumda yayın, Postgres `LISTEN/NOTIFY` üzerinden süreçler arası iletilir; büyük payload'lar NOTIFY'a değil tabloya yazılır, NOTIFY sadece id taşır.
+- Çok süreçli kurulumda kalıcı olay bildirimleri Postgres `LISTEN/NOTIFY` üzerinden kimlik ve revizyon taşır. İçerik tablodan okunur. Bellekteki kısa ömürlü presence, sınırlı boyutta şifreli bildirimlerle paylaşılır.
 - Protokol ayrıntısı: `phases/phase-2-builder.md §2.4`.
 
 ## 11. Kuyruk ve zamanlanmış işler

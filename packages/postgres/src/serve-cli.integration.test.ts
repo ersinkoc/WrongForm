@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
 import { EventCatalog, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
+import { connectRealtime, seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
 import { postgresDriver } from './index.js'
 import { launchInstallationCli, runInstallationCli } from './installation-cli-test-fixture.js'
@@ -134,6 +135,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       const html = await fetch(base + '/admin/platform/tenants', { headers: { accept: 'text/html' } })
       expect(html.status).toBe(200)
       expect(await html.text()).toContain('id="root"')
+
+      const { cookie, formId } = await seedRealtimeForm(pool, Buffer.from(config.masterKey, 'base64'))
+      const peer = start([...flags(), ...httpFlags, '--mode=api'])
+      const peerAddress = await waitForReady(peer)
+      const editor = connectRealtime(address.port ?? expect.unreachable('API port missing'), cookie, config.publicUrl)
+      const collaborator = connectRealtime(peerAddress.port ?? expect.unreachable('Peer API port missing'), cookie, config.publicUrl)
+      await Promise.all([editor.open(), collaborator.open()])
+      editor.send({ t: 'join', formId, sinceRev: 0 })
+      collaborator.send({ t: 'join', formId, sinceRev: 0 })
+      await editor.receive('joined').toMatchObject({ rev: 0 })
+      await collaborator.receive('joined').toMatchObject({ rev: 0 })
+      collaborator.send({ t: 'presence', formId, selection: [], view: 'preview' })
+      await editor.receive('presence', message => message.members.some(member => member.view === 'preview')).toMatchObject({ formId })
+      editor.send({ t: 'tx', formId, baseRev: 0, tx: { txId: 'separate-api-edit', source: 'user',
+        ops: [{ opId: 'separate-api-op', op: { kind: 'form.set', path: ['print', 'showQr'], value: true } }],
+      } })
+      await collaborator.receive('ops').toMatchObject({ formId, rev: 1 })
+      expect((await stop(peer)).code).toBe(0)
+      await editor.receive('presence').toMatchObject({ formId, members: [{ view: 'design' }] })
+      editor.socket.close()
 
       const outbox = new Outbox(identityDatabase(pool, ['outbox']), new EventCatalog())
       const emit = (subject: string) => outbox.transaction({ tenantId: null, now: new Date(), requestId: newId('req'), actor: { kind: 'system' } },

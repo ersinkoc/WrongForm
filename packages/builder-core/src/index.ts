@@ -18,7 +18,7 @@ export type { DraftReceipt, DraftRequest } from './client/draft-protocol.js'
 export { createHttpBuilderTransport } from './client/transport-http.js'
 export type { HttpBuilderTransportOptions } from './client/transport-http.js'
 export {
-  encodeRealtimeFrame, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeClientFrame, parseRealtimeServerFrame,
+  encodeRealtimeFrame, MAX_PRESENCE_MEMBERS, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeClientFrame, parseRealtimeServerFrame,
   presenceMemberSchema, realtimeClientMessageSchema, realtimeServerMessageSchema,
 } from './client/realtime-protocol.js'
 export type { PresenceMember, RealtimeClientMessage, RealtimeFrameError, RealtimeServerMessage } from './client/realtime-protocol.js'

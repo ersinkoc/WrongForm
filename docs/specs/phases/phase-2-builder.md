@@ -109,7 +109,7 @@ WebSocket `wss://<host>/api/v1/realtime`, UTF-8 JSON metin mesajları kullanır.
 | --- | --- | --- |
 | `join` | `formId`, `sinceRev` | Yetki: `forms:read`; düzenleme için `forms:edit` |
 | `tx` | `formId`, `baseRev`, `tx` | Taslak HTTP isteğiyle aynı `baseRev` ve `tx` gövdesi |
-| `presence` | `formId`, `selection: NodeId[]`, `view: 'design' \| 'logic' \| 'preview'`, `pageId?` | En fazla 10/sn |
+| `presence` | `formId`, `selection: NodeId[]`, `view: 'design' \| 'logic' \| 'preview'`, `pageId?` | Bağlantı başına en fazla 10/sn, en fazla 64 seçili öğe |
 | `leave` | `formId` | |
 | `ping` | — | 25 sn'de bir |
 
@@ -129,7 +129,7 @@ Sunucu → istemci:
 
 `RevisionedOp` ve `DraftReceipt`, `07 §4.4` ile aynı biçimdedir. Geçmiş mesajı artan, kesintisiz en çok 1.000 satır taşır ve `rev` ile biter. Makbuz bir grubun sonuçlarını, boş kabulünü ve `revision_changed` gibi op retlerini taşır. `reject` makbuz oluşmadan dönen istek hatasını bildirir. `PresenceMember`, `connectionId`, `userId`, `displayName`, `selection`, `view` ve isteğe bağlı `pageId` taşır. Bağlantı kimliği her sokete ait `wsc_` önekli ULID'dir.
 
-Çok süreçli kurulumda her süreç `LISTEN wf_form` ve `LISTEN wf_presence` yapar; NOTIFY sadece `formId:rev` taşır, süreç op'ları DB'den okuyup kendi bağlı istemcilerine yayar. Presence süreç belleğinde tutulur ve `wf_presence` ile süreçler arası paylaşılır (10 sn TTL).
+Çok süreçli kurulumda her API süreci `LISTEN wf_form` ve `LISTEN wf_presence` yapar. `wf_form` bildirimi `formId:rev` taşır. Süreç op'ları DB'den okuyup kendi bağlı istemcilerine yayar. Presence, katılmış bağlantılar için bellekte tutulur ve `wf_presence` üzerinde şifreli, en çok 6 KiB bildirimlerle paylaşılır. Aktif bağlantılar 4 sn'de bir yenilenir. Uzak kayıt 10 sn'de sona erer ve normal ayrılış hemen iletilir. İlk `joined`, o anda bilinen üyeleri taşır. Sonraki bildirimler uzak üyeleri tamamlar. İstemciye oturumun erişebildiği formda en fazla 256 bağlantı iletilir. Bkz. [ADR 0154](../../adr/0154-distributed-builder-presence.md).
 
 ### 2.5 İstemci store'u (`builder-core/client`)
 
@@ -330,7 +330,7 @@ interface AiProviderDef {
 - Kabul kriterleri: Eş zamanlı 20 transaction gönderiminde rev'ler boşluksuz ve sıralı; yetkisiz workspace'e erişim 403.
 
 ### P2-T04 — Realtime gateway
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T04a, P2-T04b
 - Referans: §2.4, `01 §10`
 
@@ -343,12 +343,13 @@ interface AiProviderDef {
 - Kabul kriterleri: Node ve Chromium aynı mesajları doğrular. Taslak makbuzları dönüştürülmeden taşınır. Geçersiz mesajlar, revizyon boşluğu ve 1 MiB üzeri çerçeveler reddedilir.
 
 ### P2-T04b — Canlı bağlantı ve çok süreçli teslim
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T04ba
-- Referans: §2.4, `01 §10`, ADR 0144
-- Dosyalar: `apps/server/src/realtime/*`
+- Referans: §2.4, `01 §10`, ADR 0144, ADR 0154
+- Dosyalar: `apps/server/src/realtime/*`, ortak realtime protokolü, sunucu ve CLI bileşimi, Postgres dinleyicisi ve entegrasyon testleri
 - İş: WebSocket sunucusu, kimlik ve yetki, kanal yönetimi, LISTEN/NOTIFY köprüsü, süreçler arası presence ve yavaş istemcide `resync`.
-- Kabul kriterleri: İki ayrı `api` süreciyle bağlı istemciler birbirinin op'larını alır. Bağlantı koptuğunda `sinceRev` ile eksikler gelir. Sunucu 1 MiB mesaj sınırını uygular.
+- Kabul kriterleri: İki ayrı `api` süreciyle bağlı istemciler birbirinin op'larını ve presence değişikliklerini alır. Ayrılan istemci listeden çıkar. Sağlıksız süreçten kalan üyelik 10 sn içinde sona erer. Bağlantı koptuğunda `sinceRev` ile eksikler gelir. Sunucu mesaj ve presence hız sınırlarını uygular.
+- Doğrulama: İki ayrı CLI `api` sürecinde PostgreSQL üzerinden işlem, presence ve ayrılış teslimi sınandı. Lease süresi, tenant sınırı, hız limiti ve yeniden katılım hedef testlerde doğrulandı. `pnpm verify --maxWorkers=2` 1.403 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T04ba — WebSocket üzerinden kalıcı taslak işlemleri
 - [x] Durum
