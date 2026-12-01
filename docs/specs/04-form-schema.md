@@ -218,6 +218,8 @@ Dataset `filter` ifadesinde `$row.<kolon>` kullanılır. Dinamik seçenek kayna�
 
 Engine, veri kümesi satırlarını veya eklenti seçeneklerini çağırandan alır. Bekleyen bir kaynak mevcut seçimi korur. Gelen sonuç, alanın güncel isteğiyle eşleştiğinde kaynak listesinde bulunmayan seçimleri kaldırır. Çoklu seçimde kalan geçerli öğeler korunur. `allowOther` açıkken seçim korunur. `optionsFilter` görünür seçenek listesini değiştirir.
 
+Statik `core-fields/radio` seçenekleri dolu, benzersiz bir değer ve en az bir dolu dil etiketi taşır. Seçilen değer dilden bağımsız kalır. Geniş yerleşimde bir ila dört kolon, dar yerleşimde tek kolon kullanılır. Bkz. [ADR 0186](../adr/0186-static-radio-options.md).
+
 ## 7. Çekirdek tipler kataloğu
 
 `core-fields`, `core-display` eklentilerinin sağladığı tipler. Değer tipleri §9'daki `Value` biçimindedir.

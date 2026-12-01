@@ -31,6 +31,9 @@ test('describes supported catalog options and skips unsupported or unsafe proper
       min: { type: 'number' }, position: { type: 'integer', minimum: 1, maximum: 10 },
       style: { type: 'string', enum: ['decimal', 'grouped'] }, grouped: { type: 'boolean', default: false },
       protocols: { type: 'array', items: { type: 'string', enum: ['https', 'http'] }, default: ['https'] },
+      choices: { type: 'array', items: { type: 'object', required: ['value', 'label'], properties: {
+        value: { type: 'string' }, label: { type: 'object', additionalProperties: { type: 'string' } },
+      } } },
       options: { type: 'array' }, constructor: { type: 'string' },
     } },
   })
@@ -40,5 +43,6 @@ test('describes supported catalog options and skips unsupported or unsafe proper
     expect.objectContaining({ name: 'style', kind: 'enum', options: ['decimal', 'grouped'] }),
     expect.objectContaining({ name: 'grouped', kind: 'boolean', defaultValue: false }),
     expect.objectContaining({ name: 'protocols', kind: 'enumList', required: true, options: ['https', 'http'], defaultValue: ['https'] }),
+    expect.objectContaining({ name: 'choices', kind: 'choices', required: false }),
   ])
 })

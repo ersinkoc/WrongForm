@@ -3,7 +3,7 @@ import * as RadixCheckbox from '@radix-ui/react-checkbox'
 import * as RadixRadio from '@radix-ui/react-radio-group'
 import * as RadixSwitch from '@radix-ui/react-switch'
 import { useId } from 'react'
-import type { ComponentPropsWithRef } from 'react'
+import type { ComponentPropsWithRef, CSSProperties } from 'react'
 import type { ChoiceOption } from './select.js'
 import styles from './choices.module.css'
 
@@ -12,6 +12,7 @@ export type SwitchProps = Omit<ComponentPropsWithRef<typeof RadixSwitch.Root>, '
 export type RadioGroupProps = Omit<ComponentPropsWithRef<typeof RadixRadio.Root>, 'asChild' | 'children'> & {
   readonly options: readonly ChoiceOption[]
   readonly appearance?: 'buttons'
+  readonly columns?: number
 }
 
 export function Checkbox({ className, ...props }: CheckboxProps) {
@@ -30,10 +31,15 @@ export function Switch({ className, ...props }: SwitchProps) {
   )
 }
 
-export function RadioGroup({ className, options, appearance, ...props }: RadioGroupProps) {
+interface RadioLayout extends CSSProperties {
+  readonly '--wf-radio-columns': number
+}
+
+export function RadioGroup({ className, options, appearance, columns, style, ...props }: RadioGroupProps) {
   const id = useId()
+  const layout: RadioLayout | CSSProperties | undefined = columns ? { ...style, '--wf-radio-columns': columns } : style
   return (
-    <RadixRadio.Root {...props} className={cx(styles.radioGroup, className)} data-appearance={appearance}>
+    <RadixRadio.Root {...props} className={cx(styles.radioGroup, className)} data-appearance={appearance} data-columns={columns} style={layout}>
       {options.map(({ value, label, disabled }, index) => {
         const optionId = `${id}-${index}`
         return (

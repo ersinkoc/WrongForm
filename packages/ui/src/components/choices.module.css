@@ -133,6 +133,11 @@
 
 .radioGroup[data-orientation='horizontal'] { flex-flow: row wrap; }
 .radioLabel { display: inline-flex; align-items: center; gap: var(--wf-space-2); }
+.radioGroup[data-columns] .radioLabel { min-inline-size: 0; overflow-wrap: anywhere; }
+.radioGroup[data-columns] .radio { flex: none; }
+@container (min-width: 40rem) {
+  .radioGroup[data-columns] { display: grid; grid-template-columns: repeat(var(--wf-radio-columns), minmax(0, 1fr)); }
+}
 
 .radioGroup[data-appearance='buttons'] { display: flex; flex-wrap: wrap; gap: var(--wf-space-2); }
 .radioGroup[data-appearance='buttons'] .radioLabel {

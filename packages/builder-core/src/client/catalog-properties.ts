@@ -1,4 +1,6 @@
 import { v } from '@oxog/vld'
+import { optionSchema } from '@wrongform/schema'
+import type { Option } from '@wrongform/schema'
 
 const kinds = v.enum(['string', 'number', 'integer', 'boolean'])
 const scalar = v.union([v.string(), v.number(), v.boolean()])
@@ -16,14 +18,25 @@ const arrayMetadata = v.object({
   default: v.array(v.string()).optional(),
   minItems: v.number().int().min(0).optional(), maxItems: v.number().int().min(0).optional(),
 })
+export const choiceListSchema = v.array(optionSchema)
+const choiceMetadata = v.object({
+  type: v.literal('array'),
+  items: v.object({ type: v.literal('object'), required: v.array(v.string()), properties: v.strictObject({
+    value: v.object({ type: v.literal('string') }),
+    label: v.object({ type: v.literal('object'), additionalProperties: v.object({ type: v.literal('string') }) }),
+    description: v.unknown().optional(), image: v.unknown().optional(),
+  }) }),
+  title: v.string().optional(), description: v.string().optional(),
+  default: choiceListSchema.optional(), minItems: v.number().int().min(0).optional(),
+})
 
 export interface BuilderProperty {
   readonly name: string
-  readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList'
+  readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices'
   readonly required: boolean
   readonly title?: string
   readonly description?: string
-  readonly defaultValue?: v.infer<typeof scalar> | readonly string[]
+  readonly defaultValue?: v.infer<typeof scalar> | readonly string[] | readonly Option[]
   readonly options?: readonly string[]
   readonly minimum?: number
   readonly maximum?: number
@@ -46,6 +59,15 @@ export function catalogProperties(schema: unknown): readonly BuilderProperty[] {
         ...(title !== undefined && { title }), ...(description !== undefined && { description }),
         ...(defaultValue !== undefined && { defaultValue }), ...(minItems !== undefined && { minItems }),
         ...(maxItems !== undefined && { maxItems }),
+      }]
+    }
+    const choices = choiceMetadata.safeParse(value)
+    if (choices.success && choices.data.items.required.length === 2
+      && choices.data.items.required.includes('value') && choices.data.items.required.includes('label')) {
+      const { title, description, default: defaultValue, minItems } = choices.data
+      return [{ name, kind: 'choices', required: required.has(name),
+        ...(title !== undefined && { title }), ...(description !== undefined && { description }),
+        ...(defaultValue !== undefined && { defaultValue }), ...(minItems !== undefined && { minItems }),
       }]
     }
     const field = metadata.safeParse(value)

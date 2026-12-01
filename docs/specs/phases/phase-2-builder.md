@@ -475,7 +475,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -525,6 +525,15 @@ interface AiProviderDef {
 - İş: Standart URL denetimini ve HTTP/HTTPS değer doğrulamasını bağla. Enum dizilerini mevcut toplu ayarlar formunda Radix onay kutuları olarak göster.
 - Kabul kriterleri: Yalnız izin verilen mutlak web adresleri geçer. Ayarlar en az bir protokol ister. HTTPS seçimi gerçek önizlemeye uygulanır ve hatalı deneme değerleri taslağa yazılmaz.
 - Doğrulama: Eklenti conformance ve yedi hedef test geçti. Üretim ve Vite Chromium koşuları Radix ile protokol değişikliğini, boş seçimin reddini ve HTTPS önizleme doğrulamasını sınadı. `pnpm verify --maxWorkers=2` 1.458 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a6 — Statik tek seçim ve seçenek listesi
+- [x] Durum
+- Bağımlılık: P2-T07a5, P2-T09a
+- Referans: `04 §6.2, §7`, `06 §3.1, §8`, ADR 0186
+- Dosyalar: ortak SDK seçenek şeması, core-fields tek seçim tanımı ve arayüzü, builder seçenek düzenleyicisi, Radix RadioGroup, eklenti sürümü ve testler
+- İş: Statik radyo seçeneklerini SDK'daki Option şemasıyla kaydet. Formun varsayılan dilinde seçenek ekle, düzenle ve kaldır. Değişen seçenekler mevcut toplu işlemle kaydolur.
+- Kabul kriterleri: Anahtarlar ve diğer dil etiketleri korunduğu halde görünen seçenekler düzenlenebilir. Geçersiz veya yinelenen değerler reddedilir. Klavye ile seçim görülür. Önizleme hiçbir cevap revizyonu yazmaz.
+- Doğrulama: SDK API raporu, eklenti conformance, yedi hedef test ve `pnpm verify --maxWorkers=2` ile 1.460 test geçti. Chromium klavye seçimini, seçenek ekleme odağını, mobil yerleşimi ve PostgreSQL'de kararlı değerleri doğruladı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

@@ -2,7 +2,7 @@ import { definePlugin } from '@wrongform/plugin-sdk'
 
 export default definePlugin({
   id: 'core-fields',
-  version: '0.5.0',
+  version: '0.6.0',
   engine: '^0.0.0',
   displayName: { en: 'Form fields', tr: 'Form alanları' },
   description: { en: 'Standard field types for WrongForm.', tr: 'WrongForm için standart alan tipleri.' },

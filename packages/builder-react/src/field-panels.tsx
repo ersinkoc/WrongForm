@@ -166,7 +166,9 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
       </Field>}
     </div>
   </div>
-  const options = properties?.length && definition ? <FieldOptions node={node} properties={properties} definition={definition} save={save} t={t} /> : null
+  const options = properties?.length && definition
+    ? <FieldOptions node={node} properties={properties} definition={definition} locale={locale} save={save} t={t} />
+    : null
   return options || logic ? <Tabs.Root key={node.id} defaultValue="general">
     <Tabs.List aria-label={t('builder.inspector')} className={styles.toolTabs}>
       <Tabs.Trigger value="general">{t('builder.general')}</Tabs.Trigger>

@@ -452,6 +452,8 @@ export default definePrint((ctx: PrintContext) => {
 
 Inspector verilmezse builder, `propsSchema`'dan otomatik bir props formu üretir (vld şema yürüyücüsü: string, number, boolean, enum, array of object desteklenir). Printer verilmezse `export.cells` çıktısı metin olarak basılır.
 
+SDK istemci girişi, çekirdek seçeneklerin ortak Vld sözleşmesini `optionSchema` olarak dışa açar. Builder bu seçenek biçimini tanıdığında görünen etiketleri varsayılan dilde düzenler ve mevcut değerler ile diğer dil etiketlerini korur.
+
 Renderer'ın alan durumu engine'in public `NodeState` tipini kullanır. Yükleme cephesi `upload(file, { signal?, onProgress? })` ile bir şema dosya referansı döner. İstemci girişinde paylaşılan tanım yardımcıları da bulunur.
 
 Ortak renderer, `control` ile bağlantısı olan açıklama ve hata özniteliklerini gönderir. Eklenti bunları erişilebilir odaklanabilir denetime uygular. `ids.input` denetimi etiketle bağlar.

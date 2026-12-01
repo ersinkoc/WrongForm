@@ -31,4 +31,5 @@ export { comparisonOperators, emptyOperators, equalityOperators, printVisualRule
 export type { RuleError, RuleField, RuleSetting, VisualRule } from './client/visual-rule.js'
 export type { BuilderField } from './client/palette.js'
 export type { BuilderProperty } from './client/catalog-properties.js'
-export type { FormSchema, Node, NodeId, PageId } from '@wrongform/schema'
+export { choiceListSchema } from './client/catalog-properties.js'
+export type { FormSchema, Node, NodeId, Option, PageId } from '@wrongform/schema'

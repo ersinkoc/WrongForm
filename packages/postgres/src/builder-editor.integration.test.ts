@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.5.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.6.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -784,6 +784,46 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(url).not.toHaveAttribute('aria-invalid', 'true')
           await browserExpect(url).toHaveValue('https://example.test')
           expect(await revision()).toBe(beforeProtocols + 1n)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Single choice', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const beforeChoices = await revision()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          const choices = page.getByRole('group', { name: 'Choices', exact: true })
+          await choices.getByRole('textbox', { name: 'Option 1', exact: true }).fill('Morning')
+          await choices.getByRole('button', { name: 'Add option', exact: true }).click()
+          const thirdChoice = choices.getByRole('textbox', { name: 'Option 3', exact: true })
+          await browserExpect(thirdChoice).toBeFocused()
+          await thirdChoice.fill('Evening')
+          await choices.getByRole('button', { name: 'Remove option 2', exact: true }).click()
+          await page.getByRole('spinbutton', { name: 'Option columns', exact: true }).fill('2')
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await browserExpect(draft).toBeVisible()
+          expect(await revision()).toBe(beforeChoices + 1n)
+          const [storedChoices] = await pool.query(`
+            SELECT n.value->'props'->'options' AS options
+            FROM core.forms f CROSS JOIN LATERAL jsonb_each(f.draft_schema->'nodes') n
+            WHERE f.tenant_id = $1 AND f.id = $2 AND n.value->>'type' = 'core-fields/radio'
+          `, [tenantId, formId])
+          expect(storedChoices?.options).toEqual([
+            { value: 'option-1', label: { en: 'Morning', tr: 'Seçenek 1' } },
+            { value: expect.stringMatching(/^option-/u), label: { en: 'Evening' } },
+          ])
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          await page.getByRole('button', { name: 'Desktop', exact: true }).click()
+          const radio = page.getByRole('radiogroup', { name: 'Single choice', exact: true })
+          await browserExpect(radio).toHaveCSS('display', 'grid')
+          const morning = radio.getByRole('radio', { name: 'Morning', exact: true })
+          const evening = radio.getByRole('radio', { name: 'Evening', exact: true })
+          await morning.press('Space')
+          await browserExpect(morning).toHaveAttribute('aria-checked', 'true')
+          await page.keyboard.down('ArrowDown')
+          try { await browserExpect(evening).toHaveAttribute('aria-checked', 'true') }
+          finally { await page.keyboard.up('ArrowDown') }
+          await page.getByRole('button', { name: 'Phone', exact: true }).click()
+          await browserExpect(radio).toHaveCSS('display', 'flex')
+          await browserExpect(evening).toHaveAttribute('aria-checked', 'true')
+          expect(await revision()).toBe(beforeChoices + 1n)
           await page.reload()
           await page.getByRole('button', { name: 'Page 2', exact: true }).click()
           await browserExpect(canvas.getByText('Rating', { exact: true })).toBeVisible()

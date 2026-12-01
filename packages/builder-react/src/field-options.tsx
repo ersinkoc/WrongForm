@@ -1,11 +1,12 @@
-import type { BuilderProperty, Node, NodeDefinition, Op } from '@wrongform/builder-core'
+import { choiceListSchema, paletteLabel } from '@wrongform/builder-core'
+import type { BuilderProperty, Node, NodeDefinition, Op, Option } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { Button, Checkbox, Field, Input, Select, Switch } from '@wrongform/ui'
-import { useId, useState } from 'react'
+import { AddIcon, Button, Checkbox, Field, IconButton, Input, Select, Switch, TrashIcon } from '@wrongform/ui'
+import { useId, useRef, useState } from 'react'
 
 type Translate = FormViewProps['t']
-type PropertyValue = string | number | boolean | string[]
-type Edit = string | boolean | string[]
+type PropertyValue = string | number | boolean | string[] | Option[]
+type Edit = string | boolean | string[] | Option[]
 
 function optionLabel(field: BuilderProperty, t: Translate) {
   if (field.title) return field.title
@@ -18,15 +19,20 @@ function optionLabel(field: BuilderProperty, t: Translate) {
 function initialValue(field: BuilderProperty, props: Node['props']): Edit {
   const stored = Object.hasOwn(props, field.name) ? props[field.name] : undefined
   const value = stored ?? (field.required ? field.defaultValue : undefined)
+  if (field.kind === 'choices') return choiceListSchema.safeParse(value).data ?? []
   if (field.kind === 'enumList') return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
   if (field.kind === 'boolean') return typeof value === 'boolean' ? value : ''
   return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 }
 
 function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefined {
+  if (field.kind === 'choices') {
+    const options = choiceListSchema.safeParse(input).data
+    return options && options.length >= (field.minItems ?? 0) ? options : undefined
+  }
   if (field.kind === 'enumList') {
     if (!Array.isArray(input) || input.length < (field.minItems ?? 0) || input.length > (field.maxItems ?? Infinity)
-      || input.some(item => !field.options?.includes(item))) return undefined
+      || !input.every((item): item is string => typeof item === 'string' && Boolean(field.options?.includes(item)))) return undefined
     return input
   }
   if (field.kind === 'boolean') return typeof input === 'boolean' ? input : undefined
@@ -36,6 +42,50 @@ function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefi
   if (!input.trim()) return undefined
   const value = Number(input)
   return Number.isFinite(value) && (field.kind !== 'integer' || Number.isInteger(value)) ? value : undefined
+}
+
+function ChoicesControl({ field, options, locale, change, t }: {
+  readonly field: BuilderProperty
+  readonly options: Option[]
+  readonly locale: string
+  readonly change: (options: Option[]) => void
+  readonly t: Translate
+}) {
+  const controls = useRef<HTMLFieldSetElement>(null)
+
+  function focusChoice(value?: string) {
+    const selector = value === undefined ? '[data-add-choice]' : `[data-choice-label="${CSS.escape(value)}"]`
+    requestAnimationFrame(() => controls.current?.querySelector<HTMLElement>(selector)?.focus())
+  }
+
+  function add() {
+    const option = { value: `option-${crypto.randomUUID()}`, label: { [locale]: t('builder.choiceNumber', { number: options.length + 1 }) } }
+    change([...options, option])
+    focusChoice(option.value)
+  }
+
+  function remove(index: number) {
+    const remaining = options.toSpliced(index, 1)
+    change(remaining)
+    focusChoice((remaining[index] ?? remaining.at(-1))?.value)
+  }
+
+  return <fieldset className="grid min-w-0 gap-3 border-0 p-0" ref={controls}>
+    <legend className="mb-1 text-sm font-medium">{optionLabel(field, t)}</legend>
+    {options.map((option, index) => <div key={option.value} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+      <Field label={t('builder.choiceNumber', { number: index + 1 })} required>{control =>
+        <Input {...control} data-choice-label={option.value} value={option.label[locale] ?? paletteLabel(option.label, locale)} onChange={event => {
+          change(options.with(index, { ...option, label: { ...option.label, [locale]: event.currentTarget.value } }))
+        }} />
+      }</Field>
+      <IconButton label={t('builder.removeChoice', { number: index + 1 })} onClick={() => remove(index)}>
+        <TrashIcon width={16} height={16} />
+      </IconButton>
+    </div>)}
+    <Button className="justify-self-start" variant="secondary" data-add-choice onClick={add}>
+      <AddIcon width={16} height={16} />{t('builder.addChoice')}
+    </Button>
+  </fieldset>
 }
 
 function choiceLabel(item: string, t: Translate) {
@@ -66,13 +116,20 @@ function EnumListControl({ field, value, change, t }: {
   </fieldset>
 }
 
-function PropertyControl({ field, value, change, t }: {
+function PropertyControl({ field, value, locale, change, t }: {
   readonly field: BuilderProperty
   readonly value: Edit
+  readonly locale: string
   readonly change: (value: Edit) => void
   readonly t: Translate
 }) {
-  if (field.kind === 'enumList') return <EnumListControl field={field} value={Array.isArray(value) ? value : []} change={change} t={t} />
+  if (field.kind === 'choices') {
+    return <ChoicesControl field={field} options={choiceListSchema.safeParse(value).data ?? []} locale={locale} change={change} t={t} />
+  }
+  if (field.kind === 'enumList') {
+    const items = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+    return <EnumListControl field={field} value={items} change={change} t={t} />
+  }
   return <Field label={optionLabel(field, t)} required={field.required && field.kind !== 'boolean'}
     {...(field.description && { description: field.description })}>
     {control => {
@@ -101,13 +158,14 @@ function PropertyControl({ field, value, change, t }: {
 
 function sameValue(previous: unknown, value: PropertyValue) {
   if (!Array.isArray(value)) return previous === value
-  return Array.isArray(previous) && previous.length === value.length && value.every((item, index) => previous[index] === item)
+  return Array.isArray(previous) && JSON.stringify(previous) === JSON.stringify(value)
 }
 
-export function FieldOptions({ node, properties, definition, save, t }: {
+export function FieldOptions({ node, properties, definition, locale, save, t }: {
   readonly node: Node
   readonly properties: readonly BuilderProperty[]
   readonly definition: NodeDefinition
+  readonly locale: string
   readonly save: (ops: readonly Op[], label: string) => void
   readonly t: Translate
 }) {
@@ -142,7 +200,7 @@ export function FieldOptions({ node, properties, definition, save, t }: {
     setValues({})
     setError(null)
   }}>
-    {properties.map(field => <PropertyControl key={field.name} field={field} t={t}
+    {properties.map(field => <PropertyControl key={field.name} field={field} locale={locale} t={t}
       value={Object.hasOwn(values, field.name) ? values[field.name]! : initialValue(field, node.props)}
       change={value => {
         setError(null)
