@@ -6,6 +6,7 @@ import { rebase } from '../ops/transform.js'
 import type { NodeRegistry, Op, OpEnvelope, ParentRef, Transaction } from '../ops/types.js'
 import { copyNodes, pasteNodes } from './clipboard.js'
 import type { ClipboardPayload } from './clipboard.js'
+import { MAX_DRAFT_LABEL_LENGTH } from './draft-protocol.js'
 import { createBuilderHistory } from './history.js'
 import type { BuilderHistoryConflict, HistoryDirection } from './history.js'
 import { activeSelection, changeSelection } from './selection.js'
@@ -273,7 +274,10 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
       updated = result.data.schema
       envelopes.push({ opId, op: captured })
     }
-    const tx: Transaction = { txId, baseRev: snapshot.rev, source, ops: envelopes, ...(label !== undefined && { label }),
+    const description = label?.replace(/[\uD800-\uDFFF]/gu, '\uFFFD')
+    const caption = description && description.length > MAX_DRAFT_LABEL_LENGTH
+      ? [...description].slice(0, MAX_DRAFT_LABEL_LENGTH).join('') : description
+    const tx: Transaction = { txId, baseRev: snapshot.rev, source, ops: envelopes, ...(caption !== undefined && { label: caption }),
       ...(historyChange && { mode: 'compensation' as const }) }
     if (historyChange) compensation = { ...historyChange, submissionId: txId }
     publish({ ...snapshot, schema: updated, pending: [...snapshot.pending, tx], selection: activeSelection(updated, snapshot.selection) })
@@ -292,7 +296,7 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     const change = { direction, txId, skipped }
     if (ops.length) {
       const title = direction === 'undo' ? 'Geri al' : 'Yinele'
-      enqueue(ops, { label: (label ? `${title}: ${label}` : title).slice(0, 200) }, change)
+      enqueue(ops, { label: label ? `${title}: ${label}` : title }, change)
     } else {
       commands.discard(direction)
       publish({ ...snapshot })

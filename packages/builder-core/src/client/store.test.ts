@@ -1,6 +1,6 @@
 import { Err, Ok } from '@oxog/vld'
 import { expect, test } from 'vitest'
-import { apply, createBuilderStore, transformTx } from '../index.js'
+import { apply, createBuilderStore, draftRequestSchema, transformTx } from '../index.js'
 import type { BuilderRejection, BuilderTransport, Op, RevisionedOp, Transaction, TransportFailure } from '../index.js'
 import { draft, transaction } from '../ops/fixtures/draft.js'
 
@@ -53,6 +53,21 @@ function authority(base = draft()) {
   }
   return { transport, submissions, history, listeners, schema: () => head }
 }
+
+test('bounds draft operation labels without splitting a Unicode character or changing the edited field', () => {
+  const store = createBuilderStore({ schema: draft(), rev: 0 })
+  const prefix = 'a'.repeat(199)
+  const fieldLabel = `${prefix}🌱 suffix`
+  store.dispatch([{ kind: 'node.set', nodeId: 'nd_01', path: ['label', 'en'], value: fieldLabel }], { label: fieldLabel })
+  const [submitted] = store.getSnapshot().pending
+  if (!submitted) throw new Error('Expected the label edit in the draft queue')
+  const { baseRev, ...tx } = submitted
+  expect(draftRequestSchema.safeParse({ baseRev, tx }).success).toBe(true)
+  expect(tx.label).toBe(`${prefix}🌱`)
+  expect(store.getSnapshot().schema.nodes.nd_01?.label?.en).toBe(fieldLabel)
+  store.dispatch([set(true)], { label: 'a\uD800b' })
+  expect(store.getSnapshot().pending[1]?.label).toBe('a\uFFFDb')
+})
 
 test('flushes 50 offline edits in authoring order and maintains a stable snapshot', async () => {
   const schema = draft()

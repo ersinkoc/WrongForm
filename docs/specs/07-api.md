@@ -269,6 +269,8 @@ Meta veri `GET`, `POST` ve `PATCH` yanıtları ETag taşır. `PATCH` ve `DELETE`
 
 Aynı aktör ve aynı işlem girdisi `txId` ile ilk makbuzu tekrar alır. İsteğe bağlı `Idempotency-Key` ilk gönderimde ilgili makbuza bağlanır. Sonraki gönderim anahtarı atlayabilir veya aynı anahtarı iletebilir. Kimliğin veya anahtarın farklı bir işlem için tekrar kullanılması 409 döner.
 
+İsteğe bağlı işlem etiketi en fazla 200 Unicode kod noktasıdır. Düzenleyici etiketi kuyruğa eklerken ortak protokol sınırına indirir ve Unicode geçerliliğini korur. Alan verisi özgün haliyle gönderilir. Bkz. [ADR 0166](../adr/0166-limit-draft-action-labels.md).
+
 Geri al ve yinele grupları `mode: 'compensation'` taşır. Sunucu erişilebilir geçmişte eski bir `baseRev` gördüğünde `200` ile `applied: []` ve `rejected` içinde ilk op için `revision_changed` döndürür. Hook grup içeriğini değiştirirse `compensation_modified` döner. Ret makbuzu da tekrar gönderimde aynı sonucu verir. Güncel revizyonda oluşturulacak yeni deneme yeni bir `txId` kullanır.
 
 `GET /api/v1/registry` yanıtı `{ fields, validators, functions, blocks }` biçimindedir. Alanlar `id, kind, version, category, icon, label, propsSchema, defaultProps, ai`, validator'lar `id, kind, paramsSchema, messageKey?`, fonksiyonlar `id, name, signature` taşır. Fonksiyon imzasında dönüş tipi parametrelere göre hesaplanıyorsa `returns: "unknown"` döner. Blok `id, source, label, description?, category?, version?, fragment` taşır. Tenant bloklarında güncel sürüm seçilir. Tenant kapsamı `forms:read` ister. `?workspaceId=` ile katalog açıldığında aynı izin etkin çalışma alanı kapsamında çözülür.

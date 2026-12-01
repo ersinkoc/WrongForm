@@ -494,7 +494,7 @@ interface AiProviderDef {
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum
-- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T07a
+- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
@@ -562,6 +562,15 @@ interface AiProviderDef {
 - İş: Ayarlara Radix eylem menüsü koy. Mevcut pano işlemleriyle çoğalt, taslakta mevcut kaldırma işlemini kullan ve klavyeden çalıştır.
 - Kabul kriterleri: Kopya aynı ebeveynde kaynak sonrasında yeni kimlik ve data key alır. Kopya seçilir. Kaldırma ile geri alma gerçek taslakta kalıcıdır. Radix menüsü mobil ayar dialogunda klavyeyle çalışır. Delete, metin kutusu içinde alanı kaldırmaz.
 - Doğrulama: Pano birim testleri ve iki gerçek Chromium senaryosu geçti. Mobil ayar menüsünde kaldırmadan sonra odak kapatma düğmesine döndü. `pnpm verify --maxWorkers=2` 1.423 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08ag — Uzun etiketli taslak işlemleri
+- [x] Durum
+- Bağımlılık: P2-T05, P2-T08ae, P2-T08af
+- Referans: §2.5, `07 §4.4`, ADR 0166
+- Dosyalar: builder-core taslak protokolü ve store, store ve Chromium kabul testleri
+- İş: İşlem etiketlerini ortak protokol sınırında oluştur. Alan verisini özgün haliyle taşı.
+- Kabul kriterleri: Uzun ve emoji içeren işlem etiketi geçerli protokol üretir. Azami uzunluktaki alan adıyla taşıma kaydolur.
+- Doğrulama: Store ve üretim/Vite Chromium senaryoları dahil 16 hedef test geçti. `pnpm verify --maxWorkers=2` 1.425 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum
