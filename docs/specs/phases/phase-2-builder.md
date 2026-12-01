@@ -179,6 +179,7 @@ interface BuilderStore {
 - **Sayfa ayarları:** Tasarımda etkin sayfanın başlığı ve açıklaması Radix dialog üzerinden formun varsayılan dilinde düzenlenir. Değişen metinler tek işlemde kaydedilir. Boş metnin başka çevirileri varsa varsayılan dilde boş metin saklanır. Tek dilde boş metin şemadan kaldırılır. Başlık şeritte, başlık ve açıklama renderer'da görünür. Bkz. [ADR 0174](../../adr/0174-editor-page-settings.md).
 - **Sayfa sıralama:** Düzenleyici sayfa sırasını şeritte işaretçi veya klavyeyle değiştirir. Bırakma tek `page.move` işlemidir. Etkin sayfanın kimliği ve içeriği korunur. Bkz. [ADR 0176](../../adr/0176-editor-page-order.md).
 - **Alan paleti:** Etkin alan türleri katalog kategorileriyle gruplanır. Görünen ad, kısa tip kimliği veya grup adı aranabilir. Tasarımda `/` aramayı odaklar ve gerekirse dar ekran paletini açar. Bkz. [ADR 0178](../../adr/0178-builder-field-palette-navigation.md).
+- **Tuvalde genişlik:** On iki kolonlu ızgaradaki seçili kök kart, işaretçi veya klavyeyle genişletilir. Sürükleme tasarım yerleşimini anlık değiştirir. Bırakma tek taslak işlemi üretir ve Escape iptal eder. Bkz. [ADR 0183](../../adr/0183-resize-field-on-canvas.md).
 - **Kısayollar:** `Ctrl/Cmd+Z/Y`, `Ctrl/Cmd+C/V/D` (çoğalt), `Delete`, `Ctrl/Cmd+K` (AI komutu), `Ctrl/Cmd+G` (seçileni section'a sar), `Alt+↑/↓` (taşı), `/` (palet araması).
 - **Düzenleyici panosu:** Tasarımda seçili alanlar tarayıcı pano olaylarıyla kopyalanır. Geçerli fragment etkin sayfanın sonuna tek işlemle eklenir ve yeni kökler seçilir. Metin girişleri ve dialoglar doğal pano davranışını kullanır. Bkz. [ADR 0173](../../adr/0173-editor-clipboard.md).
 - **Alan eylemleri:** Tek seçili öğe, ayarlar menüsünden veya metin denetimlerinin dışında klavye kısayollarıyla çoğaltılır ve taslaktan kaldırılır. Kopya aynı ebeveyn içerisinde hemen sonraki sıraya eklenir ve seçilir. Her iki eylem de taslak geçmişinden geri alınır. Bkz. [ADR 0164](../../adr/0164-field-actions-in-inspector.md).
@@ -533,7 +534,7 @@ interface AiProviderDef {
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum
-- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T08al, P2-T07a
+- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T08al, P2-T08am, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
@@ -654,6 +655,15 @@ interface AiProviderDef {
 - İş: Katalog kategorilerini palete taşı. Gruplar, görünen adlar ve kısa tip kimliğiyle arama sağla. Tasarımda klavyeyle arama kutusuna eriş.
 - Kabul kriterleri: Etkin alanlar varsayılan gruplarda görünür, arama sonuçları doğru grupta kalır. Klavyeyle arama form yapısı açıkken ve dar ekranda çalışır. Mevcut alan ekleme ve sürükleme davranışı korunur.
 - Doğrulama: Beş hedef test geçti. Üretim ve Vite Chromium senaryoları iki genişlikte arama odağını, tip kimliği ve grup aramasını, metin girişinde doğal klavye davranışını ve mevcut bırakma akışlarını doğruladı. `pnpm verify --maxWorkers=2` 1.438 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08am — Tuvalde alan genişliği
+- [x] Durum
+- Bağımlılık: P2-T06a, P2-T08ae, P2-T08al
+- Referans: §2.6, `04 §6`, `06 §8`, ADR 0183
+- Dosyalar: renderer tasarım ızgarası, builder-react genişlik tutamacı ve yerleşim kaydı, yönetim çevirileri, Chromium senaryosu
+- İş: Seçili kök kartın 1–12 kolon genişliğini doğrudan tuvalde ayarla. İşaretçide yerel önizlemeyi tamamlanınca tek taslak işlemine bağla.
+- Kabul kriterleri: Klavyeyle genişlik ayarlanır. İşaretçi bırakılana kadar revizyon değişmez. Bırakma ve geri alma yeni genişliği kaydeder. Escape iptal eder. Dar ızgara, önizleme ve salt okunur görünüm tutamacı sunmaz.
+- Doğrulama: Üretim ve Vite Chromium koşuları tuvalde genişlik değişimini, bırakmaya kadar sabit PostgreSQL revizyonunu, Escape ile iptali, geri almayı ve dar ızgarayı sınadı. `pnpm verify --maxWorkers=2` 1.458 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum

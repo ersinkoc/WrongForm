@@ -3,8 +3,10 @@ import type { BuilderField, Node, NodeId, PageId } from '@wrongform/builder-core
 import { FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import { GripIcon, IconButton } from '@wrongform/ui'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { FieldResize } from './field-resize.js'
+import type { FieldSpan } from './field-resize.js'
 import styles from './builder.module.css'
 
 interface CanvasProps extends FormViewProps {
@@ -12,6 +14,7 @@ interface CanvasProps extends FormViewProps {
   readonly childrenIds: readonly NodeId[]
   readonly label: (node: Node) => string
   readonly edit: boolean
+  readonly resize: (id: NodeId, span: FieldSpan) => void
 }
 
 const palettePrefix = 'palette:'
@@ -75,14 +78,28 @@ export function DraggableField({ id, label, instructions, children }: {
   </li>
 }
 
-export function DesignCanvas({ childrenIds, label, edit, ...view }: CanvasProps) {
+export function DesignCanvas({ childrenIds, label, edit, resize, ...view }: CanvasProps) {
   const { items, roots } = useMemo(() => ({ items: [...childrenIds], roots: new Set(childrenIds) }), [childrenIds])
+  const [draft, setDraft] = useState<{ readonly id: NodeId; readonly span: FieldSpan } | null>(null)
   if (!edit || !childrenIds.length) return <FormView {...view} />
+  const selected = view.design?.selected
   return <SortableContext id={view.pageId} items={items} strategy="grid">
-    <FormView {...view} design={{ ...view.design, renderFrame: (node, frame) => roots.has(node.id)
+    <FormView {...view} design={{
+      ...view.design,
+      layoutFor: node => draft?.id === node.id ? { ...node.layout, span: draft.span } : undefined,
+      renderHandles: node => selected?.size === 1 && selected.has(node.id) && roots.has(node.id)
+        ? <FieldResize label={view.t('builder.resizeField', { field: label(node) })} span={draft?.id === node.id ? draft.span : node.layout.span}
+          preview={span => {
+            if (span === undefined) setDraft(current => current?.id === node.id ? null : current)
+            else setDraft({ id: node.id, span })
+          }}
+          commit={span => resize(node.id, span)} t={view.t} />
+        : undefined,
+      renderFrame: (node, frame) => roots.has(node.id)
         ? <SortableCard id={node.id} withHandle={items.length > 1} label={view.t('builder.moveField', { field: label(node) })}
           instructions={view.t('builder.moveInstructions')} frame={frame} />
-        : frame() }} />
+        : frame(),
+    }} />
   </SortableContext>
 }
 

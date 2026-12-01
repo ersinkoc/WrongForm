@@ -411,6 +411,7 @@
   "builder.addField": "Add {field}",
   "builder.dragField": "Drag {field} to the form",
   "builder.moveField": "Move {field}",
+  "builder.resizeField": "Resize {field}",
   "builder.movePage": "Move {page}",
   "builder.moveInstructions": "Press Space to start, use the arrow keys to move, press Space to drop, or Escape to cancel.",
   "builder.noMatches": "No matching fields.",

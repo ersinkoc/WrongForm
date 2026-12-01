@@ -245,6 +245,28 @@
 }
 .sortableCard .dragHandle, .draggableField .dragHandle { cursor: grab; touch-action: none; }
 .sortableCard[data-dragging] .dragHandle, .draggableField[data-dragging] .dragHandle { cursor: grabbing; }
+.resizeHandle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  margin-inline-start: auto;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: 1px solid var(--editor-line);
+  border-radius: .55rem;
+  background: var(--editor-raised);
+  color: var(--wf-color-primary);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.resizeHandle:hover { background: var(--editor-accent); }
+.resizeHandle:focus-visible { outline: 2px solid var(--wf-color-focus); outline-offset: 2px; }
+.resizeHandle svg { transform: rotate(90deg); }
+@container (min-width: 40rem) {
+  .resizeHandle { display: inline-flex; }
+}
 .previewTools { align-items: center; }
 .previewPaper { transition: max-inline-size 180ms ease-out; }
 .flowStep { color: var(--wf-color-muted); font-size: .85rem; font-weight: 600; }

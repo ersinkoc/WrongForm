@@ -33,7 +33,8 @@ export function NodeList({ ids, ...scope }: Scope & { readonly ids: readonly Nod
         <DesignNodeFrame node={node} visible={state?.visible ?? true} options={options} moveHandle={moveHandle}>{body}</DesignNodeFrame>
       content = options.design?.renderFrame ? options.design.renderFrame(node, frame) : frame()
     }
-    return [{ id, layout: node.layout, content }]
+    const layout = options.mode === 'design' ? options.design?.layoutFor?.(node) : undefined
+    return [{ id, layout: layout ?? node.layout, content }]
   })
   return <Grid items={items} />
 }

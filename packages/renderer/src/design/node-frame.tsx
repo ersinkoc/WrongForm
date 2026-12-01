@@ -10,6 +10,7 @@ export interface FormDesignOptions {
   readonly comments?: ReadonlyMap<NodeId, number>
   readonly presence?: ReadonlyMap<NodeId, readonly string[]>
   readonly renderHandles?: (node: Node) => ReactNode
+  readonly layoutFor?: (node: Node) => Node['layout'] | undefined
   readonly renderFrame?: (node: Node, frame: (moveHandle?: ReactNode) => ReactNode) => ReactNode
   readonly onSelect?: (nodeId: NodeId, mode: 'replace' | 'add' | 'toggle') => void
 }

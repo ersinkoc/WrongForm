@@ -8,6 +8,7 @@ import { CanvasDragProvider, CanvasPaper, DesignCanvas } from './canvas.js'
 import { DraftCheck } from './draft-check.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
 import type { FieldAction, OutlineEntry } from './field-panels.js'
+import type { FieldSpan } from './field-resize.js'
 import { PageSettings } from './page-settings.js'
 import { PageStrip } from './page-strip.js'
 import { PreviewFlow } from './preview-flow.js'
@@ -239,6 +240,13 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }
 
   const label = (node: Node) => node.label ? paletteLabel(node.label, localeOfForm) : 'key' in node ? node.key : t('form.group')
+  function resize(id: NodeId, span: FieldSpan) {
+    const schema = store.getSnapshot().schema
+    const node = schema.nodes[id]
+    if (!node || node.layout.span === span || !schema.pages.find(item => item.id === pageId)?.children.includes(id)) return
+    save([{ kind: 'node.set', nodeId: id, path: ['layout', 'span'], value: span }], t('builder.resizeField', { field: label(node) }))
+  }
+
   function move(nodeId: NodeId, target: NodeId) {
     if (!page) return
     const current = store.getSnapshot().schema
@@ -344,7 +352,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
                 {engine && page && <DesignCanvas key={page.id} pageId={page.id} childrenIds={page.children} label={label}
                   schema={schema} engine={engine} registry={fieldRegistry} mode="design" locale={localeOfForm} t={t}
-                  uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick }} edit={edit} />}
+                  uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick }} edit={edit} resize={resize} />}
                 {engine && !pageNodes.length && <div className={styles.blank}>
                   <span className={styles.blankIcon}><FileIcon width={26} height={26} /></span>
                   <p>{t(edit ? 'builder.addFirst' : 'builder.emptyOutline')}</p>

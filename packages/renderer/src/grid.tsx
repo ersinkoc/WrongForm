@@ -35,7 +35,7 @@ function gridPositions(items: readonly GridItem[]): GridPosition[] {
 export function Grid({ items }: { readonly items: readonly GridItem[] }) {
   const positions = gridPositions(items)
   return <div className={styles.frame}>
-    <div className={styles.grid}>
+    <div className={styles.grid} data-wf-grid>
       {items.map(({ id, content }, index) => (
         <div key={id} className={styles.cell} style={positions[index]}>{content}</div>
       ))}
