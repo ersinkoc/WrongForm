@@ -3,11 +3,11 @@ import { BuildingIcon, Button, Card, ChevronEndIcon, FolderIcon, LayersIcon, Pul
 import type { IconProps } from '@wrongform/ui'
 import { useCallback } from 'react'
 import type { ComponentType, ReactNode } from 'react'
-import { RequestError, useAction, useApi, useResource } from '../api.js'
+import { RequestError, useApi, useResource } from '../api.js'
 import type { NavigationPage } from '../app-shell.js'
 import { useMessages } from '../i18n.js'
 import { PageHeading } from '../page-heading.js'
-import { Link } from '../router.js'
+import { Link, platformHomePath } from '../router.js'
 import styles from './overview.module.css'
 
 function Metric({ label, value, detail, icon: Icon }: {
@@ -82,52 +82,34 @@ function PanelHeading({ title, action }: { readonly title: string; readonly acti
   return <header className={styles.panelHeading}><h2>{title}</h2>{action}</header>
 }
 
-export function Overview({ profile, pages }: { readonly profile: AccountProfile; readonly pages: readonly NavigationPage[] }) {
+export function Overview({ profile, pages, platform }: {
+  readonly profile: AccountProfile
+  readonly pages: readonly NavigationPage[]
+  readonly platform: boolean
+}) {
   const { t } = useMessages()
-  const client = useApi()
-  const { busy, error, run } = useAction()
-  const membership = profile.memberships.find(member => member.tenantId === profile.activeTenantId)
-  const isPlatform = profile.user.isPlatformAdmin && !membership
+  const membership = platform ? undefined : profile.memberships.find(member => member.tenantId === profile.activeTenantId)
   const canReadOrganization = pages.some(page => page.path === '/admin/settings/general')
-  const shortcuts = pages.filter(page => page.group === (membership ? 'organization' : 'platform')).slice(0, 4)
-  const heroTitle = membership?.tenantName ?? t(isPlatform ? 'home.platformTitle' : 'home.accountTitle')
-  const heroContext = t(membership ? 'home.activeOrganization' : isPlatform ? 'navigation.platformGroup' : 'navigation.accountGroup')
+  const shortcuts = pages.filter(page => page.path !== platformHomePath && page.group === (platform ? 'platform' : 'organization')).slice(0, 4)
+  const title = membership?.tenantName ?? t(platform ? 'home.platformTitle' : 'home.accountTitle')
   return <div className={styles.overview}>
     <PageHeading>{t('navigation.home')}</PageHeading>
-    <section className={styles.hero} aria-label={heroContext}>
+    <section className={styles.hero} aria-label={title}>
+      <span className={styles.leadIcon}>{platform ? <ShieldIcon width={25} height={25} /> : <BuildingIcon width={25} height={25} />}</span>
       <div className={styles.heroCopy}>
-        <span className={styles.heroLabel}>{membership ? <BuildingIcon width={16} height={16} /> : <ShieldIcon width={16} height={16} />}{heroContext}</span>
-        <h2>{heroTitle}</h2>
-        <p>{membership ? t('home.organizationDescription') : t(isPlatform ? 'home.platformDescription' : profile.memberships.length ? 'home.noTenant' : 'home.noMemberships')}</p>
-        {membership && canReadOrganization && <Link href="/admin/settings/general" className={styles.heroLink}>{t('home.openSettings')}<ChevronEndIcon width={16} height={16} /></Link>}
-        {isPlatform && <Link href="/admin/platform/tenants" className={styles.heroLink}>{t('home.manageOrganizations')}<ChevronEndIcon width={16} height={16} /></Link>}
+        <h2>{title}</h2>
+        {!membership && !platform && <p>{t('home.noMemberships')}</p>}
       </div>
+      {membership && canReadOrganization && <Link href="/admin/settings/general" className={styles.heroLink}>{t('home.openSettings')}<ChevronEndIcon width={16} height={16} /></Link>}
+      {platform && <Link href="/admin/platform/tenants" className={styles.heroLink}>{t('home.manageOrganizations')}<ChevronEndIcon width={16} height={16} /></Link>}
     </section>
-    {isPlatform && <PlatformMetrics />}
+    {platform && <PlatformMetrics />}
     {membership && canReadOrganization && <OrganizationMetrics workspaces={pages.some(page => page.path === '/admin/settings/workspaces')} />}
-    <div className={styles.panels}>
-      <Card className={styles.panel}>
-        <PanelHeading title={t('home.organizations')} />
-        {profile.memberships.length === 0 && <p className={styles.muted}>{t('home.noMemberships')}</p>}
-        <ul className={styles.rows}>
-          {profile.memberships.map(item => <li key={item.tenantId}>
-            <span className={styles.symbol}><BuildingIcon width={17} height={17} /></span>
-            <span className={styles.rowText}><strong>{item.tenantName}</strong><small>{item.tenantSlug}</small></span>
-            {item.tenantId === profile.activeTenantId ? <span className={styles.active}>{t('home.active')}</span> :
-              <Button variant="ghost" disabled={busy} aria-label={t('home.openOrganization', { name: item.tenantName })}
-                onClick={() => void run(async () => { await client.selectTenant(item.tenantId); window.location.reload() })}>
-                {t('home.open')}<ChevronEndIcon width={16} height={16} />
-              </Button>}
-          </li>)}
-        </ul>
-        <RequestError error={error} />
-      </Card>
       {shortcuts.length > 0 && <Card className={styles.panel}>
         <PanelHeading title={t('home.quickAccess')} />
         <ul className={styles.shortcuts}>{shortcuts.map(({ path, label, icon: Icon }) => <li key={path}>
           <Link href={path}><Icon width={17} height={17} /><span>{t(label)}</span><ChevronEndIcon width={15} height={15} /></Link>
         </li>)}</ul>
       </Card>}
-    </div>
   </div>
 }

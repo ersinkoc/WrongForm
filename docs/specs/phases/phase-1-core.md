@@ -1314,6 +1314,16 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: E2E: platform admin tenant oluşturur → owner davet eder → owner editör davet eder → editör eklenti ayarlarını göremez (izin).
 - Doğrulama: `admin.integration.test.ts` derlenmiş uygulamada Chromium ve PostgreSQL ile platform yöneticisinin ilk sahibi davet etmesini, sahibin editörü davet etmesini ve editörün eklenti ayarlarına erişememesini doğruladı. `smtp.integration.test.ts` gerçek Mailpit üzerinden davet ve giriş bağlantısı teslimini sınadı. Her iki test 51 testlik `pnpm test:db --maxWorkers=2` koşusunda geçti.
 
+### P1-T22i — Girişten çalışma alanına geçiş
+
+- [x] Durum
+- Bağımlılık: P1-T22h, P1-T24
+- Referans: §2.4, `02 §7`, `07 §4.1`, ADR 0145
+- Dosyalar: `apps/admin/{src/*,src/pages/overview.*,locales/*,package.json,vite.config.ts}`, `packages/postgres/src/admin.integration.test.ts`, `pnpm-lock.yaml`
+- İş: Tek üyelikte kuruluşu otomatik aç. Birden fazla üyelikte seçim göster. Platform yönetiminin ayrı genel bakışını ve gezinmesini sağla. Giriş ve çalışma alanı kabuğunu Tailwind ile düzenle.
+- Kabul kriterleri: Tek kuruluşun olduğu ilk giriş seçim istemez. Birden fazla kuruluşta açık seçim yapılır. Platform ve çalışma alanı menüleri ayrı açılır. Mobilde odak, dil ve dar ekran yerleşimi doğrulanır.
+- Doğrulama: Chromium ve PostgreSQL, tek ve çok üyelikli girişleri, klavye seçimini ve aynı hesapla iki bölüm arasındaki geçişi doğruladı. Açık ve koyu mobil giriş ekranlarında axe ihlal bildirmedi. 1.388 kaynak ve motor testi ile 56 PostgreSQL testi geçti.
+
 ### P1-T23a — `core-functions` eklentisinin dağıtımı
 
 - [x] Durum

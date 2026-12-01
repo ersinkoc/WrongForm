@@ -1,4 +1,4 @@
-import { Button, CloseIcon, Dialog, Field, FileIcon, IconButton, MenuIcon, Popover, Select } from '@wrongform/ui'
+import { BuildingIcon, Button, ChevronEndIcon, CloseIcon, Dialog, Field, FileIcon, IconButton, MenuIcon, Popover, Select, ShieldIcon } from '@wrongform/ui'
 import type { IconProps } from '@wrongform/ui'
 import type { AccountProfile } from '@wrongform/sdk'
 import { WrongformApiError } from '@wrongform/sdk'
@@ -7,7 +7,7 @@ import type { ComponentType, ReactNode } from 'react'
 import { RequestError, useAction, useApi } from './api.js'
 import { languageOf, rememberLanguage, useMessages } from './i18n.js'
 import type { Message } from './i18n.js'
-import { homePath, Link, loginPath, matchPath } from './router.js'
+import { homePath, Link, loginPath, matchPath, platformHomePath } from './router.js'
 import styles from './app.module.css'
 
 export interface NavigationPage {
@@ -24,8 +24,8 @@ const navigationGroups = [
   { group: 'account', label: 'navigation.accountGroup' },
 ] as const
 
-function Brand() {
-  return <Link href={homePath} className={styles.brand}><span><FileIcon width={19} height={19} /></span>WrongForm</Link>
+function Brand({ href = homePath }: { readonly href?: string }) {
+  return <Link href={href} className={styles.brand}><span><FileIcon width={19} height={19} /></span>WrongForm</Link>
 }
 
 function LanguagePicker() {
@@ -37,9 +37,19 @@ function LanguagePicker() {
 
 export function PublicFrame({ children }: { readonly children: ReactNode }) {
   const { t } = useMessages()
-  return <div className={styles.publicFrame}>
+  return <div className={`${styles.publicFrame} grid min-h-dvh`}>
     <aside className={styles.publicBrand}>
       <Brand />
+      <div className={styles.publicArt} aria-hidden="true">
+        <div className={styles.previewSheet}>
+          <span className={styles.previewIcon}><FileIcon width={27} height={27} /></span>
+          <span className={styles.previewTitle} />
+          <span className={styles.previewLine} />
+          <span className={styles.previewInput} />
+          <span className={styles.previewInput} />
+          <span className={styles.previewAction} />
+        </div>
+      </div>
       <p>{t('auth.workspace')}</p>
     </aside>
     <div className={styles.publicBody}>
@@ -71,20 +81,30 @@ function Navigation({ pages, pathname, onNavigate }: {
   </nav>
 }
 
-export function AppShell({ profile, pages, pathname, children }: {
+export function AppShell({ profile, pages, pathname, platform, children }: {
   readonly profile: AccountProfile
   readonly pages: readonly NavigationPage[]
   readonly pathname: string
+  readonly platform: boolean
   readonly children: ReactNode
 }) {
   const { t, locale } = useMessages()
   const client = useApi()
   const { busy, error, run } = useAction()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
   useEffect(() => main.current?.focus(), [pathname])
   const current = pages.find(page => matchPath(page.path, pathname))
+  const active = profile.memberships.find(member => member.tenantId === profile.activeTenantId)
+  const name = platform ? t('home.platformTitle') : active?.tenantName ?? t('home.accountTitle')
   const initials = profile.user.name.trim().split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0] ?? '').join('').toLocaleUpperCase(locale)
+  const hasScopeLink = profile.user.isPlatformAdmin && (!platform || profile.memberships.length > 0)
+  const otherScope = hasScopeLink && <Link className={styles.scopeLink} href={platform ? homePath : platformHomePath}
+    onClick={() => { setMenuOpen(false); setAccountOpen(false) }}>
+    {platform ? <BuildingIcon width={16} height={16} /> : <ShieldIcon width={16} height={16} />}
+    <span>{t(platform ? 'navigation.backToWorkspace' : 'home.platformTitle')}</span><ChevronEndIcon width={14} height={14} />
+  </Link>
 
   function chooseTenant(tenantId: string) {
     void run(async () => { await client.selectTenant(tenantId); window.location.reload() })
@@ -102,8 +122,9 @@ export function AppShell({ profile, pages, pathname, children }: {
   return <div className={styles.shell}>
     <a href="#content" className={styles.skip}>{t('navigation.skip')}</a>
     <aside className={styles.sidebar}>
-      <Brand />
+      <Brand href={platform ? platformHomePath : homePath} />
       <Navigation pages={pages} pathname={pathname} />
+      {platform && otherScope}
     </aside>
     <section className={styles.application}>
       <header className={styles.topbar}>
@@ -117,15 +138,17 @@ export function AppShell({ profile, pages, pathname, children }: {
               </div>
               <Dialog.Description className={styles.visuallyHidden}>{t('navigation.menuDescription')}</Dialog.Description>
               <Navigation pages={pages} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
+              {platform && otherScope}
             </Dialog.Content>
           </Dialog.Root>
-          <span>{t(current?.label ?? 'navigation.label')}</span>
+          <span className="min-w-0 truncate">{name}</span>
+          {current && current.label !== 'navigation.home' && <span className={styles.crumbPage}>{t(current.label)}</span>}
         </div>
-        {profile.memberships.length > 0 && <Field className={styles.tenantSwitcher} label={t('navigation.tenant')}>{control =>
+        {!platform && profile.memberships.length > 1 && <Field className={styles.tenantSwitcher} label={t('navigation.tenant')}>{control =>
           <Select value={profile.activeTenantId ?? ''} placeholder={t('navigation.chooseTenant')} disabled={busy} triggerProps={control}
             onValueChange={chooseTenant} options={profile.memberships.map(member => ({ value: member.tenantId, label: member.tenantName }))} />}</Field>}
         <LanguagePicker />
-        <Popover.Root>
+        <Popover.Root open={accountOpen} onOpenChange={setAccountOpen}>
           <Popover.Trigger asChild><Button className={styles.account} variant="ghost" aria-label={t('navigation.accountDetails')}>
             <span className={styles.initials} aria-hidden="true">{initials}</span>
             <span className={styles.accountText}><strong>{profile.user.name}</strong><span>{profile.user.email}</span></span>
@@ -135,6 +158,7 @@ export function AppShell({ profile, pages, pathname, children }: {
               <div><dt>{t('home.account')}</dt><dd>{profile.user.email}</dd></div>
               <div><dt>{t('home.accountId')}</dt><dd><code>{profile.user.id}</code></dd></div>
             </dl>
+            {!platform && otherScope}
           </Popover.Content>
         </Popover.Root>
         <Button variant="secondary" disabled={busy} onClick={signOut}>{t('navigation.logout')}</Button>

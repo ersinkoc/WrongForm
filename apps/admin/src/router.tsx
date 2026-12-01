@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { ComponentPropsWithRef } from 'react'
 
 export const homePath = '/admin/'
+export const platformHomePath = '/admin/platform'
 export const setupPath = '/admin/setup'
 
 export function adminPath(path: string | null): string {

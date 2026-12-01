@@ -7,12 +7,14 @@ import type { ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
+import './tailwind.css'
 import { ApiProvider, RequestError, TenantScope, useApi, useResource } from './api.js'
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { afterLogin, homePath, Link, loginPath, matchPath, navigate, setupPath, useRoute } from './router.js'
+import { afterLogin, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, useRoute } from './router.js'
 import { PageHeading } from './page-heading.js'
+import { WorkspaceEntry } from './pages/auth/workspace-entry.js'
 import { Overview } from './pages/overview.js'
 
 const Login = lazy(() => import('./pages/auth/login.js'))
@@ -45,6 +47,7 @@ const pages: readonly ProtectedPage[] = [
   { path: '/admin/settings/api-keys', label: 'navigation.apiKeys', component: ApiKeys, group: 'organization', icon: NumberIcon, permission: 'apikeys:manage' },
   { path: '/admin/settings/plugins', label: 'navigation.plugins', component: Plugins, group: 'organization', icon: LayersIcon, permission: 'plugins:read' },
   { path: '/admin/settings/audit', label: 'navigation.audit', component: Audit, group: 'organization', icon: FileIcon, permission: 'audit:read' },
+  { path: platformHomePath, label: 'navigation.home', group: 'platform', icon: GridIcon },
   { path: '/admin/platform/tenants', label: 'navigation.platform', component: PlatformTenants, group: 'platform', icon: BuildingIcon },
   { path: '/admin/platform/plans', label: 'navigation.platformPlans', component: PlatformPlans, group: 'platform', icon: LayersIcon },
   { path: '/admin/platform/plugins', label: 'navigation.platformPlugins', component: PlatformPlugins, group: 'platform', icon: GridIcon },
@@ -122,14 +125,23 @@ function Admin() {
     </PublicFrame>
   }
 
-  const visible = pages.filter(page => allowed(profile, page))
   const current = pages.find(page => matchPath(page.path, pathname))
+  const platform = current?.group === 'platform' && profile.user.isPlatformAdmin
+  if (current?.path === homePath && !profile.memberships.length && profile.user.isPlatformAdmin) {
+    return <PublicFrame><Redirect path={platformHomePath} /></PublicFrame>
+  }
+  if ((current?.path === homePath || current?.group === 'organization') && !profile.activeTenantId && profile.memberships.length) {
+    return <PublicFrame><WorkspaceEntry profile={profile} destination={pathname + url.search + url.hash} /></PublicFrame>
+  }
+  const visible = pages.filter(page => allowed(profile, page) && (page.group === 'account' || (page.group === 'platform') === platform))
   const Page = current?.component
-  return <AppShell profile={profile} pages={visible} pathname={pathname}>
+  const content = Page ? <Page /> : <Overview profile={profile} pages={visible} platform={platform} />
+  const overviewPath = platform ? platformHomePath : homePath
+  return <AppShell profile={profile} pages={visible} pathname={pathname} platform={platform}>
     <Suspense fallback={<Loading />}>
       {!current || !visible.includes(current) ? <>
-        <PageHeading>{t(current ? 'app.noAccess' : 'app.notFound')}</PageHeading><Link href={homePath}>{t('app.backHome')}</Link>
-      </> : <TenantScope profile={profile}>{Page ? <Page /> : <Overview profile={profile} pages={visible} />}</TenantScope>}
+        <PageHeading>{t(current ? 'app.noAccess' : 'app.notFound')}</PageHeading><Link href={overviewPath}>{t('app.backHome')}</Link>
+      </> : platform ? content : <TenantScope profile={profile}>{content}</TenantScope>}
     </Suspense>
   </AppShell>
 }

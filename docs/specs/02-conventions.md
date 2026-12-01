@@ -106,7 +106,7 @@ class WfError extends Error {
 
 - React (son kararlı sürüm), fonksiyon bileşenleri, hooks. Sunucu tarafı render yok (runtime ilk HTML'i sunucu üretir ama hidrate etmez; SPA olarak açılır).
 - UI primitive'leri: Radix UI. Doğrudan Radix kullanımı sadece `packages/ui` içinde; uygulamalar ve eklentiler `@wrongform/ui` bileşenlerini kullanır.
-- Stil: CSS Modules + tasarım token'ları (CSS değişkenleri, `packages/ui/src/tokens.css`). Tenant teması token'ları ezer. Sınıf birleştirme: `@oxog/classix`. Runtime CSS-in-JS yok.
+- Stil: CSS Modules ve tasarım token'ları (CSS değişkenleri, `packages/ui/src/tokens.css`). Yönetim uygulaması yerleşim yardımcılarını Tailwind CSS ile derler. Radix bileşenleri `@wrongform/ui` üzerinden gelir. Tenant teması token'ları ezer. Sınıf birleştirme: `@oxog/classix`. Runtime CSS-in-JS yok.
 - Uygulama `@wrongform/ui/tokens.css` stil girişini yükler. `themeAttributes(options)` seçilen `light`, `dark` veya sistem renk modunu ve doğrulanmış tenant token'larını temanın kök öğesine bağlar. Renk değerleri üç veya altı basamaklı hex'tir. Font, temel boyut, radius ve yoğunluk sabit seçeneklerden gelir. Kök öğe yönü uygulama tarafından `dir` ile verilir.
 - UI bileşenleri için `@wrongform/ui/styles.css` yüklenir. Temel form kontrolleri yerel HTML semantiğini korur. `Field`, render fonksiyonuna kontrol kimliği, zorunluluk ve açıklama/hata ARIA bağlantılarını verir. `IconButton` görünür metin yerine erişilebilir bir `label` alır.
 - `Select` tetikleyiciye `triggerProps` ile `Field` değerlerini alır. `Select` ve `RadioGroup` benzersiz ve boş olmayan `value` içeren bir seçenek listesi alır. `Slider`, her `SliderThumb` için erişilebilir bir `label` alır. `DirectionProvider` Radix klavye yönünü alt ağaçta ayarlar. `Select` açılır listesi varsayılan olarak tema kapsamında kalır ve gerekirse temalı bir `portalContainer` alır.
@@ -154,6 +154,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 | `react`, `react-dom` | UI | Karar D11 |
 | `jsdom` | `packages/testing` | Eklenti bileşenlerini DOM ile mount etme. ADR 0052. |
 | `@radix-ui/*` | `packages/ui` | Karar D11 |
+| `tailwindcss`, `@tailwindcss/vite` | `apps/admin` derlemesi | Yönetim arayüzü yerleşim yardımcıları. Bkz. ADR 0145. |
 | `hono` | `apps/server` HTTP katmanı | Web Standard Request/Response, WebSocket, tip güvenli router. Alternatif `@oxog/spark` Faz 1 spike'ında değerlendirilir (P1-T01) |
 | `postgres` (postgres.js) | `packages/postgres` adaptörü | Kernel'in bağlantı arayüzünün sürücüsü |
 | `drizzle-orm`, `drizzle-kit` | `packages/postgres` adaptörü | Şema ve migration; eklentiler ham SQL migration da yazabilir |
