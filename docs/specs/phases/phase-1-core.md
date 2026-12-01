@@ -1545,22 +1545,23 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 ### P1-T25d — Barındırılan CI ortamını kararlı hale getir
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T24, P1-T25b
 - Referans: `02 §9`, `ADR 0112`
 - Dosyalar: `.github/workflows/ci.yml`, `tooling/db-tests/run.ts`, `vitest.config.ts`, `package.json`, motor performans testleri
 - İş: Zaman ölçen motor testlerini kapsam ölçümü kapalı ve tek işçiyle çalıştır. PostgreSQL rollerini eşzamanlı geçici veritabanı testlerinden önce kur. Dört paketi derleyip uygunluk kontrolü yapan testin çalıştırma süresini 30 saniyeyle sınırla.
 - Kabul kriterleri: Sıfırdan CI'da kaynak ve PostgreSQL işleri geçer. Motor süre eşikleri korunur.
+- Doğrulama: `f4b183a` çalıştırmasında temiz kurulum, Chromium klavye testleri ve ısınma sonrası motor ölçümleri geçti. [CI çalıştırması](https://github.com/ersinkoc/WrongForm/actions/runs/46719045537)
 
 ### P1-T25 — CI ve izomorfik doğrulama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T25a, P1-T25b, P1-T25c, P1-T25d, P1-T23
 - Referans: `00 §6`, AGENTS.md §3
 - Dosyalar: `.github/workflows/*`, `packages/engine/test/isomorphic.e2e.ts`
 - İş: CI'da verify + e2e + kapsam eşikleri + bundle boyut kontrolü. **İzomorfik test:** fast-check ile üretilen rastgele şemalar (geçerli ifadelerle) ve değer dizileri hem Node'da hem Playwright'ın Chromium/Firefox/WebKit'inde engine'den geçirilir; `FormState` serileştirilip karşılaştırılır.
 - Kabul kriterleri: 5.000 rastgele senaryoda sıfır sapma; CI süresi < 15 dk.
 - Yerel doğrulama: `22e79dc` arşivinde kaynak ve paket kontrolleri 78, üç tarayıcıdaki motor karşılaştırması 39, PostgreSQL 61, iki Compose provası toplam 102 saniyede geçti. Node 26.13.1 ile kaynak doğrulamasında 1.270, PostgreSQL'de 51 test geçti. Üretim derlemesi, SDK API raporu ve 23.881 bayt gzip motor çıktısı doğrulandı. Playwright 1.65.1'in Noble imajında Chromium, Firefox ve WebKit'in her birinde 5.000 senaryo Node ile eşleşti. Altı npm sürümünün geçici yayın yaşı istisnası prova arşivinde kullanıldı. Ölçümler yerel komut süreleridir.
-- Açık doğrulama: Barındırılan CI çalıştırmasının uçtan uca süresi.
+- Barındırılan doğrulama: Kaynak, üç tarayıcıyla izomorfik motor, PostgreSQL, üretim Compose ve birleşik `verify` kontrolü geçti. Başlangıçtan son işin bitişine 4 dakika 27 saniye. [Taslak PR #1](https://github.com/ersinkoc/WrongForm/pull/1)
 
 ## 4. Çıkış kapısı
 
