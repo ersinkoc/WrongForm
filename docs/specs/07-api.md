@@ -234,7 +234,7 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `PATCH /api/v1/forms/:id` | `forms:edit` | Başlık, slug, workspace, tema |
 | `DELETE /api/v1/forms/:id` | `forms:delete` | Yumuşak silme |
 | `GET /api/v1/forms/:id/draft` | `forms:read` | `{ schema, rev }` |
-| `POST /api/v1/forms/:id/ops` | `forms:edit` | `{ baseRev, tx: { txId, source, label?, ops } }` → `{ rev, applied, transformed, rejected }` (realtime yoksa HTTP yolu) |
+| `POST /api/v1/forms/:id/ops` | `forms:edit` | `{ baseRev, tx: { txId, source, label?, mode?, ops } }` → `{ rev, applied, transformed, rejected }` (realtime yoksa HTTP yolu) |
 | `GET /api/v1/forms/:id/ops?sinceRev=` | `forms:read` | Kaçırılan op'lar |
 | `POST /api/v1/forms/:id/check` | `forms:read` | Yayın öncesi denetim sonucu |
 | `POST /api/v1/forms/:id/publish` | `forms:publish` | `{ notes? }` → yeni FormVersion |
@@ -258,6 +258,8 @@ Meta veri `GET`, `POST` ve `PATCH` yanıtları ETag taşır. `PATCH` ve `DELETE`
 `POST /api/v1/forms/:id/ops` en çok 1 MiB ve 128 op kabul eder. İşlem ve op kimlikleri 1–128 karakterlik ASCII kimliklerdir. HTTP kaynağı `user`, `ai`, `mcp` veya `import` olabilir. Aktör doğrulanmış oturumdan veya anahtardan gelir. `200` yanıtında `applied` kaydedilen `{ rev, txId, opId, op }` satırlarını, `transformed` değişen op kimliklerini taşır. Tekrar silme op'u boş geçebilir. Dönüşümde bir op reddedilirse `applied` boş kalır ve `rejected` reddi `{ opId, code, path? }` olarak bildirir. Ret veya boş kabul revizyonu ilerletmez. Hook veto kodu hata yanıtı olarak korunur.
 
 Aynı aktör ve aynı işlem girdisi `txId` ile ilk makbuzu tekrar alır. İsteğe bağlı `Idempotency-Key` ilk gönderimde ilgili makbuza bağlanır. Sonraki gönderim anahtarı atlayabilir veya aynı anahtarı iletebilir. Kimliğin veya anahtarın farklı bir işlem için tekrar kullanılması 409 döner.
+
+Geri al ve yinele grupları `mode: 'compensation'` taşır. Sunucu erişilebilir geçmişte eski bir `baseRev` gördüğünde `200` ile `applied: []` ve `rejected` içinde ilk op için `revision_changed` döndürür. Hook grup içeriğini değiştirirse `compensation_modified` döner. Ret makbuzu da tekrar gönderimde aynı sonucu verir. Güncel revizyonda oluşturulacak yeni deneme yeni bir `txId` kullanır.
 
 `GET /api/v1/registry` yanıtı `{ fields, validators, functions, blocks }` biçimindedir. Alanlar `id, kind, version, category, icon, label, propsSchema, defaultProps, ai`, validator'lar `id, kind, paramsSchema, messageKey?`, fonksiyonlar `id, name, signature` taşır. Fonksiyon imzasında dönüş tipi parametrelere göre hesaplanıyorsa `returns: "unknown"` döner. Blok `id, source, label, description?, category?, version?, fragment` taşır. Tenant bloklarında güncel sürüm seçilir. Tenant kapsamı `forms:read` ister. `?workspaceId=` ile katalog açıldığında aynı izin etkin çalışma alanı kapsamında çözülür.
 

@@ -89,8 +89,16 @@ export function createDraftService(kernel: DraftKernel) {
         const draft = await loadDraft(tx, scope, formId, true)
         const previous = await replayDraftReceipt(tx, scope, formId, identity)
         if (previous) return previous
+        async function reject(rejection: DraftReceipt['rejected'][number]): Promise<DraftReceipt> {
+          const receipt = { rev: draft.rev, applied: [], transformed: [], rejected: [rejection] }
+          await writeDraftReceipt(tx, scope, formId, identity, receipt)
+          return receipt
+        }
         const history = await readDraftHistory(tx, scope.tenantId, formId, baseRev, draft.rev)
         if (history.some(item => item.txId === input.txId)) return resync()
+        if (input.mode === 'compensation' && baseRev !== draft.rev) {
+          return reject({ opId: input.ops[0]!.opId, code: 'revision_changed' })
+        }
         const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
         const registry = draftNodeRegistry(kernel.registries, enabled)
         const base = restoreBase(draft.schema, history, registry)
@@ -98,16 +106,15 @@ export function createDraftService(kernel: DraftKernel) {
         if (!projected.success) {
           if (projected.error.code === 'resync_required') return resync()
           const { opId, error } = projected.error
-          const rejected = { opId, code: error.code, ...(error.path && { path: [...error.path] }) }
-          const receipt = { rev: draft.rev, applied: [], transformed: [], rejected: [rejected] }
-          await writeDraftReceipt(tx, scope, formId, identity, receipt)
-          return receipt
+          return reject({ opId, code: error.code, ...(error.path && { path: [...error.path] }) })
         }
-        const envelopes = await beforeApply(kernel, scope, formId, draft, projected.data.transaction.ops, enabled)
-        const commit = prepareCommit(draft, input.txId, envelopes, registry)
-        await writeCommit(tx, scope, formId, input, commit)
+        const ops = projected.data.transaction.ops
+        const envelopes = await beforeApply(kernel, scope, formId, draft, input.mode === 'compensation' ? structuredClone(ops) : ops, enabled)
         const originals = new Map(input.ops.map(({ opId, op }) => [opId, op]))
         const transformed = envelopes.filter(({ opId, op }) => !isDeepStrictEqual(originals.get(opId), op)).map(({ opId }) => opId)
+        if (input.mode === 'compensation' && transformed[0]) return reject({ opId: transformed[0], code: 'compensation_modified' })
+        const commit = prepareCommit(draft, input.txId, envelopes, registry)
+        await writeCommit(tx, scope, formId, input, commit)
         const receipt = { rev: commit.rev, applied: publicHistory(commit.rows), transformed, rejected: [] }
         await writeDraftReceipt(tx, scope, formId, identity, receipt)
         return receipt

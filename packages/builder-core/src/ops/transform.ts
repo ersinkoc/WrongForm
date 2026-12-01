@@ -151,6 +151,11 @@ function rebaseBatch(base: FormSchema, baseRev: number, pending: readonly Transa
       leftOnly(positions, local.data.steps, schema, acknowledged)
       continue
     }
+    if (tx.mode === 'compensation' && tx.baseRev !== revision) {
+      rejectedTxs.push(rejected(tx.txId, tx.ops[0]!.opId, { code: 'revision_changed' }))
+      leftOnly(positions, local.data.steps, schema, false)
+      continue
+    }
     const trial = positions.fork()
     const rebased = projectSteps(schema, tx.txId, local.data.steps, trial, registry)
     if (!rebased.success) {

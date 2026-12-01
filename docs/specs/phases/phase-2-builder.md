@@ -53,6 +53,7 @@ interface Transaction {
   txId: string
   baseRev: number                               // istemcinin gördüğü son rev
   source: 'user' | 'ai' | 'mcp' | 'system' | 'import'
+  mode?: 'compensation'                        // undo/redo için baseRev güncel olmalı
   label?: string                                // geçmiş ve undo menüsü için: "3 alan eklendi"
   ops: OpEnvelope[]
 }
@@ -95,6 +96,7 @@ Uzak geçmiş `{ rev, txId, opId, op }` kayıtlarından oluşur ve `baseRev + 1`
 - Form satırı tenant kapsamında kilitlenir. `form_transactions` tekrar teslimi saptar. Sunucu geçerli taslaktan art arda kaydedilmiş ters op'larla `baseRev` şemasına döner ve aynı `builder-core` dönüşümünü kullanır. `form.ops.beforeApply` sonrasında kabul edilen op'lar baştan uygulanır. Op satırları, işlem makbuzu ve yeni taslak tek DB transaction'ında yazılır. `pg_notify('wf_form', '<formId>:<rev>')` aynı transaction içinde çağrılır ve commit'te teslim edilir.
 - `baseRev` veya `sinceRev` sunucudan ilerideyse, 1.000 revizyondan fazla gerideyse, geçmiş eksikse veya bir işlem grubunun ortasına denk geliyorsa `409 conflict.resync_required` döner. Uygulanmış veya tamamen reddedilmiş işlem grubunun makbuzu aynı doğrulanmış aktöre ilk sonucu döndürür.
 - Tenant'a etkin eklentiler mevcut DB transaction'ında çözülür. Alan tipi doğrulaması kayıtlı tam tip ve sürümle yapılır. Hook, mevcut op kimliklerini ve sırasını koruyarak op gövdesini değiştirebilir. Bir hook hatası tüm yazımı geri alır. Bkz. [ADR 0137](../../adr/0137-persisted-draft-transactions.md).
+- `mode: 'compensation'`, form satırı kilitliyken `baseRev` eşitliği ister. Araya işlem girdiyse `revision_changed` ret makbuzu yazılır. Hook böyle bir grubu veto edebilir. Op gövdesini değiştirirse grup `compensation_modified` ile reddedilir. Bkz. [ADR 0143](../../adr/0143-builder-undo-redo.md).
 - Op log kırpma: yayınlanmış bir versiyondan önceki ve 30 günden eski op'lar `form_ops`'tan silinebilir (geçmiş, versiyonlardan izlenir).
 
 ### 2.4 Realtime protokolü
@@ -146,7 +148,7 @@ interface BuilderStore {
 - **Bağlantı:** Store, `getOps(sinceRev, signal)` ve `submit(tx, signal)` sağlayan bir transport alır. Transport'un isteğe bağlı değişiklik bildirimi, store'dan kesintisiz geçmiş istemesini tetikler. Uçuşta bir transaction bulunur. Bağlantı yanıt alınmadan kesilirse, yeni bağlantı aynı kimliği ve aynı gövdeyi gönderir. Eksik geçmiş `resync_required` olarak bildirilir ve yerel kuyruk korunur. Bkz. [ADR 0140](../../adr/0140-builder-store-sync.md).
 - **HTTP eşitlemesi:** `createHttpBuilderTransport` tenant kimliğiyle aynı origin'deki form API'sini kullanır. Beş saniyede bir geçmişi sorgular ve geçici erişim hatasından sonra aynı gönderimi dener. Yeniden eşitlemede `GET /draft` ile güncel snapshot alınır. Doğrulanmış makbuzlar işlenir. Kalan yerel işlemler oturum belleğindeki `snapshot.recovery` içinde eski görünümle birlikte saklanır. Sonucu belirsiz bir gönderim `uncertainTxId` olarak kaydedilir. Bkz. [ADR 0141](../../adr/0141-builder-http-resync.md).
 - **Seçim:** `replace`, `add` ve `toggle` kipleri görünür taslakta bulunan node kimliklerini kullanır. Silinen kimlikler seçimden düşer. Store snapshot referansı iki değişiklik arasında sabittir.
-- **Undo/redo:** `@oxog/statekeeper` command stratejisi. Her yerel transaction için kaydedilen `inverse` op'lar, geri alma anında araya giren uzak op'lara göre dönüştürülür; düşen op'lar varsa kullanıcıya "kısmen geri alındı" bildirimi. Undo yeni bir transaction olarak gönderilir (`label: "Geri al: …"`). Sadece kullanıcının kendi transaction'ları geri alınır; AI transaction'ı kabul eden kullanıcının sayılır.
+- **Undo/redo:** `@oxog/statekeeper` command stratejisi, bu store'dan gönderilip kabul edilen `user` ve onaylı `ai` işlemlerinin tersini saklar. Ters op'lar güncel şema üzerinde çalışır. Araya giren yazıyla çakışan veya güncel şemada uygulanamayan op'lar atlanır ve `onHistoryConflict` hangi op'ların atlandığını bildirir. Kalanlar `mode: 'compensation'` ve `Geri al: …` ya da `Yinele: …` etiketiyle yeni bir transaction olur. Redo, kabul edilen undo op'larının tersinden üretilir. Kuyruk boşken komut seçilir ve geçmiş boşluğunda komut geçmişi sıfırlanır. Bkz. [ADR 0143](../../adr/0143-builder-undo-redo.md).
 - **Pano:** `ClipboardPayload = { kind: 'wrongform/nodes', version: 1, fragment: BlockFragment, sourceRepeats?: Record<NodeId, NodeId[]> }`. Seçilen alt ağaçlar form sırasıyla kopyalanır. Birlikte seçilen ata ve torun tek alt ağaç olarak alınır. `sourceRepeats`, her fragment kökü için varsa en yakın iki kaynak repeat kimliğini içerir. ClipboardEvent üzerinden JSON ve düz metin etiketler yazılır. Yapıştırma yeni kimlikler üretir, hedef kapsamdaki anahtarları ayırır ve bütün eklemeleri tek transaction'a koyar. Bkz. [ADR 0142](../../adr/0142-builder-clipboard.md).
 
 ### 2.6 Builder arayüzü
@@ -347,7 +349,7 @@ interface AiProviderDef {
 - Doğrulama: Node ve Chromium'da beş saniyelik polling, tekrarlı teslim, makbuz ve kurtarma senaryoları geçti. Gerçek HTTP ve PostgreSQL'de istemci 1.024 numaralı taslağı yükledi, yerel işlemi korudu ve yeni işlemi 1.025 numaralı revizyona kaydetti. `pnpm verify --maxWorkers=2` 1.350 testle, `pnpm test:db --maxWorkers=2` 56 testle geçti. Üretim paketinden sunucu ve HTTP taşıması yüklendi. Yerel denetim yedi npm sürümüne geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T05c — Undo, redo ve pano
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T05ca, P2-T05cb
 - Referans: §2.5
 
@@ -360,9 +362,10 @@ interface AiProviderDef {
 - Kabul kriterleri: Yapıştırma yeni node kimlikleri üretir. Hedef anahtar çakışmaları çözülür. Kopyalanan alanlara bağlanan ifadeler doğru kapsamda kalır.
 
 ### P2-T05cb — Undo ve redo
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T05a, P2-T05b
-- Referans: §2.5
+- Referans: §2.2, §2.3, §2.5, `07 §4.4`, ADR 0007, ADR 0143
+- Dosyalar: `packages/builder-core/src/client/{store,history,history-effects,draft-protocol}.ts`, `packages/builder-core/src/ops/{schemas,transform,positions}.ts`, `apps/server/src/services/drafts/draft-service.ts`
 - İş: Statekeeper komut geçmişi ve uzak değişikliklerden sonra undo/redo.
 - Kabul kriterleri: Undo sonrası uzak değişiklik korunur. Undo gönderilirken araya giren uzak yazı korunur. Kısmi geri alma bildirilir.
 

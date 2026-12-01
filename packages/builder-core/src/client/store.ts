@@ -6,6 +6,8 @@ import { rebase } from '../ops/transform.js'
 import type { NodeRegistry, Op, OpEnvelope, ParentRef, Transaction } from '../ops/types.js'
 import { copyNodes, pasteNodes } from './clipboard.js'
 import type { ClipboardPayload } from './clipboard.js'
+import { createBuilderHistory } from './history.js'
+import type { BuilderHistoryConflict, HistoryDirection } from './history.js'
 import { activeSelection, changeSelection } from './selection.js'
 import type { SelectionMode } from './selection.js'
 import type { BuilderDraft, BuilderHistory, BuilderReceipt, BuilderTransport, TransportFailure } from './transport.js'
@@ -31,6 +33,7 @@ export interface BuilderStoreOptions {
   readonly registry?: NodeRegistry
   readonly onRejected?: (rejection: BuilderRejection) => void
   readonly onSyncError?: (error: TransportFailure) => void
+  readonly onHistoryConflict?: (conflict: BuilderHistoryConflict) => void
 }
 
 export interface DispatchOptions {
@@ -41,6 +44,10 @@ export interface DispatchOptions {
 export interface BuilderStore {
   getSnapshot(): BuilderSnapshot
   dispatch(ops: readonly Op[], options?: DispatchOptions): void
+  canUndo(): boolean
+  canRedo(): boolean
+  undo(): void
+  redo(): void
   select(ids: readonly NodeId[], mode?: SelectionMode): void
   copy(): ClipboardPayload
   paste(payload: ClipboardPayload, target: ParentRef, index: number): void
@@ -62,6 +69,12 @@ interface Submission {
   readonly tx: Transaction
   receipt?: BuilderReceipt
   uncommitted?: boolean
+}
+
+type HistoryChange = Omit<BuilderHistoryConflict, 'applied'>
+
+interface Compensation extends HistoryChange {
+  readonly submissionId: string
 }
 
 class SyncFailure extends Error {
@@ -94,12 +107,14 @@ function verifyReceipt(tx: Transaction, currentRev: number, receipt: BuilderRece
   if (receipt.rejected.some(item => !submittedIds.has(item.opId))) resync()
 }
 
-export function createBuilderStore({ schema, rev, registry, onRejected, onSyncError }: BuilderStoreOptions): BuilderStore {
+export function createBuilderStore({ schema, rev, registry, onRejected, onSyncError, onHistoryConflict }: BuilderStoreOptions): BuilderStore {
   let confirmed = schema
   let snapshot: BuilderSnapshot = { schema, rev, pending: [], selection: [], recovery: [] }
   const listeners = new Set<() => void>()
+  const commands = createBuilderHistory(registry)
   let connection: Connection | undefined
   let inFlight: Submission | undefined
+  let compensation: Compensation | undefined
 
   function publish(next: BuilderSnapshot) {
     snapshot = next
@@ -124,6 +139,12 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     const settled = submitted ? [submitted.txId] : undefined
     const rebased = rebase(confirmed, snapshot.rev, snapshot.pending, history.items, registry, settled)
     if (!rebased.success) resync()
+    commands.observe(confirmed, history.items, snapshot.pending, compensation && {
+      txId: compensation.submissionId, direction: compensation.direction,
+    })
+    const active = compensation
+    const finished = active && !rebased.data.pending.some(tx => tx.txId === active.submissionId) ? active : undefined
+    if (finished) compensation = undefined
     confirmed = rebased.data.confirmed
     if (submitted) inFlight = undefined
     publish({
@@ -137,6 +158,11 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     }
     if (receipt && submitted) {
       for (const rejected of receipt.rejected) onRejected?.({ ...rejected, txId: submitted.txId })
+    }
+    if (finished?.skipped.length) {
+      const { submissionId, ...conflict } = finished
+      const applied = history.items.filter(item => item.txId === submissionId).length
+      if (applied) onHistoryConflict?.({ ...conflict, applied })
     }
   }
 
@@ -152,6 +178,8 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     }] : snapshot.recovery
     confirmed = draft.schema
     inFlight = undefined
+    compensation = undefined
+    commands.reset()
     publish({ ...draft, pending: [], recovery, selection: activeSelection(draft.schema, snapshot.selection) })
     if (accepted?.receipt) {
       for (const rejected of accepted.receipt.rejected) onRejected?.({ ...rejected, txId: accepted.tx.txId })
@@ -221,7 +249,7 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     })
   }
 
-  function dispatch(ops: readonly Op[], { label, source = 'user' }: DispatchOptions = {}) {
+  function enqueue(ops: readonly Op[], { label, source = 'user' }: DispatchOptions, historyChange?: HistoryChange) {
     if (!ops.length) return
     const txId = newId('tx')
     let updated = snapshot.schema
@@ -244,18 +272,44 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
       updated = result.data.schema
       envelopes.push({ opId, op: captured })
     }
-    const tx: Transaction = { txId, baseRev: snapshot.rev, source, ops: envelopes, ...(label !== undefined && { label }) }
+    const tx: Transaction = { txId, baseRev: snapshot.rev, source, ops: envelopes, ...(label !== undefined && { label }),
+      ...(historyChange && { mode: 'compensation' as const }) }
+    if (historyChange) compensation = { ...historyChange, submissionId: txId }
     publish({ ...snapshot, schema: updated, pending: [...snapshot.pending, tx], selection: activeSelection(updated, snapshot.selection) })
     schedule()
   }
 
+  function canCompensate(direction: HistoryDirection): boolean {
+    return snapshot.pending.length === 0 && commands.can(direction)
+  }
+
+  function compensate(direction: HistoryDirection): void {
+    if (!canCompensate(direction)) return
+    const move = commands.prepare(direction, snapshot.schema)
+    if (!move) return
+    const { txId, label, ops, skipped } = move
+    const change = { direction, txId, skipped }
+    if (ops.length) {
+      const title = direction === 'undo' ? 'Geri al' : 'Yinele'
+      enqueue(ops, { label: (label ? `${title}: ${label}` : title).slice(0, 200) }, change)
+    } else {
+      commands.discard(direction)
+      publish({ ...snapshot })
+      onHistoryConflict?.({ ...change, applied: 0 })
+    }
+  }
+
   return {
     getSnapshot: () => snapshot,
-    dispatch,
+    dispatch: (ops, options = {}) => enqueue(ops, options),
+    canUndo: () => canCompensate('undo'),
+    canRedo: () => canCompensate('redo'),
+    undo: () => compensate('undo'),
+    redo: () => compensate('redo'),
     copy: () => copyNodes(snapshot.schema, snapshot.selection),
     paste(payload, target, index) {
       const result = pasteNodes(snapshot.schema, payload, target, index)
-      if (result.success) dispatch(result.data)
+      if (result.success) enqueue(result.data, {})
       else if (onRejected) {
         const { code, path } = result.error
         onRejected({ txId: newId('tx'), opId: newId('op'), code, ...(path && { path }) })

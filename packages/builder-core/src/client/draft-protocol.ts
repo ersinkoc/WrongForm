@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { formSchema } from '@wrongform/schema'
-import { opSchema } from '../ops/schemas.js'
+import { opSchema, transactionModeSchema } from '../ops/schemas.js'
 
 export const revisionSchema = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 export const revisionQuerySchema: v.Schema<string, unknown, unknown> = v.string().regex(/^(?:0|[1-9][0-9]{0,15})$/u)
@@ -12,7 +12,7 @@ export const draftRequestSchema = v.strictObject({
   baseRev: revisionSchema,
   tx: v.strictObject({
     txId: identifier, source: v.enum(['user', 'ai', 'mcp', 'import']),
-    label: v.string().max(200).exactOptional(), ops: v.array(draftEnvelopeSchema).min(1).max(128),
+    label: v.string().max(200).exactOptional(), mode: transactionModeSchema, ops: v.array(draftEnvelopeSchema).min(1).max(128),
   }),
 })
 export type DraftRequest = v.infer<typeof draftRequestSchema>

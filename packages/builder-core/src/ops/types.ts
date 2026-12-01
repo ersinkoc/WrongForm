@@ -12,7 +12,7 @@ export type Transaction = v.infer<typeof schemas.transactionSchema>
 
 export interface OpError {
   readonly code: 'invalid_op' | 'invalid_value' | 'invalid_index' | 'invalid_structure' | 'target_deleted' | 'parent_deleted'
-    | 'id_conflict' | 'cycle' | 'unknown_type'
+    | 'id_conflict' | 'cycle' | 'unknown_type' | 'revision_changed'
   readonly path?: readonly (string | number)[]
   readonly issues?: readonly Issue[]
 }

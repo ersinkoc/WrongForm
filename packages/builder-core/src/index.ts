@@ -5,6 +5,7 @@ export { formPathSchema, nodePathSchema, opEnvelopeSchema, opSchema, pagePathSch
 export type { AppliedOp, FormPath, NodeDefinition, NodePath, NodeRegistry, Op, OpEnvelope, OpError, PagePath, ParentRef, Transaction } from './ops/types.js'
 export { createBuilderStore } from './client/store.js'
 export type { BuilderRecovery, BuilderRejection, BuilderSnapshot, BuilderStore, BuilderStoreOptions, DispatchOptions } from './client/store.js'
+export type { BuilderHistoryConflict, HistoryDirection } from './client/history.js'
 export type { BuilderDraft, BuilderHistory, BuilderReceipt, BuilderTransport, TransportFailure } from './client/transport.js'
 export type { SelectionMode } from './client/selection.js'
 export { builderClipboardType, readBuilderClipboard, writeBuilderClipboard } from './client/clipboard.js'

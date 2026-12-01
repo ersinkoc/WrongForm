@@ -18,7 +18,7 @@ function parentList(reference: ParentRef): string {
   return 'page' in reference ? reference.page : reference.node
 }
 
-function ids(schema: FormSchema, list: string): readonly string[] {
+export function listIds(schema: FormSchema, list: string): readonly string[] {
   if (list === 'pages') return schema.pages.map(page => page.id)
   if (list === 'variables') return schema.variables.map(variable => variable.name)
   const nodeId = nodeIdSchema.safeParse(list)
@@ -74,7 +74,7 @@ export class Positions {
   fork(): Positions { return new Positions(new Map(this.gaps)) }
 
   private read(schema: FormSchema, list: string): readonly number[] {
-    return this.gaps.get(list) ?? Array.from({ length: ids(schema, list).length + 1 }, (_, index) => index)
+    return this.gaps.get(list) ?? Array.from({ length: listIds(schema, list).length + 1 }, (_, index) => index)
   }
 
   project(op: Op, left: FormSchema, right: FormSchema): Op {
@@ -109,14 +109,14 @@ export class Positions {
     if (local.insert) {
       const { list, index, id } = local.insert
       const gaps = this.read(left, list)
-      const position = align ? ids(right, list).indexOf(id) : -1
+      const position = align ? listIds(right, list).indexOf(id) : -1
       this.gaps.set(list, position < 0 ? gaps.toSpliced(index, 0, gaps[index] ?? 0) : [
         ...gaps.slice(0, index).map(gap => Math.min(gap, position)), position, position + 1,
         ...gaps.slice(index + 1).map(gap => Math.max(gap, position + 1)),
       ])
     } else if (align && remote.insert) {
       const { list, index, id } = remote.insert
-      const known = ids(left, list).indexOf(id)
+      const known = listIds(left, list).indexOf(id)
       if (known >= 0) {
         const gaps = this.read(left, list)
         this.gaps.set(list, [

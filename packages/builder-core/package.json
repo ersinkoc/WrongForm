@@ -14,6 +14,7 @@
     "test": "vitest run --root ../.. packages/builder-core"
   },
   "dependencies": {
+    "@oxog/statekeeper": "1.0.0",
     "@oxog/vld": "3.3.3",
     "@wrongform/engine": "workspace:*",
     "@wrongform/schema": "workspace:*",

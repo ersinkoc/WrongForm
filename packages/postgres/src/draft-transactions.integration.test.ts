@@ -47,7 +47,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serializes draft revis
         if (envelope.opId === 'veto') context.veto('conflict.fixture_veto', 'Fixture veto')
         if (envelope.opId === 'bad-hook') return { ...envelope, opId: 'rewritten-id' }
         const op = envelope.op
-        if (envelope.opId === 'hook-edited' && typeof op === 'object' && op !== null) {
+        if ((envelope.opId === 'hook-edited' || envelope.opId === 'rewrite-undo') && typeof op === 'object' && op !== null) {
           return { ...envelope, op: { ...op, value: true } }
         }
         return envelope
@@ -162,6 +162,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serializes draft revis
         await expect.poll(() => store.getSnapshot().rev).toBe(1_025)
         expect(await read(await request('/draft'))).toMatchObject({ rev: 1_025, schema: { print: { showQr: true, showEmpty: true } } })
       } finally { stop() }
+
+      const later = { opId: 'late-change', op: { kind: 'form.set', path: ['print', 'showEmpty'], value: false } }
+      expect(await read(await submit(1_025, 'late-change', [later], { actor: secondSession }))).toMatchObject({ rev: 1_026 })
+      const compensation = (baseRev: number, txId: string, opId: string, value = true) => request('/ops', { body: {
+        baseRev, tx: { txId, source: 'user', mode: 'compensation', ops: [{ ...later, opId, op: { ...later.op, value } }] },
+      } })
+      const stale = { rev: 1_026, applied: [], transformed: [], rejected: [{ opId: 'late-undo', code: 'revision_changed' }] }
+      expect(await read(await compensation(1_025, 'late-undo', 'late-undo'))).toEqual(stale)
+      expect(await read(await compensation(1_025, 'late-undo', 'late-undo'))).toEqual(stale)
+      expect(await read(await request('/draft'))).toMatchObject({ rev: 1_026, schema: { print: { showEmpty: false } } })
+      expect(await read(await compensation(1_026, 'undo', 'undo'))).toMatchObject({ rev: 1_027, rejected: [], applied: [{ opId: 'undo' }] })
+      expect(await read(await compensation(1_027, 'modified-undo', 'rewrite-undo', false))).toEqual({
+        rev: 1_027, applied: [], transformed: [], rejected: [{ opId: 'rewrite-undo', code: 'compensation_modified' }],
+      })
     } finally {
       try { await listener.unlisten() } finally { await server.stop() }
     }

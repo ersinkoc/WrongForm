@@ -147,6 +147,10 @@ test('drops a transaction with an empty rejected receipt and sends the next edit
   await expect.poll(() => store.getSnapshot().rev).toBe(1)
   expect(store.getSnapshot().schema.print.showQr).toBe(false)
   expect(rejected).toEqual([expect.objectContaining({ code: 'policy.invalid', path: ['print'] })])
+  expect(store.canUndo()).toBe(true)
+  store.undo()
+  await expect.poll(() => store.getSnapshot().rev).toBe(2)
+  expect(store.canUndo()).toBe(false)
   close()
 })
 
@@ -223,4 +227,169 @@ test('keeps unsent edits across history gaps and ignores responses from a replac
   expect(store.getSnapshot().schema.print.showQr).toBe(false)
   expect(errors).toHaveLength(1)
   active()
+})
+
+const label = (nodeId: 'nd_01' | 'nd_02', value: string): Op => ({ kind: 'node.set', nodeId, path: ['label', 'en'], value })
+const remote = (server: ReturnType<typeof authority>, id: string, ops: Op[]) =>
+  server.transport.submit(transaction(id, ops, server.history.length), new AbortController().signal)
+
+test('undoes accepted AI edits partially and redoes only the reverted operations', async () => {
+  const schema = draft()
+  schema.nodes.nd_01 = { ...schema.nodes.nd_01!, label: { en: 'One', tr: 'Bir' } }
+  schema.nodes.nd_02 = { ...schema.nodes.nd_02!, label: { en: 'Two' } }
+  const server = authority(schema)
+  const conflicts: unknown[] = []
+  const store = createBuilderStore({ schema, rev: 0, onHistoryConflict: conflict => conflicts.push(conflict) })
+  const stop = store.connect(server.transport)
+  try {
+    expect(store.canUndo()).toBe(false)
+    store.dispatch([label('nd_01', 'First'), label('nd_02', 'Second')], { source: 'ai', label: 'AI önerisi' })
+    expect(store.canUndo()).toBe(false)
+    await expect.poll(() => store.getSnapshot().rev).toBe(2)
+    const first = server.submissions[0]!
+    await remote(server, 'remote-label', [label('nd_01', 'Remote'), label('nd_01', 'First'),
+      { kind: 'node.set', nodeId: 'nd_02', path: ['label', 'tr'], value: 'İki' }])
+    await expect.poll(() => store.getSnapshot().rev).toBe(5)
+    store.undo()
+    expect(store.getSnapshot().pending[0]).toMatchObject({ label: 'Geri al: AI önerisi', mode: 'compensation', baseRev: 5 })
+    await expect.poll(() => store.getSnapshot().rev).toBe(6)
+    expect(store.getSnapshot().schema.nodes.nd_01?.label).toEqual({ en: 'First', tr: 'Bir' })
+    expect(store.getSnapshot().schema.nodes.nd_02?.label).toEqual({ en: 'Two', tr: 'İki' })
+    expect(conflicts).toEqual([{ direction: 'undo', txId: first.txId, skipped: [first.ops[0]?.opId], applied: 1 }])
+    expect(store.canUndo()).toBe(false)
+    expect(store.canRedo()).toBe(true)
+    store.redo()
+    await expect.poll(() => store.getSnapshot().rev).toBe(7)
+    expect(store.getSnapshot().schema.nodes.nd_02?.label).toEqual({ en: 'Second', tr: 'İki' })
+    expect(server.submissions.at(-1)).toMatchObject({ label: 'Yinele: AI önerisi', mode: 'compensation' })
+    expect(store.canRedo()).toBe(false)
+  } finally { stop() }
+})
+
+test('guards a queued undo against an unseen remote commit and lets the user retry on the new base', async () => {
+  const schema = draft()
+  const server = authority(schema)
+  const rejected: BuilderRejection[] = []
+  const store = createBuilderStore({ schema, rev: 0, onRejected: error => rejected.push(error) })
+  let race = true
+  const stop = store.connect({ ...server.transport,
+    async submit(tx, signal) {
+      if (tx.mode === 'compensation' && race) {
+        race = false
+        await remote(server, 'late-write', [label('nd_01', 'Remote')])
+      }
+      return server.transport.submit(tx, signal)
+    },
+  })
+  try {
+    store.dispatch([label('nd_01', 'Mine'), set(true)])
+    await expect.poll(() => store.getSnapshot().rev).toBe(2)
+    store.undo()
+    await expect.poll(() => store.getSnapshot().rev).toBe(3)
+    expect(server.schema().nodes.nd_01?.label?.en).toBe('Remote')
+    expect(server.schema().print.showQr).toBe(true)
+    expect(rejected).toEqual([expect.objectContaining({ code: 'revision_changed' })])
+    expect(store.canUndo()).toBe(true)
+    store.undo()
+    await expect.poll(() => store.getSnapshot().rev).toBe(4)
+    expect(server.schema().nodes.nd_01?.label?.en).toBe('Remote')
+    expect(server.schema().print.showQr).toBe(false)
+  } finally { stop() }
+})
+
+test('restores a deletion next to surviving siblings and retains remote work inside a locally inserted subtree', async () => {
+  const schema = draft()
+  const server = authority(schema)
+  const conflicts: unknown[] = []
+  const store = createBuilderStore({ schema, rev: 0, onHistoryConflict: conflict => conflicts.push(conflict) })
+  const stop = store.connect(server.transport)
+  try {
+    store.dispatch([remove])
+    await expect.poll(() => store.getSnapshot().rev).toBe(1)
+    await remote(server, 'neighbor', [{ kind: 'node.move', nodeId: 'nd_06', parent: { page: 'pg_01' }, index: 0 }])
+    await expect.poll(() => store.getSnapshot().rev).toBe(2)
+    store.undo()
+    await expect.poll(() => store.getSnapshot().rev).toBe(3)
+    expect(server.schema().pages[0]?.children).toEqual(['nd_06', 'nd_01', 'nd_02', 'nd_03'])
+    const container = schema.nodes.nd_05!
+    store.dispatch([{ kind: 'node.insert', node: { ...container, id: 'nd_07' }, descendants: [], parent: { page: 'pg_02' }, index: 0 }])
+    await expect.poll(() => store.getSnapshot().rev).toBe(4)
+    expect(store.canRedo()).toBe(false)
+    await remote(server, 'container-member', [{ kind: 'node.move', nodeId: 'nd_06', parent: { node: 'nd_07' }, index: 0 }])
+    await expect.poll(() => store.getSnapshot().rev).toBe(5)
+    store.undo()
+    expect(store.canUndo()).toBe(false)
+    expect(conflicts).toEqual([expect.objectContaining({ direction: 'undo', applied: 0, skipped: [expect.any(String)] })])
+    expect(server.schema().nodes.nd_07).toMatchObject({ children: ['nd_06'] })
+  } finally { stop() }
+})
+
+test('uses the authoritative value when creating undo and queues compensation while disconnected', async () => {
+  const schema = draft()
+  const server = authority(schema)
+  const store = createBuilderStore({ schema, rev: 0 })
+  const stop = store.connect({ ...server.transport, submit(tx, signal) {
+    return server.transport.submit({ ...tx, ops: tx.ops.map(item => ({ ...item, op: label('nd_01', 'Authoritative') })) }, signal)
+  } })
+  store.dispatch([label('nd_02', 'Local')])
+  await expect.poll(() => store.getSnapshot().rev).toBe(1)
+  stop()
+  expect(store.getSnapshot().schema.nodes.nd_01?.label).toEqual({ en: 'Authoritative' })
+  store.undo()
+  expect(store.getSnapshot().schema.nodes.nd_01?.label).toBeUndefined()
+  expect(store.getSnapshot().pending[0]?.ops).toEqual([expect.objectContaining({ op: { kind: 'node.unset', nodeId: 'nd_01', path: ['label'] } })])
+  const close = store.connect(server.transport)
+  try {
+    await expect.poll(() => store.getSnapshot().rev).toBe(2)
+    store.redo()
+    await expect.poll(() => store.getSnapshot().rev).toBe(3)
+    expect(server.schema().nodes.nd_02?.label).toBeUndefined()
+    expect(server.schema().nodes.nd_01?.label).toEqual({ en: 'Authoritative' })
+  } finally { close() }
+})
+
+test('reprojects variables and page moves and keeps a remote edit when redo targets the same field', async () => {
+  const schema = { ...draft(), variables: [{ name: 'first', value: '1' }, { name: 'second', value: '2' }] }
+  const server = authority(schema)
+  const store = createBuilderStore({ schema, rev: 0 })
+  const stop = store.connect(server.transport)
+  try {
+    store.dispatch([{ kind: 'page.move', pageId: 'pg_01', index: 1 }, { kind: 'variable.delete', name: 'first' },
+      { kind: 'variable.upsert', variable: { name: 'second', value: '3' } }, label('nd_01', 'Mine')])
+    await expect.poll(() => store.getSnapshot().rev).toBe(4)
+    await remote(server, 'more-records', [{ kind: 'page.insert', index: 0, page: { id: 'pg_03', children: [] } },
+      { kind: 'variable.upsert', index: 0, variable: { name: 'third', value: '4' } }])
+    await expect.poll(() => store.getSnapshot().rev).toBe(6)
+    store.undo()
+    await expect.poll(() => store.getSnapshot().rev).toBe(10)
+    expect(server.schema().pages.map(page => page.id)).toEqual(['pg_03', 'pg_01', 'pg_02'])
+    expect(server.schema().variables).toEqual([{ name: 'third', value: '4' }, ...schema.variables])
+    await remote(server, 'new-label', [label('nd_01', 'After undo')])
+    await expect.poll(() => store.getSnapshot().rev).toBe(11)
+    store.redo()
+    await expect.poll(() => store.getSnapshot().rev).toBe(14)
+    expect(server.schema().nodes.nd_01?.label?.en).toBe('After undo')
+    expect(server.schema().pages.map(page => page.id)).toEqual(['pg_03', 'pg_02', 'pg_01'])
+    expect(server.schema().variables).toEqual([{ name: 'third', value: '4' }, { name: 'second', value: '3' }])
+  } finally { stop() }
+})
+
+test('clears confirmed commands after loading a snapshot beyond an unavailable history gap', async () => {
+  const schema = draft()
+  const server = authority(schema)
+  const store = createBuilderStore({ schema, rev: 0 })
+  const stop = store.connect(server.transport)
+  store.dispatch([set(true)])
+  await expect.poll(() => store.canUndo()).toBe(true)
+  stop()
+  const close = store.connect({
+    async getOps() { return Err({ code: 'resync_required' }) },
+    async getDraft() { return Ok({ schema: server.schema(), rev: 1002 }) },
+    submit: server.transport.submit,
+  })
+  try {
+    await expect.poll(() => store.getSnapshot().rev).toBe(1002)
+    expect(store.canUndo()).toBe(false)
+    expect(store.canRedo()).toBe(false)
+  } finally { close() }
 })
