@@ -6,12 +6,13 @@ export default defineConfig({
     // Leave CPU headroom for the measured Node and Chromium form-engine tests.
     maxWorkers: 4,
     coverage: {
-      include: ['packages/schema/src/**/*.ts', 'packages/engine/src/**/*.ts', 'packages/kernel/src/**/*.ts'],
+      include: ['packages/schema/src/**/*.ts', 'packages/engine/src/**/*.ts', 'packages/kernel/src/**/*.ts', 'packages/builder-core/src/**/*.ts'],
       exclude: ['**/*.test.ts', '**/fixtures/**'],
       thresholds: {
         'packages/schema/src/**/*.ts': { lines: 95 },
         'packages/engine/src/**/*.ts': { lines: 95 },
         'packages/kernel/src/**/*.ts': { lines: 95 },
+        'packages/builder-core/src/**/*.ts': { lines: 95 },
       },
     },
     projects: [
@@ -27,7 +28,7 @@ export default defineConfig({
           name: 'chromium',
           include: [
             '**/*.browser.test.{ts,tsx}',
-            'packages/{schema,engine}/src/**/*.test.ts',
+            'packages/{schema,engine,builder-core}/src/**/*.test.ts',
           ],
           browser: {
             enabled: true,

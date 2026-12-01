@@ -387,6 +387,19 @@ importers:
         specifier: workspace:*
         version: link:../plugins/notify-smtp
 
+  packages/builder-core:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/schema':
+        specifier: workspace:*
+        version: link:../schema
+    devDependencies:
+      fast-check:
+        specifier: 4.11.0
+        version: 4.11.0
+
   packages/engine:
     dependencies:
       '@oxog/vld':

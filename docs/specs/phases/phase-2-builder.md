@@ -28,19 +28,24 @@ type Op =
   | { kind: 'node.set'; nodeId: NodeId; path: NodePath; value: unknown }
   | { kind: 'node.unset'; nodeId: NodeId; path: NodePath }
   | { kind: 'node.changeType'; nodeId: NodeId; type: NodeType; typeVersion: number; props: Record<string, unknown> }
-  | { kind: 'page.insert'; index: number; page: Page }
+  | { kind: 'page.insert'; index: number; page: Page; nodes?: Node[] }                       // geri almada sayfa ağacı dahil
   | { kind: 'page.delete'; pageId: PageId }                                                    // içindeki node'larla birlikte
   | { kind: 'page.move'; pageId: PageId; index: number }
   | { kind: 'page.set'; pageId: PageId; path: PagePath; value: unknown }
+  | { kind: 'page.unset'; pageId: PageId; path: PagePath }
   | { kind: 'form.set'; path: FormPath; value: unknown }                                       // settings, print, submit
-  | { kind: 'variable.upsert'; variable: Variable }
+  | { kind: 'form.unset'; path: FormPath }
+  | { kind: 'variable.upsert'; variable: Variable; index?: number }
   | { kind: 'variable.delete'; name: string }
 
 type NodePath =                                  // izin verilen yollar (vld ile doğrulanır)
-  | ['key'] | ['label', Locale] | ['description', Locale] | ['help', Locale] | ['placeholder', Locale]
+  | ['key'] | ['label', Locale?] | ['description', Locale?] | ['help', Locale?] | ['placeholder', Locale?]
   | ['props', ...string[]] | ['layout', 'span' | 'start' | 'newRow']
-  | ['logic', 'visible' | 'enabled' | 'required' | 'readonly' | 'value' | 'default']
-  | ['validations'] | ['print', string] | ['sensitive'] | ['analytics', 'exclude'] | ['blockRef']
+  | ['logic'] | ['logic', 'visible' | 'enabled' | 'required' | 'readonly' | 'value' | 'default']
+  | ['validations'] | ['print'] | ['print', 'hidden' | 'label' | 'pageBreakBefore' | 'keepTogether']
+  | ['sensitive'] | ['analytics'] | ['analytics', 'exclude'] | ['blockRef']
+type PagePath = ['title', Locale?] | ['description', Locale?] | ['visible'] | ['next']
+type FormPath = ['settings' | 'print' | 'submit', ...string[]]
 // id, kind, type, children op ile doğrudan yazılamaz.
 
 interface OpEnvelope { opId: string; op: Op }
@@ -54,6 +59,10 @@ interface Transaction {
 ```
 
 **apply(schema, op) → Result<{ schema, inverse: Op[] }, OpError>**: saf fonksiyon; yapısal paylaşımla yeni şema üretir. Her op uygulanmadan önce doğrulanır (hedef var mı, döngü yok mu — bir node kendi torununa taşınamaz —, `node.set` değeri ilgili alt şemaya uyuyor mu: `props` için tipin `propsSchema`'sının ilgili alt yolu, `logic.*` için string/boolean). Uygulama sonrası şema geçerliliği yapısal düzeyde korunur (orphan oluşmaz).
+
+Ekleme dizini `0..uzunluk` aralığındadır. Taşımada dizin kaynak çıkarıldıktan sonraki listeyi hedefler. Silinen sayfanın ağacı ve silinen değişkenin dizini ters işlemde korunur. Başka bir sayfanın dallanma hedefi olan sayfa, o bağlantılar düzenlenene kadar silinemez.
+
+Yollar JSON nesnelerinin kendi alanlarını izler. Diziler bütün olarak güncellenir. `set` gereken eksik nesneyi oluşturabilir. Ters işlem eksik alanı geri getirir veya önceki değeri aynı yola yazar. Tip değişimi node `kind` değerini korur ve iki tip sürümünün kayıtlı şemalarını kullanır. Kayıt defterinde bulunmayan bir tipin genel node verisi içe alınabilir. O tipe ait `props` değiştirme işlemi kayıtlı şema ister. Bkz. [ADR 0134](../../adr/0134-reversible-builder-operations.md).
 
 ### 2.2 Dönüşüm (OT-lite) kuralları
 
@@ -70,7 +79,7 @@ Sunucu otoritedir. Gelen transaction `baseRev`'e göre, `baseRev`'den sonra işl
 | `node.move` X → Y | Y artık X'in torunu | Ret `cycle` |
 | `node.delete` X | X zaten silinmiş | No-op |
 | `page.*` | aynı mantık, sayfa listesi üzerinde | |
-| `form.set` P | `form.set` P | Gelen uygulanır |
+| `form.set/unset` P | `form.set/unset` P | Gelen uygulanır |
 
 Transaction atomiktir: bir op reddedilirse tüm transaction reddedilir ve istemci bunu kullanıcıya bildirir (`"Bu alan sen düzenlerken silindi"`). İstemci, kendi bekleyen transaction'larını gelen uzak op'lar üzerine **aynı transform fonksiyonlarıyla** yeniden tabanlar.
 
@@ -242,12 +251,13 @@ interface AiProviderDef {
 ## 3. Görevler
 
 ### P2-T01 — Op modeli, apply, inverse
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: Faz 1
 - Referans: bu dosya §2.1, `04-form-schema.md`
-- Dosyalar: `packages/builder-core/src/ops/{types,schemas,apply,inverse,validate}.ts`
+- Dosyalar: `packages/builder-core/{package.json,tsconfig.json,src/index.ts,src/ops/*}`, `pnpm-lock.yaml`, `vitest.config.ts`
 - İş: op tipleri + vld şemaları (yol kısıtlarıyla), `apply` (yapısal paylaşım), `inverse` üretimi, op doğrulama (tip `propsSchema` alt yolu dahil; registry dışarıdan verilir).
 - Kabul kriterleri: Property test: rastgele geçerli op dizisi uygulanıp ters op'lar ters sırada uygulandığında başlangıç şeması elde edilir (5.000 örnek). Geçersiz op'larda exception yok, `OpError`.
+- Doğrulama: Node ve Chromium’un her biri 5.000 düzenleme dizisinin ters uygulamasında özgün şemayı elde etti. Uygulama ve ters işlemlerde alt ağaç, dizin, değişmeyen şema dalları, geçersiz yol ve kayıtlı props şeması sınandı. İşlem paketinin satır kapsamı %99,09. Altı npm sürümüne geçici yayın yaşı istisnasıyla `pnpm verify --maxWorkers=2` 1.293 testle geçti. Üretim derlemesi, SDK API raporu ve motor boyutu denetimi başarılı.
 
 ### P2-T02 — Transform ve yakınsama
 - [ ] Durum
