@@ -150,6 +150,7 @@ interface BuilderStore {
 - **Uzak op'lar:** onaylanmış şema (`confirmed`) üzerine uygulanır; `pending` transaction'lar yeniden tabanlanıp tekrar uygulanır (görünen şema = confirmed + rebased pending).
 - **Bağlantı:** Store, `getOps(sinceRev, signal)` ve `submit(tx, signal)` sağlayan bir transport alır. Transport'un isteğe bağlı değişiklik bildirimi, store'dan kesintisiz geçmiş istemesini tetikler. Uçuşta bir transaction bulunur. Bağlantı yanıt alınmadan kesilirse, yeni bağlantı aynı kimliği ve aynı gövdeyi gönderir. Eksik geçmiş `resync_required` olarak bildirilir ve yerel kuyruk korunur. Bkz. [ADR 0140](../../adr/0140-builder-store-sync.md).
 - **HTTP eşitlemesi:** `createHttpBuilderTransport` tenant kimliğiyle aynı origin'deki form API'sini kullanır. Beş saniyede bir geçmişi sorgular ve geçici erişim hatasından sonra aynı gönderimi dener. Yeniden eşitlemede `GET /draft` ile güncel snapshot alınır. Doğrulanmış makbuzlar işlenir. Kalan yerel işlemler oturum belleğindeki `snapshot.recovery` içinde eski görünümle birlikte saklanır. Sonucu belirsiz bir gönderim `uncertainTxId` olarak kaydedilir. Bkz. [ADR 0141](../../adr/0141-builder-http-resync.md).
+- **WebSocket eşitlemesi:** `createWebSocketBuilderTransport` aynı origin'de store'un son bildirdiği revizyondan katılır. `joined` ve `ops` mesajlarındaki kesintisiz geçmiş 1 MiB bellekte tutulur. Eksik veri ve bağlantı sorunlarında mevcut HTTP taşıması kullanılır. HTTP polling, canlı katılım başarısız veya bağlantı kapalıyken sürer. Uzak `resync`, store'un aynı HTTP snapshot kurtarmasını tetikler. Bkz. [ADR 0155](../../adr/0155-builder-websocket-transport.md).
 - **Seçim:** `replace`, `add` ve `toggle` kipleri görünür taslakta bulunan node kimliklerini kullanır. Silinen kimlikler seçimden düşer. Store snapshot referansı iki değişiklik arasında sabittir.
 - **Undo/redo:** `@oxog/statekeeper` command stratejisi, bu store'dan gönderilip kabul edilen `user` ve onaylı `ai` işlemlerinin tersini saklar. Ters op'lar güncel şema üzerinde çalışır. Araya giren yazıyla çakışan veya güncel şemada uygulanamayan op'lar atlanır ve `onHistoryConflict` hangi op'ların atlandığını bildirir. Kalanlar `mode: 'compensation'` ve `Geri al: …` ya da `Yinele: …` etiketiyle yeni bir transaction olur. Redo, kabul edilen undo op'larının tersinden üretilir. Kuyruk boşken komut seçilir ve geçmiş boşluğunda komut geçmişi sıfırlanır. Bkz. [ADR 0143](../../adr/0143-builder-undo-redo.md).
 - **Pano:** `ClipboardPayload = { kind: 'wrongform/nodes', version: 1, fragment: BlockFragment, sourceRepeats?: Record<NodeId, NodeId[]> }`. Seçilen alt ağaçlar form sırasıyla kopyalanır. Birlikte seçilen ata ve torun tek alt ağaç olarak alınır. `sourceRepeats`, her fragment kökü için varsa en yakın iki kaynak repeat kimliğini içerir. ClipboardEvent üzerinden JSON ve düz metin etiketler yazılır. Yapıştırma yeni kimlikler üretir, hedef kapsamdaki anahtarları ayırır ve bütün eklemeleri tek transaction'a koyar. Bkz. [ADR 0142](../../adr/0142-builder-clipboard.md).
@@ -401,10 +402,19 @@ interface AiProviderDef {
 
 ### P2-T05d — WebSocket taşıma
 - [ ] Durum
-- Bağımlılık: P2-T05b, P2-T04
+- Bağımlılık: P2-T05da
 - Referans: §2.4, §2.5
 - Dosyalar: `packages/builder-core/src/client/transport-ws.ts`
-- İş: Canlı bildirim, yeniden bağlantı ve HTTP taşımasına geçiş.
+- İş: WebSocket işlem makbuzları, kopma sonrası aynı işlemin HTTP ile yeniden gönderimi, çevrimiçi üyelik ve seçim için istemci arayüzü.
+
+### P2-T05da — Tarayıcıda canlı taslak geçmişi
+- [x] Durum
+- Bağımlılık: P2-T05b, P2-T04
+- Referans: §2.4, §2.5, ADR 0155
+- Dosyalar: `packages/builder-core/src/client/transport-ws.ts` ve testleri, `packages/builder-core/src/index.ts`
+- İş: Store revizyonuyla katıl, canlı geçmişi kullan, bağlantıyı sürdür ve gerektiğinde mevcut HTTP taşımasına dön.
+- Kabul kriterleri: Başarılı katılımdan sonra kesintisiz uzak geçmiş HTTP isteği olmadan gelir. Kopunca HTTP polling sürer ve yeniden katılım store revizyonunu kullanır. `resync` güncel taslağı yükler ve yeniden katılır. Ayrılınca soket, polling ve zamanlayıcılar kapanır.
+- Doğrulama: Node ve Chromium hedef testleri geçti. `pnpm verify --maxWorkers=2` 1.409 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T05 — İstemci store'u
 - [ ] Durum
