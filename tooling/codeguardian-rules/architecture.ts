@@ -11,7 +11,7 @@ const CORE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   engine: ['@wrongform/schema', '@oxog/*'],
   kernel: ['@wrongform/schema', '@oxog/*'],
   'plugin-sdk': ['@wrongform/schema', '@wrongform/engine', '@oxog/vld'],
-  'builder-core': ['@wrongform/schema', '@wrongform/engine', '@oxog/*'],
+  'builder-core': ['@wrongform/schema', '@wrongform/engine', '@wrongform/sdk', '@oxog/*'],
   renderer: ['@wrongform/schema', '@wrongform/engine', '@wrongform/ui', '@wrongform/plugin-sdk', 'react'],
   'builder-react': ['@wrongform/builder-core', '@wrongform/renderer', '@wrongform/ui', '@wrongform/plugin-sdk', 'react', '@radix-ui/*', '@oxog/dragkit'],
 }

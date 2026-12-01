@@ -57,14 +57,14 @@ function withCursor(path: string, cursor?: string | null) {
   return cursor ? `${path}?${new URLSearchParams({ cursor })}` : path
 }
 
-export function createWrongformClient(options: WrongformClientOptions = {}) {
-  async function send(path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', input?: object, signal?: AbortSignal,
+export function createWrongformRequest(options: WrongformClientOptions = {}) {
+  return async function send(path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', input?: object, signal?: AbortSignal,
     { headers: extra, acceptStatus }: SendOptions = {}): Promise<Response> {
     const headers = new Headers({ Accept: 'application/json' })
     const csrf = method !== 'GET' ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
-    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const response = await request(path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
@@ -76,6 +76,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     throw new WrongformApiError(response.status, problem.success ? problem.data.code : 'http.failed',
       problem.success ? problem.data.requestId : undefined)
   }
+}
+
+export function createWrongformClient(options: WrongformClientOptions = {}) {
+  const send = createWrongformRequest(options)
 
   async function json<T>(response: Promise<Response>, schema: v.Schema<T, unknown, unknown>): Promise<T> {
     const reply = await response

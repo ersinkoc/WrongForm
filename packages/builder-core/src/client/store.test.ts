@@ -83,7 +83,7 @@ test('retries the same submitted body after the server commits and the reply is 
   store.dispatch([set(true)])
   store.dispatch([set(false)])
   store.connect({
-    ...server.transport,
+    getOps: server.transport.getOps,
     async submit(tx, signal) {
       await server.transport.submit(tx, signal)
       return Err({ code: 'offline' })

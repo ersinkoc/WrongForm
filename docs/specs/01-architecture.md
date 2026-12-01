@@ -168,7 +168,7 @@ tooling/
 | `kernel` | `schema`, `@oxog/*`, Node built-in, `plugin-sdk` (sadece `import type`) |
 | `postgres` | `postgres` npm sürücüsü, `drizzle-orm`, kernel public bağlantı arayüzleri |
 | `plugin-sdk` | `schema`, `engine` (sadece tipler ve saf yardımcılar), `@oxog/vld` |
-| `builder-core` | `schema`, `engine`, `@oxog/*` |
+| `builder-core` | `schema`, `engine`, HTTP taşıması için `sdk-js`, `@oxog/*` |
 | `renderer` | `schema`, `engine`, `ui`, `plugin-sdk` (runtime tipleri), React |
 | `builder-react` | `builder-core`, `renderer`, `ui`, `plugin-sdk`, React, Radix, `@oxog/dragkit` |
 | `plugins/*` | sadece `plugin-sdk`, `ui`, `@oxog/*` ve kendi manifest'inde bildirdiği dış bağımlılıklar |

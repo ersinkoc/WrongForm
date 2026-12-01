@@ -23,6 +23,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@oxog/vld": "3.3.3",
+    "@wrongform/builder-core": "workspace:*",
     "@wrongform/kernel": "workspace:*",
     "@wrongform/server": "workspace:*",
     "@wrongform/testing": "workspace:*"

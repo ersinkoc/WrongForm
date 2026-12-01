@@ -404,6 +404,9 @@ importers:
       '@wrongform/schema':
         specifier: workspace:*
         version: link:../schema
+      '@wrongform/sdk':
+        specifier: workspace:*
+        version: link:../sdk-js
     devDependencies:
       fast-check:
         specifier: 4.11.0
@@ -488,6 +491,9 @@ importers:
       '@playwright/test':
         specifier: 1.65.1
         version: 1.65.1
+      '@wrongform/builder-core':
+        specifier: workspace:*
+        version: link:../builder-core
       '@wrongform/kernel':
         specifier: workspace:*
         version: link:../kernel

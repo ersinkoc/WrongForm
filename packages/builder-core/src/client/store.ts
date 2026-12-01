@@ -6,13 +6,17 @@ import { rebase } from '../ops/transform.js'
 import type { NodeRegistry, Op, OpEnvelope, Transaction } from '../ops/types.js'
 import { activeSelection, changeSelection } from './selection.js'
 import type { SelectionMode } from './selection.js'
-import type { BuilderHistory, BuilderReceipt, BuilderTransport, TransportFailure } from './transport.js'
+import type { BuilderDraft, BuilderHistory, BuilderReceipt, BuilderTransport, TransportFailure } from './transport.js'
 
-export interface BuilderSnapshot {
-  readonly schema: FormSchema
-  readonly rev: number
+export interface BuilderRecovery extends BuilderDraft {
+  readonly pending: readonly Transaction[]
+  readonly uncertainTxId?: string
+}
+
+export interface BuilderSnapshot extends BuilderDraft {
   readonly pending: readonly Transaction[]
   readonly selection: readonly NodeId[]
+  readonly recovery: readonly BuilderRecovery[]
 }
 
 export type BuilderRejection = BuilderReceipt['rejected'][number] & {
@@ -46,7 +50,14 @@ interface Connection {
   readonly abort: AbortController
   pull: boolean
   running: boolean
+  waiting: boolean
   unsubscribe?: () => void
+}
+
+interface Submission {
+  readonly tx: Transaction
+  receipt?: BuilderReceipt
+  uncommitted?: boolean
 }
 
 class SyncFailure extends Error {
@@ -64,6 +75,10 @@ function unwrap<T>(result: Result<T, TransportFailure>): T {
   return result.data
 }
 
+function failureOf(error: unknown): TransportFailure {
+  return error instanceof SyncFailure ? error.failure : { code: 'offline' }
+}
+
 function verifyReceipt(tx: Transaction, currentRev: number, receipt: BuilderReceipt) {
   if (!Number.isSafeInteger(receipt.rev) || receipt.rev < currentRev
       || (receipt.applied.length > 0 && receipt.rejected.length > 0)) resync()
@@ -77,10 +92,10 @@ function verifyReceipt(tx: Transaction, currentRev: number, receipt: BuilderRece
 
 export function createBuilderStore({ schema, rev, registry, onRejected, onSyncError }: BuilderStoreOptions): BuilderStore {
   let confirmed = schema
-  let snapshot: BuilderSnapshot = { schema, rev, pending: [], selection: [] }
+  let snapshot: BuilderSnapshot = { schema, rev, pending: [], selection: [], recovery: [] }
   const listeners = new Set<() => void>()
   let connection: Connection | undefined
-  let inFlight: Transaction | undefined
+  let inFlight: Submission | undefined
 
   function publish(next: BuilderSnapshot) {
     snapshot = next
@@ -108,6 +123,7 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     confirmed = rebased.data.confirmed
     if (submitted) inFlight = undefined
     publish({
+      ...snapshot,
       schema: rebased.data.schema, rev: rebased.data.revision, pending: rebased.data.pending,
       selection: activeSelection(rebased.data.schema, snapshot.selection),
     })
@@ -117,6 +133,24 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     }
     if (receipt && submitted) {
       for (const rejected of receipt.rejected) onRejected?.({ ...rejected, txId: submitted.txId })
+    }
+  }
+
+  function recover(draft: BuilderDraft) {
+    if (!Number.isSafeInteger(draft.rev) || draft.rev < 0) resync()
+    const submission = inFlight
+    const receipt = submission?.receipt
+    const accepted = receipt && receipt.rev <= draft.rev ? submission : undefined
+    const pending = accepted ? snapshot.pending.filter(tx => tx.txId !== accepted.tx.txId) : snapshot.pending
+    const uncertainTxId = submission && !accepted && !submission.uncommitted ? submission.tx.txId : undefined
+    const recovery = pending.length ? [...snapshot.recovery, {
+      schema: snapshot.schema, rev: snapshot.rev, pending, ...(uncertainTxId && { uncertainTxId }),
+    }] : snapshot.recovery
+    confirmed = draft.schema
+    inFlight = undefined
+    publish({ ...draft, pending: [], recovery, selection: activeSelection(draft.schema, snapshot.selection) })
+    if (accepted?.receipt) {
+      for (const rejected of accepted.receipt.rejected) onRejected?.({ ...rejected, txId: accepted.tx.txId })
     }
   }
 
@@ -133,13 +167,20 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
       if (!inFlight) {
         const head = snapshot.pending[0]
         if (!head) return
-        inFlight = structuredClone(head)
+        inFlight = { tx: structuredClone(head) }
       }
-      const tx = inFlight
-      const reply = await transport.submit(structuredClone(tx), signal)
-      if (connection !== link) return
-      const receipt = unwrap(reply)
-      verifyReceipt(tx, snapshot.rev, receipt)
+      const submission = inFlight
+      const { tx } = submission
+      if (!submission.receipt) {
+        submission.uncommitted = false
+        const reply = await transport.submit(structuredClone(tx), signal)
+        if (connection !== link) return
+        if (!reply.success && reply.error.code === 'resync_required') submission.uncommitted = true
+        const receipt = unwrap(reply)
+        verifyReceipt(tx, snapshot.rev, receipt)
+        submission.receipt = receipt
+      }
+      const receipt = submission.receipt
       const history = receipt.rev === snapshot.rev + receipt.applied.length
         ? { rev: receipt.rev, items: receipt.applied }
         : unwrap(await transport.getOps(snapshot.rev, signal))
@@ -148,14 +189,27 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     }
   }
 
-  function failed(link: Connection, error: unknown) {
+  async function failed(link: Connection, error: unknown) {
     if (connection !== link) return
-    disconnect()
-    onSyncError?.(error instanceof SyncFailure ? error.failure : { code: 'offline' })
+    let failure = failureOf(error)
+    if (failure.code === 'resync_required' && link.transport.getDraft) {
+      try {
+        const draft = await link.transport.getDraft(link.abort.signal)
+        if (connection !== link) return
+        recover(unwrap(draft))
+        return
+      } catch (recoveryError) {
+        if (connection !== link) return
+        failure = failureOf(recoveryError)
+      }
+    }
+    if (failure.code === 'offline' && link.unsubscribe) link.waiting = true
+    else disconnect()
+    onSyncError?.(failure)
   }
 
   function schedule(link = connection) {
-    if (!link || link.running) return
+    if (!link || link.running || link.waiting) return
     link.running = true
     void synchronize(link).catch(error => failed(link, error)).finally(() => {
       link.running = false
@@ -203,18 +257,19 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     },
     connect(transport) {
       disconnect()
-      const link: Connection = { transport, abort: new AbortController(), pull: true, running: false }
+      const link: Connection = { transport, abort: new AbortController(), pull: true, running: false, waiting: false }
       connection = link
       try {
         const unsubscribe = transport.subscribe?.(() => {
           if (connection !== link) return
+          link.waiting = false
           link.pull = true
           schedule(link)
         })
         if (unsubscribe) link.unsubscribe = unsubscribe
         schedule(link)
       } catch (error) {
-        failed(link, error)
+        void failed(link, error)
       }
       return () => {
         if (connection === link) disconnect()

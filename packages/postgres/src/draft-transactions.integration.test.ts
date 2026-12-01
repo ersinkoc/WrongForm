@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { createBuilderStore, createHttpBuilderTransport } from '@wrongform/builder-core'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createDraftRoutes, createHttpApp, createSessionAuthenticator, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -142,6 +143,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serializes draft revis
       expect(await read(await request('/ops?sinceRev=23'), 409)).toMatchObject({ code: 'conflict.resync_required' })
       expect(await read(await request('/ops?sinceRev=1023'), 409)).toMatchObject({ code: 'conflict.resync_required' })
       expect(await read(await submit(0, 'insert-0', firstBodies[0] ?? []))).toEqual(receipts[0])
+
+      const store = createBuilderStore({ schema: initial, rev: 0 })
+      store.dispatch([{ kind: 'form.set', path: ['print', 'showQr'], value: false }])
+      const pending = store.getSnapshot().pending
+      const stop = store.connect(createHttpBuilderTransport({
+        formId: form, tenantId: tenant, csrfToken: () => session.csrfToken,
+        fetch(input, options) {
+          const headers = new Headers(options?.headers)
+          headers.set('cookie', sessionCookies(session).map(cookie => cookie.split(';', 1)[0]).join('; '))
+          return fetch(new URL(String(input), base), { ...options, headers })
+        },
+      }))
+      try {
+        await expect.poll(() => store.getSnapshot().rev).toBe(1_024)
+        expect(store.getSnapshot()).toMatchObject({ schema: { print: { showQr: true } }, pending: [], recovery: [{ rev: 0, pending }] })
+        store.dispatch([{ kind: 'form.set', path: ['print', 'showEmpty'], value: true }])
+        await expect.poll(() => store.getSnapshot().rev).toBe(1_025)
+        expect(await read(await request('/draft'))).toMatchObject({ rev: 1_025, schema: { print: { showQr: true, showEmpty: true } } })
+      } finally { stop() }
     } finally {
       try { await listener.unlisten() } finally { await server.stop() }
     }

@@ -144,6 +144,7 @@ interface BuilderStore {
 - **İyimser uygulama:** `dispatch` op'ları yerel şemaya hemen uygular, transaction'ı `pending` kuyruğuna koyar, transport üzerinden gönderir.
 - **Uzak op'lar:** onaylanmış şema (`confirmed`) üzerine uygulanır; `pending` transaction'lar yeniden tabanlanıp tekrar uygulanır (görünen şema = confirmed + rebased pending).
 - **Bağlantı:** Store, `getOps(sinceRev, signal)` ve `submit(tx, signal)` sağlayan bir transport alır. Transport'un isteğe bağlı değişiklik bildirimi, store'dan kesintisiz geçmiş istemesini tetikler. Uçuşta bir transaction bulunur. Bağlantı yanıt alınmadan kesilirse, yeni bağlantı aynı kimliği ve aynı gövdeyi gönderir. Eksik geçmiş `resync_required` olarak bildirilir ve yerel kuyruk korunur. Bkz. [ADR 0140](../../adr/0140-builder-store-sync.md).
+- **HTTP eşitlemesi:** `createHttpBuilderTransport` tenant kimliğiyle aynı origin'deki form API'sini kullanır. Beş saniyede bir geçmişi sorgular ve geçici erişim hatasından sonra aynı gönderimi dener. Yeniden eşitlemede `GET /draft` ile güncel snapshot alınır. Doğrulanmış makbuzlar işlenir. Kalan yerel işlemler oturum belleğindeki `snapshot.recovery` içinde eski görünümle birlikte saklanır. Sonucu belirsiz bir gönderim `uncertainTxId` olarak kaydedilir. Bkz. [ADR 0141](../../adr/0141-builder-http-resync.md).
 - **Seçim:** `replace`, `add` ve `toggle` kipleri görünür taslakta bulunan node kimliklerini kullanır. Silinen kimlikler seçimden düşer. Store snapshot referansı iki değişiklik arasında sabittir.
 - **Undo/redo:** `@oxog/statekeeper` command stratejisi. Her yerel transaction için kaydedilen `inverse` op'lar, geri alma anında araya giren uzak op'lara göre dönüştürülür; düşen op'lar varsa kullanıcıya "kısmen geri alındı" bildirimi. Undo yeni bir transaction olarak gönderilir (`label: "Geri al: …"`). Sadece kullanıcının kendi transaction'ları geri alınır; AI transaction'ı kabul eden kullanıcının sayılır.
 - **Pano:** `ClipboardPayload = { kind: 'wrongform/nodes', version: 1, fragment: BlockFragment }`; sistem panosuna JSON + düz metin (etiketler) olarak yazılır; yapıştırmada id'ler yenilenir, key çakışması çözülür (`schema/fragment.ts`).
@@ -337,11 +338,13 @@ interface AiProviderDef {
 - Doğrulama: Node ve Chromium'da çevrimdışı kuyruk, kayıp yanıt, araya giren uzak işlem, ret, seçim ve bağlantı değişimi sınandı. `pnpm verify --maxWorkers=2` 1.336 testle geçti. İstemci kodunun satır kapsamı %96,42. Üretim derlemesi ve iki PostgreSQL regresyon testi geçti. Yerel denetim yedi npm sürümüne geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T05b — HTTP taşıma ve yeniden eşitleme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T05a, P2-T03b
-- Referans: §2.5, `07 §4.4`
-- Dosyalar: `packages/builder-core/src/client/{store,transport,transport-http}.ts`
+- Referans: §2.5, `07 §2, §4.4`, ADR 0141
+- Dosyalar: `packages/builder-core/src/client/*`, ortak taslak protokolü, `packages/sdk-js/src/index.ts`, sunucu taslak şeması dışa aktarımları, mimari denetim ve PostgreSQL entegrasyon testi
 - İş: Beş saniyelik HTTP polling, yeniden bağlanma ve güncel draft ile resync.
+- Kabul kriterleri: Gerçek HTTP üzerinden editör kuyruğu kaydolur. Kesintiden sonra aynı gönderim tekrar denenir. Eski geçmiş güncel taslağı yükler ve bekleyen düzenlemeleri ayrı korur.
+- Doğrulama: Node ve Chromium'da beş saniyelik polling, tekrarlı teslim, makbuz ve kurtarma senaryoları geçti. Gerçek HTTP ve PostgreSQL'de istemci 1.024 numaralı taslağı yükledi, yerel işlemi korudu ve yeni işlemi 1.025 numaralı revizyona kaydetti. `pnpm verify --maxWorkers=2` 1.350 testle, `pnpm test:db --maxWorkers=2` 56 testle geçti. Üretim paketinden sunucu ve HTTP taşıması yüklendi. Yerel denetim yedi npm sürümüne geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T05c — Undo, redo ve pano
 - [ ] Durum
