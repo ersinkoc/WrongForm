@@ -1,11 +1,12 @@
 import type { FormFilter, FormMetadata, FormStatus } from '@wrongform/sdk'
 import { Badge, Button, Field, Input, SearchIcon, Select } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
-import { useApi } from '../../api.js'
+import { useApi, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { PagedTable } from '../paged-table.js'
+import { CreateFormDialog } from './create-dialog.js'
 
 const labels: Readonly<Record<FormStatus, Message>> = {
   draft: 'forms.draft', published: 'forms.published', closed: 'forms.closed', archived: 'forms.archived',
@@ -15,17 +16,31 @@ const statuses = ['draft', 'published', 'closed', 'archived'] as const
 export default function FormList() {
   const { t, locale } = useMessages()
   const client = useApi()
+  const canRead = useWorkspacePermission('forms:read')
+  const canCreate = useWorkspacePermission('forms:create')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [filters, setFilters] = useState<FormFilter>({})
+  const [created, setCreated] = useState<FormMetadata | null>(null)
   const load = useCallback((cursor?: string | null, signal?: AbortSignal) => client.forms(cursor, signal, filters), [client, filters])
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
   const time = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short' })
   const title = t('navigation.forms')
 
   return <>
-    <PageHeading>{title}</PageHeading>
-    <form className="flex w-full flex-wrap items-end gap-3" onSubmit={event => {
+    <div className="flex w-full flex-wrap items-center justify-between gap-3">
+      <PageHeading>{title}</PageHeading>
+      {canCreate && <CreateFormDialog onCreated={form => {
+        setCreated(form)
+        setQuery('')
+        setStatus('all')
+        setFilters({})
+      }} />}
+    </div>
+    {created && <p role="status" className="rounded-lg border border-(--wf-color-border) bg-(--wf-color-surface) px-4 py-2">
+      {t('forms.created', { title: created.title })}
+    </p>}
+    {canRead && <><form className="flex w-full flex-wrap items-end gap-3" onSubmit={event => {
       event.preventDefault()
       const q = query.trim()
       const chosen = statuses.find(value => value === status)
@@ -45,7 +60,7 @@ export default function FormList() {
         setFilters({})
       }}>{t('forms.clear')}</Button>}
     </form>
-    <PagedTable<FormMetadata> key={JSON.stringify(filters)} heading={false} title={title}
+    <PagedTable<FormMetadata> key={JSON.stringify([filters, created?.id])} heading={false} title={title}
       empty={filters.q || filters.status ? t('forms.noMatches') : t('forms.empty')} load={load} columns={[
         { id: 'name', header: t('forms.name'), rowHeader: true, cell: form => <div className="grid min-w-0 gap-1 py-1">
           <strong className="break-words">{form.title}</strong>
@@ -55,6 +70,6 @@ export default function FormList() {
         { id: 'updated', header: t('forms.updated'), cell: form => (
           <time dateTime={form.updatedAt} title={time.format(new Date(form.updatedAt))}>{date.format(new Date(form.updatedAt))}</time>
         ) },
-      ]} />
+      ]} /></>}
   </>
 }

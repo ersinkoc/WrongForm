@@ -506,7 +506,7 @@ interface AiProviderDef {
 
 ### P2-T18 — Form listesi ve workspace gezinmesi
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T18a
+- Bağımlılık: P2-T03, P2-T18a, P2-T18b
 - Referans: `07 §4.4`
 - Dosyalar: `apps/admin/src/pages/forms/{list,create-dialog}.tsx`
 - İş: workspace ağacı, form kartları/listesi (durum, son düzenleme, versiyon), arama, filtre, oluşturma (boş, şablon, JSON içe aktarma, AI), çoğaltma, arşivleme.
@@ -520,6 +520,15 @@ interface AiProviderDef {
 - İş: Yetkili kullanıcıya form genel bakışını aç. Form adı ve slug araması, durum filtresi, tarih ve cursor sayfalamasını HTTP listesine bağla.
 - Kabul kriterleri: Gerçek tarayıcıda kuruluşun formları görünür. Arama ve durum filtresi birlikte çalışır, temizlendiğinde liste ilk sayfaya döner. Başka kuruluşa ait veya yetkisiz formlar görünmez.
 - Doğrulama: `pnpm verify` ve derleme geçti. PostgreSQL koşusundaki 56 test, kuruluş kapsamlı Chromium gezinmesini, birleşik filtreyi ve temizlemeyi doğruladı. Demo masaüstü ve 390 piksel mobil görünümünde açıldı.
+
+### P2-T18b — Yeni boş form oluşturma
+- [x] Durum
+- Bağımlılık: P2-T03a, P2-T18a
+- Referans: `07 §4.4`, ADR 0147
+- Dosyalar: `apps/admin/src/pages/forms/{list,create-dialog}.tsx`, SDK form istemcisi, Forms API ve yönetim tarayıcı testi
+- İş: Formlar sayfasındaki birincil eylemden başlıkla boş taslak oluştur. Tek yetkili hedefi seçili kullan, birden fazla hedefi adlarıyla göster.
+- Kabul kriterleri: Tek hedefte klavyeyle ad girip taslak oluşturulabilir. Birden fazla hedefte yalnız yetkili seçenekler görünür. Yetkisiz oturumda eylem görünmez. Kayıt listede taslak olarak görünür. Aynı istek tekrarında ikinci kayıt oluşmaz.
+- Doğrulama: `pnpm verify`, üretim derlemesi ve 56 PostgreSQL testi geçti. Chromium tek ve çok hedefi, salt okunur rolü ve yanıtı kaybolan oluşturma isteğinin tekrarını sınadı. 390 pikselde iki tema axe kontrolünden geçti.
 
 ### P2-T19 — Çıkış kapısı E2E senaryosu
 - [ ] Durum

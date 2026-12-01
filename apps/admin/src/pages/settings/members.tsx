@@ -2,10 +2,10 @@ import { v } from '@oxog/vld'
 import { Badge, Button } from '@wrongform/ui'
 import type { Revision, TenantMember, TenantRole } from '@wrongform/sdk'
 import { useCallback, useState } from 'react'
-import { useApi, useResource, useTenantPermissions } from '../../api.js'
+import { collectPages, useApi, useResource, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
-import { ChoiceField, collectPages, RecordDetails, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
+import { ChoiceField, RecordDetails, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 import styles from './settings.module.css'
 
 const roleId = v.string().regex(/^rol_[0-9A-HJKMNP-TV-Z]{26}$/u)

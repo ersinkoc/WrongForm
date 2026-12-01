@@ -1,7 +1,8 @@
 import { v } from '@oxog/vld'
-import { can, WfError } from '@wrongform/kernel'
+import { WfError } from '@wrongform/kernel'
 import {
-  createFormSchema, formIdSchema, formMetadataSchema, formStatusSchema, formsPageSchema, updateFormSchema,
+  createFormSchema, formIdSchema, formMetadataSchema, formStatusSchema, formsPageSchema, formWorkspaceOptionSchema,
+  formWorkspaceOptionsSchema, updateFormSchema,
 } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -10,10 +11,11 @@ import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
-import { requireFormWorkspace, withFormScope } from './form-access.js'
+import { allowedFormWorkspaces, requireFormWorkspace, withFormScope } from './form-access.js'
 import { formColumns, formTag, insertForm, loadForm, readForm, updateForm } from './form-records.js'
 
 const collectionPath = '/api/v1/forms'
+const workspacesCollection = 'form-workspaces'
 const formPath = '/api/v1/forms/{id}'
 const formId: HttpParameter = { in: 'path', name: 'id', required: true, schema: formIdSchema }
 const filters: readonly HttpParameter[] = [
@@ -37,9 +39,6 @@ export function createFormRoutes(kernel: TenantManagementKernel): readonly HttpR
       const query = searchParams.get('q')?.trim() || null
       const rows = await withScope(async (tx, scope) => {
         if (workspaceId !== null) await requireFormWorkspace(tx, scope, 'forms:read', workspaceId)
-        const allowed = can(scope.permissions, 'forms:read') ? null
-          : [...scope.permissions.workspaces].filter(([, grants]) => grants.has('forms:read')).map(([id]) => id)
-        if (allowed?.length === 0) throw new WfError('auth.forbidden', 'Permission to read forms is required')
         return tx.query(`
           SELECT ${formColumns} FROM core.forms f
           JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
@@ -50,9 +49,23 @@ export function createFormRoutes(kernel: TenantManagementKernel): readonly HttpR
             AND ($5::text IS NULL OR strpos(lower(f.title), lower($5)) > 0 OR strpos(f.slug, lower($5)) > 0)
             AND ($6::text IS NULL OR f.id > $6)
           ORDER BY f.id LIMIT $7
-        `, [scope.tenantId, allowed, workspaceId, status, query, after, limit + 1])
+        `, [scope.tenantId, allowedFormWorkspaces(scope, 'forms:read'), workspaceId, status, query, after, limit + 1])
       })
       return jsonResponse(page('forms', rows.map(readForm), limit), 200, noStore)
+    },
+  }, {
+    path: `${collectionPath}/workspace-options`, method: 'get', operationId: 'listFormWorkspaceOptions', summary: 'List locations for form creation',
+    authentication: 'required', parameters: paging,
+    responses: { 200: { description: 'Workspace options page', schema: formWorkspaceOptionsSchema } },
+    async handler({ request }) {
+      const { limit, after } = pagination(request, workspacesCollection, workspaceIdSchema)
+      const rows = await withScope((tx, scope) => tx.query(`
+        SELECT id, name FROM core.workspaces WHERE tenant_id = $1 AND archived_at IS NULL
+          AND ($2::text[] IS NULL OR id = ANY($2)) AND ($3::text IS NULL OR id > $3)
+        ORDER BY id LIMIT $4
+      `, [scope.tenantId, allowedFormWorkspaces(scope, 'forms:create'), after, limit + 1]))
+      const options = rows.map(row => formWorkspaceOptionSchema.parse(row))
+      return jsonResponse(page(workspacesCollection, options, limit), 200, noStore)
     },
   }, jsonBodyRoute({
     path: collectionPath, method: 'post', operationId: 'createForm', summary: 'Create a form and its initial draft',

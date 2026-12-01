@@ -3,11 +3,11 @@ import { v } from '@oxog/vld'
 import { Badge, Button } from '@wrongform/ui'
 import type { PlatformTenant, Revision } from '@wrongform/sdk'
 import { useCallback, useRef, useState } from 'react'
-import { RequestError, useAction, useApi, useResource } from '../../api.js'
+import { collectPages, RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { Link } from '../../router.js'
 import { PagedTable } from '../paged-table.js'
-import { ChoiceField, collectPages, RecordDetails, SettingsDialog, SettingsForm, TextField } from '../settings/settings-form.js'
+import { ChoiceField, RecordDetails, SettingsDialog, SettingsForm, TextField } from '../settings/settings-form.js'
 
 const editable = { name: v.string().trim().min(1).max(160), planId: v.string().min(1) }
 const slug = v.string().trim().regex(/^[a-z0-9][a-z0-9-]{1,47}$/u)

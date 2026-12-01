@@ -25,6 +25,15 @@ export function useTenantPermissions(): readonly string[] {
   return useContext(ProfileContext)?.permissions.tenant ?? []
 }
 
+export function hasPermission(profile: AccountProfile | null, permission: string, allowWorkspace = false): boolean {
+  return Boolean(profile?.activeTenantId && (profile.permissions.tenant.includes(permission)
+    || (allowWorkspace && Object.values(profile.permissions.workspaces).some(grants => grants.includes(permission)))))
+}
+
+export function useWorkspacePermission(permission: string): boolean {
+  return hasPermission(useContext(ProfileContext), permission, true)
+}
+
 export function useApi(): WrongformClient {
   const value = useContext(ApiContext)
   if (!value) throw new Error('Missing WrongForm client')
@@ -91,6 +100,27 @@ export function useAction() {
     finally { pending.current = false; setBusy(false) }
   }
   return { busy, error, run }
+}
+
+export function useCreationKey() {
+  const attempt = useRef<{ signature: string; key: string } | null>(null)
+  return (input: unknown) => {
+    const signature = JSON.stringify(input)
+    if (!attempt.current || attempt.current.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() }
+    return attempt.current.key
+  }
+}
+
+export async function collectPages<T>(load: (cursor?: string | null, signal?: AbortSignal) => Promise<{ items: T[]; nextCursor: string | null }>, signal: AbortSignal) {
+  const items: T[] = []
+  let cursor: string | null = null
+  do {
+    signal.throwIfAborted()
+    const page = await load(cursor, signal)
+    items.push(...page.items)
+    cursor = page.nextCursor
+  } while (cursor)
+  return items
 }
 
 export type Resource<T> = { readonly kind: 'loading' } | { readonly kind: 'error'; readonly error: unknown } | { readonly kind: 'ready'; readonly value: T }

@@ -230,6 +230,7 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | --- | --- | --- |
 | `GET /api/v1/forms` | `forms:read` | `?workspaceId&status&q` |
 | `POST /api/v1/forms` | `forms:create` | `{ title, workspaceId, from?: { templateId } \| { blank: true } \| { importSchema } }` |
+| `GET /api/v1/forms/workspace-options` | `forms:create` | Etkin hedef çalışma alanları `{ items: [{ id, name }], nextCursor }` |
 | `GET /api/v1/forms/:id` | `forms:read` | Meta + `draftRev` |
 | `PATCH /api/v1/forms/:id` | `forms:edit` | Başlık, slug, workspace, tema |
 | `DELETE /api/v1/forms/:id` | `forms:delete` | Yumuşak silme |
@@ -248,6 +249,8 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `GET /api/v1/registry` | `forms:read` | Tenant'ta etkin alan tipleri, validator'lar, fonksiyonlar, bloklar (builder açılışında) |
 
 Form meta verisi `{ id, workspaceId, slug, title, status, draftRev, currentVersionId, themeId, createdBy, createdAt, updatedAt }` biçimindedir. Liste yalnız okunabilir etkin çalışma alanlarındaki silinmemiş formları, kimliğe göre sayfalayarak döndürür. Belirli bir çalışma alanı filtresi açıkça yetkilendirilir. `q` başlık ve slug içinde büyük/küçük harften bağımsız düz metin arar. Aynı tenant içinde yetersiz çalışma alanı yetkisi 403, form bulunamadığında 404 döner.
+
+Çalışma alanı seçenekleri, kullanıcının form oluşturabileceği etkin çalışma alanlarını kimliğe göre sayfalar. Tenant genelinde veya alan kapsamındaki `forms:create` izni geçerlidir. Kimlik ve görünen ad dışında alan ayrıntısı sunulmaz. Kapsamı olmayan istek 403 döner. Oluşturma sırasında izin yeniden doğrulanır.
 
 `POST` boş şemayı oturum diliyle başlatır. Şablon sistem kapsamından veya aynı tenant'tan seçilir. İçe aktarılan ve şablondan gelen şemaların yapısı doğrulanır. Oluşturma 201 döner ve `Idempotency-Key` destekler. Boşlukları kırpılmış başlık 1–200 karakterdir ve ilk slug'ı oluşturur. Çakışmada yeni formun kimlik son eki kullanılır. Slug tenant içinde tektir ve başlık değiştiğinde korunur. Kullanımda olan bir slug seçildiğinde API `409 conflict.form_slug` döner.
 

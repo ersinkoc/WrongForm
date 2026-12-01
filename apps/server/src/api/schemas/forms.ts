@@ -16,6 +16,10 @@ export const formMetadataSchema = v.strictObject({
   createdAt: date, updatedAt: date,
 })
 export const formsPageSchema = v.strictObject({ items: v.array(formMetadataSchema), nextCursor: v.string().nullable() })
+export const formWorkspaceOptionSchema = v.strictObject({ id: workspaceIdSchema, name: v.string() })
+export const formWorkspaceOptionsSchema = v.strictObject({
+  items: v.array(formWorkspaceOptionSchema), nextCursor: v.string().nullable(),
+})
 const source = v.union([
   v.strictObject({ blank: v.literal(true) }),
   v.strictObject({ templateId: recordId }),

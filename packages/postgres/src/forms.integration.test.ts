@@ -13,6 +13,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
     const visible = newId('ws')
     const child = newId('ws')
     const hidden = newId('ws')
+    const archived = newId('ws')
     const foreign = newId('ws')
     const owner = newId('usr')
     const editor = newId('usr')
@@ -27,6 +28,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
       [root, tenant, foreign, other])
     await pool.query(`INSERT INTO core.workspaces (id, tenant_id, name, parent_id)
       VALUES ($1, $4, 'Visible', $5), ($2, $4, 'Child', $1), ($3, $4, 'Hidden', $5)`, [visible, child, hidden, tenant, root])
+    await pool.query(`INSERT INTO core.workspaces (id, tenant_id, name, parent_id, archived_at)
+      VALUES ($1, $2, 'Archived', $3, statement_timestamp())`, [archived, tenant, root])
     await pool.query(`INSERT INTO core.users (id, name, email, locale)
       VALUES ($1, 'Owner', 'owner@example.test', 'tr'), ($2, 'Editor', 'editor@example.test', 'en')`, [owner, editor])
     await pool.query(`INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES
@@ -76,6 +79,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
     }
 
     try {
+      const options = await request('/workspace-options')
+      expect(options.status).toBe(200)
+      expect(await options.json()).toEqual({ items: [
+        { id: root, name: 'Root' }, { id: visible, name: 'Visible' }, { id: child, name: 'Child' }, { id: hidden, name: 'Hidden' },
+      ].sort((a, b) => a.id.localeCompare(b.id)), nextCursor: null })
+      const scopedOptions = await request('/workspace-options?limit=1', { session: editorSession })
+      expect(scopedOptions.status).toBe(200)
+      const [firstLocation, secondLocation] = [{ id: visible, name: 'Visible' }, { id: child, name: 'Child' }]
+        .sort((a, b) => a.id.localeCompare(b.id))
+      const scopedPage = await scopedOptions.json()
+      expect(scopedPage).toEqual({ items: [firstLocation], nextCursor: expect.any(String) })
+      if (!scopedPage || typeof scopedPage !== 'object' || !('nextCursor' in scopedPage) || typeof scopedPage.nextCursor !== 'string') {
+        expect.unreachable('Missing location cursor')
+      }
+      expect(await (await request('/workspace-options?cursor=' + encodeURIComponent(scopedPage.nextCursor), { session: editorSession })).json())
+        .toEqual({ items: [secondLocation], nextCursor: null })
       const payload = { title: 'İş Başvurusu', workspaceId: child }
       const create = (body: object, key?: string) => request('', { method: 'POST', body, ...(key && { key }) }).then(response => readForm(response))
       const [first, second] = await Promise.all([create(payload, 'first-form'), create(payload)])
@@ -128,6 +147,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
       expect((await request(path)).status).toBe(404)
       expect(await pool.query('SELECT status, deleted_at FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenant, first.id]))
         .toEqual([{ status: 'archived', deleted_at: expect.any(Date) }])
+      await pool.query("UPDATE core.workspace_grants SET revoked_at = statement_timestamp() WHERE tenant_id = $1 AND id = 'editor-scope'", [tenant])
+      expect((await request('/workspace-options', { session: editorSession })).status).toBe(403)
     } finally { await server.stop() }
   })
 }, 25_000)

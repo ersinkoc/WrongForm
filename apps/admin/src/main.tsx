@@ -8,7 +8,7 @@ import { createRoot } from 'react-dom/client'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
 import './tailwind.css'
-import { ApiProvider, RequestError, TenantScope, useApi, useResource } from './api.js'
+import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResource } from './api.js'
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
@@ -36,13 +36,13 @@ const PlatformJobs = lazy(() => import('./pages/platform/jobs.js'))
 
 interface ProtectedPage extends NavigationPage {
   readonly component?: ComponentType
-  readonly permission?: string
+  readonly permission?: string | readonly string[]
   readonly allowWorkspace?: boolean
 }
 
 const pages: readonly ProtectedPage[] = [
   { path: homePath, label: 'navigation.home', icon: GridIcon },
-  { path: formsPath, label: 'navigation.forms', icon: FileIcon, component: FormList, permission: 'forms:read', allowWorkspace: true },
+  { path: formsPath, label: 'navigation.forms', icon: FileIcon, component: FormList, permission: ['forms:read', 'forms:create'], allowWorkspace: true },
   { path: '/admin/settings/general', label: 'navigation.general', component: Organization, group: 'organization', icon: BuildingIcon, permission: 'tenant:read' },
   { path: '/admin/settings/members', label: 'navigation.members', component: Members, group: 'organization', icon: UsersIcon, permission: 'members:manage' },
   { path: '/admin/settings/roles', label: 'navigation.roles', component: Roles, group: 'organization', icon: ShieldIcon, permission: 'roles:manage' },
@@ -61,8 +61,8 @@ const pages: readonly ProtectedPage[] = [
 function allowed(profile: AccountProfile, page: ProtectedPage): boolean {
   if (page.group === 'platform') return profile.user.isPlatformAdmin
   const { permission } = page
-  return !permission || (profile.activeTenantId !== null && (profile.permissions.tenant.includes(permission)
-    || (page.allowWorkspace === true && Object.values(profile.permissions.workspaces).some(grants => grants.includes(permission)))))
+  return !permission || (typeof permission === 'string' ? [permission] : permission)
+    .some(value => hasPermission(profile, value, page.allowWorkspace))
 }
 
 function Loading() {

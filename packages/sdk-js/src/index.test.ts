@@ -16,6 +16,25 @@ test('lists forms with encoded search, status, cursor and tenant context', async
   expect(request?.signal).toBe(signal)
 })
 
+test('paginates draft destinations and keeps the idempotency key on creation', async () => {
+  const form = { id: 'frm_fixture', workspaceId: 'ws_fixture', slug: 'request', title: 'Request', status: 'draft', draftRev: 0,
+    currentVersionId: null, themeId: null, createdBy: 'usr_fixture', createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z' }
+  const destinations = { items: [{ id: 'ws_fixture', name: 'Project' }], nextCursor: null }
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json(destinations)).mockResolvedValueOnce(Response.json(form, { status: 201 }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf' })
+  await expect(client.formWorkspaceOptions('cursor')).resolves.toEqual(destinations)
+  expect(fetch.mock.calls[0]?.[0]).toBe('/api/v1/forms/workspace-options?cursor=cursor')
+  const input = { title: 'Request', workspaceId: 'ws_fixture' }
+  await expect(client.createBlankForm(input, 'draft-key')).resolves.toEqual(form)
+  const [path, request] = fetch.mock.calls[1] ?? []
+  expect(path).toBe('/api/v1/forms')
+  expect(request).toMatchObject({ method: 'POST', body: JSON.stringify(input) })
+  expect(new Headers(request?.headers).get('idempotency-key')).toBe('draft-key')
+  expect(new Headers(request?.headers).get('x-wf-csrf')).toBe('csrf')
+  expect(new Headers(request?.headers).get('x-wf-tenant')).toBe('tnt_fixture')
+})
+
 test('encodes an audit filter alongside the cursor and keeps the tenant and abort signal', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ items: [], nextCursor: null }))
   const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture' })

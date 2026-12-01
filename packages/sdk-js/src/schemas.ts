@@ -25,14 +25,19 @@ export const tenantSchema = v.object({ id: v.string(), slug: v.string(), name: v
 })
 export const usageSchema = v.object({ usage: v.object({ members: v.number() }), limits: v.object({ members: v.number().nullable() }) })
 const formStatus = v.enum(['draft', 'published', 'closed', 'archived'])
-const formMetadata = v.object({
+export const formMetadata = v.object({
   id: v.string(), workspaceId: v.string(), title: v.string(), slug: v.string(), status: formStatus,
   draftRev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER), currentVersionId: v.string().nullable(),
   themeId: v.string().nullable(), createdBy: v.string(), createdAt: v.iso.datetime({ offset: true }), updatedAt: v.iso.datetime({ offset: true }),
 })
 export const formsSchema = v.object({ items: v.array(formMetadata), nextCursor: v.string().nullable() })
+const formWorkspaceOption = v.object({ id: v.string(), name: v.string() })
+export const formWorkspaceOptionsSchema = v.object({
+  items: v.array(formWorkspaceOption), nextCursor: v.string().nullable(),
+})
 export type FormStatus = v.infer<typeof formStatus>
 export type FormMetadata = v.infer<typeof formMetadata>
+export type FormWorkspaceOption = v.infer<typeof formWorkspaceOption>
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 export const pluginSchema = v.object({ id: v.string(), version: v.string(), displayName: v.record(v.string()), description: v.record(v.string()),
   status: v.enum(['installed', 'disabled', 'failed']), enabled: v.boolean(), configuredEnabled: v.boolean(), dependsOn: strings,

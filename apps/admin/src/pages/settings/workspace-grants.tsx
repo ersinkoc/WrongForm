@@ -2,10 +2,10 @@ import { v } from '@oxog/vld'
 import { Button } from '@wrongform/ui'
 import type { Revision, Workspace, WorkspaceGrant } from '@wrongform/sdk'
 import { useCallback, useState } from 'react'
-import { useApi, useResource, useTenantPermissions } from '../../api.js'
+import { collectPages, useApi, useResource, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
-import { ChoiceField, collectPages, PermissionFields, RecordDetails, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
+import { ChoiceField, PermissionFields, RecordDetails, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 
 const grantForm = v.strictObject({ principalId: v.string().regex(/^(usr|rol)_[0-9A-HJKMNP-TV-Z]{26}$/u), permissions: v.array(v.string()).min(1) })
 

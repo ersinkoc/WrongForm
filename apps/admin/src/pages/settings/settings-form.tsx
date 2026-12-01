@@ -3,9 +3,9 @@ import { v } from '@oxog/vld'
 import { Button, Checkbox, Dialog, Field, Input, Select } from '@wrongform/ui'
 import type { InputProps } from '@wrongform/ui'
 import type { Revision } from '@wrongform/sdk'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
-import { RequestError, useAction, useResource } from '../../api.js'
+import { RequestError, useAction, useCreationKey, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import styles from './settings.module.css'
 
@@ -22,14 +22,12 @@ export function SettingsForm<T>({ initial, schema, save, children, submitLabel }
   const { t } = useMessages()
   const { busy, error, run } = useAction()
   const [invalid, setInvalid] = useState(false)
-  const attempt = useRef<{ signature: string; key: string } | null>(null)
+  const creationKey = useCreationKey()
   const form = useForm<Draft>({ initialValues: initial, onSubmit: values => run(async () => {
     const parsed = schema.safeParse(values)
     setInvalid(!parsed.success)
     if (!parsed.success) return
-    const signature = JSON.stringify(parsed.data)
-    if (attempt.current?.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() }
-    await save(parsed.data, attempt.current.key)
+    await save(parsed.data, creationKey(parsed.data))
   }) })
   return <form className={styles.form} aria-busy={busy} onSubmit={event => {
     event.preventDefault()
@@ -110,16 +108,4 @@ export function RemoveAction({ label, remove }: { readonly label: string; readon
     <Button variant="danger" disabled={busy} onClick={() => void run(remove)}>{t('settings.confirm')}</Button>
     <Button variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>{t('settings.cancel')}</Button>
   </div>
-}
-
-export async function collectPages<T>(load: (cursor?: string | null, signal?: AbortSignal) => Promise<{ items: T[]; nextCursor: string | null }>, signal: AbortSignal) {
-  const items: T[] = []
-  let cursor: string | null = null
-  do {
-    signal.throwIfAborted()
-    const page = await load(cursor, signal)
-    items.push(...page.items)
-    cursor = page.nextCursor
-  } while (cursor)
-  return items
 }

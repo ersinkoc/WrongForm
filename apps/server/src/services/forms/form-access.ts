@@ -33,6 +33,13 @@ export function requireFormPermission(scope: FormScope, permission: Permission, 
   }
 }
 
+export function allowedFormWorkspaces(scope: FormScope, permission: Permission): string[] | null {
+  if (can(scope.permissions, permission)) return null
+  const allowed = [...scope.permissions.workspaces].filter(([, grants]) => grants.has(permission)).map(([id]) => id)
+  if (!allowed.length) throw new WfError('auth.forbidden', 'Permission is required in a workspace')
+  return allowed
+}
+
 export async function requireFormWorkspace(tx: SqlExecutor, scope: FormScope, permission: Permission, workspaceId: string): Promise<void> {
   requireFormPermission(scope, permission, workspaceId)
   const [workspace] = await tx.query(
