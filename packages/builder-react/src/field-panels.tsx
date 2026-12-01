@@ -2,7 +2,7 @@ import { paletteLabel } from '@wrongform/builder-core'
 import type { BuilderField, BuilderProperty, Node, NodeDefinition, NodeId, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, ClockIcon, DropdownMenu, Field, FileIcon, IconButton, Input, LayersIcon, MoreIcon, NumberIcon, SearchIcon, Select, StarIcon, Switch, Tabs, TextIcon, TrashIcon } from '@wrongform/ui'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { DraggableField } from './canvas.js'
 import { FieldOptions } from './field-options.js'
 import styles from './builder.module.css'
@@ -11,6 +11,25 @@ type Translate = FormViewProps['t']
 export interface OutlineEntry { readonly node: Node; readonly depth: number }
 export type FieldAction = 'duplicate' | 'remove'
 const kindIcons = { clock: ClockIcon, number: NumberIcon, star: StarIcon, text: TextIcon } as const
+const categories = ['basic', 'choice', 'date', 'media', 'structure', 'computed', 'display', 'locale', 'payment', 'other'] as const
+
+function paletteGroups(fields: readonly BuilderField[], locale: string, query: string, t: Translate) {
+  const groups = new Map<string, { heading: string; fields: BuilderField[] }>()
+  for (const field of fields) {
+    const category = categories.find(item => item === field.category) ?? 'other'
+    const heading = t(`builder.category.${category}`)
+    const matches = [paletteLabel(field.label, locale), field.id.split('/').at(-1) ?? '', heading]
+      .some(value => value.toLocaleLowerCase(locale).includes(query))
+    if (!matches) continue
+    const group = groups.get(category)
+    if (group) group.fields.push(field)
+    else groups.set(category, { heading, fields: [field] })
+  }
+  return categories.flatMap(category => {
+    const group = groups.get(category)
+    return group ? [{ ...group, category }] : []
+  })
+}
 
 function FieldPalette({ fields, locale, add, drag, t }: {
   readonly fields: readonly BuilderField[]
@@ -20,30 +39,37 @@ function FieldPalette({ fields, locale, add, drag, t }: {
   readonly t: Translate
 }) {
   const [search, setSearch] = useState('')
+  const headingId = useId()
   const query = search.trim().toLocaleLowerCase(locale)
-  const visible = fields.filter(field => paletteLabel(field.label, locale).toLocaleLowerCase(locale).includes(query))
+  const groups = paletteGroups(fields, locale, query, t)
   return <div className="grid min-w-0 gap-4">
     <Field label={t('builder.searchFields')} className={styles.searchLabel}>{control => <span className={styles.searchBox}>
       <SearchIcon width={16} height={16} />
       <Input {...control} aria-label={t('builder.searchFields')} placeholder={t('builder.searchFields')} type="search"
-        value={search} onChange={event => setSearch(event.currentTarget.value)} />
+        value={search} onChange={event => setSearch(event.currentTarget.value)} data-field-search aria-keyshortcuts="/" />
+      {drag && <kbd aria-hidden="true">/</kbd>}
     </span>}</Field>
-    {visible.length ? <ul className={styles.items}>{visible.map(field => {
-      const label = paletteLabel(field.label, locale)
-      const Icon = field.icon && Object.hasOwn(kindIcons, field.icon) ? kindIcons[field.icon as keyof typeof kindIcons] : FileIcon
-      const button = <button type="button" className={styles.paletteItem} onClick={() => add(field)} aria-label={t('builder.addField', { field: label })}>
-          <span className={styles.fieldIcon}><Icon width={17} height={17} /></span>
-          <span>{label}</span><AddIcon className={styles.trailingIcon} width={16} height={16} />
-        </button>
-      return drag
-        ? <DraggableField key={field.id} id={field.id} label={t('builder.dragField', { field: label })}
-          instructions={t('builder.moveInstructions')}>{button}</DraggableField>
-        : <li key={field.id}>{button}</li>
-    })}</ul> : <p className={styles.hint}>{t(query ? 'builder.noMatches' : 'builder.noFields')}</p>}
+    {groups.length ? groups.map(({ category, fields, heading }) =>
+      <section key={category} aria-labelledby={`${headingId}-${category}`}>
+        <h2 className={styles.paletteGroupTitle} id={`${headingId}-${category}`}>{heading}</h2>
+        <ul className={styles.items}>{fields.map(field => {
+          const label = paletteLabel(field.label, locale)
+          const Icon = field.icon && Object.hasOwn(kindIcons, field.icon) ? kindIcons[field.icon as keyof typeof kindIcons] : FileIcon
+          const button = <button type="button" className={styles.paletteItem} onClick={() => add(field)} aria-label={t('builder.addField', { field: label })}>
+            <span className={styles.fieldIcon}><Icon width={17} height={17} /></span>
+            <span>{label}</span><AddIcon className={styles.trailingIcon} width={16} height={16} />
+          </button>
+          return drag
+            ? <DraggableField key={field.id} id={field.id} label={t('builder.dragField', { field: label })}
+              instructions={t('builder.moveInstructions')}>{button}</DraggableField>
+            : <li key={field.id}>{button}</li>
+        })}</ul>
+      </section>,
+    ) : <p className={styles.hint} role="status">{t(query ? 'builder.noMatches' : 'builder.noFields')}</p>}
   </div>
 }
 
-export function Tools({ fields, locale, pageNodes, selected, label, add, pick, edit, drag = false, t }: {
+export function Tools({ fields, locale, pageNodes, selected, label, add, pick, edit, drag = false, outline, onOutline, t }: {
   readonly fields: readonly BuilderField[]
   readonly locale: string
   readonly pageNodes: readonly OutlineEntry[]
@@ -53,10 +79,11 @@ export function Tools({ fields, locale, pageNodes, selected, label, add, pick, e
   readonly pick: (id: NodeId) => void
   readonly edit: boolean
   readonly drag?: boolean
+  readonly outline: boolean
+  readonly onOutline: (outline: boolean) => void
   readonly t: Translate
 }) {
-  const [tab, setTab] = useState('fields')
-  return <Tabs.Root value={edit ? tab : 'outline'} onValueChange={setTab}>
+  return <Tabs.Root value={!edit || outline ? 'outline' : 'fields'} onValueChange={value => onOutline(value === 'outline')}>
     <Tabs.List aria-label={t('builder.tools')} className={styles.toolTabs}>
       {edit && <Tabs.Trigger value="fields">{t('builder.fields')}</Tabs.Trigger>}
       <Tabs.Trigger value="outline">{t('builder.outline')}</Tabs.Trigger>

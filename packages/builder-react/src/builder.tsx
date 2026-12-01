@@ -75,8 +75,10 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const [previewWidth, setPreviewWidth] = useState<PreviewWidth>('desktop')
   const [previewRun, restartPreview] = useState(0)
   const [drawer, setDrawer] = useState<Drawer | null>(null)
+  const [outline, setOutline] = useState(false)
   const focusReturn = useRef<HTMLElement | null>(null)
   const canvasRef = useRef<HTMLElement>(null)
+  const toolsRef = useRef<HTMLElement>(null)
   const dialogContent = useRef<HTMLDivElement>(null)
   const inspectorTitle = useRef<HTMLHeadingElement>(null)
   const drawerClose = useRef<HTMLButtonElement>(null)
@@ -109,12 +111,21 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     return () => { window.removeEventListener('beforeunload', warn) }
   }, [pending.length])
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.altKey || !(event.target instanceof Element)
+    if (event.defaultPrevented || event.altKey || event.isComposing || !(event.target instanceof Element)
       || event.target.closest(`${textControls}, [role="menu"], [role="listbox"], [data-dragging]`)) return
     const modal = event.target.closest('[role="dialog"]')
     if (modal && modal !== dialogContent.current) return
     const key = event.key.toLowerCase()
     const command = event.metaKey || event.ctrlKey
+    if (key === '/' && !modal && !command && !event.shiftKey) {
+      event.preventDefault()
+      if (!event.repeat) {
+        setOutline(false)
+        if (compact) showDrawer('palette')
+        else requestAnimationFrame(() => toolsRef.current?.querySelector<HTMLInputElement>('[data-field-search]')?.focus())
+      }
+      return
+    }
     if (selected && !event.shiftKey && ((command && key === 'd') || (!command && key === 'delete'))) {
       event.preventDefault()
       if (!event.repeat) {
@@ -252,7 +263,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }
 
   const tools = (drag = false) => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds}
-    label={label} add={add} pick={pick} edit={edit} drag={drag} t={t} />
+    label={label} add={add} pick={pick} edit={edit} drag={drag} outline={outline} onOutline={setOutline} t={t} />
   const properties = selected && fields.find(field => field.id === selected.type && field.version === selected.typeVersion)?.properties
   const definition = selected && registry(selected.type, selected.typeVersion)
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}
@@ -300,7 +311,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       <Tabs.Content value="design" className={styles.modePanel}>
         <CanvasDragProvider page={edit ? page : undefined} fields={fields} add={add} move={move} movePage={movePage}>
           <div className={styles.workspace} data-readonly={!edit || undefined}>
-            {!compact && <aside className={styles.tools} aria-label={t('builder.tools')}>{tools(edit && Boolean(page))}</aside>}
+            {!compact && <aside className={styles.tools} aria-label={t('builder.tools')} ref={toolsRef}>{tools(edit && Boolean(page))}</aside>}
             <section className={styles.canvas} aria-label={t('builder.canvas')} ref={canvasRef}>
               <div className={styles.canvasTop}>
                 <PageStrip {...pageStrip} sortable={edit && schema.pages.length > 1} actions={edit && <>

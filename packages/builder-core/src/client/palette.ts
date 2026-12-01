@@ -6,6 +6,7 @@ import type { BuilderProperty } from './catalog-properties.js'
 export interface BuilderField {
   readonly id: NodeType
   readonly version: number
+  readonly category?: string
   readonly icon?: string
   readonly label: Text
   readonly defaultProps: FieldNode['props']
@@ -17,7 +18,7 @@ export function parseBuilderField(entry: Omit<BuilderField, 'id' | 'properties'>
   if (!type.success) return
   const properties = catalogProperties(entry.propsSchema)
   return { id: type.data, version: entry.version, label: entry.label, defaultProps: entry.defaultProps,
-    ...(entry.icon && { icon: entry.icon }), ...(properties.length && { properties }) }
+    ...(entry.category && { category: entry.category }), ...(entry.icon && { icon: entry.icon }), ...(properties.length && { properties }) }
 }
 
 export function paletteLabel(label: Text, locale: string): string {

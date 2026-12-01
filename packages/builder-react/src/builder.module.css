@@ -116,6 +116,23 @@
 .searchBox { position: relative; display: block; min-inline-size: 0; }
 .searchBox > svg { position: absolute; inset-block-start: 50%; inset-inline-start: .8rem; transform: translateY(-50%); color: var(--wf-color-muted); }
 .searchBox > input { padding-inline-start: 2.25rem; min-inline-size: 0; background: var(--editor-raised); border-color: var(--editor-line); }
+.searchBox:has(kbd) > input { padding-inline-end: 2rem; }
+.searchBox > kbd {
+  display: none;
+  position: absolute;
+  inset-inline-end: .55rem;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  min-inline-size: 1.15rem;
+  border: 1px solid var(--editor-line);
+  border-radius: .3rem;
+  color: var(--wf-color-muted);
+  text-align: center;
+  font-size: .73rem;
+  pointer-events: none;
+}
+.searchBox > input:placeholder-shown:not(:focus) + kbd { display: block; }
+.paletteGroupTitle { margin: 0 0 .45rem .15rem; color: var(--wf-color-muted); font-size: .78rem; font-weight: 650; }
 .paletteItem, .outlineItem {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
