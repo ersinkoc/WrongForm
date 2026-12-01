@@ -2,7 +2,8 @@ import { defineRuntime } from '@wrongform/plugin-sdk/client'
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
 import { Input, Textarea } from '@wrongform/ui'
 import { useState } from 'react'
-import { registerTextFields } from './register.js'
+import { NumberControl } from './number-control.js'
+import { registerCoreFields } from './register.js'
 import type { ShortTextProps } from './types/text.js'
 import type { LongTextProps } from './types/textarea.js'
 
@@ -44,7 +45,8 @@ export function LongText(field: FieldRendererProps<LongTextProps, string>) {
 }
 
 export default defineRuntime(ctx => {
-  registerTextFields(ctx)
+  registerCoreFields(ctx)
   ctx.fields.registerRenderer('text', ShortText)
   ctx.fields.registerRenderer('textarea', LongText)
+  ctx.fields.registerRenderer('number', NumberControl)
 })

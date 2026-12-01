@@ -262,6 +262,8 @@ Engine, veri kümesi satırlarını veya eklenti seçeneklerini çağırandan al
 
 Ülke paketleri ek tipler getirir (`locale-tr/tckn`, `locale-tr/vkn`, `locale-tr/iban`, `locale-ee/isikukood` ...), ödeme eklentileri `payment-*/payment` tipini.
 
+`core-fields/number` sonlu JSON sayısı saklar. `min` ve `max` dahildir. `step`, `min` verilmişse `min`, aksi halde sıfırdan başlayan pozitif artımdır. `decimals` verildiğinde 0–15 arasındaki ondalık basamak sınırı uygulanır. Basamak ve artım karşılaştırmaları kayan nokta hatası için sayının büyüklüğüne göre tolerans kullanır. `unit` ve `thousandsSeparator` görünümü etkiler. Binlik ayırıcı, odak dışındaki değeri formun diliyle biçimlendirir. Dışa aktarım sayı değerini korur. Bkz. [ADR 0159](../adr/0159-core-number-field.md).
+
 ## 8. Çok dillilik
 
 - Form metinleri her `Text` içinde dil başına tutulur.

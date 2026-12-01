@@ -15,7 +15,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.1.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.2.0', trust: 'core' } as const
 
 async function localPort() {
   const listener = createServer().listen(0, '127.0.0.1')
@@ -116,8 +116,12 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await page.getByRole('button', { name: 'Redo', exact: true }).press('Enter')
           await browserExpect(canvas.getByText('Long text', { exact: true })).toBeVisible()
           await browserExpect(draft).toBeVisible()
+          await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
+          await browserExpect(canvas.getByText('Number', { exact: true })).toBeVisible()
+          await browserExpect(draft).toBeVisible()
           await page.reload()
           await browserExpect(canvas.getByText('Contact name', { exact: true })).toBeVisible()
+          await browserExpect(canvas.getByText('Number', { exact: true })).toBeVisible()
 
           await page.setViewportSize({ width: 390, height: 844 })
           await browserExpect(page.getByRole('button', { name: 'Add Short text', exact: true })).toBeVisible()
