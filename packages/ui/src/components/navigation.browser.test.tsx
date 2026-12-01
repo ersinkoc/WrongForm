@@ -93,7 +93,7 @@ test.each(['ltr', 'rtl'] as const)('operates menus, tabs and accordion panels in
     await userEvent.keyboard(arrow)
     const download = page.getByRole('menuitem', { name: 'Download' })
     await expect.element(download).toHaveFocus()
-    await download.click()
+    await userEvent.keyboard('{Enter}')
     await expect.element(actions).toHaveFocus()
     expect(onDownload).toHaveBeenCalledOnce()
 

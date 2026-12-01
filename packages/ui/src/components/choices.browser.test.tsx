@@ -65,7 +65,10 @@ test.each(['ltr', 'rtl'] as const)('checks keyboard, form values and accessibili
     expect(getComputedStyle(listbox.element()).colorScheme).toBe(dir === 'rtl' ? 'dark' : 'light')
     expect((await axe.run(listbox.element(), { runOnly: tags })).violations).toEqual([])
     await expect.element(page.getByRole('option', { name: 'Retired' })).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.keyboard('{ArrowDown}{Enter}')
+    await expect.element(page.getByRole('option', { name: 'Starter' })).toHaveFocus()
+    await userEvent.keyboard('{ArrowDown}')
+    await expect.element(page.getByRole('option', { name: 'Business' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
     await expect.element(plan).toHaveFocus()
     await expect.element(plan).toHaveTextContent('Business')
 
