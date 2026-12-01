@@ -7,6 +7,8 @@ export { createBuilderStore } from './client/store.js'
 export type { BuilderRecovery, BuilderRejection, BuilderSnapshot, BuilderStore, BuilderStoreOptions, DispatchOptions } from './client/store.js'
 export type { BuilderDraft, BuilderHistory, BuilderReceipt, BuilderTransport, TransportFailure } from './client/transport.js'
 export type { SelectionMode } from './client/selection.js'
+export { builderClipboardType, readBuilderClipboard, writeBuilderClipboard } from './client/clipboard.js'
+export type { ClipboardPayload } from './client/clipboard.js'
 export {
   draftEnvelopeSchema, draftHistorySchema, draftReceiptSchema, draftRequestSchema,
   draftResponseSchema, revisionQuerySchema, revisionSchema,

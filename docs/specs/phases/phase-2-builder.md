@@ -147,7 +147,7 @@ interface BuilderStore {
 - **HTTP eşitlemesi:** `createHttpBuilderTransport` tenant kimliğiyle aynı origin'deki form API'sini kullanır. Beş saniyede bir geçmişi sorgular ve geçici erişim hatasından sonra aynı gönderimi dener. Yeniden eşitlemede `GET /draft` ile güncel snapshot alınır. Doğrulanmış makbuzlar işlenir. Kalan yerel işlemler oturum belleğindeki `snapshot.recovery` içinde eski görünümle birlikte saklanır. Sonucu belirsiz bir gönderim `uncertainTxId` olarak kaydedilir. Bkz. [ADR 0141](../../adr/0141-builder-http-resync.md).
 - **Seçim:** `replace`, `add` ve `toggle` kipleri görünür taslakta bulunan node kimliklerini kullanır. Silinen kimlikler seçimden düşer. Store snapshot referansı iki değişiklik arasında sabittir.
 - **Undo/redo:** `@oxog/statekeeper` command stratejisi. Her yerel transaction için kaydedilen `inverse` op'lar, geri alma anında araya giren uzak op'lara göre dönüştürülür; düşen op'lar varsa kullanıcıya "kısmen geri alındı" bildirimi. Undo yeni bir transaction olarak gönderilir (`label: "Geri al: …"`). Sadece kullanıcının kendi transaction'ları geri alınır; AI transaction'ı kabul eden kullanıcının sayılır.
-- **Pano:** `ClipboardPayload = { kind: 'wrongform/nodes', version: 1, fragment: BlockFragment }`; sistem panosuna JSON + düz metin (etiketler) olarak yazılır; yapıştırmada id'ler yenilenir, key çakışması çözülür (`schema/fragment.ts`).
+- **Pano:** `ClipboardPayload = { kind: 'wrongform/nodes', version: 1, fragment: BlockFragment, sourceRepeats?: Record<NodeId, NodeId[]> }`. Seçilen alt ağaçlar form sırasıyla kopyalanır. Birlikte seçilen ata ve torun tek alt ağaç olarak alınır. `sourceRepeats`, her fragment kökü için varsa en yakın iki kaynak repeat kimliğini içerir. ClipboardEvent üzerinden JSON ve düz metin etiketler yazılır. Yapıştırma yeni kimlikler üretir, hedef kapsamdaki anahtarları ayırır ve bütün eklemeleri tek transaction'a koyar. Bkz. [ADR 0142](../../adr/0142-builder-clipboard.md).
 
 ### 2.6 Builder arayüzü
 
@@ -348,11 +348,23 @@ interface AiProviderDef {
 
 ### P2-T05c — Undo, redo ve pano
 - [ ] Durum
-- Bağımlılık: P2-T05a
+- Bağımlılık: P2-T05ca, P2-T05cb
 - Referans: §2.5
-- Dosyalar: `packages/builder-core/src/client/{store,history,clipboard}.ts`
-- İş: Statekeeper komut geçmişi, uzak değişikliklerden sonra undo/redo ve form panosu.
-- Kabul kriterleri: Undo sonrası uzak değişiklik korunur. Kısmi geri alma bildirilir. Yapıştırma yeni node kimlikleri üretir.
+
+### P2-T05ca — Form panosu
+- [x] Durum
+- Bağımlılık: P2-T05a
+- Referans: §2.5, `04 §11`, `05 §2`, ADR 0142
+- Dosyalar: `packages/builder-core/src/client/{store,clipboard,clipboard-expressions}.ts`, `packages/schema/src/{fragment,checks/forest}.ts`
+- İş: Seçimi fragment olarak kopyala, pano biçimlerini destekle ve hedef kapsama atomik yapıştır.
+- Kabul kriterleri: Yapıştırma yeni node kimlikleri üretir. Hedef anahtar çakışmaları çözülür. Kopyalanan alanlara bağlanan ifadeler doğru kapsamda kalır.
+
+### P2-T05cb — Undo ve redo
+- [ ] Durum
+- Bağımlılık: P2-T05a, P2-T05b
+- Referans: §2.5
+- İş: Statekeeper komut geçmişi ve uzak değişikliklerden sonra undo/redo.
+- Kabul kriterleri: Undo sonrası uzak değişiklik korunur. Undo gönderilirken araya giren uzak yazı korunur. Kısmi geri alma bildirilir.
 
 ### P2-T05d — WebSocket taşıma
 - [ ] Durum

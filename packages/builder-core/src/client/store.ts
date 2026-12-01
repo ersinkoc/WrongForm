@@ -3,7 +3,9 @@ import { newId } from '@wrongform/schema'
 import type { FormSchema, NodeId } from '@wrongform/schema'
 import { apply } from '../ops/apply.js'
 import { rebase } from '../ops/transform.js'
-import type { NodeRegistry, Op, OpEnvelope, Transaction } from '../ops/types.js'
+import type { NodeRegistry, Op, OpEnvelope, ParentRef, Transaction } from '../ops/types.js'
+import { copyNodes, pasteNodes } from './clipboard.js'
+import type { ClipboardPayload } from './clipboard.js'
 import { activeSelection, changeSelection } from './selection.js'
 import type { SelectionMode } from './selection.js'
 import type { BuilderDraft, BuilderHistory, BuilderReceipt, BuilderTransport, TransportFailure } from './transport.js'
@@ -40,6 +42,8 @@ export interface BuilderStore {
   getSnapshot(): BuilderSnapshot
   dispatch(ops: readonly Op[], options?: DispatchOptions): void
   select(ids: readonly NodeId[], mode?: SelectionMode): void
+  copy(): ClipboardPayload
+  paste(payload: ClipboardPayload, target: ParentRef, index: number): void
   subscribe(listener: () => void): () => void
   connect(transport: BuilderTransport): () => void
   disconnect(): void
@@ -217,34 +221,45 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     })
   }
 
+  function dispatch(ops: readonly Op[], { label, source = 'user' }: DispatchOptions = {}) {
+    if (!ops.length) return
+    const txId = newId('tx')
+    let updated = snapshot.schema
+    const envelopes: OpEnvelope[] = []
+    for (const op of ops) {
+      const opId = newId('op')
+      let captured: Op
+      try {
+        captured = structuredClone(op)
+      } catch {
+        onRejected?.({ txId, opId, code: 'invalid_op' })
+        return
+      }
+      const result = apply(updated, captured, registry)
+      if (!result.success) {
+        const { code, path } = result.error
+        onRejected?.({ txId, opId, code, ...(path && { path }) })
+        return
+      }
+      updated = result.data.schema
+      envelopes.push({ opId, op: captured })
+    }
+    const tx: Transaction = { txId, baseRev: snapshot.rev, source, ops: envelopes, ...(label !== undefined && { label }) }
+    publish({ ...snapshot, schema: updated, pending: [...snapshot.pending, tx], selection: activeSelection(updated, snapshot.selection) })
+    schedule()
+  }
+
   return {
     getSnapshot: () => snapshot,
-    dispatch(ops, { label, source = 'user' } = {}) {
-      if (!ops.length) return
-      const txId = newId('tx')
-      let updated = snapshot.schema
-      const envelopes: OpEnvelope[] = []
-      for (const op of ops) {
-        const opId = newId('op')
-        let captured: Op
-        try {
-          captured = structuredClone(op)
-        } catch {
-          onRejected?.({ txId, opId, code: 'invalid_op' })
-          return
-        }
-        const result = apply(updated, captured, registry)
-        if (!result.success) {
-          const { code, path } = result.error
-          onRejected?.({ txId, opId, code, ...(path && { path }) })
-          return
-        }
-        updated = result.data.schema
-        envelopes.push({ opId, op: captured })
+    dispatch,
+    copy: () => copyNodes(snapshot.schema, snapshot.selection),
+    paste(payload, target, index) {
+      const result = pasteNodes(snapshot.schema, payload, target, index)
+      if (result.success) dispatch(result.data)
+      else if (onRejected) {
+        const { code, path } = result.error
+        onRejected({ txId: newId('tx'), opId: newId('op'), code, ...(path && { path }) })
       }
-      const tx: Transaction = { txId, baseRev: snapshot.rev, source, ops: envelopes, ...(label !== undefined && { label }) }
-      publish({ ...snapshot, schema: updated, pending: [...snapshot.pending, tx], selection: activeSelection(updated, snapshot.selection) })
-      schedule()
     },
     select(ids, mode = 'replace') {
       const selection = changeSelection(snapshot.schema, snapshot.selection, ids, mode)

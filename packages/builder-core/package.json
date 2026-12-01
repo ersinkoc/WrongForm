@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@oxog/vld": "3.3.3",
+    "@wrongform/engine": "workspace:*",
     "@wrongform/schema": "workspace:*",
     "@wrongform/sdk": "workspace:*"
   },

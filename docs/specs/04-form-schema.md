@@ -320,6 +320,8 @@ Forma eklenirken node id'leri yeniden üretilir, data key çakışması varsa `_
 
 `instantiateFragment` hedef kapsamdaki data key'leri alır. Önce çakışmayan özgün anahtarları ayırır, ardından çakışan kök kapsamı anahtarları için boş olan ilk sayısal son eki seçer. Anahtarlar 64 karakter sınırına sığdırılır. İç repeat kapsamları kendi anahtarlarını korur. Fonksiyon eski-yeni node kimliği ve data key eşlemelerini döndürür. İfade referanslarının kapsam duyarlı güncellemesi builder'ın engine parser'ı kullanan op aşamasında gerçekleşir.
 
+Pano fragment'ı birden fazla kaynak repeat kapsamında seçilmiş kökler taşıyabilir. `instantiateFragment`, `rootScopes` için kök node kimliğinden kaynak repeat kimliğine eşleme alır. Kaynak anahtarları kendi kapsamlarında doğrulanır. Hedefe birleşirken aynı adı isteyen kök kapsamı alanları fragment sırasına göre ayrılır. Bkz. [ADR 0142](../adr/0142-builder-clipboard.md).
+
 ## 12. Sürümleme ve migrasyon
 
 - `schemaVersion` şemanın genel biçimidir. Değiştiğinde `packages/schema/src/migrations/<n>-to-<n+1>.ts` eklenir; yükleme sırasında zincir halinde uygulanır.

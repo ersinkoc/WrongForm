@@ -55,7 +55,7 @@ function replaceChildren(schema: FormSchema, parent: Parent, children: NodeId[])
   return { ...schema, nodes: { ...schema.nodes, [parent.node.id]: { ...parent.node, children } } }
 }
 
-function collectNodes(nodes: NodeTable, rootIds: readonly NodeId[]): Node[] {
+export function collectNodes(nodes: NodeTable, rootIds: readonly NodeId[]): Node[] {
   const seen = new Set<NodeId>()
   const result: Node[] = []
   const remaining = rootIds.toReversed()

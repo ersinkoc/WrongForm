@@ -12,7 +12,7 @@ export function checkKey(key: DataKey, scope: Set<DataKey>, path: Issue['path'],
   scope.add(key)
 }
 
-export function inspectForest(roots: NodeReference[], nodes: Record<NodeId, Node>): {
+export function inspectForest(roots: NodeReference[], nodes: Record<NodeId, Node>, rootScopes?: ReadonlyMap<NodeId, NodeId>): {
   issues: Issue[]
   topLevelKeys: Map<NodeId, DataKey>
 } {
@@ -20,7 +20,13 @@ export function inspectForest(roots: NodeReference[], nodes: Record<NodeId, Node
   const visited = new Set<string>()
   const topLevelKeys = new Map<NodeId, DataKey>()
   const formScope = new Set<DataKey>()
-  const pending = roots.map(ref => ({ ...ref, scope: formScope, depth: 0 })).reverse()
+  const repeatScopes = new Map<NodeId, Set<DataKey>>()
+  const pending = roots.map(ref => {
+    const repeatId = rootScopes?.get(ref.id)
+    const scope = repeatId ? repeatScopes.get(repeatId) ?? new Set<DataKey>() : formScope
+    if (repeatId) repeatScopes.set(repeatId, scope)
+    return { ...ref, scope, depth: 0 }
+  }).reverse()
   for (let next = pending.pop(); next; next = pending.pop()) {
     const { id, path, scope, depth } = next
     const node = Object.hasOwn(nodes, id) ? nodes[id] : undefined
@@ -35,7 +41,7 @@ export function inspectForest(roots: NodeReference[], nodes: Record<NodeId, Node
     visited.add(id)
     if (node.kind === 'field' || node.kind === 'repeat') {
       checkKey(node.key, scope, ['nodes', id, 'key'], issues)
-      if (scope === formScope) topLevelKeys.set(id, node.key)
+      if (depth === 0) topLevelKeys.set(id, node.key)
     }
     if (node.kind !== 'repeat' && node.kind !== 'section') continue
     const childScope = node.kind === 'repeat' ? new Set<DataKey>() : scope

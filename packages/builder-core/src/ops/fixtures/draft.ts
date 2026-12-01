@@ -1,8 +1,8 @@
 import { emptySchema } from '@wrongform/schema'
-import type { FormSchema, Node, NodeId } from '@wrongform/schema'
+import type { FieldNode, FormSchema, NodeId } from '@wrongform/schema'
 import type { Op, Transaction } from '../../index.js'
 
-export const field = (id: NodeId): Node => ({
+export const field = (id: NodeId): FieldNode => ({
   id, kind: 'field', type: 'core-fields/text', typeVersion: 1, key: id.toLowerCase(), props: {}, layout: { span: 12 },
 })
 

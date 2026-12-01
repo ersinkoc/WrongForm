@@ -11,6 +11,7 @@ declare function structuredClone<T>(value: T): T
 export interface FragmentOptions {
   existingKeys?: Iterable<DataKey>
   existingNodeIds?: Iterable<NodeId>
+  rootScopes?: ReadonlyMap<NodeId, NodeId>
   block?: Pick<BlockRef, 'blockId' | 'version'>
 }
 
@@ -40,7 +41,7 @@ export function instantiateFragment(raw: unknown, options: FragmentOptions = {})
   } catch {
     return Err([{ code: 'schema.invalid', severity: 'error', path: ['nodes'] }])
   }
-  const forest = inspectForest(fragment.rootIds.map((id, index) => ({ id, path: ['rootIds', index] })), fragment.nodes)
+  const forest = inspectForest(fragment.rootIds.map((id, index) => ({ id, path: ['rootIds', index] })), fragment.nodes, options.rootScopes)
   if (forest.issues.length) return Err(forest.issues)
 
   const nodes = Object.values(fragment.nodes)
@@ -59,7 +60,10 @@ export function instantiateFragment(raw: unknown, options: FragmentOptions = {})
   const keyById = new Map<NodeId, DataKey>()
   const keyRenames: KeyRename[] = []
   for (const [oldId, from] of forest.topLevelKeys) {
-    if (!occupied.has(from)) continue
+    if (!occupied.has(from)) {
+      occupied.add(from)
+      continue
+    }
     let index = 2
     let to: DataKey
     do {
