@@ -143,6 +143,17 @@
 }
 .paletteItem:active, .outlineItem:active { transform: translateY(1px); }
 .paletteItem:focus-visible, .outlineItem:focus-visible { outline: 2px solid var(--wf-color-focus); outline-offset: 2px; }
+.draggableField {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .15rem;
+  padding-inline-end: .15rem;
+  border: 1px solid var(--editor-line);
+  border-radius: .85rem;
+}
+.draggableField .paletteItem { border-color: transparent; }
+.draggableField[data-dragging] { opacity: .58; }
 .fieldIcon, .blankIcon {
   display: grid;
   flex: none;
@@ -187,6 +198,7 @@
   animation: editor-in 170ms ease-out;
 }
 .sortableCard {
+  position: relative;
   border-radius: var(--wf-radius-large, .75rem);
   transition: box-shadow 140ms ease, opacity 140ms ease;
 }
@@ -196,8 +208,17 @@
   outline-offset: 3px;
   box-shadow: 0 0 0 .4rem var(--editor-accent);
 }
-.sortableCard .dragHandle { cursor: grab; touch-action: none; }
-.sortableCard[data-dragging] .dragHandle { cursor: grabbing; }
+.paper[data-page-drop-active] { outline: 2px dashed var(--wf-color-focus); outline-offset: -5px; background: var(--editor-raised); }
+.sortableCard[data-insert-before]::before {
+  position: absolute;
+  inset: -.65rem 0 auto;
+  block-size: 3px;
+  border-radius: 2px;
+  background: var(--wf-color-focus);
+  content: '';
+}
+.sortableCard .dragHandle, .draggableField .dragHandle { cursor: grab; touch-action: none; }
+.sortableCard[data-dragging] .dragHandle, .draggableField[data-dragging] .dragHandle { cursor: grabbing; }
 .previewTools { align-items: center; }
 .previewPaper { transition: max-inline-size 180ms ease-out; }
 .blank { display: grid; min-block-size: 13rem; place-content: center; justify-items: center; gap: .85rem; text-align: center; }

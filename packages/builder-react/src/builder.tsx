@@ -4,7 +4,7 @@ import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Tabs, UsersIcon } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { DesignCanvas } from './canvas.js'
+import { CanvasDragProvider, CanvasPaper, DesignCanvas } from './canvas.js'
 import { DraftCheck } from './draft-check.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
 import type { FieldAction, OutlineEntry } from './field-panels.js'
@@ -151,10 +151,14 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     }
   }
 
-  function add(field: BuilderField) {
+  function add(field: BuilderField, before?: NodeId) {
     if (!edit || !page) return
+    const activePage = store.getSnapshot().schema.pages.find(item => item.id === page.id)
+    if (!activePage) return
+    const index = before === undefined ? activePage.children.length : activePage.children.indexOf(before)
+    if (index < 0) return
     const node = newBuilderField(field, localeOfForm)
-    save([{ kind: 'node.insert', parent: { page: page.id }, index: page.children.length, node, descendants: [] }],
+    save([{ kind: 'node.insert', parent: { page: page.id }, index, node, descendants: [] }],
       t('builder.addField', { field: paletteLabel(field.label, locale) }))
     store.select([node.id])
     setDrawer(null)
@@ -186,13 +190,19 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }
 
   const label = (node: Node) => node.label ? paletteLabel(node.label, localeOfForm) : 'key' in node ? node.key : t('form.group')
-  function move(nodeId: NodeId, index: number) {
-    const node = schema.nodes[nodeId]
-    if (!page || !node) return
+  function move(nodeId: NodeId, target: NodeId) {
+    if (!page) return
+    const current = store.getSnapshot().schema
+    const activePage = current.pages.find(item => item.id === page.id)
+    const node = current.nodes[nodeId]
+    if (!node || !activePage?.children.includes(nodeId)) return
+    const index = activePage.children.indexOf(target)
+    if (index < 0) return
     save([{ kind: 'node.move', nodeId, parent: { page: page.id }, index }], t('builder.moveField', { field: label(node) }))
   }
 
-  const tools = () => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds} label={label} add={add} pick={pick} edit={edit} t={t} />
+  const tools = (drag = false) => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds}
+    label={label} add={add} pick={pick} edit={edit} drag={drag} t={t} />
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm} save={save} t={t} />
   const actions = (compact: boolean) => <FieldActions enabled={edit && Boolean(selected)} act={actOnField} t={t}
     focusAfterRemove={() => (compact ? drawerClose.current : inspectorTitle.current)?.focus()} />
@@ -238,40 +248,41 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       </div>}
 
       <Tabs.Content value="design" className={styles.modePanel}>
-        <div className={styles.workspace} data-readonly={!edit || undefined}>
-          {!compact && <aside className={styles.tools} aria-label={t('builder.tools')}>{tools()}</aside>}
-          <section className={styles.canvas} aria-label={t('builder.canvas')} ref={canvasRef}>
-            <div className={styles.canvasTop}>
-              {pages}
-              {compact && <Button variant="secondary" onClick={() => showDrawer('palette')}>
-                <LayersIcon width={17} height={17} />{t('builder.tools')}
-              </Button>}
-              {compact && edit && selected && <IconButton label={t('builder.inspector')} variant="secondary" onClick={() => showDrawer('inspector')}>
-                <FileIcon width={17} height={17} />
-              </IconButton>}
-              <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
-                nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
-            </div>
-            <div className={styles.paper}>
-              {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
-              {engine && page && <DesignCanvas key={page.id} pageId={page.id} childrenIds={page.children} label={label}
-                schema={schema} engine={engine} registry={fieldRegistry} mode="design" locale={localeOfForm} t={t}
-                uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick }}
-                {...(edit && { move })} />}
-              {engine && !pageNodes.length && <div className={styles.blank}>
-                <span className={styles.blankIcon}><FileIcon width={26} height={26} /></span>
-                <p>{t(edit ? 'builder.addFirst' : 'builder.emptyOutline')}</p>
-                {edit && <Button onClick={() => showDrawer('palette')}><AddIcon width={17} height={17} />{t('builder.add')}</Button>}
-              </div>}
-            </div>
-          </section>
-          {!compact && edit && <aside className={styles.inspector} aria-label={t('builder.inspector')}>
-            <div className={styles.inspectorHeader}>
-              <h2 tabIndex={-1} ref={inspectorTitle}>{t('builder.inspector')}</h2>{actions(false)}
-            </div>
-            {inspector()}
-          </aside>}
-        </div>
+        <CanvasDragProvider page={edit ? page : undefined} fields={fields} add={add} move={move}>
+          <div className={styles.workspace} data-readonly={!edit || undefined}>
+            {!compact && <aside className={styles.tools} aria-label={t('builder.tools')}>{tools(edit && Boolean(page))}</aside>}
+            <section className={styles.canvas} aria-label={t('builder.canvas')} ref={canvasRef}>
+              <div className={styles.canvasTop}>
+                {pages}
+                {compact && <Button variant="secondary" onClick={() => showDrawer('palette')}>
+                  <LayersIcon width={17} height={17} />{t('builder.tools')}
+                </Button>}
+                {compact && edit && selected && <IconButton label={t('builder.inspector')} variant="secondary" onClick={() => showDrawer('inspector')}>
+                  <FileIcon width={17} height={17} />
+                </IconButton>}
+                <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
+                  nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
+              </div>
+              <CanvasPaper pageId={edit ? pageId : undefined}>
+                {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
+                {engine && page && <DesignCanvas key={page.id} pageId={page.id} childrenIds={page.children} label={label}
+                  schema={schema} engine={engine} registry={fieldRegistry} mode="design" locale={localeOfForm} t={t}
+                  uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick }} edit={edit} />}
+                {engine && !pageNodes.length && <div className={styles.blank}>
+                  <span className={styles.blankIcon}><FileIcon width={26} height={26} /></span>
+                  <p>{t(edit ? 'builder.addFirst' : 'builder.emptyOutline')}</p>
+                  {edit && <Button onClick={() => showDrawer('palette')}><AddIcon width={17} height={17} />{t('builder.add')}</Button>}
+                </div>}
+              </CanvasPaper>
+            </section>
+            {!compact && edit && <aside className={styles.inspector} aria-label={t('builder.inspector')}>
+              <div className={styles.inspectorHeader}>
+                <h2 tabIndex={-1} ref={inspectorTitle}>{t('builder.inspector')}</h2>{actions(false)}
+              </div>
+              {inspector()}
+            </aside>}
+          </div>
+        </CanvasDragProvider>
       </Tabs.Content>
 
       <Tabs.Content value="preview" className={styles.modePanel}>

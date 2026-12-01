@@ -3,6 +3,7 @@ import type { BuilderField, Node, NodeId, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, DropdownMenu, Field, FileIcon, IconButton, Input, LayersIcon, MoreIcon, NumberIcon, SearchIcon, Select, StarIcon, Switch, Tabs, TextIcon, TrashIcon } from '@wrongform/ui'
 import { useRef, useState } from 'react'
+import { DraggableField } from './canvas.js'
 import styles from './builder.module.css'
 
 type Translate = FormViewProps['t']
@@ -10,10 +11,11 @@ export interface OutlineEntry { readonly node: Node; readonly depth: number }
 export type FieldAction = 'duplicate' | 'remove'
 const kindIcons = { number: NumberIcon, star: StarIcon, text: TextIcon } as const
 
-function FieldPalette({ fields, locale, add, t }: {
+function FieldPalette({ fields, locale, add, drag, t }: {
   readonly fields: readonly BuilderField[]
   readonly locale: string
   readonly add: (field: BuilderField) => void
+  readonly drag: boolean
   readonly t: Translate
 }) {
   const [search, setSearch] = useState('')
@@ -28,17 +30,19 @@ function FieldPalette({ fields, locale, add, t }: {
     {visible.length ? <ul className={styles.items}>{visible.map(field => {
       const label = paletteLabel(field.label, locale)
       const Icon = field.icon && Object.hasOwn(kindIcons, field.icon) ? kindIcons[field.icon as keyof typeof kindIcons] : FileIcon
-      return <li key={field.id}>
-        <button type="button" className={styles.paletteItem} onClick={() => add(field)} aria-label={t('builder.addField', { field: label })}>
+      const button = <button type="button" className={styles.paletteItem} onClick={() => add(field)} aria-label={t('builder.addField', { field: label })}>
           <span className={styles.fieldIcon}><Icon width={17} height={17} /></span>
           <span>{label}</span><AddIcon className={styles.trailingIcon} width={16} height={16} />
         </button>
-      </li>
+      return drag
+        ? <DraggableField key={field.id} id={field.id} label={t('builder.dragField', { field: label })}
+          instructions={t('builder.moveInstructions')}>{button}</DraggableField>
+        : <li key={field.id}>{button}</li>
     })}</ul> : <p className={styles.hint}>{t(query ? 'builder.noMatches' : 'builder.noFields')}</p>}
   </div>
 }
 
-export function Tools({ fields, locale, pageNodes, selected, label, add, pick, edit, t }: {
+export function Tools({ fields, locale, pageNodes, selected, label, add, pick, edit, drag = false, t }: {
   readonly fields: readonly BuilderField[]
   readonly locale: string
   readonly pageNodes: readonly OutlineEntry[]
@@ -47,6 +51,7 @@ export function Tools({ fields, locale, pageNodes, selected, label, add, pick, e
   readonly add: (field: BuilderField) => void
   readonly pick: (id: NodeId) => void
   readonly edit: boolean
+  readonly drag?: boolean
   readonly t: Translate
 }) {
   const [tab, setTab] = useState('fields')
@@ -55,7 +60,7 @@ export function Tools({ fields, locale, pageNodes, selected, label, add, pick, e
       {edit && <Tabs.Trigger value="fields">{t('builder.fields')}</Tabs.Trigger>}
       <Tabs.Trigger value="outline">{t('builder.outline')}</Tabs.Trigger>
     </Tabs.List>
-    {edit && <Tabs.Content value="fields" className={styles.toolPanel}><FieldPalette fields={fields} locale={locale} add={add} t={t} /></Tabs.Content>}
+    {edit && <Tabs.Content value="fields" className={styles.toolPanel}><FieldPalette fields={fields} locale={locale} add={add} drag={drag} t={t} /></Tabs.Content>}
     <Tabs.Content value="outline" className={styles.toolPanel}>
       {pageNodes.length ? <ul className={styles.items}>{pageNodes.map(({ node, depth }) => <li key={node.id}>
         <button type="button" className={styles.outlineItem} style={{ paddingInlineStart: `${.55 + Math.min(depth, 4) * .75}rem` }}
