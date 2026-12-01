@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
-import { parseRealtimeServerFrame } from '@wrongform/builder-core'
+import { createHttpBuilderTransport, parseRealtimeServerFrame } from '@wrongform/builder-core'
 import { newId, runCoreMigrations } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { createServer as createViteServer } from 'vite'
@@ -58,7 +58,7 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
     await withTestDatabase(async ({ pool, url }) => {
       await runCoreMigrations(pool)
       const masterKey = Buffer.alloc(32, 54)
-      const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(pool, masterKey)
+      const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
       const port = await localPort()
       const frontPort = mode === 'vite' ? await localPort() : port
       const origin = `http://127.0.0.1:${frontPort}`
@@ -247,6 +247,40 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await page.getByRole('button', { name: 'Add page', exact: true }).click()
           await browserExpect(page.getByRole('button', { name: 'Page 2', exact: true })).toHaveAttribute('aria-current', 'page')
           await browserExpect(draft).toBeVisible()
+          await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const remote = createHttpBuilderTransport({ formId, tenantId, csrfToken: () => csrfToken,
+            fetch: (url, init) => {
+              const headers = new Headers(init?.headers)
+              headers.set('Cookie', cookie)
+              return fetch(new URL(String(url), origin), { ...init, headers })
+            },
+          })
+          const signal = AbortSignal.timeout(10_000)
+          const remoteDraft = await remote.getDraft(signal)
+          const issueNode = remoteDraft.data?.schema.pages[1]?.children[0]
+          if (!issueNode || !remoteDraft.success) throw new Error('Expected the saved field on page two')
+          await page.getByRole('button', { name: 'Page 1', exact: true }).click()
+          await page.getByRole('button', { name: 'Check form', exact: true }).click()
+          const check = page.getByRole('dialog', { name: 'Check form', exact: true })
+          await browserExpect(check.getByText('No issues found.', { exact: true })).toBeVisible()
+          expect(await revision()).toBe(BigInt(remoteDraft.data.rev))
+          const remoteChange = await remote.submit({
+            txId: newId('tx'), source: 'user', baseRev: remoteDraft.data.rev, ops: [{ opId: newId('op'),
+              op: { kind: 'node.set', nodeId: issueNode, path: ['validations'], value: [{ id: 'core-validators/not-installed' }] },
+            }],
+          }, signal)
+          expect(remoteChange.data?.applied).toHaveLength(1)
+          await browserExpect(check.getByText('The draft changed. Check it again.', { exact: true })).toBeVisible()
+          await check.getByRole('button', { name: 'Check again', exact: true }).click()
+          await browserExpect(check.getByText('Validator is unavailable.', { exact: true })).toBeVisible()
+          await check.getByRole('button', { name: 'Go to Number', exact: true }).click()
+          await browserExpect(check).toHaveCount(0)
+          await browserExpect(page.getByRole('button', { name: 'Page 2', exact: true })).toHaveAttribute('aria-current', 'page')
+          const issueTarget = canvas.getByRole('button', { name: 'Select Number', exact: true })
+          await browserExpect(issueTarget).toHaveAttribute('aria-pressed', 'true')
+          await browserExpect(issueTarget).toBeFocused()
+          expect(await revision()).toBe(BigInt(remoteDraft.data.rev + 1))
           await page.getByRole('button', { name: 'Page 1', exact: true }).click()
           await browserExpect(canvas.getByText('Contact name', { exact: true })).toBeVisible()
 
@@ -275,6 +309,7 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await page.reload()
           await browserExpect(page.getByText('Read-only draft', { exact: true })).toBeVisible()
           await browserExpect(canvas.getByText('Contact name', { exact: true })).toBeVisible()
+          await browserExpect(page.getByRole('button', { name: 'Check form', exact: true })).toBeEnabled()
           await browserExpect(handle).toHaveCount(0)
           await browserExpect(page.getByRole('button', { name: 'Add Short text', exact: true })).toHaveCount(0)
           await page.goto(`${origin}/admin/forms`)

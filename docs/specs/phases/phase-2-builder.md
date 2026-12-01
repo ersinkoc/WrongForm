@@ -206,6 +206,7 @@ interface BuilderStore {
 ### 2.10 Yayın ve versiyonlar
 
 - Yayın öncesi taslak denetimi, kayıtlı revizyonu tenant'ın etkin katkılarıyla `analyzeForm` ve alan tiplerinin `check` fonksiyonlarına verir. Validator kimlikleri denetlenir. Tamamı sabit olan parametreler validator şemasıyla doğrulanır. Sonuçta hata varsa `valid: false` döner. `form.beforePublish` ve önceki yayınla karşılaştırma yayın işlemine aittir.
+- Düzenleyicide taslak denetimi, ortak HTTP taşıması üzerinden kayıtlı revizyonu okur. Sonuç, bekleyen yerel işlem yoksa ve revizyon son kayıtla eşleşiyorsa gösterilir. Alanla ilişkili sonuç ilgili sayfaya gidip alanı seçer. Bkz. [ADR 0165](../../adr/0165-check-saved-draft-in-editor.md).
 - Builder kataloğu alan ve validator şemalarını JSON Schema olarak, fonksiyonların çağrı adlarını ve imzalarını, eklenti blokları ile tenant bloklarının güncel sürümlerini veri olarak döndürür.
 - Yayın akışı (`forms.publish`): form satırı kilitlenir → tenant registry'siyle `analyzeForm` + tip `check`'leri + `form.beforePublish` hook'u → hata varsa `422` ve sorun listesi → `form_versions` satırı (`version = max + 1`, `schema`, `schema_hash = sha256(canonicalJson(schema))`, `plugin_lock`) → `forms.current_version_id`, `status = 'published'` → `form.published` event'i.
 - `plugin_lock`: şemanın `plugins` alanındaki her eklentinin **kurulu** sürümü.
@@ -606,11 +607,20 @@ interface AiProviderDef {
 
 ### P2-T13 — Yayın, versiyonlar, diff, geri yükleme
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T09
+- Bağımlılık: P2-T03, P2-T09, P2-T13a
 - Referans: §2.10
 - Dosyalar: `apps/server/src/services/forms/publish.ts`, `packages/builder-core/src/diff.ts`, `packages/builder-react/src/versions/*`
 - İş: yayın denetim paneli (hata/uyarıya tıklayınca ilgili node seçilir), yayın API'si, versiyon listesi, diff görünümü, geri yükleme.
 - Kabul kriterleri: Hatalı formda yayın 422 ve tüm sorunlar listelenir; `diff(a, b)` uygulanınca `a` → `b` (property test).
+
+### P2-T13a — Düzenleyicide taslak denetimi
+- [x] Durum
+- Bağımlılık: P2-T03, P2-T08ad
+- Referans: §2.10, `07 §4.4`, ADR 0165
+- Dosyalar: builder-core taslak protokolü ve HTTP taşıması, sunucu denetim şemaları, builder-react denetim dialogu, yönetim çevirileri ve Chromium senaryosu
+- İş: Kayıtlı taslağın hatalarını ve uyarılarını göster ve kullanıcıyı alanın sayfasına götür. Eski sonuçta yeniden denetim sun.
+- Kabul kriterleri: Kayıtlı geçerli taslakta boş sonuç gösterilir. Gerçek hata doğru sayfadaki alanı seçer. Eşzamanlı revizyon değişimi önceki sonucu kullanımdan kaldırır. Denetim revizyonu ilerletmez.
+- Doğrulama: Üretim ve Vite Chromium senaryoları iki sayfa, eşzamanlı kaydın sonucu geçersiz kılması ve hata bağlantısının alan odağını sınadı. PostgreSQL API ve HTTP taşıması dahil 11 hedef test, `pnpm verify --maxWorkers=2` ile 1.427 test geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T14 — Bloklar ve şablonlar
 - [ ] Durum

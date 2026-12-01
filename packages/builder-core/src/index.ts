@@ -11,10 +11,10 @@ export type { SelectionMode } from './client/selection.js'
 export { builderClipboardType, readBuilderClipboard, writeBuilderClipboard } from './client/clipboard.js'
 export type { ClipboardPayload } from './client/clipboard.js'
 export {
-  draftEnvelopeSchema, draftHistorySchema, draftReceiptSchema, draftRequestSchema,
+  draftCheckIssueSchema, draftCheckResultSchema, draftEnvelopeSchema, draftHistorySchema, draftReceiptSchema, draftRequestSchema,
   draftResponseSchema, formIdSchema, revisionQuerySchema, revisionSchema,
 } from './client/draft-protocol.js'
-export type { DraftReceipt, DraftRequest } from './client/draft-protocol.js'
+export type { DraftCheckIssue, DraftCheckResult, DraftReceipt, DraftRequest } from './client/draft-protocol.js'
 export { createHttpBuilderTransport } from './client/transport-http.js'
 export type { HttpBuilderTransportOptions } from './client/transport-http.js'
 export { createWebSocketBuilderTransport } from './client/transport-ws.js'

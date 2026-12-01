@@ -22,6 +22,15 @@ export type DraftRequest = v.infer<typeof draftRequestSchema>
 
 export const revisionedDraftOpSchema = draftEnvelopeSchema.extend({ rev: revisionSchema, txId: draftIdentifierSchema })
 const pathSegment: v.Schema<string | number, unknown, unknown> = v.union([v.string(), v.number()])
+export const draftCheckIssueSchema = v.strictObject({
+  code: v.string().min(1), severity: v.enum(['error', 'warning']), path: v.array<string | number>(pathSegment),
+  message: v.string().exactOptional(), start: v.number().int().min(0).exactOptional(), end: v.number().int().min(0).exactOptional(),
+  cycle: v.array(v.string()).exactOptional(),
+})
+export const draftCheckResultSchema = v.strictObject({ rev: revisionSchema, valid: v.boolean(), issues: v.array(draftCheckIssueSchema) })
+export type DraftCheckIssue = v.infer<typeof draftCheckIssueSchema>
+export type DraftCheckResult = v.infer<typeof draftCheckResultSchema>
+
 export const draftResponseSchema = v.strictObject({ schema: formSchema, rev: revisionSchema })
 export const draftHistorySchema = v.strictObject({ rev: revisionSchema, items: v.array(revisionedDraftOpSchema) })
 export const draftReceiptSchema = v.strictObject({

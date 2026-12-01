@@ -2,6 +2,7 @@ import { Err, Ok } from '@oxog/vld'
 import type { Result } from '@oxog/vld'
 import type { RevisionedOp } from '../ops/transform.js'
 import { builderReceipt, draftRequestSchema } from './draft-protocol.js'
+import type { DraftCheckResult } from './draft-protocol.js'
 import { encodeRealtimeFrame, MAX_PRESENCE_SELECTION, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeServerFrame } from './realtime-protocol.js'
 import type { PresenceMember, RealtimeClientMessage } from './realtime-protocol.js'
 import type { BuilderDraft, BuilderHistory, BuilderReceipt, BuilderTransport, TransportFailure } from './transport.js'
@@ -21,6 +22,7 @@ export interface BuilderPresence {
 
 export interface WebSocketBuilderTransport extends BuilderTransport {
   getDraft(signal: AbortSignal): Promise<Result<BuilderDraft, TransportFailure>>
+  checkDraft(signal: AbortSignal): Promise<Result<DraftCheckResult, TransportFailure>>
   getPresence(): readonly PresenceMember[]
   subscribePresence(listener: () => void): () => void
   setPresence(presence: BuilderPresence): void
@@ -261,6 +263,7 @@ export function createWebSocketBuilderTransport({ createSocket = browserSocket, 
   }
 
   return {
+    checkDraft: http.checkDraft,
     async getOps(sinceRev, signal) {
       if (signal.aborted) return Err({ code: 'offline' })
       requestedRev = sinceRev

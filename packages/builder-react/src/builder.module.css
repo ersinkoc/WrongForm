@@ -211,6 +211,13 @@
 }
 .drawerHeader { display: flex; justify-content: space-between; align-items: center; gap: .8rem; margin-block-end: 1rem; }
 .drawerHeader h2 { margin: 0; }
+.checkList { display: grid; gap: .65rem; margin: 0; padding: 0; list-style: none; }
+.checkItem { display: grid; gap: .55rem; min-inline-size: 0; padding: .8rem; border: 1px solid var(--editor-line); border-radius: .8rem; }
+.checkIssueHeading, .checkEmpty { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.checkItem p { color: var(--wf-color-muted); overflow-wrap: anywhere; }
+.checkItem button { max-inline-size: 100%; overflow-wrap: anywhere; text-align: start; white-space: normal; }
+.checkEmpty { padding: .85rem; border-radius: .8rem; background: var(--editor-raised); }
+.checkEmpty svg { color: var(--wf-color-success); }
 @keyframes editor-in { from { opacity: .8; translate: 0 3px; } to { opacity: 1; translate: 0 0; } }
 @media (max-width: 62rem) {
   .workspace, .workspace[data-readonly] { grid-template-columns: minmax(0, 1fr); }

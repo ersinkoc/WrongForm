@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { blockFragmentSchema, textSchema } from '@wrongform/kernel'
-import { revisionSchema } from './drafts.js'
+export { draftCheckIssueSchema as checkIssueSchema, draftCheckResultSchema as checkResultSchema } from '@wrongform/builder-core'
 
 export const nodeKindSchema = v.enum(['field', 'display', 'section', 'repeat'])
 const id = v.string().min(1)
@@ -21,11 +21,3 @@ const blocks = v.strictObject({
 export const builderCatalogSchema = v.strictObject({
   fields: v.array(fields), validators: v.array(validators), functions: v.array(functions), blocks: v.array(blocks),
 })
-
-const pathSegment: v.Schema<string | number, unknown, unknown> = v.union([v.string(), v.number()])
-export const checkIssueSchema = v.strictObject({
-  code: v.string().min(1), severity: v.enum(['error', 'warning']), path: v.array<string | number>(pathSegment),
-  message: v.string().exactOptional(), start: v.number().int().min(0).exactOptional(), end: v.number().int().min(0).exactOptional(),
-  cycle: v.array(v.string()).exactOptional(),
-})
-export const checkResultSchema = v.strictObject({ rev: revisionSchema, valid: v.boolean(), issues: v.array(checkIssueSchema) })

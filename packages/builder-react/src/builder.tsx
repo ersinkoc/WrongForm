@@ -5,6 +5,7 @@ import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Tabs, UsersIcon } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { DesignCanvas } from './canvas.js'
+import { DraftCheck } from './draft-check.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
 import type { FieldAction, OutlineEntry } from './field-panels.js'
 import styles from './builder.module.css'
@@ -62,6 +63,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const [previewRun, restartPreview] = useState(0)
   const [drawer, setDrawer] = useState<Drawer | null>(null)
   const focusReturn = useRef<HTMLElement | null>(null)
+  const canvasRef = useRef<HTMLElement>(null)
   const dialogContent = useRef<HTMLDivElement>(null)
   const inspectorTitle = useRef<HTMLHeadingElement>(null)
   const drawerClose = useRef<HTMLButtonElement>(null)
@@ -96,6 +98,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || !(event.target instanceof Element)
       || event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"], [role="listbox"], [data-dragging]')) return
+    const modal = event.target.closest('[role="dialog"]')
+    if (modal && modal !== dialogContent.current) return
     const key = event.key.toLowerCase()
     const command = event.metaKey || event.ctrlKey
     if (selected && !event.shiftKey && ((command && key === 'd') || (!command && key === 'delete'))) {
@@ -157,6 +161,20 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }
 
   function choosePage(id: PageId) { setPage(id); store.select([]) }
+
+  function locate(id: NodeId) {
+    const owner = schema.pages.find(item => nodesOnPage(schema, item.children).some(({ node }) => node.id === id))
+    if (!owner) return
+    setPage(owner.id)
+    store.select([id])
+  }
+
+  function focusField(id: NodeId) {
+    const frame = canvasRef.current?.querySelector(`[data-node-id="${CSS.escape(id)}"]`)
+    const field = frame?.querySelector<HTMLButtonElement>('button[aria-pressed]') ?? inspectorTitle.current
+    field?.focus()
+    return Boolean(field)
+  }
 
   function addPage() {
     const next = newBuilderPage()
@@ -222,7 +240,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       <Tabs.Content value="design" className={styles.modePanel}>
         <div className={styles.workspace} data-readonly={!edit || undefined}>
           {!compact && <aside className={styles.tools} aria-label={t('builder.tools')}>{tools()}</aside>}
-          <section className={styles.canvas} aria-label={t('builder.canvas')}>
+          <section className={styles.canvas} aria-label={t('builder.canvas')} ref={canvasRef}>
             <div className={styles.canvasTop}>
               {pages}
               {compact && <Button variant="secondary" onClick={() => showDrawer('palette')}>
@@ -231,6 +249,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
               {compact && edit && selected && <IconButton label={t('builder.inspector')} variant="secondary" onClick={() => showDrawer('inspector')}>
                 <FileIcon width={17} height={17} />
               </IconButton>}
+              <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
+                nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
             </div>
             <div className={styles.paper}>
               {!engine && <p role="alert">{t('builder.previewFailed')}</p>}

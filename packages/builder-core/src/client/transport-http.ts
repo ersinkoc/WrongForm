@@ -2,7 +2,8 @@ import { Err, Ok } from '@oxog/vld'
 import type { Result, v } from '@oxog/vld'
 import { createWrongformRequest, csrfFromCookie, WrongformApiError } from '@wrongform/sdk'
 import type { WrongformClientOptions } from '@wrongform/sdk'
-import { builderReceipt, draftHistorySchema, draftReceiptSchema, draftResponseSchema } from './draft-protocol.js'
+import { builderReceipt, draftCheckResultSchema, draftHistorySchema, draftReceiptSchema, draftResponseSchema } from './draft-protocol.js'
+import type { DraftCheckResult } from './draft-protocol.js'
 import type { BuilderDraft, BuilderTransport, TransportFailure } from './transport.js'
 
 export interface HttpBuilderTransportOptions extends WrongformClientOptions {
@@ -15,7 +16,10 @@ function browserCsrf(): string | undefined {
 }
 
 export function createHttpBuilderTransport({ formId, csrfToken = browserCsrf, ...options }: HttpBuilderTransportOptions):
-  BuilderTransport & { getDraft(signal: AbortSignal): Promise<Result<BuilderDraft, TransportFailure>> } {
+  BuilderTransport & {
+    getDraft(signal: AbortSignal): Promise<Result<BuilderDraft, TransportFailure>>
+    checkDraft(signal: AbortSignal): Promise<Result<DraftCheckResult, TransportFailure>>
+  } {
   const send = createWrongformRequest({ ...options, csrfToken })
   const form = `/forms/${encodeURIComponent(formId)}`
   async function decode<T>(request: Promise<Response>, schema: v.Schema<T, unknown, unknown>): Promise<Result<T, TransportFailure>> {
@@ -37,6 +41,7 @@ export function createHttpBuilderTransport({ formId, csrfToken = browserCsrf, ..
   }
   return {
     getDraft: signal => decode(send(`${form}/draft`, 'GET', undefined, signal), draftResponseSchema),
+    checkDraft: signal => decode(send(`${form}/check`, 'POST', undefined, signal), draftCheckResultSchema),
     getOps: (sinceRev, signal) =>
       decode(send(`${form}/ops?${new URLSearchParams({ sinceRev: String(sinceRev) })}`, 'GET', undefined, signal), draftHistorySchema),
     async submit({ baseRev, ...tx }, signal) {

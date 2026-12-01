@@ -45,6 +45,23 @@ test('uses scoped SDK requests and validates draft, history and receipt response
   expect(body?.body).toBe(JSON.stringify({ baseRev, tx }))
 })
 
+test('checks the saved revision through tenant-scoped HTTP and rejects malformed diagnostics', async () => {
+  const issues = [{ code: 'validator.unknown', severity: 'error', path: ['nodes', 'nd_01', 'validations', 0] }]
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ rev: 8, valid: false, issues }))
+    .mockResolvedValueOnce(Response.json({ rev: -1, valid: true, issues: [] }))
+  const currentSignal = signal()
+  const transport = createHttpBuilderTransport({ tenantId, formId, fetch, csrfToken: () => 'current-token' })
+  expect((await transport.checkDraft(currentSignal)).data).toEqual({ rev: 8, valid: false, issues })
+  expect((await transport.checkDraft(currentSignal)).error).toEqual({ code: 'invalid_response' })
+  const [url, options] = fetch.mock.calls[0] ?? []
+  expect(url).toBe(`${endpoint}/check`)
+  expect(options).toMatchObject({ method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: currentSignal })
+  const headers = new Headers(options?.headers)
+  expect(headers.get('X-WF-CSRF')).toBe('current-token')
+  expect(headers.get('X-WF-Tenant')).toBe(tenantId)
+})
+
 test('polls every five seconds and retries an interrupted delivery with the same body', async () => {
   vi.useFakeTimers()
   const bodies: string[] = []
