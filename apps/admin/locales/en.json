@@ -60,6 +60,8 @@
   "auth.totpRemovalHelp": "Enter a current six-digit code. Removing your authenticator signs you out on all devices.",
   "auth.removeTotp": "Remove authenticator",
   "auth.setupHelp": "Open your authenticator or enter the setup key manually. Then enter the six-digit code it generates.",
+  "auth.setupQr": "Authenticator setup QR code",
+  "auth.setupQrHelp": "Scan the QR code with an app such as Google Authenticator. Then enter the six-digit code it generates.",
   "auth.setupAction": "Open authenticator",
   "auth.setupKey": "Setup key",
   "auth.confirm": "Confirm setup",

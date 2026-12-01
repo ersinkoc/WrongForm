@@ -246,7 +246,7 @@ interface ThemeTokens {
 - Bağımlılık: Faz 2
 - Referans: §2.1, `03 §6`, `07 §3, §4.5`
 - Dosyalar: `apps/server/src/services/links/*`, migration (access_links), `apps/admin/src/pages/forms/links/*`
-- İş: link CRUD, otomatik public link, token üretimi, toplu kişiye özel link (CSV/JSON, e-posta ile gönderim opsiyonel), link çözümleme ve kapalı durum sayfaları, link listesi UI (kopyala, QR kodu — kendi küçük QR üreticimiz `packages/ui/src/qr.ts`, Faz 4'te de kullanılır).
+- İş: link CRUD, otomatik public link, token üretimi, toplu kişiye özel link (CSV/JSON, e-posta ile gönderim opsiyonel), link çözümleme ve kapalı durum sayfaları. Link listesi UI kopyalama ve QR kodu sunar. QR kodu için Faz 1’de eklenen `packages/ui/src/qr.ts` kullanılır. Faz 4 de aynı üreticiyi kullanır.
 - Kabul kriterleri: Süresi dolmuş, kapalı, limiti dolmuş, iptal edilmiş linklerin her biri doğru durumu verir; tek kullanımlık link ikinci gönderimi reddeder.
 
 ### P3-T02 — Respondent oturumları, draft, devam, OTP

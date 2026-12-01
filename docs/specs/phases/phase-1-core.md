@@ -944,9 +944,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Platform yöneticisi için geçerli MFA politikası kaldırmayı engeller. İsteğe bağlı TOTP kaydı olan hesabın geçerli oturumu, bağlı CSRF ve kullanılmamış güncel TOTP kodu kaldırmaya izin verir. Başarılı kaldırmanın ardından hesabın bütün oturumları geçersizdir. Denetim kaydı yazılamazsa faktör ve oturumlar korunur.
 - Doğrulama: Canlı HTTP ve PostgreSQL testi zorunlu MFA, CSRF, kullanılmış kod, kurtarma kodu, bekleyen oturum ve denetim hatasını sınadı. Chromium kaldırma sonrası cookie'lerin temizlendiğini ve giriş ekranına dönüşü doğruladı. İki oturum iptal edildi ve yeni giriş MFA beklemeden açıldı. `pnpm verify --maxWorkers=2` 1.272, `pnpm test:db` 52 testle geçti. Yerel provada altı npm sürümüne geçici yayın yaşı istisnası uygulandı.
 
+### P1-T17k — TOTP kurulumunda QR kod
+
+- [x] Durum
+- Bağımlılık: P1-T17c, P1-T21
+- Referans: bu dosya §2.4, `07 §4.1`, `ADR 0132`
+- Dosyalar: `packages/ui/src/{index,qr,qr.test}.ts`, `apps/admin/{src/pages/auth/totp.tsx,src/app.module.css,locales/*}`, `deploy/smoke-browser.mjs`
+- İş: Kurulum ekranındaki `otpauth://` adresini `@wrongform/ui` QR üreticisiyle tarayıcıda kodla. Mobil doğrulama uygulamasının tarayabileceği QR kodu göster ve elle giriş anahtarını sun.
+- Kabul kriterleri: QR kod kuruluma ait URI’yi aynen taşır. Kod tarayıcıda çizilir ve açık renkli dört modül kenar boşluğu içerir. Temiz kurulum tarayıcı testi çizilen kodu ve altı haneli doğrulamayı kapsar.
+- Doğrulama: ZXing 42 sembolü okuyup giriş verisini aynen döndürdü. 40 sürüm bağımsız byte modu referans matrisleriyle eşleşti. SMTP’siz temiz Compose provası Chromium’da QR çizimini, altı haneli doğrulamayı ve yeniden başlatma sonrası girişi doğruladı. İlk tarayıcı girişi 50 saniye sürdü. Altı npm sürümüne geçici yayın yaşı istisnasıyla `pnpm verify --maxWorkers=2` 1.275, `pnpm test:db` 52 testle geçti.
+
 ### P1-T17 — Kimlik servisi ve auth eklentileri
 - [x] Durum
-- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b, P1-T17c, P1-T17d, P1-T17e, P1-T17f, P1-T17g, P1-T17h, P1-T17i, P1-T17j
+- Bağımlılık: P1-T16, P1-T11, P1-T17a, P1-T17b, P1-T17c, P1-T17d, P1-T17e, P1-T17f, P1-T17g, P1-T17h, P1-T17i, P1-T17j, P1-T17k
 - Referans: bu dosya §2.4, `07 §4.1`
 - Dosyalar: `apps/server/src/services/identity/*`, `plugins/auth-password`, `plugins/auth-magic-link`, `plugins/auth-totp`, `plugins/notify-smtp` (minimal: `notify.send({ to, template, data })`)
 - İş: kullanıcılar, şifre, oturumlar, magic link, TOTP + kurtarma kodları, `me`, tenant değiştirme, oturum iptali, rate limit, kimlik audit olayları. `notify-smtp`: `@oxog/mailer`, basit HTML+metin şablonları (`magic-link`, `invite`), i18n.

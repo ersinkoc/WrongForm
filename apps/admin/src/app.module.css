@@ -41,6 +41,7 @@
 .form { display: grid; gap: 1rem; }
 .form button { margin-block-start: .25rem; }
 .secondaryLink { inline-size: fit-content; }
+.authQr { display: block; max-inline-size: 100%; block-size: auto; image-rendering: pixelated; }
 .actions { display: flex; flex-wrap: wrap; gap: .625rem; align-items: center; }
 .error { color: var(--wf-color-danger); }
 .success { color: var(--wf-color-success); }

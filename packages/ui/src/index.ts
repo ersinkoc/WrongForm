@@ -1,5 +1,7 @@
 export { themeAttributes, themeOptionsSchema } from './theme.js'
 export type { ThemeAttributes, ThemeOptions } from './theme.js'
+export { createQrMatrix } from './qr.js'
+export type { QrMatrix } from './qr.js'
 export { Button, IconButton } from './components/button.js'
 export type { ButtonProps, IconButtonProps } from './components/button.js'
 export { Input, Textarea } from './components/input.js'

@@ -97,6 +97,15 @@ try {
     await page.getByRole('button', { name: 'Set up an authenticator', exact: true }).click()
     const secret = await page.getByLabel('Setup key').inputValue()
     await expect(page).toHaveTitle('Set up an authenticator | WrongForm')
+    const qr = page.getByRole('img', { name: 'Authenticator setup QR code' })
+    await expect(qr).toBeVisible()
+    await expect.poll(() => qr.evaluate(canvas => {
+      const context = canvas.getContext('2d')
+      if (!context) return false
+      const [edge, , , opacity] = context.getImageData(15, 15, 1, 1).data
+      const [finder] = context.getImageData(16, 16, 1, 1).data
+      return edge === 255 && opacity === 255 && finder === 0
+    })).toBe(true)
     const counter = currentCounter()
     await page.getByLabel('Verification code').fill(verificationCode(secret, counter))
     await page.getByRole('button', { name: 'Confirm setup', exact: true }).click()

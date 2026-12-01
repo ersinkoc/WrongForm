@@ -60,6 +60,8 @@
   "auth.totpRemovalHelp": "Güncel altı haneli kodu girin. Uygulamayı kaldırdığınızda tüm cihazlardaki oturumlarınız kapanır.",
   "auth.removeTotp": "Doğrulama uygulamasını kaldır",
   "auth.setupHelp": "Doğrulama uygulamanızı açın veya kurulum anahtarını elle girin. Ardından üretilen altı haneli kodu girin.",
+  "auth.setupQr": "Doğrulama uygulaması kurulum QR kodu",
+  "auth.setupQrHelp": "QR kodu Google Authenticator gibi bir doğrulama uygulamasıyla tarayın. Ardından altı haneli kodu girin.",
   "auth.setupAction": "Doğrulama uygulamasını aç",
   "auth.setupKey": "Kurulum anahtarı",
   "auth.confirm": "Kurulumu onayla",

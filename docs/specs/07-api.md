@@ -103,6 +103,8 @@ Geçerli yönetim oturumu `POST /api/v1/me/totp` ile de kayıt başlatabilir. Ay
 
 Her iki TOTP kurulum ucu yeni veya değiştirilen bekleyen faktörle aynı işlemde `auth.mfa.enrollment_started` platform denetim kaydını yazar. Mevcut bekleyen kurulumun aynı oturuma yeniden verilmesi kayıt sayısını artırmaz.
 
+Hesap güvenliği arayüzü, TOTP kurulum yanıtındaki `uri` değerini tarayıcıda QR koduna dönüştürür. Elle giriş için Base32 anahtarı ve uygulamayı doğrudan açan bağlantı da sunulur. Bkz. [ADR 0132](../adr/0132-totp-enrollment-qr.md).
+
 `GET /api/v1/me/totp` MFA beklemeyen geçerli yönetim oturumunun hesabına ait iki boolean döndürür. `enrolled` MFA politikası için etkin faktörü, `available` hazır TOTP eklentisini bildirir. Yanıt önbelleğe alınmaz. Bekleyen kayıt, sır ve kurtarma kodu verileri yanıta girmez. Bkz. [ADR 0126](../adr/0126-totp-enrollment-status.md).
 
 `GET /api/v1/me/totp?includeRemoval=1` ayrıca `removable` döndürür. Etkin faktör, kaldırmayı destekleyen hazır sağlayıcı ve izin veren kurulum politikası bu değeri `true` yapar. Yönetim ekranı kaldırma formunu bu bilgiyle açar.
