@@ -1,0 +1,35 @@
+{
+  "name": "@wrongform/renderer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/index.css"
+  },
+  "sideEffects": ["*.css"],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --platform browser --dts --clean --loader .css=local-css",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@wrongform/plugin-sdk": "workspace:*",
+    "@wrongform/schema": "workspace:*",
+    "@wrongform/ui": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

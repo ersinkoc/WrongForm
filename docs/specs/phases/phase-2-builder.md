@@ -402,11 +402,20 @@ interface AiProviderDef {
 
 ### P2-T06 — Renderer çekirdeği ve tasarım modu
 - [ ] Durum
-- Bağımlılık: Faz 1
+- Bağımlılık: P2-T06a
 - Referans: `04 §5, §6`, `06 §8`, §2.6
 - Dosyalar: `packages/renderer/src/{form-view,page-view,node-view,grid,field-shell,registry-client,design/*}.tsx`
 - İş: şema + engine durumu → React ağacı; 12 kolon grid (CSS grid, mobilde tek kolon); `FieldShell` (label, açıklama, yardım, hata, aria); eklenti renderer'larını registry'den çözme; repeat (cards/table) ve section; `mode: 'design'` süslemeleri (seçim, tutamaçlar, rozetler, hayalet durumları); bilinmeyen tip için yer tutucu.
 - Kabul kriterleri: `04 §14` örneği üç modda render olur; axe testi; RTL snapshot'ı.
+
+### P2-T06a — Form ızgarası ve erişilebilir alan kabuğu
+- [x] Durum
+- Bağımlılık: Faz 1
+- Referans: `04 §6`, `06 §8`, ADR 0148
+- Dosyalar: `packages/renderer/src/{grid,field-shell}.tsx`, `index.ts`, stiller ve testleri
+- İş: Form alanlarını 12 kolonluk yerleşimde mantıksal başlangıç ve satır akışıyla diz. Dar kapsayıcıda şema sırasını koruyarak tek kolona geç. Alan denetimini etiket, açıklama, yardım ve doğrulama mesajlarıyla bağla.
+- Kabul kriterleri: Geniş yerleşimde span, start ve newRow uygulanır. Dar ekran veya canvas'ta yatay taşma olmaz. RTL başlangıcı sağdan hesaplanır. Koşullu alan kaldırıldığında diğer alanların odak ve DOM kimliği korunur. Klavye ve axe testi geçer.
+- Doğrulama: Dondurulmuş kurulum, derleme, `pnpm verify` ve motor boyutu denetimi geçti. Chromium 764 ve 329 pikselde konumları, RTL yönünü, odak ve DOM kimliğini, erişilebilir açıklamaları ve axe sonucunu doğruladı.
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum

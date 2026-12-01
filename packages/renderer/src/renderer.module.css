@@ -1,0 +1,37 @@
+.frame {
+  container: wf-form-layout / inline-size;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--wf-space-4, 1rem);
+}
+
+.cell {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+@container wf-form-layout (min-width: 40rem) {
+  .grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .cell {
+    grid-row: var(--wf-grid-row);
+    grid-column: var(--wf-grid-start) / span var(--wf-grid-span);
+  }
+}
+
+.fieldDetails {
+  display: grid;
+  gap: var(--wf-space-1, .25rem);
+}
+
+.errors {
+  margin: 0;
+  padding-inline-start: 1.25em;
+}
