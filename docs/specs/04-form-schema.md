@@ -340,6 +340,9 @@ Forma eklenirken node id'leri yeniden üretilir, data key çakışması varsa `_
 | `key.invalid` | E | Data key biçimi |
 | `type.unknown` | E | Kurulu olmayan veya tenant'ta etkin olmayan tip |
 | `props.invalid` | E | Tip propsSchema'sına uymayan props |
+| `validator.unknown` | E | Tenant'ta etkin olmayan doğrulayıcı |
+| `validator.params_invalid` | E | Doğrulayıcı şemasına uymayan sabit parametre |
+| `field.check_failed` | E | Alan tipinin denetimi güvenilir sonuç üretemedi |
 | `expr.syntax` | E | Ayrıştırılamayan ifade |
 | `expr.unknown_ref` | E | Var olmayan key/fonksiyon referansı |
 | `expr.type` | E | Tip uyumsuzluğu (ör. boolean beklenen yerde string) |

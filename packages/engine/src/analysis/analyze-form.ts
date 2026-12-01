@@ -19,6 +19,8 @@ type Props = Record<string, unknown>
 
 export interface EngineFieldDefinition {
   exprType: ExprType | ((props: Props) => ExprType)
+  kind?: Node['kind']
+  version?: number
   propsSchema?: Pick<v.Schema<unknown, unknown, unknown>, 'safeParse'>
   expressions?: Readonly<Record<string, ExprType>>
   normalize?: (raw: unknown, props: Props) => unknown
@@ -260,6 +262,7 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
   const printScope = new Map<string, ExprBinding>([...submission, ['page', { type: 'number' }], ['pages', { type: 'number' }]])
   const locations = nodeLocations(schema)
   const fieldTypes = new Map<NodeId, ExprType>()
+  const registeredFields = new Map<NodeId, EngineFieldDefinition>()
   const navRules = new Map<Page, Input[]>()
   const repeatOwners = new Map<string, Node | undefined>(locations.map(location => [location.node.id, location.repeat?.node]))
   const add = (id: string, path: Path, context: Bindings, expected: ExprType, source?: string | boolean, inputs?: readonly string[]): void => {
@@ -298,10 +301,13 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
 
   for (const { node, repeat, row } of locations) {
     const field = registry.fields.get(node.type)
-    if (!field) diagnostics.push({
-      code: 'type.unknown', severity: 'error', path: ['nodes', node.id, 'type'], message: `Field type ${node.type} is unavailable.`,
+    const mismatch = !field ? 'type' : field.kind !== undefined && field.kind !== node.kind ? 'kind'
+      : field.version !== undefined && field.version !== node.typeVersion ? 'typeVersion' : undefined
+    if (mismatch) diagnostics.push({
+      code: 'type.unknown', severity: 'error', path: ['nodes', node.id, mismatch], message: `Field type ${node.type} is unavailable for this node.`,
     })
-    const declared = field ? fieldType(field, node, diagnostics) : 'unknown'
+    if (field && !mismatch) registeredFields.set(node.id, field)
+    const declared = field && !mismatch ? fieldType(field, node, diagnostics) : 'unknown'
     fieldTypes.set(node.id, declared)
     if (node.kind !== 'field' && node.kind !== 'repeat') continue
     const scope = repeat?.row ?? roots
@@ -356,7 +362,7 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
     if (node.kind !== 'field') continue
 
     addText(node.placeholder, [...path, 'placeholder'], context)
-    for (const [key, type] of Object.entries(registry.fields.get(node.type)?.expressions ?? {})) {
+    for (const [key, type] of Object.entries(registeredFields.get(id)?.expressions ?? {})) {
       const source = node.props[key]
       if (typeof source === 'string') addNode(`props.${key}`, ['props', key], type, source)
     }

@@ -68,6 +68,21 @@ test('closing registration and revoking the context also affect cached methods',
   expect(() => fields?.register({ name: 'after-stop' })).toThrow(denied)
 })
 
+test('records executable names for standard and namespaced expression contributions', () => {
+  const registries = createRegistryCatalog(() => new Set())
+  const services = new ServiceRegistry()
+  for (const [id, namespace, name, callName] of [
+    ['core-functions', undefined, 'round', 'round'],
+    ['example-plugin', 'example', 'example.sum', 'example.sum'],
+    ['default-namespace', undefined, 'total', 'default_namespace.total'],
+  ] as const) {
+    const source = parsePluginManifest({ ...manifest, id, trust: 'core', functionsNamespace: namespace, contributes: ['functions'] })
+    const { context } = createServerContext(source, registries, services)
+    context.functions?.register({ name })
+    expect(registries.functions.get(`${id}/${name}`)).toMatchObject({ callName })
+  }
+})
+
 test('permissions are the intersection of declarations and approved installation grants', () => {
   const approved = new Set(['forms:read', 'files:write', 'tenants:iterate'])
   const allows = createPermissionCheck(manifest, approved)

@@ -87,6 +87,7 @@ const coreFiles = [
   '0018_installation_settings.sql',
   '0019_forms.sql',
   '0020_form_transactions.sql',
+  '0021_builder_catalog.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

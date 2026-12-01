@@ -1,0 +1,92 @@
+import { v } from '@oxog/vld'
+import type { EngineFieldDefinition, ExprFunctionSignature, ExprType } from '@wrongform/engine'
+import type { Contribution, RegisteredContribution, WrongformKernel } from '@wrongform/kernel'
+import { nodeKindSchema } from '../../api/schemas/builder-catalog.js'
+
+type ContributionSchema = Pick<v.Schema<unknown, unknown, unknown>, 'safeParse' | 'toJSONSchema'>
+type RegistryCatalog = WrongformKernel['registries']
+type Entry = RegisteredContribution<Contribution>
+const fieldIdentity = v.object({ kind: nodeKindSchema, version: v.number().int().positive() })
+
+function contributionSchema(value: unknown): ContributionSchema | undefined {
+  if (typeof value !== 'object' || value === null || !('safeParse' in value) || typeof value.safeParse !== 'function'
+      || !('toJSONSchema' in value) || typeof value.toJSONSchema !== 'function') return
+  // Contribution registries erase the SDK VLD schema generics at their common boundary.
+  return value as ContributionSchema
+}
+
+export function enabledFields(registries: RegistryCatalog, enabled: ReadonlySet<string>) {
+  const fields = []
+  for (const entry of registries.fields.list({ pluginIds: [...enabled] })) {
+    const identity = fieldIdentity.safeParse(entry)
+    if (!identity.success) continue
+    const propsSchema = contributionSchema('propsSchema' in entry ? entry.propsSchema : undefined)
+    if (propsSchema) fields.push({ ...identity.data, propsSchema, entry })
+  }
+  return fields
+}
+
+const expressionType: v.Schema<ExprType, unknown, unknown> = v.lazy(() => v.union([
+  v.enum(['null', 'boolean', 'number', 'string', 'date', 'datetime', 'money', 'file', 'record', 'unknown']),
+  v.strictObject({ kind: v.literal('list'), item: expressionType }),
+  v.strictObject({ kind: v.literal('record'), fields: v.record(v.string(), expressionType) }),
+  v.strictObject({ kind: v.literal('union'), types: v.array(expressionType) }),
+]))
+
+export function engineFields(fields: ReturnType<typeof enabledFields>): ReadonlyMap<string, EngineFieldDefinition> {
+  return new Map(fields.map(({ entry, kind, version, propsSchema }) => {
+    const declared = 'exprType' in entry ? entry.exprType : undefined
+    const exprType = typeof declared === 'function'
+      ? (props: Record<string, unknown>) => expressionType.parse(declared(props))
+      : expressionType.safeParse(declared).data ?? 'unknown'
+    return [entry.fullName, { kind, version, propsSchema, exprType }]
+  }))
+}
+
+export function enabledValidators(registries: RegistryCatalog, enabled: ReadonlySet<string>) {
+  const filter = { pluginIds: [...enabled] }
+  const validators = new Map<string, { readonly entry: Entry; readonly kind: 'local' | 'remote'; readonly paramsSchema: ContributionSchema }>()
+  for (const [entries, kind] of [
+    [registries.validators.list(filter), 'local'], [registries.remoteValidators.list(filter), 'remote'],
+  ] as const) {
+    for (const entry of entries) {
+      const paramsSchema = contributionSchema('paramsSchema' in entry ? entry.paramsSchema : undefined)
+      if (paramsSchema) validators.set(entry.fullName, { entry, kind, paramsSchema })
+    }
+  }
+  return validators
+}
+
+const callableName = v.string().regex(/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/u)
+const signatureSchema = v.object({
+  params: v.array(v.strictObject({ type: expressionType, optional: v.boolean().exactOptional() })),
+  returns: v.unknown(), variadic: v.boolean().exactOptional(),
+  itemArgs: v.record(v.string(), v.number().int().min(0)).exactOptional(),
+  fieldArgs: v.array(v.number().int().min(0)).exactOptional(),
+})
+
+export function enabledFunctions(registries: RegistryCatalog, enabled: ReadonlySet<string>) {
+  const functions = new Map<string, { readonly id: string; readonly signature: ExprFunctionSignature }>()
+  const ambiguous = new Set<string>()
+  for (const entry of registries.functions.list({ pluginIds: [...enabled] })) {
+    const name = callableName.safeParse('callName' in entry ? entry.callName : undefined)
+    const parsed = signatureSchema.safeParse('signature' in entry ? entry.signature : undefined)
+    if (!name.success || !parsed.success || ambiguous.has(name.data)) continue
+    const { returns: declared, params, variadic, itemArgs, fieldArgs } = parsed.data
+    const returns = typeof declared === 'function'
+      ? (args: readonly ExprType[]) => expressionType.parse(declared(args))
+      : expressionType.safeParse(declared).data
+    if (!returns) continue
+    if (functions.has(name.data)) {
+      functions.delete(name.data)
+      ambiguous.add(name.data)
+      continue
+    }
+    functions.set(name.data, { id: entry.fullName, signature: {
+      params: params.map(({ type, optional }) => ({ type, ...(optional !== undefined && { optional }) })),
+      returns, ...(variadic !== undefined && { variadic }), ...(itemArgs !== undefined && { itemArgs }),
+      ...(fieldArgs !== undefined && { fieldArgs }),
+    } })
+  }
+  return functions
+}

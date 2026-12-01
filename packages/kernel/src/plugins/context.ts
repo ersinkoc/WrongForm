@@ -149,7 +149,16 @@ export function createServerContext(
   for (const name of manifest.contributes) {
     if (isStandardRegistry(name)) {
       contributions[name] = Object.freeze({
-        register<T extends Contribution>(definition: T) { register(name, definition) },
+        register<T extends Contribution>(definition: T) {
+          if (name !== 'functions') {
+            register(name, definition)
+            return
+          }
+          const namespace = manifest.functionsNamespace ?? id.replaceAll('-', '_')
+          const callName = (id === 'core-functions' && manifest.trust === 'core') || definition.name.startsWith(`${namespace}.`)
+            ? definition.name : `${namespace}.${definition.name}`
+          register(name, { ...definition, callName })
+        },
       })
     }
   }

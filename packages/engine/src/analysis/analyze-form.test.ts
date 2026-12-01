@@ -82,6 +82,32 @@ test('repeat, variable and remote dependencies bind to the correct scope', () =>
   expect(analysis.order.indexOf('nd_03.value')).toBeLessThan(analysis.order.indexOf('nd_05.value'))
 })
 
+test('resolves registered field kind and version for each individual node', () => {
+  const first = field('nd_01', 'a', undefined, 'test/date')
+  const schema = form([
+    first,
+    { ...field('nd_02', 'b', undefined, 'test/date'), typeVersion: 2, props: { max: 'unavailable()' } },
+    { id: 'nd_03', kind: 'display', type: 'test/date', typeVersion: 1, props: {}, layout: { span: 12 } },
+  ], ['nd_01', 'nd_02', 'nd_03'])
+  const fields: EngineRegistry['fields'] = new Map([
+    ['test/date', { exprType: 'date', kind: 'field', version: 1, expressions: { max: 'date' } }],
+  ])
+  expect(analyzeForm(schema, { ...registry, fields }).error).toEqual([
+    expect.objectContaining({ code: 'type.unknown', path: ['nodes', 'nd_02', 'typeVersion'] }),
+    expect.objectContaining({ code: 'type.unknown', path: ['nodes', 'nd_03', 'kind'] }),
+  ])
+})
+
+test('reports a failing contribution return-type callback at the expression path', () => {
+  const schema = form([field('nd_01', 'a', { visible: 'test.failure()' })], ['nd_01'])
+  const functions = new Map<string, ExprFunctionSignature>([
+    ['test.failure', { params: [], returns() { throw new Error('Invalid callback') } }],
+  ])
+  expect(analyzeForm(schema, { ...registry, functions }).error).toContainEqual(expect.objectContaining({
+    code: 'expr.type', severity: 'error', path: ['nodes', 'nd_01', 'logic', 'visible'],
+  }))
+})
+
 test('types and references from scoped list arguments and known field props are checked', () => {
   const date: Node = {
     ...field('nd_03', 'day', undefined, 'test/date'), props: { max: '$today' }, label: { en: 'Day {{ $item.day }}' },

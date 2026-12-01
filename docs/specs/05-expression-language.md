@@ -159,6 +159,8 @@ Uygulama `packages/engine/src/stdlib/`; kayıt `plugins/core-functions` üzerind
 
 Eklenti fonksiyonları ad alanıyla çağrılır: `tr.isValidTckn(tckn)` (`locale-tr` eklentisinin `functions` önek bildirimi `tr`). Tenant script fonksiyonları `tenant.<ad>`.
 
+Sunucu kaydı, manifestteki `functionsNamespace` önekiyle çağrı adını oluşturur. Önek verilmezse eklenti kimliğindeki tireler alt çizgiye çevrilir. Çekirdek `core-functions` katkıları standart yalın adları kullanır. Aynı tenant'ta çakışan çağrı adları çözümlenemeyen fonksiyon olarak ele alınır. Dönüş tipini hesaplayan callback hata verirse ilgili ifadede `expr.type` üretilir.
+
 Listedeki seçim koşulları yalnız `true` değerini kabul eder. Liste fonksiyonları ilk 1.000 öğeyi işler ve giriş aşıldığında `expr.list_limit` tanılaması ekler. Sayısal toplamlarda null öğeler yok sayılır. Boş toplam `0`, boş ortalama `null` olur. Belirtilen özel durumlar dışında, null veya geçersiz girdi `null` döndürür.
 
 Takvim fonksiyonları saat diliminden bağımsız `0000-01-01` … `9999-12-31` aralığında çalışır. Ay veya yıl toplama hedef ayın son gününde kırpılır. Ay ve yıl farkı bu kurala göre tamamlanmış dönem sayısıdır. `round` işaretin mutlak değeri üzerinde üs kaydırarak yarımları sıfırdan uzağa yuvarlar.

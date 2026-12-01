@@ -13,6 +13,7 @@ import { loadBrowserAssets } from './http/browser-assets.js'
 import { createPluginAssets } from './http/plugin-assets.js'
 import { startServer } from './main.js'
 import type { ServerOptions } from './main.js'
+import { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-routes.js'
 import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createAuthProvidersRoute } from './services/identity/auth-providers.js'
@@ -185,7 +186,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantSettingsRoutes({ kernel }), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel),
-          ...createFormRoutes(kernel), ...createDraftRoutes(kernel)],
+          ...createFormRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel)],
       })
       const listener = { app, hostname: httpOptions.hostname, port: httpOptions.port }
       processOptions = config.mode === 'all' ? { ...base, mode: 'all', http: listener, worker } : { ...base, mode: 'api', http: listener }

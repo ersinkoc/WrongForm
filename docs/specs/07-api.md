@@ -259,6 +259,10 @@ Meta veri `GET`, `POST` ve `PATCH` yanıtları ETag taşır. `PATCH` ve `DELETE`
 
 Aynı aktör ve aynı işlem girdisi `txId` ile ilk makbuzu tekrar alır. İsteğe bağlı `Idempotency-Key` ilk gönderimde ilgili makbuza bağlanır. Sonraki gönderim anahtarı atlayabilir veya aynı anahtarı iletebilir. Kimliğin veya anahtarın farklı bir işlem için tekrar kullanılması 409 döner.
 
+`GET /api/v1/registry` yanıtı `{ fields, validators, functions, blocks }` biçimindedir. Alanlar `id, kind, version, category, icon, label, propsSchema, defaultProps, ai`, validator'lar `id, kind, paramsSchema, messageKey?`, fonksiyonlar `id, name, signature` taşır. Fonksiyon imzasında dönüş tipi parametrelere göre hesaplanıyorsa `returns: "unknown"` döner. Blok `id, source, label, description?, category?, version?, fragment` taşır. Tenant bloklarında güncel sürüm seçilir. Tenant kapsamı `forms:read` ister. `?workspaceId=` ile katalog açıldığında aynı izin etkin çalışma alanı kapsamında çözülür.
+
+`POST /api/v1/forms/:id/check` kayıtlı taslağın güncel sürümünü okur ve `{ rev, valid, issues }` döndürür. Her sorun `code, severity, path` ve varsa `message, start, end, cycle` taşır. Uyarılarla birlikte `valid: true` dönebilir. Yayın hook'u, yayın işlemi sırasında çalışır.
+
 ### 4.5 Linkler, doldurma (Faz 3)
 
 | Metot ve yol | İzin / kimlik | Açıklama |

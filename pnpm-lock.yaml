@@ -361,6 +361,9 @@ importers:
       '@wrongform/builder-core':
         specifier: workspace:*
         version: link:../../packages/builder-core
+      '@wrongform/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@wrongform/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel

@@ -103,8 +103,8 @@ function importViolation(root: string, file: string, specifier: string, typeOnly
     }
   }
   if (group === 'apps' && dependency.startsWith('@wrongform/')) {
-    if (name === 'server' && !allows(['@wrongform/kernel', '@wrongform/builder-core'], dependency)) {
-      return 'The server uses the public kernel and builder-core APIs and loads plugins dynamically.'
+    if (name === 'server' && !allows(['@wrongform/kernel', '@wrongform/builder-core', '@wrongform/engine'], dependency)) {
+      return 'The server uses public kernel, builder-core and engine APIs and loads plugins dynamically.'
     }
     if ((name === 'admin' || name === 'runtime') && !allows(ADMIN_RUNTIME_IMPORTS, dependency)) {
       return `Dependency ${dependency} is outside the ${name} import boundary.`

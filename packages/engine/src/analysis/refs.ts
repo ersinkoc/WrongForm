@@ -129,7 +129,13 @@ export function inspectExpression(
       }
       if (node.name === 'label' && index === 0 && arg.labelCell) dependencies.add(arg.labelCell)
     }
-    return { type: typeof signature.returns === 'function' ? signature.returns(args.map(arg => arg.type)) : signature.returns }
+    if (typeof signature.returns !== 'function') return { type: signature.returns }
+    try {
+      return { type: signature.returns(args.map(arg => arg.type)) }
+    } catch {
+      report({ code: 'expr.type', severity: 'error', message: `Could not determine the return type of ${node.name}.` })
+      return { type: 'unknown' }
+    }
   }
 
   function read(node: Expression, context: ExpressionScope['context'], whole = true): InferredExpression {

@@ -203,6 +203,8 @@ P1-T24h kapsamında kurulum SMTP ayarı `core.secrets` içinde `tenant_id = NULL
 
 Form, tema ve blok ilişkilerinde tenant ve kimlik birlikte doğrulanır. Form slug'ı en çok 80 karakterdir, ASCII küçük harf ve rakam grupları tireyle ayrılır. Yumuşak silme slug'ı rezerve tutar. Sistem şablonlarına tenant rolü yalnız okuma yapabilir. İlk migration form CRUD erişimini açar. Yazma gereken diğer tabloların uygulama yetkileri kendi görevlerinde eklenir.
 
+Builder kataloğu, `blocks` ve `block_versions` üzerinde tenant kapsamlı okuma yapar. Güncel blok sürümü, `(tenant_id, block_id, version)` ile eşleştirilir.
+
 ```sql
 core.themes (
   id text PK, tenant_id text NOT NULL, name text NOT NULL,
@@ -248,7 +250,7 @@ core.form_versions (
   UNIQUE (form_id, version), FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
 )
 core.blocks (
-  id text PK, tenant_id text NOT NULL, name text NOT NULL, description text,
+  id text PK, tenant_id text NOT NULL, name text NOT NULL, description text NOT NULL,
   current_version int NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, id)
 )
 core.block_versions (

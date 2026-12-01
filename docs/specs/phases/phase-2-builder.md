@@ -189,6 +189,8 @@ interface BuilderStore {
 
 ### 2.10 Yayın ve versiyonlar
 
+- Yayın öncesi taslak denetimi, kayıtlı revizyonu tenant'ın etkin katkılarıyla `analyzeForm` ve alan tiplerinin `check` fonksiyonlarına verir. Validator kimlikleri denetlenir. Tamamı sabit olan parametreler validator şemasıyla doğrulanır. Sonuçta hata varsa `valid: false` döner. `form.beforePublish` ve önceki yayınla karşılaştırma yayın işlemine aittir.
+- Builder kataloğu alan ve validator şemalarını JSON Schema olarak, fonksiyonların çağrı adlarını ve imzalarını, eklenti blokları ile tenant bloklarının güncel sürümlerini veri olarak döndürür.
 - Yayın akışı (`forms.publish`): form satırı kilitlenir → tenant registry'siyle `analyzeForm` + tip `check`'leri + `form.beforePublish` hook'u → hata varsa `422` ve sorun listesi → `form_versions` satırı (`version = max + 1`, `schema`, `schema_hash = sha256(canonicalJson(schema))`, `plugin_lock`) → `forms.current_version_id`, `status = 'published'` → `form.published` event'i.
 - `plugin_lock`: şemanın `plugins` alanındaki her eklentinin **kurulu** sürümü.
 - Diff (`builder-core/src/diff.ts`): node id'sine göre eklenen/silinen/değişen (değişen yollar listesiyle)/taşınan; sayfalar ve ayarlar için de. UI: versiyon seçici, değişiklik listesi, iki önizlemeyi yan yana gösterme.
@@ -292,10 +294,13 @@ interface AiProviderDef {
 - Doğrulama: Gerçek HTTP ve PostgreSQL üzerinde 20 eşzamanlı işlem, aynı anda yeniden gönderim, eski tabandan dönüşüm, hook vetosu, geri alma ve commit bildirimi geçti. `pnpm verify --maxWorkers=2` 1.317 testle ve `pnpm test:db --maxWorkers=2` 55 testle tamamlandı. Üretim paketinden üç taslak rotası yüklendi. Yerel denetim yedi npm sürümüne geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T03c — Builder kayıtları ve yayın öncesi denetim
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T03b
-- Referans: §2.3, `07 §4.4`
+- Referans: §2.10, `04 §13`, `05 §6`, `07 §4.4`, ADR 0138
+- Dosyalar: `apps/server/src/services/{builder-catalog,drafts}/*`, HTTP şemaları ve rota bağlantısı, engine alan çözümü, kernel fonksiyon kaydı, `packages/kernel/migrations/0021_builder_catalog.sql`, mimari denetim ve PostgreSQL entegrasyon testleri
 - İş: `/check` ve `GET /api/v1/registry`.
+- Kabul kriterleri: Etkin eklenti katkıları tenant kapsamında listelenir. Okunabilir taslakta ifade, tip sürümü, validator parametresi ve eklenti kontrolleri yol bazında sonuç verir. Denetim revizyonu değiştirmez.
+- Doğrulama: `pnpm verify --maxWorkers=2` 1.322 testle, `pnpm test:db --maxWorkers=2` 56 testle geçti. Etkin katkılar, tenant blok sürümleri, çalışma alanı erişimi ve değişmeden kalan taslak revizyonu gerçek PostgreSQL üzerinde doğrulandı. Üretim paketi iki rotayı da yükledi. Yerel denetim yedi npm sürümüne geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T03d — Düzenleme geçmişinin saklanması
 - [ ] Durum
