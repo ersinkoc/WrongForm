@@ -80,6 +80,27 @@ function repeated(): FormSchema {
   return schema
 }
 
+test('duplicates a repeat member after its source and selects the new scoped field', () => {
+  const schema = repeated()
+  schema.nodes.nd_07 = { ...field('nd_07'), key: 'qty', logic: { visible: '$item.qty > 0' } }
+  const store = createBuilderStore({ schema, rev: 5 })
+  store.select(['nd_01'])
+  store.duplicate('nd_07', { label: 'Duplicate field' })
+  const { schema: edited, selection, pending } = store.getSnapshot()
+  const parent = edited.nodes.nd_02
+  if (parent?.kind !== 'repeat') throw new Error('Missing fixture repeat')
+  const [original, copy, next] = parent.children
+  expect([original, next]).toEqual(['nd_07', 'nd_08'])
+  expect(copy).toBeDefined()
+  expect(copy).not.toBe(original)
+  expect(selection).toEqual([copy])
+  expect(edited.nodes[copy!]).toMatchObject({ key: 'qty_2', logic: { visible: '$item.qty_2 > 0' } })
+  expect(edited.nodes.nd_07).toBe(schema.nodes.nd_07)
+  expect(pending).toEqual([expect.objectContaining({ baseRev: 5, label: 'Duplicate field',
+    ops: [expect.objectContaining({ op: expect.objectContaining({ kind: 'node.insert', parent: { node: 'nd_02' }, index: 1 }) })],
+  })])
+})
+
 test('binds copied repeat members in the destination scope and preserves inner repeat keys', () => {
   const schema = repeated()
   schema.nodes.nd_08 = { ...schema.nodes.nd_08!, props: {

@@ -1,7 +1,7 @@
 import type { Result } from '@oxog/vld'
 import { newId } from '@wrongform/schema'
 import type { FormSchema, NodeId } from '@wrongform/schema'
-import { apply } from '../ops/apply.js'
+import { apply, nodePosition } from '../ops/apply.js'
 import { rebase } from '../ops/transform.js'
 import type { NodeRegistry, Op, OpEnvelope, ParentRef, Transaction } from '../ops/types.js'
 import { copyNodes, pasteNodes } from './clipboard.js'
@@ -51,6 +51,7 @@ export interface BuilderStore {
   select(ids: readonly NodeId[], mode?: SelectionMode): void
   copy(): ClipboardPayload
   paste(payload: ClipboardPayload, target: ParentRef, index: number): void
+  duplicate(nodeId: NodeId, options?: DispatchOptions): void
   subscribe(listener: () => void): () => void
   connect(transport: BuilderTransport): () => void
   disconnect(): void
@@ -299,6 +300,24 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     }
   }
 
+  function select(ids: readonly NodeId[], mode: SelectionMode = 'replace') {
+    const selection = changeSelection(snapshot.schema, snapshot.selection, ids, mode)
+    if (selection.length === snapshot.selection.length && selection.every((id, index) => id === snapshot.selection[index])) return
+    publish({ ...snapshot, selection })
+  }
+
+  function paste(payload: ClipboardPayload, target: ParentRef, index: number, options: DispatchOptions = {}) {
+    const result = pasteNodes(snapshot.schema, payload, target, index)
+    if (result.success) {
+      enqueue(result.data, options)
+      return result.data
+    }
+    if (onRejected) {
+      const { code, path } = result.error
+      onRejected({ txId: newId('tx'), opId: newId('op'), code, ...(path && { path }) })
+    }
+  }
+
   return {
     getSnapshot: () => snapshot,
     dispatch: (ops, options = {}) => enqueue(ops, options),
@@ -307,19 +326,15 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     undo: () => compensate('undo'),
     redo: () => compensate('redo'),
     copy: () => copyNodes(snapshot.schema, snapshot.selection),
-    paste(payload, target, index) {
-      const result = pasteNodes(snapshot.schema, payload, target, index)
-      if (result.success) enqueue(result.data, {})
-      else if (onRejected) {
-        const { code, path } = result.error
-        onRejected({ txId: newId('tx'), opId: newId('op'), code, ...(path && { path }) })
-      }
+    paste(payload, target, index) { paste(payload, target, index) },
+    duplicate(nodeId, options) {
+      const position = nodePosition(snapshot.schema, nodeId)
+      if (!position) return
+      const ops = paste(copyNodes(snapshot.schema, [nodeId]), position.parent, position.index + 1, options)
+      const inserted = ops?.find(op => op.kind === 'node.insert')
+      if (inserted && snapshot.schema.nodes[inserted.node.id]) select([inserted.node.id])
     },
-    select(ids, mode = 'replace') {
-      const selection = changeSelection(snapshot.schema, snapshot.selection, ids, mode)
-      if (selection.length === snapshot.selection.length && selection.every((id, index) => id === snapshot.selection[index])) return
-      publish({ ...snapshot, selection })
-    },
+    select,
     subscribe(listener) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

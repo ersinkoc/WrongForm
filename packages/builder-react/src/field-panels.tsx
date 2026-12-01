@@ -1,12 +1,13 @@
 import { paletteLabel } from '@wrongform/builder-core'
 import type { BuilderField, Node, NodeId, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { AddIcon, Button, Field, FileIcon, Input, NumberIcon, SearchIcon, Select, StarIcon, Switch, Tabs, TextIcon } from '@wrongform/ui'
-import { useState } from 'react'
+import { AddIcon, Button, DropdownMenu, Field, FileIcon, IconButton, Input, LayersIcon, MoreIcon, NumberIcon, SearchIcon, Select, StarIcon, Switch, Tabs, TextIcon, TrashIcon } from '@wrongform/ui'
+import { useRef, useState } from 'react'
 import styles from './builder.module.css'
 
 type Translate = FormViewProps['t']
 export interface OutlineEntry { readonly node: Node; readonly depth: number }
+export type FieldAction = 'duplicate' | 'remove'
 const kindIcons = { number: NumberIcon, star: StarIcon, text: TextIcon } as const
 
 function FieldPalette({ fields, locale, add, t }: {
@@ -67,6 +68,36 @@ export function Tools({ fields, locale, pageNodes, selected, label, add, pick, e
 }
 
 const sizes = [3, 4, 6, 8, 12] as const
+
+export function FieldActions({ enabled, act, focusAfterRemove, t }: {
+  readonly enabled: boolean
+  readonly act: (action: FieldAction) => void
+  readonly focusAfterRemove: () => void
+  readonly t: Translate
+}) {
+  const removed = useRef(false)
+  return <DropdownMenu.Root>
+    <DropdownMenu.Trigger asChild>
+      <IconButton label={t('builder.fieldActions')} disabled={!enabled} hidden={!enabled} title={t('builder.fieldActions')}>
+        <MoreIcon width={19} height={19} />
+      </IconButton>
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Content align="end" onCloseAutoFocus={event => {
+      if (!removed.current) return
+      event.preventDefault()
+      removed.current = false
+      focusAfterRemove()
+    }}>
+      <DropdownMenu.Item onSelect={() => act('duplicate')}>
+        <LayersIcon width={16} height={16} />{t('builder.duplicateField')}
+      </DropdownMenu.Item>
+      <DropdownMenu.Separator />
+      <DropdownMenu.Item className={styles.removeAction} onSelect={() => { removed.current = true; act('remove') }}>
+        <TrashIcon width={16} height={16} />{t('builder.removeField')}
+      </DropdownMenu.Item>
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>
+}
 
 export function Inspector({ node, label, locale, save, t }: {
   readonly node: Node | undefined

@@ -93,6 +93,9 @@
 .tools { border-inline-end: 1px solid var(--editor-line); }
 .inspector { display: grid; align-content: start; gap: 1.15rem; border-inline-start: 1px solid var(--editor-line); }
 .inspector h2 { font-size: 1.05rem; letter-spacing: -.025em; }
+.inspectorHeader, .drawerActions { display: flex; align-items: center; gap: .35rem; }
+.inspectorHeader { justify-content: space-between; min-block-size: 2rem; }
+.removeAction { color: var(--wf-color-danger); }
 .inspectorSection { display: grid; gap: 1rem; padding-block-start: 1rem; border-block-start: 1px solid var(--editor-line); }
 .inspectorSection h3 { margin: 0; font-size: .85rem; color: var(--wf-color-muted); }
 .inspectorEmpty {

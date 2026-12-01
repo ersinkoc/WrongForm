@@ -33,6 +33,12 @@ export function GripIcon(props: IconProps) {
   </Icon>
 }
 
+export function MoreIcon(props: IconProps) {
+  return <Icon {...props} fill="currentColor" stroke="none">
+    <circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" />
+  </Icon>
+}
+
 export function CloseIcon(props: IconProps) {
   return <Icon {...props}><path d="m6 6 12 12M18 6 6 18" /></Icon>
 }

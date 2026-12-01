@@ -3,10 +3,10 @@ import type { BuilderDraft, BuilderField, FormSchema, Node, NodeId, NodeRegistry
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Tabs, UsersIcon } from '@wrongform/ui'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { DesignCanvas } from './canvas.js'
-import { Inspector, Tools } from './field-panels.js'
-import type { OutlineEntry } from './field-panels.js'
+import { FieldActions, Inspector, Tools } from './field-panels.js'
+import type { FieldAction, OutlineEntry } from './field-panels.js'
 import styles from './builder.module.css'
 
 export interface BuilderProps {
@@ -63,6 +63,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const [drawer, setDrawer] = useState<Drawer | null>(null)
   const focusReturn = useRef<HTMLElement | null>(null)
   const dialogContent = useRef<HTMLDivElement>(null)
+  const inspectorTitle = useRef<HTMLHeadingElement>(null)
+  const drawerClose = useRef<HTMLButtonElement>(null)
   const page = schema.pages.find(item => item.id === requestedPage) ?? schema.pages[0]
   const pageId = page?.id
   const pageNodes = useMemo(() => nodesOnPage(schema, page?.children ?? []), [schema, page])
@@ -91,19 +93,32 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     window.addEventListener('beforeunload', warn)
     return () => { window.removeEventListener('beforeunload', warn) }
   }, [pending.length])
-  useEffect(() => {
-    if (!edit || mode !== 'design' || drawer !== null) return
-    const shortcut = (event: KeyboardEvent) => {
-      if ((!event.metaKey && !event.ctrlKey) || event.altKey || !(event.target instanceof Element)
-        || event.target.closest('input, textarea, select, [contenteditable="true"]')) return
-      const key = event.key.toLowerCase()
-      const redo = key === 'y' || (key === 'z' && event.shiftKey)
-      if (redo && store.canRedo()) { event.preventDefault(); store.redo() }
-      else if (key === 'z' && !event.shiftKey && store.canUndo()) { event.preventDefault(); store.undo() }
+  const onShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || !(event.target instanceof Element)
+      || event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"], [role="listbox"], [data-dragging]')) return
+    const key = event.key.toLowerCase()
+    const command = event.metaKey || event.ctrlKey
+    if (selected && !event.shiftKey && ((command && key === 'd') || (!command && key === 'delete'))) {
+      event.preventDefault()
+      if (!event.repeat) {
+        if (!command && event.target.closest('[data-node-id]')?.getAttribute('data-node-id') === selected.id) {
+          inspectorTitle.current?.focus()
+        }
+        actOnField(command ? 'duplicate' : 'remove')
+      }
+      return
     }
+    if (!command) return
+    const redo = key === 'y' || (key === 'z' && event.shiftKey)
+    if (redo && store.canRedo()) { event.preventDefault(); store.redo() }
+    else if (key === 'z' && !event.shiftKey && store.canUndo()) { event.preventDefault(); store.undo() }
+  })
+  useEffect(() => {
+    if (!edit || mode !== 'design') return
+    const shortcut = (event: KeyboardEvent) => onShortcut(event)
     window.addEventListener('keydown', shortcut)
     return () => { window.removeEventListener('keydown', shortcut) }
-  }, [drawer, edit, mode, store])
+  }, [edit, mode])
 
   function showDrawer(view: Drawer) {
     const active = document.activeElement
@@ -120,6 +135,16 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     if (!edit) return
     setNotice(null)
     store.dispatch(ops, { label: description })
+  }
+
+  function actOnField(action: FieldAction) {
+    if (!edit || !selected) return
+    if (action === 'duplicate') {
+      setNotice(null)
+      store.duplicate(selected.id, { label: t('builder.duplicateField') })
+    } else {
+      save([{ kind: 'node.delete', nodeId: selected.id }], t('builder.removeField'))
+    }
   }
 
   function add(field: BuilderField) {
@@ -151,6 +176,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
 
   const tools = () => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds} label={label} add={add} pick={pick} edit={edit} t={t} />
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm} save={save} t={t} />
+  const actions = (compact: boolean) => <FieldActions enabled={edit && Boolean(selected)} act={actOnField} t={t}
+    focusAfterRemove={() => (compact ? drawerClose.current : inspectorTitle.current)?.focus()} />
   const pages = <nav className={styles.pages} aria-label={t('builder.pages')}>
     {schema.pages.map((item, index) => <Button key={item.id} variant={pageId === item.id ? 'secondary' : 'ghost'}
       aria-current={pageId === item.id ? 'page' : undefined} onClick={() => choosePage(item.id)}>
@@ -219,7 +246,10 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             </div>
           </section>
           {!compact && edit && <aside className={styles.inspector} aria-label={t('builder.inspector')}>
-            <h2>{t('builder.inspector')}</h2>{inspector()}
+            <div className={styles.inspectorHeader}>
+              <h2 tabIndex={-1} ref={inspectorTitle}>{t('builder.inspector')}</h2>{actions(false)}
+            </div>
+            {inspector()}
           </aside>}
         </div>
       </Tabs.Content>
@@ -254,7 +284,10 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
         }}>
         <div className={styles.drawerHeader}>
           <Dialog.Title>{t(drawer === 'inspector' ? 'builder.inspector' : 'builder.tools')}</Dialog.Title>
-          <Dialog.Close asChild><IconButton label={t('builder.closePanel')}><CloseIcon width={18} height={18} /></IconButton></Dialog.Close>
+          <div className={styles.drawerActions}>
+            {drawer === 'inspector' && actions(true)}
+            <Dialog.Close asChild><IconButton label={t('builder.closePanel')} ref={drawerClose}><CloseIcon width={18} height={18} /></IconButton></Dialog.Close>
+          </div>
         </div>
         {drawer === 'inspector' ? inspector() : tools()}
       </Dialog.Content>
