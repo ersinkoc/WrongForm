@@ -196,6 +196,7 @@ interface BuilderStore {
 - AST görsel alt kümeye sığmıyorsa görsel mod kilitlenir ve "Bu kural ifade modunda düzenlenebilir" gösterilir.
 - İfade modu: tek satırlık/çok satırlık editör, `@oxog/codeshine` ile sözdizimi renklendirme, otomatik tamamlama (data key'ler, `$` bağlamları, fonksiyonlar ve imzaları), satır içi hata (parser ve tip denetimi), referans verilen alanın üzerine gelince canvas'ta vurgulama.
 - Dönüşüm: görsel → AST → `printer` → kaynak; kaynak → parser → AST → görsel (round-trip testli).
+- Görünürlük için ilk görsel akış Mantık sekmesinden tek alan karşılaştırması sunar. Boşluk denetimi ilgili standart işlev etkinse seçilebilir. Motor döngü ve tip hatasını kayıt öncesi denetler. Bkz. [ADR 0179](../../adr/0179-visual-field-visibility.md).
 
 ### 2.8 Mantık görünümü
 
@@ -663,11 +664,20 @@ interface AiProviderDef {
 
 ### P2-T10 — Kural editörü
 - [ ] Durum
-- Bağımlılık: P2-T09
+- Bağımlılık: P2-T09, P2-T10a
 - Referans: §2.7, `05`
 - Dosyalar: `packages/builder-react/src/logic/{rule-editor,visual,expression-input,autocomplete,ast-visual}.tsx`
 - İş: görsel ↔ ifade modu, otomatik tamamlama, satır içi tanılama, referans vurgulama, canvas mantık rozetleri ve bağımlılık vurgusu.
 - Kabul kriterleri: Görsel alt kümedeki 500 rastgele AST için görsel → kaynak → görsel round-trip birebir.
+
+### P2-T10a — Alan görünürlüğü için görsel koşul
+- [x] Durum
+- Bağımlılık: P2-T08al, P2-T09a, P2-T12a
+- Referans: §2.7, `05`, `04 §6`, ADR 0179
+- Dosyalar: builder-core görsel kural dönüşümü ve testleri, builder-react Mantık sekmesi, yönetim çevirileri, Chromium düzenleyici senaryosu
+- İş: Kök kapsamdaki alan için görünürlüğü Radix seçimleriyle düzenle. Sayı karşılaştırması ile metin ve boolean eşitliğini, boşluk denetimiyle birlikte ortak parser ve printer'a bağla.
+- Kabul kriterleri: Geçerli koşul tek revizyonla kaydolur ve önizlemede tepki verir. Döngü oluşturan koşul revizyon üretmez. Basit mevcut ifadeler görsel olarak okunur, kapsam dışı ifadeler salt okunur gösterilir.
+- Doğrulama: 20 hedef test geçti. Üretim ve Vite Chromium senaryoları görsel koşulu, önizlemedeki görünürlüğü ve döngü reddinde değişmeyen PostgreSQL revizyonunu doğruladı. `pnpm verify --maxWorkers=2` 1.456 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T11 — Mantık grafiği görünümü
 - [ ] Durum

@@ -27,6 +27,8 @@ export {
 } from './client/realtime-protocol.js'
 export type { PresenceMember, RealtimeClientMessage, RealtimeFrameError, RealtimeServerMessage } from './client/realtime-protocol.js'
 export { newBuilderField, newBuilderPage, paletteLabel, parseBuilderField } from './client/palette.js'
+export { comparisonOperators, emptyOperators, equalityOperators, printVisualRule, readVisualRule, validateVisibility, visibilityFields } from './client/visual-rule.js'
+export type { VisibilityError, VisibilityField, VisualRule } from './client/visual-rule.js'
 export type { BuilderField } from './client/palette.js'
 export type { BuilderProperty } from './client/catalog-properties.js'
 export type { FormSchema, Node, NodeId, PageId } from '@wrongform/schema'

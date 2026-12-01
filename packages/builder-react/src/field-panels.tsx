@@ -3,6 +3,7 @@ import type { BuilderField, BuilderProperty, Node, NodeDefinition, NodeId, Op } 
 import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, ClockIcon, DropdownMenu, Field, FileIcon, IconButton, Input, LayersIcon, MoreIcon, NumberIcon, SearchIcon, Select, StarIcon, Switch, Tabs, TextIcon, TrashIcon } from '@wrongform/ui'
 import { useId, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { DraggableField } from './canvas.js'
 import { FieldOptions } from './field-options.js'
 import styles from './builder.module.css'
@@ -132,12 +133,13 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, properties, definition, save, t }: {
+export function Inspector({ node, label, locale, properties, definition, logic, save, t }: {
   readonly node: Node | undefined
   readonly label: string
   readonly locale: string
   readonly properties: readonly BuilderProperty[] | undefined
   readonly definition: NodeDefinition | undefined
+  readonly logic: ReactNode
   readonly save: (ops: readonly Op[], label: string) => void
   readonly t: Translate
 }) {
@@ -163,15 +165,16 @@ export function Inspector({ node, label, locale, properties, definition, save, t
       </Field>}
     </div>
   </div>
-  return properties?.length && definition ? <Tabs.Root key={node.id} defaultValue="general">
+  const options = properties?.length && definition ? <FieldOptions node={node} properties={properties} definition={definition} save={save} t={t} /> : null
+  return options || logic ? <Tabs.Root key={node.id} defaultValue="general">
     <Tabs.List aria-label={t('builder.inspector')} className={styles.toolTabs}>
       <Tabs.Trigger value="general">{t('builder.general')}</Tabs.Trigger>
-      <Tabs.Trigger value="options">{t('builder.fieldOptions')}</Tabs.Trigger>
+      {options && <Tabs.Trigger value="options">{t('builder.fieldOptions')}</Tabs.Trigger>}
+      {logic && <Tabs.Trigger value="logic">{t('builder.logic')}</Tabs.Trigger>}
     </Tabs.List>
     <Tabs.Content value="general" className={styles.toolPanel}>{general}</Tabs.Content>
-    <Tabs.Content value="options" className={styles.toolPanel}>
-      <FieldOptions node={node} properties={properties} definition={definition} save={save} t={t} />
-    </Tabs.Content>
+    {options && <Tabs.Content value="options" className={styles.toolPanel}>{options}</Tabs.Content>}
+    {logic && <Tabs.Content value="logic" className={styles.toolPanel}>{logic}</Tabs.Content>}
   </Tabs.Root> : general
 }
 

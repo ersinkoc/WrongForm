@@ -1,0 +1,74 @@
+import { analyzeForm, parseExpression, printExpression } from '@wrongform/engine'
+import type { EngineRegistry, Expression } from '@wrongform/engine'
+import type { FieldNode, FormSchema, NodeId } from '@wrongform/schema'
+import { nodesInScope } from './scope.js'
+
+export const equalityOperators = ['==', '!='] as const
+const orderingOperators = ['<', '<=', '>', '>='] as const
+export const emptyOperators = ['isEmpty', 'isFilled'] as const
+export const comparisonOperators = [...equalityOperators, ...orderingOperators] as const
+type Comparison = typeof comparisonOperators[number]
+type EmptyCheck = typeof emptyOperators[number]
+type Scalar = string | number | boolean
+
+export type VisualRule =
+  | { readonly field: string; readonly operator: EmptyCheck }
+  | { readonly field: string; readonly operator: Comparison; readonly value: Scalar }
+
+export interface VisibilityField {
+  readonly node: FieldNode
+  readonly type: 'string' | 'number' | 'boolean'
+}
+
+function scalarLiteral(value: Expression): Scalar | undefined {
+  if (value.kind === 'literal' && value.value !== null) return value.value
+  if (value.kind === 'unary' && value.op === '-' && value.operand.kind === 'literal'
+    && typeof value.operand.value === 'number') return -value.operand.value
+}
+
+export function readVisualRule(source: string): VisualRule | undefined {
+  const parsed = parseExpression(source)
+  if (!parsed.success) return
+  const ast = parsed.data
+  if (ast.kind === 'call' && ast.args.length === 1 && ast.args[0]?.kind === 'ref') {
+    const operator = emptyOperators.find(item => item === ast.name)
+    if (operator) return { field: ast.args[0].name, operator }
+  }
+  if (ast.kind === 'binary' && ast.left.kind === 'ref') {
+    const operator = comparisonOperators.find(item => item === ast.op)
+    const value = scalarLiteral(ast.right)
+    if (operator && value !== undefined) return { field: ast.left.name, operator, value }
+  }
+}
+
+export function printVisualRule(rule: VisualRule): string {
+  const ref = { kind: 'ref', name: rule.field } as const
+  if (!('value' in rule)) return printExpression({ kind: 'call', name: rule.operator, args: [ref] })
+  const { value } = rule
+  const right: Expression = typeof value === 'number' && value < 0
+    ? { kind: 'unary', op: '-', operand: { kind: 'literal', value: -value } }
+    : { kind: 'literal', value }
+  return printExpression({ kind: 'binary', op: rule.operator, left: ref, right })
+}
+
+export function visibilityFields(schema: FormSchema, target: NodeId, registry: EngineRegistry): readonly VisibilityField[] | null {
+  const scope = Array.from(nodesInScope(schema.nodes, schema.pages.flatMap(page => page.children)))
+  if (!scope.some(node => node.id === target && node.kind === 'field')) return null
+  return scope.flatMap((node): VisibilityField[] => {
+    if (node.kind !== 'field' || node.id === target) return []
+    const definition = registry.fields.get(node.type)
+    if (definition?.version !== undefined && definition.version !== node.typeVersion) return []
+    const type = definition?.exprType
+    return type === 'string' || type === 'number' || type === 'boolean' ? [{ node, type }] : []
+  })
+}
+
+export type VisibilityError = 'cycle' | 'invalid'
+
+export function validateVisibility(schema: FormSchema, target: NodeId, visible: string | boolean, registry: EngineRegistry): VisibilityError | null {
+  const node = schema.nodes[target]
+  if (!node) return 'invalid'
+  const result = analyzeForm({ ...schema, nodes: { ...schema.nodes, [target]: { ...node, logic: { ...node.logic, visible } } } }, registry)
+  if (result.success) return null
+  return result.error.some(issue => issue.code === 'expr.cycle') ? 'cycle' : 'invalid'
+}

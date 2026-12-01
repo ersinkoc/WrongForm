@@ -1,12 +1,13 @@
 import { Err, Ok, v } from '@oxog/vld'
 import type { Result } from '@oxog/vld'
 import { blockFragmentSchema, dataKeySchema, instantiateFragment, nodeIdSchema, resolveText } from '@wrongform/schema'
-import type { BlockFragment, FormSchema, Locale, Node, NodeId, Variable } from '@wrongform/schema'
+import type { BlockFragment, FormSchema, Locale, NodeId, Variable } from '@wrongform/schema'
 import { collectNodes, nodePosition } from '../ops/apply.js'
 import { parentRefSchema } from '../ops/schemas.js'
 import type { Op, OpError, ParentRef } from '../ops/types.js'
 import { rewriteExpression, rewriteNode } from './clipboard-expressions.js'
 import type { Rebind } from './clipboard-expressions.js'
+import { nodesInScope } from './scope.js'
 
 const payloadSchema = v.json(v.strictObject({
   kind: v.literal('wrongform/nodes'), version: v.literal(1), fragment: blockFragmentSchema,
@@ -63,20 +64,6 @@ export function readBuilderClipboard(data: Pick<DataTransfer, 'getData'>): Clipb
   }
 }
 
-// Sections share the surrounding scope. A repeat declares one key and introduces a child scope.
-function* inScope(nodes: BlockFragment['nodes'], roots: readonly NodeId[]): Generator<Node> {
-  const pending = roots.toReversed()
-  while (pending.length) {
-    const id = pending.pop()!
-    const node = nodes[id]
-    if (!node) continue
-    yield node
-    if (node.kind === 'section') {
-      for (const child of node.children.toReversed()) pending.push(child)
-    }
-  }
-}
-
 function destination(schema: FormSchema, target: ParentRef) {
   if ('page' in target) {
     const page = schema.pages.find(page => page.id === target.page)
@@ -120,7 +107,7 @@ export function pasteNodes(schema: FormSchema, raw: ClipboardPayload, target: Pa
   if (!Number.isSafeInteger(index) || index < 0 || index > into.children.length) return Err({ code: 'invalid_index', path: ['index'] })
   const owner = into.repeat && schema.nodes[into.repeat]
   const scope = owner && owner.kind === 'repeat' ? owner.children : schema.pages.flatMap(page => page.children)
-  const existingKeys = Array.from(inScope(schema.nodes, scope)).flatMap(node => 'key' in node ? [node.key] : [])
+  const existingKeys = Array.from(nodesInScope(schema.nodes, scope)).flatMap(node => 'key' in node ? [node.key] : [])
   const rootScopes = new Map<NodeId, NodeId>()
   for (const id of fragment.rootIds) {
     const repeat = sourceRepeats[id]?.[0]
@@ -139,7 +126,7 @@ export function pasteNodes(schema: FormSchema, raw: ClipboardPayload, target: Pa
   for (const root of fragment.rootIds) {
     const repeat = rootScopes.get(root)
     const keys = bindings.get(repeat) ?? new Map<string, string>()
-    for (const node of inScope(fragment.nodes, [root])) {
+    for (const node of nodesInScope(fragment.nodes, [root])) {
       const copied = copy.nodes[nodeIds.get(node.id)!]
       if ('key' in node && copied && 'key' in copied) keys.set(node.key, copied.key)
     }

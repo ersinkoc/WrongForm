@@ -1,0 +1,49 @@
+import { standardFunctions } from '@wrongform/engine'
+import { emptySchema } from '@wrongform/schema'
+import type { FormSchema } from '@wrongform/schema'
+import { expect, test } from 'vitest'
+import { printVisualRule, readVisualRule, validateVisibility, visibilityFields } from './visual-rule.js'
+import type { VisualRule } from './visual-rule.js'
+
+test.each<VisualRule>([
+  { field: 'priority', operator: '>=', value: -2.5 },
+  { field: 'priority', operator: '>=', value: -1e-9 },
+  { field: 'priority', operator: '<', value: 0 },
+  { field: 'contact', operator: '==', value: 'Ada "quoted"\n\\' },
+  { field: 'confirmed', operator: '!=', value: true },
+  { field: 'contact', operator: 'isFilled' },
+  { field: 'contact', operator: 'isEmpty' },
+])('round-trips the visual condition $operator with typed values', rule => {
+  expect(readVisualRule(printVisualRule(rule))).toEqual(rule)
+})
+
+test('preserves the source when it cannot be edited as a single visual condition', () => {
+  for (const expression of ['contact == "A" and priority > 1', 'contact == name', '$item.contact == "A"', 'not isFilled(contact)', 'a ==']) {
+    expect(readVisualRule(expression)).toBeUndefined()
+  }
+})
+
+test('offers fields in the root scope and rejects circular visibility and incompatible values', () => {
+  const base = emptySchema('en')
+  const type = 'core-fields/text'
+  const field = (id: `nd_${string}`, key: string, logic = {}) => ({ id, key, kind: 'field', type, typeVersion: 1, props: {}, layout: { span: 12 }, logic }) as const
+  const schema: FormSchema = {
+    ...base,
+    pages: [{ id: 'pg_01', children: ['nd_01', 'nd_03'] }],
+    nodes: {
+      nd_01: field('nd_01', 'contact'),
+      nd_02: field('nd_02', 'details', { visible: 'isFilled(contact)' }),
+      nd_03: { id: 'nd_03', kind: 'section', type: 'core-fields/section', typeVersion: 1,
+        props: {}, layout: { span: 12 }, children: ['nd_02'] },
+    },
+  }
+  const registry = {
+    fields: new Map([[type, { exprType: 'string' as const }], ['core-fields/section', { exprType: 'record' as const }]]),
+    functions: new Map(standardFunctions.map(fn => [fn.name, fn])),
+  }
+  expect(visibilityFields(schema, 'nd_01', registry)?.map(field => field.node.id)).toEqual(['nd_02'])
+  expect(validateVisibility(schema, 'nd_01', 'isFilled(details)', registry)).toBe('cycle')
+  expect(validateVisibility(schema, 'nd_02', 'contact > 3', registry)).toBe('invalid')
+  expect(validateVisibility(schema, 'nd_02', 'contact == "Ada"', registry)).toBeNull()
+  expect(validateVisibility(schema, 'nd_02', 'isEmpty(contact)', registry)).toBeNull()
+})
