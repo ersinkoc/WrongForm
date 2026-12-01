@@ -482,7 +482,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
         }
         const browser = await chromium.launch()
         try {
-          const operator = await browser.newPage({ locale: 'en-US' })
+          const operatorContext = await browser.newContext({ locale: 'en-US' })
+          const operator = await operatorContext.newPage()
           auditProbe.watch(operator)
           const errors: Error[] = []
           operator.on('pageerror', error => errors.push(error))
@@ -692,6 +693,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await editor.goto(`${base}/admin/forms`)
           await browserExpect(heading(editor, 'Forms')).toBeVisible()
           await browserExpect(editor.getByRole('button', { name: 'New form' })).toHaveCount(0)
+          const readerForm = newId('frm')
+          const readerTitle = 'A'.repeat(200)
+          await pool.query(`
+            INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+            SELECT $2, w.tenant_id, w.id, $4, 'read-only-form', 'draft', $3::jsonb, u.id
+            FROM core.workspaces w CROSS JOIN core.users u
+            WHERE w.tenant_id = $1 AND w.parent_id IS NULL AND u.email = 'editor@example.test'
+          `, [tenantId, readerForm, emptySchema('en'), readerTitle])
+          await editor.setViewportSize({ width: 390, height: 844 })
+          await editor.goto(`${base}/admin/forms/${readerForm}`)
+          await browserExpect(heading(editor, readerTitle)).toBeVisible()
+          await browserExpect(editor.getByRole('button', { name: 'Change name' })).toHaveCount(0)
+          expect(await editor.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
 
           const managementDialog = member.getByRole('dialog')
           await member.getByRole('button', { name: 'Düzenle editor@example.test' }).click()
@@ -813,6 +827,32 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(operator.getByText('Draft created for Travel expenses.')).toBeVisible()
           expect(await pool.query(`SELECT w.name FROM core.forms f JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id
             WHERE f.title = 'Travel expenses'`)).toEqual([{ name: 'Finance' }])
+
+          await operator.getByRole('link', { name: 'Equipment request', exact: true }).click()
+          await browserExpect(heading(operator, 'Equipment request')).toBeVisible()
+          await browserExpect(operator.getByRole('link', { name: 'Forms', exact: true })).toHaveAttribute('aria-current', 'page')
+          const parallelEdit = await operator.context().newPage()
+          try {
+            await parallelEdit.goto(operator.url())
+            const changeName = (page: Page) => page.getByRole('button', { name: 'Change name', exact: true })
+            const title = (page: Page) => page.getByRole('textbox', { name: 'Form name', exact: true })
+            const save = (page: Page) => page.getByRole('button', { name: 'Save changes', exact: true })
+            await changeName(parallelEdit).click()
+            await changeName(operator).click()
+            await browserExpect(title(operator)).toBeFocused()
+            await title(operator).fill('Equipment checkout')
+            await title(operator).press('Enter')
+            await browserExpect(heading(operator, 'Equipment checkout')).toBeVisible()
+            await browserExpect(changeName(operator)).toBeFocused()
+            await browserExpect(operator.getByText('equipment-request', { exact: true })).toBeVisible()
+            await title(parallelEdit).fill('Stale name')
+            await save(parallelEdit).click()
+            await browserExpect(parallelEdit.getByRole('alert')).toContainText('This record changed')
+            await parallelEdit.getByRole('button', { name: 'Load latest name' }).click()
+            await browserExpect(heading(parallelEdit, 'Equipment checkout')).toBeVisible()
+          } finally { await parallelEdit.close() }
+          await operator.getByRole('link', { name: 'Back to forms' }).click()
+          await browserExpect(operator.getByRole('link', { name: 'Equipment checkout', exact: true })).toBeVisible()
           expect(errors).toEqual([])
         } finally { await browser.close() }
       } finally { await server.stop() }

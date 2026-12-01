@@ -25,13 +25,17 @@ export function useTenantPermissions(): readonly string[] {
   return useContext(ProfileContext)?.permissions.tenant ?? []
 }
 
-export function hasPermission(profile: AccountProfile | null, permission: string, allowWorkspace = false): boolean {
-  return Boolean(profile?.activeTenantId && (profile.permissions.tenant.includes(permission)
-    || (allowWorkspace && Object.values(profile.permissions.workspaces).some(grants => grants.includes(permission)))))
+export function hasPermission(profile: AccountProfile | null, permission: string, allowWorkspace = false, workspaceId?: string): boolean {
+  if (!profile?.activeTenantId) return false
+  if (profile.permissions.tenant.includes(permission)) return true
+  if (!allowWorkspace) return false
+  return workspaceId === undefined
+    ? Object.values(profile.permissions.workspaces).some(grants => grants.includes(permission))
+    : profile.permissions.workspaces[workspaceId]?.includes(permission) ?? false
 }
 
-export function useWorkspacePermission(permission: string): boolean {
-  return hasPermission(useContext(ProfileContext), permission, true)
+export function useWorkspacePermission(permission: string, workspaceId?: string): boolean {
+  return hasPermission(useContext(ProfileContext), permission, true, workspaceId)
 }
 
 export function useApi(): WrongformClient {
@@ -65,6 +69,7 @@ function errorKey(error: unknown): Message {
     case 'conflict.tenant_deleted': return 'error.deletedTenant'
     case 'plan.not_found': return 'error.missingPlan'
     case 'user.not_found': return 'error.missingUser'
+    case 'forms.not_found': return 'forms.notFound'
     case 'conflict.tenant_changed': return 'error.tenantChanged'
     case 'conflict.plugin_dependency': return 'error.pluginDependency'
     case 'conflict.plugin_in_use': return 'error.pluginInUse'

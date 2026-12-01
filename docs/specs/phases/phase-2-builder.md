@@ -538,7 +538,7 @@ interface AiProviderDef {
 
 ### P2-T18 — Form listesi ve workspace gezinmesi
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T18a, P2-T18b
+- Bağımlılık: P2-T03, P2-T18a, P2-T18b, P2-T18c
 - Referans: `07 §4.4`
 - Dosyalar: `apps/admin/src/pages/forms/{list,create-dialog}.tsx`
 - İş: workspace ağacı, form kartları/listesi (durum, son düzenleme, versiyon), arama, filtre, oluşturma (boş, şablon, JSON içe aktarma, AI), çoğaltma, arşivleme.
@@ -561,6 +561,15 @@ interface AiProviderDef {
 - İş: Formlar sayfasındaki birincil eylemden başlıkla boş taslak oluştur. Tek yetkili hedefi seçili kullan, birden fazla hedefi adlarıyla göster.
 - Kabul kriterleri: Tek hedefte klavyeyle ad girip taslak oluşturulabilir. Birden fazla hedefte yalnız yetkili seçenekler görünür. Yetkisiz oturumda eylem görünmez. Kayıt listede taslak olarak görünür. Aynı istek tekrarında ikinci kayıt oluşmaz.
 - Doğrulama: `pnpm verify`, üretim derlemesi ve 56 PostgreSQL testi geçti. Chromium tek ve çok hedefi, salt okunur rolü ve yanıtı kaybolan oluşturma isteğinin tekrarını sınadı. 390 pikselde iki tema axe kontrolünden geçti.
+
+### P2-T18c — Form ayrıntıları ve ad değiştirme
+- [x] Durum
+- Bağımlılık: P2-T18a, P2-T18b
+- Referans: `07 §4.4`, ADR 0152
+- Dosyalar: `apps/admin/src/pages/forms/{list,details}.tsx`, SDK form istemcisi, yönetim tarayıcı testi
+- İş: Listeden form ayrıntılarına git. Durum, slug ve son düzenleme tarihini göster. Formun bulunduğu alanda düzenleme izni olan kullanıcı güncel revision ile form adını değiştirebilir.
+- Kabul kriterleri: Form bağlantısı doğru kuruluşta çalışır. İsim değişikliği slug'ı korur. Aynı kaydın eski düzenleyicisi çakışma alır ve güncel adı yükleyebilir.
+- Doğrulama: `pnpm verify`, üretim derlemesi ve 56 PostgreSQL testi geçti. Chromium gerçek iki sekmede çakışmayı, salt okunur rolü, odak ve 390 pikselde 200 karakterli başlığı doğruladı.
 
 ### P2-T19 — Çıkış kapısı E2E senaryosu
 - [ ] Durum

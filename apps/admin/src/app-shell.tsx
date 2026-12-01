@@ -15,6 +15,11 @@ export interface NavigationPage {
   readonly label: Message
   readonly icon: ComponentType<IconProps>
   readonly group?: 'organization' | 'platform' | 'account'
+  readonly activeFor?: string
+}
+
+function isActive(page: NavigationPage, pathname: string): boolean {
+  return Boolean(matchPath(page.path, pathname) || page.activeFor && matchPath(page.activeFor, pathname))
 }
 
 const navigationGroups = [
@@ -71,11 +76,14 @@ function Navigation({ pages, pathname, onNavigate }: {
       if (!entries.length) return null
       return <div key={group ?? 'overview'} className={styles.navGroup}>
         {label && <h2>{t(label)}</h2>}
-        <ul className={styles.navigation}>{entries.map(({ path, label: link, icon: Icon }) => <li key={path}>
-          <Link href={path} onClick={onNavigate} aria-current={matchPath(path, pathname) ? 'page' : undefined}>
-            <Icon width={17} height={17} /><span>{t(link)}</span>
-          </Link>
-        </li>)}</ul>
+        <ul className={styles.navigation}>{entries.map(entry => {
+          const { path, label: link, icon: Icon } = entry
+          return <li key={path}>
+            <Link href={path} onClick={onNavigate} aria-current={isActive(entry, pathname) ? 'page' : undefined}>
+              <Icon width={17} height={17} /><span>{t(link)}</span>
+            </Link>
+          </li>
+        })}</ul>
       </div>
     })}
   </nav>
@@ -95,7 +103,7 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
   const [accountOpen, setAccountOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
   useEffect(() => main.current?.focus(), [pathname])
-  const current = pages.find(page => matchPath(page.path, pathname))
+  const current = pages.find(page => isActive(page, pathname))
   const active = profile.memberships.find(member => member.tenantId === profile.activeTenantId)
   const name = platform ? t('home.platformTitle') : active?.tenantName ?? t('home.accountTitle')
   const initials = profile.user.name.trim().split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0] ?? '').join('').toLocaleUpperCase(locale)

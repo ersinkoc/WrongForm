@@ -161,6 +161,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       json(send(withCursor('/forms/workspace-options', cursor), 'GET', undefined, signal), formWorkspaceOptionsSchema),
     createBlankForm: (input: { readonly title: string; readonly workspaceId: string }, key: string) =>
       create('/forms', formMetadata, input, key),
+    form: (id: string, signal?: AbortSignal) => revision(send(resource('/forms', id), 'GET', undefined, signal), formMetadata),
+    renameForm: (id: string, title: string, etag: string) => update(resource('/forms', id), formMetadata, { title }, etag),
     plugins: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/plugins', cursor), 'GET', undefined, signal), pluginsSchema),
     plugin: (id: string, signal?: AbortSignal) => revision(send(resource('/plugins', id), 'GET', undefined, signal), pluginSchema),
     updatePlugin: (id: string, input: TenantPluginPatch, etag: string) => update(resource('/plugins', id), pluginSchema, input, etag),

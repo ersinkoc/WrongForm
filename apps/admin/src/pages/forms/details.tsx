@@ -1,0 +1,92 @@
+import { WrongformApiError } from '@wrongform/sdk'
+import type { FormMetadata, Revision } from '@wrongform/sdk'
+import { Button, Card, Field, Input } from '@wrongform/ui'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { RequestError, useAction, useApi, useResource, useWorkspacePermission } from '../../api.js'
+import { useMessages } from '../../i18n.js'
+import { PageHeading } from '../../page-heading.js'
+import { formDetailsPattern, formsPath, Link, matchPath, useRoute } from '../../router.js'
+import { FormStatusBadge } from './status.js'
+
+export default function FormDetails() {
+  const { pathname } = useRoute()
+  const id = matchPath(formDetailsPattern, pathname)?.formId ?? ''
+  return <FormDetailsRoute key={id} id={id} />
+}
+
+function FormDetailsRoute({ id }: { readonly id: string }) {
+  const { t } = useMessages()
+  const client = useApi()
+  const load = useCallback((signal: AbortSignal) => client.form(id, signal), [client, id])
+  const [result, reload] = useResource(load)
+  return <>
+    <Link href={formsPath}>{t('forms.back')}</Link>
+    {result.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
+    {result.kind === 'error' && <><RequestError error={result.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button></>}
+    {result.kind === 'ready' && <FormRecord initial={result.value} reload={reload} />}
+  </>
+}
+
+function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetadata>; readonly reload: () => void }) {
+  const { t, locale } = useMessages()
+  const client = useApi()
+  const [record, setRecord] = useState(initial)
+  const { value: form, etag } = record
+  const canEdit = useWorkspacePermission('forms:edit', form.workspaceId)
+  const [name, setName] = useState(form.title)
+  const [editing, setEditing] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const { busy, error, run } = useAction()
+  const input = useRef<HTMLInputElement>(null)
+  const editButton = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
+  useEffect(() => {
+    if (editing) input.current?.focus()
+    else if (restoreFocus.current) editButton.current?.focus()
+    restoreFocus.current = false
+  }, [editing])
+  const finish = () => { restoreFocus.current = true; setEditing(false) }
+  const title = name.trim()
+  const updatedAt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(form.updatedAt))
+  const stale = error instanceof WrongformApiError && error.code === 'conflict.stale'
+
+  return <>
+    <div className="flex w-full flex-wrap items-center gap-3">
+      <div className="min-w-0 [overflow-wrap:anywhere]"><PageHeading>{form.title}</PageHeading></div>
+      <FormStatusBadge status={form.status} />
+    </div>
+    <Card className="grid w-full max-w-2xl gap-5">
+      <dl className="grid gap-4 sm:grid-cols-2">
+        <div><dt className="text-sm text-(--wf-color-muted)">{t('forms.slug')}</dt>
+          <dd className="m-0 break-all font-medium">{form.slug}</dd></div>
+        <div><dt className="text-sm text-(--wf-color-muted)">{t('forms.updated')}</dt>
+          <dd className="m-0 font-medium"><time dateTime={form.updatedAt}>{updatedAt}</time></dd></div>
+      </dl>
+      {canEdit && !editing && <Button ref={editButton} variant="secondary" className="justify-self-start" onClick={() => {
+        setName(form.title)
+        setSaved(false)
+        setEditing(true)
+      }}>{t('forms.rename')}</Button>}
+      {canEdit && editing && <form className="grid gap-3" aria-busy={busy} onSubmit={event => {
+        event.preventDefault()
+        if (stale || !title || title === form.title) return
+        void run(async () => {
+          setRecord(await client.renameForm(form.id, title, etag))
+          setSaved(true)
+          finish()
+        })
+      }}>
+        <Field label={t('forms.title')} required>{control => (
+          <Input {...control} ref={input} value={name} onChange={event => setName(event.target.value)} maxLength={200} disabled={busy} />
+        )}</Field>
+        <RequestError error={error} />
+        <div className="flex flex-wrap gap-2">
+          {!stale && <Button type="submit" disabled={busy || !title || title === form.title}>{t('settings.save')}</Button>}
+          {stale && <Button onClick={reload}>{t('forms.reload')}</Button>}
+          <Button variant="secondary" disabled={busy} onClick={finish}>{t('settings.cancel')}</Button>
+        </div>
+      </form>}
+      {saved && <p role="status">{t('forms.renamed')}</p>}
+    </Card>
+  </>
+}

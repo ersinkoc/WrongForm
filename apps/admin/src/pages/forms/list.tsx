@@ -1,16 +1,14 @@
-import type { FormFilter, FormMetadata, FormStatus } from '@wrongform/sdk'
-import { Badge, Button, Field, Input, SearchIcon, Select } from '@wrongform/ui'
+import type { FormFilter, FormMetadata } from '@wrongform/sdk'
+import { Button, Field, Input, SearchIcon, Select } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { useApi, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
-import type { Message } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
+import { formDetailsPath, Link } from '../../router.js'
 import { PagedTable } from '../paged-table.js'
 import { CreateFormDialog } from './create-dialog.js'
+import { FormStatusBadge, statusLabels } from './status.js'
 
-const labels: Readonly<Record<FormStatus, Message>> = {
-  draft: 'forms.draft', published: 'forms.published', closed: 'forms.closed', archived: 'forms.archived',
-}
 const statuses = ['draft', 'published', 'closed', 'archived'] as const
 
 export default function FormList() {
@@ -51,7 +49,7 @@ export default function FormList() {
       )}</Field>
       <Field label={t('forms.status')} className="min-w-36">{control => (
         <Select triggerProps={control} value={status} onValueChange={setStatus}
-          options={[{ value: 'all', label: t('forms.allStatuses') }, ...statuses.map(value => ({ value, label: t(labels[value]) }))]} />
+          options={[{ value: 'all', label: t('forms.allStatuses') }, ...statuses.map(value => ({ value, label: t(statusLabels[value]) }))]} />
       )}</Field>
       <Button type="submit"><SearchIcon width={16} height={16} />{t('forms.search')}</Button>
       {(query || status !== 'all' || filters.q || filters.status) && <Button type="button" variant="secondary" onClick={() => {
@@ -63,10 +61,10 @@ export default function FormList() {
     <PagedTable<FormMetadata> key={JSON.stringify([filters, created?.id])} heading={false} title={title}
       empty={filters.q || filters.status ? t('forms.noMatches') : t('forms.empty')} load={load} columns={[
         { id: 'name', header: t('forms.name'), rowHeader: true, cell: form => <div className="grid min-w-0 gap-1 py-1">
-          <strong className="break-words">{form.title}</strong>
+          <Link className="w-fit break-words font-semibold" href={formDetailsPath(form.id)}>{form.title}</Link>
           <span className="text-xs text-(--wf-color-muted)">{form.slug}</span>
         </div> },
-        { id: 'status', header: t('forms.status'), cell: form => <Badge tone={form.status === 'published' ? 'success' : 'neutral'}>{t(labels[form.status])}</Badge> },
+        { id: 'status', header: t('forms.status'), cell: form => <FormStatusBadge status={form.status} /> },
         { id: 'updated', header: t('forms.updated'), cell: form => (
           <time dateTime={form.updatedAt} title={time.format(new Date(form.updatedAt))}>{date.format(new Date(form.updatedAt))}</time>
         ) },

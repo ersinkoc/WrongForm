@@ -3,6 +3,8 @@ import type { ComponentPropsWithRef } from 'react'
 
 export const homePath = '/admin/'
 export const formsPath = '/admin/forms'
+export const formDetailsPattern = `${formsPath}/:formId`
+export function formDetailsPath(formId: string) { return `${formsPath}/${encodeURIComponent(formId)}` }
 export const platformHomePath = '/admin/platform'
 export const setupPath = '/admin/setup'
 
