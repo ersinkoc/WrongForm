@@ -1,0 +1,46 @@
+import type { FieldRendererProps, RuntimeContext } from '@wrongform/plugin-sdk/client'
+import type { FieldNode, Text } from '@wrongform/schema'
+import { createElement } from 'react'
+import type { ComponentType, ReactNode } from 'react'
+
+type FieldProps = FieldRendererProps<unknown, unknown>
+type FieldDefinition = Parameters<RuntimeContext['fields']['register']>[0]
+
+interface ResolvedField {
+  readonly label: Text
+  render(props: Omit<FieldProps, 'props'>): ReactNode
+}
+
+export interface ClientFieldRegistry {
+  fields(pluginId: string): RuntimeContext['fields']
+  resolve(node: FieldNode): ResolvedField | undefined
+}
+
+export function createClientFieldRegistry(): ClientFieldRegistry {
+  const definitions = new Map<string, FieldDefinition>()
+  const components = new Map<string, ComponentType<FieldProps>>()
+  return {
+    fields(pluginId) {
+      return {
+        register(definition) {
+          definitions.set(`${pluginId}/${definition.name}`, definition as FieldDefinition)
+        },
+        registerRenderer(name, component) {
+          // The SDK exposes framework-independent components. This host renders React components.
+          components.set(`${pluginId}/${name}`, component as unknown as ComponentType<FieldProps>)
+        },
+      }
+    },
+    resolve(node) {
+      const definition = definitions.get(node.type)
+      const renderer = components.get(node.type)
+      if (definition?.kind !== 'field' || !renderer || definition.version !== node.typeVersion) return
+      const parsed = definition.propsSchema.safeParse(node.props)
+      if (!parsed.success) return
+      return {
+        label: definition.label,
+        render: input => createElement(renderer, { ...input, props: parsed.data }),
+      }
+    },
+  }
+}

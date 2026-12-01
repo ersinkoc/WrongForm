@@ -35,3 +35,45 @@
   margin: 0;
   padding-inline-start: 1.25em;
 }
+
+.form,
+.page,
+.pageHeader,
+.group {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--wf-space-4, 1rem);
+}
+
+.pageHeader {
+  gap: var(--wf-space-2, .5rem);
+}
+
+.pageHeader > *,
+.group p,
+.unavailable p {
+  margin: 0;
+}
+
+.group,
+.repeatItem,
+.unavailable {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--wf-space-4, 1rem);
+  border: 1px solid var(--wf-color-border);
+  border-radius: var(--wf-radius-large, .75rem);
+}
+
+.group legend,
+.repeatItem legend {
+  max-inline-size: 100%;
+  padding-inline: var(--wf-space-2, .5rem);
+  font-weight: var(--wf-font-weight-medium, 600);
+  overflow-wrap: anywhere;
+}
+
+.unavailable {
+  color: var(--wf-color-muted);
+  border-style: dashed;
+}

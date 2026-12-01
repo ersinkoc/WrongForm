@@ -431,6 +431,7 @@ interface FieldRendererProps<P, V> {
   locale: string; t: (key: string, params?: Record<string, unknown>) => string
   onChange: (value: V | null) => void; onBlur: () => void
   ids: { input: string; label: string; description: string; error: string }   // aria bağları
+  control?: { required: boolean; 'aria-describedby'?: string; 'aria-invalid'?: true }
   uploads: UploadApi                         // dosya tipleri için
   dataSource: (id: string, params: Record<string, unknown>) => Promise<Option[]>
 }
@@ -451,6 +452,8 @@ export default definePrint((ctx: PrintContext) => {
 Inspector verilmezse builder, `propsSchema`'dan otomatik bir props formu üretir (vld şema yürüyücüsü: string, number, boolean, enum, array of object desteklenir). Printer verilmezse `export.cells` çıktısı metin olarak basılır.
 
 Renderer'ın alan durumu engine'in public `NodeState` tipini kullanır. Yükleme cephesi `upload(file, { signal?, onProgress? })` ile bir şema dosya referansı döner. İstemci girişinde paylaşılan tanım yardımcıları da bulunur.
+
+Ortak renderer, `control` ile bağlantısı olan açıklama ve hata özniteliklerini gönderir. Eklenti bunları erişilebilir odaklanabilir denetime uygular. `ids.input` denetimi etiketle bağlar.
 
 Engine'in salt okunur `standardFunctions` kataloğu hem `@wrongform/plugin-sdk` hem `@wrongform/plugin-sdk/client` üzerinden kullanılabilir. `core-functions` kayıt işlevini sunucu ve runtime girişleri arasında paylaşır.
 

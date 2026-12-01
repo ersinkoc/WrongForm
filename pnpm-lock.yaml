@@ -518,6 +518,9 @@ importers:
 
   packages/renderer:
     dependencies:
+      '@wrongform/engine':
+        specifier: workspace:*
+        version: link:../engine
       '@wrongform/plugin-sdk':
         specifier: workspace:*
         version: link:../plugin-sdk

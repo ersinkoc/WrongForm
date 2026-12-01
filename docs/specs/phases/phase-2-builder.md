@@ -405,7 +405,7 @@ interface AiProviderDef {
 
 ### P2-T06 — Renderer çekirdeği ve tasarım modu
 - [ ] Durum
-- Bağımlılık: P2-T06a
+- Bağımlılık: P2-T06a, P2-T06b
 - Referans: `04 §5, §6`, `06 §8`, §2.6
 - Dosyalar: `packages/renderer/src/{form-view,page-view,node-view,grid,field-shell,registry-client,design/*}.tsx`
 - İş: şema + engine durumu → React ağacı; 12 kolon grid (CSS grid, mobilde tek kolon); `FieldShell` (label, açıklama, yardım, hata, aria); eklenti renderer'larını registry'den çözme; repeat (cards/table) ve section; `mode: 'design'` süslemeleri (seçim, tutamaçlar, rozetler, hayalet durumları); bilinmeyen tip için yer tutucu.
@@ -419,6 +419,15 @@ interface AiProviderDef {
 - İş: Form alanlarını 12 kolonluk yerleşimde mantıksal başlangıç ve satır akışıyla diz. Dar kapsayıcıda şema sırasını koruyarak tek kolona geç. Alan denetimini etiket, açıklama, yardım ve doğrulama mesajlarıyla bağla.
 - Kabul kriterleri: Geniş yerleşimde span, start ve newRow uygulanır. Dar ekran veya canvas'ta yatay taşma olmaz. RTL başlangıcı sağdan hesaplanır. Koşullu alan kaldırıldığında diğer alanların odak ve DOM kimliği korunur. Klavye ve axe testi geçer.
 - Doğrulama: Dondurulmuş kurulum, derleme, `pnpm verify` ve motor boyutu denetimi geçti. Chromium 764 ve 329 pikselde konumları, RTL yönünü, odak ve DOM kimliğini, erişilebilir açıklamaları ve axe sonucunu doğruladı.
+
+### P2-T06b — Şema ağacı ve eklenti alanları
+- [x] Durum
+- Bağımlılık: P2-T06a
+- Referans: `04 §5, §6, §8`, `05 §9`, `06 §8`, ADR 0149
+- Dosyalar: `packages/renderer/src/{form-view,page-view,node-view,registry-client}.tsx` ve tarayıcı testi
+- İş: Form ve sayfa ağacını engine anlık görüntüsüyle çiz. Kayıtlı renderer'ları tam alan tipi ve sürümle çöz. Bölüm, repeat satırları, koşullu görünürlük, doğrulama ve düzenleme sınırlarını renderer'a bağla.
+- Kabul kriterleri: Eklenti alanları engine güncellemelerine tepki verir. Tasarım gösterimi gizli alanı çizer, doldurma gösterimi gizler. Salt okunur ve tasarım kiplerinde değer yazılmaz. Repeat satırları kendi yolunu kullanır. Tanınmayan alan tipinin yer tutucusu erişilebilir.
+- Doğrulama: Dondurulmuş kurulum, derleme, SDK API raporu ve `pnpm verify` geçti. Chromium form ağacını, koşullu alanı, hatanın denetime bağlanmasını, repeat değer yolunu ve tasarımda odak engelini doğruladı.
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
