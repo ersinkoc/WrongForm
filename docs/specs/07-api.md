@@ -247,6 +247,12 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `GET /api/v1/templates` | `forms:read` | Sistem + tenant şablonları |
 | `GET /api/v1/registry` | `forms:read` | Tenant'ta etkin alan tipleri, validator'lar, fonksiyonlar, bloklar (builder açılışında) |
 
+Form meta verisi `{ id, workspaceId, slug, title, status, draftRev, currentVersionId, themeId, createdBy, createdAt, updatedAt }` biçimindedir. Liste yalnız okunabilir etkin çalışma alanlarındaki silinmemiş formları, kimliğe göre sayfalayarak döndürür. Belirli bir çalışma alanı filtresi açıkça yetkilendirilir. `q` başlık ve slug içinde büyük/küçük harften bağımsız düz metin arar. Aynı tenant içinde yetersiz çalışma alanı yetkisi 403, form bulunamadığında 404 döner.
+
+`POST` boş şemayı oturum diliyle başlatır. Şablon sistem kapsamından veya aynı tenant'tan seçilir. İçe aktarılan ve şablondan gelen şemaların yapısı doğrulanır. Oluşturma 201 döner ve `Idempotency-Key` destekler. Boşlukları kırpılmış başlık 1–200 karakterdir ve ilk slug'ı oluşturur. Çakışmada yeni formun kimlik son eki kullanılır. Slug tenant içinde tektir ve başlık değiştiğinde korunur. Kullanımda olan bir slug seçildiğinde API `409 conflict.form_slug` döner.
+
+Meta veri `GET`, `POST` ve `PATCH` yanıtları ETag taşır. `PATCH` ve `DELETE` güncel `If-Match` ister. Taşımada eski ve yeni çalışma alanında `forms:edit` aranır. `themeId: null` tema bağlantısını kaldırır. Silme `archived` durumu ve `deleted_at` yazar, sonra 204 döner. İçinde silinmemiş form bulunan çalışma alanı arşivlenemez.
+
 ### 4.5 Linkler, doldurma (Faz 3)
 
 | Metot ve yol | İzin / kimlik | Açıklama |

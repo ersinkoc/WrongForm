@@ -60,7 +60,7 @@ function inheritWorkspaceGrants(workspaces: readonly Workspace[]): PermissionSet
   return grants
 }
 
-async function readPermissions(sql: SqlExecutor, userId: string, tenantId: string): Promise<PermissionSet | null> {
+export async function readTenantPermissions(sql: SqlExecutor, userId: string, tenantId: string): Promise<PermissionSet | null> {
   const [row] = await sql.query(`
     WITH member AS (
       SELECT t.status, m.role_id, r.permissions
@@ -113,7 +113,7 @@ export function createPermissionResolver(
 
   return {
     async resolvePermissions(userId, tenantId) {
-      const read = () => db.withTenant(tenantId, sql => readPermissions(sql, userId, tenantId))
+      const read = () => db.withTenant(tenantId, sql => readTenantPermissions(sql, userId, tenantId))
       const root = requests.root()
       if (!root) return read()
       const cache = caches.get(root) ?? createCache<Promise<PermissionSet | null>>({ checkInterval: 0 })

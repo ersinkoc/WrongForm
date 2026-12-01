@@ -4,7 +4,7 @@ Tüm çekirdek tablolar `core` schema'sındadır. Kuyruk `pgboss` schema'sında,
 
 Aşağıdaki DDL normatiftir: kolon adları, tipleri ve kısıtlar birebir uygulanır. "Faz" sütunu tablonun hangi fazda oluşturulduğunu gösterir.
 
-Drizzle tablo tanımları tipli sorgulara açıktır. `FORCE ROW LEVEL SECURITY`, rol izinleri ve audit trigger'ı `0001_core.sql` üzerinden uygulanır. Şema eşleştirme testi Drizzle tablosu, kolon tipi, zorunluluk ve temel kısıtları başlangıç migration'ıyla birlikte kontrol eder.
+Drizzle tablo tanımları tipli sorgulara açıktır. `FORCE ROW LEVEL SECURITY`, rol izinleri ve audit trigger'ı ilgili çekirdek migration'ları üzerinden uygulanır. Şema eşleştirme testi Drizzle tablolarını, kolon tipini, zorunluluğu ve temel kısıtları migration dosyalarıyla karşılaştırır.
 
 ## 1. Roller ve bağlantılar
 
@@ -201,43 +201,50 @@ P1-T24h kapsamında kurulum SMTP ayarı `core.secrets` içinde `tenant_id = NULL
 
 ## 5. Formlar ve builder (Faz 2)
 
+Form, tema ve blok ilişkilerinde tenant ve kimlik birlikte doğrulanır. Form slug'ı en çok 80 karakterdir, ASCII küçük harf ve rakam grupları tireyle ayrılır. Yumuşak silme slug'ı rezerve tutar. Sistem şablonlarına tenant rolü yalnız okuma yapabilir. İlk migration form CRUD erişimini açar. Yazma gereken diğer tabloların uygulama yetkileri kendi görevlerinde eklenir.
+
 ```sql
 core.themes (
   id text PK, tenant_id text NOT NULL, name text NOT NULL,
-  tokens jsonb NOT NULL, logo_file_id text, custom_css text, created_at timestamptz NOT NULL DEFAULT now()
+  tokens jsonb NOT NULL, logo_file_id text, custom_css text, created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, id)
 )
 core.forms (
-  id text PK, tenant_id text NOT NULL, workspace_id text NOT NULL REFERENCES core.workspaces,
+  id text PK, tenant_id text NOT NULL, workspace_id text NOT NULL,
   slug text NOT NULL, title text NOT NULL,
   status text NOT NULL CHECK (status IN ('draft','published','closed','archived')),
-  draft_schema jsonb NOT NULL, draft_rev bigint NOT NULL DEFAULT 0,
-  current_version_id text, theme_id text REFERENCES core.themes,
+  draft_schema jsonb NOT NULL, draft_rev bigint NOT NULL DEFAULT 0 CHECK (draft_rev >= 0),
+  current_version_id text, theme_id text,
   created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz,
-  UNIQUE (tenant_id, slug)
+  UNIQUE (tenant_id, slug), UNIQUE (tenant_id, id),
+  FOREIGN KEY (tenant_id, workspace_id) REFERENCES core.workspaces (tenant_id, id),
+  FOREIGN KEY (tenant_id, theme_id) REFERENCES core.themes (tenant_id, id)
 )
 core.form_ops (
-  form_id text NOT NULL REFERENCES core.forms, rev bigint NOT NULL, tenant_id text NOT NULL,
+  form_id text NOT NULL, rev bigint NOT NULL CHECK (rev > 0), tenant_id text NOT NULL,
   op_id text UNIQUE NOT NULL, tx_id text NOT NULL,           -- aynı transaction'daki op'lar aynı tx_id
   source text NOT NULL CHECK (source IN ('user','ai','mcp','system','import')),
   actor_id text, kind text NOT NULL, payload jsonb NOT NULL, inverse jsonb NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (form_id, rev)
+  created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (form_id, rev),
+  FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
 )
 core.form_versions (
-  id text PK, tenant_id text NOT NULL, form_id text NOT NULL REFERENCES core.forms,
+  id text PK, tenant_id text NOT NULL, form_id text NOT NULL,
   version int NOT NULL, schema jsonb NOT NULL, schema_hash text NOT NULL,
   plugin_lock jsonb NOT NULL,          -- {"core-fields":"1.4.0","locale-tr":"1.2.0"}
   draft_rev bigint NOT NULL, notes text,
   published_by text NOT NULL, published_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (form_id, version)
+  UNIQUE (form_id, version), FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
 )
 core.blocks (
   id text PK, tenant_id text NOT NULL, name text NOT NULL, description text,
-  current_version int NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+  current_version int NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, id)
 )
 core.block_versions (
-  block_id text NOT NULL REFERENCES core.blocks, version int NOT NULL, tenant_id text NOT NULL,
-  fragment jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (block_id, version)
+  block_id text NOT NULL, version int NOT NULL, tenant_id text NOT NULL,
+  fragment jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (block_id, version),
+  FOREIGN KEY (tenant_id, block_id) REFERENCES core.blocks (tenant_id, id)
 )
 core.templates (
   id text PK, tenant_id text,          -- NULL = sistem şablonu (RLS: tenant_id IS NULL OR = app.tenant_id)
@@ -248,8 +255,9 @@ core.comments (
   id text PK, tenant_id text NOT NULL,
   subject_type text NOT NULL CHECK (subject_type IN ('form','submission')), subject_id text NOT NULL,
   anchor jsonb,                        -- {nodeId} | {pageId} | null
-  parent_id text REFERENCES core.comments, body text NOT NULL, author_id text NOT NULL,
-  resolved_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+  parent_id text, body text NOT NULL, author_id text NOT NULL,
+  resolved_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, id),
+  FOREIGN KEY (tenant_id, parent_id) REFERENCES core.comments (tenant_id, id)
 )
 ```
 

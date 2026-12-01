@@ -3,14 +3,14 @@ import { can, WfError } from '@wrongform/kernel'
 import type { EventOrigin, OutboxTransaction, Permission, PermissionSet, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 
 export type TenantManagementKernel = Pick<WrongformKernel, 'requests' | 'events'>
-interface ManagementScope extends EventOrigin {
+export interface ManagementScope extends EventOrigin {
   readonly tenantId: string
   readonly actor: { readonly kind: 'user' | 'apiKey'; readonly id: string }
   readonly permissions: PermissionSet
 }
 const permissionRow = v.strictObject({ permissions: v.array(v.string()), scopes: v.array(v.string()).exactOptional() })
 
-async function requireActiveTenant(sql: SqlExecutor, tenantId: string, write: boolean) {
+export async function requireActiveTenant(sql: SqlExecutor, tenantId: string, write: boolean) {
   const [tenant] = await sql.query(`
     SELECT status FROM core.tenants WHERE id = $1 ${write ? 'FOR NO KEY UPDATE' : 'FOR SHARE'}
   `, [tenantId])
@@ -18,7 +18,7 @@ async function requireActiveTenant(sql: SqlExecutor, tenantId: string, write: bo
   if (tenant?.status !== 'active') throw new WfError('tenant.not_found', 'The tenant was not found')
 }
 
-async function currentPermissions(sql: SqlExecutor, scope: ManagementScope, permission: Permission): Promise<ReadonlySet<string>> {
+export async function currentTenantPermissions(sql: SqlExecutor, scope: ManagementScope): Promise<ReadonlySet<string>> {
   const { actor, tenantId, permissions } = scope
   const [row] = actor.kind === 'user' ? await sql.query(`
     SELECT r.permissions FROM core.memberships m JOIN core.roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
@@ -34,7 +34,11 @@ async function currentPermissions(sql: SqlExecutor, scope: ManagementScope, perm
   if (!row) throw new WfError('auth.forbidden', 'Tenant management permission is required')
   const current = permissionRow.parse(row)
   const scopes = current.scopes && new Set(current.scopes)
-  const allowed = new Set(current.permissions.filter(name => permissions.tenant.has(name) && (!scopes || scopes.has(name))))
+  return new Set(current.permissions.filter(name => permissions.tenant.has(name) && (!scopes || scopes.has(name))))
+}
+
+async function currentPermissions(sql: SqlExecutor, scope: ManagementScope, permission: Permission): Promise<ReadonlySet<string>> {
+  const allowed = await currentTenantPermissions(sql, scope)
   if (!allowed.has(permission)) throw new WfError('auth.forbidden', 'Tenant management permission is required')
   return allowed
 }

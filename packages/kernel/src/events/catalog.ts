@@ -33,6 +33,7 @@ const member = v.strictObject({ userId: nonEmpty, roleKey: nonEmpty })
 const plugin = v.strictObject({ pluginId: pluginIdSchema, version: nonEmpty })
 const role = v.strictObject({ key: nonEmpty })
 const workspace = v.strictObject({ workspaceId: nonEmpty })
+const form = v.strictObject({ title: nonEmpty, workspaceId: nonEmpty })
 const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'tenant.created': tenant,
   'tenant.updated': tenant,
@@ -58,6 +59,8 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'apikey.revoked': v.strictObject({ prefix: nonEmpty }),
   'job.retry_requested': v.strictObject({}),
   'plugin.permissions_approved': plugin,
+  'form.created': form,
+  'form.deleted': form,
 }
 
 export class EventCatalog {

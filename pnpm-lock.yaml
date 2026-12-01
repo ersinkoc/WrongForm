@@ -352,6 +352,9 @@ importers:
       '@oxog/health':
         specifier: 1.0.1
         version: 1.0.1
+      '@oxog/strkit':
+        specifier: 1.1.1
+        version: 1.1.1
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
@@ -1229,6 +1232,10 @@ packages:
         optional: true
       vue:
         optional: true
+
+  '@oxog/strkit@1.1.1':
+    resolution: {integrity: sha512-qP7KT+k4tG+aCINgg6EtiHYIqS8ukO7h69OTmmTNonovnTsPBmXO6MLguNObGnjlEY92okz33X3o92tDy29DDw==}
+    engines: {node: '>=16.0.0'}
 
   '@oxog/types@1.1.2':
     resolution: {integrity: sha512-S5ykd1BTqvd3R87wRVJFuuTlPu9R4nmfUt03lbQMc554D6fUOm71aAH4Is68eE8svQPCjMmi3k6f1o0pFkgTuw==}
@@ -3658,6 +3665,8 @@ snapshots:
   '@oxog/statekeeper@1.0.0(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
+
+  '@oxog/strkit@1.1.1': {}
 
   '@oxog/types@1.1.2': {}
 

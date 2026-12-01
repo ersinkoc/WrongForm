@@ -17,6 +17,7 @@
     "@hono/node-server": "2.1.11",
     "@oxog/cli": "2.0.2",
     "@oxog/health": "1.0.1",
+    "@oxog/strkit": "1.1.1",
     "@oxog/vld": "3.3.3",
     "@wrongform/kernel": "workspace:*",
     "hono": "4.13.23"

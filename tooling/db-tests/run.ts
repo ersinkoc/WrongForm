@@ -17,4 +17,4 @@ const result = spawnSync('docker', [
 })
 if (result.error) throw result.error
 if (result.status !== 0) process.exitCode = result.status ?? 1
-else process.stdout.write('PostgreSQL Phase 1 migration and tenant isolation checks passed.\n')
+else process.stdout.write('PostgreSQL core migration and tenant isolation checks passed.\n')

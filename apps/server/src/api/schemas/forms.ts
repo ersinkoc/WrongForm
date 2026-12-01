@@ -1,0 +1,27 @@
+import { v } from '@oxog/vld'
+import { workspaceIdSchema } from './tenant-workspaces.js'
+
+export const formIdSchema = v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const recordId = v.string().max(128).regex(/^[A-Za-z0-9_-]+$/u)
+const title: v.Schema<string, unknown, unknown> = v.string().trim().min(1).max(200)
+  .refine(text => !text.includes('\0'), 'A title cannot contain a null character.')
+const slug = v.string().max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
+export const formStatusSchema = v.enum(['draft', 'published', 'closed', 'archived'])
+const date = v.iso.datetime({ offset: true })
+export const formMetadataSchema = v.strictObject({
+  id: formIdSchema, workspaceId: workspaceIdSchema, slug, title, status: formStatusSchema,
+  draftRev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  currentVersionId: v.string().nullable(), themeId: recordId.nullable(), createdBy: v.string(),
+  createdAt: date, updatedAt: date,
+})
+export const formsPageSchema = v.strictObject({ items: v.array(formMetadataSchema), nextCursor: v.string().nullable() })
+const source = v.union([
+  v.strictObject({ blank: v.literal(true) }),
+  v.strictObject({ templateId: recordId }),
+  v.strictObject({ importSchema: v.json() }),
+])
+export const createFormSchema = v.strictObject({ title, workspaceId: workspaceIdSchema, from: source.exactOptional() })
+export const updateFormSchema = v.strictObject({
+  title: title.exactOptional(), slug: slug.exactOptional(), workspaceId: workspaceIdSchema.exactOptional(),
+  themeId: recordId.nullable().exactOptional(),
+})

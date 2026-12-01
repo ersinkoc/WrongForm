@@ -1,0 +1,43 @@
+import { can, readTenantPermissions, WfError } from '@wrongform/kernel'
+import type { OutboxTransaction, Permission, SqlExecutor } from '@wrongform/kernel'
+import { currentTenantPermissions, requireActiveTenant } from '../tenancy/tenant-management.js'
+import type { ManagementScope, TenantManagementKernel } from '../tenancy/tenant-management.js'
+
+export interface FormScope extends ManagementScope {
+  readonly locale: string
+}
+
+export function withFormScope(kernel: TenantManagementKernel) {
+  const outbox = kernel.events.outbox
+  if (!outbox) throw new WfError('event.outbox_unavailable', 'Forms require a transactional outbox')
+  return <Result>(run: (tx: OutboxTransaction, scope: FormScope) => Promise<Result>) => {
+    const { tenantId, actor, requestId, now, locale, permissions } = kernel.requests.require()
+    if (!tenantId || !actor || (actor.kind !== 'user' && actor.kind !== 'apiKey')) {
+      throw new WfError('auth.forbidden', 'An active tenant identity is required')
+    }
+    const origin: FormScope = { tenantId, actor: { kind: actor.kind, id: actor.id }, requestId, now, locale, permissions }
+    return outbox.transaction(origin, async tx => {
+      await requireActiveTenant(tx, tenantId, false)
+      const current = actor.kind === 'user'
+        ? await readTenantPermissions(tx, actor.id, tenantId)
+        : { tenant: await currentTenantPermissions(tx, origin), workspaces: new Map() }
+      if (!current) throw new WfError('auth.forbidden', 'An active tenant membership is required')
+      return run(tx, { ...origin, permissions: current })
+    })
+  }
+}
+
+export function requireFormPermission(scope: FormScope, permission: Permission, workspaceId: string): void {
+  if (!can(scope.permissions, permission, { workspaceId })) {
+    throw new WfError('auth.forbidden', 'Permission is required in this workspace')
+  }
+}
+
+export async function requireFormWorkspace(tx: SqlExecutor, scope: FormScope, permission: Permission, workspaceId: string): Promise<void> {
+  requireFormPermission(scope, permission, workspaceId)
+  const [workspace] = await tx.query(
+    'SELECT id FROM core.workspaces WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL',
+    [scope.tenantId, workspaceId],
+  )
+  if (!workspace) throw new WfError('workspace.not_found', 'The workspace was not found')
+}

@@ -272,9 +272,38 @@ interface AiProviderDef {
 - Kabul kriterleri: Simülasyon: 3 istemci, rastgele op'lar, rastgele ağ gecikmesi ve sıra, sahte sunucu; 2.000 senaryoda tüm istemciler sunucuya yakınsar. Tablo §2.2'deki her satır için birim test.
 - Doğrulama: Node ve Chromium’un her biri üç istemcili 2.000 senaryoyu tamamladı. Altı npm sürümüne geçici yayın yaşı istisnasıyla `pnpm verify --maxWorkers=2` 1.317 testle geçti. İşlem paketinin satır kapsamı %99,48. Üretim derlemesi, SDK API raporu ve motor boyutu denetimi başarılı.
 
+### P2-T03a — Form kayıtları ve çalışma alanı erişimi
+- [x] Durum
+- Bağımlılık: P2-T02
+- Referans: `07 §4.4, §6`, `03 §5`, `06 §6.4`, ADR 0136
+- Dosyalar: `apps/server/src/services/forms/*`, `apps/server/src/api/schemas/forms.ts`, sunucu rota bağlantısı, çekirdek yetki ve event kataloğu, `packages/kernel/migrations/0019_forms.sql`, `packages/postgres/src/schema/*`, `packages/postgres/src/forms.integration.test.ts`, `tooling/db-tests/*`
+- İş: Form meta verisi, oluşturma kaynakları, form CRUD, slug, form ve builder tabloları, tenant ve workspace yetkileri.
+- Kabul kriterleri: Gerçek PostgreSQL ve HTTP ile aynı başlığın eşzamanlı oluşturulması, yetkisiz aynı tenant çalışma alanına 403, başka tenant kaydına 404, geçerli ve geçersiz içe aktarma, arşiv ve eski ETag denetlenir.
+- Doğrulama: `pnpm verify --maxWorkers=2` 1.317 testle, `pnpm test:db --maxWorkers=2` 54 testle geçti. 32 çekirdek tablonun PostgreSQL ve Drizzle tanımları ile zorunlu tenant politikaları doğrulandı. Üretim derlemesi ve SDK API denetimi başarılı. Yerel denetim yedi npm sürümüne geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T03b — Taslak düzenleme geçmişi ve API
+- [ ] Durum
+- Bağımlılık: P2-T03a
+- Referans: §2.3, `07 §4.4`, `03 §5`
+- Dosyalar: `apps/server/src/services/drafts/*`, taslak API şemaları, işlem makbuzu migration'ı, PostgreSQL entegrasyon testleri
+- İş: `submitTransaction`, `GET /ops?sinceRev`, `GET /draft`, `POST /ops`, hook, revizyonlu işlem kaydı.
+- Kabul kriterleri: Eş zamanlı 20 transaction gönderiminde revizyonlar boşluksuz ve sıralıdır. Aynı transaction yeniden gönderildiğinde tekrar uygulanmaz.
+
+### P2-T03c — Builder kayıtları ve yayın öncesi denetim
+- [ ] Durum
+- Bağımlılık: P2-T03b
+- Referans: §2.3, `07 §4.4`
+- İş: `/check` ve `GET /api/v1/registry`.
+
+### P2-T03d — Düzenleme geçmişinin saklanması
+- [ ] Durum
+- Bağımlılık: P2-T03b
+- Referans: §2.3
+- İş: Op log kırpma işi. Saklama ve silme kararı ADR ile onaya sunulur.
+
 ### P2-T03 — Forms API ve draft servisi
 - [ ] Durum
-- Bağımlılık: P2-T02
+- Bağımlılık: P2-T03a, P2-T03b, P2-T03c, P2-T03d
 - Referans: §2.3, `07 §4.4`, `03 §5`
 - Dosyalar: `apps/server/src/services/forms/*`, `services/drafts/*`, migration'lar (themes, forms, form_ops, form_versions, blocks, block_versions, templates, comments)
 - İş: form CRUD, slug üretimi, workspace yetkileri, `submitTransaction`, `GET /ops?sinceRev`, `GET /draft`, `/check`, op log kırpma işi, `GET /api/v1/registry`.

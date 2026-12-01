@@ -98,9 +98,11 @@ export function createTenantWorkspaceRoutes({ kernel }: { readonly kernel: Tenan
           SELECT 1 FROM core.workspaces WHERE tenant_id = $1 AND parent_id = $2 AND archived_at IS NULL
           UNION ALL
           SELECT 1 FROM core.workspace_grants WHERE tenant_id = $1 AND workspace_id = $2 AND revoked_at IS NULL
+          UNION ALL
+          SELECT 1 FROM core.forms WHERE tenant_id = $1 AND workspace_id = $2 AND deleted_at IS NULL
           LIMIT 1
         `, [tenantId, id])
-        if (blocked) throw new WfError('conflict.workspace_in_use', 'The workspace has active children or grants')
+        if (blocked) throw new WfError('conflict.workspace_in_use', 'The workspace has active children, grants or forms')
         checkDelegation(allowed, await parentPermissions(tx, tenantId, current.body.parentId, null))
         await tx.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, id])
         await tx.emit('workspace.deleted', { workspaceId: id }, { subject: { type: 'workspace', id } })

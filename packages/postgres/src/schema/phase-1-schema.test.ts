@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { expect, test } from 'vitest'
-import { auditLog, memberships, outbox, phaseOneTables, roles, secrets, workspaceGrants, workspaces } from '../index.js'
+import { auditLog, memberships, outbox, phaseOneTables, phaseTwoTables, roles, secrets, workspaceGrants, workspaces } from '../index.js'
 
 const directory = new URL('../../../kernel/migrations/', import.meta.url)
 const migrations = readdirSync(directory).filter(name => name.endsWith('.sql')).sort()
@@ -16,8 +16,8 @@ test('all Drizzle tables have the same column names, types and nullability as th
   for (const [, table, column] of migrations.matchAll(addedColumnPattern)) {
     definitions.set(table, `${definitions.get(table) ?? ''}\n  ${column}`)
   }
-  const runtimeTables = Object.values(phaseOneTables).map(table => getTableConfig(table))
-  expect(runtimeTables).toHaveLength(24)
+  const runtimeTables = Object.values({ ...phaseOneTables, ...phaseTwoTables }).map(table => getTableConfig(table))
+  expect(runtimeTables).toHaveLength(32)
   expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
   for (const table of runtimeTables) {
     const sql = definitions.get(table.name) ?? ''
@@ -32,7 +32,8 @@ test('all Drizzle tables have the same column names, types and nullability as th
     }))).toEqual(expected)
     const isolated = table.name === 'tenants' || table.name === 'audit_seq' || expected.some(column => column.name === 'tenant_id')
     expect(table.enableRLS).toBe(isolated)
-    expect(table.policies.map(policy => policy.name)).toEqual(isolated ? ['tenant_isolation'] : [])
+    expect(table.policies.map(policy => policy.name)).toEqual(table.name === 'templates'
+      ? ['tenant_isolation', 'system_template_reads'] : isolated ? ['tenant_isolation'] : [])
   }
 })
 

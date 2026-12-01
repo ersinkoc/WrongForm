@@ -1,0 +1,111 @@
+import { v } from '@oxog/vld'
+import { can, WfError } from '@wrongform/kernel'
+import {
+  createFormSchema, formIdSchema, formMetadataSchema, formStatusSchema, formsPageSchema, updateFormSchema,
+} from '../../api/schemas/forms.js'
+import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import type { HttpParameter, HttpRoute } from '../../http/route.js'
+import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
+import { page, pagination, paging } from '../tenancy/pagination.js'
+import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
+import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
+import { requireFormWorkspace, withFormScope } from './form-access.js'
+import { formColumns, formTag, insertForm, loadForm, readForm, updateForm } from './form-records.js'
+
+const collectionPath = '/api/v1/forms'
+const formPath = '/api/v1/forms/{id}'
+const formId: HttpParameter = { in: 'path', name: 'id', required: true, schema: formIdSchema }
+const filters: readonly HttpParameter[] = [
+  ...paging,
+  { in: 'query', name: 'workspaceId', required: false, schema: workspaceIdSchema },
+  { in: 'query', name: 'status', required: false, schema: formStatusSchema },
+  { in: 'query', name: 'q', required: false, schema: v.string().max(200).refine(text => !text.includes('\0'), 'Invalid search text.') },
+]
+const noStore = { 'Cache-Control': 'no-store' }
+
+export function createFormRoutes(kernel: TenantManagementKernel): readonly HttpRoute[] {
+  const withScope = withFormScope(kernel)
+  return [{
+    path: collectionPath, method: 'get', operationId: 'listForms', summary: 'List readable forms',
+    authentication: 'required', parameters: filters, responses: { 200: { description: 'Forms page', schema: formsPageSchema } },
+    async handler({ request }) {
+      const { limit, after } = pagination(request, 'forms', formIdSchema)
+      const { searchParams } = new URL(request.url)
+      const workspaceId = searchParams.get('workspaceId')
+      const status = searchParams.get('status')
+      const query = searchParams.get('q')?.trim() || null
+      const rows = await withScope(async (tx, scope) => {
+        if (workspaceId !== null) await requireFormWorkspace(tx, scope, 'forms:read', workspaceId)
+        const allowed = can(scope.permissions, 'forms:read') ? null
+          : [...scope.permissions.workspaces].filter(([, grants]) => grants.has('forms:read')).map(([id]) => id)
+        if (allowed?.length === 0) throw new WfError('auth.forbidden', 'Permission to read forms is required')
+        return tx.query(`
+          SELECT ${formColumns} FROM core.forms f
+          JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+          WHERE f.tenant_id = $1 AND f.deleted_at IS NULL
+            AND ($2::text[] IS NULL OR f.workspace_id = ANY($2))
+            AND ($3::text IS NULL OR f.workspace_id = $3)
+            AND ($4::text IS NULL OR f.status = $4)
+            AND ($5::text IS NULL OR strpos(lower(f.title), lower($5)) > 0 OR strpos(f.slug, lower($5)) > 0)
+            AND ($6::text IS NULL OR f.id > $6)
+          ORDER BY f.id LIMIT $7
+        `, [scope.tenantId, allowed, workspaceId, status, query, after, limit + 1])
+      })
+      return jsonResponse(page('forms', rows.map(readForm), limit), 200, noStore)
+    },
+  }, jsonBodyRoute({
+    path: collectionPath, method: 'post', operationId: 'createForm', summary: 'Create a form and its initial draft',
+    authentication: 'required', parameters: [idempotencyKey], body: createFormSchema, maxBodyBytes: 1_048_576,
+    responses: { 201: { description: 'Form created', schema: formMetadataSchema, headers: etagHeader } },
+  }, async ({ request }, input) => {
+    const form = await withScope(async (tx, scope) => {
+      await requireFormWorkspace(tx, scope, 'forms:create', input.workspaceId)
+      return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.create' },
+        request.headers.get('idempotency-key'), [input.title, input.workspaceId, JSON.stringify(input.from ?? null)], formMetadataSchema, async () => {
+          const created = await insertForm(tx, scope, input)
+          await tx.emit('form.created', { title: created.title, workspaceId: created.workspaceId }, { subject: { type: 'form', id: created.id } })
+          return created
+        })
+    })
+    return jsonResponse(form, 201, { ...noStore, ETag: formTag(form) })
+  }), {
+    path: formPath, method: 'get', operationId: 'getForm', summary: 'Read form metadata',
+    authentication: 'required', parameters: [formId],
+    responses: { 200: { description: 'Form metadata', schema: formMetadataSchema, headers: etagHeader } },
+    async handler({ params }) {
+      const id = formIdSchema.parse(params.id)
+      const form = await withScope((tx, scope) => loadForm(tx, scope, id, 'forms:read'))
+      return jsonResponse(form, 200, { ...noStore, ETag: formTag(form) })
+    },
+  }, jsonBodyRoute({
+    path: formPath, method: 'patch', operationId: 'updateForm', summary: 'Update form metadata',
+    authentication: 'required', parameters: [formId, ifMatch], body: updateFormSchema, maxBodyBytes: 4_096,
+    responses: { 200: { description: 'Updated form metadata', schema: formMetadataSchema, headers: etagHeader } },
+  }, async ({ request, params }, input) => {
+    if (Object.keys(input).length === 0) throw new WfError('validation.failed', 'Choose at least one form field to update')
+    const id = formIdSchema.parse(params.id)
+    const form = await withScope(async (tx, scope) => {
+      const current = await loadForm(tx, scope, id, 'forms:edit', true)
+      checkRevision(request, formTag(current))
+      return updateForm(tx, scope, current, input)
+    })
+    return jsonResponse(form, 200, { ...noStore, ETag: formTag(form) })
+  }), {
+    path: formPath, method: 'delete', operationId: 'archiveForm', summary: 'Archive a form',
+    authentication: 'required', parameters: [formId, ifMatch], responses: { 204: { description: 'Form archived' } },
+    async handler({ request, params }) {
+      const id = formIdSchema.parse(params.id)
+      await withScope(async (tx, scope) => {
+        const current = await loadForm(tx, scope, id, 'forms:delete', true)
+        checkRevision(request, formTag(current))
+        await tx.query(`
+          UPDATE core.forms SET status = 'archived', deleted_at = statement_timestamp(), updated_at = statement_timestamp()
+          WHERE tenant_id = $1 AND id = $2
+        `, [scope.tenantId, id])
+        await tx.emit('form.deleted', { title: current.title, workspaceId: current.workspaceId }, { subject: { type: 'form', id } })
+      })
+      return new Response(null, { status: 204, headers: noStore })
+    },
+  }]
+}
