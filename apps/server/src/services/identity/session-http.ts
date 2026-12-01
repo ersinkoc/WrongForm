@@ -10,7 +10,7 @@ export interface SessionAuthenticatorOptions {
 }
 
 export function createSessionAuthenticator({ sessions, resolvePermissions }: SessionAuthenticatorOptions) {
-  return async ({ request }: HttpRequest): Promise<HttpIdentity | null> => {
+  return async ({ request }: Pick<HttpRequest, 'request'>): Promise<HttpIdentity | null> => {
     const token = readUniqueCookie(request, 'wf_session')
     if (!token) return null
     const session = await sessions.verify(token)

@@ -13,8 +13,11 @@ import { loadBrowserAssets } from './http/browser-assets.js'
 import { createPluginAssets } from './http/plugin-assets.js'
 import { startServer } from './main.js'
 import type { ServerOptions } from './main.js'
+import { createDraftGateway } from './realtime/gateway.js'
+import type { SubscribeDraftUpdates } from './realtime/gateway.js'
 import { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-routes.js'
 import { createDraftRoutes } from './services/drafts/draft-routes.js'
+import { createDraftService } from './services/drafts/draft-service.js'
 import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createAuthProvidersRoute } from './services/identity/auth-providers.js'
@@ -22,7 +25,7 @@ import { createTenantAuthenticator } from './services/identity/api-key-http.js'
 import { createInstallationSmtp, smtpChannelName, smtpPluginId } from './services/identity/installation-smtp.js'
 import { activeMagicLinkProvider, createMagicLinkRoutes } from './services/identity/magic-link-http.js'
 import { createPasswordLoginRoute } from './services/identity/password-login.js'
-import { createPlatformAuthenticator } from './services/identity/session-http.js'
+import { createPlatformAuthenticator, createSessionAuthenticator } from './services/identity/session-http.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
 import { createSetupRoutes } from './services/identity/setup-http.js'
 import { createTotpRoutes, createTotpStatusRoute } from './services/identity/totp-http.js'
@@ -51,6 +54,7 @@ export interface ConfiguredServerOptions {
   readonly installationPool: DatabasePool
   readonly queue: ConfiguredQueue
   readonly subscribe: SubscribeOutbox
+  readonly subscribeDrafts?: SubscribeDraftUpdates
   readonly closeInfrastructure: () => Promise<void>
   readonly hookLogger: HookLogger
   readonly logWriter?: NonNullable<WrongformKernelOptions['logWriter']>
@@ -190,7 +194,12 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel),
           ...createFormRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel)],
       })
-      const listener = { app, hostname: httpOptions.hostname, port: httpOptions.port }
+      const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })
+      const realtime = options.subscribeDrafts && createDraftGateway({
+        origin: new URL(config.publicUrl).origin, requests: kernel.requests, drafts: createDraftService(kernel),
+        authenticate: request => authenticate({ request }), subscribe: options.subscribeDrafts,
+      })
+      const listener = { app, hostname: httpOptions.hostname, port: httpOptions.port, ...(realtime && { realtime }) }
       processOptions = config.mode === 'all' ? { ...base, mode: 'all', http: listener, worker } : { ...base, mode: 'api', http: listener }
     }
   } catch (error) {

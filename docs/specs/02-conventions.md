@@ -156,6 +156,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 | `@radix-ui/*` | `packages/ui` | Karar D11 |
 | `tailwindcss`, `@tailwindcss/vite` | `apps/admin` derlemesi | Yönetim arayüzü yerleşim yardımcıları. Bkz. ADR 0145. |
 | `hono` | `apps/server` HTTP katmanı | Web Standard Request/Response, WebSocket, tip güvenli router. Alternatif `@oxog/spark` Faz 1 spike'ında değerlendirilir (P1-T01) |
+| `ws` | `apps/server` Node HTTP yükseltmesi | Sunucu tarafında RFC 6455, mesaj boyutu sınırı ve mevcut HTTP dinleyicisinin paylaşılması. ADR 0153. |
 | `postgres` (postgres.js) | `packages/postgres` adaptörü | Kernel'in bağlantı arayüzünün sürücüsü |
 | `drizzle-orm`, `drizzle-kit` | `packages/postgres` adaptörü | Şema ve migration; eklentiler ham SQL migration da yazabilir |
 | `pg-boss` | `packages/postgres` adaptörü | Kernel kuyruk arayüzünün Postgres uygulaması |

@@ -344,11 +344,20 @@ interface AiProviderDef {
 
 ### P2-T04b — Canlı bağlantı ve çok süreçli teslim
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T04a
+- Bağımlılık: P2-T04ba
 - Referans: §2.4, `01 §10`, ADR 0144
 - Dosyalar: `apps/server/src/realtime/*`
 - İş: WebSocket sunucusu, kimlik ve yetki, kanal yönetimi, LISTEN/NOTIFY köprüsü, süreçler arası presence ve yavaş istemcide `resync`.
 - Kabul kriterleri: İki ayrı `api` süreciyle bağlı istemciler birbirinin op'larını alır. Bağlantı koptuğunda `sinceRev` ile eksikler gelir. Sunucu 1 MiB mesaj sınırını uygular.
+
+### P2-T04ba — WebSocket üzerinden kalıcı taslak işlemleri
+- [x] Durum
+- Bağımlılık: P2-T03, P2-T04a
+- Referans: §2.4, `01 §10`, `07 §4.4`, ADR 0153
+- Dosyalar: `apps/server/src/realtime/*`, HTTP dinleyicisi, sunucu ve CLI bileşimi, Postgres dinleyicisi ve entegrasyon testleri
+- İş: Oturuma bağlı WebSocket üzerinden katılım, eksik revizyonlar, işlem makbuzları ve PostgreSQL bildirimleriyle süreçler arası op teslimi.
+- Kabul kriterleri: İki API dinleyicisinde işlem ve makbuz teslim edilir. Yeniden bağlanan istemci eksik revizyonu alır. İzin geri alındığında veri aktarımı kesilir. 1 MiB mesaj sınırı uygulanır.
+- Doğrulama: İki bağımsız API dinleyicisinin PostgreSQL üzerinden teslimi, yeniden katılım, origin ve oturum kontrolü, izin değişimi ve 1 MiB sınırı entegrasyon testinden geçti. `pnpm verify --maxWorkers=2` 1.402 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T05a — İyimser düzenleme, senkronizasyon ve seçim
 - [x] Durum

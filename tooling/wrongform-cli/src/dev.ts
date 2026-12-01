@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WfError } from '@wrongform/kernel'
-import { PostgresJobQueue, postgresDriver, postgresOutboxSubscriber } from '@wrongform/postgres'
+import { PostgresJobQueue, postgresDraftSubscriber, postgresDriver, postgresOutboxSubscriber } from '@wrongform/postgres'
 import { runWrongformCli } from '@wrongform/server/cli'
 import { bootstrapInstallation, createInstallationKeys } from './installation.js'
 
@@ -32,6 +32,7 @@ try {
     driver: postgresDriver,
     queue: (url, reportFailure) => new PostgresJobQueue(url, reportFailure),
     subscribe: postgresOutboxSubscriber,
+    subscribeDrafts: postgresDraftSubscriber,
   }, ['serve', '--host', '127.0.0.1', '--port', '3000',
     '--config-file', join(settingsDirectory, 'config.json'),
     '--database-url-file', join(settingsDirectory, 'installation-url'),

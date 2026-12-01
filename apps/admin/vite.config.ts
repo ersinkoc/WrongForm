@@ -12,6 +12,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
+      '/api/v1/realtime': { target: 'http://127.0.0.1:3000', ws: true },
       '/api/': 'http://127.0.0.1:3000',
       '/_plugins/': 'http://127.0.0.1:3000',
       '/_modules/': 'http://127.0.0.1:3000',

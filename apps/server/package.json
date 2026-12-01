@@ -22,9 +22,11 @@
     "@wrongform/builder-core": "workspace:*",
     "@wrongform/engine": "workspace:*",
     "@wrongform/kernel": "workspace:*",
-    "hono": "4.13.23"
+    "hono": "4.13.23",
+    "ws": "8.23.1"
   },
   "devDependencies": {
+    "@types/ws": "8.18.2",
     "@wrongform/browser-assets": "workspace:*"
   }
 }

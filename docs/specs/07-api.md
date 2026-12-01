@@ -10,6 +10,8 @@
 | `/api/v1/plugins/<pluginId>/...` | Eklenti route'ları | Route tanımındaki `auth` |
 | `/api/v1/realtime` | Admin arayüzü | WebSocket, oturum cookie'si |
 
+Realtime bağlantısı yapılandırılan public URL'nin origin'iyle ve etkin kuruluşlu yönetim oturumuyla açılır. Bağlantı kuruluş değişince yeniden kurulur. Taslak okuma ve yazma izinleri HTTP uçlarıyla aynıdır.
+
 Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtarının tenant'ı. Kullanıcı birden çok tenant'a üyeyse `POST /api/v1/session/switch-tenant` ile değiştirir.
 
 `/api/v1/plugins/<pluginId>/...` rotaları hazır eklentilerin güncel kayıtlarından çözülür. `admin` ve `apiKey` rotaları belirtilen kimlik türünün etkin tenant'ını gerektirir. `public` rotalar anonim istekte platform kapsamında çalışır. Bir tenant çözüldüğünde eklentinin o tenant'ta etkin olması gerekir. `permission` belirtilirse doğrulanmış tenant üyeliğinden veya API anahtarından çözülmüş tenant izni aranır. Tenant'ta kapalı eklenti 404 döner. Eklenti yanıtları önbelleğe alınmaz. `HEAD` için aynı yoldaki açık `HEAD` kaydı, yoksa `GET` kaydı kullanılır.

@@ -99,10 +99,19 @@ export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue, 
 }
 
 export function postgresOutboxSubscriber(url: string): SubscribeOutbox {
-  return async wake => {
+  const subscribe = postgresSubscriber(url, 'wf_outbox')
+  return wake => subscribe(wake, wake)
+}
+
+export function postgresDraftSubscriber(url: string) {
+  return postgresSubscriber(url, 'wf_form')
+}
+
+function postgresSubscriber(url: string, channel: 'wf_outbox' | 'wf_form') {
+  return async (receive: (payload: string) => void, reconnect: () => void) => {
     const listener = postgres(url, { max: 1 })
     try {
-      const subscription = await listener.listen('wf_outbox', wake, wake)
+      const subscription = await listener.listen(channel, receive, reconnect)
       return async () => {
         try { await subscription.unlisten() } finally { await listener.end() }
       }
