@@ -190,6 +190,7 @@ interface BuilderStore {
 - **Eklenti genişletmeleri:** `builderPanels` (sol/sağ panele sekme), `builderLints` (linter kuralları), `palette.add`.
 - **Giriş:** Form ayrıntısındaki düzenleyici bağlantısı `/admin/forms/:formId/builder` belgesini açar. Yetkili oturumun etkin eklentilerinden `builder` ve `runtime` modülleri aynı import map'e eklenir. Canvas, kayıtlı runtime denetimlerini kullanır. Standart Docker kurulumunda `core-fields` paketlenir. Bu sürüm kuruluysa yeni kuruluşun alan paleti oluşturma işlemi sırasında açılır. Bkz. [ADR 0156](../../adr/0156-builder-entry-and-plugin-modules.md) ve [ADR 0157](../../adr/0157-default-core-fields-on-provision.md).
 - **Çalışma alanı:** Tasarım ve önizleme Radix sekmeleriyle aynı üst çubukta geçilir. Kart, tasarımda işaretçi ve klavyeyle seçilebilir. Dar ekranda palet ve ayarlar tuvalin üstüne dialog olarak açılır. Etiket, yer tutucu, koşulsuz zorunluluk, alan genişliği ve sayfa ekleme mevcut taslak işlemleriyle kaydedilir. Önizleme 390, 768 ve doğal genişlikte yalnız tarayıcı belleğinde doldurulur. Bkz. [ADR 0161](../../adr/0161-designed-form-workspace.md).
+- **Alan metni:** Etiket ile yer tutucu arasında geçerken değişiklikler aynı yerel düzenlemede kalır. Odak metin grubundan çıkınca geçerli değişiklikler birlikte kaydolur. Bkz. [ADR 0185](../../adr/0185-save-field-text-on-blur.md).
 
 ### 2.7 Kural editörü
 
@@ -535,7 +536,7 @@ interface AiProviderDef {
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum
-- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T08al, P2-T08am, P2-T08an, P2-T07a
+- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T08al, P2-T08am, P2-T08an, P2-T08ao, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
@@ -674,6 +675,15 @@ interface AiProviderDef {
 - İş: Kök alanı sayfa şeridindeki başka sayfaya taşınabilir yap. Hedef sayfayı aç ve odağı taşı.
 - Kabul kriterleri: İşaretçi ve klavye aynı işlemle taşır. Kimlik ve yerleşim korunur. Geri alma alanı eski sayfaya döndürür. Boş sayfa bırakma hedefidir.
 - Doğrulama: Üretim ve Vite Chromium koşuları boş sayfaya iki giriş biçimiyle bırakmayı, kart kimliğini, odağı, tek PostgreSQL revizyonunu ve geri almayı sınadı. `pnpm verify --maxWorkers=2` 1.458 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08ao — Odak değişiminde alan metnini kaydet
+- [x] Durum
+- Bağımlılık: P2-T08ad, P2-T08af
+- Referans: §2.6, `04 §8`, ADR 0185
+- Dosyalar: builder-react alan metin ayarları ve Chromium düzenleyici senaryosu
+- İş: Etiket ve yer tutucu formunu odak çıkışında mevcut tek işlemle kaydet. Form içi odak, Enter ve uygulama düğmesinin davranışını koru.
+- Kabul kriterleri: Etiket ve yer tutucu arasında gezinmek yazım yapmaz. Başka karta geçerken geçerli metinler kaydolur. Boş etiket kaydolmaz. Düzenlenmemiş metinlere dokunulmaz.
+- Doğrulama: Üretim ve Vite Chromium koşuları iki metin alanı arasında yazım olmadığını, sonraki karta geçişte metinlerin birlikte kaydolduğunu ve sonraki alan eklemesinin ayrı geri alındığını doğruladı. `pnpm verify --maxWorkers=2` 1.458 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum

@@ -189,18 +189,25 @@ function LabelEditor({ node, label, locale, save, t }: {
   const [draftLabel, setLabel] = useState<string | null>(null)
   const [draftPlaceholder, setPlaceholder] = useState<string | null>(null)
   const placeholder = node.kind === 'field' ? node.placeholder?.[locale] ?? '' : ''
-  const name = (draftLabel ?? label).trim()
-  const hint = (draftPlaceholder ?? placeholder).trim()
+  const name = draftLabel?.trim() ?? label
+  const hint = draftPlaceholder?.trim() ?? placeholder
   const dirty = name !== label || hint !== placeholder
-  return <form className="grid gap-3" onSubmit={event => {
-    event.preventDefault()
-    if (!name || !dirty) return
-    const ops: Op[] = []
-    if (name !== label) ops.push({ kind: 'node.set', nodeId: node.id, path: ['label', locale], value: name })
-    if (hint !== placeholder) ops.push({ kind: 'node.set', nodeId: node.id, path: ['placeholder', locale], value: hint })
-    save(ops, t('builder.applyName'))
+  function commit() {
+    if (!name) return
+    if (dirty) {
+      const ops: Op[] = []
+      if (name !== label) ops.push({ kind: 'node.set', nodeId: node.id, path: ['label', locale], value: name })
+      if (hint !== placeholder) ops.push({ kind: 'node.set', nodeId: node.id, path: ['placeholder', locale], value: hint })
+      save(ops, t('builder.applyName'))
+    }
     setLabel(null)
     setPlaceholder(null)
+  }
+  return <form className="grid gap-3" onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) commit()
+  }} onSubmit={event => {
+    event.preventDefault()
+    commit()
   }}>
     <Field label={t('builder.fieldName')} required>{control => <Input {...control} value={draftLabel ?? label} maxLength={200}
       onChange={event => setLabel(event.currentTarget.value)} />}</Field>
