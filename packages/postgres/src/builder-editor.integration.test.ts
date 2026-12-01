@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.6.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.7.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -824,6 +824,41 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(radio).toHaveCSS('display', 'flex')
           await browserExpect(evening).toHaveAttribute('aria-checked', 'true')
           expect(await revision()).toBe(beforeChoices + 1n)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Dropdown', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const beforeDropdown = await revision()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          await choices.getByRole('textbox', { name: 'Option 1', exact: true }).fill('Planning')
+          await choices.getByRole('textbox', { name: 'Option 2', exact: true }).fill('Operations')
+          const searchOptions = page.getByRole('switch', { name: 'Search options', exact: true })
+          await searchOptions.click()
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await browserExpect(draft).toBeVisible()
+          expect(await revision()).toBe(beforeDropdown + 1n)
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const dropdown = page.getByRole('combobox', { name: 'Dropdown', exact: true })
+          await dropdown.fill('plan')
+          await browserExpect(page.getByRole('option', { name: 'Planning', exact: true })).toBeVisible()
+          await browserExpect(page.getByRole('option', { name: 'Operations', exact: true })).toHaveCount(0)
+          await dropdown.press('ArrowDown')
+          await dropdown.press('Enter')
+          await browserExpect(dropdown).toHaveValue('Planning')
+          await page.getByRole('button', { name: 'Clear selection', exact: true }).click()
+          await browserExpect(dropdown).toHaveValue('')
+          await browserExpect(dropdown).toBeFocused()
+          expect(await revision()).toBe(beforeDropdown + 1n)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          await searchOptions.click()
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await browserExpect(draft).toBeVisible()
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          await dropdown.press('Space')
+          const operationChoice = page.getByRole('option', { name: 'Operations', exact: true })
+          await operationChoice.press('Space')
+          await browserExpect(dropdown).toHaveText('Operations')
+          expect(await revision()).toBe(beforeDropdown + 2n)
           await page.reload()
           await page.getByRole('button', { name: 'Page 2', exact: true }).click()
           await browserExpect(canvas.getByText('Rating', { exact: true })).toBeVisible()

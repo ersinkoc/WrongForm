@@ -220,6 +220,8 @@ Engine, veri kümesi satırlarını veya eklenti seçeneklerini çağırandan al
 
 Statik `core-fields/radio` seçenekleri dolu, benzersiz bir değer ve en az bir dolu dil etiketi taşır. Seçilen değer dilden bağımsız kalır. Geniş yerleşimde bir ila dört kolon, dar yerleşimde tek kolon kullanılır. Bkz. [ADR 0186](../adr/0186-static-radio-options.md).
 
+Statik `core-fields/select` aynı tek değer sözleşmesini kullanır. `searchable` açıkken etiketler aranabilir. İsteğe bağlı alanın seçimi temizlenebilir. Bkz. [ADR 0187](../adr/0187-static-select-field.md).
+
 ## 7. Çekirdek tipler kataloğu
 
 `core-fields`, `core-display` eklentilerinin sağladığı tipler. Değer tipleri §9'daki `Value` biçimindedir.
