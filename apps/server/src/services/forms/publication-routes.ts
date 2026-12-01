@@ -7,6 +7,7 @@ import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { withFormScope } from './form-access.js'
 import { loadForm } from './form-records.js'
 import { publishForm } from './publish.js'
+import { createFormVersionRoutes } from './version-routes.js'
 
 export function createFormPublicationRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'registries'>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
@@ -26,5 +27,5 @@ export function createFormPublicationRoutes(kernel: Pick<WrongformKernel, 'reque
         () => publishForm(tx, scope, kernel, formId, input))
     })
     return jsonResponse(result, 201, { 'Cache-Control': 'no-store' })
-  })]
+  }), ...createFormVersionRoutes(kernel)]
 }

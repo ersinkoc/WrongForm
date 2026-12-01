@@ -244,7 +244,7 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `GET /api/v1/forms/:id/ops?sinceRev=` | `forms:read` | Kaçırılan op'lar |
 | `POST /api/v1/forms/:id/check` | `forms:read` | Yayın öncesi denetim sonucu |
 | `POST /api/v1/forms/:id/publish` | `forms:publish` | `{ notes?, expectedDraftRev? }` → yeni FormVersion |
-| `GET /api/v1/forms/:id/versions`, `/versions/:vid` | `forms:read` | |
+| `GET /api/v1/forms/:id/versions`, `/versions/:vid` | `forms:read` | Sayfalı sürüm özeti ve değişmez sürüm ayrıntısı |
 | `GET /api/v1/forms/:id/versions/:a/diff/:b` | `forms:read` | Yapısal diff |
 | `POST /api/v1/forms/:id/restore` | `forms:edit` | `{ versionId }` → draft'a op'lar olarak geri yükler |
 | `POST /api/v1/forms/:id/duplicate` | `forms:create` | |
@@ -280,6 +280,8 @@ Form kütüphanesi satırları detay bağlantısına ek olarak çalışma alanı
 `POST /api/v1/forms/:id/check` kayıtlı taslağın güncel sürümünü okur ve `{ rev, valid, issues }` döndürür. Her sorun `code, severity, path` ve varsa `message, start, end, cycle` taşır. Uyarılarla birlikte `valid: true` dönebilir. Yayın hook'u, yayın işlemi sırasında çalışır.
 
 `POST /api/v1/forms/:id/publish`, etkin çalışma alanında taslak veya yayımlanmış formun kayıtlı revizyonunu sürümler. Başarılı istek 201 ve `{ id, formId, version, draftRev, schema, schemaHash, pluginLock, notes, publishedBy, publishedAt, warnings }` döndürür. `notes` girilmediyse `null`, girildiyse en fazla 2.000 karakterdir. Gönderilen `expectedDraftRev` kayıtlı revizyonla uyuşmuyorsa 409 döner. Başarısız denetimde 422 ve RFC 9457 `issues` alanı döner. Aynı aktörün aynı istek ve `Idempotency-Key` birleşimi ilk sürüm yanıtını tekrar döndürür. Bkz. [ADR 0168](../adr/0168-atomic-form-publication.md).
+
+Sürüm listesi, form kapsamına bağlı cursor ile yeni sürümden eskiye sıralanır. Her öğe `{ id, formId, version, draftRev, notes, publishedBy, publishedAt, current }` taşır. Tek sürüm yanıtında `schema, schemaHash, pluginLock` da bulunur. Sürüm başka bir forma aitse 404 döner. Bkz. [ADR 0170](../adr/0170-visible-form-version-history.md).
 
 ### 4.5 Linkler, doldurma (Faz 3)
 

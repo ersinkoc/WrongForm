@@ -71,6 +71,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked r
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
         routes: createFormPublicationRoutes(kernel),
       })
+      const readVersion = (target: string, suffix = '') =>
+        app.fetch(new Request(`http://127.0.0.1/api/v1/forms/${target}/versions${suffix}`, { headers: { cookie } }))
       const publish = (target: string, input: object, key?: string) =>
         app.fetch(new Request(`http://127.0.0.1/api/v1/forms/${target}/publish`, {
           method: 'POST', headers: { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json',
@@ -132,6 +134,34 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked r
       expect(await events()).toEqual([first, second].map(version => ({ payload: expect.objectContaining({
         subject: { type: 'form', id: formId }, data: { versionId: version.id, version: version.version, draftRev: version.draftRev },
       }) })))
+
+      expect((await readVersion(formId)).status).toBe(403)
+      await pool.query("UPDATE core.workspace_grants SET permissions = ARRAY['forms:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, grantId])
+      expect((await publish(formId, {})).status).toBe(403)
+      const firstPage = await readVersion(formId, '?limit=1')
+      expect(firstPage.status).toBe(200)
+      const listing = v.strictObject({ items: v.array(v.unknown()), nextCursor: v.string() }).parse(await firstPage.json())
+      expect(listing.items).toEqual([expect.objectContaining({ id: second.id, formId, version: 2, current: true, draftRev: 6, notes: null })])
+      expect(listing.items[0]).not.toHaveProperty('schema')
+      const nextPage = await readVersion(formId, `?limit=1&cursor=${encodeURIComponent(listing.nextCursor)}`)
+      expect(nextPage.status).toBe(200)
+      expect(await nextPage.json()).toMatchObject({
+        items: [{ id: first.id, version: 1, current: false, draftRev: 5, notes: 'First review' }], nextCursor: null,
+      })
+      const detail = await readVersion(formId, '/' + first.id)
+      expect(detail.status).toBe(200)
+      expect(await detail.json()).toMatchObject({
+        id: first.id, current: false, schema: draft, schemaHash: first.schemaHash, pluginLock: first.pluginLock,
+      })
+      expect((await readVersion(formId, '/' + newId('fv'))).status).toBe(404)
+      expect((await readVersion(restricted, '/' + first.id)).status).toBe(403)
+      const secondaryGrant = newId('wsg')
+      await pool.query(`
+        INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
+        VALUES ($1, $2, $3, 'role', $4, ARRAY['forms:read'])
+      `, [secondaryGrant, tenantId, hidden, roleId])
+      expect((await readVersion(restricted, '/' + first.id)).status).toBe(404)
+      expect((await readVersion(restricted, `?cursor=${encodeURIComponent(listing.nextCursor)}`)).status).toBe(422)
     } finally { await kernel.stop() }
   })
 }, 25_000)

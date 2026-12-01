@@ -31,6 +31,14 @@ export const formMetadata = v.object({
   themeId: v.string().nullable(), createdBy: v.string(), createdAt: v.iso.datetime({ offset: true }), updatedAt: v.iso.datetime({ offset: true }),
 })
 export const formsSchema = v.object({ items: v.array(formMetadata), nextCursor: v.string().nullable() })
+export const formVersionIdentity = v.strictObject({
+  id: v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u), formId: v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  version: v.number().int().positive(), draftRev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  notes: v.string().nullable(), publishedBy: v.string(), publishedAt: v.iso.datetime({ offset: true }),
+})
+export const formVersionSummary = formVersionIdentity.extend({ current: v.boolean() })
+export const formVersionsSchema = v.strictObject({ items: v.array(formVersionSummary), nextCursor: v.string().nullable() })
+export type FormVersionSummary = v.infer<typeof formVersionSummary>
 const formWorkspaceOption = v.object({ id: v.string(), name: v.string() })
 export const formWorkspaceOptionsSchema = v.object({
   items: v.array(formWorkspaceOption), nextCursor: v.string().nullable(),

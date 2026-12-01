@@ -8,6 +8,7 @@ import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { formBuilderPath, formDetailsPattern, formsPath, Link, matchPath, useRoute } from '../../router.js'
 import { FormStatusBadge } from './status.js'
+import { FormVersions } from './versions.js'
 
 export default function FormDetails() {
   const { pathname } = useRoute()
@@ -92,5 +93,6 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
       </form>}
       {saved && <p role="status">{t('forms.renamed')}</p>}
     </Card>
+    <FormVersions formId={form.id} />
   </>
 }
