@@ -177,6 +177,7 @@ interface BuilderStore {
 - **Sayfa içi sıralama:** Tuvalde sayfa kökündeki kartlar, kartın taşıma düğmesiyle işaretçi veya klavye kullanılarak sıralanır. Hedef kart vurgulanır. Bırakma tek `node.move` işlemi oluşturur. Escape iptal eder. Taşıma düğmesi düzenleme yetkisi ve en az iki kök kart olduğunda gösterilir. Bkz. [ADR 0163](../../adr/0163-sort-form-fields-in-canvas.md).
 - **Paletten alan bırakma:** Masaüstü palet tutamacı alanı boş tuvale veya mevcut kartın önüne bırakır. Her bırakma etkin sayfanın kökünde tek `node.insert` işlemi üretir. Palet düğmesi masaüstü ve mobilde sayfanın sonuna ekler. Bkz. [ADR 0167](../../adr/0167-add-fields-by-dropping-on-canvas.md).
 - **Sayfa ayarları:** Tasarımda etkin sayfanın başlığı ve açıklaması Radix dialog üzerinden formun varsayılan dilinde düzenlenir. Değişen metinler tek işlemde kaydedilir. Boş metnin başka çevirileri varsa varsayılan dilde boş metin saklanır. Tek dilde boş metin şemadan kaldırılır. Başlık şeritte, başlık ve açıklama renderer'da görünür. Bkz. [ADR 0174](../../adr/0174-editor-page-settings.md).
+- **Sayfa sıralama:** Düzenleyici sayfa sırasını şeritte işaretçi veya klavyeyle değiştirir. Bırakma tek `page.move` işlemidir. Etkin sayfanın kimliği ve içeriği korunur. Bkz. [ADR 0176](../../adr/0176-editor-page-order.md).
 - **Kısayollar:** `Ctrl/Cmd+Z/Y`, `Ctrl/Cmd+C/V/D` (çoğalt), `Delete`, `Ctrl/Cmd+K` (AI komutu), `Ctrl/Cmd+G` (seçileni section'a sar), `Alt+↑/↓` (taşı), `/` (palet araması).
 - **Düzenleyici panosu:** Tasarımda seçili alanlar tarayıcı pano olaylarıyla kopyalanır. Geçerli fragment etkin sayfanın sonuna tek işlemle eklenir ve yeni kökler seçilir. Metin girişleri ve dialoglar doğal pano davranışını kullanır. Bkz. [ADR 0173](../../adr/0173-editor-clipboard.md).
 - **Alan eylemleri:** Tek seçili öğe, ayarlar menüsünden veya metin denetimlerinin dışında klavye kısayollarıyla çoğaltılır ve taslaktan kaldırılır. Kopya aynı ebeveyn içerisinde hemen sonraki sıraya eklenir ve seçilir. Her iki eylem de taslak geçmişinden geri alınır. Bkz. [ADR 0164](../../adr/0164-field-actions-in-inspector.md).
@@ -520,7 +521,7 @@ interface AiProviderDef {
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum
-- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T07a
+- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
@@ -623,6 +624,15 @@ interface AiProviderDef {
 - İş: Etkin sayfanın ayarlarını aç. İki metni mevcut sayfa işlemleriyle kaydet ve sayfa şeridinde kayıtlı başlığı kullan.
 - Kabul kriterleri: Başlık ve açıklama tasarım ve önizlemede görünür. İkisi birlikte geri alınır. Başlık kaldırıldığında sayfa numarası gösterilir. Salt okunur kullanıcı ayarları düzenleyemez.
 - Doğrulama: Üretim ve Vite Chromium senaryoları iki ayarın tek adımda geri alınmasını, temizlemeyi ve odağı gerçek PostgreSQL ile sınadı. `pnpm verify --maxWorkers=2` 1.438 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08ak — Sayfa şeridinde sıralama
+- [x] Durum
+- Bağımlılık: P2-T08ae, P2-T08aj
+- Referans: §2.6, `04 §5`, `02 §8`, ADR 0006, ADR 0176
+- Dosyalar: builder-react sayfa şeridi ve DragKit bağlamı, yönetim çevirileri, Chromium düzenleyici senaryosu
+- İş: Sayfa şeridinde tutamaçları ve hedef vurgusunu etkinleştir. Hedefin güncel sırasına tek sayfa işlemi uygula.
+- Kabul kriterleri: Klavye ve işaretçi sıralamayı kaydeder. Escape revizyon oluşturmaz. Etkin sayfa, içerik ve odak korunur. İşlem geri alınır. Önizleme ve salt okunur görünümde tutamaç gösterilmez.
+- Doğrulama: Üretim ve Vite Chromium senaryoları iki giriş biçimini, iptali, odak ve seçim korunumunu ve geri almayı gerçek PostgreSQL'de doğruladı. `pnpm verify --maxWorkers=2` 1.438 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum

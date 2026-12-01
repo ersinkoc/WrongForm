@@ -373,6 +373,7 @@
   "builder.addField": "{field} ekle",
   "builder.dragField": "{field} alanını forma sürükle",
   "builder.moveField": "{field} alanını taşı",
+  "builder.movePage": "{page} sayfasını taşı",
   "builder.moveInstructions": "Boşluk ile al, ok tuşlarıyla taşı, Boşluk ile bırak. İptal etmek için Escape tuşuna bas.",
   "builder.noMatches": "Eşleşen alan türü bulunamadı.",
   "builder.noFields": "Bu kuruluşta kullanılabilir alan türü yok.",

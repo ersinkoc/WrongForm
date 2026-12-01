@@ -9,6 +9,7 @@ import { DraftCheck } from './draft-check.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
 import type { FieldAction, OutlineEntry } from './field-panels.js'
 import { PageSettings } from './page-settings.js'
+import { PageStrip } from './page-strip.js'
 import { PreviewFlow } from './preview-flow.js'
 import { Publication } from './publication.js'
 import styles from './builder.module.css'
@@ -237,6 +238,19 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     save([{ kind: 'node.move', nodeId, parent: { page: page.id }, index }], t('builder.moveField', { field: label(node) }))
   }
 
+  function movePage(id: string, target: string) {
+    const ordered = store.getSnapshot().schema.pages
+    const source = ordered.findIndex(item => item.id === id)
+    const index = ordered.findIndex(item => item.id === target)
+    const page = ordered[source]
+    if (!page || index < 0) return
+    const title = page.title?.[localeOfForm] || t('builder.page', { number: source + 1 })
+    save([{ kind: 'page.move', pageId: page.id, index }], t('builder.movePage', { page: title }))
+    requestAnimationFrame(() => canvasRef.current?.querySelector<HTMLButtonElement>(
+      `[data-page-drag-handle="${CSS.escape(id)}"]`,
+    )?.focus({ preventScroll: true }))
+  }
+
   const tools = (drag = false) => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds}
     label={label} add={add} pick={pick} edit={edit} drag={drag} t={t} />
   const properties = selected && fields.find(field => field.id === selected.type && field.version === selected.typeVersion)?.properties
@@ -245,17 +259,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     properties={properties} definition={definition} save={save} t={t} />
   const actions = (compact: boolean) => <FieldActions enabled={edit && Boolean(selected)} act={actOnField} t={t}
     focusAfterRemove={() => (compact ? drawerClose.current : inspectorTitle.current)?.focus()} />
-  const pages = <nav className={styles.pages} aria-label={t('builder.pages')}>
-    {schema.pages.map((item, index) => {
-      const title = item.title?.[localeOfForm] || t('builder.page', { number: index + 1 })
-      return <Button key={item.id} className={styles.pageTab} title={title} variant={pageId === item.id ? 'secondary' : 'ghost'}
-        aria-current={pageId === item.id ? 'page' : undefined} onClick={() => choosePage(item.id)}>
-        <FileIcon width={15} height={15} /><span>{title}</span>
-      </Button>
-    })}
-    {edit && mode === 'design' && page && <PageSettings key={page.id} page={page} locale={localeOfForm} save={save} t={t} />}
-    {edit && mode === 'design' && <IconButton label={t('builder.addPage')} onClick={addPage}><AddIcon width={17} height={17} /></IconButton>}
-  </nav>
+  const pageStrip = { pages: schema.pages, selected: pageId, locale: localeOfForm, choose: choosePage, t }
 
   return <main className={styles.editor} aria-label={t('builder.title')}>
     <Tabs.Root value={mode} onValueChange={value => { setMode(value === 'preview' ? 'preview' : 'design'); setDrawer(null) }} className={styles.shell}>
@@ -294,12 +298,15 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       </div>}
 
       <Tabs.Content value="design" className={styles.modePanel}>
-        <CanvasDragProvider page={edit ? page : undefined} fields={fields} add={add} move={move}>
+        <CanvasDragProvider page={edit ? page : undefined} fields={fields} add={add} move={move} movePage={movePage}>
           <div className={styles.workspace} data-readonly={!edit || undefined}>
             {!compact && <aside className={styles.tools} aria-label={t('builder.tools')}>{tools(edit && Boolean(page))}</aside>}
             <section className={styles.canvas} aria-label={t('builder.canvas')} ref={canvasRef}>
               <div className={styles.canvasTop}>
-                {pages}
+                <PageStrip {...pageStrip} sortable={edit && schema.pages.length > 1} actions={edit && <>
+                  {page && <PageSettings key={page.id} page={page} locale={localeOfForm} save={save} t={t} />}
+                  <IconButton label={t('builder.addPage')} onClick={addPage}><AddIcon width={17} height={17} /></IconButton>
+                </>} />
                 {compact && <Button variant="secondary" onClick={() => showDrawer('palette')}>
                   <LayersIcon width={17} height={17} />{t('builder.tools')}
                 </Button>}
@@ -337,7 +344,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             <Button variant="secondary" onClick={() => setFlow(active => !active)}>
               {t(flow ? 'builder.inspectPages' : 'builder.testFlow')}
             </Button>
-            {!flow && pages}
+            {!flow && <PageStrip {...pageStrip} />}
             <div className={styles.deviceChoices} role="group" aria-label={t('builder.previewWidth')}>
               {(Object.keys(previewWidths) as PreviewWidth[]).map(width => <Button key={width} variant={previewWidth === width ? 'secondary' : 'ghost'}
                 aria-pressed={previewWidth === width} onClick={() => setPreviewWidth(width)}>{t('builder.' + width)}</Button>)}

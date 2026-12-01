@@ -186,7 +186,13 @@
 .pages, .deviceChoices { display: flex; min-inline-size: 0; align-items: center; flex-wrap: wrap; gap: .33rem; }
 .pages button { gap: .42rem; }
 .pages button[aria-current='page'] { background: var(--editor-accent); }
-.pageTab { min-inline-size: 0; max-inline-size: min(14rem, 100%); }
+.pageItem { display: flex; min-inline-size: 0; max-inline-size: min(16rem, 100%); border-radius: .6rem; }
+.pageTab { min-inline-size: 0; }
+.pageItem[data-sortable-page] { border: 1px solid var(--editor-line); background: var(--editor-raised); }
+.pageItem[data-dragging] { opacity: .58; }
+.pageItem[data-page-drop-target] { outline: 2px dashed var(--wf-color-focus); outline-offset: 2px; }
+.pageItem .dragHandle { flex: none; cursor: grab; touch-action: none; }
+.pageItem[data-dragging] .dragHandle { cursor: grabbing; }
 .pageTab svg { flex: none; }
 .pageTab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .paper {

@@ -15,19 +15,29 @@ interface CanvasProps extends FormViewProps {
 }
 
 const palettePrefix = 'palette:'
+const pageTabPrefix = 'page-tab:'
 const fieldDragId = (id: string) => palettePrefix + id
 const pageDropId = (id: PageId) => `canvas:${id}`
+export const pageTabDragId = (id: PageId) => pageTabPrefix + id
+export const isPageTabDrag = (id: string | null) => id?.startsWith(pageTabPrefix) ?? false
 
-export function CanvasDragProvider({ page, fields, add, move, children }: {
+export function CanvasDragProvider({ page, fields, add, move, movePage, children }: {
   readonly page: { readonly id: PageId; readonly children: readonly NodeId[] } | undefined
   readonly fields: readonly BuilderField[]
   readonly add: (field: BuilderField, before?: NodeId) => void
   readonly move: (id: NodeId, target: NodeId) => void
+  readonly movePage: (id: string, target: string) => void
   readonly children: ReactNode
 }) {
   if (!page) return children
   return <DragProvider animation={false} autoScroll onDragEnd={({ draggable, droppable, dropped }) => {
     if (!dropped || !droppable || draggable.id === droppable.id) return
+    if (isPageTabDrag(draggable.id)) {
+      if (isPageTabDrag(droppable.id)) {
+        movePage(draggable.id.slice(pageTabPrefix.length), droppable.id.slice(pageTabPrefix.length))
+      }
+      return
+    }
     const target = page.children.find(id => id === droppable.id)
     if (draggable.id.startsWith(palettePrefix)) {
       const field = fields.find(item => fieldDragId(item.id) === draggable.id)
@@ -84,9 +94,11 @@ function SortableCard({ id, withHandle, label, instructions, frame }: {
   readonly frame: (handle?: ReactNode) => ReactNode
 }) {
   const { setNodeRef, isDragging, isOver, listeners } = useSortable({ id, handle: '[data-drag-handle]' })
-  const insertBefore = useDragKitContext().activeDraggableId?.startsWith(palettePrefix) ?? false
+  const drag = useDragKitContext().activeDraggableId
+  const insertBefore = drag?.startsWith(palettePrefix) ?? false
+  const target = isOver && !isPageTabDrag(drag)
   return <div ref={setNodeRef} className={styles.sortableCard} data-dragging={isDragging || undefined}
-    data-drop-target={isOver || undefined} data-insert-before={isOver && insertBefore || undefined}>
+    data-drop-target={target || undefined} data-insert-before={target && insertBefore || undefined}>
     {frame(withHandle && <IconButton {...listeners} label={label} title={label} aria-description={instructions} className={styles.dragHandle} data-drag-handle>
       <GripIcon width={17} height={17} />
     </IconButton>)}
