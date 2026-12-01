@@ -35,6 +35,20 @@ test('copies whole selected subtrees once in form order and writes structured da
   expect(readBuilderClipboard(clipboard)).toBeUndefined()
 })
 
+test('selects pasted roots together when the editor asks for it', () => {
+  const schema = draft()
+  const page = schema.pages[0] ?? expect.unreachable('Expected the source page')
+  const store = createBuilderStore({ schema, rev: 5 })
+  store.select(['nd_01', 'nd_02'])
+  store.paste(store.copy(), { page: page.id }, page.children.length, { selectInserted: true, label: 'Paste fields' })
+  const { schema: edited, selection, pending } = store.getSnapshot()
+  expect(selection).toEqual(edited.pages[0]?.children.slice(-2))
+  expect(selection).toHaveLength(2)
+  expect(selection).not.toContain('nd_01')
+  expect(selection).not.toContain('nd_02')
+  expect(pending).toEqual([expect.objectContaining({ label: 'Paste fields', ops: [expect.anything(), expect.anything()] })])
+})
+
 test('renames keys and scoped references atomically while preserving literals and list item bindings', () => {
   const schema = draft()
   schema.nodes.nd_01 = { ...field('nd_01'), key: 'amount' }

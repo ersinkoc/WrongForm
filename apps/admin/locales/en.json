@@ -442,6 +442,7 @@
   "builder.option.number": "Numbers",
   "builder.fieldActions": "Field actions",
   "builder.duplicateField": "Duplicate field",
+  "builder.pasteFields": "Paste fields",
   "builder.removeField": "Remove from draft",
   "builder.selectField": "Select a field to edit its label.",
   "builder.fieldName": "Field label",

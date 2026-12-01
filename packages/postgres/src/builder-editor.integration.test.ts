@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Locator, Route } from '@playwright/test'
-import { createHttpBuilderTransport, parseRealtimeServerFrame } from '@wrongform/builder-core'
+import { builderClipboardType, createHttpBuilderTransport, parseRealtimeServerFrame } from '@wrongform/builder-core'
 import { newId, runCoreMigrations } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { createServer as createViteServer } from 'vite'
@@ -17,6 +17,17 @@ import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber 
 import { withTestDatabase } from './test-database.js'
 
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.4.0', trust: 'core' } as const
+
+interface ClipboardTransfer {
+  getData(type: string): string
+  setData(type: string, value: string): void
+}
+interface BrowserClipboard {
+  readonly DataTransfer: new () => ClipboardTransfer
+  readonly ClipboardEvent: new (type: 'copy' | 'paste', options: {
+    bubbles: boolean; cancelable: boolean; clipboardData: ClipboardTransfer
+  }) => { readonly defaultPrevented: boolean }
+}
 
 async function localPort() {
   const listener = createServer().listen(0, '127.0.0.1')
@@ -59,6 +70,12 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
       await runCoreMigrations(pool)
       const masterKey = Buffer.alloc(32, 54)
       const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+      const receivingForm = newId('frm')
+      await pool.query(`
+        INSERT INTO core.forms (id, tenant_id, workspace_id, slug, title, status, draft_schema, created_by)
+        SELECT $3, tenant_id, workspace_id, 'clipboard', 'Clipboard form', 'draft', draft_schema, created_by
+        FROM core.forms WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, formId, receivingForm])
       const port = await localPort()
       const frontPort = mode === 'vite' ? await localPort() : port
       const origin = `http://127.0.0.1:${frontPort}`
@@ -87,7 +104,8 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
         [tenantId, formId, grantId, roleId])
         const browser = await chromium.launch()
         try {
-          const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1440, height: 900 } })
+          const browserContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 900 } })
+          const page = await browserContext.newPage()
           const errors: string[] = []
           const events: string[] = []
           page.on('pageerror', error => errors.push(error.message))
@@ -259,6 +277,48 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
 
           await contact.click({ position: { x: 7, y: 7 } })
           await browserExpect(page.getByLabel('Field label')).toHaveValue('Contact name')
+          const selectionButton = contact.getByRole('button', { name: 'Select Contact name', exact: true })
+          const copied = await selectionButton.evaluate((element, type) => {
+            const { ClipboardEvent, DataTransfer } = globalThis as typeof globalThis & BrowserClipboard
+            const data = new DataTransfer()
+            const event = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data })
+            element.dispatchEvent(event)
+            return { used: event.defaultPrevented, text: data.getData('text/plain'), fragment: data.getData(type) }
+          }, builderClipboardType)
+          expect(copied).toMatchObject({ used: true, text: 'Contact name' })
+          expect(copied.fragment).toContain('wrongform/nodes')
+          const clipboard = { type: builderClipboardType, ...copied }
+          const paste = (element: { dispatchEvent(event: unknown): boolean }, { type, fragment, text }: typeof clipboard) => {
+            const { ClipboardEvent, DataTransfer } = globalThis as typeof globalThis & BrowserClipboard
+            const data = new DataTransfer()
+            data.setData(type, fragment)
+            data.setData('text/plain', text)
+            const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
+            element.dispatchEvent(event)
+            return event.defaultPrevented
+          }
+          const beforePaste = await revision()
+          expect(await page.getByLabel('Field label').evaluate(paste, clipboard)).toBe(false)
+          expect(await revision()).toBe(beforePaste)
+          const receiver = await browserContext.newPage()
+          try {
+            await receiver.goto(`${origin}/admin/forms/${receivingForm}/builder`)
+            const target = receiver.getByRole('region', { name: 'Form canvas' })
+            await browserExpect(target).toBeVisible()
+            expect(await target.evaluate(paste, clipboard)).toBe(true)
+            await browserExpect(target.getByText('Contact name', { exact: true })).toBeVisible()
+            await browserExpect(receiver.getByText('Draft saved', { exact: true })).toBeVisible()
+            expect(await revision()).toBe(beforePaste)
+          } finally { await receiver.close() }
+          expect(await selectionButton.evaluate(paste, clipboard)).toBe(true)
+          await browserExpect(canvas.locator('[data-node-id][data-selected]').getByText('Contact name', { exact: true })).toBeVisible()
+          await browserExpect(canvas.locator('[data-node-id] label')).toHaveText([...movedOrder, 'Contact name'])
+          await browserExpect(draft).toBeVisible()
+          expect(await revision()).toBe(beforePaste + 1n)
+          await undo.click()
+          await browserExpect(labels).toHaveText(movedOrder)
+          await browserExpect(draft).toBeVisible()
+          await contact.click({ position: { x: 7, y: 7 } })
           await contact.getByRole('button', { name: 'Select Contact name', exact: true }).press('Control+d')
           const matchingLabels = page.locator('[data-node-id]').getByText('Contact name', { exact: true })
           await browserExpect(matchingLabels).toHaveCount(2)

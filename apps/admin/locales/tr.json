@@ -442,6 +442,7 @@
   "builder.option.number": "Sayı",
   "builder.fieldActions": "Alan eylemleri",
   "builder.duplicateField": "Alanı çoğalt",
+  "builder.pasteFields": "Alanları yapıştır",
   "builder.removeField": "Taslaktan kaldır",
   "builder.selectField": "Etiketini değiştirmek için bir alan seç.",
   "builder.fieldName": "Alan etiketi",

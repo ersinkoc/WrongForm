@@ -42,6 +42,10 @@ export interface DispatchOptions {
   readonly source?: Transaction['source']
 }
 
+export interface PasteOptions extends DispatchOptions {
+  readonly selectInserted?: boolean
+}
+
 export interface BuilderStore {
   getSnapshot(): BuilderSnapshot
   dispatch(ops: readonly Op[], options?: DispatchOptions): void
@@ -51,7 +55,7 @@ export interface BuilderStore {
   redo(): void
   select(ids: readonly NodeId[], mode?: SelectionMode): void
   copy(): ClipboardPayload
-  paste(payload: ClipboardPayload, target: ParentRef, index: number): void
+  paste(payload: ClipboardPayload, target: ParentRef, index: number, options?: PasteOptions): void
   duplicate(nodeId: NodeId, options?: DispatchOptions): void
   subscribe(listener: () => void): () => void
   connect(transport: BuilderTransport): () => void
@@ -322,6 +326,11 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     }
   }
 
+  function selectInserted(ops: readonly Op[] | undefined) {
+    const ids = ops?.flatMap(op => op.kind === 'node.insert' && snapshot.schema.nodes[op.node.id] ? [op.node.id] : [])
+    if (ids?.length) select(ids)
+  }
+
   return {
     getSnapshot: () => snapshot,
     dispatch: (ops, options = {}) => enqueue(ops, options),
@@ -330,13 +339,14 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     undo: () => compensate('undo'),
     redo: () => compensate('redo'),
     copy: () => copyNodes(snapshot.schema, snapshot.selection),
-    paste(payload, target, index) { paste(payload, target, index) },
+    paste(payload, target, index, options) {
+      const ops = paste(payload, target, index, options)
+      if (options?.selectInserted) selectInserted(ops)
+    },
     duplicate(nodeId, options) {
       const position = nodePosition(snapshot.schema, nodeId)
       if (!position) return
-      const ops = paste(copyNodes(snapshot.schema, [nodeId]), position.parent, position.index + 1, options)
-      const inserted = ops?.find(op => op.kind === 'node.insert')
-      if (inserted && snapshot.schema.nodes[inserted.node.id]) select([inserted.node.id])
+      selectInserted(paste(copyNodes(snapshot.schema, [nodeId]), position.parent, position.index + 1, options))
     },
     select,
     subscribe(listener) {

@@ -1,4 +1,4 @@
-import { createBuilderStore, newBuilderField, newBuilderPage, paletteLabel } from '@wrongform/builder-core'
+import { createBuilderStore, newBuilderField, newBuilderPage, paletteLabel, readBuilderClipboard, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, FormSchema, Node, NodeId, NodeRegistry, Op, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -29,6 +29,7 @@ export interface BuilderProps {
 const uploads = { async upload(): Promise<never> { throw new Error('Editor preview does not accept uploads') } }
 const noData = async () => []
 const compactQuery = '(max-width: 62rem)'
+const textControls = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
 const previewWidths = { phone: '390px', tablet: '768px', desktop: '100%' } as const
 type PreviewWidth = keyof typeof previewWidths
 type Drawer = 'palette' | 'inspector'
@@ -38,6 +39,12 @@ function subscribeCompact(listener: () => void) {
   const query = window.matchMedia(compactQuery)
   query.addEventListener('change', listener)
   return () => query.removeEventListener('change', listener)
+}
+
+function clipboardAvailable(event: ClipboardEvent) {
+  return !event.defaultPrevented && event.target instanceof Element
+    && !event.target.closest(`${textControls}, [role="dialog"], [role="menu"], [role="listbox"]`)
+    && (document.getSelection()?.isCollapsed ?? true)
 }
 
 function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0): OutlineEntry[] {
@@ -99,7 +106,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }, [pending.length])
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || !(event.target instanceof Element)
-      || event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"], [role="listbox"], [data-dragging]')) return
+      || event.target.closest(`${textControls}, [role="menu"], [role="listbox"], [data-dragging]`)) return
     const modal = event.target.closest('[role="dialog"]')
     if (modal && modal !== dialogContent.current) return
     const key = event.key.toLowerCase()
@@ -119,11 +126,35 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     if (redo && store.canRedo()) { event.preventDefault(); store.redo() }
     else if (key === 'z' && !event.shiftKey && store.canUndo()) { event.preventDefault(); store.undo() }
   })
+  const onCopy = useEffectEvent((event: ClipboardEvent) => {
+    if (!event.clipboardData || !clipboardAvailable(event) || !selection.length) return
+    const payload = store.copy()
+    if (!payload.fragment.rootIds.length) return
+    writeBuilderClipboard(event.clipboardData, payload, localeOfForm)
+    event.preventDefault()
+  })
+  const onPaste = useEffectEvent((event: ClipboardEvent) => {
+    if (!event.clipboardData || !clipboardAvailable(event) || !pageId) return
+    const payload = readBuilderClipboard(event.clipboardData)
+    const destination = store.getSnapshot().schema.pages.find(item => item.id === pageId)
+    if (!payload || !destination) return
+    event.preventDefault()
+    setNotice(null)
+    store.paste(payload, { page: pageId }, destination.children.length, { selectInserted: true, label: t('builder.pasteFields') })
+  })
   useEffect(() => {
     if (!edit || mode !== 'design') return
     const shortcut = (event: KeyboardEvent) => onShortcut(event)
+    const copy = (event: ClipboardEvent) => onCopy(event)
+    const paste = (event: ClipboardEvent) => onPaste(event)
     window.addEventListener('keydown', shortcut)
-    return () => { window.removeEventListener('keydown', shortcut) }
+    window.addEventListener('copy', copy)
+    window.addEventListener('paste', paste)
+    return () => {
+      window.removeEventListener('keydown', shortcut)
+      window.removeEventListener('copy', copy)
+      window.removeEventListener('paste', paste)
+    }
   }, [edit, mode])
 
   function showDrawer(view: Drawer) {
