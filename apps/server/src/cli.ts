@@ -2,16 +2,18 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { createFirstPlatformAdmin, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, runCoreMigrations, WfError } from '@wrongform/kernel'
+import { createFirstPlatformAdmin, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, readLockedPluginInstallations, runCoreMigrations, WfError } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { firstPartyCorePackages } from './core-packages.js'
 import { serveFromCli } from './serve-cli.js'
 import type { CliInfrastructure } from './serve-cli.js'
+import { seedDemo } from './services/tenancy/demo-seed.js'
 
 const maxPasswordBytes = 4 * 1_024 + 2
 const connectionOptions = v.object({ 'database-url-file': v.string().min(1) })
 const adminOptions = connectionOptions.extend({ email: v.string().min(1), name: v.string().min(1) })
+const demoOptions = connectionOptions.extend({ 'owner-email': magicLinkRequestSchema.shape.email.exactOptional() })
 const migrateOptions = connectionOptions.extend({ directory: v.string().min(1).exactOptional() })
 const serveOptions = migrateOptions.extend({
   'config-file': v.string().min(1).exactOptional(), mode: v.enum(['api', 'worker', 'all']).exactOptional(),
@@ -130,6 +132,17 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
         return createFirstPlatformAdmin(pool, { email, name, password })
       }, provisioningError)
       stdout.write(`${result.id}\n`)
+    })
+  cli.command('seed-demo')
+    .describe('Create sample plans and a demo organization for an existing platform administrator')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--owner-email <address>', 'Email of the platform administrator who owns the demo organization')
+    .action(async ({ options }) => {
+      const parsed = demoOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file and a valid optional owner email are required', 'INVALID_OPTIONS')
+      const result = await withDatabase(driver, parsed.data['database-url-file'],
+        pool => seedDemo(platformDatabase(pool), parsed.data['owner-email']), error => installationFailure('Could not seed demo data', error))
+      stdout.write(`${JSON.stringify(result)}\n`)
     })
   cli.command('migrate')
     .describe('Apply core migrations and migrations from an optional installation lock')

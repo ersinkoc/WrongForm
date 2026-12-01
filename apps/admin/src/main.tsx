@@ -1,7 +1,7 @@
 import { I18nProvider } from '@oxog/i18n-react'
 import { WrongformApiError } from '@wrongform/sdk'
 import type { AccountProfile } from '@wrongform/sdk'
-import { Button, Card } from '@wrongform/ui'
+import { BuildingIcon, Button, FileIcon, FolderIcon, GridIcon, LayersIcon, NumberIcon, PulseIcon, ShieldIcon, UsersIcon } from '@wrongform/ui'
 import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
 import type { ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -12,8 +12,8 @@ import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
 import { afterLogin, homePath, Link, loginPath, matchPath, navigate, setupPath, useRoute } from './router.js'
-import styles from './app.module.css'
 import { PageHeading } from './page-heading.js'
+import { Overview } from './pages/overview.js'
 
 const Login = lazy(() => import('./pages/auth/login.js'))
 const Setup = lazy(() => import('./pages/setup/setup.js'))
@@ -34,27 +34,26 @@ const PlatformJobs = lazy(() => import('./pages/platform/jobs.js'))
 interface ProtectedPage extends NavigationPage {
   readonly component?: ComponentType
   readonly permission?: string
-  readonly platform?: true
 }
 
 const pages: readonly ProtectedPage[] = [
-  { path: homePath, label: 'navigation.home' },
-  { path: '/admin/settings/general', label: 'navigation.general', component: Organization, permission: 'tenant:read' },
-  { path: '/admin/settings/members', label: 'navigation.members', component: Members, permission: 'members:manage' },
-  { path: '/admin/settings/roles', label: 'navigation.roles', component: Roles, permission: 'roles:manage' },
-  { path: '/admin/settings/workspaces', label: 'navigation.workspaces', component: Workspaces, permission: 'workspaces:manage' },
-  { path: '/admin/settings/api-keys', label: 'navigation.apiKeys', component: ApiKeys, permission: 'apikeys:manage' },
-  { path: '/admin/settings/plugins', label: 'navigation.plugins', component: Plugins, permission: 'plugins:read' },
-  { path: '/admin/settings/audit', label: 'navigation.audit', component: Audit, permission: 'audit:read' },
-  { path: '/admin/platform/tenants', label: 'navigation.platform', component: PlatformTenants, platform: true },
-  { path: '/admin/platform/plans', label: 'navigation.platformPlans', component: PlatformPlans, platform: true },
-  { path: '/admin/platform/plugins', label: 'navigation.platformPlugins', component: PlatformPlugins, platform: true },
-  { path: '/admin/platform/jobs', label: 'navigation.platformJobs', component: PlatformJobs, platform: true },
-  { path: '/admin/account/security', label: 'navigation.security', component: Security },
+  { path: homePath, label: 'navigation.home', icon: GridIcon },
+  { path: '/admin/settings/general', label: 'navigation.general', component: Organization, group: 'organization', icon: BuildingIcon, permission: 'tenant:read' },
+  { path: '/admin/settings/members', label: 'navigation.members', component: Members, group: 'organization', icon: UsersIcon, permission: 'members:manage' },
+  { path: '/admin/settings/roles', label: 'navigation.roles', component: Roles, group: 'organization', icon: ShieldIcon, permission: 'roles:manage' },
+  { path: '/admin/settings/workspaces', label: 'navigation.workspaces', component: Workspaces, group: 'organization', icon: FolderIcon, permission: 'workspaces:manage' },
+  { path: '/admin/settings/api-keys', label: 'navigation.apiKeys', component: ApiKeys, group: 'organization', icon: NumberIcon, permission: 'apikeys:manage' },
+  { path: '/admin/settings/plugins', label: 'navigation.plugins', component: Plugins, group: 'organization', icon: LayersIcon, permission: 'plugins:read' },
+  { path: '/admin/settings/audit', label: 'navigation.audit', component: Audit, group: 'organization', icon: FileIcon, permission: 'audit:read' },
+  { path: '/admin/platform/tenants', label: 'navigation.platform', component: PlatformTenants, group: 'platform', icon: BuildingIcon },
+  { path: '/admin/platform/plans', label: 'navigation.platformPlans', component: PlatformPlans, group: 'platform', icon: LayersIcon },
+  { path: '/admin/platform/plugins', label: 'navigation.platformPlugins', component: PlatformPlugins, group: 'platform', icon: GridIcon },
+  { path: '/admin/platform/jobs', label: 'navigation.platformJobs', component: PlatformJobs, group: 'platform', icon: PulseIcon },
+  { path: '/admin/account/security', label: 'navigation.security', component: Security, group: 'account', icon: ShieldIcon },
 ]
 
 function allowed(profile: AccountProfile, page: ProtectedPage): boolean {
-  if (page.platform) return profile.user.isPlatformAdmin
+  if (page.group === 'platform') return profile.user.isPlatformAdmin
   return !page.permission || (profile.activeTenantId !== null && profile.permissions.tenant.includes(page.permission))
 }
 
@@ -88,24 +87,6 @@ function SignInEntry({ url, atSetup }: { readonly url: URL; readonly atSetup: bo
     return <Redirect path={path} />
   }
   return <Login key={url.search} url={url} />
-}
-
-function Overview({ profile }: { readonly profile: AccountProfile }) {
-  const { t } = useMessages()
-  const membership = profile.memberships.find(member => member.tenantId === profile.activeTenantId)
-  return <>
-    <PageHeading>{t('navigation.home')}</PageHeading>
-    <Card className={styles.overviewCard}>
-      {membership ? <>
-        <h2>{membership.tenantName}</h2>
-        {profile.permissions.tenant.includes('tenant:read') && <Link href="/admin/settings/general">{t('navigation.general')}</Link>}
-      </> : <p>{t(profile.memberships.length ? 'home.noTenant' : 'home.noMemberships')}</p>}
-      <dl className={styles.details}>
-        <div><dt>{t('home.account')}</dt><dd>{profile.user.email}</dd></div>
-        <div><dt>{t('home.accountId')}</dt><dd><code>{profile.user.id}</code></dd></div>
-      </dl>
-    </Card>
-  </>
 }
 
 function Admin() {
@@ -148,7 +129,7 @@ function Admin() {
     <Suspense fallback={<Loading />}>
       {!current || !visible.includes(current) ? <>
         <PageHeading>{t(current ? 'app.noAccess' : 'app.notFound')}</PageHeading><Link href={homePath}>{t('app.backHome')}</Link>
-      </> : Page ? <TenantScope profile={profile}><Page /></TenantScope> : <Overview profile={profile} />}
+      </> : <TenantScope profile={profile}>{Page ? <Page /> : <Overview profile={profile} pages={visible} />}</TenantScope>}
     </Suspense>
   </AppShell>
 }

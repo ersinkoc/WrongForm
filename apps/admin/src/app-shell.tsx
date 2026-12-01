@@ -1,15 +1,28 @@
-import { Button, Field, FileIcon, Select } from '@wrongform/ui'
+import { Button, CloseIcon, Dialog, Field, FileIcon, IconButton, MenuIcon, Popover, Select } from '@wrongform/ui'
+import type { IconProps } from '@wrongform/ui'
 import type { AccountProfile } from '@wrongform/sdk'
 import { WrongformApiError } from '@wrongform/sdk'
-import { useEffect, useRef } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import { RequestError, useAction, useApi } from './api.js'
 import { languageOf, rememberLanguage, useMessages } from './i18n.js'
 import type { Message } from './i18n.js'
 import { homePath, Link, loginPath, matchPath } from './router.js'
 import styles from './app.module.css'
 
-export interface NavigationPage { readonly path: string; readonly label: Message }
+export interface NavigationPage {
+  readonly path: string
+  readonly label: Message
+  readonly icon: ComponentType<IconProps>
+  readonly group?: 'organization' | 'platform' | 'account'
+}
+
+const navigationGroups = [
+  { group: undefined, label: undefined },
+  { group: 'organization', label: 'navigation.organizationGroup' },
+  { group: 'platform', label: 'navigation.platformGroup' },
+  { group: 'account', label: 'navigation.accountGroup' },
+] as const
 
 function Brand() {
   return <Link href={homePath} className={styles.brand}><span><FileIcon width={19} height={19} /></span>WrongForm</Link>
@@ -36,17 +49,42 @@ export function PublicFrame({ children }: { readonly children: ReactNode }) {
   </div>
 }
 
+function Navigation({ pages, pathname, onNavigate }: {
+  readonly pages: readonly NavigationPage[]
+  readonly pathname: string
+  readonly onNavigate?: () => void
+}) {
+  const { t } = useMessages()
+  return <nav className={styles.navGroups} aria-label={t('navigation.label')}>
+    {navigationGroups.map(({ group, label }) => {
+      const entries = pages.filter(page => page.group === group)
+      if (!entries.length) return null
+      return <div key={group ?? 'overview'} className={styles.navGroup}>
+        {label && <h2>{t(label)}</h2>}
+        <ul className={styles.navigation}>{entries.map(({ path, label: link, icon: Icon }) => <li key={path}>
+          <Link href={path} onClick={onNavigate} aria-current={matchPath(path, pathname) ? 'page' : undefined}>
+            <Icon width={17} height={17} /><span>{t(link)}</span>
+          </Link>
+        </li>)}</ul>
+      </div>
+    })}
+  </nav>
+}
+
 export function AppShell({ profile, pages, pathname, children }: {
   readonly profile: AccountProfile
   readonly pages: readonly NavigationPage[]
   readonly pathname: string
   readonly children: ReactNode
 }) {
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const client = useApi()
   const { busy, error, run } = useAction()
+  const [menuOpen, setMenuOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
   useEffect(() => main.current?.focus(), [pathname])
+  const current = pages.find(page => matchPath(page.path, pathname))
+  const initials = profile.user.name.trim().split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0] ?? '').join('').toLocaleUpperCase(locale)
 
   function chooseTenant(tenantId: string) {
     void run(async () => { await client.selectTenant(tenantId); window.location.reload() })
@@ -65,19 +103,40 @@ export function AppShell({ profile, pages, pathname, children }: {
     <a href="#content" className={styles.skip}>{t('navigation.skip')}</a>
     <aside className={styles.sidebar}>
       <Brand />
-      {profile.memberships.length > 0 && <Field label={t('navigation.tenant')}>{control =>
-        <Select value={profile.activeTenantId ?? ''} placeholder={t('navigation.chooseTenant')} disabled={busy} triggerProps={control}
-          onValueChange={chooseTenant} options={profile.memberships.map(member => ({ value: member.tenantId, label: member.tenantName }))} />}</Field>}
-      <nav aria-label={t('navigation.label')}>
-        <ul className={styles.navigation}>{pages.map(page => <li key={page.path}>
-          <Link href={page.path} aria-current={matchPath(page.path, pathname) ? 'page' : undefined}>{t(page.label)}</Link>
-        </li>)}</ul>
-      </nav>
+      <Navigation pages={pages} pathname={pathname} />
     </aside>
     <section className={styles.application}>
       <header className={styles.topbar}>
-        <div className={styles.account}><strong>{profile.user.name}</strong><span>{profile.user.email}</span></div>
+        <div className={styles.crumbs}>
+          <Dialog.Root open={menuOpen} onOpenChange={setMenuOpen}>
+            <Dialog.Trigger asChild><IconButton className={styles.openMenu} label={t('navigation.openMenu')} variant="ghost"><MenuIcon /></IconButton></Dialog.Trigger>
+            <Dialog.Content className={styles.drawer} portalContainer={document.body}>
+              <div className={styles.drawerHeader}>
+                <Dialog.Title>{t('navigation.label')}</Dialog.Title>
+                <Dialog.Close asChild><IconButton label={t('navigation.closeMenu')} variant="ghost"><CloseIcon /></IconButton></Dialog.Close>
+              </div>
+              <Dialog.Description className={styles.visuallyHidden}>{t('navigation.menuDescription')}</Dialog.Description>
+              <Navigation pages={pages} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
+            </Dialog.Content>
+          </Dialog.Root>
+          <span>{t(current?.label ?? 'navigation.label')}</span>
+        </div>
+        {profile.memberships.length > 0 && <Field className={styles.tenantSwitcher} label={t('navigation.tenant')}>{control =>
+          <Select value={profile.activeTenantId ?? ''} placeholder={t('navigation.chooseTenant')} disabled={busy} triggerProps={control}
+            onValueChange={chooseTenant} options={profile.memberships.map(member => ({ value: member.tenantId, label: member.tenantName }))} />}</Field>}
         <LanguagePicker />
+        <Popover.Root>
+          <Popover.Trigger asChild><Button className={styles.account} variant="ghost" aria-label={t('navigation.accountDetails')}>
+            <span className={styles.initials} aria-hidden="true">{initials}</span>
+            <span className={styles.accountText}><strong>{profile.user.name}</strong><span>{profile.user.email}</span></span>
+          </Button></Popover.Trigger>
+          <Popover.Content aria-label={t('navigation.accountDetails')} align="end" sideOffset={8} portalContainer={document.body}>
+            <dl className={styles.profileDetails}>
+              <div><dt>{t('home.account')}</dt><dd>{profile.user.email}</dd></div>
+              <div><dt>{t('home.accountId')}</dt><dd><code>{profile.user.id}</code></dd></div>
+            </dl>
+          </Popover.Content>
+        </Popover.Root>
         <Button variant="secondary" disabled={busy} onClick={signOut}>{t('navigation.logout')}</Button>
       </header>
       <main className={styles.content} id="content" ref={main} tabIndex={-1}>

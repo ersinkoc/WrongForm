@@ -33,26 +33,31 @@ export class Outbox {
     origin: EventOrigin,
     cause?: Pick<EventEnvelope, 'id' | 'correlationId'>,
   ): OutboxTransaction {
-    return Object.freeze({
-      query: sql.query.bind(sql),
-      emit: async (type, input, options) => {
-        const { version, data } = this.catalog.parse(type, input, options.version)
-        const event = eventEnvelopeSchema.parse({
-          id: newId('evt'), type, version, tenantId: origin.tenantId, occurredAt: origin.now.toISOString(),
-          actor: { type: origin.actor.kind, id: origin.actor.id ?? null },
-          subject: options.subject, data, correlationId: cause?.correlationId ?? origin.requestId,
-          ...(cause ? { causationId: cause.id } : {}),
-        })
-        await sql.query(`
-          WITH inserted AS (
-            INSERT INTO core.outbox (id, tenant_id, type, version, payload, occurred_at)
-            VALUES ($1, $2, $3, $4, $5::jsonb, $6::timestamptz)
-            RETURNING id
-          )
-          SELECT pg_catalog.pg_notify('wf_outbox', id) FROM inserted
-        `, [event.id, event.tenantId, event.type, event.version, { ...event }, event.occurredAt])
-        return event
-      },
-    } satisfies OutboxTransaction)
+    return bindOutbox(sql, this.catalog, origin, cause)
   }
+}
+
+export function bindOutbox(sql: SqlExecutor, catalog: EventCatalog, origin: EventOrigin,
+  cause?: Pick<EventEnvelope, 'id' | 'correlationId'>): OutboxTransaction {
+  return Object.freeze({
+    query: sql.query.bind(sql),
+    emit: async (type, input, options) => {
+      const { version, data } = catalog.parse(type, input, options.version)
+      const event = eventEnvelopeSchema.parse({
+        id: newId('evt'), type, version, tenantId: origin.tenantId, occurredAt: origin.now.toISOString(),
+        actor: { type: origin.actor.kind, id: origin.actor.id ?? null },
+        subject: options.subject, data, correlationId: cause?.correlationId ?? origin.requestId,
+        ...(cause ? { causationId: cause.id } : {}),
+      })
+      await sql.query(`
+        WITH inserted AS (
+          INSERT INTO core.outbox (id, tenant_id, type, version, payload, occurred_at)
+          VALUES ($1, $2, $3, $4, $5::jsonb, $6::timestamptz)
+          RETURNING id
+        )
+        SELECT pg_catalog.pg_notify('wf_outbox', id) FROM inserted
+      `, [event.id, event.tenantId, event.type, event.version, { ...event }, event.occurredAt])
+      return event
+    },
+  } satisfies OutboxTransaction)
 }

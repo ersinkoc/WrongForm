@@ -1295,9 +1295,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Chromium ve PostgreSQL'de birleşik filtre doğru kayıtları döner. Devam sayfası aynı koşulları kullanır ve yeni filtre ilk sayfaya döner. Geçersiz zaman aralığı istek gönderilmeden açıklanır. Tenant değişiminde başlangıç görünümü gelir. İki dil ve dar ekran kontrol edilir.
 - Doğrulama: Canlı Chromium 51 eşleşmeyi 50 ve 1 kayıtlık iki sayfada okudu. Kaydedilmemiş form değişikliği devam sorgusuna yansımadı. UTC dönüşümü, ters aralık, sonuçsuz filtre, temizleme ve tenant değişimi sınandı. `pnpm verify --maxWorkers=1` 1.270, `pnpm test:db --maxWorkers=2` 51 testle geçti. Temiz Mailpit Compose kurulumu ve yeniden başlatma sonrası giriş başarılı. Altı npm sürümünün yayın yaşı için yerel provada geçici istisna kullanıldı.
 
+### P1-T22h — Yönetim panelinin gezinmesi ve genel bakışı
+
+- [x] Durum
+- Bağımlılık: P1-T21, P1-T22a, P1-T22b, P1-T22d
+- Referans: `02 §7`, `07 §4.1–§4.3`, `ADR 0133`
+- Dosyalar: `apps/admin/{src/*,src/pages/overview.*,locales/*}`, `packages/ui/src/icons/index.tsx`, `packages/postgres/src/admin.integration.test.ts`
+- İş: Masaüstünde gruplu yan gezinme, mobilde Radix Dialog gezinmesi ve gerçek platform/kuruluş verilerini kullanan genel bakış.
+- Kabul kriterleri: Genel bakış mevcut yönetim izinlerine göre verileri ve aksiyonları gösterir. Kuruluş satırı oturumdaki etkin kuruluşu değiştirir. Dar ekranda gezinme klavye ile açılıp kapanır. Mevcut ayar uçları ve kimlik akışları aynı arayüz kabuğunda çalışır.
+- Doğrulama: Üretim imajında Chromium platform durumunu, demo kuruluşunu ve üç örnek çalışma alanını gösterdi. 390 pikselde yatay taşma oluşmadı. Entegrasyon testi klavyeyle menü açma, Escape ile odak dönüşü, hesap bilgileri ve etkin kuruluş seçimini doğruladı. Radix paketleri npm’deki kararlı sürümlerle eşleşti.
+
 ### P1-T22 — `apps/admin` kabuğu ve ayar ekranları
 - [x] Durum
-- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T18k, P1-T22a, P1-T22b, P1-T22c, P1-T22d, P1-T22e, P1-T22f, P1-T22g
+- Bağımlılık: P1-T21, P1-T18, P1-T19, P1-T18k, P1-T22a, P1-T22b, P1-T22c, P1-T22d, P1-T22e, P1-T22f, P1-T22g, P1-T22h
 - Referans: `07 §4.1–§4.3`
 - Dosyalar: `apps/admin/src/{main,router,app-shell,api}.tsx`, `pages/auth/*`, `pages/settings/*`, `pages/platform/*`
 - İş: küçük kendi router'ımız (History API + desen eşleme, kod bölme), `@wrongform/sdk` taslağı (Faz 1 uçları), oturum ve izin bağlamı, tenant değiştirici, gezinme. Sayfalar: giriş, MFA, magic link, davet kabul; ayarlar: genel, üyeler, roller, workspace'ler, API anahtarları, eklentiler (JSON Schema'dan otomatik config formu), audit; platform: tenant'lar, planlar, eklentiler, işler. i18n `tr`, `en`.
@@ -1475,9 +1485,19 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Boş veritabanıyla başlayan imaj yönetim sayfasını kurulum sihirbazına yönlendirir. Tarayıcı ilk hesabı oluşturur, parola ve TOTP ile platform ekranına ulaşır. Compose yeniden başlatılınca yeni tarayıcı oturumu aynı hesap ve TOTP kaydıyla giriş yapar. İlk açılış ve giriş beş dakikadan kısa sürer.
 - Doğrulama: `deploy/smoke.sh --browser` ile yeni Compose kurulumunda ilk giriş 17 saniye sürdü. Yeniden başlatma sonrası yeni oturumda TOTP girişi, ayrı CLI provası, `actionlint` ve 1.241 testlik `pnpm verify` geçti.
 
+### P1-T24j — Geliştirme ve demo verilerini hazırlama
+
+- [x] Durum
+- Bağımlılık: P1-T18b, P1-T24a, P1-T24c
+- Referans: bu dosya §2.5, `07 §4.3`, `ADR 0133`
+- Dosyalar: `apps/server/src/{cli.ts,services/tenancy/*}`, `packages/kernel/src/events/outbox.ts`, `packages/postgres/src/demo-seed.integration.test.ts`, `README.md`
+- İş: Kurulum CLI’ında isteğe bağlı `seed-demo` komutuyla üç örnek plan, mevcut yöneticiye ait demo kuruluşu ve çalışma alanları oluştur.
+- Kabul kriterleri: İşlem atomiktir. Tekrar çalıştırma kayıtları çoğaltmaz ve düzenlenmiş kayıtları korur. Geçersiz veya belirsiz yönetici seçimi işlemi durdurur. Demo eklemeleri normal rol hiyerarşisini ve outbox’ı kullanır.
+- Doğrulama: Paketlenmiş CLI ilk çağrıda üç plan ve bir kuruluş oluşturdu. Eşzamanlı tekrar, farklı sahip ve zorlanan çalışma alanı hatası PostgreSQL’de sınandı. Hata, plan, kuruluş ve outbox yazımlarını geri aldı. Altı npm sürümüne geçici yayın yaşı istisnasıyla `pnpm verify --maxWorkers=2` 1.275, `pnpm test:db` 53 testle geçti. Temiz tarayıcı kurulumunda ilk giriş 49 saniye sürdü.
+
 ### P1-T24 — Paketleme ve kurulum
 - [ ] Durum
-- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T24f, P1-T24g, P1-T24h, P1-T24i, P1-T17e
+- Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T24f, P1-T24g, P1-T24h, P1-T24i, P1-T24j, P1-T17e
 - Referans: `01 §3`, `02 §1`
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).

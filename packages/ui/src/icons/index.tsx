@@ -54,6 +54,35 @@ export function FileIcon(props: IconProps) {
   return <Icon {...props}><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Zm0 0v6h6M8 13h8M8 17h6" /></Icon>
 }
 
+export function GridIcon(props: IconProps) {
+  return <Icon {...props}><rect x={3} y={3} width={7} height={7} rx={1} /><rect x={14} y={3} width={7} height={7} rx={1} />
+    <rect x={3} y={14} width={7} height={7} rx={1} /><rect x={14} y={14} width={7} height={7} rx={1} /></Icon>
+}
+
+export function BuildingIcon(props: IconProps) {
+  return <Icon {...props}><path d="M4 21h16M6 21V5l12-2v18M10 8h.01M14 8h.01M10 12h.01M14 12h.01M10 16h.01M14 16h.01" /></Icon>
+}
+
+export function UsersIcon(props: IconProps) {
+  return <Icon {...props}><circle cx={9} cy={8} r={3} /><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-15a3 3 0 0 1 0 6m5 9v-2a4 4 0 0 0-3-4" /></Icon>
+}
+
+export function FolderIcon(props: IconProps) {
+  return <Icon {...props}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></Icon>
+}
+
+export function LayersIcon(props: IconProps) {
+  return <Icon {...props}><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" /></Icon>
+}
+
+export function ShieldIcon(props: IconProps) {
+  return <Icon {...props}><path d="m12 3 8 3v5c0 4-3 7-8 10-5-3-8-6-8-10V6l8-3Zm-3 9 2 2 4-4" /></Icon>
+}
+
+export function PulseIcon(props: IconProps) {
+  return <Icon {...props}><path d="M3 12h5l3-7 3 14 2-7h5" /></Icon>
+}
+
 export function TextIcon(props: IconProps) {
   return <Icon {...props}><path d="M4 6V4h16v2M12 4v16m-4 0h8" /></Icon>
 }
