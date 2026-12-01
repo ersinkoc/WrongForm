@@ -1,6 +1,6 @@
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
-import { MAX_REALTIME_MESSAGE_BYTES } from '@wrongform/builder-core'
+import { createWebSocketBuilderTransport, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeServerFrame } from '@wrongform/builder-core'
 import { newId, runCoreMigrations } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -14,7 +14,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers committed dra
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const secret = Buffer.alloc(32, 56)
-    const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(pool, secret)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, secret)
     const start = () => {
       const queue = new PostgresJobQueue(url, () => {})
       return startConfiguredServer({
@@ -66,8 +66,43 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers committed dra
         await resumed.open()
         resumed.send({ t: 'join', formId, sinceRev: 0 })
         await resumed.receive('joined').toMatchObject({ rev: 1, missed: [{ rev: 1, opId: 'ws-op' }] })
+
+        const txId = 'retry-through-http'
+        let httpPosts = 0
+        const transport = createWebSocketBuilderTransport({ tenantId, formId, csrfToken: () => csrfToken,
+          fetch(input, init) {
+            if (init?.method === 'POST') httpPosts++
+            const headers = new Headers(init?.headers)
+            headers.set('origin', origin)
+            headers.set('cookie', cookie)
+            return fetch(new URL(String(input), `http://127.0.0.1:${firstPort}`), { ...init, headers })
+          },
+          createSocket() {
+            const socket = new WebSocket(`ws://127.0.0.1:${firstPort}/api/v1/realtime`, { headers: { origin, cookie } })
+            socket.addEventListener('message', ({ data }) => {
+              const frame = parseRealtimeServerFrame(data)
+              if (!frame.success || frame.data.t !== 'ack' || frame.data.txId !== txId) return
+              socket.onmessage = null
+              socket.close()
+            })
+            return socket
+          },
+        })
+        const disconnect = transport.subscribe?.(() => {})
+        try {
+          const signal = AbortSignal.timeout(8_000)
+          await expect(transport.getOps(1, signal)).resolves.toMatchObject({ success: true })
+          await expect.poll(() => transport.getPresence().length).toBeGreaterThan(0)
+          await expect(transport.submit({ txId, baseRev: 1, source: 'user',
+            ops: [{ opId: 'retry-op', op: { kind: 'form.set', path: ['print', 'showQr'], value: false } }],
+          }, signal)).resolves.toMatchObject({ success: true, data: { rev: 2, applied: [{ txId, opId: 'retry-op', rev: 2 }] } })
+          expect(httpPosts).toBe(1)
+          expect(await pool.query('SELECT count(*)::text AS count FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2 AND tx_id = $3',
+            [tenantId, formId, txId])).toEqual([{ count: '1' }])
+        } finally { disconnect?.() }
+
         await pool.query("UPDATE core.roles SET permissions = ARRAY['forms:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
-        resumed.send({ t: 'tx', formId, baseRev: 1, tx: { txId: 'denied', source: 'user',
+        resumed.send({ t: 'tx', formId, baseRev: 2, tx: { txId: 'denied', source: 'user',
           ops: [{ opId: 'denied-op', op: { kind: 'form.set', path: ['print', 'showQr'], value: false } }],
         } })
         await resumed.receive('reject').toMatchObject({ txId: 'denied', code: 'auth.forbidden' })

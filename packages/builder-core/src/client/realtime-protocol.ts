@@ -8,10 +8,11 @@ import type { DraftReceipt } from './draft-protocol.js'
 
 export const MAX_REALTIME_MESSAGE_BYTES = 1_048_576
 export const MAX_PRESENCE_MEMBERS = 256
+export const MAX_PRESENCE_SELECTION = 64
 const MAX_HISTORY_ROWS = 1_000
 
 const presence = v.strictObject({
-  selection: v.array(nodeIdSchema).max(64),
+  selection: v.array(nodeIdSchema).max(MAX_PRESENCE_SELECTION),
   view: v.enum(['design', 'logic', 'preview']),
   pageId: pageIdSchema.exactOptional(),
 })

@@ -18,7 +18,7 @@ export type { DraftReceipt, DraftRequest } from './client/draft-protocol.js'
 export { createHttpBuilderTransport } from './client/transport-http.js'
 export type { HttpBuilderTransportOptions } from './client/transport-http.js'
 export { createWebSocketBuilderTransport } from './client/transport-ws.js'
-export type { WebSocketBuilderTransportOptions } from './client/transport-ws.js'
+export type { BuilderPresence, WebSocketBuilderTransport, WebSocketBuilderTransportOptions } from './client/transport-ws.js'
 export {
   encodeRealtimeFrame, MAX_PRESENCE_MEMBERS, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeClientFrame, parseRealtimeServerFrame,
   presenceMemberSchema, realtimeClientMessageSchema, realtimeServerMessageSchema,

@@ -2,6 +2,7 @@ import { Ok } from '@oxog/vld'
 import { emptySchema } from '@wrongform/schema'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { RevisionedOp } from '../ops/transform.js'
+import { draftRequestSchema } from './draft-protocol.js'
 import type { RealtimeClientMessage, RealtimeServerMessage } from './realtime-protocol.js'
 import { createWebSocketBuilderTransport } from './transport-ws.js'
 
@@ -29,9 +30,14 @@ class LocalSocket {
 function fixture() {
   const sockets: LocalSocket[] = []
   const draft = { schema: emptySchema('en'), rev: 9 }
-  const fetch = vi.fn<typeof globalThis.fetch>(async url => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
     const request = new URL(String(url), 'https://example.test')
     if (request.pathname.endsWith('/draft')) return Response.json(draft)
+    if (init?.method === 'POST') {
+      const { baseRev, tx } = draftRequestSchema.parse(JSON.parse(String(init.body)))
+      const applied = tx.ops.map((op, index) => ({ ...op, rev: baseRev + index + 1, txId: tx.txId }))
+      return Response.json({ rev: baseRev + applied.length, applied, rejected: [], transformed: [] })
+    }
     const rev = Number(request.searchParams.get('sinceRev'))
     return Response.json({ rev, items: [] })
   })
@@ -108,5 +114,93 @@ test('uses the HTTP snapshot on resync and starts a fresh socket from the recove
   await expect(transport.getDraft(signal)).resolves.toEqual(Ok(draft))
   connection(1).open()
   expect(connection(1).frames).toEqual([{ t: 'join', formId, sinceRev: 9 }])
+  stop()
+})
+
+const operation = item(3)
+const transaction = {
+  baseRev: 2, txId: operation.txId, source: 'user' as const, ops: [{ opId: operation.opId, op: operation.op }],
+}
+const receipt = { rev: 3, applied: [operation], rejected: [], transformed: [] }
+
+test('reads WebSocket receipts and preserves a rejected transaction result without an HTTP retry', async () => {
+  const { transport, fetch, stop, signal, connection } = fixture()
+  await transport.getOps(2, signal)
+  const socket = connection()
+  socket.open()
+  socket.deliver({ t: 'joined', formId, rev: 2, missed: [], members: [] })
+  const saved = transport.submit(transaction, signal)
+  const { baseRev, ...tx } = transaction
+  expect(socket.frames.at(-1)).toEqual({ t: 'tx', formId, baseRev, tx })
+  socket.deliver({ t: 'ack', formId, txId: tx.txId, receipt })
+  await expect(saved).resolves.toEqual(Ok(receipt))
+  await expect(transport.getOps(2, signal)).resolves.toEqual(Ok({ rev: 3, items: [operation] }))
+  const denied = transport.submit({ ...transaction, txId: 'denied-tx' }, signal)
+  socket.deliver({ t: 'reject', formId, txId: 'denied-tx', code: 'auth.forbidden' })
+  await expect(denied).resolves.toEqual({ success: false, error: { code: 'request_failed', status: 403, apiCode: 'auth.forbidden' } })
+  expect(fetch).toHaveBeenCalledTimes(1)
+  stop()
+})
+
+test('retries an unanswered transaction with the same body and stops retries after cancellation', async () => {
+  const { transport, fetch, stop, signal, connection } = fixture()
+  await transport.getOps(2, signal)
+  const socket = connection()
+  socket.open()
+  socket.deliver({ t: 'joined', formId, rev: 2, missed: [], members: [] })
+  const controller = new AbortController()
+  const cancelled = transport.submit({ ...transaction, txId: 'cancelled-tx' }, controller.signal)
+  controller.abort()
+  await expect(cancelled).resolves.toEqual({ success: false, error: { code: 'offline' } })
+  expect(fetch).toHaveBeenCalledTimes(1)
+
+  const waiting = transport.submit(transaction, signal)
+  const frame = socket.frames.at(-1)
+  expect(frame?.t).toBe('tx')
+  vi.advanceTimersByTime(5_000)
+  await expect(waiting).resolves.toEqual(Ok(receipt))
+  expect(socket.readyState).toBe(3)
+  const [, request] = fetch.mock.lastCall ?? []
+  const { baseRev, ...tx } = transaction
+  expect(request).toMatchObject({ method: 'POST', body: JSON.stringify({ baseRev, tx }) })
+  expect(fetch).toHaveBeenCalledTimes(2)
+  stop()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+test('coalesces presence updates, clears departed members and replays the latest local selection on rejoin', async () => {
+  const { transport, stop, signal, connection } = fixture()
+  const notify = vi.fn()
+  const unsubscribe = transport.subscribePresence(notify)
+  const member = {
+    connectionId: 'wsc_00000000000000000000000001', userId: 'usr_00000000000000000000000001',
+    displayName: 'Editor', selection: [], view: 'design' as const,
+  }
+  transport.setPresence({ selection: ['nd_01'], view: 'design' })
+  await transport.getOps(2, signal)
+  const socket = connection()
+  socket.open()
+  socket.deliver({ t: 'joined', formId, rev: 2, missed: [], members: [member] })
+  expect(transport.getPresence()).toEqual([member])
+  expect(socket.frames.at(-1)).toEqual({ t: 'presence', formId, selection: ['nd_01'], view: 'design' })
+  transport.setPresence({ selection: ['nd_02'], view: 'logic' })
+  transport.setPresence({ selection: ['nd_03'], view: 'preview' })
+  vi.advanceTimersByTime(100)
+  expect(socket.frames.filter(frame => frame.t === 'presence')).toEqual([
+    { t: 'presence', formId, selection: ['nd_01'], view: 'design' },
+    { t: 'presence', formId, selection: ['nd_03'], view: 'preview' },
+  ])
+  const updated = { ...member, view: 'logic' as const }
+  socket.deliver({ t: 'presence', formId, members: [updated] })
+  expect(transport.getPresence()).toEqual([updated])
+  socket.close()
+  expect(transport.getPresence()).toEqual([])
+  expect(notify).toHaveBeenCalledTimes(3)
+  vi.advanceTimersByTime(1_000)
+  const resumed = connection(1)
+  resumed.open()
+  resumed.deliver({ t: 'joined', formId, rev: 2, missed: [], members: [member] })
+  expect(resumed.frames.at(-1)).toEqual({ t: 'presence', formId, selection: ['nd_03'], view: 'preview' })
+  unsubscribe()
   stop()
 })

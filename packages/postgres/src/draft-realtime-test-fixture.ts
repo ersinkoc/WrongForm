@@ -45,5 +45,5 @@ export async function seedRealtimeForm(pool: DatabasePool, masterKey: Buffer) {
   const session = await sessions.issue(userId, { mfaSatisfied: false })
   await sessions.switchTenant(session, tenantId)
   const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
-  return { database, tenantId, formId, roleId, cookie }
+  return { database, tenantId, formId, roleId, cookie, csrfToken: session.csrfToken }
 }

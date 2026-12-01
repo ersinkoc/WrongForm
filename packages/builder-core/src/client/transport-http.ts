@@ -2,7 +2,7 @@ import { Err, Ok } from '@oxog/vld'
 import type { Result, v } from '@oxog/vld'
 import { createWrongformRequest, csrfFromCookie, WrongformApiError } from '@wrongform/sdk'
 import type { WrongformClientOptions } from '@wrongform/sdk'
-import { draftHistorySchema, draftReceiptSchema, draftResponseSchema } from './draft-protocol.js'
+import { builderReceipt, draftHistorySchema, draftReceiptSchema, draftResponseSchema } from './draft-protocol.js'
 import type { BuilderDraft, BuilderTransport, TransportFailure } from './transport.js'
 
 export interface HttpBuilderTransportOptions extends WrongformClientOptions {
@@ -41,10 +41,7 @@ export function createHttpBuilderTransport({ formId, csrfToken = browserCsrf, ..
       decode(send(`${form}/ops?${new URLSearchParams({ sinceRev: String(sinceRev) })}`, 'GET', undefined, signal), draftHistorySchema),
     async submit({ baseRev, ...tx }, signal) {
       const result = await decode(send(`${form}/ops`, 'POST', { baseRev, tx }, signal), draftReceiptSchema)
-      if (!result.success) return result
-      return Ok({
-        ...result.data, rejected: result.data.rejected.map(({ path, ...issue }) => ({ ...issue, ...(path !== undefined && { path }) })),
-      })
+      return result.success ? Ok(builderReceipt(result.data)) : result
     },
     subscribe(remoteChanged) {
       const timer = setInterval(remoteChanged, 5_000)

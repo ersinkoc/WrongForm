@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import { formSchema } from '@wrongform/schema'
 import { opSchema, transactionModeSchema } from '../ops/schemas.js'
+import type { BuilderReceipt } from './transport.js'
 
 export const revisionSchema = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 export const revisionQuerySchema: v.Schema<string, unknown, unknown> = v.string().regex(/^(?:0|[1-9][0-9]{0,15})$/u)
@@ -31,3 +32,9 @@ export const draftReceiptSchema = v.strictObject({
   })),
 })
 export type DraftReceipt = v.infer<typeof draftReceiptSchema>
+
+export function builderReceipt(receipt: DraftReceipt): BuilderReceipt {
+  return {
+    ...receipt, rejected: receipt.rejected.map(({ path, ...issue }) => ({ ...issue, ...(path !== undefined && { path }) })),
+  }
+}
