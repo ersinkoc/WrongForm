@@ -1,9 +1,11 @@
-import { createBuilderStore, newBuilderField, paletteLabel } from '@wrongform/builder-core'
-import type { BuilderDraft, BuilderField, FormSchema, Node, NodeId, NodeRegistry, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
+import { createBuilderStore, newBuilderField, newBuilderPage, paletteLabel } from '@wrongform/builder-core'
+import type { BuilderDraft, BuilderField, FormSchema, Node, NodeId, NodeRegistry, Op, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
-import { AddIcon, Button, CheckIcon, Field, FileIcon, Input, Tabs, TextIcon, UsersIcon } from '@wrongform/ui'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Tabs, UsersIcon } from '@wrongform/ui'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Inspector, Tools } from './field-panels.js'
+import type { OutlineEntry } from './field-panels.js'
 import styles from './builder.module.css'
 
 export interface BuilderProps {
@@ -20,14 +22,26 @@ export interface BuilderProps {
   readonly t: FormViewProps['t']
 }
 
-const uploads = { async upload(): Promise<never> { throw new Error('Design mode does not accept uploads') } }
+const uploads = { async upload(): Promise<never> { throw new Error('Editor preview does not accept uploads') } }
 const noData = async () => []
+const compactQuery = '(max-width: 62rem)'
+const previewWidths = { phone: '390px', tablet: '768px', desktop: '100%' } as const
+type PreviewWidth = keyof typeof previewWidths
+type Drawer = 'palette' | 'inspector'
 
-function nodesOnPage(schema: FormSchema, children: readonly NodeId[]): Node[] {
+function compactMode() { return window.matchMedia(compactQuery).matches }
+function subscribeCompact(listener: () => void) {
+  const query = window.matchMedia(compactQuery)
+  query.addEventListener('change', listener)
+  return () => query.removeEventListener('change', listener)
+}
+
+function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0): OutlineEntry[] {
   return children.flatMap(id => {
     const node = schema.nodes[id]
     if (!node) return []
-    return 'children' in node ? [node, ...nodesOnPage(schema, node.children)] : [node]
+    const item = { node, depth }
+    return 'children' in node ? [item, ...nodesOnPage(schema, node.children, depth + 1)] : [item]
   })
 }
 
@@ -39,13 +53,19 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }))
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const members = useSyncExternalStore(transport.subscribePresence, transport.getPresence, transport.getPresence)
+  const compact = useSyncExternalStore(subscribeCompact, compactMode, () => false)
   const { schema, pending, recovery, selection } = snapshot
   const [requestedPage, setPage] = useState<PageId | null>(null)
-  const [search, setSearch] = useState('')
+  const [mode, setMode] = useState<'design' | 'preview'>('design')
+  const [previewWidth, setPreviewWidth] = useState<PreviewWidth>('desktop')
+  const [previewRun, restartPreview] = useState(0)
+  const [drawer, setDrawer] = useState<Drawer | null>(null)
+  const focusReturn = useRef<HTMLElement | null>(null)
+  const dialogContent = useRef<HTMLDivElement>(null)
   const page = schema.pages.find(item => item.id === requestedPage) ?? schema.pages[0]
   const pageId = page?.id
   const pageNodes = useMemo(() => nodesOnPage(schema, page?.children ?? []), [schema, page])
-  const selected = selection.length === 1 ? pageNodes.find(node => node.id === selection[0]) : undefined
+  const selected = selection.length === 1 ? pageNodes.find(({ node }) => node.id === selection[0])?.node : undefined
   const selectedIds = useMemo(() => new Set(selection), [selection])
   const presence = useMemo(() => {
     const active = new Map<NodeId, string[]>()
@@ -54,127 +74,181 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     }
     return active
   }, [members])
-  const defaultLocale = schema.settings.defaultLocale
+  const localeOfForm = schema.settings.defaultLocale
   const engine = useMemo(() => createDesignEngine(schema, engineRegistry, {
-    now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', locale: defaultLocale,
-  }), [schema, engineRegistry, defaultLocale])
-  const visibleFields = fields.filter(field => paletteLabel(field.label, locale).toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale)))
+    now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', locale: localeOfForm,
+  }), [schema, engineRegistry, localeOfForm, mode, previewRun])
   const offline = failure?.code === 'offline' && pending.length > 0
   const fatal = failure !== null && failure.code !== 'offline'
   const edit = canEdit && !fatal
 
   useEffect(() => store.connect(transport), [store, transport])
-  useEffect(() => { transport.setPresence({ selection, view: 'design', ...(pageId && { pageId }) }) }, [transport, selection, pageId])
+  useEffect(() => { transport.setPresence({ selection, view: mode, ...(pageId && { pageId }) }) }, [transport, selection, mode, pageId])
   useEffect(() => {
     if (!pending.length) return
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault() }
     window.addEventListener('beforeunload', warn)
     return () => { window.removeEventListener('beforeunload', warn) }
   }, [pending.length])
+  useEffect(() => {
+    if (!edit || mode !== 'design' || drawer !== null) return
+    const shortcut = (event: KeyboardEvent) => {
+      if ((!event.metaKey && !event.ctrlKey) || event.altKey || !(event.target instanceof Element)
+        || event.target.closest('input, textarea, select, [contenteditable="true"]')) return
+      const key = event.key.toLowerCase()
+      const redo = key === 'y' || (key === 'z' && event.shiftKey)
+      if (redo && store.canRedo()) { event.preventDefault(); store.redo() }
+      else if (key === 'z' && !event.shiftKey && store.canUndo()) { event.preventDefault(); store.undo() }
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => { window.removeEventListener('keydown', shortcut) }
+  }, [drawer, edit, mode, store])
 
-  const labelOf = (node: Node) => node.label ? paletteLabel(node.label, defaultLocale) : 'key' in node ? node.key : t('form.group')
-  const add = (field: BuilderField) => {
-    if (!edit || !page) return
-    setNotice(null)
-    const node = newBuilderField(field, defaultLocale)
-    store.dispatch([{ kind: 'node.insert', parent: { page: page.id }, index: page.children.length, node, descendants: [] }],
-      { label: t('builder.addField', { field: paletteLabel(field.label, locale) }) })
-    store.select([node.id])
+  function showDrawer(view: Drawer) {
+    const active = document.activeElement
+    if (!drawer && active instanceof HTMLElement) focusReturn.current = active
+    setDrawer(view)
   }
 
+  function pick(id: NodeId, selectionMode: 'replace' | 'add' | 'toggle' = 'replace') {
+    store.select([id], selectionMode)
+    if (edit && compact && selectionMode === 'replace') showDrawer('inspector')
+  }
+
+  function save(ops: readonly Op[], description: string) {
+    if (!edit) return
+    setNotice(null)
+    store.dispatch(ops, { label: description })
+  }
+
+  function add(field: BuilderField) {
+    if (!edit || !page) return
+    const node = newBuilderField(field, localeOfForm)
+    save([{ kind: 'node.insert', parent: { page: page.id }, index: page.children.length, node, descendants: [] }],
+      t('builder.addField', { field: paletteLabel(field.label, locale) }))
+    store.select([node.id])
+    setDrawer(null)
+  }
+
+  function choosePage(id: PageId) { setPage(id); store.select([]) }
+
+  function addPage() {
+    const next = newBuilderPage()
+    const ops: Op[] = []
+    if (schema.settings.mode === 'single') ops.push({ kind: 'form.set', path: ['settings', 'mode'], value: 'wizard' })
+    ops.push({ kind: 'page.insert', index: schema.pages.length, page: next })
+    save(ops, t('builder.addPage'))
+    choosePage(next.id)
+  }
+
+  const label = (node: Node) => node.label ? paletteLabel(node.label, localeOfForm) : 'key' in node ? node.key : t('form.group')
+  const tools = () => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds} label={label} add={add} pick={pick} edit={edit} t={t} />
+  const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm} save={save} t={t} />
+  const pages = <nav className={styles.pages} aria-label={t('builder.pages')}>
+    {schema.pages.map((item, index) => <Button key={item.id} variant={pageId === item.id ? 'secondary' : 'ghost'}
+      aria-current={pageId === item.id ? 'page' : undefined} onClick={() => choosePage(item.id)}>
+      <FileIcon width={15} height={15} />{item.title ? paletteLabel(item.title, localeOfForm) : t('builder.page', { number: index + 1 })}
+    </Button>)}
+    {edit && mode === 'design' && <IconButton label={t('builder.addPage')} onClick={addPage}><AddIcon width={17} height={17} /></IconButton>}
+  </nav>
+
   return <main className={styles.editor} aria-label={t('builder.title')}>
-    <header className={styles.toolbar}>
-      <a href={backHref} className={styles.back}><FileIcon width={17} height={17} />{t('builder.back')}</a>
-      <h1 className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xl">{title}</h1>
-      <div className={styles.toolbarActions}>
-        {members.length > 1 && <span className={styles.people} aria-label={t('builder.online')}
-          title={members.map(member => member.displayName).join(', ')}>
-          <UsersIcon width={17} height={17} />{members.length}
-        </span>}
-        <p role="status" className={styles.saveState}>
-          {!pending.length && !fatal && canEdit && <CheckIcon width={15} height={15} />}
-          {t(fatal ? 'builder.saveFailed' : offline ? 'builder.offline' : pending.length ? 'builder.saving' : canEdit ? 'builder.saved' : 'builder.readOnly')}
-        </p>
-        {edit && <div className="flex shrink-0 gap-1" role="group" aria-label={t('builder.history')}>
-          <Button variant="ghost" onClick={store.undo} disabled={!store.canUndo()}>{t('builder.undo')}</Button>
-          <Button variant="ghost" onClick={store.redo} disabled={!store.canRedo()}>{t('builder.redo')}</Button>
-        </div>}
-      </div>
-    </header>
-
-    {(notice || recovery.length > 0 || fatal) && <div className={styles.notice} role="alert">
-      {t(recovery.length > 0 ? 'builder.recovery' : notice === 'history' ? 'builder.historyChanged' : notice ? 'builder.operationRejected' : 'builder.saveFailed')}
-    </div>}
-
-    <div className={styles.workspace}>
-      <aside className={styles.tools} aria-label={t('builder.tools')}>
-        <Tabs.Root defaultValue={edit ? 'fields' : 'outline'}>
-          <Tabs.List aria-label={t('builder.tools')}>
-            {edit && <Tabs.Trigger value="fields">{t('builder.fields')}</Tabs.Trigger>}
-            <Tabs.Trigger value="outline">{t('builder.outline')}</Tabs.Trigger>
-          </Tabs.List>
-          {edit && <Tabs.Content value="fields" className="grid gap-3 pt-3">
-            <Field label={t('builder.searchFields')}>{control => <Input {...control} type="search" value={search}
-              onChange={event => setSearch(event.currentTarget.value)} />}</Field>
-            {visibleFields.length ? <ul className={styles.items}>{visibleFields.map(field => <li key={field.id}>
-              <button type="button" className={styles.paletteItem} onClick={() => add(field)}
-                aria-label={t('builder.addField', { field: paletteLabel(field.label, locale) })}>
-                <span className={styles.fieldIcon}><TextIcon width={17} height={17} /></span>
-                <span>{paletteLabel(field.label, locale)}</span><AddIcon className={styles.add} width={16} height={16} />
-              </button>
-            </li>)}</ul> : <p className={styles.hint}>{t(search ? 'builder.noMatches' : 'builder.noFields')}</p>}
-          </Tabs.Content>}
-          <Tabs.Content value="outline" className="grid gap-2 pt-3">
-            {pageNodes.length ? <ul className={styles.items}>{pageNodes.map(node => <li key={node.id}>
-              <button type="button" className={styles.outlineItem} aria-pressed={selectedIds.has(node.id)} onClick={() => store.select([node.id])}>
-                <FileIcon width={16} height={16} />{labelOf(node)}
-              </button>
-            </li>)}</ul> : <p className={styles.hint}>{t('builder.emptyOutline')}</p>}
-          </Tabs.Content>
-        </Tabs.Root>
-      </aside>
-
-      <section className={styles.canvas} aria-label={t('builder.canvas')}>
-        {schema.pages.length > 1 && <nav className={styles.pages} aria-label={t('builder.pages')}>
-          {schema.pages.map((item, index) => <Button key={item.id} variant={pageId === item.id ? 'secondary' : 'ghost'}
-            aria-current={pageId === item.id ? 'page' : undefined} onClick={() => { setPage(item.id); store.select([]) }}>
-            {item.title ? paletteLabel(item.title, defaultLocale) : t('builder.page', { number: index + 1 })}
-          </Button>)}
-        </nav>}
-        <div className={styles.paper}>
-          {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
-          {engine && page && <FormView schema={schema} engine={engine} registry={fieldRegistry} mode="design" pageId={page.id}
-            locale={defaultLocale} t={t} uploads={uploads} dataSource={noData}
-            design={{ selected: selectedIds, presence, onSelect: (id, mode) => store.select([id], mode) }} />}
-          {engine && !pageNodes.length && <div className={styles.blank}>
-            <span className={styles.blankIcon}><FileIcon width={25} height={25} /></span>
-            <p>{t(edit ? 'builder.addFirst' : 'builder.emptyOutline')}</p>
+    <Tabs.Root value={mode} onValueChange={value => { setMode(value === 'preview' ? 'preview' : 'design'); setDrawer(null) }} className={styles.shell}>
+      <header className={styles.toolbar}>
+        <div className={styles.document}>
+          <a href={backHref} className={styles.back} aria-label={t('builder.back')} title={t('builder.back')}>
+            <ChevronEndIcon width={18} height={18} /><span>{t('builder.back')}</span>
+          </a>
+          <h1 title={title}>{title}</h1>
+        </div>
+        <Tabs.List className={styles.modeTabs} aria-label={t('builder.views')}>
+          <Tabs.Trigger value="design"><GridIcon width={16} height={16} />{t('builder.design')}</Tabs.Trigger>
+          <Tabs.Trigger value="preview"><FileIcon width={16} height={16} />{t('builder.preview')}</Tabs.Trigger>
+        </Tabs.List>
+        <div className={styles.toolbarActions}>
+          {members.length > 1 && <span className={styles.people} aria-label={t('builder.online')}
+            title={members.map(member => member.displayName).join(', ')}>
+            <UsersIcon width={17} height={17} />{members.length}
+          </span>}
+          <p role="status" className={styles.saveState} data-waiting={Boolean(pending.length) || undefined}>
+            {!pending.length && !fatal && canEdit && <CheckIcon width={14} height={14} />}
+            {t(fatal ? 'builder.saveFailed' : offline ? 'builder.offline' : pending.length ? 'builder.saving' : canEdit ? 'builder.saved' : 'builder.readOnly')}
+          </p>
+          {edit && mode === 'design' && <div className={styles.history} role="group" aria-label={t('builder.history')}>
+            <IconButton label={t('builder.undo')} title={t('builder.undo')} onClick={store.undo} disabled={!store.canUndo()}>↶</IconButton>
+            <IconButton label={t('builder.redo')} title={t('builder.redo')} onClick={store.redo} disabled={!store.canRedo()}>↷</IconButton>
           </div>}
         </div>
-      </section>
+      </header>
 
-      {edit && <aside className={styles.inspector} aria-label={t('builder.inspector')}>
-        <h2>{t('builder.inspector')}</h2>
-        {selected ? <LabelEditor key={selected.id} label={labelOf(selected)} t={t} save={value => {
-          setNotice(null)
-          store.dispatch([{ kind: 'node.set', nodeId: selected.id, path: ['label', defaultLocale], value }], { label: t('builder.renameField') })
-        }} /> : <p className={styles.hint}>{t('builder.selectField')}</p>}
-      </aside>}
-    </div>
+      {(notice || recovery.length > 0 || fatal) && <div className={styles.notice} role="alert">
+        {t(recovery.length > 0 ? 'builder.recovery' : notice === 'history' ? 'builder.historyChanged' : notice ? 'builder.operationRejected' : 'builder.saveFailed')}
+      </div>}
+
+      <Tabs.Content value="design" className={styles.modePanel}>
+        <div className={styles.workspace} data-readonly={!edit || undefined}>
+          {!compact && <aside className={styles.tools} aria-label={t('builder.tools')}>{tools()}</aside>}
+          <section className={styles.canvas} aria-label={t('builder.canvas')}>
+            <div className={styles.canvasTop}>
+              {pages}
+              {compact && <Button variant="secondary" onClick={() => showDrawer('palette')}>
+                <LayersIcon width={17} height={17} />{t('builder.tools')}
+              </Button>}
+              {compact && edit && selected && <IconButton label={t('builder.inspector')} variant="secondary" onClick={() => showDrawer('inspector')}>
+                <FileIcon width={17} height={17} />
+              </IconButton>}
+            </div>
+            <div className={styles.paper}>
+              {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
+              {engine && page && <FormView schema={schema} engine={engine} registry={fieldRegistry} mode="design" pageId={page.id}
+                locale={localeOfForm} t={t} uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick }} />}
+              {engine && !pageNodes.length && <div className={styles.blank}>
+                <span className={styles.blankIcon}><FileIcon width={26} height={26} /></span>
+                <p>{t(edit ? 'builder.addFirst' : 'builder.emptyOutline')}</p>
+                {edit && <Button onClick={() => showDrawer('palette')}><AddIcon width={17} height={17} />{t('builder.add')}</Button>}
+              </div>}
+            </div>
+          </section>
+          {!compact && edit && <aside className={styles.inspector} aria-label={t('builder.inspector')}>
+            <h2>{t('builder.inspector')}</h2>{inspector()}
+          </aside>}
+        </div>
+      </Tabs.Content>
+
+      <Tabs.Content value="preview" className={styles.modePanel}>
+        <section className={styles.preview} aria-label={t('builder.preview')}>
+          <div className={styles.previewTools}>
+            {pages}
+            <div className={styles.deviceChoices} role="group" aria-label={t('builder.previewWidth')}>
+              {(Object.keys(previewWidths) as PreviewWidth[]).map(width => <Button key={width} variant={previewWidth === width ? 'secondary' : 'ghost'}
+                aria-pressed={previewWidth === width} onClick={() => setPreviewWidth(width)}>{t('builder.' + width)}</Button>)}
+            </div>
+            <Button variant="ghost" onClick={() => restartPreview(value => value + 1)}>{t('builder.resetPreview')}</Button>
+          </div>
+          <div className={styles.paper + ' ' + styles.previewPaper} style={{ maxInlineSize: previewWidths[previewWidth] }}>
+            {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
+            {engine && page && <FormView schema={schema} engine={engine} registry={fieldRegistry} mode="fill" pageId={page.id}
+              locale={localeOfForm} t={t} uploads={uploads} dataSource={noData} />}
+          </div>
+        </section>
+      </Tabs.Content>
+    </Tabs.Root>
+
+    <Dialog.Root open={drawer !== null} onOpenChange={open => { if (!open) setDrawer(null) }}>
+      <Dialog.Content className={styles.drawer} portalContainer={document.body} ref={dialogContent} aria-describedby={undefined}
+        onOpenAutoFocus={event => {
+          const input = dialogContent.current?.querySelector('input')
+          if (input) { event.preventDefault(); input.focus() }
+        }} onCloseAutoFocus={event => {
+          event.preventDefault()
+          if (focusReturn.current?.isConnected) focusReturn.current.focus()
+        }}>
+        <div className={styles.drawerHeader}>
+          <Dialog.Title>{t(drawer === 'inspector' ? 'builder.inspector' : 'builder.tools')}</Dialog.Title>
+          <Dialog.Close asChild><IconButton label={t('builder.closePanel')}><CloseIcon width={18} height={18} /></IconButton></Dialog.Close>
+        </div>
+        {drawer === 'inspector' ? inspector() : tools()}
+      </Dialog.Content>
+    </Dialog.Root>
   </main>
-}
-
-function LabelEditor({ label, t, save }: { readonly label: string; readonly t: BuilderProps['t']; readonly save: (label: string) => void }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const text = (draft ?? label).trim()
-  return <form className="grid gap-3" onSubmit={event => {
-    event.preventDefault()
-    if (!text || text === label) return
-    save(text)
-    setDraft(null)
-  }}>
-    <Field label={t('builder.fieldName')} required>{control => <Input {...control} value={draft ?? label} maxLength={200}
-      onChange={event => setDraft(event.currentTarget.value)} />}</Field>
-    <Button className="justify-self-start" type="submit" variant="secondary" disabled={!text || text === label}>{t('builder.applyName')}</Button>
-  </form>
 }

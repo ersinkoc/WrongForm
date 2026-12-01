@@ -179,6 +179,7 @@ interface BuilderStore {
 - **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
 - **Eklenti genişletmeleri:** `builderPanels` (sol/sağ panele sekme), `builderLints` (linter kuralları), `palette.add`.
 - **Giriş:** Form ayrıntısındaki düzenleyici bağlantısı `/admin/forms/:formId/builder` belgesini açar. Yetkili oturumun etkin eklentilerinden `builder` ve `runtime` modülleri aynı import map'e eklenir. Canvas, kayıtlı runtime denetimlerini kullanır. Standart Docker kurulumunda `core-fields` paketlenir. Bu sürüm kuruluysa yeni kuruluşun alan paleti oluşturma işlemi sırasında açılır. Bkz. [ADR 0156](../../adr/0156-builder-entry-and-plugin-modules.md) ve [ADR 0157](../../adr/0157-default-core-fields-on-provision.md).
+- **Çalışma alanı:** Tasarım ve önizleme Radix sekmeleriyle aynı üst çubukta geçilir. Kart, tasarımda işaretçi ve klavyeyle seçilebilir. Dar ekranda palet ve ayarlar tuvalin üstüne dialog olarak açılır. Etiket, yer tutucu, koşulsuz zorunluluk, alan genişliği ve sayfa ekleme mevcut taslak işlemleriyle kaydedilir. Önizleme 390, 768 ve doğal genişlikte yalnız tarayıcı belleğinde doldurulur. Bkz. [ADR 0161](../../adr/0161-designed-form-workspace.md).
 
 ### 2.7 Kural editörü
 
@@ -491,7 +492,7 @@ interface AiProviderDef {
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum
-- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T07a
+- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
@@ -532,6 +533,15 @@ interface AiProviderDef {
 - İş: Vite geliştirme sayfasında yetkili API belgesinden alan modüllerini çöz. Modülleri Vite bağımlılık grafiğine al ve geliştirme proxy'sinden WebSocket'i bağla.
 - Kabul kriterleri: Vite HTML'iyle açılan uygulama standart alan paketiyle aynı React kopyasını kullanır. Alan ekleme WebSocket makbuzu alır ve yeniden açınca kayıtlı alan görünür.
 - Doğrulama: Chromium, üretim ve Vite dağıtımlarında gerçek PostgreSQL ile düzenleyiciyi açtı. İki ortamda WebSocket katılımı, makbuz, yeniden açma ve salt okunur erişim doğrulandı. Masaüstü ve 390 piksel mobil görünüm incelendi. `pnpm verify --maxWorkers=2` (1.417 test) geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08ad — Tasarım, önizleme ve mobil çalışma alanı
+- [x] Durum
+- Bağımlılık: P2-T08a, P2-T08ac
+- Referans: §2.6, §2.9, `07 §3`, ADR 0161
+- Dosyalar: `packages/builder-react/src/*`, builder-core palet yardımcıları, renderer seçim çerçevesi, yönetim çevirileri ve Chromium entegrasyon testi
+- İş: Tasarım ve önizlemeyi aynı çalışma alanına al. Alan kartını doğrudan seçilebilir yap. Ana alan ayarlarını ve sayfa eklemeyi taslağa bağla. Mobilde tuvali ve erişilebilir dialogları kullan.
+- Kabul kriterleri: Masaüstünde kartla alan seçilir, ayarlar kaydolur ve ikinci sayfa açılır. Önizleme değeri taslak revizyonunu değiştirmez. Telefonda palet ve alan ayarları klavye ile açılıp kapanır. Üretim ve Vite akışları gerçek PostgreSQL'e kaydeder.
+- Doğrulama: Üretim ve Vite Chromium senaryoları kart seçimini, ayarları, ikinci sayfayı, deneme verisinin sıfırlanmasını ve mobil dialog odağını sınadı. `pnpm verify --maxWorkers=2` (1.421 test) geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum

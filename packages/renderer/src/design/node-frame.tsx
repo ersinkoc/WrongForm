@@ -27,9 +27,16 @@ export function DesignNodeFrame({ node, visible, children, options }: {
   const handles = design?.renderHandles?.(node)
   const rules = Boolean(node.logic && Object.keys(node.logic).length)
   const label = (node.label && engine.interpolate(node.label)) || (node.kind === 'field' ? node.key : t('form.group'))
+  const selectable = Boolean(design?.onSelect)
+  const selectionOnly = selectable && !handles && visible && !rules && !commentCount && !presence.length
 
   return <div className={styles.designNode} data-selected={selection || undefined} data-ghost={design?.ghosts?.has(id) || undefined}
-    data-present={presence.length > 0 || undefined} data-node-id={id}>
+    data-present={presence.length > 0 || undefined} data-node-id={id} data-selectable={selectable || undefined}
+    data-selection-only={selectionOnly || undefined} onClick={selectable ? event => {
+      const target = event.target
+      if (!(target instanceof Element) || target.closest('[data-node-id]') !== event.currentTarget || target.closest('button, a, input, textarea, select')) return
+      design?.onSelect?.(id, event.metaKey || event.ctrlKey ? 'toggle' : event.shiftKey ? 'add' : 'replace')
+    } : undefined}>
     {(design?.onSelect || handles || !visible || rules || commentCount > 0 || presence.length > 0) && <div className={styles.designTools}>
       {design?.onSelect && <IconButton label={t('form.designSelect', { label })} aria-pressed={selection}
         onClick={event => design.onSelect?.(id, event.metaKey || event.ctrlKey ? 'toggle' : event.shiftKey ? 'add' : 'replace')}>

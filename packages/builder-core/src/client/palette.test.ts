@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { newBuilderField, paletteLabel, parseBuilderField } from './palette.js'
+import { newBuilderField, newBuilderPage, paletteLabel, parseBuilderField } from './palette.js'
 
 test('makes independent form nodes from tenant catalog defaults and uses the form language', () => {
   const entry = { id: 'core-fields/text', version: 1, label: { en: 'Short text', tr: 'Kısa metin' }, defaultProps: { inputMode: 'text' } }
@@ -14,4 +14,12 @@ test('makes independent form nodes from tenant catalog defaults and uses the for
   expect(first.props).not.toBe(field.defaultProps)
   expect(paletteLabel({ fi: 'Teksti' }, 'tr')).toBe('Teksti')
   expect(paletteLabel({}, 'tr')).toBe('')
+})
+
+test('makes independent empty pages for the draft', () => {
+  const first = newBuilderPage()
+  const second = newBuilderPage()
+  expect(first).toMatchObject({ id: expect.stringMatching(/^pg_/u), children: [] })
+  expect(second.id).not.toBe(first.id)
+  expect(second.children).not.toBe(first.children)
 })

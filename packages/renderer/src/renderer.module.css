@@ -75,17 +75,21 @@
 }
 
 .designNode {
+  position: relative;
   min-inline-size: 0;
-  border: 1px solid var(--wf-color-border);
+  border: 1px solid color-mix(in srgb, var(--wf-color-border) 52%, transparent);
   border-radius: var(--wf-radius-large, .75rem);
   padding: var(--wf-space-3, .75rem);
   background: var(--wf-color-surface);
 }
 
+.designNode[data-selectable] { cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease; }
+.designNode[data-selectable]:hover { border-color: var(--wf-color-primary); }
+
 .designNode[data-selected] {
   border-color: var(--wf-color-focus);
-  outline: 2px solid var(--wf-color-focus);
-  outline-offset: -2px;
+  background: color-mix(in srgb, var(--wf-color-surface) 94%, var(--wf-color-primary));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--wf-color-focus) 24%, transparent);
 }
 
 .designNode[data-present] {
@@ -107,6 +111,11 @@
   flex-wrap: wrap;
   margin-block-end: var(--wf-space-2, .5rem);
 }
+
+.designNode[data-selection-only] > .designTools { position: absolute; inset-block-start: .4rem; inset-inline-end: .4rem; margin: 0; }
+.designNode[data-selection-only] { padding-block-start: 1.15rem; }
+.designNode[data-selection-only] > :last-child { padding-inline-end: 2.45rem; }
+@media (prefers-reduced-motion: reduce) { .designNode[data-selectable] { transition: none; } }
 
 .presence {
   color: var(--wf-color-muted);
