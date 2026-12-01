@@ -3,9 +3,10 @@ import type { FormMetadata, Revision } from '@wrongform/sdk'
 import { Button, Card, Field, Input } from '@wrongform/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useResource, useWorkspacePermission } from '../../api.js'
+import styles from '../../app.module.css'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { formDetailsPattern, formsPath, Link, matchPath, useRoute } from '../../router.js'
+import { formBuilderPath, formDetailsPattern, formsPath, Link, matchPath, useRoute } from '../../router.js'
 import { FormStatusBadge } from './status.js'
 
 export default function FormDetails() {
@@ -54,6 +55,9 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
     <div className="flex w-full flex-wrap items-center gap-3">
       <div className="min-w-0 [overflow-wrap:anywhere]"><PageHeading>{form.title}</PageHeading></div>
       <FormStatusBadge status={form.status} />
+      <a href={formBuilderPath(form.id)} className={`${styles.primaryLink} ms-auto rounded-lg px-4 py-2 font-semibold`}>
+        {t(canEdit ? 'builder.open' : 'builder.view')}
+      </a>
     </div>
     <Card className="grid w-full max-w-2xl gap-5">
       <dl className="grid gap-4 sm:grid-cols-2">

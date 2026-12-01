@@ -39,6 +39,13 @@ export type FormStatus = v.infer<typeof formStatus>
 export type FormMetadata = v.infer<typeof formMetadata>
 export type FormWorkspaceOption = v.infer<typeof formWorkspaceOption>
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+const builderField = v.object({
+  id: v.string().min(1), kind: v.enum(['field', 'display', 'section', 'repeat']),
+  version: v.number().int().positive(), category: v.string(), icon: v.string(),
+  label: v.record(v.string()), defaultProps: v.record(v.json<JsonValue>()),
+})
+export const builderCatalog = v.object({ fields: v.array(builderField) })
+export type BuilderCatalogField = v.infer<typeof builderField>
 export const pluginSchema = v.object({ id: v.string(), version: v.string(), displayName: v.record(v.string()), description: v.record(v.string()),
   status: v.enum(['installed', 'disabled', 'failed']), enabled: v.boolean(), configuredEnabled: v.boolean(), dependsOn: strings,
   configSchema: v.record(v.unknown()).nullable(), config: v.record(v.json<JsonValue>()),

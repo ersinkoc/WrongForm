@@ -2,13 +2,13 @@ import type { v } from '@oxog/vld'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
-import { formMetadata, formsSchema, formWorkspaceOptionsSchema } from './schemas.js'
+import { builderCatalog, formMetadata, formsSchema, formWorkspaceOptionsSchema } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
-export type { FormMetadata, FormStatus, FormWorkspaceOption } from './schemas.js'
+export type { BuilderCatalogField, FormMetadata, FormStatus, FormWorkspaceOption } from './schemas.js'
 
 export class WrongformApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly requestId?: string) {
@@ -67,7 +67,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const csrf = method !== 'GET' ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
-    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|registry)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const response = await request(path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
@@ -152,6 +152,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     tenantRevision: (signal?: AbortSignal) => revision(send('/tenant', 'GET', undefined, signal), tenantSchema),
     updateTenant: (input: TenantSettingsPatch, etag: string) => update('/tenant', tenantSchema, input, etag),
     usage: (signal?: AbortSignal) => json(send('/tenant/usage', 'GET', undefined, signal), usageSchema),
+    builderCatalog: (workspaceId: string, signal?: AbortSignal) =>
+      json(send(`/registry?${new URLSearchParams({ workspaceId })}`, 'GET', undefined, signal), builderCatalog),
     forms(cursor?: string | null, signal?: AbortSignal, filter: FormFilter = {}) {
       const { q, status, workspaceId } = filter
       const query = new URLSearchParams({ ...(cursor && { cursor }), ...(q && { q }), ...(status && { status }), ...(workspaceId && { workspaceId }) })

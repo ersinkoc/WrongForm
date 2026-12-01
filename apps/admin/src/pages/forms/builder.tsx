@@ -1,0 +1,63 @@
+import { Builder, createWebSocketBuilderTransport, parseBuilderField } from '@wrongform/builder-react'
+import type { BuilderField } from '@wrongform/builder-react'
+import { WrongformApiError } from '@wrongform/sdk'
+import { Button } from '@wrongform/ui'
+import { useCallback, useState } from 'react'
+import '@wrongform/builder-react/styles.css'
+import '@wrongform/renderer/styles.css'
+import { RequestError, useActiveTenantId, useApi, useResource, useWorkspacePermission } from '../../api.js'
+import { useMessages } from '../../i18n.js'
+import type { Message } from '../../i18n.js'
+import { formBuilderPattern, formDetailsPath, matchPath, useRoute } from '../../router.js'
+import { loadBuilderModules } from './builder-modules.js'
+
+export default function FormBuilder() {
+  const { pathname } = useRoute()
+  const id = matchPath(formBuilderPattern, pathname)?.formId
+  const tenantId = useActiveTenantId()
+  return id && tenantId ? <BuilderRoute key={`${tenantId}:${id}`} id={id} tenantId={tenantId} /> : null
+}
+
+function BuilderRoute({ id, tenantId }: { readonly id: string; readonly tenantId: string }) {
+  const { locale, t } = useMessages()
+  const client = useApi()
+  const [transport] = useState(() => createWebSocketBuilderTransport({ tenantId, formId: id }))
+  const load = useCallback(async (signal: AbortSignal) => {
+    const formRequest = client.form(id, signal)
+    const [{ value: form }, catalog, modules, draft] = await Promise.all([
+      formRequest, formRequest.then(({ value }) => client.builderCatalog(value.workspaceId, signal)), loadBuilderModules(), transport.getDraft(signal),
+    ])
+    if (!draft.success) {
+      const { error } = draft
+      throw error.code === 'request_failed' ? new WrongformApiError(error.status, error.apiCode, error.requestId) : new Error('Draft unavailable')
+    }
+    const entries = new Map(catalog.fields.map(entry => [entry.id, entry]))
+    const fields: BuilderField[] = catalog.fields.flatMap(entry => {
+      const field = parseBuilderField(entry)
+      const definition = modules.fields.get(entry.id)
+      return field && entry.kind === 'field' && definition?.version === entry.version ? [field] : []
+    })
+    return { form, fields, draft: draft.data, modules,
+      registry(type: string, version: number) {
+        const definition = modules.fields.get(type)
+        return entries.get(type)?.version === version && definition?.version === version ? definition : undefined
+      },
+    }
+  }, [client, id, transport])
+  const [state, retry] = useResource(load)
+  const canEdit = useWorkspacePermission('forms:edit', state.kind === 'ready' ? state.value.form.workspaceId : undefined)
+  if (state.kind !== 'ready') return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6">
+    <a href={formDetailsPath(id)}>{t('builder.back')}</a>
+    {state.kind === 'loading' ? <p role="status">{t('app.loading')}</p> : <>
+      <RequestError error={state.error} /><Button variant="secondary" className="justify-self-start" onClick={retry}>{t('app.retry')}</Button>
+    </>}
+  </main>
+  const { form, draft, registry, modules, fields } = state.value
+  return <Builder title={form.title} backHref={formDetailsPath(id)} draft={draft} registry={registry} fields={fields} transport={transport}
+    engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} locale={locale}
+    t={(key, parameters) => {
+      const values = Object.fromEntries(Object.entries(parameters ?? {}).flatMap(([name, value]) =>
+        typeof value === 'string' || typeof value === 'number' ? [[name, value] as const] : []))
+      return modules.messages.get(locale)?.get(key) ?? t(key as Message, values)
+    }} />
+}

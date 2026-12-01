@@ -32,6 +32,8 @@
 :global(h2) { font-size: 1.25rem; }
 :global(a) { color: var(--wf-color-primary); text-underline-offset: .2em; }
 :global(a:focus-visible) { outline: 2px solid var(--wf-color-focus); outline-offset: 4px; }
+.primaryLink { color: var(--wf-color-primary-contrast); background: var(--wf-color-primary); text-decoration: none; }
+.primaryLink:hover { filter: brightness(.92); }
 
 .publicFrame { grid-template-columns: minmax(19rem, 43%) minmax(0, 1fr); background: var(--wf-color-surface); }
 .publicBrand {

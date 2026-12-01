@@ -12,7 +12,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { afterLogin, formDetailsPattern, formsPath, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, useRoute } from './router.js'
+import { afterLogin, formBuilderPattern, formDetailsPattern, formsPath, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, useRoute } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { WorkspaceEntry } from './pages/auth/workspace-entry.js'
 import { Overview } from './pages/overview.js'
@@ -20,6 +20,7 @@ import { Overview } from './pages/overview.js'
 const Login = lazy(() => import('./pages/auth/login.js'))
 const FormList = lazy(() => import('./pages/forms/list.js'))
 const FormDetails = lazy(() => import('./pages/forms/details.js'))
+const FormBuilder = lazy(() => import('./pages/forms/builder.js'))
 const Setup = lazy(() => import('./pages/setup/setup.js'))
 const Invitation = lazy(() => import('./pages/auth/invitation.js'))
 const Security = lazy(() => import('./pages/auth/totp.js'))
@@ -40,12 +41,14 @@ interface ProtectedPage extends NavigationPage {
   readonly permission?: string | readonly string[]
   readonly allowWorkspace?: boolean
   readonly navigation?: false
+  readonly fullscreen?: true
 }
 
 const pages: readonly ProtectedPage[] = [
   { path: homePath, label: 'navigation.home', icon: GridIcon },
   { path: formsPath, label: 'navigation.forms', icon: FileIcon, component: FormList, permission: ['forms:read', 'forms:create'], allowWorkspace: true, activeFor: formDetailsPattern },
   { path: formDetailsPattern, label: 'navigation.forms', icon: FileIcon, component: FormDetails, permission: 'forms:read', allowWorkspace: true, navigation: false },
+  { path: formBuilderPattern, label: 'navigation.forms', icon: FileIcon, component: FormBuilder, permission: 'forms:read', allowWorkspace: true, navigation: false, fullscreen: true },
   { path: '/admin/settings/general', label: 'navigation.general', component: Organization, group: 'organization', icon: BuildingIcon, permission: 'tenant:read' },
   { path: '/admin/settings/members', label: 'navigation.members', component: Members, group: 'organization', icon: UsersIcon, permission: 'members:manage' },
   { path: '/admin/settings/roles', label: 'navigation.roles', component: Roles, group: 'organization', icon: ShieldIcon, permission: 'roles:manage' },
@@ -146,6 +149,9 @@ function Admin() {
   const Page = current?.component
   const content = Page ? <Page /> : <Overview profile={profile} pages={visible} platform={platform} />
   const overviewPath = platform ? platformHomePath : homePath
+  if (current?.fullscreen && accessible.includes(current)) {
+    return <TenantScope profile={profile}><Suspense fallback={<div className="p-6"><Loading /></div>}>{content}</Suspense></TenantScope>
+  }
   return <AppShell profile={profile} pages={visible} pathname={pathname} platform={platform}>
     <Suspense fallback={<Loading />}>
       {!current || !accessible.includes(current) ? <>

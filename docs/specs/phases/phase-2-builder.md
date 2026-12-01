@@ -489,12 +489,13 @@ interface AiProviderDef {
 - Kabul kriterleri: E2E: paletten 10 alan ekle, section'a taşı, sayfa değiştir, span değiştir, undo ×5, redo ×2 — sonuç şeması beklenenle aynı.
 
 ### P2-T08a — Görsel düzenleyicinin ilk kullanılabilir akışı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T08aa, P2-T05, P2-T07a1, P2-T18c
 - Referans: §2.5, §2.6, `06 §8`, `07 §3, §4.4`, ADR 0156
-- Dosyalar: `packages/builder-react/*`, `apps/admin/src/pages/forms/*`, yönetim yönlendirmesi, SDK ve tarayıcı testi
+- Dosyalar: `packages/builder-react/*`, `packages/builder-core/src/client/palette.ts` ve dışa aktarımlar, `packages/renderer/src/{design/engine,runtime-registry,index}.ts`, `apps/admin/src/pages/forms/*`, yönetim yönlendirmesi, SDK, `packages/postgres/src/builder-editor.integration.test.ts`, çalışma alanı bağımlılıkları ve DB test komutu
 - İş: Form ayrıntısından form taslağını aç. Etkin alanlardan palet oluştur. Sayfayı seç, alan ekle ve adını değiştir. Store'un geri alma, yineleme, kayıt durumu ve çevrimiçi üyelik bilgilerini göster.
 - Kabul kriterleri: Düzenleme yetkili kullanıcı boş forma kısa ve uzun metin ekler. Alan etiketi kayıt sonrası yeniden açıldığında görünür. Salt okunur kullanıcı taslağı görür. Düzenleyici masaüstü ve 390 piksel mobilde klavyeyle kullanılabilir.
+- Doğrulama: Gerçek PostgreSQL ve Chromium'da çalışma alanı kapsamlı düzenleyici girişi, klavyeyle alan ekleme, etiket kaydı, geri alma/yineleme ve salt okunur erişim doğrulandı. 390 pikselde yatay taşma oluşmadı. `pnpm verify --maxWorkers=2` 1.417 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08aa — Düzenleyici belgesinde alan eklentilerini hazırla
 - [x] Durum
