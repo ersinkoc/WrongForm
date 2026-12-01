@@ -62,6 +62,22 @@ test('checks the saved revision through tenant-scoped HTTP and rejects malformed
   expect(headers.get('X-WF-Tenant')).toBe(tenantId)
 })
 
+test('sends publication revision and intent key and decodes publication diagnostics', async () => {
+  const issues = [{ code: 'validator.unknown', path: ['nodes', 'nd_01'], message: 'Unknown validator' }]
+  const problem = { status: 422, code: 'validation.form_publication', issues }
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json(problem, { status: 422 }))
+  const currentSignal = signal()
+  const transport = createHttpBuilderTransport({ tenantId, formId, fetch, csrfToken: () => 'current-token' })
+  expect((await transport.publishDraft({ expectedDraftRev: 8, notes: 'Review' }, 'intent-1', currentSignal)).data).toEqual(problem)
+  const [url, options] = fetch.mock.calls[0] ?? []
+  expect(url).toBe(`${endpoint}/publish`)
+  expect(options).toMatchObject({ method: 'POST', signal: currentSignal, body: JSON.stringify({ expectedDraftRev: 8, notes: 'Review' }) })
+  const headers = new Headers(options?.headers)
+  expect(headers.get('X-WF-CSRF')).toBe('current-token')
+  expect(headers.get('X-WF-Tenant')).toBe(tenantId)
+  expect(headers.get('Idempotency-Key')).toBe('intent-1')
+})
+
 test('polls every five seconds and retries an interrupted delivery with the same body', async () => {
   vi.useFakeTimers()
   const bodies: string[] = []

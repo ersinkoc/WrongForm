@@ -15,6 +15,8 @@ export {
   draftResponseSchema, formIdSchema, revisionQuerySchema, revisionSchema,
 } from './client/draft-protocol.js'
 export type { DraftCheckIssue, DraftCheckResult, DraftReceipt, DraftRequest } from './client/draft-protocol.js'
+export { formPublicationSchema, publishFormSchema } from './client/publication-protocol.js'
+export type { FormPublicationInput, FormPublicationResponse } from './client/publication-protocol.js'
 export { createHttpBuilderTransport } from './client/transport-http.js'
 export type { HttpBuilderTransportOptions } from './client/transport-http.js'
 export { createWebSocketBuilderTransport } from './client/transport-ws.js'

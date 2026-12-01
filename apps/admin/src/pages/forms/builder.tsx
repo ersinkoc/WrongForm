@@ -46,6 +46,7 @@ function BuilderRoute({ id, tenantId }: { readonly id: string; readonly tenantId
   }, [client, id, transport])
   const [state, retry] = useResource(load)
   const canEdit = useWorkspacePermission('forms:edit', state.kind === 'ready' ? state.value.form.workspaceId : undefined)
+  const canPublish = useWorkspacePermission('forms:publish', state.kind === 'ready' ? state.value.form.workspaceId : undefined)
   if (state.kind !== 'ready') return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6">
     <a href={formDetailsPath(id)}>{t('builder.back')}</a>
     {state.kind === 'loading' ? <p role="status">{t('app.loading')}</p> : <>
@@ -55,6 +56,7 @@ function BuilderRoute({ id, tenantId }: { readonly id: string; readonly tenantId
   const { form, draft, registry, modules, fields } = state.value
   return <Builder title={form.title} backHref={formDetailsPath(id)} draft={draft} registry={registry} fields={fields} transport={transport}
     engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} locale={locale}
+    canPublish={canPublish && (form.status === 'draft' || form.status === 'published')}
     t={(key, parameters) => {
       const values = Object.fromEntries(Object.entries(parameters ?? {}).flatMap(([name, value]) =>
         typeof value === 'string' || typeof value === 'number' ? [[name, value] as const] : []))

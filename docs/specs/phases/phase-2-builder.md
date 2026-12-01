@@ -210,6 +210,7 @@ interface BuilderStore {
 - Düzenleyicide taslak denetimi, ortak HTTP taşıması üzerinden kayıtlı revizyonu okur. Sonuç, bekleyen yerel işlem yoksa ve revizyon son kayıtla eşleşiyorsa gösterilir. Alanla ilişkili sonuç ilgili sayfaya gidip alanı seçer. Bkz. [ADR 0165](../../adr/0165-check-saved-draft-in-editor.md).
 - Builder kataloğu alan ve validator şemalarını JSON Schema olarak, fonksiyonların çağrı adlarını ve imzalarını, eklenti blokları ile tenant bloklarının güncel sürümlerini veri olarak döndürür.
 - Yayın akışı (`forms.publish`): form satırı kilitlenir → tenant registry'siyle `analyzeForm` + tip `check`'leri + `form.beforePublish` hook'u → hata varsa `422` ve sorun listesi → `form_versions` satırı (`version = max + 1`, `schema`, `schema_hash = sha256(canonicalJson(schema))`, `plugin_lock`) → `forms.current_version_id`, `status = 'published'` → `form.published` event'i.
+- Yayın yetkili kullanıcı düzenleyiciden kayıtlı revizyonu notla birlikte yayımlayabilir. Yanıt kesilirse aynı yayın isteği aynı anahtarla tekrarlanır. Hatalar alan konumuyla, başarı yeni sürüm numarasıyla gösterilir. Bkz. [ADR 0169](../../adr/0169-publish-from-form-editor.md).
 - `plugin_lock`: açıkça belirtilen eklentiler ile alan, doğrulayıcı ve ifade katkılarının etkin sürümlerini, kurulum bağımlılıklarıyla beraber içerir. Açık sürüm aralıkları kurulu sürümle karşılaştırılır. Bkz. [ADR 0168](../../adr/0168-atomic-form-publication.md).
 - Diff (`builder-core/src/diff.ts`): node id'sine göre eklenen/silinen/değişen (değişen yollar listesiyle)/taşınan; sayfalar ve ayarlar için de. UI: versiyon seçici, değişiklik listesi, iki önizlemeyi yan yana gösterme.
 - Geri yükleme: seçilen versiyonun şemasını mevcut draft'a getiren op'lar diff'ten üretilir ve tek transaction olarak (`source: 'system'`, `label: "v3'e geri dönüldü"`) uygulanır.
@@ -626,7 +627,7 @@ interface AiProviderDef {
 
 ### P2-T13 — Yayın, versiyonlar, diff, geri yükleme
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T09, P2-T13a, P2-T13b
+- Bağımlılık: P2-T03, P2-T09, P2-T13a, P2-T13b, P2-T13c
 - Referans: §2.10
 - Dosyalar: `apps/server/src/services/forms/publish.ts`, `packages/builder-core/src/diff.ts`, `packages/builder-react/src/versions/*`
 - İş: yayın denetim paneli (hata/uyarıya tıklayınca ilgili node seçilir), yayın API'si, versiyon listesi, diff görünümü, geri yükleme.
@@ -649,6 +650,15 @@ interface AiProviderDef {
 - İş: Yetkili, revizyon kontrollü ve idempotent yayın API'sini ekle. Şema özeti, eklenti kilidi, güncel sürüm ve outbox olayını birlikte yaz.
 - Kabul kriterleri: Hata ve yanlış revizyon yazım yapmaz. Eşzamanlı tekrar tek sürüm üretir. İkinci taslak yayını önceki sürümü korur. Alan katkısı açık eklenti listesi eksikken de kilitlenir. İzin yalnız formun çalışma alanında geçerlidir.
 - Doğrulama: PostgreSQL'de tekrarlı yayın, sürüm aralığı hatası, eklenti bağımlılıkları, çalışma alanı kapsamı, değişmez kayıt ve outbox olayı sınandı. `pnpm verify --maxWorkers=2` ile 1.430, `pnpm test:db --maxWorkers=2` ile 60 test geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T13c — Düzenleyiciden kayıtlı taslağı yayımla
+- [x] Durum
+- Bağımlılık: P2-T13a, P2-T13b
+- Referans: §2.10, `07 §4.4`, ADR 0169
+- Dosyalar: builder-core yayın protokolü ve HTTP taşıması, sunucu yayın şeması, düzenleyici toolbar ve Radix dialog, yönetim çevirileri, Chromium senaryosu
+- İş: Yetkiye göre yayın düğmesi göster. Kayıtlı revizyon, isteğe bağlı not, yayın sonucu ve sorun gezinmesini bağla.
+- Kabul kriterleri: Yalnız yetkili form ekranında yayın eylemi görünür. Sunucu yayınlayıp yanıt kaybolursa tekrar aynı sürümü gösterir. Hatalı taslakta ilgili alan gösterilir ve yeni sürüm oluşmaz.
+- Doğrulama: Vite ve üretim Chromium senaryolarında gerçek yayın yanıtı kesildi, tekrar aynı sürümü döndürdü. Sorunlu alan odağı, çalışma alanı yetkisi ve 390 piksel mobil düzen sınandı. 12 hedef test ve `pnpm verify --maxWorkers=2` ile 1.432 test geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T14 — Bloklar ve şablonlar
 - [ ] Durum

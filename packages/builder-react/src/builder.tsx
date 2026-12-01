@@ -8,6 +8,7 @@ import { CanvasDragProvider, CanvasPaper, DesignCanvas } from './canvas.js'
 import { DraftCheck } from './draft-check.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
 import type { FieldAction, OutlineEntry } from './field-panels.js'
+import { Publication } from './publication.js'
 import styles from './builder.module.css'
 
 export interface BuilderProps {
@@ -20,6 +21,7 @@ export interface BuilderProps {
   readonly fieldRegistry: ClientFieldRegistry
   readonly fields: readonly BuilderField[]
   readonly canEdit: boolean
+  readonly canPublish: boolean
   readonly locale: string
   readonly t: FormViewProps['t']
 }
@@ -47,7 +49,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, canEdit, locale, t }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, canEdit, canPublish, locale, t }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [store] = useState(() => createBuilderStore({ ...draft, registry,
@@ -240,6 +242,9 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             <IconButton label={t('builder.undo')} title={t('builder.undo')} onClick={store.undo} disabled={!store.canUndo()}>↶</IconButton>
             <IconButton label={t('builder.redo')} title={t('builder.redo')} onClick={store.redo} disabled={!store.canRedo()}>↷</IconButton>
           </div>}
+          {canPublish && <Publication publish={transport.publishDraft} rev={snapshot.rev}
+            disabled={pending.length > 0 || fatal || recovery.length > 0}
+            nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />}
         </div>
       </header>
 

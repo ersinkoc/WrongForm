@@ -4,6 +4,8 @@ import { createWrongformRequest, csrfFromCookie, WrongformApiError } from '@wron
 import type { WrongformClientOptions } from '@wrongform/sdk'
 import { builderReceipt, draftCheckResultSchema, draftHistorySchema, draftReceiptSchema, draftResponseSchema } from './draft-protocol.js'
 import type { DraftCheckResult } from './draft-protocol.js'
+import { formPublicationResponse } from './publication-protocol.js'
+import type { FormPublicationInput, FormPublicationResponse } from './publication-protocol.js'
 import type { BuilderDraft, BuilderTransport, TransportFailure } from './transport.js'
 
 export interface HttpBuilderTransportOptions extends WrongformClientOptions {
@@ -19,6 +21,7 @@ export function createHttpBuilderTransport({ formId, csrfToken = browserCsrf, ..
   BuilderTransport & {
     getDraft(signal: AbortSignal): Promise<Result<BuilderDraft, TransportFailure>>
     checkDraft(signal: AbortSignal): Promise<Result<DraftCheckResult, TransportFailure>>
+    publishDraft(input: FormPublicationInput, key: string, signal: AbortSignal): Promise<Result<FormPublicationResponse, TransportFailure>>
   } {
   const send = createWrongformRequest({ ...options, csrfToken })
   const form = `/forms/${encodeURIComponent(formId)}`
@@ -42,6 +45,9 @@ export function createHttpBuilderTransport({ formId, csrfToken = browserCsrf, ..
   return {
     getDraft: signal => decode(send(`${form}/draft`, 'GET', undefined, signal), draftResponseSchema),
     checkDraft: signal => decode(send(`${form}/check`, 'POST', undefined, signal), draftCheckResultSchema),
+    publishDraft: (input, key, signal) => decode(send(`${form}/publish`, 'POST', input, signal, {
+      acceptStatus: 422, headers: { 'Idempotency-Key': key },
+    }), formPublicationResponse),
     getOps: (sinceRev, signal) =>
       decode(send(`${form}/ops?${new URLSearchParams({ sinceRev: String(sinceRev) })}`, 'GET', undefined, signal), draftHistorySchema),
     async submit({ baseRev, ...tx }, signal) {

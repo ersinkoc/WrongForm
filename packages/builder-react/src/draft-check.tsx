@@ -1,4 +1,4 @@
-import type { DraftCheckResult, FormSchema, Node, NodeId, WebSocketBuilderTransport } from '@wrongform/builder-core'
+import type { DraftCheckIssue, DraftCheckResult, FormSchema, Node, NodeId, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Badge, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, IconButton } from '@wrongform/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -51,7 +51,6 @@ export function DraftCheck(props: DraftCheckProps) {
 function CheckResults({ check, rev, pending, nodes, label, locate, t }: DraftCheckProps) {
   const [request, setRequest] = useState(0)
   const [state, setState] = useState<CheckState>({ kind: 'loading' })
-  const targets = useMemo(() => new Map<string, Node>(Object.values(nodes).map(node => [node.id, node])), [nodes])
   useEffect(() => {
     const abort = new AbortController()
     void check(abort.signal).then(result => {
@@ -75,7 +74,14 @@ function CheckResults({ check, rev, pending, nodes, label, locate, t }: DraftChe
     <CheckIcon width={19} height={19} />{t('builder.checkEmpty')}
   </p>
 
-  return <ul className={styles.checkList}>{state.result.issues.map((issue, index) => {
+  return <DraftIssues issues={state.result.issues} nodes={nodes} label={label} locate={locate} t={t} />
+}
+
+export function DraftIssues({ issues, nodes, label, locate, t }: Pick<DraftCheckProps, 'nodes' | 'label' | 'locate' | 't'> & {
+  readonly issues: readonly DraftCheckIssue[]
+}) {
+  const targets = useMemo(() => new Map<string, Node>(Object.values(nodes).map(node => [node.id, node])), [nodes])
+  return <ul className={styles.checkList}>{issues.map((issue, index) => {
     const nodeId = issue.path[0] === 'nodes' ? issue.path[1] : undefined
     const node = typeof nodeId === 'string' ? targets.get(nodeId) : undefined
     const knownTitle = Object.hasOwn(titles, issue.code) ? titles[issue.code] : undefined

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
-import type { Locator } from '@playwright/test'
+import type { Locator, Route } from '@playwright/test'
 import { createHttpBuilderTransport, parseRealtimeServerFrame } from '@wrongform/builder-core'
 import { newId, runCoreMigrations } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
@@ -83,7 +83,7 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
         await pool.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
         const grantId = newId('wsg')
         await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
-          SELECT $3, tenant_id, workspace_id, 'role', $4, ARRAY['forms:read','forms:edit'] FROM core.forms WHERE tenant_id = $1 AND id = $2`,
+          SELECT $3, tenant_id, workspace_id, 'role', $4, ARRAY['forms:read','forms:edit','forms:publish'] FROM core.forms WHERE tenant_id = $1 AND id = $2`,
         [tenantId, formId, grantId, roleId])
         const browser = await chromium.launch()
         try {
@@ -276,6 +276,33 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(draft).toBeVisible()
           await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
           await browserExpect(draft).toBeVisible()
+          const publish = page.getByRole('button', { name: 'Publish', exact: true })
+          const publishDialog = page.getByRole('dialog', { name: 'Publish form', exact: true })
+          const publishVersion = publishDialog.getByRole('button', { name: 'Publish version', exact: true })
+          const publishedVersions = () => pool.query(`
+            SELECT version, notes FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2 ORDER BY version
+          `, [tenantId, formId])
+          const keys: (string | undefined)[] = []
+          let firstStatus: number | undefined
+          const loseFirstReply = async (route: Route) => {
+            keys.push(route.request().headers()['idempotency-key'])
+            if (keys.length > 1) return route.continue()
+            const delivered = await route.fetch()
+            firstStatus = delivered.status()
+            await route.abort('failed')
+          }
+          await page.route('**/publish', loseFirstReply)
+          await publish.click()
+          await publishDialog.getByLabel('Version notes (optional)').fill('Browser review')
+          await publishVersion.click()
+          await browserExpect(publishDialog.getByText('The publication response was interrupted. Try again.')).toBeVisible()
+          expect(firstStatus).toBe(201)
+          await publishVersion.click()
+          await browserExpect(publishDialog.getByText('Version 1 published.', { exact: true })).toBeVisible()
+          expect(keys).toEqual([expect.any(String), keys[0]])
+          expect(await publishedVersions()).toEqual([{ version: 1, notes: 'Browser review' }])
+          await publishDialog.getByRole('button', { name: 'Close panel' }).click()
+          await page.unroute('**/publish', loseFirstReply)
           const remote = createHttpBuilderTransport({ formId, tenantId, csrfToken: () => csrfToken,
             fetch: (url, init) => {
               const headers = new Headers(init?.headers)
@@ -308,6 +335,12 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(issueTarget).toHaveAttribute('aria-pressed', 'true')
           await browserExpect(issueTarget).toBeFocused()
           expect(await revision()).toBe(BigInt(remoteDraft.data.rev + 1))
+          await publish.click()
+          await publishVersion.click()
+          await browserExpect(publishDialog.getByText('Validator is unavailable.', { exact: true })).toBeVisible()
+          await publishDialog.getByRole('button', { name: 'Go to Number', exact: true }).click()
+          await browserExpect(issueTarget).toBeFocused()
+          expect(await publishedVersions()).toEqual([{ version: 1, notes: 'Browser review' }])
 
           await page.getByRole('button', { name: 'Add Rating', exact: true }).press('Enter')
           await page.getByRole('button', { name: 'Add Scale', exact: true }).press('Enter')
@@ -354,6 +387,7 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(page.getByText('Read-only draft', { exact: true })).toBeVisible()
           await browserExpect(canvas.getByText('Contact name', { exact: true })).toBeVisible()
           await browserExpect(page.getByRole('button', { name: 'Check form', exact: true })).toBeEnabled()
+          await browserExpect(publish).toHaveCount(0)
           await browserExpect(handle).toHaveCount(0)
           await browserExpect(page.getByRole('button', { name: 'Add Short text', exact: true })).toHaveCount(0)
           await page.goto(`${origin}/admin/forms`)
