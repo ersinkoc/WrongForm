@@ -65,6 +65,54 @@
   border-radius: var(--wf-radius-large, .75rem);
 }
 
+.repeatItem {
+  display: grid;
+  gap: var(--wf-space-3, .75rem);
+}
+
+.repeatAction {
+  justify-self: start;
+}
+
+.designNode {
+  min-inline-size: 0;
+  border: 1px solid var(--wf-color-border);
+  border-radius: var(--wf-radius-large, .75rem);
+  padding: var(--wf-space-3, .75rem);
+  background: var(--wf-color-surface);
+}
+
+.designNode[data-selected] {
+  border-color: var(--wf-color-focus);
+  outline: 2px solid var(--wf-color-focus);
+  outline-offset: -2px;
+}
+
+.designNode[data-present] {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wf-color-success) 35%, transparent);
+}
+
+.designNode[data-ghost] {
+  border-style: dashed;
+}
+
+.designTools,
+.presence {
+  display: flex;
+  align-items: center;
+  gap: var(--wf-space-2, .5rem);
+}
+
+.designTools {
+  flex-wrap: wrap;
+  margin-block-end: var(--wf-space-2, .5rem);
+}
+
+.presence {
+  color: var(--wf-color-muted);
+  font-size: var(--wf-font-size-small, .875rem);
+}
+
 .group legend,
 .repeatItem legend {
   max-inline-size: 100%;

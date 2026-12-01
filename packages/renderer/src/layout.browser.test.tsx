@@ -69,6 +69,10 @@ test('places wide fields in 12 logical columns and stacks in a narrow canvas', (
     expect(name.getBoundingClientRect().left).toBeLessThan(email.getBoundingClientRect().left)
     view.render({ width: 764, dir: 'rtl' })
     expect(name.getBoundingClientRect().left).toBeGreaterThan(email.getBoundingClientRect().left)
+    expect(cells.map(element => {
+      const { direction, gridRowStart, gridColumnStart } = getComputedStyle(element)
+      return `${direction}:${gridRowStart}/${gridColumnStart}`
+    }).join(' ')).toMatchInlineSnapshot(`"rtl:1/1 rtl:1/8 rtl:2/5 rtl:3/1 rtl:3/9"`)
     view.render({ width: 329, dir: 'rtl' })
     const boxes = cells.map(element => element.getBoundingClientRect())
     expect(boxes.map(box => box.width)).toEqual([329, 329, 329, 329, 329])

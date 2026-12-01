@@ -2,6 +2,7 @@ import type { FormEngine } from '@wrongform/engine'
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
 import type { FormSchema, PageId } from '@wrongform/schema'
 import { useMemo, useSyncExternalStore } from 'react'
+import type { FormDesignOptions } from './design/node-frame.js'
 import { PageView } from './page-view.js'
 import type { ClientFieldRegistry } from './registry-client.js'
 import styles from './renderer.module.css'
@@ -12,6 +13,7 @@ export interface FormViewProps extends Pick<FieldRendererProps<unknown, unknown>
   readonly registry: ClientFieldRegistry
   readonly pageId?: PageId
   readonly dir?: 'ltr' | 'rtl'
+  readonly design?: FormDesignOptions
 }
 
 function useEngineSnapshot(engine: FormEngine) {

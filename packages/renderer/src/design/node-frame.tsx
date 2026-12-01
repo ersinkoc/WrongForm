@@ -1,0 +1,48 @@
+import type { Node, NodeId } from '@wrongform/schema'
+import { Badge, FileIcon, IconButton, UsersIcon } from '@wrongform/ui'
+import type { ReactNode } from 'react'
+import type { FormViewProps } from '../form-view.js'
+import styles from '../renderer.module.css'
+
+export interface FormDesignOptions {
+  readonly selected?: ReadonlySet<NodeId>
+  readonly ghosts?: ReadonlySet<NodeId>
+  readonly comments?: ReadonlyMap<NodeId, number>
+  readonly presence?: ReadonlyMap<NodeId, readonly string[]>
+  readonly renderHandles?: (node: Node) => ReactNode
+  readonly onSelect?: (nodeId: NodeId, mode: 'replace' | 'add' | 'toggle') => void
+}
+
+export function DesignNodeFrame({ node, visible, children, options }: {
+  readonly node: Node
+  readonly visible: boolean
+  readonly children: ReactNode
+  readonly options: FormViewProps
+}) {
+  const { design, engine, t } = options
+  const { id } = node
+  const selection = design?.selected?.has(id) ?? false
+  const commentCount = design?.comments?.get(id) ?? 0
+  const presence = design?.presence?.get(id) ?? []
+  const handles = design?.renderHandles?.(node)
+  const rules = Boolean(node.logic && Object.keys(node.logic).length)
+  const label = (node.label && engine.interpolate(node.label)) || (node.kind === 'field' ? node.key : t('form.group'))
+
+  return <div className={styles.designNode} data-selected={selection || undefined} data-ghost={design?.ghosts?.has(id) || undefined}
+    data-present={presence.length > 0 || undefined} data-node-id={id}>
+    {(design?.onSelect || handles || !visible || rules || commentCount > 0 || presence.length > 0) && <div className={styles.designTools}>
+      {design?.onSelect && <IconButton label={t('form.designSelect', { label })} aria-pressed={selection}
+        onClick={event => design.onSelect?.(id, event.metaKey || event.ctrlKey ? 'toggle' : event.shiftKey ? 'add' : 'replace')}>
+        <FileIcon width={16} height={16} />
+      </IconButton>}
+      {handles}
+      {!visible && <Badge>{t('form.designHidden')}</Badge>}
+      {rules && <Badge>{t('form.designRules')}</Badge>}
+      {commentCount > 0 && <Badge>{t('form.designComments', { count: commentCount })}</Badge>}
+      {presence.length > 0 && <span className={styles.presence}>
+        <UsersIcon width={16} height={16} />{presence.join(', ')}
+      </span>}
+    </div>}
+    {children}
+  </div>
+}

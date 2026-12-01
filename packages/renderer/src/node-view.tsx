@@ -1,9 +1,10 @@
 import type { FormState, NodeState, ValuePath } from '@wrongform/engine'
 import type { Node, NodeId, Text } from '@wrongform/schema'
-import { repeatPropsSchema } from '@wrongform/schema'
+import { DesignNodeFrame } from './design/node-frame.js'
 import { FieldShell } from './field-shell.js'
 import type { FormViewProps } from './form-view.js'
 import { Grid } from './grid.js'
+import { RepeatView } from './repeat-view.js'
 import styles from './renderer.module.css'
 
 const designState: NodeState = { visible: true, enabled: false, required: false, readonly: true, value: null, issues: [] }
@@ -24,7 +25,11 @@ export function NodeList({ ids, ...scope }: Scope & { readonly ids: readonly Nod
     const node = options.schema.nodes[id]
     const state = snapshot.nodes.get(nodeInstance(id, row))
     if (!node || (options.mode !== 'design' && !state?.visible)) return []
-    return [{ id, layout: node.layout, content: <NodeView {...scope} node={node} state={state ?? designState} /> }]
+    const body = <NodeView {...scope} node={node} state={state ?? designState} />
+    const content = options.mode === 'design'
+      ? <DesignNodeFrame node={node} visible={state?.visible ?? true} options={options}>{body}</DesignNodeFrame>
+      : body
+    return [{ id, layout: node.layout, content }]
   })
   return <Grid items={items} />
 }
@@ -37,30 +42,19 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
   const description = text(node.description)
 
   if (node.kind === 'section') {
-    return <fieldset className={styles.group} disabled={!state.enabled}>
+    return <fieldset className={styles.group} disabled={mode !== 'design' && !state.enabled}>
       {title && <legend>{title}</legend>}
       {description && <p>{description}</p>}
       <NodeList {...scope} ids={node.children} />
     </fieldset>
   }
   if (node.kind === 'repeat') {
-    const props = repeatPropsSchema.safeParse(node.props).data
     const parent = [...row, node.key]
     const count = mode === 'design'
       ? 1
       : Array.isArray(state.value) ? state.value.length : activeRows(snapshot, parent, node.children[0])
-    return <fieldset className={styles.group} disabled={!state.enabled}>
-      {title && <legend>{title}</legend>}
-      {description && <p>{description}</p>}
-      {Array.from({ length: count }, (_, index) => {
-        const childRow = [...parent, index]
-        const label = props?.itemLabel ? engine.interpolate(props.itemLabel, childRow) : t('form.repeatItem', { number: index + 1 })
-        return <fieldset className={styles.repeatItem} key={index}>
-          <legend>{label}</legend>
-          <NodeList {...scope} ids={node.children} row={childRow} />
-        </fieldset>
-      })}
-    </fieldset>
+    return <RepeatView node={node} state={state} options={options} parent={parent} count={count} title={title} description={description}
+      renderNodes={(path, ids) => <NodeList {...scope} ids={ids} row={path} />} />
   }
   const field = node.kind === 'field' ? registry.resolve(node) : undefined
   if (node.kind !== 'field' || !field) {

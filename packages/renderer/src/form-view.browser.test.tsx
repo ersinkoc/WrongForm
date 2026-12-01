@@ -1,26 +1,28 @@
-import { analyzeForm, createFormEngine } from '@wrongform/engine'
+import axe from 'axe-core'
+import { analyzeForm, createFormEngine, standardFunctions } from '@wrongform/engine'
 import type { EngineRegistry } from '@wrongform/engine'
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
 import { emptySchema, fieldNodeSchema, valueSchema } from '@wrongform/schema'
-import type { FormSchema, Node } from '@wrongform/schema'
+import type { FormSchema, Node, PageId } from '@wrongform/schema'
 import { Input } from '@wrongform/ui'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
 import { createClientFieldRegistry, FormView } from './index.js'
-import type { FormViewProps } from './index.js'
+import type { FormDesignOptions, FormViewProps } from './index.js'
+import { exampleSchema } from './fixtures/example.js'
 
-function fixture() {
+function fixture(display: 'cards' | 'table' = 'cards') {
   const nodes: Node[] = [
     { id: 'nd_01', kind: 'field', type: 'sample/input', typeVersion: 1, key: 'name', label: { en: 'Name' },
       props: {}, layout: { span: 6 } },
     { id: 'nd_02', kind: 'field', type: 'sample/input', typeVersion: 1, key: 'note', label: { en: 'Private note' },
       description: { en: 'A note for the team.' }, logic: { visible: "name == 'Deniz'", required: true }, props: {}, layout: { span: 6 } },
     { id: 'nd_03', kind: 'repeat', type: 'sample/repeat', typeVersion: 1, key: 'members', label: { en: 'Members' },
-      children: ['nd_04'], props: { min: 2, max: 3, display: 'cards' }, layout: { span: 12 } },
+      children: ['nd_04'], props: { min: 2, max: 3, display }, layout: { span: 12 } },
     { id: 'nd_04', kind: 'field', type: 'sample/input', typeVersion: 1, key: 'member', label: { en: 'Member name' },
       props: {}, layout: { span: 12 } },
     { id: 'nd_05', kind: 'field', type: 'sample/unavailable', typeVersion: 1, key: 'legacy', label: { en: 'Legacy field' },
@@ -41,30 +43,40 @@ function fixture() {
   const engine = createFormEngine({ schema, registry: engineRegistry, analysis: analysis.data, context: {
     now: '2026-12-01T10:00:00Z', timezone: 'Europe/Istanbul', locale: 'en',
   } })
-  const registry = createClientFieldRegistry()
-  const fields = registry.fields('sample')
-  fields.register({
-    name: 'input', kind: 'field', version: 1, category: 'basic', icon: 'text', label: { en: 'Input' },
-    propsSchema: fieldNodeSchema.shape.props, defaultProps: {}, valueSchema: () => valueSchema, exprType: 'string',
-    ai: { description: 'Text input' },
-  })
-  fields.registerRenderer('input', ({ control, state, mode, ids, value, onBlur, onChange }: FieldRendererProps<unknown, unknown>) => (
-    <Input {...control} id={ids.input} aria-labelledby={ids.label} value={typeof value === 'string' ? value : ''}
-      disabled={!state.enabled} readOnly={mode !== 'fill' || state.readonly}
-      onBlur={onBlur} onChange={event => onChange(event.currentTarget.value)} />
-  ))
-  return { schema, engine, registry }
+  return { schema, engine, registry: testFields('sample', ['input']) }
 }
 
-function mount(renderer: ReturnType<typeof fixture>) {
+function testFields(pluginId: string, names: readonly string[]) {
+  const registry = createClientFieldRegistry()
+  const fields = registry.fields(pluginId)
+  for (const name of names) {
+    fields.register({
+      name, kind: 'field', version: 1, category: 'basic', icon: 'text', label: { en: 'Input' },
+      propsSchema: fieldNodeSchema.shape.props, defaultProps: {}, valueSchema: () => valueSchema, exprType: 'string',
+      ai: { description: 'Text input' },
+    })
+    fields.registerRenderer(name, ({ control, state, mode, ids, value, onBlur, onChange }: FieldRendererProps<unknown, unknown>) => (
+      <Input {...control} id={ids.input} aria-labelledby={ids.label} value={typeof value === 'string' ? value : ''}
+        disabled={!state.enabled} readOnly={mode !== 'fill' || state.readonly}
+        onBlur={onBlur} onChange={event => onChange(event.currentTarget.value)} />
+    ))
+  }
+  return registry
+}
+
+function mount(renderer: ReturnType<typeof fixture>, design?: FormDesignOptions) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
   return {
-    render: (mode: FormViewProps['mode']) => flushSync(() => root.render(<main>
-      <FormView {...renderer} mode={mode} locale="en"
+    render: (mode: FormViewProps['mode'], pageId?: PageId) => flushSync(() => root.render(<main>
+      <FormView {...renderer} mode={mode} locale={renderer.schema.settings.defaultLocale} {...(design && { design })} {...(pageId && { pageId })}
         uploads={{ async upload() { throw new Error('No file field') } }} dataSource={async () => []}
-        t={(key, params) => key === 'form.repeatItem' ? `Member ${params?.number}` : key} />
+        t={(key, params) => {
+          if (key === 'form.repeatItem') return `Member ${params?.number}`
+          if (key === 'form.designSelect') return `Select ${params?.label}`
+          return key
+        }} />
     </main>)),
     dispose() { root.unmount(); host.remove() },
   }
@@ -95,7 +107,12 @@ test('projects plugin controls, validates values and scopes edits to a repeat ro
 
 test('includes inactive design fields without making their controls interactive', async () => {
   const renderer = fixture()
-  const view = mount(renderer)
+  const onSelect = vi.fn()
+  const view = mount(renderer, {
+    selected: new Set(['nd_02']), ghosts: new Set(['nd_02']), comments: new Map([['nd_02', 2]]),
+    presence: new Map([['nd_02', ['Ayla']]]), onSelect,
+    renderHandles: node => node.id === 'nd_02' && <button type="button">Resize field</button>,
+  })
   try {
     const before = renderer.engine.getState().values
     view.render('design')
@@ -105,6 +122,76 @@ test('includes inactive design fields without making their controls interactive'
     if (!(input instanceof HTMLInputElement)) throw new Error('Expected the plugin input')
     input.focus()
     expect(document.activeElement).not.toBe(input)
+    const select = page.getByRole('button', { name: 'Select Private note' })
+    await expect.element(select).toHaveAttribute('aria-pressed', 'true')
+    await select.click()
+    expect(onSelect).toHaveBeenCalledWith('nd_02', 'replace')
+    await expect.element(page.getByRole('button', { name: 'Resize field' })).toBeVisible()
+    await expect.element(page.getByText('form.designHidden')).toBeVisible()
+    await expect.element(page.getByText('form.designComments')).toBeVisible()
+    await expect.element(page.getByText('Ayla')).toBeVisible()
     expect(renderer.engine.getState().values).toEqual(before)
+  } finally { view.dispose() }
+})
+
+test.each(['cards', 'table'] as const)('adds and removes repeat rows in %s within the engine limits', async display => {
+  const renderer = fixture(display)
+  const view = mount(renderer)
+  try {
+    view.render('fill')
+    const add = page.getByRole('button', { name: 'form.repeatAdd' })
+    const remove = page.getByRole('button', { name: 'form.repeatRemove' })
+    const table = page.getByRole('table', { name: 'Members' })
+    if (display === 'table') await expect.element(table).toBeVisible()
+    else await expect.element(table).not.toBeInTheDocument()
+    await expect.element(remove).not.toBeInTheDocument()
+    await add.click()
+    await expect.element(add).not.toBeInTheDocument()
+    await (display === 'table'
+      ? page.getByRole('row', { name: /Member 3/u })
+      : page.getByRole('group', { name: 'Member 3', exact: true })
+    ).getByRole('button', { name: 'form.repeatRemove' }).click()
+    expect(renderer.engine.getState().values.members).toHaveLength(2)
+    await expect.element(remove).not.toBeInTheDocument()
+    view.render('readonly')
+    await expect.element(add).not.toBeInTheDocument()
+  } finally { view.dispose() }
+})
+
+test('renders the normative form in all three modes with a count-driven repeat', async () => {
+  const registry: EngineRegistry = {
+    fields: new Map([['core-fields/radio', { exprType: 'string' }], ['core-fields/text', { exprType: 'string' }],
+      ['core-fields/number', { exprType: 'number' }], ['core-fields/repeat', { exprType: 'record' }],
+      ['core-fields/date', { exprType: 'date', expressions: { max: 'date' } }], ['core-fields/checkbox', { exprType: 'boolean' }]]),
+    functions: new Map(standardFunctions.map(definition => [definition.name, definition])),
+  }
+  const analysis = analyzeForm(exampleSchema, registry)
+  if (!analysis.success) throw new Error(JSON.stringify(analysis.error))
+  const engine = createFormEngine({ schema: exampleSchema, registry, analysis: analysis.data, context: {
+    now: '2026-12-01T10:00:00Z', timezone: 'Europe/Istanbul', locale: 'tr',
+  } })
+  const view = mount({ schema: exampleSchema, engine, registry: testFields('core-fields', ['radio', 'text', 'number', 'date', 'checkbox']) })
+  try {
+    view.render('fill')
+    await expect.element(page.getByRole('heading', { name: 'Kişisel bilgiler' })).toBeVisible()
+    await expect.element(page.getByRole('heading', { name: 'Onay' })).not.toBeInTheDocument()
+    await expect.element(page.getByRole('textbox', { name: 'Eşinizin adı' })).not.toBeInTheDocument()
+    await page.getByRole('textbox', { name: 'Medeni durum' }).fill('married')
+    await expect.element(page.getByRole('textbox', { name: 'Eşinizin adı' })).toBeVisible()
+    flushSync(() => { engine.setValue(['child_count'], 2) })
+    view.render('fill', 'pg_02')
+    await expect.element(page.getByRole('group', { name: 'Çocuk 2', exact: true })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'form.repeatAdd' })).not.toBeInTheDocument()
+    view.render('readonly')
+    await expect.element(page.getByRole('heading', { name: 'Onay' })).toBeVisible()
+    await expect.element(page.getByRole('textbox', { name: 'Medeni durum' })).toHaveAttribute('readonly')
+    const audit = await axe.run(page.getByRole('main').element(), {
+      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+    })
+    expect(audit.violations).toEqual([])
+    flushSync(() => { engine.setValue(['marital_status'], 'single') })
+    view.render('design')
+    await expect.element(page.getByText('Eşinizin adı')).toBeVisible()
+    await expect.element(page.getByRole('group', { name: 'Çocuk 2', exact: true })).not.toBeInTheDocument()
   } finally { view.dispose() }
 })

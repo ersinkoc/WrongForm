@@ -170,6 +170,7 @@ interface BuilderStore {
 ```
 
 - **Canvas:** `@wrongform/renderer` `mode: 'design'` ile çizer. Her node bir seçim çerçevesi, sürükleme tutamacı, genişlik tutamacı (span değiştirme), mantık rozeti (kuralı varsa), yorum rozeti, presence halkası taşır.
+- Canvas seçimi ve tutamaçları çağıran uygulamadan alır. Renderer seçim, hayalet, gizli alan, yorum ve presence durumlarını çerçevede gösterir. Tutamaçlar çağıranın klavye ve işaretçi bağlarını kullanır.
 - **Sürükle-bırak (`@oxog/dragkit`):** paletten canvas'a ekleme, sıralama, container içine/dışına, sayfa şeridine bırakarak sayfalar arası taşıma, outline ağacında taşıma, klavye ile taşıma (`Space` al, ok tuşları, `Space` bırak). Her bırakma tek bir transaction.
 - **Kısayollar:** `Ctrl/Cmd+Z/Y`, `Ctrl/Cmd+C/V/D` (çoğalt), `Delete`, `Ctrl/Cmd+K` (AI komutu), `Ctrl/Cmd+G` (seçileni section'a sar), `Alt+↑/↓` (taşı), `/` (palet araması).
 - **Inspector:** Genel (etiket, açıklama, yardım, placeholder — dil seçicili; key; tip değiştirme), Doğrulama (zorunlu, validator listesi, mesajlar), Mantık (görünür/aktif/zorunlu/salt okunur/hesaplanan/varsayılan için kural editörü), Görünüm (span, yeni satır, tipin props'u — eklentinin inspector'ı veya otomatik form), Baskı (gizle, sayfa kırılımı, birlikte tut, baskı etiketi), Gelişmiş (sensitive, analitik hariç, blok bağlantısı, node id).
@@ -404,12 +405,13 @@ interface AiProviderDef {
 - Kabul kriterleri: Ağ kesintisi sırasında yapılan 50 düzenleme bağlantı gelince sırayla gönderilir; undo sonrası uzak değişiklik bozulmaz (test senaryoları).
 
 ### P2-T06 — Renderer çekirdeği ve tasarım modu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T06a, P2-T06b
 - Referans: `04 §5, §6`, `06 §8`, §2.6
 - Dosyalar: `packages/renderer/src/{form-view,page-view,node-view,grid,field-shell,registry-client,design/*}.tsx`
 - İş: şema + engine durumu → React ağacı; 12 kolon grid (CSS grid, mobilde tek kolon); `FieldShell` (label, açıklama, yardım, hata, aria); eklenti renderer'larını registry'den çözme; repeat (cards/table) ve section; `mode: 'design'` süslemeleri (seçim, tutamaçlar, rozetler, hayalet durumları); bilinmeyen tip için yer tutucu.
 - Kabul kriterleri: `04 §14` örneği üç modda render olur; axe testi; RTL snapshot'ı.
+- Doğrulama: `pnpm verify` geçti. Chromium yedi testte §14 örneğini üç kipte, kart ve tablo tekrarlarını, tasarım seçim etkileşimini, RTL snapshot'ını ve WCAG axe denetimini doğruladı.
 
 ### P2-T06a — Form ızgarası ve erişilebilir alan kabuğu
 - [x] Durum
