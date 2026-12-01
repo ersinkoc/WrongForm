@@ -178,7 +178,7 @@ interface BuilderStore {
 - **Inspector:** Genel (etiket, açıklama, yardım, placeholder — dil seçicili; key; tip değiştirme), Doğrulama (zorunlu, validator listesi, mesajlar), Mantık (görünür/aktif/zorunlu/salt okunur/hesaplanan/varsayılan için kural editörü), Görünüm (span, yeni satır, tipin props'u — eklentinin inspector'ı veya otomatik form), Baskı (gizle, sayfa kırılımı, birlikte tut, baskı etiketi), Gelişmiş (sensitive, analitik hariç, blok bağlantısı, node id).
 - **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
 - **Eklenti genişletmeleri:** `builderPanels` (sol/sağ panele sekme), `builderLints` (linter kuralları), `palette.add`.
-- **Giriş:** Form ayrıntısındaki düzenleyici bağlantısı `/admin/forms/:formId/builder` belgesini açar. Yetkili oturumun etkin eklentilerinden `builder` ve `runtime` modülleri aynı import map'e eklenir. Canvas, kayıtlı runtime denetimlerini kullanır. Standart Docker kurulumunda `core-fields` paketlenir. Bkz. [ADR 0156](../../adr/0156-builder-entry-and-plugin-modules.md).
+- **Giriş:** Form ayrıntısındaki düzenleyici bağlantısı `/admin/forms/:formId/builder` belgesini açar. Yetkili oturumun etkin eklentilerinden `builder` ve `runtime` modülleri aynı import map'e eklenir. Canvas, kayıtlı runtime denetimlerini kullanır. Standart Docker kurulumunda `core-fields` paketlenir. Bu sürüm kuruluysa yeni kuruluşun alan paleti oluşturma işlemi sırasında açılır. Bkz. [ADR 0156](../../adr/0156-builder-entry-and-plugin-modules.md) ve [ADR 0157](../../adr/0157-default-core-fields-on-provision.md).
 
 ### 2.7 Kural editörü
 
@@ -482,7 +482,7 @@ interface AiProviderDef {
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum
-- Bağımlılık: P2-T08a, P2-T07a
+- Bağımlılık: P2-T08a, P2-T08ab, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
@@ -505,6 +505,15 @@ interface AiProviderDef {
 - İş: Düzenleyici belgesine yetkili tenant'ın runtime modüllerini ekle. Standart dağıtımda alan eklentisini paketle.
 - Kabul kriterleri: Tenant oturumlu tarayıcı aynı React ile iki giriş türünü yükler. Anonim veya farklı tenant belgesi runtime modülü içermez. Üretim imajındaki eklenti kurulur.
 - Doğrulama: Chromium iki modülü aynı React ile yükledi. Anonim ve farklı tenant belgelerinin kapsamı sınandı. Üretim Docker smoke testi `core-fields` kurulumunu ve yeniden başlatmayı doğruladı. `pnpm verify --maxWorkers=2` 1.415 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08ab — Yeni kuruluşun alan paletini hazırla
+- [x] Durum
+- Bağımlılık: P2-T08a, P2-T08aa
+- Referans: §2.6, `07 §4.3`, ADR 0157
+- Dosyalar: `apps/server/src/services/tenancy/platform-provisioning.ts`, `packages/postgres/src/platform-tenancy.integration.test.ts`
+- İş: Standart kurulu alan paketini yeni kuruluşun mevcut eklenti tercihlerinde etkinleştir.
+- Kabul kriterleri: Kurulu standart paket ilk oluşturma işlemiyle beraber etkinleşir. Kurulu paket yoksa kuruluş oluşturulur. Eşzamanlı tekrar tek tercih kaydeder. Provisioning geri alındığında tercih de geri alınır.
+- Doğrulama: Gerçek PostgreSQL ve platform API'sinde eşzamanlı tekrar, rollback ve pasif kurulum sınandı. Düzenleyici Chromium testi ve `pnpm verify --maxWorkers=2` (1.417 test) geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum

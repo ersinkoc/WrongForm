@@ -42,6 +42,11 @@ export async function provisionTenant(
       AS role(id text, key text, name text, permissions text[])
   `, [tenantId, JSON.stringify(roles)])
   await sql.query(`INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1, $2, 'Root')`, [newId('ws'), tenantId])
+  await sql.query(`
+    INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled)
+    SELECT $1, plugin_id, true FROM core.plugin_installations
+    WHERE plugin_id = 'core-fields' AND package_name = '@wrongform/plugin-core-fields' AND trust = 'core' AND status = 'installed'
+  `, [tenantId])
   const membershipId = newId('mem')
   if (!owner.invitation) {
     await sql.query(`

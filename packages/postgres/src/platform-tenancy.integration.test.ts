@@ -20,6 +20,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions an isolated
         ($2, 'owner@example.test', 'Owner', false, 'active'),
         ($3, 'disabled@example.test', 'Disabled', false, 'disabled')
     `, [admin, owner, disabled])
+    await pool.query(`INSERT INTO core.plugin_installations (plugin_id, package_name, version, trust, manifest, status)
+      VALUES ('core-fields', '@wrongform/plugin-core-fields', '0.1.0', 'core', '{}', 'installed')`)
     const database = identityDatabase(pool, ['tenancy'])
     const kernel = await createWrongformKernel({
       directory: process.cwd(), database, plugins: [], enabledPluginIds: () => new Set(), hookLogger: { warn() {}, error() {} },
@@ -90,7 +92,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions an isolated
       expect((await request('tenants', { body: { ...payload, planId: 'zero' } })).status).toBe(402)
       await pool.query(`ALTER TABLE core.outbox ADD CONSTRAINT fixture_provision_rollback CHECK (type <> 'member.joined')`)
       expect((await request('tenants', { body: payload, key: 'create-tenant' })).status).toBe(500)
-      for (const table of ['tenants', 'roles', 'workspaces', 'memberships'] as const) {
+      for (const table of ['tenants', 'roles', 'workspaces', 'memberships', 'tenant_plugins'] as const) {
         expect(await pool.query(`SELECT 1 FROM core.${table}`)).toEqual([])
       }
       expect(await pool.query('SELECT type FROM core.outbox ORDER BY type')).toEqual(Array.from({ length: 3 }, () => ({ type: 'plan.created' })))
@@ -109,6 +111,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions an isolated
         .toEqual([{ user_id: owner, status: 'active' }])
       expect(await pool.query(`SELECT name, parent_id FROM core.workspaces WHERE tenant_id = $1`, [tenantId]))
         .toEqual([{ name: 'Root', parent_id: null }])
+      expect(await pool.query('SELECT plugin_id, enabled FROM core.tenant_plugins WHERE tenant_id = $1', [tenantId]))
+        .toEqual([{ plugin_id: 'core-fields', enabled: true }])
       const roles = await pool.query(`SELECT key, permissions, is_system FROM core.roles WHERE tenant_id = $1 ORDER BY key`, [tenantId])
       expect(roles).toEqual(Object.entries(systemRolePermissions).sort(([a], [b]) => a.localeCompare(b))
         .map(([key, permissions]) => ({ key, permissions, is_system: true })))
@@ -119,7 +123,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions an isolated
       ])
       await sessions.switchTenant(ownerSession, tenantId)
       expect(await kernel.authorization?.resolvePermissions(owner, tenantId)).toMatchObject({ tenant: new Set(systemRolePermissions.owner) })
+      await pool.query("UPDATE core.plugin_installations SET status = 'disabled' WHERE plugin_id = 'core-fields'")
       expect((await request('tenants', { body: { ...payload, slug: 'another' } })).status).toBe(201)
+      expect(await pool.query(`SELECT pref.plugin_id FROM core.tenant_plugins pref
+        JOIN core.tenants tenant ON tenant.id = pref.tenant_id WHERE tenant.slug = 'another'`)).toEqual([])
       const first: unknown = await (await request('tenants?limit=1')).json()
       expect(first).toMatchObject({ items: [expect.any(Object)], nextCursor: expect.any(String) })
       if (!first || typeof first !== 'object' || !('nextCursor' in first) || typeof first.nextCursor !== 'string') expect.unreachable('Missing cursor')
