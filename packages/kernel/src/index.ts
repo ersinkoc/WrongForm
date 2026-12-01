@@ -3,7 +3,7 @@ import type { MagicLinkIdentity, NotifyFacade, PluginLogger, TotpProvider } from
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import type { MigrationResult } from './db/migrate.js'
-import type { DatabasePool, DatabasePools } from './db/pools.js'
+import type { DatabasePool, DatabasePools, SqlExecutor } from './db/pools.js'
 import { WfError } from './errors.js'
 import { PluginEvents } from './events/plugin-events.js'
 import { HookPipeline } from './hooks/pipeline.js'
@@ -69,7 +69,7 @@ export * from './security/secrets.js'
 export * from './identity/sessions.js'
 export { accountProfileSchema } from './identity/account-profile.js'
 export { tenantIdSchema } from './db/tenant.js'
-export { checkStructural, emptySchema, localeSchema, migrateSchema } from '@wrongform/schema'
+export { checkStructural, emptySchema, formSchema, localeSchema, migrateSchema } from '@wrongform/schema'
 export * from './identity/passwords.js'
 export { createFirstPlatformAdmin, createFirstPlatformAdminInDatabase, firstPlatformAdminSchema, firstPlatformAdminSetupSchema, hasPlatformAdmin } from './identity/platform-admin.js'
 export { resolveInstallationPublicUrl } from './config/installation-public-url.js'
@@ -116,6 +116,7 @@ export interface WrongformKernel {
   readonly pluginInstallations?: PluginInstallations
   readonly secrets?: SecretStore
   readonly configurations: PluginConfigurations
+  enabledTenantPlugins(tenantId: string, tx: SqlExecutor): ReadonlySet<string> | Promise<ReadonlySet<string>>
   readonly platformNotify?: NotifyFacade
   platformNotificationsAvailable(): Promise<boolean>
   isCurrentPlugin?(pluginId: string, candidate: string | null): boolean
@@ -193,6 +194,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     ...(migrations ? { migrations } : {}),
     ...(pluginInstallations ? { pluginInstallations } : {}),
     ...(platformNotify ? { platformNotify } : {}),
+    enabledTenantPlugins: (tenantId, tx) => options.enabledPluginIds?.(tenantId) ?? readEnabledTenantPlugins(tx, tenantId),
     platformNotificationsAvailable: channel?.available ?? (async () => platformNotify !== undefined),
     isCurrentPlugin(pluginId, candidate) {
       if (!candidate || plugins.status(pluginId)?.state !== 'ready') return false

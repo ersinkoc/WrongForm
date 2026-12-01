@@ -19,6 +19,7 @@
     "@oxog/health": "1.0.1",
     "@oxog/strkit": "1.1.1",
     "@oxog/vld": "3.3.3",
+    "@wrongform/builder-core": "workspace:*",
     "@wrongform/kernel": "workspace:*",
     "hono": "4.13.23"
   },

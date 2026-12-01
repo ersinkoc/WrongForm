@@ -253,6 +253,12 @@ Form meta verisi `{ id, workspaceId, slug, title, status, draftRev, currentVersi
 
 Meta veri `GET`, `POST` ve `PATCH` yanıtları ETag taşır. `PATCH` ve `DELETE` güncel `If-Match` ister. Taşımada eski ve yeni çalışma alanında `forms:edit` aranır. `themeId: null` tema bağlantısını kaldırır. Silme `archived` durumu ve `deleted_at` yazar, sonra 204 döner. İçinde silinmemiş form bulunan çalışma alanı arşivlenemez.
 
+`GET /api/v1/forms/:id/ops?sinceRev=<rev>`, `{ rev, items: [{ rev, txId, opId, op }] }` döndürür. Liste artan sıra ve tam işlem gruplarıyla gelir. İleri, eski veya eksik geçmiş için istemci `409 conflict.resync_required` sonrasında `GET /draft` ile güncel şemayı çeker.
+
+`POST /api/v1/forms/:id/ops` en çok 1 MiB ve 128 op kabul eder. İşlem ve op kimlikleri 1–128 karakterlik ASCII kimliklerdir. HTTP kaynağı `user`, `ai`, `mcp` veya `import` olabilir. Aktör doğrulanmış oturumdan veya anahtardan gelir. `200` yanıtında `applied` kaydedilen `{ rev, txId, opId, op }` satırlarını, `transformed` değişen op kimliklerini taşır. Tekrar silme op'u boş geçebilir. Dönüşümde bir op reddedilirse `applied` boş kalır ve `rejected` reddi `{ opId, code, path? }` olarak bildirir. Ret veya boş kabul revizyonu ilerletmez. Hook veto kodu hata yanıtı olarak korunur.
+
+Aynı aktör ve aynı işlem girdisi `txId` ile ilk makbuzu tekrar alır. İsteğe bağlı `Idempotency-Key` ilk gönderimde ilgili makbuza bağlanır. Sonraki gönderim anahtarı atlayabilir veya aynı anahtarı iletebilir. Kimliğin veya anahtarın farklı bir işlem için tekrar kullanılması 409 döner.
+
 ### 4.5 Linkler, doldurma (Faz 3)
 
 | Metot ve yol | İzin / kimlik | Açıklama |

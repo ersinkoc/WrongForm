@@ -83,6 +83,7 @@ export async function createTestKernel(options: TestKernelOptions): Promise<Test
   let shutdown: Promise<void> | undefined
   return {
     plugins, registries, requests, services, hooks, events, jobs, configurations, ...(secrets === undefined ? {} : { secrets }),
+    enabledTenantPlugins: enabled,
     async platformNotificationsAvailable() { return false },
     runForTenant(tenantId, callback) {
       return requests.run({

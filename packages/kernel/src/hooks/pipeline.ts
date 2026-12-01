@@ -57,11 +57,12 @@ export class HookPipeline {
     name: Name,
     input: HookInput<Name>,
     invocation: HookInvocation,
+    enabledTenantPlugins?: ReadonlySet<string>,
   ): Promise<HookInput<Name>> {
     const registered = this.#handlers.get(name)
     if (!registered?.length) return input
 
-    const enabled = invocation.tenantId === null ? undefined : await this.enabledPluginIds(invocation.tenantId)
+    const enabled = invocation.tenantId === null ? undefined : enabledTenantPlugins ?? await this.enabledPluginIds(invocation.tenantId)
     let current = input
     for (const entry of registered) {
       if (enabled ? !enabled.has(entry.owner.id) : entry.owner.trust !== 'core') continue

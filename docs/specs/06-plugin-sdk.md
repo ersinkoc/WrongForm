@@ -203,6 +203,7 @@ ctx.hooks.on('submission.beforeSave', async (input, h) => {
 - Hook durumu ve dönüş değerleri bağımsız veri kopyaları olarak işlenir. Handler'ın girdi üzerindeki değişiklikleri ancak döndürdüğü izinli alanlar üzerinden uygulanır.
 - `h.signal` her handler'ın zaman aşımında iptal edilir. Uyarı ve hata kayıtları hook, eklenti, tenant ve istek kimliklerini taşır. Handler'ın girdisi ve hata metni log'a eklenmez. Tenant bağlamı olmayan işlemlerde yalnız izinli çekirdek eklenti handler'ları çalışır.
 - `ctx.hooks.on` setup sırasında ilgili `hooks:<ad>` bildirimi ve kurulum onayı gerektirir. Eklenti başarısız olduğunda, durduğunda veya yenilendiğinde kendi kayıtları kaldırılır.
+- `form.ops.beforeApply` girdisindeki `form`, `{ id, workspaceId, draftRev, schema }` taşır. `ops` listesi `{ opId, op }` zarfları içerir. Hook, mevcut kimlikler ve sıra korunarak op gövdelerini güncelleyebilir. Sunucu dönüşü doğrular ve geçersiz sonuç yazımı geri alır.
 
 ### 5.2 Katalog
 

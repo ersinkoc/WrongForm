@@ -1,0 +1,117 @@
+import { isDeepStrictEqual } from 'node:util'
+import { apply, transactionSchema, transformTx } from '@wrongform/builder-core'
+import type { NodeRegistry, Op, OpEnvelope, RevisionedOp, Transaction } from '@wrongform/builder-core'
+import { WfError } from '@wrongform/kernel'
+import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { draftEnvelopeSchema, revisionSchema } from '../../api/schemas/drafts.js'
+import type { DraftReceipt, DraftRequest } from '../../api/schemas/drafts.js'
+import { withFormScope } from '../forms/form-access.js'
+import type { FormScope } from '../forms/form-access.js'
+import { loadDraft, publicHistory, readDraftHistory, restoreBase, resync } from './draft-history.js'
+import { draftReceiptIdentity, replayDraftReceipt, writeDraftReceipt } from './draft-receipts.js'
+import { draftNodeRegistry } from './draft-registry.js'
+
+type DraftKernel = Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'registries' | 'enabledTenantPlugins'>
+type Draft = Awaited<ReturnType<typeof loadDraft>>
+type CommitRow = RevisionedOp & { readonly inverse: readonly Op[] }
+
+function prepareCommit(initial: Draft, txId: string, ops: readonly OpEnvelope[], registry: NodeRegistry) {
+  const rows: CommitRow[] = []
+  let { schema, rev } = initial
+  for (const envelope of ops) {
+    const applied = apply(schema, envelope.op, registry)
+    if (!applied.success) throw new WfError('hook.invalid_result', 'A hook produced an invalid form operation')
+    rev = revisionSchema.parse(rev + 1)
+    rows.push({ ...envelope, txId, rev, inverse: applied.data.inverse })
+    schema = applied.data.schema
+  }
+  return { schema, rev, rows }
+}
+
+async function writeCommit(sql: SqlExecutor, scope: FormScope, formId: string, input: Transaction, commit: ReturnType<typeof prepareCommit>) {
+  if (!commit.rows.length) return
+  const rows = commit.rows.map(({ rev, opId, op, inverse }) => ({ rev, op_id: opId, kind: op.kind, payload: op, inverse }))
+  const inserted = await sql.query(`
+    INSERT INTO core.form_ops (form_id, tenant_id, tx_id, source, actor_id, rev, op_id, kind, payload, inverse)
+    SELECT $2, $1, $3, $4, $5, item.rev, item.op_id, item.kind, item.payload, item.inverse
+    FROM pg_catalog.jsonb_to_recordset($6::text::jsonb) AS item(rev bigint, op_id text, kind text, payload jsonb, inverse jsonb)
+    ON CONFLICT (tenant_id, form_id, op_id) DO NOTHING RETURNING op_id
+  `, [scope.tenantId, formId, input.txId, input.source, scope.actor.id, JSON.stringify(rows)])
+  if (inserted.length !== rows.length) throw new WfError('conflict.form_operation', 'An operation ID is already in use')
+  await sql.query(`
+    UPDATE core.forms SET draft_rev = $3, draft_schema = $4::jsonb, updated_at = clock_timestamp()
+    WHERE tenant_id = $1 AND id = $2
+  `, [scope.tenantId, formId, commit.rev, commit.schema])
+  await sql.query("SELECT pg_catalog.pg_notify('wf_form', $1)", [`${formId}:${commit.rev}`])
+}
+
+async function beforeApply(kernel: DraftKernel, scope: FormScope, formId: string, draft: Draft,
+  envelopes: readonly OpEnvelope[], enabled: ReadonlySet<string>): Promise<OpEnvelope[]> {
+  if (envelopes.length === 0) return []
+  const { ops } = await kernel.hooks.run('form.ops.beforeApply', {
+    form: { id: formId, workspaceId: draft.workspaceId, draftRev: draft.rev, schema: draft.schema },
+    ops: envelopes,
+    actor: scope.actor,
+  }, { tenantId: scope.tenantId, requestId: scope.requestId }, enabled)
+  if (!Array.isArray(ops) || ops.length !== envelopes.length) throw new WfError('hook.invalid_result', 'A hook changed the operation group')
+  return ops.map((item, index) => {
+    const parsed = draftEnvelopeSchema.safeParse(item)
+    if (!parsed.success || parsed.data.opId !== envelopes[index]?.opId) {
+      throw new WfError('hook.invalid_result', 'A hook changed an operation identity or returned an invalid operation')
+    }
+    return parsed.data
+  })
+}
+
+export function createDraftService(kernel: DraftKernel) {
+  const withScope = withFormScope(kernel)
+  return {
+    getDraft(formId: string) {
+      return withScope(async (tx, scope) => {
+        const { schema, rev } = await loadDraft(tx, scope, formId)
+        return { schema, rev }
+      })
+    },
+    getOps(formId: string, sinceRev: number) {
+      return withScope(async (tx, scope) => {
+        const { rev } = await loadDraft(tx, scope, formId)
+        const history = await readDraftHistory(tx, scope.tenantId, formId, sinceRev, rev)
+        return { rev, items: publicHistory(history) }
+      })
+    },
+    submitTransaction(formId: string, request: DraftRequest, idempotencyKey: string | null = null): Promise<DraftReceipt> {
+      const { baseRev, tx: body } = request
+      const validated = transactionSchema.safeParse({ ...body, baseRev })
+      if (!validated.success) throw new WfError('validation.failed', 'The transaction failed validation', { issues: validated.error.issues })
+      const input = validated.data
+      const identity = draftReceiptIdentity(request, idempotencyKey)
+      return withScope(async (tx, scope) => {
+        const draft = await loadDraft(tx, scope, formId, true)
+        const previous = await replayDraftReceipt(tx, scope, formId, identity)
+        if (previous) return previous
+        const history = await readDraftHistory(tx, scope.tenantId, formId, baseRev, draft.rev)
+        if (history.some(item => item.txId === input.txId)) return resync()
+        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
+        const registry = draftNodeRegistry(kernel.registries, enabled)
+        const base = restoreBase(draft.schema, history, registry)
+        const projected = transformTx(base, input, publicHistory(history), registry)
+        if (!projected.success) {
+          if (projected.error.code === 'resync_required') return resync()
+          const { opId, error } = projected.error
+          const rejected = { opId, code: error.code, ...(error.path && { path: [...error.path] }) }
+          const receipt = { rev: draft.rev, applied: [], transformed: [], rejected: [rejected] }
+          await writeDraftReceipt(tx, scope, formId, identity, receipt)
+          return receipt
+        }
+        const envelopes = await beforeApply(kernel, scope, formId, draft, projected.data.transaction.ops, enabled)
+        const commit = prepareCommit(draft, input.txId, envelopes, registry)
+        await writeCommit(tx, scope, formId, input, commit)
+        const originals = new Map(input.ops.map(({ opId, op }) => [opId, op]))
+        const transformed = envelopes.filter(({ opId, op }) => !isDeepStrictEqual(originals.get(opId), op)).map(({ opId }) => opId)
+        const receipt = { rev: commit.rev, applied: publicHistory(commit.rows), transformed, rejected: [] }
+        await writeDraftReceipt(tx, scope, formId, identity, receipt)
+        return receipt
+      })
+    },
+  }
+}

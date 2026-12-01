@@ -358,6 +358,9 @@ importers:
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
+      '@wrongform/builder-core':
+        specifier: workspace:*
+        version: link:../../packages/builder-core
       '@wrongform/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel

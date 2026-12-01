@@ -223,10 +223,20 @@ core.forms (
 )
 core.form_ops (
   form_id text NOT NULL, rev bigint NOT NULL CHECK (rev > 0), tenant_id text NOT NULL,
-  op_id text UNIQUE NOT NULL, tx_id text NOT NULL,           -- aynı transaction'daki op'lar aynı tx_id
+  op_id text NOT NULL, tx_id text NOT NULL,           -- aynı transaction'daki op'lar aynı tx_id
   source text NOT NULL CHECK (source IN ('user','ai','mcp','system','import')),
   actor_id text, kind text NOT NULL, payload jsonb NOT NULL, inverse jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (form_id, rev),
+  FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id),
+  UNIQUE (tenant_id, form_id, op_id)
+)
+core.form_transactions (
+  tenant_id text NOT NULL, form_id text NOT NULL, tx_id text NOT NULL,
+  actor_kind text NOT NULL CHECK (actor_kind IN ('user','apiKey')),
+  actor_id text NOT NULL, request_hash text NOT NULL, idempotency_key_hash text,
+  response jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, form_id, tx_id),
+  UNIQUE (tenant_id, form_id, actor_kind, actor_id, idempotency_key_hash),
   FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
 )
 core.form_versions (

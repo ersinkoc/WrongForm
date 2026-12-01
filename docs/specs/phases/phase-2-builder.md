@@ -92,8 +92,9 @@ Uzak geçmiş `{ rev, txId, opId, op }` kayıtlarından oluşur ve `baseRev + 1`
 ### 2.3 Draft servisi (sunucu)
 
 - `POST /forms/:id/ops` ve WebSocket `tx` mesajı aynı `drafts.submitTransaction(formId, tx, actor)` fonksiyonuna gider.
-- Akış: `SELECT ... FROM core.forms WHERE id = $1 FOR UPDATE` → C kümesini `form_ops`'tan oku (`rev > baseRev`) → transform → `form.ops.beforeApply` hook'u → op'ları sırayla `apply` → `form_ops`'a satırlar (her op bir rev) → `forms.draft_schema`, `draft_rev` güncelle → commit → `NOTIFY wf_form, '<formId>:<rev>'`.
-- `baseRev` sunucudaki son rev'den 1.000'den fazla gerideyse `409 conflict.resync_required`.
+- Form satırı tenant kapsamında kilitlenir. `form_transactions` tekrar teslimi saptar. Sunucu geçerli taslaktan art arda kaydedilmiş ters op'larla `baseRev` şemasına döner ve aynı `builder-core` dönüşümünü kullanır. `form.ops.beforeApply` sonrasında kabul edilen op'lar baştan uygulanır. Op satırları, işlem makbuzu ve yeni taslak tek DB transaction'ında yazılır. `pg_notify('wf_form', '<formId>:<rev>')` aynı transaction içinde çağrılır ve commit'te teslim edilir.
+- `baseRev` veya `sinceRev` sunucudan ilerideyse, 1.000 revizyondan fazla gerideyse, geçmiş eksikse veya bir işlem grubunun ortasına denk geliyorsa `409 conflict.resync_required` döner. Uygulanmış veya tamamen reddedilmiş işlem grubunun makbuzu aynı doğrulanmış aktöre ilk sonucu döndürür.
+- Tenant'a etkin eklentiler mevcut DB transaction'ında çözülür. Alan tipi doğrulaması kayıtlı tam tip ve sürümle yapılır. Hook, mevcut op kimliklerini ve sırasını koruyarak op gövdesini değiştirebilir. Bir hook hatası tüm yazımı geri alır. Bkz. [ADR 0137](../../adr/0137-persisted-draft-transactions.md).
 - Op log kırpma: yayınlanmış bir versiyondan önceki ve 30 günden eski op'lar `form_ops`'tan silinebilir (geçmiş, versiyonlardan izlenir).
 
 ### 2.4 Realtime protokolü
@@ -282,12 +283,13 @@ interface AiProviderDef {
 - Doğrulama: `pnpm verify --maxWorkers=2` 1.317 testle, `pnpm test:db --maxWorkers=2` 54 testle geçti. 32 çekirdek tablonun PostgreSQL ve Drizzle tanımları ile zorunlu tenant politikaları doğrulandı. Üretim derlemesi ve SDK API denetimi başarılı. Yerel denetim yedi npm sürümüne geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T03b — Taslak düzenleme geçmişi ve API
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T03a
 - Referans: §2.3, `07 §4.4`, `03 §5`
-- Dosyalar: `apps/server/src/services/drafts/*`, taslak API şemaları, işlem makbuzu migration'ı, PostgreSQL entegrasyon testleri
+- Dosyalar: `apps/server/src/services/drafts/*`, taslak API şemaları ve sunucu rota bağlantısı, kernel hook ve eklenti çözümleme arayüzü, `packages/testing/src/test-kernel.ts`, `packages/kernel/migrations/0020_form_transactions.sql`, Drizzle modeli, mimari denetim ve PostgreSQL entegrasyon testleri
 - İş: `submitTransaction`, `GET /ops?sinceRev`, `GET /draft`, `POST /ops`, hook, revizyonlu işlem kaydı.
 - Kabul kriterleri: Eş zamanlı 20 transaction gönderiminde revizyonlar boşluksuz ve sıralıdır. Aynı transaction yeniden gönderildiğinde tekrar uygulanmaz.
+- Doğrulama: Gerçek HTTP ve PostgreSQL üzerinde 20 eşzamanlı işlem, aynı anda yeniden gönderim, eski tabandan dönüşüm, hook vetosu, geri alma ve commit bildirimi geçti. `pnpm verify --maxWorkers=2` 1.317 testle ve `pnpm test:db --maxWorkers=2` 55 testle tamamlandı. Üretim paketinden üç taslak rotası yüklendi. Yerel denetim yedi npm sürümüne geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T03c — Builder kayıtları ve yayın öncesi denetim
 - [ ] Durum

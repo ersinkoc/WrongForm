@@ -44,7 +44,7 @@ export const formOps = core.table('form_ops', {
   formId: text('form_id').notNull(),
   rev: bigint('rev', { mode: 'bigint' }).notNull(),
   tenantId: text('tenant_id').notNull(),
-  opId: text('op_id').unique('form_ops_op_id_key').notNull(),
+  opId: text('op_id').notNull(),
   txId: text('tx_id').notNull(),
   source: text('source', { enum: ['user', 'ai', 'mcp', 'system', 'import'] }).notNull(),
   actorId: text('actor_id'),
@@ -54,10 +54,29 @@ export const formOps = core.table('form_ops', {
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 }, table => [
   primaryKey({ name: 'form_ops_pkey', columns: [table.formId, table.rev] }),
+  unique('form_ops_tenant_id_form_id_op_id_key').on(table.tenantId, table.formId, table.opId),
   check('form_ops_rev_check', sql`${table.rev} > 0`),
   check('form_ops_source_check', sql`${table.source} IN ('user', 'ai', 'mcp', 'system', 'import')`),
   foreignKey({ name: 'form_ops_tenant_id_form_id_fkey', columns: [table.tenantId, table.formId], foreignColumns: [forms.tenantId, forms.id] }),
   index('form_ops_created_idx').on(table.formId, table.createdAt),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const formTransactions = core.table('form_transactions', {
+  tenantId: text('tenant_id').notNull(),
+  formId: text('form_id').notNull(),
+  txId: text('tx_id').notNull(),
+  actorKind: text('actor_kind', { enum: ['user', 'apiKey'] }).notNull(),
+  actorId: text('actor_id').notNull(),
+  requestHash: text('request_hash').notNull(),
+  idempotencyKeyHash: text('idempotency_key_hash'),
+  response: jsonObject('response').notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+}, table => [
+  primaryKey({ name: 'form_transactions_pkey', columns: [table.tenantId, table.formId, table.txId] }),
+  check('form_transactions_actor_kind_check', sql`${table.actorKind} IN ('user', 'apiKey')`),
+  unique('form_transactions_idempotency_key').on(table.tenantId, table.formId, table.actorKind, table.actorId, table.idempotencyKeyHash),
+  foreignKey({ name: 'form_transactions_tenant_id_form_id_fkey', columns: [table.tenantId, table.formId], foreignColumns: [forms.tenantId, forms.id] }),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 
