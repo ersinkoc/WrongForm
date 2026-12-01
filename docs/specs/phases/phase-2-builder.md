@@ -101,14 +101,14 @@ Uzak geçmiş `{ rev, txId, opId, op }` kayıtlarından oluşur ve `baseRev + 1`
 
 ### 2.4 Realtime protokolü
 
-WebSocket `wss://<host>/api/v1/realtime`, JSON mesajlar, her mesaj `{ t: string, ... }`.
+WebSocket `wss://<host>/api/v1/realtime`, UTF-8 JSON metin mesajları kullanır. Her mesaj bir `t` alanı taşır ve 1 MiB ile sınırlıdır. İstemci ve sunucu mesajlarını `@wrongform/builder-core` içindeki ortak vld şemaları doğrular. Bkz. [ADR 0144](../../adr/0144-realtime-draft-protocol.md).
 
 İstemci → sunucu:
 
 | `t` | Alanlar | Not |
 | --- | --- | --- |
 | `join` | `formId`, `sinceRev` | Yetki: `forms:read`; düzenleme için `forms:edit` |
-| `tx` | `formId`, `tx: Transaction` | |
+| `tx` | `formId`, `baseRev`, `tx` | Taslak HTTP isteğiyle aynı `baseRev` ve `tx` gövdesi |
 | `presence` | `formId`, `selection: NodeId[]`, `view: 'design' \| 'logic' \| 'preview'`, `pageId?` | En fazla 10/sn |
 | `leave` | `formId` | |
 | `ping` | — | 25 sn'de bir |
@@ -117,14 +117,17 @@ Sunucu → istemci:
 
 | `t` | Alanlar |
 | --- | --- |
-| `joined` | `formId`, `rev`, `missed: Array<{ rev, tx }>`, `members: PresenceMember[]` |
-| `ops` | `formId`, `items: Array<{ rev, tx, actor }>` — gönderen dahil herkese |
-| `ack` | `txId`, `revs: number[]` |
-| `reject` | `txId`, `code`, `details` |
+| `joined` | `formId`, `rev`, `missed: RevisionedOp[]`, `members: PresenceMember[]` |
+| `ops` | `formId`, `rev`, `items: RevisionedOp[]` — gönderen dahil herkese |
+| `ack` | `formId`, `txId`, `receipt: DraftReceipt` |
+| `reject` | `formId`, `txId`, `code` |
 | `presence` | `formId`, `members: PresenceMember[]` |
-| `comment` | `formId`, `comment` (oluşturma/güncelleme/çözme) |
+| `comment` | `formId`, `commentId` — yorum listesini yeniden oku |
 | `resync` | `formId` — istemci draft'ı HTTP ile yeniden çeker |
-| `error` | `code`, `message` |
+| `error` | `code`, `formId?` |
+| `pong` | `ping` yanıtı |
+
+`RevisionedOp` ve `DraftReceipt`, `07 §4.4` ile aynı biçimdedir. Geçmiş mesajı artan, kesintisiz en çok 1.000 satır taşır ve `rev` ile biter. Makbuz bir grubun sonuçlarını, boş kabulünü ve `revision_changed` gibi op retlerini taşır. `reject` makbuz oluşmadan dönen istek hatasını bildirir. `PresenceMember`, `connectionId`, `userId`, `displayName`, `selection`, `view` ve isteğe bağlı `pageId` taşır. Bağlantı kimliği her sokete ait `wsc_` önekli ULID'dir.
 
 Çok süreçli kurulumda her süreç `LISTEN wf_form` ve `LISTEN wf_presence` yapar; NOTIFY sadece `formId:rev` taşır, süreç op'ları DB'den okuyup kendi bağlı istemcilerine yayar. Presence süreç belleğinde tutulur ve `wf_presence` ile süreçler arası paylaşılır (10 sn TTL).
 
@@ -324,11 +327,24 @@ interface AiProviderDef {
 
 ### P2-T04 — Realtime gateway
 - [ ] Durum
-- Bağımlılık: P2-T03
+- Bağımlılık: P2-T04a, P2-T04b
 - Referans: §2.4, `01 §10`
+
+### P2-T04a — Ortak realtime protokolü
+- [x] Durum
+- Bağımlılık: P2-T03b
+- Referans: §2.4, `01 §10`, `07 §4.4`, ADR 0144
+- Dosyalar: `packages/builder-core/src/client/{draft-protocol,realtime-protocol}.ts`, `packages/builder-core/src/index.ts`, `apps/server/src/api/schemas/forms.ts`
+- İş: İstemci ve sunucu için ortak mesaj şemaları, kesintisiz revizyon ve makbuz kontrolü, UTF-8 boyut sınırı.
+- Kabul kriterleri: Node ve Chromium aynı mesajları doğrular. Taslak makbuzları dönüştürülmeden taşınır. Geçersiz mesajlar, revizyon boşluğu ve 1 MiB üzeri çerçeveler reddedilir.
+
+### P2-T04b — Canlı bağlantı ve çok süreçli teslim
+- [ ] Durum
+- Bağımlılık: P2-T03, P2-T04a
+- Referans: §2.4, `01 §10`, ADR 0144
 - Dosyalar: `apps/server/src/realtime/*`
-- İş: WebSocket sunucusu, kimlik ve yetki, kanal yönetimi, protokol, LISTEN/NOTIFY köprüsü, presence (süreçler arası), backpressure (yavaş istemci → `resync`), mesaj boyutu limiti (1 MB).
-- Kabul kriterleri: İki ayrı `api` süreciyle (test ortamında) bağlı istemciler birbirinin op'larını alır; bağlantı koptuğunda `sinceRev` ile eksikler gelir.
+- İş: WebSocket sunucusu, kimlik ve yetki, kanal yönetimi, LISTEN/NOTIFY köprüsü, süreçler arası presence ve yavaş istemcide `resync`.
+- Kabul kriterleri: İki ayrı `api` süreciyle bağlı istemciler birbirinin op'larını alır. Bağlantı koptuğunda `sinceRev` ile eksikler gelir. Sunucu 1 MiB mesaj sınırını uygular.
 
 ### P2-T05a — İyimser düzenleme, senkronizasyon ve seçim
 - [x] Durum

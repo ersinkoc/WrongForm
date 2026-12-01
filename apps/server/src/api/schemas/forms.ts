@@ -1,7 +1,8 @@
 import { v } from '@oxog/vld'
+import { formIdSchema } from '@wrongform/builder-core'
 import { workspaceIdSchema } from './tenant-workspaces.js'
 
-export const formIdSchema = v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export { formIdSchema }
 const recordId = v.string().max(128).regex(/^[A-Za-z0-9_-]+$/u)
 const title: v.Schema<string, unknown, unknown> = v.string().trim().min(1).max(200)
   .refine(text => !text.includes('\0'), 'A title cannot contain a null character.')

@@ -12,8 +12,13 @@ export { builderClipboardType, readBuilderClipboard, writeBuilderClipboard } fro
 export type { ClipboardPayload } from './client/clipboard.js'
 export {
   draftEnvelopeSchema, draftHistorySchema, draftReceiptSchema, draftRequestSchema,
-  draftResponseSchema, revisionQuerySchema, revisionSchema,
+  draftResponseSchema, formIdSchema, revisionQuerySchema, revisionSchema,
 } from './client/draft-protocol.js'
 export type { DraftReceipt, DraftRequest } from './client/draft-protocol.js'
 export { createHttpBuilderTransport } from './client/transport-http.js'
 export type { HttpBuilderTransportOptions } from './client/transport-http.js'
+export {
+  encodeRealtimeFrame, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeClientFrame, parseRealtimeServerFrame,
+  presenceMemberSchema, realtimeClientMessageSchema, realtimeServerMessageSchema,
+} from './client/realtime-protocol.js'
+export type { PresenceMember, RealtimeClientMessage, RealtimeFrameError, RealtimeServerMessage } from './client/realtime-protocol.js'
