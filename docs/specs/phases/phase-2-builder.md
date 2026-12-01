@@ -303,10 +303,10 @@ interface AiProviderDef {
 - Doğrulama: `pnpm verify --maxWorkers=2` 1.322 testle, `pnpm test:db --maxWorkers=2` 56 testle geçti. Etkin katkılar, tenant blok sürümleri, çalışma alanı erişimi ve değişmeden kalan taslak revizyonu gerçek PostgreSQL üzerinde doğrulandı. Üretim paketi iki rotayı da yükledi. Yerel denetim yedi npm sürümüne geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T03d — Düzenleme geçmişinin saklanması
-- [ ] Durum
+- [?] Durum
 - Bağımlılık: P2-T03b
-- Referans: §2.3
-- İş: Op log kırpma işi. Saklama ve silme kararı ADR ile onaya sunulur.
+- Referans: §2.3, [ADR 0139](../../adr/0139-draft-history-retention.md)
+- İş: Saklama ve silme kararı insan onayı bekliyor. Onaydan sonra günlük geçmiş kırpma işi ve PostgreSQL kabul testleri eklenir.
 
 ### P2-T03 — Forms API ve draft servisi
 - [ ] Durum
