@@ -1496,14 +1496,14 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Doğrulama: Paketlenmiş CLI ilk çağrıda üç plan ve bir kuruluş oluşturdu. Eşzamanlı tekrar, farklı sahip ve zorlanan çalışma alanı hatası PostgreSQL’de sınandı. Hata, plan, kuruluş ve outbox yazımlarını geri aldı. Altı npm sürümüne geçici yayın yaşı istisnasıyla `pnpm verify --maxWorkers=2` 1.275, `pnpm test:db` 53 testle geçti. Temiz tarayıcı kurulumunda ilk giriş 49 saniye sürdü.
 
 ### P1-T24 — Paketleme ve kurulum
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P1-T22, P1-T24a, P1-T24b, P1-T24c, P1-T24d, P1-T24e, P1-T24f, P1-T24g, P1-T24h, P1-T24i, P1-T24j, P1-T17e
 - Referans: `01 §3`, `02 §1`
 - Dosyalar: `Dockerfile`, `deploy/docker-compose.yml`, `apps/server/src/cli.ts`, `apps/admin/src/pages/setup/*`
 - İş: çok aşamalı Docker imajı (non-root kullanıcı, sadece prod bağımlılıkları ve kilitli çekirdek `audit` eklentisi), compose (app + postgres + opsiyonel mailpit), CLI komutları (`serve`, `migrate`, `create-platform-admin`, `plugins list`), ilk açılış kurulum sihirbazı (platform admin, SMTP, public URL).
 - Kabul kriterleri: Temiz makinede `docker compose up` → sihirbaz → giriş 5 dakikadan kısa sürede.
 - Yerel doğrulama: `22e79dc` arşivinde altı npm sürümüne geçici yayın yaşı istisnasıyla temiz Compose kurulumlarında ilk tarayıcı girişi SMTP atlandığında 52, Mailpit kullanıldığında 20 saniye sürdü. Her iki kurulumda yeniden başlatma sonrası giriş geçti. Paketlenmiş CLI ile ilk yönetici oluşturma ve yeniden başlatma provası 26 saniyede geçti.
-- Açık doğrulama: `2026-11-30T20:52:01Z` temiz Docker derlemesi altı npm sürümünün yayın yaşı nedeniyle kilitli kurulumda durdu. En yeni sürüm için 24 saat eşiği `2026-12-01T17:35:38Z` sonrasında aşılır. Varsayılan kilitli kurulum ve sihirbaz provası bu eşikten sonra yeniden çalıştırılır.
+- Varsayılan doğrulama: `d469de5` temiz arşivinde `pnpm install --frozen-lockfile` 445 kilit girdisini doğruladı. Temiz Compose kurulumunda ilk Chromium girişi SMTP atlandığında 44, Mailpit kullanıldığında 17 saniye sürdü. Her iki prova yeniden başlatma sonrası girişi tamamladı.
 
 ### P1-T25a — Node ve tarayıcılarda izomorfik doğrulama
 - [x] Durum
@@ -1549,7 +1549,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - [x] P1-T23c testi: `example-hello` eklentisi dört ortamda yükleniyor.
 - [x] P1-T25a: istemci-sunucu engine sapması sıfır (3 tarayıcı motoru + Node).
 - [x] P1-T09 RLS testi iki tenant ve boş bağlamda izolasyonu doğruladı (`pnpm test:db`).
-- [ ] Docker compose ile sıfırdan kurulum çalışıyor (P1-T24).
+- [x] Docker Compose ile sıfırdan kurulum çalışıyor (`d469de5`, P1-T24).
 - [x] Spike ADR'leri kapandı; reddedilen @oxog paketleri için eksik özellik kayıtları açıldı.
 
 ### Paket yayın provası
