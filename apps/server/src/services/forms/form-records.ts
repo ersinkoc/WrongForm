@@ -2,6 +2,7 @@ import { slugify } from '@oxog/strkit'
 import { v } from '@oxog/vld'
 import { checkStructural, emptySchema, localeSchema, migrateSchema, newId, WfError } from '@wrongform/kernel'
 import type { Permission, SqlExecutor } from '@wrongform/kernel'
+import type { FormSchema } from '@wrongform/builder-core'
 import type { createFormSchema, updateFormSchema } from '../../api/schemas/forms.js'
 import { formMetadataSchema } from '../../api/schemas/forms.js'
 import { recordTag } from '../tenancy/record-revision.js'
@@ -61,17 +62,27 @@ export async function insertForm(tx: SqlExecutor, scope: FormScope, input: FormC
   const initialSlug = slugify(input.title, { strict: true, locale: draft.settings.defaultLocale }).slice(0, 80).replace(/-$/u, '') || 'form'
   const suffix = id.slice(4).toLowerCase()
   const fallbackSlug = `${initialSlug.slice(0, 79 - suffix.length).replace(/-$/u, '')}-${suffix}`
-  async function insert(slug: string) {
-    const [row] = await tx.query(`
-      INSERT INTO core.forms AS f (id, tenant_id, workspace_id, slug, title, status, draft_schema, created_by)
-      VALUES ($1, $2, $3, $4, $5, 'draft', $6::jsonb, $7)
-      ON CONFLICT (tenant_id, slug) DO NOTHING RETURNING ${formColumns}
-    `, [id, scope.tenantId, input.workspaceId, slug, input.title, draft, scope.actor.id])
-    return row
-  }
-  const row = await insert(initialSlug) ?? await insert(fallbackSlug)
-  if (!row) throw new WfError('conflict.form_slug', 'The form slug is already in use')
-  return readForm(row)
+  const record = { id, tenantId: scope.tenantId, workspaceId: input.workspaceId, title: input.title, draft, createdBy: scope.actor.id }
+  const created = await insertFormDraft(tx, { ...record, slug: initialSlug }) ?? await insertFormDraft(tx, { ...record, slug: fallbackSlug })
+  if (!created) throw new WfError('conflict.form_slug', 'The form slug is already in use')
+  return created
+}
+
+export async function insertFormDraft(tx: SqlExecutor, { id, tenantId, workspaceId, slug, title, draft, createdBy }: {
+  readonly id: string
+  readonly tenantId: string
+  readonly workspaceId: string
+  readonly slug: string
+  readonly title: string
+  readonly draft: FormSchema
+  readonly createdBy: string
+}) {
+  const [row] = await tx.query(`
+    INSERT INTO core.forms AS f (id, tenant_id, workspace_id, slug, title, status, draft_schema, created_by)
+    VALUES ($1, $2, $3, $4, $5, 'draft', $6::jsonb, $7)
+    ON CONFLICT (tenant_id, slug) DO NOTHING RETURNING ${formColumns}
+  `, [id, tenantId, workspaceId, slug, title, draft, createdBy])
+  return row ? readForm(row) : undefined
 }
 
 export async function updateForm(tx: SqlExecutor, scope: FormScope, current: FormMetadata, input: FormUpdate) {

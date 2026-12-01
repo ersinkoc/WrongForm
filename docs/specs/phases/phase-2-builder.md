@@ -762,7 +762,7 @@ interface AiProviderDef {
 
 ### P2-T18 — Form listesi ve workspace gezinmesi
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T18a, P2-T18b, P2-T18c, P2-T18d
+- Bağımlılık: P2-T03, P2-T18a, P2-T18b, P2-T18c, P2-T18d, P2-T18e
 - Referans: `07 §4.4`
 - Dosyalar: `apps/admin/src/pages/forms/{list,create-dialog}.tsx`
 - İş: workspace ağacı, form kartları/listesi (durum, son düzenleme, versiyon), arama, filtre, oluşturma (boş, şablon, JSON içe aktarma, AI), çoğaltma, arşivleme.
@@ -803,6 +803,15 @@ interface AiProviderDef {
 - İş: Form listesinde ve oluşturma bildiriminde yetkiye uygun doğrudan düzenleyici bağlantısı sun. Arama, durum ve açma eylemlerini dar ekranda birlikte kullanılabilir yap.
 - Kabul kriterleri: Düzenleme yetkili kullanıcı formu listeden açar. Salt okunur kullanıcı görüntüleme bağlantısı alır. Mevcut arama, filtre ve detay gezinmesi sürer.
 - Doğrulama: Üretim ve Vite düzenleyici senaryoları ile yönetim senaryosu gerçek Chromium ve PostgreSQL'de geçti. `pnpm verify --maxWorkers=2` 1.421 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T18e — Düzenleyici için örnek demo taslağı
+- [x] Durum
+- Bağımlılık: P2-T07a4, P2-T08aj, P2-T12a, P2-T18d
+- Referans: §2.6, §2.9, `07 §4.4`, ADR 0133, ADR 0177
+- Dosyalar: kurulum CLI'ı ve demo seed servisi, form yazma kaydı, PostgreSQL seed senaryosu
+- İş: Etkin `core-fields` 0.4.0 veya sonraki uyumlu sürümle demo kuruluşunun kök alanına iki sayfalı Türkçe örnek taslak ekle. Alan görünürlüğü, zorunluluk, saat adımı ve ızgara yerleşimini örnekle.
+- Kabul kriterleri: Hazır eklenti yoksa kurulum plan ve kuruluşla tamamlanır. Uygun sürümde taslak ve `form.created` bir kez oluşur. Yeniden çalıştırma değiştirilmiş taslağın adını, slug'ını ve içeriğini korur. Kayıt yalnız demo kuruluşunda görünür ve yayımlanmaz.
+- Doğrulama: Dört hedef senaryo gerçek PostgreSQL ve Chromium'da geçti. İki eşzamanlı kurulum tek taslak ve olay üretti. Canlı yerel demo mevcut kuruluşta iki sayfalı taslağı oluşturdu. `pnpm verify --maxWorkers=2` 1.438 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T19 — Çıkış kapısı E2E senaryosu
 - [ ] Durum

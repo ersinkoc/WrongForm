@@ -22,7 +22,7 @@ docker compose -f deploy/docker-compose.yml exec -T app wrongform create-platfor
 
 CLI için parola dosyasını önceden hazırlayın. İlk yönetici oluşturulduğunda kurulum anahtarı kullanımdan kalkar.
 
-Demo verileri için ilk yönetici oluşturulduktan sonra kurulum bağlantısıyla `seed-demo` çalıştırın. Komut örnek planları ve seçilen yöneticiye ait WrongForm Demo kuruluşunu çalışma alanlarıyla oluşturur. Birden fazla etkin platform yöneticisi varsa `--owner-email` ile hesabı seçin. Tekrar çalıştırma mevcut kayıtları korur.
+Demo verileri için ilk yönetici oluşturulduktan sonra kurulum bağlantısıyla `seed-demo` çalıştırın. Komut örnek planları ve seçilen yöneticiye ait WrongForm Demo kuruluşunu çalışma alanlarıyla oluşturur. Uyumlu çekirdek alan eklentisi etkinse Formlar sayfasındaki **Örnek ekip talebi** taslağını da hazırlar ve `sampleFormId` döndürür. Birden fazla etkin platform yöneticisi varsa `--owner-email` ile hesabı seçin. Tekrar çalıştırma mevcut kayıtları korur.
 
 ```sh
 docker compose -f deploy/docker-compose.yml exec -T app wrongform seed-demo \

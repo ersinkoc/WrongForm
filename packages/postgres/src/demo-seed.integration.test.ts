@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { newId, runCoreMigrations } from '@wrongform/kernel'
+import { checkStructural, formSchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -60,6 +60,51 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('seeds demo plans and a
       ])
       expect(await pool.query(`SELECT name FROM core.workspaces WHERE tenant_id = $1 AND name = 'Custom operations'`, [tenantId])).toHaveLength(1)
       expect(await pool.query('SELECT id FROM core.outbox')).toHaveLength(events.length)
+      expect(await pool.query('SELECT id FROM core.forms')).toEqual([])
+      await pool.query(`
+        INSERT INTO core.plugin_installations (plugin_id, package_name, version, trust, manifest, status)
+        VALUES ('core-fields', '@wrongform/plugin-core-fields', '0.3.0', 'core', '{}', 'installed')
+      `)
+      await pool.query(`INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1, 'core-fields', true)`, [tenantId])
+      const oldFields = await seed('--owner-email', 'owner@example.test')
+      expect(oldFields.code, oldFields.stderr).toBe(0)
+      expect(JSON.parse(oldFields.stdout)).not.toHaveProperty('sampleFormId')
+      await pool.query(`UPDATE core.plugin_installations SET version = '0.4.0' WHERE plugin_id = 'core-fields'`)
+      const attempts = await Promise.all([seed('--owner-email', 'owner@example.test'), seed('--owner-email', 'owner@example.test')])
+      for (const result of attempts) expect(result.code, result.stderr).toBe(0)
+      const [sample] = await pool.query(`
+        SELECT f.id, f.tenant_id, f.slug, f.title, f.status, f.current_version_id, f.created_by, f.draft_schema, w.parent_id
+        FROM core.forms f JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id
+      `)
+      if (typeof sample?.id !== 'string') throw new Error('Expected the seeded sample form')
+      expect(sample).toMatchObject({
+        id: expect.stringMatching(/^frm_/u), tenant_id: tenantId, slug: 'demo-ekip-talebi', title: 'Örnek ekip talebi',
+        status: 'draft', current_version_id: null, created_by: owner, parent_id: null,
+      })
+      const draft = formSchema.parse(sample.draft_schema)
+      expect(checkStructural(draft)).toEqual([])
+      expect(draft.settings).toMatchObject({ defaultLocale: 'tr', mode: 'wizard', wizard: { validateOnNext: true } })
+      expect(draft.pages.map(page => page.title?.tr)).toEqual(['Talebin ayrıntıları', 'Planlama'])
+      expect(Object.values(draft.nodes)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: 'core-fields/rating', key: 'urgency' }),
+        expect.objectContaining({ type: 'core-fields/textarea', logic: { visible: 'urgency >= 4', required: true } }),
+        expect.objectContaining({ type: 'core-fields/time', props: { min: '08:00', max: '18:00', stepMinutes: 15 } }),
+      ]))
+      for (const result of attempts) expect(JSON.parse(result.stdout)).toMatchObject({ sampleFormId: sample.id, created: false })
+      const changedDraft = { ...draft, pages: draft.pages.map((page, index) => index ? page : { ...page, title: { tr: 'Güncel başlık' } }) }
+      await pool.query(`
+        UPDATE core.forms SET slug = 'custom-sample', title = 'Custom sample', draft_rev = 1, draft_schema = $3::jsonb
+        WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, sample.id, changedDraft])
+      const afterEdit = await seed('--owner-email', 'owner@example.test')
+      expect(afterEdit.code, afterEdit.stderr).toBe(0)
+      expect(JSON.parse(afterEdit.stdout)).toMatchObject({ sampleFormId: sample.id })
+      expect(await pool.query("SELECT id, slug, title, draft_rev::text, draft_schema FROM core.forms")).toEqual([
+        { id: sample.id, slug: 'custom-sample', title: 'Custom sample', draft_rev: '1', draft_schema: changedDraft },
+      ])
+      expect(await pool.query(`SELECT tenant_id, payload->'subject'->>'id' AS subject_id FROM core.outbox WHERE type = 'form.created'`)).toEqual([
+        { tenant_id: tenantId, subject_id: sample.id },
+      ])
     })
   } finally { await rm(directory, { recursive: true, force: true }) }
 }, 25_000)

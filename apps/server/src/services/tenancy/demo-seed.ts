@@ -2,6 +2,7 @@ import type { v } from '@oxog/vld'
 import { bindOutbox, EventCatalog, newId, WfError } from '@wrongform/kernel'
 import type { DatabasePools, EventOrigin, Outbox, SqlExecutor } from '@wrongform/kernel'
 import type { createPlanSchema } from '../../api/schemas/platform-tenancy.js'
+import { seedDemoForm } from './demo-form.js'
 import { insertPlatformPlan, provisionTenant } from './platform-provisioning.js'
 
 const slug = 'wrongform-demo'
@@ -49,9 +50,15 @@ export function seedDemo(database: Pick<DatabasePools, 'withPlatform'>, email?: 
     for (const plan of plans) {
       if (await insertPlatformPlan(sql, outbox, origin, plan)) createdPlans.push(plan.id)
     }
-    if (typeof existing?.id === 'string') return { tenantId: existing.id, created: false, createdPlans }
-    const tenant = await provisionTenant(sql, outbox, origin, { name: 'WrongForm Demo', slug, planId: teamPlan, ownerUserId: owner })
-    await seedWorkspaces(sql, outbox, { ...origin, tenantId: tenant.id })
-    return { tenantId: tenant.id, created: true, createdPlans }
+    let tenantId: string
+    const previousId = typeof existing?.id === 'string' ? existing.id : undefined
+    if (previousId) tenantId = previousId
+    else {
+      const tenant = await provisionTenant(sql, outbox, origin, { name: 'WrongForm Demo', slug, planId: teamPlan, ownerUserId: owner })
+      tenantId = tenant.id
+      await seedWorkspaces(sql, outbox, { ...origin, tenantId })
+    }
+    const sampleFormId = await seedDemoForm(sql, outbox, { ...origin, tenantId }, owner)
+    return { tenantId, created: previousId === undefined, createdPlans, ...(sampleFormId && { sampleFormId }) }
   })
 }

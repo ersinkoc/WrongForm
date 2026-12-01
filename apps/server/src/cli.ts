@@ -134,7 +134,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       stdout.write(`${result.id}\n`)
     })
   cli.command('seed-demo')
-    .describe('Create sample plans and a demo organization for an existing platform administrator')
+    .describe('Create sample plans, a demo organization and an example form for an existing platform administrator')
     .option(connectionFlag, connectionDescription, { required: true })
     .option('--owner-email <address>', 'Email of the platform administrator who owns the demo organization')
     .action(async ({ options }) => {
