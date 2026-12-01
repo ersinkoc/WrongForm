@@ -136,12 +136,15 @@ interface BuilderStore {
   select(ids: NodeId[], mode?: 'replace' | 'add' | 'toggle'): void
   copy(): ClipboardPayload; paste(payload: ClipboardPayload, target: ParentRef, index: number): void
   subscribe(fn: () => void): () => void          // React useSyncExternalStore ile
-  connect(transport: BuilderTransport): void     // WebSocket, yoksa HTTP polling (5 sn)
+  connect(transport: BuilderTransport): () => void // WebSocket, yoksa HTTP polling (5 sn)
+  disconnect(): void
 }
 ```
 
 - **İyimser uygulama:** `dispatch` op'ları yerel şemaya hemen uygular, transaction'ı `pending` kuyruğuna koyar, transport üzerinden gönderir.
 - **Uzak op'lar:** onaylanmış şema (`confirmed`) üzerine uygulanır; `pending` transaction'lar yeniden tabanlanıp tekrar uygulanır (görünen şema = confirmed + rebased pending).
+- **Bağlantı:** Store, `getOps(sinceRev, signal)` ve `submit(tx, signal)` sağlayan bir transport alır. Transport'un isteğe bağlı değişiklik bildirimi, store'dan kesintisiz geçmiş istemesini tetikler. Uçuşta bir transaction bulunur. Bağlantı yanıt alınmadan kesilirse, yeni bağlantı aynı kimliği ve aynı gövdeyi gönderir. Eksik geçmiş `resync_required` olarak bildirilir ve yerel kuyruk korunur. Bkz. [ADR 0140](../../adr/0140-builder-store-sync.md).
+- **Seçim:** `replace`, `add` ve `toggle` kipleri görünür taslakta bulunan node kimliklerini kullanır. Silinen kimlikler seçimden düşer. Store snapshot referansı iki değişiklik arasında sabittir.
 - **Undo/redo:** `@oxog/statekeeper` command stratejisi. Her yerel transaction için kaydedilen `inverse` op'lar, geri alma anında araya giren uzak op'lara göre dönüştürülür; düşen op'lar varsa kullanıcıya "kısmen geri alındı" bildirimi. Undo yeni bir transaction olarak gönderilir (`label: "Geri al: …"`). Sadece kullanıcının kendi transaction'ları geri alınır; AI transaction'ı kabul eden kullanıcının sayılır.
 - **Pano:** `ClipboardPayload = { kind: 'wrongform/nodes', version: 1, fragment: BlockFragment }`; sistem panosuna JSON + düz metin (etiketler) olarak yazılır; yapıştırmada id'ler yenilenir, key çakışması çözülür (`schema/fragment.ts`).
 
@@ -324,9 +327,40 @@ interface AiProviderDef {
 - İş: WebSocket sunucusu, kimlik ve yetki, kanal yönetimi, protokol, LISTEN/NOTIFY köprüsü, presence (süreçler arası), backpressure (yavaş istemci → `resync`), mesaj boyutu limiti (1 MB).
 - Kabul kriterleri: İki ayrı `api` süreciyle (test ortamında) bağlı istemciler birbirinin op'larını alır; bağlantı koptuğunda `sinceRev` ile eksikler gelir.
 
+### P2-T05a — İyimser düzenleme, senkronizasyon ve seçim
+- [x] Durum
+- Bağımlılık: P2-T02
+- Referans: §2.2, §2.5, `07 §4.4`, ADR 0140
+- Dosyalar: `packages/builder-core/{tsconfig.json,src/index.ts,src/client/{store,transport,selection,store.test}.ts}`
+- İş: Atomik yerel uygulama, gönderim kuyruğu, transport bağlantı ömrü, makbuz ve uzak geçmişle rebase, seçim.
+- Kabul kriterleri: 50 çevrimdışı düzenleme bağlantıda sırasıyla kaydolur. Yanıtı kaybolan gönderim aynı gövdeyle tekrarlanır. Uzak onay ve retler bağımsız düzenlemeleri korur.
+- Doğrulama: Node ve Chromium'da çevrimdışı kuyruk, kayıp yanıt, araya giren uzak işlem, ret, seçim ve bağlantı değişimi sınandı. `pnpm verify --maxWorkers=2` 1.336 testle geçti. İstemci kodunun satır kapsamı %96,42. Üretim derlemesi ve iki PostgreSQL regresyon testi geçti. Yerel denetim yedi npm sürümüne geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T05b — HTTP taşıma ve yeniden eşitleme
+- [ ] Durum
+- Bağımlılık: P2-T05a, P2-T03b
+- Referans: §2.5, `07 §4.4`
+- Dosyalar: `packages/builder-core/src/client/{store,transport,transport-http}.ts`
+- İş: Beş saniyelik HTTP polling, yeniden bağlanma ve güncel draft ile resync.
+
+### P2-T05c — Undo, redo ve pano
+- [ ] Durum
+- Bağımlılık: P2-T05a
+- Referans: §2.5
+- Dosyalar: `packages/builder-core/src/client/{store,history,clipboard}.ts`
+- İş: Statekeeper komut geçmişi, uzak değişikliklerden sonra undo/redo ve form panosu.
+- Kabul kriterleri: Undo sonrası uzak değişiklik korunur. Kısmi geri alma bildirilir. Yapıştırma yeni node kimlikleri üretir.
+
+### P2-T05d — WebSocket taşıma
+- [ ] Durum
+- Bağımlılık: P2-T05b, P2-T04
+- Referans: §2.4, §2.5
+- Dosyalar: `packages/builder-core/src/client/transport-ws.ts`
+- İş: Canlı bildirim, yeniden bağlantı ve HTTP taşımasına geçiş.
+
 ### P2-T05 — İstemci store'u
 - [ ] Durum
-- Bağımlılık: P2-T02
+- Bağımlılık: P2-T05a, P2-T05b, P2-T05c, P2-T05d
 - Referans: §2.5
 - Dosyalar: `packages/builder-core/src/client/{store,transport-ws,transport-http,history,clipboard,selection}.ts`
 - İş: iyimser uygulama, bekleyen kuyruk, rebase, statekeeper ile undo/redo, seçim, pano, yeniden bağlanma.
