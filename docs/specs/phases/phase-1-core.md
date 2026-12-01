@@ -1538,8 +1538,8 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - [ ] Durum
 - Bağımlılık: P1-T24, P1-T25b
 - Referans: `02 §9`, `ADR 0112`
-- Dosyalar: `.github/workflows/ci.yml`, `tooling/db-tests/run.ts`, `vitest.config.ts`, `package.json`, motor performans testleri
-- İş: Zaman ölçen motor testlerini kapsam ölçümü kapalı ve tek işçiyle çalıştır. PostgreSQL rollerini eşzamanlı geçici veritabanı testlerinden önce kur.
+- Dosyalar: `.github/workflows/ci.yml`, `tooling/db-tests/run.ts`, `vitest.config.ts`, `package.json`, motor performans ve Radix tarayıcı testleri
+- İş: Zaman ölçen motor testlerini kapsam ölçümü kapalı ve tek işçiyle çalıştır. PostgreSQL rollerini eşzamanlı geçici veritabanı testlerinden önce kur. Radix testlerinde seçimi klavye odağı yerleştikten sonra yap.
 - Kabul kriterleri: Sıfırdan CI'da kaynak ve PostgreSQL işleri geçer. Motor süre eşikleri korunur.
 
 ### P1-T25 — CI ve izomorfik doğrulama
