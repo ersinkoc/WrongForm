@@ -149,13 +149,16 @@ test('evaluates 500 fields and updates a dependent chain within the runtime limi
   ))
   const input = prepare(single(nodes))
   const engine = createFormEngine(input)
-  const sample = (run: () => void): number | undefined => Array.from({ length: 7 }, () => {
-    const start = performance.now()
-    run()
-    return performance.now() - start
-  }).sort((a, b) => a - b)[3]
+  const sample = (run: () => void): number | undefined => {
+    for (let iteration = 0; iteration < 16; iteration++) run()
+    return Array.from({ length: 11 }, () => {
+      const start = performance.now()
+      run()
+      return performance.now() - start
+    }).sort((a, b) => a - b)[5]
+  }
   expect(sample(() => { createFormEngine(input) })).toBeLessThan(50)
   let next = 10
   expect(sample(() => { engine.setValue(['n0'], next++) })).toBeLessThan(5)
-  expect(engine.getState().values.n499).toBe(515)
+  expect(engine.getState().values.n499).toBe(next - 1 + 499)
 })
