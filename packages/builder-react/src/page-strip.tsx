@@ -23,7 +23,8 @@ export function PageStrip({ pages, selected, locale, choose, sortable = false, a
       <FileIcon width={15} height={15} /><span>{title}</span>
     </Button>
     return sortable
-      ? <SortablePage key={page.id} id={page.id} label={t('builder.movePage', { page: title })} instructions={t('builder.moveInstructions')}>{button}</SortablePage>
+      ? <SortablePage key={page.id} id={page.id} current={current} label={t('builder.movePage', { page: title })}
+        instructions={t('builder.moveInstructions')}>{button}</SortablePage>
       : <div key={page.id} className={styles.pageItem}>{button}</div>
   })
 
@@ -35,15 +36,17 @@ export function PageStrip({ pages, selected, locale, choose, sortable = false, a
   </nav>
 }
 
-function SortablePage({ id, label, instructions, children }: {
+function SortablePage({ id, current, label, instructions, children }: {
   readonly id: PageId
+  readonly current: boolean
   readonly label: string
   readonly instructions: string
   readonly children: ReactNode
 }) {
   const { setNodeRef, isDragging, isOver, listeners } = useSortable({ id: pageTabDragId(id), handle: '[data-page-drag-handle]' })
   const currentDrag = useDragKitContext().activeDraggableId
-  const target = isOver && !isDragging && isPageTabDrag(currentDrag)
+  const fieldTarget = !current && currentDrag?.startsWith('nd_')
+  const target = isOver && !isDragging && (isPageTabDrag(currentDrag) || fieldTarget)
   return <div ref={setNodeRef} className={styles.pageItem} data-sortable-page data-dragging={isDragging || undefined}
     data-page-drop-target={target || undefined}>
     {children}

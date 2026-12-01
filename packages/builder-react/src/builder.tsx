@@ -271,6 +271,20 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     )?.focus({ preventScroll: true }))
   }
 
+  function moveFieldToPage(id: NodeId, target: string) {
+    if (target === pageId) return
+    const current = store.getSnapshot().schema
+    const source = current.pages.find(item => item.id === pageId)
+    const destination = current.pages.find(item => item.id === target)
+    const node = current.nodes[id]
+    if (!node || !destination || !source?.children.includes(id)) return
+    save([{ kind: 'node.move', nodeId: id, parent: { page: destination.id }, index: destination.children.length }],
+      t('builder.moveField', { field: label(node) }))
+    setPage(destination.id)
+    store.select([id])
+    requestAnimationFrame(() => { focusField(id) })
+  }
+
   const tools = (drag = false) => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds}
     label={label} add={add} pick={pick} edit={edit} drag={drag} outline={outline} onOutline={setOutline} t={t} />
   const properties = selected && fields.find(field => field.id === selected.type && field.version === selected.typeVersion)?.properties
@@ -330,7 +344,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       </div>}
 
       <Tabs.Content value="design" className={styles.modePanel}>
-        <CanvasDragProvider page={edit ? page : undefined} fields={fields} add={add} move={move} movePage={movePage}>
+        <CanvasDragProvider page={edit ? page : undefined} fields={fields} add={add} move={move} movePage={movePage}
+          moveFieldToPage={moveFieldToPage}>
           <div className={styles.workspace} data-readonly={!edit || undefined}>
             {!compact && <aside className={styles.tools} aria-label={t('builder.tools')} ref={toolsRef}>{tools(edit && Boolean(page))}</aside>}
             <section className={styles.canvas} aria-label={t('builder.canvas')} ref={canvasRef}>
@@ -352,7 +367,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
                 {engine && page && <DesignCanvas key={page.id} pageId={page.id} childrenIds={page.children} label={label}
                   schema={schema} engine={engine} registry={fieldRegistry} mode="design" locale={localeOfForm} t={t}
-                  uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick }} edit={edit} resize={resize} />}
+                  uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick }} edit={edit} resize={resize}
+                  multiplePages={schema.pages.length > 1} />}
                 {engine && !pageNodes.length && <div className={styles.blank}>
                   <span className={styles.blankIcon}><FileIcon width={26} height={26} /></span>
                   <p>{t(edit ? 'builder.addFirst' : 'builder.emptyOutline')}</p>

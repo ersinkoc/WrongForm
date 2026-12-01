@@ -15,6 +15,7 @@ interface CanvasProps extends FormViewProps {
   readonly label: (node: Node) => string
   readonly edit: boolean
   readonly resize: (id: NodeId, span: FieldSpan) => void
+  readonly multiplePages: boolean
 }
 
 const palettePrefix = 'palette:'
@@ -24,12 +25,13 @@ const pageDropId = (id: PageId) => `canvas:${id}`
 export const pageTabDragId = (id: PageId) => pageTabPrefix + id
 export const isPageTabDrag = (id: string | null) => id?.startsWith(pageTabPrefix) ?? false
 
-export function CanvasDragProvider({ page, fields, add, move, movePage, children }: {
+export function CanvasDragProvider({ page, fields, add, move, movePage, moveFieldToPage, children }: {
   readonly page: { readonly id: PageId; readonly children: readonly NodeId[] } | undefined
   readonly fields: readonly BuilderField[]
   readonly add: (field: BuilderField, before?: NodeId) => void
   readonly move: (id: NodeId, target: NodeId) => void
   readonly movePage: (id: string, target: string) => void
+  readonly moveFieldToPage: (id: NodeId, target: string) => void
   readonly children: ReactNode
 }) {
   if (!page) return children
@@ -48,6 +50,7 @@ export function CanvasDragProvider({ page, fields, add, move, movePage, children
     } else {
       const source = page.children.find(id => id === draggable.id)
       if (source && target) move(source, target)
+      else if (source && isPageTabDrag(droppable.id)) moveFieldToPage(source, droppable.id.slice(pageTabPrefix.length))
     }
   }}>
     {children}
@@ -78,7 +81,7 @@ export function DraggableField({ id, label, instructions, children }: {
   </li>
 }
 
-export function DesignCanvas({ childrenIds, label, edit, resize, ...view }: CanvasProps) {
+export function DesignCanvas({ childrenIds, label, edit, resize, multiplePages, ...view }: CanvasProps) {
   const { items, roots } = useMemo(() => ({ items: [...childrenIds], roots: new Set(childrenIds) }), [childrenIds])
   const [draft, setDraft] = useState<{ readonly id: NodeId; readonly span: FieldSpan } | null>(null)
   if (!edit || !childrenIds.length) return <FormView {...view} />
@@ -96,7 +99,7 @@ export function DesignCanvas({ childrenIds, label, edit, resize, ...view }: Canv
           commit={span => resize(node.id, span)} t={view.t} />
         : undefined,
       renderFrame: (node, frame) => roots.has(node.id)
-        ? <SortableCard id={node.id} withHandle={items.length > 1} label={view.t('builder.moveField', { field: label(node) })}
+        ? <SortableCard id={node.id} withHandle={items.length > 1 || multiplePages} label={view.t('builder.moveField', { field: label(node) })}
           instructions={view.t('builder.moveInstructions')} frame={frame} />
         : frame(),
     }} />

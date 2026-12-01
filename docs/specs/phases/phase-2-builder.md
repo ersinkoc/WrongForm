@@ -178,6 +178,7 @@ interface BuilderStore {
 - **Paletten alan bırakma:** Masaüstü palet tutamacı alanı boş tuvale veya mevcut kartın önüne bırakır. Her bırakma etkin sayfanın kökünde tek `node.insert` işlemi üretir. Palet düğmesi masaüstü ve mobilde sayfanın sonuna ekler. Bkz. [ADR 0167](../../adr/0167-add-fields-by-dropping-on-canvas.md).
 - **Sayfa ayarları:** Tasarımda etkin sayfanın başlığı ve açıklaması Radix dialog üzerinden formun varsayılan dilinde düzenlenir. Değişen metinler tek işlemde kaydedilir. Boş metnin başka çevirileri varsa varsayılan dilde boş metin saklanır. Tek dilde boş metin şemadan kaldırılır. Başlık şeritte, başlık ve açıklama renderer'da görünür. Bkz. [ADR 0174](../../adr/0174-editor-page-settings.md).
 - **Sayfa sıralama:** Düzenleyici sayfa sırasını şeritte işaretçi veya klavyeyle değiştirir. Bırakma tek `page.move` işlemidir. Etkin sayfanın kimliği ve içeriği korunur. Bkz. [ADR 0176](../../adr/0176-editor-page-order.md).
+- **Sayfalar arası taşıma:** Kök kart başka bir sayfanın şerit öğesine bırakılır. Hedefin sonuna tek işlemle eklenir ve hedef sayfada seçilir. Bkz. [ADR 0184](../../adr/0184-move-field-between-pages.md).
 - **Alan paleti:** Etkin alan türleri katalog kategorileriyle gruplanır. Görünen ad, kısa tip kimliği veya grup adı aranabilir. Tasarımda `/` aramayı odaklar ve gerekirse dar ekran paletini açar. Bkz. [ADR 0178](../../adr/0178-builder-field-palette-navigation.md).
 - **Tuvalde genişlik:** On iki kolonlu ızgaradaki seçili kök kart, işaretçi veya klavyeyle genişletilir. Sürükleme tasarım yerleşimini anlık değiştirir. Bırakma tek taslak işlemi üretir ve Escape iptal eder. Bkz. [ADR 0183](../../adr/0183-resize-field-on-canvas.md).
 - **Kısayollar:** `Ctrl/Cmd+Z/Y`, `Ctrl/Cmd+C/V/D` (çoğalt), `Delete`, `Ctrl/Cmd+K` (AI komutu), `Ctrl/Cmd+G` (seçileni section'a sar), `Alt+↑/↓` (taşı), `/` (palet araması).
@@ -534,7 +535,7 @@ interface AiProviderDef {
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum
-- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T08al, P2-T08am, P2-T07a
+- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T08al, P2-T08am, P2-T08an, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
@@ -664,6 +665,15 @@ interface AiProviderDef {
 - İş: Seçili kök kartın 1–12 kolon genişliğini doğrudan tuvalde ayarla. İşaretçide yerel önizlemeyi tamamlanınca tek taslak işlemine bağla.
 - Kabul kriterleri: Klavyeyle genişlik ayarlanır. İşaretçi bırakılana kadar revizyon değişmez. Bırakma ve geri alma yeni genişliği kaydeder. Escape iptal eder. Dar ızgara, önizleme ve salt okunur görünüm tutamacı sunmaz.
 - Doğrulama: Üretim ve Vite Chromium koşuları tuvalde genişlik değişimini, bırakmaya kadar sabit PostgreSQL revizyonunu, Escape ile iptali, geri almayı ve dar ızgarayı sınadı. `pnpm verify --maxWorkers=2` 1.458 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08an — Alanı sayfa şeridine taşı
+- [x] Durum
+- Bağımlılık: P2-T08ae, P2-T08ak
+- Referans: §2.6, `04 §5, §6`, `02 §8`, ADR 0006, ADR 0184
+- Dosyalar: builder-react sayfa şeridi, tuval DragKit bağlamı ve taslak kaydı, Chromium senaryosu
+- İş: Kök alanı sayfa şeridindeki başka sayfaya taşınabilir yap. Hedef sayfayı aç ve odağı taşı.
+- Kabul kriterleri: İşaretçi ve klavye aynı işlemle taşır. Kimlik ve yerleşim korunur. Geri alma alanı eski sayfaya döndürür. Boş sayfa bırakma hedefidir.
+- Doğrulama: Üretim ve Vite Chromium koşuları boş sayfaya iki giriş biçimiyle bırakmayı, kart kimliğini, odağı, tek PostgreSQL revizyonunu ve geri almayı sınadı. `pnpm verify --maxWorkers=2` 1.458 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum
