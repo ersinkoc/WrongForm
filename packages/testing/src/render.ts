@@ -16,7 +16,7 @@ import { asRecord, schemaSample } from './samples.js'
 const modes = ['fill', 'design', 'readonly'] as const
 const expressionValue = v.json<EventData>()
 const domKeys = [
-  'window', 'document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'Event',
+  'window', 'document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'HTMLFormElement', 'Element', 'Node', 'Event',
   'CustomEvent', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame',
   'IS_REACT_ACT_ENVIRONMENT',
 ] as const

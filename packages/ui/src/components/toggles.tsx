@@ -11,6 +11,7 @@ export type CheckboxProps = Omit<ComponentPropsWithRef<typeof RadixCheckbox.Root
 export type SwitchProps = Omit<ComponentPropsWithRef<typeof RadixSwitch.Root>, 'asChild' | 'children'>
 export type RadioGroupProps = Omit<ComponentPropsWithRef<typeof RadixRadio.Root>, 'asChild' | 'children'> & {
   readonly options: readonly ChoiceOption[]
+  readonly appearance?: 'buttons'
 }
 
 export function Checkbox({ className, ...props }: CheckboxProps) {
@@ -29,10 +30,10 @@ export function Switch({ className, ...props }: SwitchProps) {
   )
 }
 
-export function RadioGroup({ className, options, ...props }: RadioGroupProps) {
+export function RadioGroup({ className, options, appearance, ...props }: RadioGroupProps) {
   const id = useId()
   return (
-    <RadixRadio.Root {...props} className={cx(styles.radioGroup, className)}>
+    <RadixRadio.Root {...props} className={cx(styles.radioGroup, className)} data-appearance={appearance}>
       {options.map(({ value, label, disabled }, index) => {
         const optionId = `${id}-${index}`
         return (

@@ -1,5 +1,7 @@
 import type { FormContributionRegistries } from '@wrongform/plugin-sdk/client'
 import { numberField } from './types/number.js'
+import { ratingField } from './types/rating.js'
+import { scaleField } from './types/scale.js'
 import { textField } from './types/text.js'
 import { textareaField } from './types/textarea.js'
 
@@ -7,4 +9,6 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(textField)
   fields.register(textareaField)
   fields.register(numberField)
+  fields.register(ratingField)
+  fields.register(scaleField)
 }

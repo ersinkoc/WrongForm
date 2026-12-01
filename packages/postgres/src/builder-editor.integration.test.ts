@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.2.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.3.0', trust: 'core' } as const
 
 async function localPort() {
   const listener = createServer().listen(0, '127.0.0.1')
@@ -281,6 +281,22 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(issueTarget).toHaveAttribute('aria-pressed', 'true')
           await browserExpect(issueTarget).toBeFocused()
           expect(await revision()).toBe(BigInt(remoteDraft.data.rev + 1))
+
+          await page.getByRole('button', { name: 'Add Rating', exact: true }).press('Enter')
+          await page.getByRole('button', { name: 'Add Scale', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const rating = page.getByRole('radiogroup', { name: 'Rating', exact: true }).getByRole('radio').nth(2)
+          await rating.press('Space')
+          await browserExpect(rating).toHaveAttribute('aria-checked', 'true')
+          const zero = page.getByRole('radiogroup', { name: 'Scale', exact: true }).getByRole('radio', { name: '0', exact: true })
+          await zero.press('Space')
+          await browserExpect(zero).toHaveAttribute('aria-checked', 'true')
+          await page.reload()
+          await page.getByRole('button', { name: 'Page 2', exact: true }).click()
+          await browserExpect(canvas.getByText('Rating', { exact: true })).toBeVisible()
+          await browserExpect(canvas.getByText('Scale', { exact: true })).toBeVisible()
+
           await page.getByRole('button', { name: 'Page 1', exact: true }).click()
           await browserExpect(canvas.getByText('Contact name', { exact: true })).toBeVisible()
 

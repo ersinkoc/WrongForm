@@ -264,6 +264,8 @@ Engine, veri kümesi satırlarını veya eklenti seçeneklerini çağırandan al
 
 `core-fields/number` sonlu JSON sayısı saklar. `min` ve `max` dahildir. `step`, `min` verilmişse `min`, aksi halde sıfırdan başlayan pozitif artımdır. `decimals` verildiğinde 0–15 arasındaki ondalık basamak sınırı uygulanır. Basamak ve artım karşılaştırmaları kayan nokta hatası için sayının büyüklüğüne göre tolerans kullanır. `unit` ve `thousandsSeparator` görünümü etkiler. Binlik ayırıcı, odak dışındaki değeri formun diliyle biçimlendirir. Dışa aktarım sayı değerini korur. Bkz. [ADR 0159](../adr/0159-core-number-field.md).
 
+`core-fields/rating` 1'den başlayıp ayarlanan 3–10 üst sınırına kadar tam sayı saklar. Varsayılan üst sınır 5 ve ikon yıldızdır. `core-fields/scale` varsayılan 0–10 aralığında iki uç dahil güvenli tam sayı alır. `minLabel` ve `maxLabel`, alan dilinde `Text` olarak görünür. Radix seçim grubu en fazla 21 puanı gösterir. Daha geniş aralıkta standart sayı denetimi kullanılır. Bkz. [ADR 0160](../adr/0160-core-score-fields.md).
+
 ## 8. Çok dillilik
 
 - Form metinleri her `Text` içinde dil başına tutulur.

@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import { defineFieldType } from '@wrongform/plugin-sdk/client'
+import { numericValue } from './numeric-value.js'
 
 const finite = v.number().refine(Number.isFinite, 'Expected a finite number.')
 const propsSchema = v.strictObject({
@@ -19,10 +20,10 @@ function close(actual: number, expected: number): boolean {
 }
 
 export const numberField = defineFieldType<NumberProps, number>({
+  ...numericValue,
   name: 'number', version: 1, kind: 'field', category: 'basic', icon: 'number',
   label: { en: 'Number', tr: 'Sayı' }, propsSchema, defaultProps: { thousandsSeparator: false },
-  valueSchema: () => finite, exprType: 'number',
-  isEmpty: (value: unknown) => value === null || value === undefined,
+  valueSchema: () => finite,
   validate(value, { min, max, step, decimals }) {
     const issues = []
     if (min !== undefined && value < min) issues.push({
@@ -41,10 +42,6 @@ export const numberField = defineFieldType<NumberProps, number>({
       code: 'core-fields.number_decimals', message: { en: `Use at most ${decimals} decimal places.`, tr: `En fazla ${decimals} ondalık basamak kullan.` },
     })
     return issues
-  },
-  export: {
-    columns: node => [{ suffix: '', label: node.label ?? { en: node.key } }],
-    cells: value => [value ?? null],
   },
   ai: { description: 'A finite number such as a quantity, measurement, or score.', propsHint: 'min and max are inclusive. step starts at min or zero.' },
 })

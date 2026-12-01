@@ -6,4 +6,6 @@ export default defineBuilder(ctx => {
   ctx.palette.add({ type: 'core-fields/text', group: 'basic', keywords: ['name', 'metin', 'isim'] })
   ctx.palette.add({ type: 'core-fields/textarea', group: 'basic', keywords: ['notes', 'description', 'not', 'açıklama'] })
   ctx.palette.add({ type: 'core-fields/number', group: 'basic', keywords: ['number', 'quantity', 'sayı', 'miktar'] })
+  ctx.palette.add({ type: 'core-fields/rating', group: 'choice', keywords: ['rate', 'stars', 'derecelendirme'] })
+  ctx.palette.add({ type: 'core-fields/scale', group: 'choice', keywords: ['score', 'NPS', 'puan', 'ölçek'] })
 })

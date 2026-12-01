@@ -461,7 +461,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -484,6 +484,15 @@ interface AiProviderDef {
 - İş: Sonlu sayısal değer, kapsam ve hassasiyet doğrulaması, birim ve yerel ayırıcıyla erişilebilir giriş, palet kaydı.
 - Kabul kriterleri: Sayı türü, sınırlar ve artımlar hem sunucuda hem ortak tanımda uygulanır. Klavyeyle düzenleme sayısal değeri korur. Odak dışı gruplanmış biçim, birim açıklaması ve salt okunur davranış Chromium'da doğrulanır.
 - Doğrulama: Eklenti conformance, Node sayı doğrulaması, Chromium birim ve klavye testi, Vite ve üretim düzenleyicisinde sayı ekleme ve kayıt, `pnpm verify --maxWorkers=2` (1.419 test) geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a3 — Derecelendirme ve puan ölçeği
+- [x] Durum
+- Bağımlılık: P2-T07a2
+- Referans: `04 §7, §9`, `06 §3.1, §8`, ADR 0160
+- Dosyalar: `plugins/core-fields/src/types/{number,numeric-value,rating,scale}.*`, `plugins/core-fields/src/{score-controls,register,builder,runtime}.*`, Radix RadioGroup görünümü, conformance DOM fixture'ı, sürüm ve testler
+- İş: Derecelendirme ve NPS dahil puan ölçeğini ortak tam sayı sözleşmesi ve klavyeli Radix seçimleriyle bağla.
+- Kabul kriterleri: Aralık dışı ve kesirli değerler reddedilir. Sıfır puan boş sayılmaz. Klavye ile puan seçilir, uç etiketleri erişilebilir ve geniş ölçek sayı denetimine geçer.
+- Doğrulama: Eklenti conformance, Node alan sözleşmesi ve Chromium denetimleri geçti. Üretim ve Vite düzenleyicisinde alanlar eklendi, kaydedildi ve önizlemede klavyeyle seçildi. `pnpm verify --maxWorkers=2` 1.430 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

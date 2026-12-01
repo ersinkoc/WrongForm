@@ -134,6 +134,40 @@
 .radioGroup[data-orientation='horizontal'] { flex-flow: row wrap; }
 .radioLabel { display: inline-flex; align-items: center; gap: var(--wf-space-2); }
 
+.radioGroup[data-appearance='buttons'] { display: flex; flex-wrap: wrap; gap: var(--wf-space-2); }
+.radioGroup[data-appearance='buttons'] .radioLabel {
+  position: relative;
+  justify-content: center;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding-inline: var(--wf-space-2);
+  border: 1px solid var(--wf-color-border);
+  border-radius: var(--wf-radius);
+  color: var(--wf-color-text);
+  background: var(--wf-color-surface);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--wf-font-weight-medium);
+  cursor: pointer;
+}
+.radioGroup[data-appearance='buttons'] .radio {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+.radioGroup[data-appearance='buttons'] .radioLabel:has(.radio[data-state='checked']) {
+  background: var(--wf-color-primary);
+  border-color: var(--wf-color-primary);
+  color: var(--wf-color-primary-contrast);
+}
+.radioGroup[data-appearance='buttons'] .radioLabel:has(.radio:focus-visible) {
+  outline: 2px solid var(--wf-color-focus);
+  outline-offset: 3px;
+}
+.radioGroup[data-appearance='buttons'] .radioLabel:has(.radio:disabled) { cursor: default; }
+
 .radioIndicator {
   inline-size: 0.75rem;
   block-size: 0.75rem;
