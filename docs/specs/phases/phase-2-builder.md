@@ -471,7 +471,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -512,6 +512,15 @@ interface AiProviderDef {
 - İş: Saat biçimi, dahili sınırları ve dakika adımını doğrula. Palet ve önizlemede yerleşik saat denetimini bağla.
 - Kabul kriterleri: Standart saat değeri ve dakika adımı ortak doğrulamadan geçer. Aralık dışı değer reddedilir. Saat alanı taslağa kaydolur ve önizleme değeri taslak revizyonunu değiştirmez.
 - Doğrulama: Eklenti conformance, Node saat doğrulaması ve iki Chromium düzenleyici senaryosu geçti. Alt/üst sınır, dakika adımı ve gerçek önizleme değeri sınandı. `pnpm verify --maxWorkers=2` 1.436 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a5 — Web adresi ve protokol seçenekleri
+- [x] Durum
+- Bağımlılık: P2-T07a4, P2-T09a
+- Referans: `04 §7`, `06 §3.1, §8`, ADR 0181
+- Dosyalar: core-fields URL tanımı ve arayüzü, katalog enum dizisi ve alan seçenekleri, eklenti sürümü, Chromium ve alan testleri
+- İş: Standart URL denetimini ve HTTP/HTTPS değer doğrulamasını bağla. Enum dizilerini mevcut toplu ayarlar formunda Radix onay kutuları olarak göster.
+- Kabul kriterleri: Yalnız izin verilen mutlak web adresleri geçer. Ayarlar en az bir protokol ister. HTTPS seçimi gerçek önizlemeye uygulanır ve hatalı deneme değerleri taslağa yazılmaz.
+- Doğrulama: Eklenti conformance ve yedi hedef test geçti. Üretim ve Vite Chromium koşuları Radix ile protokol değişikliğini, boş seçimin reddini ve HTTPS önizleme doğrulamasını sınadı. `pnpm verify --maxWorkers=2` 1.458 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

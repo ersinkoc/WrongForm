@@ -268,6 +268,8 @@ Engine, veri kümesi satırlarını veya eklenti seçeneklerini çağırandan al
 
 `core-fields/time` gün içindeki saati `HH:mm` metniyle saklar. Alt ve üst sınır dahildir. Varsayılan dakika adımı 1'dir. Adım alt sınırdan veya 00:00'dan başlar. Bkz. [ADR 0172](../adr/0172-core-time-field.md).
 
+`core-fields/url` mutlak HTTP ve HTTPS adreslerini kırpılmış metin olarak saklar. `protocols` iki protokolden en az bir benzersiz seçim içerir. Varsayılan iki protokol de açıktır. Bkz. [ADR 0181](../adr/0181-core-url-field.md).
+
 ## 8. Çok dillilik
 
 - Form metinleri her `Text` içinde dil başına tutulur.

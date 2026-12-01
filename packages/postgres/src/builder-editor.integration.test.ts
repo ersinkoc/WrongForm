@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.4.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.5.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -644,6 +644,37 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await time.press('Tab')
           await browserExpect(time).toHaveValue('13:05')
           expect(await revision()).toBe(beforeTimePreview)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Website URL', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const beforeProtocols = await revision()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          const protocolGroup = page.getByRole('group', { name: 'Allowed protocols', exact: true })
+          const secureProtocol = protocolGroup.getByRole('checkbox', { name: 'HTTPS', exact: true })
+          const standardProtocol = protocolGroup.getByRole('checkbox', { name: 'HTTP', exact: true })
+          await browserExpect(secureProtocol).toBeChecked()
+          await browserExpect(standardProtocol).toBeChecked()
+          await standardProtocol.press('Space')
+          await secureProtocol.press('Space')
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await browserExpect(page.getByRole('alert')).toBeVisible()
+          expect(await revision()).toBe(beforeProtocols)
+          await secureProtocol.press('Space')
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await browserExpect(draft).toBeVisible()
+          expect(await revision()).toBe(beforeProtocols + 1n)
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const url = page.getByRole('textbox', { name: 'Website URL', exact: true })
+          await browserExpect(url).toHaveAttribute('type', 'url')
+          await url.fill('http://example.test')
+          await url.press('Tab')
+          await browserExpect(url).toHaveAttribute('aria-invalid', 'true')
+          await browserExpect(page.getByText('Enter a valid value.', { exact: true })).toBeVisible()
+          await url.fill('https://example.test')
+          await url.press('Tab')
+          await browserExpect(url).not.toHaveAttribute('aria-invalid', 'true')
+          await browserExpect(url).toHaveValue('https://example.test')
+          expect(await revision()).toBe(beforeProtocols + 1n)
           await page.reload()
           await page.getByRole('button', { name: 'Page 2', exact: true }).click()
           await browserExpect(canvas.getByText('Rating', { exact: true })).toBeVisible()

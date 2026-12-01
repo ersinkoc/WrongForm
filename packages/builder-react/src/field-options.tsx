@@ -1,11 +1,11 @@
 import type { BuilderProperty, Node, NodeDefinition, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { Button, Field, Input, Select, Switch } from '@wrongform/ui'
-import { useState } from 'react'
+import { Button, Checkbox, Field, Input, Select, Switch } from '@wrongform/ui'
+import { useId, useState } from 'react'
 
 type Translate = FormViewProps['t']
-type Scalar = string | number | boolean
-type Edit = string | boolean
+type PropertyValue = string | number | boolean | string[]
+type Edit = string | boolean | string[]
 
 function optionLabel(field: BuilderProperty, t: Translate) {
   if (field.title) return field.title
@@ -18,11 +18,17 @@ function optionLabel(field: BuilderProperty, t: Translate) {
 function initialValue(field: BuilderProperty, props: Node['props']): Edit {
   const stored = Object.hasOwn(props, field.name) ? props[field.name] : undefined
   const value = stored ?? (field.required ? field.defaultValue : undefined)
+  if (field.kind === 'enumList') return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
   if (field.kind === 'boolean') return typeof value === 'boolean' ? value : ''
   return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 }
 
-function readScalar(field: BuilderProperty, input: Edit): Scalar | undefined {
+function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefined {
+  if (field.kind === 'enumList') {
+    if (!Array.isArray(input) || input.length < (field.minItems ?? 0) || input.length > (field.maxItems ?? Infinity)
+      || input.some(item => !field.options?.includes(item))) return undefined
+    return input
+  }
   if (field.kind === 'boolean') return typeof input === 'boolean' ? input : undefined
   if (typeof input !== 'string' || !input.length && !field.required) return undefined
   if (field.kind === 'enum') return field.options?.includes(input) ? input : undefined
@@ -32,12 +38,41 @@ function readScalar(field: BuilderProperty, input: Edit): Scalar | undefined {
   return Number.isFinite(value) && (field.kind !== 'integer' || Number.isInteger(value)) ? value : undefined
 }
 
+function choiceLabel(item: string, t: Translate) {
+  const key = `builder.option.${item}`
+  const translated = t(key)
+  return translated === key ? item : translated
+}
+
+function EnumListControl({ field, value, change, t }: {
+  readonly field: BuilderProperty
+  readonly value: string[]
+  readonly change: (value: string[]) => void
+  readonly t: Translate
+}) {
+  const group = useId()
+  return <fieldset className="grid min-w-0 gap-2 border-0 p-0" aria-describedby={field.description ? `${group}-description` : undefined}>
+    <legend className="mb-1 text-sm font-medium">{optionLabel(field, t)}</legend>
+    {field.description && <p id={`${group}-description`} className="text-sm text-(--wf-color-muted)">{field.description}</p>}
+    {field.options?.map((item, index) => {
+      const id = `${group}-${index}`
+      return <div key={item} className="flex items-center gap-2 text-sm">
+        <Checkbox id={id} checked={value.includes(item)} onCheckedChange={checked => {
+          change(checked === true ? [...value, item] : value.filter(selected => selected !== item))
+        }} />
+        <label htmlFor={id}>{choiceLabel(item, t)}</label>
+      </div>
+    })}
+  </fieldset>
+}
+
 function PropertyControl({ field, value, change, t }: {
   readonly field: BuilderProperty
   readonly value: Edit
   readonly change: (value: Edit) => void
   readonly t: Translate
 }) {
+  if (field.kind === 'enumList') return <EnumListControl field={field} value={Array.isArray(value) ? value : []} change={change} t={t} />
   return <Field label={optionLabel(field, t)} required={field.required && field.kind !== 'boolean'}
     {...(field.description && { description: field.description })}>
     {control => {
@@ -50,11 +85,7 @@ function PropertyControl({ field, value, change, t }: {
       }
       if (field.kind === 'enum') {
         const values = field.options ?? []
-        const choices = values.map((item, index) => {
-          const key = `builder.option.${item}`
-          const translated = t(key)
-          return { value: String(index), label: translated === key ? item : translated }
-        })
+        const choices = values.map((item, index) => ({ value: String(index), label: choiceLabel(item, t) }))
         if (!field.required) choices.unshift({ value: 'default', label: t('builder.optionDefault') })
         const index = typeof value === 'string' ? values.indexOf(value) : -1
         return <Select value={index >= 0 ? String(index) : field.required ? '' : 'default'} triggerProps={control}
@@ -66,6 +97,11 @@ function PropertyControl({ field, value, change, t }: {
           : { minLength: field.minLength, maxLength: field.maxLength })} onChange={event => change(event.currentTarget.value)} />
     }}
   </Field>
+}
+
+function sameValue(previous: unknown, value: PropertyValue) {
+  if (!Array.isArray(value)) return previous === value
+  return Array.isArray(previous) && previous.length === value.length && value.every((item, index) => previous[index] === item)
 }
 
 export function FieldOptions({ node, properties, definition, save, t }: {
@@ -84,14 +120,14 @@ export function FieldOptions({ node, properties, definition, save, t }: {
     for (const field of properties) {
       if (!Object.hasOwn(values, field.name)) continue
       const input = values[field.name]!
-      const value = readScalar(field, input)
+      const value = readOption(field, input)
       if (value === undefined) {
         if (input !== '' || field.required) {
           setError(t('builder.invalidOption', { field: optionLabel(field, t) }))
           return
         }
         changed = next.delete(field.name) || changed
-      } else if (next.get(field.name) !== value) {
+      } else if (!sameValue(next.get(field.name), value)) {
         next.set(field.name, value)
         changed = true
       }

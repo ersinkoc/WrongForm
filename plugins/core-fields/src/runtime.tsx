@@ -8,6 +8,7 @@ import { RatingControl, ScaleControl } from './score-controls.js'
 import type { ShortTextProps } from './types/text.js'
 import type { LongTextProps } from './types/textarea.js'
 import type { TimeProps } from './types/time.js'
+import type { UrlProps } from './types/url.js'
 
 function useTextControl<Props>(field: FieldRendererProps<Props, string>) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -52,6 +53,11 @@ function TimeInput(field: FieldRendererProps<TimeProps, string>) {
   return <Input {...control} type="time" min={min} max={max} step={stepMinutes * 60} lang={field.locale} />
 }
 
+function UrlInput(field: FieldRendererProps<UrlProps, string>) {
+  const control = useTextControl(field)
+  return <Input {...control} type="url" inputMode="url" autoComplete="url" />
+}
+
 export default defineRuntime(ctx => {
   registerCoreFields(ctx)
   ctx.fields.registerRenderer('text', ShortText)
@@ -60,4 +66,5 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('rating', RatingControl)
   ctx.fields.registerRenderer('scale', ScaleControl)
   ctx.fields.registerRenderer('time', TimeInput)
+  ctx.fields.registerRenderer('url', UrlInput)
 })
