@@ -178,6 +178,7 @@ interface BuilderStore {
 - **Inspector:** Genel (etiket, açıklama, yardım, placeholder — dil seçicili; key; tip değiştirme), Doğrulama (zorunlu, validator listesi, mesajlar), Mantık (görünür/aktif/zorunlu/salt okunur/hesaplanan/varsayılan için kural editörü), Görünüm (span, yeni satır, tipin props'u — eklentinin inspector'ı veya otomatik form), Baskı (gizle, sayfa kırılımı, birlikte tut, baskı etiketi), Gelişmiş (sensitive, analitik hariç, blok bağlantısı, node id).
 - **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
 - **Eklenti genişletmeleri:** `builderPanels` (sol/sağ panele sekme), `builderLints` (linter kuralları), `palette.add`.
+- **Giriş:** Form ayrıntısındaki düzenleyici bağlantısı `/admin/forms/:formId/builder` belgesini açar. Yetkili oturumun etkin eklentilerinden `builder` ve `runtime` modülleri aynı import map'e eklenir. Canvas, kayıtlı runtime denetimlerini kullanır. Standart Docker kurulumunda `core-fields` paketlenir. Bkz. [ADR 0156](../../adr/0156-builder-entry-and-plugin-modules.md).
 
 ### 2.7 Kural editörü
 
@@ -481,11 +482,28 @@ interface AiProviderDef {
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum
-- Bağımlılık: P2-T05, P2-T07a
+- Bağımlılık: P2-T08a, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
 - Kabul kriterleri: E2E: paletten 10 alan ekle, section'a taşı, sayfa değiştir, span değiştir, undo ×5, redo ×2 — sonuç şeması beklenenle aynı.
+
+### P2-T08a — Görsel düzenleyicinin ilk kullanılabilir akışı
+- [ ] Durum
+- Bağımlılık: P2-T08aa, P2-T05, P2-T07a1, P2-T18c
+- Referans: §2.5, §2.6, `06 §8`, `07 §3, §4.4`, ADR 0156
+- Dosyalar: `packages/builder-react/*`, `apps/admin/src/pages/forms/*`, yönetim yönlendirmesi, SDK ve tarayıcı testi
+- İş: Form ayrıntısından form taslağını aç. Etkin alanlardan palet oluştur. Sayfayı seç, alan ekle ve adını değiştir. Store'un geri alma, yineleme, kayıt durumu ve çevrimiçi üyelik bilgilerini göster.
+- Kabul kriterleri: Düzenleme yetkili kullanıcı boş forma kısa ve uzun metin ekler. Alan etiketi kayıt sonrası yeniden açıldığında görünür. Salt okunur kullanıcı taslağı görür. Düzenleyici masaüstü ve 390 piksel mobilde klavyeyle kullanılabilir.
+
+### P2-T08aa — Düzenleyici belgesinde alan eklentilerini hazırla
+- [x] Durum
+- Bağımlılık: P2-T07a1
+- Referans: §2.6, `06 §8`, `07 §3`, ADR 0156
+- Dosyalar: `apps/server/src/http/{admin-spa,import-map}.ts` ve testleri, `apps/server/src/core-packages.ts`, `deploy/{package,wrongform.plugins.lock}.json`, `deploy/smoke.sh`, `pnpm-lock.yaml`
+- İş: Düzenleyici belgesine yetkili tenant'ın runtime modüllerini ekle. Standart dağıtımda alan eklentisini paketle.
+- Kabul kriterleri: Tenant oturumlu tarayıcı aynı React ile iki giriş türünü yükler. Anonim veya farklı tenant belgesi runtime modülü içermez. Üretim imajındaki eklenti kurulur.
+- Doğrulama: Chromium iki modülü aynı React ile yükledi. Anonim ve farklı tenant belgelerinin kapsamı sınandı. Üretim Docker smoke testi `core-fields` kurulumunu ve yeniden başlatmayı doğruladı. `pnpm verify --maxWorkers=2` 1.415 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum

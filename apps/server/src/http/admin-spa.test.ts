@@ -20,19 +20,27 @@ const origin = 'http://wrongform.test'
 const readiness = { postgres: () => true, migrations: () => true, criticalPlugins: () => true }
 const marker = '<!-- wrongform:import-map -->'
 const builderModule = '@wrongform/plugin-demo-admin/builder'
+const runtimeModule = '@wrongform/plugin-demo-admin/runtime'
 const builderCode = 'export const value = "Tenant A settings"'
+const runtimeCode = 'export { useState } from "react"'
 const permissions = { tenant: new Set<string>(), workspaces: new Map<string, ReadonlySet<string>>() }
 const bundle: ClientPluginBundle = {
   pluginId: 'demo-admin', version: '1.0.0', entry: 'builder',
   integrity: `sha256-${createHash('sha256').update(builderCode).digest('base64')}`,
 }
+const runtime: ClientPluginBundle = {
+  ...bundle, entry: 'runtime', integrity: `sha256-${createHash('sha256').update(runtimeCode).digest('base64')}`,
+}
 
 function fixtureKernel() {
   return {
-    listClientBundles: vi.fn(async (tenantId: string) => tenantId === 'tenant-a' ? [bundle] : []),
+    listClientBundles: vi.fn(async (tenantId: string) => tenantId === 'tenant-a' ? [bundle, runtime] : []),
     async readClientBundle(id: string, version: string, entry: string) {
       if (id === bundle.pluginId && version === bundle.version && entry === bundle.entry) {
         return { ...bundle, bytes: Buffer.from(builderCode) }
+      }
+      if (id === runtime.pluginId && version === runtime.version && entry === runtime.entry) {
+        return { ...runtime, bytes: Buffer.from(runtimeCode) }
       }
     },
     jobs: { async startWorker() {} },
@@ -46,6 +54,9 @@ const authenticate: NonNullable<HttpSecurityOptions['authenticate']> = ({ reques
   }
   if (request.headers.get('cookie') === 'wf_session=verified') {
     return { kind: 'session', id: 'user-a', tenantId: 'tenant-a', permissions, csrfToken: 'expected' }
+  }
+  if (request.headers.get('cookie') === 'wf_session=verified-other') {
+    return { kind: 'session', id: 'user-b', tenantId: 'tenant-b', permissions, csrfToken: 'other' }
   }
   return null
 }
@@ -114,7 +125,14 @@ test('distinguishes documents from assets and supplies only the authenticated ad
     expect(html).toContain(`type="importmap" nonce="${nonce}"`)
     expect(html).toContain(builderModule)
     expect(html).toContain('/_plugins/demo-admin/1.0.0/builder.js')
+    expect(html).not.toContain(runtimeModule)
     expect(kernel.listClientBundles).toHaveBeenCalledExactlyOnceWith('tenant-a')
+
+    const formEditor = '/admin/forms/frm_00000000000000000000000001/builder'
+    const renderEditor = (cookie: string) => fetch(formEditor, { headers: { Accept: 'text/html', Cookie: cookie } })
+    expect(await (await renderEditor('wf_session=verified')).text()).toContain(runtimeModule)
+    expect(await (await renderEditor('wf_session=verified-other')).text()).not.toContain(runtimeModule)
+    expect(await (await renderEditor('')).text()).not.toContain(runtimeModule)
     await writeFile(join(dist, 'index.html'), `<script type="module" src="/admin/assets/main.js"></script>${marker}`)
     await expect(loadAdminSpa(dist, pluginAssets)).rejects.toMatchObject({ code: 'http.invalid_admin_spa' })
   } finally {
@@ -132,15 +150,17 @@ test('loads the built admin application and verified modules from a deep Chromiu
         <body><main id="content"></main><script type="module" src="/main.js"></script></body></html>`),
       writeFile(join(directory, 'main.js'), `
         import { v } from '@oxog/vld'
+        import { useState } from 'react'
         import './style.css'
         const { value } = await import('${builderModule}')
-        document.querySelector('#content').textContent = v.string().parse(value)
+        const runtime = await import('${runtimeModule}')
+        document.querySelector('#content').textContent = v.string().parse(value) + (runtime.useState === useState ? ' + shared React' : '')
       `),
       writeFile(join(directory, 'style.css'), 'main { color: rgb(0, 72, 64); }'),
     ])
     await build({
       root: directory, base: '/admin/', configFile: false, logLevel: 'error',
-      build: { outDir: dist, rolldownOptions: { external: ['@oxog/vld', builderModule] } },
+      build: { outDir: dist, rolldownOptions: { external: ['@oxog/vld', 'react', builderModule, runtimeModule] } },
     })
     const bundleTool = fileURLToPath(import.meta.resolve('@wrongform/browser-assets/cli'))
     await promisify(execFile)(process.execPath, [bundleTool, sharedDirectory])
@@ -163,10 +183,10 @@ test('loads the built admin application and verified modules from a deep Chromiu
         await page.context().addCookies([{ name: 'wf_session', value: 'verified', url: base }])
         const errors: string[] = []
         page.on('pageerror', error => errors.push(error.message))
-        const response = await page.goto(`${base}/admin/settings/members?tenant=tenant-b`)
+        const response = await page.goto(`${base}/admin/forms/frm_00000000000000000000000001/builder?tenant=tenant-b`)
         expect(response?.status()).toBe(200)
         const main = page.locator('main')
-        await vi.waitFor(async () => expect(await main.textContent(), errors.join('\n')).toBe('Tenant A settings'))
+        await vi.waitFor(async () => expect(await main.textContent(), errors.join('\n')).toBe('Tenant A settings + shared React'))
         expect(await main.evaluate(element => getComputedStyle(element).color)).toBe('rgb(0, 72, 64)')
         expect(errors).toEqual([])
       } finally {

@@ -404,6 +404,9 @@ importers:
       '@wrongform/plugin-auth-totp':
         specifier: workspace:*
         version: link:../plugins/auth-totp
+      '@wrongform/plugin-core-fields':
+        specifier: workspace:*
+        version: link:../plugins/core-fields
       '@wrongform/plugin-notify-smtp':
         specifier: workspace:*
         version: link:../plugins/notify-smtp

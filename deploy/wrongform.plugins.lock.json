@@ -25,6 +25,12 @@
       "trust": "core",
       "permissions": ["identity:totp"]
     },
+    "core-fields": {
+      "package": "@wrongform/plugin-core-fields",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "notify-smtp": {
       "package": "@wrongform/plugin-notify-smtp",
       "version": "0.1.0",

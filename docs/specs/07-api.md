@@ -37,6 +37,7 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 | Yol | Ne | Faz |
 | --- | --- | --- |
 | `/admin/*` | Admin SPA | 1 |
+| `/admin/forms/:formId/builder` | Form taslağının görsel düzenleyicisi | 2 |
 | `/f/:tenantSlug/:formSlug` | Public form (public link) | 3 |
 | `https://<custom-domain>/:formSlug` | Custom domain üzerinden public form | 3 |
 | `/l/:token` | Token'lı link (tek kullanımlık, kişiye özel, süreli) | 3 |
@@ -53,7 +54,7 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 
 `/_modules` GET ve HEAD için açılışta doğrulanan ortak JavaScript dosyalarını sunar. Manifest özeti veya dosya bilinmiyorsa 404 döner.
 
-`/admin` aynı origin'deki `/admin/` yoluna 308 ile yönlendirir. `/admin/` ve `/admin/index.html` yönetim SPA'sını açar. `Accept: text/html` taşıyan uzantısız derin bağlantılar aynı shell'i alır. `/admin/assets/` altındaki istekler statik dosya ister. Bilinmeyen dosya 404 döner. HTML yanıtı önbelleğe alınmaz ve import map'i yalnız doğrulanmış yönetim oturumunun etkin tenant'ından builder girişleriyle genişler.
+`/admin` aynı origin'deki `/admin/` yoluna 308 ile yönlendirir. `/admin/` ve `/admin/index.html` yönetim SPA'sını açar. `Accept: text/html` taşıyan uzantısız derin bağlantılar aynı shell'i alır. `/admin/assets/` altındaki istekler statik dosya ister. Bilinmeyen dosya 404 döner. HTML yanıtı önbelleğe alınmaz ve import map'i yalnız doğrulanmış yönetim oturumunun etkin tenant'ından `builder` girişleriyle genişler. Düzenleyici belgesi aynı kuralla `runtime` girişlerini de alır.
 
 Yönetim uygulaması `/admin/login`, `/admin/account/security`, `/admin/invitations/accept`, `/admin/settings/general`, `/admin/settings/plugins`, `/admin/settings/audit` ve `/admin/platform/tenants` yollarını tanır. Giriş, geçerli uygulama içi dönüş yolunu korur. Tenant seçimi başarılı olduktan sonra tarayıcı geçerli uygulama yoluna yeni belge isteği yapar. Menü ve sayfa erişimi `/api/v1/me` izinlerinden hesaplanır. Davet kanıtı bağlantı fragment'inden okunur ve yalnız kullanıcının onayından sonra kabul ucuna gönderilir.
 

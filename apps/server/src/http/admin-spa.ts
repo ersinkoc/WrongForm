@@ -8,6 +8,7 @@ import type { HttpRequest } from './route.js'
 
 const prefix = '/admin/'
 const importMapMarker = '<!-- wrongform:import-map -->'
+const builderDocument = /^\/admin\/forms\/[^/]+\/builder\/?$/u
 
 interface StaticFile {
   readonly bytes: Uint8Array<ArrayBuffer>
@@ -98,8 +99,9 @@ export async function loadAdminSpa(directory: string, plugins: Pick<PluginAssets
         if (navigationPath !== 'assets' && !path.startsWith('assets/') && !extname(navigationPath) && wantsHtml(request)) return
         throw missingAsset()
       },
-      async render({ cspNonce }, tenantId) {
-        const importMap = await plugins.importMap(tenantId, { entry: 'builder' })
+      async render({ request, cspNonce }, tenantId) {
+        const editor = builderDocument.test(new URL(request.url).pathname)
+        const importMap = await plugins.importMap(tenantId, { entry: editor ? ['builder', 'runtime'] : 'builder' })
         const json = JSON.stringify(importMap).replaceAll('<', '\\u003c')
         const html = `${head}<script type="importmap" nonce="${cspNonce}">${json}</script>${tail}`
         return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
