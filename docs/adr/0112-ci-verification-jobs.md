@@ -13,6 +13,8 @@ Tek CI işi bütün tarayıcıları kurup kaynak, paket ve veritabanı kontrolle
 - Mevcut `verify` adıyla bütün işlerin sonucunu denetle. Sonuçların her biri `success` olunca kontrol geçer.
 - Mevcut action sürümlerini doğrulanmış commit özetleriyle kullan. pnpm kuran işler ortak bağımlılık kurulum adımını paylaşır.
 
+- İlk taslak inceleme sırasında ölçüm, `p1-t16a-http-temeli` görev dalına yapılan push ile de tetiklenebilir.
+
 ## Sonuçlar
 
 CI, temiz Compose kurulumunu tarayıcıdan ilk hesap ve MFA girişiyle denetler. Dağıtım yeniden başlatıldığında giriş yeni bir tarayıcı oturumunda tekrarlanır. Uçtan uca 15 dakika hedefi barındırılan CI çalıştırmasının süresiyle doğrulanır.
