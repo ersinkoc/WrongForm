@@ -224,6 +224,8 @@
 .sortableCard[data-dragging] .dragHandle, .draggableField[data-dragging] .dragHandle { cursor: grabbing; }
 .previewTools { align-items: center; }
 .previewPaper { transition: max-inline-size 180ms ease-out; }
+.flowStep { color: var(--wf-color-muted); font-size: .85rem; font-weight: 600; }
+.flowActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .55rem; margin-block-start: .5rem; }
 .blank { display: grid; min-block-size: 13rem; place-content: center; justify-items: center; gap: .85rem; text-align: center; }
 .blankIcon { inline-size: 3.25rem; block-size: 3.25rem; border-radius: 1rem; }
 .blank p, .hint { color: var(--wf-color-muted); font-size: .88rem; }

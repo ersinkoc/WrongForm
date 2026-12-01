@@ -204,6 +204,7 @@ interface BuilderStore {
 ### 2.9 Önizleme ve what-if
 
 - Önizleme sekmesi: renderer `mode: 'fill'`, engine tarayıcıda, cihaz genişlikleri (360, 768, 1280), dil seçici, wizard gezinmesi; veri sunucuya gönderilmez.
+- Form akışı kipi ilk görünür sayfada başlar, ileri ve geri için motorun gezinmesini kullanır ve bitişte gönderimi yerel olarak doğrular. Sayfa incelemesi etkin sayfaya doğrudan erişim sağlar. Cihaz genişliği test değerlerini korur. Bkz. [ADR 0175](../../adr/0175-editor-preview-form-flow.md).
 - What-if paneli: test değerleri seti oluşturma/kaydetme (form başına, `localStorage`), "Neden görünür/gizli?" açıklaması: seçili node'un hücresi için değerlendirme izi (`engine.explain(cellAddress)` → ifade, referansların o anki değerleri, alt ifadelerin sonuçları ağacı).
 - `explain` engine'e bu fazda eklenir (P2-T12).
 
@@ -658,11 +659,20 @@ interface AiProviderDef {
 
 ### P2-T12 — Önizleme ve what-if
 - [ ] Durum
-- Bağımlılık: P2-T08
+- Bağımlılık: P2-T08, P2-T12a
 - Referans: §2.9
 - Dosyalar: `packages/builder-react/src/preview/*`, `packages/engine/src/runtime/explain.ts`
 - İş: önizleme sekmesi, cihaz genişlikleri, dil, test değeri setleri, `engine.explain()` ve "Neden?" paneli.
 - Kabul kriterleri: `explain` her hücre türü için doğru iz döner (birim test); önizleme gezinmesi şemadaki `next` kurallarını izler.
+
+### P2-T12a — Önizlemede form akışını dene
+- [x] Durum
+- Bağımlılık: P2-T06, P2-T08ad, P2-T08aj
+- Referans: §2.9, `04 §5`, ADR 0175
+- Dosyalar: builder-react önizleme, yönetim çevirileri, Chromium düzenleyici senaryosu
+- İş: Etkin sayfanın incelemesi ile ilk görünür sayfadan başlayan deneme akışı arasında geç. Akışta sayfa gezinmesini ve gönderim denetimini motor üzerinden çalıştır.
+- Kabul kriterleri: Formun ilerleme doğrulaması ve koşullu dalı uygulanır. Geri dönüş girilen değerleri korur. Sıfırlama yeni deneme başlatır. Deneme taslak revizyonunu değiştirmez ve gönderim oluşturmaz.
+- Doğrulama: Üretim ve Vite Chromium senaryoları zorunlu alanı, koşullu gönderim dalını, geri gezinmeyi, cihaz genişliği değişimini ve sıfırlamayı sınadı. `pnpm verify --maxWorkers=2` 1.438 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T13 — Yayın, versiyonlar, diff, geri yükleme
 - [ ] Durum

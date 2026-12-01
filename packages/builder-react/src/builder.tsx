@@ -9,6 +9,7 @@ import { DraftCheck } from './draft-check.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
 import type { FieldAction, OutlineEntry } from './field-panels.js'
 import { PageSettings } from './page-settings.js'
+import { PreviewFlow } from './preview-flow.js'
 import { Publication } from './publication.js'
 import styles from './builder.module.css'
 
@@ -69,6 +70,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const { schema, pending, recovery, selection } = snapshot
   const [requestedPage, setPage] = useState<PageId | null>(null)
   const [mode, setMode] = useState<'design' | 'preview'>('design')
+  const [flow, setFlow] = useState(false)
   const [previewWidth, setPreviewWidth] = useState<PreviewWidth>('desktop')
   const [previewRun, restartPreview] = useState(0)
   const [drawer, setDrawer] = useState<Drawer | null>(null)
@@ -92,7 +94,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const localeOfForm = schema.settings.defaultLocale
   const engine = useMemo(() => createDesignEngine(schema, engineRegistry, {
     now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', locale: localeOfForm,
-  }), [schema, engineRegistry, localeOfForm, mode, previewRun])
+  }), [schema, engineRegistry, localeOfForm, mode, flow, previewRun])
   const offline = failure?.code === 'offline' && pending.length > 0
   const fatal = failure !== null && failure.code !== 'offline'
   const edit = canEdit && !fatal
@@ -332,7 +334,10 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       <Tabs.Content value="preview" className={styles.modePanel}>
         <section className={styles.preview} aria-label={t('builder.preview')}>
           <div className={styles.previewTools}>
-            {pages}
+            <Button variant="secondary" onClick={() => setFlow(active => !active)}>
+              {t(flow ? 'builder.inspectPages' : 'builder.testFlow')}
+            </Button>
+            {!flow && pages}
             <div className={styles.deviceChoices} role="group" aria-label={t('builder.previewWidth')}>
               {(Object.keys(previewWidths) as PreviewWidth[]).map(width => <Button key={width} variant={previewWidth === width ? 'secondary' : 'ghost'}
                 aria-pressed={previewWidth === width} onClick={() => setPreviewWidth(width)}>{t('builder.' + width)}</Button>)}
@@ -341,8 +346,10 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
           </div>
           <div className={styles.paper + ' ' + styles.previewPaper} style={{ maxInlineSize: previewWidths[previewWidth] }}>
             {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
-            {engine && page && <FormView schema={schema} engine={engine} registry={fieldRegistry} mode="fill" pageId={page.id}
-              locale={localeOfForm} t={t} uploads={uploads} dataSource={noData} />}
+            {engine && (flow ? <PreviewFlow schema={schema} engine={engine} registry={fieldRegistry}
+              locale={localeOfForm} t={t} uploads={uploads} dataSource={noData} />
+              : page && <FormView schema={schema} engine={engine} registry={fieldRegistry} mode="fill" pageId={page.id}
+                locale={localeOfForm} t={t} uploads={uploads} dataSource={noData} />)}
           </div>
         </section>
       </Tabs.Content>

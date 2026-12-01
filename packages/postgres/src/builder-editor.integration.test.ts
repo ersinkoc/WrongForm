@@ -433,6 +433,49 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
               return fetch(new URL(String(url), origin), { ...init, headers })
             },
           })
+          const flowSignal = AbortSignal.timeout(10_000)
+          const flowBase = await remote.getDraft(flowSignal)
+          if (!flowBase.success) throw new Error('Expected the saved draft for the flow preview')
+          const flowSchema = flowBase.data.schema
+          const startPage = flowSchema.pages[0]
+          const contactField = startPage?.children.map(id => flowSchema.nodes[id])
+            .find(node => node?.kind === 'field' && node.label?.en === 'Contact name')
+          if (!startPage || contactField?.kind !== 'field') throw new Error('Expected the contact field on the first page')
+          const flowChange = await remote.submit({
+            txId: newId('tx'), source: 'user', baseRev: flowBase.data.rev, ops: [
+              { opId: newId('op'), op: { kind: 'form.set', path: ['settings', 'wizard'],
+                value: { progress: 'steps', validateOnNext: true, allowBack: true, summaryPage: false } } },
+              { opId: newId('op'), op: { kind: 'page.set', pageId: startPage.id, path: ['next'],
+                value: [{ when: `${contactField.key} == "Skip"`, goto: '$submit' }] } },
+            ],
+          }, flowSignal)
+          expect(flowChange.data?.applied).toHaveLength(2)
+          const beforeFlow = await revision()
+          await page.reload()
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          await page.getByRole('button', { name: 'Test form flow', exact: true }).click()
+          const continueFlow = page.getByRole('button', { name: 'Continue', exact: true })
+          await continueFlow.click()
+          await browserExpect(page.getByText('This field is required.', { exact: true })).toBeVisible()
+          const contactInput = page.getByRole('textbox', { name: 'Contact name' })
+          await contactInput.fill('Alex')
+          await continueFlow.click()
+          await browserExpect(page.getByRole('spinbutton', { name: 'Number', exact: true })).toBeVisible()
+          await page.getByRole('button', { name: 'Back one page', exact: true }).click()
+          await browserExpect(contactInput).toHaveValue('Alex')
+          await page.getByRole('button', { name: 'Phone', exact: true }).click()
+          await browserExpect(contactInput).toHaveValue('Alex')
+          await contactInput.fill('Skip')
+          await continueFlow.click()
+          await browserExpect(page.getByText('Test submission passed.', { exact: true })).toBeVisible()
+          await browserExpect(page.getByRole('spinbutton', { name: 'Number', exact: true })).toHaveCount(0)
+          await page.getByRole('button', { name: 'Reset preview', exact: true }).click()
+          await browserExpect(contactInput).toHaveValue('')
+          await page.getByRole('button', { name: 'Inspect pages', exact: true }).click()
+          await browserExpect(page.getByRole('button', { name: 'Page 2', exact: true })).toBeVisible()
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          expect(await revision()).toBe(beforeFlow)
+
           const signal = AbortSignal.timeout(10_000)
           const remoteDraft = await remote.getDraft(signal)
           const issueNode = remoteDraft.data?.schema.pages[1]?.children[0]
