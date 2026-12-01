@@ -18,7 +18,7 @@ import { exampleSchema } from './fixtures/example.js'
 function fixture(display: 'cards' | 'table' = 'cards') {
   const nodes: Node[] = [
     { id: 'nd_01', kind: 'field', type: 'sample/input', typeVersion: 1, key: 'name', label: { en: 'Name' },
-      props: {}, layout: { span: 6 } },
+      placeholder: { en: 'Your name' }, props: {}, layout: { span: 6 } },
     { id: 'nd_02', kind: 'field', type: 'sample/input', typeVersion: 1, key: 'note', label: { en: 'Private note' },
       description: { en: 'A note for the team.' }, logic: { visible: "name == 'Deniz'", required: true }, props: {}, layout: { span: 6 } },
     { id: 'nd_03', kind: 'repeat', type: 'sample/repeat', typeVersion: 1, key: 'members', label: { en: 'Members' },
@@ -55,9 +55,9 @@ function testFields(pluginId: string, names: readonly string[]) {
       propsSchema: fieldNodeSchema.shape.props, defaultProps: {}, valueSchema: () => valueSchema, exprType: 'string',
       ai: { description: 'Text input' },
     })
-    fields.registerRenderer(name, ({ control, state, mode, ids, value, onBlur, onChange }: FieldRendererProps<unknown, unknown>) => (
+    fields.registerRenderer(name, ({ control, state, mode, ids, value, placeholder, onBlur, onChange }: FieldRendererProps<unknown, unknown>) => (
       <Input {...control} id={ids.input} aria-labelledby={ids.label} value={typeof value === 'string' ? value : ''}
-        disabled={!state.enabled} readOnly={mode !== 'fill' || state.readonly}
+        disabled={!state.enabled} readOnly={mode !== 'fill' || state.readonly} placeholder={placeholder}
         onBlur={onBlur} onChange={event => onChange(event.currentTarget.value)} />
     ))
   }
@@ -89,6 +89,7 @@ test('projects plugin controls, validates values and scopes edits to a repeat ro
     view.render('fill')
     const name = page.getByRole('textbox', { name: 'Name', exact: true })
     const note = page.getByRole('textbox', { name: 'Private note' })
+    await expect.element(name).toHaveAttribute('placeholder', 'Your name')
     await expect.element(note).not.toBeInTheDocument()
     await name.fill('Deniz')
     await expect.element(note).toBeRequired()

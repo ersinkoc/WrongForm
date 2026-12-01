@@ -23,6 +23,7 @@ export interface FieldRendererProps<Props, Value> {
   readonly onBlur: () => void
   readonly ids: { readonly input: string; readonly label: string; readonly description: string; readonly error: string }
   readonly control?: { readonly required: boolean; readonly 'aria-describedby'?: string; readonly 'aria-invalid'?: true }
+  readonly placeholder?: string
   readonly uploads: UploadApi
   readonly dataSource: (id: string, params: Readonly<Record<string, unknown>>) => Promise<readonly Option[]>
 }

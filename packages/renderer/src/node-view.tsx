@@ -69,10 +69,11 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
     ? t(issue.message, issue.params) : engine.interpolate(issue.message, row))
   const label = title || text(field.label) || node.key
   const help = text(node.help)
+  const placeholder = text(node.placeholder)
   return <div inert={mode === 'design'}>
     <FieldShell label={label} {...(description && { description })} {...(help && { help })} errors={errors} required={state.required}>
       {({ ids, ...control }) => field.render({
-        node, state, value: state.value, mode, locale, t, ids, control, uploads, dataSource,
+        node, state, value: state.value, mode, locale, t, ids, control, uploads, dataSource, ...(placeholder && { placeholder }),
         onChange(value) { if (writable) engine.setValue(path, value) },
         onBlur() { if (writable) engine.validate({ path }) },
       })}

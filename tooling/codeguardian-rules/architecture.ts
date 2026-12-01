@@ -98,6 +98,7 @@ function importViolation(root: string, file: string, specifier: string, typeOnly
   }
   if (group === 'plugins') {
     const manifest = readManifest(resolve(root, workspace, 'package.json'))
+    if (file.endsWith('.browser.test.tsx') && dependency === 'react-dom' && manifest.devDependencies?.[dependency]) return
     const declared = { ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies }
     const shared = allows(['@wrongform/plugin-sdk', '@wrongform/ui', '@oxog/*'], dependency)
     if (!shared && (dependency.startsWith('@wrongform/') || !Object.hasOwn(declared, dependency))) {

@@ -1,0 +1,50 @@
+import { defineRuntime } from '@wrongform/plugin-sdk/client'
+import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
+import { Input, Textarea } from '@wrongform/ui'
+import { useState } from 'react'
+import { registerTextFields } from './register.js'
+import type { ShortTextProps } from './types/text.js'
+import type { LongTextProps } from './types/textarea.js'
+
+function useTextControl<Props>(field: FieldRendererProps<Props, string>) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const editable = field.mode === 'fill' && field.state.enabled && !field.state.readonly
+  return {
+    ...field.control,
+    id: field.ids.input,
+    'aria-labelledby': field.ids.label,
+    placeholder: field.placeholder,
+    disabled: !field.state.enabled,
+    readOnly: !editable,
+    value: (editable ? draft : null) ?? field.value ?? '',
+    onChange(event: { readonly currentTarget: { readonly value: string } }) {
+      if (!editable) return
+      const { value } = event.currentTarget
+      setDraft(value)
+      field.onChange(value)
+    },
+    onBlur() {
+      setDraft(null)
+      if (editable) field.onBlur()
+    },
+  }
+}
+
+export function ShortText(field: FieldRendererProps<ShortTextProps, string>) {
+  const control = useTextControl(field)
+  const { maxLength, inputMode, autocomplete } = field.props
+  return <Input {...control} type="text" maxLength={maxLength} inputMode={inputMode} autoComplete={autocomplete} />
+}
+
+export function LongText(field: FieldRendererProps<LongTextProps, string>) {
+  const control = useTextControl(field)
+  const { rows, maxLength, autoGrow } = field.props
+  return <Textarea {...control} rows={rows} maxLength={maxLength} style={autoGrow
+    ? { fieldSizing: 'content', minBlockSize: `calc(${rows} * 1.5em + 1rem + 2px)` } : undefined} />
+}
+
+export default defineRuntime(ctx => {
+  registerTextFields(ctx)
+  ctx.fields.registerRenderer('text', ShortText)
+  ctx.fields.registerRenderer('textarea', LongText)
+})

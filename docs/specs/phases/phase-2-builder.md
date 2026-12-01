@@ -433,11 +433,20 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06
+- Bağımlılık: P2-T06, P2-T07a1
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
 - Kabul kriterleri: Conformance kit'ten geçer; her tip için klavye ve ekran okuyucu testleri.
+
+### P2-T07a1 — Tek ve çok satırlı metin alanları
+- [x] Durum
+- Bağımlılık: P2-T06
+- Referans: `04 §6, §7`, `06 §3.1, §8`, ADR 0151
+- Dosyalar: `plugins/core-fields/src/types/{text,textarea}.ts`, ortak metin tanımı, kayıt girişleri ve testleri
+- İş: Metin ile çok satırlı metnin alan tanımlarını, doğrulamasını, dışa aktarımını, paletini ve erişilebilir React denetimlerini bağla.
+- Kabul kriterleri: Runtime ve sunucu aynı metni normalleştirir. Karakter sınırı doğrudan API verisi için de uygulanır. Klavyeyle sırayla girilir. Salt okunur/gizli alan davranışı ve erişilebilir açıklama öznitelikleri korunur. İki tip conformance'dan geçer.
+- Doğrulama: Dondurulmuş kurulum, eklenti paketi ve conformance, SDK API raporu ve `pnpm verify` geçti. Chromium klavye sırasını, maske biçimini, çok satırlı alan yüksekliğini, açıklama bağlantısını ve salt okunur denetimleri doğruladı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
