@@ -7,7 +7,7 @@ import { RequestError, useApi, useResource } from '../api.js'
 import type { NavigationPage } from '../app-shell.js'
 import { useMessages } from '../i18n.js'
 import { PageHeading } from '../page-heading.js'
-import { Link, platformHomePath } from '../router.js'
+import { formsPath, Link, platformHomePath } from '../router.js'
 import styles from './overview.module.css'
 
 function Metric({ label, value, detail, icon: Icon }: {
@@ -90,6 +90,7 @@ export function Overview({ profile, pages, platform }: {
   const { t } = useMessages()
   const membership = platform ? undefined : profile.memberships.find(member => member.tenantId === profile.activeTenantId)
   const canReadOrganization = pages.some(page => page.path === '/admin/settings/general')
+  const canReadForms = pages.some(page => page.path === formsPath)
   const shortcuts = pages.filter(page => page.path !== platformHomePath && page.group === (platform ? 'platform' : 'organization')).slice(0, 4)
   const title = membership?.tenantName ?? t(platform ? 'home.platformTitle' : 'home.accountTitle')
   return <div className={styles.overview}>
@@ -100,7 +101,8 @@ export function Overview({ profile, pages, platform }: {
         <h2>{title}</h2>
         {!membership && !platform && <p>{t('home.noMemberships')}</p>}
       </div>
-      {membership && canReadOrganization && <Link href="/admin/settings/general" className={styles.heroLink}>{t('home.openSettings')}<ChevronEndIcon width={16} height={16} /></Link>}
+      {canReadForms ? <Link href={formsPath} className={styles.heroLink}>{t('forms.openLibrary')}<ChevronEndIcon width={16} height={16} /></Link>
+        : membership && canReadOrganization && <Link href="/admin/settings/general" className={styles.heroLink}>{t('home.openSettings')}<ChevronEndIcon width={16} height={16} /></Link>}
       {platform && <Link href="/admin/platform/tenants" className={styles.heroLink}>{t('home.manageOrganizations')}<ChevronEndIcon width={16} height={16} /></Link>}
     </section>
     {platform && <PlatformMetrics />}

@@ -171,7 +171,9 @@
 .content .tablePanel { inline-size: 100%; padding: 0; overflow: auto; border: 1px solid var(--admin-line); border-radius: .9rem; }
 .tablePanel > [role='region'] { border: 0; border-radius: 0; }
 .tablePanel > [role='region']:focus-visible { outline-offset: -2px; }
-.tablePanel :is(th, td) > div { padding: .65rem .95rem; border-block-end-color: var(--admin-line); }
+.tablePanel :is(th, td) { border-block-end: 1px solid var(--admin-line); }
+.tablePanel :is(th, td) > div { padding: .65rem .95rem; border-block-end: 0; }
+.tablePanel tbody tr:last-child > * { border-block-end: 0; }
 .tablePanel thead th { color: var(--wf-color-muted); font-size: .79rem; }
 .tablePanel tbody tr:hover { background: color-mix(in srgb, var(--admin-accent) 32%, transparent); }
 .tablePanel tbody tr:last-child :is(th, td) > div { border-block-end: 0; }

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createWrongformKernel, hashPassword, newId } from '@wrongform/kernel'
+import { createWrongformKernel, emptySchema, hashPassword, newId } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -747,6 +747,29 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(heading(operator, 'Platform administration')).toBeVisible()
           await operator.getByRole('link', { name: 'Back to workspace' }).click()
           await browserExpect(heading(operator, 'Other team')).toBeVisible()
+
+          await pool.query(`INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+            SELECT item.id, t.id, w.id, item.title, item.slug, item.status, $2::text::jsonb, u.id
+            FROM pg_catalog.jsonb_to_recordset($1::text::jsonb) AS item(id text, tenant text, title text, slug text, status text)
+            JOIN core.tenants t ON t.slug = item.tenant
+            JOIN core.workspaces w ON w.tenant_id = t.id AND w.parent_id IS NULL
+            CROSS JOIN core.users u WHERE u.email = 'operator@example.test'`, [JSON.stringify([
+            { id: newId('frm'), tenant: 'other', title: 'Travel request', slug: 'travel-request', status: 'draft' },
+            { id: newId('frm'), tenant: 'other', title: 'Travel archive', slug: 'travel-archive', status: 'closed' },
+            { id: newId('frm'), tenant: 'primary', title: 'Private request', slug: 'private-request', status: 'draft' },
+          ]), JSON.stringify(emptySchema('en'))])
+          await operator.getByRole('link', { name: 'Forms', exact: true }).click()
+          await browserExpect(heading(operator, 'Forms')).toBeVisible()
+          await browserExpect(operator.getByRole('rowheader', { name: /Travel request/u })).toBeVisible()
+          await browserExpect(operator.getByRole('rowheader', { name: /Private request/u })).toHaveCount(0)
+          await operator.getByLabel('Search forms').fill('travel')
+          await operator.getByRole('combobox', { name: 'Status' }).click()
+          await operator.getByRole('option', { name: 'Closed', exact: true }).click()
+          await operator.getByRole('button', { name: 'Search', exact: true }).click()
+          await browserExpect(operator.getByRole('rowheader', { name: /Travel archive/u })).toBeVisible()
+          await browserExpect(operator.getByRole('rowheader', { name: /Travel request/u })).toHaveCount(0)
+          await operator.getByRole('button', { name: 'Clear filters' }).click()
+          await browserExpect(operator.getByRole('rowheader', { name: /Travel request/u })).toBeVisible()
           expect(errors).toEqual([])
         } finally { await browser.close() }
       } finally { await server.stop() }

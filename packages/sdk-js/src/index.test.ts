@@ -1,6 +1,21 @@
 import { expect, test, vi } from 'vitest'
 import { createWrongformClient, csrfFromCookie } from './index.js'
 
+test('lists forms with encoded search, status, cursor and tenant context', async () => {
+  const form = { id: 'frm_fixture', workspaceId: 'ws_fixture', slug: 'request', title: 'Request', status: 'draft', draftRev: 4,
+    currentVersionId: null, themeId: null, createdBy: 'usr_fixture', createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T15:00:00Z' }
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ items: [form], nextCursor: 'another' }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture' })
+  const signal = new AbortController().signal
+  await expect(client.forms('next+page', signal, { q: 'a & b', status: 'draft' })).resolves.toEqual({ items: [form], nextCursor: 'another' })
+  const [path, request] = fetch.mock.calls[0] ?? []
+  const url = new URL(String(path), 'https://forms.example.test')
+  expect(url.pathname).toBe('/api/v1/forms')
+  expect(Object.fromEntries(url.searchParams)).toEqual({ cursor: 'next+page', q: 'a & b', status: 'draft' })
+  expect(new Headers(request?.headers).get('x-wf-tenant')).toBe('tnt_fixture')
+  expect(request?.signal).toBe(signal)
+})
+
 test('encodes an audit filter alongside the cursor and keeps the tenant and abort signal', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ items: [], nextCursor: null }))
   const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture' })

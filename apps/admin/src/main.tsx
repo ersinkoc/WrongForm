@@ -12,12 +12,13 @@ import { ApiProvider, RequestError, TenantScope, useApi, useResource } from './a
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { afterLogin, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, useRoute } from './router.js'
+import { afterLogin, formsPath, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, useRoute } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { WorkspaceEntry } from './pages/auth/workspace-entry.js'
 import { Overview } from './pages/overview.js'
 
 const Login = lazy(() => import('./pages/auth/login.js'))
+const FormList = lazy(() => import('./pages/forms/list.js'))
 const Setup = lazy(() => import('./pages/setup/setup.js'))
 const Invitation = lazy(() => import('./pages/auth/invitation.js'))
 const Security = lazy(() => import('./pages/auth/totp.js'))
@@ -36,10 +37,12 @@ const PlatformJobs = lazy(() => import('./pages/platform/jobs.js'))
 interface ProtectedPage extends NavigationPage {
   readonly component?: ComponentType
   readonly permission?: string
+  readonly allowWorkspace?: boolean
 }
 
 const pages: readonly ProtectedPage[] = [
   { path: homePath, label: 'navigation.home', icon: GridIcon },
+  { path: formsPath, label: 'navigation.forms', icon: FileIcon, component: FormList, permission: 'forms:read', allowWorkspace: true },
   { path: '/admin/settings/general', label: 'navigation.general', component: Organization, group: 'organization', icon: BuildingIcon, permission: 'tenant:read' },
   { path: '/admin/settings/members', label: 'navigation.members', component: Members, group: 'organization', icon: UsersIcon, permission: 'members:manage' },
   { path: '/admin/settings/roles', label: 'navigation.roles', component: Roles, group: 'organization', icon: ShieldIcon, permission: 'roles:manage' },
@@ -57,7 +60,9 @@ const pages: readonly ProtectedPage[] = [
 
 function allowed(profile: AccountProfile, page: ProtectedPage): boolean {
   if (page.group === 'platform') return profile.user.isPlatformAdmin
-  return !page.permission || (profile.activeTenantId !== null && profile.permissions.tenant.includes(page.permission))
+  const { permission } = page
+  return !permission || (profile.activeTenantId !== null && (profile.permissions.tenant.includes(permission)
+    || (page.allowWorkspace === true && Object.values(profile.permissions.workspaces).some(grants => grants.includes(permission)))))
 }
 
 function Loading() {
@@ -130,7 +135,7 @@ function Admin() {
   if (current?.path === homePath && !profile.memberships.length && profile.user.isPlatformAdmin) {
     return <PublicFrame><Redirect path={platformHomePath} /></PublicFrame>
   }
-  if ((current?.path === homePath || current?.group === 'organization') && !profile.activeTenantId && profile.memberships.length) {
+  if ((current?.path === homePath || current?.permission) && !profile.activeTenantId && profile.memberships.length) {
     return <PublicFrame><WorkspaceEntry profile={profile} destination={pathname + url.search + url.hash} /></PublicFrame>
   }
   const visible = pages.filter(page => allowed(profile, page) && (page.group === 'account' || (page.group === 'platform') === platform))

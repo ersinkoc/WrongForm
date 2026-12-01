@@ -506,11 +506,20 @@ interface AiProviderDef {
 
 ### P2-T18 — Form listesi ve workspace gezinmesi
 - [ ] Durum
-- Bağımlılık: P2-T03
+- Bağımlılık: P2-T03, P2-T18a
 - Referans: `07 §4.4`
 - Dosyalar: `apps/admin/src/pages/forms/{list,create-dialog}.tsx`
 - İş: workspace ağacı, form kartları/listesi (durum, son düzenleme, versiyon), arama, filtre, oluşturma (boş, şablon, JSON içe aktarma, AI), çoğaltma, arşivleme.
 - Kabul kriterleri: 1.000 formlu tenant'ta liste < 300 ms (sayfalı).
+
+### P2-T18a — Çalışma alanında form kütüphanesi
+- [x] Durum
+- Bağımlılık: P2-T03a
+- Referans: `07 §4.4`, `02 §7`, ADR 0146
+- Dosyalar: `apps/admin/src/pages/forms/list.tsx`, yönetim gezinmesi ve çevirileri, `packages/sdk-js/src/{index,schemas}.ts`, yönetim tarayıcı testi
+- İş: Yetkili kullanıcıya form genel bakışını aç. Form adı ve slug araması, durum filtresi, tarih ve cursor sayfalamasını HTTP listesine bağla.
+- Kabul kriterleri: Gerçek tarayıcıda kuruluşun formları görünür. Arama ve durum filtresi birlikte çalışır, temizlendiğinde liste ilk sayfaya döner. Başka kuruluşa ait veya yetkisiz formlar görünmez.
+- Doğrulama: `pnpm verify` ve derleme geçti. PostgreSQL koşusundaki 56 test, kuruluş kapsamlı Chromium gezinmesini, birleşik filtreyi ve temizlemeyi doğruladı. Demo masaüstü ve 390 piksel mobil görünümünde açıldı.
 
 ### P2-T19 — Çıkış kapısı E2E senaryosu
 - [ ] Durum
