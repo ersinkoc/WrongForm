@@ -1,9 +1,10 @@
 import { paletteLabel } from '@wrongform/builder-core'
-import type { BuilderField, Node, NodeId, Op } from '@wrongform/builder-core'
+import type { BuilderField, BuilderProperty, Node, NodeDefinition, NodeId, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, DropdownMenu, Field, FileIcon, IconButton, Input, LayersIcon, MoreIcon, NumberIcon, SearchIcon, Select, StarIcon, Switch, Tabs, TextIcon, TrashIcon } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { DraggableField } from './canvas.js'
+import { FieldOptions } from './field-options.js'
 import styles from './builder.module.css'
 
 type Translate = FormViewProps['t']
@@ -104,10 +105,12 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, save, t }: {
+export function Inspector({ node, label, locale, properties, definition, save, t }: {
   readonly node: Node | undefined
   readonly label: string
   readonly locale: string
+  readonly properties: readonly BuilderProperty[] | undefined
+  readonly definition: NodeDefinition | undefined
   readonly save: (ops: readonly Op[], label: string) => void
   readonly t: Translate
 }) {
@@ -117,7 +120,7 @@ export function Inspector({ node, label, locale, save, t }: {
   </div>
   const span = node.layout.span
   const widths = [...new Set([...sizes, span])].sort((a, b) => a - b)
-  return <div className="grid min-w-0 gap-5">
+  const general = <div className="grid min-w-0 gap-5">
     <LabelEditor key={node.id} node={node} label={label} locale={locale} save={save} t={t} />
     <div className={styles.inspectorSection}>
       <h3>{t('builder.layout')}</h3>
@@ -133,6 +136,16 @@ export function Inspector({ node, label, locale, save, t }: {
       </Field>}
     </div>
   </div>
+  return properties?.length && definition ? <Tabs.Root key={node.id} defaultValue="general">
+    <Tabs.List aria-label={t('builder.inspector')} className={styles.toolTabs}>
+      <Tabs.Trigger value="general">{t('builder.general')}</Tabs.Trigger>
+      <Tabs.Trigger value="options">{t('builder.fieldOptions')}</Tabs.Trigger>
+    </Tabs.List>
+    <Tabs.Content value="general" className={styles.toolPanel}>{general}</Tabs.Content>
+    <Tabs.Content value="options" className={styles.toolPanel}>
+      <FieldOptions node={node} properties={properties} definition={definition} save={save} t={t} />
+    </Tabs.Content>
+  </Tabs.Root> : general
 }
 
 function LabelEditor({ node, label, locale, save, t }: {

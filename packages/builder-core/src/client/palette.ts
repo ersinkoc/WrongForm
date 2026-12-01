@@ -1,5 +1,7 @@
 import { newId, nodeTypeSchema, resolveText } from '@wrongform/schema'
 import type { FieldNode, NodeType, Page, Text } from '@wrongform/schema'
+import { catalogProperties } from './catalog-properties.js'
+import type { BuilderProperty } from './catalog-properties.js'
 
 export interface BuilderField {
   readonly id: NodeType
@@ -7,12 +9,15 @@ export interface BuilderField {
   readonly icon?: string
   readonly label: Text
   readonly defaultProps: FieldNode['props']
+  readonly properties?: readonly BuilderProperty[]
 }
 
-export function parseBuilderField(entry: Omit<BuilderField, 'id'> & { readonly id: string }): BuilderField | undefined {
+export function parseBuilderField(entry: Omit<BuilderField, 'id' | 'properties'> & { readonly id: string; readonly propsSchema?: unknown }): BuilderField | undefined {
   const type = nodeTypeSchema.safeParse(entry.id)
-  return type.success ? { id: type.data, version: entry.version, label: entry.label, defaultProps: entry.defaultProps,
-    ...(entry.icon && { icon: entry.icon }) } : undefined
+  if (!type.success) return
+  const properties = catalogProperties(entry.propsSchema)
+  return { id: type.data, version: entry.version, label: entry.label, defaultProps: entry.defaultProps,
+    ...(entry.icon && { icon: entry.icon }), ...(properties.length && { properties }) }
 }
 
 export function paletteLabel(label: Text, locale: string): string {

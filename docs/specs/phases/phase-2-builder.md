@@ -179,6 +179,7 @@ interface BuilderStore {
 - **Kısayollar:** `Ctrl/Cmd+Z/Y`, `Ctrl/Cmd+C/V/D` (çoğalt), `Delete`, `Ctrl/Cmd+K` (AI komutu), `Ctrl/Cmd+G` (seçileni section'a sar), `Alt+↑/↓` (taşı), `/` (palet araması).
 - **Alan eylemleri:** Tek seçili öğe, ayarlar menüsünden veya metin denetimlerinin dışında klavye kısayollarıyla çoğaltılır ve taslaktan kaldırılır. Kopya aynı ebeveyn içerisinde hemen sonraki sıraya eklenir ve seçilir. Her iki eylem de taslak geçmişinden geri alınır. Bkz. [ADR 0164](../../adr/0164-field-actions-in-inspector.md).
 - **Inspector:** Genel (etiket, açıklama, yardım, placeholder — dil seçicili; key; tip değiştirme), Doğrulama (zorunlu, validator listesi, mesajlar), Mantık (görünür/aktif/zorunlu/salt okunur/hesaplanan/varsayılan için kural editörü), Görünüm (span, yeni satır, tipin props'u — eklentinin inspector'ı veya otomatik form), Baskı (gizle, sayfa kırılımı, birlikte tut, baskı etiketi), Gelişmiş (sensitive, analitik hariç, blok bağlantısı, node id).
+- **Alan seçenekleri:** Etkin tip ve sürümün katalog şeması temel denetimleri oluşturur. Alan seçenekleri bir bütün olarak vld ile doğrulanır ve tek taslak işlemiyle kaydolur. Bkz. [ADR 0171](../../adr/0171-scalar-field-options-in-inspector.md).
 - **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
 - **Eklenti genişletmeleri:** `builderPanels` (sol/sağ panele sekme), `builderLints` (linter kuralları), `palette.add`.
 - **Giriş:** Form ayrıntısındaki düzenleyici bağlantısı `/admin/forms/:formId/builder` belgesini açar. Yetkili oturumun etkin eklentilerinden `builder` ve `runtime` modülleri aynı import map'e eklenir. Canvas, kayıtlı runtime denetimlerini kullanır. Standart Docker kurulumunda `core-fields` paketlenir. Bu sürüm kuruluysa yeni kuruluşun alan paleti oluşturma işlemi sırasında açılır. Bkz. [ADR 0156](../../adr/0156-builder-entry-and-plugin-modules.md) ve [ADR 0157](../../adr/0157-default-core-fields-on-provision.md).
@@ -596,11 +597,20 @@ interface AiProviderDef {
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum
-- Bağımlılık: P2-T08
+- Bağımlılık: P2-T08, P2-T09a
 - Referans: §2.6, `06 §8`
 - Dosyalar: `packages/builder-react/src/inspector/*`, `auto-props-form.tsx`, `translation-mode.tsx`
 - İş: sekmeler, i18n metin editörü, key düzenleme (yayınlanmış key uyarısı), tip değiştirme (`node.changeType` + `migrateProps` veya uyumlu props eşlemesi), propsSchema'dan otomatik form (vld şema yürüyücüsü), validator listesi editörü, çeviri modu ve eksik çeviri listesi.
 - Kabul kriterleri: Her çekirdek tipin tüm props'u inspector'dan düzenlenebilir (otomatik test: propsSchema alanları ↔ inspector kontrolleri).
+
+### P2-T09a — Temel alan seçeneklerini düzenle
+- [x] Durum
+- Bağımlılık: P2-T08ad, P2-T07a3
+- Referans: §2.6, `06 §3.1, §8`, ADR 0171
+- Dosyalar: SDK katalog alan şeması, builder-core katalog özellikleri, builder-react ayarlar paneli, yönetim çevirileri, Chromium senaryosu
+- İş: Alan seçenekleri sekmesinde metin, sayı, tam sayı, boolean ve metin enum özelliklerini göster. Eşleşen tipin vld şemasıyla toplu doğrula.
+- Kabul kriterleri: Sayı alanının alt ve üst sınırı ile birimi birlikte düzenlenir. Geçersiz sınırlar revizyon üretmez. Geçerli ayarlar önizlemede görünür ve geri alınır. Gösterilemeyen özellikler değişmeden saklanır.
+- Doğrulama: Üretim ve Vite Chromium senaryolarında sayı sınırları, birimi ve binlik ayırıcı, derecelendirme simgesi ve geri alma sınandı. Geçersiz seçenekler PostgreSQL revizyonunu değiştirmedi. 5 hedef test ve `pnpm verify --maxWorkers=2` ile 1.434 test geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T10 — Kural editörü
 - [ ] Durum

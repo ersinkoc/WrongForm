@@ -23,3 +23,20 @@ test('makes independent empty pages for the draft', () => {
   expect(second.id).not.toBe(first.id)
   expect(second.children).not.toBe(first.children)
 })
+
+test('describes supported scalar catalog options and skips complex or unsafe properties', () => {
+  const field = parseBuilderField({
+    id: 'core-fields/number', version: 1, label: { en: 'Number' }, defaultProps: {},
+    propsSchema: { type: 'object', required: ['position'], properties: {
+      min: { type: 'number' }, position: { type: 'integer', minimum: 1, maximum: 10 },
+      style: { type: 'string', enum: ['decimal', 'grouped'] }, grouped: { type: 'boolean', default: false },
+      options: { type: 'array' }, constructor: { type: 'string' },
+    } },
+  })
+  expect(field?.properties).toEqual([
+    expect.objectContaining({ name: 'min', kind: 'number', required: false }),
+    expect.objectContaining({ name: 'position', kind: 'integer', required: true, minimum: 1, maximum: 10 }),
+    expect.objectContaining({ name: 'style', kind: 'enum', options: ['decimal', 'grouped'] }),
+    expect.objectContaining({ name: 'grouped', kind: 'boolean', defaultValue: false }),
+  ])
+})

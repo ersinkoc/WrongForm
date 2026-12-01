@@ -51,6 +51,7 @@ const builderField = v.object({
   id: v.string().min(1), kind: v.enum(['field', 'display', 'section', 'repeat']),
   version: v.number().int().positive(), category: v.string(), icon: v.string(),
   label: v.record(v.string()), defaultProps: v.record(v.json<JsonValue>()),
+  propsSchema: v.record(v.unknown()).optional(),
 })
 export const builderCatalog = v.object({ fields: v.array(builderField) })
 export type BuilderCatalogField = v.infer<typeof builderField>

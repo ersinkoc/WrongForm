@@ -28,4 +28,5 @@ export {
 export type { PresenceMember, RealtimeClientMessage, RealtimeFrameError, RealtimeServerMessage } from './client/realtime-protocol.js'
 export { newBuilderField, newBuilderPage, paletteLabel, parseBuilderField } from './client/palette.js'
 export type { BuilderField } from './client/palette.js'
+export type { BuilderProperty } from './client/catalog-properties.js'
 export type { FormSchema, Node, NodeId, PageId } from '@wrongform/schema'

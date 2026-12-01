@@ -205,7 +205,10 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
 
   const tools = (drag = false) => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds}
     label={label} add={add} pick={pick} edit={edit} drag={drag} t={t} />
-  const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm} save={save} t={t} />
+  const properties = selected && fields.find(field => field.id === selected.type && field.version === selected.typeVersion)?.properties
+  const definition = selected && registry(selected.type, selected.typeVersion)
+  const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}
+    properties={properties} definition={definition} save={save} t={t} />
   const actions = (compact: boolean) => <FieldActions enabled={edit && Boolean(selected)} act={actOnField} t={t}
     focusAfterRemove={() => (compact ? drawerClose.current : inspectorTitle.current)?.focus()} />
   const pages = <nav className={styles.pages} aria-label={t('builder.pages')}>
