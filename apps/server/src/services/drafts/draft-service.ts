@@ -35,6 +35,9 @@ async function writeCommit(sql: SqlExecutor, scope: FormScope, formId: string, i
     INSERT INTO core.form_ops (form_id, tenant_id, tx_id, source, actor_id, rev, op_id, kind, payload, inverse)
     SELECT $2, $1, $3, $4, $5, item.rev, item.op_id, item.kind, item.payload, item.inverse
     FROM pg_catalog.jsonb_to_recordset($6::text::jsonb) AS item(rev bigint, op_id text, kind text, payload jsonb, inverse jsonb)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM core.form_pruned_op_ids WHERE tenant_id = $1 AND form_id = $2 AND op_id = item.op_id
+    )
     ON CONFLICT (tenant_id, form_id, op_id) DO NOTHING RETURNING op_id
   `, [scope.tenantId, formId, input.txId, input.source, scope.actor.id, JSON.stringify(rows)])
   if (inserted.length !== rows.length) throw new WfError('conflict.form_operation', 'An operation ID is already in use')

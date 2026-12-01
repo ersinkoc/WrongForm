@@ -81,6 +81,7 @@ interface WrongformConfig {
   storage: { default: string }             // Faz 3
   smtp?: { url: string; from: string }     // notify-smtp platform varsayılanı
   security: { sessionTtlHours: number; mfaRequiredForPlatformAdmins: boolean; trustedProxies: string[] }
+  maintenance?: { pruneDraftHistory: boolean }
   telemetry?: { otlpEndpoint?: string }
 }
 ```
@@ -100,6 +101,7 @@ Ortam değişkenleri dosyadaki eşleşen alanları geçersiz kılar. Verilmeyen 
 | `PLUGINS`, `STORAGE_DEFAULT` | `plugins`, `storage.default` | JSON dizisi, metin |
 | `SMTP_URL`, `SMTP_FROM` | `smtp.url`, `smtp.from` | Metin |
 | `SECURITY_SESSION_TTL_HOURS`, `SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS`, `SECURITY_TRUSTED_PROXIES` | `security.sessionTtlHours`, `security.mfaRequiredForPlatformAdmins`, `security.trustedProxies` | Tam sayı, boolean, JSON dizisi |
+| `MAINTENANCE_PRUNE_DRAFT_HISTORY` | `maintenance.pruneDraftHistory` | Boolean, varsayılan kapalı |
 | `TELEMETRY_OTLP_ENDPOINT` | `telemetry.otlpEndpoint` | Metin |
 
 EnvGuard metin, tam sayı, boolean ve JSON girdilerini okur. Eşleşmeyen ortam değişkenleri yoksayılır. Birleşik nesne katı vld şemasından geçer ve varsayılanlar bu adımda uygulanır. Başarılı doğrulamadan sonra açık `--mode` seçeneği modu belirler.

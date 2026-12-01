@@ -97,7 +97,7 @@ Uzak geçmiş `{ rev, txId, opId, op }` kayıtlarından oluşur ve `baseRev + 1`
 - `baseRev` veya `sinceRev` sunucudan ilerideyse, 1.000 revizyondan fazla gerideyse, geçmiş eksikse veya bir işlem grubunun ortasına denk geliyorsa `409 conflict.resync_required` döner. Uygulanmış veya tamamen reddedilmiş işlem grubunun makbuzu aynı doğrulanmış aktöre ilk sonucu döndürür.
 - Tenant'a etkin eklentiler mevcut DB transaction'ında çözülür. Alan tipi doğrulaması kayıtlı tam tip ve sürümle yapılır. Hook, mevcut op kimliklerini ve sırasını koruyarak op gövdesini değiştirebilir. Bir hook hatası tüm yazımı geri alır. Bkz. [ADR 0137](../../adr/0137-persisted-draft-transactions.md).
 - `mode: 'compensation'`, form satırı kilitliyken `baseRev` eşitliği ister. Araya işlem girdiyse `revision_changed` ret makbuzu yazılır. Hook böyle bir grubu veto edebilir. Op gövdesini değiştirirse grup `compensation_modified` ile reddedilir. Bkz. [ADR 0143](../../adr/0143-builder-undo-redo.md).
-- Op log kırpma: yayınlanmış bir versiyondan önceki ve 30 günden eski op'lar `form_ops`'tan silinebilir (geçmiş, versiyonlardan izlenir).
+- Op log kırpma: kurulumda açılırsa, en son yayının kapsadığı ve son 1.000 revizyonun dışında kalan 30 günden eski tam işlem grupları `form_ops`'un başından silinir. Makbuzlar, yayın sürümleri ve güncel taslak korunur. Bkz. [ADR 0139](../../adr/0139-draft-history-retention.md).
 
 ### 2.4 Realtime protokolü
 
@@ -312,13 +312,16 @@ interface AiProviderDef {
 - Doğrulama: `pnpm verify --maxWorkers=2` 1.322 testle, `pnpm test:db --maxWorkers=2` 56 testle geçti. Etkin katkılar, tenant blok sürümleri, çalışma alanı erişimi ve değişmeden kalan taslak revizyonu gerçek PostgreSQL üzerinde doğrulandı. Üretim paketi iki rotayı da yükledi. Yerel denetim yedi npm sürümüne geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T03d — Düzenleme geçmişinin saklanması
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P2-T03b
 - Referans: §2.3, [ADR 0139](../../adr/0139-draft-history-retention.md)
-- İş: Saklama ve silme kararı insan onayı bekliyor. Onaydan sonra günlük geçmiş kırpma işi ve PostgreSQL kabul testleri eklenir.
+- Dosyalar: `apps/server/src/services/drafts/`, iş ve yapılandırma bağlantısı, `packages/kernel/migrations/0022_draft_history_retention.sql`, Drizzle modeli ve PostgreSQL kabul testi
+- İş: Onaylı saklama politikası, varsayılanı kapalı günlük iş, form kilidi ve tam işlem grubu sınırı.
+- Kabul kriterleri: Yalnız yaş, yayın ve 1.000 revizyon koşullarını sağlayan tam önek silinir. Yeniden çalıştırma ve eşzamanlı düzenleme güvenlidir. Yayın, makbuz ve güncel taslak aynı kalır. Eski aralık 409, ilk makbuz tekrar okunabilir.
+- Doğrulama: `pnpm verify`, üretim derlemesi ve 56 PostgreSQL testi geçti. Gerçek iş çizelgesi, kilitli formun atlanması, tam işlem grubu, yayın ve revizyon sınırları, tekrar ve geri kapatma doğrulandı. Demo ayarı kapalı ve iş çizelgesi boş.
 
 ### P2-T03 — Forms API ve draft servisi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T03a, P2-T03b, P2-T03c, P2-T03d
 - Referans: §2.3, `07 §4.4`, `03 §5`
 - Dosyalar: `apps/server/src/services/forms/*`, `services/drafts/*`, migration'lar (themes, forms, form_ops, form_versions, blocks, block_versions, templates, comments)

@@ -1,13 +1,14 @@
 import { v } from '@oxog/vld'
 import { createBuilderStore, createHttpBuilderTransport } from '@wrongform/builder-core'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createDraftRoutes, createHttpApp, createSessionAuthenticator, sessionCookies, startServer } from '@wrongform/server'
+import { createDraftRoutes, createHttpApp, createSessionAuthenticator, sessionCookies, startConfiguredServer, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
+import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serializes draft revisions and replays actor-bound receipts over HTTP', async () => {
-  await withTestDatabase(async ({ pool, connection }) => {
+  await withTestDatabase(async ({ pool, connection, url }) => {
     await runCoreMigrations(pool)
     const tenant = newId('tnt')
     const workspace = newId('ws')
@@ -176,8 +177,96 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serializes draft revis
       expect(await read(await compensation(1_027, 'modified-undo', 'rewrite-undo', false))).toEqual({
         rev: 1_027, applied: [], transformed: [], rejected: [{ opId: 'rewrite-undo', code: 'compensation_modified' }],
       })
+
+      const anotherTenant = newId('tnt')
+      const anotherWorkspace = newId('ws')
+      const unpublishedForm = newId('frm')
+      const recentForm = newId('frm')
+      await pool.query("INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1, 'draft-other', 'Other', 'active', 'draft-test')", [anotherTenant])
+      await pool.query("INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1, $2, 'Other')", [anotherWorkspace, anotherTenant])
+      await pool.query(`
+        INSERT INTO core.forms (id, tenant_id, workspace_id, slug, title, status, draft_schema, created_by, draft_rev)
+        VALUES ($1, $3, $4, 'unpublished', 'Unpublished', 'draft', $7::jsonb, $8, 1004),
+          ($2, $5, $6, 'recent', 'Recent', 'published', $7::jsonb, $8, 1004)
+      `, [unpublishedForm, recentForm, tenant, workspace, anotherTenant, anotherWorkspace, initial, editor])
+      await pool.query(`
+        INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+        VALUES ($1, $4, $5, 1, $7::jsonb, 'first', '{}', 0, $8),
+          ($2, $4, $5, 2, $7::jsonb, 'latest', '{}', 27, $8),
+          ($3, $9, $6, 1, $7::jsonb, 'recent-version', '{}', 3, $8)
+      `, [newId('ver'), newId('ver'), newId('ver'), tenant, form, recentForm, initial, editor, anotherTenant])
+      await pool.query(`
+        UPDATE core.form_ops SET created_at = statement_timestamp() - interval '31 days'
+        WHERE tenant_id = $1 AND form_id = $2 AND rev <= 23 AND rev <> 22
+      `, [tenant, form])
+      for (const [tenantId, formId] of [[tenant, unpublishedForm], [anotherTenant, recentForm]] as const) {
+        await pool.query(`
+          INSERT INTO core.form_ops (form_id, tenant_id, rev, op_id, tx_id, source, kind, payload, inverse, created_at)
+          SELECT $2, $1, n, 'test-' || n, CASE WHEN n IN (3, 4) THEN 'group' ELSE 'group-' || n END,
+            'system', 'form.set', '{}', '[]', statement_timestamp() - interval '31 days'
+          FROM generate_series(1, 6) n
+        `, [tenantId, formId])
+      }
+
+      const draftBefore = await read(await request('/draft'))
+      const receiptsBefore = await pool.query('SELECT * FROM core.form_transactions WHERE tenant_id = $1 ORDER BY form_id, tx_id', [tenant])
+      const versionsBefore = await pool.query('SELECT * FROM core.form_versions ORDER BY id')
+      const name = 'core.retention.run'
+      const schedules = () => pool.query('SELECT cron, timezone, key FROM pgboss.schedule WHERE name = $1', [name])
+      const runWorker = async (enabled: boolean) => {
+        const queue = new PostgresJobQueue(url, () => {})
+        const worker = await startConfiguredServer({
+          config: { publicUrl: 'https://draft.example.test', mode: 'worker', database: { url }, storage: { default: 'local' },
+            masterKey: Buffer.alloc(32, 46).toString('base64'), ...(enabled && { maintenance: { pruneDraftHistory: true } }) },
+          database: identityDatabase(pool, ['jobs', 'outbox', 'migrations', 'plugins']), directory: process.cwd(), installationPool: pool,
+          queue, subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} },
+        })
+        return { queue, worker }
+      }
+      function revisions(tenantId: string, formId: string) {
+        return pool.query('SELECT rev::int FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2 ORDER BY rev', [tenantId, formId])
+          .then(rows => rows.map(row => row.rev))
+      }
+      const disabled = await runWorker(false)
+      try {
+        expect(await schedules()).toEqual([])
+        expect((await revisions(tenant, form))[0]).toBe(1)
+      } finally { await disabled.worker.stop() }
+
+      const enabled = await runWorker(true)
+      const tick = async (key: string) => {
+        const id = await enabled.queue.send(name, { kind: 'cron' }, { singletonKey: key, retryLimit: 0 })
+        expect(id).toBeTruthy()
+        await expect.poll(async () => (await pool.query('SELECT state FROM pgboss.job WHERE name = $1 AND id = $2', [name, id]))[0]?.state,
+          { timeout: 5000 }).toBe('completed')
+      }
+      try {
+        expect(await schedules()).toEqual([{ cron: '0 3 * * *', timezone: 'UTC', key: 'wrongform-core' }])
+        await pool.transaction(async sql => {
+          await sql.query('SELECT id FROM core.forms WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [tenant, form])
+          await tick('locked')
+          expect((await revisions(tenant, form))[0]).toBe(1)
+        })
+        expect(await revisions(anotherTenant, recentForm)).toEqual([3, 4, 5, 6])
+        expect(await revisions(tenant, unpublishedForm)).toEqual([1, 2, 3, 4, 5, 6])
+        await tick('unlocked')
+        expect(await revisions(tenant, form)).toEqual([21, 22, 23, 1025, 1026, 1027])
+        expect(await database.withTenant(tenant, sql => sql.query("SELECT DISTINCT tenant_id FROM core.form_pruned_op_ids")))
+          .toEqual([{ tenant_id: tenant }])
+        expect(await pool.query('SELECT count(*)::int AS count FROM core.form_pruned_op_ids')).toEqual([{ count: 22 }])
+        await tick('repeat')
+        expect(await pool.query('SELECT count(*)::int AS count FROM core.form_pruned_op_ids')).toEqual([{ count: 22 }])
+        expect(await read(await request('/draft'))).toEqual(draftBefore)
+        expect(await pool.query('SELECT * FROM core.form_transactions WHERE tenant_id = $1 ORDER BY form_id, tx_id', [tenant])).toEqual(receiptsBefore)
+        expect(await pool.query('SELECT * FROM core.form_versions ORDER BY id')).toEqual(versionsBefore)
+        expect(await read(await request('/ops?sinceRev=1'), 409)).toMatchObject({ code: 'conflict.resync_required' })
+        expect(await read(await submit(0, 'insert-0', firstBodies[0] ?? []))).toEqual(receipts[0])
+        expect(await read(await submit(1027, 'reuse-pruned-id', [flag('insert-0')]), 409)).toMatchObject({ code: 'conflict.form_operation' })
+      } finally { await enabled.worker.stop() }
+      const restored = await runWorker(false)
+      try { expect(await schedules()).toEqual([]) } finally { await restored.worker.stop() }
     } finally {
       try { await listener.unlisten() } finally { await server.stop() }
     }
   })
-}, 35_000)
+}, 45_000)

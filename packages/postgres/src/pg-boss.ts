@@ -40,10 +40,11 @@ export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue, 
     return this.#boss.send(name, data, options)
   }
 
-  configureCron(name: string, cron: string | null): Promise<void> {
+  configureCron(name: string, cron: string | null, scope: 'plugin' | 'core' = 'plugin'): Promise<void> {
+    const key = scope === 'core' ? 'wrongform-core' : PLUGIN_CRON_KEY
     return cron === null
-      ? this.#boss.unschedule(name, PLUGIN_CRON_KEY)
-      : this.#boss.schedule(name, cron, { kind: 'cron' }, { tz: 'UTC', key: PLUGIN_CRON_KEY })
+      ? this.#boss.unschedule(name, key)
+      : this.#boss.schedule(name, cron, { kind: 'cron' }, { tz: 'UTC', key })
   }
 
   async listCronQueues(): Promise<readonly string[]> {

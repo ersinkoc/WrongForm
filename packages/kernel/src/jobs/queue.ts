@@ -50,7 +50,7 @@ export interface CronQueueJob extends Omit<QueueSendOptions, 'startAfter'> {
 export interface PluginJobQueue extends Pick<WorkerJobQueue, 'work'> {
   ensurePluginQueue(name: string): Promise<void>
   send(name: string, data: JobPayload, options: QueueSendOptions): Promise<string | null>
-  configureCron(name: string, cron: string | null): Promise<void>
+  configureCron(name: string, cron: string | null, scope?: 'plugin' | 'core'): Promise<void>
   listCronQueues(): Promise<readonly string[]>
   writeCronJobs(name: string, jobs: readonly CronQueueJob[], transaction: SqlExecutor): Promise<void>
 }

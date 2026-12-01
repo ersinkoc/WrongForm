@@ -44,6 +44,15 @@ test('supports an environment-only installation', async () => {
   })
 })
 
+test('requires a boolean opt-in for draft history retention', async () => {
+  expect((await loadWrongformConfig({ directory, env: minimumEnv })).maintenance).toBeUndefined()
+  const enable = { ...minimumEnv, WRONGFORM_MAINTENANCE_PRUNE_DRAFT_HISTORY: 'true' }
+  await expect(loadWrongformConfig({ directory, env: enable }))
+    .resolves.toMatchObject({ maintenance: { pruneDraftHistory: true } })
+  await expect(loadWrongformConfig({ directory, env: { ...enable, WRONGFORM_MAINTENANCE_PRUNE_DRAFT_HISTORY: 'invalid' } }))
+    .rejects.toMatchObject({ code: 'validation.wrongform_config_env' })
+})
+
 test('selects only the explicit file and continues accepting extensionless JSON', async () => {
   await writeFile(join(directory, 'wrongform.config.ts'), 'throw new Error("Do not load the default");')
   const file = join(directory, 'distribution')

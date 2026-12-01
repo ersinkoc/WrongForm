@@ -11,7 +11,7 @@ type DraftSchema = ReturnType<typeof baseSchema>
 const storedDraft = v.strictObject({ workspaceId: v.string(), rev: v.string(), schema: v.unknown() })
 const storedOp = draftEnvelopeSchema.extend({ rev: v.string(), txId: v.string(), inverse: v.array(opSchema) })
 type HistoryItem = RevisionedOp & { readonly inverse: readonly Op[] }
-const historyLimit = 1_000
+export const draftHistoryLimit = 1_000
 
 function baseSchema(value: unknown) {
   const parsed = migrateSchema(value)
@@ -38,7 +38,7 @@ export function resync(): never {
 }
 
 export async function readDraftHistory(tx: SqlExecutor, tenantId: string, formId: string, baseRev: number, head: number): Promise<HistoryItem[]> {
-  if (baseRev > head || head - baseRev > historyLimit) return resync()
+  if (baseRev > head || head - baseRev > draftHistoryLimit) return resync()
   if (baseRev === head) return []
   const rows = await tx.query(`
     SELECT rev::text AS rev, tx_id AS "txId", op_id AS "opId", payload AS op, inverse

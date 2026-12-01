@@ -15,6 +15,7 @@ import { startServer } from './main.js'
 import type { ServerOptions } from './main.js'
 import { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-routes.js'
 import { createDraftRoutes } from './services/drafts/draft-routes.js'
+import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createAuthProvidersRoute } from './services/identity/auth-providers.js'
 import { createTenantAuthenticator } from './services/identity/api-key-http.js'
@@ -152,6 +153,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries, queue, subscribe,
         report: stage => hookLogger.error({ stage }, 'Event worker operation failed') },
       reportJobFailure: stage => hookLogger.error({ stage }, 'Plugin job failed'),
+      startDraftHistory: () => startDraftHistoryWorker(database, queue, config.maintenance?.pruneDraftHistory === true),
       rateLimitCleanup: { limiter: rateLimiter, reportFailure: () => hookLogger.error({}, 'Rate limit cleanup failed') },
     }
     if (httpOptions === null) processOptions = { ...base, mode: 'worker', worker }

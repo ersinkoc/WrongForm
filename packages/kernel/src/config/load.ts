@@ -24,6 +24,7 @@ const environmentFields = Object.entries({
   SECURITY_SESSION_TTL_HOURS: ['security.sessionTtlHours', 'integer'],
   SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS: ['security.mfaRequiredForPlatformAdmins', 'boolean'],
   SECURITY_TRUSTED_PROXIES: ['security.trustedProxies', 'json'],
+  MAINTENANCE_PRUNE_DRAFT_HISTORY: ['maintenance.pruneDraftHistory', 'boolean'],
   TELEMETRY_OTLP_ENDPOINT: ['telemetry.otlpEndpoint', 'string'],
 } as const)
 

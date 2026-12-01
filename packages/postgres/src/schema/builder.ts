@@ -80,6 +80,16 @@ export const formTransactions = core.table('form_transactions', {
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 
+export const formPrunedOpIds = core.table('form_pruned_op_ids', {
+  tenantId: text('tenant_id').notNull(),
+  formId: text('form_id').notNull(),
+  opId: text('op_id').notNull(),
+}, table => [
+  primaryKey({ name: 'form_pruned_op_ids_pkey', columns: [table.tenantId, table.formId, table.opId] }),
+  foreignKey({ name: 'form_pruned_op_ids_tenant_id_form_id_fkey', columns: [table.tenantId, table.formId], foreignColumns: [forms.tenantId, forms.id] }),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
 export const formVersions = core.table('form_versions', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull(),

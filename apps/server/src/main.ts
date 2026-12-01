@@ -10,6 +10,7 @@ type Stop = () => Promise<void>
 interface WorkerOptions {
   readonly events: EventWorkerOptions
   readonly reportJobFailure: Parameters<WrongformKernel['jobs']['startWorker']>[0]
+  readonly startDraftHistory?: () => Promise<Stop>
   readonly rateLimitCleanup?: {
     readonly limiter: Pick<RateLimiter, 'prune'>
     readonly reportFailure: () => void
@@ -50,6 +51,9 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       signal?.throwIfAborted()
       const policy = options.worker.rateLimitCleanup
       if (policy) cleanup.push(startRateLimitCleanup(policy.limiter, policy.reportFailure))
+      const startDraftHistory = options.worker.startDraftHistory
+      if (startDraftHistory) cleanup.push(await startDraftHistory())
+      signal?.throwIfAborted()
     }
     if (options.mode === 'worker') return { address: null, stop }
     const listener = await startHttpListener(options.http)

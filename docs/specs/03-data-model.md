@@ -241,6 +241,11 @@ core.form_transactions (
   UNIQUE (tenant_id, form_id, actor_kind, actor_id, idempotency_key_hash),
   FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
 )
+core.form_pruned_op_ids (
+  tenant_id text NOT NULL, form_id text NOT NULL, op_id text NOT NULL,
+  PRIMARY KEY (tenant_id, form_id, op_id),
+  FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
+)
 core.form_versions (
   id text PK, tenant_id text NOT NULL, form_id text NOT NULL,
   version int NOT NULL, schema jsonb NOT NULL, schema_hash text NOT NULL,
