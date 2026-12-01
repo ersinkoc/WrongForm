@@ -25,7 +25,7 @@ function BuilderRoute({ id, tenantId }: { readonly id: string; readonly tenantId
   const load = useCallback(async (signal: AbortSignal) => {
     const formRequest = client.form(id, signal)
     const [{ value: form }, catalog, modules, draft] = await Promise.all([
-      formRequest, formRequest.then(({ value }) => client.builderCatalog(value.workspaceId, signal)), loadBuilderModules(), transport.getDraft(signal),
+      formRequest, formRequest.then(({ value }) => client.builderCatalog(value.workspaceId, signal)), loadBuilderModules(signal), transport.getDraft(signal),
     ])
     if (!draft.success) {
       const { error } = draft

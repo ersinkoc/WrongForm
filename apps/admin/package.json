@@ -7,7 +7,7 @@
     "build": "vite build",
     "dev": "vite",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
-    "lint": "eslint src vite.config.ts"
+    "lint": "eslint src vite.config.ts vite-plugin-runtime.ts"
   },
   "dependencies": {
     "@oxog/formkeeper": "1.0.2",

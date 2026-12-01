@@ -482,7 +482,7 @@ interface AiProviderDef {
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum
-- Bağımlılık: P2-T08a, P2-T08ab, P2-T07a
+- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
@@ -514,6 +514,15 @@ interface AiProviderDef {
 - İş: Standart kurulu alan paketini yeni kuruluşun mevcut eklenti tercihlerinde etkinleştir.
 - Kabul kriterleri: Kurulu standart paket ilk oluşturma işlemiyle beraber etkinleşir. Kurulu paket yoksa kuruluş oluşturulur. Eşzamanlı tekrar tek tercih kaydeder. Provisioning geri alındığında tercih de geri alınır.
 - Doğrulama: Gerçek PostgreSQL ve platform API'sinde eşzamanlı tekrar, rollback ve pasif kurulum sınandı. Düzenleyici Chromium testi ve `pnpm verify --maxWorkers=2` (1.417 test) geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08ac — Geliştirme sunucusunda gerçek alan modülleri
+- [x] Durum
+- Bağımlılık: P2-T08a, P2-T08aa
+- Referans: §2.6, `01 §7`, ADR 0158
+- Dosyalar: `apps/admin/vite.config.ts` ve geliştirme modülü, `apps/admin/src/pages/forms/builder-modules.ts`, `packages/postgres/src/builder-editor.integration.test.ts`
+- İş: Vite geliştirme sayfasında yetkili API belgesinden alan modüllerini çöz. Modülleri Vite bağımlılık grafiğine al ve geliştirme proxy'sinden WebSocket'i bağla.
+- Kabul kriterleri: Vite HTML'iyle açılan uygulama standart alan paketiyle aynı React kopyasını kullanır. Alan ekleme WebSocket makbuzu alır ve yeniden açınca kayıtlı alan görünür.
+- Doğrulama: Chromium, üretim ve Vite dağıtımlarında gerçek PostgreSQL ile düzenleyiciyi açtı. İki ortamda WebSocket katılımı, makbuz, yeniden açma ve salt okunur erişim doğrulandı. Masaüstü ve 390 piksel mobil görünüm incelendi. `pnpm verify --maxWorkers=2` (1.417 test) geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum

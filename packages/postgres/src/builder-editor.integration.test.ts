@@ -5,8 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
+import { parseRealtimeServerFrame } from '@wrongform/builder-core'
 import { newId, runCoreMigrations } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
+import { createServer as createViteServer } from 'vite'
+import type { ViteDevServer } from 'vite'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
@@ -24,7 +27,20 @@ async function localPort() {
   } finally { await listener[Symbol.asyncDispose]() }
 }
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens, edits and reloads a real form in the workspace builder', async () => {
+async function viteServer(backend: number, port: number, cacheDir: string) {
+  const previous = process.env.WRONGFORM_DEV_API_PORT
+  process.env.WRONGFORM_DEV_API_PORT = String(backend)
+  try {
+    return await createViteServer({ root: fileURLToPath(new URL('../../../apps/admin/', import.meta.url)), cacheDir, server: { port } })
+  } finally {
+    if (previous === undefined) delete process.env.WRONGFORM_DEV_API_PORT
+    else process.env.WRONGFORM_DEV_API_PORT = previous
+  }
+}
+
+const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['production', 'vite'] as const)
+
+editorTest('opens, edits and reloads a real form in the %s workspace builder', async mode => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-builder-editor-'))
   try {
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
@@ -37,7 +53,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens, edits and reloa
       const masterKey = Buffer.alloc(32, 54)
       const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(pool, masterKey)
       const port = await localPort()
-      const origin = `http://127.0.0.1:${port}`
+      const frontPort = mode === 'vite' ? await localPort() : port
+      const origin = `http://127.0.0.1:${frontPort}`
       const queue = new PostgresJobQueue(url, () => {})
       const server = await startConfiguredServer({
         directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url), realtime: postgresRealtimeSubscriber(url),
@@ -49,7 +66,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens, edits and reloa
           browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)),
         },
       })
+      let vite: ViteDevServer | undefined
       try {
+        if (mode === 'vite') {
+          vite = await viteServer(port, frontPort, join(directory, 'vite-cache'))
+          await vite.listen()
+        }
         await pool.query("INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1, 'core-fields', true)", [tenantId])
         await pool.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
         const grantId = newId('wsg')
@@ -60,7 +82,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens, edits and reloa
         try {
           const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1440, height: 900 } })
           const errors: string[] = []
+          const events: string[] = []
           page.on('pageerror', error => errors.push(error.message))
+          page.on('websocket', socket => {
+            if (!socket.url().endsWith('/api/v1/realtime')) return
+            socket.on('framereceived', ({ payload }) => {
+              const frame = parseRealtimeServerFrame(payload)
+              if (frame.success) events.push(frame.data.t)
+            })
+          })
           await page.context().addCookies(cookie.split('; ').map(pair => {
             const separator = pair.indexOf('=')
             return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: origin }
@@ -70,6 +100,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens, edits and reloa
           const canvas = page.getByRole('region', { name: 'Form canvas' })
           const draft = page.getByRole('status').filter({ hasText: 'Draft saved' })
           await browserExpect(page.getByRole('heading', { name: 'Realtime form' }), errors.join('\n')).toBeVisible()
+          await expect.poll(() => events.includes('joined')).toBe(true)
           await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
           await browserExpect(canvas.getByText('Short text', { exact: true })).toBeVisible()
           await page.getByLabel('Field label').fill('Contact name')
@@ -78,6 +109,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens, edits and reloa
           await page.getByRole('button', { name: 'Add Long text', exact: true }).press('Enter')
           await browserExpect(canvas.getByText('Long text', { exact: true })).toBeVisible()
           await browserExpect(draft).toBeVisible()
+          expect(events).toContain('ack')
           await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
           await browserExpect(canvas.getByText('Long text', { exact: true })).toHaveCount(0)
           await browserExpect(draft).toBeVisible()
@@ -97,7 +129,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens, edits and reloa
           await browserExpect(page.getByRole('button', { name: 'Add Short text', exact: true })).toHaveCount(0)
           expect(errors).toEqual([])
         } finally { await browser.close() }
-      } finally { await server.stop() }
+      } finally {
+        try { await vite?.close() } finally { await server.stop() }
+      }
     })
   } finally { await rm(directory, { recursive: true, force: true }) }
-}, 35_000)
+}, 60_000)
