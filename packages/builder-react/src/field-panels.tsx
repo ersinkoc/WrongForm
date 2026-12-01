@@ -159,7 +159,8 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
           const next = widths.find(item => String(item) === value)
           if (next) save([{ kind: 'node.set', nodeId: node.id, path: ['layout', 'span'], value: next }], t('builder.width'))
         }} />}</Field>
-      {node.kind === 'field' && <Field label={t('builder.required')}>
+      {node.kind === 'field' && <Field label={t('builder.required')}
+        {...(typeof node.logic?.required === 'string' && { description: t('builder.requiredByRule') })}>
         {control => <Switch {...control} checked={node.logic?.required === true} disabled={typeof node.logic?.required === 'string'}
           onCheckedChange={value => save([{ kind: 'node.set', nodeId: node.id, path: ['logic', 'required'], value }], t('builder.required'))} />}
       </Field>}

@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, newBuilderField, newBuilderPage, paletteLabel, readBuilderClipboard, validateVisibility, visibilityFields, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, newBuilderField, newBuilderPage, paletteLabel, readBuilderClipboard, ruleFields, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, FormSchema, Node, NodeId, NodeRegistry, Op, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -12,7 +12,7 @@ import { PageSettings } from './page-settings.js'
 import { PageStrip } from './page-strip.js'
 import { PreviewFlow } from './preview-flow.js'
 import { Publication } from './publication.js'
-import { VisibilityPanel } from './visibility-panel.js'
+import { FieldLogic } from './rule-panel.js'
 import styles from './builder.module.css'
 
 export interface BuilderProps {
@@ -267,13 +267,16 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     label={label} add={add} pick={pick} edit={edit} drag={drag} outline={outline} onOutline={setOutline} t={t} />
   const properties = selected && fields.find(field => field.id === selected.type && field.version === selected.typeVersion)?.properties
   const definition = selected && registry(selected.type, selected.typeVersion)
-  const visibility = useMemo(() => selected && visibilityFields(schema, selected.id, engineRegistry), [schema, selected, engineRegistry])
-  const logic = selected && visibility && <VisibilityPanel current={selected.logic?.visible} fields={visibility} locale={localeOfForm}
+  const references = useMemo(() => selected && ruleFields(schema, selected.id, engineRegistry), [schema, selected, engineRegistry])
+  const logic = selected && references && <FieldLogic logic={selected.logic} fields={references} locale={localeOfForm}
     emptyChecks={emptyOperators.filter(operator => engineRegistry.functions.has(operator))} t={t}
-    apply={source => {
+    apply={(setting, value) => {
       const current = store.getSnapshot().schema
-      const error = validateVisibility(current, selected.id, source, engineRegistry)
-      if (!error) save([{ kind: 'node.set', nodeId: selected.id, path: ['logic', 'visible'], value: source }], t('builder.applyVisibility'))
+      const error = validateFieldRule(current, selected.id, setting, value, engineRegistry)
+      if (!error) {
+        save([{ kind: 'node.set', nodeId: selected.id, path: ['logic', setting], value }],
+          t(setting === 'visible' ? 'builder.applyVisibility' : 'builder.applyRequirement'))
+      }
       return error
     }} />
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}

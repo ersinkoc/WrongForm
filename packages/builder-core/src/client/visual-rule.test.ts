@@ -2,7 +2,7 @@ import { standardFunctions } from '@wrongform/engine'
 import { emptySchema } from '@wrongform/schema'
 import type { FormSchema } from '@wrongform/schema'
 import { expect, test } from 'vitest'
-import { printVisualRule, readVisualRule, validateVisibility, visibilityFields } from './visual-rule.js'
+import { printVisualRule, readVisualRule, ruleFields, validateFieldRule } from './visual-rule.js'
 import type { VisualRule } from './visual-rule.js'
 
 test.each<VisualRule>([
@@ -41,9 +41,10 @@ test('offers fields in the root scope and rejects circular visibility and incomp
     fields: new Map([[type, { exprType: 'string' as const }], ['core-fields/section', { exprType: 'record' as const }]]),
     functions: new Map(standardFunctions.map(fn => [fn.name, fn])),
   }
-  expect(visibilityFields(schema, 'nd_01', registry)?.map(field => field.node.id)).toEqual(['nd_02'])
-  expect(validateVisibility(schema, 'nd_01', 'isFilled(details)', registry)).toBe('cycle')
-  expect(validateVisibility(schema, 'nd_02', 'contact > 3', registry)).toBe('invalid')
-  expect(validateVisibility(schema, 'nd_02', 'contact == "Ada"', registry)).toBeNull()
-  expect(validateVisibility(schema, 'nd_02', 'isEmpty(contact)', registry)).toBeNull()
+  expect(ruleFields(schema, 'nd_01', registry)?.map(field => field.node.id)).toEqual(['nd_02'])
+  expect(validateFieldRule(schema, 'nd_01', 'visible', 'isFilled(details)', registry)).toBe('cycle')
+  expect(validateFieldRule(schema, 'nd_02', 'visible', 'contact > 3', registry)).toBe('invalid')
+  expect(validateFieldRule(schema, 'nd_02', 'visible', 'contact == "Ada"', registry)).toBeNull()
+  expect(validateFieldRule(schema, 'nd_02', 'visible', 'isEmpty(contact)', registry)).toBeNull()
+  expect(validateFieldRule(schema, 'nd_02', 'required', 'isFilled(contact)', registry)).toBeNull()
 })

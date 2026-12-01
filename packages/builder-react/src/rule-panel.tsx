@@ -1,16 +1,29 @@
 import { comparisonOperators, emptyOperators, equalityOperators, paletteLabel, printVisualRule, readVisualRule } from '@wrongform/builder-core'
-import type { VisibilityError, VisibilityField, VisualRule } from '@wrongform/builder-core'
+import type { Node, RuleError, RuleField, RuleSetting, VisualRule } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { Button, Field, Input, Select, Textarea } from '@wrongform/ui'
+import { Accordion, Button, Field, Input, Select, Textarea } from '@wrongform/ui'
 import { useState } from 'react'
 
-interface VisibilityPanelProps {
-  readonly current: boolean | string | undefined
-  readonly fields: readonly VisibilityField[]
+interface FieldLogicProps {
+  readonly logic: Node['logic']
+  readonly fields: readonly RuleField[]
   readonly emptyChecks: readonly (typeof emptyOperators)[number][]
   readonly locale: string
-  readonly apply: (visibility: boolean | string) => VisibilityError | null
+  readonly apply: (setting: RuleSetting, value: boolean | string) => RuleError | null
   readonly t: FormViewProps['t']
+}
+
+const rulePanels = [
+  { setting: 'visible', title: 'builder.visibility', modeLabel: 'builder.showField', active: 'builder.showAlways',
+    inactive: 'builder.showNever', applyLabel: 'builder.applyVisibility', defaultValue: true },
+  { setting: 'required', title: 'builder.requirement', modeLabel: 'builder.requireField', active: 'builder.showAlways',
+    inactive: 'builder.requireOptional', applyLabel: 'builder.applyRequirement', defaultValue: false },
+] as const
+
+interface RulePanelProps extends Omit<FieldLogicProps, 'logic' | 'apply'> {
+  readonly panel: typeof rulePanels[number]
+  readonly current: boolean | string | undefined
+  readonly apply: (value: boolean | string) => RuleError | null
 }
 
 const operationLabels = {
@@ -18,11 +31,11 @@ const operationLabels = {
   isEmpty: 'isEmpty', isFilled: 'isFilled',
 } as const
 
-function comparisons(field: VisibilityField) {
+function comparisons(field: RuleField) {
   return field.type === 'number' ? comparisonOperators : equalityOperators
 }
 
-function conditionSource(field: VisibilityField, operator: string, value: string): string | undefined {
+function conditionSource(field: RuleField, operator: string, value: string): string | undefined {
   const fieldKey = field.node.key
   const empty = emptyOperators.find(check => check === operator)
   if (empty) return printVisualRule({ field: fieldKey, operator: empty })
@@ -34,7 +47,19 @@ function conditionSource(field: VisibilityField, operator: string, value: string
   return printVisualRule({ field: fieldKey, operator: comparison, value: scalar })
 }
 
-export function VisibilityPanel(props: VisibilityPanelProps) {
+export function FieldLogic({ logic, fields, emptyChecks, locale, apply, t }: FieldLogicProps) {
+  return <Accordion.Root type="single" collapsible defaultValue="visible">
+    {rulePanels.map(panel => <Accordion.Item key={panel.setting} value={panel.setting}>
+      <Accordion.Header><Accordion.Trigger>{t(panel.title)}</Accordion.Trigger></Accordion.Header>
+      <Accordion.Content>
+        <RulePanel panel={panel} current={logic?.[panel.setting]} fields={fields} emptyChecks={emptyChecks} locale={locale} t={t}
+          apply={value => apply(panel.setting, value)} />
+      </Accordion.Content>
+    </Accordion.Item>)}
+  </Accordion.Root>
+}
+
+function RulePanel(props: RulePanelProps) {
   const { current, fields, emptyChecks, t } = props
   const rule = typeof current === 'string' ? readVisualRule(current) : undefined
   if (typeof current === 'string') {
@@ -49,21 +74,21 @@ export function VisibilityPanel(props: VisibilityPanelProps) {
       </div>
     }
   }
-  return <VisibilityForm key={String(current)} {...props} rule={rule} />
+  return <RuleForm key={String(current)} {...props} rule={rule} />
 }
 
-function VisibilityForm({ current, fields, emptyChecks, locale, apply, t, rule }: VisibilityPanelProps & { readonly rule: VisualRule | undefined }) {
-  const initialMode = rule ? 'when' : current === false ? 'hidden' : 'always'
+function RuleForm({ panel, current, fields, emptyChecks, locale, apply, t, rule }: RulePanelProps & { readonly rule: VisualRule | undefined }) {
+  const previous = rule ? printVisualRule(rule) : typeof current === 'boolean' ? current : panel.defaultValue
+  const initialMode = rule ? 'when' : previous ? 'always' : 'off'
   const [mode, setMode] = useState(initialMode)
   const [reference, setReference] = useState(rule?.field ?? '')
   const [operator, setOperator] = useState(rule?.operator ?? '==')
   const [value, setValue] = useState(rule && 'value' in rule ? String(rule.value) : '')
-  const [error, setError] = useState<VisibilityError | null>(null)
+  const [error, setError] = useState<RuleError | null>(null)
   const field = fields.find(item => item.node.key === reference)
   const operators = field ? [...comparisons(field), ...emptyChecks] : []
   const needsValue = field && comparisons(field).some(op => op === operator)
   const source = mode === 'when' ? field && conditionSource(field, operator, value) : mode === 'always'
-  const previous = rule ? printVisualRule(rule) : current !== false
   const labels = fields.map(({ node }) => ({
     value: node.key, label: node.label ? paletteLabel(node.label, locale) || node.key : node.key,
   }))
@@ -72,9 +97,9 @@ function VisibilityForm({ current, fields, emptyChecks, locale, apply, t, rule }
     event.preventDefault()
     if (source !== undefined) setError(apply(source))
   }}>
-    <Field label={t('builder.showField')}>{control => <Select value={mode} triggerProps={control} options={[
-      { value: 'always', label: t('builder.showAlways') },
-      { value: 'hidden', label: t('builder.showNever') },
+    <Field label={t(panel.modeLabel)}>{control => <Select value={mode} triggerProps={control} options={[
+      { value: 'always', label: t(panel.active) },
+      { value: 'off', label: t(panel.inactive) },
       { value: 'when', label: t('builder.showWhen'), disabled: !fields.length },
     ]} onValueChange={next => { setError(null); setMode(next) }} />}</Field>
     {mode === 'when' && <>
@@ -97,10 +122,10 @@ function VisibilityForm({ current, fields, emptyChecks, locale, apply, t, rule }
       </Field>}
     </>}
     {error && <p role="alert" className="text-sm text-(--wf-color-danger)">
-      {t(error === 'cycle' ? 'builder.visibilityCycle' : 'builder.visibilityInvalid')}
+      {t(error === 'cycle' ? 'builder.ruleCycle' : 'builder.ruleInvalid')}
     </p>}
     <Button className="justify-self-start" variant="secondary" type="submit" disabled={source === undefined || source === previous}>
-      {t('builder.applyVisibility')}
+      {t(panel.applyLabel)}
     </Button>
   </form>
 }

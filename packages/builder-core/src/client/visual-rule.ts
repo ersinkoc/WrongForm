@@ -15,7 +15,7 @@ export type VisualRule =
   | { readonly field: string; readonly operator: EmptyCheck }
   | { readonly field: string; readonly operator: Comparison; readonly value: Scalar }
 
-export interface VisibilityField {
+export interface RuleField {
   readonly node: FieldNode
   readonly type: 'string' | 'number' | 'boolean'
 }
@@ -51,10 +51,10 @@ export function printVisualRule(rule: VisualRule): string {
   return printExpression({ kind: 'binary', op: rule.operator, left: ref, right })
 }
 
-export function visibilityFields(schema: FormSchema, target: NodeId, registry: EngineRegistry): readonly VisibilityField[] | null {
+export function ruleFields(schema: FormSchema, target: NodeId, registry: EngineRegistry): readonly RuleField[] | null {
   const scope = Array.from(nodesInScope(schema.nodes, schema.pages.flatMap(page => page.children)))
   if (!scope.some(node => node.id === target && node.kind === 'field')) return null
-  return scope.flatMap((node): VisibilityField[] => {
+  return scope.flatMap((node): RuleField[] => {
     if (node.kind !== 'field' || node.id === target) return []
     const definition = registry.fields.get(node.type)
     if (definition?.version !== undefined && definition.version !== node.typeVersion) return []
@@ -63,12 +63,15 @@ export function visibilityFields(schema: FormSchema, target: NodeId, registry: E
   })
 }
 
-export type VisibilityError = 'cycle' | 'invalid'
+export type RuleSetting = 'visible' | 'required'
+export type RuleError = 'cycle' | 'invalid'
 
-export function validateVisibility(schema: FormSchema, target: NodeId, visible: string | boolean, registry: EngineRegistry): VisibilityError | null {
+export function validateFieldRule(
+  schema: FormSchema, target: NodeId, setting: RuleSetting, value: string | boolean, registry: EngineRegistry,
+): RuleError | null {
   const node = schema.nodes[target]
   if (!node) return 'invalid'
-  const result = analyzeForm({ ...schema, nodes: { ...schema.nodes, [target]: { ...node, logic: { ...node.logic, visible } } } }, registry)
+  const result = analyzeForm({ ...schema, nodes: { ...schema.nodes, [target]: { ...node, logic: { ...node.logic, [setting]: value } } } }, registry)
   if (result.success) return null
   return result.error.some(issue => issue.code === 'expr.cycle') ? 'cycle' : 'invalid'
 }

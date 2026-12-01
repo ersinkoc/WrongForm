@@ -197,6 +197,7 @@ interface BuilderStore {
 - İfade modu: tek satırlık/çok satırlık editör, `@oxog/codeshine` ile sözdizimi renklendirme, otomatik tamamlama (data key'ler, `$` bağlamları, fonksiyonlar ve imzaları), satır içi hata (parser ve tip denetimi), referans verilen alanın üzerine gelince canvas'ta vurgulama.
 - Dönüşüm: görsel → AST → `printer` → kaynak; kaynak → parser → AST → görsel (round-trip testli).
 - Görünürlük için ilk görsel akış Mantık sekmesinden tek alan karşılaştırması sunar. Boşluk denetimi ilgili standart işlev etkinse seçilebilir. Motor döngü ve tip hatasını kayıt öncesi denetler. Bkz. [ADR 0179](../../adr/0179-visual-field-visibility.md).
+- Zorunluluk aynı görsel alt kümeyi kullanır. Mantık sekmesinde görünürlük ve zorunluluk ayrı Radix accordion bölümleridir. Koşul etkin olduğunda genel ayarlardaki anahtar düzenleme yerini belirtir. Bkz. [ADR 0182](../../adr/0182-visual-field-required.md).
 
 ### 2.8 Mantık görünümü
 
@@ -673,7 +674,7 @@ interface AiProviderDef {
 
 ### P2-T10 — Kural editörü
 - [ ] Durum
-- Bağımlılık: P2-T09, P2-T10a, P2-T10b
+- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c
 - Referans: §2.7, `05`
 - Dosyalar: `packages/builder-react/src/logic/{rule-editor,visual,expression-input,autocomplete,ast-visual}.tsx`
 - İş: görsel ↔ ifade modu, otomatik tamamlama, satır içi tanılama, referans vurgulama, canvas mantık rozetleri ve bağımlılık vurgusu.
@@ -696,6 +697,15 @@ interface AiProviderDef {
 - İş: Standart WFX eklentisini dağıtıma ekle. Hazır kurulumda yeni kuruluşun varsayılan fonksiyon tercihini yaz ve demo seed'de eksik varsayılan tercihleri tamamla.
 - Kabul kriterleri: Yalnız kurulu çekirdek sürüm tercih oluşturur. Tekrarlanan demo seed önceki açık veya kapalı seçimi korur. Chromium standart eklenti etkin olduğunda boşluk işlemini kaydeder ve ortak motorla uygular.
 - Doğrulama: Dondurulmuş kurulum, 60 PostgreSQL testi ve `pnpm verify --maxWorkers=2` ile 1.456 test geçti. Üretim Chromium koşusu etkin standart fonksiyonları, Vite koşusu eklentisiz karşılaştırmayı sınadı. Mevcut yerel demo kuruluşunda eklenti `0.1.0` etkin. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T10c — Alan zorunluluğu için görsel koşul
+- [x] Durum
+- Bağımlılık: P2-T09a, P2-T10a, P2-T10b
+- Referans: §2.7, `04 §6`, `05`, ADR 0182
+- Dosyalar: builder-core ortak alan kuralı, builder-react Mantık sekmesi ve genel ayarlar, yönetim çevirileri, Chromium senaryosu
+- İş: Mantık sekmesinde zorunluluğu isteğe bağlı, her zaman veya koşulla ayarlanabilir yap. Ortak motor analiziyle mevcut taslak işlemini kullan.
+- Kabul kriterleri: Koşullu zorunluluk yanıt değişimine tepki verir. Etkin koşulda boş alan doğrulama hatası verir. Genel ayarlar kuralı işaretler. Kural tek adımda geri alınır.
+- Doğrulama: 11 hedef test geçti. Üretim ve Vite Chromium koşuları zorunluluk ve hata durumunun tepki vermesini, genel ayarlar açıklamasını ve geri almayı gerçek PostgreSQL ile sınadı. `pnpm verify --maxWorkers=2` 1.458 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T11 — Mantık grafiği görünümü
 - [ ] Durum
