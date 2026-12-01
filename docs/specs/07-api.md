@@ -243,7 +243,7 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `POST /api/v1/forms/:id/ops` | `forms:edit` | `{ baseRev, tx: { txId, source, label?, mode?, ops } }` → `{ rev, applied, transformed, rejected }` (realtime yoksa HTTP yolu) |
 | `GET /api/v1/forms/:id/ops?sinceRev=` | `forms:read` | Kaçırılan op'lar |
 | `POST /api/v1/forms/:id/check` | `forms:read` | Yayın öncesi denetim sonucu |
-| `POST /api/v1/forms/:id/publish` | `forms:publish` | `{ notes? }` → yeni FormVersion |
+| `POST /api/v1/forms/:id/publish` | `forms:publish` | `{ notes?, expectedDraftRev? }` → yeni FormVersion |
 | `GET /api/v1/forms/:id/versions`, `/versions/:vid` | `forms:read` | |
 | `GET /api/v1/forms/:id/versions/:a/diff/:b` | `forms:read` | Yapısal diff |
 | `POST /api/v1/forms/:id/restore` | `forms:edit` | `{ versionId }` → draft'a op'lar olarak geri yükler |
@@ -278,6 +278,8 @@ Geri al ve yinele grupları `mode: 'compensation'` taşır. Sunucu erişilebilir
 Form kütüphanesi satırları detay bağlantısına ek olarak çalışma alanında yetkiye uygun düzenleyici bağlantısı sunar. Oluşturma bildirimi aynı bağlantıyı içerir. Bkz. [ADR 0162](../adr/0162-open-editor-from-form-library.md).
 
 `POST /api/v1/forms/:id/check` kayıtlı taslağın güncel sürümünü okur ve `{ rev, valid, issues }` döndürür. Her sorun `code, severity, path` ve varsa `message, start, end, cycle` taşır. Uyarılarla birlikte `valid: true` dönebilir. Yayın hook'u, yayın işlemi sırasında çalışır.
+
+`POST /api/v1/forms/:id/publish`, etkin çalışma alanında taslak veya yayımlanmış formun kayıtlı revizyonunu sürümler. Başarılı istek 201 ve `{ id, formId, version, draftRev, schema, schemaHash, pluginLock, notes, publishedBy, publishedAt, warnings }` döndürür. `notes` girilmediyse `null`, girildiyse en fazla 2.000 karakterdir. Gönderilen `expectedDraftRev` kayıtlı revizyonla uyuşmuyorsa 409 döner. Başarısız denetimde 422 ve RFC 9457 `issues` alanı döner. Aynı aktörün aynı istek ve `Idempotency-Key` birleşimi ilk sürüm yanıtını tekrar döndürür. Bkz. [ADR 0168](../adr/0168-atomic-form-publication.md).
 
 ### 4.5 Linkler, doldurma (Faz 3)
 

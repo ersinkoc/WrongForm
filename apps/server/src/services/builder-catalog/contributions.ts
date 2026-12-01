@@ -66,7 +66,7 @@ const signatureSchema = v.object({
 })
 
 export function enabledFunctions(registries: RegistryCatalog, enabled: ReadonlySet<string>) {
-  const functions = new Map<string, { readonly id: string; readonly signature: ExprFunctionSignature }>()
+  const functions = new Map<string, { readonly id: string; readonly pluginId: string; readonly signature: ExprFunctionSignature }>()
   const ambiguous = new Set<string>()
   for (const entry of registries.functions.list({ pluginIds: [...enabled] })) {
     const name = callableName.safeParse('callName' in entry ? entry.callName : undefined)
@@ -82,7 +82,7 @@ export function enabledFunctions(registries: RegistryCatalog, enabled: ReadonlyS
       ambiguous.add(name.data)
       continue
     }
-    functions.set(name.data, { id: entry.fullName, signature: {
+    functions.set(name.data, { id: entry.fullName, pluginId: entry.pluginId, signature: {
       params: params.map(({ type, optional }) => ({ type, ...(optional !== undefined && { optional }) })),
       returns, ...(variadic !== undefined && { variadic }), ...(itemArgs !== undefined && { itemArgs }),
       ...(fieldArgs !== undefined && { fieldArgs }),

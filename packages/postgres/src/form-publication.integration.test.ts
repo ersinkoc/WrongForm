@@ -1,0 +1,137 @@
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createFormPublicationRoutes, createHttpApp, createSessionAuthenticator } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const versionInfo = v.object({
+  id: v.string(), version: v.number(), draftRev: v.number(), schemaHash: v.string(), pluginLock: v.record(v.string(), v.string()),
+})
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked revision once with resolved plugin versions and an outbox event', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 63)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    await pool.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+    const grantId = newId('wsg')
+    await pool.query(`
+      INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
+      SELECT $3, tenant_id, workspace_id, 'role', $4, ARRAY['forms:publish']
+      FROM core.forms WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, formId, grantId, roleId])
+    const hidden = newId('ws')
+    const restricted = newId('frm')
+    await pool.query("INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1, $2, 'Hidden')", [hidden, tenantId])
+    await pool.query(`
+      INSERT INTO core.forms (id, tenant_id, workspace_id, slug, title, status, draft_schema, created_by)
+      SELECT $3, tenant_id, $4, 'hidden', 'Hidden', 'draft', draft_schema, created_by
+      FROM core.forms WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, formId, restricted, hidden])
+    await pool.query(`
+      INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status)
+      VALUES ('fixture-field', '1.2.0', 'core', '{"dependsOn":{"fixture-shared":"^1.0.0"}}', 'installed'),
+             ('fixture-shared', '1.3.0', 'core', '{}', 'installed'),
+             ('fixture-function', '2.1.0', 'core', '{}', 'installed'),
+             ('unused-fixture', '1.0.0', 'core', '{}', 'installed')
+    `)
+    await pool.query(`
+      INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled)
+      SELECT $1, plugin_id, true FROM core.plugin_installations WHERE plugin_id LIKE 'fixture-%' OR plugin_id = 'unused-fixture'
+    `, [tenantId])
+    const starting = emptySchema('en')
+    const page = starting.pages[0] ?? expect.unreachable('Expected the blank page')
+    const id = newId('nd')
+    const field = { id, kind: 'field', type: 'fixture-field/amount', typeVersion: 1, key: 'amount',
+      props: {}, label: { en: 'Amount' }, layout: { span: 12 } }
+    const draft = { ...starting, pages: [{ ...page, children: [id] }], nodes: { [id]: field },
+      variables: [{ name: 'ready', value: 'sample.ready()' }] }
+    const saveDraft = (schema: Readonly<Record<string, unknown>>, rev: number) => pool.query(
+      'UPDATE core.forms SET draft_schema = $3::jsonb, draft_rev = $4 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, schema, rev],
+    )
+    await saveDraft({ ...draft, plugins: { 'fixture-field': '^2.0.0' } }, 5)
+
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      const fieldType = {
+        name: 'amount', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'number',
+      }
+      const callable = {
+        name: 'ready', callName: 'sample.ready', signature: { params: [], returns: 'boolean' }, impl: () => true,
+      }
+      kernel.registries.fields.registerForReload('fixture-field', fieldType)
+      kernel.registries.functions.registerForReload('fixture-function', callable)
+      kernel.hooks.on({ id: 'fixture-field', trust: 'core' }, 'form.beforePublish',
+        () => ({ issues: [{ code: 'fixture.review', path: ['nodes', id], message: 'Review amount', severity: 'warning' }] }))
+      const sessions = createIdentitySessions(database, { masterKey })
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected the tenant authorizer')
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: createFormPublicationRoutes(kernel),
+      })
+      const publish = (target: string, input: object, key?: string) =>
+        app.fetch(new Request(`http://127.0.0.1/api/v1/forms/${target}/publish`, {
+          method: 'POST', headers: { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json',
+            ...(key && { 'Idempotency-Key': key }) }, body: JSON.stringify(input),
+        }))
+      const versions = () => pool.query(`
+        SELECT id, version, draft_rev::text AS rev, schema, schema_hash AS hash
+        FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2 ORDER BY version
+      `, [tenantId, formId])
+      const events = () => pool.query(`
+        SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'form.published'
+        ORDER BY (payload->'data'->>'version')::int
+      `, [tenantId])
+      expect((await publish(restricted, {})).status).toBe(403)
+      expect((await publish(formId, { expectedDraftRev: 4 })).status).toBe(409)
+      const incompatible = await publish(formId, { expectedDraftRev: 5 })
+      const problem: unknown = await incompatible.json()
+      expect(incompatible.status, JSON.stringify(problem)).toBe(422)
+      expect(problem).toMatchObject({
+        issues: expect.arrayContaining([expect.objectContaining({ code: 'plugin.version_mismatch', path: ['plugins', 'fixture-field'] })]),
+      })
+      expect(await versions()).toEqual([])
+      expect(await events()).toEqual([])
+
+      await saveDraft(draft, 5)
+      const input = { expectedDraftRev: 5, notes: 'First review' }
+      const attempts = await Promise.all([publish(formId, input, 'first'), publish(formId, input, 'first')])
+      const [original, repeated]: unknown[] = await Promise.all(attempts.map(response => response.json()))
+      expect(attempts.map(response => response.status), JSON.stringify([original, repeated])).toEqual([201, 201])
+      expect(repeated).toEqual(original)
+      expect(original).toMatchObject({ id: expect.stringMatching(/^fv_/), formId, version: 1, draftRev: 5, schema: draft,
+        schemaHash: expect.stringMatching(/^[a-f0-9]{64}$/), notes: 'First review',
+        pluginLock: { 'fixture-field': '1.2.0', 'fixture-shared': '1.3.0', 'fixture-function': '2.1.0' },
+        warnings: [{ code: 'fixture.review', severity: 'warning', path: ['nodes', id], message: 'Review amount' }],
+      })
+      const first = versionInfo.parse(original)
+      expect(Object.keys(first.pluginLock).sort()).toEqual(['fixture-field', 'fixture-function', 'fixture-shared'])
+      expect((await publish(formId, { ...input, notes: 'Different notes' }, 'first')).status).toBe(409)
+
+      const edited = { ...draft, nodes: { [id]: { ...field, key: 'total', label: { en: 'Total' } } } }
+      await saveDraft(edited, 6)
+      const next = await publish(formId, { expectedDraftRev: 6 }, 'second')
+      expect(next.status).toBe(201)
+      const secondResponse: unknown = await next.json()
+      expect(secondResponse).toMatchObject({ version: 2, draftRev: 6, notes: null,
+        warnings: expect.arrayContaining([expect.objectContaining({ code: 'published_key.changed', path: ['nodes', id, 'key'] })]),
+      })
+      const second = versionInfo.parse(secondResponse)
+      expect(second.schemaHash).not.toBe(first.schemaHash)
+      expect(await versions()).toEqual([
+        { id: first.id, version: 1, rev: '5', schema: draft, hash: first.schemaHash },
+        { id: second.id, version: 2, rev: '6', schema: edited, hash: second.schemaHash },
+      ])
+      await expect(database.withTenant(tenantId, tx => tx.query(
+        'UPDATE core.form_versions SET notes = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, first.id, 'Overwrite'],
+      ))).rejects.toMatchObject({ code: '42501' })
+      expect(await pool.query('SELECT status, current_version_id AS id, draft_rev::text AS rev FROM core.forms WHERE tenant_id = $1 AND id = $2',
+        [tenantId, formId])).toEqual([{ status: 'published', id: second.id, rev: '6' }])
+      expect(await events()).toEqual([first, second].map(version => ({ payload: expect.objectContaining({
+        subject: { type: 'form', id: formId }, data: { versionId: version.id, version: version.version, draftRev: version.draftRev },
+      }) })))
+    } finally { await kernel.stop() }
+  })
+}, 25_000)

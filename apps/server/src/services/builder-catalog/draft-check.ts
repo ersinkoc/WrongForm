@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { analyzeForm } from '@wrongform/engine'
+import { analyzeForm, expressionChildren } from '@wrongform/engine'
 import type { AnalysisIssue } from '@wrongform/engine'
 import type { formSchema, WrongformKernel } from '@wrongform/kernel'
 import { checkIssueSchema } from '../../api/schemas/builder-catalog.js'
@@ -21,16 +21,33 @@ function diagnostic({ code, severity, path, message, start, end, cycle }: Analys
 }
 
 export function checkDraftSchema(draft: Draft, registries: WrongformKernel['registries'], enabled: ReadonlySet<string>): CheckIssue[] {
+  return inspectDraftSchema(draft, registries, enabled).issues
+}
+
+export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['registries'], enabled: ReadonlySet<string>) {
   const schema = structuredClone(draft)
   freezeSchema(schema)
   const fields = enabledFields(registries, enabled)
   const definitions = new Map(fields.map(field => [field.entry.fullName, field]))
-  const functions = new Map([...enabledFunctions(registries, enabled)].map(([name, item]) => [name, item.signature]))
+  const contributions = enabledFunctions(registries, enabled)
+  const functions = new Map([...contributions].map(([name, item]) => [name, item.signature]))
   const validators = enabledValidators(registries, enabled)
   const analysis = analyzeForm(schema, { fields: engineFields(fields), functions })
   const issues = (analysis.success ? analysis.data.diagnostics : analysis.error).map(diagnostic)
+  const dependencies = new Set(Object.keys(schema.plugins))
+  if (analysis.success) for (const expression of [...analysis.data.cells.values(), ...analysis.data.inline]) {
+    const stack = expression.ast ? [expression.ast] : []
+    for (let ast = stack.pop(); ast; ast = stack.pop()) {
+      if (ast.kind === 'call') {
+        const owner = contributions.get(ast.name)?.pluginId
+        if (owner) dependencies.add(owner)
+      }
+      stack.push(...expressionChildren(ast))
+    }
+  }
   for (const node of Object.values(schema.nodes)) {
     const field = definitions.get(node.type)
+    if (field) dependencies.add(field.entry.pluginId)
     if (field && field.kind === node.kind && field.version === node.typeVersion
         && 'check' in field.entry && typeof field.entry.check === 'function' && field.propsSchema.safeParse(node.props).success) {
       try {
@@ -47,6 +64,7 @@ export function checkDraftSchema(draft: Draft, registries: WrongformKernel['regi
         issues.push({ code: 'validator.unknown', severity: 'error', path: [...path, 'id'] })
         continue
       }
+      dependencies.add(validator.entry.pluginId)
       const params = rule.params ?? {}
       // Expression values are evaluated and checked by the runtime against their actual input.
       if (Object.values(params).some(value => typeof value === 'object' && value !== null && '$expr' in value && typeof value.$expr === 'string')) continue
@@ -57,5 +75,5 @@ export function checkDraftSchema(draft: Draft, registries: WrongformKernel['regi
       }
     }
   }
-  return issues
+  return { issues, dependencies }
 }

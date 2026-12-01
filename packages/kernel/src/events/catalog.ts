@@ -61,6 +61,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'plugin.permissions_approved': plugin,
   'form.created': form,
   'form.deleted': form,
+  'form.published': v.strictObject({ versionId: nonEmpty, version: versionSchema, draftRev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }),
 }
 
 export class EventCatalog {

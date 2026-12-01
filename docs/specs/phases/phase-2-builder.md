@@ -210,7 +210,7 @@ interface BuilderStore {
 - Düzenleyicide taslak denetimi, ortak HTTP taşıması üzerinden kayıtlı revizyonu okur. Sonuç, bekleyen yerel işlem yoksa ve revizyon son kayıtla eşleşiyorsa gösterilir. Alanla ilişkili sonuç ilgili sayfaya gidip alanı seçer. Bkz. [ADR 0165](../../adr/0165-check-saved-draft-in-editor.md).
 - Builder kataloğu alan ve validator şemalarını JSON Schema olarak, fonksiyonların çağrı adlarını ve imzalarını, eklenti blokları ile tenant bloklarının güncel sürümlerini veri olarak döndürür.
 - Yayın akışı (`forms.publish`): form satırı kilitlenir → tenant registry'siyle `analyzeForm` + tip `check`'leri + `form.beforePublish` hook'u → hata varsa `422` ve sorun listesi → `form_versions` satırı (`version = max + 1`, `schema`, `schema_hash = sha256(canonicalJson(schema))`, `plugin_lock`) → `forms.current_version_id`, `status = 'published'` → `form.published` event'i.
-- `plugin_lock`: şemanın `plugins` alanındaki her eklentinin **kurulu** sürümü.
+- `plugin_lock`: açıkça belirtilen eklentiler ile alan, doğrulayıcı ve ifade katkılarının etkin sürümlerini, kurulum bağımlılıklarıyla beraber içerir. Açık sürüm aralıkları kurulu sürümle karşılaştırılır. Bkz. [ADR 0168](../../adr/0168-atomic-form-publication.md).
 - Diff (`builder-core/src/diff.ts`): node id'sine göre eklenen/silinen/değişen (değişen yollar listesiyle)/taşınan; sayfalar ve ayarlar için de. UI: versiyon seçici, değişiklik listesi, iki önizlemeyi yan yana gösterme.
 - Geri yükleme: seçilen versiyonun şemasını mevcut draft'a getiren op'lar diff'ten üretilir ve tek transaction olarak (`source: 'system'`, `label: "v3'e geri dönüldü"`) uygulanır.
 
@@ -626,7 +626,7 @@ interface AiProviderDef {
 
 ### P2-T13 — Yayın, versiyonlar, diff, geri yükleme
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T09, P2-T13a
+- Bağımlılık: P2-T03, P2-T09, P2-T13a, P2-T13b
 - Referans: §2.10
 - Dosyalar: `apps/server/src/services/forms/publish.ts`, `packages/builder-core/src/diff.ts`, `packages/builder-react/src/versions/*`
 - İş: yayın denetim paneli (hata/uyarıya tıklayınca ilgili node seçilir), yayın API'si, versiyon listesi, diff görünümü, geri yükleme.
@@ -640,6 +640,15 @@ interface AiProviderDef {
 - İş: Kayıtlı taslağın hatalarını ve uyarılarını göster ve kullanıcıyı alanın sayfasına götür. Eski sonuçta yeniden denetim sun.
 - Kabul kriterleri: Kayıtlı geçerli taslakta boş sonuç gösterilir. Gerçek hata doğru sayfadaki alanı seçer. Eşzamanlı revizyon değişimi önceki sonucu kullanımdan kaldırır. Denetim revizyonu ilerletmez.
 - Doğrulama: Üretim ve Vite Chromium senaryoları iki sayfa, eşzamanlı kaydın sonucu geçersiz kılması ve hata bağlantısının alan odağını sınadı. PostgreSQL API ve HTTP taşıması dahil 11 hedef test, `pnpm verify --maxWorkers=2` ile 1.427 test geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T13b — Kayıtlı taslağı değişmez sürüm olarak yayımla
+- [x] Durum
+- Bağımlılık: P2-T03, P2-T13a
+- Referans: §2.10, `03 §5`, `04 §12, §13`, `07 §4.4`, ADR 0168
+- Dosyalar: sunucu form ve katalog servisleri, yayın API şemaları, işlem makbuzu özeti, kernel event kataloğu ve sürüm yetkisi migration'ı, PostgreSQL yayın senaryosu
+- İş: Yetkili, revizyon kontrollü ve idempotent yayın API'sini ekle. Şema özeti, eklenti kilidi, güncel sürüm ve outbox olayını birlikte yaz.
+- Kabul kriterleri: Hata ve yanlış revizyon yazım yapmaz. Eşzamanlı tekrar tek sürüm üretir. İkinci taslak yayını önceki sürümü korur. Alan katkısı açık eklenti listesi eksikken de kilitlenir. İzin yalnız formun çalışma alanında geçerlidir.
+- Doğrulama: PostgreSQL'de tekrarlı yayın, sürüm aralığı hatası, eklenti bağımlılıkları, çalışma alanı kapsamı, değişmez kayıt ve outbox olayı sınandı. `pnpm verify --maxWorkers=2` ile 1.430, `pnpm test:db --maxWorkers=2` ile 60 test geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T14 — Bloklar ve şablonlar
 - [ ] Durum

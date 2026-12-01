@@ -278,6 +278,8 @@ core.comments (
 )
 ```
 
+Form sürümleri tenant RLS ile okunur ve eklenir. Uygulama rolü bir sürümü yerinde güncelleyemez veya silemez.
+
 ## 6. Doldurma ve submission'lar (Faz 3)
 
 ```sql

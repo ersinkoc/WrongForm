@@ -20,6 +20,7 @@ import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createDraftService } from './services/drafts/draft-service.js'
 import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
+import { createFormPublicationRoutes } from './services/forms/publication-routes.js'
 import { createAuthProvidersRoute } from './services/identity/auth-providers.js'
 import { createTenantAuthenticator } from './services/identity/api-key-http.js'
 import { createInstallationSmtp, smtpChannelName, smtpPluginId } from './services/identity/installation-smtp.js'
@@ -195,7 +196,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantSettingsRoutes({ kernel }), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel),
-          ...createFormRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel)],
+          ...createFormRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel), ...createFormPublicationRoutes(kernel)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })
       const realtime = options.realtime && createDraftGateway({

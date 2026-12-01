@@ -4,6 +4,7 @@ import { WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { draftReceiptSchema } from '../../api/schemas/drafts.js'
 import type { DraftReceipt, DraftRequest } from '../../api/schemas/drafts.js'
+import { canonicalJsonHash } from '../canonical-json.js'
 import type { FormScope } from '../forms/form-access.js'
 
 const receiptRow = v.strictObject({
@@ -13,11 +14,7 @@ const receiptRow = v.strictObject({
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 
 export function draftReceiptIdentity(request: DraftRequest, key: string | null) {
-  const canonical = JSON.stringify(request, (_key, value: unknown) => {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
-    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
-  })
-  return { txId: request.tx.txId, digest: hash(canonical), keyHash: key === null ? null : hash(key) }
+  return { txId: request.tx.txId, digest: canonicalJsonHash(request), keyHash: key === null ? null : hash(key) }
 }
 
 type Identity = ReturnType<typeof draftReceiptIdentity>

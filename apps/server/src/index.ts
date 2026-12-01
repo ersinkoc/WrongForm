@@ -36,6 +36,7 @@ export { createTenantInvitationRoutes } from './services/tenancy/invitation-rout
 export { registerTenantInvitationDelivery } from './services/tenancy/invitation-delivery.js'
 export { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.js'
 export { createFormRoutes } from './services/forms/form-routes.js'
+export { createFormPublicationRoutes } from './services/forms/publication-routes.js'
 export { createDraftRoutes } from './services/drafts/draft-routes.js'
 export { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-routes.js'
 export { createAuditRoute } from './api/audit.js'
