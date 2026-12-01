@@ -25,6 +25,14 @@ export function AddIcon(props: IconProps) {
   return <Icon {...props}><path d="M12 5v14M5 12h14" /></Icon>
 }
 
+export function GripIcon(props: IconProps) {
+  return <Icon {...props} fill="currentColor" stroke="none">
+    <circle cx="9" cy="5" r="1.5" /><circle cx="15" cy="5" r="1.5" />
+    <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
+    <circle cx="9" cy="19" r="1.5" /><circle cx="15" cy="19" r="1.5" />
+  </Icon>
+}
+
 export function CloseIcon(props: IconProps) {
   return <Icon {...props}><path d="m6 6 12 12M18 6 6 18" /></Icon>
 }

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 import { parseRealtimeServerFrame } from '@wrongform/builder-core'
 import { newId, runCoreMigrations } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
@@ -25,6 +26,12 @@ async function localPort() {
     if (!address || typeof address === 'string') throw new Error('Expected an available local TCP port')
     return address.port
   } finally { await listener[Symbol.asyncDispose]() }
+}
+
+async function center(locator: Locator) {
+  const box = await locator.boundingBox()
+  if (!box) throw new Error('Expected a visible drag target')
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
 async function viteServer(backend: number, port: number, cacheDir: string) {
@@ -126,6 +133,57 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(canvas.getByText('Number', { exact: true })).toBeVisible()
 
           const contact = canvas.locator('[data-node-id]').filter({ hasText: 'Contact name' })
+          const revision = async () => {
+            const [row] = await pool.query('SELECT draft_rev::text AS rev FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+            if (typeof row?.rev !== 'string') throw new Error('Expected the current draft revision')
+            return BigInt(row.rev)
+          }
+          const labels = canvas.locator('[data-node-id]').getByText(/^(Contact name|Long text|Number)$/, { exact: true })
+          const originalOrder = ['Contact name', 'Long text', 'Number']
+          const movedOrder = ['Long text', 'Contact name', 'Number']
+          const handle = contact.getByRole('button', { name: 'Move Contact name', exact: true })
+          const revisionBeforeMove = await revision()
+          await handle.focus()
+          await page.keyboard.press('Space')
+          await page.keyboard.press('ArrowDown')
+          await browserExpect(canvas.locator('[data-drop-target]').getByText('Long text', { exact: true })).toBeVisible()
+          await page.keyboard.press('Escape')
+          await browserExpect(handle).toBeFocused()
+          await browserExpect(labels).toHaveText(originalOrder)
+          expect(await revision()).toBe(revisionBeforeMove)
+
+          await page.keyboard.press('Space')
+          await page.keyboard.press('ArrowDown')
+          await page.keyboard.press('Space')
+          await browserExpect(labels).toHaveText(movedOrder)
+          await browserExpect(handle).toBeFocused()
+          await browserExpect(draft).toBeVisible()
+          const afterKeyboard = await revision()
+          expect(afterKeyboard).toBe(revisionBeforeMove + 1n)
+
+          const grip = await center(handle)
+          await page.mouse.move(grip.x, grip.y)
+          await page.mouse.down()
+          await page.mouse.move(10, 10, { steps: 6 })
+          await page.mouse.up()
+          await browserExpect(labels).toHaveText(movedOrder)
+          expect(await revision()).toBe(afterKeyboard)
+
+          const destination = await center(canvas.locator('[data-node-id]').filter({ hasText: 'Long text' }))
+          await page.mouse.move(grip.x, grip.y)
+          await page.mouse.down()
+          await page.mouse.move(destination.x, destination.y, { steps: 6 })
+          await browserExpect(canvas.locator('[data-drop-target]').getByText('Long text', { exact: true })).toBeVisible()
+          await page.mouse.up()
+          await browserExpect(labels).toHaveText(originalOrder)
+          await browserExpect(draft).toBeVisible()
+          expect(await revision()).toBe(afterKeyboard + 1n)
+          await page.getByRole('button', { name: 'Undo', exact: true }).click()
+          await browserExpect(labels).toHaveText(movedOrder)
+          await browserExpect(draft).toBeVisible()
+          await page.reload()
+          await browserExpect(labels).toHaveText(movedOrder)
+
           await contact.click({ position: { x: 7, y: 7 } })
           await browserExpect(page.getByLabel('Field label')).toHaveValue('Contact name')
           await page.getByLabel('Placeholder text').fill('Your full name')
@@ -134,9 +192,9 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await page.getByRole('combobox', { name: 'Field width' }).click()
           await page.getByRole('option', { name: '6 of 12 columns', exact: true }).click()
           await browserExpect(draft).toBeVisible()
-          const revisions = () => pool.query('SELECT draft_rev::text AS rev FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
-          const beforePreview = await revisions()
+          const beforePreview = await revision()
           await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          await browserExpect(page.getByRole('button', { name: 'Move Contact name', exact: true })).toHaveCount(0)
           await page.getByRole('button', { name: 'Phone', exact: true }).click()
           const testInput = page.getByRole('textbox', { name: 'Contact name' })
           await browserExpect(testInput).toBeEditable()
@@ -145,7 +203,7 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await testInput.fill('Preview name')
           await page.getByRole('button', { name: 'Reset preview' }).click()
           await browserExpect(testInput).toHaveValue('')
-          expect(await revisions()).toEqual(beforePreview)
+          expect(await revision()).toBe(beforePreview)
 
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
           await page.getByRole('button', { name: 'Add page', exact: true }).click()
@@ -168,6 +226,7 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await page.reload()
           await browserExpect(page.getByText('Read-only draft', { exact: true })).toBeVisible()
           await browserExpect(canvas.getByText('Contact name', { exact: true })).toBeVisible()
+          await browserExpect(handle).toHaveCount(0)
           await browserExpect(page.getByRole('button', { name: 'Add Short text', exact: true })).toHaveCount(0)
           await page.goto(`${origin}/admin/forms`)
           await browserExpect(formRow.getByRole('link', { name: 'View draft', exact: true })).toBeVisible()

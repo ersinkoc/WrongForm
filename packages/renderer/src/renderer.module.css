@@ -112,9 +112,10 @@
   margin-block-end: var(--wf-space-2, .5rem);
 }
 
-.designNode[data-selection-only] > .designTools { position: absolute; inset-block-start: .4rem; inset-inline-end: .4rem; margin: 0; }
-.designNode[data-selection-only] { padding-block-start: 1.15rem; }
-.designNode[data-selection-only] > :last-child { padding-inline-end: 2.45rem; }
+.designNode[data-compact-tools] > .designTools { position: absolute; inset-block-start: .4rem; inset-inline-end: .4rem; margin: 0; }
+.designNode[data-compact-tools] { padding-block-start: 1.15rem; }
+.designNode[data-compact-tools] > :last-child { padding-inline-end: 2.45rem; }
+.designNode[data-compact-tools][data-move-handle] > :last-child { padding-inline-end: 4.65rem; }
 @media (prefers-reduced-motion: reduce) { .designNode[data-selectable] { transition: none; } }
 
 .presence {

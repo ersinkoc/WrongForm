@@ -4,6 +4,7 @@ import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Tabs, UsersIcon } from '@wrongform/ui'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { DesignCanvas } from './canvas.js'
 import { Inspector, Tools } from './field-panels.js'
 import type { OutlineEntry } from './field-panels.js'
 import styles from './builder.module.css'
@@ -142,6 +143,12 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }
 
   const label = (node: Node) => node.label ? paletteLabel(node.label, localeOfForm) : 'key' in node ? node.key : t('form.group')
+  function move(nodeId: NodeId, index: number) {
+    const node = schema.nodes[nodeId]
+    if (!page || !node) return
+    save([{ kind: 'node.move', nodeId, parent: { page: page.id }, index }], t('builder.moveField', { field: label(node) }))
+  }
+
   const tools = () => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds} label={label} add={add} pick={pick} edit={edit} t={t} />
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm} save={save} t={t} />
   const pages = <nav className={styles.pages} aria-label={t('builder.pages')}>
@@ -200,8 +207,10 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             </div>
             <div className={styles.paper}>
               {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
-              {engine && page && <FormView schema={schema} engine={engine} registry={fieldRegistry} mode="design" pageId={page.id}
-                locale={localeOfForm} t={t} uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick }} />}
+              {engine && page && <DesignCanvas key={page.id} pageId={page.id} childrenIds={page.children} label={label}
+                schema={schema} engine={engine} registry={fieldRegistry} mode="design" locale={localeOfForm} t={t}
+                uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick }}
+                {...(edit && { move })} />}
               {engine && !pageNodes.length && <div className={styles.blank}>
                 <span className={styles.blankIcon}><FileIcon width={26} height={26} /></span>
                 <p>{t(edit ? 'builder.addFirst' : 'builder.emptyOutline')}</p>

@@ -363,6 +363,8 @@
   "builder.outline": "Form yapısı",
   "builder.searchFields": "Alan türü ara",
   "builder.addField": "{field} ekle",
+  "builder.moveField": "{field} alanını taşı",
+  "builder.moveInstructions": "Boşluk ile al, ok tuşlarıyla taşı, Boşluk ile bırak. İptal etmek için Escape tuşuna bas.",
   "builder.noMatches": "Eşleşen alan türü bulunamadı.",
   "builder.noFields": "Bu kuruluşta kullanılabilir alan türü yok.",
   "builder.emptyOutline": "Bu sayfada henüz alan yok.",

@@ -174,6 +174,7 @@ interface BuilderStore {
 - **Canvas:** `@wrongform/renderer` `mode: 'design'` ile çizer. Her node bir seçim çerçevesi, sürükleme tutamacı, genişlik tutamacı (span değiştirme), mantık rozeti (kuralı varsa), yorum rozeti, presence halkası taşır.
 - Canvas seçimi ve tutamaçları çağıran uygulamadan alır. Renderer seçim, hayalet, gizli alan, yorum ve presence durumlarını çerçevede gösterir. Tutamaçlar çağıranın klavye ve işaretçi bağlarını kullanır.
 - **Sürükle-bırak (`@oxog/dragkit`):** paletten canvas'a ekleme, sıralama, container içine/dışına, sayfa şeridine bırakarak sayfalar arası taşıma, outline ağacında taşıma, klavye ile taşıma (`Space` al, ok tuşları, `Space` bırak). Her bırakma tek bir transaction.
+- **Sayfa içi sıralama:** Tuvalde sayfa kökündeki kartlar, kartın taşıma düğmesiyle işaretçi veya klavye kullanılarak sıralanır. Hedef kart vurgulanır. Bırakma tek `node.move` işlemi oluşturur. Escape iptal eder. Taşıma düğmesi düzenleme yetkisi ve en az iki kök kart olduğunda gösterilir. Bkz. [ADR 0163](../../adr/0163-sort-form-fields-in-canvas.md).
 - **Kısayollar:** `Ctrl/Cmd+Z/Y`, `Ctrl/Cmd+C/V/D` (çoğalt), `Delete`, `Ctrl/Cmd+K` (AI komutu), `Ctrl/Cmd+G` (seçileni section'a sar), `Alt+↑/↓` (taşı), `/` (palet araması).
 - **Inspector:** Genel (etiket, açıklama, yardım, placeholder — dil seçicili; key; tip değiştirme), Doğrulama (zorunlu, validator listesi, mesajlar), Mantık (görünür/aktif/zorunlu/salt okunur/hesaplanan/varsayılan için kural editörü), Görünüm (span, yeni satır, tipin props'u — eklentinin inspector'ı veya otomatik form), Baskı (gizle, sayfa kırılımı, birlikte tut, baskı etiketi), Gelişmiş (sensitive, analitik hariç, blok bağlantısı, node id).
 - **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
@@ -492,7 +493,7 @@ interface AiProviderDef {
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum
-- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T07a
+- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
@@ -542,6 +543,15 @@ interface AiProviderDef {
 - İş: Tasarım ve önizlemeyi aynı çalışma alanına al. Alan kartını doğrudan seçilebilir yap. Ana alan ayarlarını ve sayfa eklemeyi taslağa bağla. Mobilde tuvali ve erişilebilir dialogları kullan.
 - Kabul kriterleri: Masaüstünde kartla alan seçilir, ayarlar kaydolur ve ikinci sayfa açılır. Önizleme değeri taslak revizyonunu değiştirmez. Telefonda palet ve alan ayarları klavye ile açılıp kapanır. Üretim ve Vite akışları gerçek PostgreSQL'e kaydeder.
 - Doğrulama: Üretim ve Vite Chromium senaryoları kart seçimini, ayarları, ikinci sayfayı, deneme verisinin sıfırlanmasını ve mobil dialog odağını sınadı. `pnpm verify --maxWorkers=2` (1.421 test) geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08ae — Tuvalde sayfa içi alan sıralama
+- [x] Durum
+- Bağımlılık: P2-T05, P2-T08ad
+- Referans: §2.4, §2.6, `02 §8`, ADR 0006, ADR 0163
+- Dosyalar: builder-react tuvali ve bağımlılıkları, renderer tasarım çerçevesi, UI ikonları, yönetim çevirileri, Chromium düzenleyici senaryosu
+- İş: Alan kartına sürükleme düğmesi ekle. DragKit hedefini vurgula, bırakmayı taslak işlemine bağla, odağı taşınan kartta tut.
+- Kabul kriterleri: İşaretçi ve klavye ile bırakma kaydolur. Escape ve hedef olmadan bırakma revizyon üretmez. Geri alma ve sayfayı yeniden açma doğru sırayı gösterir. Salt okunur taslak ve önizleme taşıma düğmesi sunmaz.
+- Doğrulama: Üretim ve Vite Chromium senaryoları iki bırakma türünü, iptalde PostgreSQL revizyonunun aynılığını, odak, geri alma ve sayfayı yeniden açmayı sınadı. `pnpm verify --maxWorkers=2` 1.421 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum

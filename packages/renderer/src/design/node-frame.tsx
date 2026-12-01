@@ -10,14 +10,16 @@ export interface FormDesignOptions {
   readonly comments?: ReadonlyMap<NodeId, number>
   readonly presence?: ReadonlyMap<NodeId, readonly string[]>
   readonly renderHandles?: (node: Node) => ReactNode
+  readonly renderFrame?: (node: Node, frame: (moveHandle?: ReactNode) => ReactNode) => ReactNode
   readonly onSelect?: (nodeId: NodeId, mode: 'replace' | 'add' | 'toggle') => void
 }
 
-export function DesignNodeFrame({ node, visible, children, options }: {
+export function DesignNodeFrame({ node, visible, children, options, moveHandle }: {
   readonly node: Node
   readonly visible: boolean
   readonly children: ReactNode
   readonly options: FormViewProps
+  readonly moveHandle?: ReactNode
 }) {
   const { design, engine, t } = options
   const { id } = node
@@ -28,16 +30,17 @@ export function DesignNodeFrame({ node, visible, children, options }: {
   const rules = Object.values(node.logic ?? {}).some(value => typeof value === 'string')
   const label = (node.label && engine.interpolate(node.label)) || (node.kind === 'field' ? node.key : t('form.group'))
   const selectable = Boolean(design?.onSelect)
-  const selectionOnly = selectable && !handles && visible && !rules && !commentCount && !presence.length
+  const compactTools = (selectable || Boolean(moveHandle)) && !handles && visible && !rules && !commentCount && !presence.length
 
   return <div className={styles.designNode} data-selected={selection || undefined} data-ghost={design?.ghosts?.has(id) || undefined}
     data-present={presence.length > 0 || undefined} data-node-id={id} data-selectable={selectable || undefined}
-    data-selection-only={selectionOnly || undefined} onClick={selectable ? event => {
+    data-compact-tools={compactTools || undefined} data-move-handle={moveHandle ? true : undefined} onClick={selectable ? event => {
       const target = event.target
       if (!(target instanceof Element) || target.closest('[data-node-id]') !== event.currentTarget || target.closest('button, a, input, textarea, select')) return
       design?.onSelect?.(id, event.metaKey || event.ctrlKey ? 'toggle' : event.shiftKey ? 'add' : 'replace')
     } : undefined}>
-    {(design?.onSelect || handles || !visible || rules || commentCount > 0 || presence.length > 0) && <div className={styles.designTools}>
+    {(design?.onSelect || moveHandle || handles || !visible || rules || commentCount > 0 || presence.length > 0) && <div className={styles.designTools}>
+      {moveHandle}
       {design?.onSelect && <IconButton label={t('form.designSelect', { label })} aria-pressed={selection}
         onClick={event => design.onSelect?.(id, event.metaKey || event.ctrlKey ? 'toggle' : event.shiftKey ? 'add' : 'replace')}>
         <FileIcon width={16} height={16} />

@@ -15,6 +15,7 @@
     "lint": "eslint src"
   },
   "dependencies": {
+    "@oxog/dragkit": "file:../../tooling/vendor/oxog-dragkit-1.0.3.tgz",
     "@wrongform/builder-core": "workspace:*",
     "@wrongform/renderer": "workspace:*",
     "@wrongform/ui": "workspace:*"

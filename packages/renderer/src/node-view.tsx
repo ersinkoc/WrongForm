@@ -1,5 +1,6 @@
 import type { FormState, NodeState, ValuePath } from '@wrongform/engine'
 import type { Node, NodeId, Text } from '@wrongform/schema'
+import type { ReactNode } from 'react'
 import { DesignNodeFrame } from './design/node-frame.js'
 import { FieldShell } from './field-shell.js'
 import type { FormViewProps } from './form-view.js'
@@ -26,9 +27,12 @@ export function NodeList({ ids, ...scope }: Scope & { readonly ids: readonly Nod
     const state = snapshot.nodes.get(nodeInstance(id, row))
     if (!node || (options.mode !== 'design' && !state?.visible)) return []
     const body = <NodeView {...scope} node={node} state={state ?? designState} />
-    const content = options.mode === 'design'
-      ? <DesignNodeFrame node={node} visible={state?.visible ?? true} options={options}>{body}</DesignNodeFrame>
-      : body
+    let content: ReactNode = body
+    if (options.mode === 'design') {
+      const frame = (moveHandle?: ReactNode) =>
+        <DesignNodeFrame node={node} visible={state?.visible ?? true} options={options} moveHandle={moveHandle}>{body}</DesignNodeFrame>
+      content = options.design?.renderFrame ? options.design.renderFrame(node, frame) : frame()
+    }
     return [{ id, layout: node.layout, content }]
   })
   return <Grid items={items} />
