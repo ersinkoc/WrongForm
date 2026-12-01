@@ -17,6 +17,7 @@ import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber 
 import { withTestDatabase } from './test-database.js'
 
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.4.0', trust: 'core' } as const
+const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
   getData(type: string): string
@@ -61,10 +62,13 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
 editorTest('opens, edits and reloads a real form in the %s workspace builder', async mode => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-builder-editor-'))
   try {
+    const plugins = mode === 'production' ? [fields, functions] : [fields]
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
-    await symlink(fileURLToPath(new URL('../../../plugins/core-fields/', import.meta.url)), join(directory, 'node_modules', fields.package), 'junction')
-    const { id, ...locked } = fields
-    await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: { [id]: { ...locked, permissions: [] } } }))
+    await Promise.all(plugins.map(plugin =>
+      symlink(fileURLToPath(new URL(`../../../plugins/${plugin.id}/`, import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction'),
+    ))
+    const locked = Object.fromEntries(plugins.map(({ id, ...plugin }) => [id, { ...plugin, permissions: [] }]))
+    await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: locked }))
 
     await withTestDatabase(async ({ pool, url }) => {
       await runCoreMigrations(pool)
@@ -82,8 +86,8 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
       const queue = new PostgresJobQueue(url, () => {})
       const server = await startConfiguredServer({
         directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url), realtime: postgresRealtimeSubscriber(url),
-        closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} }, corePackages: new Map([[id, fields.package]]),
-        config: { publicUrl: origin, mode: 'api', database: { url }, storage: { default: 'local' }, masterKey: masterKey.toString('base64'), plugins: [fields] },
+        closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} }, corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])),
+        config: { publicUrl: origin, mode: 'api', database: { url }, storage: { default: 'local' }, masterKey: masterKey.toString('base64'), plugins },
         http: {
           hostname: '127.0.0.1', port,
           adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
@@ -96,7 +100,10 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           vite = await viteServer(port, frontPort, join(directory, 'vite-cache'))
           await vite.listen()
         }
-        await pool.query("INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1, 'core-fields', true)", [tenantId])
+        await pool.query(`
+          INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled)
+          SELECT $1, id, true FROM unnest($2::text[]) AS plugin(id)
+        `, [tenantId, plugins.map(plugin => plugin.id)])
         await pool.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
         const grantId = newId('wsg')
         await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
@@ -190,10 +197,14 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await reference.click()
           await page.getByRole('option', { name: 'Contact name', exact: true }).click()
           await comparison.click()
-          await browserExpect(page.getByRole('option', { name: 'Is filled', exact: true })).toHaveCount(0)
-          await page.getByRole('option', { name: 'Equals', exact: true }).click()
           const compareValue = page.getByRole('textbox', { name: 'Compare with', exact: true })
-          await compareValue.fill('Ada')
+          const filledRule = page.getByRole('option', { name: 'Is filled', exact: true })
+          if (mode === 'production') await filledRule.click()
+          else {
+            await browserExpect(filledRule).toHaveCount(0)
+            await page.getByRole('option', { name: 'Equals', exact: true }).click()
+            await compareValue.fill('Ada')
+          }
           await applyVisibility.click()
           await browserExpect(draft).toBeVisible()
           expect(await revision()).toBe(beforeLogic + 1n)

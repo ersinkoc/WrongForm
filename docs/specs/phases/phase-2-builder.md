@@ -664,7 +664,7 @@ interface AiProviderDef {
 
 ### P2-T10 — Kural editörü
 - [ ] Durum
-- Bağımlılık: P2-T09, P2-T10a
+- Bağımlılık: P2-T09, P2-T10a, P2-T10b
 - Referans: §2.7, `05`
 - Dosyalar: `packages/builder-react/src/logic/{rule-editor,visual,expression-input,autocomplete,ast-visual}.tsx`
 - İş: görsel ↔ ifade modu, otomatik tamamlama, satır içi tanılama, referans vurgulama, canvas mantık rozetleri ve bağımlılık vurgusu.
@@ -678,6 +678,15 @@ interface AiProviderDef {
 - İş: Kök kapsamdaki alan için görünürlüğü Radix seçimleriyle düzenle. Sayı karşılaştırması ile metin ve boolean eşitliğini, boşluk denetimiyle birlikte ortak parser ve printer'a bağla.
 - Kabul kriterleri: Geçerli koşul tek revizyonla kaydolur ve önizlemede tepki verir. Döngü oluşturan koşul revizyon üretmez. Basit mevcut ifadeler görsel olarak okunur, kapsam dışı ifadeler salt okunur gösterilir.
 - Doğrulama: 20 hedef test geçti. Üretim ve Vite Chromium senaryoları görsel koşulu, önizlemedeki görünürlüğü ve döngü reddinde değişmeyen PostgreSQL revizyonunu doğruladı. `pnpm verify --maxWorkers=2` 1.456 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T10b — Standart form fonksiyonlarını hazırla
+- [x] Durum
+- Bağımlılık: P1-T23a, P2-T08ab, P2-T10a
+- Referans: `05 §6`, `06 §8`, ADR 0076, ADR 0157, ADR 0180
+- Dosyalar: standart dağıtım bağımlılıkları ve eklenti kilidi, kuruluş kurulum servisi, demo tohumlama, PostgreSQL ve Chromium senaryoları
+- İş: Standart WFX eklentisini dağıtıma ekle. Hazır kurulumda yeni kuruluşun varsayılan fonksiyon tercihini yaz ve demo seed'de eksik varsayılan tercihleri tamamla.
+- Kabul kriterleri: Yalnız kurulu çekirdek sürüm tercih oluşturur. Tekrarlanan demo seed önceki açık veya kapalı seçimi korur. Chromium standart eklenti etkin olduğunda boşluk işlemini kaydeder ve ortak motorla uygular.
+- Doğrulama: Dondurulmuş kurulum, 60 PostgreSQL testi ve `pnpm verify --maxWorkers=2` ile 1.456 test geçti. Üretim Chromium koşusu etkin standart fonksiyonları, Vite koşusu eklentisiz karşılaştırmayı sınadı. Mevcut yerel demo kuruluşunda eklenti `0.1.0` etkin. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T11 — Mantık grafiği görünümü
 - [ ] Durum

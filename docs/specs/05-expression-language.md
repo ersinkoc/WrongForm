@@ -118,6 +118,8 @@ Uygulama `packages/engine/src/stdlib/`; kayıt `plugins/core-functions` üzerind
 
 `core-functions`, SDK'nın `standardFunctions` kataloğundaki her tanımı sunucu ve runtime `functions` registry'lerine aynı WFX adıyla kaydeder. Örneğin `upper` ve `sum` ön eksiz çağrılır.
 
+Standart Docker kurulumu bu paketi kurulum kilidinden yükler. Yeni kuruluşta hazır çekirdek paket varsayılan olarak etkinleştirilir. Demo seed, demo kuruluşunda eksik varsayılan tercihi oluşturabilir. Bkz. [ADR 0180](../adr/0180-standard-form-functions-on-install.md).
+
 | Fonksiyon | İmza | Not |
 | --- | --- | --- |
 | `if` | `(cond, a, b) → T` | `a`, `b` tembel |

@@ -31,6 +31,12 @@
       "trust": "core",
       "permissions": []
     },
+    "core-functions": {
+      "package": "@wrongform/plugin-core-functions",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "notify-smtp": {
       "package": "@wrongform/plugin-notify-smtp",
       "version": "0.1.0",

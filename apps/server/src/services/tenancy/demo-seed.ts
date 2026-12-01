@@ -3,7 +3,7 @@ import { bindOutbox, EventCatalog, newId, WfError } from '@wrongform/kernel'
 import type { DatabasePools, EventOrigin, Outbox, SqlExecutor } from '@wrongform/kernel'
 import type { createPlanSchema } from '../../api/schemas/platform-tenancy.js'
 import { seedDemoForm } from './demo-form.js'
-import { insertPlatformPlan, provisionTenant } from './platform-provisioning.js'
+import { activateDefaultFormPlugins, insertPlatformPlan, provisionTenant } from './platform-provisioning.js'
 
 const slug = 'wrongform-demo'
 const teamPlan = 'demo-team'
@@ -52,8 +52,10 @@ export function seedDemo(database: Pick<DatabasePools, 'withPlatform'>, email?: 
     }
     let tenantId: string
     const previousId = typeof existing?.id === 'string' ? existing.id : undefined
-    if (previousId) tenantId = previousId
-    else {
+    if (previousId !== undefined) {
+      tenantId = previousId
+      await activateDefaultFormPlugins(sql, tenantId)
+    } else {
       const tenant = await provisionTenant(sql, outbox, origin, { name: 'WrongForm Demo', slug, planId: teamPlan, ownerUserId: owner })
       tenantId = tenant.id
       await seedWorkspaces(sql, outbox, { ...origin, tenantId })

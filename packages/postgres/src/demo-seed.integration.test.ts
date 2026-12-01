@@ -70,8 +70,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('seeds demo plans and a
       expect(oldFields.code, oldFields.stderr).toBe(0)
       expect(JSON.parse(oldFields.stdout)).not.toHaveProperty('sampleFormId')
       await pool.query(`UPDATE core.plugin_installations SET version = '0.4.0' WHERE plugin_id = 'core-fields'`)
+      await pool.query(`
+        INSERT INTO core.plugin_installations (plugin_id, package_name, version, trust, manifest, status)
+        VALUES ('core-functions', '@wrongform/plugin-core-functions', '0.1.0', 'core', '{}', 'installed')
+      `)
       const attempts = await Promise.all([seed('--owner-email', 'owner@example.test'), seed('--owner-email', 'owner@example.test')])
       for (const result of attempts) expect(result.code, result.stderr).toBe(0)
+      const standard = () => pool.query("SELECT enabled FROM core.tenant_plugins WHERE tenant_id = $1 AND plugin_id = 'core-functions'", [tenantId])
+      expect(await standard()).toEqual([{ enabled: true }])
+      await pool.query("UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = 'core-functions'", [tenantId])
       const [sample] = await pool.query(`
         SELECT f.id, f.tenant_id, f.slug, f.title, f.status, f.current_version_id, f.created_by, f.draft_schema, w.parent_id
         FROM core.forms f JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id
@@ -99,6 +106,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('seeds demo plans and a
       const afterEdit = await seed('--owner-email', 'owner@example.test')
       expect(afterEdit.code, afterEdit.stderr).toBe(0)
       expect(JSON.parse(afterEdit.stdout)).toMatchObject({ sampleFormId: sample.id })
+      expect(await standard()).toEqual([{ enabled: false }])
       expect(await pool.query("SELECT id, slug, title, draft_rev::text, draft_schema FROM core.forms")).toEqual([
         { id: sample.id, slug: 'custom-sample', title: 'Custom sample', draft_rev: '1', draft_schema: changedDraft },
       ])

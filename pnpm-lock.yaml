@@ -416,6 +416,9 @@ importers:
       '@wrongform/plugin-core-fields':
         specifier: workspace:*
         version: link:../plugins/core-fields
+      '@wrongform/plugin-core-functions':
+        specifier: workspace:*
+        version: link:../plugins/core-functions
       '@wrongform/plugin-notify-smtp':
         specifier: workspace:*
         version: link:../plugins/notify-smtp

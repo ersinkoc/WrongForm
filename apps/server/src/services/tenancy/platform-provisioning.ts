@@ -17,6 +17,19 @@ export async function insertPlatformPlan(sql: SqlExecutor, outbox: Pick<Outbox, 
   return readPlan(row)
 }
 
+export async function activateDefaultFormPlugins(sql: SqlExecutor, tenantId: string): Promise<void> {
+  await sql.query(`
+    INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled)
+    SELECT t.id, i.plugin_id, true FROM core.plugin_installations i
+    JOIN core.tenants t ON t.id = $1 AND t.status = 'active'
+    WHERE (i.plugin_id, i.package_name) IN (
+      ('core-fields', '@wrongform/plugin-core-fields'),
+      ('core-functions', '@wrongform/plugin-core-functions')
+    ) AND i.trust = 'core' AND i.status = 'installed'
+    ON CONFLICT (tenant_id, plugin_id) DO NOTHING
+  `, [tenantId])
+}
+
 export async function provisionTenant(
   sql: SqlExecutor, outbox: Pick<Outbox, 'bind'>, origin: Omit<EventOrigin, 'tenantId'>, input: v.infer<typeof createTenantSchema>, ownerInvitationKeys?: SecretKeyRing,
 ) {
@@ -42,11 +55,7 @@ export async function provisionTenant(
       AS role(id text, key text, name text, permissions text[])
   `, [tenantId, JSON.stringify(roles)])
   await sql.query(`INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1, $2, 'Root')`, [newId('ws'), tenantId])
-  await sql.query(`
-    INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled)
-    SELECT $1, plugin_id, true FROM core.plugin_installations
-    WHERE plugin_id = 'core-fields' AND package_name = '@wrongform/plugin-core-fields' AND trust = 'core' AND status = 'installed'
-  `, [tenantId])
+  await activateDefaultFormPlugins(sql, tenantId)
   const membershipId = newId('mem')
   if (!owner.invitation) {
     await sql.query(`
