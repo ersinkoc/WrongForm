@@ -25,7 +25,7 @@ export function DesignNodeFrame({ node, visible, children, options }: {
   const commentCount = design?.comments?.get(id) ?? 0
   const presence = design?.presence?.get(id) ?? []
   const handles = design?.renderHandles?.(node)
-  const rules = Boolean(node.logic && Object.keys(node.logic).length)
+  const rules = Object.values(node.logic ?? {}).some(value => typeof value === 'string')
   const label = (node.label && engine.interpolate(node.label)) || (node.kind === 'field' ? node.key : t('form.group'))
   const selectable = Boolean(design?.onSelect)
   const selectionOnly = selectable && !handles && visible && !rules && !commentCount && !presence.length

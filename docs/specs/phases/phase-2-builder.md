@@ -617,7 +617,7 @@ interface AiProviderDef {
 
 ### P2-T18 — Form listesi ve workspace gezinmesi
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T18a, P2-T18b, P2-T18c
+- Bağımlılık: P2-T03, P2-T18a, P2-T18b, P2-T18c, P2-T18d
 - Referans: `07 §4.4`
 - Dosyalar: `apps/admin/src/pages/forms/{list,create-dialog}.tsx`
 - İş: workspace ağacı, form kartları/listesi (durum, son düzenleme, versiyon), arama, filtre, oluşturma (boş, şablon, JSON içe aktarma, AI), çoğaltma, arşivleme.
@@ -649,6 +649,15 @@ interface AiProviderDef {
 - İş: Listeden form ayrıntılarına git. Durum, slug ve son düzenleme tarihini göster. Formun bulunduğu alanda düzenleme izni olan kullanıcı güncel revision ile form adını değiştirebilir.
 - Kabul kriterleri: Form bağlantısı doğru kuruluşta çalışır. İsim değişikliği slug'ı korur. Aynı kaydın eski düzenleyicisi çakışma alır ve güncel adı yükleyebilir.
 - Doğrulama: `pnpm verify`, üretim derlemesi ve 56 PostgreSQL testi geçti. Chromium gerçek iki sekmede çakışmayı, salt okunur rolü, odak ve 390 pikselde 200 karakterli başlığı doğruladı.
+
+### P2-T18d — Form kütüphanesinden doğrudan düzenleyiciye geçiş
+- [x] Durum
+- Bağımlılık: P2-T18c, P2-T08ad
+- Referans: §2.6, `07 §4.4`, ADR 0162
+- Dosyalar: `apps/admin/src/pages/forms/list.tsx` ve stilleri, yönetim çevirileri, düzenleyici ve renderer stilleri, `packages/postgres/src/builder-editor.integration.test.ts`
+- İş: Form listesinde ve oluşturma bildiriminde yetkiye uygun doğrudan düzenleyici bağlantısı sun. Arama, durum ve açma eylemlerini dar ekranda birlikte kullanılabilir yap.
+- Kabul kriterleri: Düzenleme yetkili kullanıcı formu listeden açar. Salt okunur kullanıcı görüntüleme bağlantısı alır. Mevcut arama, filtre ve detay gezinmesi sürer.
+- Doğrulama: Üretim ve Vite düzenleyici senaryoları ile yönetim senaryosu gerçek Chromium ve PostgreSQL'de geçti. `pnpm verify --maxWorkers=2` 1.421 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T19 — Çıkış kapısı E2E senaryosu
 - [ ] Durum

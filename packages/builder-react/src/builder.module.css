@@ -222,6 +222,7 @@
   .history { padding-inline-start: 0; border: 0; }
   .history button { padding: .15rem; min-inline-size: 1.9rem; }
   .paper { min-block-size: 13rem; }
+  .canvasTop .pages { flex-basis: 100%; }
   .blank { min-block-size: 9rem; }
 }
 @media (prefers-reduced-motion: reduce) {

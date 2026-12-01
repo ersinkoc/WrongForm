@@ -1,15 +1,25 @@
 import type { FormFilter, FormMetadata } from '@wrongform/sdk'
-import { Button, Field, Input, SearchIcon, Select } from '@wrongform/ui'
+import { Button, ChevronEndIcon, Field, FileIcon, Input, SearchIcon, Select } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { useApi, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { formDetailsPath, Link } from '../../router.js'
+import { formBuilderPath, formDetailsPath, Link } from '../../router.js'
 import { PagedTable } from '../paged-table.js'
 import { CreateFormDialog } from './create-dialog.js'
 import { FormStatusBadge, statusLabels } from './status.js'
+import styles from './list.module.css'
 
 const statuses = ['draft', 'published', 'closed', 'archived'] as const
+
+function EditorLink({ form }: { readonly form: FormMetadata }) {
+  const { t } = useMessages()
+  const read = useWorkspacePermission('forms:read', form.workspaceId)
+  const edit = useWorkspacePermission('forms:edit', form.workspaceId)
+  return read ? <a href={formBuilderPath(form.id)} className={styles.editorLink}>
+    {t(edit ? 'builder.open' : 'builder.view')}<ChevronEndIcon width={14} height={14} />
+  </a> : null
+}
 
 export default function FormList() {
   const { t, locale } = useMessages()
@@ -26,7 +36,7 @@ export default function FormList() {
   const title = t('navigation.forms')
 
   return <>
-    <div className="flex w-full flex-wrap items-center justify-between gap-3">
+    <div className={styles.heading}>
       <PageHeading>{title}</PageHeading>
       {canCreate && <CreateFormDialog onCreated={form => {
         setCreated(form)
@@ -35,23 +45,25 @@ export default function FormList() {
         setFilters({})
       }} />}
     </div>
-    {created && <p role="status" className="rounded-lg border border-(--wf-color-border) bg-(--wf-color-surface) px-4 py-2">
-      {t('forms.created', { title: created.title })}
-    </p>}
-    {canRead && <><form className="flex w-full flex-wrap items-end gap-3" onSubmit={event => {
+    {created && <div className={styles.created}>
+      <p role="status">{t('forms.created', { title: created.title })}</p>
+      <EditorLink form={created} />
+    </div>}
+    {canRead && <><form className={styles.filters} role="search" onSubmit={event => {
       event.preventDefault()
       const q = query.trim()
       const chosen = statuses.find(value => value === status)
       setFilters({ ...(q && { q }), ...(chosen && { status: chosen }) })
     }}>
-      <Field label={t('forms.searchLabel')} className="min-w-0 grow basis-56">{control => (
+      <Field label={t('forms.searchLabel')} className="min-w-0 grow basis-56">{control => <span className={styles.searchInput}>
+        <SearchIcon width={16} height={16} />
         <Input {...control} type="search" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} />
-      )}</Field>
+      </span>}</Field>
       <Field label={t('forms.status')} className="min-w-36">{control => (
         <Select triggerProps={control} value={status} onValueChange={setStatus}
           options={[{ value: 'all', label: t('forms.allStatuses') }, ...statuses.map(value => ({ value, label: t(statusLabels[value]) }))]} />
       )}</Field>
-      <Button type="submit"><SearchIcon width={16} height={16} />{t('forms.search')}</Button>
+      <Button type="submit">{t('forms.search')}</Button>
       {(query || status !== 'all' || filters.q || filters.status) && <Button type="button" variant="secondary" onClick={() => {
         setQuery('')
         setStatus('all')
@@ -60,9 +72,13 @@ export default function FormList() {
     </form>
     <PagedTable<FormMetadata> key={JSON.stringify([filters, created?.id])} heading={false} title={title}
       empty={filters.q || filters.status ? t('forms.noMatches') : t('forms.empty')} load={load} columns={[
-        { id: 'name', header: t('forms.name'), rowHeader: true, cell: form => <div className="grid min-w-0 gap-1 py-1">
-          <Link className="w-fit break-words font-semibold" href={formDetailsPath(form.id)}>{form.title}</Link>
-          <span className="text-xs text-(--wf-color-muted)">{form.slug}</span>
+        { id: 'name', header: t('forms.name'), rowHeader: true, cell: form => <div className={styles.identity}>
+          <span className={styles.symbol}><FileIcon width={20} height={20} /></span>
+          <div className="grid min-w-0 gap-1">
+            <Link className="w-fit break-words font-semibold" href={formDetailsPath(form.id)}>{form.title}</Link>
+            <span className="text-xs text-(--wf-color-muted)">{form.slug}</span>
+            <EditorLink form={form} />
+          </div>
         </div> },
         { id: 'status', header: t('forms.status'), cell: form => <FormStatusBadge status={form.status} /> },
         { id: 'updated', header: t('forms.updated'), cell: form => (
