@@ -1539,7 +1539,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Bağımlılık: P1-T24, P1-T25b
 - Referans: `02 §9`, `ADR 0112`
 - Dosyalar: `.github/workflows/ci.yml`, `tooling/db-tests/run.ts`, `vitest.config.ts`, `package.json`, motor performans testleri
-- İş: Zaman ölçen motor testlerini kapsam ölçümü kapalı ve tek işçiyle çalıştır. PostgreSQL rollerini eşzamanlı geçici veritabanı testlerinden önce kur.
+- İş: Zaman ölçen motor testlerini kapsam ölçümü kapalı ve tek işçiyle çalıştır. PostgreSQL rollerini eşzamanlı geçici veritabanı testlerinden önce kur. Dört paketi derleyip uygunluk kontrolü yapan testin çalıştırma süresini 30 saniyeyle sınırla.
 - Kabul kriterleri: Sıfırdan CI'da kaynak ve PostgreSQL işleri geçer. Motor süre eşikleri korunur.
 
 ### P1-T25 — CI ve izomorfik doğrulama

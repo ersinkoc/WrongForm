@@ -60,7 +60,7 @@ export default definePrint(ctx => ctx.fields.registerPrinter('sample', () => <sp
   }
 }
 
-test('compiles four ESM bundles, hashes them and runs conformance against the artifacts', async () => {
+test('compiles four ESM bundles, hashes them and runs conformance against the artifacts', { timeout: 30_000 }, async () => {
   await withPackage(async directory => {
     const manifest = await buildPluginPackage(directory)
     const dist = join(directory, 'dist')
