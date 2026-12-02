@@ -209,6 +209,8 @@ interface BuilderStore {
 - **Açıklama ve yardım:** Alanın Genel ayarlarında isteğe bağlı metinler katlanabilir grupta düzenlenir. Etiket ve yer tutucuyla aynı taslak işleminde kaydolur. Önizleme açıklamaları alanla erişilebilir olarak ilişkilendirir. Bkz. [ADR 0194](../../adr/0194-field-guidance.md).
 - **Masaüstü yan panelleri:** Palet ve ayarlar kaydırılan tuvalin yanında, üst çubuğun altında görünür kalır. İçerikleri bağımsız kayar. Ana hat öğesi seçildiğinde kart görünür alana gelir. Bkz. [ADR 0190](../../adr/0190-stick-editor-panels.md).
 
+- Seçenek satırı ekleme ve kaldırma odağı aynı React commit’inde taşır. Sonraki klavye işlemi yeni seçilen denetime gider. Bkz. [ADR 0260](../../adr/0260-choice-option-focus.md).
+
 ### 2.7 Kural editörü
 
 - İki mod, aynı AST: **görsel** ve **ifade**.
@@ -1358,7 +1360,7 @@ interface AiProviderDef {
 - Dosyalar: `packages/builder-react/src/logic-graph`, builder sekmeleri, çeviriler ve tarayıcı senaryosu
 - İş: Yerleşimi SVG kenarlar ve odaklanabilir düğmelerle göster. Yakınlaştırma, kaydırma, kenar ayrıntıları ve canvas seçimine bağla.
 - Kabul kriterleri: Fare ve klavyeyle grafik düğümü ilgili sayfa veya alana götürür. 390 piksel görünüm taşmaz. Döngü kenarı görsel ve metinsel olarak ayırt edilir. Grafiği açmak veya gezinmek taslak revizyonunu değiştirmez.
-- Doğrulama: Üretim ve Vite PostgreSQL senaryoları sayfa ve alan odağını, yakınlaştırmayı, kaydırmayı, 390 piksel düzeni, döngü ayrıntılarını ve değişmeyen taslak revizyonunu doğruladı. `pnpm verify --maxWorkers=2` 1.619 testle geçti. Tam PostgreSQL turu 104 başarılı test ve bağımsız bir seçenek odağı hatası döndürdü.
+- Doğrulama: Üretim ve Vite PostgreSQL senaryoları sayfa ve alan odağını, yakınlaştırmayı, kaydırmayı, 390 piksel düzeni, döngü ayrıntılarını ve değişmeyen taslak revizyonunu doğruladı. `pnpm verify --maxWorkers=2` 1.619 testle geçti. İlk tam PostgreSQL turunda ayrı bir seçenek odağı hatası bulundu. ADR 0260 düzeltmesiyle sonraki tam turda 109 PostgreSQL testi geçti.
 
 ### P2-T12 — Önizleme ve what-if
 - [x] Durum

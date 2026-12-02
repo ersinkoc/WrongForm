@@ -5,7 +5,7 @@ import type { FieldData, FileRef } from '@wrongform/plugin-sdk/client'
 import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, Checkbox, CloseIcon, Combobox, Field, formattingLocale, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WfxField } from './wfx-field.js'
 import type { WfxReferenceProps } from './wfx-field.js'
 
@@ -128,22 +128,25 @@ function ChoicesControl({ field, options, locale, change, t }: {
   readonly t: Translate
 }) {
   const controls = useRef<HTMLFieldSetElement>(null)
-
-  function focusChoice(value?: string) {
-    const selector = value === undefined ? '[data-add-choice]' : `[data-choice-label="${CSS.escape(value)}"]`
-    requestAnimationFrame(() => controls.current?.querySelector<HTMLElement>(selector)?.focus())
-  }
+  const pendingFocus = useRef<string | null | undefined>(undefined)
+  useLayoutEffect(() => {
+    const value = pendingFocus.current
+    if (value === undefined) return
+    pendingFocus.current = undefined
+    const selector = value === null ? '[data-add-choice]' : `[data-choice-label="${CSS.escape(value)}"]`
+    controls.current?.querySelector<HTMLElement>(selector)?.focus()
+  }, [options])
 
   function add() {
     const option = { value: `option-${crypto.randomUUID()}`, label: { [locale]: t('builder.choiceNumber', { number: options.length + 1 }) } }
+    pendingFocus.current = option.value
     change([...options, option])
-    focusChoice(option.value)
   }
 
   function remove(index: number) {
     const remaining = options.toSpliced(index, 1)
+    pendingFocus.current = (remaining[index] ?? remaining.at(-1))?.value ?? null
     change(remaining)
-    focusChoice((remaining[index] ?? remaining.at(-1))?.value)
   }
 
   return <fieldset className="grid min-w-0 gap-3 border-0 p-0" ref={controls}>

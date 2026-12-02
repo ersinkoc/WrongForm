@@ -3447,7 +3447,24 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           const thirdChoice = choices.getByRole('textbox', { name: 'Option 3', exact: true })
           await browserExpect(thirdChoice).toBeFocused()
           await thirdChoice.fill('Evening')
-          await choices.getByRole('button', { name: 'Remove option 2', exact: true }).click()
+          const focusedOnRemoval = await choices.getByRole('button', { name: 'Remove option 2', exact: true }).evaluate(button => {
+            const view = button.ownerDocument.defaultView
+            const fieldset = button.closest('fieldset')
+            if (!view || !fieldset || !(button instanceof view.HTMLButtonElement)) return false
+            return new Promise<boolean>(resolve => {
+              const observer = new view.MutationObserver(() => {
+                const remaining = fieldset.querySelectorAll('input[data-choice-label]')
+                if (remaining.length !== 2) return
+                observer.disconnect()
+                view.clearTimeout(timeout)
+                resolve(button.ownerDocument.activeElement === remaining[1])
+              })
+              const timeout = view.setTimeout(() => { observer.disconnect(); resolve(false) }, 1000)
+              observer.observe(fieldset, { childList: true, subtree: true })
+              button.click()
+            })
+          })
+          expect(focusedOnRemoval).toBe(true)
           await page.getByRole('spinbutton', { name: 'Option columns', exact: true }).fill('2')
           await page.getByRole('button', { name: 'Apply options', exact: true }).click()
           await browserExpect(draft).toBeVisible()
