@@ -1880,10 +1880,11 @@ interface AiProviderDef {
 
 
 ### P2-T17d — İstemden yeni form
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T17c, P2-T17d1, P2-T17d2
 - Referans: §2.12, `07 §4.4, §4.8`
 - İş: Galeriden istemli üretim, dil ve mod seçimi, önizleme ve kullanıcının onayıyla kaydetme.
+
 
 ### P2-T17d1 — Üretim önerisini atomik kaydet
 - [x] Durum
@@ -1896,11 +1897,14 @@ interface AiProviderDef {
 
 
 ### P2-T17d2 — AI ile form oluşturma dialogu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T17d1
-- Referans: §2.12, `07 §4.4, §4.8`, ADR 0291
+- Referans: §2.12, `07 §4.4, §4.8`, ADR 0291, ADR 0292
+- Dosyalar: Yeni form dialogu, ortak AI SSE okuyucusu, yönetim SDK’sı, yerelleştirme ve Chromium senaryosu
 - İş: Yeni formda AI kaynağı, istem, dil ve mod seçimi, iptal edilebilir hazırlık, gerçek form önizlemesi ve açık onay.
 - Kabul kriterleri: Masaüstü ve 390 pikselde form akıcı biçimde oluşturulur. Kullanıcı önizlemede formu görür ve onaydan sonra editöre geçer.
+- Doğrulama: Beş üretim/Vite Chromium koşusu AI önerisini ve iptali, 390 piksel önizlemeyi, onaydan sonra gerçek PostgreSQL kaydını, editöre geçişi, şablon galerisini ve editör açılışını sınadı. AI dialogu editör JS parçasını yüklemez. `pnpm verify --maxWorkers=2` ile 1.680 test ve SDK API denetimi geçti.
+
 
 ### P2-T17e — Düzenleyicide AI komutu ve öneri inceleme
 - [ ] Durum

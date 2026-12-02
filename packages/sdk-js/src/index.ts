@@ -237,6 +237,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     platformOwnerInvitation: (id: string, signal?: AbortSignal) => json(send(ownerInvitation(id), 'GET', undefined, signal), ownerInvitationStatusSchema),
     resendPlatformOwnerInvitation: (id: string, key?: string) => create(ownerInvitation(id), invitationSchema, {}, key),
     updatePlatformTenant: (id: string, input: PlatformTenantPatch, etag: string) => update(resource(platformTenants, id), platformTenantSchema, input, etag),
+    generateFormAi: (input: { readonly prompt: string; readonly locale: string; readonly workspaceId: string; readonly mode: 'single' | 'wizard' },
+      signal?: AbortSignal) => send('/ai/builder/generate', 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
+    createAiForm: (input: { readonly title: string; readonly workspaceId: string; readonly aiProposal: object }, key?: string) =>
+      create('/forms', formMetadata, { title: input.title, workspaceId: input.workspaceId, from: { aiProposal: input.aiProposal } }, key),
     tenantAiSettings: (signal?: AbortSignal) => revision(send('/ai/settings', 'GET', undefined, signal), tenantAiSettingsSchema),
     updateTenantAiSettings: (input: { readonly selection: TenantAiSelection | null; readonly apiKey?: string }, etag: string) =>
       update('/ai/settings', tenantAiSettingsSchema, input, etag),

@@ -77,6 +77,7 @@ function errorKey(error: unknown): Message {
     case 'conflict.plugin_dependency': return 'error.pluginDependency'
     case 'conflict.plugin_in_use': return 'error.pluginInUse'
     case 'conflict.plugin_unavailable': return 'error.pluginUnavailable'
+    case 'conflict.ai_proposal_changed': return 'forms.aiProposalChanged'
     case 'conflict.ai_provider_unavailable': return 'ai.providerUnavailable'
     case 'validation.ai_configuration': return 'ai.configurationRequired'
     case 'ai.connection_failed': return 'ai.connectionFailed'

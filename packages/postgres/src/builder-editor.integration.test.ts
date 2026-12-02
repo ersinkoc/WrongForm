@@ -8,7 +8,8 @@ import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import { builderClipboardType, createHttpBuilderTransport, parseBuilderField, parseRealtimeServerFrame, textSchema } from '@wrongform/builder-core'
-import { newId, runCoreMigrations } from '@wrongform/kernel'
+import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import type { DatabasePool } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { createServer as createViteServer } from 'vite'
 import type { ViteDevServer } from 'vite'
@@ -639,6 +640,92 @@ async function checkInspectorCoverage(page: Page, canvas: Locator, saved: Locato
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[drawing.id]?.props.background).toEqual(file)
   expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
+}
+
+async function checkAiGeneration(page: Page, database: DatabasePool, tenantId: string) {
+  const size = () => database.query('SELECT id FROM core.forms WHERE tenant_id = $1 ORDER BY id', [tenantId])
+  const originals = await size()
+  const request = v.object({ prompt: v.string(), workspaceId: v.string(), locale: v.string(), mode: v.string() })
+  const providerCalls: v.infer<typeof request>[] = []
+  let releaseFirst = () => {}
+  const first = new Promise<void>(resolve => { releaseFirst = resolve })
+  await page.route('**/api/v1/ai/builder/generate', async route => {
+    const input = request.parse(route.request().postDataJSON())
+    expect(route.request().headers()['x-wf-tenant']).toBe(tenantId)
+    providerCalls.push(input)
+    if (providerCalls.length === 1) {
+      await first
+      await route.abort().catch(() => {})
+      return
+    }
+    const pageId = newId('pg')
+    const nodeId = newId('nd')
+    const blank = emptySchema('tr')
+    const node = { id: nodeId, kind: 'field', type: 'core-fields/text', typeVersion: 1, key: 'name',
+      label: { tr: 'Ad soyad' }, props: {}, layout: { span: 12 } }
+    const preview = { ...blank, settings: { ...blank.settings, mode: 'wizard' },
+      pages: [{ id: pageId, children: [nodeId] }], nodes: { [nodeId]: node } }
+    const proposal = { type: 'proposal', base: { pageId, locale: 'tr', mode: 'wizard' }, preview,
+      transaction: { txId: newId('tx'), source: 'ai', baseRev: 0, label: 'İletişim formu',
+        ops: [{ opId: newId('op'), op: { kind: 'node.insert', node, index: 0, parent: { page: pageId }, descendants: [] } }] } }
+    const events = [{ type: 'attempt', number: 1 }, ...(providerCalls.length === 2
+      ? [{ type: 'error', code: 'ai.provider_unavailable' }]
+      : [proposal, { type: 'done' }])]
+    await route.fulfill({ contentType: 'text/event-stream; charset=utf-8',
+      body: events.map(event => ['event: ' + event.type, 'data: ' + JSON.stringify(event), '', ''].join('\n')).join('') })
+  })
+
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.getByRole('button', { name: 'New form', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'New form', exact: true })
+  await dialog.getByRole('radio', { name: 'With AI', exact: true }).click()
+  const prompt = dialog.getByRole('textbox', { name: 'What should this form collect?', exact: true })
+  const generate = dialog.getByRole('button', { name: 'Prepare proposal', exact: true })
+  const create = dialog.getByRole('button', { name: 'Create draft', exact: true })
+  await browserExpect(create).toBeDisabled()
+  await prompt.fill('Collect contact details')
+  await dialog.getByRole('combobox', { name: 'Form language', exact: true }).press('Enter')
+  await page.getByRole('option', { name: 'Türkçe', exact: true }).click()
+  await dialog.getByRole('combobox', { name: 'Form layout', exact: true }).press('Enter')
+  await page.getByRole('option', { name: 'Step by step', exact: true }).click()
+  try {
+    await generate.click()
+    await expect.poll(() => providerCalls.length).toBe(1)
+    await dialog.getByRole('button', { name: 'Stop generation', exact: true }).click()
+  } finally { releaseFirst() }
+  await browserExpect(generate).toBeEnabled()
+  await browserExpect(create).toBeDisabled()
+  await generate.click()
+  await browserExpect(dialog.getByRole('alert')).toContainText('Choose an AI provider')
+  await browserExpect(create).toBeDisabled()
+  await generate.click()
+  const preview = dialog.getByRole('article', { name: 'Form preview', exact: true })
+  await browserExpect(preview.getByText('Ad soyad', { exact: true })).toBeVisible()
+  expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  await browserExpect(create).toBeEnabled()
+  expect(await size()).toEqual(originals)
+
+  await prompt.fill('Collect the contact name')
+  await browserExpect(create).toBeDisabled()
+  await browserExpect(preview).toHaveCount(0)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await generate.click()
+  await browserExpect(preview.getByText('Ad soyad', { exact: true })).toBeVisible()
+  expect(providerCalls.map(({ locale, mode }) => ({ locale, mode }))).toEqual(Array(4).fill({ locale: 'tr', mode: 'wizard' }))
+  expect(providerCalls.at(-1)?.prompt).toBe('Collect the contact name')
+  expect(await size()).toEqual(originals)
+  await dialog.getByLabel('Form name').fill('Contact intake')
+  await create.click()
+  await browserExpect(page).toHaveURL(/\/admin\/forms\/frm_[^/]+\/builder$/u)
+  const canvas = page.getByRole('region', { name: 'Form canvas', exact: true })
+  await browserExpect(canvas.getByRole('button', { name: 'Select Ad soyad', exact: true })).toBeVisible()
+  await browserExpect(page.getByText('Draft saved', { exact: true })).toBeVisible()
+  expect(await size()).toHaveLength(originals.length + 1)
+  expect(await database.query(`
+    SELECT f.title, f.draft_rev::text AS rev, o.source
+    FROM core.forms f JOIN core.form_ops o ON o.tenant_id = f.tenant_id AND o.form_id = f.id
+    WHERE f.tenant_id = $1 AND f.title = 'Contact intake'
+  `, [tenantId])).toEqual([{ title: 'Contact intake', rev: '1', source: 'ai' }])
 }
 
 async function checkTemplateGallery(page: Page) {
@@ -2310,6 +2397,7 @@ async function checkHiddenField(page: Page, canvas: Locator, saved: Locator, rem
 
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'editor load recovery'],
+  ['production', 'ai generation'], ['vite', 'ai generation'],
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
   ['production', 'repeats'], ['vite', 'repeats'],
@@ -2386,10 +2474,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           SELECT $1, id, true FROM unnest($2::text[]) AS plugin(id)
         `, [tenantId, plugins.map(plugin => plugin.id)])
         await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
-          [tenantId, roleId, scenario === 'reusable blocks' || scenario === 'block updates' ? ['blocks:manage'] : []])
+          [tenantId, roleId, scenario === 'reusable blocks' || scenario === 'block updates' ? ['blocks:manage'] :
+            scenario === 'ai generation' ? ['ai:use'] : []])
         const grantId = newId('wsg')
         const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
-        if (scenario === 'template gallery') permissions.push('forms:create')
+        if (scenario === 'template gallery' || scenario === 'ai generation') permissions.push('forms:create')
         await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
           SELECT $3, tenant_id, workspace_id, 'role', $4, $5 FROM core.forms WHERE tenant_id = $1 AND id = $2`,
         [tenantId, formId, grantId, roleId, permissions])
@@ -2429,6 +2518,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           } catch (error) {
             const state = await page.locator('body').innerText({ timeout: 3000 })
             throw new Error([new URL(page.url()).pathname, state, ...errors, ...startupFailures].join('\n'), { cause: error })
+          }
+          if (scenario === 'ai generation') {
+            await checkAiGeneration(page, pool, tenantId)
+            expect(errors).toEqual([])
+            return
           }
           if (scenario === 'template gallery') {
             await checkTemplateGallery(page)

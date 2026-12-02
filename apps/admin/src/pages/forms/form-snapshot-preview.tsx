@@ -2,7 +2,7 @@ import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import type { FormSchema } from '@wrongform/sdk'
 import { Field, Select } from '@wrongform/ui'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import '@wrongform/renderer/styles.css'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
@@ -13,13 +13,14 @@ export type FormPreviewModules = Awaited<ReturnType<typeof loadBuilderModules>>
 const uploads: FormViewProps['uploads'] = { async upload() { throw new Error('Form previews are read only') } }
 const dataSource: FormViewProps['dataSource'] = async () => []
 
-export function FormSnapshotPreview({ schema, capturedAt, modules, label, heading, unavailable }: {
+export function FormSnapshotPreview({ schema, capturedAt, modules, label, heading, unavailable, onReady }: {
   readonly schema: FormSchema
   readonly capturedAt: string
   readonly modules: FormPreviewModules
   readonly label: string
   readonly heading: ReactNode
   readonly unavailable: string
+  readonly onReady?: (ready: boolean) => void
 }) {
   const { t } = useMessages()
   const locale = schema.settings.defaultLocale
@@ -37,6 +38,8 @@ export function FormSnapshotPreview({ schema, capturedAt, modules, label, headin
     ? [{ value: id, label: title?.[locale] || t('forms.comparePage', { position: index + 1 }) }] : [])
   const [requested, setRequested] = useState('')
   const selected = options.find(page => page.value === requested)?.value ?? options[0]?.value
+  const ready = Boolean(engine && selected)
+  useEffect(() => { onReady?.(ready) }, [onReady, ready])
   return <article aria-label={label} className="grid min-w-0 content-start gap-4 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4">
     <header className="flex min-w-0 flex-wrap items-end justify-between gap-2">
       <div className="min-w-0">{heading}</div>

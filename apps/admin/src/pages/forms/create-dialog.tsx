@@ -1,11 +1,14 @@
-import { readFormJson } from '@wrongform/sdk'
+import type { ApprovedAiForm } from '@wrongform/builder-react/ai'
+import { readFormJson, WrongformApiError } from '@wrongform/sdk'
 import type { FormMetadata, FormSchema, FormTemplateSummary } from '@wrongform/sdk'
 import { AddIcon, Button, Dialog, Field, Input, LayersIcon, RadioGroup, Select } from '@wrongform/ui'
 import { lazy, Suspense, useCallback, useId, useRef, useState } from 'react'
-import { collectPages, RequestError, useAction, useApi, useCreationKey, useResource, useWorkspacePermission } from '../../api.js'
+import { collectPages, RequestError, useAction, useApi, useCreationKey, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { formBuilderPath } from '../../router.js'
 
 const maxCreationBytes = 1_048_576
+const AiGeneration = lazy(() => import('./ai-generation.js'))
 const TemplateGallery = lazy(() => import('./template-gallery.js'))
 type ImportState =
   | { kind: 'empty' | 'reading' | 'invalid' | 'too-large' }
@@ -39,11 +42,13 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
   const { t, locale } = useMessages()
   const client = useApi()
   const canReadTemplates = useWorkspacePermission('forms:read')
+  const canUseAi = useTenantPermissions().includes('ai:use')
   const load = useCallback((signal: AbortSignal) => collectPages(client.formWorkspaceOptions, signal), [client])
   const [result, retry] = useResource(load)
   const [name, setName] = useState<string | null>(null)
-  const [source, setSource] = useState<'blank' | 'json' | 'template'>('blank')
+  const [source, setSource] = useState<'blank' | 'json' | 'template' | 'ai'>('blank')
   const [imported, setImported] = useState<ImportState>({ kind: 'empty' })
+  const [generated, setGenerated] = useState<ApprovedAiForm>()
   const [template, setTemplate] = useState<FormTemplateSummary>()
   const [selected, setSelected] = useState(duplicate?.workspaceId ?? suggestedWorkspace ?? '')
   const nameInput = useRef<HTMLInputElement>(null)
@@ -55,13 +60,14 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
   const workspaceId = locations.length === 1 ? locations[0]?.id : locations.find(location => location.id === selected)?.id
   const schema = source === 'json' && imported.kind === 'ready' ? imported : undefined
   const selectedTemplate = source === 'template' ? template : undefined
+  const aiProposal = source === 'ai' ? generated : undefined
   const formName = name ?? (duplicate ? fitTitle(t('forms.copyTitle', { title: duplicate.title }))
-    : schema?.suggestedTitle ?? fitTitle(selectedTemplate?.name ?? ''))
+    : schema?.suggestedTitle ?? fitTitle(selectedTemplate?.name ?? aiProposal?.transaction.label ?? ''))
   const title = formName.trim()
   // The request limit covers the UTF-8 envelope as well as the schema. `null` takes four bytes.
   const tooLarge = schema !== undefined
     && schema.bytes + new TextEncoder().encode(JSON.stringify({ title, workspaceId, from: { importSchema: null } })).byteLength - 4 > maxCreationBytes
-  const canCreate = !busy && Boolean(title && workspaceId) && (source === 'blank' || schema !== undefined && !tooLarge || selectedTemplate !== undefined)
+  const canCreate = !busy && Boolean(title && workspaceId) && (source === 'blank' || schema !== undefined && !tooLarge || selectedTemplate !== undefined || aiProposal !== undefined)
 
   async function importFile(file: File | undefined) {
     const attempt = ++importAttempt.current
@@ -77,7 +83,7 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
     setImported({ kind: 'ready', schema: parsed, bytes, fileName: file.name, suggestedTitle })
   }
 
-  return <Dialog.Content className={source === 'template' ? 'grid gap-3 [inline-size:min(64rem,calc(100%-2rem))]!' : 'grid gap-3'}
+  return <Dialog.Content className={source === 'template' || source === 'ai' ? 'grid gap-3 [inline-size:min(64rem,calc(100%-2rem))]!' : 'grid gap-3'}
     onPointerDownOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (busy) event.preventDefault() }}
     onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus() }}>
     <Dialog.Title>{t(duplicate ? 'forms.duplicate' : 'forms.new')}</Dialog.Title>
@@ -94,13 +100,28 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
       } else if (selectedTemplate) {
         const request = { ...input, templateId: selectedTemplate.id }
         void run(async () => onCreated(await client.createTemplateForm(request, keyFor(request))))
+      } else if (aiProposal) {
+        const request = { ...input, aiProposal }
+        void run(async () => {
+          try {
+            const form = await client.createAiForm(request, keyFor(request))
+            onCreated(form)
+            window.location.assign(formBuilderPath(form.id))
+          } catch (failure) {
+            if (failure instanceof WrongformApiError && failure.code === 'conflict.ai_proposal_changed') setGenerated(undefined)
+            throw failure
+          }
+        })
       } else void run(async () => onCreated(await client.createBlankForm(input, keyFor(input))))
     }}>
       {!duplicate && <><Field label={<span id={sourceLabel}>{t('forms.startFrom')}</span>}>{control => <RadioGroup {...control}
         aria-labelledby={sourceLabel} appearance="buttons" value={source} disabled={busy}
         options={[{ value: 'blank', label: t('forms.blank') }, ...(canReadTemplates ? [{ value: 'template', label: t('forms.templateGallery') }] : []),
-          { value: 'json', label: t('forms.importJson') }]}
-        onValueChange={value => setSource(value === 'json' || value === 'template' ? value : 'blank')} />}</Field>
+          ...(canUseAi ? [{ value: 'ai', label: t('forms.withAi') }] : []), { value: 'json', label: t('forms.importJson') }]}
+        onValueChange={value => {
+          setGenerated(undefined)
+          setSource(value === 'json' || value === 'template' || value === 'ai' ? value : 'blank')
+        }} />}</Field>
       {source === 'template' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
         <TemplateGallery selected={selectedTemplate} onSelect={setTemplate} disabled={busy} />
       </Suspense>}
@@ -125,9 +146,12 @@ function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFor
       </div>}
       {result.kind === 'ready' && !locations.length && <p role="status">{t('forms.noLocation')}</p>}
       {locations.length > 1 && <Field label={t('forms.location')} required>{control => (
-        <Select triggerProps={control} disabled={busy} value={selected} onValueChange={setSelected} placeholder={t('forms.pickLocation')}
+        <Select triggerProps={control} disabled={busy} value={selected} onValueChange={value => { setSelected(value); setGenerated(undefined) }} placeholder={t('forms.pickLocation')}
           options={locations.toSorted((a, b) => a.name.localeCompare(b.name, locale)).map(({ id, name }) => ({ value: id, label: name }))} />
       )}</Field>}
+      {source === 'ai' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+        <AiGeneration key={workspaceId ?? 'no-workspace'} workspaceId={workspaceId} disabled={busy} onApproval={setGenerated} />
+      </Suspense>}
       <RequestError error={error} />
       <div className="flex flex-wrap justify-end gap-2">
         <Dialog.Close asChild><Button variant="secondary" type="button" disabled={busy}>{t('settings.cancel')}</Button></Dialog.Close>

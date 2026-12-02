@@ -65,3 +65,5 @@ export type { LogicGraph, LogicGraphEdge, LogicGraphNode } from './client/logic-
 export { describeForm } from './ai/context.js'
 export { aiGenerationBaseSchema, approvedAiFormSchema } from './client/ai-generation.js'
 export type { AiGenerationBase, ApprovedAiForm } from './client/ai-generation.js'
+export { builderAiEventSchema } from './client/ai-events.js'
+export type { BuilderAiEvent } from './client/ai-events.js'
