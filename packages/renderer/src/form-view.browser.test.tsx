@@ -113,6 +113,28 @@ test('supplies registered locale data to a field renderer after all runtime entr
   } finally { view.dispose() }
 })
 
+test('preserves design-only answers while leaving their repeat table column out of the form', async () => {
+  const renderer = fixture('table')
+  renderer.registry.fields('sample').register({
+    name: 'input', kind: 'field', version: 1, category: 'basic', icon: 'text', label: { en: 'Input' },
+    propsSchema: fieldNodeSchema.shape.props, defaultProps: {}, valueSchema: () => valueSchema, exprType: 'string',
+    designOnly: () => true, ai: { description: 'Design-only answer' },
+  })
+  const view = mount(renderer)
+  try {
+    view.render('design')
+    await expect.element(page.getByText('Member name', { exact: true })).toBeVisible()
+    view.render('fill')
+    const table = page.getByRole('table', { name: 'Members', exact: true })
+    await expect.element(table).toBeVisible()
+    await expect.element(table.getByRole('columnheader', { name: 'Member name', exact: true })).not.toBeInTheDocument()
+    renderer.engine.setValue(['members', 0, 'member'], 'Stored')
+    expect(renderer.engine.getState().values.members).toMatchObject([{ member: 'Stored' }, {}])
+    view.render('readonly')
+    await expect.element(table.getByRole('columnheader', { name: 'Member name', exact: true })).not.toBeInTheDocument()
+  } finally { view.dispose() }
+})
+
 test('projects plugin controls, validates values and scopes edits to a repeat row', async () => {
   const renderer = fixture()
   const view = mount(renderer)

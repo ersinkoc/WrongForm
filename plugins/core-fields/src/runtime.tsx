@@ -3,6 +3,7 @@ import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
 import { Button, DatePicker, DateRangePicker, Input, Skeleton, Switch, Textarea } from '@wrongform/ui'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { NumberControl } from './number-control.js'
+import { ComputedControl } from './computed-control.js'
 import { CheckboxesControl, MatrixControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
 import { ConsentControl } from './consent-control.js'
 import { DateTimeControl } from './date-time-control.js'
@@ -161,6 +162,7 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('textarea', LongText)
   ctx.fields.registerRenderer('richtext', RichTextInput)
   ctx.fields.registerRenderer('number', NumberControl)
+  ctx.fields.registerRenderer('computed', ComputedControl)
   ctx.fields.registerRenderer('money', MoneyControl)
   ctx.fields.registerRenderer('rating', RatingControl)
   ctx.fields.registerRenderer('radio', RadioControl)

@@ -1,6 +1,7 @@
 import type { FormContributionRegistries } from '@wrongform/plugin-sdk/client'
 import { checkboxField } from './types/checkbox.js'
 import { checkboxesField } from './types/checkboxes.js'
+import { computedField } from './types/computed.js'
 import { dateField } from './types/date.js'
 import { dateRangeField } from './types/daterange.js'
 import { dateTimeField } from './types/datetime.js'
@@ -30,6 +31,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(textareaField)
   fields.register(richTextField)
   fields.register(numberField)
+  fields.register(computedField)
   fields.register(moneyField)
   fields.register(ratingField)
   fields.register(radioField)

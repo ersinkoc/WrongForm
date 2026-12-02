@@ -89,11 +89,12 @@ export function RepeatView({ node, state, parent, count, title, description, opt
     canMove={canMove} canRemove={canRemove} t={t} />
   const columns: TableColumn<RepeatRow>[] = [
     { id: 'item', header: t('form.repeatRow'), rowHeader: true, cell: row => row.label },
-    ...node.children.map(id => {
+    ...node.children.flatMap((id): TableColumn<RepeatRow>[] => {
       const child = schema.nodes[id]
+      if (child?.kind === 'field' && options.registry.designOnly(child)) return []
       const label = child?.label && engine.interpolate(child.label, parent.slice(0, -1))
-      return { id, header: label || (child?.kind === 'field' ? child.key : t('form.group')),
-        cell: (row: RepeatRow) => renderNodes(row.path, [id]) }
+      return [{ id, header: label || (child?.kind === 'field' ? child.key : t('form.group')),
+        cell: (row: RepeatRow) => renderNodes(row.path, [id]) }]
     }),
   ]
   if (canRemove || canMove) columns.push({ id: 'actions', header: t('form.repeatActions'), cell: actions })

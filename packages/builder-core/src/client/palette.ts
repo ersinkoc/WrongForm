@@ -12,6 +12,7 @@ export interface BuilderField {
   readonly pii?: boolean
   readonly label: Text
   readonly defaultProps: FieldNode['props']
+  readonly defaultValueExpression?: string
   readonly properties?: readonly BuilderProperty[]
 }
 
@@ -52,6 +53,7 @@ export function newBuilderField(field: BuilderField, locale: string): FieldNode 
   return {
     ...defaults, kind: 'field',
     key: answerKey(field.id, defaults.id),
+    ...(field.defaultValueExpression !== undefined && { logic: { value: field.defaultValueExpression } }),
     ...(field.pii && { sensitive: true }),
   }
 }

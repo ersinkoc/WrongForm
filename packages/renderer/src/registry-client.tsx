@@ -20,6 +20,7 @@ export interface ClientFieldRegistry {
   fields(pluginId: string): RuntimeContext['fields']
   resolve(node: FieldNode): ResolvedField | undefined
   resolveDisplay(node: DisplayNode): ResolvedDisplay | undefined
+  designOnly(node: FieldNode): boolean
 }
 
 export function createClientFieldRegistry(fieldData?: FieldData): ClientFieldRegistry {
@@ -59,6 +60,12 @@ export function createClientFieldRegistry(fieldData?: FieldData): ClientFieldReg
       const parsed = definition.propsSchema.safeParse(node.props)
       if (!parsed.success) return
       return { render: input => createElement(renderer, { ...input, props: parsed.data }) }
+    },
+    designOnly(node) {
+      const definition = definitions.get(node.type)
+      if (definition?.kind !== 'field' || definition.version !== node.typeVersion || !definition.designOnly) return false
+      const parsed = definition.propsSchema.safeParse(node.props)
+      return parsed.success && definition.designOnly(parsed.data)
     },
   }
 }

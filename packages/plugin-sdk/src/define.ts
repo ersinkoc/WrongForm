@@ -19,6 +19,8 @@ interface FieldDefinition<Props, Value> {
   readonly label: Text
   readonly propsSchema: VldSchema<Props>
   readonly defaultProps: NoInfer<Props>
+  readonly defaultValueExpression?: string
+  readonly designOnly?: (props: Props) => boolean
   readonly exprType: ExprType | ((props: Props) => ExprType)
   readonly expressions?: Readonly<Record<string, ExprType>>
   readonly textTemplates?: readonly string[]

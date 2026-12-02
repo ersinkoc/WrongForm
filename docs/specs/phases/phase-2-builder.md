@@ -727,7 +727,7 @@ interface AiProviderDef {
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
-- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6
+- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
@@ -787,6 +787,15 @@ interface AiProviderDef {
 - İş: Standart uzunluk, sayısal sınır ve desen doğrulayıcılarını kur. Önizleme ve sunucu sonucunu gerçek PostgreSQL taslağında denetle.
 - Kabul kriterleri: Uç değerler, Unicode sayım, geçersiz parametre ve desen denetimi sağlamdır. Önizleme gerçek doğrulama mesajını gösterir. Yayın kilidi kullanılan doğrulayıcıyı içerir ve yeni kuruluş katkıyı kullanabilir.
 - Doğrulama: Dondurulmuş kurulum, üç birim testi, eklenti conformance, `pnpm verify --maxWorkers=2` ile 1.563 test ve `pnpm test:db --maxWorkers=2` ile 70 test geçti. On iki Chromium/PostgreSQL koşusu içinde yayın kilidi, desen denetimi, iki önizleme mesajı, koşula bağlı doğrulama ve başarılı test gönderimi doğrulandı. Temiz Compose kurulum ve yeniden açılış denetimi geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07b7 — Hesaplanan alanı formda göster
+- [x] Durum
+- Bağımlılık: P2-T07a, P2-T08, P2-T10j
+- Referans: `04 §7`, `05 §9`, `06 §3.1`, ADR 0237
+- Dosyalar: core-fields, SDK alan bileşeni sözleşmesi, builder-core varsayılan ifade ve kural planı, builder-react formül paneli, renderer yerleşimi, admin çevirileri, dağıtım kilidi ve tarayıcı senaryosu
+- İş: Formül ile hesaplanan cevap alanı ekle. Metin, sayı, para veya gizli görünümünü ayarla.
+- Kabul kriterleri: Formül alan başvurusuyla tasarımdan kaydedilir. Döngü değişiklik üretmez. Önizlemede cevap değişince hesaplanan değer güncellenir. Gizli görünüm alanı yerleşimden kaldırır ve değeri korur. Formül ve görünüm kayıtları geri alınabilir.
+- Doğrulama: `pnpm verify --maxWorkers=2` ile 1.574 test, 72 gerçek PostgreSQL testi, SDK API raporu, core-fields conformance ve temiz Compose kurulum/yeniden başlatma testi geçti. Üretim ve Vite kipinde alan başvurusu, döngü reddi, geri alma/yineleme, anlık hesaplama, biçimlendirme ve yayımlama kilidi sınandı. Chromium gizli sonuç için tablo sütunu açılmadığını ve Türkçe para görünümünü doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [x] Durum

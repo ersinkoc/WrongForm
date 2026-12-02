@@ -36,7 +36,8 @@ function BuilderRoute({ id, tenantId }: { readonly id: string; readonly tenantId
     const fields: BuilderField[] = catalog.fields.flatMap(entry => {
       const field = parseBuilderField(entry)
       const definition = modules.fields.get(entry.id)
-      return field && definition?.kind === entry.kind && definition?.version === entry.version ? [field] : []
+      if (!field || definition?.kind !== entry.kind || definition?.version !== entry.version) return []
+      return [{ ...field, ...(definition.defaultValueExpression !== undefined && { defaultValueExpression: definition.defaultValueExpression }) }]
     })
     const validators = (catalog.validators ?? []).flatMap(entry => {
       const validator = parseBuilderValidator(entry)

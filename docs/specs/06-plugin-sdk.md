@@ -98,6 +98,8 @@ interface FieldTypeDef<P, V> {
   label: Text
   propsSchema: VldSchema<P>
   defaultProps: P
+  defaultValueExpression?: Expr             // yeni düğümün logic.value değeri
+  designOnly?: (props: P) => boolean         // true ise tasarım kartı çizilir, form yerleşiminde atlanır
   valueSchema?: (props: P) => VldSchema<V>  // kind 'field' için zorunlu
   exprType: ExprType | ((props: P) => ExprType)
   expressions?: Readonly<Record<string, ExprType>>

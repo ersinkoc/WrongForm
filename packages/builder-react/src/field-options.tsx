@@ -14,7 +14,7 @@ type PropertyValue = string | number | boolean | string[] | Option[] | Text
 export type Edit = string | boolean | string[] | Option[] | Text
 
 export function optionLabel(field: BuilderProperty, t: Translate) {
-  if (field.title) return field.title
+  if (field.title) return t(field.title)
   const typedKey = `builder.property.${field.kind}.${field.name}`
   const typedLabel = t(typedKey)
   if (typedLabel !== typedKey) return typedLabel

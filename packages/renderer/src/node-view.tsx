@@ -53,6 +53,7 @@ export const NodeList = memo(function NodeList({ ids, ...scope }: NodeListProps)
     const node = options.schema.nodes[id]
     const state = snapshot.nodes.get(nodeInstance(id, row))
     if (!node || (options.mode !== 'design' && !state?.visible)) return []
+    if (options.mode !== 'design' && node.kind === 'field' && options.registry.designOnly(node)) return []
     const body = <NodeView {...scope} node={node} state={state ?? designState} />
     let content: ReactNode = body
     if (options.mode === 'design') {

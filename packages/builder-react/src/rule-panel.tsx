@@ -5,6 +5,7 @@ import { Accordion, Button, Tabs } from '@wrongform/ui'
 import { useMemo, useState } from 'react'
 import { canEditVisualRule, VisualRuleForm } from './visual-rule-form.js'
 import { WfxField } from './wfx-field.js'
+import type { WfxReferenceProps } from './wfx-field.js'
 
 interface FieldLogicProps {
   readonly logic: Node['logic']
@@ -14,6 +15,7 @@ interface FieldLogicProps {
   readonly references: () => readonly RuleReference[]
   readonly highlightReference: (nodeId: NodeId | undefined) => void
   readonly apply: (setting: RuleSetting, value: boolean | string, label: string) => RuleError | null
+  readonly valueFormula?: { readonly source: string; readonly apply: (value: string) => RuleError | null }
   readonly t: FormViewProps['t']
 }
 
@@ -28,14 +30,21 @@ const rulePanels = [
     inactive: 'builder.keepEditable', applyLabel: 'builder.applyReadOnly', defaultValue: false },
 ] as const
 
-interface RulePanelProps extends Omit<FieldLogicProps, 'logic' | 'apply'> {
+interface RulePanelProps extends Omit<FieldLogicProps, 'logic' | 'apply' | 'valueFormula'> {
   readonly panel: typeof rulePanels[number]
   readonly current: boolean | string | undefined
   readonly apply: (value: boolean | string) => RuleError | null
 }
 
-export function FieldLogic({ logic, fields, emptyChecks, locale, references, highlightReference, apply, t }: FieldLogicProps) {
-  return <Accordion.Root type="single" collapsible defaultValue="visible">
+export function FieldLogic({ logic, fields, emptyChecks, locale, references, highlightReference, apply, t, valueFormula }: FieldLogicProps) {
+  return <Accordion.Root type="single" collapsible defaultValue={valueFormula ? 'formula' : 'visible'}>
+    {valueFormula && <Accordion.Item value="formula">
+      <Accordion.Header><Accordion.Trigger>{t('builder.valueFormulaTitle')}</Accordion.Trigger></Accordion.Header>
+      <Accordion.Content>
+        <ValueFormula key={valueFormula.source} {...valueFormula}
+          locale={locale} references={references} highlightReference={highlightReference} t={t} />
+      </Accordion.Content>
+    </Accordion.Item>}
     {rulePanels.map(panel => <Accordion.Item key={panel.setting} value={panel.setting}>
       <Accordion.Header><Accordion.Trigger>{t(panel.title)}</Accordion.Trigger></Accordion.Header>
       <Accordion.Content>
@@ -45,6 +54,26 @@ export function FieldLogic({ logic, fields, emptyChecks, locale, references, hig
       </Accordion.Content>
     </Accordion.Item>)}
   </Accordion.Root>
+}
+
+function ValueFormula({ source, apply, t, ...controls }: WfxReferenceProps & {
+  readonly source: string
+  readonly apply: (value: string) => RuleError | null
+}) {
+  const [value, setValue] = useState(source)
+  const [error, setError] = useState<RuleError | null>(null)
+  const invalid = !value.trim() || Boolean(ruleSyntaxIssue(value))
+  const feedback = error ? t(error === 'cycle' ? 'builder.ruleCycle' : 'builder.invalidValueFormula') : undefined
+  return <form className="grid gap-3" onSubmit={event => {
+    event.preventDefault()
+    if (!invalid && value !== source) setError(apply(value))
+  }}>
+    <WfxField {...controls} t={t} label={t('builder.valueFormula')} value={value} required allowEmpty rows={3}
+      error={feedback} change={next => { setValue(next); setError(null) }} />
+    <Button className="justify-self-start" variant="secondary" type="submit" disabled={invalid || value === source}>
+      {t('builder.saveValueFormula')}
+    </Button>
+  </form>
 }
 
 function RulePanel(props: RulePanelProps) {

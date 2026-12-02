@@ -6,6 +6,7 @@ import { expect, test } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
+import { ComputedControl } from './computed-control.js'
 import { LongText, ShortText } from './runtime.js'
 import { textField } from './types/text.js'
 
@@ -59,5 +60,24 @@ test('keeps masked input editable and exposes both fields to keyboard and assist
     flushSync(() => root.render(<ControlSample mode="readonly" />))
     await expect.element(reference).toHaveAttribute('readonly')
     await expect.element(notes).toHaveAttribute('readonly')
+  } finally { root.unmount(); host.remove() }
+})
+
+test('renders a computed currency as an accessible localized output', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<>
+      <label id="computed-label" htmlFor="computed-result">Computed total</label>
+      <ComputedControl props={{ display: 'money' }} locale="tr" mode="readonly" state={{ ...state, readonly: true }} t={key => key}
+        node={{ id: 'nd_01', kind: 'field', type: 'core-fields/computed', typeVersion: 1, props: {}, layout: { span: 12 }, key: 'total' }}
+        ids={{ input: 'computed-result', label: 'computed-label', description: 'computed-help', error: 'computed-error' }}
+        value={{ amountMinor: 12505, currency: 'TRY' }} uploads={{ async upload() { throw new Error('No file field') } }}
+        dataSource={async () => []} onChange={() => {}} onBlur={() => {}} />
+    </>))
+    const output = page.getByRole('status', { name: 'Computed total', exact: true })
+    await expect.element(output).toBeVisible()
+    expect(output.element().textContent).toBe('125,05\u00a0TRY')
   } finally { root.unmount(); host.remove() }
 })

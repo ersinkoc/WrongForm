@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, invalidValidatorExpressions, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, invalidValidatorExpressions, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -357,7 +357,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
 
   const tools = (drag = false) => <Tools fields={fields} locale={locale} schema={schema} page={page} selected={selectedIds}
     label={label} add={addFromPalette} pick={pickFromOutline} edit={edit} drag={drag} outline={outline} onOutline={setOutline} t={t} />
-  const properties = selected && fields.find(field => field.id === selected.type && field.version === selected.typeVersion)?.properties
+  const catalogField = selected && fields.find(field => field.id === selected.type && field.version === selected.typeVersion)
+  const properties = catalogField?.properties
   const definition = selected && registry(selected.type, selected.typeVersion)
   const references = useMemo(() => selected && ruleFields(schema, selected.id, engineRegistry), [schema, selected, engineRegistry])
   const availableValidators = useMemo(() => selected?.kind === 'field' && validators
@@ -379,6 +380,14 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       }} />
     : null
   const logic = selected && references && <FieldLogic logic={selected.logic} fields={references} locale={localeOfForm}
+    {...(catalogField?.defaultValueExpression !== undefined && { valueFormula: {
+      source: selected.logic?.value ?? '',
+      apply(value) {
+        const error = validateValueExpression(store.getSnapshot().schema, selected.id, value, engineRegistry)
+        if (!error) save([{ kind: 'node.set', nodeId: selected.id, path: ['logic', 'value'], value }], t('builder.saveValueFormula'))
+        return error
+      },
+    } })}
     references={() => ruleReferences(store.getSnapshot().schema, selected.id, engineRegistry)}
     highlightReference={setReferencedField}
     emptyChecks={emptyChecks} t={t}

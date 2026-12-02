@@ -282,6 +282,8 @@ Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt 
 
 Ülke paketleri ek tipler getirir (`locale-tr/tckn`, `locale-tr/vkn`, `locale-tr/iban`, `locale-ee/isikukood` ...), ödeme eklentileri `payment-*/payment` tipini.
 
+Hesaplanan alanın görünümü saklanan değeri değiştirmez. Gizli görünüm, formun yerleşimine eklenmez ve hesaplama diğer alanlara açık kalır. Bkz. [ADR 0237](../adr/0237-computed-field.md).
+
 `core-display/heading` yerelleştirilmiş düz metni seçilen 1–4 başlık seviyesinde çizer. Yeni başlık seviye 2 ile başlar. `core-display/divider` semantik bir yatay çizgidir. İki katkı da cevap anahtarı taşımaz. Bkz. [ADR 0231](../adr/0231-display-heading-and-divider.md).
 
 `core-display/paragraph` düz metin, kalın, italik, satır sonu ve yazılmış HTTP(S) bağlantısı çizer. WFX sonuçları düz metindir, bağlantı adresleri sabittir. `core-display/callout` yerelleştirilmiş düz metni bilgi, uyarı veya başarı tonuyla gösterir. Bkz. [ADR 0232](../adr/0232-display-paragraph-and-callout.md).

@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.25.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.26.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.2.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
@@ -734,12 +734,98 @@ async function checkFormValidation(page: Page, saved: Locator, remote: ReturnTyp
   expect((await savedEditorDraft(remote)).rev).toBe(current.rev)
 }
 
+async function checkComputedField(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await page.getByRole('button', { name: 'Add Computed value', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const initial = await savedEditorDraft(remote)
+  const [number, result] = initial.schema.pages[0]?.children.map(id => initial.schema.nodes[id]) ?? []
+  if (number?.kind !== 'field' || result?.kind !== 'field') expect.unreachable('Expected the number and computed fields')
+  expect(result.logic?.value).toBe('null')
+  const logic = page.getByRole('tab', { name: 'Logic', exact: true })
+  await logic.click()
+  const formula = page.getByRole('textbox', { name: 'Value formula', exact: true })
+  const applyFormula = page.getByRole('button', { name: 'Save formula', exact: true })
+  await formula.fill(`${result.key} + 1`)
+  await applyFormula.click()
+  await browserExpect(page.getByRole('alert')).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(initial.rev)
+  await formula.clear()
+  await formula.press('Control+Space')
+  await page.getByRole('menuitem', { name: `Number ${number.key}`, exact: true }).press('Enter')
+  await browserExpect(formula).toHaveValue(number.key)
+  await formula.fill(`${number.key} * 2`)
+  await applyFormula.click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(initial.rev + 1n)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[result.id]?.logic?.value).toBe('null')
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[result.id]?.logic?.value).toBe(`${number.key} * 2`)
+
+  await page.getByRole('button', { name: 'Add Paragraph', exact: true }).press('Enter')
+  const options = page.getByRole('tab', { name: 'Field options', exact: true })
+  const applyOptions = page.getByRole('button', { name: 'Apply options', exact: true })
+  await options.click()
+  await page.getByRole('textbox', { name: 'Displayed text', exact: true }).fill(`Calculated total {{ ${result.key} }}`)
+  await applyOptions.click()
+  await browserExpect(saved).toBeVisible()
+  const previewTab = page.getByRole('tab', { name: 'Preview', exact: true })
+  const designTab = page.getByRole('tab', { name: 'Design', exact: true })
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  const input = preview.getByRole('spinbutton', { name: 'Number', exact: true })
+  const total = preview.getByRole('status', { name: 'Computed value', exact: true })
+  await previewTab.click()
+  await input.fill('7')
+  await browserExpect(total).toHaveText('14')
+  await browserExpect(preview.getByText('Calculated total 14', { exact: true })).toBeVisible()
+  await input.fill('11')
+  await browserExpect(total).toHaveText('22')
+
+  await designTab.click()
+  const card = canvas.locator(`[data-node-id="${result.id}"]`)
+  const chooseDisplay = async (label: string) => {
+    await card.click()
+    await options.click()
+    await page.getByRole('combobox', { name: 'Result display', exact: true }).press('Enter')
+    await page.getByRole('option', { name: label, exact: true }).press('Enter')
+    await applyOptions.click()
+    await browserExpect(saved).toBeVisible()
+  }
+  await chooseDisplay('Numbers')
+  await previewTab.click()
+  await input.fill('1234')
+  await browserExpect(total).toHaveText('2,468')
+  await browserExpect(preview.getByText('Calculated total 2468', { exact: true })).toBeVisible()
+  await designTab.click()
+  await chooseDisplay('Hidden')
+  await browserExpect(card).toBeVisible()
+  await browserExpect(saved).toBeVisible()
+  await previewTab.click()
+  await input.fill('9')
+  await browserExpect(total).toHaveCount(0)
+  await browserExpect(preview.getByText('Calculated total 18', { exact: true })).toBeVisible()
+  await designTab.click()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await browserExpect(saved).toBeVisible()
+  await previewTab.click()
+  await input.fill('8')
+  await browserExpect(total).toHaveText('16')
+  expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
+  const draft = await savedEditorDraft(remote)
+  expect(draft.schema.nodes[result.id]).toMatchObject({ props: { display: 'number' }, logic: { value: `${number.key} * 2` } })
+  expect(await remote.publishDraft({ expectedDraftRev: Number(draft.rev) }, 'computed-fixture', AbortSignal.timeout(10_000)))
+    .toMatchObject({ success: true, data: { pluginLock: { 'core-fields': fields.version } } })
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
   ['production', 'repeats'], ['vite', 'repeats'],
   ['production', 'content blocks'], ['vite', 'content blocks'],
   ['production', 'validation rules'], ['vite', 'validation rules'],
+  ['production', 'computed field'], ['vite', 'computed field'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -845,6 +931,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'validation rules') {
             await checkFormValidation(page, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'computed field') {
+            await checkComputedField(page, canvas, draft, remote)
             expect(errors).toEqual([])
             return
           }
