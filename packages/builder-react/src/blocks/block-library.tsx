@@ -1,20 +1,28 @@
 import { paletteLabel } from '@wrongform/builder-core'
 import type { BlockCatalogEntry, BlockFragment } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { AddIcon, Badge, Button, Dialog, Field, Input, LayersIcon, SearchIcon, Tabs, Textarea } from '@wrongform/ui'
+import { AddIcon, Badge, Button, Dialog, Field, Input, LayersIcon, SearchIcon, Select, Tabs, Textarea } from '@wrongform/ui'
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
+
+interface BlockWrite {
+  readonly name: string
+  readonly description: string
+  readonly fragment: BlockFragment
+}
 
 export interface BlockLibraryConnection {
   readonly load: (signal: AbortSignal) => Promise<readonly BlockCatalogEntry[]>
-  readonly create?: (input: { readonly name: string; readonly description: string; readonly fragment: BlockFragment }, key: string, signal: AbortSignal) => Promise<unknown>
+  readonly create?: (input: BlockWrite, key: string, signal: AbortSignal) => Promise<unknown>
+  readonly updateVersion?: (id: string, expectedVersion: number, input: BlockWrite, signal: AbortSignal) => Promise<{ readonly currentVersion: number }>
 }
 
 interface LibraryProps {
   readonly connection: BlockLibraryConnection
   readonly selectionCount: number
-  readonly pack: () => BlockFragment | undefined
+  readonly pack: (blockId?: string) => BlockFragment | undefined
   readonly canInsert: (block: BlockCatalogEntry) => boolean
   readonly insert: (block: BlockCatalogEntry) => boolean
+  readonly onSaved: () => void
   readonly locale: string
   readonly t: FormViewProps['t']
 }
@@ -38,22 +46,25 @@ export function BlockLibrary(props: LibraryProps) {
   </Dialog.Root>
 }
 
-function BlockLibraryPanel({ connection: { load, create }, selectionCount, pack, canInsert, insert, locale, t, busy, setBusy, close }: LibraryProps & {
+function BlockLibraryPanel({ connection: { load, create, updateVersion }, selectionCount, pack, canInsert, insert, onSaved, locale, t, busy, setBusy, close }: LibraryProps & {
   readonly busy: boolean
   readonly setBusy: (busy: boolean) => void
   readonly close: () => void
 }) {
   const [tab, setTab] = useState('library')
   const [query, setQuery] = useState('')
+  const [destination, setDestination] = useState('new')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [catalog, setCatalog] = useState<CatalogState>({ kind: 'loading' })
   const [epoch, bumpEpoch] = useState(0)
-  const [error, setError] = useState<'builder.blockSaveFailed' | 'builder.blockInvalidSelection' | 'builder.blockInsertFailed'>()
-  const [created, setCreated] = useState<string>()
+  const [error, setError] = useState<'builder.blockSaveFailed' | 'builder.blockInvalidSelection' | 'builder.blockInsertFailed' | 'builder.blockSourceChanged'>()
+  const [created, setCreated] = useState<{ readonly name: string; readonly version?: number }>()
   const attempt = useRef<{ input: string; key: string } | undefined>(undefined)
   const filter = useDeferredValue(query).trim().toLocaleLowerCase(locale)
   const entries = catalog.kind === 'ready' ? catalog.blocks.map(block => ({ block, title: paletteLabel(block.label, locale) })) : []
+  const revisions = entries.flatMap(({ block, title }) => block.source === 'tenant' ? [{ block, title }] : [])
+  const target = revisions.find(({ block }) => block.id === destination)?.block
   const filtered = entries.filter(({ title, block }) => `${title} ${block.description ?? ''}`.toLocaleLowerCase(locale).includes(filter))
     .sort((a, b) => a.title.localeCompare(b.title, locale))
 
@@ -74,7 +85,8 @@ function BlockLibraryPanel({ connection: { load, create }, selectionCount, pack,
 
   async function save() {
     if (!create || busy || !name.trim()) return
-    const fragment = pack()
+    if (destination !== 'new' && (!target || !updateVersion)) return
+    const fragment = pack(target?.id)
     if (!fragment) { setError('builder.blockInvalidSelection'); return }
     const input = { name: name.trim(), description: description.trim(), fragment }
     const signature = JSON.stringify(input)
@@ -83,15 +95,24 @@ function BlockLibraryPanel({ connection: { load, create }, selectionCount, pack,
     setBusy(true)
     setError(undefined)
     try {
-      await create(input, key, AbortSignal.timeout(10_000))
+      const signal = AbortSignal.timeout(10_000)
+      const revision = target && updateVersion ? await updateVersion(target.id, target.version, input, signal) : undefined
+      if (!revision) await create(input, key, signal)
       attempt.current = undefined
       setName('')
       setDescription('')
       setQuery('')
-      setCreated(input.name)
+      setDestination('new')
+      setCreated({ name: input.name, ...(revision && { version: revision.currentVersion }) })
       setTab('library')
       refresh()
-    } catch { setError('builder.blockSaveFailed') }
+      onSaved()
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'conflict.stale') {
+        setError('builder.blockSourceChanged')
+        refresh()
+      } else setError('builder.blockSaveFailed')
+    }
     finally { setBusy(false) }
   }
 
@@ -103,7 +124,8 @@ function BlockLibraryPanel({ connection: { load, create }, selectionCount, pack,
       </Tabs.List>}
       <Tabs.Content value="library" className="grid min-w-0 gap-3">
         {created && <p role="status" className="m-0 rounded-lg bg-(--wf-color-background) px-3 py-2 text-sm [overflow-wrap:anywhere]">
-          {t('builder.blockSaved', { name: created })}
+          {created.version === undefined ? t('builder.blockSaved', { name: created.name })
+            : t('builder.blockVersionSaved', { name: created.name, version: created.version })}
         </p>}
         {catalog.kind === 'loading' && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{t('app.loading')}</p>}
         {catalog.kind === 'error' && <div className="flex flex-wrap items-center justify-between gap-2">
@@ -140,11 +162,23 @@ function BlockLibraryPanel({ connection: { load, create }, selectionCount, pack,
       {create && <Tabs.Content value="save">
         <form className="grid min-w-0 gap-3" aria-busy={busy} onSubmit={event => { event.preventDefault(); void save() }}>
           <p className="m-0 text-sm text-(--wf-color-muted)">{t('builder.blockSelectedCount', { count: selectionCount })}</p>
+          {updateVersion && revisions.length > 0 && <Field label={t('builder.blockSaveDestination')}>{control => <Select triggerProps={control}
+            value={destination} disabled={busy} options={[{ value: 'new', label: t('builder.blockSaveNew') }, ...revisions.map(({ block, title }) => ({
+              value: block.id, label: `${title} · ${t('builder.blockVersion', { version: block.version })}`,
+            }))]} onValueChange={value => {
+              const next = revisions.find(({ block }) => block.id === value)
+              setDestination(value)
+              setName(next?.title ?? '')
+              setDescription(next?.block.description ?? '')
+              setError(undefined)
+            }} />}</Field>}
           <Field label={t('builder.blockName')} required>{control => <Input {...control} value={name} maxLength={120} disabled={busy}
             onChange={event => setName(event.currentTarget.value)} />}</Field>
           <Field label={t('builder.blockDescription')}>{control => <Textarea {...control} value={description} rows={2} maxLength={1_000} disabled={busy}
             onChange={event => setDescription(event.currentTarget.value)} />}</Field>
-          <Button className="justify-self-end" type="submit" disabled={busy || !selectionCount || !name.trim()}>{t('builder.blockSave')}</Button>
+          <Button className="justify-self-end" type="submit" disabled={busy || !selectionCount || !name.trim() || destination !== 'new' && !target}>
+            {t(target ? 'builder.blockSaveVersion' : 'builder.blockSave')}
+          </Button>
         </form>
       </Tabs.Content>}
     </Tabs.Root>

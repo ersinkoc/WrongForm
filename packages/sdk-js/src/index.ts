@@ -4,9 +4,15 @@ import type { BlockFragment, FormSchema } from '@wrongform/schema'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
-import { blockMetadata, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema } from './schemas.js'
+import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema } from './schemas.js'
 import type { FormRestoreInput } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
+
+interface BlockWrite {
+  readonly name: string
+  readonly description?: string
+  readonly fragment: BlockFragment
+}
 
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
@@ -114,8 +120,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     return json(send(path, 'POST', input, signal, key ? { headers: { 'Idempotency-Key': key } } : undefined), schema)
   }
 
-  function update<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, etag: string) {
-    return revision(send(path, 'PATCH', input, undefined, { headers: { 'If-Match': etag } }), schema)
+  function update<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, etag: string, signal?: AbortSignal) {
+    return revision(send(path, 'PATCH', input, signal, { headers: { 'If-Match': etag } }), schema)
   }
 
   async function remove(path: string, etag?: string) {
@@ -166,8 +172,14 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     usage: (signal?: AbortSignal) => json(send('/tenant/usage', 'GET', undefined, signal), usageSchema),
     builderCatalog: (workspaceId: string, signal?: AbortSignal) =>
       json(send(`/registry?${new URLSearchParams({ workspaceId })}`, 'GET', undefined, signal), builderCatalog),
-    createBlock: (input: { readonly name: string; readonly description?: string; readonly fragment: BlockFragment }, key: string, signal?: AbortSignal) =>
+    createBlock: (input: BlockWrite, key: string, signal?: AbortSignal) =>
       create('/blocks', blockMetadata, input, key, signal),
+    async updateBlockVersion(id: string, expectedVersion: number, input: BlockWrite, signal?: AbortSignal) {
+      const path = resource('/blocks', id)
+      const current = await revision(send(path, 'GET', undefined, signal), blockSnapshot)
+      if (current.value.currentVersion !== expectedVersion || current.value.archivedAt !== null) throw new WrongformApiError(409, 'conflict.stale')
+      return (await update(path, blockMetadata, input, current.etag, signal)).value
+    },
     forms(cursor?: string | null, signal?: AbortSignal, filter: FormFilter = {}) {
       const { q, status, workspaceId } = filter
       const query = new URLSearchParams({ ...(cursor && { cursor }), ...(q && { q }), ...(status && { status }), ...(workspaceId && { workspaceId }) })

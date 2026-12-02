@@ -15,6 +15,6 @@ export function linkedBlockNodes(schema: FormSchema, id: NodeId): readonly Node[
 
 export function planBlockDetach(schema: FormSchema, id: NodeId): readonly Op[] {
   return linkedBlockNodes(schema, id).map(node => ({
-    kind: 'node.set', nodeId: node.id, path: ['blockRef'], value: { ...node.blockRef, detached: true },
+    kind: 'node.set', nodeId: node.id, path: ['blockRef', 'detached'], value: true,
   }))
 }

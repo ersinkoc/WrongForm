@@ -78,7 +78,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   }
   return <Builder title={form.title} backHref={formDetailsPath(id)} draft={draft} registry={registry} fields={fields} validators={validators} transport={transport}
     engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} canComment={canComment} locale={locale}
-    blockLibrary={{ load: loadBlocks, ...(canSaveBlocks && { create: client.createBlock }) }}
+    blockLibrary={{ load: loadBlocks, ...(canSaveBlocks && { create: client.createBlock, updateVersion: client.updateBlockVersion }) }}
     scenarioScope={scenarioScope}
     canPublish={canPublish && (form.status === 'draft' || form.status === 'published')}
     published={form.currentVersionId !== null}

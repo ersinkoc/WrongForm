@@ -45,6 +45,9 @@ test('packs relative repeat expressions and used variables, then inserts the blo
     inserted = result.data.schema
   }
   expect(inserted.variables).toContainEqual({ name: 'limit_2', value: '$var.threshold_2' })
+  expect(packBlockSelection(inserted, copy.map(field => field.id), registry, block.id)).toMatchObject({
+    success: true, data: { rootIds: [cost.id, reason.id] },
+  })
   const clipboard = pasteNodes(inserted, copyNodes(inserted, copy.map(field => field.id)), { page: page.id }, 1, registry)
   expect(clipboard.success).toBe(true)
   if (clipboard.success) expect(clipboard.data.every(op => op.kind !== 'node.insert' || op.node.blockRef === undefined)).toBe(true)

@@ -406,6 +406,8 @@ Bir node üzerinden blok bağlantısını ayırma, aynı tenant blok ve örnek k
 
 Bağlı örnek yeni sürüme geçtiğinde kalan kaynak kimlikleri formdaki node kimliğini ve veri anahtarını kullanır. Kardeş kökler güncellenirken çevredeki alanların sırası korunur. Başka ebeveyne dağılmış veya bağımsız alt alanlarla birleşmiş örnek güncellenmeden önce açık çakışma gösterir. Plan form kopyasında yeni ifade hatasını denetler. Bkz. [ADR 0269](../adr/0269-update-linked-block.md).
 
+Düzenleyici seçimden mevcut tenant bloğunda yeni sürüm kaydedebilir. Kaynak örneğindeki eşleşen node kimlikleri sürüme taşınır. Bağlı alan denetçisi erişilebilir daha yeni sürümü, işlem sayısını ve onaylanan taslak revizyonunu gösterir. Bkz. [ADR 0270](../adr/0270-editor-block-updates.md).
+
 ### 11.1 Form şablonları
 
 Sistem şablonu iki dilde ad, sayfa ve alan metinleri içeren geçerli bir `FormSchema` sağlar. Galeri kategori ve varsayılan dil bilgisini gösterir. Şablon bir kez taslağa kopyalanır ve sonraki düzenlemeler bağımsızdır. Genel veri başvurusu ve memnuniyet şablonları yalnız çekirdek alan tiplerini kullanır. Bkz. [ADR 0265](../adr/0265-system-template-gallery.md).

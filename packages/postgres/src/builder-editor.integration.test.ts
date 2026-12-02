@@ -742,6 +742,90 @@ async function checkReusableBlocks(page: Page, canvas: Locator, saved: Locator, 
   await browserExpect(trigger).toBeFocused()
 }
 
+async function checkBlockUpdates(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>, origin: string, formId: string) {
+  page.setDefaultTimeout(7500)
+  const fieldLabel = page.getByRole('textbox', { name: 'Field label', exact: true })
+  const rename = async (label: string) => {
+    await fieldLabel.fill(label)
+    await fieldLabel.press('Enter')
+    await expect.poll(async () => Object.values((await savedEditorDraft(remote)).schema.nodes).map(node => node.label?.en)).toContain(label)
+    await browserExpect(saved).toBeVisible()
+  }
+  const blocks = page.getByRole('button', { name: 'Blocks', exact: true })
+  const library = page.getByRole('dialog', { name: 'Blocks', exact: true })
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await rename('Order reference')
+  await blocks.press('Enter')
+  await library.getByRole('tab', { name: 'Save selection', exact: true }).press('Enter')
+  await library.getByRole('textbox', { name: 'Block name', exact: true }).fill('Reference block')
+  await library.getByRole('button', { name: 'Save block', exact: true }).press('Enter')
+  const insert = library.getByRole('button', { name: 'Insert Reference block', exact: true })
+  await insert.press('Enter')
+  await browserExpect(library).toHaveCount(0)
+  await blocks.press('Enter')
+  await insert.press('Enter')
+  await browserExpect(library).toHaveCount(0)
+  const cards = canvas.getByRole('button', { name: 'Select Order reference', exact: true })
+  await browserExpect(cards).toHaveCount(3)
+  await cards.nth(1).click()
+  const source = page.getByRole('region', { name: 'Source block', exact: true })
+  await source.getByRole('button', { name: 'Unlink block', exact: true }).click()
+  await page.getByRole('alertdialog', { name: 'Unlink block', exact: true })
+    .getByRole('button', { name: 'Unlink this instance', exact: true }).press('Enter')
+  await expect.poll(async () => Object.values((await savedEditorDraft(remote)).schema.nodes).filter(node => node.blockRef?.detached).length).toBe(1)
+  await browserExpect(saved).toBeVisible()
+  const v1 = await savedEditorDraft(remote)
+  const detached = Object.values(v1.schema.nodes).find(node => node.blockRef?.detached) ?? expect.unreachable('Missing detached copy')
+  const attached = Object.values(v1.schema.nodes).find(node => node.blockRef && !node.blockRef.detached) ?? expect.unreachable('Missing linked copy')
+  const published = await remote.publishDraft({ expectedDraftRev: Number(v1.rev) }, 'block-update-initial-publication', AbortSignal.timeout(10_000))
+  if (!published.success) return expect.unreachable(JSON.stringify(published.error))
+  if (!('id' in published.data)) return expect.unreachable('The draft could not be published')
+
+  await cards.first().click()
+  await rename('Updated order reference')
+  await blocks.press('Enter')
+  await library.getByRole('tab', { name: 'Save selection', exact: true }).press('Enter')
+  await library.getByRole('combobox', { name: 'Save as', exact: true }).press('Space')
+  await page.getByRole('option', { name: 'Reference block · Version 1', exact: true }).click()
+  await library.getByRole('button', { name: 'Save new version', exact: true }).press('Enter')
+  await browserExpect(library.getByText('Reference block version 2 saved.', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await cards.first().click()
+  await browserExpect(source.getByText('Unlinked', { exact: true })).toBeVisible()
+  await browserExpect(source.getByRole('button', { name: 'Update to version 2', exact: true })).toHaveCount(0)
+  await cards.last().click()
+  await source.getByRole('button', { name: 'Update to version 2', exact: true }).press('Enter')
+  const review = page.getByRole('alertdialog', { name: 'Update linked block', exact: true })
+  await browserExpect(review.getByText('Updates the selected instance to version 2.', { exact: true })).toBeVisible()
+  const beforeApproval = await savedEditorDraft(remote)
+  const apply = review.getByRole('button', { name: 'Apply version 2', exact: true })
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(beforeApproval.rev), source: 'user',
+    ops: [{ opId: newId('op'), op: { kind: 'form.set', path: ['print', 'showQr'], value: !beforeApproval.schema.print.showQr } }],
+  }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rev: Number(beforeApproval.rev + 1n), rejected: [] } })
+  await browserExpect(review.getByRole('alert')).toHaveText('The draft changed. Review its current revision to continue.')
+  await browserExpect(apply).toBeDisabled()
+  await review.getByRole('button', { name: 'Review current draft', exact: true }).press('Enter')
+  await apply.press('Enter')
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[attached.id]?.blockRef?.version).toBe(2)
+  const updated = await savedEditorDraft(remote)
+  expect(updated.schema.nodes[detached.id]).toEqual(detached)
+  expect(updated.schema.nodes[attached.id]).toMatchObject({ label: { en: 'Updated order reference' },
+    ...('key' in attached && { key: attached.key }), blockRef: { version: 2, link: attached.blockRef?.link } })
+  const version = await page.request.get(`${origin}/api/v1/forms/${formId}/versions/${published.data.id}`)
+  expect(version.status()).toBe(200)
+  expect(await version.json()).toMatchObject({ current: true, schema: v1.schema })
+  const ref = attached.blockRef ?? expect.unreachable('Missing block reference')
+  const sourceId = ref.link?.sourceNodeId ?? expect.unreachable('Missing source field')
+  const previous = await page.request.get(`${origin}/api/v1/blocks/${ref.blockId}?version=1`)
+  expect(previous.status()).toBe(200)
+  expect(await previous.json()).toMatchObject({ version: 1, currentVersion: 2, fragment: {
+    nodes: { [sourceId]: { label: { en: 'Order reference' } } },
+  } })
+  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[attached.id]).toEqual(attached)
+}
+
 async function checkCommentPanel(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
   const open = (view: Page) => view.getByRole('button', { name: 'Comments', exact: true })
@@ -2231,6 +2315,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'logic graph'], ['vite', 'logic graph'],
   ['production', 'inspector coverage'], ['vite', 'inspector coverage'],
   ['production', 'reusable blocks'], ['vite', 'reusable blocks'],
+  ['production', 'block updates'], ['vite', 'block updates'],
   ['production', 'template gallery'], ['vite', 'template gallery'],
   ['production', 'comment panel'], ['vite', 'comment panel'],
   ['production', 'restore version'], ['vite', 'restore version'],
@@ -2300,7 +2385,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           SELECT $1, id, true FROM unnest($2::text[]) AS plugin(id)
         `, [tenantId, plugins.map(plugin => plugin.id)])
         await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
-          [tenantId, roleId, scenario === 'reusable blocks' ? ['blocks:manage'] : []])
+          [tenantId, roleId, scenario === 'reusable blocks' || scenario === 'block updates' ? ['blocks:manage'] : []])
         const grantId = newId('wsg')
         const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
         if (scenario === 'template gallery') permissions.push('forms:create')
@@ -2386,6 +2471,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'reusable blocks') {
             await checkReusableBlocks(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'block updates') {
+            await checkBlockUpdates(page, canvas, draft, remote, origin, formId)
             expect(errors).toEqual([])
             return
           }

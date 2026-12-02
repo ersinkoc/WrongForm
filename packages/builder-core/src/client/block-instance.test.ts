@@ -20,9 +20,9 @@ test('detaches an entire instance in place and preserves neighboring linked or l
   const schema: FormSchema = { ...base, pages: [{ ...page, children: ['nd_01', 'nd_03', 'nd_04'] }],
     nodes: { nd_01: repeat, nd_02: item, nd_03: other, nd_04: legacy } }
   const ops = planBlockDetach(schema, item.id)
-  expect(ops).toMatchObject([{ nodeId: repeat.id, value: { ...repeat.blockRef, detached: true } },
-    { nodeId: item.id, value: { ...item.blockRef, detached: true } }])
-  expect(planBlockDetach(schema, legacy.id)).toMatchObject([{ nodeId: legacy.id, value: { ...legacy.blockRef, detached: true } }])
+  expect(ops).toMatchObject([{ nodeId: repeat.id, path: ['blockRef', 'detached'], value: true },
+    { nodeId: item.id, path: ['blockRef', 'detached'], value: true }])
+  expect(planBlockDetach(schema, legacy.id)).toMatchObject([{ nodeId: legacy.id, path: ['blockRef', 'detached'], value: true }])
   let modified = schema
   const inverses: Op[] = []
   for (const op of ops) {

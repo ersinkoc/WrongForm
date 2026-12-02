@@ -84,6 +84,7 @@ export const builderCatalog = v.object({ fields: v.array(builderField), validato
   blocks: v.array(builderBlock).exactOptional() })
 export const blockMetadata = v.strictObject({ id: v.string().regex(/^blk_[0-9A-HJKMNP-TV-Z]{26}$/u), name: v.string(), description: v.string(),
   currentVersion: v.number().int().positive(), createdAt: v.iso.datetime({ offset: true }), archivedAt: v.iso.datetime({ offset: true }).nullable() })
+export const blockSnapshot = blockMetadata.extend({ version: v.number().int().positive(), fragment: blockFragmentSchema })
 export type BuilderCatalogField = v.infer<typeof builderField>
 export type BuilderCatalogValidator = v.infer<typeof builderValidator>
 export const pluginSchema = v.object({ id: v.string(), version: v.string(), displayName: v.record(v.string()), description: v.record(v.string()),

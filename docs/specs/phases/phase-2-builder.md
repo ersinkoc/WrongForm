@@ -45,7 +45,7 @@ type NodePath =                                  // izin verilen yollar (vld ile
   | ['logic'] | ['logic', 'visible' | 'enabled' | 'required' | 'readonly' | 'value' | 'default']
   | ['validations'] | ['print'] | ['print', 'hidden' | 'label' | 'pageBreakBefore' | 'keepTogether']
   | ['print', 'label', Locale]
-  | ['sensitive'] | ['analytics'] | ['analytics', 'exclude'] | ['blockRef']
+  | ['sensitive'] | ['analytics'] | ['analytics', 'exclude'] | ['blockRef'] | ['blockRef', 'detached']
 type PagePath = ['title', Locale?] | ['description', Locale?] | ['visible'] | ['next']
 type FormPath = ['settings' | 'print' | 'submit', ...string[]]
 // id, kind, type, children op ile doğrudan yazılamaz.
@@ -1499,7 +1499,7 @@ interface AiProviderDef {
 - Doğrulama: Dört üretim ve Vite PostgreSQL senaryosu sürüm önizlemelerini, salt okunur rolü, eşzamanlı düzenleme çakışmasını, 390 piksel görünümü ve güncel yayın korunurken açılan taslağı doğruladı. `pnpm verify --maxWorkers=2` 1.623 testle, SDK API raporu temiz geçti.
 
 ### P2-T14 — Bloklar ve şablonlar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T13, P2-T14a, P2-T14b, P2-T14c, P2-T14d
 - Referans: `04 §11`, `07 §4.4`
 - Dosyalar: `apps/server/src/services/blocks/*`, `services/templates/*`, `packages/builder-react/src/blocks/*`, `apps/server/seeds/templates/*.json`
@@ -1525,7 +1525,7 @@ interface AiProviderDef {
 - Doğrulama: 24 hedef Node ve Chromium testi repeat kapsamı, değişkenler ve pano kopyasını sınadı. Üretim ve Vite PostgreSQL senaryolarında 390 piksel dialog, arama, kaydetme, bağlı ekleme, anahtar bildirimi ve tek geri alma geçti. `pnpm verify --maxWorkers=2` 1.629 testle, SDK API raporu ve motor boyutu denetimi temiz tamamlandı.
 
 ### P2-T14c — Bağlı blokları güncelle ve ayır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T14b, P2-T14c1, P2-T14c2
 - Referans: `04 §11`
 - İş: Bağlı blok örnekleri için güncelleme ve ayırma eylemlerini sun.
@@ -1541,7 +1541,7 @@ interface AiProviderDef {
 - Doğrulama: Node ve Chromium varyantları repeat altındaki tüm üyeleri, eski kayıtları ve ters işlemi doğruladı. Gerçek üretim ve Vite PostgreSQL senaryolarında Radix onayı, tüm örneği ayırma ve geri alma geçti. `pnpm verify --maxWorkers=2` 1.631 testle ve SDK API raporu temiz tamamlandı.
 
 ### P2-T14c2 — Blok kaynak sürümünü oluştur ve bağlı örneğe uygula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T14c1, P2-T14c2a, P2-T14c2b, P2-T14c2c
 - Referans: `04 §11`, `07 §4.4`
 - İş: Seçimle kitaplıkta yeni sürüm yayımla. Düzenleyici bağlı örnekte güncel sürümü gösterir ve onaylı farkı uygular.
@@ -1566,11 +1566,13 @@ interface AiProviderDef {
 - Doğrulama: 44 hedef Node ve Chromium testi korunan kimlik, çakışma, repeat içi WFX, çevredeki alan sırası, ayrılmış örnek, ters işlem ve kesin revizyon projeksiyonunu sınadı. `pnpm verify --maxWorkers=2` 1.639 testle, SDK API raporu ve motor boyutu denetimi temiz geçti.
 
 ### P2-T14c2c — Kaynak sürümünü ve güncellemeyi düzenleyiciye bağla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T14c2b
-- Referans: `04 §11`, `07 §4.4`
+- Referans: `04 §11`, `07 §4.4`, ADR 0270
+- Dosyalar: builder-react blok kitaplığı ve denetçisi, SDK ve admin bağlantısı, PostgreSQL tarayıcı senaryosu
 - İş: Kitaplıkta bir blok için sonraki sürümü kaydet. Bağlı örnekte sürüm bildirimini ve onayı göster.
 - Kabul kriterleri: Gerçek tarayıcı sürüm oluşturur ve bağlı örneğe uygular. Ayrılmış örnek, yayımlanmış form ve önceki blok sürümü tutulur.
+- Doğrulama: Beş hedef PostgreSQL testi üretim ve Vite ortamında kaynak sürümü, eşzamanlı düzenleme onayı, bağlı örnek kimliği, ayrılmış örnek, önceki kaynak sürümü, yayımdaki form ve geri almayı sınadı. `pnpm verify --maxWorkers=2` 1.639 testle ve SDK API raporu temiz tamamlandı.
 
 ### P2-T14d — Şablon galerisi ve iki dilli başlangıç formları
 - [x] Durum

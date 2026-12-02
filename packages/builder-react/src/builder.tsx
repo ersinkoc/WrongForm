@@ -1,6 +1,6 @@
 import { createBuilderStore, emptyOperators, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, repeatedFields, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, textSchema, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, LogicGraphNode, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
-import { packBlockSelection, planBlockDetach, planBlockInsertion } from '@wrongform/builder-core'
+import { packBlockSelection, planBlockDetach, planBlockInsertion, planBlockUpdate } from '@wrongform/builder-core'
 import type { BlockCatalogEntry, KeyRename } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -102,6 +102,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
   const [insertedBlock, setInsertedBlock] = useState<{ name: string; keyRenames: readonly KeyRename[] }>()
+  const [blockEpoch, bumpBlockEpoch] = useState(0)
   const [store] = useState(() => createBuilderStore({ ...draft, registry,
     onRejected: () => setNotice('rejected'), onHistoryConflict: () => setNotice('history'), onSyncError: setFailure,
   }))
@@ -325,9 +326,9 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     add(field, field.kind === 'section' || !group ? undefined : { container: { node: group.id } })
   }
 
-  function packSelection() {
+  function packSelection(blockId?: string) {
     const current = store.getSnapshot()
-    return packBlockSelection(current.schema, current.selection, registry).data
+    return packBlockSelection(current.schema, current.selection, registry, blockId).data
   }
 
   function canInsertBlock(block: BlockCatalogEntry) {
@@ -486,12 +487,24 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}
     properties={properties} definition={definition} logic={logic} validation={validation} fieldData={engineRegistry.fieldData}
-    linkedBlock={selected?.blockRef && <LinkedBlock key={selected.id} reference={selected.blockRef} t={t} detach={() => {
-      if (!edit) return
-      const current = store.getSnapshot()
-      const ops = planBlockDetach(current.schema, selected.id)
-      if (ops.length) save(ops, t('builder.blockDetach'))
-    }} />}
+    linkedBlock={selected?.blockRef && <LinkedBlock key={selected.id} reference={selected.blockRef} t={t}
+      load={blockLibrary?.load} epoch={blockEpoch} revision={snapshot.rev} pending={pending.length > 0}
+      detach={() => {
+        if (!edit) return
+        const ops = planBlockDetach(store.getSnapshot().schema, selected.id)
+        if (ops.length) save(ops, t('builder.blockDetach'))
+      }} prepare={block => {
+        const current = store.getSnapshot()
+        if (current.pending.length) return { error: 'pending' }
+        const plan = planBlockUpdate(current.schema, selected.id, block, registry, engineRegistry)
+        return plan.success ? { revision: current.rev, ops: plan.data.ops } : { error: plan.error }
+      }} apply={plan => {
+        const current = store.getSnapshot()
+        if (!edit || current.pending.length || current.rev !== plan.revision) return false
+        setNotice(null)
+        store.dispatch(plan.ops, { label: t('builder.blockUpdateTitle'), mode: 'exact' })
+        return store.getSnapshot().pending.length > 0
+      }} />}
     fieldType={selected?.kind === 'field' && <FieldTypeSettings field={selected} fields={fields} locale={locale} t={t}
       apply={(original, choice) => {
         const result = planFieldType(store.getSnapshot().schema, original, choice, registry, engineRegistry)
@@ -633,7 +646,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                   <LayersIcon width={17} height={17} />{t('builder.groupFields')}
                 </Button>}
                 {edit && page && blockLibrary && <BlockLibrary connection={blockLibrary} selectionCount={selection.length}
-                  pack={packSelection} canInsert={canInsertBlock} insert={insertBlock} locale={locale} t={t} />}
+                  pack={packSelection} canInsert={canInsertBlock} insert={insertBlock} onSaved={() => bumpBlockEpoch(value => value + 1)} locale={locale} t={t} />}
                 {edit && <FormLanguages settings={schema.settings} checkPrintLabel={checkPrintLabel} save={save} t={t}
                   scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes, fields, checkProperty: checkPropertyTranslation }} />}
                 <Button ref={commentButton} variant="secondary" aria-label={t('builder.comments')}

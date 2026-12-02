@@ -35,7 +35,7 @@ function referencedVariables(fragment: BlockFragment, variables: readonly Variab
   return variables.filter(variable => referenced.has(variable.name))
 }
 
-export function packBlockSelection(schema: FormSchema, selection: readonly NodeId[], registry: NodeRegistry): Result<BlockFragment, OpError> {
+export function packBlockSelection(schema: FormSchema, selection: readonly NodeId[], registry: NodeRegistry, blockId?: string): Result<BlockFragment, OpError> {
   const payload = copyNodes(schema, selection)
   if (!payload.fragment.rootIds.length) return Err({ code: 'invalid_value', path: ['rootIds'] })
   const variables = referencedVariables(payload.fragment, schema.variables, registry)
@@ -44,7 +44,15 @@ export function packBlockSelection(schema: FormSchema, selection: readonly NodeI
   const page = blank.pages[0]!
   const plan = planClipboardPaste(blank, source, { page: page.id }, 0, registry)
   if (!plan.success) return plan
-  const originals = new Map([...plan.data.nodeIds].map(([source, destination]) => [destination, source]))
+  const originals = new Map<NodeId, NodeId>()
+  const seen = new Set<NodeId>()
+  for (const [sourceId, destination] of plan.data.nodeIds) {
+    const ref = payload.fragment.nodes[sourceId]?.blockRef
+    const id = ref && ref.blockId === blockId ? ref.link?.sourceNodeId ?? sourceId : sourceId
+    if (seen.has(id)) return Err({ code: 'id_conflict', path: ['nodes', sourceId] })
+    seen.add(id)
+    originals.set(destination, id)
+  }
   const normalized: Variable[] = []
   const fragment: BlockFragment = { rootIds: [], nodes: {}, variables: normalized }
   const restoreId = (id: NodeId) => originals.get(id) ?? id
