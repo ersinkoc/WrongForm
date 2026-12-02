@@ -4,8 +4,8 @@ import { request as nodeRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
-import { createWrongformKernel, emptySchema, newId, runCoreMigrations, type DatabasePool, type DatabasePools } from '@wrongform/kernel'
-import { createHttpApp, createLocalStorage, createRespondentUploadRoutes, createUploadStagingCleanup, identifyAccessLink, startRespondentSession, startServer, startOrphanUploadCleanupWorker, startUploadStagingCleanupWorker, type HttpApp } from '@wrongform/server'
+import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, type DatabasePool, type DatabasePools } from '@wrongform/kernel'
+import { createFileAccessRoutes, createHttpApp, createLocalStorage, createRespondentUploadRoutes, createSessionAuthenticator, createUploadStagingCleanup, identifyAccessLink, startRespondentSession, startServer, startOrphanUploadCleanupWorker, startUploadStagingCleanupWorker, type HttpApp } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
@@ -42,13 +42,17 @@ interface UploadFixture {
   readonly otherToken: string
   readonly otherSessionId: string
   readonly issue: () => Promise<{ token: string; sessionId: string }>
+  readonly cookie: string
+  readonly roleId: string
+  readonly formId: string
 }
 
 async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFixture) => Promise<void>, cleanupStaging = false) {
   const root = await mkdtemp(join(tmpdir(), 'wrongform-completed-upload-'))
   try { await withTestDatabase(async ({ pool, url: databaseUrl }) => {
     await runCoreMigrations(pool)
-    const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 143))
+    const masterKey = Buffer.alloc(32, 143)
+    const { database, tenantId, formId, cookie, roleId } = await seedRealtimeForm(pool, masterKey)
     const versionId = newId('fv')
     const base = emptySchema('en')
     const fields = [
@@ -73,6 +77,7 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
       enabledPluginIds: () => new Set(['upload-fixture']) })
     try {
       if (reviewImages) kernel.hooks.on({ id: 'upload-fixture', trust: 'core' }, 'file.beforeAccept', input => {
+        if (input.sniffedMime === 'application/octet-stream') return { action: 'accept' }
         expect(input.sniffedMime).toBe('image/png')
         expect(input.file.size).toBe(original.length)
         if (input.file.name === 'pending.png') return { action: 'quarantine' }
@@ -80,15 +85,21 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
         return { action: 'accept' }
       })
       const storage = { name: 'local', driver: createLocalStorage(root) }
+      const authorization = kernel.authorization ?? expect.unreachable('Missing tenant authorization')
+      const authenticate = createSessionAuthenticator({ sessions: createIdentitySessions(database, { masterKey }),
+        resolvePermissions: authorization.resolvePermissions })
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-        security: { requests: kernel.requests }, rateLimiter: { consume: async () => ({ allowed: true, limit: 600, remaining: 600, resetAfterMs: 60_000 }) },
-        routes: createRespondentUploadRoutes({ database, requests: kernel.requests, storage, completion: kernel,
-          ...(cleanupStaging && { stagingCleanup: createUploadStagingCleanup(database, storage) }),
-        }),
+        security: { requests: kernel.requests, authenticate }, rateLimiter: { consume: async () => ({ allowed: true, limit: 600, remaining: 600, resetAfterMs: 60_000 }) },
+        routes: [
+          ...createRespondentUploadRoutes({ database, requests: kernel.requests, storage, completion: kernel,
+            ...(cleanupStaging && { stagingCleanup: createUploadStagingCleanup(database, storage) }),
+          }),
+          ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: origin }),
+        ],
       })
       await use({ app, pool, database, databaseUrl, storage, tenantId, token: respondent.token, sessionId: respondent.sessionId,
-        otherToken: stranger.token, otherSessionId: stranger.sessionId, issue })
+        otherToken: stranger.token, otherSessionId: stranger.sessionId, issue, cookie, roleId, formId })
     } finally { await kernel.stop() }
   }) } finally { await rm(root, { recursive: true, force: true }) }
 }
@@ -125,6 +136,95 @@ test.runIf(databaseEnabled)('pins the sanitized private bytes and outbox to the 
     const audit = await pool.query(`SELECT type, COUNT(*)::int AS count FROM core.outbox
       WHERE tenant_id = $1 AND type LIKE 'file.%' GROUP BY type ORDER BY type`, [tenantId])
     expect(audit).toEqual([{ type: 'file.accepted', count: 1 }, { type: 'file.rejected', count: 2 }, { type: 'file.uploaded', count: 4 }])
+  }))
+
+test.runIf(databaseEnabled)('issues scoped links to clean attachments and serves their verified bytes', { timeout: 20_000 }, () =>
+  withUploadFixture(true, async ({ app, pool, storage, token, sessionId, otherToken, otherSessionId, tenantId, cookie, roleId, formId }) => {
+    const savedOrigin = 'https://survey.example.test'
+    await pool.query('INSERT INTO core.installation_settings (public_url) VALUES ($1)', [savedOrigin])
+    const created = await app.fetch(createRequest(token, 'photo', 'ekip çizimi.png', 'image/png', png))
+    expect(created.status).toBe(201)
+    const fileId = created.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing file ID')
+    const issue = (bearer: string, respondent: string, id = fileId) => app.fetch(new Request(
+      `${origin}/api/public/v1/sessions/${respondent}/attachments/${id}/url?disposition=inline`, { headers: { Authorization: `Bearer ${bearer}` } }))
+    const read = (url: string, init?: RequestInit) => app.fetch(new Request(url, init))
+    const asAdmin = () => read(`${origin}/api/v1/files/${fileId}/url`, { headers: { Cookie: cookie } })
+    expect((await issue(otherToken, otherSessionId)).status).toBe(404)
+    expect((await issue(otherToken, sessionId)).status).toBe(401)
+    const pending = await app.fetch(createRequest(token, 'photo', 'pending.png', 'image/png', png))
+    const pendingId = pending.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing quarantined file ID')
+    expect((await issue(token, sessionId, pendingId)).status).toBe(404)
+    const unknown = await app.fetch(createRequest(token, 'attachment', 'notes.txt', 'text/plain', Buffer.from('safe text fixture')))
+    const unknownId = unknown.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing generic file ID')
+    const genericGrant = await issue(token, sessionId, unknownId)
+    expect(genericGrant.status).toBe(200)
+    const generic = await read((await genericGrant.json() as { url: string }).url)
+    expect(generic.headers.get('Content-Type')).toBe('application/octet-stream')
+    expect(generic.headers.get('Content-Disposition')).toMatch(/^attachment;/u)
+    expect(await generic.text()).toBe('safe text fixture')
+    const granted = await issue(token, sessionId)
+    expect(granted.status).toBe(200)
+    expect(granted.headers.get('Cache-Control')).toBe('private, no-store')
+    const proof = await granted.json() as { url: string; expiresAt: string }
+    expect(new URL(proof.url).origin).toBe(savedOrigin)
+    expect(Date.parse(proof.expiresAt) - Date.now()).toBeGreaterThan(290_000)
+    expect((await read(`${savedOrigin}/files/${fileId}`)).status).toBe(404)
+    expect((await read(`${proof.url}&exp=1`)).status).toBe(404)
+    expect((await read(proof.url.replace(fileId, pendingId))).status).toBe(404)
+    const full = await read(proof.url)
+    expect(full.status).toBe(200)
+    expect(full.headers.get('Content-Type')).toBe('image/png')
+    expect(full.headers.get('Content-Security-Policy')).toContain('sandbox')
+    expect(full.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'")
+    expect(full.headers.get('X-Content-Type-Options')).toBe('nosniff')
+    expect(full.headers.get('Content-Disposition')).toBe(`inline; filename="ekip _izimi.png"; filename*=UTF-8''ekip%20%C3%A7izimi.png`)
+    expect(full.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(full.headers.get('Content-Length')).toBe(String(original.length))
+    expect(Buffer.from(await full.arrayBuffer())).toEqual(original)
+    const partial = await read(proof.url, { headers: { Range: 'bytes=2-8' } })
+    expect(partial.status).toBe(206)
+    expect(partial.headers.get('Content-Range')).toBe(`bytes 2-8/${original.length}`)
+    expect(partial.headers.get('Content-Length')).toBe('7')
+    expect(Buffer.from(await partial.arrayBuffer())).toEqual(original.subarray(2, 9))
+    const suffix = await read(proof.url, { headers: { Range: 'bytes=-5' } })
+    expect(Buffer.from(await suffix.arrayBuffer())).toEqual(original.subarray(-5))
+    const unsupported = await read(proof.url, { headers: { Range: 'bytes=0-1,4-5' } })
+    expect(unsupported.status).toBe(416)
+    expect(unsupported.headers.get('Content-Range')).toBe(`bytes */${original.length}`)
+    const changed = await read(proof.url, { headers: { Range: 'bytes=0-1', 'If-Range': '"old"' } })
+    expect(changed.status).toBe(200)
+    await changed.arrayBuffer()
+    const head = await read(proof.url, { method: 'HEAD', headers: { Range: 'bytes=0-1' } })
+    expect(head.status).toBe(200)
+    expect(head.headers.get('Content-Length')).toBe(String(original.length))
+    expect(await head.text()).toBe('')
+
+    expect((await asAdmin()).status).toBe(403)
+    const unrelatedWorkspace = newId('ws')
+    const grantId = newId('wg')
+    await pool.query(`INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1,$2,'Elsewhere')`, [unrelatedWorkspace, tenantId])
+    await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
+      VALUES ($1,$2,$3,'role',$4,ARRAY['submissions:read'])`, [grantId, tenantId, unrelatedWorkspace, roleId])
+    expect((await asAdmin()).status).toBe(404)
+    await pool.query(`UPDATE core.files SET owner_type = 'submission', owner_id = $3 WHERE tenant_id = $1 AND id = $2`,
+      [tenantId, fileId, newId('sub')])
+    expect((await asAdmin()).status).toBe(404)
+    await pool.query(`UPDATE core.workspace_grants SET workspace_id = (SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $3)
+      WHERE tenant_id = $1 AND id = $2`, [tenantId, grantId, formId])
+    const adminLink = await asAdmin()
+    expect(adminLink.status).toBe(200)
+    const adminProof = await adminLink.json() as { url: string }
+    const download = await read(adminProof.url)
+    expect(download.headers.get('Content-Disposition')).toMatch(/^attachment;/u)
+    await download.arrayBuffer()
+    expect((await issue(token, sessionId)).status).toBe(404)
+    await pool.query("UPDATE core.files SET status = 'quarantined' WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
+    expect((await read(proof.url)).status).toBe(404)
+    await pool.query("UPDATE core.files SET status = 'clean' WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
+    const [row] = await pool.query('SELECT storage_key FROM core.files WHERE tenant_id = $1 AND id = $2', [tenantId, fileId])
+    const key = typeof row?.storage_key === 'string' ? row.storage_key : expect.unreachable('Missing storage key')
+    await storage.driver.delete(key)
+    expect((await read(proof.url)).status).toBe(404)
   }))
 
 test.runIf(databaseEnabled)('releases a restored draft attachment by file ID without removing its private bytes', { timeout: 20_000 }, () =>

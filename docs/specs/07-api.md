@@ -345,6 +345,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `POST /api/public/v1/sessions/:id/data-sources/:pluginId/:sourceName` | session | `{ path, params }` → `Option[]` (200) |
 | `POST /api/public/v1/uploads`, `HEAD/PATCH/DELETE /api/public/v1/uploads/:id` | session | tus 1.0 oluşturma, konum sorgulama, ekleme ve iptal |
 | `OPTIONS /api/public/v1/uploads` | — | tus sürümü, uzantılar ve azami dosya boyutu |
+| `GET /api/public/v1/sessions/:id/attachments/:fileId/url` | session | Oturumun kendi `clean` eki için `{ url, expiresAt }`. `?disposition=inline` izinli türlerde önizleme ister. |
 | `DELETE /api/public/v1/sessions/:id/attachments/:fileId` | session | Taslağın tamamlanmış ekini çıkarır (204). Bkz. [ADR 0344](../adr/0344-remove-respondent-attachments.md). |
 | `POST /api/public/v1/sessions/:id/submit` | session | `{ values, visitedPages, honeypot?, clientDurationMs }` → `{ submissionId, number, confirmation, editToken?, pdfUrl? }` |
 | `GET /api/public/v1/edit/:editToken` | token | Düzenleme bootstrap'ı |
@@ -393,7 +394,8 @@ Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.1
 | `GET/POST/PATCH/DELETE /api/v1/forms/:id/views` | `submissions:read` |
 | `POST /api/v1/forms/:id/exports` | `submissions:export` — `{ format, filter, columns, includeFiles }` |
 | `GET /api/v1/exports/:id` | `submissions:export` |
-| `GET /api/v1/files/:id/url` | `submissions:read` — kısa süreli imzalı URL |
+| `GET /api/v1/files/:id/url` | Formun çalışma alanında `submissions:read` — gönderi ekine beş dakikalık `{ url, expiresAt }`, isteğe bağlı `?disposition=inline` |
+| `GET/HEAD /files/:id?exp&sig` | İmzalı adres — güncel `clean` dosya, `GET` için tek `bytes` aralığı |
 | `POST /api/v1/gdpr-requests` | `gdpr:manage` — `{ kind, email }` |
 | `GET/POST/PATCH/DELETE /api/v1/webhooks`, `GET /webhooks/:id/deliveries`, `POST /deliveries/:id/redeliver` | `webhooks:manage` |
 | `GET/POST/PATCH/DELETE /api/v1/datasets`, `PUT /datasets/:id/rows` (CSV veya JSON) | `datasets:manage` |

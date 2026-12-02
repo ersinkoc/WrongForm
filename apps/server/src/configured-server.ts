@@ -21,6 +21,7 @@ import { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-r
 import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createDraftService } from './services/drafts/draft-service.js'
 import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
+import { createFileAccessRoutes } from './services/files/file-access-routes.js'
 import { createLocalStorage } from './services/files/local-driver.js'
 import type { UploadStorage } from './services/files/upload-records.js'
 import { createRespondentUploadRoutes } from './services/files/upload-routes.js'
@@ -240,6 +241,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           createRespondentStartRoute({ database, kernel }), ...uploadRoutes,
+          ...(storage ? createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }) : []),
           createRespondentReadRoute({ database, kernel }), createRespondentLocaleRoute({ database, kernel }),
           createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl,

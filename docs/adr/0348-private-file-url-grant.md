@@ -12,6 +12,8 @@ Uygulama anahtarından dosya adreslerine özgü HKDF-SHA-256 anahtarı türetili
 
 Geçerli imza dosya kapsamını belirler. Sunucu erişim sırasında aynı tenant altında güncel `clean` dosyayı tekrar okur. Erişimi kaldırılan veya karantinadaki dosya, imza ömrü içinde de içerik vermez.
 
+Sunucu [tek HTTP bayt aralığını](https://www.rfc-editor.org/rfc/rfc9110.html#name-range-requests) destekler. [Dosya adı](https://www.rfc-editor.org/rfc/rfc6266) ASCII yedek ad ve UTF-8 `filename*` ile gönderilir. Sunum varsayılan olarak `attachment` olur. `inline` JPEG, PNG, GIF, WebP ve PDF ile sınırlıdır. Yanıtta `sandbox`, `nosniff` ve `private, no-store` uygulanır.
+
 ## Sonuçlar
 
 İmza, yalnız kapsadığı dosya ve sunum biçimi için kullanılabilir. Dosya adı ve oturum bearer kanıtı adres içinde bulunmaz.

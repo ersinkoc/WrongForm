@@ -66,6 +66,7 @@ export { createRespondentVerificationRoutes } from './services/respondent/sessio
 export type { VerificationDelivery } from './services/respondent/session-verification-routes.js'
 export { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
 export { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
+export { createFileAccessRoutes } from './services/files/file-access-routes.js'
 export { createRespondentUploadRoutes } from './services/files/upload-routes.js'
 export { createLocalStorage } from './services/files/local-driver.js'
 export { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'

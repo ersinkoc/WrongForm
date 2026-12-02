@@ -10,7 +10,7 @@ const fileIdPattern = /^fil_[0-9A-HJKMNP-TV-Z]{26}$/u
 const tenantIdPattern = /^tnt_[0-9A-HJKMNP-TV-Z]{26}$/u
 const proofPattern = /^(tnt_[0-9A-HJKMNP-TV-Z]{26})\.([ai])\.([A-Za-z0-9_-]{43})$/u
 const expiryPattern = /^[1-9][0-9]{0,15}$/u
-const grantSeconds = 300
+export const fileUrlSeconds = 300
 
 export function createSignedFileUrls(masterKey: Uint8Array, publicUrl: string) {
   const key = createSecretKey(Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.private-file-url.v1', 32)))
@@ -20,14 +20,14 @@ export function createSignedFileUrls(masterKey: Uint8Array, publicUrl: string) {
     return createHmac('sha256', key).update(JSON.stringify([fileId, tenantId, disposition, expires])).digest()
   }
 
-  function issue(grant: FileUrlGrant, now: Date) {
-    const expires = Math.floor(now.getTime() / 1000) + grantSeconds
+  function issue(grant: FileUrlGrant, now: Date, installationUrl?: URL) {
+    const expires = Math.floor(now.getTime() / 1000) + fileUrlSeconds
     if (!fileIdPattern.test(grant.fileId) || !tenantIdPattern.test(grant.tenantId) || !Number.isSafeInteger(expires) || expires <= 0) {
       throw new TypeError('Invalid file link grant')
     }
     const kind = grant.disposition === 'inline' ? 'i' : 'a'
     const proof = `${grant.tenantId}.${kind}.${digest(grant, expires).toString('base64url')}`
-    const url = new URL(`/files/${grant.fileId}`, origin)
+    const url = new URL(`/files/${grant.fileId}`, installationUrl?.origin ?? origin)
     url.searchParams.set('exp', String(expires))
     url.searchParams.set('sig', proof)
     return { url: url.href, expiresAt: new Date(expires * 1000).toISOString() }
@@ -37,7 +37,7 @@ export function createSignedFileUrls(masterKey: Uint8Array, publicUrl: string) {
     if (!fileIdPattern.test(fileId) || expiry === null || !expiryPattern.test(expiry) || signature === null) return
     const expires = Number(expiry)
     const epoch = Math.floor(now.getTime() / 1000)
-    if (!Number.isSafeInteger(expires) || !Number.isSafeInteger(epoch) || expires <= epoch || expires > epoch + grantSeconds) return
+    if (!Number.isSafeInteger(expires) || !Number.isSafeInteger(epoch) || expires <= epoch || expires > epoch + fileUrlSeconds) return
     const [, tenantId, kind, mac] = proofPattern.exec(signature) ?? []
     if (!tenantId || !mac) return
     const actual = Buffer.from(mac, 'base64url')

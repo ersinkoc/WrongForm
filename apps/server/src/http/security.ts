@@ -51,7 +51,7 @@ export function createResponsePolicy(publicUrl: string | undefined) {
     headers.set('X-Request-ID', requestId)
     headers.set('X-Content-Type-Options', 'nosniff')
     headers.set('Referrer-Policy', 'no-referrer')
-    headers.set('Content-Security-Policy', [
+    headers.append('Content-Security-Policy', [
       "default-src 'self'",
       `script-src 'self' 'nonce-${nonce}'`,
       `style-src 'self' 'nonce-${nonce}'`,

@@ -130,7 +130,7 @@ interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stre
 ```
 
 - Anahtar düzeni: `t/<tenantId>/<yyyy>/<mm>/<fileId>`. Dosya ve aktarım kayıtları tenant ve ilk dolduran oturumunu taşıyan yabancı anahtarlarla ilişkilendirilir. Bkz. [ADR 0331](../../adr/0331-private-upload-records.md). Yerel sürücü akış, atomik tam yazım ve kayıtlı konumdan devam destekler. Bkz. [ADR 0333](../../adr/0333-local-stream-storage.md).
-- **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`.
+- **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`. Dolduran, geçerli taslak oturumundaki kendi `clean` ekine bağlantı alabilir. Yönetim API’si gönderiye atanmış ek için formun arşivlenmemiş çalışma alanında `submissions:read` arar. İmzalı uygulama adresi her erişimde etkin tenantı, dosyanın güncel durumunu ve depodaki boyutunu denetler.
 - `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
 - Temizlik: Kalıcı kopyası onaylanan aktarımın geçici nesnesi kaldırılır. Ayrı ve varsayılan kapalı sahipsiz dosya işi, hem yükleme hem ilk oturum için 24 saat eşiği uygular. Bkz. [ADR 0342](../../adr/0342-private-upload-retention.md).
 - `antivirus-clamav`: clamd `INSTREAM` protokolünün kendi implementasyonu (TCP), 30 sn zaman aşımı; tarayıcı erişilemezse dosya `quarantined` kalır ve iş yeniden denenir.
@@ -827,10 +827,10 @@ interface ThemeTokens {
 - Kabul kriterleri: Dosya, tenant, sunum biçimi ve süre ayrı ayrı imzada doğrulanır. Adres public kurulum kökeninden gelir.
 
 ### P3-T05b2d2 — İmzalı indirme ve sınırlı önizleme HTTP yüzeyi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2d1
 - Referans: §2.6, `07 §4.5–4.6`
-- İş: Güncel `clean` dosya, akış ve aralıklar, `attachment`/izinli `inline`, CSP sandbox ve doğru dosya adı.
+- Kabul kriterleri: Yalnız geçerli oturumun kendi eki veya çalışma alanındaki gönderi eki için bağlantı üretilir. İmzalı uygulama adresi `GET` ve `HEAD` ile erişilir. Tek bayt aralığı `206`, geçersiz veya karşılanamayan bayt aralığı `416` üretir. İmzası geçerli olsa da karantinaya veya silindi durumuna geçen dosya `404` döner. Başlıklar private no-store, CSP sandbox, MIME ve güvenli UTF-8 dosya adını içerir.
 
 ### P3-T05b2d3 — Form editöründe özel medya seçimi
 - [ ] Durum
