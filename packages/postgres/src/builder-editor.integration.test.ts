@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.21.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.22.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -1119,6 +1119,37 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await money.focus()
           await browserExpect(money).toHaveValue('1200')
           expect(await revision()).toBe(beforeMoney + 1n)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          const currencies = page.getByRole('combobox', { name: 'Additional currencies', exact: true })
+          await currencies.fill('TRY')
+          await currencies.press('ArrowDown')
+          await currencies.press('Enter')
+          await browserExpect(page.getByRole('button', { name: 'Remove TRY', exact: true })).toBeVisible()
+          await page.getByRole('textbox', { name: 'Minimum amount', exact: true }).fill('1000,25')
+          await page.getByRole('textbox', { name: 'Maximum amount', exact: true }).fill('1600.50')
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await expect.poll(revision).toBe(beforeMoney + 2n)
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const currency = page.getByRole('combobox', { name: 'Amount of money Currency', exact: true })
+          await browserExpect(currency).toHaveText('JPY')
+          await money.fill('1200')
+          await currency.click()
+          await page.getByRole('option', { name: 'TRY', exact: true }).click()
+          await browserExpect(currency).toHaveText('TRY')
+          await browserExpect(money).toHaveValue('1,200.00')
+          await money.fill('1000.24')
+          await money.press('Tab')
+          await browserExpect(money).toHaveAttribute('aria-invalid', 'true')
+          await money.fill('1000.25')
+          await money.press('Tab')
+          await browserExpect(money).not.toHaveAttribute('aria-invalid', 'true')
+          await currency.click()
+          await page.getByRole('option', { name: 'JPY', exact: true }).click()
+          await browserExpect(currency).toHaveText('JPY')
+          await browserExpect(money).toHaveValue('1000.25')
+          await browserExpect(money).toHaveAttribute('aria-invalid', 'true')
+          expect(await revision()).toBe(beforeMoney + 2n)
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
           await page.getByRole('button', { name: 'Add Website URL', exact: true }).press('Enter')
           await browserExpect(draft).toBeVisible()

@@ -1,7 +1,7 @@
 import { choiceListSchema, paletteLabel, textSchema } from '@wrongform/builder-core'
 import type { BuilderProperty, Node, NodeDefinition, Op, Option, Text } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { AddIcon, Button, Checkbox, Combobox, Field, formattingLocale, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
+import { AddIcon, Button, Checkbox, CloseIcon, Combobox, Field, formattingLocale, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
 import { useId, useMemo, useRef, useState } from 'react'
 import { WfxInput } from './wfx-input.js'
 
@@ -25,7 +25,7 @@ function initialValue(field: BuilderProperty, props: Node['props']): Edit {
   const value = stored ?? (field.required ? field.defaultValue : undefined)
   if (field.kind === 'choices') return choiceListSchema.safeParse(value).data ?? []
   if (field.kind === 'localizedText') return textSchema.safeParse(value).data ?? {}
-  if (field.kind === 'enumList') return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
+  if (field.kind === 'enumList' || field.kind === 'currency-list') return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
   if (field.kind === 'boolean') return typeof value === 'boolean' ? value : ''
   return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 }
@@ -36,6 +36,9 @@ function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefi
     const options = choiceListSchema.safeParse(input).data
     return options && options.length >= (field.minItems ?? 0) ? options : undefined
   }
+  if (field.kind === 'currency-list') {
+    return Array.isArray(input) && input.every((item): item is string => typeof item === 'string') ? input : undefined
+  }
   if (field.kind === 'enumList') {
     if (!Array.isArray(input) || input.length < (field.minItems ?? 0) || input.length > (field.maxItems ?? Infinity)
       || !input.every((item): item is string => typeof item === 'string' && Boolean(field.options?.includes(item)))) return undefined
@@ -44,7 +47,7 @@ function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefi
   if (field.kind === 'boolean') return typeof input === 'boolean' ? input : undefined
   if (typeof input !== 'string' || !input.length && !field.required) return undefined
   if (field.kind === 'enum') return field.options?.includes(input) ? input : undefined
-  if (field.kind === 'string' || field.kind === 'expression' || field.kind === 'timezone') return input
+  if (field.kind === 'string' || field.kind === 'expression' || field.kind === 'timezone' || field.kind === 'decimal') return input
   if (!input.trim()) return undefined
   const value = Number(input)
   return Number.isFinite(value) && (field.kind !== 'integer' || Number.isInteger(value)) ? value : undefined
@@ -122,6 +125,38 @@ function EnumListControl({ field, value, change, t }: {
   </fieldset>
 }
 
+function CurrencyList({ field, value, locale, change, t }: {
+  readonly field: BuilderProperty
+  readonly value: string[]
+  readonly locale: string
+  readonly change: (value: string[]) => void
+  readonly t: Translate
+}) {
+  const language = formattingLocale(locale)
+  const input = useRef<HTMLInputElement>(null)
+  const codes = useMemo(() => {
+    const names = new Intl.DisplayNames(language, { type: 'currency' })
+    return Intl.supportedValuesOf('currency').map(code => ({ value: code, label: `${code} · ${names.of(code) ?? code}` }))
+  }, [language])
+  const selected = new Set(value)
+  const choices = codes.filter(code => !selected.has(code.value))
+  return <div className="grid min-w-0 gap-2">
+    {value.length > 0 && <ul aria-label={optionLabel(field, t)} className="m-0 flex list-none flex-wrap gap-1 p-0">
+      {value.map(code => <li key={code} className="flex items-center rounded-full border border-(--wf-color-border) pl-3 text-sm font-medium">
+        <span>{code}</span>
+        <IconButton label={t('builder.removeCurrency', { currency: code })} onClick={() => {
+          change(value.filter(currency => currency !== code))
+          input.current?.focus()
+        }}><CloseIcon width={14} height={14} /></IconButton>
+      </li>)}
+    </ul>}
+    <Field label={optionLabel(field, t)}>{control =>
+      <Combobox {...control} ref={input} options={choices} value="" locale={language} onValueChange={currency => change([...value, currency])}
+        placeholder={t('builder.searchCurrencies')} listLabel={t('builder.currencyList')} emptyMessage={t('builder.currencyEmpty')} />
+    }</Field>
+  </div>
+}
+
 function TimeZoneOption({ field, value, locale, change, t }: {
   readonly field: BuilderProperty
   readonly value: string
@@ -148,6 +183,10 @@ function PropertyControl({ field, value, locale, change, t }: {
   readonly t: Translate
 }) {
   const expressionInput = useRef<HTMLTextAreaElement>(null)
+  if (field.kind === 'currency-list') {
+    const currencies = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+    return <CurrencyList field={field} value={currencies} locale={locale} change={change} t={t} />
+  }
   if (field.kind === 'timezone') return <TimeZoneOption field={field} value={String(value)} locale={locale} change={change} t={t} />
   if (field.kind === 'localizedText') {
     const text = textSchema.safeParse(value).data ?? {}
@@ -168,8 +207,9 @@ function PropertyControl({ field, value, locale, change, t }: {
     const items = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
     return <EnumListControl field={field} value={items} change={change} t={t} />
   }
+  const description = field.kind === 'decimal' ? t('builder.decimalLimitHelp') : field.description
   return <Field label={optionLabel(field, t)} required={field.required && field.kind !== 'boolean'}
-    {...(field.description && { description: field.description })}>
+    {...(description && { description })}>
     {control => {
       if (field.kind === 'boolean') {
         return field.required ? <Switch {...control} checked={value === true} onCheckedChange={change} />
@@ -188,6 +228,7 @@ function PropertyControl({ field, value, locale, change, t }: {
       }
       const numeric = field.kind === 'integer' || field.kind === 'number'
       return <Input {...control} value={String(value)} type={numeric ? 'number' : 'text'}
+        inputMode={field.kind === 'decimal' ? 'decimal' : undefined}
         {...(numeric ? { step: field.kind === 'integer' ? 1 : 'any', min: field.minimum, max: field.maximum }
           : { minLength: field.minLength, maxLength: field.maxLength })} onChange={event => change(event.currentTarget.value)} />
     }}

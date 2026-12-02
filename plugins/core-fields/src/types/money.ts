@@ -3,7 +3,14 @@ import { currencyFractionDigits, defineFieldType, moneySchema, resolveText } fro
 import type { Money } from '@wrongform/plugin-sdk/client'
 
 const currencyCode = v.string().trim().min(3).max(3).regex(/^[A-Za-z]{3}$/u).toUpperCase()
-const propsSchema = v.strictObject({ currency: currencyCode.default('TRY') })
+const decimalLimit = v.string().trim().max(64).regex(/^-?\d+(?:[.,]\d+)?$/u, 'Use an ungrouped decimal amount.')
+  .meta({ 'x-wrongform-ui': 'decimal' }).exactOptional()
+const additionalCurrencies = v.array(currencyCode)
+  .refine(values => new Set(values).size === values.length, 'Select each currency once.')
+  .meta({ 'x-wrongform-ui': 'currency-list' }).default([])
+const propsSchema = v.strictObject({
+  currency: currencyCode.default('TRY'), currencies: additionalCurrencies, min: decimalLimit, max: decimalLimit,
+}).refine(({ min, max }) => min === undefined || max === undefined || compareDecimal(min, max) <= 0, 'Minimum must be at most maximum.')
 
 export type MoneyProps = v.infer<typeof propsSchema>
 export type MoneyValue = Money | string
@@ -14,6 +21,33 @@ function decimalAmount(amountMinor: number, precision: number): `${number}` {
   return precision === 0
     ? `${sign}${digits}` as `${number}`
     : `${sign}${digits.slice(0, -precision)}.${digits.slice(-precision)}` as `${number}`
+}
+
+function decimalParts(value: string) {
+  const [whole = '0', fraction = ''] = value.split(/[.,]/u)
+  return { whole, fraction }
+}
+
+function compareDecimal(first: string, second: string): number {
+  const left = decimalParts(first)
+  const right = decimalParts(second)
+  const precision = Math.max(left.fraction.length, right.fraction.length)
+  const scaledLeft = BigInt(left.whole + left.fraction.padEnd(precision, '0'))
+  const scaledRight = BigInt(right.whole + right.fraction.padEnd(precision, '0'))
+  return scaledLeft === scaledRight ? 0 : scaledLeft < scaledRight ? -1 : 1
+}
+
+export function configuredCurrencies({ currency, currencies }: MoneyProps): string[] {
+  return [...new Set([currency, ...currencies])]
+}
+
+export function changeMoneyCurrency(value: Money, currency: string): Money | undefined {
+  const difference = currencyFractionDigits(currency) - currencyFractionDigits(value.currency)
+  const amount = BigInt(value.amountMinor)
+  const scale = 10n ** BigInt(Math.abs(difference))
+  if (difference < 0 && amount % scale !== 0n) return
+  const minor = Number(difference < 0 ? amount / scale : amount * scale)
+  if (Number.isSafeInteger(minor)) return { amountMinor: minor, currency }
 }
 
 export function moneyText(locale: string, currency: string) {
@@ -50,10 +84,26 @@ export function moneyText(locale: string, currency: string) {
 
 export const moneyField = defineFieldType<MoneyProps, MoneyValue>({
   name: 'money', version: 1, kind: 'field', category: 'basic', icon: 'number',
-  label: { en: 'Amount of money', tr: 'Para tutarı' }, propsSchema, defaultProps: { currency: 'TRY' },
+  label: { en: 'Amount of money', tr: 'Para tutarı' }, propsSchema, defaultProps: { currency: 'TRY', currencies: [] },
   exprType: 'money',
-  valueSchema: props => moneySchema.refine(value => Number.isSafeInteger(value.amountMinor) && value.currency === props.currency,
-    'Use a safe minor unit amount in the configured currency.').meta({ examples: [{ amountMinor: 0, currency: props.currency }] }),
+  valueSchema(props) {
+    const allowed = new Set(configuredCurrencies(props))
+    return moneySchema.refine(value => Number.isSafeInteger(value.amountMinor) && allowed.has(value.currency),
+      'Use a safe minor unit amount in an allowed currency.').meta({ examples: [{ amountMinor: 0, currency: props.currency }] })
+  },
+  validate(value, { min, max }) {
+    if (typeof value === 'string') return []
+    const amount = decimalAmount(value.amountMinor, currencyFractionDigits(value.currency))
+    if (min !== undefined && compareDecimal(amount, min) < 0) return [{
+      code: 'core-fields.money_below_minimum',
+      message: { en: `Enter at least ${min} ${value.currency}.`, tr: `En az ${min} ${value.currency} gir.` },
+    }]
+    if (max !== undefined && compareDecimal(amount, max) > 0) return [{
+      code: 'core-fields.money_above_maximum',
+      message: { en: `Enter at most ${max} ${value.currency}.`, tr: `En fazla ${max} ${value.currency} gir.` },
+    }]
+    return []
+  },
   export: {
     columns: node => [
       { suffix: 'amount', label: node.label ?? { en: node.key } },
@@ -62,9 +112,8 @@ export const moneyField = defineFieldType<MoneyProps, MoneyValue>({
         tr: `${resolveText(node.label ?? {}, 'tr', 'en') || node.key} para birimi`,
       } },
     ],
-    cells: (value, { currency }) => [
-      value && typeof value !== 'string' ? decimalAmount(value.amountMinor, currencyFractionDigits(currency)) : null, currency,
-    ],
+    cells: (value, { currency }) => value && typeof value !== 'string'
+      ? [decimalAmount(value.amountMinor, currencyFractionDigits(value.currency)), value.currency] : [null, currency],
   },
   ai: { description: 'A money amount stored exactly in minor units.', propsHint: 'Set currency to a three-letter code such as TRY, EUR or JPY.' },
 })
