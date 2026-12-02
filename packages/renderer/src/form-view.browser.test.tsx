@@ -247,7 +247,7 @@ test.each(['cards', 'table'] as const)('reorders %s rows without remounting an a
   } finally { view.dispose() }
 })
 
-test.each(['cards', 'table'] as const)('scrolls and edits a 50-row repeat in %s within the React render budget', async display => {
+test.each(['cards', 'table'] as const)('scrolls and edits a 50-row repeat in %s within the React render budget', { tags: ['renderer-timing'] }, async display => {
   const renderer = fixture(display, false, 50)
   const measurements: number[] = []
   const view = mount(renderer, undefined, (_id, phase, duration) => {

@@ -23,13 +23,14 @@
     "sdk:api:check": "turbo run build --filter=@wrongform/plugin-sdk && node tooling/sdk-api/report.ts --check",
     "typecheck": "node node_modules/typescript-native/bin/tsc --noEmit && turbo run typecheck",
     "lint": "eslint eslint.config.mjs tooling && turbo run lint",
-    "test": "vitest run --coverage --tagsFilter '!engine-timing'",
+    "test": "vitest run --coverage --tagsFilter '!(engine-timing || renderer-timing)'",
     "test:engine-timing": "vitest run --tagsFilter engine-timing --maxWorkers=1 packages/engine/src/analysis/analyze-form.test.ts packages/engine/src/runtime/form-engine.test.ts",
+    "test:renderer-timing": "vitest run --project chromium --tagsFilter renderer-timing --maxWorkers=1 packages/renderer/src/form-view.browser.test.tsx",
     "test:isomorphic": "turbo run build --filter=@wrongform/schema && playwright test --config playwright.isomorphic.config.ts",
     "test:db": "node tooling/db-tests/run.ts && turbo run build --filter=@wrongform/testing --filter=@wrongform/cli --filter=@wrongform/admin --filter=@wrongform/plugin-audit --filter=@wrongform/plugin-auth-password --filter=@wrongform/plugin-auth-totp --filter=@wrongform/plugin-auth-magic-link --filter=@wrongform/plugin-core-fields --filter=@wrongform/plugin-core-functions --filter=@wrongform/plugin-locale-en --filter=@wrongform/plugin-notify-smtp --filter=@wrongform/plugin-example-hello && WRONGFORM_DATABASE_TESTS=1 vitest run --project node packages/postgres/src",
     "test:spikes": "vitest run tooling/spikes",
     "codeguardian": "node tooling/codeguardian-rules/run.ts",
-    "verify": "pnpm typecheck && pnpm lint && pnpm codeguardian && pnpm test:engine-timing && pnpm test",
+    "verify": "pnpm typecheck && pnpm lint && pnpm codeguardian && pnpm test:engine-timing && pnpm test:renderer-timing && pnpm test",
     "dev:services": "docker compose -f docker-compose.dev.yml up -d --wait"
   },
   "devDependencies": {
