@@ -1,0 +1,108 @@
+{
+  "id": "supplier-registration",
+  "name": {
+    "en": "Supplier registration",
+    "tr": "Tedarikçi kaydı"
+  },
+  "category": "operations",
+  "pages": [
+    {
+      "title": {
+        "en": "Company profile",
+        "tr": "Şirket profili"
+      },
+      "description": {
+        "en": "Provide the details used to identify your organization.",
+        "tr": "Kuruluşunu tanımlayan bilgileri gir."
+      },
+      "fields": [
+        {
+          "key": "legal_name",
+          "type": "text",
+          "label": {
+            "en": "Registered company name",
+            "tr": "Tescilli şirket adı"
+          },
+          "span": 12,
+          "required": true
+        },
+        {
+          "key": "country",
+          "type": "text",
+          "label": {
+            "en": "Country or region",
+            "tr": "Ülke veya bölge"
+          },
+          "span": 6,
+          "required": true
+        },
+        {
+          "key": "registration_number",
+          "type": "text",
+          "label": {
+            "en": "Company registration number",
+            "tr": "Şirket sicil numarası"
+          },
+          "span": 6,
+          "sensitive": true
+        },
+        {
+          "key": "company_website",
+          "type": "url",
+          "label": {
+            "en": "Website",
+            "tr": "Web sitesi"
+          },
+          "span": 12
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Supply and contact",
+        "tr": "Tedarik ve iletişim"
+      },
+      "description": {
+        "en": "Tell us what you supply and whom to contact.",
+        "tr": "Tedarik ettiğin ürün veya hizmeti ve ilgili kişiyi belirt."
+      },
+      "fields": [
+        {
+          "key": "representative",
+          "type": "text",
+          "label": {
+            "en": "Contact person",
+            "tr": "İlgili kişi"
+          },
+          "span": 6,
+          "required": true
+        },
+        {
+          "key": "contact_email",
+          "type": "email",
+          "label": {
+            "en": "Business email",
+            "tr": "Kurumsal e-posta"
+          },
+          "span": 6,
+          "required": true,
+          "sensitive": true
+        },
+        {
+          "key": "offering",
+          "type": "textarea",
+          "label": {
+            "en": "Products or services",
+            "tr": "Ürün veya hizmetler"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "id": "expense-report",
+  "name": {
+    "en": "Expense report",
+    "tr": "Masraf bildirimi"
+  },
+  "category": "finance",
+  "pages": [
+    {
+      "title": {
+        "en": "Expense",
+        "tr": "Masraf"
+      },
+      "description": {
+        "en": "Record the amount and business purpose.",
+        "tr": "Tutarı ve masrafın iş gerekçesini kaydet."
+      },
+      "fields": [
+        {
+          "key": "employee_name",
+          "type": "text",
+          "label": {
+            "en": "Employee name",
+            "tr": "Çalışan adı"
+          },
+          "span": 6,
+          "required": true
+        },
+        {
+          "key": "expense_date",
+          "type": "date",
+          "label": {
+            "en": "Expense date",
+            "tr": "Masraf tarihi"
+          },
+          "span": 6,
+          "required": true
+        },
+        {
+          "key": "amount",
+          "type": "number",
+          "label": {
+            "en": "Total amount",
+            "tr": "Toplam tutar"
+          },
+          "span": 6,
+          "required": true,
+          "props": {
+            "min": 0,
+            "decimals": 2,
+            "thousandsSeparator": true
+          }
+        },
+        {
+          "key": "currency",
+          "type": "select",
+          "label": {
+            "en": "Currency",
+            "tr": "Para birimi"
+          },
+          "span": 6,
+          "required": true,
+          "props": {
+            "options": [
+              {
+                "value": "TRY",
+                "label": {
+                  "en": "Turkish lira",
+                  "tr": "Türk lirası"
+                }
+              },
+              {
+                "value": "EUR",
+                "label": {
+                  "en": "Euro",
+                  "tr": "Avro"
+                }
+              },
+              {
+                "value": "USD",
+                "label": {
+                  "en": "US dollar",
+                  "tr": "ABD doları"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "cost_center",
+          "type": "text",
+          "label": {
+            "en": "Cost center or project",
+            "tr": "Masraf merkezi veya proje"
+          },
+          "span": 12,
+          "required": true
+        },
+        {
+          "key": "business_purpose",
+          "type": "textarea",
+          "label": {
+            "en": "Business purpose and receipt reference",
+            "tr": "İş gerekçesi ve belge numarası"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          }
+        }
+      ]
+    }
+  ]
+}

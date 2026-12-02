@@ -1,0 +1,102 @@
+{
+  "id": "purchase-request",
+  "name": {
+    "en": "Purchase request",
+    "tr": "Satın alma talebi"
+  },
+  "category": "finance",
+  "pages": [
+    {
+      "title": {
+        "en": "Request details",
+        "tr": "Talep ayrıntıları"
+      },
+      "description": {
+        "en": "Describe what the team needs and the expected cost.",
+        "tr": "Ekibin ihtiyacını ve tahmini maliyeti belirt."
+      },
+      "fields": [
+        {
+          "key": "requester",
+          "type": "text",
+          "label": {
+            "en": "Requester",
+            "tr": "Talep sahibi"
+          },
+          "span": 6,
+          "required": true
+        },
+        {
+          "key": "project",
+          "type": "text",
+          "label": {
+            "en": "Project or cost center",
+            "tr": "Proje veya masraf merkezi"
+          },
+          "span": 6,
+          "required": true
+        },
+        {
+          "key": "item",
+          "type": "text",
+          "label": {
+            "en": "Item or service",
+            "tr": "Ürün veya hizmet"
+          },
+          "span": 12,
+          "required": true
+        },
+        {
+          "key": "quantity",
+          "type": "number",
+          "label": {
+            "en": "Quantity",
+            "tr": "Adet"
+          },
+          "span": 6,
+          "required": true,
+          "props": {
+            "min": 1,
+            "decimals": 0
+          }
+        },
+        {
+          "key": "estimated_total",
+          "type": "number",
+          "label": {
+            "en": "Estimated total",
+            "tr": "Tahmini toplam tutar"
+          },
+          "span": 6,
+          "props": {
+            "min": 0,
+            "decimals": 2
+          }
+        },
+        {
+          "key": "needed_by",
+          "type": "date",
+          "label": {
+            "en": "Needed by",
+            "tr": "İhtiyaç tarihi"
+          },
+          "span": 6
+        },
+        {
+          "key": "justification",
+          "type": "textarea",
+          "label": {
+            "en": "Reason for purchase",
+            "tr": "Satın alma gerekçesi"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          }
+        }
+      ]
+    }
+  ]
+}

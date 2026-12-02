@@ -1,0 +1,102 @@
+{
+  "id": "job-application",
+  "name": {
+    "en": "Job application",
+    "tr": "İş başvurusu"
+  },
+  "category": "people",
+  "pages": [
+    {
+      "title": {
+        "en": "Contact",
+        "tr": "İletişim"
+      },
+      "description": {
+        "en": "Tell us how to reach you.",
+        "tr": "Sana nasıl ulaşabileceğimizi belirt."
+      },
+      "fields": [
+        {
+          "key": "applicant_name",
+          "type": "text",
+          "label": {
+            "en": "Full name",
+            "tr": "Ad ve soyad"
+          },
+          "span": 6,
+          "required": true,
+          "sensitive": true
+        },
+        {
+          "key": "applicant_email",
+          "type": "email",
+          "label": {
+            "en": "Email address",
+            "tr": "E-posta adresi"
+          },
+          "span": 6,
+          "required": true,
+          "sensitive": true
+        },
+        {
+          "key": "portfolio",
+          "type": "url",
+          "label": {
+            "en": "Portfolio or professional profile",
+            "tr": "Portfolyo veya profesyonel profil"
+          },
+          "span": 12
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Role and experience",
+        "tr": "Pozisyon ve deneyim"
+      },
+      "description": {
+        "en": "Share the role you want and the experience you would bring.",
+        "tr": "İlgilendiğin pozisyonu ve deneyimini paylaş."
+      },
+      "fields": [
+        {
+          "key": "position",
+          "type": "text",
+          "label": {
+            "en": "Position",
+            "tr": "Pozisyon"
+          },
+          "span": 6,
+          "required": true
+        },
+        {
+          "key": "available_from",
+          "type": "date",
+          "label": {
+            "en": "Earliest start date",
+            "tr": "Başlayabileceğin en erken tarih"
+          },
+          "span": 6
+        },
+        {
+          "key": "relevant_experience",
+          "type": "textarea",
+          "label": {
+            "en": "Relevant experience",
+            "tr": "İlgili deneyim"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          },
+          "help": {
+            "en": "Share one project or achievement relevant to the position.",
+            "tr": "Pozisyonla ilgili bir proje veya başarını paylaş."
+          }
+        }
+      ]
+    }
+  ]
+}

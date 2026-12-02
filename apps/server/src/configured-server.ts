@@ -23,6 +23,8 @@ import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createFormPublicationRoutes } from './services/forms/publication-routes.js'
+import { seedSystemTemplates } from './services/templates/system-templates.js'
+import { createTemplateRoutes } from './services/templates/template-routes.js'
 import { createAuthProvidersRoute } from './services/identity/auth-providers.js'
 import { createTenantAuthenticator } from './services/identity/api-key-http.js'
 import { createInstallationSmtp, smtpChannelName, smtpPluginId } from './services/identity/installation-smtp.js'
@@ -168,6 +170,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     }
     if (httpOptions === null) processOptions = { ...base, mode: 'worker', worker }
     else {
+      await database.withPlatform('tenancy', seedSystemTemplates)
       const shared = await loadBrowserAssets(httpOptions.browserDirectory)
       const assets = createPluginAssets({ kernel, development: options.development ?? false, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const adminSpa = await loadAdminSpa(httpOptions.adminDirectory, assets)
@@ -199,7 +202,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel),
           ...createFormRoutes(kernel), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),
-          ...createFormPublicationRoutes(kernel), ...createBlockRoutes(kernel)],
+          ...createFormPublicationRoutes(kernel), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })
       const realtime = options.realtime && createDraftGateway({

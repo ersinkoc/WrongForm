@@ -6,6 +6,7 @@ import type { FormSchema } from '@wrongform/builder-core'
 import type { createFormSchema, updateFormSchema } from '../../api/schemas/forms.js'
 import { formMetadataSchema } from '../../api/schemas/forms.js'
 import { recordTag } from '../tenancy/record-revision.js'
+import { loadTemplate } from '../templates/template-records.js'
 import { requireFormPermission, requireFormWorkspace } from './form-access.js'
 import type { FormScope } from './form-access.js'
 
@@ -43,12 +44,8 @@ export async function loadForm(tx: SqlExecutor, scope: FormScope, id: string, pe
 
 async function initialSchema(tx: SqlExecutor, scope: FormScope, source: FormCreation['from']) {
   if (!source || 'blank' in source) return emptySchema(localeSchema.safeParse(scope.locale).success ? scope.locale : 'en')
-  const [template] = 'templateId' in source
-    ? await tx.query('SELECT schema FROM core.templates WHERE id = $1 AND (tenant_id = $2 OR tenant_id IS NULL)',
-      [source.templateId, scope.tenantId])
-    : []
-  if ('templateId' in source && !template) throw new WfError('templates.not_found', 'The template was not found')
-  const parsed = migrateSchema('importSchema' in source ? source.importSchema : template?.schema)
+  const initial = 'templateId' in source ? (await loadTemplate(tx, scope.tenantId, source.templateId)).schema : source.importSchema
+  const parsed = migrateSchema(initial)
   const issues = parsed.success ? checkStructural(parsed.data) : parsed.error
   if (!parsed.success || issues.length > 0) throw new WfError('validation.failed', 'The initial form schema is invalid', {
     issues: issues.map(({ path, code }) => ({ path, code, message: 'Invalid form schema' })),

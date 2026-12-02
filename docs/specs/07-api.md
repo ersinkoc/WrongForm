@@ -251,7 +251,8 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `GET/POST /api/v1/forms/:id/comments`, `PATCH /api/v1/forms/:id/comments/:cid` | `forms:read` / `forms:comment` | Yorum dizileri ve çözüm durumu |
 | `GET/POST /api/v1/blocks` | `blocks:manage` | Etkin blok özetleri ve yeni blok |
 | `GET/PATCH/DELETE /api/v1/blocks/:id` | `blocks:manage` | Fragment sürümü, güncelleme ve arşiv |
-| `GET /api/v1/templates` | `forms:read` | Sistem + tenant şablonları |
+| `GET /api/v1/templates` | `forms:read` | Etkin oturum diline göre sistem ve tenant şablon özetleri |
+| `GET /api/v1/templates/:id` | `forms:read` | Okunabilir şablon özeti ve form şeması |
 | `GET /api/v1/registry` | `forms:read` | Tenant'ta etkin alan tipleri, validator'lar, fonksiyonlar, bloklar (builder açılışında) |
 
 `GET /api/v1/forms/:id/comments` ilgili formun kök yorumlarını sayfalar. `parentId` verilirse yalnız o kökün yanıtları döner. `POST` `{ body, anchor?: { nodeId } | { pageId } | null }` veya `{ body, parentId }` alır. Metin kırpıldıktan sonra 1–8.000 karakterdir. Form erişimi ve `forms:comment` yetkisi birlikte denetlenir. Kökün bağlamı canlı taslakta bulunmalıdır. Yanıt kökün kayıtlı bağlamını alır. Oluşturma `Idempotency-Key` destekler.
@@ -263,6 +264,8 @@ Yanıtlar `{ id, parentId, anchor, anchorUnavailable, authorId, authorName, body
 Blok listesi etkin kayıtları kimliğe göre sayfalar. `POST` `{ name, description?, fragment }` ile sürüm 1'i oluşturur ve `Idempotency-Key` destekler. Ad kırpıldıktan sonra 1–120, açıklama en çok 1.000 karakterdir. `GET /:id?version=N` seçilen fragment sürümünü güncel blok özetiyle birlikte döndürür. Varsayılan güncel sürümdür. Yanıtın `version` alanı dönen fragment'ın sürümüdür. `currentVersion` son sürümü bildirir.
 
 `PATCH` en az bir `name`, `description` veya `fragment` alanı alır, güncel `If-Match` ile yeni sürüm yazar. `DELETE` güncel `If-Match` ile arşivler ve 204 döner. Eski ETag `409 conflict.stale` döndürür. Arşivlenen blok kimlik üzerinden okunabilir. Ekleme kataloğu ve etkin liste arşivlenen kayıtları içermez. Bkz. [ADR 0263](../adr/0263-versioned-tenant-blocks.md).
+
+Şablon listesi kimliğe göre sayfalıdır. `locale` verilirse sistem şablonunun dili bu tercihten seçilir. Varsayılan, oturum dilinin birincil dilidir. Türkçe dışındaki sistem dili tercihlerinde İngilizce kullanılır. Tenant şablonları kendi diliyle görünür. `workspaceId` ile o etkin çalışma alanında `forms:read`, verilmezse okunabilir en az bir etkin çalışma alanı veya tenant düzeyinde `forms:read` gerekir. Ayrıntı aynı erişim kuralıyla şemayı döndürür. Sistem dışındaki şablon başka tenant'a aitse 404 döner. Bkz. [ADR 0265](../adr/0265-system-template-gallery.md).
 
 Geri yükleme yetkili sürümün farkını tek taslak işlemi olarak yazar. `expectedDraftRev` güncel değilse `409 conflict.stale` döner. İstek `Idempotency-Key` destekler. Aynı şemaya dönüş `restored: false` üretir. Mevcut yayın değişmez. Bkz. [ADR 0261](../adr/0261-atomic-version-restore.md).
 

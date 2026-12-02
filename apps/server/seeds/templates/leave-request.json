@@ -1,0 +1,126 @@
+{
+  "id": "leave-request",
+  "name": {
+    "en": "Leave request",
+    "tr": "İzin talebi"
+  },
+  "category": "people",
+  "pages": [
+    {
+      "title": {
+        "en": "Employee",
+        "tr": "Çalışan"
+      },
+      "description": {
+        "en": "Identify the request and your team.",
+        "tr": "Çalışan ve ekip bilgilerini gir."
+      },
+      "fields": [
+        {
+          "key": "employee_name",
+          "type": "text",
+          "label": {
+            "en": "Full name",
+            "tr": "Ad ve soyad"
+          },
+          "span": 6,
+          "required": true
+        },
+        {
+          "key": "employee_email",
+          "type": "email",
+          "label": {
+            "en": "Work email",
+            "tr": "İş e-postası"
+          },
+          "span": 6,
+          "required": true,
+          "sensitive": true
+        },
+        {
+          "key": "team",
+          "type": "text",
+          "label": {
+            "en": "Team",
+            "tr": "Ekip"
+          },
+          "span": 12
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Leave details",
+        "tr": "İzin ayrıntıları"
+      },
+      "description": {
+        "en": "Choose your dates and share any handover information.",
+        "tr": "Tarihleri seç ve gerekiyorsa iş devri bilgilerini paylaş."
+      },
+      "fields": [
+        {
+          "key": "leave_type",
+          "type": "select",
+          "label": {
+            "en": "Leave type",
+            "tr": "İzin türü"
+          },
+          "span": 6,
+          "required": true,
+          "props": {
+            "options": [
+              {
+                "value": "annual",
+                "label": {
+                  "en": "Annual leave",
+                  "tr": "Yıllık izin"
+                }
+              },
+              {
+                "value": "personal",
+                "label": {
+                  "en": "Personal leave",
+                  "tr": "Mazeret izni"
+                }
+              },
+              {
+                "value": "other",
+                "label": {
+                  "en": "Other",
+                  "tr": "Diğer"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "leave_dates",
+          "type": "daterange",
+          "label": {
+            "en": "Requested dates",
+            "tr": "Talep edilen tarihler"
+          },
+          "span": 6,
+          "required": true
+        },
+        {
+          "key": "handover",
+          "type": "textarea",
+          "label": {
+            "en": "Handover notes",
+            "tr": "İş devri notları"
+          },
+          "span": 12,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          },
+          "help": {
+            "en": "List work that needs coverage while you are away.",
+            "tr": "İzin boyunca devredilmesi gereken işleri yaz."
+          }
+        }
+      ]
+    }
+  ]
+}

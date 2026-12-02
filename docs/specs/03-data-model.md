@@ -283,6 +283,8 @@ Form yorumları `(tenant_id, subject_id, parent_id, id)` sırasıyla sayfalanır
 
 Etkin tenant blokları `(tenant_id, id)` kısmi indeksiyle listelenir. Blok satırı kilitlenerek ardışık fragment sürümü eklenir ve işaretçi ilerletilir. Arşiv yalnız `archived_at` zamanını yazar. Bkz. [ADR 0263](../adr/0263-versioned-tenant-blocks.md).
 
+Sistem şablonları `tenant_id IS NULL` satırlarında sabit kimlikle tutulur. Bir şablonun her dil çeşidi ayrı satırdır ve aynı iki dilli metinleri taşır. Satırın `locale` değeri oluşturulan formun varsayılan dilidir. Başlangıç eklemesi var olan şablonları korur. Bkz. [ADR 0265](../adr/0265-system-template-gallery.md).
+
 Form sürümleri tenant RLS ile okunur ve eklenir. Uygulama rolü bir sürümü yerinde güncelleyemez veya silemez.
 
 ## 6. Doldurma ve submission'lar (Faz 3)

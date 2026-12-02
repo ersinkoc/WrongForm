@@ -40,7 +40,7 @@ export async function seedRealtimeForm(pool: DatabasePool, masterKey: Buffer) {
     INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
     VALUES ($1, $2, $3, 'Realtime form', 'realtime-form', 'draft', $4::jsonb, $5)
   `, [formId, tenantId, workspaceId, emptySchema('en'), userId])
-  const database = identityDatabase(pool, ['jobs', 'outbox', 'migrations', 'plugins'])
+  const database = identityDatabase(pool, ['jobs', 'outbox', 'migrations', 'plugins', 'tenancy'])
   const sessions = createIdentitySessions(database, { masterKey })
   const session = await sessions.issue(userId, { mfaSatisfied: false })
   await sessions.switchTenant(session, tenantId)

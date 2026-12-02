@@ -1,0 +1,143 @@
+{
+  "id": "customer-complaint",
+  "name": {
+    "en": "Customer complaint",
+    "tr": "Müşteri şikayeti"
+  },
+  "category": "service",
+  "pages": [
+    {
+      "title": {
+        "en": "Contact and order",
+        "tr": "İletişim ve sipariş"
+      },
+      "description": {
+        "en": "Share how we can follow up on your request.",
+        "tr": "Talebinle ilgili sana nasıl ulaşabileceğimizi paylaş."
+      },
+      "fields": [
+        {
+          "key": "customer_name",
+          "type": "text",
+          "label": {
+            "en": "Full name",
+            "tr": "Ad ve soyad"
+          },
+          "span": 6,
+          "required": true,
+          "sensitive": true
+        },
+        {
+          "key": "contact_email",
+          "type": "email",
+          "label": {
+            "en": "Contact email",
+            "tr": "İletişim e-postası"
+          },
+          "span": 6,
+          "required": true,
+          "sensitive": true
+        },
+        {
+          "key": "order_reference",
+          "type": "text",
+          "label": {
+            "en": "Order or reference number",
+            "tr": "Sipariş veya referans numarası"
+          },
+          "span": 6
+        },
+        {
+          "key": "purchase_date",
+          "type": "date",
+          "label": {
+            "en": "Purchase date",
+            "tr": "Satın alma tarihi"
+          },
+          "span": 6
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Complaint",
+        "tr": "Şikayet"
+      },
+      "description": {
+        "en": "Describe the issue and the outcome you would like.",
+        "tr": "Sorunu ve nasıl bir çözüm beklediğini açıkla."
+      },
+      "fields": [
+        {
+          "key": "issue_type",
+          "type": "select",
+          "label": {
+            "en": "Issue type",
+            "tr": "Sorun türü"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "options": [
+              {
+                "value": "delivery",
+                "label": {
+                  "en": "Delivery",
+                  "tr": "Teslimat"
+                }
+              },
+              {
+                "value": "product",
+                "label": {
+                  "en": "Product or service",
+                  "tr": "Ürün veya hizmet"
+                }
+              },
+              {
+                "value": "billing",
+                "label": {
+                  "en": "Payment",
+                  "tr": "Ödeme"
+                }
+              },
+              {
+                "value": "other",
+                "label": {
+                  "en": "Other",
+                  "tr": "Diğer"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "issue_details",
+          "type": "textarea",
+          "label": {
+            "en": "What happened?",
+            "tr": "Ne oldu?"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          }
+        },
+        {
+          "key": "expected_resolution",
+          "type": "textarea",
+          "label": {
+            "en": "Preferred resolution",
+            "tr": "Beklenen çözüm"
+          },
+          "span": 12,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          }
+        }
+      ]
+    }
+  ]
+}

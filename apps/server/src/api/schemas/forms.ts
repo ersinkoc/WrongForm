@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import { formIdSchema } from '@wrongform/builder-core'
 import { workspaceIdSchema } from './tenant-workspaces.js'
+import { templateIdSchema } from './templates.js'
 
 export { formIdSchema }
 const recordId = v.string().max(128).regex(/^[A-Za-z0-9_-]+$/u)
@@ -22,7 +23,7 @@ export const formWorkspaceOptionsSchema = v.strictObject({
 })
 const source = v.union([
   v.strictObject({ blank: v.literal(true) }),
-  v.strictObject({ templateId: recordId }),
+  v.strictObject({ templateId: templateIdSchema }),
   v.strictObject({ importSchema: v.json() }),
 ])
 const formDestination = { title, workspaceId: workspaceIdSchema }

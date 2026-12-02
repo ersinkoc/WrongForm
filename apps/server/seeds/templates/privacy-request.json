@@ -1,0 +1,122 @@
+{
+  "id": "privacy-request",
+  "name": {
+    "en": "Personal data request",
+    "tr": "Kişisel veri başvurusu (KVKK)"
+  },
+  "category": "service",
+  "pages": [
+    {
+      "title": {
+        "en": "Requester details",
+        "tr": "Başvuran bilgileri"
+      },
+      "description": {
+        "en": "Share the contact details for a reply.",
+        "tr": "Yanıtın gönderileceği iletişim bilgilerini paylaş."
+      },
+      "fields": [
+        {
+          "key": "requester_name",
+          "type": "text",
+          "label": {
+            "en": "Full name",
+            "tr": "Ad ve soyad"
+          },
+          "span": 6,
+          "required": true,
+          "sensitive": true
+        },
+        {
+          "key": "reply_email",
+          "type": "email",
+          "label": {
+            "en": "Reply email",
+            "tr": "Yanıt e-postası"
+          },
+          "span": 6,
+          "required": true,
+          "sensitive": true
+        },
+        {
+          "key": "reference",
+          "type": "text",
+          "label": {
+            "en": "Account or request reference",
+            "tr": "Hesap veya başvuru referansı"
+          },
+          "span": 12,
+          "sensitive": true
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Your request",
+        "tr": "Başvurun"
+      },
+      "description": {
+        "en": "Choose a category and describe your request.",
+        "tr": "Bir kategori seç ve talebini açıkla."
+      },
+      "fields": [
+        {
+          "key": "request_type",
+          "type": "select",
+          "label": {
+            "en": "Request category",
+            "tr": "Başvuru kategorisi"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "options": [
+              {
+                "value": "access",
+                "label": {
+                  "en": "Access",
+                  "tr": "Erişim"
+                }
+              },
+              {
+                "value": "correction",
+                "label": {
+                  "en": "Correction",
+                  "tr": "Düzeltme"
+                }
+              },
+              {
+                "value": "deletion",
+                "label": {
+                  "en": "Deletion",
+                  "tr": "Silme"
+                }
+              },
+              {
+                "value": "other",
+                "label": {
+                  "en": "Other",
+                  "tr": "Diğer"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "request_details",
+          "type": "textarea",
+          "label": {
+            "en": "Request details",
+            "tr": "Talep ayrıntıları"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -33,7 +33,7 @@ async function withSetupServer(run: (base: string, pool: DatabasePool) => Promis
     await withTestDatabase(async ({ pool, url }) => {
       const queue = new PostgresJobQueue(url, () => {})
       const server = await startConfiguredServer({
-        directory, database: identityDatabase(pool, ['migrations', 'plugins']), installationPool: pool, queue,
+        directory, database: identityDatabase(pool, ['migrations', 'plugins', 'tenancy']), installationPool: pool, queue,
         subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} },
         corePackages: new Map(installedPlugins.map(plugin => [plugin.id, plugin.package])),
         config: { mode: 'api', publicUrl: 'http://127.0.0.1', database: { url, platformUrl: url },

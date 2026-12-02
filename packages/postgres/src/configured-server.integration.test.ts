@@ -83,6 +83,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
           const request = (path: string, init?: RequestInit) => fetch(base + path, init)
           const providers = '/api/v1/auth/providers'
           expect(await (await request('/readyz')).json()).toEqual({ status: 'ready' })
+          expect(await pool.query('SELECT locale, count(*)::int AS count FROM core.templates WHERE tenant_id IS NULL GROUP BY locale ORDER BY locale'))
+            .toEqual([{ locale: 'en', count: 10 }, { locale: 'tr', count: 10 }])
           const advertised = await request(providers)
           expect(advertised.status).toBe(200)
           expect(advertised.headers.get('cache-control')).toBe('no-store')
@@ -94,6 +96,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
           expect(await (await request('/api/v1/openapi.json')).json()).toMatchObject({ paths: {
             '/api/platform/v1/jobs': expect.any(Object), '/api/v1/tenant/usage': expect.any(Object),
             '/api/v1/api-keys': expect.any(Object), '/api/v1/workspaces': expect.any(Object), '/api/v1/plugins': expect.any(Object),
+            '/api/v1/templates': expect.any(Object), '/api/v1/templates/{id}': expect.any(Object),
           } })
 
           const body = (payload: object, headers: Record<string, string> = {}): RequestInit => ({ method: 'POST',

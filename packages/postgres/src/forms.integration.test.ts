@@ -1,5 +1,5 @@
 import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createFormRoutes, createHttpApp, createSessionAuthenticator, createTenantWorkspaceRoutes, sessionCookies, startServer } from '@wrongform/server'
+import { createFormRoutes, createHttpApp, createSessionAuthenticator, createTemplateRoutes, createTenantWorkspaceRoutes, seedSystemTemplates, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -7,6 +7,16 @@ import { withTestDatabase } from './test-database.js'
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through tenant and workspace scoped HTTP routes', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
+    const seed = () => pool.transaction(async tx => {
+      await tx.query('SET LOCAL ROLE wrongform_platform')
+      await seedSystemTemplates(tx)
+    })
+    await Promise.all([seed(), seed()])
+    const templateRows = await pool.query('SELECT id, locale, schema FROM core.templates WHERE tenant_id IS NULL ORDER BY id')
+    expect(templateRows.filter(row => row.locale === 'tr')).toHaveLength(10)
+    expect(templateRows.filter(row => row.locale === 'en')).toHaveLength(10)
+    await seed()
+    expect(await pool.query('SELECT id, locale, schema FROM core.templates WHERE tenant_id IS NULL ORDER BY id')).toEqual(templateRows)
     const tenant = newId('tnt')
     const other = newId('tnt')
     const root = newId('ws')
@@ -55,7 +65,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
     const app = createHttpApp({
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-      routes: [...createFormRoutes(kernel), ...createTenantWorkspaceRoutes({ kernel })],
+      routes: [...createFormRoutes(kernel), ...createTemplateRoutes(kernel), ...createTenantWorkspaceRoutes({ kernel })],
     })
     const server = await startServer({ mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, kernel, async closeInfrastructure() {} })
     const endpoint = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing listener')}/api/v1/forms`
@@ -140,9 +150,37 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
       expect((await request(`/${imported.id}/duplicate`, { method: 'POST', session: editorSession, body: { ...copyInput, workspaceId: hidden } })).status).toBe(403)
       const template = newId('tpl')
       const foreignTemplate = newId('tpl')
+      const localTemplate = newId('tpl')
       await pool.query(`INSERT INTO core.templates (id, tenant_id, name, category, locale, schema)
-        VALUES ($1, NULL, 'System', 'test', 'tr', $3::text::jsonb), ($2, $4, 'Private', 'test', 'tr', $3::text::jsonb)`,
-      [template, foreignTemplate, schemaJson, other])
+        VALUES ($1, NULL, 'System', 'test', 'tr', $3::text::jsonb), ($2, $4, 'Private', 'test', 'tr', $3::text::jsonb),
+        ($5, $6, 'Library draft', 'test', 'tr', $3::text::jsonb)`,
+      [template, foreignTemplate, schemaJson, other, localTemplate, tenant])
+      const library = '/api/v1/templates'
+      const english = await request(`${library}?workspaceId=${visible}`, { session: editorSession })
+      expect(english.status).toBe(200)
+      expect(await english.json()).toMatchObject({ items: expect.arrayContaining([
+        { id: 'tpl_system_leave-request_en', name: 'Leave request', category: 'people', locale: 'en', source: 'system' },
+        { id: localTemplate, name: 'Library draft', category: 'test', locale: 'tr', source: 'tenant' },
+      ]), nextCursor: null })
+      const turkish = await request(`${library}?locale=tr-TR`)
+      expect(turkish.status).toBe(200)
+      expect(await turkish.json()).toMatchObject({ items: expect.arrayContaining([
+        { id: 'tpl_system_leave-request_tr', name: 'İzin talebi', category: 'people', locale: 'tr', source: 'system' },
+      ]), nextCursor: null })
+      const bounded = await request(`${library}?limit=2`, { session: editorSession })
+      expect(await bounded.json()).toMatchObject({ items: [expect.any(Object), expect.any(Object)], nextCursor: expect.any(String) })
+      expect((await request(`${library}?workspaceId=${hidden}`, { session: editorSession })).status).toBe(403)
+      expect((await request(`${library}/${foreignTemplate}`, { session: editorSession })).status).toBe(404)
+      expect(await (await request(`${library}/${localTemplate}`)).json()).toMatchObject({ id: localTemplate, source: 'tenant', schema: draft })
+      const systemTemplate = 'tpl_system_leave-request_en'
+      const detail = await request(`${library}/${systemTemplate}`, { session: editorSession })
+      expect(detail.status).toBe(200)
+      expect(await detail.json()).toMatchObject({ id: systemTemplate, source: 'system', schema: {
+        settings: { defaultLocale: 'en', locales: ['en', 'tr'] }, pages: expect.arrayContaining([expect.objectContaining({ title: { en: 'Leave details', tr: 'İzin ayrıntıları' } })]),
+      } })
+      const fromGallery = await create({ title: 'Leave request from gallery', workspaceId: child, from: { templateId: systemTemplate } })
+      expect(await pool.query('SELECT draft_schema FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenant, fromGallery.id]))
+        .toEqual([{ draft_schema: templateRows.find(row => row.id === systemTemplate)?.schema }])
       await create({ title: 'From template', workspaceId: child, from: { templateId: template } })
       expect((await request('', { method: 'POST', body: { title: 'Private template', workspaceId: child, from: { templateId: foreignTemplate } } })).status).toBe(404)
       expect((await request('', { method: 'POST', body: { title: 'Invalid', workspaceId: child, from: { importSchema: { schemaVersion: 1 } } } })).status).toBe(422)
@@ -163,6 +201,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
         .toEqual([{ status: 'archived', deleted_at: expect.any(Date) }])
       await pool.query("UPDATE core.workspace_grants SET revoked_at = statement_timestamp() WHERE tenant_id = $1 AND id = 'editor-scope'", [tenant])
       expect((await request('/workspace-options', { session: editorSession })).status).toBe(403)
+      expect((await request(library, { session: editorSession })).status).toBe(403)
     } finally { await server.stop() }
   })
 }, 25_000)

@@ -1,0 +1,71 @@
+{
+  "id": "customer-satisfaction",
+  "name": {
+    "en": "Customer satisfaction (NPS)",
+    "tr": "Müşteri memnuniyeti (NPS)"
+  },
+  "category": "service",
+  "pages": [
+    {
+      "title": {
+        "en": "Feedback",
+        "tr": "Geri bildirim"
+      },
+      "description": {
+        "en": "Rate your experience and tell us what shaped it.",
+        "tr": "Deneyimini puanla ve puanı etkileyen konuları paylaş."
+      },
+      "fields": [
+        {
+          "key": "recommendation",
+          "type": "scale",
+          "label": {
+            "en": "How likely are you to recommend us?",
+            "tr": "Bizi tavsiye etme olasılığın nedir?"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "min": 0,
+            "max": 10,
+            "minLabel": {
+              "en": "Not likely",
+              "tr": "Hiç olası değil"
+            },
+            "maxLabel": {
+              "en": "Very likely",
+              "tr": "Çok olası"
+            }
+          }
+        },
+        {
+          "key": "reason",
+          "type": "textarea",
+          "label": {
+            "en": "What is the main reason for your score?",
+            "tr": "Puanının temel nedeni nedir?"
+          },
+          "span": 12,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          }
+        },
+        {
+          "key": "improvements",
+          "type": "textarea",
+          "label": {
+            "en": "What should we improve?",
+            "tr": "Neyi iyileştirebiliriz?"
+          },
+          "span": 12,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          },
+          "visible": "recommendation <= 6"
+        }
+      ]
+    }
+  ]
+}

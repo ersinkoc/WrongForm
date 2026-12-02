@@ -402,6 +402,10 @@ Kalıcı blok en az bir kök, ulaşılabilir ve benzersiz node kimlikleri, kendi
 
 Seçimden oluşturulan blok, alt ağaçtaki yerel node kimliklerini ve kullanılan form değişkenlerini içerir. Kaynak repeat kapsamları bağımsız fragment’a uyarlanır. Hedefte özgün alan anahtarı çakışırsa aynı düzenleme ilgili WFX başvurularını eşler ve yeniden adlandırılan anahtarları gösterir. Pano kopyaları mevcut bağlı örneğin kimliğini taşımaz. Bkz. [ADR 0264](../adr/0264-editor-block-insertion.md).
 
+### 11.1 Form şablonları
+
+Sistem şablonu iki dilde ad, sayfa ve alan metinleri içeren geçerli bir `FormSchema` sağlar. Galeri kategori ve varsayılan dil bilgisini gösterir. Şablon bir kez taslağa kopyalanır ve sonraki düzenlemeler bağımsızdır. Genel veri başvurusu ve memnuniyet şablonları yalnız çekirdek alan tiplerini kullanır. Bkz. [ADR 0265](../adr/0265-system-template-gallery.md).
+
 ## 12. Sürümleme ve migrasyon
 
 - `schemaVersion` şemanın genel biçimidir. Değiştiğinde `packages/schema/src/migrations/<n>-to-<n+1>.ts` eklenir; yükleme sırasında zincir halinde uygulanır.

@@ -1,0 +1,115 @@
+{
+  "id": "event-registration",
+  "name": {
+    "en": "Event registration",
+    "tr": "Etkinlik kaydı"
+  },
+  "category": "service",
+  "pages": [
+    {
+      "title": {
+        "en": "Registration",
+        "tr": "Kayıt"
+      },
+      "description": {
+        "en": "Share your contact details and session preference.",
+        "tr": "İletişim bilgilerini ve oturum tercihini paylaş."
+      },
+      "fields": [
+        {
+          "key": "attendee_name",
+          "type": "text",
+          "label": {
+            "en": "Full name",
+            "tr": "Ad ve soyad"
+          },
+          "span": 6,
+          "required": true,
+          "sensitive": true
+        },
+        {
+          "key": "attendee_email",
+          "type": "email",
+          "label": {
+            "en": "Email address",
+            "tr": "E-posta adresi"
+          },
+          "span": 6,
+          "required": true,
+          "sensitive": true
+        },
+        {
+          "key": "organization",
+          "type": "text",
+          "label": {
+            "en": "Organization",
+            "tr": "Kuruluş"
+          },
+          "span": 6
+        },
+        {
+          "key": "attendee_count",
+          "type": "number",
+          "label": {
+            "en": "Number of attendees",
+            "tr": "Katılımcı sayısı"
+          },
+          "span": 6,
+          "required": true,
+          "props": {
+            "min": 1,
+            "decimals": 0
+          }
+        },
+        {
+          "key": "session",
+          "type": "select",
+          "label": {
+            "en": "Preferred session",
+            "tr": "Tercih edilen oturum"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "options": [
+              {
+                "value": "morning",
+                "label": {
+                  "en": "Morning",
+                  "tr": "Sabah"
+                }
+              },
+              {
+                "value": "afternoon",
+                "label": {
+                  "en": "Afternoon",
+                  "tr": "Öğleden sonra"
+                }
+              },
+              {
+                "value": "either",
+                "label": {
+                  "en": "Either session",
+                  "tr": "Herhangi bir oturum"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "access_needs",
+          "type": "textarea",
+          "label": {
+            "en": "Accessibility or dietary requests",
+            "tr": "Erişilebilirlik veya beslenme talepleri"
+          },
+          "span": 12,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          }
+        }
+      ]
+    }
+  ]
+}

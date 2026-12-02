@@ -1,0 +1,138 @@
+{
+  "id": "safety-inspection",
+  "name": {
+    "en": "Workplace safety inspection",
+    "tr": "İş güvenliği denetimi"
+  },
+  "category": "operations",
+  "pages": [
+    {
+      "title": {
+        "en": "Inspection record",
+        "tr": "Denetim kaydı"
+      },
+      "description": {
+        "en": "Record where and when the inspection took place.",
+        "tr": "Denetimin yerini ve tarihini kaydet."
+      },
+      "fields": [
+        {
+          "key": "site",
+          "type": "text",
+          "label": {
+            "en": "Site or department",
+            "tr": "Saha veya birim"
+          },
+          "span": 6,
+          "required": true
+        },
+        {
+          "key": "inspection_date",
+          "type": "date",
+          "label": {
+            "en": "Inspection date",
+            "tr": "Denetim tarihi"
+          },
+          "span": 6,
+          "required": true
+        },
+        {
+          "key": "inspector",
+          "type": "text",
+          "label": {
+            "en": "Inspector",
+            "tr": "Denetimi yapan kişi"
+          },
+          "span": 12,
+          "required": true
+        }
+      ]
+    },
+    {
+      "title": {
+        "en": "Findings",
+        "tr": "Bulgular"
+      },
+      "description": {
+        "en": "Record observations and any follow-up action.",
+        "tr": "Gözlemleri ve varsa takip eylemini kaydet."
+      },
+      "fields": [
+        {
+          "key": "result",
+          "type": "select",
+          "label": {
+            "en": "Inspection result",
+            "tr": "Denetim sonucu"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "options": [
+              {
+                "value": "clear",
+                "label": {
+                  "en": "No action needed",
+                  "tr": "Eylem gerekmiyor"
+                }
+              },
+              {
+                "value": "follow_up",
+                "label": {
+                  "en": "Follow-up needed",
+                  "tr": "Takip gerekiyor"
+                }
+              },
+              {
+                "value": "urgent",
+                "label": {
+                  "en": "Urgent follow-up",
+                  "tr": "Acil takip"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "findings",
+          "type": "textarea",
+          "label": {
+            "en": "Observations",
+            "tr": "Gözlemler"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          }
+        },
+        {
+          "key": "follow_up",
+          "type": "textarea",
+          "label": {
+            "en": "Follow-up action",
+            "tr": "Takip eylemi"
+          },
+          "span": 12,
+          "required": true,
+          "props": {
+            "rows": 4,
+            "autoGrow": true
+          },
+          "visible": "result != 'clear'"
+        },
+        {
+          "key": "due_date",
+          "type": "date",
+          "label": {
+            "en": "Follow-up date",
+            "tr": "Takip tarihi"
+          },
+          "span": 12,
+          "visible": "result != 'clear'"
+        }
+      ]
+    }
+  ]
+}

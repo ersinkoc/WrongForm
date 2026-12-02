@@ -1532,10 +1532,26 @@ interface AiProviderDef {
 
 ### P2-T14d — Şablon galerisi ve iki dilli başlangıç formları
 - [ ] Durum
-- Bağımlılık: P2-T13, P2-T18b
+- Bağımlılık: P2-T13, P2-T18b, P2-T14d1, P2-T14d2
 - Referans: `04 §11`, `07 §4.4`
 - İş: Sistem ve tenant şablonlarını göster ve yeni form akışına bağla. On sistem şablonunu iki dilde ekle.
 - Kabul kriterleri: On şablonun iki dili ve form oluşturma akışı çalışır. Başka tenant'ın şablonu görünmez.
+
+### P2-T14d1 — Sistem şablon verileri ve erişim
+- [x] Durum
+- Bağımlılık: P2-T13, P2-T18b
+- Referans: `03 §5`, `04 §11`, `07 §4.4`, ADR 0265
+- Dosyalar: `apps/server/seeds/templates/*.json`, şablon servisi, HTTP yolları, PostgreSQL senaryosu
+- İş: On şablonun iki dilli verisini kurulumda hazırla. İzin kapsamlı galeri ve şema okuma yollarını bağla.
+- Kabul kriterleri: Türkçe ve İngilizce tercihleri on farklı şablonu getirir. Kurulum tekrarı mevcut satırları korur. Aynı tenant şablonu görünür. Başka tenant kaydı okunamaz. Kayıtlı şablondan geçerli taslak oluşur.
+- Doğrulama: İki hedef PostgreSQL testi eşzamanlı kurulum, 20 değişmez dil kaydı, sayfalı erişim, çalışma alanı kapsamı, tenant sınırı ve şablondan taslağı doğruladı. HTTP başlangıcı ve OpenAPI sınandı. `pnpm verify --maxWorkers=2` 1.625 testle, SDK API raporu temiz geçti.
+
+### P2-T14d2 — Form oluştururken şablon seç ve önizle
+- [ ] Durum
+- Bağımlılık: P2-T14d1
+- Referans: `04 §11`, `07 §4.4`, `02 §7`
+- İş: Şablon galerisini yeni form diyaloğuna bağla. Kullanıcı dilinde gezinme, şablon önizleme ve taslak oluşturma sun.
+- Kabul kriterleri: Yetkili kullanıcı klavyeyle şablon seçip önizler ve gerçek form düzenleyicisine geçer. 390 piksel görünümü taşmaz. Boş, JSON ve çoğaltma yolları korunur.
 
 ### P2-T15 — Node yorumları
 - [x] Durum
