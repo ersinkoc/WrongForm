@@ -1092,6 +1092,95 @@ async function checkFieldType(page: Page, canvas: Locator, saved: Locator, remot
   expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
 }
 
+async function checkNodeSettings(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await page.getByRole('button', { name: 'Add Long text', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const initial = await savedEditorDraft(remote)
+  const [first, second] = initial.schema.pages[0]?.children.map(id => initial.schema.nodes[id]) ?? []
+  if (first?.kind !== 'field' || second?.kind !== 'field') expect.unreachable('Expected two answer fields')
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(initial.rev), source: 'user', ops: [first, second].map(node => ({
+    opId: newId('op'), op: { kind: 'node.set', nodeId: node.id, path: ['layout', 'span'], value: 6 },
+  })) }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rejected: [] } })
+  await page.reload()
+  const firstCard = canvas.getByRole('button', { name: 'Select Short text', exact: true })
+  const card = canvas.getByRole('button', { name: 'Select Long text', exact: true })
+  await card.click()
+  const y = async (target: Locator) => (await target.boundingBox())?.y ?? expect.unreachable('Expected a rendered canvas control')
+  expect(Math.abs(await y(card) - await y(firstCard))).toBeLessThan(12)
+  const row = page.getByRole('switch', { name: 'Start on a new row', exact: true })
+  await row.press('Space')
+  await expect.poll(async () => await y(card) - await y(firstCard)).toBeGreaterThan(20)
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[second.id]?.layout.newRow).toBe(true)
+
+  await page.getByRole('button', { name: 'Print', exact: true }).press('Enter')
+  const label = page.getByRole('textbox', { name: 'Print label', exact: true })
+  const apply = page.getByRole('button', { name: 'Apply print settings', exact: true })
+  const before = (await savedEditorDraft(remote)).rev
+  await page.getByRole('switch', { name: 'Hide in print', exact: true }).press('Space')
+  await page.getByRole('switch', { name: 'Break before this item', exact: true }).press('Space')
+  await page.getByRole('switch', { name: 'Keep together', exact: true }).press('Space')
+  await label.fill('Notes for {{ missing_answer }}')
+  await apply.click()
+  await browserExpect(page.getByText('Fix the expression in the print label.', { exact: true })).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(before)
+  const en = `Notes for {{ ${first.key} }}`
+  await label.fill(en)
+  await apply.click()
+  const print = { hidden: true, pageBreakBefore: true, keepTogether: true, label: { en } }
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[second.id]?.print).toEqual(print)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[second.id]?.print).toBeUndefined()
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[second.id]?.print).toEqual(print)
+  await browserExpect(card).toBeVisible()
+
+  await page.getByRole('button', { name: 'Form languages', exact: true }).click()
+  const languages = page.getByRole('dialog', { name: 'Form languages', exact: true })
+  await languages.getByRole('combobox', { name: 'Language to add' }).press('Enter')
+  await page.getByRole('option', { name: 'Türkçe', exact: true }).press('Enter')
+  await languages.getByRole('button', { name: 'Add language', exact: true }).click()
+  await languages.getByRole('tab', { name: 'Translations', exact: true }).press('Enter')
+  await languages.getByRole('button', { name: /Long text Print label/u }).press('Enter')
+  const translated = languages.getByRole('textbox', { name: 'Türkçe', exact: true })
+  const saveTranslation = languages.getByRole('button', { name: 'Save translation', exact: true })
+  await browserExpect(languages.getByRole('textbox', { name: 'English', exact: true })).toHaveValue(en)
+  await translated.fill('Notlar {{ eksik }}')
+  await saveTranslation.click()
+  await browserExpect(languages.getByText('Fix the expression in the print label.', { exact: true })).toBeVisible()
+  const tr = `{{ ${first.key} }} için notlar`
+  await translated.fill(tr)
+  await saveTranslation.click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[second.id]?.print?.label).toEqual({ en, tr })
+  await page.keyboard.press('Escape')
+  await label.fill('')
+  await apply.click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[second.id]?.print?.label).toEqual({ en: '', tr })
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await browserExpect(page.getByRole('button', { name: 'Field settings', exact: true })).toBeVisible()
+  await card.press('Enter')
+  const inspector = page.getByRole('dialog', { name: 'Field settings', exact: true })
+  await inspector.getByRole('button', { name: 'Advanced', exact: true }).press('Enter')
+  await browserExpect(inspector.getByText(second.id, { exact: true })).toBeVisible()
+  await inspector.getByRole('switch', { name: 'Mark as sensitive', exact: true }).press('Space')
+  await inspector.getByRole('switch', { name: 'Exclude from analytics', exact: true }).press('Space')
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[second.id]).toMatchObject({
+    sensitive: true, analytics: { exclude: true }, print: { ...print, label: { en: '', tr } }, layout: { newRow: true },
+  })
+  const bounds = await inspector.boundingBox()
+  expect(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390).toBe(true)
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('button', { name: 'Add Divider', exact: true }).press('Enter')
+  await page.getByRole('button', { name: 'Advanced', exact: true }).press('Enter')
+  await browserExpect(page.getByRole('switch', { name: 'Mark as sensitive', exact: true })).toHaveCount(0)
+  await browserExpect(page.getByRole('switch', { name: 'Exclude from analytics', exact: true })).toHaveCount(0)
+  expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
@@ -1104,6 +1193,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'preview visibility'], ['vite', 'preview visibility'],
   ['production', 'field key'], ['vite', 'field key'],
   ['production', 'field type'], ['vite', 'field type'],
+  ['production', 'node settings'], ['vite', 'node settings'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -1242,6 +1332,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'field type') {
             await checkFieldType(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'node settings') {
+            await checkNodeSettings(page, canvas, draft, remote)
             expect(errors).toEqual([])
             return
           }

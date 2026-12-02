@@ -16,6 +16,7 @@ export const nodePathSchema = v.union([
   v.tuple([v.literal('layout'), v.enum(['span', 'start', 'newRow'])]),
   v.tuple([v.literal('logic'), v.enum(['visible', 'enabled', 'required', 'readonly', 'value', 'default'])]),
   v.tuple([v.literal('print'), v.enum(['hidden', 'label', 'pageBreakBefore', 'keepTogether'])]),
+  v.tuple([v.literal('print'), v.literal('label'), localeSchema]),
   v.tuple([v.literal('analytics'), v.literal('exclude')]),
 ])
 export const pagePathSchema = v.union([

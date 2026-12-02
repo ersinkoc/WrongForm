@@ -5,7 +5,7 @@ import { Badge, Button, Dialog, Field, Input, Select, Tabs, TextIcon } from '@wr
 import { useState } from 'react'
 import { languageName } from './language-name.js'
 import { PageTranslations } from './page-translations.js'
-import type { TranslationPage } from './page-translations.js'
+import type { CheckPrintLabel, TranslationPage } from './page-translations.js'
 
 const commonLanguages = ['en', 'tr', 'de', 'fr', 'es', 'it', 'pt-BR', 'nl', 'pl', 'ar', 'ja', 'zh-Hans'] as const
 const custom = 'custom-language-code'
@@ -16,7 +16,10 @@ interface FormLanguagesProps {
   readonly t: FormViewProps['t']
 }
 
-export function FormLanguages({ scope, t, ...props }: FormLanguagesProps & { readonly scope: TranslationPage | undefined }) {
+export function FormLanguages({ scope, checkPrintLabel, t, ...props }: FormLanguagesProps & {
+  readonly scope: TranslationPage | undefined
+  readonly checkPrintLabel: CheckPrintLabel
+}) {
   const [tab, setTab] = useState('languages')
   const canTranslate = scope !== undefined && props.settings.locales.length > 1
   const active = canTranslate ? tab : 'languages'
@@ -37,7 +40,8 @@ export function FormLanguages({ scope, t, ...props }: FormLanguagesProps & { rea
         </Tabs.List>
         <Tabs.Content value="languages" className="grid min-w-0 gap-4"><LanguageSettings {...props} t={t} /></Tabs.Content>
         {canTranslate && <Tabs.Content value="translations">
-          <PageTranslations scope={scope} settings={props.settings} t={t} save={op => props.save([op], t('builder.saveTranslation'))} />
+          <PageTranslations scope={scope} settings={props.settings} checkPrintLabel={checkPrintLabel} t={t}
+            save={op => props.save([op], t('builder.saveTranslation'))} />
         </Tabs.Content>}
       </Tabs.Root>
       <footer className="flex justify-end">

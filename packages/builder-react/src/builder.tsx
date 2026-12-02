@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, invalidValidatorExpressions, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, invalidValidatorExpressions, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -412,6 +412,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       }
       return error
     }} />
+  const checkPrintLabel = (node: NodeId, locale: string, value: string) =>
+    validPrintLabel(store.getSnapshot().schema, node, locale, value, engineRegistry)
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}
     properties={properties} definition={definition} logic={logic} validation={validation} fieldData={engineRegistry.fieldData}
     fieldType={selected?.kind === 'field' && <FieldTypeSettings field={selected} fields={fields} locale={locale} t={t}
@@ -430,6 +432,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       }} />}
     references={() => ruleReferences(store.getSnapshot().schema, selected?.id, engineRegistry)} highlightReference={setReferencedField}
     checkExpressions={props => selected ? invalidFieldExpression(store.getSnapshot().schema, selected.id, props, engineRegistry) : undefined}
+    checkPrintLabel={value => selected ? checkPrintLabel(selected.id, localeOfForm, value) : false}
     save={save} t={t} />
   const actions = (compact: boolean) => <FieldActions enabled={edit && Boolean(selected)} act={actOnField} t={t}
     focusAfterRemove={() => (compact ? drawerClose.current : inspectorTitle.current)?.focus()} />
@@ -510,7 +513,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 {groupEnabled && <Button variant="secondary" onClick={groupSelection} aria-keyshortcuts="Control+G Meta+G">
                   <LayersIcon width={17} height={17} />{t('builder.groupFields')}
                 </Button>}
-                {edit && <FormLanguages settings={schema.settings} save={save} t={t}
+                {edit && <FormLanguages settings={schema.settings} checkPrintLabel={checkPrintLabel} save={save} t={t}
                   scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes }} />}
                 <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
                   nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />

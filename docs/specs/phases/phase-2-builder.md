@@ -44,6 +44,7 @@ type NodePath =                                  // izin verilen yollar (vld ile
   | ['props', ...string[]] | ['layout', 'span' | 'start' | 'newRow']
   | ['logic'] | ['logic', 'visible' | 'enabled' | 'required' | 'readonly' | 'value' | 'default']
   | ['validations'] | ['print'] | ['print', 'hidden' | 'label' | 'pageBreakBefore' | 'keepTogether']
+  | ['print', 'label', Locale]
   | ['sensitive'] | ['analytics'] | ['analytics', 'exclude'] | ['blockRef']
 type PagePath = ['title', Locale?] | ['description', Locale?] | ['visible'] | ['next']
 type FormPath = ['settings' | 'print' | 'submit', ...string[]]
@@ -191,7 +192,7 @@ interface BuilderStore {
 - **Kısayollar:** `Ctrl/Cmd+Z/Y`, `Ctrl/Cmd+C/V/D` (çoğalt), `Delete`, `Ctrl/Cmd+K` (AI komutu), `Ctrl/Cmd+G` (seçileni section'a sar), `Alt+↑/↓` (taşı), `/` (palet araması).
 - **Düzenleyici panosu:** Tasarımda seçili alanlar tarayıcı pano olaylarıyla kopyalanır. Geçerli fragment etkin sayfanın sonuna tek işlemle eklenir ve yeni kökler seçilir. Metin girişleri ve dialoglar doğal pano davranışını kullanır. Bkz. [ADR 0173](../../adr/0173-editor-clipboard.md).
 - **Alan eylemleri:** Tek seçili öğe, ayarlar menüsünden veya metin denetimlerinin dışında klavye kısayollarıyla çoğaltılır ve taslaktan kaldırılır. Kopya aynı ebeveyn içerisinde hemen sonraki sıraya eklenir ve seçilir. Her iki eylem de taslak geçmişinden geri alınır. Bkz. [ADR 0164](../../adr/0164-field-actions-in-inspector.md).
-- **Inspector:** Genel (etiket, açıklama, yardım, placeholder — dil seçicili; key; tip değiştirme), Doğrulama (zorunlu, validator listesi, mesajlar), Mantık (görünür/aktif/zorunlu/salt okunur/hesaplanan/varsayılan için kural editörü), Görünüm (span, yeni satır, tipin props'u — eklentinin inspector'ı veya otomatik form), Baskı (gizle, sayfa kırılımı, birlikte tut, baskı etiketi), Gelişmiş (sensitive, analitik hariç, blok bağlantısı, node id).
+- **Inspector:** Genel (etiket, açıklama, yardım, placeholder — dil seçicili; key; tip değiştirme), Doğrulama (zorunlu, validator listesi, mesajlar), Mantık (görünür/aktif/zorunlu/salt okunur/hesaplanan/varsayılan için kural editörü), Görünüm (span, yeni satır, tipin props'u — eklentinin inspector'ı veya otomatik form), Baskı (gizle, sayfa kırılımı, birlikte tut, baskı etiketi), Gelişmiş (sensitive, analitik hariç, blok bağlantısı, node id). Genel sekmesinde yeni satır ayarı yerleşim denetimlerinin yanında, baskı ve gelişmiş ayarlar açılır bölümlerdedir. Baskı etiketi form dilleri ekranında çevrilir. Bkz. [ADR 0244](../../adr/0244-node-inspector-settings.md).
 - **Alan seçenekleri:** Etkin tip ve sürümün katalog şeması temel denetimleri oluşturur. Alan seçenekleri bir bütün olarak vld ile doğrulanır ve tek taslak işlemiyle kaydolur. Bkz. [ADR 0171](../../adr/0171-scalar-field-options-in-inspector.md).
 - **Doğrulama:** Cevap alanı için uyumlu yerel doğrulayıcı seç, parametre ve isteğe bağlı mesajı düzenle. Kurallar ekleme, düzenleme ve kaldırmadan sonra geri alınabilir. Eşzamanlı düzenleme mevcut listeyi korur. Bkz. [ADR 0234](../../adr/0234-edit-field-validators.md).
 - **Veri anahtarı:** Cevap ve tekrar anahtarı Genel ayarlardan düzenlenir. Doğrudan WFX başvuruları aynı kayıtta güncellenir. Yayımlanmış form için yayın uyarısı gösterilir. Bkz. [ADR 0242](../../adr/0242-rename-form-data-key.md).
@@ -1009,7 +1010,7 @@ interface AiProviderDef {
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum
-- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g, P2-T09h, P2-T09i
+- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g, P2-T09h, P2-T09i, P2-T09j
 - Referans: §2.6, `06 §8`
 - Dosyalar: `packages/builder-react/src/inspector/*`, `auto-props-form.tsx`, `translation-mode.tsx`
 - İş: sekmeler, i18n metin editörü, key düzenleme (yayınlanmış key uyarısı), tip değiştirme (`node.changeType` + `migrateProps` veya uyumlu props eşlemesi), propsSchema'dan otomatik form (vld şema yürüyücüsü), validator listesi editörü, çeviri modu ve eksik çeviri listesi.
@@ -1095,6 +1096,15 @@ interface AiProviderDef {
 - İş: Etkin cevap tipi seç. Aynı tipin yeni sürümüne eklenti göçünü uygula. Uyumlu prop'ları taşı ve motoru doğrula.
 - Kabul kriterleri: Kısa metin uzun metne geçerken etiket, anahtar ve karakter sınırı korunur. Geçersiz referans tipi eski kayıt ve revizyonu korur. Tip ve seçenekler tek adımda geri alınabilir.
 - Doğrulama: Dört Chromium/PostgreSQL koşusu ve iki tip planı testi geçti. Kısa metin uzun metne dönüşürken kimlik, etiket, anahtar, yerleşim ve karakter sınırı korundu. Bir metin karşılaştırmasına bağlı alan sayıya geçirilmedi ve revizyon değişmedi. `pnpm verify --maxWorkers=2` ana çalıştırmasında 1.587 test, SDK API denetimi ve 82 PostgreSQL testi geçti. Yerel imajın demo editörü HTTP 200 döndürdü. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T09j — Yerleşim, baskı ve ileri alan ayarları
+- [x] Durum
+- Bağımlılık: P2-T08, P2-T09a, P2-T09d
+- Referans: §2.6, `04 §2, §6`, `06 §8`, ADR 0244
+- Dosyalar: builder-core baskı etiketi yolu ve ifade denetimi, builder-react Genel ve çeviri panelleri, yönetim çevirileri, Chromium senaryosu
+- İş: Yeni satır, baskı ve alan veri seçeneklerini Genel sekmesine ekle. Baskı etiketini formun çeviri listesine ekle. Node ve blok kimliğini göster.
+- Kabul kriterleri: Yeni satır canvas yerleşimini değiştirir. Baskı seçenekleri bir kayıtta geri alınabilir. Baskı etiketi için hatalı WFX kaydı engeller ve dil bazında güncelleme diğer dilleri korur. Alan verisi seçenekleri sadece cevap alanında görünür. Kimlik mobilde taşmadan okunur.
+- Doğrulama: İki üretim/Vite Chromium koşusu gerçek canvas satırını, baskı ayarının tek adımda geri alınıp yinelenmesini, bozuk ifadelerin reddini, diğer dildeki etiketin korunmasını ve mobil veri seçeneklerini sınadı. `pnpm verify --maxWorkers=2` ana çalıştırmasında 1.587 test, SDK API denetimi ve 84 PostgreSQL testi geçti. Yerel imajın demo editörü HTTP 200 döndürdü. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T10 — Kural editörü
 - [ ] Durum

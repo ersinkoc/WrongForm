@@ -199,3 +199,13 @@ export function invalidFieldExpression(schema: FormSchema, target: NodeId, props
       && typeof path[3] === 'string' && changed.includes(path[3])) return path[3]
   }
 }
+
+export function validPrintLabel(schema: FormSchema, target: NodeId, locale: string, value: string, registry: EngineRegistry): boolean {
+  const node = schema.nodes[target]
+  if (!node) return false
+  if (!value) return true
+  const print = { ...node.print, label: { ...node.print?.label, [locale]: value } }
+  const result = analyzeForm({ ...schema, nodes: { ...schema.nodes, [target]: { ...node, print } } }, registry)
+  return result.success || !result.error.some(({ path, severity }) => severity === 'error'
+    && path[0] === 'nodes' && path[1] === target && path[2] === 'print' && path[3] === 'label' && path[4] === locale)
+}

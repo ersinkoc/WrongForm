@@ -7,6 +7,7 @@ import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { DraggableField } from './canvas.js'
 import { FieldOptions } from './field-options.js'
+import { NodeSettings } from './node-settings.js'
 import { Outline } from './outline.js'
 import type { WfxReferenceProps } from './wfx-field.js'
 import styles from './builder.module.css'
@@ -132,7 +133,7 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, references, highlightReference, checkExpressions, save, t }: WfxReferenceProps & {
+export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, references, highlightReference, checkExpressions, checkPrintLabel, save, t }: WfxReferenceProps & {
   readonly node: Node | undefined
   readonly label: string
   readonly properties: readonly BuilderProperty[] | undefined
@@ -143,6 +144,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   readonly fieldType: ReactNode
   readonly fieldData: FieldData | undefined
   readonly checkExpressions: (props: Node['props']) => string | undefined
+  readonly checkPrintLabel: (value: string) => boolean
   readonly save: (ops: readonly Op[], label: string) => void
 }) {
   if (!node) return <div className={styles.inspectorEmpty}>
@@ -163,12 +165,15 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
           const next = widths.find(item => String(item) === value)
           if (next) save([{ kind: 'node.set', nodeId: node.id, path: ['layout', 'span'], value: next }], t('builder.width'))
         }} />}</Field>
+      <Field label={t('builder.startNewRow')}>{control => <Switch {...control} checked={node.layout.newRow === true}
+        onCheckedChange={value => save([{ kind: 'node.set', nodeId: node.id, path: ['layout', 'newRow'], value }], t('builder.startNewRow'))} />}</Field>
       {node.kind === 'field' && <Field label={t('builder.required')}
         {...(typeof node.logic?.required === 'string' && { description: t('builder.requiredByRule') })}>
         {control => <Switch {...control} checked={node.logic?.required === true} disabled={typeof node.logic?.required === 'string'}
           onCheckedChange={value => save([{ kind: 'node.set', nodeId: node.id, path: ['logic', 'required'], value }], t('builder.required'))} />}
       </Field>}
     </div>
+    <NodeSettings key={`settings/${node.id}`} node={node} locale={locale} checkPrintLabel={checkPrintLabel} save={save} t={t} />
   </div>
   const options = properties?.length && definition
     ? <FieldOptions node={node} properties={properties} definition={definition} locale={locale} fieldData={fieldData}

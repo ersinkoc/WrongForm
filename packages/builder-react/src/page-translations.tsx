@@ -7,7 +7,9 @@ import { languageName } from './language-name.js'
 
 type Translate = FormViewProps['t']
 type Source = { kind: 'page'; id: PageId; field: 'title' | 'description' }
-  | { kind: 'node'; id: NodeId; field: 'label' | 'placeholder' | 'description' | 'help' }
+  | { kind: 'node'; id: NodeId; field: 'label' | 'placeholder' | 'description' | 'help' | 'printLabel' }
+
+export type CheckPrintLabel = (node: NodeId, locale: string, value: string) => boolean
 
 interface Entry {
   readonly id: string
@@ -45,6 +47,8 @@ function entries({ page, position, nodes }: TranslationPage, base: string, targe
       ['help', node.help, 'builder.fieldHelp'],
     ] as const
     for (const [field, text, label] of fields) add(owner, t(label), { kind: 'node', id: node.id, field }, text)
+    if (node.print?.label) add(owner, t('builder.printLabel'), { kind: 'node', id: node.id, field: 'printLabel' },
+      { ...node.print.label, [base]: node.print.label[base] || owner })
   }
   return result
 }
@@ -54,13 +58,17 @@ function editTranslation({ source }: Entry, locale: string, value: string): Op {
     return value ? { kind: 'page.set', pageId: source.id, path: [source.field, locale], value }
       : { kind: 'page.unset', pageId: source.id, path: [source.field, locale] }
   }
+  if (source.field === 'printLabel') return value
+    ? { kind: 'node.set', nodeId: source.id, path: ['print', 'label', locale], value }
+    : { kind: 'node.unset', nodeId: source.id, path: ['print', 'label', locale] }
   return value ? { kind: 'node.set', nodeId: source.id, path: [source.field, locale], value }
     : { kind: 'node.unset', nodeId: source.id, path: [source.field, locale] }
 }
 
-export function PageTranslations({ settings, scope, save, t }: {
+export function PageTranslations({ settings, scope, checkPrintLabel, save, t }: {
   readonly settings: FormSchema['settings']
   readonly scope: TranslationPage
+  readonly checkPrintLabel: CheckPrintLabel
   readonly save: (op: Op) => void
   readonly t: Translate
 }) {
@@ -101,6 +109,7 @@ export function PageTranslations({ settings, scope, save, t }: {
       </ul>
       <TranslationEditor key={`${language}/${selected.id}`} entry={selected} base={defaultLocale} language={language} t={t}
         apply={value => {
+          if (selected.source.field === 'printLabel' && !checkPrintLabel(selected.source.id, language, value)) return t('builder.invalidPrintLabel')
           save(editTranslation(selected, language, value))
           if (missingOnly && value) requestAnimationFrame(() => {
             const next = list.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
@@ -118,10 +127,11 @@ function TranslationEditor({ entry, base, language, apply, t }: {
   readonly entry: Entry
   readonly base: string
   readonly language: string
-  readonly apply: (value: string) => void
+  readonly apply: (value: string) => string | undefined
   readonly t: Translate
 }) {
   const [draft, setDraft] = useState<string>()
+  const [error, setError] = useState<string>()
   const current = entry.translated ?? ''
   const value = draft ?? current
   const next = value.trim() ? value : ''
@@ -129,15 +139,17 @@ function TranslationEditor({ entry, base, language, apply, t }: {
   return <form className="grid min-w-0 content-start gap-3 rounded-lg border border-(--wf-color-border) p-3" onSubmit={event => {
     event.preventDefault()
     if (!dirty) return
-    apply(next)
+    const invalid = apply(next)
+    setError(invalid)
+    if (invalid) return
     setDraft(undefined)
   }}>
     <h3 className="m-0 text-sm font-semibold [overflow-wrap:anywhere]">{entry.owner} · {entry.label}</h3>
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
       <Field label={languageName(base)}>{control => <Textarea {...control} lang={base} rows={4} readOnly value={entry.original}
         className="bg-(--wf-color-background)" />}</Field>
-      <Field label={languageName(language)}>{control => <Textarea {...control} lang={language} rows={4} value={value}
-        onChange={event => setDraft(event.currentTarget.value)} />}</Field>
+      <Field label={languageName(language)} error={error}>{control => <Textarea {...control} lang={language} rows={4} value={value}
+        onChange={event => { setDraft(event.currentTarget.value); setError(undefined) }} />}</Field>
     </div>
     <Button className="justify-self-start" type="submit" disabled={!dirty}>{t('builder.saveTranslation')}</Button>
   </form>
