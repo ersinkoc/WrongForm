@@ -342,9 +342,24 @@ interface ThemeTokens {
 
 ### P3-T02b — Anonim oturum başlangıcı ve bootstrap
 - [ ] Durum
-- Bağımlılık: P3-T02a
+- Bağımlılık: P3-T02b1, P3-T02b2
 - Referans: §2.2, `07 §4.5`
 - İş: Bağlantı, başlangıç hook'u, hız limiti, dil, prefill ve yayınlanmış sürüm bootstrap'ı.
+
+### P3-T02b1 — Açık bağlantıda sürüme bağlı oturum yazımı
+- [x] Durum
+- Bağımlılık: P3-T02a
+- Referans: §2.2, `03 §6`, ADR 0309, ADR 0310
+- Dosyalar: Link çözümleme ve respondent başlangıç hizmeti, PostgreSQL testleri
+- İş: Tenant kapsamlı tekrar çözümleme, paylaşım durumu, yayın sürümü ve ilk erişim kanıtı.
+- Kabul kriterleri: Yalnız açık bağlantıda oturum oluşur. Yayın değişimi yeniden başlangıç ister. Erişim sayacı ilerlemez. Zaman ve token özeti kayda alınır.
+- Doğrulama: Yedi PostgreSQL testi, 1.702 genel test ve SDK API raporu geçti.
+
+### P3-T02b2 — Oturum başlangıç API'si ve bootstrap
+- [ ] Durum
+- Bağımlılık: P3-T02b1
+- Referans: §2.2, `07 §4.5`, `04 §8`
+- İş: Hız limiti, başlangıç ve bootstrap hook'ları, izinli URL prefill, tema ve kilitli eklenti katkıları.
 
 ### P3-T02c — Oturumu ve taslağı tekrar aç
 - [ ] Durum

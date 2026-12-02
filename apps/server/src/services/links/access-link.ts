@@ -53,7 +53,16 @@ export function createAccessToken() {
   return { token, tokenHash: digest(token) }
 }
 
-async function locate(database: DatabasePools, locator: v.infer<typeof locatorSchema>) {
+export interface AccessLinkLocation {
+  readonly tenantId: string
+  readonly linkId: string
+  readonly publicPath: { readonly tenantSlug: string; readonly slug: string } | null
+}
+
+export async function identifyAccessLink(database: DatabasePools, input: unknown): Promise<AccessLinkLocation | undefined> {
+  const parsed = locatorSchema.safeParse(input)
+  if (!parsed.success) return
+  const locator = parsed.data
   const [row] = await database.withPlatform('tenancy', sql => 'token' in locator
     ? sql.query(`
       SELECT l.tenant_id AS "tenantId", l.id AS "linkId"
@@ -65,7 +74,7 @@ async function locate(database: DatabasePools, locator: v.infer<typeof locatorSc
       FROM core.tenants t JOIN core.access_links l ON l.tenant_id = t.id
       WHERE t.slug = $1 AND t.status = 'active' AND l.kind = 'public' AND l.slug = $2
     `, [locator.tenantSlug, locator.slug]))
-  return row ? identity.parse(row) : undefined
+  return row ? { ...identity.parse(row), publicPath: 'token' in locator ? null : locator } : undefined
 }
 
 function publishedSchema(value: unknown): FormSchema {
@@ -75,13 +84,14 @@ function publishedSchema(value: unknown): FormSchema {
 }
 
 export async function resolveAccessLink(database: DatabasePools, input: unknown, now: Date): Promise<AccessLinkResolution> {
-  const parsed = locatorSchema.safeParse(input)
-  if (!parsed.success) return { kind: 'not_found' }
-  const locator = parsed.data
-  const located = await locate(database, locator)
-  if (!located) return { kind: 'not_found' }
-  const { tenantId, linkId } = located
-  const [found] = await database.withTenant(tenantId, sql => sql.query(`
+  const location = await identifyAccessLink(database, input)
+  if (!location) return { kind: 'not_found' }
+  return database.withTenant(location.tenantId, sql => resolveIdentifiedAccessLink(sql, location, now))
+}
+
+export async function resolveIdentifiedAccessLink(sql: SqlExecutor, { tenantId, linkId, publicPath }: AccessLinkLocation,
+  now: Date, lock = false): Promise<AccessLinkResolution> {
+  const [found] = await sql.query(`
     SELECT l.tenant_id AS "tenantId", l.id AS "linkId", l.form_id AS "formId", f.title, l.kind,
       v.id AS "versionId", v.version, v.schema, v.plugin_lock AS "pluginLock", l.prefill, l.locked_keys AS "lockedKeys",
       CASE
@@ -98,7 +108,8 @@ export async function resolveAccessLink(database: DatabasePools, input: unknown,
     JOIN core.forms f ON f.tenant_id = l.tenant_id AND f.id = l.form_id AND f.deleted_at IS NULL
     LEFT JOIN core.form_versions v ON v.tenant_id = f.tenant_id AND v.form_id = f.id AND v.id = f.current_version_id
     WHERE l.tenant_id = $1 AND l.id = $2 AND ($4::text IS NULL OR (t.slug = $4 AND l.slug = $5))
-  `, [tenantId, linkId, now, 'tenantSlug' in locator ? locator.tenantSlug : null, 'slug' in locator ? locator.slug : null]))
+    ${lock ? 'FOR SHARE OF l' : ''}
+  `, [tenantId, linkId, now, publicPath?.tenantSlug ?? null, publicPath?.slug ?? null])
   if (!found) return { kind: 'not_found' }
 
   const row = rowSchema.parse(found)
@@ -118,7 +129,7 @@ export async function resolveAccessLink(database: DatabasePools, input: unknown,
   }
 }
 
-export async function claimAccessLinkUse(tx: SqlExecutor, tenantId: string, linkId: string, now: Date): Promise<number | undefined> {
+export async function lockPublishedLinkForm(tx: SqlExecutor, tenantId: string, linkId: string): Promise<boolean> {
   const [form] = await tx.query(`
     SELECT f.id FROM core.access_links l
     JOIN core.tenants t ON t.id = l.tenant_id AND t.status = 'active'
@@ -126,7 +137,11 @@ export async function claimAccessLinkUse(tx: SqlExecutor, tenantId: string, link
     WHERE l.tenant_id = $1 AND l.id = $2 AND f.status = 'published' AND f.current_version_id IS NOT NULL
     FOR SHARE OF t, f
   `, [tenantId, linkId])
-  if (!form) return
+  return form !== undefined
+}
+
+export async function claimAccessLinkUse(tx: SqlExecutor, tenantId: string, linkId: string, now: Date): Promise<number | undefined> {
+  if (!await lockPublishedLinkForm(tx, tenantId, linkId)) return
   const [use] = await tx.query(`
     UPDATE core.access_links SET used_count = used_count + 1, updated_at = clock_timestamp()
     WHERE tenant_id = $1 AND id = $2 AND status = 'active'

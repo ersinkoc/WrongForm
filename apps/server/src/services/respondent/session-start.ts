@@ -1,0 +1,62 @@
+import { createOpaqueToken, digestOpaqueToken, newId } from '@wrongform/kernel'
+import type { DatabasePools } from '@wrongform/kernel'
+import { lockPublishedLinkForm, resolveIdentifiedAccessLink } from '../links/access-link.js'
+import type { AccessLinkLocation, AccessLinkResolution } from '../links/access-link.js'
+import { encodeLinkPrefill } from '../links/link-records.js'
+import { selectRuntimeLocale } from '../links/runtime-locale.js'
+
+const dayMs = 86_400_000
+const lastIsoTime = Date.parse('9999-12-31T23:59:59.999Z')
+
+type OpenLink = Extract<AccessLinkResolution, { kind: 'open' }>
+export type RespondentStart =
+  | Exclude<AccessLinkResolution, OpenLink>
+  | { readonly kind: 'version_changed' }
+  | {
+    readonly kind: 'started'
+    readonly token: string
+    readonly link: OpenLink['link']
+    readonly form: OpenLink['form']
+    readonly session: {
+      readonly id: string
+      readonly locale: string
+      readonly nowAnchor: Date
+      readonly expiresAt: Date
+      readonly initialValues: OpenLink['link']['prefill']
+      readonly lockedKeys: readonly string[]
+    }
+  }
+
+export function startRespondentSession({ database, location, expectedVersionId, now, requestedLocale, acceptLanguage }: {
+  readonly database: DatabasePools
+  readonly location: AccessLinkLocation
+  readonly expectedVersionId: string
+  readonly now: Date
+  readonly requestedLocale: string | null
+  readonly acceptLanguage: string | null
+}): Promise<RespondentStart> {
+  const { tenantId, linkId } = location
+  return database.withTenant(tenantId, async tx => {
+    const locked = await lockPublishedLinkForm(tx, tenantId, linkId)
+    const result = await resolveIdentifiedAccessLink(tx, location, now, locked)
+    if (result.kind !== 'open') return result
+    const { link, form } = result
+    if (!locked || form.versionId !== expectedVersionId) return { kind: 'version_changed' }
+    const { saveAndResume, locales, defaultLocale } = form.schema.settings
+    const locale = selectRuntimeLocale({ locales, defaultLocale, requested: requestedLocale, acceptLanguage })
+    const lifetime = (saveAndResume.enabled ? saveAndResume.ttlDays : 1) * dayMs
+    const expiresAt = new Date(Math.min(now.getTime() + lifetime, lastIsoTime))
+    const id = newId('rs')
+    const token = id + '.' + createOpaqueToken()
+    await tx.query(`
+      INSERT INTO core.respondent_sessions
+        (id, tenant_id, form_id, form_version_id, link_id, token_hash, now_anchor, initial_values, locked_keys,
+          locale, expires_at, started_at, last_seen_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text::jsonb,$9,$10,$11,$7,$7)
+    `, [id, tenantId, form.id, form.versionId, linkId, digestOpaqueToken(token), now, encodeLinkPrefill(link.prefill),
+      link.lockedKeys, locale, expiresAt])
+    return { kind: 'started', token, link, form, session: {
+      id, locale, nowAnchor: now, expiresAt, initialValues: link.prefill, lockedKeys: link.lockedKeys,
+    } }
+  })
+}
