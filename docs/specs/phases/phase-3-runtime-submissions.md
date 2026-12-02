@@ -527,7 +527,7 @@ interface ThemeTokens {
 
 ### P3-T03c — Doldurma deneyimi ve performans
 - [ ] Durum
-- Bağımlılık: P3-T02, P3-T03c1, P3-T03c2, P3-T03c3
+- Bağımlılık: P3-T02, P3-T03c1, P3-T03c2, P3-T03c3, P3-T03c4
 - Referans: §2.3, `00 §6`
 - İş: Otomatik kayıt, çevrimdışı tampon, devam, dil, tema, hata/odak, doğrulama ve veri kaynakları. Erişilebilirlik ve yükleme hedefleri.
 
@@ -554,6 +554,15 @@ interface ThemeTokens {
 - Bağımlılık: P3-T03c1, P3-T02
 - Referans: §2.3, `00 §6`
 - İş: Dil, tema, hata/odak, uzak doğrulama ve veri kaynakları. Erişilebilirlik ve yükleme hedefleri.
+
+### P3-T03c4 — Editörde doldurma ayarları
+- [x] Durum
+- Bağımlılık: P3-T03c1, P3-T03c2, P3-T02e3
+- Referans: §2.2, §2.3, `04 §4`, ADR 0325
+- Dosyalar: Builder doldurma ayarları, ortak taslak işlemleri, yönetim çevirileri, Chromium testi
+- İş: Taslak saklama süresini ve e-posta devamını, doğrulanacak üst düzey iletişim alanlarını ve zorunluluğu yönet.
+- Kabul kriterleri: Yalnız düzenleme yetkisiyle açılır. Ayarlar ortak geri alım ve eşzamanlı taslak modelini kullanır. Yeniden yüklemede görünür ve sonraki yayın için kaydedilir.
+- Doğrulama: Üretim ve Vite Chromium testinde geri alma, yineleme, 390 piksel, eşzamanlı ayar yüklemesi ve yinelenen işlem oluşmaması. 1.710 genel test, SDK API raporu ve Compose Chromium SMTP smoke geçti.
 
 ### P3-T04 — `antiabuse` eklentisi
 - [ ] Durum

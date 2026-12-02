@@ -329,6 +329,8 @@ interface AiProviderDef {
 - **Sohbet paneli:** kayıtlı formun tamamıyla akışlı sohbet. Editörde tamamlanan son altı soru ve yanıt çifti sonraki isteğe bağlam olur. Öneri gelirse okuyucu karşılaştırabilir, düzenleyici seçili işlemleri makbuzla kaydedebilir. Kapanış devam eden akışı iptal eder. Bkz. [ADR 0296](../../adr/0296-ai-chat-transcript.md).
 - Önerilen transaction bekletilirken başka biri formu değiştirirse, öneri kabul edildiğinde normal rebase uygulanır. Reddedilen işlemler kullanıcıya listelenir. Düzenleme komutu kayıtlı taslağa ve açıldığı andaki seçime bakar. Kullanıcı akışı durdurabilir. Onaydan sonra makbuz taslağa işlendiğinde sonuç görünür. Bkz. [ADR 0295](../../adr/0295-ai-command-review.md).
 
+Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-posta devamı ve iletişim alanı doğrulamasını taslağa kaydeder. Bu ayarlar yeni yayınla geçerli olur. Bkz. [ADR 0325](../../adr/0325-builder-respondent-settings.md).
+
 ## 3. Görevler
 
 ### P2-T01 — Op modeli, apply, inverse

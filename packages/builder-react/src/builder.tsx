@@ -25,6 +25,7 @@ import type { FieldAction } from './field-panels.js'
 import type { FieldSpan } from './field-resize.js'
 import { FieldTypeSettings } from './field-type.js'
 import { FormLanguages } from './form-languages.js'
+import { RespondentSettings, respondentSettingsOperations } from './respondent-settings.js'
 import { languageName } from './language-name.js'
 import { LogicGraphView } from './logic-graph/graph-view.js'
 import type { OutlineEntry } from './outline.js'
@@ -670,6 +671,12 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 </Button>}
                 {edit && page && blockLibrary && <BlockLibrary connection={blockLibrary} selectionCount={selection.length}
                   pack={packSelection} canInsert={canInsertBlock} insert={insertBlock} onSaved={() => bumpBlockEpoch(value => value + 1)} locale={locale} t={t} />}
+                {edit && <RespondentSettings schema={schema} label={label} t={t} save={(previous, next) => {
+                  const ops = respondentSettingsOperations(store.getSnapshot().schema, previous, next)
+                  if (!ops) return false
+                  if (ops.length) save(ops, t('builder.responseSettings'))
+                  return true
+                }} />}
                 {edit && <FormLanguages settings={schema.settings} checkPrintLabel={checkPrintLabel} save={save} t={t}
                   scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes, fields, checkProperty: checkPropertyTranslation }} />}
                 <Button ref={commentButton} variant="secondary" aria-label={t('builder.comments')}

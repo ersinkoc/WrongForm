@@ -2760,6 +2760,7 @@ async function checkBulkSharing(page: Page, origin: string) {
 
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'editor load recovery'],
+  ['production', 'respondent settings'], ['vite', 'respondent settings'],
   ['production', 'form sharing'], ['vite', 'form sharing'],
   ['production', 'bulk sharing'],
   ['production', 'ai generation'], ['vite', 'ai generation'],
@@ -2904,6 +2905,67 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'template gallery') {
             await checkTemplateGallery(page)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'respondent settings') {
+            await page.goto(`${origin}/admin/forms/${formId}/builder`)
+            const saved = page.getByRole('status').filter({ hasText: 'Draft saved' })
+            await page.getByRole('button', { name: 'Add Email address', exact: true }).click()
+            await page.getByRole('button', { name: 'Add Phone number', exact: true }).click()
+            await browserExpect(saved).toBeVisible()
+            const open = page.getByRole('button', { name: 'Response settings', exact: true })
+            await open.click()
+            const settings = page.getByRole('dialog', { name: 'Response settings' })
+            await settings.getByRole('switch', { name: 'Save progress' }).check()
+            await settings.getByRole('spinbutton', { name: 'Days to resume' }).fill('14')
+            await settings.getByRole('checkbox', { name: 'Allow email resume links' }).check()
+            await settings.getByRole('combobox', { name: 'Email field' }).click()
+            await page.getByRole('option', { name: 'Email address', exact: true }).click()
+            await settings.getByRole('checkbox', { name: 'Require verified email before submission' }).check()
+            await settings.getByRole('combobox', { name: 'Phone field' }).click()
+            await page.getByRole('option', { name: 'Phone number', exact: true }).click()
+            await settings.getByRole('button', { name: 'Save to draft' }).click()
+            await browserExpect(settings).toHaveCount(0)
+            await browserExpect(saved).toBeVisible()
+            const readSettings = async () => (await pool.query(
+              "SELECT draft_rev::text AS rev, draft_schema->'settings' AS settings FROM core.forms WHERE tenant_id = $1 AND id = $2",
+              [tenantId, formId],
+            ))[0]
+            const configured = { settings: {
+              saveAndResume: { enabled: true, emailLink: true, ttlDays: 14 },
+              verification: { email: { nodeKey: expect.any(String), requiredBeforeSubmit: true },
+                phone: { nodeKey: expect.any(String), requiredBeforeSubmit: false } },
+            } }
+            await expect.poll(readSettings).toMatchObject(configured)
+            await page.getByRole('button', { name: 'Undo', exact: true }).click()
+            await expect.poll(readSettings).toMatchObject({ settings: { saveAndResume: { enabled: false, emailLink: false, ttlDays: 30 } } })
+            expect((await readSettings())?.settings).not.toHaveProperty('verification')
+            await page.getByRole('button', { name: 'Redo', exact: true }).click()
+            await expect.poll(readSettings).toMatchObject(configured)
+            await page.reload()
+            await page.setViewportSize({ width: 390, height: 844 })
+            await open.click()
+            await browserExpect(settings.getByRole('switch', { name: 'Save progress' })).toBeChecked()
+            await browserExpect(settings.getByRole('spinbutton', { name: 'Days to resume' })).toHaveValue('14')
+            await browserExpect(settings.getByRole('checkbox', { name: 'Require verified email before submission' })).toBeChecked()
+            await browserExpect(settings.getByRole('combobox', { name: 'Phone field' })).toContainText('Phone number')
+            const current = await readSettings()
+            const other = await page.request.post(`${origin}/api/v1/forms/${formId}/ops`, {
+              headers: { 'X-WF-CSRF': csrfToken, 'Idempotency-Key': 'remote-respondent-draft-settings' },
+              data: { baseRev: Number(current?.rev), tx: { txId: 'remote-respondent-settings', source: 'user', ops: [
+                { opId: 'remote-respondent-settings-0', op: { kind: 'form.set', path: ['settings', 'saveAndResume'],
+                  value: { enabled: true, emailLink: true, ttlDays: 21 } } },
+              ] } },
+            })
+            expect(other.status()).toBe(200)
+            await browserExpect(settings.getByRole('alert')).toHaveText('These settings or fields changed while the window was open.')
+            await settings.getByRole('button', { name: 'Reload settings' }).click()
+            await browserExpect(settings.getByRole('spinbutton', { name: 'Days to resume' })).toHaveValue('21')
+            await browserExpect(settings.getByRole('button', { name: 'Save to draft' })).toBeDisabled()
+            expect(Number((await readSettings())?.rev)).toBe(Number(current?.rev) + 1)
+            await browserExpect(settings.getByRole('checkbox', { name: 'Require verified email before submission' })).toBeChecked()
+            expect(await page.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
             expect(errors).toEqual([])
             return
           }
