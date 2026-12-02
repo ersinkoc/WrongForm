@@ -169,3 +169,24 @@ test('applies the same security headers to normal responses and errors with uniq
   const direct = await appWith([]).fetch(request('/healthz', { headers: { 'X-Forwarded-Proto': 'https' } }))
   expect(direct.headers.get('strict-transport-security')).toBeNull()
 })
+
+test('dispatches documented HEAD operations before GET fallbacks and keeps HEAD-only paths private to that method', async () => {
+  const get = vi.fn(() => Response.json({ content: 'GET' }))
+  const head = vi.fn(() => new Response(null, { headers: { 'Upload-Offset': '18' } }))
+  const descriptor = { path: '/transfers', summary: 'Transfer', responses: { 200: { description: 'Transfer information' } } } as const
+  const app = appWith([
+    { ...descriptor, method: 'get', operationId: 'readTransfers', handler: get },
+    { ...descriptor, method: 'head', operationId: 'readTransferOffset', handler: head },
+    { ...descriptor, method: 'head', path: '/offset', operationId: 'readOnlyOffset', handler: head },
+  ])
+  const response = await app.fetch(request('/transfers', { method: 'HEAD' }))
+  expect(response.headers.get('Upload-Offset')).toBe('18')
+  expect(await response.text()).toBe('')
+  expect(get).not.toHaveBeenCalled()
+  expect(await (await app.fetch(request('/transfers'))).json()).toEqual({ content: 'GET' })
+  expect((await app.fetch(request('/offset'))).status).toBe(404)
+  expect(head).toHaveBeenCalledTimes(1)
+  expect(await (await app.fetch(request('/api/v1/openapi.json'))).json()).toMatchObject({
+    paths: { '/offset': { head: { operationId: 'readOnlyOffset' } } },
+  })
+})

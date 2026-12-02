@@ -1,7 +1,7 @@
 import type { v } from '@oxog/vld'
 import type { RateLimitRule, RequestContext } from '@wrongform/kernel'
 
-export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'options'
+export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'options' | 'head'
 export type JsonSchemaSource = v.Schema<unknown, unknown, unknown>
 
 export interface HttpRequest {

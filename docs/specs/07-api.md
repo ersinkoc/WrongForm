@@ -343,11 +343,14 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `POST /api/public/v1/sessions/:id/verify/:channel/check` | session | `{ code }` → doğrulanmış değer ve alan kilidi (200) |
 | `POST /api/public/v1/sessions/:id/remote-validate` | session | `{ validatorId, path, params }` → `{ status: "done", valid, data, messageKey? }` (200) |
 | `POST /api/public/v1/sessions/:id/data-sources/:pluginId/:sourceName` | session | `{ path, params }` → `Option[]` (200) |
-| `POST /api/public/v1/uploads` | session | tus `Creation` (aynı zamanda `PATCH/HEAD /uploads/:id`) |
+| `POST /api/public/v1/uploads`, `HEAD/PATCH/DELETE /api/public/v1/uploads/:id` | session | tus 1.0 oluşturma, konum sorgulama, ekleme ve iptal |
+| `OPTIONS /api/public/v1/uploads` | — | tus sürümü, uzantılar ve azami dosya boyutu |
 | `POST /api/public/v1/sessions/:id/submit` | session | `{ values, visitedPages, honeypot?, clientDurationMs }` → `{ submissionId, number, confirmation, editToken?, pdfUrl? }` |
 | `GET /api/public/v1/edit/:editToken` | token | Düzenleme bootstrap'ı |
 | `PUT /api/public/v1/edit/:editToken` | token | Düzenlenmiş değerler |
 | `GET /api/public/v1/pow/challenge` | — | Proof-of-work sorusu |
+
+Tus dosya uzunluğunu `Upload-Length`, parça konumunu `Upload-Offset` başlığıyla taşır. Oluşturma `Upload-Metadata` içindeki `fieldKey`, `name` ve isteğe bağlı `mime`, `size`, `path` değerlerini kullanır. İkili parça tipi `application/offset+octet-stream` olur. Bkz. [ADR 0339](../adr/0339-tus-request-contract.md).
 
 Uzak doğrulama, oturumun yayınında alan yoluna bağlı bir kuralı ve sabitlenen eklenti sürümünü ister. Bağlanmamış kural `404`, geçersiz parametre `422`, erişilemeyen katkı `503` döndürür. Erişim sınırı IP başına 240/dk ve oturum başına 60/dk. Yanıt saklanmaz. Bkz. [ADR 0328](../adr/0328-respondent-remote-validator-api.md).
 

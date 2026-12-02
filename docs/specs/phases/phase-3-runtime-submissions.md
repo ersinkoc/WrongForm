@@ -714,9 +714,29 @@ interface ThemeTokens {
 
 ### P3-T05b2b — Tus aktarımı ve dosya durumları
 - [ ] Durum
-- Bağımlılık: P3-T05a, P3-T05b1, P3-T05b2a2
+- Bağımlılık: P3-T05b2b1, P3-T05b2b2, P3-T05b2b3
 - Referans: §2.6, `03 §6`, `07 §4.5`
 - İş: Dolduran oturumuna bağlı oluşturma, HEAD, PATCH, iptal ve süre sonu. Tamamlanmada alan, içerik ve hook denetimi; yerel varsayılan depolama.
+
+### P3-T05b2b1 — Tus başlıkları ve HTTP HEAD
+- [x] Durum
+- Bağımlılık: P3-T05b1
+- Referans: §2.6, `07 §4.5`, ADR 0339
+- Dosyalar: `apps/server/src/services/files/tus-protocol.ts`, HTTP rota adaptörü ve testleri
+- Kabul kriterleri: Standart sürüm, içerik türü, konum, boyut ve metadata doğrulanır. HTTP `HEAD` metodu API belgesinde görünür ve yalnız uygun metoda yanıt verir.
+- Doğrulama: 20 hedef başlık ve HTTP testi, 1.761 genel test, mimari denetim ve SDK API raporu geçti.
+
+### P3-T05b2b2 — Oturuma bağlı aktarım kayıtları ve yazma
+- [ ] Durum
+- Bağımlılık: P3-T05a, P3-T05b1, P3-T05b2b1
+- Referans: §2.6, `03 §6`, `07 §4.5`
+- İş: Yayın alanına izin, oturum ve tenant kapsamı, Kota, konum kilidi, gönderim süresi ve aktarım iptali.
+
+### P3-T05b2b3 — Tamamlama ve kurulumda kullanılabilirlik
+- [ ] Durum
+- Bağımlılık: P3-T05b2a2, P3-T05b2b2
+- Referans: §2.6, `06 §4`
+- İş: Geçici nesneden kalıcı özel nesneye içerik denetimi ve `file.beforeAccept` ile geçiş. Yerel eklentiyi varsayılan kurulumda etkinleştirme ve kesintili 1 GiB kabul testi.
 
 ### P3-T05b2c — Doldurma ekranında FileKit aktarımı
 - [ ] Durum

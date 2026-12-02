@@ -125,10 +125,14 @@ export function createHttpAdapter(
       }, dispatch)
     }
   }
-  for (const route of routes) {
+  // Hono routes HEAD through GET while preserving the original request method.
+  const matchingOrder = [...routes.filter(route => route.method === 'head'), ...routes.filter(route => route.method !== 'head')]
+  for (const route of matchingOrder) {
     if (route.rateLimit && !rateLimiter) throw new TypeError(`Missing rate limiter for route ${route.operationId}`)
     const dispatch = handle(route)
-    router.on(route.method.toUpperCase(), routePath(route), context => {
+    const headOnly = route.method === 'head'
+    router.on(headOnly ? 'GET' : route.method.toUpperCase(), routePath(route), (context, next) => {
+      if (headOnly && context.req.raw.method !== 'HEAD') return next()
       context.env.telemetryRoute = route
       return dispatch(context)
     })
