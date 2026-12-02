@@ -1,4 +1,4 @@
-import { reviewAiProposal } from '@wrongform/builder-core'
+import { createReviewedAiTransaction, reviewAiProposal } from '@wrongform/builder-core'
 import type { BuilderRejection, FormSchema, NodeRegistry, Op, PageId, Transaction } from '@wrongform/builder-core'
 import { resolveText } from '@wrongform/plugin-sdk/client'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
@@ -21,6 +21,7 @@ interface GhostReviewProps {
   readonly t: FormViewProps['t']
   readonly pageId?: PageId
   readonly busy?: boolean
+  readonly blocked?: boolean
   readonly rejections?: readonly BuilderRejection[]
   readonly onApply?: (tx: Transaction) => void
 }
@@ -87,7 +88,7 @@ function ReviewPage({ schema, ghosts, pageId, onPageChange, engineRegistry, fiel
   </div>
 }
 
-export function GhostReview({ proposal, registry, engineRegistry, fieldRegistry, t, pageId, busy, rejections, onApply }: GhostReviewProps) {
+export function GhostReview({ proposal, registry, engineRegistry, fieldRegistry, t, pageId, busy, blocked, rejections, onApply }: GhostReviewProps) {
   const id = useId()
   const { original, transaction } = proposal
   const [selected, setSelected] = useState(() => new Set(transaction.ops.map(item => item.opId)))
@@ -152,10 +153,7 @@ export function GhostReview({ proposal, registry, engineRegistry, fieldRegistry,
       {review.issues.length > 0 && !schemaIssues.length && <p role="alert" className={styles.issue}>{t('builder.aiReview.selectionInvalid')}</p>}
       {rejections?.length ? <p role="alert" className={styles.issue}>{t('builder.aiReview.rejected')}</p> : null}
       {!review.issues.length && !review.canApply && <p role="status" className={styles.empty}>{t('builder.aiReview.noChanges')}</p>}
-      {onApply && <Button type="button" disabled={!review.canApply || Boolean(busy)} onClick={() => onApply({
-        txId: `tx_${crypto.randomUUID()}`, baseRev: transaction.baseRev, source: 'ai', ops: [...review.ops],
-        ...(transaction.label !== undefined && { label: transaction.label }),
-      })}>{t(`builder.aiReview.${busy ? 'applying' : action}`)}</Button>}
+      {onApply && <Button type="button" disabled={!review.canApply || Boolean(busy || blocked)} onClick={() => onApply(createReviewedAiTransaction(transaction, review.ops))}>{t(`builder.aiReview.${busy ? 'applying' : action}`)}</Button>}
     </footer>
   </section>
 }

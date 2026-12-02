@@ -8,6 +8,7 @@ import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import { builderClipboardType, createHttpBuilderTransport, parseBuilderField, parseRealtimeServerFrame, textSchema } from '@wrongform/builder-core'
+import type { FieldNode } from '@wrongform/builder-core'
 import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePool } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
@@ -726,6 +727,122 @@ async function checkAiGeneration(page: Page, database: DatabasePool, tenantId: s
     FROM core.forms f JOIN core.form_ops o ON o.tenant_id = f.tenant_id AND o.form_id = f.id
     WHERE f.tenant_id = $1 AND f.title = 'Contact intake'
   `, [tenantId])).toEqual([{ title: 'Contact intake', rev: '1', source: 'ai' }])
+}
+
+async function checkAiCommand(page: Page, canvas: Locator, remote: ReturnType<typeof createHttpBuilderTransport>,
+  formId: string, tenantId: string, revokeAi: () => Promise<unknown>) {
+  await browserExpect(canvas).toBeVisible()
+  const blank = await savedEditorDraft(remote)
+  const formPage = blank.schema.pages[0] ?? expect.unreachable('Expected the editor page')
+  const field = (key: string, label: string): FieldNode => ({
+    id: newId('nd'), kind: 'field', type: 'core-fields/text', typeVersion: 1, key, label: { en: label },
+    props: {}, layout: { span: 12 },
+  })
+  const contact = field('contact', 'Contact')
+  const temporary = field('temporary', 'Temporary contact')
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(blank.rev), source: 'user',
+    ops: [contact, temporary].map((node, index) => ({ opId: newId('op'),
+      op: { kind: 'node.insert', node, index, parent: { page: formPage.id }, descendants: [] } })),
+  }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rejected: [] } })
+  const original = await savedEditorDraft(remote)
+  const requests: unknown[] = []
+  let releaseFirst = () => {}
+  const first = new Promise<void>(resolve => { releaseFirst = resolve })
+  await page.route('**/api/v1/forms/*/ai/edit', async route => {
+    const request = route.request()
+    expect(new URL(request.url()).pathname).toBe(`/api/v1/forms/${formId}/ai/edit`)
+    expect(request.headers()).toMatchObject({ 'x-wf-tenant': tenantId, accept: 'text/event-stream' })
+    requests.push(request.postDataJSON())
+    if (requests.length === 1) {
+      await first
+      await route.abort().catch(() => {})
+      return
+    }
+    const replacements = [{ ...contact, label: { en: 'Contact details' } },
+      { ...temporary, label: { en: 'Backup contact' } }]
+    const preview = { ...original.schema, nodes: { ...original.schema.nodes,
+      ...Object.fromEntries(replacements.map(node => [node.id, node])) } }
+    const proposal = { type: 'proposal', original: original.schema, preview,
+      transaction: { txId: newId('tx'), source: 'ai', baseRev: Number(original.rev), label: 'Clarify the contact labels',
+        ops: replacements.map(node => ({ opId: newId('op'),
+          op: { kind: 'node.set', nodeId: node.id, path: ['label', 'en'], value: node.label.en } })) } }
+    const events = [{ type: 'attempt', number: 1 }, ...(requests.length === 2
+      ? [{ type: 'error', code: 'ai.provider_unavailable' }]
+      : [proposal, { type: 'done' }])]
+    await route.fulfill({ contentType: 'text/event-stream; charset=utf-8',
+      body: events.map(event => ['event: ' + event.type, 'data: ' + JSON.stringify(event), '', ''].join('\n')).join('') })
+  })
+
+  const select = canvas.getByRole('button', { name: 'Select Contact', exact: true })
+  await select.click()
+  await select.press('Control+k')
+  const trigger = page.getByRole('button', { name: 'Edit with AI', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Edit with AI', exact: true })
+  const prompt = dialog.getByRole('textbox', { name: 'What would you like to change?' })
+  const prepare = dialog.getByRole('button', { name: 'Prepare proposal', exact: true })
+  await browserExpect(dialog.getByText('Selected fields (1)', { exact: true })).toBeVisible()
+  await browserExpect(prompt).toBeFocused()
+  await prompt.fill('Clarify the contact details')
+  try {
+    await prepare.click()
+    await expect.poll(() => requests.length).toBe(1)
+    await dialog.getByRole('button', { name: 'Stop generation', exact: true }).click()
+  } finally { releaseFirst() }
+  await browserExpect(prepare).toBeEnabled()
+  expect((await savedEditorDraft(remote)).rev).toBe(original.rev)
+  expect(requests[0]).toEqual({ instruction: 'Clarify the contact details', selection: [contact.id] })
+  await prompt.press('Escape')
+  await browserExpect(dialog).not.toBeVisible()
+  await browserExpect(trigger).toBeFocused()
+
+  await page.setViewportSize({ width: 390, height: 900 })
+  await trigger.click()
+  await prompt.fill('Clarify the contact labels')
+  await prepare.click()
+  await browserExpect(dialog.getByRole('alert')).toContainText('Choose an AI provider')
+  await prepare.click()
+  const review = dialog.getByRole('region', { name: 'Review suggestion' })
+  await browserExpect(review.getByText('Contact details', { exact: true })).toBeVisible()
+  await browserExpect(review.locator('[data-ghost="changed"]')).toHaveCount(2)
+  expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  expect(await page.locator('body').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  expect((await savedEditorDraft(remote)).rev).toBe(original.rev)
+
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(original.rev), source: 'user',
+    ops: [{ opId: newId('op'), op: { kind: 'node.delete', nodeId: temporary.id } }],
+  }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rejected: [] } })
+  await review.getByRole('button', { name: 'Apply all changes', exact: true }).click()
+  await browserExpect(review.getByRole('alert')).toContainText('The draft could not accept this suggestion')
+  const rejected = review.getByRole('checkbox', { name: /Temporary contact/u })
+  await browserExpect(rejected).toHaveAccessibleDescription(/field or page for this change is missing/u)
+  const conflicted = await savedEditorDraft(remote)
+  expect(conflicted.rev).toBe(original.rev + 1n)
+  expect(conflicted.schema.nodes[contact.id]?.label).toEqual({ en: 'Contact' })
+  expect(conflicted.schema.nodes[temporary.id]).toBeUndefined()
+  await rejected.press('Space')
+  await review.getByRole('button', { name: 'Apply selected changes', exact: true }).click()
+  await browserExpect(dialog).not.toBeVisible()
+  await browserExpect(canvas.getByRole('button', { name: 'Select Contact details', exact: true })).toBeVisible()
+  const saved = await savedEditorDraft(remote)
+  expect(saved.rev).toBe(original.rev + 2n)
+  expect(saved.schema.nodes[temporary.id]).toBeUndefined()
+  const history = await remote.getOps(Number(original.rev), AbortSignal.timeout(10_000))
+  expect(history).toMatchObject({ success: true, data: { items: [
+    { op: { kind: 'node.delete', nodeId: temporary.id } },
+    { op: { kind: 'node.set', nodeId: contact.id, value: 'Contact details' } },
+  ] } })
+  const undo = page.getByRole('button', { name: 'Undo', exact: true })
+  await browserExpect(undo).toBeEnabled()
+  await undo.press('Enter')
+  await browserExpect(canvas.getByRole('button', { name: 'Select Contact', exact: true })).toBeVisible()
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(original.rev + 3n)
+  const reverted = await savedEditorDraft(remote)
+  expect(reverted.schema.nodes[contact.id]?.label).toEqual({ en: 'Contact' })
+  expect(reverted.schema.nodes[temporary.id]).toBeUndefined()
+  await revokeAi()
+  await page.reload()
+  await browserExpect(canvas).toBeVisible()
+  await browserExpect(trigger).toHaveCount(0)
 }
 
 async function checkTemplateGallery(page: Page) {
@@ -2398,6 +2515,7 @@ async function checkHiddenField(page: Page, canvas: Locator, saved: Locator, rem
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'editor load recovery'],
   ['production', 'ai generation'], ['vite', 'ai generation'],
+  ['production', 'ai command'], ['vite', 'ai command'],
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
   ['production', 'repeats'], ['vite', 'repeats'],
@@ -2475,7 +2593,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         `, [tenantId, plugins.map(plugin => plugin.id)])
         await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
           [tenantId, roleId, scenario === 'reusable blocks' || scenario === 'block updates' ? ['blocks:manage'] :
-            scenario === 'ai generation' ? ['ai:use'] : []])
+            scenario === 'ai generation' || scenario === 'ai command' ? ['ai:use'] : []])
         const grantId = newId('wsg')
         const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
         if (scenario === 'template gallery' || scenario === 'ai generation') permissions.push('forms:create')
@@ -2585,6 +2703,12 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
               return fetch(new URL(String(url), origin), { ...init, headers })
             },
           })
+          if (scenario === 'ai command') {
+            await checkAiCommand(page, canvas, remote, formId, tenantId, () => pool.query(
+              'UPDATE core.roles SET permissions = ARRAY[]::text[] WHERE tenant_id = $1 AND id = $2', [tenantId, roleId]))
+            expect(errors).toEqual([])
+            return
+          }
           if (scenario === 'sections') {
             await checkSectionWorkspace(page, canvas, draft, remote)
             expect(errors).toEqual([])

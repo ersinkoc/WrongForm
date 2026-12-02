@@ -1,6 +1,6 @@
 import type { v } from '@oxog/vld'
 import { checkStructural, formVersionDiffSchema, migrateSchema } from '@wrongform/schema'
-import type { BlockFragment, FormSchema } from '@wrongform/schema'
+import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
@@ -239,6 +239,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     updatePlatformTenant: (id: string, input: PlatformTenantPatch, etag: string) => update(resource(platformTenants, id), platformTenantSchema, input, etag),
     generateFormAi: (input: { readonly prompt: string; readonly locale: string; readonly workspaceId: string; readonly mode: 'single' | 'wizard' },
       signal?: AbortSignal) => send('/ai/builder/generate', 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
+    proposeFormAiEdit: (id: string, input: { readonly instruction: string; readonly selection?: readonly NodeId[] }, signal?: AbortSignal) =>
+      send(`${resource('/forms', id)}/ai/edit`, 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
     createAiForm: (input: { readonly title: string; readonly workspaceId: string; readonly aiProposal: object }, key?: string) =>
       create('/forms', formMetadata, { title: input.title, workspaceId: input.workspaceId, from: { aiProposal: input.aiProposal } }, key),
     tenantAiSettings: (signal?: AbortSignal) => revision(send('/ai/settings', 'GET', undefined, signal), tenantAiSettingsSchema),

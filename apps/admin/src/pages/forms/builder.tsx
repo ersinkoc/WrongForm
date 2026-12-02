@@ -63,7 +63,11 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   const canEdit = useWorkspacePermission('forms:edit', workspaceId)
   const canComment = useWorkspacePermission('forms:comment', workspaceId)
   const canPublish = useWorkspacePermission('forms:publish', workspaceId)
-  const canSaveBlocks = useTenantPermissions().includes('blocks:manage')
+  const tenantPermissions = useTenantPermissions()
+  const canSaveBlocks = tenantPermissions.includes('blocks:manage')
+  const requestAiEdit = useCallback<NonNullable<BuilderProps['requestAiEdit']>>(
+    (input, signal) => client.proposeFormAiEdit(id, input, signal), [client, id],
+  )
   const loadBlocks = useCallback(async (signal: AbortSignal) => workspaceId ? (await client.builderCatalog(workspaceId, signal)).blocks ?? [] : [], [client, workspaceId])
   if (state.kind === 'error' && !(state.error instanceof WrongformApiError)) return <EditorRecovery formId={id} error={state.error} />
   if (state.kind !== 'ready') return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6">
@@ -83,6 +87,8 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
     engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} canComment={canComment} locale={locale}
     blockLibrary={{ load: loadBlocks, ...(canSaveBlocks && { create: client.createBlock, updateVersion: client.updateBlockVersion }) }}
     scenarioScope={scenarioScope}
+    {...(canEdit && tenantPermissions.includes('ai:use') && { requestAiEdit })}
+    {...(tenantPermissions.includes('tenant:read') && { aiSettingsHref: '/admin/settings/ai' })}
     canPublish={canPublish && (form.status === 'draft' || form.status === 'published')}
     published={form.currentVersionId !== null}
     t={translate(locale, t)} translatePreview={language => translate(language, previewI18n[languageOf(language)].t)} />

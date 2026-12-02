@@ -1,5 +1,5 @@
 import { Err, Ok } from '@oxog/vld'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { apply, createBuilderStore, draftRequestSchema, transformTx } from '../index.js'
 import type { BuilderRejection, BuilderTransport, Op, RevisionedOp, Transaction, TransportFailure } from '../index.js'
 import { draft, transaction } from '../ops/fixtures/draft.js'
@@ -150,6 +150,9 @@ test('submits reviewed AI operations from their source revision and records thei
   let release = () => {}
   const gate = new Promise<void>(resolve => { release = resolve })
   let submitted = false
+  const settled = vi.fn(() => {
+    expect(store.getSnapshot().schema.nodes.nd_02?.label).toEqual({ en: 'Contact details' })
+  })
   const stop = store.connect({
     ...server.transport,
     async submit(tx, signal) {
@@ -164,17 +167,19 @@ test('submits reviewed AI operations from their source revision and records thei
     { kind: 'node.set', nodeId: 'nd_02', path: ['label', 'en'], value: 'Contact details' },
   ]), source: 'ai' as const }
   try {
-    expect(store.submitAiProposal(proposal)).toBe(true)
+    expect(store.submitAiProposal(proposal, settled)).toBe(true)
     await expect.poll(() => submitted).toBe(true)
     expect(store.getSnapshot().rev).toBe(1)
     expect(store.getSnapshot().schema.nodes.nd_02?.label).toBeUndefined()
     expect(store.getSnapshot().pending[0]).toEqual(proposal)
     expect(store.submitAiProposal(proposal)).toBe(false)
+    expect(settled).not.toHaveBeenCalled()
     store.dispatch([set(true)])
     expect(store.getSnapshot().schema.print.showQr).toBe(true)
   } finally { release() }
   try {
     await expect.poll(() => store.getSnapshot().rev).toBe(3)
+    expect(settled).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ rev: 2, rejected: [] }))
     expect(server.submissions.map(tx => [tx.source, tx.baseRev])).toEqual([['user', 0], ['ai', 0], ['user', 2]])
     expect(store.getSnapshot().schema).toEqual(server.schema())
     expect(store.getSnapshot().schema.nodes.nd_01).toBeUndefined()
@@ -200,12 +205,36 @@ test('reports the server rejection for an AI target that was deleted during revi
     const proposal = { ...transaction('ai-rejected', [
       { kind: 'node.set', nodeId: 'nd_01', path: ['label', 'en'], value: 'Updates' },
     ]), source: 'ai' as const }
-    expect(store.submitAiProposal(proposal)).toBe(true)
+    const settled = vi.fn()
+    expect(store.submitAiProposal(proposal, settled)).toBe(true)
     await expect.poll(() => store.getSnapshot().pending.length).toBe(0)
+    expect(settled).toHaveBeenCalledExactlyOnceWith({ rev: 1, applied: [],
+      rejected: [{ opId: proposal.ops[0]?.opId, code: 'target_deleted' }] })
     expect(server.submissions.at(-1)).toEqual(proposal)
     expect(rejections).toEqual([{ txId: proposal.txId, opId: proposal.ops[0]?.opId, code: 'target_deleted' }])
     expect(store.getSnapshot().rev).toBe(1)
     expect(store.getSnapshot().schema).toEqual(server.schema())
+    expect(store.canUndo()).toBe(false)
+  } finally { stop() }
+})
+
+test('reports an unconfirmed AI submission when loading a recovered draft without its receipt', async () => {
+  const schema = draft()
+  const server = authority(schema)
+  const store = createBuilderStore({ schema, rev: 0 })
+  const settled = vi.fn()
+  const stop = store.connect({ ...server.transport,
+    async submit() { return Err({ code: 'resync_required' }) },
+    async getDraft() { return Ok({ schema, rev: 12 }) },
+  })
+  const proposal = { ...transaction('ai-unconfirmed', [set(true)]), source: 'ai' as const }
+  try {
+    expect(store.submitAiProposal(proposal, settled)).toBe(true)
+    await expect.poll(() => store.getSnapshot().rev).toBe(12)
+    expect(settled).toHaveBeenCalledExactlyOnceWith(undefined)
+    expect(store.getSnapshot().schema).toEqual(schema)
+    expect(store.getSnapshot().recovery[0]?.pending).toEqual([proposal])
+    expect(store.getSnapshot().pending).toEqual([])
     expect(store.canUndo()).toBe(false)
   } finally { stop() }
 })

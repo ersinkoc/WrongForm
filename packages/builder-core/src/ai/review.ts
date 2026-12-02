@@ -1,5 +1,6 @@
 import { analyzeForm } from '@wrongform/engine'
 import type { AnalysisIssue, EngineRegistry } from '@wrongform/engine'
+import { newId } from '@wrongform/schema'
 import type { FormSchema, FormSchemaDiff, NodeId } from '@wrongform/schema'
 import { diff } from '../diff.js'
 import { apply } from '../ops/apply.js'
@@ -44,5 +45,12 @@ export function reviewAiProposal(original: FormSchema, transaction: Transaction,
     preview, ops, changes, issues, canApply: changed && issues.length === 0,
     originalGhosts: new Map(changes.nodes.filter(change => change.kind !== 'added').map(({ id, kind }) => [id, kind])),
     proposedGhosts: new Map(changes.nodes.filter(change => change.kind !== 'removed').map(({ id, kind }) => [id, kind])),
+  }
+}
+
+export function createReviewedAiTransaction(proposal: Transaction, ops: readonly OpEnvelope[]): Transaction {
+  return {
+    txId: newId('tx'), baseRev: proposal.baseRev, source: 'ai', ops: [...ops],
+    ...(proposal.label !== undefined && { label: proposal.label }),
   }
 }

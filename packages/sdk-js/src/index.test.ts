@@ -100,6 +100,21 @@ test('keeps tenant scope on organization AI requests and omits it from platform 
   ])
 })
 
+test('opens the edit proposal stream with form selection, tenant scope and cancellation', async () => {
+  const stream = new Response(null, { headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } })
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(stream)
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf' })
+  const signal = new AbortController().signal
+  const input = { instruction: 'Rename a field', selection: ['nd_01'] } as const
+  await expect(client.proposeFormAiEdit('frm_fixture', input, signal)).resolves.toBe(stream)
+  const [path, request] = fetch.mock.calls[0] ?? []
+  expect(path).toBe('/api/v1/forms/frm_fixture/ai/edit')
+  expect(request).toMatchObject({ method: 'POST', signal, body: JSON.stringify(input) })
+  expect(Object.fromEntries(new Headers(request?.headers))).toMatchObject({
+    accept: 'text/event-stream', 'x-wf-csrf': 'csrf', 'x-wf-tenant': 'tnt_fixture',
+  })
+})
+
 test('only reads a unique CSRF cookie and sends the current value on each write', async () => {
   const first = 'A'.repeat(43)
   const second = 'B'.repeat(43)

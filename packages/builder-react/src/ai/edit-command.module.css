@@ -1,0 +1,30 @@
+.trigger { flex: none; gap: .38rem; white-space: nowrap; }
+.compactLabel { display: none; }
+.dialog {
+  inline-size: min(61rem, calc(100% - 1.5rem));
+  padding: clamp(1rem, 3vw, 1.5rem);
+  gap: 1.15rem;
+  border-radius: var(--wf-radius-large);
+  overscroll-behavior: contain;
+}
+.dialog:has(.prompt) { inline-size: min(34rem, calc(100% - 1.5rem)); }
+.header { display: flex; justify-content: space-between; align-items: start; gap: .7rem; }
+.header > div { display: grid; gap: .35rem; min-inline-size: 0; }
+.header h2 { font-size: 1.25rem; letter-spacing: -.025em; }
+.header p, .status, .error { margin: 0; overflow-wrap: anywhere; font-size: .875rem; }
+.header > button { flex: none; }
+.prompt, .review { display: grid; gap: .85rem; min-inline-size: 0; }
+.review:focus { outline: none; }
+.prompt textarea { resize: vertical; }
+.message { display: grid; gap: .35rem; }
+.message a { justify-self: start; color: var(--wf-color-primary); }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem; }
+.actions button { margin-inline-start: auto; }
+.restart { justify-self: start; }
+.status { color: var(--wf-color-muted); }
+.error { color: var(--wf-color-danger); }
+
+@media (max-width: 67rem) {
+  .fullLabel { display: none; }
+  .compactLabel { display: inline; }
+}

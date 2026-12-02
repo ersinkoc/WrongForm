@@ -6,6 +6,8 @@ import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, CommentIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, PulseIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { AiEditCommand } from './ai/edit-command.js'
+import type { RequestAiEdit } from './ai/edit-command.js'
 import { BlockLibrary } from './blocks/block-library.js'
 import type { BlockLibraryConnection } from './blocks/block-library.js'
 import { LinkedBlock } from './blocks/linked-block.js'
@@ -46,6 +48,8 @@ export interface BuilderProps {
   readonly blockLibrary?: BlockLibraryConnection
   readonly scenarioScope?: string
   readonly canEdit: boolean
+  readonly requestAiEdit?: RequestAiEdit
+  readonly aiSettingsHref?: string
   readonly canComment?: boolean
   readonly canPublish: boolean
   readonly published?: boolean
@@ -97,7 +101,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, scenarioScope, canEdit, canComment = false, canPublish, published = false, locale, t, translatePreview }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, scenarioScope, canEdit, requestAiEdit, aiSettingsHref, canComment = false, canPublish, published = false, locale, t, translatePreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -605,6 +609,15 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             <IconButton label={t('builder.undo')} title={t('builder.undo')} onClick={store.undo} disabled={!store.canUndo()}>↶</IconButton>
             <IconButton label={t('builder.redo')} title={t('builder.redo')} onClick={store.redo} disabled={!store.canRedo()}>↷</IconButton>
           </div>}
+          {canEdit && requestAiEdit && <AiEditCommand request={requestAiEdit}
+            scope={{ selection, ...(pageId && { pageId }) }} registry={registry} engineRegistry={engineRegistry} fieldRegistry={fieldRegistry} t={t}
+            {...(aiSettingsHref && { settingsHref: aiSettingsHref })}
+            draftBlocked={fatal || recovery.length ? 'unavailable' : offline ? 'offline' : pending.length ? 'pending' : undefined}
+            submit={(tx, onSettled) => {
+              const queued = store.submitAiProposal(tx, onSettled)
+              if (queued) setNotice(null)
+              return queued
+            }} />}
           {canPublish && <Publication publish={transport.publishDraft} rev={snapshot.rev}
             disabled={pending.length > 0 || fatal || recovery.length > 0}
             onPublished={() => setPublishedDuringSession(true)}

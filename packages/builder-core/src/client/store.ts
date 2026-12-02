@@ -48,10 +48,12 @@ export interface PasteOptions extends DispatchOptions {
   readonly selectInserted?: boolean
 }
 
+export type AiProposalSettled = (receipt: BuilderReceipt | undefined) => void
+
 export interface BuilderStore {
   getSnapshot(): BuilderSnapshot
   dispatch(ops: readonly Op[], options?: DispatchOptions): void
-  submitAiProposal(transaction: Transaction): boolean
+  submitAiProposal(transaction: Transaction, onSettled?: AiProposalSettled): boolean
   canUndo(): boolean
   canRedo(): boolean
   undo(): void
@@ -77,6 +79,7 @@ interface Connection {
 interface Submission {
   readonly tx: Transaction
   readonly waitForReceipt?: true
+  readonly onSettled?: AiProposalSettled
   receipt?: BuilderReceipt
   uncommitted?: boolean
 }
@@ -147,8 +150,8 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
           || echoed.some((item, index) => item.rev !== receipt.applied[index]?.rev || item.opId !== receipt.applied[index]?.opId)) resync()
     }
     const settled = submitted ? [submitted.txId] : undefined
-    const reviewed = inFlight?.waitForReceipt ? inFlight.tx : undefined
-    const optimistic = reviewed ? snapshot.pending.filter(tx => tx.txId !== reviewed.txId) : snapshot.pending
+    const reviewed = inFlight?.waitForReceipt ? inFlight : undefined
+    const optimistic = reviewed ? snapshot.pending.filter(tx => tx.txId !== reviewed.tx.txId) : snapshot.pending
     const rebased = rebase(confirmed, snapshot.rev, optimistic, history.items, registry, settled)
     if (!rebased.success) resync()
     commands.observe(confirmed, history.items, snapshot.pending, compensation && {
@@ -159,7 +162,7 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     if (finished) compensation = undefined
     confirmed = rebased.data.confirmed
     if (submitted) inFlight = undefined
-    const pending = reviewed && reviewed.txId !== submitted?.txId ? [reviewed, ...rebased.data.pending] : rebased.data.pending
+    const pending = reviewed && reviewed.tx.txId !== submitted?.txId ? [reviewed.tx, ...rebased.data.pending] : rebased.data.pending
     publish({
       ...snapshot,
       schema: rebased.data.schema, rev: rebased.data.revision, pending,
@@ -172,6 +175,7 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     if (receipt && submitted) {
       for (const rejected of receipt.rejected) onRejected?.({ ...rejected, txId: submitted.txId })
     }
+    if (reviewed && reviewed.tx.txId === submitted?.txId) reviewed.onSettled?.(receipt)
     if (finished?.skipped.length) {
       const { submissionId, ...conflict } = finished
       const applied = history.items.filter(item => item.txId === submissionId).length
@@ -197,6 +201,7 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     if (accepted?.receipt) {
       for (const rejected of accepted.receipt.rejected) onRejected?.({ ...rejected, txId: accepted.tx.txId })
     }
+    submission?.onSettled?.(accepted?.receipt)
   }
 
   async function synchronize(link: Connection) {
@@ -300,12 +305,12 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     schedule()
   }
 
-  function submitAiProposal(transaction: Transaction): boolean {
+  function submitAiProposal(transaction: Transaction, onSettled?: AiProposalSettled): boolean {
     if (!connection || snapshot.pending.length || inFlight || transaction.source !== 'ai' || transaction.mode !== undefined) return false
     const { baseRev, ...body } = transaction
     if (!draftRequestSchema.safeParse({ baseRev, tx: body }).success || !transactionSchema.safeParse(transaction).success) return false
     const tx = structuredClone(transaction)
-    inFlight = { tx, waitForReceipt: true }
+    inFlight = { tx, waitForReceipt: true, ...(onSettled && { onSettled }) }
     publish({ ...snapshot, pending: [tx] })
     schedule()
     return true
