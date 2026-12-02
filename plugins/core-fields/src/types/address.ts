@@ -64,7 +64,7 @@ export const addressField = defineFieldType<AddressProps, Address>({
     const formats = availableAddresses(props, data)
     const configured = props.country ? [props.country] : [...new Set(props.countries)]
     if (formats.length && (!configured.length || configured.length === formats.length)) return []
-    return [{ code: 'core-fields.address_format_unavailable', severity: 'error', path: ['props', props.country ? 'country' : 'countries'],
+    return [{ code: 'core-fields.address_format_unavailable', severity: 'error', path: ['nodes', node.id, 'props', props.country ? 'country' : 'countries'],
       message: 'Enable a matching address format for every selected country.' }]
   },
   pluginDependencies(props, data) {

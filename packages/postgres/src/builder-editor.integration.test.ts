@@ -1603,6 +1603,7 @@ async function checkAddressField(page: Page, saved: Locator, remote: ReturnType<
   await fixed.press('Enter')
   await page.getByRole('option', { name: 'Let respondents choose', exact: true }).press('Enter')
   const allowed = page.getByRole('combobox', { name: 'Allowed address countries', exact: true })
+  await browserExpect(fixed).toBeFocused()
   await allowed.fill('United')
   await page.getByRole('option', { name: 'United States', exact: true }).click()
   await allowed.fill('T')
@@ -1641,6 +1642,14 @@ async function checkAddressField(page: Page, saved: Locator, remote: ReturnType<
   await submit.click()
   await browserExpect(preview.getByText('Test submission passed.', { exact: true })).toBeVisible()
   expect((await savedEditorDraft(remote)).rev).toBe(drafted.rev)
+  const revision = (await savedEditorDraft(remote)).rev
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(revision), source: 'user', ops: [{ opId: newId('op'), op: {
+    kind: 'node.set', nodeId: field.id, path: ['props'], value: { country: 'ZZ', countries: [] },
+  } }] }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rejected: [] } })
+  expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: {
+    valid: false, issues: expect.arrayContaining([expect.objectContaining({ code: 'core-fields.address_format_unavailable',
+      path: ['nodes', field.id, 'props', 'country'] })]),
+  } })
 }
 
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
