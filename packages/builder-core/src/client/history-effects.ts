@@ -45,6 +45,7 @@ export function operationWrites(schema: FormSchema, op: Op, includeParents: bool
     case 'page.unset': return [page(op.pageId, op.path)]
     case 'form.set':
     case 'form.unset': return [{ entity: 'form', id: '', path: op.path }]
+    case 'form.locale.add': return [{ entity: 'form', id: '', path: ['settings', 'locales'] }]
     case 'variable.upsert': return [variable(op.variable.name)]
     case 'variable.delete': return [variable(op.name)]
   }

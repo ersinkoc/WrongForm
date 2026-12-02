@@ -39,6 +39,7 @@ export const opSchema = v.json(v.discriminatedUnion('kind', [
   v.strictObject({ kind: v.literal('page.unset'), pageId: pageIdSchema, path: pagePathSchema }),
   v.strictObject({ kind: v.literal('form.set'), path: formPathSchema, value: json }),
   v.strictObject({ kind: v.literal('form.unset'), path: formPathSchema }),
+  v.strictObject({ kind: v.literal('form.locale.add'), locale: localeSchema }),
   v.strictObject({ kind: v.literal('variable.upsert'), variable: v.strictObject({ name: dataKeySchema, value: exprSchema }), index: index.exactOptional() }),
   v.strictObject({ kind: v.literal('variable.delete'), name: dataKeySchema }),
 ]))

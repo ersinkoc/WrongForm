@@ -9,6 +9,7 @@ import { DraftCheck } from './draft-check.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
 import type { FieldAction, OutlineEntry } from './field-panels.js'
 import type { FieldSpan } from './field-resize.js'
+import { FormLanguages, languageName } from './form-languages.js'
 import { PageSettings } from './page-settings.js'
 import { PageStrip } from './page-strip.js'
 import { PreviewFlow } from './preview-flow.js'
@@ -61,10 +62,6 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
     const item = { node, depth }
     return 'children' in node ? [item, ...nodesOnPage(schema, node.children, depth + 1)] : [item]
   })
-}
-
-function languageName(locale: string): string {
-  try { return new Intl.DisplayNames(locale, { type: 'language' }).of(locale) ?? locale } catch { return locale }
 }
 
 export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, canEdit, canPublish, locale, t, translatePreview }: BuilderProps) {
@@ -388,6 +385,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 {compact && edit && selected && <IconButton label={t('builder.inspector')} variant="secondary" onClick={() => showDrawer('inspector')}>
                   <FileIcon width={17} height={17} />
                 </IconButton>}
+                {edit && <FormLanguages settings={schema.settings} save={save} t={t} />}
                 <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
                   nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
               </div>

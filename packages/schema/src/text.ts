@@ -1,5 +1,10 @@
 import type { Locale, Text } from './types.js'
 
+export function hasLocale(locales: readonly Locale[], candidate: Locale): boolean {
+  const comparable = candidate.toLowerCase()
+  return locales.some(locale => locale.toLowerCase() === comparable)
+}
+
 export function resolveText(text: Text, locale: Locale, defaultLocale: Locale): string {
   const translation = Object.hasOwn(text, locale) ? text[locale] : undefined
   const fallback = Object.hasOwn(text, defaultLocale) ? text[defaultLocale] : undefined

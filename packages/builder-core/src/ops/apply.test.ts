@@ -16,6 +16,19 @@ const registry: NodeRegistry = (type, version) => {
   if (type === 'core-fields/section') return { kind: 'section', propsSchema: v.strictObject({}) }
 }
 
+test('adds an available language reversibly and recognizes the existing tag regardless of case', () => {
+  const form = fixture()
+  const added = apply(form, { kind: 'form.locale.add', locale: 'pt-BR' })
+  if (!added.success) expect.unreachable('Expected the available language to be added')
+  expect(added.data.schema.settings.locales).toEqual(['en', 'pt-BR'])
+  expect(added.data.schema.nodes).toBe(form.nodes)
+  expect(apply(added.data.schema, { kind: 'form.locale.add', locale: 'pt-br' })).toMatchObject({
+    success: true, data: { schema: added.data.schema, inverse: [] },
+  })
+  expect(apply(added.data.schema, added.data.inverse[0])).toMatchObject({ success: true, data: { schema: form } })
+  expect(apply(form, { kind: 'form.locale.add', locale: 'pt_BR' })).toMatchObject({ success: false, error: { code: 'invalid_op' } })
+})
+
 function field(id: NodeId, key: string): FieldNode {
   return { id, key, kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 } }
 }

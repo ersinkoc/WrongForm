@@ -1,5 +1,6 @@
 import { Err, Ok } from '@oxog/vld'
 import type { Result } from '@oxog/vld'
+import { hasLocale } from '@wrongform/schema'
 import type { FormSchema } from '@wrongform/schema'
 import { apply } from './apply.js'
 import { listChanges, Positions } from './positions.js'
@@ -51,6 +52,7 @@ function missingTarget(schema: FormSchema, op: Op): boolean {
 function project(step: AppliedStep, target: FormSchema, positions: Positions,
   registry?: NodeRegistry): Result<{ readonly op: Op; readonly schema: FormSchema } | null, OpError> {
   const { op } = step.envelope
+  if (op.kind === 'form.locale.add' && hasLocale(target.settings.locales, op.locale)) return Ok(null)
   if (missingTarget(target, op)) {
     return op.kind === 'node.delete' || op.kind === 'page.delete' || op.kind === 'variable.delete' ? Ok(null) : Err({ code: 'target_deleted' })
   }

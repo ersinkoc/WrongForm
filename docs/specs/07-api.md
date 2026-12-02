@@ -267,6 +267,8 @@ Meta veri `GET`, `POST` ve `PATCH` yanıtları ETag taşır. `PATCH` ve `DELETE`
 
 `POST /api/v1/forms/:id/ops` en çok 1 MiB ve 128 op kabul eder. İşlem ve op kimlikleri 1–128 karakterlik ASCII kimliklerdir. HTTP kaynağı `user`, `ai`, `mcp` veya `import` olabilir. Aktör doğrulanmış oturumdan veya anahtardan gelir. `200` yanıtında `applied` kaydedilen `{ rev, txId, opId, op }` satırlarını, `transformed` değişen op kimliklerini taşır. Tekrar silme op'u boş geçebilir. Dönüşümde bir op reddedilirse `applied` boş kalır ve `rejected` reddi `{ opId, code, path? }` olarak bildirir. Ret veya boş kabul revizyonu ilerletmez. Hook veto kodu hata yanıtı olarak korunur.
 
+`form.locale.add` güncel kullanılabilir dil listesinin sonuna geçerli bir dil etiketi ekler. Karşılaştırma ASCII büyük/küçük harften bağımsızdır. Kullanılabilir dil için ikinci ekleme boş kabul edilir. Bkz. [ADR 0203](../adr/0203-add-form-languages.md).
+
 Aynı aktör ve aynı işlem girdisi `txId` ile ilk makbuzu tekrar alır. İsteğe bağlı `Idempotency-Key` ilk gönderimde ilgili makbuza bağlanır. Sonraki gönderim anahtarı atlayabilir veya aynı anahtarı iletebilir. Kimliğin veya anahtarın farklı bir işlem için tekrar kullanılması 409 döner.
 
 İsteğe bağlı işlem etiketi en fazla 200 Unicode kod noktasıdır. Düzenleyici etiketi kuyruğa eklerken ortak protokol sınırına indirir ve Unicode geçerliliğini korur. Alan verisi özgün haliyle gönderilir. Bkz. [ADR 0166](../adr/0166-limit-draft-action-labels.md).

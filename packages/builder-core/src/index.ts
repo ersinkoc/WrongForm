@@ -34,5 +34,5 @@ export type { RuleError, RuleField, RuleSetting, VisualRule } from './client/vis
 export type { BuilderField } from './client/palette.js'
 export type { BuilderProperty } from './client/catalog-properties.js'
 export { choiceListSchema } from './client/catalog-properties.js'
-export { textSchema } from '@wrongform/schema'
+export { hasLocale, localeSchema, textSchema } from '@wrongform/schema'
 export type { FormSchema, Node, NodeId, Option, PageId, Text } from '@wrongform/schema'

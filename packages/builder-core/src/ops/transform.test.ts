@@ -8,6 +8,20 @@ import { draft, field, transaction } from './fixtures/draft.js'
 const insert = (id: NodeId, index: number): Op => ({ kind: 'node.insert', node: field(id), descendants: [], parent: { page: 'pg_01' }, index })
 const entry = (op: Op, rev = 1, txId = 'remote'): RevisionedOp => ({ rev, txId, opId: `${txId}-${rev}`, op })
 
+test('keeps concurrent language additions and skips a language already added elsewhere', () => {
+  const form = draft()
+  const addFrench: Op = { kind: 'form.locale.add', locale: 'fr-CA' }
+  const addTurkish: Op = { kind: 'form.locale.add', locale: 'tr' }
+  const local = transaction('languages', [addFrench])
+  expect(transformTx(form, local, [entry(addTurkish)])).toMatchObject({
+    success: true,
+    data: { schema: { settings: { locales: ['en', 'tr', 'fr-CA'] } }, transaction: { ops: local.ops }, skipped: [] },
+  })
+  expect(transformTx(form, local, [entry({ ...addFrench, locale: 'fr-ca' })])).toMatchObject({
+    success: true, data: { schema: { settings: { locales: ['en', 'fr-ca'] } }, transaction: { ops: [] }, skipped: ['languages-0'] },
+  })
+})
+
 test('gives remote insertions priority and shifts only around preceding removals', () => {
   const form = draft()
   const incoming = insert('nd_07', 1)

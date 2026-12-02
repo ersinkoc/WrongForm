@@ -1,6 +1,6 @@
 import { Err, Ok } from '@oxog/vld'
 import type { Result } from '@oxog/vld'
-import { formSettingsSchema, nodeSchema, pageSchema, printSettingsSchema, submitSettingsSchema } from '@wrongform/schema'
+import { formSettingsSchema, hasLocale, nodeSchema, pageSchema, printSettingsSchema, submitSettingsSchema } from '@wrongform/schema'
 import type { ContainerNode, FormSchema, Node, NodeId, Page } from '@wrongform/schema'
 import { editProperty, undoFormProperty, undoNodeProperty, undoPageProperty } from './inverse.js'
 import { opSchema } from './schemas.js'
@@ -172,6 +172,12 @@ function run(schema: FormSchema, op: Op, registry: NodeRegistry): ApplyResult {
     case 'page.unset': return editPage(schema, op)
     case 'form.set':
     case 'form.unset': return editForm(schema, op)
+    case 'form.locale.add': {
+      const { locales } = schema.settings
+      return hasLocale(locales, op.locale) ? applied(schema)
+        : applied({ ...schema, settings: { ...schema.settings, locales: [...locales, op.locale] } },
+          { kind: 'form.set', path: ['settings', 'locales'], value: locales })
+    }
     case 'node.move': return moveNode(schema, op)
     case 'node.changeType': {
       const current = nodeAt(schema.nodes, op.nodeId)

@@ -34,6 +34,7 @@ type Op =
   | { kind: 'page.set'; pageId: PageId; path: PagePath; value: unknown }
   | { kind: 'page.unset'; pageId: PageId; path: PagePath }
   | { kind: 'form.set'; path: FormPath; value: unknown }                                       // settings, print, submit
+  | { kind: 'form.locale.add'; locale: Locale }
   | { kind: 'form.unset'; path: FormPath }
   | { kind: 'variable.upsert'; variable: Variable; index?: number }
   | { kind: 'variable.delete'; name: string }
@@ -81,6 +82,8 @@ Sunucu otoritedir. Gelen transaction `baseRev`'e göre, `baseRev`'den sonra işl
 | `node.delete` X | X zaten silinmiş | No-op |
 | `page.*` | aynı mantık, sayfa listesi üzerinde | |
 | `form.set/unset` P | `form.set/unset` P | Gelen uygulanır |
+| `form.locale.add` L | L kullanılabilir dillerde var | No-op |
+| `form.locale.add` L | Kullanılabilir diller değişti | Güncel listenin sonuna L eklenir |
 
 Transaction atomiktir: bir op reddedilirse tüm transaction reddedilir ve istemci bunu kullanıcıya bildirir (`"Bu alan sen düzenlerken silindi"`). İstemci, kendi bekleyen transaction'larını gelen uzak op'lar üzerine **aynı transform fonksiyonlarıyla** yeniden tabanlar.
 
@@ -187,6 +190,7 @@ interface BuilderStore {
 - **Inspector:** Genel (etiket, açıklama, yardım, placeholder — dil seçicili; key; tip değiştirme), Doğrulama (zorunlu, validator listesi, mesajlar), Mantık (görünür/aktif/zorunlu/salt okunur/hesaplanan/varsayılan için kural editörü), Görünüm (span, yeni satır, tipin props'u — eklentinin inspector'ı veya otomatik form), Baskı (gizle, sayfa kırılımı, birlikte tut, baskı etiketi), Gelişmiş (sensitive, analitik hariç, blok bağlantısı, node id).
 - **Alan seçenekleri:** Etkin tip ve sürümün katalog şeması temel denetimleri oluşturur. Alan seçenekleri bir bütün olarak vld ile doğrulanır ve tek taslak işlemiyle kaydolur. Bkz. [ADR 0171](../../adr/0171-scalar-field-options-in-inspector.md).
 - **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
+- **Form dilleri:** Tasarımda formun dillerini ve varsayılan dilini göster. Kullanıma açılan dil, önizlemede hemen seçilebilir. Eşzamanlı eklemeler ortak listede korunur. Bkz. [ADR 0203](../../adr/0203-add-form-languages.md).
 - **Eklenti genişletmeleri:** `builderPanels` (sol/sağ panele sekme), `builderLints` (linter kuralları), `palette.add`.
 - **Giriş:** Form ayrıntısındaki düzenleyici bağlantısı `/admin/forms/:formId/builder` belgesini açar. Yetkili oturumun etkin eklentilerinden `builder` ve `runtime` modülleri aynı import map'e eklenir. Canvas, kayıtlı runtime denetimlerini kullanır. Standart Docker kurulumunda `core-fields` paketlenir. Bu sürüm kuruluysa yeni kuruluşun alan paleti oluşturma işlemi sırasında açılır. Bkz. [ADR 0156](../../adr/0156-builder-entry-and-plugin-modules.md) ve [ADR 0157](../../adr/0157-default-core-fields-on-provision.md).
 - **Çalışma alanı:** Tasarım ve önizleme Radix sekmeleriyle aynı üst çubukta geçilir. Kart, tasarımda işaretçi ve klavyeyle seçilebilir. Dar ekranda palet ve ayarlar tuvalin üstüne dialog olarak açılır. Etiket, yer tutucu, koşulsuz zorunluluk, alan genişliği ve sayfa ekleme mevcut taslak işlemleriyle kaydedilir. Önizleme 390, 768 ve doğal genişlikte yalnız tarayıcı belleğinde doldurulur. Bkz. [ADR 0161](../../adr/0161-designed-form-workspace.md).
@@ -783,7 +787,7 @@ interface AiProviderDef {
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum
-- Bağımlılık: P2-T08, P2-T09a, P2-T09b
+- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c
 - Referans: §2.6, `06 §8`
 - Dosyalar: `packages/builder-react/src/inspector/*`, `auto-props-form.tsx`, `translation-mode.tsx`
 - İş: sekmeler, i18n metin editörü, key düzenleme (yayınlanmış key uyarısı), tip değiştirme (`node.changeType` + `migrateProps` veya uyumlu props eşlemesi), propsSchema'dan otomatik form (vld şema yürüyücüsü), validator listesi editörü, çeviri modu ve eksik çeviri listesi.
@@ -806,6 +810,15 @@ interface AiProviderDef {
 - İş: Alan açıklamasını ve yardım metnini Genel ayarların Radix grubundan düzenle. Geçerli metin düzenlemelerinin odaktan çıkınca birlikte kaydolmasını sağla.
 - Kabul kriterleri: Grup içinde odağı taşımak revizyon yazmaz. Geçerli dört alan metni bir adımda kaydolur ve geri alınır. Önizlemede görünür metinler alanın erişilebilir açıklamasına bağlanır.
 - Doğrulama: Üretim ve Vite Chromium koşuları dört işlemin PostgreSQL'de aynı işlem kimliği altında kaydolduğunu, bir geri alma adımını ve erişilebilir açıklamayı sınadı. `pnpm verify --maxWorkers=2` 1.474 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T09c — Tasarımda form dilleri ekle
+- [x] Durum
+- Bağımlılık: P2-T01, P2-T02, P2-T08ad, P2-T12b
+- Referans: §2.1, §2.2, §2.6, `04 §2, §4`, `07 §4.4`, ADR 0203
+- Dosyalar: builder-core add op, dönüşüm ve geçmiş, builder-react form dilleri dialogu, yönetim çevirileri ve testler
+- İş: Formun yapılandırılmış dillerini Radix dialogunda listele. Sık kullanılan dillerin seçilmesini ve geçerli BCP 47 dil etiketlerinin yazılmasını sağla. Yeni dil için geri alınabilir ekleme işlemi kullan.
+- Kabul kriterleri: Varsayılan dil işaretlenir. Geçersiz ve yinelenen kod revizyon yazmaz. Eşzamanlı farklı dil eklemeleri korunur. Eklenen dil önizlemede seçilebilir. Geri alma yalnız kullanılabilir dil listesini geri yükler.
+- Doğrulama: 24 hedef test geçti. Üretim ve Vite Chromium koşuları geçersiz ve yinelenen kodun revizyon üretmediğini, form dili seçimini ve PostgreSQL'de metinleri koruyan geri almayı doğruladı. `pnpm verify --maxWorkers=2` 1.487 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T10 — Kural editörü
 - [ ] Durum

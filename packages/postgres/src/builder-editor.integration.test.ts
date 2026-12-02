@@ -688,14 +688,37 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
                 value: { progress: 'steps', validateOnNext: true, allowBack: true, summaryPage: false } } },
               { opId: newId('op'), op: { kind: 'page.set', pageId: startPage.id, path: ['next'],
                 value: [{ when: `${contactField.key} == "Skip"`, goto: '$submit' }] } },
-              { opId: newId('op'), op: { kind: 'form.set', path: ['settings', 'locales'], value: ['en', 'tr'] } },
               { opId: newId('op'), op: { kind: 'node.set', nodeId: contactField.id, path: ['label', 'tr'], value: 'İlgili kişi' } },
               { opId: newId('op'), op: { kind: 'page.set', pageId: startPage.id, path: ['description', 'en'], value: 'Tell us who to contact.' } },
             ],
           }, flowSignal)
-          expect(flowChange.data?.applied).toHaveLength(5)
-          const beforeFlow = await revision()
+          expect(flowChange.data?.applied).toHaveLength(4)
           await page.reload()
+          const beforeLanguages = await revision()
+          const openLanguages = page.getByRole('button', { name: 'Form languages', exact: true })
+          await openLanguages.press('Enter')
+          const languageDialog = page.getByRole('dialog', { name: 'Form languages', exact: true })
+          await browserExpect(languageDialog.getByRole('listitem').filter({ hasText: 'English' }).getByText('Default', { exact: true })).toBeVisible()
+          const languageToAdd = languageDialog.getByRole('combobox', { name: 'Language to add' })
+          await languageToAdd.press('Enter')
+          await page.getByRole('option', { name: 'Other language', exact: true }).press('Enter')
+          const customLanguage = languageDialog.getByRole('textbox', { name: 'Language code' })
+          const addLanguage = languageDialog.getByRole('button', { name: 'Add language', exact: true })
+          await customLanguage.fill('en_US')
+          await addLanguage.click()
+          await browserExpect(languageDialog.getByRole('alert')).toHaveText('Use a valid language code, such as fr-CA.')
+          await customLanguage.fill('EN')
+          await addLanguage.click()
+          await browserExpect(languageDialog.getByRole('alert')).toHaveText('This language is already available.')
+          expect(await revision()).toBe(beforeLanguages)
+          await languageToAdd.press('Enter')
+          await page.getByRole('option', { name: 'Türkçe', exact: true }).press('Enter')
+          await addLanguage.click()
+          await browserExpect(languageDialog.getByRole('listitem').filter({ hasText: 'Türkçe' })).toBeVisible()
+          await expect.poll(revision).toBe(beforeLanguages + 1n)
+          await page.keyboard.press('Escape')
+          await browserExpect(openLanguages).toBeFocused()
+          const beforeFlow = await revision()
           await page.getByRole('tab', { name: 'Preview', exact: true }).click()
           await page.getByRole('button', { name: 'Test form flow', exact: true }).click()
           const continueFlow = page.getByRole('button', { name: 'Continue', exact: true })
@@ -733,15 +756,14 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
           expect(await revision()).toBe(beforeFlow)
 
+          await undo.click()
+          await expect.poll(revision).toBe(beforeFlow + 1n)
           const signal = AbortSignal.timeout(10_000)
-          const singleLanguage = await remote.submit({
-            txId: newId('tx'), source: 'user', baseRev: Number(beforeFlow),
-            ops: [{ opId: newId('op'), op: { kind: 'form.set', path: ['settings', 'locales'], value: ['en'] } }],
-          }, signal)
-          expect(singleLanguage.data?.applied).toHaveLength(1)
           const remoteDraft = await remote.getDraft(signal)
           const issueNode = remoteDraft.data?.schema.pages[1]?.children[0]
           if (!issueNode || !remoteDraft.success) throw new Error('Expected the saved field on page two')
+          expect(remoteDraft.data.schema.settings.locales).toEqual(['en'])
+          expect(remoteDraft.data.schema.nodes[contactField.id]?.label?.tr).toBe('İlgili kişi')
           await page.getByRole('button', { name: 'Page 1', exact: true }).click()
           await page.getByRole('button', { name: 'Check form', exact: true }).click()
           const check = page.getByRole('dialog', { name: 'Check form', exact: true })
