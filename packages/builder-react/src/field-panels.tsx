@@ -1,7 +1,7 @@
 import { paletteLabel } from '@wrongform/builder-core'
 import type { BuilderField, BuilderProperty, Node, NodeDefinition, NodeId, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { AddIcon, Button, CalendarIcon, ClockIcon, DropdownMenu, Field, FileIcon, IconButton, Input, LayersIcon, MoreIcon, NumberIcon, SearchIcon, Select, StarIcon, Switch, Tabs, TextIcon, TrashIcon } from '@wrongform/ui'
+import { Accordion, AddIcon, Button, CalendarIcon, ClockIcon, DropdownMenu, Field, FileIcon, IconButton, Input, LayersIcon, MoreIcon, NumberIcon, SearchIcon, Select, StarIcon, Switch, Tabs, Textarea, TextIcon, TrashIcon } from '@wrongform/ui'
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { DraggableField } from './canvas.js'
@@ -150,7 +150,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   const span = node.layout.span
   const widths = [...new Set([...sizes, span])].sort((a, b) => a - b)
   const general = <div className="grid min-w-0 gap-5">
-    <LabelEditor key={node.id} node={node} label={label} locale={locale} save={save} t={t} />
+    <FieldTextEditor key={node.id} node={node} label={label} locale={locale} save={save} t={t} />
     <div className={styles.inspectorSection}>
       <h3>{t('builder.layout')}</h3>
       <Field label={t('builder.width')}>{control => <Select value={String(span)} triggerProps={control}
@@ -181,29 +181,37 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   </Tabs.Root> : general
 }
 
-function LabelEditor({ node, label, locale, save, t }: {
+const fieldTextKeys = ['label', 'placeholder', 'description', 'help'] as const
+type FieldTextKey = typeof fieldTextKeys[number]
+
+function FieldTextEditor({ node, label, locale, save, t }: {
   readonly node: Node
   readonly label: string
   readonly locale: string
   readonly save: (ops: readonly Op[], label: string) => void
   readonly t: Translate
 }) {
-  const [draftLabel, setLabel] = useState<string | null>(null)
-  const [draftPlaceholder, setPlaceholder] = useState<string | null>(null)
-  const placeholder = node.kind === 'field' ? node.placeholder?.[locale] ?? '' : ''
-  const name = draftLabel?.trim() ?? label
-  const hint = draftPlaceholder?.trim() ?? placeholder
-  const dirty = name !== label || hint !== placeholder
+  const [draft, setDraft] = useState<Partial<Record<FieldTextKey, string>>>({})
+  const saved = {
+    label,
+    placeholder: node.kind === 'field' ? node.placeholder?.[locale] ?? '' : '',
+    description: node.description?.[locale] ?? '',
+    help: node.help?.[locale] ?? '',
+  }
+  const name = draft.label ?? saved.label
+  const ops = fieldTextKeys.flatMap((key): Op[] => {
+    const value = draft[key]?.trim()
+    return value !== undefined && value !== saved[key] ? [{ kind: 'node.set', nodeId: node.id, path: [key, locale], value }] : []
+  })
+
+  function edit(key: FieldTextKey, value: string) {
+    setDraft(current => ({ ...current, [key]: value }))
+  }
+
   function commit() {
-    if (!name) return
-    if (dirty) {
-      const ops: Op[] = []
-      if (name !== label) ops.push({ kind: 'node.set', nodeId: node.id, path: ['label', locale], value: name })
-      if (hint !== placeholder) ops.push({ kind: 'node.set', nodeId: node.id, path: ['placeholder', locale], value: hint })
-      save(ops, t('builder.applyName'))
-    }
-    setLabel(null)
-    setPlaceholder(null)
+    if (!name.trim() || !Object.keys(draft).length) return
+    if (ops.length) save(ops, t('builder.applyName'))
+    setDraft({})
   }
   return <form className="grid gap-3" onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) commit()
@@ -211,10 +219,21 @@ function LabelEditor({ node, label, locale, save, t }: {
     event.preventDefault()
     commit()
   }}>
-    <Field label={t('builder.fieldName')} required>{control => <Input {...control} value={draftLabel ?? label} maxLength={200}
-      onChange={event => setLabel(event.currentTarget.value)} />}</Field>
+    <Field label={t('builder.fieldName')} required>{control => <Input {...control} value={name} maxLength={200}
+      onChange={event => edit('label', event.currentTarget.value)} />}</Field>
     {node.kind === 'field' && <Field label={t('builder.placeholder')}>{control => <Input {...control}
-      value={draftPlaceholder ?? placeholder} maxLength={200} onChange={event => setPlaceholder(event.currentTarget.value)} />}</Field>}
-    <Button className="justify-self-start" type="submit" variant="secondary" disabled={!name || !dirty}>{t('builder.applyName')}</Button>
+      value={draft.placeholder ?? saved.placeholder} maxLength={200} onChange={event => edit('placeholder', event.currentTarget.value)} />}</Field>}
+    <Accordion.Root type="single" collapsible defaultValue={saved.description || saved.help ? 'guidance' : ''}>
+      <Accordion.Item value="guidance">
+        <Accordion.Header><Accordion.Trigger>{t('builder.fieldGuidance')}</Accordion.Trigger></Accordion.Header>
+        <Accordion.Content className="grid gap-3">
+          <Field label={t('builder.fieldDescription')}>{control => <Textarea {...control} rows={2}
+            value={draft.description ?? saved.description} onChange={event => edit('description', event.currentTarget.value)} />}</Field>
+          <Field label={t('builder.fieldHelp')}>{control => <Textarea {...control} rows={2}
+            value={draft.help ?? saved.help} onChange={event => edit('help', event.currentTarget.value)} />}</Field>
+        </Accordion.Content>
+      </Accordion.Item>
+    </Accordion.Root>
+    <Button className="justify-self-start" type="submit" variant="secondary" disabled={!name.trim() || !ops.length}>{t('builder.applyName')}</Button>
   </form>
 }

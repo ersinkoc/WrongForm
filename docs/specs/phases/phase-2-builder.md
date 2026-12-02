@@ -191,6 +191,7 @@ interface BuilderStore {
 - **Giriş:** Form ayrıntısındaki düzenleyici bağlantısı `/admin/forms/:formId/builder` belgesini açar. Yetkili oturumun etkin eklentilerinden `builder` ve `runtime` modülleri aynı import map'e eklenir. Canvas, kayıtlı runtime denetimlerini kullanır. Standart Docker kurulumunda `core-fields` paketlenir. Bu sürüm kuruluysa yeni kuruluşun alan paleti oluşturma işlemi sırasında açılır. Bkz. [ADR 0156](../../adr/0156-builder-entry-and-plugin-modules.md) ve [ADR 0157](../../adr/0157-default-core-fields-on-provision.md).
 - **Çalışma alanı:** Tasarım ve önizleme Radix sekmeleriyle aynı üst çubukta geçilir. Kart, tasarımda işaretçi ve klavyeyle seçilebilir. Dar ekranda palet ve ayarlar tuvalin üstüne dialog olarak açılır. Etiket, yer tutucu, koşulsuz zorunluluk, alan genişliği ve sayfa ekleme mevcut taslak işlemleriyle kaydedilir. Önizleme 390, 768 ve doğal genişlikte yalnız tarayıcı belleğinde doldurulur. Bkz. [ADR 0161](../../adr/0161-designed-form-workspace.md).
 - **Alan metni:** Etiket ile yer tutucu arasında geçerken değişiklikler aynı yerel düzenlemede kalır. Odak metin grubundan çıkınca geçerli değişiklikler birlikte kaydolur. Bkz. [ADR 0185](../../adr/0185-save-field-text-on-blur.md).
+- **Açıklama ve yardım:** Alanın Genel ayarlarında isteğe bağlı metinler katlanabilir grupta düzenlenir. Etiket ve yer tutucuyla aynı taslak işleminde kaydolur. Önizleme açıklamaları alanla erişilebilir olarak ilişkilendirir. Bkz. [ADR 0194](../../adr/0194-field-guidance.md).
 - **Masaüstü yan panelleri:** Palet ve ayarlar kaydırılan tuvalin yanında, üst çubuğun altında görünür kalır. İçerikleri bağımsız kayar. Ana hat öğesi seçildiğinde kart görünür alana gelir. Bkz. [ADR 0190](../../adr/0190-stick-editor-panels.md).
 
 ### 2.7 Kural editörü
@@ -744,7 +745,7 @@ interface AiProviderDef {
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum
-- Bağımlılık: P2-T08, P2-T09a
+- Bağımlılık: P2-T08, P2-T09a, P2-T09b
 - Referans: §2.6, `06 §8`
 - Dosyalar: `packages/builder-react/src/inspector/*`, `auto-props-form.tsx`, `translation-mode.tsx`
 - İş: sekmeler, i18n metin editörü, key düzenleme (yayınlanmış key uyarısı), tip değiştirme (`node.changeType` + `migrateProps` veya uyumlu props eşlemesi), propsSchema'dan otomatik form (vld şema yürüyücüsü), validator listesi editörü, çeviri modu ve eksik çeviri listesi.
@@ -758,6 +759,15 @@ interface AiProviderDef {
 - İş: Alan seçenekleri sekmesinde metin, sayı, tam sayı, boolean ve metin enum özelliklerini göster. Eşleşen tipin vld şemasıyla toplu doğrula.
 - Kabul kriterleri: Sayı alanının alt ve üst sınırı ile birimi birlikte düzenlenir. Geçersiz sınırlar revizyon üretmez. Geçerli ayarlar önizlemede görünür ve geri alınır. Gösterilemeyen özellikler değişmeden saklanır.
 - Doğrulama: Üretim ve Vite Chromium senaryolarında sayı sınırları, birimi ve binlik ayırıcı, derecelendirme simgesi ve geri alma sınandı. Geçersiz seçenekler PostgreSQL revizyonunu değiştirmedi. 5 hedef test ve `pnpm verify --maxWorkers=2` ile 1.434 test geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T09b — Alan açıklaması ve yardım metni
+- [x] Durum
+- Bağımlılık: P2-T08ao, P2-T09a
+- Referans: §2.6, `04 §6`, ADR 0185, ADR 0194
+- Dosyalar: builder-react Genel ayarları, yönetim çevirileri, Chromium düzenleyici senaryosu
+- İş: Alan açıklamasını ve yardım metnini Genel ayarların Radix grubundan düzenle. Geçerli metin düzenlemelerinin odaktan çıkınca birlikte kaydolmasını sağla.
+- Kabul kriterleri: Grup içinde odağı taşımak revizyon yazmaz. Geçerli dört alan metni bir adımda kaydolur ve geri alınır. Önizlemede görünür metinler alanın erişilebilir açıklamasına bağlanır.
+- Doğrulama: Üretim ve Vite Chromium koşuları dört işlemin PostgreSQL'de aynı işlem kimliği altında kaydolduğunu, bir geri alma adımını ve erişilebilir açıklamayı sınadı. `pnpm verify --maxWorkers=2` 1.474 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T10 — Kural editörü
 - [ ] Durum
