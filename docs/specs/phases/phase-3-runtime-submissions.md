@@ -755,7 +755,7 @@ interface ThemeTokens {
 - Doğrulama: Tür reddi, metaverisiz özel nesne, kalıcı SHA-256 ve outbox doğrulandı. 1 GiB aktarım 512 MiB konumunda kesilip ağ üzerinden tamamlandı (`WRONGFORM_UPLOAD_1G_TEST=1`). 1.761 genel test, SDK API raporu ve izole Compose tarayıcı duman testi geçti.
 
 ### P3-T05b2c — Doldurma ekranında FileKit aktarımı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2c1, P3-T05b2c2
 - Referans: §2.6
 - İş: Doğrudan yükleme, ilerleme, iptal, devam ve yapılandırılmış resim sıkıştırması.
@@ -769,10 +769,11 @@ interface ThemeTokens {
 - Doğrulama: FileKit 474 test ve ESM/CJS paket denetiminden geçti. WrongForm’da iki taşıyıcı entegrasyon testi, 1.763 genel test, SDK API raporu ve dondurulmuş kurulum geçti.
 
 ### P3-T05b2c2 — Doldurma alanında görsel ve dosya yükleme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2c1, P3-T05b2c2a, P3-T05b2c2b, P3-T05b2c2c
 - Referans: §2.6, `04 §4.1`
 - İş: Klavye ve sürükle-bırak seçimi, FileKit ilerleme, yeniden deneme, iptal, özel dosya referansı ve yapılandırılmış görsel sıkıştırması.
+
 ### P3-T05b2c2a — Kaydedilmiş eki yeniden açılan taslaktan kaldırma
 - [x] Durum
 - Bağımlılık: P3-T05b2b3
@@ -795,7 +796,7 @@ interface ThemeTokens {
 - Doğrulama: Üretim mobil testinde önce genişlikte kırılan kart ölçüsü geçti. 1.766 genel test ve SDK API raporu geçti.
 
 ### P3-T05b2c2c — İmza ve çizim referanslarını özel depolamaya bağlama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2c2c1, P3-T05b2c2c2
 - Referans: §2.6, ADR 0347
 
@@ -807,10 +808,11 @@ interface ThemeTokens {
 - Doğrulama: 17 hedef PostgreSQL ve tus başlık testi, 1.766 genel test ve SDK API raporu geçti.
 
 ### P3-T05b2c2c2 — İmza ve çizim arayüzünden dosyayı gönderme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2c2b, P3-T05b2c2c1
 - Referans: §2.6, `06 §6.2`, ADR 0347
 - İş: Çizim veya imzayı yükle, değiştir ve kaldır. Hata, yeniden deneme ve mevcut yerel önizlemeyi koru.
+- Doğrulama: İki Chromium kontrolü, gerçek 390 piksel imza ekle/değiştir/kaldır akışı, 1.767 genel test ve SDK API raporu geçti.
 
 ### P3-T05b2d — İmzalı erişim ve editörde özel dosya seçimi
 - [ ] Durum

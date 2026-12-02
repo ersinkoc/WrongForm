@@ -12,6 +12,8 @@ Doldurma API'si yayımlanan imza ve çizim alanları için tek PNG referansına 
 
 Kota hesabı değiştirilen dosyayı alanın sayı sınırından düşer. Her iki nesne oturumun toplam bayt kotasına dahildir. Yeni dosya doğrulanıp yazılınca önceki kaydın durumu aynı PostgreSQL işleminde `deleted` olur. Yeni dosya reddedilirse veya aktarım kesilirse önceki referans korunur. Başka alan ve oturumun dosyası değiştirilemez.
 
+Doldurma arayüzü mevcut referansı `UploadApi.upload(..., { replaceFileId })` ile iletir. Hata sonrasında yeniden deneme aynı PNG nesnesini kullanır. Gönderim sırasında Radix diyaloğu açık kalır. Çıkarma işlemi oturuma bağlı `remove` çağrısından sonra form değerini günceller.
+
 ## Sonuçlar
 
 Tek referans taşıyan imza veya çizim alanı, geçici aktarım sırasında eski yanıtı korur. Dosyaların fiziksel saklama yaşam döngüsü kendi politikasına tabidir.

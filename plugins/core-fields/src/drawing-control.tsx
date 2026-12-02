@@ -34,23 +34,25 @@ function DrawingDialog({ view, close }: { readonly view: DrawingView; readonly c
   const { busy, failed, save } = useCaptureSave(view, 'drawing.png', close)
   const { width, height } = props
   const blob = props.background ? uploads.localPreview?.(props.background.fileId) : undefined
-  return <Dialog.Content portalContainer={document.body} className="[inline-size:min(44rem,calc(100%-2rem))]!">
+  return <Dialog.Content portalContainer={document.body}
+    onEscapeKeyDown={event => { if (busy) event.preventDefault() }}
+    onPointerDownOutside={event => { if (busy) event.preventDefault() }} className="[inline-size:min(44rem,calc(100%-2rem))]!">
     <header className="grid min-w-0 gap-1">
       <Dialog.Title>{t(value ? labels.replace : labels.add)}</Dialog.Title>
       <Dialog.Description>{t('form.drawingDescription', { width, height })}</Dialog.Description>
     </header>
     <InkPad width={width} height={height} color="#17223a" label={t('form.drawingCanvas')}
       instructions={t('form.signatureInstructions')} undo={t('form.undoStroke')} clear={t('form.clearSignature')}
-      disabled={busy} canvas={canvas} setInk={setInk}
+      disabled={busy || failed} canvas={canvas} setInk={setInk}
       background={blob && <LocalImagePreview blob={blob} width={width} height={height} surface={background} scaleToFit
         className="pointer-events-none absolute inset-0 h-full w-full rounded-xl" />} />
     {failed && <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{t('form.drawingSaveFailed')}</p>}
     <footer className="flex flex-wrap justify-end gap-2">
-      <Dialog.Close asChild><Button variant="secondary">{t('form.cancelSignature')}</Button></Dialog.Close>
+      <Dialog.Close asChild><Button variant="secondary" disabled={busy}>{t('form.cancelSignature')}</Button></Dialog.Close>
       <Button disabled={busy || !ink} onClick={() => {
         const drawing = canvas.current
         if (drawing) void save(() => composite(drawing, background.current))
-      }}>{t('form.saveDrawing')}</Button>
+      }}>{t(busy ? 'form.filesAttaching' : failed ? 'form.retryFileTransfer' : 'form.saveDrawing')}</Button>
     </footer>
   </Dialog.Content>
 }

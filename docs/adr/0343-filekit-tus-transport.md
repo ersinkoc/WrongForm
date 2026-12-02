@@ -8,7 +8,7 @@ Durum: Kabul edildi
 
 ## Karar
 
-FileKit'e `@oxog/filekit/tus` taşıyıcısı eklenir. WrongForm, kilitli FileKit sürümüne `pnpm patch` uygular. Eklenti önizleme ve sıkıştırma için FileKit'in mevcut resim yordamlarını kullanır.
+FileKit'e `@oxog/filekit/tus` taşıyıcısı eklenir. WrongForm, kilitli FileKit sürümüne `pnpm patch` uygular. Eklenti mevcut kırpma ve boyutlandırma akışından çıkan dosyayı FileKit ile aktarır.
 
 Taşıyıcı `POST`, `HEAD`, `PATCH` ve `DELETE` çağrılarını yönetir. Her başarılı parça sunucunun onayladığı kadar ilerler. Geçici ağ veya ofset hatasında sunucudaki konumu sorgular. Kanıt yalnız yapılandırılmış origin'deki aktarım adresine gider. Kaynak URL değişimi tarayıcı yönlendirmesiyle izlenmez.
 

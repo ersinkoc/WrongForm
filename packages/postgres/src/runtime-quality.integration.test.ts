@@ -21,7 +21,7 @@ const runtimeDirectory = fileURLToPath(new URL('../../../apps/runtime/dist/', im
 const plugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
 const fixtureUrl = '/f/realtime-test/realtime-form'
 
-async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, check: (url: string, directory: string) => Promise<void>, withAttachment = false) {
+async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, check: (url: string, directory: string) => Promise<void>, media?: 'attachment' | 'signature') {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 174)
@@ -31,9 +31,12 @@ async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, 
     const fields = [...Array.from({ length: fieldCount }, (_, index) => ({
       id: newId('nd'), key: 'answer_' + (index + 1), kind: 'field', type: 'core-fields/text', typeVersion: 1,
       props: {}, layout: { span: 12 }, label: { en: `Answer ${index + 1}` }, logic: { required: true },
-    })), ...(withAttachment ? [{
+    })), ...(media === 'attachment' ? [{
       id: newId('nd'), key: 'receipt', kind: 'field', type: 'core-fields/file', typeVersion: 1,
       props: { maxFiles: 1, maxSizeMb: 3, accept: ['.txt'] }, layout: { span: 12 }, label: { en: 'Receipt' }, logic: { required: false },
+    }] : []), ...(media === 'signature' ? [{
+      id: newId('nd'), key: 'sign', kind: 'field', type: 'core-fields/signature', typeVersion: 1,
+      props: {}, layout: { span: 12 }, label: { en: 'Signature' }, logic: { required: false },
     }] : [])]
     const page = (name: string, nodes: typeof fields) => ({ id: newId('pg'), title: { en: name }, children: nodes.map(node => node.id) })
     const pages = mode === 'wizard' ? [page('Request details', fields.slice(0, 3)), page('Delivery', fields.slice(3))] : [page('Request details', fields)]
@@ -61,7 +64,7 @@ async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, 
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
           routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
-            createRespondentStartRoute({ database, kernel }), ...(withAttachment ? createRespondentUploadRoutes({
+            createRespondentStartRoute({ database, kernel }), ...(media ? createRespondentUploadRoutes({
               database, requests: kernel.requests, completion: kernel, storage: { name: 'local', driver: createLocalStorage(join(directory, 'files')) },
             }) : [])],
         })
@@ -182,7 +185,38 @@ test.runIf(databaseTests)('resumes a real browser upload after a lost response a
       await input.setInputFiles({ name: 'replacement.txt', mimeType: 'text/plain', buffer: Buffer.from('second file') })
       await browserExpect(page.getByText('replacement.txt', { exact: true })).toBeVisible()
     } finally { release(); await browser.close() }
-  }, true)
+  }, 'attachment')
+}, 35_000)
+
+test.runIf(databaseTests)('saves, replaces and removes a typed signature through the private runtime upload', async () => {
+  await withPublishedForm('single', 0, async url => {
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'en-US' })
+      await page.goto(url)
+      async function sign(action: 'Add signature' | 'Replace signature', name: string) {
+        await page.getByRole('button', { name: action, exact: true }).click()
+        const dialog = page.getByRole('dialog')
+        await dialog.getByRole('tab', { name: 'Type name', exact: true }).click()
+        await dialog.getByRole('textbox', { name: 'Full name', exact: true }).fill(name)
+        const sealed = page.waitForResponse(response => response.url().includes('/api/public/v1/uploads/')
+          && response.request().method() === 'PATCH' && response.status() === 204)
+        await dialog.getByRole('button', { name: 'Save signature', exact: true }).click()
+        const response = await sealed
+        await browserExpect(dialog).not.toBeVisible()
+        await browserExpect(page.getByRole('img', { name: 'Saved signature' })).toBeVisible()
+        expect(response.headers()['x-wf-file-type']).toBe('image/png')
+        return response.headers()['x-wf-file-id']
+      }
+      const first = await sign('Add signature', 'Sample Person')
+      const second = await sign('Replace signature', 'Second Sample')
+      expect(first).toMatch(/^fil_/u)
+      expect(second).toMatch(/^fil_/u)
+      expect(second).not.toBe(first)
+      await page.getByRole('button', { name: 'Remove signature', exact: true }).click()
+      await browserExpect(page.getByRole('button', { name: 'Add signature', exact: true })).toBeFocused()
+    } finally { await browser.close() }
+  }, 'signature')
 }, 35_000)
 
 test.runIf(databaseTests && process.env.WRONGFORM_LIGHTHOUSE === '1')('keeps the production runtime inside its Lighthouse and gzip budgets', async () => {

@@ -67,7 +67,10 @@ export function createRespondentUploads({ id, token }: { readonly id: string; re
         try {
           const { response } = await uploadTusFile(file, {
             ...connection, chunkSize: defaultChunkSize,
-            metadata: { fieldKey, path: pathJson, name: file.name, mime: file.type },
+            metadata: {
+              fieldKey, path: pathJson, name: file.name, mime: file.type,
+              ...(options?.replaceFileId !== undefined && { replaceFileId: options.replaceFileId }),
+            },
             ...(resumeUrl !== undefined && { resumeUrl }), ...(retryDelays && { retryDelays }),
             ...(options?.signal && { signal: options.signal }),
             onUploadUrl: url => locations.set(file, url),

@@ -9,6 +9,7 @@ export interface UploadApi {
     readonly signal?: AbortSignal
     readonly onProgress?: (loaded: number, total: number) => void
     readonly retainLocalPreview?: boolean
+    readonly replaceFileId?: string
   }): Promise<FileRef>
   cancel?(file: File): Promise<void>
   remove?(fileId: string): Promise<void>

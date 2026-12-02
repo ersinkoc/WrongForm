@@ -1,6 +1,6 @@
 import type { FieldRendererProps, FileRef } from '@wrongform/plugin-sdk/client'
 import { Button, Dialog, IconButton, LocalImagePreview, TextIcon, TrashIcon } from '@wrongform/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 export type CaptureView<Props = unknown> = FieldRendererProps<Props, FileRef>
@@ -24,6 +24,29 @@ export function CaptureField({ view, labels, thumbnail, edit }: {
   const writable = mode === 'fill' && state.enabled && !state.readonly
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const [removeFailed, setRemoveFailed] = useState(false)
+  const restoreFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (!removing && restoreFocus.current) {
+      restoreFocus.current = false
+      trigger.current?.focus()
+    }
+  }, [removing])
+
+  async function remove() {
+    if (!value || removing) return
+    setRemoving(true)
+    setRemoveFailed(false)
+    try {
+      await uploads.remove?.(value.fileId)
+      uploads.discardLocalPreview?.(value.fileId)
+      restoreFocus.current = true
+      onChange(null)
+      onBlur()
+    } catch { setRemoveFailed(true) }
+    finally { setRemoving(false) }
+  }
   const stored = value ? uploads.localPreview?.(value.fileId) : undefined
   const action = t(value ? labels.replace : labels.add)
   return <div role="group" aria-labelledby={ids.label} className="grid min-w-0 content-start gap-2">
@@ -32,28 +55,29 @@ export function CaptureField({ view, labels, thumbnail, edit }: {
       : value && <span className="text-sm font-medium">{t(labels.saved)}</span>}
     {mode !== 'readonly' && <div className="flex min-w-0 flex-wrap items-center gap-2">
       <Dialog.Root open={writable && open} onOpenChange={setOpen}>
-        <Dialog.Trigger asChild><Button ref={trigger} id={ids.input} variant="secondary" disabled={!writable}
+        <Dialog.Trigger asChild><Button ref={trigger} id={ids.input} variant="secondary" disabled={!writable || removing}
           aria-label={action} aria-describedby={control?.['aria-describedby']} aria-invalid={control?.['aria-invalid']}>
           <TextIcon width={16} height={16} />{action}
         </Button></Dialog.Trigger>
         {writable && open && edit(() => setOpen(false))}
       </Dialog.Root>
-      {writable && value && <IconButton label={t(labels.remove)} onClick={() => {
-        uploads.discardLocalPreview?.(value.fileId)
-        onChange(null)
-        onBlur()
-        trigger.current?.focus()
-      }}><TrashIcon width={16} height={16} /></IconButton>}
+      {writable && value && <IconButton label={t(labels.remove)} disabled={removing}
+        onClick={() => { void remove() }}><TrashIcon width={16} height={16} /></IconButton>}
     </div>}
+    {removeFailed && <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{t('form.fileRemoveFailed')}</p>}
     {!stored && !value && mode === 'readonly' && <p className="m-0 text-sm text-(--wf-color-muted)">{t(labels.empty)}</p>}
   </div>
 }
 
 export function useCaptureSave({ onBlur, onChange, uploads, value }: CaptureView, fileName: string, close: () => void) {
   const operation = useRef<AbortController>(null)
+  const prepared = useRef<File>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  useEffect(() => () => operation.current?.abort(), [])
+  useEffect(() => () => {
+    operation.current?.abort()
+    if (prepared.current && uploads.cancel) void uploads.cancel(prepared.current).catch(() => {})
+  }, [uploads])
 
   async function save(render: () => HTMLCanvasElement) {
     if (operation.current) return
@@ -62,13 +86,17 @@ export function useCaptureSave({ onBlur, onChange, uploads, value }: CaptureView
     setBusy(true)
     setFailed(false)
     try {
-      const surface = render()
-      const blob = await new Promise<Blob | null>(resolve => surface.toBlob(resolve, 'image/png'))
-      active.signal.throwIfAborted()
-      if (!blob) throw new Error('Image encoding failed')
-      const file = new File([blob], fileName, { type: blob.type })
-      const saved = await uploads.upload(file, { signal: active.signal, retainLocalPreview: true })
-      active.signal.throwIfAborted()
+      if (prepared.current === null) {
+        const surface = render()
+        const blob = await new Promise<Blob | null>(resolve => surface.toBlob(resolve, 'image/png'))
+        active.signal.throwIfAborted()
+        if (!blob) throw new Error('Image encoding failed')
+        prepared.current = new File([blob], fileName, { type: blob.type })
+      }
+      const saved = await uploads.upload(prepared.current, {
+        signal: active.signal, retainLocalPreview: true, ...(value && { replaceFileId: value.fileId }),
+      })
+      prepared.current = null
       if (value) uploads.discardLocalPreview?.(value.fileId)
       onChange(saved)
       onBlur()
