@@ -1,3 +1,4 @@
+import { v } from '@oxog/vld'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,7 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import {
-  createHttpApp, createPluginAssets, createRespondentStartRoute, createRuntimeLinkRoutes, loadBrowserAssets, loadRuntimeSpa, startServer,
+  createHttpApp, createPluginAssets, createRespondentDraftRoute, createRespondentResumeRoutes, createRespondentStartRoute,
+  createRuntimeLinkRoutes, createRuntimeResumeRoutes, loadBrowserAssets, loadRuntimeSpa, startServer,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -38,6 +40,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     ] : base.pages.map(page => ({ ...page, children: fields.map(node => node.id) }))
     const schema = { ...base, nodes: Object.fromEntries(fields.map(node => [node.id, node])), pages,
       settings: { ...base.settings, mode, ...(mode === 'wizard' && {
+        saveAndResume: { enabled: true, emailLink: true, ttlDays: 2 },
         wizard: { progress: 'steps', allowBack: true, validateOnNext: true, summaryPage: true },
       }) } }
     const fieldPlugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
@@ -64,11 +67,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
       const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const runtime = await loadRuntimeSpa(fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)), assets)
+      let emailed: URL | undefined
+      const delivery = {
+        ready: async () => true,
+        notify: { async send({ data }: { data: unknown }) {
+          emailed = new URL(v.object({ url: v.string() }).parse(data).url)
+          return { providerId: 'fixture' }
+        } },
+      }
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: Buffer.alloc(32, 128) }),
         routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
-          createRespondentStartRoute({ database, kernel })],
+          ...createRuntimeResumeRoutes({ database, requests: kernel.requests, runtime }), createRespondentStartRoute({ database, kernel }),
+          createRespondentDraftRoute({ database, requests: kernel.requests }),
+          ...createRespondentResumeRoutes({ database, kernel, delivery, publicUrl: 'http://127.0.0.1' })],
       })
       const server = await startServer({ kernel, mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, async closeInfrastructure() {} })
       const origin = 'http://127.0.0.1:' + (server.address?.port ?? expect.unreachable('Missing runtime listener'))
@@ -90,6 +103,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           await route.continue()
         })
         const url = origin + '/f/realtime-test/realtime-form'
+        const firstSession = page.waitForResponse(response => response.url().endsWith('/api/public/v1/sessions') && response.status() === 201)
         const document = await page.goto(url)
         expect(document?.status()).toBe(200)
         expect(document?.headers()['cache-control']).toBe('no-store')
@@ -105,6 +119,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         expect(iconResponse.status()).toBe(200)
         expect(iconResponse.headers()['content-type']).toBe('image/png')
         await browserExpect(page.getByRole('heading', { name: 'Realtime form' })).toBeVisible()
+        const saved = v.object({ sessionToken: v.string(), bootstrap: v.object({ session: v.object({ id: v.string() }) }) })
+          .parse(await (await firstSession).json())
         const requestField = page.getByRole('textbox', { name: 'Request' })
         const next = page.getByRole('button', { name: 'Continue' })
         const back = page.getByRole('button', { name: 'Back', exact: true })
@@ -174,6 +190,37 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         expect(await page.locator('script[type="importmap"]').textContent()).not.toContain('@wrongform/plugin-core-fields/runtime')
         expect(await sessions()).toEqual(expect.arrayContaining([{ form_version_id: older }, { form_version_id: newer }]))
         expect(attempts).toEqual([{ version: older, cookie: undefined }, { version: older, cookie: undefined }, { version: newer, cookie: undefined }])
+        if (mode === 'wizard') {
+          const api = origin + '/api/public/v1/sessions'
+          const scoped = api + '/' + saved.bootstrap.session.id
+          const headers = { Authorization: 'Bearer ' + saved.sessionToken }
+          const draft = { pageId: end, values: { request: 'Standing desk', delivery: 'pickup' } }
+          expect((await page.request.put(scoped + '/draft', { headers, data: draft })).status()).toBe(204)
+          expect((await page.request.post(scoped + '/resume-link', { headers, data: { email: 'preview@example.test' } })).status()).toBe(204)
+          const resumeUrl = origin + (emailed ?? expect.unreachable('Expected an emailed resume address')).pathname
+          const head = await page.request.head(resumeUrl)
+          expect(head.status()).toBe(200)
+          expect(head.headers()['referrer-policy']).toBe('no-referrer')
+          const resumed = await browser.newPage({ locale: 'tr-TR', viewport: { width: 390, height: 844 } })
+          try {
+            const exchanges: number[] = []
+            resumed.on('pageerror', failure => errors.push(failure.message))
+            resumed.on('response', response => { if (response.url() === api + '/resume') exchanges.push(response.status()) })
+            expect((await resumed.goto(resumeUrl))?.status()).toBe(200)
+            await browserExpect(resumed.getByRole('heading', { name: 'Continue your form' })).toBeVisible()
+            await browserExpect(resumed.getByRole('textbox')).toHaveCount(0)
+            expect(exchanges).toEqual([])
+            await resumed.getByRole('button', { name: 'Continue form' }).click()
+            await browserExpect(resumed.getByRole('heading', { name: 'Delivery details' })).toBeVisible()
+            await browserExpect(resumed.getByRole('radio', { name: 'Office pickup' })).toBeChecked()
+            expect(exchanges).toEqual([200])
+            expect(resumed.url()).toBe(origin + '/r')
+            await resumed.getByRole('button', { name: 'Back', exact: true }).click()
+            await browserExpect(resumed.getByRole('textbox', { name: 'Request' })).toHaveValue('Standing desk')
+            expect((await resumed.goto(resumeUrl))?.status()).toBe(404)
+            await browserExpect(resumed.getByRole('heading', { name: 'Devam bağlantısı açılamadı' })).toBeVisible()
+          } finally { await resumed.close() }
+        }
         expect(errors).toEqual([])
       } finally { await browser.close(); await server.stop() }
     } finally { await rm(directory, { recursive: true, force: true }) }

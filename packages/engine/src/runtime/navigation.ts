@@ -112,6 +112,16 @@ export class Navigation {
     return target
   }
 
+  restore(page: PageId): void {
+    if (page === this.current()) return
+    const route = this.replay().pages
+    if (!route.has(page)) return
+    for (const step of route) {
+      if (step !== this.current()) this.record(step)
+      if (step === page) break
+    }
+  }
+
   replay(): { pages: ReadonlySet<PageId>; cycle?: PageId; exhausted: boolean } {
     const budget = new EvaluationBudget()
     const pages = new Set<PageId>()

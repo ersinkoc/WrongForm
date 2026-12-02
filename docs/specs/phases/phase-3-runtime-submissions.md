@@ -405,7 +405,7 @@ interface ThemeTokens {
 - Doğrulama: Beş PostgreSQL/HTTP testi, aynı oturumda sayfa ve değer güncellemesi, kilit ve hesaplanan alan denetimi, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T02d — E-postayla devam
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02d1, P3-T02d2
 - Referans: §2.2, `07 §4.5`, ADR 0320
 - İş: Devam adresi ve aynı taslağın yeni oturum kanıtıyla açılması.
@@ -420,12 +420,13 @@ interface ThemeTokens {
 - Doğrulama: Yedi PostgreSQL ve e-posta şablonu testi, iki gerçek Mailpit yapılandırma testi, 1.703 genel test ve SDK API raporu geçti.
 
 ### P3-T02d2 — Devam bağlantısı belgesi ve onay
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02d1, P3-T03b
 - Referans: §2.2, §2.3, `07 §3 ve §4.5`, ADR 0320
 - Dosyalar: Runtime HTML ve React açılışı, SDK, PostgreSQL/Chromium testi
 - İş: Bağlantı önizleme ve açık onay, mevcut taslak adımından doldurmaya devam.
-- Kabul kriterleri: GET ve HEAD kanıtı tüketmez. Açık onay ilk yayın ve taslağın geçerli adımını açar. Süresi bitmiş bağlantı anlaşılır hata gösterir.
+- Kabul kriterleri: GET ve HEAD kanıtı tüketmez. Açık onay ilk yayın ve taslağın geçerli adımını açar. Tüketilen kanıt adres çubuğundan çıkarılır. Süresi bitmiş bağlantı anlaşılır hata gösterir.
+- Doğrulama: 11 motor ve PostgreSQL/Chromium testi, 1.704 genel test ve SDK API raporu geçti.
 
 ### P3-T02e — Dolduran doğrulama kodu
 - [ ] Durum

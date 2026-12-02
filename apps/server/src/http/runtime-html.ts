@@ -31,7 +31,8 @@ const messages = {
   },
 } as const
 
-export async function renderRuntimeLink({ request, cspNonce }: HttpRequest, result: AccessLinkResolution): Promise<Response> {
+export function renderRuntimeLink(event: HttpRequest, result: AccessLinkResolution): Promise<Response> {
+  const { request } = event
   const available = result.kind === 'open' ? result.form.schema.settings : result.kind === 'closed' && result.locale
     ? { locales: result.locales ?? [result.locale], defaultLocale: result.locale } : { locales: ['en', 'tr'], defaultLocale: 'en' }
   const locale = selectRuntimeLocale({ ...available, requested: new URL(request.url).searchParams.get('lang'),
@@ -43,6 +44,28 @@ export async function renderRuntimeLink({ request, cspNonce }: HttpRequest, resu
   const bodyLanguage = custom && result.kind === 'closed' && result.message
     ? (Object.hasOwn(result.message, locale) ? locale : available.defaultLocale) : language
   const message = result.kind === 'open' ? copy.preparing : result.kind === 'closed' ? custom || copy[result.reason] : copy.check
+  const status = result.kind === 'open' ? 200 : result.kind === 'closed' ? 410 : 404
+  return renderNotice(event, { language, title, bodyLanguage, message, status })
+}
+
+export function renderRuntimeResumeUnavailable(event: HttpRequest, status: 404 | 410 | 503): Promise<Response> {
+  const language = selectRuntimeLocale({ locales: ['en', 'tr'], defaultLocale: 'en', requested: null,
+    acceptLanguage: event.request.headers.get('accept-language') }) === 'tr' ? 'tr' : 'en'
+  const title = language === 'tr' ? 'Devam bağlantısı açılamadı' : 'Resume link unavailable'
+  const message = status === 410 ? messages[language].form_closed : status === 503
+    ? (language === 'tr' ? 'Biraz sonra yeniden deneyin.' : 'Try again in a moment.')
+    : (language === 'tr' ? 'Bu bağlantının süresi dolmuş veya bağlantı daha önce kullanılmış olabilir.'
+      : 'This link may have expired or already been used.')
+  return renderNotice(event, { language, title, bodyLanguage: language, message, status })
+}
+
+async function renderNotice({ cspNonce }: HttpRequest, { language, title, bodyLanguage, message, status }: {
+  readonly language: string
+  readonly title: string
+  readonly bodyLanguage: string
+  readonly message: string
+  readonly status: number
+}): Promise<Response> {
   const body = await html`<!doctype html>
 <html lang="${language}">
 <head>
@@ -62,7 +85,7 @@ export async function renderRuntimeLink({ request, cspNonce }: HttpRequest, resu
 <body><main><h1>${title}</h1><p lang="${bodyLanguage}">${message}</p></main></body>
 </html>`
   return new Response(body.toString(), {
-    status: result.kind === 'open' ? 200 : result.kind === 'closed' ? 410 : 404,
+    status,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
   })
 }

@@ -35,6 +35,7 @@ export interface FormEngineInput {
   analysis: FormAnalysis
   registry: EngineRegistry
   context: FormContext
+  initialPage?: PageId
   initialValues?: Readonly<Record<string, unknown>>
   mode?: 'interactive' | 'submission'
   remote?: RemoteState
@@ -100,6 +101,7 @@ export function createFormEngine(input: FormEngineInput): FormEngine {
   const cells = new FormCells(input)
   const navigation = new Navigation(input.schema, input.analysis, page => cells.isPageVisible(page),
     (expression, budget) => cells.evaluate(expression, undefined, undefined, budget))
+  if (input.initialPage && input.schema.settings.mode === 'wizard') navigation.restore(input.initialPage)
   const listeners = new Set<(changes: ChangeSet) => void>()
   const issues = new Map<string, readonly FormIssue[]>()
   const empty = { cells: [], nodes: [], values: [] }

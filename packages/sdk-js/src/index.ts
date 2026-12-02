@@ -146,6 +146,9 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
       const result = await send(collection, 'POST', input, signal, formVersion ? { headers: { 'X-WF-Form-Version': formVersion } } : {})
       return startedRespondent.parse(await result.json())
     },
+    async resume(token: string, signal?: AbortSignal) {
+      return startedRespondent.parse(await (await send(collection + '/resume', 'POST', { token }, signal)).json())
+    },
     async read(id: string, token: string, signal?: AbortSignal) {
       return respondentBootstrap.parse(await (await send(session(id), 'GET', undefined, signal, bearer(token))).json())
     },

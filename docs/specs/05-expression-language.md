@@ -279,7 +279,7 @@ Hata: `{ path: (string|number)[], code: string, message: Text | i18nKey, params?
 
 Sunucu bu fonksiyonu istemciden gelen ham değerler ve oturumun `now_anchor`'ı ile **yeniden** çalıştırır; istemcinin gönderdiği "gizli/görünür" bilgisine güvenmez.
 
-`createFormEngine` varsayılan olarak ziyaret geçmişini tutar. Etkileşimli gönderim, geçerli dalın ziyaret edilmemiş sayfalarını bildirir. Sunucunun `mode: 'submission'` seçeneği ilk görünür sayfadan başlayarak güncel değerlerle rotayı yeniden oynatır. Yalnız bu rotanın sayfaları doğrulanır ve gönderilir. Açık gezinme hedefi gizliyse o hedeften başlayan ilk görünür sayfa kullanılır. Gezinme çevrimi gönderimi engeller.
+`createFormEngine` varsayılan olarak ziyaret geçmişini tutar. Etkileşimli gönderim, geçerli dalın ziyaret edilmemiş sayfalarını bildirir. Sunucunun `mode: 'submission'` seçeneği ilk görünür sayfadan başlayarak güncel değerlerle rotayı yeniden oynatır. Yalnız bu rotanın sayfaları doğrulanır ve gönderilir. Açık gezinme hedefi gizliyse o hedeften başlayan ilk görünür sayfa kullanılır. Gezinme çevrimi gönderimi engeller. Taslak açılırken motor varsa başlangıç sayfasına görünür ve erişilebilir rota üzerinden ilerler. Geçersiz veya erişilemeyen kayıtlı sayfada ilk görünür sayfayı korur.
 
 `interpolate` form dilindeki parçaları metne dönüştürür. `null` boş metin, dizi ve kayıt JSON metnidir. Baskı ve teşekkür bağlamı dışarıdan verilebilir.
 

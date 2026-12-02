@@ -1,12 +1,12 @@
 import { createRespondentClient, WrongformApiError } from '@wrongform/sdk'
 import type { RespondentLocator } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
-import { use } from 'react'
+import { Suspense, use, useState } from 'react'
 import { loadPublishedForm, PublishedFields } from './published-form.js'
 import type { PublishedForm } from './published-form.js'
 
 type Started = Awaited<ReturnType<ReturnType<typeof createRespondentClient>['start']>>
-type RuntimeState = { kind: 'ready'; started: Started; form: PublishedForm } | { kind: 'error'; message: string }
+type RuntimeState = { kind: 'ready'; started: Started; form: PublishedForm } | { kind: 'error'; message: string; retry?: boolean }
 
 const text = {
   en: {
@@ -17,6 +17,10 @@ const text = {
     failed: 'The form could not be opened',
     fields: 'The form fields could not be loaded',
     retry: 'Open again',
+    resumeTitle: 'Continue your form',
+    resumeDetails: 'Open your saved answers on this device.',
+    resumeAction: 'Continue form',
+    resumeUnavailable: 'This resume link is no longer available.',
   },
   tr: {
     loading: 'Form açılıyor…',
@@ -26,6 +30,10 @@ const text = {
     failed: 'Form açılamadı',
     fields: 'Form alanları yüklenemedi',
     retry: 'Tekrar aç',
+    resumeTitle: 'Formunuza devam edin',
+    resumeDetails: 'Kaydettiğiniz yanıtları bu cihazda açın.',
+    resumeAction: 'Forma devam et',
+    resumeUnavailable: 'Bu devam bağlantısı artık kullanılamıyor.',
   },
 } as const
 
@@ -38,6 +46,12 @@ function readLocator(path: string): RespondentLocator | undefined {
   return token ? { token } : undefined
 }
 
+async function openPublished(started: Started, copy: ReturnType<typeof messages>): Promise<RuntimeState> {
+  try {
+    return { kind: 'ready', started, form: await loadPublishedForm(started.bootstrap) }
+  } catch { return { kind: 'error', message: copy.fields } }
+}
+
 export async function beginForm(location: URL): Promise<RuntimeState> {
   const link = readLocator(location.pathname)
   const copy = messages()
@@ -47,13 +61,44 @@ export async function beginForm(location: URL): Promise<RuntimeState> {
     key !== 'lang' && /^[a-z][a-z0-9_]{0,63}$/u.test(key) && value.length <= 4_096 && !value.includes('\0')))
   try {
     const started = await createRespondentClient().start({ link, locale: document.documentElement.lang, prefill }, version)
-    try {
-      return { kind: 'ready', started, form: await loadPublishedForm(started.bootstrap) }
-    } catch { return { kind: 'error', message: copy.fields } }
+    return openPublished(started, copy)
   } catch (error) {
     const status = error instanceof WrongformApiError ? error.status : 0
     return { kind: 'error', message: status === 410 ? copy.closed : status === 404 ? copy.missing : status === 409 ? copy.changed : copy.failed }
   }
+}
+
+export function readResumeToken(path: string): string | undefined {
+  return /^\/r\/([A-Za-z0-9_-]{43})$/u.exec(path)?.[1]
+}
+
+async function resumeForm(token: string): Promise<RuntimeState> {
+  const copy = messages()
+  try {
+    const started = await createRespondentClient().resume(token)
+    window.history.replaceState(null, '', '/r')
+    document.title = started.bootstrap.form.title
+    return openPublished(started, copy)
+  } catch (error) {
+    const status = error instanceof WrongformApiError ? error.status : 0
+    if (status === 401 || status === 410) {
+      return { kind: 'error', message: status === 410 ? copy.closed : copy.resumeUnavailable, retry: false }
+    }
+    return { kind: 'error', message: copy.failed }
+  }
+}
+
+export function ResumeForm({ token }: { readonly token: string }) {
+  const [started, setStarted] = useState<Promise<RuntimeState>>()
+  const copy = messages()
+  if (started) return <Suspense fallback={<OpeningForm />}><SessionShell started={started} /></Suspense>
+  return <main className="mx-auto grid min-h-dvh max-w-lg content-center px-4 py-8 sm:px-8">
+    <div className="grid gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5 shadow-sm sm:p-8">
+      <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">{copy.resumeTitle}</h1>
+      <p className="m-0 text-(--wf-color-muted)">{copy.resumeDetails}</p>
+      <Button className="justify-self-start" onClick={() => { setStarted(resumeForm(token)) }}>{copy.resumeAction}</Button>
+    </div>
+  </main>
 }
 
 export function OpeningForm() {
@@ -64,7 +109,7 @@ export function SessionShell({ started }: { readonly started: Promise<RuntimeSta
   const result = use(started)
   if (result.kind === 'error') return <main className="mx-auto grid max-w-2xl gap-3 p-6">
     <h1 className="m-0 text-2xl font-semibold">{result.message}</h1>
-    <Button className="justify-self-start" onClick={() => window.location.reload()}>{messages().retry}</Button>
+    {result.retry !== false && <Button className="justify-self-start" onClick={() => window.location.reload()}>{messages().retry}</Button>}
   </main>
   return <PublishedFields form={result.form} title={result.started.bootstrap.form.title} />
 }

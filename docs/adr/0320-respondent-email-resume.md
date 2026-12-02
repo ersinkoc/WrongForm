@@ -12,6 +12,8 @@ Gönderim, geçerli oturum bearer kanıtı, kaydedilmiş taslak ve yayında etki
 
 GET ve HEAD onay belgesini gösterir. POST onayı IP başına 30/10 dk ile sınırlıdır. Oturum satırı kilitlenir, bağlantı kanıtı silinir ve bearer özeti yenilenir. İlk yayın, zaman, dil, taslak ve bağlantı kapsamı aynı kalır. Yeni bearer yalnız yanıtta döner.
 
+Onay belgesi kişisel veri ve yanıt içermez. Yalnız oturumun kilitli yayın sürümü için doğrulanmış import map taşır. Başarılı onaydan sonra kanıt adres çubuğundan çıkarılır. Motor kaydedilmiş sayfaya hâlâ erişilebiliyorsa güncel gezinme kurallarıyla ziyaret sırasını ilk sayfadan yeniden kurar.
+
 ## Sonuçlar
 
 Bağlantı tarayıcı önizlemesinde harcanmaz. Yanıt sahibi eski açık sekmeleri kapatıp yeni tarayıcıda devam edebilir.

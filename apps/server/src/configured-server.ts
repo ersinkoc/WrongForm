@@ -25,6 +25,7 @@ import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createFormLinkRoutes } from './services/links/link-routes.js'
 import { createRuntimeLinkRoutes } from './services/links/runtime-link-routes.js'
+import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentReadRoute } from './services/respondent/session-read-route.js'
 import { createRespondentResumeRoutes } from './services/respondent/session-resume-routes.js'
@@ -203,6 +204,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, ...(runtime ? [runtime.route] : []),
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
+          ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           createRespondentStartRoute({ database, kernel, development: options.development === true }),
           createRespondentReadRoute({ database, kernel, development: options.development === true }),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl, development: options.development === true,

@@ -34,10 +34,11 @@ export async function loadPublishedForm(bootstrap: RespondentBootstrap) {
   const { fieldRegistry, engineRegistry, messages } = await registeredRuntime(bootstrap.registry.plugins)
   const { locale, timezone, nowAnchor, id } = bootstrap.session
   const schema = lockedSchema(bootstrap.form.schema, bootstrap.lockedKeys)
+  const initialPage = schema.pages.find(page => page.id === bootstrap.draft?.pageId)?.id
   const { engine, hasUnavailableFields } = createPublishedRendererEngine(schema, engineRegistry, {
     now: nowAnchor, timezone, locale, form: { id: bootstrap.form.id, version: bootstrap.form.version, locale },
     link: bootstrap.linkContext, session: { id, verified: { email: bootstrap.verified.email ?? null, phone: bootstrap.verified.phone ?? null } },
-  }, bootstrap.draft?.values ?? bootstrap.initialValues)
+  }, bootstrap.draft?.values ?? bootstrap.initialValues, initialPage)
   if (!engine) throw new Error('The published form dependencies are unavailable')
   const t = createRuntimeTranslation(locale, messages, bootstrap.messages)
   return { schema, engine, fieldRegistry, locale, t, hasUnavailableFields }

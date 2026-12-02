@@ -62,6 +62,18 @@ test('wizard validates on advance, records the real branch and builds a plain-te
     .toBe('Bekar 2026-11-30 <b>\n')
 })
 
+test('restores a saved wizard step only along the current draft route', () => {
+  const values = { marital_status: 'single', kvkk_consent: true }
+  const restored = engine(exampleSchema, { initialValues: values, initialPage: 'pg_03' })
+  expect(restored.getNavigation()).toEqual({ current: 'pg_03', next: '$submit', previous: 'pg_01', history: ['pg_01', 'pg_03'] })
+  expect(restored.getState().pages.get('pg_03')?.visited).toBe(true)
+  expect(restored.getState().pages.get('pg_02')?.visited).toBe(false)
+  const skipped = engine(exampleSchema, { initialValues: values, initialPage: 'pg_02' })
+  expect(skipped.getNavigation().history).toEqual(['pg_01'])
+  const unknown = engine(exampleSchema, { initialValues: values, initialPage: 'pg_04' })
+  expect(unknown.getNavigation().history).toEqual(['pg_01'])
+})
+
 test('server replay discards hidden, disabled, excess repeat and skipped page data', () => {
   const schema = form([
     node('nd_01', 'switcher'), node('nd_02', 'hidden', { visible: 'false', required: true }),
