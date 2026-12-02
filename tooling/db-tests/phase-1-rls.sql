@@ -18,8 +18,13 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 43 THEN
-    RAISE EXCEPTION 'The core migrations must create 43 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 44 THEN
+    RAISE EXCEPTION 'The core migrations must create 44 tables';
+  END IF;
+  IF has_table_privilege('wrongform_app', 'core.form_version_media', 'UPDATE,DELETE') OR
+     NOT has_table_privilege('wrongform_app', 'core.form_version_media', 'SELECT') OR
+     NOT has_table_privilege('wrongform_app', 'core.form_version_media', 'INSERT') THEN
+    RAISE EXCEPTION 'Tenant connection must read and append published media associations';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.access_links', 'DELETE') OR
      has_column_privilege('wrongform_app', 'core.access_links', 'token_hash', 'UPDATE') THEN
