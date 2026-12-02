@@ -1,4 +1,4 @@
-import { TusRequestError, uploadTusFile } from '@oxog/filekit/tus'
+import { terminateTusUpload, TusRequestError, uploadTusFile } from '@oxog/filekit/tus'
 import { fileRefSchema, type UploadApi } from '@wrongform/plugin-sdk/client'
 
 type FieldPath = readonly (string | number)[]
@@ -24,12 +24,22 @@ function publishedFile(file: File, response: Response) {
   return fileRefSchema.parse({ fileId: id, name: file.name, size: Number(size), mime: headers.get('X-WF-File-Type') })
 }
 
-export function createRespondentUploads(token: string, { endpoint = uploadEndpoint, request, retryDelays }: TransportOptions = {}) {
+export function createRespondentUploads({ id, token }: { readonly id: string; readonly token: string }, { endpoint = uploadEndpoint, request, retryDelays }: TransportOptions = {}) {
   const previews = new Map<string, Blob>()
   const fields = new Map<string, UploadApi>()
+  const headers = { Authorization: `Bearer ${token}` }
+  const connection = { endpoint, headers, ...(request && { request }) }
   const local = {
     localPreview: (fileId: string) => previews.get(fileId),
     discardLocalPreview: (fileId: string) => { previews.delete(fileId) },
+    async remove(fileId: string) {
+      if (!fileIdPattern.test(fileId)) throw new Error('Invalid attachment ID')
+      const origin = new URL(endpoint, globalThis.location?.href)
+      const path = `/api/public/v1/sessions/${encodeURIComponent(id)}/attachments/${encodeURIComponent(fileId)}`
+      const response = await (request ?? fetch)(new URL(path, origin), { method: 'DELETE', headers, redirect: 'error' })
+      if (response.status !== 204) throw new Error('The attachment could not be removed')
+      previews.delete(fileId)
+    },
   }
   const uploads: UploadApi = {
     ...local,
@@ -42,15 +52,23 @@ export function createRespondentUploads(token: string, { endpoint = uploadEndpoi
     const locations = new WeakMap<File, string>()
     const field: UploadApi = {
       ...local,
+      async cancel(file) {
+        const url = locations.get(file)
+        if (url === undefined) return
+        try { await terminateTusUpload(url, connection) } catch (error) {
+          if (!(error instanceof TusRequestError) || ![404, 410].includes(error.status)) throw error
+        }
+        if (locations.get(file) === url) locations.delete(file)
+      },
       async upload(file, options) {
         const fieldKey = path.at(-1)
         if (typeof fieldKey !== 'string') throw new Error('The upload field path is invalid')
         const resumeUrl = locations.get(file)
         try {
           const { response } = await uploadTusFile(file, {
-            endpoint, headers: { Authorization: `Bearer ${token}` }, chunkSize: defaultChunkSize,
+            ...connection, chunkSize: defaultChunkSize,
             metadata: { fieldKey, path: pathJson, name: file.name, mime: file.type },
-            ...(resumeUrl !== undefined && { resumeUrl }), ...(request && { request }), ...(retryDelays && { retryDelays }),
+            ...(resumeUrl !== undefined && { resumeUrl }), ...(retryDelays && { retryDelays }),
             ...(options?.signal && { signal: options.signal }),
             onUploadUrl: url => locations.set(file, url),
             onProgress: ({ uploaded, total }) => options?.onProgress?.(uploaded, total),

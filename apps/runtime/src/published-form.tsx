@@ -105,7 +105,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   readonly onVerified: (result: RespondentVerification) => void
 }) {
   const verification = form.schema.settings.verification
-  const attachments = useMemo(() => createRespondentUploads(session.token), [session.token])
+  const attachments = useMemo(() => createRespondentUploads({ id: session.id, token: session.token }), [session.id, session.token])
   const respondent = createRespondentClient()
   const dataSource: FormViewProps['dataSource'] = (id, params, path) => respondent.readOptions(session.id, session.token, id, path, params)
   const view: Omit<FormViewProps, 'mode'> = {

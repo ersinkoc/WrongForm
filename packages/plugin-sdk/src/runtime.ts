@@ -10,6 +10,8 @@ export interface UploadApi {
     readonly onProgress?: (loaded: number, total: number) => void
     readonly retainLocalPreview?: boolean
   }): Promise<FileRef>
+  cancel?(file: File): Promise<void>
+  remove?(fileId: string): Promise<void>
   localPreview?(fileId: string): Blob | undefined
   discardLocalPreview?(fileId: string): void
 }

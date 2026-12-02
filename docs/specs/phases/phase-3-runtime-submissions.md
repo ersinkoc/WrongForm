@@ -778,6 +778,13 @@ interface ThemeTokens {
 - Kabul kriterleri: Yalnız aynı dolduran oturumu tamamlanan eki dosya kimliğiyle kaldırır. İstek yinelenebilir ve fiziksel nesne korunur.
 - Doğrulama: Üç gerçek PostgreSQL aktarım ve sahiplik testi, 1.763 genel test ve SDK API raporu geçti.
 
+### P3-T05b2c2b — Dosya alanında ilerleme, iptal ve yeniden deneme
+- [x] Durum
+- Bağımlılık: P3-T05b2c1, P3-T05b2c2a
+- Referans: §2.6, `06 §6.2`, ADR 0345
+- İş: Dosya ve görsel alanlarında yükleme ölçüsü ve klavye işlemleri. Başarılı ekleri koru ve kalan dosyaları önceki konumdan dene.
+- Doğrulama: Dört hedef tarayıcı ve HTTP taşıma senaryosu, gerçek üretim yüklemesi, kaybolan yanıt sonrası devam, mobil Axe, 1.766 genel test ve SDK API raporu geçti.
+
 ### P3-T05b2d — İmzalı erişim ve editörde özel dosya seçimi
 - [ ] Durum
 - Bağımlılık: P3-T05b2b

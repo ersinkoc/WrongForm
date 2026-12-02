@@ -9,7 +9,7 @@ import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createPluginAssets, createRespondentStartRoute, createRuntimeLinkRoutes, loadBrowserAssets, loadRuntimeSpa, startServer } from '@wrongform/server'
+import { createHttpApp, createLocalStorage, createPluginAssets, createRespondentStartRoute, createRespondentUploadRoutes, createRuntimeLinkRoutes, loadBrowserAssets, loadRuntimeSpa, startServer } from '@wrongform/server'
 import axe from 'axe-core'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -21,17 +21,20 @@ const runtimeDirectory = fileURLToPath(new URL('../../../apps/runtime/dist/', im
 const plugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
 const fixtureUrl = '/f/realtime-test/realtime-form'
 
-async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, check: (url: string, directory: string) => Promise<void>) {
+async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, check: (url: string, directory: string) => Promise<void>, withAttachment = false) {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 174)
     const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
     const versionId = newId('fv')
     const base = emptySchema('en')
-    const fields = Array.from({ length: fieldCount }, (_, index) => ({
+    const fields = [...Array.from({ length: fieldCount }, (_, index) => ({
       id: newId('nd'), key: 'answer_' + (index + 1), kind: 'field', type: 'core-fields/text', typeVersion: 1,
       props: {}, layout: { span: 12 }, label: { en: `Answer ${index + 1}` }, logic: { required: true },
-    }))
+    })), ...(withAttachment ? [{
+      id: newId('nd'), key: 'receipt', kind: 'field', type: 'core-fields/file', typeVersion: 1,
+      props: { maxFiles: 1, maxSizeMb: 3, accept: ['.txt'] }, layout: { span: 12 }, label: { en: 'Receipt' }, logic: { required: false },
+    }] : [])]
     const page = (name: string, nodes: typeof fields) => ({ id: newId('pg'), title: { en: name }, children: nodes.map(node => node.id) })
     const pages = mode === 'wizard' ? [page('Request details', fields.slice(0, 3)), page('Delivery', fields.slice(3))] : [page('Request details', fields)]
     const schema = { ...base, pages, nodes: Object.fromEntries(fields.map(node => [node.id, node])), settings: { ...base.settings, mode,
@@ -58,7 +61,9 @@ async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, 
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
           routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
-            createRespondentStartRoute({ database, kernel })],
+            createRespondentStartRoute({ database, kernel }), ...(withAttachment ? createRespondentUploadRoutes({
+              database, requests: kernel.requests, completion: kernel, storage: { name: 'local', driver: createLocalStorage(join(directory, 'files')) },
+            }) : [])],
         })
         const server = await startServer({ kernel, mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, async closeInfrastructure() {} })
         try {
@@ -122,6 +127,58 @@ test.runIf(databaseTests)('fills and reviews two production form steps by keyboa
       await auditAccessibility(page)
     } finally { await browser.close() }
   })
+}, 35_000)
+
+test.runIf(databaseTests)('resumes a real browser upload after a lost response and frees the only slot when the file is removed', async () => {
+  await withPublishedForm('single', 0, async url => {
+    const browser = await chromium.launch()
+    let release = () => {}
+    const progressVisible = new Promise<void>(resolve => { release = resolve })
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'en-US', bypassCSP: true })
+      const carried: string[] = []
+      let lost = false
+      let recoveredAt: string | null = null
+      const chunk = 1024 ** 2
+      await page.route('**/api/public/v1/uploads/*', async route => {
+        const request = route.request()
+        if (request.method() === 'HEAD') {
+          const response = await route.fetch()
+          recoveredAt = response.headers()['upload-offset'] ?? null
+          await route.fulfill({ response })
+          return
+        }
+        if (request.method() !== 'PATCH') { await route.continue(); return }
+        const offset = request.headers()['upload-offset'] ?? ''
+        carried.push(offset)
+        if (!lost && offset === '0') {
+          lost = true
+          const accepted = await route.fetch()
+          expect(accepted.status()).toBe(204)
+          await route.abort()
+          return
+        }
+        if (offset === String(chunk)) await progressVisible
+        await route.continue()
+      })
+      await page.goto(url)
+      await browserExpect(page.getByRole('button', { name: 'Choose file', exact: true })).toBeVisible()
+      const input = page.locator('input[type="file"]')
+      await input.setInputFiles({ name: 'receipt.txt', mimeType: 'text/plain', buffer: Buffer.alloc(2 * chunk + 13, 0x61) })
+      const progress = page.getByRole('progressbar', { name: 'Uploading receipt.txt' })
+      await browserExpect(progress).toHaveAttribute('value', String(chunk))
+      expect(recoveredAt).toBe(String(chunk))
+      release()
+      await browserExpect(page.getByText('receipt.txt', { exact: true })).toBeVisible()
+      expect(carried).toEqual(['0', String(chunk), String(2 * chunk)])
+      await page.addScriptTag({ content: axe.source })
+      await auditAccessibility(page)
+      await page.getByRole('button', { name: 'Remove receipt.txt', exact: true }).click()
+      await browserExpect(page.getByText('receipt.txt', { exact: true })).toHaveCount(0)
+      await input.setInputFiles({ name: 'replacement.txt', mimeType: 'text/plain', buffer: Buffer.from('second file') })
+      await browserExpect(page.getByText('replacement.txt', { exact: true })).toBeVisible()
+    } finally { release(); await browser.close() }
+  }, true)
 }, 35_000)
 
 test.runIf(databaseTests && process.env.WRONGFORM_LIGHTHOUSE === '1')('keeps the production runtime inside its Lighthouse and gzip budgets', async () => {
