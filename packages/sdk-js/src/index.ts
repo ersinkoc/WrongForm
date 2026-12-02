@@ -5,9 +5,9 @@ import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, plat
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
-import { formLinkIssuedSchema, formLinkPageSchema, formLinkSchema } from './schemas.js'
+import { bulkFormLinksSchema, formLinkIssuedSchema, formLinkPageSchema, formLinkSchema } from './schemas.js'
 import { aiConnectionSchema, modelPricesSchema, tenantAiSettingsSchema } from './schemas.js'
-import type { FormRestoreInput, ModelPriceInput, TenantAiSelection } from './schemas.js'
+import type { FormLink, FormRestoreInput, ModelPriceInput, TenantAiSelection } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
 interface BlockWrite {
@@ -23,7 +23,8 @@ export { modelPriceInputSchema, tenantAiSelectionSchema } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
 export type { AiConnection, ModelPrice, ModelPriceInput, ModelPrices, TenantAiSelection, TenantAiSettings } from './schemas.js'
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
-export type { BuilderCatalogField, BuilderCatalogValidator, FormLink, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
+export type { BuilderCatalogField, BuilderCatalogValidator, BulkFormLink, FormLink, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
+export { bulkLinkRecipientsSchema } from './schemas.js'
 export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
 
 export function readFormJson(source: string): FormSchema | undefined {
@@ -58,12 +59,16 @@ export interface FormLinkSettings {
   readonly closesAt?: string | null
   readonly maxSubmissions?: number | null
 }
-type FormLinkRecipient = { readonly email: string; readonly name?: string }
+type FormLinkRecipient = NonNullable<FormLink['recipient']>
 export type CreateFormLink = FormLinkSettings & (
   | { readonly kind: 'single_use' | 'expiring' }
   | { readonly kind: 'personal'; readonly recipient: FormLinkRecipient }
 )
 export interface UpdateFormLink extends FormLinkSettings { readonly status?: 'active' | 'paused' }
+export type CreateBulkFormLinks = Pick<FormLinkSettings, 'opensAt' | 'closesAt' | 'maxSubmissions'> & {
+  readonly sendEmail?: boolean
+} & ({ readonly csv: string } | { readonly recipients: readonly FormLinkRecipient[] })
+
 
 export interface TenantPluginPatch { readonly enabled?: boolean; readonly config?: Readonly<Record<string, JsonValue>> }
 export interface FormFilter { readonly q?: string; readonly status?: FormStatus; readonly workspaceId?: string }
@@ -228,6 +233,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       json(send(withCursor(formLinks(id), cursor), 'GET', undefined, signal), formLinkPageSchema),
     createFormLink: (id: string, input: CreateFormLink, key: string, signal?: AbortSignal) =>
       create(formLinks(id), formLinkIssuedSchema, input, key, signal),
+    createBulkFormLinks: (id: string, input: CreateBulkFormLinks, key: string, signal?: AbortSignal) =>
+      create(formLinks(id) + '/bulk', bulkFormLinksSchema, input, key, signal),
     updateFormLink: (id: string, linkId: string, input: UpdateFormLink, etag: string, signal?: AbortSignal) =>
       json(send(resource(formLinks(id), linkId), 'PATCH', input, signal, { headers: { 'If-Match': etag } }), formLinkSchema),
     revokeFormLink: (id: string, linkId: string, etag: string, signal?: AbortSignal) =>

@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { formDetailsPath, navigate, useRoute } from '../../router.js'
+import { BulkLinksDialog } from './bulk-links-dialog.js'
 import { LinkAddress } from './link-address.js'
 import { linkKindMessage, LinkSettings, RevokeLink } from './link-settings.js'
 
@@ -49,13 +50,16 @@ function LinkList({ form, initial, refresh }: { readonly form: FormMetadata; rea
   const { busy, error, run } = useAction()
   const defaultLink = list.items.find(link => link.kind === 'public')
   const others = list.items.filter(link => link.kind !== 'public')
-  function onChange(link: FormLink) {
+  function addLinks(updates: readonly FormLink[]) {
     setList(previous => {
-      const known = previous.items.some(item => item.id === link.id)
-      return { ...previous, items: known ? previous.items.map(item => item.id === link.id ? link : item)
-        : [...previous.items.filter(item => item.kind === 'public'), link, ...previous.items.filter(item => item.kind !== 'public')] }
+      const byId = new Map(updates.map(item => [item.id, item]))
+      const known = new Set(previous.items.map(item => item.id))
+      const [first, ...remainder] = previous.items.map(item => byId.get(item.id) ?? item)
+      const created = updates.filter(item => !known.has(item.id)).toReversed()
+      return { ...previous, items: first ? [first, ...created, ...remainder] : created }
     })
   }
+  const onChange = (link: FormLink) => addLinks([link])
   const actions = { formId: form.id, onChange, refresh }
   return <div className="grid min-w-0 gap-5">
     {defaultLink && <section aria-label={t('share.public')} className="grid min-w-0 gap-4 rounded-xl border border-(--wf-color-border) bg-(--wf-color-background) p-4">
@@ -67,7 +71,10 @@ function LinkList({ form, initial, refresh }: { readonly form: FormMetadata; rea
     <section className="grid min-w-0 gap-3">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-sm font-semibold">{t('share.restricted')}</h3>
-        <LinkSettings {...actions} />
+        <div className="flex flex-wrap gap-2">
+          <BulkLinksDialog formId={form.id} onCreated={addLinks} />
+          <LinkSettings {...actions} />
+        </div>
       </header>
       {others.length ? <ul className="m-0 grid min-w-0 list-none gap-2 p-0">
         {others.map(link => <li key={link.id} className="grid min-w-0 gap-3 rounded-xl border border-(--wf-color-border) p-3">

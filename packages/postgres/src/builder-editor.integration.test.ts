@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -2708,9 +2708,42 @@ async function checkFormSharing(page: Page, formId: string, origin: string) {
   await browserExpect(panel.getByText('Publish this form to start accepting responses.')).toHaveCount(0)
 }
 
+async function checkBulkSharing(page: Page, origin: string) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('link', { name: 'Realtime form', exact: true }).click()
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  const share = page.getByRole('dialog', { name: 'Share form' })
+  await share.getByRole('button', { name: 'Import recipients' }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Import recipients' })
+  const file = dialog.getByLabel('Recipient file')
+  const send = dialog.getByRole('switch', { name: 'Email the links to recipients' })
+  await browserExpect(send).toHaveAttribute('aria-checked', 'false')
+  await file.setInputFiles({ name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from('email,name\r\nfirst@example.test,=2+2\r\nsecond@example.test,Sam\r\n') })
+  await dialog.getByRole('button', { name: 'Create personal links' }).click()
+  await browserExpect(dialog.getByRole('status')).toHaveText('2 personal links ready')
+  expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  const downloading = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: 'Download CSV' }).click()
+  const download = await downloading
+  expect(download.suggestedFilename()).toBe('form-links.csv')
+  const csv = await readFile(await download.path(), 'utf8')
+  expect(csv).toContain('"email","name","url","delivery"\r\n')
+  expect(csv).toContain(`"first@example.test","'=2+2","${origin}/l/`)
+  expect(csv.match(/\/l\/[A-Za-z0-9_-]{43}/gu)).toHaveLength(2)
+  await dialog.getByRole('button', { name: 'Done' }).press('Enter')
+  await browserExpect(dialog).toBeHidden()
+
+  await share.getByRole('button', { name: 'Import recipients' }).click()
+  await file.setInputFiles({ name: 'people.json', mimeType: 'application/json', buffer: Buffer.from('[{"email":"third@example.test"}]') })
+  await dialog.getByRole('button', { name: 'Create personal links' }).click()
+  await browserExpect(dialog.getByRole('status')).toHaveText('1 personal link ready')
+  await browserExpect(dialog.getByText('third@example.test')).toBeVisible()
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'editor load recovery'],
   ['production', 'form sharing'], ['vite', 'form sharing'],
+  ['production', 'bulk sharing'],
   ['production', 'ai generation'], ['vite', 'ai generation'],
   ['production', 'ai command'], ['vite', 'ai command'],
   ['production', 'ai chat'], ['vite', 'ai chat'],
@@ -2795,7 +2828,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         const grantId = newId('wsg')
         const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
         if (scenario === 'template gallery' || scenario === 'ai generation') permissions.push('forms:create')
-        if (scenario === 'form sharing') permissions.push('links:manage')
+        if (scenario === 'form sharing' || scenario === 'bulk sharing') permissions.push('links:manage')
         await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
           SELECT $3, tenant_id, workspace_id, 'role', $4, $5 FROM core.forms WHERE tenant_id = $1 AND id = $2`,
         [tenantId, formId, grantId, roleId, permissions])
@@ -2835,6 +2868,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           } catch (error) {
             const state = await page.locator('body').innerText({ timeout: 3000 })
             throw new Error([new URL(page.url()).pathname, state, ...errors, ...startupFailures].join('\n'), { cause: error })
+          }
+          if (scenario === 'bulk sharing') {
+            await checkBulkSharing(page, origin)
+            expect(errors).toEqual([])
+            return
           }
           if (scenario === 'form sharing') {
             await checkFormSharing(page, formId, origin)

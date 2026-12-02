@@ -244,7 +244,7 @@ interface ThemeTokens {
 ## 3. Görevler
 
 ### P3-T01 — Access link'ler ve link çözümleme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: Faz 2, P3-T01a, P3-T01b, P3-T01c, P3-T01d, P3-T01e
 - Referans: §2.1, `03 §6`, `07 §3, §4.5`
 - İş: Bağlantı oluşturma, yönetim ve anonim çözümleme. Tek kullanımlık bağlantı ikinci kullanımı kabul etmez.
@@ -292,7 +292,7 @@ interface ThemeTokens {
 - Doğrulama: Sekiz PostgreSQL, Mailpit ve SMTP şablonu testi, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T01d — Formun paylaşım arayüzü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T01d1, P3-T01d2
 - Referans: §2.1, `07 §4.5`, ADR 0132
 - İş: Tekil ve toplu paylaşım ekranı.
@@ -306,10 +306,13 @@ interface ThemeTokens {
 - Doğrulama: Vite ve üretim Chromium senaryoları 390 px, klavye, QR pikseli, panoya kopya, tekil ayarlar ve yayın sonrası yol ile geçti. 1.701 genel test ve SDK API raporu geçti.
 
 ### P3-T01d2 — Toplu bağlantı içe ve dışa aktarma
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T01d1, P3-T01c2
-- Referans: §2.1, `07 §4.5`
+- Referans: §2.1, `07 §4.5`, ADR 0307 ve ADR 0308
+- Dosyalar: Yönetim paylaşım paneli, SDK, Chromium kabul testi
 - İş: Alıcıları yükle ve oluşturulan kişisel bağlantıları indir.
+- Kabul kriterleri: CSV ve JSON alıcı dosyası yüklenir. E-posta açıkça seçilir. İlk adresler CSV olarak indirilir ve formül hücreleri güvenli metin biçimindedir.
+- Doğrulama: Form paylaşımı ve CSV/JSON içe aktarımı üç Chromium testinde geçti. İndirilen CSV dosyasındaki adres ve formül hücresi doğrulandı. 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T01e — Public adresler ve erişim durumları
 - [x] Durum

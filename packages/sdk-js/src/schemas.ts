@@ -70,7 +70,7 @@ export type FormTemplateSummary = v.infer<typeof templateSummary>
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 const formLinkDate = v.iso.datetime({ offset: true })
 const formLinkStatus = v.enum(['active', 'paused', 'revoked'])
-const formLinkRecipient = v.object({ email: v.string(), name: v.string().exactOptional() })
+const formLinkRecipient = v.strictObject({ email: v.string(), name: v.string().exactOptional() })
 export const formLinkSchema = v.object({
   id: v.string(), formId: v.string(), kind: v.enum(['public', 'single_use', 'personal', 'expiring']),
   slug: v.string().nullable(), status: formLinkStatus, recipient: formLinkRecipient.nullable(),
@@ -82,6 +82,10 @@ export const formLinkSchema = v.object({
 export const formLinkPageSchema = v.object({ items: v.array(formLinkSchema), nextCursor: v.string().nullable() })
 export const formLinkIssuedSchema = v.object({ link: formLinkSchema, url: v.string().nullable() })
 export type FormLink = v.infer<typeof formLinkSchema>
+export const bulkLinkRecipientsSchema = v.array(formLinkRecipient).min(1).max(200)
+const bulkLinkItemSchema = formLinkIssuedSchema.extend({ delivery: v.enum(['not_requested', 'sent', 'failed', 'replayed']) })
+export const bulkFormLinksSchema = v.object({ items: v.array(bulkLinkItemSchema) })
+export type BulkFormLink = v.infer<typeof bulkLinkItemSchema>
 const builderField = v.object({
   id: v.string().min(1), kind: v.enum(['field', 'display', 'section', 'repeat']),
   version: v.number().int().positive(), category: v.string(), icon: v.string(),
