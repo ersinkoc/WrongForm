@@ -234,7 +234,7 @@ interface BuilderStore {
 
 - Düğümler: sayfalar, kuralı olan veya kurala konu olan node’lar, kullanılan form değişkenleri ve hedef olduğunda gönderim. Kenarlar motor analizindeki yazılmış koşulların bağımlılıklarını ve sıralı `next` dallarını gösterir. Bkz. [ADR 0256](../../adr/0256-builder-logic-graph.md).
 - Yerleşim: kendi katmanlı DAG algoritmamız (`builder-react/src/logic-graph/layout.ts`: katman atama → çaprazlama azaltma (barycenter, 4 tur) → koordinat), SVG çizim, yakınlaştırma/kaydırma.
-- Bir düğüme tıklamak canvas'ta o node'u seçer. Döngü hatası varsa döngü kırmızı çizilir.
+- Bir düğümü etkinleştirmek Tasarım sekmesinde ilgili sayfayı veya alanı açar ve odağı ona taşır. İlgili ifadeler bağlantı listesinde görünür. Döngü kırmızı kenarla ve metinle gösterilir. Radix araç çubuğu yakınlaştırma ve sığdırmayı yönetir. Grafik alanı işaretçiyle veya doğal kaydırmayla gezinilebilir.
 
 ### 2.9 Önizleme ve what-if
 
@@ -1334,12 +1334,13 @@ interface AiProviderDef {
 - Doğrulama: 14 hedef test, iki Chromium senaryosu ve `pnpm verify --maxWorkers=2` ile 1.521 test geçti. Üretim ve Vite düzenleyici koşuları klavyeyle koşul oluşturmayı, kayıt öncesi değişmeyen PostgreSQL revizyonunu, yeniden açılışta aynı karşılaştırmayı, odak dönüşünü ve gerçek önizlemeyi doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T11 — Mantık grafiği görünümü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T10, P2-T11a, P2-T11b
 - Referans: §2.8
 - Dosyalar: `packages/builder-react/src/logic-graph/{layout,graph-view}.tsx`
 - İş: katmanlı yerleşim algoritması, SVG çizim, yakınlaştırma/kaydırma, seçim senkronu, döngü vurgusu.
 - Kabul kriterleri: 200 düğümlü grafik < 200 ms'de yerleşir; çaprazlama sayısı naif sıraya göre en az %30 az (test fixture'ları).
+- Doğrulama: Grafik veri ve yerleşim bütçesi otomatik sınandı. Tasarım ekranına dönüş, sayfa dalları, yakınlaştırma ve döngü görünümü iki gerçek düzenleyici kipinde doğrulandı.
 
 ### P2-T11a — Mantık grafiği verisi ve katmanlı yerleşim
 - [x] Durum
@@ -1351,12 +1352,13 @@ interface AiProviderDef {
 - Doğrulama: 42 hedef Node ve Chromium testi geçti. 200 düğümün yerleşimi 200 ms sınırında kaldı, çaprazlamalar aynı katmanların naif sırasına göre en az yüzde 30 azaldı. Katı analiz döngüyü reddederken grafik kenarları sınıflandırdı. `pnpm verify --maxWorkers=2` 1.617 testle geçti, SDK API raporu temiz ve engine ESM gzip 24.940 B. Yerel denetim Strkit için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T11b — Editörde Mantık grafiği sekmesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T11a, P2-T08
 - Referans: §2.8, ADR 0256
 - Dosyalar: `packages/builder-react/src/logic-graph`, builder sekmeleri, çeviriler ve tarayıcı senaryosu
 - İş: Yerleşimi SVG kenarlar ve odaklanabilir düğmelerle göster. Yakınlaştırma, kaydırma, kenar ayrıntıları ve canvas seçimine bağla.
 - Kabul kriterleri: Fare ve klavyeyle grafik düğümü ilgili sayfa veya alana götürür. 390 piksel görünüm taşmaz. Döngü kenarı görsel ve metinsel olarak ayırt edilir. Grafiği açmak veya gezinmek taslak revizyonunu değiştirmez.
+- Doğrulama: Üretim ve Vite PostgreSQL senaryoları sayfa ve alan odağını, yakınlaştırmayı, kaydırmayı, 390 piksel düzeni, döngü ayrıntılarını ve değişmeyen taslak revizyonunu doğruladı. `pnpm verify --maxWorkers=2` 1.619 testle geçti. Tam PostgreSQL turu 104 başarılı test ve bağımsız bir seçenek odağı hatası döndürdü.
 
 ### P2-T12 — Önizleme ve what-if
 - [x] Durum

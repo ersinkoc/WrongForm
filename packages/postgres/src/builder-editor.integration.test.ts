@@ -477,6 +477,82 @@ async function checkRepeatingGroup(page: Page, canvas: Locator, saved: Locator, 
   expect((await savedEditorDraft(remote)).rev).toBe(original.rev + 2n)
 }
 
+async function checkLogicGraph(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  const fieldLabel = page.getByRole('textbox', { name: 'Field label', exact: true })
+  await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
+  await fieldLabel.fill('Order amount')
+  await fieldLabel.press('Enter')
+  await expect.poll(async () => Object.values((await savedEditorDraft(remote)).schema.nodes).map(node => node.label?.en)).toContain('Order amount')
+  await page.getByRole('button', { name: 'Add page', exact: true }).press('Enter')
+  await browserExpect(canvas.getByRole('button', { name: 'Page 2', exact: true })).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
+  await browserExpect(fieldLabel).toHaveValue('Number')
+  await fieldLabel.fill('Discount amount')
+  await fieldLabel.press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await expect.poll(async () => Object.values((await savedEditorDraft(remote)).schema.nodes).map(node => node.label?.en)).toContain('Discount amount')
+  const initial = await savedEditorDraft(remote)
+  const [first, second] = initial.schema.pages
+  if (!first || !second) expect.unreachable('Expected the graph fixture pages')
+  const amount = Object.values(initial.schema.nodes).find(node => node.label?.en === 'Order amount')
+  const discount = Object.values(initial.schema.nodes).find(node => node.label?.en === 'Discount amount')
+  if (amount?.kind !== 'field' || discount?.kind !== 'field') expect.unreachable('Expected the graph fixture fields')
+  const visibility = `${amount.key} > 10`
+  const branch = `${amount.key} > 20`
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(initial.rev), source: 'user', ops: [
+    { opId: newId('op'), op: { kind: 'node.set', nodeId: discount.id, path: ['logic', 'visible'], value: visibility } },
+    { opId: newId('op'), op: { kind: 'page.set', pageId: first.id, path: ['next'], value: [{ when: branch, goto: second.id }] } },
+  ] }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rev: Number(initial.rev + 2n), rejected: [] } })
+  await page.reload()
+  const graphTab = page.getByRole('tab', { name: 'Logic graph', exact: true })
+  const graph = page.getByRole('tabpanel', { name: 'Logic graph', exact: true })
+  const board = graph.getByRole('region', { name: 'Graph canvas', exact: true })
+  await graphTab.press('Enter')
+  await browserExpect(board.locator('[data-transition]')).toHaveCount(1)
+  await browserExpect(board.locator('[data-transition] text')).toContainText('> 20')
+  const output = graph.locator('output')
+  await browserExpect(output).toHaveText('100%')
+  await graph.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await browserExpect(output).toHaveText('115%')
+  await board.getByRole('button', { name: 'Page 2', exact: true }).click()
+  await browserExpect(page.getByRole('tab', { name: 'Design', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await browserExpect(canvas.getByRole('button', { name: 'Page 2', exact: true })).toHaveAttribute('aria-current', 'page')
+  await graphTab.click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const bounds = await board.boundingBox() ?? expect.unreachable('Expected the graph viewport')
+  const point = { x: bounds.x + bounds.width - 22, y: bounds.y + bounds.height - 30 }
+  await page.mouse.move(point.x, point.y)
+  await page.mouse.down()
+  await page.mouse.move(point.x - 110, point.y, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(() => board.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+  await graph.getByRole('button', { name: 'Fit to view', exact: true }).click()
+  await browserExpect(output).not.toHaveText('100%')
+  expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  const discountNode = board.getByRole('button', { name: 'Discount amount', exact: true })
+  await discountNode.focus()
+  await browserExpect(graph.getByRole('region', { name: 'Connections for Discount amount', exact: true })).toContainText(visibility)
+  await discountNode.press('Enter')
+  const card = canvas.getByRole('button', { name: 'Select Discount amount', exact: true })
+  await browserExpect(card).toHaveAttribute('aria-pressed', 'true')
+  await browserExpect(card).toBeFocused()
+  expect((await savedEditorDraft(remote)).rev).toBe(initial.rev + 2n)
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(initial.rev + 2n), source: 'user', ops: [
+    { opId: newId('op'), op: { kind: 'node.set', nodeId: discount.id, path: ['logic', 'value'], value: amount.key } },
+    { opId: newId('op'), op: { kind: 'node.set', nodeId: amount.id, path: ['logic', 'value'], value: discount.key } },
+  ] }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rev: Number(initial.rev + 4n), rejected: [] } })
+  await graphTab.click()
+  await browserExpect(graph.getByRole('status').filter({ hasText: 'Circular dependency' })).toBeVisible()
+  expect(await board.locator('[data-cycle]').count()).toBeGreaterThanOrEqual(2)
+  await board.getByRole('button', { name: 'Order amount', exact: true }).focus()
+  await browserExpect(graph.getByRole('region', { name: 'Connections for Order amount', exact: true })
+    .getByText('Circular dependency', { exact: true }).first()).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(initial.rev + 4n)
+}
+
 async function checkInspectorCoverage(page: Page, canvas: Locator, saved: Locator, formId: string,
   remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
@@ -1886,6 +1962,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
   ['production', 'repeats'], ['vite', 'repeats'],
+  ['production', 'logic graph'], ['vite', 'logic graph'],
   ['production', 'inspector coverage'], ['vite', 'inspector coverage'],
   ['production', 'content blocks'], ['vite', 'content blocks'],
   ['production', 'validation rules'], ['vite', 'validation rules'],
@@ -2015,6 +2092,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'repeats') {
             await checkRepeatingGroup(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'logic graph') {
+            await checkLogicGraph(page, canvas, draft, remote)
             expect(errors).toEqual([])
             return
           }

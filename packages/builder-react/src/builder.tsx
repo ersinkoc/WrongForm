@@ -1,8 +1,8 @@
 import { createBuilderStore, emptyOperators, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, repeatedFields, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, textSchema, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
-import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
+import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, LogicGraphNode, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
-import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
+import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, PulseIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { CanvasDragProvider, CanvasPaper, DesignCanvas } from './canvas.js'
 import { DraftCheck } from './draft-check.js'
@@ -13,6 +13,7 @@ import type { FieldSpan } from './field-resize.js'
 import { FieldTypeSettings } from './field-type.js'
 import { FormLanguages } from './form-languages.js'
 import { languageName } from './language-name.js'
+import { LogicGraphView } from './logic-graph/graph-view.js'
 import type { OutlineEntry } from './outline.js'
 import { PageSettings } from './page-settings.js'
 import { PageStrip } from './page-strip.js'
@@ -98,7 +99,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const compact = useSyncExternalStore(subscribeCompact, compactMode, () => false)
   const { schema, pending, recovery, selection } = snapshot
   const [requestedPage, setPage] = useState<PageId | null>(null)
-  const [mode, setMode] = useState<'design' | 'preview'>('design')
+  const [mode, setMode] = useState<'design' | 'logic' | 'preview'>('design')
   const [flow, setFlow] = useState(false)
   const [previewWidth, setPreviewWidth] = useState<PreviewWidth>('desktop')
   const [requestedPreviewLanguage, setPreviewLanguage] = useState<string>()
@@ -463,6 +464,20 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     focusAfterRemove={() => (compact ? drawerClose.current : inspectorTitle.current)?.focus()} />
   const pageStrip = { pages: schema.pages, selected: pageId, locale: localeOfForm, choose: choosePage, t }
 
+  function openGraphNode(node: LogicGraphNode) {
+    if (node.kind === 'page') {
+      choosePage(node.id)
+      setMode('design')
+      requestAnimationFrame(() => { canvasRef.current?.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus() })
+    }
+    if (node.kind === 'field') {
+      locate(node.id)
+      setMode('design')
+      if (!engine && compact && edit) showDrawer('inspector')
+      requestAnimationFrame(() => { focusField(node.id) })
+    }
+  }
+
   function restartPreview(values?: PreviewScenario['values']) {
     setPreviewValues(values)
     bumpPreviewRun(previous => previous + 1)
@@ -470,7 +485,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
 
   return <main className={styles.editor} aria-label={t('builder.title')} ref={editorRef}>
     <Tabs.Root value={mode} onValueChange={value => {
-      setMode(value === 'preview' ? 'preview' : 'design')
+      setMode(value === 'preview' || value === 'logic' ? value : 'design')
       if (value !== 'preview') setPreviewValues(undefined)
       setDrawer(null)
     }} className={styles.shell}>
@@ -483,6 +498,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
         </div>
         <Tabs.List className={styles.modeTabs} aria-label={t('builder.views')}>
           <Tabs.Trigger value="design"><GridIcon width={16} height={16} />{t('builder.design')}</Tabs.Trigger>
+          <Tabs.Trigger value="logic"><PulseIcon width={16} height={16} />{t('builder.logicGraph')}</Tabs.Trigger>
           <Tabs.Trigger value="preview"><FileIcon width={16} height={16} />{t('builder.preview')}</Tabs.Trigger>
         </Tabs.List>
         <div className={styles.toolbarActions}>
@@ -565,6 +581,10 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             </aside>}
           </div>
         </CanvasDragProvider>
+      </Tabs.Content>
+
+      <Tabs.Content value="logic" className={styles.modePanel}>
+        <LogicGraphView schema={schema} registry={engineRegistry} locale={localeOfForm} selected={selected?.id ?? pageId} open={openGraphNode} t={t} />
       </Tabs.Content>
 
       <Tabs.Content value="preview" className={styles.modePanel}>
