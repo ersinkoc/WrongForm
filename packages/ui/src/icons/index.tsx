@@ -113,6 +113,10 @@ export function MailIcon(props: IconProps) {
   return <Icon {...props}><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></Icon>
 }
 
+export function PhoneIcon(props: IconProps) {
+  return <Icon {...props}><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M10.5 6h3M12 18h.01" /></Icon>
+}
+
 export function ToggleIcon(props: IconProps) {
   return <Icon {...props}><rect x="2" y="6" width="20" height="12" rx="6" /><circle cx="8" cy="12" r="3" /></Icon>
 }

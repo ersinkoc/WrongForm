@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.14.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.15.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -1313,6 +1313,30 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(email).not.toHaveAttribute('aria-invalid', 'true')
           await browserExpect(email).toHaveValue('Ada+forms@example.test')
           expect(await revision()).toBe(beforeEmail)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Phone number', exact: true }).press('Enter')
+          await expect.poll(revision).toBe(beforeEmail + 1n)
+          const [phoneDefinition] = await pool.query(`
+            SELECT n.value->'sensitive' AS sensitive
+            FROM core.forms f CROSS JOIN LATERAL jsonb_each(f.draft_schema->'nodes') n
+            WHERE f.tenant_id = $1 AND f.id = $2 AND n.value->>'type' = 'core-fields/phone'
+          `, [tenantId, formId])
+          expect(phoneDefinition?.sensitive).toBe(true)
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const phone = page.getByRole('textbox', { name: 'Phone number', exact: true })
+          await browserExpect(phone).toHaveAttribute('type', 'tel')
+          await browserExpect(phone).toHaveAttribute('inputmode', 'tel')
+          await browserExpect(phone).toHaveAttribute('autocomplete', 'tel')
+          await browserExpect(phone).toHaveAccessibleDescription('Include + and the country code.')
+          await phone.fill('2025550146')
+          await phone.press('Tab')
+          await browserExpect(phone).toHaveAttribute('aria-invalid', 'true')
+          await phone.fill('+1 (202) 555-0146')
+          await browserExpect(phone).toHaveValue('+1 (202) 555-0146')
+          await phone.press('Tab')
+          await browserExpect(phone).not.toHaveAttribute('aria-invalid', 'true')
+          await browserExpect(phone).toHaveValue('+12025550146')
+          expect(await revision()).toBe(beforeEmail + 1n)
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
           await page.getByRole('button', { name: 'Add Switch', exact: true }).press('Enter')
           await browserExpect(draft).toBeVisible()

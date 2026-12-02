@@ -5,6 +5,7 @@ import { dateField } from './types/date.js'
 import { emailField } from './types/email.js'
 import { multiselectField } from './types/multiselect.js'
 import { numberField } from './types/number.js'
+import { phoneField } from './types/phone.js'
 import { radioField } from './types/radio.js'
 import { ratingField } from './types/rating.js'
 import { scaleField } from './types/scale.js'
@@ -28,6 +29,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(timeField)
   fields.register(dateField)
   fields.register(emailField)
+  fields.register(phoneField)
   fields.register(toggleField)
   fields.register(checkboxField)
   fields.register(urlField)

@@ -282,6 +282,8 @@ Puan seçimleri yatay başlar ve denetim genişliğine göre bir sonraki sıraya
 
 `core-fields/email` adresin çevresindeki boşlukları kaldırır ve alan adını küçük harfe çevirir. Yerel bölümün yazımı korunur. Biçim denetimi tarayıcı ve sunucuda ortak tanımdan gelir. Katalogdaki `pii` işareti yeni alanı `sensitive` başlatır. Teslimat doğrulaması ve geçici e-posta politikası ayrı aşamada eklenir. Bkz. [ADR 0198](../adr/0198-core-email-field.md).
 
+Telefon alanının ilk sürümü ülke kodu içeren uluslararası gösterimi kabul eder. Yazım ayırıcıları kaldırılır ve değer `+` ile 2–15 ASCII rakam olarak saklanır. Ülke meta verisiyle ulusal biçim, ülkeler listesi ve doğrulama ayrı katkılarla etkinleştirilir. Bkz. [ADR 0209](../adr/0209-international-phone-field.md).
+
 `core-fields/toggle` açık ve kapalı yanıtları boolean olarak saklar. Yanıtsız değer `null` kalır. İsteğe bağlı `onLabel` ve `offLabel`, yanıtın yanında gösterilen metinlerdir. Zorunlu, yanıtsız anahtar kapalı yanıtı doğrudan seçebilir. Bkz. [ADR 0199](../adr/0199-boolean-switch.md).
 
 `core-fields/checkbox` onay metnini `Text` olarak taşır. `[etiket](https://example.test)` ve HTTP karşılığı bağlantıya dönüşür. Zorunlu onay için `true` gerekir. İsteğe bağlı, kaldırılmış onay `false` olarak kaydolabilir. Bkz. [ADR 0200](../adr/0200-core-consent-checkbox.md).

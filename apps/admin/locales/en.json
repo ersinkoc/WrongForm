@@ -628,6 +628,8 @@
   "form.dateYear": "Year",
   "form.clearDate": "Clear date",
   "form.keepSwitchOff": "Keep off",
+  "form.phoneExample": "+1 202 555 0146",
+  "form.phoneCountryCode": "Include + and the country code.",
   "form.repeatActions": "Row actions",
   "form.repeatAdd": "Add row",
   "form.repeatGroup": "Repeated fields",

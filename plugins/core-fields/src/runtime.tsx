@@ -9,6 +9,7 @@ import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
 import type { DateProps } from './types/date.js'
 import type { EmailProps } from './types/email.js'
+import type { PhoneProps } from './types/phone.js'
 import type { ShortTextProps } from './types/text.js'
 import type { LongTextProps } from './types/textarea.js'
 import type { TimeProps } from './types/time.js'
@@ -79,6 +80,17 @@ function EmailInput(field: FieldRendererProps<EmailProps, string>) {
   return <Input {...control} type="email" inputMode="email" autoComplete="email" />
 }
 
+function PhoneInput(field: FieldRendererProps<PhoneProps, string>) {
+  const control = useTextControl(field)
+  const hint = !control.disabled && !control.readOnly ? `${field.ids.input}-country-code` : undefined
+  const description = [control['aria-describedby'], hint].filter(Boolean).join(' ')
+  return <div style={{ display: 'grid', gap: 'var(--wf-space-1)' }}>
+    <Input {...control} type="tel" inputMode="tel" autoComplete="tel"
+      placeholder={control.placeholder ?? field.t('form.phoneExample')} aria-describedby={description || undefined} />
+    {hint && <small id={hint} style={{ color: 'var(--wf-color-muted)' }}>{field.t('form.phoneCountryCode')}</small>}
+  </div>
+}
+
 function ToggleInput(field: FieldRendererProps<ToggleProps, boolean>) {
   const { ids, value, props, state } = field
   const control = useRef<HTMLButtonElement>(null)
@@ -116,6 +128,7 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('date', DateInput)
   ctx.fields.registerRenderer('url', UrlInput)
   ctx.fields.registerRenderer('email', EmailInput)
+  ctx.fields.registerRenderer('phone', PhoneInput)
   ctx.fields.registerRenderer('toggle', ToggleInput)
   ctx.fields.registerRenderer('checkbox', ConsentControl)
 })

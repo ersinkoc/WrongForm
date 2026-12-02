@@ -628,6 +628,8 @@
   "form.dateYear": "Yıl",
   "form.clearDate": "Tarihi temizle",
   "form.keepSwitchOff": "Kapalı bırak",
+  "form.phoneExample": "+90 5xx xxx xx xx",
+  "form.phoneCountryCode": "+ işaretini ve ülke kodunu ekle.",
   "form.repeatActions": "Satır işlemleri",
   "form.repeatAdd": "Satır ekle",
   "form.repeatGroup": "Tekrarlanan alanlar",
