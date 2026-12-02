@@ -33,6 +33,8 @@ export { comparisonOperators, emptyOperators, equalityOperators, invalidFieldExp
 export type { RuleError, RuleField, RuleSetting, VisualRule, VisualRuleGroup, VisualRuleTree } from './client/visual-rule.js'
 export { ruleReferences } from './client/rule-references.js'
 export type { RuleReference } from './client/rule-references.js'
+export { pageFlow, planPageFlow, samePageFlow } from './client/page-flow.js'
+export type { PageFlowDraft, PageFlowError } from './client/page-flow.js'
 export type { BuilderField } from './client/palette.js'
 export type { BuilderProperty } from './client/catalog-properties.js'
 export { choiceListSchema } from './client/catalog-properties.js'

@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderField, newBuilderPage, paletteLabel, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderField, newBuilderPage, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, FormSchema, Node, NodeId, NodeRegistry, Op, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -381,7 +381,14 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             <section className={styles.canvas} aria-label={t('builder.canvas')} ref={canvasRef}>
               <div className={styles.canvasTop}>
                 <PageStrip {...pageStrip} sortable={edit && schema.pages.length > 1} actions={edit && <>
-                  {page && <PageSettings key={page.id} page={page} locale={localeOfForm} save={save} t={t} />}
+                  {page && <PageSettings key={page.id} page={page} pages={schema.pages} locale={localeOfForm} save={save} t={t}
+                    references={() => ruleReferences(store.getSnapshot().schema, undefined, engineRegistry)}
+                    highlightReference={setReferencedField} saveFlow={(original, draft) => {
+                      const result = planPageFlow(store.getSnapshot().schema, page.id, original, draft, engineRegistry)
+                      if ('error' in result) return result
+                      if (result.ops.length) save(result.ops, t('builder.applyPageFlow'))
+                      return null
+                    }} />}
                   <IconButton label={t('builder.addPage')} onClick={addPage}><AddIcon width={17} height={17} /></IconButton>
                 </>} />
                 {compact && <Button variant="secondary" onClick={() => showDrawer('palette')}>

@@ -912,14 +912,65 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
             txId: newId('tx'), source: 'user', baseRev: flowBase.data.rev, ops: [
               { opId: newId('op'), op: { kind: 'form.set', path: ['settings', 'wizard'],
                 value: { progress: 'steps', validateOnNext: true, allowBack: true, summaryPage: false } } },
-              { opId: newId('op'), op: { kind: 'page.set', pageId: startPage.id, path: ['next'],
-                value: [{ when: `${contactField.key} == "Skip"`, goto: '$submit' }] } },
               { opId: newId('op'), op: { kind: 'node.set', nodeId: contactField.id, path: ['label', 'tr'], value: 'İlgili kişi' } },
               { opId: newId('op'), op: { kind: 'page.set', pageId: startPage.id, path: ['description', 'en'], value: 'Tell us who to contact.' } },
             ],
           }, flowSignal)
-          expect(flowChange.data?.applied).toHaveLength(4)
+          expect(flowChange.data?.applied).toHaveLength(3)
           await page.reload()
+          await page.getByRole('button', { name: 'Page 1', exact: true }).click()
+          await pageSettings.press('Enter')
+          await pageSettingsDialog.getByRole('tab', { name: 'Page flow', exact: true }).press('Enter')
+          const pageVisibility = pageSettingsDialog.getByRole('textbox', { name: 'Show this page when', exact: true })
+          const applyFlow = pageSettingsDialog.getByRole('button', { name: 'Apply page flow', exact: true })
+          const beforePageFlow = await revision()
+          await pageVisibility.fill('5')
+          await applyFlow.press('Enter')
+          await browserExpect(pageVisibility).toHaveAttribute('aria-invalid', 'true')
+          expect(await revision()).toBe(beforePageFlow)
+          const concurrentSignal = AbortSignal.timeout(10_000)
+          const concurrentBase = await remote.getDraft(concurrentSignal)
+          if (!concurrentBase.success) throw new Error('Expected the draft before a concurrent page change')
+          const concurrentFlow = await remote.submit({
+            txId: newId('tx'), source: 'user', baseRev: concurrentBase.data.rev, ops: [
+              { opId: newId('op'), op: { kind: 'page.set', pageId: startPage.id, path: ['visible'], value: 'not false' } },
+            ],
+          }, concurrentSignal)
+          expect(concurrentFlow.data?.applied).toHaveLength(1)
+          await browserExpect(pageSettingsDialog.getByText('Someone updated this page flow while you were editing.')).toBeVisible()
+          await browserExpect(applyFlow).toBeDisabled()
+          await pageSettingsDialog.getByRole('button', { name: 'Load the saved flow', exact: true }).press('Enter')
+          await browserExpect(pageVisibility).toHaveValue('not false')
+          await pageVisibility.fill('true')
+          const addBranch = pageSettingsDialog.getByRole('button', { name: 'Add branch', exact: true })
+          await addBranch.press('Enter')
+          const firstBranch = pageSettingsDialog.getByRole('group', { name: 'Branch 1', exact: true })
+          await firstBranch.getByRole('textbox', { name: 'Branch condition', exact: true }).fill('false')
+          await firstBranch.getByRole('combobox', { name: 'Continue to', exact: true }).press('Enter')
+          await page.getByRole('option', { name: 'Page 2', exact: true }).press('Enter')
+          await addBranch.press('Enter')
+          const secondBranch = pageSettingsDialog.getByRole('group', { name: 'Branch 2', exact: true })
+          const secondBranchCondition = secondBranch.getByRole('textbox', { name: 'Branch condition', exact: true })
+          await browserExpect(secondBranchCondition).toBeFocused()
+          await secondBranchCondition.selectText()
+          await secondBranchCondition.press('Control+Space')
+          await page.getByRole('menuitem', { name: /Contact name/u }).press('Enter')
+          await browserExpect(secondBranchCondition).toHaveValue(contactField.key)
+          await secondBranchCondition.fill(`${contactField.key} == "Skip"`)
+          await secondBranch.getByRole('button', { name: 'Move up', exact: true }).press('Enter')
+          await browserExpect(firstBranch.getByRole('textbox', { name: 'Branch condition', exact: true })).toBeFocused()
+          await browserExpect(firstBranch.getByRole('combobox', { name: 'Continue to', exact: true })).toHaveText('Submit the form')
+          await browserExpect(secondBranch.getByRole('combobox', { name: 'Continue to', exact: true })).toHaveText('Page 2')
+          await applyFlow.press('Enter')
+          await browserExpect(pageSettingsDialog).toHaveCount(0)
+          await expect.poll(revision).toBe(beforePageFlow + 3n)
+          await pageUndo.press('Enter')
+          await expect.poll(revision).toBe(beforePageFlow + 5n)
+          const undoneFlow = await remote.getDraft(AbortSignal.timeout(10_000))
+          expect(undoneFlow.data?.schema.pages[0]).toMatchObject({ visible: 'not false' })
+          expect(undoneFlow.data?.schema.pages[0]?.next).toBeUndefined()
+          await page.getByRole('button', { name: 'Redo', exact: true }).press('Enter')
+          await expect.poll(revision).toBe(beforePageFlow + 7n)
           const beforeLanguages = await revision()
           const openLanguages = page.getByRole('button', { name: 'Form languages', exact: true })
           await openLanguages.press('Enter')

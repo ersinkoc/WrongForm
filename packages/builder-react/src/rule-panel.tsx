@@ -1,13 +1,10 @@
 import { readRuleConstant, readVisualRuleTree, ruleSyntaxIssue } from '@wrongform/builder-core'
 import type { emptyOperators, Node, NodeId, RuleError, RuleField, RuleReference, RuleSetting } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { Accordion, Button, Field, Tabs } from '@wrongform/ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Accordion, Button, Tabs } from '@wrongform/ui'
+import { useMemo, useState } from 'react'
 import { canEditVisualRule, VisualRuleForm } from './visual-rule-form.js'
-import { completionRange, insertRuleReference } from './wfx-completion.js'
-import type { CompletionRange } from './wfx-completion.js'
-import { WfxInput } from './wfx-input.js'
-import { WfxReferenceMenu } from './wfx-reference-menu.js'
+import { WfxField } from './wfx-field.js'
 
 interface FieldLogicProps {
   readonly logic: Node['logic']
@@ -73,6 +70,7 @@ function RulePanel(props: RulePanelProps) {
   </Tabs.Root>
 }
 
+
 function RuleExpression({ source, visual, apply, label, locale, references, highlightReference, t }: {
   readonly source: string
   readonly visual: boolean
@@ -85,68 +83,16 @@ function RuleExpression({ source, visual, apply, label, locale, references, high
 }) {
   const [value, setValue] = useState(source)
   const [error, setError] = useState<RuleError | null>(null)
-  const [completion, setCompletion] = useState<{ range: CompletionRange; choices: readonly RuleReference[] } | null>(null)
-  const input = useRef<HTMLTextAreaElement>(null)
-  const returnSelection = useRef<{ start: number; end: number } | null>(null)
-  useEffect(() => () => highlightReference(undefined), [highlightReference])
   const issue = ruleSyntaxIssue(value)
-  let feedback: string | undefined
-  if (issue) {
-    const lines = value.slice(0, issue.start).split('\n')
-    feedback = t('builder.ruleSyntax', { line: lines.length, column: (lines.at(-1)?.length ?? 0) + 1 })
-  } else if (error) feedback = t(error === 'cycle' ? 'builder.ruleCycle' : 'builder.ruleExpressionType')
+  const feedback = error ? t(error === 'cycle' ? 'builder.ruleCycle' : 'builder.ruleExpressionType') : undefined
 
-  function showReferences(complete: boolean) {
-    const start = input.current?.selectionStart ?? value.length
-    const end = input.current?.selectionEnd ?? start
-    const range = completionRange(value, start, end, complete)
-    const prefix = range.prefix.toLowerCase()
-    returnSelection.current = complete ? { start, end } : null
-    setCompletion({ range, choices: references().filter(reference => reference.name.toLowerCase().startsWith(prefix)) })
-  }
-
-  function chooseReference(reference: RuleReference) {
-    if (!completion) return
-    const next = insertRuleReference(value, completion.range, reference)
-    setValue(next.value)
-    setError(null)
-    returnSelection.current = { start: next.caret, end: next.caret }
-  }
-
-  function restoreCaret(event: Event) {
-    const selection = returnSelection.current
-    const control = input.current
-    returnSelection.current = null
-    if (!selection || !control) return
-    event.preventDefault()
-    control.focus()
-    control.setSelectionRange(selection.start, selection.end)
-  }
-
-  return <form className="grid min-w-0 gap-3" onSubmit={event => {
+  return <form onSubmit={event => {
     event.preventDefault()
     if (!issue && value !== source) setError(apply(value))
   }}>
-    <Field label={t('builder.ruleExpression')} error={feedback}
-      description={visual ? undefined : t('builder.ruleRequiresExpression')}>
-      {control => <WfxInput {...control} ref={input} value={value} highlight={issue?.code !== 'expr.too_long'}
-        aria-keyshortcuts="Control+Space" onChange={event => {
-          setValue(event.currentTarget.value)
-          setError(null)
-        }} onKeyDown={event => {
-          if (event.code !== 'Space' || !event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return
-          event.preventDefault()
-          if (!event.repeat) showReferences(true)
-        }} />}
-    </Field>
-    <div className="flex flex-wrap gap-2">
-      <Button variant="secondary" type="submit" disabled={issue !== undefined || value === source}>{label}</Button>
-      <WfxReferenceMenu open={completion !== null} references={completion?.choices ?? []} locale={locale} t={t}
-        onOpenChange={open => {
-          if (open) showReferences(false)
-          else { setCompletion(null); highlightReference(undefined) }
-        }}
-        onChoose={chooseReference} onHighlight={highlightReference} onCloseAutoFocus={restoreCaret} />
-    </div>
+    <WfxField label={t('builder.ruleExpression')} value={value} error={feedback}
+      description={visual ? undefined : t('builder.ruleRequiresExpression')}
+      change={next => { setValue(next); setError(null) }} locale={locale} references={references} highlightReference={highlightReference} t={t}
+      actions={<Button variant="secondary" type="submit" disabled={issue !== undefined || value === source}>{label}</Button>} />
   </form>
 }

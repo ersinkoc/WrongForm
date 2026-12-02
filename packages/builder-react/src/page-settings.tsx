@@ -1,18 +1,20 @@
-import type { FormSchema, Op } from '@wrongform/builder-core'
-import type { FormViewProps } from '@wrongform/renderer'
-import { Button, CloseIcon, Dialog, Field, IconButton, Input, MoreIcon, Textarea } from '@wrongform/ui'
+import type { FormSchema, Op, PageFlowDraft, PageFlowError } from '@wrongform/builder-core'
+import { Button, CloseIcon, Dialog, Field, IconButton, Input, MoreIcon, Tabs, Textarea } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import styles from './builder.module.css'
+import { PageFlowSettings } from './page-flow-settings.js'
+import type { WfxReferenceProps } from './wfx-field.js'
 
 const pageText = ['title', 'description'] as const
 type PageText = typeof pageText[number]
 
-export function PageSettings({ page, locale, save, t }: {
+export function PageSettings({ page, pages, save, saveFlow, ...references }: WfxReferenceProps & {
   readonly page: FormSchema['pages'][number]
-  readonly locale: string
+  readonly pages: FormSchema['pages']
   readonly save: (ops: readonly Op[], label: string) => void
-  readonly t: FormViewProps['t']
+  readonly saveFlow: (original: PageFlowDraft, draft: PageFlowDraft) => PageFlowError | null
 }) {
+  const { locale, t } = references
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Partial<Record<PageText, string>>>({})
   const titleInput = useRef<HTMLInputElement>(null)
@@ -51,19 +53,34 @@ export function PageSettings({ page, locale, save, t }: {
         <Dialog.Title>{t('builder.pageSettings')}</Dialog.Title>
         <Dialog.Close asChild><IconButton label={t('builder.closePanel')}><CloseIcon width={18} height={18} /></IconButton></Dialog.Close>
       </div>
-      <form className="grid gap-3" onSubmit={event => { event.preventDefault(); apply() }}>
-        <Field label={t('builder.pageTitle')}>{control => <Input {...control} ref={titleInput}
-          value={draft.title ?? page.title?.[locale] ?? ''} onChange={event => {
-            const title = event.currentTarget.value
-            setDraft(previous => ({ ...previous, title }))
-          }} />}</Field>
-        <Field label={t('builder.pageDescription')}>{control => <Textarea {...control} rows={4}
-          value={draft.description ?? page.description?.[locale] ?? ''} onChange={event => {
-            const description = event.currentTarget.value
-            setDraft(previous => ({ ...previous, description }))
-          }} />}</Field>
-        <Button className="justify-self-start" type="submit">{t('builder.applyPageChanges')}</Button>
-      </form>
+      <Tabs.Root defaultValue="content" className="grid gap-4">
+        <Tabs.List aria-label={t('builder.pageSettings')}>
+          <Tabs.Trigger value="content">{t('builder.pageContent')}</Tabs.Trigger>
+          <Tabs.Trigger value="flow">{t('builder.pageFlow')}</Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="content">
+          <form className="grid gap-3" onSubmit={event => { event.preventDefault(); apply() }}>
+            <Field label={t('builder.pageTitle')}>{control => <Input {...control} ref={titleInput}
+              value={draft.title ?? page.title?.[locale] ?? ''} onChange={event => {
+                const title = event.currentTarget.value
+                setDraft(previous => ({ ...previous, title }))
+              }} />}</Field>
+            <Field label={t('builder.pageDescription')}>{control => <Textarea {...control} rows={4}
+              value={draft.description ?? page.description?.[locale] ?? ''} onChange={event => {
+                const description = event.currentTarget.value
+                setDraft(previous => ({ ...previous, description }))
+              }} />}</Field>
+            <Button className="justify-self-start" type="submit">{t('builder.applyPageChanges')}</Button>
+          </form>
+        </Tabs.Content>
+        <Tabs.Content value="flow" forceMount className="data-[state=inactive]:hidden">
+          <PageFlowSettings page={page} pages={pages} {...references} apply={(original, draft) => {
+            const error = saveFlow(original, draft)
+            if (!error) setOpen(false)
+            return error
+          }} />
+        </Tabs.Content>
+      </Tabs.Root>
     </Dialog.Content>
   </Dialog.Root>
 }

@@ -25,9 +25,9 @@ function describe({ params, returns, variadic }: ExprFunctionSignature): string 
   return `(${args}) → ${typeof returns === 'function' ? 'unknown' : typeName(returns)}`
 }
 
-export function ruleReferences(schema: FormSchema, target: NodeId, registry: EngineRegistry): readonly RuleReference[] {
+export function ruleReferences(schema: FormSchema, target: NodeId | undefined, registry: EngineRegistry): readonly RuleReference[] {
   const scope = [...nodesInScope(schema.nodes, schema.pages.flatMap(page => page.children))]
-  if (!scope.some(node => node.id === target && node.kind === 'field')) return []
+  if (target !== undefined && !scope.some(node => node.id === target && node.kind === 'field')) return []
   const fields: RuleReference[] = scope.flatMap(node => {
     if (node.id === target || node.kind !== 'field' && node.kind !== 'repeat') return []
     const definition = registry.fields.get(node.type)

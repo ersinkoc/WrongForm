@@ -217,6 +217,7 @@ interface BuilderStore {
 - Zorunluluk aynı görsel alt kümeyi kullanır. Mantık sekmesinde görünürlük ve zorunluluk ayrı Radix accordion bölümleridir. Koşul etkin olduğunda genel ayarlardaki anahtar düzenleme yerini belirtir. Bkz. [ADR 0182](../../adr/0182-visual-field-required.md).
 - Statik tek seçimli referanslar karşılaştırma değerini seçenek etiketiyle gösterir ve kuralda aynı seçeneğin kararlı değerini kullanır. Silinmiş seçenek karşılaştırması yeni bir seçim yapılana kadar saklanır. Bkz. [ADR 0189](../../adr/0189-choice-values-in-visual-rules.md).
 - Statik çoklu seçimli referanslar, bir kalıcı seçeneğin seçili olup olmadığını `in` ve `not in` ile denetler. Boş seçim hiçbir seçeneği içermez. Bkz. [ADR 0192](../../adr/0192-multiple-choice-rules.md).
+- Sayfa ayarlarının Akış sekmesi sayfa görünürlüğünü ve sıralı dalları ortak WFX denetimiyle düzenler. Dal hedefi seçili sayfa veya gönderimdir. Eşleşme yoksa bir sonraki görünür sayfa açılır. Eşzamanlı akış düzenlemesi varsa mevcut kayıt korunur. Bkz. [ADR 0221](../../adr/0221-page-routing-controls.md).
 
 ### 2.8 Mantık görünümü
 
@@ -920,7 +921,7 @@ interface AiProviderDef {
 
 ### P2-T10 — Kural editörü
 - [ ] Durum
-- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f, P2-T10g, P2-T10h, P2-T10i, P2-T10j, P2-T10k, P2-T10l
+- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f, P2-T10g, P2-T10h, P2-T10i, P2-T10j, P2-T10k, P2-T10l, P2-T10m
 - Referans: §2.7, `05`
 - Dosyalar: `packages/builder-react/src/logic/{rule-editor,visual,expression-input,autocomplete,ast-visual}.tsx`
 - İş: görsel ↔ ifade modu, otomatik tamamlama, satır içi tanılama, referans vurgulama, canvas mantık rozetleri ve bağımlılık vurgusu.
@@ -1033,6 +1034,15 @@ interface AiProviderDef {
 - İş: Ana gruba tek seviyede iç grup ekle. Koşul ve grubun sonucunu tersine çevir. Aynı bağlacı kullanan iki seviyeyi parantezle koru.
 - Kabul kriterleri: İç grubun bağlacı üst gruptan bağımsızdır. Geçerli görsel ağaç WFX kaynağına dönüşüp geri açılır. Bir koşula indirgenen grup sadeleşir. Üçüncü grup seviyesi ve görsel alt kümeye uymayan ifadeler İfade sekmesinde açılır.
 - Doğrulama: 500 görsel ağaç gidiş dönüşü ve 54 hedef test geçti. Üretim ve Vite Chromium koşuları iç grubu eklemeyi, tersleme ile değişen önizleme görünürlüğünü, grubun tekrar açılmasını ve tek koşula sadeleşmesini gerçek taslakta doğruladı. `pnpm verify --maxWorkers=2` 1.503 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T10m — Sayfa akışını düzenle
+- [x] Durum
+- Bağımlılık: P2-T08aj, P2-T10l, P2-T12a
+- Referans: §2.7, §2.9, `04 §5`, `05 §4`, ADR 0221
+- Dosyalar: builder-core sayfa akış planı, builder-react ayarlar ve ortak WFX denetimi, yönetim çevirileri, Chromium düzenleyici senaryosu
+- İş: Sayfa ayarlarında görünürlük ifadesini, dal koşullarını, hedef sayfayı ve sıralamayı düzenle. Dal listesine gönderim hedefini ekle.
+- Kabul kriterleri: Hatalı veya boolean olmayan ifade kaydolmaz. Geçerli akış tek geçmiş adımında saklanır ve geri alınır. İlk eşleşen kural önizlemede uygulanır. Kural olmadığında sonraki görünür sayfa kullanılır. Klavyeyle sıralanabilir. Eşzamanlı kayıt düzenleme sırasında görünür ve korunur.
+- Doğrulama: 16 hedef test, iki Chromium senaryosu ve `pnpm verify --maxWorkers=2` ile 1.521 test geçti. Üretim ve Vite düzenleyici koşuları tip hatasını, eşzamanlı akışın yeniden yüklenmesini, WFX başvurusunu, klavyeyle dal sıralamayı, tek adımda geri almayı ve gerçek motor önizlemesini doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T11 — Mantık grafiği görünümü
 - [ ] Durum
