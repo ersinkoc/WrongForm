@@ -8,6 +8,7 @@ import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { formBuilderPath, formDetailsPath, formDetailsPattern, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { CreateFormDialog } from './create-dialog.js'
+import { FormShareDialog } from './share-dialog.js'
 import { FormStatusBadge } from './status.js'
 import { FormVersions } from './versions.js'
 
@@ -38,6 +39,7 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
   const canEdit = useWorkspacePermission('forms:edit', form.workspaceId)
   const canArchive = useWorkspacePermission('forms:delete', form.workspaceId)
   const canCreate = useWorkspacePermission('forms:create')
+  const canManageLinks = useWorkspacePermission('links:manage', form.workspaceId)
   const [copy, setCopy] = useState<FormMetadata | null>(null)
   const canReadCopy = useWorkspacePermission('forms:read', copy?.workspaceId)
   const canEditCopy = useWorkspacePermission('forms:edit', copy?.workspaceId)
@@ -65,6 +67,7 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
       <a href={formBuilderPath(form.id)} className={`${styles.primaryLink} ms-auto rounded-lg px-4 py-2 font-semibold`}>
         {t(canEdit ? 'builder.open' : 'builder.view')}
       </a>
+      {canManageLinks && <FormShareDialog form={form} />}
       {canCreate && <CreateFormDialog duplicate={form} onCreated={setCopy} />}
     </div>
     {copy && <div className="flex flex-wrap items-center gap-3 text-sm">

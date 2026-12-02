@@ -14,6 +14,7 @@ interface PublicationProps {
   readonly locate: (id: NodeId) => void
   readonly focusField: (id: NodeId) => boolean
   readonly onPublished: () => void
+  readonly shareHref?: string
   readonly t: FormViewProps['t']
 }
 
@@ -22,7 +23,7 @@ type PublicationState =
   | { readonly kind: 'invalid'; readonly issues: readonly DraftCheckIssue[] }
   | { readonly kind: 'published'; readonly version: number; readonly warnings: readonly DraftCheckIssue[] }
 
-export function Publication({ publish, rev, disabled, nodes, label, locate, focusField, onPublished, t }: PublicationProps) {
+export function Publication({ publish, rev, disabled, nodes, label, locate, focusField, onPublished, shareHref, t }: PublicationProps) {
   const [state, setState] = useState<PublicationState>({ kind: 'ready' })
   const [draftRev, setDraftRev] = useState(rev)
   const [notes, setNotes] = useState('')
@@ -88,6 +89,7 @@ export function Publication({ publish, rev, disabled, nodes, label, locate, focu
         <p className={styles.checkEmpty} role="status"><CheckIcon width={19} height={19} />
           {t('builder.publishedVersion', { version: state.version })}
         </p>
+        {shareHref && <a className="w-fit font-semibold" href={shareHref}>{t('share.open')}</a>}
         {state.warnings.length > 0 && <DraftIssues issues={state.warnings} nodes={nodes} label={label} locate={locateIssue} t={t} />}
       </div> : <form className="grid gap-3" onSubmit={event => { event.preventDefault(); submit() }}>
         {stale && <p role="status">{t('builder.publishStale')}</p>}

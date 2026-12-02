@@ -57,6 +57,7 @@ export interface BuilderProps {
   readonly canComment?: boolean
   readonly canPublish: boolean
   readonly published?: boolean
+  readonly publicationShareHref?: string
   readonly locale: string
   readonly t: FormViewProps['t']
   readonly translatePreview?: (locale: string) => FormViewProps['t']
@@ -105,7 +106,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, locale, t, translatePreview }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -629,6 +630,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
           {canPublish && <Publication publish={transport.publishDraft} rev={snapshot.rev}
             disabled={pending.length > 0 || fatal || recovery.length > 0}
             onPublished={() => setPublishedDuringSession(true)}
+            {...(publicationShareHref && { shareHref: publicationShareHref })}
             nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />}
         </div>
       </header>

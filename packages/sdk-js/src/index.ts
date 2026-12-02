@@ -5,6 +5,7 @@ import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, plat
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
+import { formLinkIssuedSchema, formLinkPageSchema, formLinkSchema } from './schemas.js'
 import { aiConnectionSchema, modelPricesSchema, tenantAiSettingsSchema } from './schemas.js'
 import type { FormRestoreInput, ModelPriceInput, TenantAiSelection } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
@@ -22,7 +23,7 @@ export { modelPriceInputSchema, tenantAiSelectionSchema } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
 export type { AiConnection, ModelPrice, ModelPriceInput, ModelPrices, TenantAiSelection, TenantAiSettings } from './schemas.js'
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
-export type { BuilderCatalogField, BuilderCatalogValidator, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
+export type { BuilderCatalogField, BuilderCatalogValidator, FormLink, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
 export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
 
 export function readFormJson(source: string): FormSchema | undefined {
@@ -50,6 +51,20 @@ export interface TenantSettingsPatch {
   readonly name?: string
   readonly settings?: { readonly locale?: string; readonly timezone?: string; readonly branding?: { readonly primary?: string | null; readonly primaryContrast?: string | null } }
 }
+export interface FormLinkSettings {
+  readonly prefill?: Readonly<Record<string, JsonValue>>
+  readonly lockedKeys?: readonly string[]
+  readonly opensAt?: string | null
+  readonly closesAt?: string | null
+  readonly maxSubmissions?: number | null
+}
+type FormLinkRecipient = { readonly email: string; readonly name?: string }
+export type CreateFormLink = FormLinkSettings & (
+  | { readonly kind: 'single_use' | 'expiring' }
+  | { readonly kind: 'personal'; readonly recipient: FormLinkRecipient }
+)
+export interface UpdateFormLink extends FormLinkSettings { readonly status?: 'active' | 'paused' }
+
 export interface TenantPluginPatch { readonly enabled?: boolean; readonly config?: Readonly<Record<string, JsonValue>> }
 export interface FormFilter { readonly q?: string; readonly status?: FormStatus; readonly workspaceId?: string }
 export interface AuditFilter {
@@ -133,6 +148,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   }
 
   const resource = (collection: string, id: string) => `${collection}/${encodeURIComponent(id)}`
+  const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
   const grants = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/grants`
   const platformTenants = '/api/platform/v1/tenants'
   const ownerInvitation = (id: string) => `${resource(platformTenants, id)}/owner-invitation`
@@ -208,6 +224,14 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     duplicateForm: (id: string, input: { readonly title: string; readonly workspaceId: string }, key: string) =>
       create(`${resource('/forms', id)}/duplicate`, formMetadata, input, key),
     form: (id: string, signal?: AbortSignal) => revision(send(resource('/forms', id), 'GET', undefined, signal), formMetadata),
+    formLinks: (id: string, cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor(formLinks(id), cursor), 'GET', undefined, signal), formLinkPageSchema),
+    createFormLink: (id: string, input: CreateFormLink, key: string, signal?: AbortSignal) =>
+      create(formLinks(id), formLinkIssuedSchema, input, key, signal),
+    updateFormLink: (id: string, linkId: string, input: UpdateFormLink, etag: string, signal?: AbortSignal) =>
+      json(send(resource(formLinks(id), linkId), 'PATCH', input, signal, { headers: { 'If-Match': etag } }), formLinkSchema),
+    revokeFormLink: (id: string, linkId: string, etag: string, signal?: AbortSignal) =>
+      json(send(resource(formLinks(id), linkId), 'DELETE', undefined, signal, { headers: { 'If-Match': etag } }), formLinkSchema),
     formVersions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(`${resource('/forms', id)}/versions`, cursor), 'GET', undefined, signal), formVersionsSchema),
     formVersion: (id: string, versionId: string, signal?: AbortSignal) =>

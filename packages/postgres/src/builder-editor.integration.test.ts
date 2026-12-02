@@ -2632,8 +2632,85 @@ async function checkHiddenField(page: Page, canvas: Locator, saved: Locator, rem
     .toMatchObject({ success: true, data: { pluginLock: { 'core-fields': fields.version } } })
 }
 
+async function checkFormSharing(page: Page, formId: string, origin: string) {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('link', { name: 'Realtime form', exact: true }).click()
+  const share = page.getByRole('button', { name: 'Share', exact: true })
+  await share.press('Enter')
+  const panel = page.getByRole('dialog', { name: 'Share form' })
+  const publicUrl = origin + '/f/realtime-test/realtime-form'
+  const publicSection = panel.getByRole('region', { name: 'Public link' })
+  await browserExpect(panel.getByText('Publish this form to start accepting responses.')).toBeVisible()
+  await browserExpect(panel.getByRole('textbox', { name: 'Link address' })).toHaveValue(publicUrl)
+  await panel.getByRole('button', { name: 'Copy link' }).click()
+  await browserExpect(panel.getByRole('status')).toHaveText('Link copied')
+  expect(await page.evaluate(() => {
+    const browser = navigator as unknown as { clipboard: { readText(): Promise<string> } }
+    return browser.clipboard.readText()
+  })).toBe(publicUrl)
+  await panel.getByRole('button', { name: 'Show QR code' }).click()
+  const qr = panel.getByRole('img', { name: 'QR code for the link' })
+  await browserExpect(qr).toBeVisible()
+  expect(await qr.evaluate(node => {
+    const canvas = node as unknown as {
+      getContext(kind: '2d'): { getImageData(x: number, y: number, width: number, height: number): { data: Uint8ClampedArray } } | null
+    }
+    const context = canvas.getContext('2d')
+    return context !== null && context.getImageData(16, 16, 1, 1).data[0] === 0 &&
+      context.getImageData(0, 0, 1, 1).data[0] === 255
+  })).toBe(true)
+  expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+
+  await publicSection.getByRole('button', { name: 'Pause link' }).click()
+  await browserExpect(publicSection.getByText('Paused', { exact: true })).toBeVisible()
+  await publicSection.getByRole('button', { name: 'Enable link' }).click()
+  await browserExpect(publicSection.getByText('Enabled', { exact: true })).toBeVisible()
+  await publicSection.getByRole('button', { name: 'Link settings' }).click()
+  const settings = page.getByRole('dialog', { name: 'Link settings' })
+  await settings.getByRole('spinbutton', { name: 'Response limit' }).fill('12')
+  await settings.getByRole('button', { name: 'Save' }).click()
+  await browserExpect(publicSection.getByText('0 / 12 responses')).toBeVisible()
+
+  await panel.getByRole('button', { name: 'Create a link' }).click()
+  const create = page.getByRole('dialog', { name: 'Create a link' })
+  await create.getByRole('button', { name: 'Create link', exact: true }).click()
+  const issued = create.getByRole('textbox', { name: 'Link address' })
+  await browserExpect(issued).toHaveValue(/\/l\/[A-Za-z0-9_-]{43}$/u)
+  await browserExpect(issued).toBeFocused()
+  const tokenUrl = await issued.inputValue()
+  await create.getByRole('button', { name: 'Done' }).press('Enter')
+  await browserExpect(create).toBeHidden()
+  await browserExpect(panel.getByRole('textbox', { name: 'Link address' })).toHaveValue(publicUrl)
+  const singleUse = panel.getByRole('listitem').filter({ hasText: 'Single use' })
+  await browserExpect(singleUse.getByText('0 / 1 responses')).toBeVisible()
+  await singleUse.getByRole('button', { name: 'Revoke' }).click()
+  const confirm = page.getByRole('alertdialog', { name: 'Revoke link?' })
+  await confirm.getByRole('button', { name: 'Revoke' }).press('Enter')
+  await browserExpect(singleUse.getByText('Revoked', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await browserExpect(panel).toBeHidden()
+  await browserExpect(share).toBeFocused()
+  const inputs = await page.locator('input').all()
+  expect(await Promise.all(inputs.map(input => input.inputValue()))).not.toContain(tokenUrl)
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('link', { name: 'Open editor' }).click()
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  const publish = page.getByRole('button', { name: 'Publish', exact: true })
+  await browserExpect(publish).toBeEnabled()
+  await publish.click()
+  const publication = page.getByRole('dialog', { name: 'Publish form' })
+  await publication.getByRole('button', { name: 'Publish version' }).click()
+  await publication.getByRole('link', { name: 'Share', exact: true }).click()
+  await browserExpect(page).toHaveURL(origin + '/admin/forms/' + formId + '?share=1')
+  await browserExpect(panel.getByRole('textbox', { name: 'Link address' })).toHaveValue(publicUrl)
+  await browserExpect(panel.getByText('Publish this form to start accepting responses.')).toHaveCount(0)
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'editor load recovery'],
+  ['production', 'form sharing'], ['vite', 'form sharing'],
   ['production', 'ai generation'], ['vite', 'ai generation'],
   ['production', 'ai command'], ['vite', 'ai command'],
   ['production', 'ai chat'], ['vite', 'ai chat'],
@@ -2718,6 +2795,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         const grantId = newId('wsg')
         const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
         if (scenario === 'template gallery' || scenario === 'ai generation') permissions.push('forms:create')
+        if (scenario === 'form sharing') permissions.push('links:manage')
         await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
           SELECT $3, tenant_id, workspace_id, 'role', $4, $5 FROM core.forms WHERE tenant_id = $1 AND id = $2`,
         [tenantId, formId, grantId, roleId, permissions])
@@ -2757,6 +2835,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           } catch (error) {
             const state = await page.locator('body').innerText({ timeout: 3000 })
             throw new Error([new URL(page.url()).pathname, state, ...errors, ...startupFailures].join('\n'), { cause: error })
+          }
+          if (scenario === 'form sharing') {
+            await checkFormSharing(page, formId, origin)
+            expect(errors).toEqual([])
+            return
           }
           if (scenario === 'ai generation') {
             await checkAiGeneration(page, pool, tenantId)

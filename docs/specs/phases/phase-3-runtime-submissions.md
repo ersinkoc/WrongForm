@@ -295,10 +295,12 @@ interface ThemeTokens {
 - İş: Tekil ve toplu paylaşım ekranı.
 
 ### P3-T01d1 — Paylaşım bağlantısı, QR ve durum
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T01c1
-- Referans: §2.1, `07 §4.5`, ADR 0132, ADR 0304
-- İş: Linki kopyala, QR kodunu göster, süre ve kullanım sınırını yönet.
+- Referans: §2.1, `07 §4.5`, ADR 0132, ADR 0304, ADR 0305
+- İş: Form detayındaki Paylaş paneli ve yayın sonrası editör eylemi. Adresi kopyala, QR kodunu göster, süre, durum ve kullanım sınırını yönet.
+- Kabul kriterleri: Yalnız yetkili kullanıcı paylaşımı açar. Yayın sonrası Paylaş panelini açar. Dar ekranda kopyalama, QR, tek kullanımlık adresin ilk gösterimi ve iptal çalışır.
+- Doğrulama: Vite ve üretim Chromium senaryoları 390 px, klavye, QR pikseli, panoya kopya, tekil ayarlar ve yayın sonrası yol ile geçti. 1.701 genel test ve SDK API raporu geçti.
 
 ### P3-T01d2 — Toplu bağlantı içe ve dışa aktarma
 - [ ] Durum

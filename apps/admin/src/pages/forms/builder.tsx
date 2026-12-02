@@ -8,7 +8,7 @@ import '@wrongform/renderer/styles.css'
 import { RequestError, useActiveTenantId, useApi, useCurrentUserId, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
-import { formBuilderPattern, formDetailsPath, matchPath, useRoute } from '../../router.js'
+import { formBuilderPattern, formDetailsPath, formSharePath, matchPath, useRoute } from '../../router.js'
 import { loadBuilderModules } from './builder-modules.js'
 import { EditorRecovery, EditorStartupError, editorStep } from './editor-recovery.js'
 
@@ -64,6 +64,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   const canRead = useWorkspacePermission('forms:read', workspaceId)
   const canComment = useWorkspacePermission('forms:comment', workspaceId)
   const canPublish = useWorkspacePermission('forms:publish', workspaceId)
+  const canManageLinks = useWorkspacePermission('links:manage', workspaceId)
   const tenantPermissions = useTenantPermissions()
   const canSaveBlocks = tenantPermissions.includes('blocks:manage')
   const requestAiEdit = useCallback<NonNullable<BuilderProps['requestAiEdit']>>(
@@ -96,5 +97,6 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
     {...(tenantPermissions.includes('tenant:read') && { aiSettingsHref: '/admin/settings/ai' })}
     canPublish={canPublish && (form.status === 'draft' || form.status === 'published')}
     published={form.currentVersionId !== null}
+    {...(canManageLinks && { publicationShareHref: formSharePath(id) })}
     t={translate(locale, t)} translatePreview={language => translate(language, previewI18n[languageOf(language)].t)} />
 }

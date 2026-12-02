@@ -1,7 +1,7 @@
 import { WrongformApiError } from '@wrongform/sdk'
 import type { TotpEnrollment } from '@wrongform/sdk'
-import { Button, createQrMatrix, Field, Input } from '@wrongform/ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button, createQrMatrix, Field, Input, QrCode } from '@wrongform/ui'
+import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
@@ -29,23 +29,6 @@ function SetupForm({ enrollment, onConfirmed }: { readonly enrollment: TotpEnrol
   const { t } = useMessages()
   const { busy, error, run } = useAction()
   const matrix = useMemo(() => createQrMatrix(enrollment.uri), [enrollment.uri])
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const modulePixels = 4
-  const quietModules = 4
-  const side = matrix ? (matrix.size + quietModules * 2) * modulePixels : 0
-  useEffect(() => {
-    const context = canvas.current?.getContext('2d')
-    if (!matrix || !context) return
-    context.fillStyle = '#fff'
-    context.fillRect(0, 0, side, side)
-    context.fillStyle = '#000'
-    for (const [index, dark] of matrix.modules.entries()) {
-      if (!dark) continue
-      const x = index % matrix.size + quietModules
-      const y = Math.floor(index / matrix.size) + quietModules
-      context.fillRect(x * modulePixels, y * modulePixels, modulePixels, modulePixels)
-    }
-  }, [matrix, side])
   const submit = (event: FormEvent<HTMLFormElement>) => {
     const code = inputCode(event)
     void run(async () => { onConfirmed((await client.confirmTotp(code)).recoveryCodes) })
@@ -53,7 +36,7 @@ function SetupForm({ enrollment, onConfirmed }: { readonly enrollment: TotpEnrol
   return <>
     <PageHeading>{t('auth.setup')}</PageHeading>
     <p>{t(matrix ? 'auth.setupQrHelp' : 'auth.setupHelp')}</p>
-    {matrix && <canvas ref={canvas} role="img" aria-label={t('auth.setupQr')} className={styles.authQr} width={side} height={side} />}
+    {matrix && <QrCode matrix={matrix} label={t('auth.setupQr')} className={styles.authQr} />}
     <a className={styles.secondaryLink} href={enrollment.uri}>{t('auth.setupAction')}</a>
     <Field label={t('auth.setupKey')}>{control => <Input {...control} value={enrollment.secret} readOnly className={styles.mono} />}</Field>
     <form onSubmit={submit} aria-busy={busy} className={styles.form}>

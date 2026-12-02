@@ -60,6 +60,8 @@ Public slug ve token adresleri yönetim oturumu istemez. Bilinmeyen bağlantı 4
 
 Düzenleyicide tasarım ve deneme önizlemesi aynı belge içinde çalışır. Tasarım kaydı taslak op uçlarını kullanır. Önizleme değerleri tarayıcı belleğinde tutulur. Dar ekrandaki palet ve alan ayarları erişilebilir dialog olarak açılır. Bkz. [ADR 0161](../adr/0161-designed-form-workspace.md).
 
+Form detayında Paylaş, bağlantı yönetme izniyle açılan bir dialog'dur. Başarılı yayından sonra editördeki Paylaş eylemi aynı paneli açar. Public adres kopyalanabilir ve yerel QR kodu gösterilebilir. Tokenlı adres yalnız oluşturma sonucu açıkken gösterilir. Bkz. [ADR 0305](../adr/0305-form-share-panel.md).
+
 Yönetim uygulaması `/admin/login`, `/admin/account/security`, `/admin/invitations/accept`, `/admin/settings/general`, `/admin/settings/plugins`, `/admin/settings/audit` ve `/admin/platform/tenants` yollarını tanır. Giriş, geçerli uygulama içi dönüş yolunu korur. Tenant seçimi başarılı olduktan sonra tarayıcı geçerli uygulama yoluna yeni belge isteği yapar. Menü ve sayfa erişimi `/api/v1/me` izinlerinden hesaplanır. Davet kanıtı bağlantı fragment'inden okunur ve yalnız kullanıcının onayından sonra kabul ucuna gönderilir.
 
 İlk yönetici kurulumu açıksa düz giriş sayfası `/admin/setup` yoluna yönlendirir. Kurulum tamamlandıysa veya bu dağıtımda kapalıysa kurulum sayfası girişe döner. Başarılı hesap oluşturma sonrasında kullanıcı normal giriş ve MFA akışını izler.
