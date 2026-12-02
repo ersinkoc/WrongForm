@@ -95,6 +95,7 @@ const coreFiles = [
   '0026_ai_usage.sql',
   '0027_ai_pricing.sql',
   '0028_access_links.sql',
+  '0029_respondent_sessions.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

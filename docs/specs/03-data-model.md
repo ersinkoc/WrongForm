@@ -252,7 +252,8 @@ core.form_versions (
   plugin_lock jsonb NOT NULL,          -- {"core-fields":"1.4.0","locale-tr":"1.2.0"}
   draft_rev bigint NOT NULL, notes text,
   published_by text NOT NULL, published_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (form_id, version), FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
+  UNIQUE (form_id, version), UNIQUE (tenant_id, form_id, id),
+  FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
 )
 core.blocks (
   id text PK, tenant_id text NOT NULL, name text NOT NULL, description text NOT NULL,
@@ -304,22 +305,28 @@ core.access_links (
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'revoked')),
   created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, slug), UNIQUE (tenant_id, id),
+  UNIQUE (tenant_id, form_id, id),
   FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
 )
 -- Her form için bir public bağlantı. Public satır slug, diğer satırlar yalnız token özeti taşır.
 -- Single-use sınırı 1. Expiring satırında kapanış zamanı zorunlu.
 core.respondent_sessions (
   id text PK, tenant_id text NOT NULL, form_id text NOT NULL, form_version_id text NOT NULL,
-  link_id text NOT NULL REFERENCES core.access_links,
-  now_anchor timestamptz NOT NULL,     -- engine'e verilen $now; istemci ve sunucu aynı değeri kullanır
-  resume_token_hash text UNIQUE, verified jsonb NOT NULL DEFAULT '{}',   -- {"email":"a@b.c","at":"..."}
-  ip_hash text, ua_hash text, locale text NOT NULL,
-  started_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz NOT NULL DEFAULT now()
+  link_id text NOT NULL, token_hash text NOT NULL UNIQUE,
+  now_anchor timestamptz NOT NULL,     -- engine'e verilen $now
+  initial_values jsonb NOT NULL DEFAULT '{}', locked_keys text[] NOT NULL DEFAULT '{}',
+  resume_token_hash text UNIQUE, verified jsonb NOT NULL DEFAULT '{}',
+  ip_hash text, ua_hash text, locale text NOT NULL, expires_at timestamptz NOT NULL,
+  started_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, id),
+  FOREIGN KEY (tenant_id, form_id, link_id) REFERENCES core.access_links (tenant_id, form_id, id),
+  FOREIGN KEY (tenant_id, form_id, form_version_id) REFERENCES core.form_versions (tenant_id, form_id, id)
 )
 core.respondent_drafts (
-  session_id text PK REFERENCES core.respondent_sessions, tenant_id text NOT NULL,
+  session_id text PK, tenant_id text NOT NULL,
   values jsonb NOT NULL, current_page_id text, updated_at timestamptz NOT NULL DEFAULT now(),
-  expires_at timestamptz NOT NULL
+  expires_at timestamptz NOT NULL,
+  FOREIGN KEY (tenant_id, session_id) REFERENCES core.respondent_sessions (tenant_id, id)
 )
 core.submissions (
   id text PK, tenant_id text NOT NULL, form_id text NOT NULL, form_version_id text NOT NULL,

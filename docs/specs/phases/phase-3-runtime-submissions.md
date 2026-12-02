@@ -34,7 +34,7 @@ Link kontrolleri: `status = 'active'`, `opens_at ≤ now < closes_at`, `max_subm
 2. Anti-abuse (§2.4): PoW çözümü ve hız limiti.
 3. `respondent_sessions` satırı: `now_anchor = now()`, `form_version_id = current_version_id`, `locale` (seçim kuralı `04 §8`).
 4. Prefill: link `prefill` + URL parametrelerinden (sadece şemada `core-fields/hidden` `source: 'url'` olarak tanımlı veya link'te izin verilen anahtarlar) → başlangıç değerleri; `locked_keys` salt okunur.
-5. Yanıt: `{ sessionToken, bootstrap }`. `sessionToken` = `rs_<id>.<32 bayt rastgele>`; DB'de hash'i.
+5. Yanıt: `{ sessionToken, bootstrap }`. `sessionToken` = `rs_<id>.<32 bayt rastgele>`; veritabanında yalnız SHA-256 özeti. Oturum başlangıç değerlerini, kilitli anahtarları, son kullanımı ve sona erme zamanını saklar. Bkz. [ADR 0309](../../adr/0309-respondent-session-storage.md).
 
 ```ts
 interface RuntimeBootstrap {
@@ -325,11 +325,50 @@ interface ThemeTokens {
 
 ### P3-T02 — Respondent oturumları, draft, devam, OTP
 - [ ] Durum
-- Bağımlılık: P3-T01
+- Bağımlılık: P3-T02a, P3-T02b, P3-T02c, P3-T02d, P3-T02e, P3-T02f
 - Referans: §2.2
 - Dosyalar: `apps/server/src/services/respondent/*`, migration (respondent_sessions, respondent_drafts)
 - İş: oturum başlatma, bootstrap üretimi, prefill ve kilitli anahtarlar, draft kaydı, resume token ve e-postası, OTP akışı, oturum süresi ve temizlik işi.
 - Kabul kriterleri: Resume linkiyle açılan oturum aynı değerleri ve sayfayı getirir; eski token geçersizdir; OTP deneme limitleri çalışır.
+
+### P3-T02a — Dolduran oturumu ve taslak kayıtları
+- [x] Durum
+- Bağımlılık: P3-T01
+- Referans: §2.2, `03 §6`, ADR 0309
+- Dosyalar: `packages/kernel/migrations/0029_respondent_sessions.sql`, Drizzle modeli, PostgreSQL testleri
+- İş: Zaman çapası, form sürümü, token özetleri ve taslak için tenant kapsamlı kayıt modeli.
+- Kabul kriterleri: Yabancı tenant/form sürümü ve bağlantı kabul edilmez. Tenant oturumu ve taslağı yalnız kendi kapsamında görür. Token özetleri ve süre kısıtları veritabanında uygulanır.
+- Doğrulama: Beş PostgreSQL testi, kurulum RLS denetimi, sekiz migration testi, Drizzle eşlemesi, 1.702 genel test ve SDK API raporu geçti.
+
+### P3-T02b — Anonim oturum başlangıcı ve bootstrap
+- [ ] Durum
+- Bağımlılık: P3-T02a
+- Referans: §2.2, `07 §4.5`
+- İş: Bağlantı, başlangıç hook'u, hız limiti, dil, prefill ve yayınlanmış sürüm bootstrap'ı.
+
+### P3-T02c — Oturumu ve taslağı tekrar aç
+- [ ] Durum
+- Bağımlılık: P3-T02b
+- Referans: §2.2, `07 §4.5`
+- İş: Oturum kanıtıyla mevcut bootstrap ve sayfa/değer kaydı. Süresi bitmiş oturum işlem almaz.
+
+### P3-T02d — E-postayla devam
+- [ ] Durum
+- Bağımlılık: P3-T02c
+- Referans: §2.2, `07 §4.5`
+- İş: Devam adresi ve aynı taslağın yeni oturum kanıtıyla açılması.
+
+### P3-T02e — Dolduran doğrulama kodu
+- [ ] Durum
+- Bağımlılık: P3-T02c
+- Referans: §2.2, `07 §4.5`
+- İş: OTP gönderim/deneme sınırı, doğrulanan değer ve alan kilidi.
+
+### P3-T02f — Dolduran oturumu temizliği
+- [ ] Durum
+- Bağımlılık: P3-T02d, P3-T02e
+- Referans: §2.2, §2.16
+- İş: Süresi dolmuş oturumlar ve taslaklar için temizlik politikası ve iş.
 
 ### P3-T03 — `apps/runtime`
 - [ ] Durum

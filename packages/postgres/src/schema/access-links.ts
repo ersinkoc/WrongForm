@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
+import { check, foreignKey, integer, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
 import { forms } from './builder.js'
 import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 
@@ -42,6 +42,6 @@ export const accessLinks = core.table('access_links', {
   unique('access_links_tenant_id_slug_key').on(table.tenantId, table.slug),
   foreignKey({ name: 'access_links_tenant_id_form_id_fkey', columns: [table.tenantId, table.formId], foreignColumns: [forms.tenantId, forms.id] }),
   uniqueIndex('access_links_one_public_per_form_idx').on(table.tenantId, table.formId).where(sql`${table.kind} = 'public'`),
-  index('access_links_tenant_form_idx').on(table.tenantId, table.formId, table.id),
+  unique('access_links_scope_id_key').on(table.tenantId, table.formId, table.id),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
