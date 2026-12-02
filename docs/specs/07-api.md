@@ -202,6 +202,7 @@ Bearer token `wf_live_<base64url-entropy>.<tenantId>` biçimindedir. Tenant kiml
 | `POST /api/platform/v1/plugins/:id/approve-permissions` | Yeni izinleri onayla |
 | `GET /api/platform/v1/jobs`, `POST /api/platform/v1/jobs/:id/retry` | Kuyruk durumu, dead olay teslimleri |
 | `GET /api/platform/v1/health` | Ayrıntılı sağlık |
+| `GET/PATCH /api/platform/v1/ai/pricing` | Model token fiyatları |
 
 Platform uçları etkin tenant seçiminden bağımsız olarak aktif platform yöneticisi, yönetim oturumu ve tamamlanmış MFA ister. Değişiklikler oturuma bağlı CSRF ile doğrulanır.
 
@@ -218,6 +219,8 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 `GET /api/platform/v1/jobs` `view=queues` (varsayılan) veya `view=dead` alır. Her görünüm `{ view, items, nextCursor }` döndürür ve kendi cursor'ını kullanır. Kuyruklar adlarına göre artan sıralanır. Her kayıt `{ id, paused, queued, deferred, blocked, ready, active, failed, total }` döner. `id` kuyruk adıdır ve sayılar pg-boss'un son izleme ölçümleridir. `dead` görünümü olay teslimlerini kimliğe göre azalan sırada `{ id, eventId, tenantId, consumer, attempt }` üstverisiyle gösterir. İş girdileri, olay zarfları ve hata ayrıntıları yanıta eklenmez.
 
 `POST /api/platform/v1/jobs/:id/retry` gövde istemez. Depodaki dead olay teslimine ilk deneme için yeni nesil açar ve `202` döner. Tek geçiş yapılır. Bilinmeyen veya artık dead olmayan kayıt `404 job.not_found` döner. Durum değişikliği platform kapsamlı `job.retry_requested` olayıyla aynı transaction'da yazılır.
+
+`GET /api/platform/v1/ai/pricing` ETag ile `{ items }` döndürür. Her öğe `provider`, `model`, `inputMicrosPerMillion`, `outputMicrosPerMillion` ve fiyatın kaynak veya platform kaydı olup olmadığını belirten `source` alanlarını taşır. Fiyatlar milyon token başına mikro USD cinsinden ondalık tam sayı dizgesidir. `PATCH`, aynı alanları `source` hariç alır ve güncel `If-Match` ile bir model fiyatı yazar. Güncelleme diğer model kayıtlarını korur. Eski ETag 409 döner. Bkz. [ADR 0281](../adr/0281-model-rate-catalog.md).
 
 `GET /api/platform/v1/health` `/readyz` ile aynı kontrolleri paylaşır. `{ status, checks: { postgres, migrations, criticalPlugins } }` döner. Alanlar `ready` veya `not_ready` değerini alır. Her kontrol hazırsa `200`, aksi halde `503` döner. Kontrol hatalarının metni, bağlantı bilgileri ve yapılandırma değerleri yayımlanmaz. Platform iş ve sağlık yanıtları önbelleğe alınmaz.
 

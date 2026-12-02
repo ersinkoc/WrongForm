@@ -3,15 +3,11 @@ import { WfError } from '@wrongform/kernel'
 import type { AiChatRequest, AiToolCall, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { createAiGateway } from './gateway.js'
 import type { AiGatewayDependencies, AiGatewayScope } from './gateway.js'
+import { aiModelId, aiProviderName } from './pricing.js'
 import type { AiRates } from './pricing.js'
 import { createAiQuota, defaultAiOutputTokens } from './quota.js'
 
-const modelId = v.string().trim().min(1).max(240)
-const selection = v.strictObject({
-  provider: v.string().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9_.-]*$/u).max(180),
-  model: modelId,
-  fallbackModel: modelId.exactOptional(),
-})
+const selection = v.strictObject({ provider: aiProviderName, model: aiModelId, fallbackModel: aiModelId.exactOptional() })
 const settings = v.object({ ai: selection.exactOptional() })
 const settingsRow = v.object({ settings })
 const configuration = v.record(v.string(), v.unknown())

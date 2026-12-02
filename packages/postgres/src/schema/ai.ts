@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, boolean, check, index, integer, primaryKey, text } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, index, integer, jsonb, primaryKey, text } from 'drizzle-orm/pg-core'
 import { core, tenantPolicy, timestamptz } from './common.js'
 import { tenants } from './identity.js'
 
@@ -45,3 +45,13 @@ export const aiUsage = core.table('ai_usage', {
   index('ai_usage_tenant_period_idx').on(table.tenantId, table.period, table.id),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
+
+export const aiPricing = core.table('ai_pricing', {
+  singleton: boolean('singleton').primaryKey().default(true),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
+  overrides: jsonb('overrides').notNull().default([]),
+}, table => [
+  check('ai_pricing_singleton_check', sql`${table.singleton}`),
+  check('ai_pricing_revision_check', sql`${table.revision} > 0`),
+  check('ai_pricing_overrides_check', sql`jsonb_typeof(${table.overrides}) = 'array' AND jsonb_array_length(${table.overrides}) <= 250`),
+])

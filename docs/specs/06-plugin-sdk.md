@@ -311,6 +311,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `role.created` / `role.updated` / `role.deleted` | role | `{ key }` | 1 |
 | `workspace.created` / `workspace.updated` / `workspace.deleted` / `workspace.grants_changed` | workspace | `{ workspaceId }` | 1 |
 | `plan.created` / `plan.updated` | plan | `{ name }` (platform kapsamı) | 1 |
+| `ai.pricing_updated` | ai_pricing | `{ provider, model, inputMicrosPerMillion, outputMicrosPerMillion }` (platform kapsamı) | 2 |
 | `apikey.created` / `apikey.revoked` | api_key | `{ prefix }` | 1 |
 | `job.retry_requested` | job | `{}` (platform kapsamı) | 1 |
 | `form.created` / `form.archived` / `form.deleted` | form | `{ title, workspaceId }` | 2 |

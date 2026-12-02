@@ -55,6 +55,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'workspace.grants_changed': workspace,
   'plan.created': v.strictObject({ name: nonEmpty }),
   'plan.updated': v.strictObject({ name: nonEmpty }),
+  'ai.pricing_updated': v.strictObject({ provider: nonEmpty, model: nonEmpty, inputMicrosPerMillion: nonEmpty, outputMicrosPerMillion: nonEmpty }),
   'apikey.created': v.strictObject({ prefix: nonEmpty }),
   'apikey.revoked': v.strictObject({ prefix: nonEmpty }),
   'job.retry_requested': v.strictObject({}),

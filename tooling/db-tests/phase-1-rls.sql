@@ -18,8 +18,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 36 THEN
-    RAISE EXCEPTION 'The core migrations must create 36 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 37 THEN
+    RAISE EXCEPTION 'The core migrations must create 37 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.form_ops', 'DELETE') OR
      has_table_privilege('wrongform_app', 'core.form_pruned_op_ids', 'INSERT,UPDATE,DELETE') THEN
@@ -28,6 +28,12 @@ BEGIN
   IF has_table_privilege('wrongform_app', 'core.ai_usage', 'DELETE') OR
      has_column_privilege('wrongform_app', 'core.ai_usage', 'reserved_input_tokens', 'UPDATE') THEN
     RAISE EXCEPTION 'Tenant connection can rewrite AI reservations';
+  END IF;
+  IF has_table_privilege('wrongform_app', 'core.ai_pricing', 'SELECT,INSERT,UPDATE,DELETE') OR
+     has_column_privilege('wrongform_app', 'core.ai_pricing', 'revision', 'SELECT') OR
+     has_column_privilege('wrongform_app', 'core.ai_pricing', 'overrides', 'UPDATE') OR
+     NOT has_column_privilege('wrongform_app', 'core.ai_pricing', 'overrides', 'SELECT') THEN
+    RAISE EXCEPTION 'Tenant connection can only read the active model rate data';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.platform_creation_requests', 'SELECT,INSERT,UPDATE,DELETE') THEN
     RAISE EXCEPTION 'Tenant connection can access platform creation requests';

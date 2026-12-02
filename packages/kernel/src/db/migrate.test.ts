@@ -93,6 +93,7 @@ const coreFiles = [
   '0024_form_comments.sql',
   '0025_block_library.sql',
   '0026_ai_usage.sql',
+  '0027_ai_pricing.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

@@ -1710,10 +1710,26 @@ interface AiProviderDef {
 
 ### P2-T16b3b — Platform model fiyat kataloğu
 - [ ] Durum
-- Bağımlılık: P2-T16b2
+- Bağımlılık: P2-T16b2, P2-T16b3b1, P2-T16b3b2
 - Referans: §2.11, `03 §8`
 - İş: Model fiyatlarını başlangıç kataloğu ve platform düzenlemesiyle canlı kota yoluna bağla.
 - Kabul kriterleri: Yalnız yetkili platform kullanıcısı fiyatı değiştirebilir. Mevcut makbuzlar fiyat değişikliğinden etkilenmeden, yeni çağrılar yeni fiyatla sonuçlanır.
+
+### P2-T16b3b1 — Platform fiyat verisi ve API
+- [x] Durum
+- Bağımlılık: P2-T16b2
+- Referans: §2.11, `03 §8`, `07 §4.3`, ADR 0281
+- Dosyalar: Fiyat kaynağı, çekirdek migration, kota, platform API ve PostgreSQL testi
+- İş: Varsayılan fiyat verisi ile platform değişikliğini birleştir. Platform oturumu ve ETag ile güncelle. Rezervasyona geçerli fiyatı bağla.
+- Kabul kriterleri: Fiyatı yalnız platform yetkilisi değiştirebilir. Mevcut rezervasyon ve sonuçlanan makbuz önceki tarifeyle kalır.
+- Doğrulama: Üç PostgreSQL senaryosu geçti. Platform yetkisi, uygulama rolü izinleri, eski ETag, fiyat olayı ve ayrı rezervasyon tarifeleri sınandı. `pnpm verify --maxWorkers=2` ile 1.650 test ve SDK API denetimi geçti.
+
+### P2-T16b3b2 — Platformda model fiyatlarını düzenle
+- [ ] Durum
+- Bağımlılık: P2-T16b3b1
+- Referans: `07 §4.3`, ADR 0281
+- İş: Platform yöneticisi model fiyat kaydını, kaynağını ve maliyet birimini görür ve düzenler.
+- Kabul kriterleri: Form ondalık tutarı kayıp olmadan mikro USD'ye çevirir. Çakışmada güncel tarifeyi yeniler ve tekrar onay ister.
 
 ### P2-T16c — OpenAI uyumlu ve Anthropic sağlayıcıları
 - [ ] Durum

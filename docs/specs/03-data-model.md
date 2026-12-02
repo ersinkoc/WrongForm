@@ -421,11 +421,16 @@ core.usage_counters (
   tenant_id text NOT NULL, period text NOT NULL,  -- 'YYYY-MM'
   metric text NOT NULL, value bigint NOT NULL, PRIMARY KEY (tenant_id, period, metric)
 )
+core.ai_pricing (
+  singleton boolean PK, revision bigint NOT NULL, overrides jsonb NOT NULL
+)                                      -- kurulum geneli, uygulama rolü yalnız fiyat okur
 core.ai_threads ( ... )                -- Faz 5, tanım: phases/phase-5-ai.md §2.3
 core.submission_insights ( ... )       -- Faz 5, tanım: phases/phase-5-ai.md §2.3
 ```
 
 `ai_tokens` sayacı kullanım ve açık tutulan token bütçesini birlikte taşır. Yeni çağrı UTC ayındaki plan sınırıyla atomik rezervasyon alır. Kullanım bildirildiğinde makbuz sayacı gerçek toplamla uzlaştırır. Kullanım bilinmiyorsa rezervasyon kotada kalır. Makbuza model, durum ve sayılar yazılır. `priced` işareti maliyetin ölçülen kullanım ve model fiyatıyla hesaplandığını gösterir. Bkz. [ADR 0273](../adr/0273-ai-token-reservations.md).
+
+Model başına standart USD fiyatı kaynak tablodan ve platform değişikliklerinden çözülür. Kota rezervasyonu o anda geçerli fiyatı tutar. Sonuçlandırılmış makbuz yeniden fiyatlanmaz. Bkz. [ADR 0281](../adr/0281-model-rate-catalog.md).
 
 ## 9. Workflow (Faz 6)
 

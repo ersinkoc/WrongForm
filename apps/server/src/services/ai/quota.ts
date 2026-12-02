@@ -3,7 +3,7 @@ import { newId, WfError } from '@wrongform/kernel'
 import type { AiChatRequest, DatabasePools } from '@wrongform/kernel'
 import { storedLimits } from '../tenancy/platform-records.js'
 import type { AiGatewayDependencies, AiUsage } from './gateway.js'
-import { aiCostMicros } from './pricing.js'
+import { aiCostMicros, readAiRates } from './pricing.js'
 import type { AiRates } from './pricing.js'
 
 export const defaultAiOutputTokens = 1_024
@@ -42,9 +42,9 @@ export function createAiQuota(database: Pick<DatabasePools, 'withTenant'>, { now
     const period = now().toISOString().slice(0, 7)
     const { inputTokens, outputTokens } = estimateAiTokens(request)
     const required = inputTokens + outputTokens
-    const rates = await pricing?.(target)
+    const overrideRates = await pricing?.(target)
     const id = newId('aiu')
-    await database.withTenant(tenantId, async sql => {
+    const rates = await database.withTenant(tenantId, async sql => {
       const [row] = await sql.query(`SELECT p.limits FROM core.tenants t JOIN core.plans p ON p.id = t.plan_id
         WHERE t.id = $1 AND t.status = 'active'`, [tenantId])
       if (!row) throw new WfError('auth.forbidden', 'An active organization is required')
@@ -59,6 +59,7 @@ export function createAiQuota(database: Pick<DatabasePools, 'withTenant'>, { now
       if (!counter) throw new WfError('quota.ai_tokens', 'Monthly AI capacity exhausted')
       await sql.query(`INSERT INTO core.ai_usage (id, tenant_id, feature, provider, model, request_id, period, reserved_input_tokens, reserved_output_tokens)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [id, tenantId, request.feature, target.provider, target.model, requestId, period, inputTokens, outputTokens])
+      return pricing ? overrideRates : readAiRates(sql, target)
     })
     return {
       settle: ({ status, usage }) => database.withTenant(tenantId, async sql => {
