@@ -34,6 +34,10 @@ const searchListMetadata = v.object({
   type: v.literal('array'), items: v.object({ type: v.literal('string') }),
   'x-wrongform-ui': v.enum(['currency-list', 'phone-country-list']), default: v.array(v.string()).optional(),
 })
+const stringListMetadata = v.object({
+  type: v.literal('array'), 'x-wrongform-ui': v.literal('string-list'),
+  title: v.string().optional(), description: v.string().optional(), default: v.array(v.string()).optional(),
+})
 const localizedTextMetadata = v.object({
   type: v.literal('object'), 'x-wrongform-ui': v.literal('localized-text'),
   additionalProperties: v.object({ type: v.literal('string') }),
@@ -43,7 +47,7 @@ const localizedTextMetadata = v.object({
 export interface BuilderProperty {
   readonly name: string
   readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices' | 'localizedText'
-    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list'
+    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list'
   readonly required: boolean
   readonly title?: string
   readonly description?: string
@@ -68,6 +72,14 @@ export function catalogProperties(schema: unknown): readonly BuilderProperty[] {
       name, kind: searchList.data['x-wrongform-ui'], required: required.has(name),
       ...(searchList.data.default !== undefined && { defaultValue: searchList.data.default }),
     }]
+    const stringList = stringListMetadata.safeParse(value)
+    if (stringList.success) {
+      const { title, description, default: defaultValue } = stringList.data
+      return [{ name, kind: 'string-list', required: required.has(name),
+        ...(title !== undefined && { title }), ...(description !== undefined && { description }),
+        ...(defaultValue !== undefined && { defaultValue }),
+      }]
+    }
     const list = arrayMetadata.safeParse(value)
     if (list.success) {
       const { items, title, description, default: defaultValue, minItems, maxItems } = list.data

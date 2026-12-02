@@ -727,7 +727,7 @@ interface AiProviderDef {
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
-- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7
+- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
@@ -796,6 +796,15 @@ interface AiProviderDef {
 - İş: Formül ile hesaplanan cevap alanı ekle. Metin, sayı, para veya gizli görünümünü ayarla.
 - Kabul kriterleri: Formül alan başvurusuyla tasarımdan kaydedilir. Döngü değişiklik üretmez. Önizlemede cevap değişince hesaplanan değer güncellenir. Gizli görünüm alanı yerleşimden kaldırır ve değeri korur. Formül ve görünüm kayıtları geri alınabilir.
 - Doğrulama: `pnpm verify --maxWorkers=2` ile 1.574 test, 72 gerçek PostgreSQL testi, SDK API raporu, core-fields conformance ve temiz Compose kurulum/yeniden başlatma testi geçti. Üretim ve Vite kipinde alan başvurusu, döngü reddi, geri alma/yineleme, anlık hesaplama, biçimlendirme ve yayımlama kilidi sınandı. Chromium gizli sonuç için tablo sütunu açılmadığını ve Türkçe para görünümünü doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07b8 — Dosya alanı ve yerel ek seçimi
+- [x] Durum
+- Bağımlılık: P2-T07a, P2-T08, P2-T09a, P2-T12a
+- Referans: `04 §7`, `06 §8`, ADR 0238
+- Dosyalar: core-fields dosya tipi, dosya kontrolü ve sözlük; builder-core seçenek metadatası, builder-react seçenek ve önizleme servisi; SDK FileRef şeması; admin çevirileri, dağıtım kilidi ve tarayıcı senaryosu
+- İş: Dosya alanını tasarım ve salt okunur forma ekle. Önizleme için dosya seçme, bırakma, kaldırma ve limit denetimini gerçek akışla bağla.
+- Kabul kriterleri: Yerel önizlemede sayı, boyut ve tür sınırları görünür. Yerel dosya geçici metadata olarak motoru geçer ve kaldırılabilir. İstemci önizlemesi dosya içeriğini yüklemez.
+- Doğrulama: `pnpm verify --maxWorkers=2` ile 1.575 test, 74 gerçek PostgreSQL testi, SDK API raporu, core-fields conformance ve temiz Compose kurulum/yeniden başlatma testi geçti. Üretim ve Vite Chromium koşuları seçim, bırakma, limitleri, klavye odağını ve ağ isteği olmadan deneme gönderimini doğruladı. İlk Vite koşusunda kütüphanenin açılma beklemesi aşıldı. Soğuk başlangıç beklemesi güncellenince tam tekrar geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [x] Durum

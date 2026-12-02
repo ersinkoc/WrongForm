@@ -37,7 +37,12 @@ export interface BuilderProps {
   readonly translatePreview?: (locale: string) => FormViewProps['t']
 }
 
-const uploads = { async upload(): Promise<never> { throw new Error('Editor preview does not accept uploads') } }
+const uploads: FormViewProps['uploads'] = {
+  async upload(file, options) {
+    options?.signal?.throwIfAborted()
+    return { fileId: `preview-${crypto.randomUUID()}`, name: file.name, size: file.size, mime: file.type || 'application/octet-stream' }
+  },
+}
 const noData = async () => []
 const compactQuery = '(max-width: 62rem)'
 const dockedPanel = 'sticky top-(--editor-toolbar-height) h-[calc(100dvh-var(--editor-toolbar-height))] self-start overflow-auto overscroll-contain [scrollbar-width:thin]'

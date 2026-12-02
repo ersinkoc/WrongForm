@@ -27,6 +27,7 @@ export function optionLabel(field: BuilderProperty, t: Translate) {
 export function initialValue(field: BuilderProperty, props: Node['props']): Edit {
   const stored = Object.hasOwn(props, field.name) ? props[field.name] : undefined
   const value = stored ?? (field.required ? field.defaultValue : undefined)
+  if (field.kind === 'string-list') return Array.isArray(value) ? value.filter(item => typeof item === 'string').join(', ') : ''
   if (field.kind === 'choices') return choiceListSchema.safeParse(value).data ?? []
   if (field.kind === 'localizedText') return textSchema.safeParse(value).data ?? {}
   if (field.kind === 'enumList' || field.kind === 'currency-list' || field.kind === 'phone-country-list') {
@@ -37,6 +38,7 @@ export function initialValue(field: BuilderProperty, props: Node['props']): Edit
 }
 
 export function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefined {
+  if (field.kind === 'string-list') return typeof input === 'string' ? input.split(',').map(value => value.trim()).filter(Boolean) : undefined
   if (field.kind === 'localizedText') return textSchema.safeParse(input).data
   if (field.kind === 'choices') {
     const options = choiceListSchema.safeParse(input).data
@@ -232,7 +234,8 @@ export function PropertyControl({ field, value, locale, change, countries, refer
     const items = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
     return <EnumListControl field={field} value={items} change={change} t={t} />
   }
-  const description = field.kind === 'decimal' ? t('builder.decimalLimitHelp') : field.description
+  const description = field.kind === 'decimal' ? t('builder.decimalLimitHelp')
+    : field.kind === 'string-list' ? t('builder.listSeparatorHelp') : field.description
   return <Field label={optionLabel(field, t)} required={field.required && field.kind !== 'boolean'}
     {...(description && { description })}>
     {control => {

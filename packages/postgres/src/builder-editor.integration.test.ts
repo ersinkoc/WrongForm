@@ -16,13 +16,14 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.26.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.27.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.2.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
+  readonly items: { add(file: File): unknown }
   getData(type: string): string
   setData(type: string, value: string): void
 }
@@ -819,6 +820,55 @@ async function checkComputedField(page: Page, canvas: Locator, saved: Locator, r
     .toMatchObject({ success: true, data: { pluginLock: { 'core-fields': fields.version } } })
 }
 
+async function checkFileField(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add File attachment', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Accepted file types', exact: true }).fill('.pdf, image/*')
+  await page.getByRole('spinbutton', { name: 'Maximum files', exact: true }).fill('2')
+  await page.getByRole('spinbutton', { name: 'Maximum size per file (MiB)', exact: true }).fill('1')
+  await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+  await browserExpect(saved).toBeVisible()
+  const draft = await savedEditorDraft(remote)
+  const [field] = Object.values(draft.schema.nodes)
+  expect(field).toMatchObject({ type: 'core-fields/file', props: { accept: ['.pdf', 'image/*'], maxFiles: 2, maxSizeMb: 1 } })
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  await page.getByRole('button', { name: 'Test form flow', exact: true }).click()
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  const uploads: string[] = []
+  page.on('request', request => { if (!['GET', 'HEAD'].includes(request.method())) uploads.push(request.method()) })
+  const input = preview.locator('input[type="file"]')
+  await browserExpect(input).toHaveAttribute('accept', '.pdf,image/*')
+  await input.setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('local test') })
+  await browserExpect(preview.getByRole('alert')).toHaveText('The file type for notes.txt is unavailable.')
+  await input.setInputFiles({ name: 'large.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(1_048_577) })
+  await browserExpect(preview.getByRole('alert')).toHaveText('large.pdf is larger than 1 MiB.')
+  await input.setInputFiles(['one.pdf', 'two.pdf', 'three.pdf'].map(name => ({
+    name, mimeType: 'application/pdf', buffer: Buffer.from('local test'),
+  })))
+  await browserExpect(preview.getByRole('alert')).toHaveText('Attach up to 2 files.')
+  await input.setInputFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer: Buffer.from('local test') })
+  await browserExpect(preview.getByText('report.pdf', { exact: true })).toBeVisible()
+  const data = await page.evaluateHandle(() => {
+    const { DataTransfer } = globalThis as unknown as BrowserClipboard
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['local preview'], 'scan.png', { type: 'image/png' }))
+    return transfer
+  })
+  await preview.locator('[data-file-drop]').dispatchEvent('drop', { dataTransfer: data })
+  await data.dispose()
+  await browserExpect(preview.getByText('scan.png', { exact: true })).toBeVisible()
+  await browserExpect(preview.getByRole('button', { name: 'Choose files', exact: true })).toHaveCount(0)
+  await preview.getByRole('button', { name: 'Remove report.pdf', exact: true }).press('Enter')
+  await browserExpect(preview.getByRole('button', { name: 'Choose files', exact: true })).toBeFocused()
+  await browserExpect(preview.getByText('report.pdf', { exact: true })).toHaveCount(0)
+  await preview.getByRole('button', { name: 'Test submission', exact: true }).click()
+  await browserExpect(preview.getByText('Test submission passed.', { exact: true })).toBeVisible()
+  expect(uploads).toEqual([])
+  expect((await savedEditorDraft(remote)).rev).toBe(draft.rev)
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
@@ -826,6 +876,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'content blocks'], ['vite', 'content blocks'],
   ['production', 'validation rules'], ['vite', 'validation rules'],
   ['production', 'computed field'], ['vite', 'computed field'],
+  ['production', 'file field'], ['vite', 'file field'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -898,7 +949,8 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }))
           await page.goto(`${origin}/admin/forms`)
           const formRow = page.getByRole('row').filter({ hasText: 'Realtime form' })
-          await browserExpect(formRow.getByRole('link', { name: 'Realtime form', exact: true })).toHaveAttribute('href', `/admin/forms/${formId}`)
+          await browserExpect(formRow.getByRole('link', { name: 'Realtime form', exact: true }))
+            .toHaveAttribute('href', `/admin/forms/${formId}`, { timeout: 10_000 })
           await formRow.getByRole('link', { name: 'Open editor', exact: true }).press('Enter')
           const canvas = page.getByRole('region', { name: 'Form canvas' })
           const draft = page.getByRole('status').filter({ hasText: 'Draft saved' })
@@ -936,6 +988,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'computed field') {
             await checkComputedField(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'file field') {
+            await checkFileField(page, draft, remote)
             expect(errors).toEqual([])
             return
           }

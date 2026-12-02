@@ -4,6 +4,7 @@ import { Button, DatePicker, DateRangePicker, Input, Skeleton, Switch, Textarea 
 import { lazy, Suspense, useRef, useState } from 'react'
 import { NumberControl } from './number-control.js'
 import { ComputedControl } from './computed-control.js'
+import { FileControl } from './file-control.js'
 import { CheckboxesControl, MatrixControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
 import { ConsentControl } from './consent-control.js'
 import { DateTimeControl } from './date-time-control.js'
@@ -177,6 +178,7 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('daterange', DateRangeInput)
   ctx.fields.registerRenderer('url', UrlInput)
   ctx.fields.registerRenderer('email', EmailInput)
+  ctx.fields.registerRenderer('file', FileControl)
   ctx.fields.registerRenderer('phone', PhoneInput)
   ctx.fields.registerRenderer('toggle', ToggleInput)
   ctx.fields.registerRenderer('checkbox', ConsentControl)

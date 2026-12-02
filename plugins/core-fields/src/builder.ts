@@ -22,6 +22,7 @@ export default defineBuilder(ctx => {
   ctx.palette.add({ type: 'core-fields/daterange', group: 'date', keywords: ['range', 'period', 'aralık', 'dönem'] })
   ctx.palette.add({ type: 'core-fields/url', group: 'basic', keywords: ['url', 'link', 'website', 'bağlantı', 'adres'] })
   ctx.palette.add({ type: 'core-fields/email', group: 'basic', keywords: ['email', 'mail', 'e-posta', 'adres'] })
+  ctx.palette.add({ type: 'core-fields/file', group: 'media', keywords: ['file', 'attachment', 'belge', 'dosya'] })
   ctx.palette.add({ type: 'core-fields/phone', group: 'basic', keywords: ['phone', 'telephone', 'mobile', 'telefon', 'numara'] })
   ctx.palette.add({ type: 'core-fields/toggle', group: 'choice', keywords: ['switch', 'yes', 'no', 'aç', 'kapat', 'anahtar'] })
   ctx.palette.add({ type: 'core-fields/checkbox', group: 'choice', keywords: ['checkbox', 'consent', 'agreement', 'onay', 'koşullar'] })
