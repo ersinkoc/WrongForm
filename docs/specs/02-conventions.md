@@ -106,7 +106,7 @@ class WfError extends Error {
 ## 7. React ve stil
 
 - React (son kararlı sürüm), fonksiyon bileşenleri, hooks. Sunucu tarafı render yok (runtime ilk HTML'i sunucu üretir ama hidrate etmez; SPA olarak açılır).
-- UI primitive'leri: Radix UI. Doğrudan Radix kullanımı sadece `packages/ui` içinde; uygulamalar ve eklentiler `@wrongform/ui` bileşenlerini kullanır.
+- UI primitive'leri: Radix UI. Doğrudan Radix kullanımı sadece `packages/ui` içinde; uygulamalar ve eklentiler `@wrongform/ui` bileşenlerini kullanır. Yönetim belgesinin CSP nonce’u, Radix’in seçim listesi ve açılır katmanlarında ürettiği stil elemanlarına aktarılır. Bkz. [ADR 0287](../adr/0287-radix-styles-csp.md).
 - Stil: CSS Modules ve tasarım token'ları (CSS değişkenleri, `packages/ui/src/tokens.css`). Yönetim uygulaması yerleşim yardımcılarını Tailwind CSS ile derler. Radix bileşenleri `@wrongform/ui` üzerinden gelir. Tenant teması token'ları ezer. Sınıf birleştirme: `@oxog/classix`. Runtime CSS-in-JS yok.
 - Uygulama `@wrongform/ui/tokens.css` stil girişini yükler. `themeAttributes(options)` seçilen `light`, `dark` veya sistem renk modunu ve doğrulanmış tenant token'larını temanın kök öğesine bağlar. Renk değerleri üç veya altı basamaklı hex'tir. Font, temel boyut, radius ve yoğunluk sabit seçeneklerden gelir. Kök öğe yönü uygulama tarafından `dir` ile verilir.
 - UI bileşenleri için `@wrongform/ui/styles.css` yüklenir. Temel form kontrolleri yerel HTML semantiğini korur. `Field`, render fonksiyonuna kontrol kimliği, zorunluluk ve açıklama/hata ARIA bağlantılarını verir. `IconButton` görünür metin yerine erişilebilir bir `label` alır.

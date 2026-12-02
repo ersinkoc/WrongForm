@@ -1,5 +1,6 @@
 import { cx } from '@oxog/classix'
 import * as RadixSelect from '@radix-ui/react-select'
+import { getNonce } from 'get-nonce'
 import type { ComponentPropsWithRef } from 'react'
 import styles from './choices.module.css'
 
@@ -28,7 +29,7 @@ function SelectOptions({ options }: { options: readonly ChoiceOption[] }) {
   return (
     <RadixSelect.Content className={styles.selectContent} position="popper" sideOffset={4}>
       <RadixSelect.ScrollUpButton className={cx(styles.scrollButton, styles.scrollUp)}><Chevron /></RadixSelect.ScrollUpButton>
-      <RadixSelect.Viewport className={styles.selectViewport}>
+      <RadixSelect.Viewport className={styles.selectViewport} nonce={getNonce()}>
         {options.map(({ value, label, disabled }) => (
           <RadixSelect.Item key={value} value={value} disabled={disabled ?? false} className={styles.selectItem}>
             <RadixSelect.ItemText>{label}</RadixSelect.ItemText>

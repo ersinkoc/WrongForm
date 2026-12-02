@@ -1119,6 +1119,16 @@ interface AiProviderDef {
 - Kabul kriterleri: Form ayrıntıları belgesi içinden yönlendirilse de alan eklentileri görünür. Çalışma zamanı dosyası hatası, uygulama paketi hatasından ayırt edilir.
 - Doğrulama: Üretim ve Vite PostgreSQL/Chromium koşuları geçti. Ayrıntı belgesinden geçiş, ağ hataları ve yeniden açma sınandı. `pnpm verify --maxWorkers=2` ile 1.658 test ve SDK API denetimi geçti. Canlı yerel kurulumda iki form Chrome 158 ile tekrar açıldı.
 
+### P2-T08aw — Radix menü stillerini CSP ile bağla
+- [x] Durum
+- Bağımlılık: P2-T08av, P2-T16d3
+- Referans: §2.6, `02 §7`, ADR 0074, ADR 0287
+- Dosyalar: Yönetim başlangıcı, UI seçimi, kilit dosyası ve üretim Chromium senaryosu
+- İş: Seçim ve kaydırma stillerini mevcut HTML belgesinin nonce’u ile oluştur.
+- Kabul kriterleri: Derlenmiş ve sunucudan gelen AI ayarlarında seçim klavyeyle açılır, stiller uygulanır ve CSP uyarısı oluşmaz.
+- Doğrulama: Düzeltmeden önce Chromium iki stil ihlali yakaladı. Üretim PostgreSQL/Chromium koşusu klavye seçimini, bağlantı ve kayıt akışını CSP ihlali olmadan tamamladı. `pnpm verify --maxWorkers=2` ile 1.661 test ve SDK API denetimi geçti.
+
+
 ### P2-T09 — Inspector ve çeviri modu
 - [x] Durum
 - Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g, P2-T09h, P2-T09i, P2-T09j, P2-T09k

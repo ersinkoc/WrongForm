@@ -147,7 +147,11 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
     const page = await context.newPage()
     page.setDefaultTimeout(7_500)
     const errors: Error[] = []
+    const policyViolations: string[] = []
     page.on('pageerror', failure => errors.push(failure))
+    page.on('console', message => {
+      if (message.text().includes('Content Security Policy')) policyViolations.push(message.text())
+    })
     await page.goto(base + '/admin/settings/ai')
     await browserExpect(page.getByRole('heading', { name: 'AI settings' })).toBeVisible()
     await browserExpect(page.getByText('31 of 8,192 tokens')).toBeVisible()
@@ -184,5 +188,6 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
     await browserExpect(page.getByText('AI settings saved.')).toBeVisible()
     expect((await (await page.request.get(path)).json()).selection).toEqual({ provider, model: 'browser-model' })
     expect(errors).toEqual([])
+    expect(policyViolations).toEqual([])
   } finally { await browser.close() }
 }

@@ -1,7 +1,7 @@
 import { I18nProvider } from '@oxog/i18n-react'
 import { WrongformApiError } from '@wrongform/sdk'
 import type { AccountProfile } from '@wrongform/sdk'
-import { BuildingIcon, Button, FileIcon, FolderIcon, GridIcon, LayersIcon, NumberIcon, PulseIcon, ShieldIcon, UsersIcon } from '@wrongform/ui'
+import { BuildingIcon, Button, FileIcon, FolderIcon, GridIcon, LayersIcon, NumberIcon, PulseIcon, setStyleNonce, ShieldIcon, UsersIcon } from '@wrongform/ui'
 import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
 import type { ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -180,4 +180,8 @@ function Root() {
 }
 
 const mount = document.getElementById('root')
-if (mount) createRoot(mount).render(<StrictMode><Root /></StrictMode>)
+if (mount) {
+  const nonce = document.querySelector<HTMLScriptElement>('script[type="importmap"]')?.nonce
+  if (nonce) setStyleNonce(nonce)
+  createRoot(mount).render(<StrictMode><Root /></StrictMode>)
+}
