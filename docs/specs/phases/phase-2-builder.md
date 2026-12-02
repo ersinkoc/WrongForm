@@ -191,6 +191,7 @@ interface BuilderStore {
 - **Alan seçenekleri:** Etkin tip ve sürümün katalog şeması temel denetimleri oluşturur. Alan seçenekleri bir bütün olarak vld ile doğrulanır ve tek taslak işlemiyle kaydolur. Bkz. [ADR 0171](../../adr/0171-scalar-field-options-in-inspector.md).
 - **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
 - **Form dilleri:** Tasarımda formun dillerini ve varsayılan dilini göster. Kullanıma açılan dil, önizlemede hemen seçilebilir. Eşzamanlı eklemeler ortak listede korunur. Bkz. [ADR 0203](../../adr/0203-add-form-languages.md).
+- **Sayfa çevirileri:** Form dilleri dialogunda etkin sayfanın başlık, açıklama ve alan metinlerini hedef dile çevir. Kaynak ve hedef masaüstünde yan yana, telefonda alt alta görünür. Bkz. [ADR 0204](../../adr/0204-editor-page-translations.md).
 - **Eklenti genişletmeleri:** `builderPanels` (sol/sağ panele sekme), `builderLints` (linter kuralları), `palette.add`.
 - **Giriş:** Form ayrıntısındaki düzenleyici bağlantısı `/admin/forms/:formId/builder` belgesini açar. Yetkili oturumun etkin eklentilerinden `builder` ve `runtime` modülleri aynı import map'e eklenir. Canvas, kayıtlı runtime denetimlerini kullanır. Standart Docker kurulumunda `core-fields` paketlenir. Bu sürüm kuruluysa yeni kuruluşun alan paleti oluşturma işlemi sırasında açılır. Bkz. [ADR 0156](../../adr/0156-builder-entry-and-plugin-modules.md) ve [ADR 0157](../../adr/0157-default-core-fields-on-provision.md).
 - **Çalışma alanı:** Tasarım ve önizleme Radix sekmeleriyle aynı üst çubukta geçilir. Kart, tasarımda işaretçi ve klavyeyle seçilebilir. Dar ekranda palet ve ayarlar tuvalin üstüne dialog olarak açılır. Etiket, yer tutucu, koşulsuz zorunluluk, alan genişliği ve sayfa ekleme mevcut taslak işlemleriyle kaydedilir. Önizleme 390, 768 ve doğal genişlikte yalnız tarayıcı belleğinde doldurulur. Bkz. [ADR 0161](../../adr/0161-designed-form-workspace.md).
@@ -787,7 +788,7 @@ interface AiProviderDef {
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum
-- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c
+- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d
 - Referans: §2.6, `06 §8`
 - Dosyalar: `packages/builder-react/src/inspector/*`, `auto-props-form.tsx`, `translation-mode.tsx`
 - İş: sekmeler, i18n metin editörü, key düzenleme (yayınlanmış key uyarısı), tip değiştirme (`node.changeType` + `migrateProps` veya uyumlu props eşlemesi), propsSchema'dan otomatik form (vld şema yürüyücüsü), validator listesi editörü, çeviri modu ve eksik çeviri listesi.
@@ -819,6 +820,15 @@ interface AiProviderDef {
 - İş: Formun yapılandırılmış dillerini Radix dialogunda listele. Sık kullanılan dillerin seçilmesini ve geçerli BCP 47 dil etiketlerinin yazılmasını sağla. Yeni dil için geri alınabilir ekleme işlemi kullan.
 - Kabul kriterleri: Varsayılan dil işaretlenir. Geçersiz ve yinelenen kod revizyon yazmaz. Eşzamanlı farklı dil eklemeleri korunur. Eklenen dil önizlemede seçilebilir. Geri alma yalnız kullanılabilir dil listesini geri yükler.
 - Doğrulama: 24 hedef test geçti. Üretim ve Vite Chromium koşuları geçersiz ve yinelenen kodun revizyon üretmediğini, form dili seçimini ve PostgreSQL'de metinleri koruyan geri almayı doğruladı. `pnpm verify --maxWorkers=2` 1.487 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T09d — Düzenleyicide sayfa ve alan çevirileri
+- [x] Durum
+- Bağımlılık: P2-T09c, P2-T09b, P2-T08aj
+- Referans: §2.6, `04 §2, §5, §6`, ADR 0204
+- Dosyalar: builder-react çeviri paneli, Form dilleri dialogu, yönetim çevirileri ve Chromium senaryosu
+- İş: Etkin sayfanın kaynak metinlerini ve hedef dil düzenleyicisini göster. Eksik çevirileri filtrele ve tek metin düzenlemesini mevcut yerelleştirilmiş op ile kaydet.
+- Kabul kriterleri: Yalnız hedef dilin metni güncellenir ve geri alınır. Eksikler filtresi güncellenir. Çeviri etkin dilin önizlemesinde görünür. Kaynak metin masaüstünde hedefin yanında, dar görünümde üstünde okunabilir.
+- Doğrulama: Üretim ve Vite Chromium koşuları eksikler filtresini, yan yana ve 390 pikselde alt alta yerleşimi, Türkçe önizlemeyi ve İngilizce metni koruyan geri almayı gerçek PostgreSQL taslağında doğruladı. `pnpm verify --maxWorkers=2` 1.487 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T10 — Kural editörü
 - [ ] Durum

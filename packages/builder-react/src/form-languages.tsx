@@ -1,8 +1,11 @@
 import { hasLocale, localeSchema } from '@wrongform/builder-core'
 import type { FormSchema, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { Badge, Button, Dialog, Field, Input, Select, TextIcon } from '@wrongform/ui'
+import { Badge, Button, Dialog, Field, Input, Select, Tabs, TextIcon } from '@wrongform/ui'
 import { useState } from 'react'
+import { languageName } from './language-name.js'
+import { PageTranslations } from './page-translations.js'
+import type { TranslationPage } from './page-translations.js'
 
 const commonLanguages = ['en', 'tr', 'de', 'fr', 'es', 'it', 'pt-BR', 'nl', 'pl', 'ar', 'ja', 'zh-Hans'] as const
 const custom = 'custom-language-code'
@@ -13,21 +16,30 @@ interface FormLanguagesProps {
   readonly t: FormViewProps['t']
 }
 
-export function languageName(locale: string): string {
-  try { return new Intl.DisplayNames(locale, { type: 'language' }).of(locale) ?? locale } catch { return locale }
-}
-
-export function FormLanguages({ t, ...props }: FormLanguagesProps) {
-  return <Dialog.Root>
+export function FormLanguages({ scope, t, ...props }: FormLanguagesProps & { readonly scope: TranslationPage | undefined }) {
+  const [tab, setTab] = useState('languages')
+  const canTranslate = scope !== undefined && props.settings.locales.length > 1
+  const active = canTranslate ? tab : 'languages'
+  return <Dialog.Root onOpenChange={open => { if (!open) setTab('languages') }}>
     <Dialog.Trigger asChild><Button variant="secondary">
       <TextIcon width={16} height={16} />{t('builder.formLanguages')}
     </Button></Dialog.Trigger>
-    <Dialog.Content portalContainer={document.body}>
+    <Dialog.Content portalContainer={document.body}
+      className={active === 'translations' ? '[inline-size:min(54rem,calc(100%-2rem))]!' : undefined}>
       <header className="grid gap-1">
         <Dialog.Title>{t('builder.formLanguages')}</Dialog.Title>
         <Dialog.Description>{t('builder.languageDescription')}</Dialog.Description>
       </header>
-      <LanguageSettings {...props} t={t} />
+      <Tabs.Root value={active} onValueChange={setTab} className="grid min-w-0 gap-4">
+        <Tabs.List aria-label={t('builder.formLanguages')}>
+          <Tabs.Trigger value="languages">{t('builder.languagesTab')}</Tabs.Trigger>
+          <Tabs.Trigger value="translations" disabled={!canTranslate}>{t('builder.translationsTab')}</Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="languages" className="grid min-w-0 gap-4"><LanguageSettings {...props} t={t} /></Tabs.Content>
+        {canTranslate && <Tabs.Content value="translations">
+          <PageTranslations scope={scope} settings={props.settings} t={t} save={op => props.save([op], t('builder.saveTranslation'))} />
+        </Tabs.Content>}
+      </Tabs.Root>
       <footer className="flex justify-end">
         <Dialog.Close asChild><Button variant="secondary">{t('settings.close')}</Button></Dialog.Close>
       </footer>
@@ -61,18 +73,17 @@ function LanguageSettings({ settings: { locales, defaultLocale }, save, t }: For
       </li>)}
     </ul>
     <form className="grid min-w-0 gap-3" onSubmit={event => { event.preventDefault(); add() }}>
-      <Field label={t('builder.languageToAdd')}>{control => <Select triggerProps={control} value={selected}
+      <Field label={t('builder.languageToAdd')} error={selected !== custom && error ? t(error) : undefined}>{control => <Select triggerProps={control} value={selected}
         placeholder={t('builder.chooseLanguage')}
         options={[...options, { value: custom, label: t('builder.otherLanguage') }]}
         onValueChange={value => { setSelected(value); setError(undefined) }} />}</Field>
-      {selected === custom && <Field label={t('builder.languageCode')}>
+      {selected === custom && <Field label={t('builder.languageCode')} error={error ? t(error) : undefined}>
         {control => <Input {...control} value={code} placeholder="fr-CA" spellCheck={false}
-          aria-invalid={Boolean(error) || undefined} onChange={event => {
+          onChange={event => {
             setCode(event.currentTarget.value)
             setError(undefined)
           }} />}
       </Field>}
-      {error && <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{t(error)}</p>}
       <Button className="justify-self-start" type="submit" disabled={!selected || selected === custom && !code.trim()}>
         {t('builder.addLanguage')}
       </Button>

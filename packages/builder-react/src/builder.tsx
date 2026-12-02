@@ -9,7 +9,8 @@ import { DraftCheck } from './draft-check.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
 import type { FieldAction, OutlineEntry } from './field-panels.js'
 import type { FieldSpan } from './field-resize.js'
-import { FormLanguages, languageName } from './form-languages.js'
+import { FormLanguages } from './form-languages.js'
+import { languageName } from './language-name.js'
 import { PageSettings } from './page-settings.js'
 import { PageStrip } from './page-strip.js'
 import { PreviewFlow } from './preview-flow.js'
@@ -385,7 +386,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 {compact && edit && selected && <IconButton label={t('builder.inspector')} variant="secondary" onClick={() => showDrawer('inspector')}>
                   <FileIcon width={17} height={17} />
                 </IconButton>}
-                {edit && <FormLanguages settings={schema.settings} save={save} t={t} />}
+                {edit && <FormLanguages settings={schema.settings} save={save} t={t}
+                  scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes }} />}
                 <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
                   nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
               </div>
