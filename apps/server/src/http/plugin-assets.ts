@@ -23,7 +23,7 @@ function bundleNotFound() {
 }
 
 export function createPluginAssets({ kernel, development = false, sharedModules = {}, sharedIntegrity }: PluginAssetsOptions): PluginAssets {
-  const createImportMap = createImportMapBuilder(sharedModules, development, sharedIntegrity)
+  const createImportMap = createImportMapBuilder(sharedModules, sharedIntegrity)
   const route: HttpRoute = {
     method: 'get',
     path: '/_plugins/{pluginId}/{version}/{file}',
@@ -38,10 +38,11 @@ export function createPluginAssets({ kernel, development = false, sharedModules 
       const url = new URL(request.url)
       if (url.pathname !== pluginBundlePath({ pluginId, version, entry })) throw bundleNotFound()
       const bundle = await kernel.readClientBundle(pluginId, version, entry)
-      if (!bundle || (url.search && url.pathname + url.search !== pluginBundleUrl(bundle, development))) {
+      if (!bundle || (url.search && url.pathname + url.search !== pluginBundleUrl(bundle))) {
         throw bundleNotFound()
       }
-      return javascriptResponse(bundle.bytes, development ? 'no-store' : undefined)
+      const cacheControl = development ? 'no-store' : url.search ? undefined : 'no-cache'
+      return javascriptResponse(bundle.bytes, cacheControl)
     },
   }
   return {

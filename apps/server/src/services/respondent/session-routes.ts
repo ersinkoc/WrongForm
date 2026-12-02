@@ -19,10 +19,9 @@ function unavailable(result: Exclude<AccessLinkResolution | RespondentStart, { k
   throw new WfError('link.not_found', 'The link was not found')
 }
 
-export function createRespondentStartRoute({ database, kernel, development = false }: {
+export function createRespondentStartRoute({ database, kernel }: {
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'requests'>
-  readonly development?: boolean
 }): HttpRoute {
   return jsonBodyRoute({
     path: '/api/public/v1/sessions', method: 'post', operationId: 'startRespondentSession', summary: 'Start a form session',
@@ -55,7 +54,7 @@ export function createRespondentStartRoute({ database, kernel, development = fal
     const [presentation, bundles] = await Promise.all([
       respondentPresentation(database, tenantId, open.form.id), kernel.listClientBundles(tenantId),
     ])
-    const plugins = lockedRuntimeBundles(bundles, open.form.pluginLock, development)
+    const plugins = lockedRuntimeBundles(bundles, open.form.pluginLock)
     let bootstrap: RespondentBootstrap | undefined
     const started = await startRespondentSession({
       database, location, expectedVersionId: open.form.versionId, now, requestedLocale: input.locale ?? null,

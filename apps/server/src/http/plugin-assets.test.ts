@@ -19,11 +19,13 @@ const source = 'import { greeting } from "shared-fixture"; export default greeti
 const runtime: ClientPluginBundle = { pluginId: 'demo-client', version: '1.2.0+test', entry: 'runtime', integrity: sri(source) }
 const shared = 'export const greeting = "Hello"'
 const sharedUrl = '/shared-fixture.js'
-const runtimeUrl = '/_plugins/demo-client/1.2.0+test/runtime.js'
+const legacyUrl = '/_plugins/demo-client/1.2.0+test/runtime.js'
+const revision = createHash('sha256').update(source).digest('base64url')
+const runtimeUrl = legacyUrl + '?v=' + revision
 const entrySpecifier = '@wrongform/plugin-demo-client/runtime'
 const js = { 'Content-Type': 'text/javascript; charset=utf-8' }
 
-function fixture(development = false, kernel?: PluginAssetsOptions['kernel']) {
+function fixture(development = false, kernel?: PluginAssetsOptions['kernel'], legacyBytes?: () => string | undefined) {
   const listClientBundles = vi.fn<WrongformKernel['listClientBundles']>(async tenantId => tenantId === 'active'
     ? [runtime, { ...runtime, entry: 'builder' }, { ...runtime, pluginId: 'other-plugin' }] : [])
   const readClientBundle = vi.fn<WrongformKernel['readClientBundle']>(async (id, version, entry) =>
@@ -35,7 +37,17 @@ function fixture(development = false, kernel?: PluginAssetsOptions['kernel']) {
   const app = createHttpApp({
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     routes: [
-      assets.route,
+      {
+        ...assets.route,
+        handler(event) {
+          const url = new URL(event.request.url)
+          const cached = legacyBytes?.()
+          if (cached !== undefined && url.pathname === legacyUrl && !url.search) {
+            return new Response(cached, { headers: { ...js, 'Cache-Control': 'public, max-age=31536000, immutable' } })
+          }
+          return assets.route.handler(event)
+        },
+      },
       {
         method: 'get', path: sharedUrl, operationId: 'sharedTestModule', summary: 'Shared test module',
         responses: { 200: { description: 'JavaScript' } },
@@ -45,6 +57,9 @@ function fixture(development = false, kernel?: PluginAssetsOptions['kernel']) {
         method: 'get', path: '/test-page', operationId: 'testPage', summary: 'Client module test page',
         responses: { 200: { description: 'HTML' } },
         async handler({ request, cspNonce }) {
+          if (new URL(request.url).searchParams.has('warm-cache')) {
+            return new Response('<title>Previous release</title>', { headers: { 'Content-Type': 'text/html' } })
+          }
           const map = await assets.importMap('active', { entry: 'runtime', pluginIds: new Set(['demo-client']) })
           const integrity = new URL(request.url).searchParams.has('bad-integrity')
             ? { ...map.integrity, [sharedUrl]: runtime.integrity }
@@ -83,6 +98,10 @@ test('serves versioned JavaScript and its HEAD metadata with immutable caching',
   expect(head.headers.get('content-length')).toBe(String(Buffer.byteLength(source)))
   expect(await head.text()).toBe('')
   expect(readClientBundle).toHaveBeenCalledWith('demo-client', '1.2.0+test', 'runtime')
+  const legacy = await app.fetch(request(legacyUrl))
+  expect(legacy.status).toBe(200)
+  expect(legacy.headers.get('cache-control')).toBe('no-cache')
+  expect((await app.fetch(request(legacyUrl + '?v=' + 'A'.repeat(43)))).status).toBe(404)
 })
 
 test('rejects unknown files, noncanonical paths and failed integrity verification', async () => {
@@ -113,7 +132,7 @@ test('builds the tenant and environment-specific import map with URL integrity r
   })
   expect((await assets.importMap('active', { entry: 'builder' })).imports).toEqual({
     'shared-fixture': sharedUrl,
-    '@wrongform/plugin-demo-client/builder': '/_plugins/demo-client/1.2.0+test/builder.js',
+    '@wrongform/plugin-demo-client/builder': '/_plugins/demo-client/1.2.0+test/builder.js?v=' + revision,
   })
   expect((await assets.importMap('disabled', { entry: 'runtime' })).imports).toEqual({ 'shared-fixture': sharedUrl })
 })
@@ -136,7 +155,7 @@ test('development maps use the active digest and their responses are never cache
   expect((await app.fetch(request(url))).status).toBe(404)
 })
 
-test('Chromium loads a verified installed plugin and its shared dependency through the import map', async () => {
+test('Chromium loads the verified plugin and its shared dependency with old bytes cached under the same package version', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-plugin-assets-'))
   try {
     const installation = { id: runtime.pluginId, version: runtime.version, package: '@fixture/demo-client', trust: 'platform' } as const
@@ -159,7 +178,9 @@ test('Chromium loads a verified installed plugin and its shared dependency throu
       directory, plugins: [installation], enabledPluginIds: tenant => new Set(tenant === 'active' ? [installation.id] : []),
       hookLogger: { warn() {}, error() {} },
     })
-    const { app } = fixture(false, kernel)
+    const previous = '/* previous build */' + source
+    let warming = true
+    const { app } = fixture(false, kernel, () => warming ? previous : undefined)
     const server = await startServer({
       mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 },
       kernel, async closeInfrastructure() {},
@@ -170,6 +191,9 @@ test('Chromium loads a verified installed plugin and its shared dependency throu
         const page = await browser.newPage()
         const address = server.address ?? expect.unreachable('Expected an HTTP address')
         const url = `http://127.0.0.1:${address.port}/test-page`
+        await page.goto(url + '?warm-cache')
+        expect(await page.evaluate(async path => (await fetch(path)).text(), legacyUrl)).toBe(previous)
+        warming = false
         const reply = await page.goto(url)
         expect(reply?.status()).toBe(200)
         await vi.waitFor(async () => expect(await page.title()).toBe('Hello World'))

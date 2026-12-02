@@ -28,16 +28,14 @@ export function pluginBundlePath({ pluginId, version, entry }: Pick<ClientPlugin
   return `/_plugins/${pluginId}/${version}/${entry}.js`
 }
 
-export function pluginBundleUrl(bundle: ClientPluginBundle, development: boolean): string {
+export function pluginBundleUrl(bundle: ClientPluginBundle): string {
   const path = pluginBundlePath(bundle)
-  if (!development) return path
   const digest = Buffer.from(bundle.integrity.slice('sha256-'.length), 'base64').toString('base64url')
   return `${path}?v=${digest}`
 }
 
 export function createImportMapBuilder(
   sharedModules: Readonly<Record<string, SharedModule>>,
-  development: boolean,
   sharedIntegrity: Readonly<Record<string, string>> = {},
 ) {
   const shared = Object.entries(sharedModules).map(([specifier, asset]) => [specifier, sharedModuleSchema.parse(asset)] as const)
@@ -58,7 +56,7 @@ export function createImportMapBuilder(
       if (!entries.includes(bundle.entry) || (pluginIds && !pluginIds.has(bundle.pluginId))) continue
       if (pluginVersions && (!Object.hasOwn(pluginVersions, bundle.pluginId) || pluginVersions[bundle.pluginId] !== bundle.version)) continue
       add(`@wrongform/plugin-${bundle.pluginId}/${bundle.entry}`, {
-        url: pluginBundleUrl(bundle, development), integrity: bundle.integrity,
+        url: pluginBundleUrl(bundle), integrity: bundle.integrity,
       })
     }
     return { imports: Object.fromEntries(imports), integrity: Object.fromEntries(integrity) }

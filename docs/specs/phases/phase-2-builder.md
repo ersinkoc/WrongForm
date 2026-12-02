@@ -164,7 +164,7 @@ interface BuilderStore {
 
 ### 2.6 Builder arayüzü
 
-- Oturumu açık kullanıcının giriş bağlantısından dönüşü sunucudan güncel belgeyi ve tenant çalışma zamanı modüllerini yükler. Düzenleyici paketi veya eklenti modülleri yüklenemezse görünür bir kurtarma ekranı sunulur. Kullanıcı aynı formu güncel sayfayla yeniden açabilir veya ayrıntılara dönebilir. Bkz. [ADR 0279](../../adr/0279-editor-load-recovery.md). Üretim editörü, başlangıç belgesindeki form ve tenant kimlikleri eşleştiğinde hazır eklenti haritasını kullanır. Diğer açılışlarda çalışma zamanı haritasını kanonik form adresinden yükler. Bkz. [ADR 0298](../../adr/0298-editor-inline-runtime-map.md). Hata ekranı paket, eklenti, form bilgisi, taslak ve gösterim sorunlarına uygun açıklama verir. Bkz. [ADR 0283](../../adr/0283-editor-canonical-document.md).
+- Oturumu açık kullanıcının giriş bağlantısından dönüşü sunucudan güncel belgeyi ve tenant çalışma zamanı modüllerini yükler. Düzenleyici paketi veya eklenti modülleri yüklenemezse görünür bir kurtarma ekranı sunulur. Kullanıcı aynı formu güncel sayfayla yeniden açabilir veya ayrıntılara dönebilir. Bkz. [ADR 0279](../../adr/0279-editor-load-recovery.md). Üretim editörü, başlangıç belgesindeki form ve tenant kimlikleri eşleştiğinde hazır eklenti haritasını kullanır. Diğer açılışlarda çalışma zamanı haritasını kanonik form adresinden yükler. Bkz. [ADR 0298](../../adr/0298-editor-inline-runtime-map.md). Üretimde eklenti adresi içeriğinin SHA-256 özetini içerir. Bkz. [ADR 0322](../../adr/0322-browser-plugin-content-address.md). Hata ekranı paket, eklenti, form bilgisi, taslak ve gösterim sorunlarına uygun açıklama verir. Bkz. [ADR 0283](../../adr/0283-editor-canonical-document.md).
 
 ```
 ┌──────────┬──────────────────────────────────────────────┬──────────────┐
@@ -1166,6 +1166,15 @@ interface AiProviderDef {
 - İş: Geçerli genişliği kullanıcı eylemi anında oku.
 - Kabul kriterleri: Genişten dara geçişte media query olayı teslim edilmese de ilk alan seçimi ayar dialog'unu açar. Mobil gruplama ve odak çalışır.
 - Doğrulama: Vite ve üretim senaryolarında bildirim gecikmesinde hata yeniden üretildi. Düzeltmeden sonra beş Chromium senaryosu, 1.702 genel test ve SDK API raporu geçti.
+
+### P2-T08bb — Önceki önbellekle güvenli editör açılışı
+- [x] Durum
+- Bağımlılık: P2-T08ay
+- Referans: §2.6, `01 §7`, ADR 0322
+- Dosyalar: İstemci eklenti URL üretimi, HTTP önbelleği, doldurma bootstrap ve Chromium testleri
+- İş: Üretim import map'te doğrulanmış içerik özetini URL'ye ekle.
+- Kabul kriterleri: Aynı paket sürümüne ait önceki baytlar Chrome önbelleğindeyken güncel editör açılır. Yanlış özet reddedilir. Doğru özet bütünlük denetimini ve değişmez önbelleği korur.
+- Doğrulama: Canlı önceki önbellekte SRI reddi yeniden üretildi. Düzeltmeden sonra 13 HTTP, Chromium ve PostgreSQL testi, 1.709 genel test, SDK API raporu ve Compose Chromium SMTP smoke geçti.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [x] Durum

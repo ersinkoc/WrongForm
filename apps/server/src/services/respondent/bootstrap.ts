@@ -23,9 +23,9 @@ export async function respondentPresentation(database: DatabasePools, tenantId: 
   return { theme, timezone }
 }
 
-export function lockedRuntimeBundles(bundles: readonly ClientPluginBundle[], lock: Readonly<Record<string, string>>, development: boolean) {
+export function lockedRuntimeBundles(bundles: readonly ClientPluginBundle[], lock: Readonly<Record<string, string>>) {
   return bundles.filter(bundle => bundle.entry === 'runtime' && Object.hasOwn(lock, bundle.pluginId) && lock[bundle.pluginId] === bundle.version)
-    .map(bundle => ({ id: bundle.pluginId, version: bundle.version, runtimeUrl: pluginBundleUrl(bundle, development), integrity: bundle.integrity }))
+    .map(bundle => ({ id: bundle.pluginId, version: bundle.version, runtimeUrl: pluginBundleUrl(bundle), integrity: bundle.integrity }))
 }
 
 export async function createRespondentBootstrap({ link, form, session }: PreparedRespondent, {

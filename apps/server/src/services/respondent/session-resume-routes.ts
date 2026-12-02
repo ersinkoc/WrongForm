@@ -14,12 +14,11 @@ interface ResumeDelivery {
   ready(): Promise<boolean>
 }
 
-export function createRespondentResumeRoutes({ database, kernel, publicUrl, delivery, development = false }: {
+export function createRespondentResumeRoutes({ database, kernel, publicUrl, delivery }: {
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'requests'>
   readonly publicUrl: string
   readonly delivery?: ResumeDelivery
-  readonly development?: boolean
 }): readonly HttpRoute[] {
   const fallbackOrigin = new URL(publicUrl)
   return [jsonBodyRoute({
@@ -85,7 +84,7 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
       const { enabled, emailLink } = respondent.form.schema.settings.saveAndResume
       const draft = enabled && emailLink ? await readSavedRespondentDraft(tx, tenantId, id, now) : undefined
       if (!draft) return unavailableRespondentSession()
-      const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock, development)
+      const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
       const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, hooks: kernel.hooks,
         verified: respondent.verified, draft })
       const sessionToken = id + '.' + createOpaqueToken()

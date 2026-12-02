@@ -80,7 +80,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts an anonymous re
       expect(raw).toMatchObject({
         sessionToken: expect.stringMatching(/^rs_[0-9A-HJKMNP-TV-Z]{26}\.[A-Za-z0-9_-]{43}$/u),
         bootstrap: { session: { locale: 'en', timezone: 'Europe/Istanbul' }, form: { id: formId, versionId, version: 1 },
-          registry: { plugins: [{ id: 'core-fields', version: '0.33.0', runtimeUrl: '/_plugins/core-fields/0.33.0/runtime.js', integrity }] },
+          registry: { plugins: [{ id: 'core-fields', version: '0.33.0', runtimeUrl: '/_plugins/core-fields/0.33.0/runtime.js?v=' + Buffer.from(integrity.slice(7), 'base64').toString('base64url'), integrity }] },
           initialValues: {}, linkContext: { prefill: {}, url: {} }, lockedKeys: [], messages: { welcome: 'Welcome' } },
       })
       expect(issued.sessionToken.startsWith(issued.bootstrap.session.id + '.')).toBe(true)
