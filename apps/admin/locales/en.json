@@ -691,6 +691,7 @@
   "builder.checkIssue": "Review this issue ({code}).",
   "builder.checkUnknownValidator": "Validator is unavailable.",
   "builder.checkValidatorOptions": "Validator settings are invalid.",
+  "builder.checkMediaUnavailable": "Choose an available image from this form’s workspace.",
   "builder.checkFieldFailure": "This field could not be checked.",
   "builder.checkUnknownField": "A rule refers to an unknown field.",
   "builder.checkExpression": "A rule contains an invalid expression.",

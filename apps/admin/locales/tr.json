@@ -691,6 +691,7 @@
   "builder.checkIssue": "Bu sorunu incele ({code}).",
   "builder.checkUnknownValidator": "Doğrulayıcı kullanılamıyor.",
   "builder.checkValidatorOptions": "Doğrulayıcı ayarları geçersiz.",
+  "builder.checkMediaUnavailable": "Bu formun çalışma alanından kullanılabilir bir görsel seç.",
   "builder.checkFieldFailure": "Bu alan denetlenemedi.",
   "builder.checkUnknownField": "Bir kural bilinmeyen bir alana başvuruyor.",
   "builder.checkExpression": "Bir kural geçersiz bir ifade içeriyor.",

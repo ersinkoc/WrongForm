@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createFileAccessRoutes, createFormMediaRoutes, createHttpApp, createLocalStorage, createSessionAuthenticator } from '@wrongform/server'
+import { createFileAccessRoutes, createFormMediaRoutes, createHttpApp, createLocalStorage, createRespondentMediaRoute, createSessionAuthenticator, identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -45,7 +45,7 @@ test.runIf(databaseEnabled)('sanitizes authored media and limits listing and pre
         resolvePermissions: authorization.resolvePermissions })
       const context = { database, kernel, storage, masterKey, publicUrl: origin }
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-        security: { requests: kernel.requests, authenticate }, routes: [...createFileAccessRoutes(context), ...createFormMediaRoutes(context)] })
+        security: { requests: kernel.requests, authenticate }, routes: [...createFileAccessRoutes(context), ...createFormMediaRoutes(context), createRespondentMediaRoute(context)] })
       const base = `${origin}/api/v1/forms/${formId}/media`
       const get = (url: string) => app.fetch(new Request(url, { headers: { Cookie: cookie } }))
       const upload = (name: string, source: Uint8Array = taggedPng, key?: string) => app.fetch(new Request(base, {
@@ -80,6 +80,39 @@ test.runIf(databaseEnabled)('sanitizes authored media and limits listing and pre
       await pool.query(`UPDATE core.roles SET permissions = ARRAY['forms:read'] WHERE tenant_id = $1 AND id = $2`, [tenantId, roleId])
       expect((await upload('forbidden.png')).status).toBe(403)
       expect(await (await get(base)).json()).toEqual({ items: [file], nextCursor: null })
+      const firstVersion = newId('fv')
+      const secondVersion = newId('fv')
+      await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+        VALUES ($1,$2,$3,1,$4::jsonb,'first','{}',0,'test'), ($5,$2,$3,2,$4::jsonb,'second','{}',0,'test')`,
+      [firstVersion, tenantId, formId, emptySchema('en'), secondVersion])
+      const activate = (version: string) => pool.query(`UPDATE core.forms SET current_version_id = $3, status = 'published'
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, version])
+      await activate(firstVersion)
+      const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' }) ?? expect.unreachable('Missing public link')
+      async function start(version: string) {
+        const answer = await startRespondentSession({ database, location, expectedVersionId: version, now: new Date(), requestedLocale: null, acceptLanguage: null })
+        if (answer.kind !== 'started') return expect.unreachable('Missing respondent session')
+        return answer
+      }
+      const first = await start(firstVersion)
+      const grantPath = (sessionId: string) => `${origin}/api/public/v1/sessions/${sessionId}/media/${file.fileId}/url`
+      const grant = (session: Awaited<ReturnType<typeof start>>) => app.fetch(new Request(grantPath(session.session.id), {
+        headers: { Authorization: `Bearer ${session.token}` },
+      }))
+      expect((await app.fetch(new Request(grantPath(first.session.id)))).status).toBe(401)
+      expect((await grant(first)).status).toBe(404)
+      await pool.query(`INSERT INTO core.form_version_media (tenant_id, form_id, version_id, file_id) VALUES ($1,$2,$3,$4)`,
+        [tenantId, formId, firstVersion, file.fileId])
+      const publishedLink = await grant(first)
+      expect(publishedLink.status).toBe(200)
+      const published = await publishedLink.json() as { url: string }
+      expect(Buffer.from(await (await app.fetch(new Request(published.url))).arrayBuffer())).toEqual(fixedPng)
+      await activate(secondVersion)
+      expect((await grant(await start(secondVersion))).status).toBe(404)
+      expect((await grant(first)).status).toBe(200)
+      await pool.query(`UPDATE core.files SET status = 'quarantined' WHERE tenant_id = $1 AND id = $2`, [tenantId, file.fileId])
+      expect((await grant(first)).status).toBe(404)
+      expect((await app.fetch(new Request(published.url))).status).toBe(404)
       const events = await pool.query(`SELECT type, COUNT(*)::int AS count FROM core.outbox
         WHERE tenant_id = $1 AND type LIKE 'file.%' GROUP BY type ORDER BY type`, [tenantId])
       expect(events).toEqual([{ type: 'file.accepted', count: 1 }, { type: 'file.uploaded', count: 2 }])

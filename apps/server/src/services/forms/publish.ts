@@ -6,6 +6,7 @@ import { formPublicationSchema } from '../../api/schemas/form-publication.js'
 import type { FormPublicationInput } from '../../api/schemas/form-publication.js'
 import { inspectDraftSchema } from '../builder-catalog/draft-check.js'
 import { canonicalJsonHash } from '../canonical-json.js'
+import { inspectFormMedia } from '../files/published-form-media.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import type { FormScope } from './form-access.js'
 import { loadForm } from './form-records.js'
@@ -71,6 +72,8 @@ export async function publishForm(tx: OutboxTransaction, scope: FormScope, kerne
   const enabled = new Set(installations.keys())
   const { issues, dependencies } = inspectDraftSchema(schema, kernel.registries, enabled)
   const pluginLock = resolvePluginLock(schema, dependencies, installations, issues)
+  const media = await inspectFormMedia(tx, scope.tenantId, form.workspaceId, schema, true)
+  issues.push(...media.issues)
   issues.push(...await changedKeys(tx, scope.tenantId, form.id, form.currentVersionId, schema))
   const hookIssues = issues.map(({ code, path, severity, message }) => ({ code, path, severity, ...(message !== undefined && { message }) }))
   const reviewed = await kernel.hooks.run('form.beforePublish', { form, schema, issues: hookIssues }, scope, enabled)
@@ -97,6 +100,10 @@ export async function publishForm(tx: OutboxTransaction, scope: FormScope, kerne
     FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2
     RETURNING version, published_at AS "publishedAt"
   `, [scope.tenantId, form.id, id, schema, schemaHash, pluginLock, form.draftRev, notes, scope.actor.id])
+  if (media.fileIds.length) await tx.query(`
+    INSERT INTO core.form_version_media (tenant_id, form_id, version_id, file_id)
+    SELECT $1, $2, $3, unnest($4::text[])
+  `, [scope.tenantId, form.id, id, media.fileIds])
   const { version, publishedAt } = v.strictObject({ version: v.number().int().positive(), publishedAt: v.date() }).parse(stored)
   const result = formPublicationSchema.parse({ id, formId: form.id, version, draftRev: form.draftRev,
     schema, schemaHash, pluginLock, notes, publishedBy: scope.actor.id, publishedAt: publishedAt.toISOString(), warnings: issues,

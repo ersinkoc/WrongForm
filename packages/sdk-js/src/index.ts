@@ -134,6 +134,15 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
   }
 }
 
+async function openPrivateFile(grant: Promise<Response>, request: typeof globalThis.fetch, signal?: AbortSignal): Promise<Blob> {
+  const reply = await grant
+  const link = privateFileLinkSchema.safeParse(await reply.json().catch(() => null))
+  if (!link.success) throw new WrongformApiError(reply.status, 'http.invalid_response')
+  const response = await request(link.data.url, { credentials: 'omit', cache: 'no-store', redirect: 'error', ...(signal && { signal }) })
+  if (!response.ok) throw new WrongformApiError(response.status, 'file.not_found')
+  return response.blob()
+}
+
 export type RespondentLocator = { readonly token: string } | { readonly tenantSlug: string; readonly slug: string }
 
 export interface StartRespondentInput {
@@ -168,6 +177,10 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     },
     async read(id: string, token: string, signal?: AbortSignal) {
       return respondentBootstrap.parse(await (await send(session(id), 'GET', undefined, signal, bearer(token))).json())
+    },
+    previewMedia(id: string, token: string, fileId: string, signal?: AbortSignal) {
+      const path = `${session(id)}/media/${encodeURIComponent(fileId)}/url`
+      return openPrivateFile(send(path, 'GET', undefined, signal, bearer(token)), options.fetch ?? globalThis.fetch, signal)
     },
     async validateRemote(id: string, token: string, input: {
       readonly validatorId: string
@@ -317,12 +330,9 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       json(send(formMedia(formId), 'POST', undefined, signal, { body: file,
         headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-WF-Filename': encodeURIComponent(file.name), 'Idempotency-Key': key } }),
       formMediaUploadSchema),
-    async previewFormMedia(formId: string, fileId: string, signal?: AbortSignal) {
+    previewFormMedia(formId: string, fileId: string, signal?: AbortSignal) {
       const path = `${formMedia(formId)}/${encodeURIComponent(fileId)}/url`
-      const { url } = await json(send(path, 'GET', undefined, signal), privateFileLinkSchema)
-      const response = await (options.fetch ?? globalThis.fetch)(url, { credentials: 'omit', cache: 'no-store', redirect: 'error', ...(signal && { signal }) })
-      if (!response.ok) throw new WrongformApiError(response.status, 'file.not_found')
-      return response.blob()
+      return openPrivateFile(send(path, 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
     },
     formVersions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(`${resource('/forms', id)}/versions`, cursor), 'GET', undefined, signal), formVersionsSchema),

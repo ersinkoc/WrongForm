@@ -23,6 +23,7 @@ import { createDraftService } from './services/drafts/draft-service.js'
 import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFileAccessRoutes } from './services/files/file-access-routes.js'
 import { createFormMediaRoutes } from './services/files/form-media-routes.js'
+import { createRespondentMediaRoute } from './services/files/respondent-media-route.js'
 import { createLocalStorage } from './services/files/local-driver.js'
 import type { UploadStorage } from './services/files/upload-records.js'
 import { createRespondentUploadRoutes } from './services/files/upload-routes.js'
@@ -245,6 +246,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(storage ? [
             ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
             ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
+            createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ] : []),
           createRespondentReadRoute({ database, kernel }), createRespondentLocaleRoute({ database, kernel }),
           createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),

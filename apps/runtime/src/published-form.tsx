@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useCallback, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { v } from '@oxog/vld'
 import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
@@ -106,10 +106,13 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
 }) {
   const verification = form.schema.settings.verification
   const attachments = useMemo(() => createRespondentUploads({ id: session.id, token: session.token }), [session.id, session.token])
-  const respondent = createRespondentClient()
+  const respondent = useMemo(() => createRespondentClient(), [])
+  const loadMedia = useCallback<NonNullable<FormViewProps['loadMedia']>>(
+    (fileId, signal) => respondent.previewMedia(session.id, session.token, fileId, signal), [respondent, session.id, session.token],
+  )
   const dataSource: FormViewProps['dataSource'] = (id, params, path) => respondent.readOptions(session.id, session.token, id, path, params)
   const view: Omit<FormViewProps, 'mode'> = {
-    schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads: attachments.uploads, uploadsForField: attachments.forField, dataSource,
+    schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads: attachments.uploads, uploadsForField: attachments.forField, dataSource, loadMedia,
     ...(!form.hasUnavailableFields && (form.remoteValidators.size > 0 || form.hasOptionSources || verification) && { renderFieldEnd({ node, value, path, inputId }) {
       const email = path.length === 1 && verification?.email?.nodeKey === node.key
       const phone = path.length === 1 && verification?.phone?.nodeKey === node.key

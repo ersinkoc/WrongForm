@@ -816,7 +816,7 @@ interface ThemeTokens {
 - Doğrulama: İki Chromium kontrolü, gerçek 390 piksel imza ekle/değiştir/kaldır akışı, 1.767 genel test ve SDK API raporu geçti.
 
 ### P3-T05b2d — İmzalı erişim ve editörde özel dosya seçimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2d1, P3-T05b2d2, P3-T05b2d3
 - Referans: §2.6
 - İş: İndirme ve güvenli önizleme. Görsel ile çizim arka planı için yetkilendirilmiş dosya seçimi.
@@ -834,7 +834,7 @@ interface ThemeTokens {
 - Kabul kriterleri: Yalnız geçerli oturumun kendi eki veya çalışma alanındaki gönderi eki için bağlantı üretilir. İmzalı uygulama adresi `GET` ve `HEAD` ile erişilir. Tek bayt aralığı `206`, geçersiz veya karşılanamayan bayt aralığı `416` üretir. İmzası geçerli olsa da karantinaya veya silindi durumuna geçen dosya `404` döner. Başlıklar private no-store, CSP sandbox, MIME ve güvenli UTF-8 dosya adını içerir.
 
 ### P3-T05b2d3 — Form editöründe özel medya seçimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2d3a, P3-T05b2d3b, P3-T05b2d3c
 - Referans: §2.6, `04 §7`, ADR 0350
 
@@ -853,10 +853,11 @@ interface ThemeTokens {
 - Doğrulama: Dört gerçek tarayıcı senaryosu üretim ve Vite ortamında geçti. Klavye ile seçim, 390 piksel dokunma düzeni, taslağa kaydetme ve geri alma kapsanır.
 
 ### P3-T05b2d3c — Yayın sürümüne sabitlenmiş görseller
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2d3a
 - Referans: `03 §6`, `04 §7`, `07 §4.5`, ADR 0350
-- Kabul kriterleri: Yayınlama yalnız çalışma alanının temiz görsellerine izin verir. Dolduran, sürümüne sabitlenmiş görseli geçerli oturumla önizler. Görsel çizim tuvalinde ve ortaya çıkan PNG’de yer alır.
+- Kabul kriterleri: Taslak denetimi ve yayınlama yalnız çalışma alanının temiz görsellerine izin verir. Dolduran, sürümüne sabitlenmiş görseli geçerli oturumla önizler. Aynı formun daha yeni sürümü eski oturumun kapsamına girmez. Görsel çizim tuvalinde ve ortaya çıkan PNG’de yer alır.
+- Doğrulama: PostgreSQL aynı formun ayrı sürümlerini, güncel karantina durumunu ve yayın kaydını sınadı. Üretim tarayıcısı yayımlanan içerik görselini açtı ve kaydedilen çizimin arka plan pikselini doğruladı.
 
 ### P3-T05b2e — Bulut depolama sürücüleri
 - [ ] Durum

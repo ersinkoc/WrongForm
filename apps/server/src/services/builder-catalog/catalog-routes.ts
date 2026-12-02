@@ -9,6 +9,7 @@ import type { HttpRoute } from '../../http/route.js'
 import { loadDraft } from '../drafts/draft-history.js'
 import { requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import { enabledFields, enabledFunctions, enabledValidators } from './contributions.js'
+import { inspectFormMedia } from '../files/published-form-media.js'
 import { checkDraftSchema } from './draft-check.js'
 
 type CatalogKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins'>
@@ -93,9 +94,10 @@ export function createBuilderCatalogRoutes(kernel: CatalogKernel): readonly Http
     responses: { 200: { description: 'Draft checks', schema: checkResultSchema } },
     async handler({ params }) {
       const result = await withScope(async (tx, scope) => {
-        const { schema, rev } = await loadDraft(tx, scope, formIdSchema.parse(params.id))
+        const { schema, rev, workspaceId } = await loadDraft(tx, scope, formIdSchema.parse(params.id))
         const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
-        const issues = checkDraftSchema(schema, kernel.registries, enabled)
+        const media = await inspectFormMedia(tx, scope.tenantId, workspaceId, schema)
+        const issues = [...checkDraftSchema(schema, kernel.registries, enabled), ...media.issues]
         return { rev, valid: !issues.some(issue => issue.severity === 'error'), issues }
       })
       return jsonResponse(result, 200, noStore)

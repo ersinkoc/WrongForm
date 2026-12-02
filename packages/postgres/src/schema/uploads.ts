@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, foreignKey, index, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, check, foreignKey, index, primaryKey, text, unique } from 'drizzle-orm/pg-core'
+import { formVersions } from './builder.js'
 import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 import { tenants, workspaces } from './identity.js'
 import { respondentSessions } from './respondent.js'
@@ -80,5 +81,20 @@ export const uploads = core.table('uploads', {
   index('uploads_owner_session_idx').on(table.tenantId, table.ownerSessionId),
   index('uploads_expiry_idx').on(table.expiresAt, table.tenantId, table.id),
   index('uploads_pending_stage_cleanup_idx').on(table.id).where(sql`${table.stagedDeletedAt} IS NULL AND ${table.offsetBytes} = ${table.length}`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const formVersionMedia = core.table('form_version_media', {
+  tenantId: text('tenant_id').notNull(),
+  formId: text('form_id').notNull(),
+  versionId: text('version_id').notNull(),
+  fileId: text('file_id').notNull(),
+}, table => [
+  primaryKey({ columns: [table.tenantId, table.formId, table.versionId, table.fileId] }),
+  foreignKey({ name: 'form_version_media_version_fkey', columns: [table.tenantId, table.formId, table.versionId],
+    foreignColumns: [formVersions.tenantId, formVersions.formId, formVersions.id] }),
+  foreignKey({ name: 'form_version_media_file_fkey', columns: [table.tenantId, table.fileId],
+    foreignColumns: [files.tenantId, files.id] }),
+  index('form_version_media_file_idx').on(table.tenantId, table.fileId),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

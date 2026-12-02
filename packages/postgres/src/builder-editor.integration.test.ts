@@ -1360,7 +1360,8 @@ async function checkVersionPreviews(page: Page, canvas: Locator, saved: Locator,
   expect(writes).toEqual([])
 }
 
-async function checkFormContent(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+async function checkFormContent(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>,
+  pool: DatabasePool, tenantId: string) {
   page.setDefaultTimeout(7500)
   await page.getByRole('button', { name: 'Add Heading', exact: true }).press('Enter')
   await browserExpect(canvas.locator('h2').filter({ hasText: 'Section title' })).toBeVisible()
@@ -1446,10 +1447,26 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
   ])
   for (const node of nodes ?? []) if (node?.kind === 'display') expect(node).not.toHaveProperty('key')
 
+  const [media] = await pool.query(`SELECT media_workspace_id FROM core.files WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, contentImage.fileId])
+  const workspaceId = v.string().parse(media?.media_workspace_id)
+  const unrelated = newId('ws')
+  await pool.query(`INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1,$2,'Another workspace')`, [unrelated, tenantId])
+  const moveMedia = (target: string) => pool.query(`UPDATE core.files SET owner_id = $3, media_workspace_id = $3
+    WHERE tenant_id = $1 AND id = $2`, [tenantId, contentImage.fileId, target])
+  await moveMedia(unrelated)
+  expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: false,
+    issues: expect.arrayContaining([expect.objectContaining({ code: 'form.media_unavailable' })]) } })
+  expect(await remote.publishDraft({ expectedDraftRev: Number(rev) }, 'out-of-scope-media', AbortSignal.timeout(10_000)))
+    .toMatchObject({ success: true, data: { status: 422, code: 'validation.form_publication',
+      issues: expect.arrayContaining([expect.objectContaining({ code: 'form.media_unavailable' })]) } })
+  await moveMedia(workspaceId)
   const check = await remote.checkDraft(AbortSignal.timeout(10_000))
   expect(check).toMatchObject({ success: true, data: { valid: true } })
   const release = await remote.publishDraft({ expectedDraftRev: Number(rev) }, 'display-fixture', AbortSignal.timeout(10_000))
   expect(release).toMatchObject({ success: true, data: { schema, pluginLock: { 'core-display': display.version } } })
+  expect(await pool.query(`SELECT file_id FROM core.form_version_media WHERE tenant_id = $1`, [tenantId]))
+    .toEqual([{ file_id: contentImage.fileId }])
 
   await page.getByRole('tab', { name: 'Preview', exact: true }).click()
   const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
@@ -1470,6 +1487,67 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
   await browserExpect(preview.getByText('Bu form için açıklama ekle.', { exact: true })).toBeVisible()
   await browserExpect(preview.getByRole('note', { name: 'Uyarı', exact: true })).toHaveText('Önemli bir notu burada göster.')
   expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+}
+
+interface BrowserBitmap { readonly width: number; readonly height: number; close(): void }
+interface PixelCanvas {
+  width: number
+  height: number
+  getContext(type: '2d'): {
+    drawImage(image: BrowserBitmap, x: number, y: number): void
+    getImageData(x: number, y: number, width: number, height: number): { readonly data: Uint8ClampedArray }
+  } | null
+}
+
+async function checkPublishedDrawing(page: Page, origin: string, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  const { rev } = await savedEditorDraft(remote)
+  expect(await remote.publishDraft({ expectedDraftRev: Number(rev) }, 'publish-drawing-background', AbortSignal.timeout(10_000)))
+    .toMatchObject({ success: true })
+  const started = page.waitForResponse(response => response.url().endsWith('/api/public/v1/sessions') && response.status() === 201)
+  await page.goto(`${origin}/f/realtime-test/realtime-form?lang=en`)
+  const { sessionToken, bootstrap } = v.object({ sessionToken: v.string(), bootstrap: v.object({ session: v.object({ id: v.string() }) }) })
+    .parse(await (await started).json())
+  await page.getByRole('button', { name: 'Add drawing', exact: true }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Add drawing', exact: true })
+  const backdrop = dialog.locator('canvas[data-preview-width="3"]')
+  await browserExpect(backdrop).toBeVisible()
+  const expected = await backdrop.evaluate(element => {
+    const canvas = element as unknown as PixelCanvas
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Missing media context')
+    return [...context.getImageData(200, 90, 1, 1).data]
+  })
+  expect(expected[3]).toBe(255)
+  const pad = dialog.getByRole('img', { name: 'Drawing area', exact: true })
+  await pad.press('Space')
+  await pad.press('Shift+ArrowRight')
+  const saved = page.waitForResponse(response => response.url().includes('/api/public/v1/uploads/')
+    && response.request().method() === 'PATCH' && response.status() === 204)
+  await dialog.getByRole('button', { name: 'Save drawing', exact: true }).click()
+  const fileId = (await saved).headers()['x-wf-file-id'] ?? expect.unreachable('Missing stored drawing ID')
+  await browserExpect(dialog).toHaveCount(0)
+  const grant = await page.request.get(`${origin}/api/public/v1/sessions/${bootstrap.session.id}/attachments/${fileId}/url`,
+    { headers: { Authorization: `Bearer ${sessionToken}` } })
+  expect(grant.status()).toBe(200)
+  const { url } = v.object({ url: v.string() }).parse(await grant.json())
+  const actual = await page.evaluate(async url => {
+    const image = await fetch(url, { credentials: 'omit', redirect: 'error' })
+    if (!image.ok) throw new Error('The saved drawing could not be opened')
+    const browser = globalThis as typeof globalThis & {
+      createImageBitmap(blob: Blob): Promise<BrowserBitmap>
+      document: { createElement(name: 'canvas'): PixelCanvas }
+    }
+    const bitmap = await browser.createImageBitmap(await image.blob())
+    const surface = browser.document.createElement('canvas')
+    surface.width = bitmap.width
+    surface.height = bitmap.height
+    const context = surface.getContext('2d')
+    if (!context) throw new Error('Missing drawing context')
+    context.drawImage(bitmap, 0, 0)
+    bitmap.close()
+    return [...context.getImageData(200, 90, 1, 1).data]
+  }, url)
+  expect(actual).toEqual(expected)
 }
 
 async function checkFormValidation(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
@@ -2854,6 +2932,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         http: {
           hostname: '127.0.0.1', port,
           adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
+          ...(needsMedia && { runtimeDirectory: fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)) }),
           browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)),
         },
       })
@@ -3096,6 +3175,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'inspector coverage') {
             await checkInspectorCoverage(page, canvas, draft, formId, remote)
+            if (mode === 'production') await checkPublishedDrawing(page, origin, remote)
             expect(errors).toEqual([])
             return
           }
@@ -3126,7 +3206,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
             return
           }
           if (scenario === 'content blocks') {
-            await checkFormContent(page, canvas, draft, remote)
+            await checkFormContent(page, canvas, draft, remote, pool, tenantId)
+            if (mode === 'production') {
+              await page.goto(`${origin}/f/realtime-test/realtime-form?lang=en`)
+              await browserExpect(page.getByRole('img', { name: 'Layout guide', exact: true })).toHaveAttribute('data-preview-width', '3')
+            }
             expect(errors).toEqual([])
             return
           }

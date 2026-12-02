@@ -19,6 +19,7 @@ type CheckState = { readonly kind: 'loading' } | { readonly kind: 'failed' } | {
 const titles: Readonly<Record<string, string>> = {
   'validator.unknown': 'builder.checkUnknownValidator',
   'validator.params_invalid': 'builder.checkValidatorOptions',
+  'form.media_unavailable': 'builder.checkMediaUnavailable',
   'field.check_failed': 'builder.checkFieldFailure',
   'expr.unknown_ref': 'builder.checkUnknownField',
   'expr.syntax': 'builder.checkExpression',

@@ -214,3 +214,22 @@ test('loads scoped form media and sends the original image with CSRF and a retry
   expect(fetch.mock.calls[1]?.[1]?.body).toBe(file)
   expect(fetch.mock.calls[3]?.[1]).toMatchObject({ signal, credentials: 'omit', redirect: 'error' })
 })
+
+test('loads published media without sending the respondent bearer to the file address', async () => {
+  const fileId = 'fil_01ARZ3NDEKTSV4RRFFQ69G5FAV'
+  const signedUrl = 'https://forms.example.test/files/fixture?exp=1&sig=fixture'
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ url: signedUrl, expiresAt: '2030-07-14T09:35:00.000Z' }))
+    .mockResolvedValueOnce(new Response('preview', { headers: { 'Content-Type': 'image/png' } }))
+  const client = createRespondentClient({ fetch })
+  const signal = new AbortController().signal
+  const media = await client.previewMedia('rs_fixture', 'fixture-token', fileId, signal)
+  expect(await media.text()).toBe('preview')
+  const [route, issue] = fetch.mock.calls[0] ?? []
+  expect(route).toBe(`/api/public/v1/sessions/rs_fixture/media/${fileId}/url`)
+  expect(new Headers(issue?.headers).get('authorization')).toBe('Bearer fixture-token')
+  const [resolved, open] = fetch.mock.calls[1] ?? []
+  expect(resolved).toBe(signedUrl)
+  expect(open).toMatchObject({ signal, credentials: 'omit', redirect: 'error' })
+  expect(new Headers(open?.headers).has('authorization')).toBe(false)
+})
