@@ -816,9 +816,27 @@ interface ThemeTokens {
 
 ### P3-T05b2d — İmzalı erişim ve editörde özel dosya seçimi
 - [ ] Durum
-- Bağımlılık: P3-T05b2b
+- Bağımlılık: P3-T05b2d1, P3-T05b2d2, P3-T05b2d3
 - Referans: §2.6
 - İş: İndirme ve güvenli önizleme. Görsel ile çizim arka planı için yetkilendirilmiş dosya seçimi.
+
+### P3-T05b2d1 — Beş dakikalık özel dosya imzası
+- [x] Durum
+- Bağımlılık: P3-T05b2b3
+- Referans: §2.6, `07 §4.6`, ADR 0348
+- Kabul kriterleri: Dosya, tenant, sunum biçimi ve süre ayrı ayrı imzada doğrulanır. Adres public kurulum kökeninden gelir.
+
+### P3-T05b2d2 — İmzalı indirme ve sınırlı önizleme HTTP yüzeyi
+- [ ] Durum
+- Bağımlılık: P3-T05b2d1
+- Referans: §2.6, `07 §4.5–4.6`
+- İş: Güncel `clean` dosya, akış ve aralıklar, `attachment`/izinli `inline`, CSP sandbox ve doğru dosya adı.
+
+### P3-T05b2d3 — Form editöründe özel medya seçimi
+- [ ] Durum
+- Bağımlılık: P3-T05b2d2
+- Referans: §2.6, `04 §4.1`
+- İş: Görsel ve çizim arka planı için çalışma alanı yetkili dosya seçimi, yükleme, önizleme ve yayınlanan görüntüleme.
 
 ### P3-T05b2e — Bulut depolama sürücüleri
 - [ ] Durum
