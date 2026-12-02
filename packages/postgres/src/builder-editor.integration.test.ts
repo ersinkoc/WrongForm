@@ -845,6 +845,109 @@ async function checkAiCommand(page: Page, canvas: Locator, remote: ReturnType<ty
   await browserExpect(trigger).toHaveCount(0)
 }
 
+async function checkAiChat(page: Page, canvas: Locator, remote: ReturnType<typeof createHttpBuilderTransport>,
+  formId: string, tenantId: string, revokeEdit: () => Promise<unknown>) {
+  await browserExpect(canvas).toBeVisible()
+  const blank = await savedEditorDraft(remote)
+  const formPage = blank.schema.pages[0] ?? expect.unreachable('Expected the editor page')
+  const field: FieldNode = { id: newId('nd'), kind: 'field', type: 'core-fields/text', typeVersion: 1, key: 'contact',
+    label: { en: 'Contact' }, props: {}, layout: { span: 12 } }
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(blank.rev), source: 'user',
+    ops: [{ opId: newId('op'), op: { kind: 'node.insert', node: field, index: 0, parent: { page: formPage.id }, descendants: [] } }],
+  }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rejected: [] } })
+  const initial = await savedEditorDraft(remote)
+  const requests: unknown[] = []
+  let releaseCanceled = () => {}
+  const canceled = new Promise<void>(resolve => { releaseCanceled = resolve })
+  await page.route('**/api/v1/forms/*/ai/chat', async route => {
+    const request = route.request()
+    expect(new URL(request.url()).pathname).toBe(`/api/v1/forms/${formId}/ai/chat`)
+    expect(request.headers()).toMatchObject({ 'x-wf-tenant': tenantId, accept: 'text/event-stream' })
+    requests.push(request.postDataJSON())
+    if (requests.length === 2) {
+      await canceled
+      await route.abort().catch(() => {})
+      return
+    }
+    const original = requests.length >= 3 ? await savedEditorDraft(remote) : initial
+    const label = requests.length === 3 ? 'Contact details' : 'Contact information'
+    const preview = { ...original.schema, nodes: { ...original.schema.nodes, [field.id]: { ...field, label: { en: label } } } }
+    const proposal = { type: 'proposal', original: original.schema, preview,
+      transaction: { txId: newId('tx'), source: 'ai', baseRev: Number(original.rev), label: 'Make the contact label clearer',
+        ops: [{ opId: newId('op'), op: { kind: 'node.set', nodeId: field.id, path: ['label', 'en'], value: label } }] } }
+    const events = [{ type: 'attempt', number: 1 }, ...(requests.length === 1
+      ? [{ type: 'text', delta: 'This form asks for ' }, { type: 'text', delta: 'contact details.' }]
+      : [{ type: 'text', delta: 'I can clarify the field label.' }, proposal]), { type: 'done' }]
+    await route.fulfill({ contentType: 'text/event-stream; charset=utf-8',
+      body: events.map(event => ['event: ' + event.type, 'data: ' + JSON.stringify(event), '', ''].join('\n')).join('') })
+  })
+
+  const trigger = page.getByRole('button', { name: 'AI chat', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'AI chat', exact: true })
+  const transcript = dialog.getByRole('list', { name: 'Conversation', exact: true })
+  const input = dialog.getByRole('textbox', { name: 'Your message', exact: true })
+  const send = dialog.getByRole('button', { name: 'Send', exact: true })
+  const description = 'What does this form collect?'
+  const firstAnswer = 'This form asks for contact details.'
+  await page.setViewportSize({ width: 390, height: 900 })
+  await trigger.click()
+  await browserExpect(input).toBeFocused()
+  await input.fill(description)
+  await send.click()
+  await browserExpect(transcript.getByText(firstAnswer, { exact: true })).toBeVisible()
+  await browserExpect(input).toHaveValue('')
+  expect(requests[0]).toEqual({ message: description })
+  expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  expect(await page.locator('body').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  await input.press('Escape')
+  await browserExpect(dialog).not.toBeVisible()
+  await trigger.click()
+  await browserExpect(transcript.getByText(firstAnswer, { exact: true })).toBeVisible()
+
+  const canceledMessage = 'Cancel this question'
+  await input.fill(canceledMessage)
+  try {
+    await send.click()
+    await expect.poll(() => requests.length).toBe(2)
+    await browserExpect(transcript.getByText(canceledMessage, { exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Stop response', exact: true }).click()
+  } finally { releaseCanceled() }
+  await browserExpect(transcript.getByText(canceledMessage, { exact: true })).toHaveCount(0)
+  await browserExpect(input).toHaveValue(canceledMessage)
+
+  const followup = 'Please clarify the label'
+  await input.fill(followup)
+  await send.click()
+  await dialog.getByRole('button', { name: 'Review suggestion', exact: true }).click()
+  const review = dialog.getByRole('region', { name: 'Review suggestion', exact: true })
+  await browserExpect(review.getByText('Contact details', { exact: true })).toBeVisible()
+  expect(requests[2]).toEqual({ message: followup, history: [
+    { role: 'user', content: description }, { role: 'assistant', content: firstAnswer },
+  ] })
+  expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  expect((await savedEditorDraft(remote)).rev).toBe(initial.rev)
+  await review.getByRole('button', { name: 'Apply all changes', exact: true }).click()
+  await browserExpect(dialog.getByRole('status')).toContainText('Changes applied to the draft.')
+  await browserExpect(transcript.getByText('I can clarify the field label.', { exact: true })).toBeVisible()
+  const updated = await savedEditorDraft(remote)
+  expect(updated.rev).toBe(initial.rev + 1n)
+  expect(updated.schema.nodes[field.id]?.label).toEqual({ en: 'Contact details' })
+
+  await revokeEdit()
+  await page.reload()
+  await browserExpect(canvas).toBeVisible()
+  await browserExpect(page.getByRole('button', { name: 'Edit with AI', exact: true })).toHaveCount(0)
+  await trigger.click()
+  await input.fill('Suggest another label')
+  await send.click()
+  await dialog.getByRole('button', { name: 'Review suggestion', exact: true }).click()
+  await browserExpect(review.getByText('Contact information', { exact: true })).toBeVisible()
+  await review.getByRole('tab', { name: 'Before', exact: true }).click()
+  await browserExpect(review.getByRole('tabpanel', { name: 'Before' }).getByText('Contact details', { exact: true })).toBeVisible()
+  await browserExpect(review.getByRole('button', { name: /^Apply/u })).toHaveCount(0)
+  expect((await savedEditorDraft(remote)).rev).toBe(updated.rev)
+}
+
 async function checkTemplateGallery(page: Page) {
   page.setDefaultTimeout(7500)
   await page.getByRole('button', { name: 'New form', exact: true }).press('Enter')
@@ -2516,6 +2619,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'editor load recovery'],
   ['production', 'ai generation'], ['vite', 'ai generation'],
   ['production', 'ai command'], ['vite', 'ai command'],
+  ['production', 'ai chat'], ['vite', 'ai chat'],
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
   ['production', 'repeats'], ['vite', 'repeats'],
@@ -2593,7 +2697,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         `, [tenantId, plugins.map(plugin => plugin.id)])
         await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
           [tenantId, roleId, scenario === 'reusable blocks' || scenario === 'block updates' ? ['blocks:manage'] :
-            scenario === 'ai generation' || scenario === 'ai command' ? ['ai:use'] : []])
+            scenario === 'ai generation' || scenario === 'ai command' || scenario === 'ai chat' ? ['ai:use'] : []])
         const grantId = newId('wsg')
         const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
         if (scenario === 'template gallery' || scenario === 'ai generation') permissions.push('forms:create')
@@ -2706,6 +2810,12 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           if (scenario === 'ai command') {
             await checkAiCommand(page, canvas, remote, formId, tenantId, () => pool.query(
               'UPDATE core.roles SET permissions = ARRAY[]::text[] WHERE tenant_id = $1 AND id = $2', [tenantId, roleId]))
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'ai chat') {
+            await checkAiChat(page, canvas, remote, formId, tenantId, () => pool.query(`UPDATE core.workspace_grants
+              SET permissions = ARRAY['forms:read'] WHERE tenant_id = $1 AND id = $2`, [tenantId, grantId]))
             expect(errors).toEqual([])
             return
           }

@@ -6,6 +6,9 @@ import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, CommentIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, PulseIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { AiChat } from './ai/chat.js'
+import type { RequestAiChat } from './ai/chat.js'
+import type { AiDraftBlock, SubmitAiReview } from './ai/draft-review.js'
 import { AiEditCommand } from './ai/edit-command.js'
 import type { RequestAiEdit } from './ai/edit-command.js'
 import { BlockLibrary } from './blocks/block-library.js'
@@ -49,6 +52,7 @@ export interface BuilderProps {
   readonly scenarioScope?: string
   readonly canEdit: boolean
   readonly requestAiEdit?: RequestAiEdit
+  readonly requestAiChat?: RequestAiChat
   readonly aiSettingsHref?: string
   readonly canComment?: boolean
   readonly canPublish: boolean
@@ -101,7 +105,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, scenarioScope, canEdit, requestAiEdit, aiSettingsHref, canComment = false, canPublish, published = false, locale, t, translatePreview }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, locale, t, translatePreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -166,6 +170,12 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const offline = failure?.code === 'offline' && pending.length > 0
   const fatal = failure !== null && failure.code !== 'offline'
   const edit = canEdit && !fatal
+  const draftBlocked: AiDraftBlock = fatal || recovery.length ? 'unavailable' : offline ? 'offline' : pending.length ? 'pending' : undefined
+  const submitAiReview: SubmitAiReview = (tx, onSettled) => {
+    const queued = store.submitAiProposal(tx, onSettled)
+    if (queued) setNotice(null)
+    return queued
+  }
   const sectionField = fields.find(field => field.kind === 'section')
   const groupEnabled = edit && Boolean(sectionField && sectionGroupPosition(schema, selection))
 
@@ -584,7 +594,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       if (value !== 'preview') setPreviewValues(undefined)
       setDrawer(null)
     }} className={styles.shell}>
-      <header className={styles.toolbar} ref={toolbarRef}>
+      <header className={styles.toolbar} data-ai-chat={requestAiChat !== undefined || undefined} ref={toolbarRef}>
         <div className={styles.document}>
           <a href={backHref} className={styles.back} aria-label={t('builder.back')} title={t('builder.back')}>
             <ChevronEndIcon width={18} height={18} /><span>{t('builder.back')}</span>
@@ -612,12 +622,10 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
           {canEdit && requestAiEdit && <AiEditCommand request={requestAiEdit}
             scope={{ selection, ...(pageId && { pageId }) }} registry={registry} engineRegistry={engineRegistry} fieldRegistry={fieldRegistry} t={t}
             {...(aiSettingsHref && { settingsHref: aiSettingsHref })}
-            draftBlocked={fatal || recovery.length ? 'unavailable' : offline ? 'offline' : pending.length ? 'pending' : undefined}
-            submit={(tx, onSettled) => {
-              const queued = store.submitAiProposal(tx, onSettled)
-              if (queued) setNotice(null)
-              return queued
-            }} />}
+            draftBlocked={draftBlocked} submit={submitAiReview} />}
+          {requestAiChat && <AiChat request={requestAiChat} registry={registry} engineRegistry={engineRegistry} fieldRegistry={fieldRegistry}
+            t={t} draftBlocked={draftBlocked} {...(pageId && { pageId })}
+            {...(aiSettingsHref && { settingsHref: aiSettingsHref })} {...(canEdit && { submit: submitAiReview })} />}
           {canPublish && <Publication publish={transport.publishDraft} rev={snapshot.rev}
             disabled={pending.length > 0 || fatal || recovery.length > 0}
             onPublished={() => setPublishedDuringSession(true)}

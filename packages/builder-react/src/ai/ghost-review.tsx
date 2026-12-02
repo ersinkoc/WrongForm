@@ -13,7 +13,7 @@ export interface AiReviewProposal {
   readonly transaction: Transaction
 }
 
-interface GhostReviewProps {
+export interface GhostReviewProps {
   readonly proposal: AiReviewProposal
   readonly registry: NodeRegistry
   readonly engineRegistry: Parameters<typeof createDesignEngine>[1]

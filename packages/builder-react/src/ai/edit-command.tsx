@@ -1,10 +1,12 @@
-import type { AiProposalSettled, BuilderRejection, NodeId, NodeRegistry, PageId, Transaction } from '@wrongform/builder-core'
+import type { NodeId, NodeRegistry, PageId } from '@wrongform/builder-core'
 import type { FormViewProps, createDesignEngine } from '@wrongform/renderer'
 import { Button, CloseIcon, Dialog, Field, IconButton, StarIcon, Textarea } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { readBuilderAiEvents } from './events.js'
-import { GhostReview } from './ghost-review.js'
+import { AiDraftReview } from './draft-review.js'
+import type { AiDraftBlock, SubmitAiReview } from './draft-review.js'
 import type { AiReviewProposal } from './ghost-review.js'
+import { aiErrorHasSettings, aiErrorMessage, aiRequestErrorCode, readDraftProposal } from './interaction.js'
 import styles from './edit-command.module.css'
 
 export interface AiEditInput {
@@ -22,13 +24,13 @@ interface CommandScope {
 interface AiEditProps {
   readonly scope: CommandScope
   readonly request: RequestAiEdit
-  readonly submit: (tx: Transaction, onSettled: AiProposalSettled) => boolean
+  readonly submit: SubmitAiReview
   readonly registry: NodeRegistry
   readonly engineRegistry: Parameters<typeof createDesignEngine>[1]
   readonly fieldRegistry: FormViewProps['registry']
   readonly t: FormViewProps['t']
   readonly settingsHref?: string
-  readonly draftBlocked: 'pending' | 'offline' | 'unavailable' | undefined
+  readonly draftBlocked: AiDraftBlock
 }
 
 type CommandState =
@@ -37,29 +39,11 @@ type CommandState =
   | { readonly kind: 'error'; readonly code: string }
   | { readonly kind: 'review'; readonly proposal: AiReviewProposal }
 
-type SaveState =
-  | { readonly kind: 'idle' | 'saving' | 'unavailable' }
-  | { readonly kind: 'rejected'; readonly rejections: readonly BuilderRejection[] }
-
-const messages = new Map([
-  ['ai.provider_unavailable', 'forms.aiProviderMissing'],
-  ['validation.ai_configuration', 'builder.aiCommand.providerConfiguration'],
-  ['quota.ai_tokens', 'forms.aiQuota'],
-  ['ai.timed_out', 'builder.aiCommand.timeout'],
-  ['ai.proposal_invalid', 'forms.aiInvalidProposal'],
-  ['ai.provider_failed', 'forms.aiProviderFailed'],
-])
-
-function errorCode(error: unknown) {
-  return error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'unknown'
-}
-
 function AiEditBody({ scope, request, submit, registry, engineRegistry, fieldRegistry, t, settingsHref, draftBlocked, close }: AiEditProps & {
   readonly close: () => void
 }) {
   const [instruction, setInstruction] = useState('')
   const [state, setState] = useState<CommandState>({ kind: 'idle' })
-  const [save, setSave] = useState<SaveState>({ kind: 'idle' })
   const pending = useRef<AbortController | null>(null)
   const reviewHeading = useRef<HTMLDivElement>(null)
   useEffect(() => () => pending.current?.abort(), [])
@@ -70,7 +54,6 @@ function AiEditBody({ scope, request, submit, registry, engineRegistry, fieldReg
 
   const tooManySelected = scope.selection.length > 128
   const running = state.kind === 'running'
-  const applying = save.kind === 'saving'
   const failure = state.kind === 'error' ? state.code : undefined
 
   async function generate() {
@@ -89,17 +72,12 @@ function AiEditBody({ scope, request, submit, registry, engineRegistry, fieldReg
           setState({ kind: 'error', code: event.code })
           return
         }
-        if (event.type === 'proposal') {
-          if (proposal || !event.original || event.transaction.source !== 'ai' || event.transaction.mode !== undefined) {
-            throw new Error('Invalid edit proposal')
-          }
-          proposal = { original: event.original, preview: event.preview, transaction: event.transaction }
-        }
+        if (event.type === 'proposal') proposal = readDraftProposal(event, proposal)
       }
       if (!proposal) throw new Error('Missing edit proposal')
       if (!controller.signal.aborted) setState({ kind: 'review', proposal })
     } catch (error) {
-      if (!controller.signal.aborted) setState({ kind: 'error', code: errorCode(error) })
+      if (!controller.signal.aborted) setState({ kind: 'error', code: aiRequestErrorCode(error) })
     } finally {
       if (pending.current === controller) pending.current = null
     }
@@ -111,45 +89,29 @@ function AiEditBody({ scope, request, submit, registry, engineRegistry, fieldReg
     setState({ kind: 'idle' })
   }
 
-  function approve(tx: Transaction) {
-    if (applying || draftBlocked) return
-    setSave({ kind: 'saving' })
-    const queued = submit(tx, receipt => {
-      if (receipt?.rejected.length) setSave({ kind: 'rejected',
-        rejections: receipt.rejected.map(entry => ({ ...entry, txId: tx.txId })) })
-      else if (receipt?.applied.length) close()
-      else setSave({ kind: 'unavailable' })
-    })
-    if (!queued) setSave({ kind: 'unavailable' })
-  }
-
-  return <>
-    {draftBlocked && (draftBlocked !== 'pending' || !applying) && <p className={styles.status} role="status">{t(`builder.aiCommand.${draftBlocked}`)}</p>}
-    {state.kind === 'review' ? <div ref={reviewHeading} tabIndex={-1} className={styles.review}>
-      {save.kind === 'unavailable' && <p className={styles.error} role="alert">{t('builder.aiCommand.saveUnavailable')}</p>}
-      <GhostReview proposal={state.proposal} registry={registry} engineRegistry={engineRegistry} fieldRegistry={fieldRegistry} t={t}
-        {...(scope.pageId && { pageId: scope.pageId })} busy={applying} blocked={Boolean(draftBlocked)}
-        {...(save.kind === 'rejected' && { rejections: save.rejections })} onApply={approve} />
-      <Button variant="ghost" className={styles.restart} disabled={applying}
-        onClick={() => { setSave({ kind: 'idle' }); setState({ kind: 'idle' }) }}>{t('builder.aiCommand.newRequest')}</Button>
-    </div> : <form className={styles.prompt} onSubmit={event => { event.preventDefault(); void generate() }}>
-      <Field label={t('builder.aiCommand.instruction')}>{control => <Textarea {...control} rows={4} maxLength={6_000}
-        placeholder={t('builder.aiCommand.example')} value={instruction} disabled={running}
-        onChange={event => { setInstruction(event.currentTarget.value); setState({ kind: 'idle' }) }} />}</Field>
-      {tooManySelected && <p className={styles.error} role="alert">{t('builder.aiCommand.selectionLimit')}</p>}
-      {failure && <div className={styles.message}>
-        <p role="alert" className={styles.error}>{t(messages.get(failure) ?? 'builder.aiCommand.failed')}</p>
-        {settingsHref && (failure === 'ai.provider_unavailable' || failure === 'validation.ai_configuration')
-          && <a href={settingsHref}>{t('navigation.ai')}</a>}
-      </div>}
-      <div className={styles.actions}>
-        {running
-          ? <><p className={styles.status} role="status">{t(state.attempt === 1 ? 'builder.aiCommand.working' : 'forms.aiRepairing')}</p>
-            <Button type="button" variant="secondary" onClick={cancel}>{t('forms.aiStop')}</Button></>
-          : <Button type="submit" disabled={Boolean(draftBlocked) || tooManySelected || !instruction.trim()}>{t('forms.aiGenerate')}</Button>}
-      </div>
-    </form>}
-  </>
+  return state.kind === 'review' ? <div ref={reviewHeading} tabIndex={-1} className={styles.review}>
+    <AiDraftReview proposal={state.proposal} registry={registry} engineRegistry={engineRegistry} fieldRegistry={fieldRegistry} t={t}
+      {...(scope.pageId && { pageId: scope.pageId })} submit={submit} draftBlocked={draftBlocked} onApplied={close} />
+    <Button variant="ghost" className={styles.restart} disabled={Boolean(draftBlocked)}
+      onClick={() => setState({ kind: 'idle' })}>{t('builder.aiCommand.newRequest')}</Button>
+  </div> : <form className={styles.prompt} onSubmit={event => { event.preventDefault(); void generate() }}>
+    {draftBlocked && <p className={styles.status} role="status">{t(`builder.aiCommand.${draftBlocked}`)}</p>}
+    <Field label={t('builder.aiCommand.instruction')}>{control => <Textarea {...control} rows={4} maxLength={6_000}
+      placeholder={t('builder.aiCommand.example')} value={instruction} disabled={running}
+      onChange={event => { setInstruction(event.currentTarget.value); setState({ kind: 'idle' }) }} />}</Field>
+    {tooManySelected && <p className={styles.error} role="alert">{t('builder.aiCommand.selectionLimit')}</p>}
+    {failure && <div className={styles.message}>
+      <p role="alert" className={styles.error}>{t(aiErrorMessage(failure))}</p>
+      {settingsHref && aiErrorHasSettings(failure)
+        && <a href={settingsHref}>{t('navigation.ai')}</a>}
+    </div>}
+    <div className={styles.actions}>
+      {running
+        ? <><p className={styles.status} role="status">{t(state.attempt === 1 ? 'builder.aiCommand.working' : 'forms.aiRepairing')}</p>
+          <Button type="button" variant="secondary" onClick={cancel}>{t('forms.aiStop')}</Button></>
+        : <Button type="submit" disabled={Boolean(draftBlocked) || tooManySelected || !instruction.trim()}>{t('forms.aiGenerate')}</Button>}
+    </div>
+  </form>
 }
 
 export function AiEditCommand(props: AiEditProps) {

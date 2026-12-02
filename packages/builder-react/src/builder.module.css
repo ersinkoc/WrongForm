@@ -350,6 +350,18 @@
   .canvasTop .pages { flex-basis: 100%; }
   .blank { min-block-size: 9rem; }
 }
+@media (max-width: 32rem) {
+  .toolbar[data-ai-chat] { grid-template-columns: minmax(0, 1fr); }
+  .toolbar[data-ai-chat] .toolbarActions {
+    grid-column: 1;
+    grid-row: 3;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    gap: .45rem;
+  }
+  .toolbar[data-ai-chat] .saveState { margin-inline-end: auto; }
+}
 @media (prefers-reduced-motion: reduce) {
   .paper { animation: none; }
   .paletteItem, .outlineItem, .previewPaper, .sortableCard { transition: none; }

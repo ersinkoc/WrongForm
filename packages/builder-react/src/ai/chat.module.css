@@ -1,0 +1,55 @@
+.trigger { flex: none; gap: .38rem; white-space: nowrap; }
+.dialog {
+  --chat-line: color-mix(in srgb, var(--wf-color-border) 35%, transparent);
+  inline-size: min(45rem, calc(100% - 1.5rem));
+  padding: clamp(1rem, 3vw, 1.5rem);
+  gap: 1.15rem;
+  border-radius: var(--wf-radius-large);
+  overscroll-behavior: contain;
+}
+.dialog[data-review] { inline-size: min(61rem, calc(100% - 1.5rem)); }
+.header { display: flex; justify-content: space-between; align-items: start; gap: .7rem; }
+.header > div { display: grid; gap: .35rem; min-inline-size: 0; }
+.header h2 { font-size: 1.25rem; letter-spacing: -.025em; }
+.header p, .status, .error, .empty { margin: 0; overflow-wrap: anywhere; font-size: .875rem; }
+.header > button { flex: none; }
+.review, .conversation, .composer { display: grid; min-inline-size: 0; gap: .8rem; }
+.back, .message a { justify-self: start; }
+.transcript {
+  display: grid;
+  align-content: start;
+  max-block-size: min(46dvb, 26rem);
+  min-inline-size: 0;
+  gap: .75rem;
+  margin: 0;
+  padding: .25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.turn { display: grid; min-inline-size: 0; gap: .65rem; }
+.question, .answer {
+  min-inline-size: 0;
+  max-inline-size: min(93%, 62ch);
+  padding: .6rem .8rem;
+  border: 1px solid var(--chat-line);
+  border-radius: var(--wf-radius-large);
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+.question { justify-self: end; background: color-mix(in srgb, var(--wf-color-primary) 8%, var(--wf-color-surface)); }
+.answer { justify-self: start; background: color-mix(in srgb, var(--wf-color-muted) 6%, var(--wf-color-surface)); }
+.turn span { font-size: .75rem; color: var(--wf-color-muted); }
+.turn p { margin: .25rem 0 0; white-space: pre-wrap; }
+.suggestion { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+.suggestion button, .actions button { margin-inline-start: auto; }
+.composer textarea { resize: vertical; }
+.message { display: grid; gap: .35rem; }
+.message a { color: var(--wf-color-primary); }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem; }
+.status, .empty { color: var(--wf-color-muted); }
+.error { color: var(--wf-color-danger); }
+
+@media (max-width: 67rem) {
+  .trigger span { display: none; }
+}

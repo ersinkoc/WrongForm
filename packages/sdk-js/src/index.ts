@@ -241,6 +241,9 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       signal?: AbortSignal) => send('/ai/builder/generate', 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
     proposeFormAiEdit: (id: string, input: { readonly instruction: string; readonly selection?: readonly NodeId[] }, signal?: AbortSignal) =>
       send(`${resource('/forms', id)}/ai/edit`, 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
+    chatAboutForm: (id: string, input: { readonly message: string;
+      readonly history?: readonly { readonly role: 'user' | 'assistant'; readonly content: string }[] }, signal?: AbortSignal) =>
+      send(`${resource('/forms', id)}/ai/chat`, 'POST', input, signal, { headers: { Accept: 'text/event-stream' } }),
     createAiForm: (input: { readonly title: string; readonly workspaceId: string; readonly aiProposal: object }, key?: string) =>
       create('/forms', formMetadata, { title: input.title, workspaceId: input.workspaceId, from: { aiProposal: input.aiProposal } }, key),
     tenantAiSettings: (signal?: AbortSignal) => revision(send('/ai/settings', 'GET', undefined, signal), tenantAiSettingsSchema),

@@ -326,7 +326,7 @@ interface AiProviderDef {
 **Arayüz:**
 - **Sıfırdan üret:** "Yeni form → AI ile" diyaloğu; açıklama + dil + mod; sonuç önizlemesi; "Oluştur" ile form yaratılır ve transaction `source: 'ai'` ile uygulanır.
 - **Cmd/Ctrl+K veya araç çubuğundaki AI düğmesi:** seçili alanlar üzerinde komut; sonuç **hayalet** olarak gösterilir (renderer tasarım modunda `ghost: 'added' | 'removed' | 'changed'` süslemeleri); her işlem için ayrı onay kutusu. Önce ve Sonra sekmeleri seçimin etkisini karşılaştırır. Seçim, hedefleri ve kuralları doğrulandıktan sonra bütün olarak uygulanır.
-- **Sohbet paneli:** formun tamamıyla serbest sohbet; model değişiklik önerirse aynı hayalet akışı.
+- **Sohbet paneli:** kayıtlı formun tamamıyla akışlı sohbet. Editörde tamamlanan son altı soru ve yanıt çifti sonraki isteğe bağlam olur. Öneri gelirse okuyucu karşılaştırabilir, düzenleyici seçili işlemleri makbuzla kaydedebilir. Kapanış devam eden akışı iptal eder. Bkz. [ADR 0296](../../adr/0296-ai-chat-transcript.md).
 - Önerilen transaction bekletilirken başka biri formu değiştirirse, öneri kabul edildiğinde normal rebase uygulanır. Reddedilen işlemler kullanıcıya listelenir. Düzenleme komutu kayıtlı taslağa ve açıldığı andaki seçime bakar. Kullanıcı akışı durdurabilir. Onaydan sonra makbuz taslağa işlendiğinde sonuç görünür. Bkz. [ADR 0295](../../adr/0295-ai-command-review.md).
 
 ## 3. Görevler
@@ -1956,10 +1956,13 @@ interface AiProviderDef {
 - Doğrulama: Üretim ve Vite Chromium koşuları, 390 pikselde düzenleme komutu, iptal, sağlayıcı durumu, çakışma, kısmi onay, PostgreSQL makbuzu ve geri alma senaryolarını geçti. Beş hedef Chromium senaryosu ve `pnpm verify --maxWorkers=2` ile 1.696 test geçti. SDK API raporu temiz. Engine ESM gzip 24.940 B.
 
 ### P2-T17f — Düzenleyicide sohbet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T17e
-- Referans: §2.12, `07 §4.8`
+- Referans: §2.12, `07 §4.8`, ADR 0295, ADR 0296
+- Dosyalar: Builder AI sohbet paneli ve ortak inceleme, SDK ve yönetim rotası, Node ve Chromium/PostgreSQL testleri
 - İş: Akışlı sohbet ve gerekirse aynı öneri incelemesine geçiş.
+- Kabul kriterleri: Tamamlanan metin sonraki isteğin geçmişinde görünür. İptal edilen metin geçmişe girmez. Okuyucu inceleyebilir, düzenleyici onaylayabilir. 390 pikselde sohbet ve inceleme taşmaz.
+- Doğrulama: Dört üretim/Vite Chromium koşusu sohbet geçmişini, akış iptalini, 390 pikselde kaydırmasız araç çubuğunu, yalnızca okuyucu için karşılaştırmayı ve PostgreSQL makbuzuyla onayı sınadı. `pnpm verify --maxWorkers=2` ile 1.697 test ve SDK API denetimi geçti. Engine ESM gzip 24.940 B.
 
 ### P2-T17g — Builder AI eval raporu
 - [ ] Durum
