@@ -269,15 +269,42 @@ interface ThemeTokens {
 
 ### P3-T01c — Yönetim API'si ve toplu bağlantılar
 - [ ] Durum
-- Bağımlılık: P3-T01a
+- Bağımlılık: P3-T01c1, P3-T01c2
 - Referans: §2.1, `07 §4.5`
-- İş: Çalışma alanı izinli liste, oluşturma, güncelleme ve iptal. CSV ve JSON alıcılarından kişiye özel bağlantı üret. Bildirim isteği gönderilmişse teslim işini bağla.
+- İş: Tekil ve toplu bağlantı yönetimi.
+
+### P3-T01c1 — Tekil bağlantı yönetim API'si
+- [x] Durum
+- Bağımlılık: P3-T01b
+- Referans: §2.1, `07 §4.5`, ADR 0304
+- Dosyalar: Yönetim link DTO ve rotaları, event kataloğu, PostgreSQL/HTTP testleri
+- İş: Çalışma alanı izinli liste, oluşturma, güncelleme ve iptal.
+- Kabul kriterleri: Yabancı form ve yetersiz izin reddedilir. Token adresi bir kez görünür. Aynı makbuz tekrarında yeni bağlantı oluşturulmaz. Eski ETag bağlantı durumunu değiştiremez.
+- Doğrulama: Beş PostgreSQL/HTTP testi, eşzamanlı oluşturma kanıtı, 1.701 genel test ve SDK API raporu geçti.
+
+### P3-T01c2 — Toplu kişiye özel bağlantılar
+- [ ] Durum
+- Bağımlılık: P3-T01c1
+- Referans: §2.1, `07 §4.5`, ADR 0304
+- İş: CSV ve JSON alıcılarından kişiye özel bağlantı üret. İstenen ve yapılandırılmış teslimatı e-posta kanalıyla bağla.
 
 ### P3-T01d — Formun paylaşım arayüzü
 - [ ] Durum
-- Bağımlılık: P3-T01c
+- Bağımlılık: P3-T01d1, P3-T01d2
 - Referans: §2.1, `07 §4.5`, ADR 0132
-- İş: Linki kopyala, QR kodunu göster, süre ve kullanım sınırını yönet. Toplu bağlantıları indir.
+- İş: Tekil ve toplu paylaşım ekranı.
+
+### P3-T01d1 — Paylaşım bağlantısı, QR ve durum
+- [ ] Durum
+- Bağımlılık: P3-T01c1
+- Referans: §2.1, `07 §4.5`, ADR 0132, ADR 0304
+- İş: Linki kopyala, QR kodunu göster, süre ve kullanım sınırını yönet.
+
+### P3-T01d2 — Toplu bağlantı içe ve dışa aktarma
+- [ ] Durum
+- Bağımlılık: P3-T01d1, P3-T01c2
+- Referans: §2.1, `07 §4.5`
+- İş: Alıcıları yükle ve oluşturulan kişisel bağlantıları indir.
 
 ### P3-T01e — Public adresler ve erişim durumları
 - [ ] Durum

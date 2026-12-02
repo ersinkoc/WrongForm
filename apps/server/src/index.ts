@@ -37,6 +37,7 @@ export { registerTenantInvitationDelivery } from './services/tenancy/invitation-
 export { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.js'
 export { createFormCommentRoutes } from './services/comments/comment-routes.js'
 export { createFormRoutes } from './services/forms/form-routes.js'
+export { createFormLinkRoutes } from './services/links/link-routes.js'
 export { claimAccessLinkUse, createAccessToken, resolveAccessLink } from './services/links/access-link.js'
 export type { AccessLinkClosedReason, AccessLinkResolution } from './services/links/access-link.js'
 export { createBlockRoutes } from './services/blocks/block-routes.js'

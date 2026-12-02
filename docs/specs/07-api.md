@@ -327,7 +327,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 
 | Metot ve yol | İzin / kimlik | Açıklama |
 | --- | --- | --- |
-| `GET/POST /api/v1/forms/:id/links`, `PATCH/DELETE /links/:lid` | `links:manage` | |
+| `GET/POST /api/v1/forms/:id/links`, `PATCH/DELETE /api/v1/forms/:id/links/:lid` | Formun çalışma alanında `links:manage` | Liste, ilk token adresi, güncel ETag ile güncelleme ve iptal |
 | `POST /api/v1/forms/:id/links/bulk` | `links:manage` | Kişiye özel toplu link (CSV/JSON alıcı listesi) |
 | `POST /api/public/v1/sessions` | — | `{ link: { slug, tenantSlug } \| { token }, locale?, prefill? , pow?: PowSolution }` → `{ sessionToken, bootstrap }` |
 | `GET /api/public/v1/sessions/:id` | session | Bootstrap'ı yeniden al (resume) |
@@ -342,6 +342,8 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `GET /api/public/v1/edit/:editToken` | token | Düzenleme bootstrap'ı |
 | `PUT /api/public/v1/edit/:editToken` | token | Düzenlenmiş değerler |
 | `GET /api/public/v1/pow/challenge` | — | Proof-of-work sorusu |
+
+Yönetim link listesi varsayılan public bağlantı ve ardından en yeni tokenlı bağlantılarla başlar. Public adres listede kopyalanabilir. Tokenlı adres yalnız ilk başarılı oluşturma yanıtında verilir. `Idempotency-Key` tekrarında aynı kayıt ve boş adres döner. `PATCH` ve `DELETE` güncel satır ETag'ini ister. Public bağlantı duraklatılabilir. İptal edilen tokenlı bağlantı yeniden açılamaz. Bkz. [ADR 0304](../adr/0304-form-link-management.md).
 
 ### 4.6 Submission'lar (Faz 3)
 

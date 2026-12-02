@@ -3,6 +3,7 @@ import { v } from '@oxog/vld'
 import type { FormSchema, Text } from '@wrongform/builder-core'
 import { migrateSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
+import { accessLinkKindSchema } from '../../api/schemas/access-links.js'
 import { formSlugSchema } from '../../api/schemas/forms.js'
 import { slugSchema as tenantSlugSchema } from '../../api/schemas/platform-tenancy.js'
 
@@ -11,11 +12,10 @@ const locatorSchema = v.union([
   v.strictObject({ tenantSlug: tenantSlugSchema, slug: formSlugSchema }),
   v.strictObject({ token: tokenSchema }),
 ])
-const linkKind = v.enum(['public', 'single_use', 'personal', 'expiring'])
 const closedReason = v.enum(['form_closed', 'paused', 'revoked', 'not_open', 'expired', 'limit_reached'])
 const identity = v.strictObject({ tenantId: v.string(), linkId: v.string() })
 const rowSchema = identity.extend({
-  formId: v.string(), title: v.string(), kind: linkKind, versionId: v.string().nullable(),
+  formId: v.string(), title: v.string(), kind: accessLinkKindSchema, versionId: v.string().nullable(),
   version: v.number().int().positive().nullable(), schema: v.unknown(), pluginLock: v.record(v.string()).nullable(),
   prefill: v.record(v.json()), lockedKeys: v.array(v.string()), availability: v.union([v.literal('open'), closedReason]),
 })
@@ -30,7 +30,7 @@ export type AccessLinkResolution =
       readonly id: string
       readonly tenantId: string
       readonly formId: string
-      readonly kind: v.infer<typeof linkKind>
+      readonly kind: v.infer<typeof accessLinkKindSchema>
       readonly prefill: v.infer<typeof rowSchema>['prefill']
       readonly lockedKeys: readonly string[]
     }
