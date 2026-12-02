@@ -38,6 +38,7 @@ export { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.j
 export { createFormCommentRoutes } from './services/comments/comment-routes.js'
 export { createFormRoutes } from './services/forms/form-routes.js'
 export { createBlockRoutes } from './services/blocks/block-routes.js'
+export { createAiQuota, estimateAiTokens } from './services/ai/quota.js'
 export { createTemplateRoutes } from './services/templates/template-routes.js'
 export { seedSystemTemplates } from './services/templates/system-templates.js'
 export { createFormPublicationRoutes } from './services/forms/publication-routes.js'

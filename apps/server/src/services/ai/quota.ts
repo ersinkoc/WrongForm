@@ -1,0 +1,86 @@
+import { v } from '@oxog/vld'
+import { newId, WfError } from '@wrongform/kernel'
+import type { AiChatRequest, DatabasePools } from '@wrongform/kernel'
+import { storedLimits } from '../tenancy/platform-records.js'
+import type { AiGatewayDependencies, AiUsage } from './gateway.js'
+import { aiCostMicros } from './pricing.js'
+import type { AiRates } from './pricing.js'
+
+export const defaultAiOutputTokens = 1_024
+const tokenCount = v.number().int().min(0).max(2_147_483_647)
+const plan = v.object({ limits: storedLimits })
+const record = v.strictObject({ period: v.string(), status: v.enum(['reserved', 'completed', 'failed', 'cancelled']),
+  reserved_input_tokens: tokenCount, reserved_output_tokens: tokenCount })
+
+export function estimateAiTokens(request: AiChatRequest): AiUsage {
+  let imageBytes = 0
+  const messages = request.messages.map(message => typeof message.content === 'string' ? message : {
+    ...message, content: message.content.map(part => {
+      if (part.type === 'text') return part
+      imageBytes += part.data.byteLength
+      return { type: 'image', mime: part.mime }
+    }),
+  })
+  const encoded = JSON.stringify({ messages, tools: request.tools, toolChoice: request.toolChoice, responseFormat: request.responseFormat })
+  const inputTokens = Buffer.byteLength(encoded) + imageBytes + 128
+  const outputTokens = request.maxOutputTokens ?? defaultAiOutputTokens
+  if (!tokenCount.safeParse(inputTokens).success || !tokenCount.safeParse(outputTokens).success || outputTokens === 0) {
+    throw new WfError('validation.ai_tokens', 'The AI request exceeds supported token bounds')
+  }
+  return { inputTokens, outputTokens }
+}
+
+interface QuotaOptions {
+  readonly now?: () => Date
+  readonly pricing?: (target: Parameters<AiGatewayDependencies['reserve']>[1]) => AiRates | undefined | Promise<AiRates | undefined>
+}
+
+export function createAiQuota(database: Pick<DatabasePools, 'withTenant'>, { now = () => new Date(), pricing }: QuotaOptions = {}): {
+  readonly reserve: AiGatewayDependencies['reserve']
+} {
+  const reserve: AiGatewayDependencies['reserve'] = async ({ tenantId, requestId }, target, request) => {
+    const period = now().toISOString().slice(0, 7)
+    const { inputTokens, outputTokens } = estimateAiTokens(request)
+    const required = inputTokens + outputTokens
+    const rates = await pricing?.(target)
+    const id = newId('aiu')
+    await database.withTenant(tenantId, async sql => {
+      const [row] = await sql.query(`SELECT p.limits FROM core.tenants t JOIN core.plans p ON p.id = t.plan_id
+        WHERE t.id = $1 AND t.status = 'active'`, [tenantId])
+      if (!row) throw new WfError('auth.forbidden', 'An active organization is required')
+      const limit = plan.parse(row).limits.aiTokensPerMonth
+      if (limit !== null && required > limit) throw new WfError('quota.ai_tokens', 'Monthly AI capacity exhausted')
+      const [counter] = await sql.query(`
+        INSERT INTO core.usage_counters (tenant_id, period, metric, value) VALUES ($1, $2, 'ai_tokens', $3::bigint)
+        ON CONFLICT (tenant_id, period, metric) DO UPDATE SET value = core.usage_counters.value + EXCLUDED.value
+        WHERE $4::bigint IS NULL OR core.usage_counters.value <= $4::bigint - EXCLUDED.value
+        RETURNING metric
+      `, [tenantId, period, required, limit])
+      if (!counter) throw new WfError('quota.ai_tokens', 'Monthly AI capacity exhausted')
+      await sql.query(`INSERT INTO core.ai_usage (id, tenant_id, feature, provider, model, request_id, period, reserved_input_tokens, reserved_output_tokens)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [id, tenantId, request.feature, target.provider, target.model, requestId, period, inputTokens, outputTokens])
+    })
+    return {
+      settle: ({ status, usage }) => database.withTenant(tenantId, async sql => {
+        const [row] = await sql.query(`SELECT period, status, reserved_input_tokens, reserved_output_tokens FROM core.ai_usage
+          WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, [tenantId, id])
+        if (!row) throw new WfError('db.invalid_ai_reservation', 'The AI reservation was not found')
+        const previous = record.parse(row)
+        if (previous.status !== 'reserved') return
+        const input = tokenCount.parse(usage?.inputTokens ?? 0)
+        const output = tokenCount.parse(usage?.outputTokens ?? 0)
+        if (usage) {
+          const change = input + output - previous.reserved_input_tokens - previous.reserved_output_tokens
+          const [counter] = await sql.query(`UPDATE core.usage_counters SET value = value + $3::bigint
+            WHERE tenant_id = $1 AND period = $2 AND metric = 'ai_tokens' RETURNING metric`, [tenantId, previous.period, change])
+          if (!counter) throw new WfError('db.invalid_ai_reservation', 'The AI usage counter was not found')
+        }
+        const cost = usage && rates ? aiCostMicros({ inputTokens: input, outputTokens: output }, rates) : 0n
+        await sql.query(`UPDATE core.ai_usage SET status = $3, input_tokens = $4, output_tokens = $5, cost_micros = $6::bigint,
+          usage_reported = $7, priced = $8, settled_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2`,
+        [tenantId, id, status, input, output, cost.toString(), usage !== undefined, usage !== undefined && rates !== undefined])
+      }),
+    }
+  }
+  return { reserve }
+}

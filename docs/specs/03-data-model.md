@@ -411,8 +411,11 @@ core.ai_jobs (
 )
 core.ai_usage (
   id text PK, tenant_id text NOT NULL, job_id text, feature text NOT NULL,
-  provider text NOT NULL, model text NOT NULL, input_tokens int NOT NULL, output_tokens int NOT NULL,
-  cost_micros bigint NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+  provider text NOT NULL, model text NOT NULL, request_id text NOT NULL, period text NOT NULL,
+  reserved_input_tokens int NOT NULL, reserved_output_tokens int NOT NULL,
+  input_tokens int NOT NULL, output_tokens int NOT NULL, cost_micros bigint NOT NULL,
+  status text NOT NULL, usage_reported boolean NOT NULL, priced boolean NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), settled_at timestamptz
 )
 core.usage_counters (
   tenant_id text NOT NULL, period text NOT NULL,  -- 'YYYY-MM'
@@ -421,6 +424,8 @@ core.usage_counters (
 core.ai_threads ( ... )                -- Faz 5, tanım: phases/phase-5-ai.md §2.3
 core.submission_insights ( ... )       -- Faz 5, tanım: phases/phase-5-ai.md §2.3
 ```
+
+`ai_tokens` sayacı kullanım ve açık tutulan token bütçesini birlikte taşır. Yeni çağrı UTC ayındaki plan sınırıyla atomik rezervasyon alır. Kullanım bildirildiğinde makbuz sayacı gerçek toplamla uzlaştırır. Kullanım bilinmiyorsa rezervasyon kotada kalır. Makbuza model, durum ve sayılar yazılır. `priced` işareti maliyetin ölçülen kullanım ve model fiyatıyla hesaplandığını gösterir. Bkz. [ADR 0273](../adr/0273-ai-token-reservations.md).
 
 ## 9. Workflow (Faz 6)
 

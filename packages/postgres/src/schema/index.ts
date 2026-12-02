@@ -1,12 +1,14 @@
+import * as ai from './ai.js'
 import * as builder from './builder.js'
 import * as identity from './identity.js'
 import * as plugins from './plugins.js'
 import * as operations from './operations.js'
 
+export * from './ai.js'
 export * from './builder.js'
 export * from './identity.js'
 export * from './plugins.js'
 export * from './operations.js'
 
 export const phaseOneTables = { ...identity, ...plugins, ...operations }
-export const phaseTwoTables = builder
+export const phaseTwoTables = { ...builder, ...ai }

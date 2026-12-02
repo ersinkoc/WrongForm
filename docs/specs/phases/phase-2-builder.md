@@ -1655,10 +1655,26 @@ interface AiProviderDef {
 
 ### P2-T16b — Postgres AI kota ve maliyet kaydı
 - [ ] Durum
-- Bağımlılık: P2-T16a
+- Bağımlılık: P2-T16a, P2-T16b1, P2-T16b2
 - Referans: §2.11, `03 §8`
 - İş: Plan kotası, eşzamanlı rezervasyon, kullanım ve model fiyatı. Etkin tenant ayarı ve sağlayıcı sırlarını bağla.
 - Kabul kriterleri: Eşzamanlı istekler kotayı aşamaz. Kullanım maliyeti tenant'a yazılır. Gizli anahtar ve prompt kullanım kaydında yer almaz.
+
+### P2-T16b1 — Atomik token kotası ve kullanım makbuzu
+- [x] Durum
+- Bağımlılık: P2-T16a
+- Referans: §2.11, `03 §8`, ADR 0273
+- Dosyalar: kota ve kullanım servisi, çekirdek migration, Drizzle modeli, RLS ve PostgreSQL testi
+- İş: UTC ayı ve tenant bazında token rezervasyonu yap. Sağlayıcı sonucunu tek makbuzla uzlaştır ve maliyet hesapla.
+- Kabul kriterleri: Aynı tenant'ta yarışan rezervasyonlar plan sınırını aşmaz. Tekrar sonuçlandırma sayacı değiştirmez. Ay ve tenant sınırı, izin ve maliyet doğrulanır.
+- Doğrulama: PostgreSQL üzerinde eşzamanlı rezervasyon, tek sonuçlandırma, UTC ay sınırı, tenant RLS ve mikro USD maliyeti geçti. `pnpm verify --maxWorkers=2` ile 1.646 test ve SDK API denetimi geçti.
+
+### P2-T16b2 — Etkin AI hedefi, sır ve model fiyatı
+- [ ] Durum
+- Bağımlılık: P2-T16b1
+- Referans: §2.11, `03 §8`
+- İş: Tenant AI ayarındaki etkin katkı, model, sağlayıcı config ve şifreli sırla gateway'i çalıştır. Platform model fiyatlarını kullan.
+- Kabul kriterleri: Etkin tenant seçimi, gizli anahtar ve kota gerçek gateway yolunda uygulanır. İstek ve maliyet kullanım kaydını içerik taşımadan üretir.
 
 ### P2-T16c — OpenAI uyumlu ve Anthropic sağlayıcıları
 - [ ] Durum
