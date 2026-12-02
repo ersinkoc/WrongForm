@@ -186,6 +186,24 @@ test('keeps section answers in their own scope and opens a collapsed section whe
   } finally { view.dispose() }
 })
 
+test('marks added, changed and removed design fields with their accessible labels', async () => {
+  const view = mount(fixture(), { ghostChanges: new Map([
+    ['nd_01', 'added'], ['nd_02', 'changed'], ['nd_06', 'removed'],
+  ]) })
+  try {
+    view.render('design')
+    for (const kind of ['added', 'changed', 'removed']) {
+      const badge = page.getByText('form.designGhost.' + kind, { exact: true })
+      await expect.element(badge).toBeVisible()
+      const frame = badge.element().closest('[data-node-id]')
+      expect(frame?.getAttribute('data-ghost')).toBe(kind)
+      if (frame) expect(getComputedStyle(frame).borderTopStyle).toBe('dashed')
+    }
+    view.render('readonly')
+    await expect.element(page.getByText('form.designGhost.added')).not.toBeInTheDocument()
+  } finally { view.dispose() }
+})
+
 test('includes inactive design fields without making their controls interactive', async () => {
   const renderer = fixture()
   const onSelect = vi.fn()

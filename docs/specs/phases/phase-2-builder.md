@@ -1924,9 +1924,24 @@ interface AiProviderDef {
 
 ### P2-T17e2 — Seçilen öneriyi görsel olarak incele
 - [ ] Durum
-- Bağımlılık: P2-T17e1
-- Referans: §2.12, `04 §6`, ADR 0293
+- Bağımlılık: P2-T17e1, P2-T17e2a, P2-T17e2b
+- Referans: §2.12, `04 §6`, ADR 0293, ADR 0294
 - İş: Seçilen işlemlerin geçerli taslağını hesapla. Eklenen, değişen ve kaldırılan alanları ayırt eden önizleme ile işlem bazında seçim sun.
+
+### P2-T17e2a — Öneri farkı ve alan vurguları
+- [x] Durum
+- Bağımlılık: P2-T17e1
+- Referans: §2.12, `04 §6`, ADR 0294
+- Dosyalar: Builder core önizleme hesabı, renderer tasarım vurguları, çeviriler ve Node/Chromium testleri
+- İş: Seçili ops kaynak şemada sırayla uygulanır ve WFX denetlenir. Eklenen, değişen ve kaldırılan alanlar kaynak ve sonuçta uygun vurguyu alır.
+- Kabul kriterleri: Bağımlı ve hatalı seçim kabul edilemez. Geçerli seçim iki görünümde doğru değişikliği ve alan etiketlerini gösterir.
+- Doğrulama: Node ve Chromium seçili işlemleri, bağımlılık hatalarını ve alan işaretlerini sınadı. `pnpm verify --maxWorkers=2` ile 1.691 test ve SDK API denetimi geçti.
+
+### P2-T17e2b — İşlem bazında öneri inceleme bileşeni
+- [ ] Durum
+- Bağımlılık: P2-T17e2a
+- Referans: §2.12, ADR 0294
+- İş: İşlemleri açıp kapatan, kaynak ve öneri görünümünü değiştiren erişilebilir inceleme bileşeni oluştur.
 
 ### P2-T17e3 — Düzenleyicide komut ve onay akışı
 - [ ] Durum

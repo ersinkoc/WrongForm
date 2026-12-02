@@ -119,6 +119,19 @@
   border-style: dashed;
 }
 
+.designNode[data-ghost="added"] {
+  border-color: var(--wf-color-success);
+  background: color-mix(in srgb, var(--wf-color-surface) 94%, var(--wf-color-success));
+}
+.designNode[data-ghost="changed"] {
+  border-color: var(--wf-color-primary);
+  background: color-mix(in srgb, var(--wf-color-surface) 94%, var(--wf-color-primary));
+}
+.designNode[data-ghost="removed"] {
+  border-color: var(--wf-color-danger);
+  background: color-mix(in srgb, var(--wf-color-surface) 94%, var(--wf-color-danger));
+}
+
 .designNode[data-referenced] {
   outline: 2px dashed var(--wf-color-focus);
   outline-offset: 3px;

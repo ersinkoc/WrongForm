@@ -67,3 +67,5 @@ export { aiGenerationBaseSchema, approvedAiFormSchema } from './client/ai-genera
 export type { AiGenerationBase, ApprovedAiForm } from './client/ai-generation.js'
 export { builderAiEventSchema } from './client/ai-events.js'
 export type { BuilderAiEvent } from './client/ai-events.js'
+export { reviewAiProposal } from './ai/review.js'
+export type { AiProposalReview, AiReviewIssue } from './ai/review.js'
