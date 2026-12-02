@@ -255,6 +255,8 @@ Yeni satırların örneklenmesi de değerlendirme bütçesinden düşer. Bu sır
 
 Boş bir düzenleme abone bildirimi üretmez. Değişiklik kümesi, değişmiş veya kaldırılmış hücre ve node adreslerini ve saklanan değer yollarını taşır. Bir repeat ekleme/silme işlemi indeksleri değiştirdiğinde kapsam hücreleri yeniden örneklenir.
 
+`engine.explain(address)` bir etkin hücrenin kayıtlı sonucunu, doğrudan bağımlılıklarını ve uygun WFX kaynağının güncel alt ifade izini döndürür. Bkz. [ADR 0240](../adr/0240-explain-form-cell.md).
+
 ### 9.5 Doğrulama
 
 Bir alan şu koşullarda doğrulanır: etkin görünür ∧ etkin enabled ∧ (gönderim doğrulamasında) bulunduğu sayfa ziyaret edilmiş.

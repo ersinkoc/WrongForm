@@ -7,6 +7,8 @@ import { sameValue } from '../stdlib/logic.js'
 import { isExprList, isExprRecord } from '../stdlib/types.js'
 import type { ExprFunctionDef, ExprRecord, ExprValue } from '../stdlib/types.js'
 import { EvaluationBudget } from './budget.js'
+import { traceExpression } from './explain.js'
+import type { CellExplanation } from './explain.js'
 import type { ChangeSet, FormContext, FormEngineInput, FormState, NodeState, ValuePath } from './form-engine.js'
 import { evaluateExpression } from './interpreter.js'
 import type { EvaluationDiagnostic, EvaluationOptions, EvaluationResult, EvaluationScope } from './interpreter.js'
@@ -364,8 +366,12 @@ export class FormCells {
     return state.active
   }
 
-  evaluate(expression: AnalyzedExpression, row: Row = this.root, extra?: ExprRecord, budget = new EvaluationBudget(), node?: NodeId) {
-    if (expression.ast?.kind === 'literal') return { value: expression.ast.value, diagnostics: [] }
+  evaluate(expression: AnalyzedExpression, row: Row = this.root, extra?: ExprRecord, budget = new EvaluationBudget(), node?: NodeId,
+    onStep?: EvaluationOptions['onStep']) {
+    if (expression.ast?.kind === 'literal') {
+      onStep?.(expression.ast, expression.ast.value)
+      return { value: expression.ast.value, diagnostics: [] }
+    }
     if (!expression.ast) return { value: null, diagnostics: [] }
     const options: EvaluationOptions = {
       values: this.root.effective,
@@ -378,6 +384,7 @@ export class FormCells {
       locale: this.input.context.locale, budget, functions: this.functions,
       typeOf: node => expression.datetimeExpressions?.has(node) ? 'datetime' : undefined,
       label: (reference, scope) => this.label(reference, scope, budget),
+      ...(onStep && { onStep }),
     }
     return evaluateExpression(expression.ast, options)
   }
@@ -640,6 +647,46 @@ export class FormCells {
 
   private getCell(id: string, row: Row): ExprValue {
     return this.values.get(id + row.suffix)?.value ?? null
+  }
+
+  explain(address: string): CellExplanation | undefined {
+    const entry = this.values.get(address)
+    if (!entry) return
+    const rootTemplate = this.templates.get(address)
+    const end = rootTemplate ? -1 : address.lastIndexOf('@')
+    const template = rootTemplate ?? (end < 0 ? undefined : this.templates.get(address.slice(0, end)))
+    if (!template) return
+    const suffix = end < 0 ? '' : address.slice(end)
+    const row = Array.from(this.active.get(template.scope) ?? []).find(candidate => candidate.suffix === suffix)
+    if (!row) return
+    const { cell, name, node } = template
+    const trace = cell.ast && name !== 'default' && name !== 'options.filter' && name !== 'options.source.filter'
+      && !entry.diagnostics.some(diagnostic => diagnostic.code === 'engine.budget_exceeded')
+      ? traceExpression(cell.ast, observe => {
+        this.evaluate(cell, row, undefined, new EvaluationBudget(), node?.node.id, observe)
+      }, copyValue) : undefined
+    return {
+      address, path: [...cell.path], value: copyValue(entry.value),
+      ...(cell.source !== undefined && { source: cell.source }),
+      dependencies: this.explanationDependencies(cell, row),
+      diagnostics: entry.diagnostics.map(diagnostic => ({ ...diagnostic })),
+      ...(trace && { trace }),
+    }
+  }
+
+  private explanationDependencies(cell: FormCell, row: Row): CellExplanation['dependencies'] {
+    return cell.dependencies.flatMap(id => {
+      const dependency = this.templates.get(id)
+      if (!dependency) return []
+      const parent = ancestor(row, dependency.scope)
+      const rows = parent ? [parent]
+        : [...this.active.get(dependency.scope) ?? []].filter(candidate => ancestor(candidate, row.scope) === row)
+      return rows.flatMap(candidate => {
+        const address = id + candidate.suffix
+        const entry = this.values.get(address)
+        return entry ? [{ address, value: copyValue(entry.value) }] : []
+      })
+    })
   }
 
   private valueOf(template: Template, row: Row): CellEntry {

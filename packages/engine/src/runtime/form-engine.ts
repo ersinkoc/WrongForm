@@ -12,6 +12,7 @@ import type { OptionsRequest, OptionsSupply } from './options.js'
 import type { RemoteRequest, RemoteResult, RemoteState } from './remote.js'
 import { scopedField, validateField } from './validation.js'
 import type { FormIssue, ValidationScope } from './validation.js'
+import type { CellExplanation } from './explain.js'
 
 export type ValuePath = readonly (string | number)[]
 export type CellAddress = string
@@ -70,6 +71,7 @@ export interface ChangeSet {
 
 export interface FormEngine {
   getState(): FormState
+  explain(address: CellAddress): CellExplanation | undefined
   setValue(path: ValuePath, value: unknown): ChangeSet
   addRepeatItem(path: ValuePath, at?: number): ChangeSet
   removeRepeatItem(path: ValuePath, index: number): ChangeSet
@@ -147,6 +149,7 @@ export function createFormEngine(input: FormEngineInput): FormEngine {
         pages: new Map([...state.pages].map(([id, page]) => [id, { ...page, visited: navigation.hasVisited(id) }])),
       }
     },
+    explain: address => cells.explain(address),
     setValue: (path, value) => edit(cells.setValue(path, value)),
     addRepeatItem: (path, at) => edit(cells.editRepeat(path, 'add', at)),
     removeRepeatItem: (path, index) => edit(cells.editRepeat(path, 'remove', index)),

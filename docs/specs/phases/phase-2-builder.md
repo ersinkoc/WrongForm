@@ -1219,7 +1219,7 @@ interface AiProviderDef {
 
 ### P2-T12 — Önizleme ve what-if
 - [ ] Durum
-- Bağımlılık: P2-T08, P2-T12a, P2-T12b, P2-T12c
+- Bağımlılık: P2-T08, P2-T12a, P2-T12b, P2-T12c, P2-T12d
 - Referans: §2.9
 - Dosyalar: `packages/builder-react/src/preview/*`, `packages/engine/src/runtime/explain.ts`
 - İş: önizleme sekmesi, cihaz genişlikleri, dil, test değeri setleri, `engine.explain()` ve "Neden?" paneli.
@@ -1251,6 +1251,15 @@ interface AiProviderDef {
 - İş: Test değerlerini tarayıcıya adla kaydet. Formun seçili dilindeki yeni denemeye yükle.
 - Kabul kriterleri: Yeniden yüklemeden sonra birden çok senaryo yüklenebilir. Sıfırlama cevapları temizler. Bozuk kayıt, başka form ve aynı tarayıcıdaki başka kullanıcı kayıtları listelenmez. Tarayıcı işlemleri taslak revizyonunu değiştirmez.
 - Doğrulama: `pnpm verify --maxWorkers=2` ile 1.577 test ve 76 gerçek PostgreSQL testi geçti. Üretim ve Vite Chromium koşuları iki senaryoyu kaydetme, aynı adın reddi, yeniden yükleme, klavye odağı, akışa yükleme, sıfırlama ve 390 piksel dialog genişliğini sınadı. Birim testi bozuk kayıt ve kuruluş, kullanıcı, form sınırlarını doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T12d — Motor hücresi için değerlendirme izi
+- [x] Durum
+- Bağımlılık: P2-T06, P2-T12a
+- Referans: §2.9, `05 §9.4`, ADR 0240
+- Dosyalar: engine yorumlayıcı izleme, çalışma zamanı hücre açıklaması ve testler
+- İş: Etkin hücrenin gerçek sonucu, WFX alt ifade ağacı ve uygulanan bağımlılık değerlerini açıkla.
+- Kabul kriterleri: Sayfa ve alan görünürlüğü, iç içe tekrar kapsamı, tembel ifade ve öntanımlı değerleri sınanır. İz hesaplaması state veya abone bildirimi değiştirmez.
+- Doğrulama: Dört hedef test, `pnpm verify --maxWorkers=2` ile 1.585 test, SDK API raporu ve motor boyutu denetimi geçti. ESM gzip 24.774 B. İz, iki tekrar kapsamındaki bağımlılık adreslerini, önbellekteki varsayılanı, kısa devreyi ve tekrarlanan tembel ifadeyi doğruladı. Açıklama form durumunu ve bildirimleri değiştirmedi. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T13 — Yayın, versiyonlar, diff, geri yükleme
 - [ ] Durum

@@ -17,6 +17,7 @@ export interface EvaluationOptions extends EvaluationScope {
   budget?: EvaluationBudget
   label?: (reference: Expression, scope: EvaluationScope) => string | null
   typeOf?: (expression: Expression) => ExprType | undefined
+  onStep?: (expression: Expression, value: ExprValue) => void
 }
 
 export interface EvaluationDiagnostic {
@@ -170,7 +171,7 @@ export function evaluateExpression(expression: Expression, options: EvaluationOp
     }
   }
 
-  function visit(node: Expression, scope: EvaluationScope): ExprValue {
+  function evaluateNode(node: Expression, scope: EvaluationScope): ExprValue {
     if (!budget.spend()) return null
     switch (node.kind) {
       case 'literal': return node.value
@@ -211,6 +212,12 @@ export function evaluateExpression(expression: Expression, options: EvaluationOp
     }
   }
 
+  const onStep = options.onStep
+  const visit = onStep ? (node: Expression, scope: EvaluationScope) => {
+    const value = evaluateNode(node, scope)
+    onStep(node, value)
+    return value
+  } : evaluateNode
   const value = visit(expression, options)
   if (budget.exhausted) return { value: null, diagnostics: [...diagnostics, { code: 'engine.budget_exceeded' }] }
   return { value, diagnostics }
