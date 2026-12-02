@@ -1,5 +1,5 @@
 import { apply, describeForm } from '@wrongform/builder-core'
-import type { AiGenerationBase, FormSchema, NodeId, NodeRegistry, Op, Transaction } from '@wrongform/builder-core'
+import type { BuilderAiEvent as WireEvent, FormSchema, NodeId, NodeRegistry, Op, Transaction } from '@wrongform/builder-core'
 import { aiProposalTool, parseAiProposal } from '@wrongform/builder-core/ai'
 import { newId, WfError } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, WrongformKernel } from '@wrongform/kernel'
@@ -28,11 +28,7 @@ export interface BuilderAiInput {
   readonly signal?: AbortSignal
 }
 
-export type BuilderAiEvent =
-  | { readonly type: 'attempt'; readonly number: number }
-  | { readonly type: 'text'; readonly delta: string }
-  | { readonly type: 'proposal'; readonly transaction: Transaction; readonly preview: FormSchema; readonly base?: AiGenerationBase }
-  | { readonly type: 'done' }
+export type BuilderAiEvent = Exclude<WireEvent, { readonly type: 'error' }>
 
 interface BuilderAiDependencies {
   readonly gateway: { chat(scope: AiGatewayScope, input: AiChatRequest): AsyncIterable<AiChunk> }
@@ -144,7 +140,8 @@ export function createBuilderAiLoop({ gateway, registries }: BuilderAiDependenci
               txId: newId('tx'), baseRev: draft.rev, source: 'ai', label: proposal.data.summary,
               ops: proposal.data.ops.map(op => ({ opId: newId('op'), op })),
             }
-            yield { type: 'proposal', transaction, preview, ...(base && { base }) }
+            yield { type: 'proposal', transaction, preview, ...(base && { base }),
+              ...(feature !== 'builder.generate' && { original: draft.schema }) }
             yield { type: 'done' }
             return
           }

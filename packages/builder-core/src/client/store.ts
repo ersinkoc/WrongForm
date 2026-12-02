@@ -2,11 +2,12 @@ import type { Result } from '@oxog/vld'
 import { newId } from '@wrongform/schema'
 import type { FormSchema, NodeId } from '@wrongform/schema'
 import { apply, nodePosition } from '../ops/apply.js'
+import { transactionSchema } from '../ops/schemas.js'
 import { rebase } from '../ops/transform.js'
 import type { NodeRegistry, Op, OpEnvelope, ParentRef, Transaction } from '../ops/types.js'
 import { copyNodes, pasteNodes } from './clipboard.js'
 import type { ClipboardPayload } from './clipboard.js'
-import { MAX_DRAFT_LABEL_LENGTH } from './draft-protocol.js'
+import { draftRequestSchema, MAX_DRAFT_LABEL_LENGTH } from './draft-protocol.js'
 import { createBuilderHistory } from './history.js'
 import type { BuilderHistoryConflict, HistoryDirection } from './history.js'
 import { activeSelection, changeSelection } from './selection.js'
@@ -50,6 +51,7 @@ export interface PasteOptions extends DispatchOptions {
 export interface BuilderStore {
   getSnapshot(): BuilderSnapshot
   dispatch(ops: readonly Op[], options?: DispatchOptions): void
+  submitAiProposal(transaction: Transaction): boolean
   canUndo(): boolean
   canRedo(): boolean
   undo(): void
@@ -74,6 +76,7 @@ interface Connection {
 
 interface Submission {
   readonly tx: Transaction
+  readonly waitForReceipt?: true
   receipt?: BuilderReceipt
   uncommitted?: boolean
 }
@@ -144,7 +147,9 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
           || echoed.some((item, index) => item.rev !== receipt.applied[index]?.rev || item.opId !== receipt.applied[index]?.opId)) resync()
     }
     const settled = submitted ? [submitted.txId] : undefined
-    const rebased = rebase(confirmed, snapshot.rev, snapshot.pending, history.items, registry, settled)
+    const reviewed = inFlight?.waitForReceipt ? inFlight.tx : undefined
+    const optimistic = reviewed ? snapshot.pending.filter(tx => tx.txId !== reviewed.txId) : snapshot.pending
+    const rebased = rebase(confirmed, snapshot.rev, optimistic, history.items, registry, settled)
     if (!rebased.success) resync()
     commands.observe(confirmed, history.items, snapshot.pending, compensation && {
       txId: compensation.submissionId, direction: compensation.direction,
@@ -154,9 +159,10 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     if (finished) compensation = undefined
     confirmed = rebased.data.confirmed
     if (submitted) inFlight = undefined
+    const pending = reviewed && reviewed.txId !== submitted?.txId ? [reviewed, ...rebased.data.pending] : rebased.data.pending
     publish({
       ...snapshot,
-      schema: rebased.data.schema, rev: rebased.data.revision, pending: rebased.data.pending,
+      schema: rebased.data.schema, rev: rebased.data.revision, pending,
       selection: activeSelection(rebased.data.schema, snapshot.selection),
     })
     for (const rejected of rebased.data.rejected) {
@@ -294,6 +300,17 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     schedule()
   }
 
+  function submitAiProposal(transaction: Transaction): boolean {
+    if (!connection || snapshot.pending.length || inFlight || transaction.source !== 'ai' || transaction.mode !== undefined) return false
+    const { baseRev, ...body } = transaction
+    if (!draftRequestSchema.safeParse({ baseRev, tx: body }).success || !transactionSchema.safeParse(transaction).success) return false
+    const tx = structuredClone(transaction)
+    inFlight = { tx, waitForReceipt: true }
+    publish({ ...snapshot, pending: [tx] })
+    schedule()
+    return true
+  }
+
   function canCompensate(direction: HistoryDirection): boolean {
     return snapshot.pending.length === 0 && commands.can(direction)
   }
@@ -340,6 +357,7 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
   return {
     getSnapshot: () => snapshot,
     dispatch: (ops, options = {}) => enqueue(ops, options),
+    submitAiProposal,
     canUndo: () => canCompensate('undo'),
     canRedo: () => canCompensate('redo'),
     undo: () => compensate('undo'),

@@ -142,6 +142,74 @@ test('rejects atomic local edits, preserves independent pending edits and cleans
   close()
 })
 
+test('submits reviewed AI operations from their source revision and records their receipt before later local edits', async () => {
+  const schema = draft()
+  const server = authority(schema)
+  await server.transport.submit(transaction('remote-delete', [remove]), new AbortController().signal)
+  const store = createBuilderStore({ schema, rev: 0 })
+  let release = () => {}
+  const gate = new Promise<void>(resolve => { release = resolve })
+  let submitted = false
+  const stop = store.connect({
+    ...server.transport,
+    async submit(tx, signal) {
+      if (tx.source === 'ai') {
+        submitted = true
+        await gate
+      }
+      return server.transport.submit(tx, signal)
+    },
+  })
+  const proposal = { ...transaction('ai-accepted', [
+    { kind: 'node.set', nodeId: 'nd_02', path: ['label', 'en'], value: 'Contact details' },
+  ]), source: 'ai' as const }
+  try {
+    expect(store.submitAiProposal(proposal)).toBe(true)
+    await expect.poll(() => submitted).toBe(true)
+    expect(store.getSnapshot().rev).toBe(1)
+    expect(store.getSnapshot().schema.nodes.nd_02?.label).toBeUndefined()
+    expect(store.getSnapshot().pending[0]).toEqual(proposal)
+    expect(store.submitAiProposal(proposal)).toBe(false)
+    store.dispatch([set(true)])
+    expect(store.getSnapshot().schema.print.showQr).toBe(true)
+  } finally { release() }
+  try {
+    await expect.poll(() => store.getSnapshot().rev).toBe(3)
+    expect(server.submissions.map(tx => [tx.source, tx.baseRev])).toEqual([['user', 0], ['ai', 0], ['user', 2]])
+    expect(store.getSnapshot().schema).toEqual(server.schema())
+    expect(store.getSnapshot().schema.nodes.nd_01).toBeUndefined()
+    expect(store.getSnapshot().schema.nodes.nd_02?.label).toEqual({ en: 'Contact details' })
+    store.undo()
+    await expect.poll(() => store.getSnapshot().rev).toBe(4)
+    store.undo()
+    await expect.poll(() => store.getSnapshot().rev).toBe(5)
+    expect(store.getSnapshot().schema.nodes.nd_02?.label).toBeUndefined()
+    expect(store.getSnapshot().schema.nodes.nd_01).toBeUndefined()
+  } finally { stop() }
+})
+
+test('reports the server rejection for an AI target that was deleted during review', async () => {
+  const schema = draft()
+  const server = authority(schema)
+  await server.transport.submit(transaction('remote-delete', [remove]), new AbortController().signal)
+  const rejections: BuilderRejection[] = []
+  const store = createBuilderStore({ schema, rev: 0, onRejected: error => { rejections.push(error) } })
+  const stop = store.connect(server.transport)
+  try {
+    await expect.poll(() => store.getSnapshot().rev).toBe(1)
+    const proposal = { ...transaction('ai-rejected', [
+      { kind: 'node.set', nodeId: 'nd_01', path: ['label', 'en'], value: 'Updates' },
+    ]), source: 'ai' as const }
+    expect(store.submitAiProposal(proposal)).toBe(true)
+    await expect.poll(() => store.getSnapshot().pending.length).toBe(0)
+    expect(server.submissions.at(-1)).toEqual(proposal)
+    expect(rejections).toEqual([{ txId: proposal.txId, opId: proposal.ops[0]?.opId, code: 'target_deleted' }])
+    expect(store.getSnapshot().rev).toBe(1)
+    expect(store.getSnapshot().schema).toEqual(server.schema())
+    expect(store.canUndo()).toBe(false)
+  } finally { stop() }
+})
+
 test('drops a transaction with an empty rejected receipt and sends the next edit', async () => {
   const schema = draft()
   const server = authority(schema)

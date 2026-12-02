@@ -65,6 +65,7 @@ test('retries schema and WFX diagnostics and returns an unapplied proposal', asy
   const proposal = events.find(event => event.type === 'proposal')
   expect(proposal?.transaction).toMatchObject({ baseRev: 17, source: 'ai', label: good.summary })
   expect(proposal?.transaction.ops).toHaveLength(2)
+  expect(proposal?.original).toEqual(original)
   expect(Object.values(proposal?.preview.nodes ?? {})).toMatchObject([
     { kind: 'field', key: 'marital_status' }, { kind: 'field', key: 'spouse_name', logic: { visible: "marital_status == 'married'" } },
   ])

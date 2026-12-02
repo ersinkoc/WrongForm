@@ -1908,9 +1908,31 @@ interface AiProviderDef {
 
 ### P2-T17e — Düzenleyicide AI komutu ve öneri inceleme
 - [ ] Durum
-- Bağımlılık: P2-T17c
+- Bağımlılık: P2-T17c, P2-T17e1, P2-T17e2, P2-T17e3
 - Referans: §2.12, `07 §4.8`
 - İş: Seçimden komut ver. Eklenen, kaldırılan ve değişen alanları incele. İşlem bazında kabul, geri alma ve revizyon çakışmasını yönet.
+
+### P2-T17e1 — Onaylanan öneriyi kendi revizyonundan gönder
+- [x] Durum
+- Bağımlılık: P2-T17c, P2-T17d2
+- Referans: §2.12, `07 §4.4, §4.8`, ADR 0143, ADR 0293
+- Dosyalar: Builder store, testler ve düzenleme önerisinin kaynak şeması
+- İş: Onaylanan AI işlemi kendi revizyonuyla normal taslak kuyruğundan gider. Sunucu rebase eder. İstemci makbuzdan sonra şemayı ve geri alma geçmişini günceller.
+- Kabul kriterleri: Uzak geçmiş okunurken onay bekleyebilir. Eski revizyon taşınır. Silinen hedef işlemin kimliğiyle reddedilir. Onaylı işlem geri alınır ve sıradaki yerel düzenleme korunur.
+- Doğrulama: Node ve Chromium, ilk uzak okuma sürerken onayı, kaynak revizyonu, yerel işlemin kuyruğunu, gerçek geri almayı ve silinen hedefin makbuz reddini sınadı. PostgreSQL/HTTP kaynak şemasını doğruladı. `pnpm verify --maxWorkers=2` ile 1.684 test ve SDK API denetimi geçti.
+
+
+### P2-T17e2 — Seçilen öneriyi görsel olarak incele
+- [ ] Durum
+- Bağımlılık: P2-T17e1
+- Referans: §2.12, `04 §6`, ADR 0293
+- İş: Seçilen işlemlerin geçerli taslağını hesapla. Eklenen, değişen ve kaldırılan alanları ayırt eden önizleme ile işlem bazında seçim sun.
+
+### P2-T17e3 — Düzenleyicide komut ve onay akışı
+- [ ] Durum
+- Bağımlılık: P2-T17e2
+- Referans: §2.12, `07 §4.8`
+- İş: Cmd+K ve görünür düğmeyi izinli akışa bağla. Kullanıcı seçimini sunucu önerisiyle inceleyip kabul edebilsin. Revizyon çakışması ve iptali Chromium’da sınansın.
 
 ### P2-T17f — Düzenleyicide sohbet
 - [ ] Durum
