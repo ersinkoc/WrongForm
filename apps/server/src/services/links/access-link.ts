@@ -17,7 +17,7 @@ const identity = v.strictObject({ tenantId: v.string(), linkId: v.string() })
 const rowSchema = identity.extend({
   formId: v.string(), title: v.string(), kind: accessLinkKindSchema, versionId: v.string().nullable(),
   version: v.number().int().positive().nullable(), schema: v.unknown(), pluginLock: v.record(v.string()).nullable(),
-  prefill: v.record(v.json()), lockedKeys: v.array(v.string()), availability: v.union([v.literal('open'), closedReason]),
+  prefill: v.record(v.json<unknown>()), lockedKeys: v.array(v.string()), availability: v.union([v.literal('open'), closedReason]),
 })
 
 export type AccessLinkClosedReason = v.infer<typeof closedReason>

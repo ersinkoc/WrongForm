@@ -4,6 +4,8 @@ import { lockPublishedLinkForm, resolveIdentifiedAccessLink } from '../links/acc
 import type { AccessLinkLocation, AccessLinkResolution } from '../links/access-link.js'
 import { encodeLinkPrefill } from '../links/link-records.js'
 import { selectRuntimeLocale } from '../links/runtime-locale.js'
+import { prepareRespondentValues } from './link-context.js'
+import type { RespondentLinkContext } from './link-context.js'
 
 const dayMs = 86_400_000
 const lastIsoTime = Date.parse('9999-12-31T23:59:59.999Z')
@@ -24,16 +26,18 @@ export type RespondentStart =
       readonly expiresAt: Date
       readonly initialValues: OpenLink['link']['prefill']
       readonly lockedKeys: readonly string[]
+      readonly linkContext: RespondentLinkContext
     }
   }
 
-export function startRespondentSession({ database, location, expectedVersionId, now, requestedLocale, acceptLanguage }: {
+export function startRespondentSession({ database, location, expectedVersionId, now, requestedLocale, acceptLanguage, urlPrefill = {} }: {
   readonly database: DatabasePools
   readonly location: AccessLinkLocation
   readonly expectedVersionId: string
   readonly now: Date
   readonly requestedLocale: string | null
   readonly acceptLanguage: string | null
+  readonly urlPrefill?: Readonly<Record<string, string>>
 }): Promise<RespondentStart> {
   const { tenantId, linkId } = location
   return database.withTenant(tenantId, async tx => {
@@ -46,17 +50,18 @@ export function startRespondentSession({ database, location, expectedVersionId, 
     const locale = selectRuntimeLocale({ locales, defaultLocale, requested: requestedLocale, acceptLanguage })
     const lifetime = (saveAndResume.enabled ? saveAndResume.ttlDays : 1) * dayMs
     const expiresAt = new Date(Math.min(now.getTime() + lifetime, lastIsoTime))
+    const values = prepareRespondentValues(form.schema, link.prefill, link.lockedKeys, urlPrefill)
     const id = newId('rs')
     const token = id + '.' + createOpaqueToken()
     await tx.query(`
       INSERT INTO core.respondent_sessions
         (id, tenant_id, form_id, form_version_id, link_id, token_hash, now_anchor, initial_values, locked_keys,
-          locale, expires_at, started_at, last_seen_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text::jsonb,$9,$10,$11,$7,$7)
-    `, [id, tenantId, form.id, form.versionId, linkId, digestOpaqueToken(token), now, encodeLinkPrefill(link.prefill),
-      link.lockedKeys, locale, expiresAt])
+          locale, expires_at, started_at, last_seen_at, link_context)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text::jsonb,$9,$10,$11,$7,$7,$12::text::jsonb)
+    `, [id, tenantId, form.id, form.versionId, linkId, digestOpaqueToken(token), now, encodeLinkPrefill(values.initialValues),
+      values.lockedKeys, locale, expiresAt, encodeLinkPrefill(values.linkContext)])
     return { kind: 'started', token, link, form, session: {
-      id, locale, nowAnchor: now, expiresAt, initialValues: link.prefill, lockedKeys: link.lockedKeys,
+      id, locale, nowAnchor: now, expiresAt, ...values,
     } }
   })
 }

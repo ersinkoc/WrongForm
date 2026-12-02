@@ -33,7 +33,7 @@ Link kontrolleri: `status = 'active'`, `opens_at ≤ now < closes_at`, `max_subm
 1. Link çözümle (§2.1), `session.beforeStart` hook'u (ülke engeli vb.).
 2. Anti-abuse (§2.4): PoW çözümü ve hız limiti.
 3. `respondent_sessions` satırı: `now_anchor = now()`, `form_version_id = current_version_id`, `locale` (seçim kuralı `04 §8`).
-4. Prefill: link `prefill` + URL parametrelerinden (sadece şemada `core-fields/hidden` `source: 'url'` olarak tanımlı veya link'te izin verilen anahtarlar) → başlangıç değerleri; `locked_keys` salt okunur.
+4. Prefill: URL parametresi yalnız yayınlanmış `core-fields/hidden` URL kaynağı veya linkin önceden doldurduğu form anahtarı için kabul edilir. Kilitli değerler korunur. Başlangıç ve `$link` bağlamı oturumda sabitlenir. Bkz. [ADR 0311](../../adr/0311-respondent-link-context.md).
 5. Yanıt: `{ sessionToken, bootstrap }`. `sessionToken` = `rs_<id>.<32 bayt rastgele>`; veritabanında yalnız SHA-256 özeti. Oturum başlangıç değerlerini, kilitli anahtarları, son kullanımı ve sona erme zamanını saklar. Bkz. [ADR 0309](../../adr/0309-respondent-session-storage.md).
 
 ```ts
@@ -43,6 +43,7 @@ interface RuntimeBootstrap {
   registry: { plugins: Array<{ id: string; version: string; runtimeUrl: string; integrity: string }> }  // sadece şemanın kullandıkları
   theme: ThemeTokens & { logoUrl?: string; customCss?: string }
   initialValues: FormValues
+  linkContext: { prefill: Record<string, Value>; url: Record<string, string> }
   lockedKeys: string[]
   draft?: { values: FormValues; pageId: string | null }
   verified: { email?: string; phone?: string }
@@ -357,9 +358,24 @@ interface ThemeTokens {
 
 ### P3-T02b2 — Oturum başlangıç API'si ve bootstrap
 - [ ] Durum
-- Bağımlılık: P3-T02b1
+- Bağımlılık: P3-T02b2a, P3-T02b2b
 - Referans: §2.2, `07 §4.5`, `04 §8`
 - İş: Hız limiti, başlangıç ve bootstrap hook'ları, izinli URL prefill, tema ve kilitli eklenti katkıları.
+
+### P3-T02b2a — İzinli başlangıç değerleri ve bağlantı bağlamı
+- [x] Durum
+- Bağımlılık: P3-T02b1
+- Referans: §2.2, `03 §6`, ADR 0311
+- Dosyalar: Respondent başlangıç ve link bağlamı, `0030_respondent_link_context.sql`, Drizzle modeli, testler
+- İş: Açık bağlantıda yalnız izinli URL değerlerini kullan ve oturumun bağlantı bağlamını sakla.
+- Kabul kriterleri: İzinli gizli parametre ve önceden doldurulan alan URL değerini alır. Kilitli ve şema dışı parametre değişmez. Saklanan bağlam ilk yanıta eşittir.
+- Doğrulama: Eski kayıt yükseltmesi dahil 17 hedef test, RLS kurulum denetimi, 1.702 genel test ve SDK API raporu geçti.
+
+### P3-T02b2b — Oturum uç noktası ve yayın bootstrap'ı
+- [ ] Durum
+- Bağımlılık: P3-T02b2a
+- Referans: §2.2, `07 §4.5`, `04 §8`
+- İş: Anonim başlangıç rotası, IP ve link limitleri, hook'lar ve doğrulanmış yayın katkıları.
 
 ### P3-T02c — Oturumu ve taslağı tekrar aç
 - [ ] Durum

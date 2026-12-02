@@ -315,6 +315,7 @@ core.respondent_sessions (
   link_id text NOT NULL, token_hash text NOT NULL UNIQUE,
   now_anchor timestamptz NOT NULL,     -- engine'e verilen $now
   initial_values jsonb NOT NULL DEFAULT '{}', locked_keys text[] NOT NULL DEFAULT '{}',
+  link_context jsonb NOT NULL DEFAULT '{"prefill":{},"url":{}}',
   resume_token_hash text UNIQUE, verified jsonb NOT NULL DEFAULT '{}',
   ip_hash text, ua_hash text, locale text NOT NULL, expires_at timestamptz NOT NULL,
   started_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz NOT NULL DEFAULT now(),

@@ -22,6 +22,7 @@ export const respondentSessions = core.table('respondent_sessions', {
   expiresAt: timestamptz('expires_at').notNull(),
   startedAt: timestamptz('started_at').notNull().defaultNow(),
   lastSeenAt: timestamptz('last_seen_at').notNull().defaultNow(),
+  linkContext: jsonObject('link_context').notNull().default({ prefill: {}, url: {} }),
 }, table => [
   check('respondent_sessions_id_check', sql`${table.id} ~ '^rs_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('respondent_sessions_token_hash_check', sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
@@ -30,6 +31,9 @@ export const respondentSessions = core.table('respondent_sessions', {
   check('respondent_sessions_verified_check', sql`jsonb_typeof(${table.verified}) = 'object'`),
   check('respondent_sessions_ip_hash_check', sql`${table.ipHash} ~ '^[0-9a-f]{64}$'`),
   check('respondent_sessions_ua_hash_check', sql`${table.uaHash} ~ '^[0-9a-f]{64}$'`),
+  check('respondent_sessions_link_context_check', sql`jsonb_typeof(${table.linkContext}) = 'object'
+    AND jsonb_typeof(${table.linkContext}->'prefill') IS NOT DISTINCT FROM 'object'
+    AND jsonb_typeof(${table.linkContext}->'url') IS NOT DISTINCT FROM 'object'`),
   check('respondent_sessions_times_check', sql`${table.lastSeenAt} >= ${table.startedAt} AND ${table.expiresAt} > ${table.startedAt}`),
   unique('respondent_sessions_token_hash_key').on(table.tokenHash),
   unique('respondent_sessions_resume_token_hash_key').on(table.resumeTokenHash),

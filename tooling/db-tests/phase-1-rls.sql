@@ -27,7 +27,8 @@ BEGIN
   END IF;
   IF has_table_privilege('wrongform_app', 'core.respondent_sessions', 'DELETE') OR
      has_table_privilege('wrongform_app', 'core.respondent_drafts', 'DELETE') OR
-     has_column_privilege('wrongform_app', 'core.respondent_sessions', 'initial_values', 'UPDATE') THEN
+     has_column_privilege('wrongform_app', 'core.respondent_sessions', 'initial_values', 'UPDATE') OR
+     has_column_privilege('wrongform_app', 'core.respondent_sessions', 'link_context', 'UPDATE') THEN
     RAISE EXCEPTION 'Tenant connection can delete respondent records or rewrite their initial values';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.form_ops', 'DELETE') OR
