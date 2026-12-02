@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import type { EngineFieldDefinition, ExprFunctionSignature, ExprType } from '@wrongform/engine'
-import { localeFieldData } from '@wrongform/kernel'
+import { choicePropsSchema, localeFieldData } from '@wrongform/kernel'
 import type { Contribution, RegisteredContribution, WrongformKernel } from '@wrongform/kernel'
 import { nodeKindSchema } from '../../api/schemas/builder-catalog.js'
 
@@ -14,6 +14,20 @@ function contributionSchema(value: unknown): ContributionSchema | undefined {
       || !('toJSONSchema' in value) || typeof value.toJSONSchema !== 'function') return
   // Contribution registries erase the SDK VLD schema generics at their common boundary.
   return value as ContributionSchema
+}
+
+const sourceFetch = v.custom<(params: unknown, context: { tenantId: string; locale: string; signal: AbortSignal }) => Promise<unknown>>(value => typeof value === 'function')
+
+export function fieldDataSource(props: Readonly<Record<string, unknown>>) {
+  const source = choicePropsSchema.safeParse({ optionsSource: props.optionsSource }).data?.optionsSource
+  return source?.kind === 'dataSource' ? source : undefined
+}
+
+export function dataSourceDefinition(entry: Entry | undefined) {
+  if (!entry || !('fetch' in entry) || !('paramsSchema' in entry)) return
+  const fetch = sourceFetch.safeParse(entry.fetch)
+  const paramsSchema = contributionSchema(entry.paramsSchema)
+  if (fetch.success && paramsSchema) return { pluginId: entry.pluginId, fetch: fetch.data, paramsSchema }
 }
 
 export function enabledFields(registries: RegistryCatalog, enabled: ReadonlySet<string>) {

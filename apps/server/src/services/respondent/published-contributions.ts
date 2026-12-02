@@ -1,11 +1,19 @@
 import { nodesInScope } from '@wrongform/builder-core'
 import type { ValuePath } from '@wrongform/engine'
 import { repeatPropsSchema, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { RateLimitRule, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import type { PreparedRespondent } from './session-start.js'
 
 type PublishedSchema = PreparedRespondent['form']['schema']
+
+export function respondentContributionIpLimit(clientIp: string | null): RateLimitRule {
+  return { namespace: 'respondent-remote-ip', subject: clientIp ?? 'unavailable', limit: 240, windowMs: 60_000 }
+}
+
+export function respondentContributionSessionLimit(id: string): RateLimitRule {
+  return { namespace: 'respondent-remote-session', subject: id, limit: 60, windowMs: 60_000 }
+}
 
 export function publishedFieldAtPath({ pages, nodes }: PublishedSchema, path: ValuePath) {
   let roots = pages.flatMap(page => page.children)

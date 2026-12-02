@@ -230,6 +230,8 @@ interface ChoiceProps {
 interface Option { value: string; label: Text; description?: Text; image?: string }
 ```
 
+Yayımlanan eklenti seçenek kaynağı, alan yoluna bağlı bir sunucu katkısıdır. Yayın kilidi katkının sahibi olan eklentiyi içerir. Bkz. [ADR 0329](../adr/0329-respondent-data-source-api.md).
+
 Dataset `filter` ifadesinde `$row.<kolon>` kullanılır. Dinamik seçenek kaynağı değiştiğinde mevcut değer yeni listede yoksa değer temizlenir ve kullanıcıya bildirilir.
 
 Engine, veri kümesi satırlarını veya eklenti seçeneklerini çağırandan alır. Bekleyen bir kaynak mevcut seçimi korur. Gelen sonuç, alanın güncel isteğiyle eşleştiğinde kaynak listesinde bulunmayan seçimleri kaldırır. Çoklu seçimde kalan geçerli öğeler korunur. `allowOther` açıkken seçim korunur. `optionsFilter` görünür seçenek listesini değiştirir.

@@ -6,10 +6,10 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { enabledValidators } from '../builder-catalog/contributions.js'
 import { canonicalJsonHash } from '../canonical-json.js'
-import { publishedFieldAtPath, requirePinnedContribution, runPublishedContribution, unavailableContribution } from './published-contributions.js'
+import { publishedFieldAtPath, requirePinnedContribution, respondentContributionIpLimit, respondentContributionSessionLimit,
+  runPublishedContribution, unavailableContribution } from './published-contributions.js'
 import { withRespondentSession } from './session-access.js'
 
-const minuteMs = 60_000
 const maxResultBytes = 65_536
 const maxTimeoutMs = 15_000
 const registeredRemote = v.object({
@@ -40,7 +40,7 @@ export function createRespondentRemoteValidatorRoute({ database, kernel }: {
     path: '/api/public/v1/sessions/{id}/remote-validate', method: 'post', operationId: 'validateRespondentField',
     summary: 'Run a published remote validation rule', body: respondentRemoteValidationSchema, maxBodyBytes: 16_384,
     parameters: [{ in: 'path', name: 'id', required: true, schema: respondentSessionIdSchema }],
-    rateLimit: ({ clientIp }) => ({ namespace: 'respondent-remote-ip', subject: clientIp ?? 'unavailable', limit: 240, windowMs: minuteMs }),
+    rateLimit: ({ clientIp }) => respondentContributionIpLimit(clientIp),
     responses: {
       200: { description: 'Remote validation result', schema: completedRemoteValidationSchema },
       401: { description: 'Missing, expired or invalid form session credential' }, 410: { description: 'Closed form link' },
@@ -64,7 +64,7 @@ export function createRespondentRemoteValidatorRoute({ database, kernel }: {
       if (!parsed.success) throw new WfError('validation.remote_params', 'Invalid parameters for the published validation rule')
       return { definition: definition.data, input: parsed.data, tenantId: respondent.link.tenantId, locale: respondent.session.locale }
     })
-    await consumeRateLimit({ namespace: 'respondent-remote-session', subject: id, limit: 60, windowMs: minuteMs })
+    await consumeRateLimit(respondentContributionSessionLimit(id))
     const { definition, tenantId, locale } = prepared
     const actor = { kind: 'respondent', id } as const
     try {

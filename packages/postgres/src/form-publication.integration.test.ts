@@ -34,6 +34,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked r
       VALUES ('fixture-field', '1.2.0', 'core', '{"dependsOn":{"fixture-shared":"^1.0.0"}}', 'installed'),
              ('fixture-shared', '1.3.0', 'core', '{}', 'installed'),
              ('fixture-function', '2.1.0', 'core', '{}', 'installed'),
+             ('fixture-options', '1.0.0', 'core', '{}', 'installed'),
              ('unused-fixture', '1.0.0', 'core', '{}', 'installed')
     `)
     await pool.query(`
@@ -44,7 +45,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked r
     const page = starting.pages[0] ?? expect.unreachable('Expected the blank page')
     const id = newId('nd')
     const field = { id, kind: 'field', type: 'fixture-field/amount', typeVersion: 1, key: 'amount',
-      props: {}, label: { en: 'Amount' }, layout: { span: 12 } }
+      props: { optionsSource: { kind: 'dataSource', id: 'fixture-options/list', params: {} } }, layout: { span: 12 }, label: { en: 'Amount' } }
     const draft = { ...starting, pages: [{ ...page, children: [id] }], nodes: { [id]: field },
       variables: [{ name: 'ready', value: 'sample.ready()' }] }
     const saveDraft = (schema: Readonly<Record<string, unknown>>, rev: number) => pool.query(
@@ -55,13 +56,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked r
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
       const fieldType = {
-        name: 'amount', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'number',
+        name: 'amount', kind: 'field', version: 1, propsSchema: v.strictObject({ optionsSource: v.unknown() }), exprType: 'number',
       }
       const callable = {
         name: 'ready', callName: 'sample.ready', signature: { params: [], returns: 'boolean' }, impl: () => true,
       }
+      const choiceSource = { name: 'list', paramsSchema: v.strictObject({}), cacheTtlSeconds: 0, async fetch() { return [] } }
       kernel.registries.fields.registerForReload('fixture-field', fieldType)
       kernel.registries.functions.registerForReload('fixture-function', callable)
+      kernel.registries.dataSources.registerForReload('fixture-options', choiceSource)
       kernel.hooks.on({ id: 'fixture-field', trust: 'core' }, 'form.beforePublish',
         () => ({ issues: [{ code: 'fixture.review', path: ['nodes', id], message: 'Review amount', severity: 'warning' }] }))
       const sessions = createIdentitySessions(database, { masterKey })
@@ -97,6 +100,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked r
       expect(await versions()).toEqual([])
       expect(await events()).toEqual([])
 
+      await saveDraft({ ...draft, nodes: { [id]: { ...field, props: { optionsSource: { kind: 'dataSource', id: 'fixture-options/unbound', params: {} } } } } }, 5)
+      const unbound = await publish(formId, { expectedDraftRev: 5 })
+      expect(unbound.status).toBe(422)
+      expect(await unbound.json()).toMatchObject({ issues: expect.arrayContaining([expect.objectContaining({ code: 'data_source.unknown' })]) })
       await saveDraft(draft, 5)
       const input = { expectedDraftRev: 5, notes: 'First review' }
       const attempts = await Promise.all([publish(formId, input, 'first'), publish(formId, input, 'first')])
@@ -105,11 +112,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked r
       expect(repeated).toEqual(original)
       expect(original).toMatchObject({ id: expect.stringMatching(/^fv_/), formId, version: 1, draftRev: 5, schema: draft,
         schemaHash: expect.stringMatching(/^[a-f0-9]{64}$/), notes: 'First review',
-        pluginLock: { 'fixture-field': '1.2.0', 'fixture-shared': '1.3.0', 'fixture-function': '2.1.0' },
+        pluginLock: { 'fixture-field': '1.2.0', 'fixture-shared': '1.3.0', 'fixture-function': '2.1.0', 'fixture-options': '1.0.0' },
         warnings: [{ code: 'fixture.review', severity: 'warning', path: ['nodes', id], message: 'Review amount' }],
       })
       const first = versionInfo.parse(original)
-      expect(Object.keys(first.pluginLock).sort()).toEqual(['fixture-field', 'fixture-function', 'fixture-shared'])
+      expect(Object.keys(first.pluginLock).sort()).toEqual(['fixture-field', 'fixture-function', 'fixture-options', 'fixture-shared'])
       expect((await publish(formId, { ...input, notes: 'Different notes' }, 'first')).status).toBe(409)
 
       const edited = { ...draft, nodes: { [id]: { ...field, key: 'total', label: { en: 'Total' } } } }

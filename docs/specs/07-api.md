@@ -342,7 +342,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `POST /api/public/v1/sessions/:id/verify/:channel/start` | session | `{ value }` → e-posta veya telefon doğrulama kodu (204) |
 | `POST /api/public/v1/sessions/:id/verify/:channel/check` | session | `{ code }` → doğrulanmış değer ve alan kilidi (200) |
 | `POST /api/public/v1/sessions/:id/remote-validate` | session | `{ validatorId, path, params }` → `{ status: "done", valid, data, messageKey? }` (200) |
-| `GET /api/public/v1/sessions/:id/data-sources/:sourceId` | session | `?params=` → `Option[]` |
+| `POST /api/public/v1/sessions/:id/data-sources/:pluginId/:sourceName` | session | `{ path, params }` → `Option[]` (200) |
 | `POST /api/public/v1/uploads` | session | tus `Creation` (aynı zamanda `PATCH/HEAD /uploads/:id`) |
 | `POST /api/public/v1/sessions/:id/submit` | session | `{ values, visitedPages, honeypot?, clientDurationMs }` → `{ submissionId, number, confirmation, editToken?, pdfUrl? }` |
 | `GET /api/public/v1/edit/:editToken` | token | Düzenleme bootstrap'ı |
@@ -350,6 +350,8 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `GET /api/public/v1/pow/challenge` | — | Proof-of-work sorusu |
 
 Uzak doğrulama, oturumun yayınında alan yoluna bağlı bir kuralı ve sabitlenen eklenti sürümünü ister. Bağlanmamış kural `404`, geçersiz parametre `422`, erişilemeyen katkı `503` döndürür. Erişim sınırı IP başına 240/dk ve oturum başına 60/dk. Yanıt saklanmaz. Bkz. [ADR 0328](../adr/0328-respondent-remote-validator-api.md).
+
+Eklenti seçenekleri alan yolundaki `optionsSource` kimliğiyle eşleşmelidir. Bilinmeyen bağ `404`, geçersiz parametre `422`, erişilemeyen katkı `503` döndürür. Uzak doğrulama ile ortak hız sınırı uygulanır. Bkz. [ADR 0329](../adr/0329-respondent-data-source-api.md).
 
 Dil değişikliği geçerli bearer ve oturuma bağlı yayındaki bir dil etiketi gerektirir. Eşleşmeyen dil `422 validation.respondent_locale` döndürür. Bkz. [ADR 0327](../adr/0327-respondent-language.md).
 

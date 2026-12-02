@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { dataKeySchema, formSchema, localeSchema, nodeTypeSchema, opaqueTokenSchema, pageIdSchema, pluginIdSchema } from '@wrongform/kernel'
+import { dataKeySchema, formSchema, localeSchema, nodeTypeSchema, opaqueTokenSchema, optionSchema, pageIdSchema, pluginIdSchema } from '@wrongform/kernel'
 import { accessLinkLocatorSchema, validLinkText } from './access-links.js'
 import { formIdSchema } from './forms.js'
 
@@ -54,9 +54,10 @@ export const confirmedVerificationSchema = v.strictObject({
 const respondentFieldPath = v.array(v.union([dataKeySchema, v.number().int().min(0).max(499)])).min(1).max(7)
   .refine(path => path.length % 2 === 1 && path.every((part, index) => typeof part === (index % 2 === 0 ? 'string' : 'number')),
     'Expected a field key path with optional repeat indexes.')
-export const respondentRemoteValidationSchema = v.strictObject({
-  validatorId: nodeTypeSchema, path: respondentFieldPath, params: v.record(v.json<unknown>()),
-})
+export const respondentDataSourceSchema = v.strictObject({ path: respondentFieldPath, params: v.record(v.json<unknown>()) })
+export const respondentRemoteValidationSchema = respondentDataSourceSchema.extend({ validatorId: nodeTypeSchema })
+export const respondentOptionsSchema = v.array(optionSchema).max(1_000)
+  .refine(options => new Set(options.map(option => option.value)).size === options.length, 'Expected distinct option values.')
 export const completedRemoteValidationSchema = v.strictObject({
   status: v.literal('done'), valid: v.boolean(), data: v.record(v.json<unknown>()).nullable(), messageKey: v.string().exactOptional(),
 })

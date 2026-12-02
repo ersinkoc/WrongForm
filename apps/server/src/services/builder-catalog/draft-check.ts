@@ -5,7 +5,7 @@ import type { AnalysisIssue } from '@wrongform/engine'
 import type { formSchema, WrongformKernel } from '@wrongform/kernel'
 import { pluginIdSchema } from '@wrongform/kernel'
 import { checkIssueSchema } from '../../api/schemas/builder-catalog.js'
-import { enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields } from './contributions.js'
+import { dataSourceDefinition, enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields, fieldDataSource } from './contributions.js'
 
 type Draft = v.infer<typeof formSchema>
 type CheckIssue = v.infer<typeof checkIssueSchema>
@@ -66,6 +66,12 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
       }
     }
     if (node.kind !== 'field') continue
+    const source = fieldDataSource(node.props)
+    if (source) {
+      const definition = dataSourceDefinition(registries.dataSources.get(source.id))
+      if (definition && enabled.has(definition.pluginId)) dependencies.add(definition.pluginId)
+      else issues.push({ code: 'data_source.unknown', severity: 'error', path: ['nodes', node.id, 'props', 'optionsSource', 'id'] })
+    }
     for (const [index, rule] of (node.validations ?? []).entries()) {
       const path = ['nodes', node.id, 'validations', index]
       const validator = validators.get(rule.id)

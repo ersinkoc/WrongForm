@@ -232,7 +232,7 @@ interface ThemeTokens {
 
 - CSV/JSON yükleme (ilk satır başlık, en fazla 100.000 satır, 20 MB), kolon tipleri (string, number, boolean, date), `row_key` kolonu seçimi; güncelleme = tam değiştirme veya upsert.
 - Runtime erişimi: `GET /sessions/:id/data-sources/core/dataset?params=` — sadece formun şemasında referans verilen dataset'ler ve kolonlar (sızıntı önleme). Sonuçlar `filter` ifadesiyle sunucuda süzülür, en fazla 1.000 seçenek; daha fazlası için arama parametresi (`q`).
-- Eklenti veri kaynakları (`dataSources`) aynı uçtan; `static: true` olanlar CDN/ tarayıcı önbelleğine uygun `Cache-Control` ile.
+- Eklenti veri kaynakları (`dataSources`) yayın alanı ve oturum kanıtıyla JSON gövdeli seçenek rotasından alınır. Bu yanıtlar önbelleğe alınmaz. Bkz. [ADR 0329](../../adr/0329-respondent-data-source-api.md).
 
 ### 2.16 GDPR/KVKK ve retention
 
@@ -595,10 +595,13 @@ interface ThemeTokens {
 - Doğrulama: Beş hedef PostgreSQL, yayın ve hız limiti testi, 1.713 genel test ve SDK API raporu geçti.
 
 ### P3-T03c3c2 — Yayına bağlı seçenek kaynakları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T03c3c1
-- Referans: §2.3, `04 §5`, `06 §4`, `07 §4.5`
+- Referans: §2.3, §2.15, `04 §5`, `06 §4`, `07 §4.5`, ADR 0329
+- Dosyalar: Yayın kontrolü, respondent seçenek rotası, seçenek ve yayın testleri
 - İş: Yayın eklenti kilidine bağlı seçenek katkılarını ve seçenek rotasını bağla.
+- Kabul kriterleri: Yalnız ilgili alanın tanımlı kaynağı okunur. Parametreler ve seçenekler doğrulanır. Bozuk ve fazla sonuç güvenli hata döndürür. Yayın kaynak eklentisini kilitler.
+- Doğrulama: Yedi hedef PostgreSQL, yayın, katalog ve hız limiti testi, 1.713 genel test ve SDK API raporu geçti.
 
 ### P3-T03c3c3 — Runtime uzak katkı istekleri ve alan hataları
 - [ ] Durum

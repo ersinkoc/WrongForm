@@ -26,6 +26,7 @@ import { createFormRoutes } from './services/forms/form-routes.js'
 import { createFormLinkRoutes } from './services/links/link-routes.js'
 import { createRuntimeLinkRoutes } from './services/links/runtime-link-routes.js'
 import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
+import { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentLocaleRoute, createRespondentReadRoute } from './services/respondent/session-read-route.js'
 import { createRespondentRemoteValidatorRoute } from './services/respondent/session-remote-validator-route.js'
@@ -213,7 +214,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           createRespondentStartRoute({ database, kernel }),
           createRespondentReadRoute({ database, kernel }), createRespondentLocaleRoute({ database, kernel }),
-          createRespondentRemoteValidatorRoute({ database, kernel }),
+          createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl,
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, delivery: {
