@@ -401,6 +401,9 @@ importers:
       '@wrongform/cli':
         specifier: workspace:*
         version: link:../tooling/wrongform-cli
+      '@wrongform/plugin-ai-openai':
+        specifier: workspace:*
+        version: link:../plugins/ai-openai
       '@wrongform/plugin-audit':
         specifier: workspace:*
         version: link:../plugins/audit
@@ -741,6 +744,19 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+
+  plugins/ai-openai:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
 
   plugins/audit:
     dependencies:

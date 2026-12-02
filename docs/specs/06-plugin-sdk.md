@@ -525,6 +525,8 @@ Kernel, yetkili bir işlem için eklentinin bildirimi ile kurulum kaydındaki on
 Yönlendirme varsayılan olarak en çok beş kez izlenir. `manual` ara cevabı döndürür, `error` yönlendirmeyi reddeder. Origin değiştiğinde çağıranın başlıkları aktarılmaz. GET'e dönüşen istek gövdesi atılır. Tekrar okunamayan gövdeyle yönlendirme reddedilir. Yanıt en çok 10 MiB olarak okunur ve varsayılan 10 saniyelik zaman sınırı DNS, yönlendirmeler ve okunmayı kapsar. Sıkıştırma istenmez ve sınır taşınan gövde baytlarına uygulanır.
 
 `stream: true` ile yanıt başlıkları geldikten sonra gövde akış olarak okunabilir. Akış aynı toplam bayt sınırını ve zaman aşımını uygular. İstek sinyali, zaman aşımı veya okuyucunun iptali kaynak gövdeyi kapatır. Akış hataları aynı ağ hata kodlarıyla döner. Varsayılan olarak yanıt gövdesi döndürülmeden önce sınır içinde tamamlanır. Bkz. [ADR 0274](../adr/0274-bounded-plugin-response-streams.md).
+
+`readServerEvents(response)` başarılı `text/event-stream` yanıtını UTF-8 olarak ayrıştırır ve `{ type, data }` olayları üretir. Tek bağlantıda çalışır. Erken ayrılan tüketici gövdeyi kapatır.
  `tenants:iterate` yalnız doğrulanmış çekirdek kurulumlarında kullanılabilir.
 
 `AuthProviderDef.password`, birincil sağlayıcının şifre doğrulama girişidir. `ctx.passwords.verify` ile aynı sözleşmeyi taşır ve kullanıcı kimliği veya `null` döndürür. Bu giriş ve cephe, `authProviders` katkısı ve onaylanmış `identity:passwords` izni olan doğrulanmış çekirdek eklentilerine açıktır. Rota kaydeden sağlayıcılar `routes` girişini kullanabilir.

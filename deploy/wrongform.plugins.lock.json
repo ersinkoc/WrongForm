@@ -1,6 +1,12 @@
 {
   "version": 1,
   "plugins": {
+    "ai-openai": {
+      "package": "@wrongform/plugin-ai-openai",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["network:api.openai.com", "network:openrouter.ai", "network:api.deepseek.com", "network:api.z.ai"]
+    },
     "audit": {
       "package": "@wrongform/plugin-audit",
       "version": "0.1.0",

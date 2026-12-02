@@ -285,6 +285,7 @@ interface AiGateway {
 
 - Sağlayıcı seçimi tenant ayarlarından (`tenants.settings.ai = { provider, model, fallbackModel? }`), sağlayıcı eklentileri `aiProviders` registry'sinde.
 - Bu fazda iki sağlayıcı eklentisi: `ai-openai` (OpenAI uyumlu her uç; `baseUrl` ayarlanabilir: OpenAI, OpenRouter, DeepSeek, GLM, vLLM, Ollama'nın OpenAI uyumlu ucu) ve `ai-anthropic`.
+- OpenAI uyumlu katkı `ai-openai/chat`, tenant config'inde API taban adresini ve uyumluluk seçeneklerini kullanır. Sağlayıcı yalnız bildirilip onaylanan ağ host'larına bağlanır. Diğer genel OpenAI uyumlu servisler için kurulum kendi paketinde host'u bildirir ve onaylar. Model uçları yetenek bilgisi döndürmezse arayüz verilmeyen alanları bilinmiyor olarak gösterir. Bkz. [ADR 0278](../../adr/0278-openai-compatible-provider.md).
 - Her çağrı: kota kontrolü (`usage_counters`, metrik `ai_tokens`), `ai.beforeRequest` hook'u (Faz 5'te PII maskeleme eklentisi), çağrı, `ai_usage` kaydı (maliyet: model fiyat tablosu `ai-gateway/pricing.json`, platform admin tarafından güncellenebilir).
 - Sunucu yalnız etkin tenant ve kayıtlı sağlayıcı katkısı için konfigürasyonu çözer. Sağlayıcının `api-key` sırrı kendi tenant kapsamından alınır. `ai.beforeRequest` mesaj, araç ve üretim seçeneklerini değiştirir. Çağrı kimliği, özellik, akış modu ve iptal sinyali çağırana bağlı kalır. İstek çıkış sınırı belirtilmezse 1.024 token uygulanır. Bkz. [ADR 0276](../../adr/0276-tenant-ai-resolution.md).
 - Gateway etkin tenant katkısını ve sağlayıcı konfigürasyonunu doğrular. İstek hazırlığı sonrası kota rezervasyonu yapar. Metin ve tool call parçaları akarken biriken usage son tamamlamadan önce muhasebeleştirilir. Erken bitiş, iptal ve sağlayıcı hatası rezervasyona bildirilir. Bkz. [ADR 0271](../../adr/0271-ai-gateway-stream.md).
@@ -293,7 +294,7 @@ interface AiGateway {
 interface AiProviderDef {
   name: string
   configSchema: VldSchema<unknown>               // apiKey sır olarak, baseUrl, varsayılan model
-  listModels(config): Promise<Array<{ id: string; contextTokens: number; vision: boolean; tools: boolean; jsonSchema: boolean }>>
+  listModels(config): Promise<Array<{ id: string; contextTokens?: number; vision?: boolean; tools?: boolean; jsonSchema?: boolean; local: boolean }>>
   chat(config, req): AsyncIterable<AiChunk>
 }
 ```
@@ -1714,15 +1715,17 @@ interface AiProviderDef {
 - Doğrulama: İlk parçanın zamanında alınması, gövde ve başlık sınırı, iptal ve ağ hataları dahil 12 hedef test geçti. `pnpm verify --maxWorkers=2` ile 1.650 test ve SDK API denetimi geçti.
 
 ### P2-T16c2 — OpenAI uyumlu sağlayıcı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T16c1
-- Referans: §2.11
+- Referans: §2.11, `06 §4`, ADR 0278
+- Dosyalar: ai-openai eklentisi, ortak SDK olay okuyucu, paket ve dağıtım bildirimi, protokol testleri
 - İş: Eklenti ağ cephesiyle uyumlu Chat Completions uçlarını ve model listesini kullan. Metin, araç, kullanım ve tamamlanmayı normalize et.
 - Kabul kriterleri: Akış ve tek yanıt, bölünmüş araç argümanları, sağlayıcı hataları ve iptal fikstürleri geçer.
+- Doğrulama: Altı hedef test, paket conformance, dondurulmuş kurulum, SDK API denetimi ve `pnpm verify --maxWorkers=2` ile 1.655 test geçti. Girdi ve çıktı fikstürleri gerçek sağlayıcı ayrıştırıcısını kullandı.
 
 ### P2-T16c3 — Anthropic sağlayıcısı
 - [ ] Durum
-- Bağımlılık: P2-T16c1
+- Bağımlılık: P2-T16c1, P2-T16c2
 - Referans: §2.11
 - İş: Eklenti ağ cephesiyle Messages ve model uçlarını kullan. Metin, araç, kullanım ve tamamlanmayı normalize et.
 - Kabul kriterleri: Akış ve tek yanıt, bölünmüş araç argümanları, sağlayıcı hataları ve iptal fikstürleri geçer.

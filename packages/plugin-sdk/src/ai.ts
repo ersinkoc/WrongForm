@@ -46,10 +46,10 @@ export type AiChunk =
 
 export interface AiModelInfo {
   readonly id: string
-  readonly contextTokens: number
-  readonly vision: boolean
-  readonly tools: boolean
-  readonly jsonSchema: boolean
+  readonly contextTokens?: number
+  readonly vision?: boolean
+  readonly tools?: boolean
+  readonly jsonSchema?: boolean
   readonly local: boolean
 }
 
