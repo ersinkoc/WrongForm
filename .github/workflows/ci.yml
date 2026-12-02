@@ -62,6 +62,29 @@ jobs:
       - run: deploy/smoke.sh --browser
       - run: deploy/smoke.sh --browser-smtp
 
+  builder-ai:
+    name: Builder AI evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - run: pnpm eval:builder
+        env:
+          WRONGFORM_AI_EVAL_REPORT: ${{ runner.temp }}/wrongform-builder-ai.json
+          WRONGFORM_AI_EVAL_ORIGIN: ${{ github.event_name == 'push' && vars.WRONGFORM_AI_EVAL_ORIGIN || '' }}
+          WRONGFORM_AI_EVAL_TENANT: ${{ github.event_name == 'push' && vars.WRONGFORM_AI_EVAL_TENANT || '' }}
+          WRONGFORM_AI_EVAL_WORKSPACE: ${{ github.event_name == 'push' && vars.WRONGFORM_AI_EVAL_WORKSPACE || '' }}
+          WRONGFORM_AI_EVAL_KEY: ${{ github.event_name == 'push' && secrets.WRONGFORM_AI_EVAL_KEY || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: wrongform-builder-ai
+          path: ${{ runner.temp }}/wrongform-builder-ai.json
+          if-no-files-found: warn
+
   verify:
     if: ${{ always() }}
     needs: [source, isomorphic, postgres, deployment]

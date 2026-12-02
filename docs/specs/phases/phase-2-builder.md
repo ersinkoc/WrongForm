@@ -1843,7 +1843,7 @@ interface AiProviderDef {
 
 
 ### P2-T17 — Builder AI
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T16, P2-T13, P2-T17a, P2-T17b, P2-T17c, P2-T17d, P2-T17e, P2-T17f, P2-T17g
 - Referans: §2.12
 - Dosyalar: `packages/builder-core/src/ai/{context,tool-schema,temp-ids}.ts`, `apps/server/src/services/ai/builder-loop.ts`, `apps/admin/src/pages/forms/ai-generation.tsx`, `packages/builder-react/src/ai/{edit-command,chat,ghost-review,draft-review}.tsx`
@@ -1983,7 +1983,7 @@ interface AiProviderDef {
 - Doğrulama: Dört üretim/Vite Chromium koşusu sohbet geçmişini, akış iptalini, 390 pikselde kaydırmasız araç çubuğunu, yalnızca okuyucu için karşılaştırmayı ve PostgreSQL makbuzuyla onayı sınadı. `pnpm verify --maxWorkers=2` ile 1.697 test ve SDK API denetimi geçti. Engine ESM gzip 24.940 B.
 
 ### P2-T17g — Builder AI eval raporu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T17d, P2-T17e, P2-T17f, P2-T17g1, P2-T17g2
 - Referans: §2.12, P2-T17 kabul kriterleri, ADR 0299
 - İş: 30 komutun çıktı beklentilerini ve ilk ile en çok üç denemedeki başarı oranlarını raporla.
@@ -1998,13 +1998,16 @@ interface AiProviderDef {
 - Doğrulama: Otuz programlanmış komut gerçek doğrulama döngüsünden geçti. İlk deneme ve en çok üç deneme sayıları, beklenen ret ve yanlış etiket karşılaştırıldı. `pnpm verify --maxWorkers=2` ile 1.698 test ve SDK API denetimi geçti.
 
 ### P2-T17g2 — Referans sağlayıcı ölçümü ve CI artefaktı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T17g1
 - Referans: §2.12, `07 §4.8`, ADR 0299
 - İş: Yapılandırılmış test kuruluşundan referans sağlayıcıyı ölç ve JSON raporunu CI artefaktına al. Eksik yapılandırma veya eşik sonuçları uyarı olarak görünür.
+- Dosyalar: Sunucu değerlendirme araçları, `package.json`, CI iş akışı
+- Çalıştırma: `pnpm eval:builder` JSON raporunu `test-results/builder-ai-eval.json` dosyasına yazar. Başka hedef `WRONGFORM_AI_EVAL_REPORT` ile verilebilir. Test kuruluşu için `WRONGFORM_AI_EVAL_ORIGIN`, `WRONGFORM_AI_EVAL_TENANT`, `WRONGFORM_AI_EVAL_WORKSPACE` ve `WRONGFORM_AI_EVAL_KEY` kullanılır. Anahtar `tenant:read`, `ai:use` ve `forms:create` kapsamlarını taşır. Seçili sağlayıcı etkin ve model yedeği boş olmalıdır. GitHub CI değerlendirme anahtarını yalnız ana dal gönderilerinde kullanır.
+- Doğrulama: Dört test programlanmış ölçümü, referans SSE biçimini, model yedeğini, model değişimini ve eksik yapılandırmayı sınadı. `pnpm eval:builder` 30 kayıtlı JSON raporu üretti. Yerel referans sağlayıcı yapılandırılmadığından gerçek model oranı ölçülmedi. `actionlint`, 1.701 genel test ve SDK API denetimi geçti.
 
 ### P2-T18 — Form listesi ve workspace gezinmesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T03, P2-T14d, P2-T17, P2-T18a, P2-T18b, P2-T18c, P2-T18d, P2-T18e, P2-T18f, P2-T18g, P2-T18h, P2-T18i, P2-T18j, P2-T18k
 - Referans: `07 §4.4`
 - Dosyalar: `apps/admin/src/pages/forms/{list,create-dialog}.tsx`
@@ -2124,4 +2127,4 @@ interface AiProviderDef {
 - [x] P2-T02 yakınsama simülasyonu yeşil.
 - [ ] Bir form yayınlanıyor, versiyonlanıyor, diff'leniyor, eski versiyona geri dönülüyor.
 - [ ] Tüm `core-fields`, `core-display`, `core-validators` tipleri conformance'tan geçiyor.
-- [ ] Builder AI eval raporu üretiliyor.
+- [x] Builder AI eval raporu üretiliyor. Yapılandırılmış bir referans sağlayıcı olduğunda gerçek model oranları aynı rapora girer.
