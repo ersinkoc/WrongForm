@@ -50,6 +50,26 @@ export function nodePosition(schema: FormSchema, nodeId: NodeId): { readonly par
   return found && { parent: parentRef(found), index: childrenOf(found).indexOf(nodeId) }
 }
 
+export type NodeDropTarget = { readonly anchor: NodeId } | { readonly container: ParentRef }
+
+export function nodeDropPosition(
+  schema: FormSchema, target: NodeDropTarget, moving?: NodeId,
+): { readonly parent: ParentRef; readonly index: number } | undefined {
+  const parent = 'container' in target ? resolveParent(schema, target.container) : findParent(schema, target.anchor)
+  if (!parent) return
+  const children = childrenOf(parent)
+  let index = 'container' in target ? children.length : children.indexOf(target.anchor)
+  if (moving !== undefined) {
+    const source = findParent(schema, moving)
+    if (!source || (parent.kind === 'node' && collectNodes(schema.nodes, [moving]).some(node => node.id === parent.node.id))) return
+    const sameParent = parent.kind === 'page' ? source.kind === 'page' && source.page.id === parent.page.id
+      : source.kind === 'node' && source.node.id === parent.node.id
+    if (sameParent && 'container' in target) index -= 1
+    if (sameParent && children.indexOf(moving) === index) return
+  }
+  return { parent: parentRef(parent), index }
+}
+
 function replaceChildren(schema: FormSchema, parent: Parent, children: NodeId[]): FormSchema {
   if (parent.kind === 'page') return { ...schema, pages: schema.pages.with(parent.index, { ...parent.page, children }) }
   return { ...schema, nodes: { ...schema.nodes, [parent.node.id]: { ...parent.node, children } } }

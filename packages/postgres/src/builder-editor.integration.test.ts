@@ -61,11 +61,14 @@ async function viteServer(backend: number, port: number, cacheDir: string) {
 async function checkSectionWorkspace(page: Page, canvas: Locator, draft: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
   await page.getByRole('tab', { name: 'Fields', exact: true }).click()
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  const fieldLabel = page.getByRole('textbox', { name: 'Field label', exact: true })
+  await fieldLabel.fill('Contact name')
+  await fieldLabel.press('Tab')
   await page.getByRole('button', { name: 'Add Section', exact: true }).press('Enter')
   await browserExpect(canvas.getByText('Add a field from the palette to this section.', { exact: true })).toBeVisible()
-  const sectionLabel = page.getByRole('textbox', { name: 'Field label', exact: true })
-  await sectionLabel.fill('Delivery details')
-  await sectionLabel.press('Tab')
+  await fieldLabel.fill('Delivery details')
+  await fieldLabel.press('Tab')
   await page.getByRole('tab', { name: 'Field options', exact: true }).press('Enter')
   const collapsibleSection = page.getByRole('switch', { name: 'Collapsible section', exact: true })
   await browserExpect(collapsibleSection).toHaveAttribute('aria-checked', 'false')
@@ -82,26 +85,96 @@ async function checkSectionWorkspace(page: Page, canvas: Locator, draft: Locator
   const sectionDraft = async () => {
     const result = await remote.getDraft(AbortSignal.timeout(10_000))
     if (!result.success) throw new Error('Expected the saved section draft')
-    return result.data.schema
+    return { schema: result.data.schema, rev: BigInt(result.data.rev) }
   }
-  const savedSectionDraft = await sectionDraft()
-  const [originalSection] = Object.values(savedSectionDraft.nodes).filter(node => node.kind === 'section')
+  const savedSectionDraft = (await sectionDraft()).schema
+  const originalSection = Object.values(savedSectionDraft.nodes).find(node => node.kind === 'section')
+    ?? expect.unreachable('Expected the original section')
   expect(originalSection).toMatchObject({ label: { en: 'Delivery details' }, props: { collapsible: true, border: false } })
-  expect(originalSection?.children.map(id => savedSectionDraft.nodes[id]?.type)).toEqual(['core-fields/text', 'core-fields/textarea'])
+  expect(originalSection.children.map(id => savedSectionDraft.nodes[id]?.type)).toEqual(['core-fields/text', 'core-fields/textarea'])
   const sectionCard = canvas.getByRole('button', { name: 'Select Delivery details', exact: true })
   await sectionCard.click()
   await sectionCard.press('Control+d')
   await browserExpect(sectionCard).toHaveCount(2)
   await browserExpect(draft).toBeVisible()
-  const duplicatedDraft = await sectionDraft()
-  const copiedSection = Object.values(duplicatedDraft.nodes).find(node => node.kind === 'section' && node.id !== originalSection?.id)
+  const duplicatedDraft = (await sectionDraft()).schema
+  const copiedSection = Object.values(duplicatedDraft.nodes).find(node => node.kind === 'section' && node.id !== originalSection.id)
   expect(copiedSection).toMatchObject({ kind: 'section', children: [expect.any(String), expect.any(String)] })
-  expect(copiedSection && 'children' in copiedSection ? copiedSection.children : []).not.toEqual(originalSection?.children)
+  expect(copiedSection && 'children' in copiedSection ? copiedSection.children : []).not.toEqual(originalSection.children)
   await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
   await browserExpect(sectionCard).toHaveCount(1)
   await browserExpect(draft).toBeVisible()
   await page.reload()
   await browserExpect(sectionCard).toHaveCount(1)
+  const originalId = originalSection.id
+  const contactId = Object.values(savedSectionDraft.nodes).find(node => node.label?.en === 'Contact name')?.id ?? expect.unreachable()
+  const longTextId = originalSection.children[1] ?? expect.unreachable('Expected a second section field')
+  const sectionDrop = canvas.locator(`[data-container-drop="section:${originalId}"]`)
+  const pageDrop = canvas.locator('[data-container-drop^="canvas-end:"]')
+  const contactHandle = canvas.getByRole('button', { name: 'Move Contact name', exact: true })
+  const contactCard = canvas.getByRole('button', { name: 'Select Contact name', exact: true })
+  const beforeDrag = (await sectionDraft()).rev
+  const beginPointerMove = async (handle: Locator, target: Locator) => {
+    await target.scrollIntoViewIfNeeded()
+    await handle.scrollIntoViewIfNeeded()
+    const grab = await center(handle)
+    const destination = await center(target)
+    await page.mouse.move(grab.x, grab.y)
+    await page.mouse.down()
+    await page.mouse.move(destination.x, destination.y, { steps: 12 })
+  }
+  await beginPointerMove(contactHandle, sectionDrop)
+  await browserExpect(sectionDrop).toHaveAttribute('data-drop-over', 'true')
+  expect((await sectionDraft()).rev).toBe(beforeDrag)
+  await page.mouse.up()
+  await expect.poll(async () => (await sectionDraft()).rev).toBe(beforeDrag + 1n)
+  expect((await sectionDraft()).schema.nodes[originalId]).toMatchObject({
+    children: [...originalSection.children, contactId],
+  })
+  await browserExpect(contactCard).toBeFocused()
+
+  const longTextDrop = canvas.locator(`[data-node-id="${longTextId}"]`).locator('..')
+  const startKeyboardMove = async () => {
+    await contactHandle.focus()
+    await page.keyboard.press('Space')
+    await page.keyboard.press('ArrowUp')
+    await browserExpect(longTextDrop).toHaveAttribute('data-drop-target', 'true')
+  }
+  await startKeyboardMove()
+  await contactHandle.press('Escape')
+  expect((await sectionDraft()).rev).toBe(beforeDrag + 1n)
+  await startKeyboardMove()
+  await contactHandle.press('Space')
+  await expect.poll(async () => (await sectionDraft()).rev).toBe(beforeDrag + 2n)
+  expect((await sectionDraft()).schema.nodes[originalId]).toMatchObject({
+    children: [originalSection.children[0], contactId, longTextId],
+  })
+
+  await beginPointerMove(contactHandle, pageDrop)
+  await browserExpect(pageDrop).toHaveText('Drop at the end of the page')
+  await browserExpect(pageDrop).toHaveAttribute('data-drop-over', 'true')
+  await page.mouse.up()
+  await expect.poll(async () => (await sectionDraft()).rev).toBe(beforeDrag + 3n)
+  expect((await sectionDraft()).schema.pages[0]?.children).toEqual([originalId, contactId])
+  await browserExpect(contactCard).toBeFocused()
+
+  const undoDesign = page.getByRole('button', { name: 'Undo', exact: true })
+  for (const rev of [4n, 5n, 6n]) {
+    await undoDesign.press('Enter')
+    await expect.poll(async () => (await sectionDraft()).rev).toBe(beforeDrag + rev)
+  }
+  expect((await sectionDraft()).schema.pages[0]?.children).toEqual([contactId, originalId])
+  expect((await sectionDraft()).schema.nodes[originalId]).toMatchObject({ children: originalSection.children })
+  await beginPointerMove(page.getByRole('button', { name: 'Drag Number to the form', exact: true }), sectionDrop)
+  await browserExpect(sectionDrop).toHaveAttribute('data-drop-over', 'true')
+  await page.mouse.up()
+  await expect.poll(async () => (await sectionDraft()).rev).toBe(beforeDrag + 7n)
+  expect((await sectionDraft()).schema.nodes[originalId]).toMatchObject({
+    children: [...originalSection.children, expect.any(String)],
+  })
+  await browserExpect(canvas.getByRole('button', { name: 'Select Number', exact: true })).toBeVisible()
+  await undoDesign.press('Enter')
+  await expect.poll(async () => (await sectionDraft()).rev).toBe(beforeDrag + 8n)
   await page.getByRole('tab', { name: 'Preview', exact: true }).click()
   const sectionGroup = page.getByRole('tabpanel', { name: 'Preview', exact: true }).getByRole('group', { name: 'Delivery details', exact: true })
   const sectionToggle = sectionGroup.getByRole('button', { name: 'Delivery details', exact: true })

@@ -577,6 +577,8 @@
   "builder.property.thousandsSeparator": "Binlik ayırıcı kullan",
   "builder.property.maxLength": "Karakter sınırı",
   "builder.property.collapsible": "Açılır bölüm",
+  "builder.dropInSection": "{section} bölümüne bırak",
+  "builder.dropOnPage": "Sayfanın sonuna bırak",
   "builder.property.border": "Çerçeveyi göster",
   "builder.property.marks": "Biçimlendirme araçları",
   "builder.option.bold": "Kalın",

@@ -56,6 +56,7 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
       collapsible={collapsible} invalid={collapsible && sectionHasIssues(node.children, scope)}>
       {mode === 'design' && !node.children.length && <p className={styles.emptySection}>{t('form.emptySection')}</p>}
       <NodeList {...scope} ids={node.children} />
+      {mode === 'design' && options.design?.renderSectionEnd?.(node)}
     </SectionView>
   }
   if (node.kind === 'repeat') {

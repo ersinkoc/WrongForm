@@ -231,6 +231,31 @@
   transition: box-shadow 140ms ease, opacity 140ms ease;
 }
 .sortableCard[data-dragging] { opacity: .58; }
+.containerAnchor {
+  position: absolute;
+  inset: 0 0 auto;
+  block-size: 2.75rem;
+  pointer-events: none;
+}
+.containerDrop {
+  display: grid;
+  min-block-size: 1.75rem;
+  place-items: center;
+  padding: .25rem .5rem;
+  border: 1px dashed transparent;
+  border-radius: var(--wf-radius-medium, .5rem);
+  color: var(--wf-color-muted);
+  font-size: var(--wf-font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.containerDrop[data-drop-active] { border-color: var(--wf-color-border); }
+.containerDrop[data-drop-over] {
+  border-color: var(--wf-color-focus);
+  background: color-mix(in srgb, var(--wf-color-primary) 10%, transparent);
+  color: var(--wf-color-text);
+}
+
 .sortableCard[data-drop-target] {
   outline: 2px dashed var(--wf-color-focus);
   outline-offset: 3px;

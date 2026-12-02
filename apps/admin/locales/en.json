@@ -577,6 +577,8 @@
   "builder.property.thousandsSeparator": "Use thousands separators",
   "builder.property.maxLength": "Character limit",
   "builder.property.collapsible": "Collapsible section",
+  "builder.dropInSection": "Drop into {section}",
+  "builder.dropOnPage": "Drop at the end of the page",
   "builder.property.border": "Show border",
   "builder.property.marks": "Formatting tools",
   "builder.option.bold": "Bold",

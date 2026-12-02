@@ -1,5 +1,5 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderNode, newBuilderPage, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
-import type { BuilderDraft, BuilderField, FormSchema, Node, NodeId, NodeRegistry, Op, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
+import type { BuilderDraft, BuilderField, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
@@ -95,6 +95,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const page = schema.pages.find(item => item.id === requestedPage) ?? schema.pages[0]
   const pageId = page?.id
   const pageNodes = useMemo(() => nodesOnPage(schema, page?.children ?? []), [schema, page])
+  const layoutNodes = useMemo(() => pageNodes.map(({ node }) => node), [pageNodes])
+  const pageIds = useMemo(() => schema.pages.map(({ id }) => id), [schema.pages])
   const selected = selection.length === 1 ? pageNodes.find(({ node }) => node.id === selection[0])?.node : undefined
   const selectedIds = useMemo(() => new Set(selection), [selection])
   const presence = useMemo(() => {
@@ -228,21 +230,13 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     }
   }
 
-  function add(field: BuilderField, before?: NodeId, sectionId?: NodeId) {
+  function add(field: BuilderField, target?: NodeDropTarget) {
     if (!edit || !page) return
     const current = store.getSnapshot().schema
-    const activePage = current.pages.find(item => item.id === page.id)
-    if (!activePage) return
-    let children = activePage.children
-    if (sectionId !== undefined) {
-      const section = current.nodes[sectionId]
-      if (section?.kind !== 'section') return
-      children = section.children
-    }
-    const index = before === undefined ? children.length : children.indexOf(before)
-    if (index < 0) return
+    const position = nodeDropPosition(current, target ?? { container: { page: page.id } })
+    if (!position) return
     const node = newBuilderNode(field, localeOfForm)
-    save([{ kind: 'node.insert', parent: sectionId ? { node: sectionId } : { page: page.id }, index, node, descendants: [] }],
+    save([{ kind: 'node.insert', ...position, node, descendants: [] }],
       t('builder.addField', { field: paletteLabel(field.label, locale) }))
     store.select([node.id])
     setDrawer(null)
@@ -251,7 +245,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   function addFromPalette(field: BuilderField) {
     const group = selected?.kind === 'section' ? selected : selected && pageNodes.find(({ node }) =>
       node.kind === 'section' && node.children.includes(selected.id))?.node
-    add(field, undefined, field.kind === 'section' ? undefined : group?.id)
+    add(field, field.kind === 'section' || !group ? undefined : { container: { node: group.id } })
   }
 
   function choosePage(id: PageId) { setPage(id); store.select([]) }
@@ -283,19 +277,27 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   function resize(id: NodeId, span: FieldSpan) {
     const schema = store.getSnapshot().schema
     const node = schema.nodes[id]
-    if (!node || node.layout.span === span || !schema.pages.find(item => item.id === pageId)?.children.includes(id)) return
+    const currentPage = schema.pages.find(item => item.id === pageId)
+    if (!node || node.layout.span === span || !currentPage ||
+        !nodesOnPage(schema, currentPage.children).some(({ node }) => node.id === id)) return
     save([{ kind: 'node.set', nodeId: id, path: ['layout', 'span'], value: span }], t('builder.resizeField', { field: label(node) }))
   }
 
-  function move(nodeId: NodeId, target: NodeId) {
-    if (!page) return
+  function move(nodeId: NodeId, target: NodeDropTarget) {
+    if (!edit || !page) return
     const current = store.getSnapshot().schema
-    const activePage = current.pages.find(item => item.id === page.id)
     const node = current.nodes[nodeId]
-    if (!node || !activePage?.children.includes(nodeId)) return
-    const index = activePage.children.indexOf(target)
-    if (index < 0) return
-    save([{ kind: 'node.move', nodeId, parent: { page: page.id }, index }], t('builder.moveField', { field: label(node) }))
+    const from = nodePosition(current, nodeId)
+    const position = nodeDropPosition(current, target, nodeId)
+    if (!node || !from || !position) return
+    const previousParent = 'page' in from.parent ? from.parent.page : from.parent.node
+    const nextParent = 'page' in position.parent ? position.parent.page : position.parent.node
+    save([{ kind: 'node.move', nodeId, ...position }], t('builder.moveField', { field: label(node) }))
+    if (previousParent !== nextParent) {
+      if ('page' in position.parent && position.parent.page !== page.id) setPage(position.parent.page)
+      store.select([nodeId])
+      requestAnimationFrame(() => { focusField(nodeId) })
+    }
   }
 
   function movePage(id: string, target: string) {
@@ -309,20 +311,6 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     requestAnimationFrame(() => canvasRef.current?.querySelector<HTMLButtonElement>(
       `[data-page-drag-handle="${CSS.escape(id)}"]`,
     )?.focus({ preventScroll: true }))
-  }
-
-  function moveFieldToPage(id: NodeId, target: string) {
-    if (target === pageId) return
-    const current = store.getSnapshot().schema
-    const source = current.pages.find(item => item.id === pageId)
-    const destination = current.pages.find(item => item.id === target)
-    const node = current.nodes[id]
-    if (!node || !destination || !source?.children.includes(id)) return
-    save([{ kind: 'node.move', nodeId: id, parent: { page: destination.id }, index: destination.children.length }],
-      t('builder.moveField', { field: label(node) }))
-    setPage(destination.id)
-    store.select([id])
-    requestAnimationFrame(() => { focusField(id) })
   }
 
   const tools = (drag = false) => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds}
@@ -387,8 +375,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       </div>}
 
       <Tabs.Content value="design" className={styles.modePanel}>
-        <CanvasDragProvider page={edit ? page : undefined} fields={fields} add={add} move={move} movePage={movePage}
-          moveFieldToPage={moveFieldToPage}>
+        <CanvasDragProvider page={edit ? pageId : undefined} pages={pageIds} nodes={layoutNodes} fields={fields}
+          add={add} move={move} movePage={movePage}>
           <div className={styles.workspace} data-readonly={!edit || undefined}>
             {!compact && <aside className={`${styles.tools} ${dockedPanel}`} aria-label={t('builder.tools')} ref={toolsRef}>{tools(edit && Boolean(page))}</aside>}
             <section className={styles.canvas} aria-label={t('builder.canvas')} ref={canvasRef}>
@@ -417,9 +405,9 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
                   nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
               </div>
-              <CanvasPaper pageId={edit ? pageId : undefined}>
+              <CanvasPaper pageId={edit ? pageId : undefined} roots={page?.children ?? []} t={t}>
                 {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
-                {engine && page && <DesignCanvas key={page.id} pageId={page.id} childrenIds={page.children} label={label}
+                {engine && page && <DesignCanvas key={page.id} pageId={page.id} nodes={layoutNodes} label={label}
                   schema={schema} engine={engine} registry={fieldRegistry} mode="design" locale={localeOfForm} t={t}
                   uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick,
                     ...(referencedField && { referenced: referencedField }) }} edit={edit} resize={resize}
