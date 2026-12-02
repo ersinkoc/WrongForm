@@ -125,6 +125,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
       expect(draft).toMatchObject({ settings: { defaultLocale: 'tr' } })
       const schemaJson = JSON.stringify(draft)
       const imported = await create({ title: 'Imported', workspaceId: child, from: { importSchema: draft } })
+      const copyInput = { title: 'Copy of Imported', workspaceId: visible }
+      const duplicate = () => request(`/${imported.id}/duplicate`, { method: 'POST', session: editorSession, body: copyInput, key: 'copy-imported' })
+        .then(response => readForm(response))
+      const [copy, repeatedCopy] = await Promise.all([duplicate(), duplicate()])
+      expect(copy.id).toBe(repeatedCopy.id)
+      expect(copy.id).not.toBe(imported.id)
+      expect(copy.data).toMatchObject({ title: copyInput.title, workspaceId: visible, status: 'draft', draftRev: 0, currentVersionId: null })
+      expect(await pool.query('SELECT draft_schema FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenant, copy.id]))
+        .toEqual([{ draft_schema: draft }])
+      expect((await request(`/${imported.id}/duplicate`, { method: 'POST', session: editorSession,
+        body: { ...copyInput, title: 'Another name' }, key: 'copy-imported' })).status).toBe(409)
+      expect((await request(`/${secret.id}/duplicate`, { method: 'POST', session: editorSession, body: copyInput })).status).toBe(403)
+      expect((await request(`/${imported.id}/duplicate`, { method: 'POST', session: editorSession, body: { ...copyInput, workspaceId: hidden } })).status).toBe(403)
       const template = newId('tpl')
       const foreignTemplate = newId('tpl')
       await pool.query(`INSERT INTO core.templates (id, tenant_id, name, category, locale, schema)
@@ -138,6 +151,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
       await pool.query(`INSERT INTO core.forms (id, tenant_id, workspace_id, slug, title, status, draft_schema, created_by)
         VALUES ($1, $2, $3, 'foreign', 'Foreign', 'draft', $4::text::jsonb, $5)`, [foreignForm, other, foreign, schemaJson, owner])
       expect((await request('/' + foreignForm)).status).toBe(404)
+      expect((await request(`/${foreignForm}/duplicate`, { method: 'POST', body: copyInput })).status).toBe(404)
 
       const workspace = '/api/v1/workspaces/' + child
       const workspaceResponse = await request(workspace)

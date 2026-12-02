@@ -934,7 +934,7 @@ interface AiProviderDef {
 
 ### P2-T18 — Form listesi ve workspace gezinmesi
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T18a, P2-T18b, P2-T18c, P2-T18d, P2-T18e, P2-T18f
+- Bağımlılık: P2-T03, P2-T18a, P2-T18b, P2-T18c, P2-T18d, P2-T18e, P2-T18f, P2-T18g
 - Referans: `07 §4.4`
 - Dosyalar: `apps/admin/src/pages/forms/{list,create-dialog}.tsx`
 - İş: workspace ağacı, form kartları/listesi (durum, son düzenleme, versiyon), arama, filtre, oluşturma (boş, şablon, JSON içe aktarma, AI), çoğaltma, arşivleme.
@@ -993,6 +993,15 @@ interface AiProviderDef {
 - İş: Boş form ve yerel JSON kaynağı arasında seç. Dosyayı şema ve yapı denetiminden geçir. Yetkili çalışma alanında mevcut idempotent API ile taslağı oluştur.
 - Kabul kriterleri: Hatalı dosya istek göndermez. Geçerli şemanın ayar ve sayfaları aynen kaydolur. Yanıtı kaybolan tekrar aynı taslağı döndürür. Boş formun klavye akışı sürer.
 - Doğrulama: Dondurulmuş kurulum, dokuz hedef test ve `pnpm verify --maxWorkers=2` ile 1.475 test geçti. Chromium yanlış ve büyük dosyayı, kaynak değiştirirken seçimin korunmasını, kayıp yanıt tekrarını, klavye odağını ve PostgreSQL'de tek taslak kaydını sınadı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T18g — Kayıtlı form taslağını çoğalt
+- [x] Durum
+- Bağımlılık: P2-T03, P2-T18c, P2-T18f
+- Referans: `07 §4.4`, `04 §3`, ADR 0197
+- Dosyalar: Forms API kayıtlı taslak yolu, SDK, form ayrıntısı ve oluşturma dialogu, yönetim çevirileri, PostgreSQL ve Chromium senaryosu
+- İş: Form ayrıntısından yetkili hedef seçip kayıtlı şemadan yeni taslak oluştur. Kaynağın okuma ve hedefin oluşturma iznini doğrula.
+- Kabul kriterleri: Kaynak içerik ve yeni kayıt ayrı düzenlenir. Başarılı tekrar tek taslak oluşturur. Aynı tenant içinde yetersiz izin ve başka tenant kaynağı kopyalamayı engeller. Yeni forma yetkiye uygun bağlantı sunulur.
+- Doğrulama: `pnpm test:db --maxWorkers=2` ile 60 PostgreSQL testi ve `pnpm verify --maxWorkers=2` ile 1.475 test geçti. Eşzamanlı tekrar, iki çalışma alanı izni, başka tenant kaynağı ve Chromium'da hedef seçimi ile yeni düzenleyici bağlantısı sınandı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T19 — Çıkış kapısı E2E senaryosu
 - [ ] Durum

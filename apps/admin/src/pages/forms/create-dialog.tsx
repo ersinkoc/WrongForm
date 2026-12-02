@@ -1,6 +1,6 @@
 import { readFormJson } from '@wrongform/sdk'
 import type { FormMetadata, FormSchema } from '@wrongform/sdk'
-import { AddIcon, Button, Dialog, Field, Input, RadioGroup, Select } from '@wrongform/ui'
+import { AddIcon, Button, Dialog, Field, Input, LayersIcon, RadioGroup, Select } from '@wrongform/ui'
 import { useCallback, useId, useRef, useState } from 'react'
 import { collectPages, RequestError, useAction, useApi, useCreationKey, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
@@ -10,19 +10,30 @@ type ImportState =
   | { kind: 'empty' | 'reading' | 'invalid' | 'too-large' }
   | { kind: 'ready'; schema: FormSchema; bytes: number; fileName: string; suggestedTitle: string }
 
-export function CreateFormDialog({ onCreated }: { readonly onCreated: (form: FormMetadata) => void }) {
+interface CreateFormProps {
+  readonly onCreated: (form: FormMetadata) => void
+  readonly duplicate?: FormMetadata
+}
+
+function fitTitle(title: string): string {
+  return title.trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '')
+}
+
+export function CreateFormDialog({ onCreated, duplicate }: CreateFormProps) {
   const { t } = useMessages()
   const [open, setOpen] = useState(false)
   return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <Dialog.Trigger asChild><Button><AddIcon width={16} height={16} />{t('forms.new')}</Button></Dialog.Trigger>
-    {open && <CreateFormPanel onCreated={form => {
+    <Dialog.Trigger asChild><Button variant={duplicate ? 'secondary' : 'primary'}>
+      {duplicate ? <LayersIcon width={16} height={16} /> : <AddIcon width={16} height={16} />}{t(duplicate ? 'forms.duplicate' : 'forms.new')}
+    </Button></Dialog.Trigger>
+    {open && <CreateFormPanel {...(duplicate && { duplicate })} onCreated={form => {
       setOpen(false)
       onCreated(form)
     }} />}
   </Dialog.Root>
 }
 
-function CreateFormPanel({ onCreated }: { readonly onCreated: (form: FormMetadata) => void }) {
+function CreateFormPanel({ onCreated, duplicate }: CreateFormProps) {
   const { t, locale } = useMessages()
   const client = useApi()
   const load = useCallback((signal: AbortSignal) => collectPages(client.formWorkspaceOptions, signal), [client])
@@ -30,16 +41,16 @@ function CreateFormPanel({ onCreated }: { readonly onCreated: (form: FormMetadat
   const [name, setName] = useState<string | null>(null)
   const [source, setSource] = useState<'blank' | 'json'>('blank')
   const [imported, setImported] = useState<ImportState>({ kind: 'empty' })
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = useState(duplicate?.workspaceId ?? '')
   const nameInput = useRef<HTMLInputElement>(null)
   const importAttempt = useRef(0)
   const sourceLabel = useId()
   const { busy, error, run } = useAction()
   const keyFor = useCreationKey()
   const locations = result.kind === 'ready' ? result.value : []
-  const workspaceId = locations.length === 1 ? locations[0]?.id : selected
+  const workspaceId = locations.length === 1 ? locations[0]?.id : locations.find(location => location.id === selected)?.id
   const schema = source === 'json' && imported.kind === 'ready' ? imported : undefined
-  const formName = name ?? schema?.suggestedTitle ?? ''
+  const formName = name ?? (duplicate ? fitTitle(t('forms.copyTitle', { title: duplicate.title })) : schema?.suggestedTitle ?? '')
   const title = formName.trim()
   // The request limit covers the UTF-8 envelope as well as the schema. `null` takes four bytes.
   const tooLarge = schema !== undefined
@@ -56,25 +67,27 @@ function CreateFormPanel({ onCreated }: { readonly onCreated: (form: FormMetadat
     const parsed = readFormJson(raw)
     if (!parsed) { setImported({ kind: 'invalid' }); return }
     const bytes = new TextEncoder().encode(JSON.stringify(parsed)).byteLength
-    const suggestedTitle = file.name.replace(/\.json$/iu, '').trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '')
+    const suggestedTitle = fitTitle(file.name.replace(/\.json$/iu, ''))
     setImported({ kind: 'ready', schema: parsed, bytes, fileName: file.name, suggestedTitle })
   }
 
   return <Dialog.Content className="grid gap-3"
     onPointerDownOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (busy) event.preventDefault() }}
     onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus() }}>
-    <Dialog.Title>{t('forms.new')}</Dialog.Title>
-    <Dialog.Description className="sr-only">{t('forms.newDescription')}</Dialog.Description>
+    <Dialog.Title>{t(duplicate ? 'forms.duplicate' : 'forms.new')}</Dialog.Title>
+    <Dialog.Description className="sr-only">{t(duplicate ? 'forms.copyDescription' : 'forms.newDescription')}</Dialog.Description>
     <form className="grid min-w-0 gap-4" aria-busy={busy} onSubmit={event => {
       event.preventDefault()
       if (!canCreate || !workspaceId) return
       const input = { title, workspaceId }
-      if (schema) {
+      if (duplicate) {
+        void run(async () => onCreated(await client.duplicateForm(duplicate.id, input, keyFor(input))))
+      } else if (schema) {
         const request = { ...input, schema: schema.schema }
         void run(async () => onCreated(await client.createImportedForm(request, keyFor(request))))
       } else void run(async () => onCreated(await client.createBlankForm(input, keyFor(input))))
     }}>
-      <Field label={<span id={sourceLabel}>{t('forms.startFrom')}</span>}>{control => <RadioGroup {...control}
+      {!duplicate && <><Field label={<span id={sourceLabel}>{t('forms.startFrom')}</span>}>{control => <RadioGroup {...control}
         aria-labelledby={sourceLabel} appearance="buttons" value={source} disabled={busy}
         options={[{ value: 'blank', label: t('forms.blank') }, { value: 'json', label: t('forms.importJson') }]}
         onValueChange={value => setSource(value === 'json' ? 'json' : 'blank')} />}</Field>
@@ -89,7 +102,7 @@ function CreateFormPanel({ onCreated }: { readonly onCreated: (form: FormMetadat
         {schema && !tooLarge && <p role="status" className="min-w-0 break-words text-sm text-(--wf-color-muted)">
           {t('forms.importReady', { name: schema.fileName })}
         </p>}
-      </div>
+      </div></>}
       <Field label={t('forms.title')} required>{control => (
         <Input {...control} ref={nameInput} value={formName} onChange={event => setName(event.target.value)} maxLength={200} disabled={busy} />
       )}</Field>
@@ -105,7 +118,7 @@ function CreateFormPanel({ onCreated }: { readonly onCreated: (form: FormMetadat
       <RequestError error={error} />
       <div className="flex flex-wrap justify-end gap-2">
         <Dialog.Close asChild><Button variant="secondary" type="button" disabled={busy}>{t('settings.cancel')}</Button></Dialog.Close>
-        <Button type="submit" disabled={!canCreate}>{t('forms.create')}</Button>
+        <Button type="submit" disabled={!canCreate}>{t(duplicate ? 'forms.createCopy' : 'forms.create')}</Button>
       </div>
     </form>
   </Dialog.Content>

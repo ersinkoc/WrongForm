@@ -25,7 +25,9 @@ const source = v.union([
   v.strictObject({ templateId: recordId }),
   v.strictObject({ importSchema: v.json() }),
 ])
-export const createFormSchema = v.strictObject({ title, workspaceId: workspaceIdSchema, from: source.exactOptional() })
+const formDestination = { title, workspaceId: workspaceIdSchema }
+export const createFormSchema = v.strictObject({ ...formDestination, from: source.exactOptional() })
+export const duplicateFormSchema = v.strictObject(formDestination)
 export const updateFormSchema = v.strictObject({
   title: title.exactOptional(), slug: slug.exactOptional(), workspaceId: workspaceIdSchema.exactOptional(),
   themeId: recordId.nullable().exactOptional(),

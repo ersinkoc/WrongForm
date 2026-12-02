@@ -176,6 +176,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       create('/forms', formMetadata, input, key),
     createImportedForm: ({ schema, ...input }: { readonly title: string; readonly workspaceId: string; readonly schema: FormSchema }, key: string) =>
       create('/forms', formMetadata, { ...input, from: { importSchema: schema } }, key),
+    duplicateForm: (id: string, input: { readonly title: string; readonly workspaceId: string }, key: string) =>
+      create(`${resource('/forms', id)}/duplicate`, formMetadata, input, key),
     form: (id: string, signal?: AbortSignal) => revision(send(resource('/forms', id), 'GET', undefined, signal), formMetadata),
     formVersions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(`${resource('/forms', id)}/versions`, cursor), 'GET', undefined, signal), formVersionsSchema),

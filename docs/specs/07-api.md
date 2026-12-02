@@ -247,7 +247,7 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `GET /api/v1/forms/:id/versions`, `/versions/:vid` | `forms:read` | Sayfalı sürüm özeti ve değişmez sürüm ayrıntısı |
 | `GET /api/v1/forms/:id/versions/:a/diff/:b` | `forms:read` | Yapısal diff |
 | `POST /api/v1/forms/:id/restore` | `forms:edit` | `{ versionId }` → draft'a op'lar olarak geri yükler |
-| `POST /api/v1/forms/:id/duplicate` | `forms:create` | |
+| `POST /api/v1/forms/:id/duplicate` | Kaynakta `forms:read`, hedefte `forms:create` | `{ title, workspaceId }` ile kayıtlı taslaktan yeni form |
 | `GET/POST /api/v1/forms/:id/comments`, `PATCH /comments/:cid` | `forms:read` / `forms:comment` | |
 | `GET/POST/PATCH/DELETE /api/v1/blocks` | `blocks:manage` | |
 | `GET /api/v1/templates` | `forms:read` | Sistem + tenant şablonları |
@@ -278,6 +278,8 @@ Geri al ve yinele grupları `mode: 'compensation'` taşır. Sunucu erişilebilir
 Form kütüphanesi satırları detay bağlantısına ek olarak çalışma alanında yetkiye uygun düzenleyici bağlantısı sunar. Oluşturma bildirimi aynı bağlantıyı içerir. Bkz. [ADR 0162](../adr/0162-open-editor-from-form-library.md).
 
 Yeni form dialogu yerel WrongForm JSON şemasını içe aktarabilir. Dosya boyutu, şema ve yapı doğrulanır. Geçerli dosya mevcut `POST /api/v1/forms` isteğinin `from.importSchema` alanına yazılır. 1 MiB sınırı tam istek gövdesine uygulanır. Sonuç seçili çalışma alanında düzenlenebilir taslaktır. Bkz. [ADR 0196](../adr/0196-import-form-json.md).
+
+Çoğaltma, kaynak formun kayıtlı taslak şemasını seçili hedefe kopyalar. Yanıt 201 ve yeni, sıfır revizyonlu taslağın ETag'idir. Başarılı istek aynı aktör ve `Idempotency-Key` ile tekrar okunabilir. Bkz. [ADR 0197](../adr/0197-duplicate-form-draft.md).
 
 `POST /api/v1/forms/:id/check` kayıtlı taslağın güncel sürümünü okur ve `{ rev, valid, issues }` döndürür. Her sorun `code, severity, path` ve varsa `message, start, end, cycle` taşır. Uyarılarla birlikte `valid: true` dönebilir. Yayın hook'u, yayın işlemi sırasında çalışır.
 

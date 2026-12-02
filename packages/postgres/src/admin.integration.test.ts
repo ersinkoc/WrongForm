@@ -860,6 +860,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           expect(await pool.query(`SELECT w.name FROM core.forms f JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id
             WHERE f.title = 'Travel expenses'`)).toEqual([{ name: 'Finance' }])
 
+          await operator.getByRole('link', { name: 'Imported request', exact: true }).click()
+          const duplicateButton = operator.getByRole('button', { name: 'Duplicate form', exact: true })
+          await duplicateButton.click()
+          const duplicateDialog = operator.getByRole('dialog', { name: 'Duplicate form', exact: true })
+          await browserExpect(duplicateDialog.getByRole('textbox', { name: 'Form name', exact: true })).toHaveValue('Copy of Imported request')
+          await duplicateDialog.getByRole('combobox', { name: 'Location', exact: true }).click()
+          await operator.getByRole('option', { name: 'Finance', exact: true }).click()
+          await duplicateDialog.getByRole('button', { name: 'Create copy', exact: true }).click()
+          await browserExpect(duplicateDialog).toHaveCount(0)
+          await browserExpect(duplicateButton).toBeFocused()
+          const [copiedForm] = await pool.query(`SELECT f.id, f.draft_schema, w.name AS workspace FROM core.forms f
+            JOIN core.workspaces w ON f.tenant_id = w.tenant_id AND f.workspace_id = w.id WHERE f.title = 'Copy of Imported request'`)
+          expect(copiedForm).toMatchObject({ id: expect.any(String), draft_schema: imported, workspace: 'Finance' })
+          await browserExpect(operator.getByRole('link', { name: 'Open copy in editor', exact: true }))
+            .toHaveAttribute('href', `/admin/forms/${copiedForm?.id}/builder`)
+          await operator.getByRole('link', { name: 'Back to forms', exact: true }).click()
+
           await operator.getByRole('link', { name: 'Equipment request', exact: true }).click()
           await browserExpect(heading(operator, 'Equipment request')).toBeVisible()
           await browserExpect(operator.getByRole('link', { name: 'Forms', exact: true })).toHaveAttribute('aria-current', 'page')

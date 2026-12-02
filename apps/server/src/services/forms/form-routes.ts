@@ -1,18 +1,19 @@
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import {
-  createFormSchema, formIdSchema, formMetadataSchema, formStatusSchema, formsPageSchema, formWorkspaceOptionSchema,
+  createFormSchema, duplicateFormSchema, formIdSchema, formMetadataSchema, formStatusSchema, formsPageSchema, formWorkspaceOptionSchema,
   formWorkspaceOptionsSchema, updateFormSchema,
 } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
+import { loadDraft } from '../drafts/draft-history.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { allowedFormWorkspaces, requireFormWorkspace, withFormScope } from './form-access.js'
-import { formColumns, formTag, insertForm, loadForm, readForm, updateForm } from './form-records.js'
+import { formColumns, formTag, insertForm, insertNamedDraft, loadForm, readForm, updateForm } from './form-records.js'
 
 const collectionPath = '/api/v1/forms'
 const workspacesCollection = 'form-workspaces'
@@ -77,6 +78,23 @@ export function createFormRoutes(kernel: TenantManagementKernel): readonly HttpR
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.create' },
         request.headers.get('idempotency-key'), [input.title, input.workspaceId, JSON.stringify(input.from ?? null)], formMetadataSchema, async () => {
           const created = await insertForm(tx, scope, input)
+          await tx.emit('form.created', { title: created.title, workspaceId: created.workspaceId }, { subject: { type: 'form', id: created.id } })
+          return created
+        })
+    })
+    return jsonResponse(form, 201, { ...noStore, ETag: formTag(form) })
+  }), jsonBodyRoute({
+    path: `${formPath}/duplicate`, method: 'post', operationId: 'duplicateForm', summary: 'Copy an existing draft into a new form',
+    authentication: 'required', parameters: [formId, idempotencyKey], body: duplicateFormSchema, maxBodyBytes: 4_096,
+    responses: { 201: { description: 'Form copied', schema: formMetadataSchema, headers: etagHeader } },
+  }, async ({ request, params }, input) => {
+    const id = formIdSchema.parse(params.id)
+    const form = await withScope(async (tx, scope) => {
+      await requireFormWorkspace(tx, scope, 'forms:create', input.workspaceId)
+      const { schema } = await loadDraft(tx, scope, id)
+      return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.duplicate' },
+        request.headers.get('idempotency-key'), [id, input.title, input.workspaceId], formMetadataSchema, async () => {
+          const created = await insertNamedDraft(tx, scope, input, schema)
           await tx.emit('form.created', { title: created.title, workspaceId: created.workspaceId }, { subject: { type: 'form', id: created.id } })
           return created
         })

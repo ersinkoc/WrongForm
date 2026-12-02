@@ -6,7 +6,8 @@ import { RequestError, useAction, useApi, useResource, useWorkspacePermission } 
 import styles from '../../app.module.css'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { formBuilderPath, formDetailsPattern, formsPath, Link, matchPath, useRoute } from '../../router.js'
+import { formBuilderPath, formDetailsPath, formDetailsPattern, formsPath, Link, matchPath, useRoute } from '../../router.js'
+import { CreateFormDialog } from './create-dialog.js'
 import { FormStatusBadge } from './status.js'
 import { FormVersions } from './versions.js'
 
@@ -35,6 +36,10 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
   const [record, setRecord] = useState(initial)
   const { value: form, etag } = record
   const canEdit = useWorkspacePermission('forms:edit', form.workspaceId)
+  const canCreate = useWorkspacePermission('forms:create')
+  const [copy, setCopy] = useState<FormMetadata | null>(null)
+  const canReadCopy = useWorkspacePermission('forms:read', copy?.workspaceId)
+  const canEditCopy = useWorkspacePermission('forms:edit', copy?.workspaceId)
   const [name, setName] = useState(form.title)
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -59,7 +64,14 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
       <a href={formBuilderPath(form.id)} className={`${styles.primaryLink} ms-auto rounded-lg px-4 py-2 font-semibold`}>
         {t(canEdit ? 'builder.open' : 'builder.view')}
       </a>
+      {canCreate && <CreateFormDialog duplicate={form} onCreated={setCopy} />}
     </div>
+    {copy && <div className="flex flex-wrap items-center gap-3 text-sm">
+      <p role="status">{t('forms.copyCreated', { title: copy.title })}</p>
+      {canReadCopy && (canEditCopy
+        ? <a href={formBuilderPath(copy.id)}>{t('forms.openCopy')}</a>
+        : <Link href={formDetailsPath(copy.id)}>{t('forms.viewCopy')}</Link>)}
+    </div>}
     <Card className="grid w-full max-w-2xl gap-5">
       <dl className="grid gap-4 sm:grid-cols-2">
         <div><dt className="text-sm text-(--wf-color-muted)">{t('forms.slug')}</dt>

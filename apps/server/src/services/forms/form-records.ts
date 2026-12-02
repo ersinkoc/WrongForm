@@ -58,6 +58,10 @@ async function initialSchema(tx: SqlExecutor, scope: FormScope, source: FormCrea
 
 export async function insertForm(tx: SqlExecutor, scope: FormScope, input: FormCreation) {
   const draft = await initialSchema(tx, scope, input.from)
+  return insertNamedDraft(tx, scope, input, draft)
+}
+
+export async function insertNamedDraft(tx: SqlExecutor, scope: FormScope, input: Pick<FormCreation, 'title' | 'workspaceId'>, draft: FormSchema) {
   const id = newId('frm')
   const initialSlug = slugify(input.title, { strict: true, locale: draft.settings.defaultLocale }).slice(0, 80).replace(/-$/u, '') || 'form'
   const suffix = id.slice(4).toLowerCase()
