@@ -197,7 +197,7 @@ export function FileAttachments({ ids, props, mode, state, value, locale, t, upl
         </p>
         <Button variant="ghost" onClick={cancel}>{t('form.cancelFileTransfer')}</Button>
       </div>
-      {progress && <progress className="h-1.5 w-full accent-(--wf-color-primary)"
+      {progress && <progress className="wf-progress"
         aria-label={t('form.fileTransferProgress', { name: progress.name })} value={progress.loaded} max={progress.total || 1} />}
     </div>}
     {error && <div className="grid min-w-0 gap-2 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-3">

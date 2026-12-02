@@ -73,6 +73,8 @@ interface RuntimeBootstrap {
 
 Gezinme sonrası klavye odağı yeni adım, hata veya özetle aynı React güncellemesinde taşınır. Bkz. [ADR 0346](../../adr/0346-commit-wizard-navigation-focus.md).
 
+Doldurma CSS’i, dinamik çekirdek alan bileşenlerinin Tailwind sınıflarını ve temaya bağlı ilerleme stilini içerir. Bkz. [ADR 0349](../../adr/0349-runtime-field-utility-css.md).
+
 ### 2.4 Kötüye kullanım koruması (`antiabuse` eklentisi)
 
 - **Proof-of-work:** `GET /api/public/v1/pow/challenge` → `{ challenge, difficulty, expiresAt, sig }`; `challenge` 16 bayt rastgele, `sig = HMAC(masterKey-derived, challenge|difficulty|expiresAt)`. İstemci Web Worker'da `sha256(challenge + nonce)` öncü sıfır bit sayısı ≥ difficulty olan nonce'u bulur. Zorluk: `low` 16 bit (~0,1 sn), `high` 20 bit (~1-2 sn). Çözüm tek kullanımlıktır (kullanılan challenge'lar 10 dk `ctx.kv`'de).
@@ -784,6 +786,13 @@ interface ThemeTokens {
 - Referans: §2.6, `06 §6.2`, ADR 0345
 - İş: Dosya ve görsel alanlarında yükleme ölçüsü ve klavye işlemleri. Başarılı ekleri koru ve kalan dosyaları önceki konumdan dene.
 - Doğrulama: Dört hedef tarayıcı ve HTTP taşıma senaryosu, gerçek üretim yüklemesi, kaybolan yanıt sonrası devam, mobil Axe, 1.766 genel test ve SDK API raporu geçti.
+
+### P3-T05b2c2b1 — Canlı dosya alanının mobil stili
+- [x] Durum
+- Bağımlılık: P3-T05b2c2b
+- Referans: §2.3, ADR 0349
+- İş: Tailwind üretim çıktısına dinamik alanların sınıflarını kat ve ilerleme kartını temalı tam satıra yerleştir.
+- Doğrulama: Üretim mobil testinde önce genişlikte kırılan kart ölçüsü geçti. 1.766 genel test ve SDK API raporu geçti.
 
 ### P3-T05b2c2c — İmza ve çizim referanslarını özel depolamaya bağlama
 - [ ] Durum

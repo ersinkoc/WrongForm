@@ -32,7 +32,7 @@ function Progress({ view, current, pages }: {
 
   if (progress === 'bar') return <div className="grid gap-2">
     <span className="text-sm font-medium text-(--wf-color-muted)">{t('wizard.position', { step: position, total: pages.length })}</span>
-    <progress className="wf-wizard-progress" aria-label={t('wizard.progress')} value={position} max={pages.length} />
+    <progress className="wf-progress" aria-label={t('wizard.progress')} value={position} max={pages.length} />
   </div>
 
   return <ol aria-label={t('wizard.progress')} className="m-0 flex list-none flex-wrap gap-2 p-0 text-sm">

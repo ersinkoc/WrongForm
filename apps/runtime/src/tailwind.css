@@ -2,8 +2,9 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./";
+@source "../../../plugins/core-fields/src";
 
-.wf-wizard-progress {
+.wf-progress {
   appearance: none;
   inline-size: 100%;
   block-size: 0.4rem;
@@ -14,9 +15,9 @@
   background: color-mix(in srgb, var(--wf-color-border) 28%, transparent);
 }
 
-.wf-wizard-progress::-webkit-progress-bar { background: transparent; }
-.wf-wizard-progress::-webkit-progress-value { background: currentColor; }
-.wf-wizard-progress::-moz-progress-bar { background: currentColor; }
+.wf-progress::-webkit-progress-bar { background: transparent; }
+.wf-progress::-webkit-progress-value { background: currentColor; }
+.wf-progress::-moz-progress-bar { background: currentColor; }
 
 .wf-respondent-form {
   margin-inline: auto;
