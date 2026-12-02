@@ -3,15 +3,11 @@ import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createPublishedRendererEngine, createRuntimeRegistry, FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import type { FormSchema, RespondentBootstrap } from '@wrongform/sdk'
+import { createRuntimeTranslation } from './runtime-messages.js'
+import { Wizard } from './wizard.js'
 
 const importMap = v.object({ imports: v.record(v.string()), integrity: v.record(v.string()) })
 const runtimeModule = v.object({ default: v.custom<PluginSetup<RuntimeContext>>(value => typeof value === 'function') })
-const unavailableMessages = {
-  en: { 'form.unsupportedField': 'This field is currently unavailable.', 'form.missingParts': 'Some fields could not be loaded.' },
-  tr: { 'form.unsupportedField': 'Bu alan şu anda gösterilemiyor.', 'form.missingParts': 'Bazı alanlar yüklenemedi.' },
-}
-
-
 function lockedSchema(schema: FormSchema, keys: readonly string[]): FormSchema {
   const locked = new Set(keys)
   if (locked.size === 0) return schema
@@ -43,9 +39,7 @@ export async function loadPublishedForm(bootstrap: RespondentBootstrap) {
     link: bootstrap.linkContext, session: { id, verified: { email: bootstrap.verified.email ?? null, phone: bootstrap.verified.phone ?? null } },
   }, bootstrap.draft?.values ?? bootstrap.initialValues)
   if (!engine) throw new Error('The published form dependencies are unavailable')
-  const language = locale.split('-')[0] ?? locale
-  const fallback: Readonly<Record<string, string>> = language === 'tr' ? unavailableMessages.tr : unavailableMessages.en
-  const t: FormViewProps['t'] = key => bootstrap.messages[key] ?? messages.get(locale)?.get(key) ?? messages.get(language)?.get(key) ?? fallback[key] ?? key
+  const t = createRuntimeTranslation(locale, messages, bootstrap.messages)
   return { schema, engine, fieldRegistry, locale, t, hasUnavailableFields }
 }
 
@@ -57,14 +51,15 @@ const uploads: FormViewProps['uploads'] = {
 const dataSource: FormViewProps['dataSource'] = async () => { throw new Error('The data source is unavailable') }
 
 export function PublishedFields({ form, title }: { readonly form: PublishedForm; readonly title: string }) {
+  const view = { schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads, dataSource }
   return <main className="mx-auto grid max-w-[46rem] gap-5 px-4 py-8 sm:px-8 sm:py-12">
     <h1 className="m-0 min-w-0 text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl">{title}</h1>
     {form.hasUnavailableFields && <p role="status" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-sm">
       {form.t('form.missingParts')}
     </p>}
-    <div className="min-w-0 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:p-7">
-      <FormView mode="fill" schema={form.schema} engine={form.engine} locale={form.locale} registry={form.fieldRegistry} t={form.t}
-        uploads={uploads} dataSource={dataSource} />
-    </div>
+    {form.schema.settings.mode === 'wizard' ? <Wizard view={view} hasUnavailableFields={form.hasUnavailableFields} /> :
+      <div className="min-w-0 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:p-7">
+        <FormView mode="fill" {...view} />
+      </div>}
   </main>
 }

@@ -2,3 +2,18 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./";
+
+.wf-wizard-progress {
+  appearance: none;
+  inline-size: 100%;
+  block-size: 0.4rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  color: var(--wf-color-primary);
+  background: color-mix(in srgb, var(--wf-color-border) 28%, transparent);
+}
+
+.wf-wizard-progress::-webkit-progress-bar { background: transparent; }
+.wf-wizard-progress::-webkit-progress-value { background: currentColor; }
+.wf-wizard-progress::-moz-progress-bar { background: currentColor; }

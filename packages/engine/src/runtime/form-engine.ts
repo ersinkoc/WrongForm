@@ -81,6 +81,12 @@ export interface FormEngine {
   setOptions(path: ValuePath, supply: OptionsSupply): ChangeSet
   getRemoteRequest(validatorId: string, path: ValuePath): RemoteRequest | undefined
   setRemote(validatorId: string, path: ValuePath, result: RemoteResult, request?: RemoteRequest): ChangeSet
+  getNavigation(): {
+    readonly current: PageId | undefined
+    readonly next: PageId | '$submit' | null
+    readonly previous: PageId | null
+    readonly history: readonly PageId[]
+  }
   enterPage(page: PageId): void
   nextPage(): PageId | '$submit'
   previousPage(): PageId | null
@@ -159,6 +165,7 @@ export function createFormEngine(input: FormEngineInput): FormEngine {
     setOptions: (path, supply) => edit(cells.setOptions(path, supply)),
     getRemoteRequest: (validator, path) => cells.getRemoteRequest(validator, path),
     setRemote: (validator, path, result, request) => edit(cells.setRemote(validator, path, result, request)),
+    getNavigation: () => navigation.getProgress(),
     enterPage(page) {
       const before = navigation.current()
       if (navigation.enter(page, validateCurrent)) notifyNavigation(before)

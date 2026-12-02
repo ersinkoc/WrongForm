@@ -12,6 +12,7 @@ export interface FormViewProps extends Pick<FieldRendererProps<unknown, unknown>
   readonly engine: FormEngine
   readonly registry: ClientFieldRegistry
   readonly pageId?: PageId
+  readonly pageIds?: readonly PageId[]
   readonly dir?: 'ltr' | 'rtl'
   readonly design?: FormDesignOptions
 }
@@ -25,7 +26,7 @@ function preserveNodeStates(previous: FormState, current: FormState, changes: Ch
   return { ...current, nodes }
 }
 
-function useEngineSnapshot(engine: FormEngine) {
+export function useEngineSnapshot(engine: FormEngine) {
   const store = useMemo(() => {
     let snapshot = engine.getState()
     return {
@@ -46,10 +47,10 @@ function useEngineSnapshot(engine: FormEngine) {
 }
 
 export function FormView(props: FormViewProps) {
-  const { dir, engine, locale, mode, pageId, schema } = props
+  const { dir, engine, locale, mode, pageId, pageIds, schema } = props
   const snapshot = useEngineSnapshot(engine)
   const visible = schema.pages.filter(page => mode === 'design' || snapshot.pages.get(page.id)?.visible)
-  const pages = pageId === undefined
+  const pages = pageIds ? pageIds.flatMap(id => visible.filter(page => page.id === id)) : pageId === undefined
     ? (mode === 'fill' && schema.settings.mode === 'wizard' ? visible.slice(0, 1) : visible)
     : visible.filter(page => page.id === pageId)
 

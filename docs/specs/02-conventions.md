@@ -97,7 +97,7 @@ class WfError extends Error {
 
 - Kütüphane: `@oxog/i18n` + `@oxog/i18n-react`. ICU MessageFormat, genel parametre adlarıyla dile özgü çoğul, sayısal eşleşme ve iç içe `select` mesajlarını destekler. Yedek mesajın dil kuralları kullanılır. Yönetim arayüzü kurtarma kodu sayısını bu biçimde gösterir. Bkz. [ADR 0004](../adr/0004-icu-mesajlari.md).
 - Anahtar: `<alan>.<bölüm>.<anlam>`, ör. `builder.inspector.required`. Eklentiler kendi ad alanlarını kullanır: `locale-tr.tckn.invalid`.
-- Admin arayüzü mesajları `apps/admin/locales/<locale>.json`; eklentiler `ctx.locales.registerMessages(locale, messages)`.
+- Admin arayüzü mesajları `apps/admin/locales/<locale>.json`, ortak form kontrolleri ve temel motor doğrulama mesajları `packages/renderer/src/form-messages.ts` dosyasındadır. Eklentiler `ctx.locales.registerMessages(locale, messages)`.
 - Form içeriği (etiketler, seçenekler) i18n'i şemanın kendisindedir (`04-form-schema.md §8`), uygulama mesajlarından ayrıdır.
 - Takvim ve seçim özeti, `Intl` tarafından tanınmayan özel dil etiketlerinde İngilizce biçimlendirme kullanır. Form metinleri kendi etiketinden çözülür. Bkz. [ADR 0193](../adr/0193-date-picker.md).
 - vld hata mesajları `setLocale()` ile formun diline ayarlanır; eklenti validator'ları kendi i18n anahtarlarını döner.

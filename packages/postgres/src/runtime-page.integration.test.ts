@@ -11,18 +11,35 @@ import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens one browser session for the publication in the respondent document', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard'] as const)('opens one browser session for the publication in the respondent document (%s)', async mode => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const { database, tenantId, formId, cookie } = await seedRealtimeForm(pool, Buffer.alloc(32, 127))
     const [older, newer] = [newId('fv'), newId('fv')] as const
     const base = emptySchema('en')
-    const fields = ['request', 'team'].map(key => ({
-      id: newId('nd'), key, kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 },
-      label: { en: key === 'team' ? 'Team' : 'Request' },
-    }))
-    const schema = { ...base, nodes: Object.fromEntries(fields.map(node => [node.id, node])),
-      pages: base.pages.map(page => ({ ...page, children: fields.map(node => node.id) })) }
+    const field = (key: string, label: string, type = 'text') => ({
+      id: newId('nd'), key, kind: 'field', type: 'core-fields/' + type, typeVersion: 1, props: {}, layout: { span: 12 }, label: { en: label },
+    })
+    const request = { ...field('request', 'Request'), logic: { required: true } }
+    const teamField = field('team', 'Team')
+    const date = field('needed_on', 'Needed on', 'date')
+    const delivery = { ...field('delivery', 'Delivery method', 'radio'), logic: { required: true },
+      props: { options: [{ value: 'pickup', label: { en: 'Office pickup' } }] } }
+    const skipped = field('skipped', 'Skipped answer')
+    const hidden = field('hidden', 'Hidden answer')
+    const end = newId('pg')
+    const fields = mode === 'wizard' ? [request, teamField, date, delivery, skipped, hidden] : [request, teamField, date]
+    const pages = mode === 'wizard' ? [
+      { id: newId('pg'), title: { en: 'Request details' }, children: [request.id],
+        next: [{ when: 'request == "Standing desk"', goto: end }] },
+      { id: newId('pg'), title: { en: 'Alternate request' }, children: [skipped.id] },
+      { id: newId('pg'), title: { en: 'Hidden details' }, visible: 'false', children: [hidden.id] },
+      { id: end, title: { en: 'Delivery details' }, children: [teamField.id, date.id, delivery.id] },
+    ] : base.pages.map(page => ({ ...page, children: fields.map(node => node.id) }))
+    const schema = { ...base, nodes: Object.fromEntries(fields.map(node => [node.id, node])), pages,
+      settings: { ...base.settings, mode, ...(mode === 'wizard' && {
+        wizard: { progress: 'steps', allowBack: true, validateOnNext: true, summaryPage: true },
+      }) } }
     const fieldPlugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
     await pool.query(`
       INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
@@ -89,11 +106,51 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens one browser sess
         expect(iconResponse.headers()['content-type']).toBe('image/png')
         await browserExpect(page.getByRole('heading', { name: 'Realtime form' })).toBeVisible()
         const requestField = page.getByRole('textbox', { name: 'Request' })
+        const next = page.getByRole('button', { name: 'Continue' })
+        const back = page.getByRole('button', { name: 'Back', exact: true })
+        if (mode === 'wizard') {
+          await browserExpect(page.locator('[aria-current="step"]')).toHaveText('Request details')
+          await browserExpect(page.getByText('Hidden details')).toHaveCount(0)
+          await browserExpect(back).toHaveCount(0)
+          await next.click()
+          await browserExpect(requestField).toBeFocused()
+          await browserExpect(requestField).toHaveAttribute('aria-invalid', 'true')
+          await browserExpect(page.getByText('This field is required.')).toBeVisible()
+          await browserExpect(page.getByRole('alert').filter({ hasText: 'Check the highlighted answers to continue.' })).toBeVisible()
+        }
         await requestField.fill('Standing desk')
         await browserExpect(requestField).toHaveValue('Standing desk')
+        if (mode === 'wizard') {
+          await next.click()
+          await browserExpect(page.getByRole('heading', { name: 'Delivery details' })).toBeVisible()
+          await browserExpect(page.locator('[aria-current="step"]')).toHaveText('Delivery details')
+          await browserExpect(page.getByRole('textbox', { name: 'Skipped answer' })).toHaveCount(0)
+          await browserExpect(requestField).toHaveCount(0)
+          await back.click()
+          await browserExpect(requestField).toHaveValue('Standing desk')
+          await next.click()
+        }
         const team = page.getByRole('textbox', { name: 'Team' })
         await browserExpect(team).toHaveValue('Operations')
         await browserExpect(team).not.toBeEditable()
+        await browserExpect(page.getByText('Choose a date')).toBeVisible()
+        if (mode === 'wizard') {
+          const review = page.getByRole('button', { name: 'Review answers' })
+          const pickup = page.getByRole('radio', { name: 'Office pickup' })
+          await review.click()
+          await browserExpect(pickup).toBeFocused()
+          await pickup.click()
+          await review.click()
+          await browserExpect(page.getByRole('heading', { name: 'Review your answers' })).toBeFocused()
+          await browserExpect(pickup).toBeChecked()
+          await browserExpect(pickup).toBeDisabled()
+          await browserExpect(requestField).toHaveValue('Standing desk')
+          await browserExpect(requestField).not.toBeEditable()
+          await browserExpect(team).toHaveValue('Operations')
+          await browserExpect(page.getByRole('heading', { name: 'Alternate request' })).toHaveCount(0)
+          await page.getByRole('button', { name: 'Back to form' }).click()
+          await browserExpect(page.getByRole('heading', { name: 'Delivery details' })).toBeVisible()
+        }
         expect(await page.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
         expect(html).toContain('@wrongform/plugin-core-fields/runtime')
         expect(html).toContain('/_plugins/core-fields/0.33.0/runtime.js')
@@ -111,7 +168,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens one browser sess
         expect(await sessions()).toEqual([{ form_version_id: older }])
         await page.getByRole('button', { name: 'Open again' }).click()
         await browserExpect(page.getByRole('heading', { name: 'Realtime form' })).toBeVisible()
-        await browserExpect(page.getByText('This field is currently unavailable.')).toHaveCount(2)
+        await browserExpect(page.getByText('This field is currently unavailable.')).toHaveCount(mode === 'wizard' ? 1 : 3)
         await browserExpect(page.getByText('Some fields could not be loaded.')).toBeVisible()
         await browserExpect(page.getByRole('textbox')).toHaveCount(0)
         expect(await page.locator('script[type="importmap"]').textContent()).not.toContain('@wrongform/plugin-core-fields/runtime')

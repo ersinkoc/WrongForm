@@ -1,11 +1,15 @@
 import { createI18n, icuPlugin } from '@oxog/i18n'
 import { useTranslation } from '@oxog/i18n-react'
-import en from '../locales/en.json'
-import tr from '../locales/tr.json'
+import { formMessages } from '@wrongform/renderer'
+import adminEn from '../locales/en.json'
+import adminTr from '../locales/tr.json'
+
+const en = { ...adminEn, ...formMessages.en }
+const tr = { ...adminTr, ...formMessages.tr }
 
 export type Message = keyof typeof en
 export type Language = 'en' | 'tr'
-const translations: Record<Language, typeof en> = { en, tr }
+const translations: Record<Language, Record<Message, string>> = { en, tr }
 const storageKey = 'wrongform.language'
 
 export function languageOf(locale: string): Language { return locale.toLowerCase().split('-')[0] === 'tr' ? 'tr' : 'en' }

@@ -60,7 +60,7 @@ interface RuntimeBootstrap {
 ### 2.3 Runtime uygulaması (`apps/runtime`)
 
 - Sunucu, form URL'sine minimal bir HTML döner: CSP nonce'lu, import map'li, kritik CSS'li, `<div id="wf-root">`. Uygulama bundle'ı oturumu başlatır, bootstrap'ı alır, eklenti `runtime` entry'lerini yükler, `createFormEngine` ile engine'i kurar, renderer'ı `mode: 'fill'` ile çizer.
-- Wizard: ilerleme göstergesi, "İleri"de sayfa doğrulaması (`validateOnNext`), "Geri", özet sayfası (renderer `readonly` modu), gönderim.
+- Wizard: Form motoru sonraki adımı ve gerçek geri dönüş geçmişini belirler. İlerleme görünür sayfaları gösterir (`bar`, `steps`, `none`). Doğrulama hatasında odak ilk hatalı kontrole gider. Son adım isteğe bağlı olarak geçerli ziyaret sırasını salt okunur özetler. Gönderim P3-T07 ile açılır. Bkz. [ADR 0319](../../adr/0319-respondent-wizard.md).
 - Otomatik kayıt; çevrimdışıyken değişiklikler bellekte tutulur ve bağlantı gelince gönderilir; sayfa kapatılırken `navigator.sendBeacon` ile son draft.
 - Hata yönetimi: sunucu doğrulama hataları alanlara eşlenir; ilk hatalı alana focus ve ekran okuyucuya özet duyurusu (`aria-live`).
 - Erişilebilirlik ve performans hedefleri: `00 §6`.
@@ -440,7 +440,7 @@ interface ThemeTokens {
 - Doğrulama: Üç PostgreSQL/Chromium testi, sürüm değişimi ve tek başlangıç, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T03b — Motor, alanlar ve sayfa akışı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T03b1, P3-T03b2
 - Referans: §2.3, `00 §6`
 - İş: Kilitli runtime katkıları, form motoru, renderer fill, görünür sayfalar, geri/ileri ve özet.
@@ -455,7 +455,7 @@ interface ThemeTokens {
 - Doğrulama: İki PostgreSQL/Chromium testi, gerçek core-fields paketi, 390 piksel düzenleme ve salt okunur ilk değer, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T03b2 — Dinamik sayfa akışı ve özet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T03b2a, P3-T03b2b
 - Referans: §2.3, `00 §6`
 - İş: İleri/geri, doğrulama ve odak, özet, eksik alan tipi için yer tutucu.
@@ -470,10 +470,13 @@ interface ThemeTokens {
 - Doğrulama: Eski 0.14.0 kilidi ve doğrulanmış favicon dahil iki PostgreSQL/Chromium testi, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T03b2b — Sayfa gezinmesi, doğrulama ve özet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T03b2a
 - Referans: §2.3, `00 §6`
 - İş: Wizard ileri/geri, odak, doğrulama, dinamik sayfa ve yanıt özeti.
+- Dosyalar: Motor gezinmesi, renderer, runtime, ortak alan mesajları ve Chromium testi
+- Kabul kriterleri: Gezinme gizli ve dallanmayla atlanan sayfaları geçer. İleri doğrulama ve odak ayarlarına uyar. Özet yalnız geçerli rotayı içerir. Ortak alan kontrolleri çevrilmiş metin gösterir.
+- Doğrulama: Dokuz motor ve PostgreSQL/Chromium testi, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T03c — Doldurma deneyimi ve performans
 - [ ] Durum
