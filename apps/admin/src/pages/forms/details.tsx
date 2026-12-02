@@ -105,6 +105,6 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
       </form>}
       {saved && <p role="status">{t('forms.renamed')}</p>}
     </Card>
-    <FormVersions formId={form.id} />
+    <FormVersions formId={form.id} canRestore={canEdit} />
   </>
 }

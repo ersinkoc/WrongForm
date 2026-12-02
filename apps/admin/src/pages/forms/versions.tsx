@@ -5,8 +5,9 @@ import { useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
 import { VersionCompare } from './version-compare.js'
+import { VersionRestore } from './version-restore.js'
 
-export function FormVersions({ formId }: { readonly formId: string }) {
+export function FormVersions({ formId, canRestore }: { readonly formId: string; readonly canRestore: boolean }) {
   const { t, locale } = useMessages()
   const api = useApi()
   const load = useCallback((cursor?: string | null, signal?: AbortSignal) => api.formVersions(formId, cursor, signal), [api, formId])
@@ -24,6 +25,8 @@ export function FormVersions({ formId }: { readonly formId: string }) {
       { id: 'notes', header: t('forms.versionNotes'), cell: row => row.notes
         ? <p className="m-0 max-w-lg whitespace-pre-wrap [overflow-wrap:anywhere]">{row.notes}</p>
         : <span className="text-(--wf-color-muted)">{t('forms.noVersionNotes')}</span> },
+      ...(canRestore ? [{ id: 'restore', header: t('forms.versionActions'), cell: (row: FormVersionSummary) =>
+        <VersionRestore formId={formId} version={row} /> }] : []),
     ]} />
   </section>
 }

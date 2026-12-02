@@ -4,14 +4,15 @@ import type { FormSchema } from '@wrongform/schema'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
-import { builderCatalog, formMetadata, formsSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema } from './schemas.js'
+import { builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema } from './schemas.js'
+import type { FormRestoreInput } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
-export { formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema } from './schemas.js'
-export type { BuilderCatalogField, BuilderCatalogValidator, FormMetadata, FormStatus, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
+export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
+export type { BuilderCatalogField, BuilderCatalogValidator, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
 export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
 
 export function readFormJson(source: string): FormSchema | undefined {
@@ -183,6 +184,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       json(send(withCursor(`${resource('/forms', id)}/versions`, cursor), 'GET', undefined, signal), formVersionsSchema),
     formVersion: (id: string, versionId: string, signal?: AbortSignal) =>
       json(send(`${resource('/forms', id)}/versions/${encodeURIComponent(versionId)}`, 'GET', undefined, signal), formVersionDetailSchema),
+    restoreForm: (id: string, input: FormRestoreInput, key: string) =>
+      create(`${resource('/forms', id)}/restore`, formRestoreResultSchema, input, key),
     formVersionDiff: (id: string, before: string, after: string, signal?: AbortSignal) =>
       json(send(`${resource('/forms', id)}/versions/${encodeURIComponent(before)}/diff/${encodeURIComponent(after)}`, 'GET', undefined, signal),
         formVersionDiffSchema),

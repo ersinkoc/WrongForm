@@ -42,6 +42,10 @@ export const formVersionSnapshot = {
   schema: formSchema, schemaHash: v.string().regex(/^[a-f0-9]{64}$/u), pluginLock: v.record(pluginIdSchema, v.string().min(1)),
 }
 export const formVersionDetailSchema = formVersionSummary.extend(formVersionSnapshot)
+export const restoreFormSchema = v.strictObject({ versionId: formVersionIdentity.shape.id, expectedDraftRev: formVersionIdentity.shape.draftRev })
+export const formRestoreResultSchema = v.strictObject({ rev: formVersionIdentity.shape.draftRev, restored: v.boolean() })
+export type FormRestoreInput = v.infer<typeof restoreFormSchema>
+export type FormRestoreResult = v.infer<typeof formRestoreResultSchema>
 export type FormVersionDetail = v.infer<typeof formVersionDetailSchema>
 export const formVersionsSchema = v.strictObject({ items: v.array(formVersionSummary), nextCursor: v.string().nullable() })
 export type FormVersionSummary = v.infer<typeof formVersionSummary>

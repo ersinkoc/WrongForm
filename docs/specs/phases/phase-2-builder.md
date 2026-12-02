@@ -260,6 +260,7 @@ interface BuilderStore {
 - Diff (`builder-core/src/diff.ts`): node id'sine göre eklenen/silinen/değişen (değişen yollar listesiyle)/taşınan; sayfalar ve ayarlar için de. UI: versiyon seçici, değişiklik listesi, iki önizlemeyi yan yana gösterme.
 - Yayımlanmış iki sürümün kayıtlı şeması alan, sayfa ve ayar listelerinde karşılaştırılır. Kardeşler arasına eklenen veya kaldırılan alan, diğer kardeşlerin sırasını kendiliğinden taşıma olarak işaretlemez. Bkz. [ADR 0201](../../adr/0201-compare-published-forms.md).
 - Geri yükleme seçilen sürüm ile taslağın farkını `form.restore` olarak atomik uygular. Bir op değişen node’ları, sayfaları ve kök ayarlarını taşıyabilir. Beklenen revizyon ve ters fark saklanır. Bkz. [ADR 0261](../../adr/0261-atomic-version-restore.md).
+- Sürüm geçmişi seçilen sürüm ve taslak revizyonuyla geri yüklemeyi onaylatır. Çakışınca yeni revizyon okunabilir. Başarılı işlem yeniden düzenlemeye götürür. Bkz. [ADR 0262](../../adr/0262-restore-from-version-history.md).
 
 ### 2.11 AI gateway iskeleti
 
@@ -1417,7 +1418,7 @@ interface AiProviderDef {
 - Doğrulama: Dört üretim/Vite Chromium koşusu görünürlük ve test senaryolarını gerçek taslakla sınadı. Üst bölüm, kısa devre, güncel cevap, klavye odağı ve 390 piksel yerleşimi doğrulandı. `pnpm verify --maxWorkers=2` ile 1.585 test, 78 PostgreSQL testi ve yerel üretim imajı geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T13 — Yayın, versiyonlar, diff, geri yükleme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T03, P2-T09, P2-T13a, P2-T13b, P2-T13c, P2-T13d, P2-T13e, P2-T13f, P2-T13g, P2-T13h
 - Referans: §2.10
 - Dosyalar: `apps/server/src/services/forms/publish.ts`, `packages/builder-core/src/diff.ts`, `packages/builder-react/src/versions/*`
@@ -1488,12 +1489,13 @@ interface AiProviderDef {
 - Doğrulama: Dört Node ve Chromium testi 100 tersinir şema çiftini ve eşzamanlı işlem engelini sınadı. PostgreSQL aynı idempotency anahtarının tek op ve olay yazdığını, yayımlanmış iki şemanın ve güncel yayın işaretçisinin korunduğunu doğruladı. `pnpm verify --maxWorkers=2` 1.623 testle, SDK API raporu temiz geçti.
 
 ### P2-T13h — Sürüm geçmişinden geri yükleme eylemi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T13g, P2-T13f
-- Referans: §2.10, ADR 0261
+- Referans: §2.10, ADR 0261, ADR 0262
 - Dosyalar: sürüm geçmişi, taslak geri yükleme dialogu, SDK ve Chromium senaryosu
 - İş: Düzenleme yetkili kullanıcıya sürüm geçmişinden güvenli geri yükleme sun. Yayımlama ve taslak durumlarını açıkça göster.
 - Kabul kriterleri: Seçilen sürüm ve beklenen revizyon gösterilir. Çakışma durumunda taslak korunur. Başarıda düzenleyici geri yüklenen taslağı gösterir.
+- Doğrulama: Dört üretim ve Vite PostgreSQL senaryosu sürüm önizlemelerini, salt okunur rolü, eşzamanlı düzenleme çakışmasını, 390 piksel görünümü ve güncel yayın korunurken açılan taslağı doğruladı. `pnpm verify --maxWorkers=2` 1.623 testle, SDK API raporu temiz geçti.
 
 ### P2-T14 — Bloklar ve şablonlar
 - [ ] Durum

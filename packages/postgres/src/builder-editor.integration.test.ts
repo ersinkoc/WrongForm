@@ -698,6 +698,55 @@ async function checkCommentPanel(page: Page, canvas: Locator, saved: Locator, re
   } finally { await second.close() }
 }
 
+async function checkRestoreVersion(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>, origin: string, formId: string) {
+  page.setDefaultTimeout(7500)
+  const label = page.getByRole('textbox', { name: 'Field label', exact: true })
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await label.fill('First published answer')
+  await label.press('Enter')
+  await expect.poll(async () => Object.values((await savedEditorDraft(remote)).schema.nodes).map(node => node.label?.en)).toContain('First published answer')
+  await browserExpect(saved).toBeVisible()
+  const original = await savedEditorDraft(remote)
+  expect(await remote.publishDraft({ expectedDraftRev: Number(original.rev) }, 'restore-browser-first', AbortSignal.timeout(10_000)))
+    .toMatchObject({ success: true, data: { version: 1 } })
+  await label.fill('Latest published answer')
+  await label.press('Enter')
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(original.rev + 1n)
+  const latest = await savedEditorDraft(remote)
+  expect(await remote.publishDraft({ expectedDraftRev: Number(latest.rev) }, 'restore-browser-second', AbortSignal.timeout(10_000)))
+    .toMatchObject({ success: true, data: { version: 2 } })
+
+  await page.goto(`${origin}/admin/forms/${formId}`)
+  const trigger = page.getByRole('button', { name: 'Restore Version 1', exact: true })
+  await trigger.press('Enter')
+  const dialog = page.getByRole('alertdialog', { name: 'Restore Version 1', exact: true })
+  const action = dialog.getByRole('button', { name: 'Restore draft', exact: true })
+  await browserExpect(dialog.getByText(`Draft revision ${latest.rev}`, { exact: true })).toBeVisible()
+  await browserExpect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+  const changedQr = !latest.schema.print.showQr
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(latest.rev), source: 'user',
+    ops: [{ opId: newId('op'), op: { kind: 'form.set', path: ['print', 'showQr'], value: changedQr } }],
+  }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rev: Number(latest.rev + 1n), rejected: [] } })
+  await action.press('Enter')
+  await browserExpect(dialog.getByRole('alert')).toHaveText('The draft changed. Review the current revision before restoring.')
+  await browserExpect(action).toBeDisabled()
+  expect((await savedEditorDraft(remote)).schema.print.showQr).toBe(changedQr)
+  await dialog.getByRole('button', { name: 'Refresh draft revision', exact: true }).press('Enter')
+  await browserExpect(dialog.getByText(`Draft revision ${latest.rev + 1n}`, { exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await action.press('Enter')
+  await browserExpect(dialog.getByRole('status')).toHaveText(`Draft restored at revision ${latest.rev + 2n}.`)
+  expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  const restored = await savedEditorDraft(remote)
+  expect(restored).toMatchObject({ rev: latest.rev + 2n, schema: original.schema })
+  const versions = await page.request.get(`${origin}/api/v1/forms/${formId}/versions`)
+  expect(versions.status()).toBe(200)
+  expect(await versions.json()).toMatchObject({ items: [{ version: 2, current: true }, { version: 1, current: false }] })
+  await dialog.getByRole('link', { name: 'Open draft', exact: true }).press('Enter')
+  await browserExpect(page.getByRole('region', { name: 'Form canvas', exact: true })
+    .getByRole('button', { name: 'Select First published answer', exact: true })).toBeVisible()
+}
+
 async function checkVersionPreviews(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>,
   origin: string, leaveReadOnly: () => Promise<unknown>) {
   page.setDefaultTimeout(7500)
@@ -728,6 +777,7 @@ async function checkVersionPreviews(page: Page, canvas: Locator, saved: Locator,
   await leaveReadOnly()
   await page.goto(`${origin}/admin/forms`)
   await page.getByRole('link', { name: 'Realtime form', exact: true }).click()
+  await browserExpect(page.getByRole('button', { name: /^Restore Version/u })).toHaveCount(0)
   const writes: string[] = []
   page.on('request', request => { if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method()) })
   await page.getByRole('button', { name: 'Compare versions', exact: true }).press('Enter')
@@ -2080,6 +2130,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'logic graph'], ['vite', 'logic graph'],
   ['production', 'inspector coverage'], ['vite', 'inspector coverage'],
   ['production', 'comment panel'], ['vite', 'comment panel'],
+  ['production', 'restore version'], ['vite', 'restore version'],
   ['production', 'published previews'], ['vite', 'published previews'],
   ['production', 'content blocks'], ['vite', 'content blocks'],
   ['production', 'validation rules'], ['vite', 'validation rules'],
@@ -2224,6 +2275,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'comment panel') {
             await checkCommentPanel(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'restore version') {
+            await checkRestoreVersion(page, draft, remote, origin, formId)
             expect(errors).toEqual([])
             return
           }
