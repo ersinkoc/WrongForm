@@ -92,6 +92,12 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
     return <RepeatView node={node} state={state} options={options} parent={parent} count={count} title={title} description={description}
       renderNodes={(path, ids) => <NodeList {...scope} ids={ids} row={path} />} />
   }
+  if (node.kind === 'display') {
+    const display = registry.resolveDisplay(node)
+    if (display) return <div inert={mode === 'design'}>{display.render({
+      node, mode, locale, defaultLocale: options.schema.settings.defaultLocale, t,
+    })}</div>
+  }
   const field = node.kind === 'field' ? registry.resolve(node) : undefined
   if (node.kind !== 'field' || !field) {
     return <div className={styles.unavailable}>

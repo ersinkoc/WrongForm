@@ -723,7 +723,7 @@ interface AiProviderDef {
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
-- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3
+- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
@@ -755,6 +755,15 @@ interface AiProviderDef {
 - İş: Elle yönetilen bir tekrar satırını kayıpsız taşı. Klavye odağını taşıma sonrasında satırda koru. 50 öğeli örneğin React render süresini ölç.
 - Kabul kriterleri: Taşıma bağlı ve iç içe cevapları korur. Sınır, aynı konum ve dinamik tekrar değişiklik üretmez. Yeni sıra hem kart ve tabloda hem gönderim dizisinde doğrulanır. 50 öğeli etkileşimin React render süresi 16 ms sınırına sığar.
 - Doğrulama: Yedi hedef test, SDK API raporu, üretim ve Vite kipinde sekiz Chromium/PostgreSQL koşusu ve `pnpm verify --maxWorkers=2` ile 1.552 test geçti. 50 satırlı kart ve tabloda kaydırma yeniden render tetiklemedi. Yanıt düzenleme ve sıralama için ilk üç örnek ısınmaya ayrıldığında sonraki dokuz React Profiler ölçümünün medyanı her iki görünümde 16 ms'nin altında kaldı. Tarayıcı denetimi satır ve giriş kimliğinin korunduğunu, odak dönüşünü ve başka alana bağlı açıklamanın güncellendiğini doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07b4 — Form başlığı ve ayırıcı
+- [x] Durum
+- Bağımlılık: P2-T06, P2-T07b1, P2-T08, P2-T09a
+- Referans: `04 §7`, `06 §3.1, §8`, ADR 0231
+- Dosyalar: core-display paketi, SDK içerik çizeri, renderer ve palet, kuruluş ve dağıtım kaydı, çeviriler ve tarayıcı senaryosu
+- İş: Başlık ve ayırıcıyı paletten ekle. Başlık seviyesini ve metni düzenle. Aynı içeriği tasarım ve doldurma kipinde göster.
+- Kabul kriterleri: Başlık seviyesi ve metin iki kipte aynıdır. Ayırıcı erişilebilir semantik taşır. İçerik anahtarsız kaydolur ve form denetiminden geçer. Standart Compose kurulumu eklentiyi yükler ve yeni kuruluşta etkinleştirir.
+- Doğrulama: Dondurulmuş kurulum, SDK API raporu, core-display conformance, `pnpm verify --maxWorkers=2` ile 1.554 test ve `pnpm test:db --maxWorkers=2` ile 68 test geçti. On Chromium/PostgreSQL koşusu içinde başlık seviyesi, düz metin, Tailwind stilleri, Türkçe önizleme, 390 piksel görünüm ve yayın kilidi doğrulandı. Temiz Compose kurulum ve yeniden açılış denetimi geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [x] Durum

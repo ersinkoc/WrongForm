@@ -580,6 +580,7 @@
   "builder.dropInSection": "{section} bölümüne bırak",
   "builder.dropOnPage": "Sayfanın sonuna bırak",
   "builder.groupFields": "Bölüme al",
+  "builder.property.level": "Başlık seviyesi",
   "builder.repeatCountHelp": "Bir sayı alanı veya WFX ifadesi kullan. Satırları kişi ekleyecekse boş bırak.",
   "builder.property.count": "Satır sayısı",
   "builder.property.display": "Satır düzeni",

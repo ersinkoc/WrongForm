@@ -580,6 +580,7 @@
   "builder.dropInSection": "Drop into {section}",
   "builder.dropOnPage": "Drop at the end of the page",
   "builder.groupFields": "Group in a section",
+  "builder.property.level": "Heading level",
   "builder.repeatCountHelp": "Reference a number field or enter a WFX expression. Leave blank to let people add rows.",
   "builder.property.count": "Number of rows",
   "builder.property.display": "Row layout",

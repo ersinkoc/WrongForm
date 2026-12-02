@@ -16,7 +16,7 @@ export interface RecordedContribution {
 
 const clientMethods = {
   runtime: {
-    fields: ['register', 'registerRenderer'], validators: ['register'], functions: ['register'],
+    fields: ['register', 'registerRenderer', 'registerDisplayRenderer'], validators: ['register'], functions: ['register'],
     locales: ['registerMessages', 'registerAddressFormat', 'registerPhoneMeta'], paymentProviders: ['register'],
   },
   builder: {

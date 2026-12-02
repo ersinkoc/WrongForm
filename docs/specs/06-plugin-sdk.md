@@ -152,6 +152,8 @@ Paylaşılan tanım yardımcıları vld şemalarının props, değer ve parametr
 
 İstemci girişi `kind: 'repeat'` katkıları için `repeatPropsSchema` sunar. Motor satır sayısını, satır içi kapsamı ve toplama yolunu yönetir.
 
+Runtime girişinde `fields.registerDisplayRenderer(name, component)`, `kind: 'display'` tanımının bileşenini kaydeder. `DisplayRendererProps` doğrulanmış props, düğüm, görünüm kipi, etkin dil, varsayılan dil ve çeviri işlevini taşır. İçerik bileşeni cevap düzenleme işlevi almaz.
+
 ## 4. Contribution registry'leri
 
 | Registry | Entry | Kayıt | Tanım |

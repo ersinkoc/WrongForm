@@ -3,3 +3,4 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./";
 @source "../../../packages/builder-react/src";
+@source "../../../plugins/core-display/src";

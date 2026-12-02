@@ -1,5 +1,5 @@
 import type { FieldData, NodeState } from '@wrongform/engine'
-import type { FieldNode, FileRef, Option } from '@wrongform/schema'
+import type { DisplayNode, FieldNode, FileRef, Option } from '@wrongform/schema'
 import type { FormContributionRegistries } from './define.js'
 import type { NamedComponentRegistry } from './extensions.js'
 import type { ClientComponent, LocaleRegistry, PluginSetup } from './types.js'
@@ -29,9 +29,16 @@ export interface FieldRendererProps<Props, Value> {
   readonly dataSource: (id: string, params: Readonly<Record<string, unknown>>) => Promise<readonly Option[]>
 }
 
+export interface DisplayRendererProps<Props> extends Pick<FieldRendererProps<Props, never>, 'mode' | 'locale' | 't'> {
+  readonly node: DisplayNode
+  readonly props: Props
+  readonly defaultLocale: string
+}
+
 export interface RuntimeContext extends Pick<FormContributionRegistries, 'validators' | 'functions'> {
   readonly fields: FormContributionRegistries['fields'] & {
     registerRenderer<Props, Value>(name: string, component: ClientComponent<FieldRendererProps<Props, Value>>): void
+    registerDisplayRenderer<Props>(name: string, component: ClientComponent<DisplayRendererProps<Props>>): void
   }
   readonly locales: LocaleRegistry
   readonly paymentProviders: NamedComponentRegistry

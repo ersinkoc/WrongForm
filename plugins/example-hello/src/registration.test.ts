@@ -35,7 +35,7 @@ test('registers the shared field and greeting alongside the three client contrib
   const renderer = vi.fn()
   const palette = vi.fn()
   const printer = vi.fn()
-  runtime({ fields: { register: field, registerRenderer: renderer }, functions: { register: fn } })
+  runtime({ fields: { register: field, registerRenderer: renderer, registerDisplayRenderer: vi.fn() }, functions: { register: fn } })
   builder({ palette: { add: palette } })
   print({ fields: { registerPrinter: printer } })
 

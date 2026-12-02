@@ -23,7 +23,8 @@ const domKeys = [
 
 export function isFieldRenderer(record: RecordedContribution): boolean {
   return record.registry === 'fields' && (
-    record.method === 'registerRenderer' || record.method === 'registerInspector' || record.method === 'registerPrinter'
+    record.method === 'registerRenderer' || record.method === 'registerDisplayRenderer' ||
+    record.method === 'registerInspector' || record.method === 'registerPrinter'
   )
 }
 
@@ -101,7 +102,7 @@ function fieldFixture(
   }
   return {
     node, props, value,
-    state, model, locale: 'en', t: (key: string) => key,
+    state, model, locale: 'en', defaultLocale: 'en', t: (key: string) => key,
     ids: { input: 'fixture-input', label: 'fixture-label', description: 'fixture-description', error: 'fixture-error' },
     onBlur() {}, onChange() {}, dataSource: async () => [],
     uploads: { async upload() { throw new Error('Renderer fixture cannot upload') } },
@@ -116,11 +117,11 @@ export function checkRendering(pluginId: string, records: readonly RecordedContr
       asRecord(record.arguments[0])?.name === name)
     const definition = definitions.find(record => record.environment === environment) ?? definitions[0]
     const field = asRecord(definition?.arguments[0])
-    if (!field) {
+    if (!field || method === 'registerDisplayRenderer' && field.kind !== 'display') {
       issues.push({ code: 'component.definition_missing', message: 'Field component requires a registered field definition', environment, name })
       continue
     }
-    for (const mode of method === 'registerRenderer' ? modes : [undefined]) {
+    for (const mode of method === 'registerRenderer' || method === 'registerDisplayRenderer' ? modes : [undefined]) {
       try {
         const props = fieldFixture(pluginId, name, field, options)
         mount(component, mode === undefined ? props : { ...props, mode, state: { ...props.state, readonly: mode === 'readonly' } })

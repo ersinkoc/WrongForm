@@ -14,7 +14,7 @@ export interface FieldCheckIssue extends Pick<Issue, 'severity' | 'path'> {
 interface FieldDefinition<Props, Value> {
   readonly name: string
   readonly version: number
-  readonly category: 'basic' | 'choice' | 'date' | 'media' | 'structure' | 'computed' | 'locale' | 'payment'
+  readonly category: 'basic' | 'choice' | 'date' | 'media' | 'structure' | 'computed' | 'display' | 'locale' | 'payment'
   readonly icon: string
   readonly label: Text
   readonly propsSchema: VldSchema<Props>

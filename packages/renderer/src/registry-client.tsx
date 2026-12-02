@@ -1,9 +1,10 @@
-import type { FieldData, FieldRendererProps, RuntimeContext } from '@wrongform/plugin-sdk/client'
-import type { FieldNode, Text } from '@wrongform/schema'
+import type { DisplayRendererProps, FieldData, FieldRendererProps, RuntimeContext } from '@wrongform/plugin-sdk/client'
+import type { DisplayNode, FieldNode, Text } from '@wrongform/schema'
 import { createElement } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 
 type FieldProps = FieldRendererProps<unknown, unknown>
+type DisplayProps = DisplayRendererProps<unknown>
 type FieldDefinition = Parameters<RuntimeContext['fields']['register']>[0]
 
 interface ResolvedField {
@@ -11,14 +12,20 @@ interface ResolvedField {
   render(props: Omit<FieldProps, 'props' | 'fieldData'>): ReactNode
 }
 
+interface ResolvedDisplay {
+  render(props: Omit<DisplayProps, 'props'>): ReactNode
+}
+
 export interface ClientFieldRegistry {
   fields(pluginId: string): RuntimeContext['fields']
   resolve(node: FieldNode): ResolvedField | undefined
+  resolveDisplay(node: DisplayNode): ResolvedDisplay | undefined
 }
 
 export function createClientFieldRegistry(fieldData?: FieldData): ClientFieldRegistry {
   const definitions = new Map<string, FieldDefinition>()
   const components = new Map<string, ComponentType<FieldProps>>()
+  const displayComponents = new Map<string, ComponentType<DisplayProps>>()
   return {
     fields(pluginId) {
       return {
@@ -28,6 +35,9 @@ export function createClientFieldRegistry(fieldData?: FieldData): ClientFieldReg
         registerRenderer(name, component) {
           // The SDK exposes framework-independent components. This host renders React components.
           components.set(`${pluginId}/${name}`, component as unknown as ComponentType<FieldProps>)
+        },
+        registerDisplayRenderer(name, component) {
+          displayComponents.set(`${pluginId}/${name}`, component as unknown as ComponentType<DisplayProps>)
         },
       }
     },
@@ -41,6 +51,14 @@ export function createClientFieldRegistry(fieldData?: FieldData): ClientFieldReg
         label: definition.label,
         render: input => createElement(renderer, { ...input, props: parsed.data, ...(fieldData && { fieldData }) }),
       }
+    },
+    resolveDisplay(node) {
+      const definition = definitions.get(node.type)
+      const renderer = displayComponents.get(node.type)
+      if (definition?.kind !== 'display' || !renderer || definition.version !== node.typeVersion) return
+      const parsed = definition.propsSchema.safeParse(node.props)
+      if (!parsed.success) return
+      return { render: input => createElement(renderer, { ...input, props: parsed.data }) }
     },
   }
 }

@@ -17,6 +17,7 @@ import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber 
 import { withTestDatabase } from './test-database.js'
 
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.25.0', trust: 'core' } as const
+const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.1.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.1.0', trust: 'core' } as const
 
@@ -473,16 +474,79 @@ async function checkRepeatingGroup(page: Page, canvas: Locator, saved: Locator, 
   expect((await savedEditorDraft(remote)).rev).toBe(original.rev + 2n)
 }
 
+async function checkFormContent(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add Heading', exact: true }).press('Enter')
+  await browserExpect(canvas.locator('h2').filter({ hasText: 'Section title' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Field options', exact: true }).press('Enter')
+  const level = page.getByRole('spinbutton', { name: 'Heading level', exact: true })
+  const apply = page.getByRole('button', { name: 'Apply options', exact: true })
+  await browserExpect(saved).toBeVisible()
+  const initial = await savedEditorDraft(remote)
+  await level.fill('5')
+  await apply.press('Enter')
+  await browserExpect(page.getByRole('alert')).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(initial.rev)
+  const title = 'Delivery checklist <b>plain text</b>'
+  await level.fill('3')
+  await page.getByRole('textbox', { name: 'Displayed text', exact: true }).fill(title)
+  await apply.press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const designHeading = canvas.locator('h3').filter({ hasText: title })
+  await browserExpect(designHeading).toHaveText(title)
+  await browserExpect(designHeading).toHaveCSS('font-weight', '600')
+  await browserExpect(designHeading.locator('b')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Add Divider', exact: true }).press('Enter')
+  await browserExpect(canvas.locator('hr')).toBeVisible()
+  await browserExpect(canvas.locator('hr')).toHaveCSS('border-bottom-width', '0px')
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+
+  await page.getByRole('button', { name: 'Form languages', exact: true }).click()
+  const languages = page.getByRole('dialog', { name: 'Form languages', exact: true })
+  await languages.getByRole('combobox', { name: 'Language to add' }).press('Enter')
+  await page.getByRole('option', { name: 'Türkçe', exact: true }).press('Enter')
+  await languages.getByRole('button', { name: 'Add language', exact: true }).click()
+  await browserExpect(languages.getByRole('listitem').filter({ hasText: 'Türkçe' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await browserExpect(saved).toBeVisible()
+  const { schema, rev } = await savedEditorDraft(remote)
+  const nodes = schema.pages[0]?.children.map(id => schema.nodes[id])
+  expect(nodes).toMatchObject([
+    { kind: 'display', type: 'core-display/heading', props: { level: 3, text: { en: title, tr: 'Bölüm başlığı' } } },
+    { kind: 'display', type: 'core-display/divider', props: {} },
+    { kind: 'field', type: 'core-fields/text', key: expect.any(String) },
+  ])
+  expect(nodes?.[0]).not.toHaveProperty('key')
+  expect(nodes?.[1]).not.toHaveProperty('key')
+
+  const check = await remote.checkDraft(AbortSignal.timeout(10_000))
+  expect(check).toMatchObject({ success: true, data: { valid: true } })
+  const release = await remote.publishDraft({ expectedDraftRev: Number(rev) }, 'display-fixture', AbortSignal.timeout(10_000))
+  expect(release).toMatchObject({ success: true, data: { schema, pluginLock: { 'core-display': '0.1.0' } } })
+
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  await browserExpect(preview.getByRole('heading', { name: title, level: 3, exact: true })).toBeVisible()
+  await browserExpect(preview.getByRole('separator')).toHaveCount(1)
+  await preview.getByRole('combobox', { name: 'Form language', exact: true }).press('Enter')
+  await page.getByRole('option', { name: 'Türkçe', exact: true }).press('Enter')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await browserExpect(preview.getByRole('heading', { name: 'Bölüm başlığı', level: 3, exact: true })).toBeVisible()
+  expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
   ['production', 'repeats'], ['vite', 'repeats'],
+  ['production', 'content blocks'], ['vite', 'content blocks'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-builder-editor-'))
   try {
-    const plugins = mode === 'production' ? [fields, functions, localeDefaults] : [fields, localeDefaults]
+    const plugins = mode === 'production' ? [fields, functions, localeDefaults, display] : [fields, localeDefaults, display]
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
     await Promise.all(plugins.map(plugin =>
       symlink(fileURLToPath(new URL(`../../../plugins/${plugin.id}/`, import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction'),
@@ -572,6 +636,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'repeats') {
             await checkRepeatingGroup(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'content blocks') {
+            await checkFormContent(page, canvas, draft, remote)
             expect(errors).toEqual([])
             return
           }

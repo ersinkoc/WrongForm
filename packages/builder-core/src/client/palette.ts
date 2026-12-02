@@ -1,11 +1,11 @@
 import { newId, nodeTypeSchema, resolveText } from '@wrongform/schema'
-import type { FieldNode, NodeId, NodeType, Page, RepeatNode, SectionNode, Text } from '@wrongform/schema'
+import type { FieldNode, Node, NodeId, NodeType, Page, Text } from '@wrongform/schema'
 import { catalogProperties } from './catalog-properties.js'
 import type { BuilderProperty } from './catalog-properties.js'
 
 export interface BuilderField {
   readonly id: NodeType
-  readonly kind?: 'field' | 'section' | 'repeat'
+  readonly kind?: Node['kind']
   readonly version: number
   readonly category?: string
   readonly icon?: string
@@ -22,10 +22,11 @@ export function parseBuilderField(entry: Omit<BuilderField, 'id' | 'properties' 
   readonly pii?: boolean | undefined
 }): BuilderField | undefined {
   const type = nodeTypeSchema.safeParse(entry.id)
-  if (!type.success || entry.kind !== undefined && entry.kind !== 'field' && entry.kind !== 'section' && entry.kind !== 'repeat') return
+  const kind = (['field', 'section', 'repeat', 'display'] as const).find(candidate => candidate === entry.kind)
+  if (!type.success || entry.kind !== undefined && !kind) return
   const properties = catalogProperties(entry.propsSchema)
   return { id: type.data, version: entry.version, label: entry.label, defaultProps: entry.defaultProps,
-    ...(entry.kind && { kind: entry.kind }),
+    ...(kind && { kind }),
     ...(entry.category && { category: entry.category }), ...(entry.icon && { icon: entry.icon }),
     ...(entry.pii !== undefined && { pii: entry.pii }), ...(properties.length && { properties }) }
 }
@@ -55,9 +56,10 @@ export function newBuilderField(field: BuilderField, locale: string): FieldNode 
   }
 }
 
-export function newBuilderNode(field: BuilderField, locale: string): FieldNode | SectionNode | RepeatNode {
-  if (field.kind !== 'section' && field.kind !== 'repeat') return newBuilderField(field, locale)
+export function newBuilderNode(field: BuilderField, locale: string): Node {
+  if (!field.kind || field.kind === 'field') return newBuilderField(field, locale)
   const defaults = nodeDefaults(field, locale)
+  if (field.kind === 'display') return { ...defaults, kind: 'display' }
   return field.kind === 'repeat'
     ? { ...defaults, kind: 'repeat', key: answerKey(field.id, defaults.id), children: [] }
     : { ...defaults, kind: 'section', children: [] }

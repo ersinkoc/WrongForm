@@ -48,6 +48,16 @@ test('creates a repeat with a unique scoped answer key and editable catalog defa
   expect('key' in first && 'key' in second && first.key !== second.key).toBe(true)
 })
 
+test('creates a display node without an answer key or child list', () => {
+  const heading = parseBuilderField({ id: 'core-display/heading', kind: 'display', version: 1,
+    label: { en: 'Heading', tr: 'Başlık' }, defaultProps: { level: 2, text: { en: 'Heading' } } })
+    ?? expect.unreachable('Expected the heading contribution')
+  const node = newBuilderNode(heading, 'tr')
+  expect(node).toMatchObject({ kind: 'display', label: { tr: 'Başlık' }, props: heading.defaultProps })
+  expect(node).not.toHaveProperty('key')
+  expect(node).not.toHaveProperty('children')
+})
+
 test('describes supported catalog options and skips unsupported or unsafe properties', () => {
   const field = parseBuilderField({
     id: 'core-fields/number', version: 1, label: { en: 'Number' }, defaultProps: {},

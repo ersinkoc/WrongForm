@@ -25,6 +25,12 @@
       "trust": "core",
       "permissions": ["identity:totp"]
     },
+    "core-display": {
+      "package": "@wrongform/plugin-core-display",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "core-fields": {
       "package": "@wrongform/plugin-core-fields",
       "version": "0.25.0",
