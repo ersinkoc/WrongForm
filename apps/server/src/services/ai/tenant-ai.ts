@@ -3,13 +3,11 @@ import { WfError } from '@wrongform/kernel'
 import type { AiChatRequest, AiToolCall, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { createAiGateway } from './gateway.js'
 import type { AiGatewayDependencies, AiGatewayScope } from './gateway.js'
-import { aiModelId, aiProviderName } from './pricing.js'
+import { storedAiSettings } from '../../api/schemas/tenant-ai.js'
 import type { AiRates } from './pricing.js'
 import { createAiQuota, defaultAiOutputTokens } from './quota.js'
 
-const selection = v.strictObject({ provider: aiProviderName, model: aiModelId, fallbackModel: aiModelId.exactOptional() })
-const settings = v.object({ ai: selection.exactOptional() })
-const settingsRow = v.object({ settings })
+const settingsRow = v.object({ settings: storedAiSettings })
 const configuration = v.record(v.string(), v.unknown())
 const jsonObject = v.record(v.string(), v.json())
 const part = v.discriminatedUnion('type', [

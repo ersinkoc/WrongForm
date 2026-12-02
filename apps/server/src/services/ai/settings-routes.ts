@@ -1,0 +1,129 @@
+import { v } from '@oxog/vld'
+import { lockTenantPluginCatalog, WfError } from '@wrongform/kernel'
+import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { aiProviderName, aiProviderSummary, aiQuotaSnapshot, aiSelectionSchema, aiSettingsPatch, aiSettingsSchema } from '../../api/schemas/tenant-ai.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import type { HttpRoute } from '../../http/route.js'
+import { noStore, storedLimits } from '../tenancy/platform-records.js'
+import { checkRevision, etagHeader, ifMatch, recordTag, revisionColumn } from '../tenancy/record-revision.js'
+import { tenantManagement } from '../tenancy/tenant-management.js'
+
+const settingsPath = '/api/v1/ai/settings'
+const settingsRow = v.strictObject({ settings: v.record(v.string(), v.unknown()), revision: v.string().regex(/^[1-9]\d{0,18}$/u) })
+const quotaRow = v.strictObject({ limits: storedLimits, usedTokens: v.string().regex(/^\d+$/u) })
+const providerRow = v.strictObject({
+  pluginId: v.string(), version: v.string(), name: v.record(v.string(), v.string()), active: v.boolean(),
+  declaresKey: v.boolean(), hasKey: v.boolean(),
+})
+type ProviderCatalog = WrongformKernel['registries']['aiProviders']
+type SettingsKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'secrets'>
+
+async function readUsage(sql: SqlExecutor, tenantId: string, period: string) {
+  const [row] = await sql.query(`
+    SELECT p.limits, COALESCE(u.value, 0)::text AS "usedTokens"
+    FROM core.tenants t JOIN core.plans p ON p.id = t.plan_id
+    LEFT JOIN core.usage_counters u ON u.tenant_id = t.id AND u.period = $2 AND u.metric = 'ai_tokens'
+    WHERE t.id = $1 AND t.status = 'active'
+  `, [tenantId, period])
+  if (!row) throw new WfError('tenant.not_found', 'The organization was not found')
+  const { limits, usedTokens } = quotaRow.parse(row)
+  return aiQuotaSnapshot.parse({ period, usedTokens, limit: limits.aiTokensPerMonth })
+}
+
+async function providersForTenant(sql: SqlExecutor, tenantId: string, registry: ProviderCatalog) {
+  const entries = registry.list().filter(entry => aiProviderName.safeParse(entry.fullName).success)
+  const plugins = [...new Set(entries.map(entry => entry.pluginId))]
+  if (plugins.length === 0) return []
+  const rows = await sql.query(`
+    SELECT p.id AS "pluginId", p.version, p.display_name AS name, e.plugin_id IS NOT NULL AS active,
+      EXISTS (SELECT 1 FROM jsonb_array_elements(p.secrets) d WHERE d->>'name' = 'api-key') AS "declaresKey",
+      EXISTS (SELECT 1 FROM core.secrets s WHERE s.tenant_id = $1 AND s.owner = p.id AND s.name = 'api-key') AS "hasKey"
+    FROM core.tenant_plugin_catalog p LEFT JOIN core.effective_tenant_plugins($1) e ON e.plugin_id = p.id
+    WHERE p.id = ANY($2::text[]) AND p.status = 'installed'
+  `, [tenantId, plugins])
+  const installed = new Map(v.array(providerRow).parse(rows).map(row => [row.pluginId, row]))
+  return entries.flatMap(entry => {
+    const current = installed.get(entry.pluginId)
+    if (!current) return []
+    const { pluginId, name, active, declaresKey, hasKey, version } = current
+    return [{
+      version,
+      summary: aiProviderSummary.parse({
+        id: entry.fullName, pluginId, name, active,
+        key: !declaresKey ? 'unavailable' : hasKey ? 'set' : 'missing',
+      }),
+    }]
+  }).sort((a, b) => a.summary.id.localeCompare(b.summary.id, 'en'))
+}
+
+async function readSelection(sql: SqlExecutor, tenantId: string) {
+  const [row] = await sql.query(`SELECT settings, ${revisionColumn} FROM core.tenants WHERE id = $1`, [tenantId])
+  if (!row) throw new WfError('tenant.not_found', 'The organization was not found')
+  const { settings, revision } = settingsRow.parse(row)
+  const parsed = aiSelectionSchema.safeParse(settings.ai)
+  return { selection: parsed.success ? parsed.data : null, tag: recordTag(['tenant-ai', tenantId, revision]) }
+}
+
+const response = { 200: { description: 'Organization AI settings', schema: aiSettingsSchema, headers: etagHeader } }
+
+export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRoute[] {
+  const { read } = tenantManagement(kernel, 'tenant:read')
+  const { mutate } = tenantManagement(kernel, 'tenant:manage', 'session')
+  const registry = kernel.registries.aiProviders
+
+  async function getSettings(sql: SqlExecutor, tenantId: string, now: Date) {
+    const { selection, tag } = await readSelection(sql, tenantId)
+    const providers = (await providersForTenant(sql, tenantId, registry)).map(item => item.summary)
+    const usage = await readUsage(sql, tenantId, now.toISOString().slice(0, 7))
+    return jsonResponse({ selection, providers, usage }, 200, { ...noStore, ETag: tag })
+  }
+
+  return [{
+    path: settingsPath, method: 'get', operationId: 'getAiSettings', summary: 'Read organization AI settings',
+    authentication: 'required', responses: response,
+    async handler() { return read((tx, { tenantId, now }) => getSettings(tx, tenantId, now)) },
+  }, jsonBodyRoute({
+    path: settingsPath, method: 'patch', operationId: 'updateAiSettings', summary: 'Set the active organization AI model',
+    authentication: 'required', parameters: [ifMatch], body: aiSettingsPatch, maxBodyBytes: 8_192, responses: response,
+  }, async ({ request }, { selection, apiKey }) => {
+    return mutate(async (tx, { tenantId, now }, permissions) => {
+      if (apiKey !== undefined && !permissions.has('plugins:manage')) {
+        throw new WfError('auth.forbidden', 'Plugin management permission is required to store a provider key')
+      }
+      await lockTenantPluginCatalog(tx)
+      const current = await readSelection(tx, tenantId)
+      checkRevision(request, current.tag)
+      if (selection !== null) {
+        const provider = (await providersForTenant(tx, tenantId, registry)).find(item => item.summary.id === selection.provider)
+        if (!provider?.summary.active) throw new WfError('conflict.ai_provider_unavailable', 'Activate the provider before selecting it')
+        if (apiKey !== undefined) {
+          if (provider.summary.key === 'unavailable') throw new WfError('secret.not_found', 'The provider has no declared key')
+          if (!kernel.secrets) throw new WfError('plugin.unavailable', 'The secret store is unavailable')
+          const { pluginId } = provider.summary
+          await kernel.secrets.putWithin(tx, { tenantId, owner: pluginId, name: 'api-key' }, apiKey)
+          await tx.emit('plugin.secret_updated', { pluginId, version: provider.version }, { subject: { type: 'plugin', id: pluginId } })
+        }
+      }
+      const changed = JSON.stringify(current.selection) !== JSON.stringify(selection)
+      if (changed || apiKey !== undefined) {
+        await tx.query(`
+          UPDATE core.tenants SET settings = CASE WHEN $2::text IS NULL THEN settings - 'ai'
+            ELSE settings || jsonb_build_object('ai', $2::text::jsonb) END, updated_at = clock_timestamp()
+          WHERE id = $1
+        `, [tenantId, selection === null ? null : JSON.stringify(selection)])
+      }
+      if (changed) {
+        await tx.emit('tenant.ai_settings_updated', { provider: selection?.provider ?? null, model: selection?.model ?? null },
+          { subject: { type: 'tenant', id: tenantId } })
+      }
+      return getSettings(tx, tenantId, now)
+    })
+  }), {
+    path: '/api/v1/ai/usage', method: 'get', operationId: 'getAiUsage', summary: 'Read monthly organization AI usage',
+    authentication: 'required', responses: { 200: { description: 'Monthly AI token usage', schema: aiQuotaSnapshot } },
+    async handler() {
+      const usage = await read((tx, { tenantId, now }) => readUsage(tx, tenantId, now.toISOString().slice(0, 7)))
+      return jsonResponse(usage, 200, noStore)
+    },
+  }]
+}

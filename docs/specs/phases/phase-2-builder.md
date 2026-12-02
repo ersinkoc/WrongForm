@@ -1779,10 +1779,33 @@ interface AiProviderDef {
 
 ### P2-T16d — Kuruluş AI ayarları ve bağlantı denetimi
 - [ ] Durum
-- Bağımlılık: P2-T16b, P2-T16c
+- Bağımlılık: P2-T16b, P2-T16c, P2-T16d1, P2-T16d2, P2-T16d3
 - Referans: §2.11, `07 §4.8`
 - İş: Yetkili kuruluş kullanıcısı sağlayıcıyı, modeli ve sırrı seçer. Bağlantı ve kota durumunu görür.
 - Kabul kriterleri: Sır sonradan okunamaz. Bağlantı denetimi ve akış seçilen etkin sağlayıcıyı kullanır.
+
+### P2-T16d1 — Kuruluş AI seçimi, sır ve kota görünümü
+- [x] Durum
+- Bağımlılık: P2-T16b2, P2-T16b3a, P2-T16b3b1, P2-T16c
+- Referans: §2.11, `07 §4.8`, ADR 0284
+- Dosyalar: Tenant AI ayarları ve kota API'si, şema, PostgreSQL testi
+- İş: Seçili ve kurulabilir sağlayıcıları, anahtar durumunu ve aylık kullanımı oku. Güncel ETag ile etkin modele geç veya seçimi kapat.
+- Kabul kriterleri: Yalnız izinli oturum seçim yapar. Bildirilmiş sağlayıcı sırrı ve seçim atomik kaydedilir. Yanıtta sır değeri bulunmaz.
+- Doğrulama: Üç PostgreSQL senaryosu geçti. Etkinlik, oturum ve anahtar izni, ETag, UTC kotası, anahtar gizliliği ve seçim kapatma sınandı. `pnpm verify --maxWorkers=2` ile 1.661 test, SDK API denetimi ve iki sağlayıcı conformance denetimi geçti.
+
+### P2-T16d2 — Kayıtlı sağlayıcı bağlantısını denetle
+- [ ] Durum
+- Bağımlılık: P2-T16d1
+- Referans: §2.11, `07 §4.8`, ADR 0284
+- İş: Yetkili kullanıcı seçili sağlayıcının model listesini gerçek ayarla denetler.
+- Kabul kriterleri: Denetim model üretim isteği açmaz. Sağlayıcı hatası sır ve yanıt gövdesi olmadan döner.
+
+### P2-T16d3 — Kuruluş AI yönetim arayüzü
+- [ ] Durum
+- Bağımlılık: P2-T16d1, P2-T16d2
+- Referans: §2.11, `07 §4.8`, ADR 0284
+- İş: Sağlayıcıyı seç, modele geç, anahtarı gir ve bağlantıyı denetle. Durum ve kullanımı aynı ekranda göster.
+- Kabul kriterleri: Yetkili kullanıcı sırrı yeniden görmeden kaydedebilir. Aylık kota, bağlantı ve gerekli eklenti durumu okunabilir.
 
 ### P2-T17 — Builder AI
 - [ ] Durum

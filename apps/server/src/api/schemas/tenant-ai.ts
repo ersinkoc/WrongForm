@@ -1,0 +1,26 @@
+import { v } from '@oxog/vld'
+
+export const aiProviderName = v.string().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9_.-]*$/u).max(180)
+export const aiModelId = v.string().trim().min(1).max(240)
+const pluginId = v.string().regex(/^[a-z][a-z0-9-]{1,39}$/u)
+const apiKey = v.string().trim().min(1).max(4_096).refine(value => !/[\r\n\0]/u.test(value), 'Invalid provider key.')
+export const aiSelectionSchema = v.strictObject({
+  provider: aiProviderName,
+  model: aiModelId,
+  fallbackModel: aiModelId.exactOptional(),
+})
+export const storedAiSettings = v.object({ ai: aiSelectionSchema.exactOptional() })
+export const aiSettingsPatch = v.strictObject({
+  selection: aiSelectionSchema.nullable(), apiKey: apiKey.exactOptional(),
+}).refine(value => value.selection !== null || value.apiKey === undefined, 'Choose a provider for the key.')
+export const aiProviderSummary = v.strictObject({
+  id: aiProviderName, pluginId, name: v.record(v.string(), v.string()), active: v.boolean(),
+  key: v.enum(['missing', 'set', 'unavailable']),
+})
+export const aiQuotaSnapshot = v.strictObject({
+  period: v.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/u), usedTokens: v.string().regex(/^\d+$/u),
+  limit: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable(),
+})
+export const aiSettingsSchema = v.strictObject({
+  selection: aiSelectionSchema.nullable(), providers: v.array(aiProviderSummary), usage: aiQuotaSnapshot,
+})

@@ -37,6 +37,7 @@ const form = v.strictObject({ title: nonEmpty, workspaceId: nonEmpty })
 const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'tenant.created': tenant,
   'tenant.updated': tenant,
+  'tenant.ai_settings_updated': v.strictObject({ provider: nonEmpty.nullable(), model: nonEmpty.nullable() }),
   'tenant.suspended': tenant,
   'member.invited': member,
   'member.joined': member,

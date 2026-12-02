@@ -6,7 +6,7 @@ export default definePlugin({
   displayName: { en: 'OpenAI compatible', tr: 'OpenAI uyumlu' },
   description: { en: 'Connect an OpenAI compatible model.', tr: 'OpenAI uyumlu bir model bağla.' },
   contributes: ['aiProviders'],
-  permissions: ['network:api.openai.com', 'network:openrouter.ai', 'network:api.deepseek.com', 'network:api.z.ai'],
+  permissions: ['secrets', 'network:api.openai.com', 'network:openrouter.ai', 'network:api.deepseek.com', 'network:api.z.ai'],
   configScope: 'tenant', config: settings,
   secrets: [{ name: 'api-key', scope: 'tenant', label: { en: 'API key', tr: 'API anahtarı' } }],
   entries: { server: './src/server.ts' },

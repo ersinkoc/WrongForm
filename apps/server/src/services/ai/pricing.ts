@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import type { SqlExecutor } from '@wrongform/kernel'
+import { aiModelId, aiProviderName } from '../../api/schemas/tenant-ai.js'
 import reference from '../ai-gateway/pricing.json' with { type: 'json' }
 import type { AiUsage } from './gateway.js'
 
@@ -8,8 +9,6 @@ export interface AiRates {
   readonly outputMicrosPerMillion: bigint
 }
 
-export const aiProviderName = v.string().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9_.-]*$/u).max(180)
-export const aiModelId = v.string().trim().min(1).max(240)
 const rate = v.string().regex(/^(?:0|[1-9][0-9]{0,11})$/u)
 const rates = v.strictObject({ inputMicrosPerMillion: rate, outputMicrosPerMillion: rate })
 export const priceSchema = rates.extend({ provider: aiProviderName, model: aiModelId })
