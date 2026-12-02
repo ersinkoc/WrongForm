@@ -1,7 +1,7 @@
-import { comparisonOperators, emptyOperators, equalityOperators, membershipOperators, paletteLabel, printVisualRule, readRuleConstant, readVisualRule } from '@wrongform/builder-core'
+import { comparisonOperators, emptyOperators, equalityOperators, membershipOperators, paletteLabel, printVisualRule, readRuleConstant, readVisualRule, ruleSyntaxIssue } from '@wrongform/builder-core'
 import type { Node, RuleError, RuleField, RuleSetting, VisualRule } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { Accordion, Button, Field, Input, Select, Textarea } from '@wrongform/ui'
+import { Accordion, Button, Field, Input, Select, Tabs, Textarea } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
 import { useState } from 'react'
 
@@ -69,22 +69,60 @@ export function FieldLogic({ logic, fields, emptyChecks, locale, apply, t }: Fie
 }
 
 function RulePanel(props: RulePanelProps) {
-  const { current, fields, emptyChecks, t } = props
+  const { current, fields, emptyChecks, panel, t } = props
+  const [tab, setTab] = useState('visual')
   const constant = readRuleConstant(current)
   const rule = typeof current === 'string' && constant === undefined ? readVisualRule(current) : undefined
-  if (typeof current === 'string' && constant === undefined) {
-    const field = fields.find(item => item.node.key === rule?.field)
-    const supported = field && rule && ('value' in rule
-      ? typeof rule.value === (field.type === 'list' ? 'string' : field.type) && comparisons(field).some(item => item === rule.operator)
-      : emptyChecks.includes(rule.operator))
-    if (!supported) {
-      return <div className="grid gap-3">
-        <p className="text-sm text-(--wf-color-muted)">{t('builder.ruleRequiresExpression')}</p>
-        <Field label={t('builder.ruleExpression')}>{control => <Textarea {...control} rows={3} value={current} readOnly />}</Field>
-      </div>
-    }
-  }
-  return <RuleForm key={String(current)} {...props} rule={rule} constant={constant} />
+  const field = rule && fields.find(item => item.node.key === rule.field)
+  const canEditVisually = typeof current !== 'string' || constant !== undefined || Boolean(field && rule && ('value' in rule
+    ? typeof rule.value === (field.type === 'list' ? 'string' : field.type) && comparisons(field).some(item => item === rule.operator)
+    : emptyChecks.includes(rule.operator)))
+  const source = typeof current === 'string' ? current : String(constant ?? panel.defaultValue)
+  return <Tabs.Root value={canEditVisually ? tab : 'expression'} onValueChange={setTab} className="grid min-w-0 gap-3">
+    <Tabs.List aria-label={t('builder.ruleEditor')}>
+      <Tabs.Trigger value="visual" disabled={!canEditVisually}>{t('builder.ruleVisual')}</Tabs.Trigger>
+      <Tabs.Trigger value="expression">{t('builder.ruleSource')}</Tabs.Trigger>
+    </Tabs.List>
+    {canEditVisually && <Tabs.Content value="visual">
+      <RuleForm key={String(current)} {...props} rule={rule} constant={constant} />
+    </Tabs.Content>}
+    <Tabs.Content value="expression">
+      <RuleExpression key={source} source={source} visual={canEditVisually} apply={props.apply} label={t(panel.applyLabel)} t={t} />
+    </Tabs.Content>
+  </Tabs.Root>
+}
+
+function RuleExpression({ source, visual, apply, label, t }: {
+  readonly source: string
+  readonly visual: boolean
+  readonly apply: RulePanelProps['apply']
+  readonly label: string
+  readonly t: FormViewProps['t']
+}) {
+  const [value, setValue] = useState(source)
+  const [error, setError] = useState<RuleError | null>(null)
+  const issue = ruleSyntaxIssue(value)
+  let feedback: string | undefined
+  if (issue) {
+    const lines = value.slice(0, issue.start).split('\n')
+    feedback = t('builder.ruleSyntax', { line: lines.length, column: (lines.at(-1)?.length ?? 0) + 1 })
+  } else if (error) feedback = t(error === 'cycle' ? 'builder.ruleCycle' : 'builder.ruleExpressionType')
+  return <form className="grid min-w-0 gap-3" onSubmit={event => {
+    event.preventDefault()
+    if (!issue && value !== source) setError(apply(value))
+  }}>
+    <Field label={t('builder.ruleExpression')} error={feedback}
+      description={visual ? undefined : t('builder.ruleRequiresExpression')}>
+      {control => <Textarea {...control} rows={4} value={value} spellCheck={false} autoCorrect="off" autoCapitalize="off"
+        className="font-mono!" onChange={event => {
+          setValue(event.currentTarget.value)
+          setError(null)
+        }} />}
+    </Field>
+    <Button className="justify-self-start" variant="secondary" type="submit" disabled={issue !== undefined || value === source}>
+      {label}
+    </Button>
+  </form>
 }
 
 function RuleForm({ panel, fields, emptyChecks, locale, apply, t, rule, constant }: RulePanelProps & {

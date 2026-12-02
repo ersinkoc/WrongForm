@@ -205,6 +205,7 @@ interface BuilderStore {
 - Görsel mod şu alt kümeyi düzenler: `<ref> <op> <değer>` karşılaştırmaları (`== != < <= > >= in not in`), `isEmpty/isFilled(ref)`, bunların `and`/`or` grupları (iç içe 2 seviye), `not`. Değer girişi, referans alanın tipine göre (seçenekli alanda seçenek listesi, tarihte tarih seçici, sayıda sayı).
 - AST görsel alt kümeye sığmıyorsa görsel mod kilitlenir ve "Bu kural ifade modunda düzenlenebilir" gösterilir.
 - Mantık paneli görünürlüğün yanında alanın kullanılabilirliğini ve salt okunur olmasını da aynı koşul denetimleriyle düzenler. Görünürlük ve kullanılabilirlik sabitleri WFX `true` ve `false` olarak saklanır. Bkz. [ADR 0205](../../adr/0205-edit-field-access-rules.md).
+- Her alan kuralında Görsel ve İfade sekmeleri vardır. Görsel alt kümenin dışındaki kural İfade sekmesinde açılır. Sözdizimi hatası satır ve karakterle, kaydetme öncesi tip veya döngü hatası alanın yanında gösterilir. Bkz. [ADR 0206](../../adr/0206-edit-field-rule-expressions.md).
 - İfade modu: tek satırlık/çok satırlık editör, `@oxog/codeshine` ile sözdizimi renklendirme, otomatik tamamlama (data key'ler, `$` bağlamları, fonksiyonlar ve imzaları), satır içi hata (parser ve tip denetimi), referans verilen alanın üzerine gelince canvas'ta vurgulama.
 - Dönüşüm: görsel → AST → `printer` → kaynak; kaynak → parser → AST → görsel (round-trip testli).
 - Görünürlük için ilk görsel akış Mantık sekmesinden tek alan karşılaştırması sunar. Boşluk denetimi ilgili standart işlev etkinse seçilebilir. Motor döngü ve tip hatasını kayıt öncesi denetler. Bkz. [ADR 0179](../../adr/0179-visual-field-visibility.md).
@@ -833,7 +834,7 @@ interface AiProviderDef {
 
 ### P2-T10 — Kural editörü
 - [ ] Durum
-- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f
+- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f, P2-T10g
 - Referans: §2.7, `05`
 - Dosyalar: `packages/builder-react/src/logic/{rule-editor,visual,expression-input,autocomplete,ast-visual}.tsx`
 - İş: görsel ↔ ifade modu, otomatik tamamlama, satır içi tanılama, referans vurgulama, canvas mantık rozetleri ve bağımlılık vurgusu.
@@ -892,6 +893,15 @@ interface AiProviderDef {
 - İş: Kullanılabilirlik ve salt okunur kurallarını ortak görsel düzenleyiciden yönet. Şema gerektirdiğinde sabit değerleri WFX metnine dönüştür ve açılışta modu tanı.
 - Kabul kriterleri: Sabit gizli seçimi saklanır ve tekrar açıldığında görünür. Koşullar önizlemede etkin, devre dışı ve salt okunur durumlarını doğru gösterir. Salt okunur mevcut yanıtı korur. Döngü ve tip denetimi uygulanır. Değişiklikler geri alınır.
 - Doğrulama: 12 görsel kural testi ve iki Chromium düzenleyici senaryosu geçti. Gizli sabiti, devre dışı ve salt okunur geçişleri, korunan değer, döngü ve tip denetimi, geri alma ve PostgreSQL revizyonları sınandı. `pnpm verify --maxWorkers=2` 1.487 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T10g — Alan kurallarının WFX kaynağını düzenle
+- [x] Durum
+- Bağımlılık: P2-T10f
+- Referans: §2.7, `04 §6`, `05 §2, §4, §8`, ADR 0206
+- Dosyalar: builder-core ifade hatası köprüsü, builder-react kural sekmeleri, yönetim çevirileri ve Chromium senaryosu
+- İş: Dört boolean alan kuralına bir WFX ifade girişi ekle. Kayıtlı kaynağı aç, sözdizimi konumunu göster, uygulamadan önce form motoruyla doğrula.
+- Kabul kriterleri: Hatalı sözdizimi ve boolean olmayan sonuç revizyon oluşturmaz. Birleşik ifade kaydedilir ve önizlemede çalışır. Görsel alt kümeye geri dönen ifade görsel denetimlerde açılır. Değişiklikler geri alınır.
+- Doğrulama: 14 hedef test geçti. Üretim ve Vite Chromium koşuları iki satırlı sözdizimi hatasını, boolean tip denetimini, birleşik ifadenin önizlemesini, Görsel sekmesine dönüşü ve PostgreSQL geri almayı doğruladı. `pnpm verify --maxWorkers=2` 1.487 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T11 — Mantık grafiği görünümü
 - [ ] Durum

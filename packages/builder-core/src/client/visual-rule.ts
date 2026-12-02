@@ -93,6 +93,11 @@ function staticChoiceOptions(props: FieldNode['props']): readonly Option[] | und
 export type RuleSetting = 'visible' | 'required' | 'enabled' | 'readonly'
 export type RuleError = 'cycle' | 'invalid'
 
+export function ruleSyntaxIssue(source: string) {
+  const parsed = parseExpression(source)
+  return parsed.success ? undefined : parsed.error[0]
+}
+
 export function readRuleConstant(value: boolean | string | undefined): boolean | undefined {
   if (typeof value !== 'string') return value
   const parsed = parseExpression(value)
