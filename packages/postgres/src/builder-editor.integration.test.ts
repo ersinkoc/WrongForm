@@ -921,6 +921,66 @@ async function checkPreviewScenarios(page: Page, saved: Locator, remote: ReturnT
   expect((await savedEditorDraft(remote)).rev).toBe(draft.rev)
 }
 
+async function checkPreviewVisibility(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  for (const label of ['Number', 'Short text', 'Section', 'Long text']) {
+    await page.getByRole('button', { name: `Add ${label}`, exact: true }).press('Enter')
+    await browserExpect(saved).toBeVisible()
+  }
+  const initial = await savedEditorDraft(remote)
+  const nodes = Object.values(initial.schema.nodes)
+  const [number, short, long, section] = ['number', 'text', 'textarea', 'section']
+    .map(type => nodes.find(node => node.type === `core-fields/${type}`))
+  if (number?.kind !== 'field' || short?.kind !== 'field' || long?.kind !== 'field' || section?.kind !== 'section') {
+    expect.unreachable('Expected preview fields and section')
+  }
+  expect(section.children).toContain(long.id)
+  const conditions = [
+    { node: short, source: `${number.key} >= 5 and ${number.key} < 20` },
+    { node: section, source: `${number.key} >= 5` }, { node: long, source: 'true' },
+  ]
+  const update = await remote.submit({ txId: newId('tx'), baseRev: Number(initial.rev), source: 'user',
+    ops: conditions.map(({ node, source }) => ({ opId: newId('op'),
+      op: { kind: 'node.set', nodeId: node.id, path: ['logic', 'visible'], value: source },
+    })),
+  }, AbortSignal.timeout(10_000))
+  expect(update).toMatchObject({ success: true, data: { rejected: [] } })
+  await page.reload()
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  const input = preview.getByRole('spinbutton', { name: 'Number', exact: true })
+  const why = preview.getByRole('button', { name: 'Why?', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Field visibility', exact: true })
+  const target = dialog.getByRole('combobox', { name: 'Field', exact: true })
+  const choose = async (label: string) => {
+    await target.press('Enter')
+    await page.getByRole('option', { name: label, exact: true }).press('Enter')
+  }
+  await input.fill('3')
+  await why.click()
+  await choose('Long text')
+  await browserExpect(dialog.getByText('Hidden', { exact: true })).toBeVisible()
+  await browserExpect(dialog.getByText('The parent page or group is hidden.', { exact: true })).toBeVisible()
+  await choose('Short text')
+  await browserExpect(dialog.getByText('Hidden', { exact: true })).toBeVisible()
+  await browserExpect(dialog.getByText('3', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Evaluation steps', exact: true }).click()
+  await browserExpect(dialog.getByText('Skipped', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await browserExpect(why).toBeFocused()
+
+  await input.fill('12')
+  await browserExpect(preview.getByRole('textbox', { name: 'Long text', exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await why.click()
+  await browserExpect(target).toHaveText('Short text')
+  await browserExpect(dialog.getByText('Visible', { exact: true })).toBeVisible()
+  await browserExpect(dialog.getByText('12', { exact: true })).toBeVisible()
+  const bounds = await dialog.boundingBox()
+  expect(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390).toBe(true)
+  expect((await savedEditorDraft(remote)).rev).toBe(initial.rev + 3n)
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
@@ -930,6 +990,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'computed field'], ['vite', 'computed field'],
   ['production', 'file field'], ['vite', 'file field'],
   ['production', 'preview scenarios'], ['vite', 'preview scenarios'],
+  ['production', 'preview visibility'], ['vite', 'preview visibility'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -1051,6 +1112,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'preview scenarios') {
             await checkPreviewScenarios(page, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'preview visibility') {
+            await checkPreviewVisibility(page, draft, remote)
             expect(errors).toEqual([])
             return
           }

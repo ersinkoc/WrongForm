@@ -16,6 +16,7 @@ import { PageSettings } from './page-settings.js'
 import { PageStrip } from './page-strip.js'
 import { PreviewFlow } from './preview-flow.js'
 import { PreviewScenarios } from './preview-scenarios.js'
+import { PreviewVisibility } from './preview-visibility.js'
 import { Publication } from './publication.js'
 import { FieldLogic } from './rule-panel.js'
 import { ValidationSettings } from './validation-settings.js'
@@ -537,6 +538,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
               triggerProps={{ 'aria-label': t('builder.previewLanguage'), className: 'max-w-full' }}
               options={languages.map(language => ({ value: language, label: languageName(language) }))} />}
             {scenarioScope && engine && <PreviewScenarios scope={scenarioScope} t={t} values={() => engine.getState().values} load={restartPreview} />}
+            {engine && schema.pages.some(item => item.children.length > 0) && <PreviewVisibility schema={schema} engine={engine}
+              registry={fieldRegistry} selected={selected?.id} t={t} />}
             <Button variant="ghost" onClick={() => restartPreview()}>{t('builder.resetPreview')}</Button>
           </div>
           <div className={styles.paper + ' ' + styles.previewPaper} style={{ maxInlineSize: previewWidths[previewWidth] }}>

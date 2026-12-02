@@ -240,6 +240,7 @@ interface BuilderStore {
 - Birden çok dil yapılandırılmışsa önizlemede form dili seçilir. Seçim, etkin dili motor bağlamına ve alan denetimlerine iletir. Dil değişikliği yeni bir yerel deneme başlatır. Bkz. [ADR 0202](../../adr/0202-preview-form-languages.md).
 - What-if paneli: test değerleri seti oluşturma/kaydetme (form başına, `localStorage`), "Neden görünür/gizli?" açıklaması: seçili node'un hücresi için değerlendirme izi (`engine.explain(cellAddress)` → ifade, referansların o anki değerleri, alt ifadelerin sonuçları ağacı).
 - Test verileri dialogu mevcut cevapları bu tarayıcıda bir adla kaydeder ve yeni bir denemeye yükler. Kayıt anahtarı kuruluş, kullanıcı ve formu kapsar. Bkz. [ADR 0239](../../adr/0239-remember-preview-scenarios.md).
+- Neden? dialogunda gizli alanlar seçilebilir. Güncel görünürlük, ilgili cevaplar ve değerlendirme adımları gösterilir. Bkz. [ADR 0241](../../adr/0241-preview-visibility-panel.md).
 - `explain` engine'e bu fazda eklenir (P2-T12).
 
 ### 2.10 Yayın ve versiyonlar
@@ -1218,12 +1219,13 @@ interface AiProviderDef {
 - Kabul kriterleri: 200 düğümlü grafik < 200 ms'de yerleşir; çaprazlama sayısı naif sıraya göre en az %30 az (test fixture'ları).
 
 ### P2-T12 — Önizleme ve what-if
-- [ ] Durum
-- Bağımlılık: P2-T08, P2-T12a, P2-T12b, P2-T12c, P2-T12d
+- [x] Durum
+- Bağımlılık: P2-T08, P2-T12a, P2-T12b, P2-T12c, P2-T12d, P2-T12e
 - Referans: §2.9
 - Dosyalar: `packages/builder-react/src/preview/*`, `packages/engine/src/runtime/explain.ts`
 - İş: önizleme sekmesi, cihaz genişlikleri, dil, test değeri setleri, `engine.explain()` ve "Neden?" paneli.
 - Kabul kriterleri: `explain` her hücre türü için doğru iz döner (birim test); önizleme gezinmesi şemadaki `next` kurallarını izler.
+- Doğrulama: Alt görevler koşullu form akışını, cihaz genişliğini, dil değişimini, saklanan cevapları, motor izini ve görünürlük açıklamalarını kapsar. T12e sürümünde 78 PostgreSQL testi geçti.
 
 ### P2-T12a — Önizlemede form akışını dene
 - [x] Durum
@@ -1260,6 +1262,15 @@ interface AiProviderDef {
 - İş: Etkin hücrenin gerçek sonucu, WFX alt ifade ağacı ve uygulanan bağımlılık değerlerini açıkla.
 - Kabul kriterleri: Sayfa ve alan görünürlüğü, iç içe tekrar kapsamı, tembel ifade ve öntanımlı değerleri sınanır. İz hesaplaması state veya abone bildirimi değiştirmez.
 - Doğrulama: Dört hedef test, `pnpm verify --maxWorkers=2` ile 1.585 test, SDK API raporu ve motor boyutu denetimi geçti. ESM gzip 24.774 B. İz, iki tekrar kapsamındaki bağımlılık adreslerini, önbellekteki varsayılanı, kısa devreyi ve tekrarlanan tembel ifadeyi doğruladı. Açıklama form durumunu ve bildirimleri değiştirmedi. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T12e — Önizlemede görünürlük açıklaması
+- [x] Durum
+- Bağımlılık: P2-T12d, P2-T12c
+- Referans: §2.9, ADR 0240, ADR 0241
+- Dosyalar: builder-react önizleme görünürlük dialogu, admin çevirileri ve Chromium senaryosu
+- İş: Alan ve tekrar örneği seç. Güncel kural sonucunu ve nedenlerini önizleme içinde göster.
+- Kabul kriterleri: Cevap değiştiğinde yeni açıklama güncellenir. Üst bölüm etkisi ve kısa devre adımları görülebilir. Taslak revizyonu değişmez. Dialog telefonda taşmaz.
+- Doğrulama: Dört üretim/Vite Chromium koşusu görünürlük ve test senaryolarını gerçek taslakla sınadı. Üst bölüm, kısa devre, güncel cevap, klavye odağı ve 390 piksel yerleşimi doğrulandı. `pnpm verify --maxWorkers=2` ile 1.585 test, 78 PostgreSQL testi ve yerel üretim imajı geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T13 — Yayın, versiyonlar, diff, geri yükleme
 - [ ] Durum
