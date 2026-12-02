@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { formIdSchema } from '@wrongform/builder-core'
+import { approvedAiFormSchema, formIdSchema } from '@wrongform/builder-core'
 import { workspaceIdSchema } from './tenant-workspaces.js'
 import { templateIdSchema } from './templates.js'
 
@@ -28,6 +28,7 @@ const source = v.union([
   v.strictObject({ blank: v.literal(true) }),
   v.strictObject({ templateId: templateIdSchema }),
   v.strictObject({ importSchema: v.json() }),
+  v.strictObject({ aiProposal: approvedAiFormSchema }),
 ])
 const formDestination = { title, workspaceId: workspaceIdSchema }
 export const createFormSchema = v.strictObject({ ...formDestination, from: source.exactOptional() })

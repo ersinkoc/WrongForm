@@ -4,11 +4,12 @@ import { apply, formRestoreResultSchema, planFormRestore, transactionSchema, tra
 import type { FormRestoreInput, NodeRegistry, Op, OpEnvelope, RevisionedOp, Transaction } from '@wrongform/builder-core'
 import { migrateSchema, newId, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
-import { draftEnvelopeSchema, revisionSchema } from '../../api/schemas/drafts.js'
+import { draftEnvelopeSchema, draftRequestSchema, revisionSchema } from '../../api/schemas/drafts.js'
 import type { DraftReceipt, DraftRequest } from '../../api/schemas/drafts.js'
 import { requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { replayCreation } from '../tenancy/creation-requests.js'
+import { checkDraftSchema } from '../builder-catalog/draft-check.js'
 import { loadDraft, publicHistory, readDraftHistory, restoreBase, resync } from './draft-history.js'
 import { draftReceiptIdentity, replayDraftReceipt, writeDraftReceipt } from './draft-receipts.js'
 import { draftNodeRegistry } from './draft-registry.js'
@@ -67,6 +68,30 @@ async function beforeApply(kernel: DraftKernel, scope: FormScope, formId: string
     }
     return parsed.data
   })
+}
+
+export async function initializeAiDraft(kernel: DraftKernel, tx: SqlExecutor, scope: FormScope, formId: string,
+  draft: Draft, input: Transaction): Promise<void> {
+  if (input.ops.some(({ op }) => op.kind === 'form.restore')) {
+    throw new WfError('validation.form_restore_route', 'The version restore route is required for this operation')
+  }
+  const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
+  const registry = draftNodeRegistry(kernel.registries, enabled)
+  let commit: ReturnType<typeof prepareCommit>
+  try {
+    commit = prepareCommit(draft, input.txId, input.ops, registry)
+  } catch (error) {
+    if (!(error instanceof WfError) || error.code !== 'hook.invalid_result') throw error
+    throw new WfError('validation.failed', 'The AI proposal cannot be applied to the initial form')
+  }
+  const issues = checkDraftSchema(commit.schema, kernel.registries, enabled).filter(issue => issue.severity === 'error')
+  if (issues.length) throw new WfError('validation.failed', 'The AI proposal is no longer valid', { issues })
+  const approved = await beforeApply(kernel, scope, formId, draft, structuredClone(input.ops), enabled)
+  if (!isDeepStrictEqual(approved, input.ops)) throw new WfError('conflict.ai_proposal_changed', 'Generate a new proposal after the hook changed it')
+  await writeCommit(tx, scope, formId, input, commit)
+  const { baseRev, ...body } = input
+  const identity = draftReceiptIdentity(draftRequestSchema.parse({ baseRev, tx: body }), null)
+  await writeDraftReceipt(tx, scope, formId, identity, { rev: commit.rev, applied: publicHistory(commit.rows), transformed: [], rejected: [] })
 }
 
 export function createDraftService(kernel: DraftKernel) {

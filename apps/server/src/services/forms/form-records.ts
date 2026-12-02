@@ -11,6 +11,7 @@ import { requireFormPermission, requireFormWorkspace } from './form-access.js'
 import type { FormScope } from './form-access.js'
 
 export type FormCreation = v.infer<typeof createFormSchema>
+type InitialFormSource = Exclude<FormCreation['from'], { aiProposal: object }>
 type FormUpdate = v.infer<typeof updateFormSchema>
 type FormMetadata = v.infer<typeof formMetadataSchema>
 
@@ -42,7 +43,7 @@ export async function loadForm(tx: SqlExecutor, scope: FormScope, id: string, pe
   return form
 }
 
-async function initialSchema(tx: SqlExecutor, scope: FormScope, source: FormCreation['from']) {
+async function initialSchema(tx: SqlExecutor, scope: FormScope, source: InitialFormSource) {
   if (!source || 'blank' in source) return emptySchema(localeSchema.safeParse(scope.locale).success ? scope.locale : 'en')
   const initial = 'templateId' in source ? (await loadTemplate(tx, scope.tenantId, source.templateId)).schema : source.importSchema
   const parsed = migrateSchema(initial)
@@ -53,8 +54,8 @@ async function initialSchema(tx: SqlExecutor, scope: FormScope, source: FormCrea
   return parsed.data
 }
 
-export async function insertForm(tx: SqlExecutor, scope: FormScope, input: FormCreation) {
-  const draft = await initialSchema(tx, scope, input.from)
+export async function insertForm(tx: SqlExecutor, scope: FormScope, input: Pick<FormCreation, 'title' | 'workspaceId'>, source: InitialFormSource) {
+  const draft = await initialSchema(tx, scope, source)
   return insertNamedDraft(tx, scope, input, draft)
 }
 

@@ -237,7 +237,7 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | Metot ve yol | İzin | Açıklama |
 | --- | --- | --- |
 | `GET /api/v1/forms` | `forms:read` | `?workspaceId&status&q` |
-| `POST /api/v1/forms` | `forms:create` | `{ title, workspaceId, from?: { templateId } \| { blank: true } \| { importSchema } }` |
+| `POST /api/v1/forms` | `forms:create` | `{ title, workspaceId, from?: { templateId } \| { blank: true } \| { importSchema } \| { aiProposal } }` |
 | `GET /api/v1/forms/workspace-options` | `forms:create` | Etkin hedef çalışma alanları `{ items: [{ id, name }], nextCursor }` |
 | `GET /api/v1/forms/readable-workspaces` | `forms:read` | Okunabilir etkin konumlar `{ items: [{ id, name, parentId }], nextCursor }` |
 | `GET /api/v1/forms/:id` | `forms:read` | Meta + `draftRev` |
@@ -310,6 +310,8 @@ Bağlı blok güncellemesi gibi revizyona bağlı kullanıcı onayları `mode: '
 Form kütüphanesi satırları detay bağlantısına ek olarak çalışma alanında yetkiye uygun düzenleyici bağlantısı sunar. Oluşturma bildirimi aynı bağlantıyı içerir. Bkz. [ADR 0162](../adr/0162-open-editor-from-form-library.md).
 
 Yeni form dialogu yerel WrongForm JSON şemasını içe aktarabilir. Dosya boyutu, şema ve yapı doğrulanır. Geçerli dosya mevcut `POST /api/v1/forms` isteğinin `from.importSchema` alanına yazılır. 1 MiB sınırı tam istek gövdesine uygulanır. Sonuç seçili çalışma alanında düzenlenebilir taslaktır. Bkz. [ADR 0196](../adr/0196-import-form-json.md).
+
+AI önerisinin kabulünde `from.aiProposal`, üretim olayındaki `base` ve `transaction` alanlarını taşır. `base` dil, mod ve başlangıç sayfası kimliğidir. `transaction` kaynağı `ai`, taban revizyonu 0 olur. Hedef çalışma alanında `forms:create` ve kuruluşta `ai:use` gerekir. Sunucu geçerli katalog, WFX ve hook sonucunu yeniden denetler. Form, işlem ve ters işlem satırları aynı transaction içinde yazılır. Onay değişirse veya doğrulama başarısız olursa form oluşmaz. Aynı yaratma isteği ve idempotency anahtarı tek form üretir. Bkz. [ADR 0291](../adr/0291-create-form-from-ai.md).
 
 Çoğaltma, kaynak formun kayıtlı taslak şemasını seçili hedefe kopyalar. Yanıt 201 ve yeni, sıfır revizyonlu taslağın ETag'idir. Başarılı istek aynı aktör ve `Idempotency-Key` ile tekrar okunabilir. Bkz. [ADR 0197](../adr/0197-duplicate-form-draft.md).
 
@@ -389,7 +391,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `POST /api/v1/ai/connection` | `tenant:manage` oturumu ile kayıtlı model bağlantısını denetle |
 | `GET /api/v1/ai/usage` | `tenant:read` |
 
-Builder AI uçları izin ve gövde kontrolünden sonra `text/event-stream` açar. Her olayda `event` adı ve aynı `type` alanına sahip tek satır JSON `data` bulunur. `attempt` birden başlayan deneme numarasını, `text` sohbet parçasını, `proposal` normal `source: 'ai'` işlemi ile önizleme şemasını taşır. `done` veya kodlu `error` akışı kapatır. Akış sırasında kota, yapılandırma, sağlayıcı, zaman aşımı ve öneri hatası ham sağlayıcı metni olmadan `error` olarak taşınır. İstek iptali sağlayıcıya iletilir. Mevcut formlarda bağlam kayıtlı taslak revizyonundan alınır. Yönetim SDK’sı kuruluş AI isteklerine `X-WF-Tenant` ekler. Üretim boş şemadan başlar. Akış sırasında form veya işlem satırı yazılmaz.
+Builder AI uçları izin ve gövde kontrolünden sonra `text/event-stream` açar. Her olayda `event` adı ve aynı `type` alanına sahip tek satır JSON `data` bulunur. `attempt` birden başlayan deneme numarasını, `text` sohbet parçasını, `proposal` normal `source: 'ai'` işlemi ile önizleme şemasını taşır. Üretim önerisinin `base` alanı kabul isteğinde gereken başlangıç taslağını tanımlar. `done` veya kodlu `error` akışı kapatır. Akış sırasında kota, yapılandırma, sağlayıcı, zaman aşımı ve öneri hatası ham sağlayıcı metni olmadan `error` olarak taşınır. İstek iptali sağlayıcıya iletilir. Mevcut formlarda bağlam kayıtlı taslak revizyonundan alınır. Yönetim SDK’sı kuruluş AI isteklerine `X-WF-Tenant` ekler. Üretim boş şemadan başlar. Akış sırasında form veya işlem satırı yazılmaz.
 
 AI ayarları `selection`, kurulu `providers` ve UTC aylık `usage` döndürür. Her sağlayıcı etkinlik ve bildirilmiş anahtarın mevcut olup olmadığıyla görünür. Kullanım `{ period, usedTokens, limit }` biçimindedir ve `usedTokens` tam sayı dizgesidir. `PATCH`, güncel `If-Match` ile `{ selection, apiKey? }` kabul eder. `selection` etkin katkıyı, modeli ve isteğe bağlı yedek modeli taşır veya AI kapalıyken null olur. Anahtar yazma, eklentide bildirilmiş tenant `api-key` sırrı ve `plugins:manage` ister. Sır ile seçim aynı transaction'da saklanır. Bkz. [ADR 0284](../adr/0284-tenant-ai-settings.md).
 

@@ -12,13 +12,11 @@ export const draftIdentifierSchema = v.string().max(128).regex(/^[A-Za-z0-9_-][A
 export const MAX_DRAFT_LABEL_LENGTH = 200
 export const MAX_DRAFT_OPS = 128
 export const draftEnvelopeSchema = v.strictObject({ opId: draftIdentifierSchema, op: opSchema })
-export const draftRequestSchema = v.strictObject({
-  baseRev: revisionSchema,
-  tx: v.strictObject({
-    txId: draftIdentifierSchema, source: v.enum(['user', 'ai', 'mcp', 'import']),
-    label: v.string().max(MAX_DRAFT_LABEL_LENGTH).exactOptional(), mode: transactionModeSchema, ops: v.array(draftEnvelopeSchema).min(1).max(MAX_DRAFT_OPS),
-  }),
+export const draftTransactionShape = v.strictObject({
+  txId: draftIdentifierSchema, source: v.enum(['user', 'ai', 'mcp', 'import']),
+  label: v.string().max(MAX_DRAFT_LABEL_LENGTH).exactOptional(), mode: transactionModeSchema, ops: v.array(draftEnvelopeSchema).min(1).max(MAX_DRAFT_OPS),
 })
+export const draftRequestSchema = v.strictObject({ baseRev: revisionSchema, tx: draftTransactionShape })
 export type DraftRequest = v.infer<typeof draftRequestSchema>
 
 export const revisionedDraftOpSchema = draftEnvelopeSchema.extend({ rev: revisionSchema, txId: draftIdentifierSchema })

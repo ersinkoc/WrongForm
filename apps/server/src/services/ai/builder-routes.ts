@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { nodeIdSchema } from '@wrongform/builder-core'
-import { can, emptySchema, localeSchema, WfError } from '@wrongform/kernel'
+import { can, localeSchema, WfError } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
@@ -9,6 +9,7 @@ import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { loadDraft } from '../drafts/draft-history.js'
 import { requireFormPermission, requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
+import { createAiGenerationDraft } from './builder-generation.js'
 import { createBuilderAiLoop } from './builder-loop.js'
 import type { BuilderAiEvent, BuilderAiInput } from './builder-loop.js'
 import { withAiCancellation } from './cancellation.js'
@@ -84,8 +85,7 @@ export function createBuilderAiRoutes(kernel: BuilderAiKernel, gateway: Gateway)
       const prepared = await withScope(async (tx, scope) => {
         requireAi(scope)
         await requireFormWorkspace(tx, scope, 'forms:create', workspaceId)
-        const blank = emptySchema(locale)
-        const schema = { ...blank, settings: { ...blank.settings, mode } }
+        const schema = createAiGenerationDraft(locale, mode)
         const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
         return { scope, draft: { schema, rev: 0 }, enabled }
       })

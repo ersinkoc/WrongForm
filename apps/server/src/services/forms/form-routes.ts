@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
-import { WfError } from '@wrongform/kernel'
+import { can, WfError } from '@wrongform/kernel'
+import type { WrongformKernel } from '@wrongform/kernel'
 import {
   createFormSchema, duplicateFormSchema, formIdSchema, formListRecordSchema, formMetadataSchema, formStatusSchema, formsPageSchema, formWorkspaceOptionSchema,
   formWorkspaceOptionsSchema, readableFormWorkspaceSchema, readableFormWorkspacesSchema, updateFormSchema,
@@ -7,6 +8,8 @@ import {
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
+import { createAiGenerationDraft } from '../ai/builder-generation.js'
+import { initializeAiDraft } from '../drafts/draft-service.js'
 import { loadDraft } from '../drafts/draft-history.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
@@ -28,7 +31,9 @@ const filters: readonly HttpParameter[] = [
 ]
 const noStore = { 'Cache-Control': 'no-store' }
 
-export function createFormRoutes(kernel: TenantManagementKernel): readonly HttpRoute[] {
+type FormKernel = TenantManagementKernel & Pick<WrongformKernel, 'hooks' | 'registries' | 'enabledTenantPlugins'>
+
+export function createFormRoutes(kernel: FormKernel): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   return [{
     path: collectionPath, method: 'get', operationId: 'listForms', summary: 'List readable forms',
@@ -93,9 +98,20 @@ export function createFormRoutes(kernel: TenantManagementKernel): readonly HttpR
   }, async ({ request }, input) => {
     const form = await withScope(async (tx, scope) => {
       await requireFormWorkspace(tx, scope, 'forms:create', input.workspaceId)
+      const from = input.from
+      if (from && 'aiProposal' in from && !can(scope.permissions, 'ai:use')) {
+        throw new WfError('auth.forbidden', 'AI permission is required in this organization')
+      }
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.create' },
         request.headers.get('idempotency-key'), [input.title, input.workspaceId, JSON.stringify(input.from ?? null)], formMetadataSchema, async () => {
-          const created = await insertForm(tx, scope, input)
+          let created
+          if (from && 'aiProposal' in from) {
+            const { base, transaction } = from.aiProposal
+            const schema = createAiGenerationDraft(base.locale, base.mode, base.pageId)
+            const form = await insertNamedDraft(tx, scope, input, schema)
+            await initializeAiDraft(kernel, tx, scope, form.id, { schema, rev: 0, workspaceId: form.workspaceId, title: form.title }, transaction)
+            created = await loadForm(tx, scope, form.id, 'forms:create')
+          } else created = await insertForm(tx, scope, input, from)
           await tx.emit('form.created', { title: created.title, workspaceId: created.workspaceId }, { subject: { type: 'form', id: created.id } })
           return created
         })

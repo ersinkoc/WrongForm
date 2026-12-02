@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
-import { createBuilderAiRoutes, createHttpApp, createSessionAuthenticator, createTenantAi, startServer } from '@wrongform/server'
+import { createBuilderAiRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator, createTenantAi, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -23,7 +23,7 @@ async function readEvents(response: Response) {
   })
 }
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams authorized builder AI proposals and chat without writing a draft', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI proposals and chat and creates a form only on approval', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 71)
@@ -90,12 +90,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams authorized bui
       })
       kernel.registries.aiProviders.registerForReload(provider, { name: 'chat', configSchema: v.strictObject({}),
         async listModels() { return [] }, chat })
+      let rewriteProposal = false
+      kernel.hooks.on({ id: fieldPlugin, trust: 'core' }, 'form.ops.beforeApply', input => {
+        if (!rewriteProposal) return
+        const [first, ...rest] = input.ops
+        const operation = first?.op
+        if (!first || typeof operation !== 'object' || operation === null) return
+        return { ops: [{ ...first, op: { ...operation, index: 1 } }, ...rest] }
+      })
       const sessions = createIdentitySessions(database, { masterKey })
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })),
+        routes: [...createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })), ...createFormRoutes(kernel)],
       })
       const server = await startServer({ mode: 'api', kernel, async closeInfrastructure() {},
         http: { app, hostname: '127.0.0.1', port: 0 } })
@@ -158,6 +166,44 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams authorized bui
         await pool.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":0}' WHERE id = 'realtime-test'")
         const denied = await readEvents(await post(edits, { instruction: 'Add contact' }))
         expect(denied.at(-1)).toEqual({ type: 'error', code: 'quota.ai_tokens' })
+        expect(chat).toHaveBeenCalledTimes(5)
+
+        const { base: generation, transaction, preview } = v.object({
+          base: v.object({ pageId: v.string(), locale: v.string(), mode: v.enum(['single', 'wizard']) }),
+          transaction: v.object({ txId: v.string() }).passthrough(), preview: v.unknown(),
+        }).parse(generated[1])
+        const destination = { title: 'Contact intake', workspaceId }
+        const from = (base = generation) => ({ aiProposal: { base, transaction } })
+        const approve = (source = from()) => fetch(base + '/forms', {
+          method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json',
+            'Idempotency-Key': 'approved-ai-form' },
+          body: JSON.stringify({ ...destination, from: source }),
+        })
+        await permissions(['forms:create', 'forms:read'])
+        expect((await approve()).status).toBe(403)
+        await permissions(configured)
+        expect((await approve(from({ ...generation, pageId: newId('pg') }))).status).toBe(422)
+        rewriteProposal = true
+        expect((await approve()).status).toBe(409)
+        rewriteProposal = false
+        expect(await pool.query('SELECT id, draft_rev, draft_schema FROM core.forms WHERE tenant_id = $1', [tenantId])).toEqual(initial)
+        expect(await pool.query('SELECT op_id FROM core.form_ops WHERE tenant_id = $1', [tenantId])).toEqual([])
+
+        const results = await Promise.all([approve(), approve()])
+        expect(results.map(item => item.status)).toEqual([201, 201])
+        const [created, repeated] = await Promise.all(results.map(item => item.json()))
+        expect(created).toEqual(repeated)
+        expect(created).toMatchObject({ title: destination.title, workspaceId, draftRev: 1 })
+        const createdId = v.object({ id: v.string() }).parse(created).id
+        expect(await pool.query('SELECT draft_schema FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, createdId]))
+          .toEqual([{ draft_schema: preview }])
+        expect(await pool.query('SELECT tx_id, source, rev::text, inverse FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2', [tenantId, createdId]))
+          .toEqual([{ tx_id: transaction.txId, source: 'ai', rev: '1', inverse: [{ kind: 'node.delete', nodeId: expect.stringMatching(/^nd_/u) }] }])
+        expect(await pool.query(`SELECT tx_id, response->>'rev' AS rev FROM core.form_transactions WHERE tenant_id = $1 AND form_id = $2`, [tenantId, createdId]))
+          .toEqual([{ tx_id: transaction.txId, rev: '1' }])
+        expect(await pool.query('SELECT id FROM core.forms WHERE tenant_id = $1', [tenantId])).toHaveLength(2)
+        expect(await pool.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload #>> '{subject,id}' = $2`, [tenantId, createdId]))
+          .toEqual([{ type: 'form.created' }])
         expect(chat).toHaveBeenCalledTimes(5)
       } finally { await server.stop() }
     } finally { await kernel.stop() }

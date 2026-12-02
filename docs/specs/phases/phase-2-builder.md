@@ -1881,9 +1881,26 @@ interface AiProviderDef {
 
 ### P2-T17d — İstemden yeni form
 - [ ] Durum
-- Bağımlılık: P2-T17c
+- Bağımlılık: P2-T17c, P2-T17d1, P2-T17d2
 - Referans: §2.12, `07 §4.4, §4.8`
 - İş: Galeriden istemli üretim, dil ve mod seçimi, önizleme ve kullanıcının onayıyla kaydetme.
+
+### P2-T17d1 — Üretim önerisini atomik kaydet
+- [x] Durum
+- Bağımlılık: P2-T17c
+- Referans: §2.12, `07 §4.4, §4.8`, ADR 0291
+- Dosyalar: Üretim sonucu ve form kaynak şeması, normal form oluşturma ve taslak kaydı, PostgreSQL/HTTP testi
+- İş: Kaydetme isteği onaylanan AI işlemini ve başlangıç taslağını taşır. Yetkiyi, katalog ve hook sonucunu denetle. Formu ve işlem geçmişini tek transaction ile aç.
+- Kabul kriterleri: Onaydan önce satır yok. Önizleme ile kaydedilen taslak eşit. Bozuk veya değişmiş öneride kayıt yok. Aynı anahtarla tekrar tek form döndürür.
+- Doğrulama: İki gerçek PostgreSQL/HTTP senaryosu normal oluşturmayı, yetki ve hook reddini, sıfır yarım kaydı, önizlemeyle aynı taslağı, ters op ve makbuzu doğruladı. Eşzamanlı aynı onay tek form üretti. `pnpm verify --maxWorkers=2` ile 1.678 test ve SDK API denetimi geçti.
+
+
+### P2-T17d2 — AI ile form oluşturma dialogu
+- [ ] Durum
+- Bağımlılık: P2-T17d1
+- Referans: §2.12, `07 §4.4, §4.8`, ADR 0291
+- İş: Yeni formda AI kaynağı, istem, dil ve mod seçimi, iptal edilebilir hazırlık, gerçek form önizlemesi ve açık onay.
+- Kabul kriterleri: Masaüstü ve 390 pikselde form akıcı biçimde oluşturulur. Kullanıcı önizlemede formu görür ve onaydan sonra editöre geçer.
 
 ### P2-T17e — Düzenleyicide AI komutu ve öneri inceleme
 - [ ] Durum
