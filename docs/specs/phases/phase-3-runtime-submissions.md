@@ -464,10 +464,10 @@ interface ThemeTokens {
 - Doğrulama: Altı hedef Chromium, PostgreSQL ve otomatik kayıt testi, 1.710 genel test ve SDK API raporu geçti.
 
 ### P3-T02f — Dolduran oturumu temizliği
-- [ ] Durum
+- [?] Durum
 - Bağımlılık: P3-T02d, P3-T02e
-- Referans: §2.2, §2.16
-- İş: Süresi dolmuş oturumlar ve taslaklar için temizlik politikası ve iş.
+- Referans: §2.2, §2.16, ADR 0324
+- İş: Süresi dolmuş oturumlarda 30 günlük bekleme sonrası taslak ve doğrulama kaydını isteğe bağlı temizle. İzin kararı bekleniyor.
 
 ### P3-T03 — `apps/runtime`
 - [ ] Durum
