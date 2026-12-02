@@ -247,6 +247,9 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `GET /api/v1/forms/:id` | `forms:read` | Meta + `draftRev` |
 | `PATCH /api/v1/forms/:id` | `forms:edit` | Başlık, slug, workspace, tema |
 | `DELETE /api/v1/forms/:id` | `forms:delete` | Yumuşak silme |
+| `GET /api/v1/forms/:id/media` | `forms:read` | Formun çalışma alanındaki temiz görseller, `?cursor&limit`, `{ items: FileRef[], nextCursor }` |
+| `POST /api/v1/forms/:id/media` | `forms:edit` | En çok 8 MiB PNG, JPEG veya WebP gövdesi, `X-WF-Filename` UTF-8 yüzde kodlanmış dosya adı, isteğe bağlı `Idempotency-Key`. `201`, `{ file: FileRef, status }`. |
+| `GET /api/v1/forms/:id/media/:fileId/url` | `forms:read` | Aynı çalışma alanındaki temiz görsele imzalı `{ url, expiresAt }` |
 | `GET /api/v1/forms/:id/draft` | `forms:read` | `{ schema, rev }` |
 | `POST /api/v1/forms/:id/ops` | `forms:edit` | `{ baseRev, tx: { txId, source, label?, mode?, ops } }` → `{ rev, applied, transformed, rejected }` (realtime yoksa HTTP yolu) |
 | `GET /api/v1/forms/:id/ops?sinceRev=` | `forms:read` | Kaçırılan op'lar |
@@ -346,6 +349,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `POST /api/public/v1/uploads`, `HEAD/PATCH/DELETE /api/public/v1/uploads/:id` | session | tus 1.0 oluşturma, konum sorgulama, ekleme ve iptal |
 | `OPTIONS /api/public/v1/uploads` | — | tus sürümü, uzantılar ve azami dosya boyutu |
 | `GET /api/public/v1/sessions/:id/attachments/:fileId/url` | session | Oturumun kendi `clean` eki için `{ url, expiresAt }`. `?disposition=inline` izinli türlerde önizleme ister. |
+| `GET /api/public/v1/sessions/:id/media/:fileId/url` | session | Oturumun sabitlenmiş yayın sürümüne bağlı temiz görselin önizleme adresi |
 | `DELETE /api/public/v1/sessions/:id/attachments/:fileId` | session | Taslağın tamamlanmış ekini çıkarır (204). Bkz. [ADR 0344](../adr/0344-remove-respondent-attachments.md). |
 | `POST /api/public/v1/sessions/:id/submit` | session | `{ values, visitedPages, honeypot?, clientDurationMs }` → `{ submissionId, number, confirmation, editToken?, pdfUrl? }` |
 | `GET /api/public/v1/edit/:editToken` | token | Düzenleme bootstrap'ı |

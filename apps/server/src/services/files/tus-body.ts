@@ -6,8 +6,11 @@ function invalidLength(): never {
   throw new TusProtocolError(400, 'upload.content_length', 'Upload data does not match Content-Length')
 }
 
-export async function readUploadChunk(request: Request, expected?: number, remaining = maxUploadChunk): Promise<Uint8Array> {
-  const maximum = Math.min(maxUploadChunk, remaining)
+export function readUploadChunk(request: Request, expected?: number, remaining = maxUploadChunk) {
+  return readBoundedUpload(request, Math.min(maxUploadChunk, remaining), expected, () => requireTusChunkType(request.headers))
+}
+
+export async function readBoundedUpload(request: Request, maximum: number, expected?: number, checkChunk?: () => void): Promise<Uint8Array> {
   if (expected !== undefined && expected > maximum) throw new TusProtocolError(413, 'upload.size', 'Upload data exceeds the available size')
   if (!request.body) {
     if (expected !== undefined && expected !== 0) return invalidLength()
@@ -26,7 +29,7 @@ export async function readUploadChunk(request: Request, expected?: number, remai
       signal.throwIfAborted()
       if (chunk.done) break
       if (chunk.value.byteLength === 0) continue
-      requireTusChunkType(request.headers)
+      checkChunk?.()
       const end = received + chunk.value.byteLength
       if (end > maximum) throw new TusProtocolError(413, 'upload.size', 'Upload data exceeds the available size')
       if (end > bytes.byteLength) return invalidLength()

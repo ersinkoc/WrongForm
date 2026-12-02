@@ -131,6 +131,7 @@ interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stre
 
 - Anahtar düzeni: `t/<tenantId>/<yyyy>/<mm>/<fileId>`. Dosya ve aktarım kayıtları tenant ve ilk dolduran oturumunu taşıyan yabancı anahtarlarla ilişkilendirilir. Bkz. [ADR 0331](../../adr/0331-private-upload-records.md). Yerel sürücü akış, atomik tam yazım ve kayıtlı konumdan devam destekler. Bkz. [ADR 0333](../../adr/0333-local-stream-storage.md).
 - **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`. Dolduran, geçerli taslak oturumundaki kendi `clean` ekine bağlantı alabilir. Yönetim API’si gönderiye atanmış ek için formun arşivlenmemiş çalışma alanında `submissions:read` arar. İmzalı uygulama adresi her erişimde etkin tenantı, dosyanın güncel durumunu ve depodaki boyutunu denetler.
+- Form editörünün içerik görseli ve çizim artalanı, formun çalışma alanına ait 8 MiB sınırındaki özel PNG, JPEG ve WebP dosyalarıdır. Yayın erişimi sürüme sabitlenir. Bkz. [ADR 0350](../../adr/0350-workspace-form-media.md).
 - `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
 - Temizlik: Kalıcı kopyası onaylanan aktarımın geçici nesnesi kaldırılır. Ayrı ve varsayılan kapalı sahipsiz dosya işi, hem yükleme hem ilk oturum için 24 saat eşiği uygular. Bkz. [ADR 0342](../../adr/0342-private-upload-retention.md).
 - `antivirus-clamav`: clamd `INSTREAM` protokolünün kendi implementasyonu (TCP), 30 sn zaman aşımı; tarayıcı erişilemezse dosya `quarantined` kalır ve iş yeniden denenir.
@@ -834,9 +835,27 @@ interface ThemeTokens {
 
 ### P3-T05b2d3 — Form editöründe özel medya seçimi
 - [ ] Durum
+- Bağımlılık: P3-T05b2d3a, P3-T05b2d3b, P3-T05b2d3c
+- Referans: §2.6, `04 §7`, ADR 0350
+
+### P3-T05b2d3a — Çalışma alanının özel görsel kütüphanesi
+- [x] Durum
 - Bağımlılık: P3-T05b2d2
-- Referans: §2.6, `04 §4.1`
-- İş: Görsel ve çizim arka planı için çalışma alanı yetkili dosya seçimi, yükleme, önizleme ve yayınlanan görüntüleme.
+- Referans: §2.6, `03 §6`, `04 §7`, `07 §4.4`, ADR 0350
+- Kabul kriterleri: Yalnız yetkili formun çalışma alanı listelenir ve yüklenir. PNG, JPEG ve WebP türü, 8 MiB sınırı, onay kancası ve özel içerik kontrolü geçerlidir. Kimlik değiştirilerek başka çalışma alanının görseli imzalanamaz.
+- Doğrulama: 34 hedef test, 1.770 genel test ve SDK API raporu geçti. Gerçek PostgreSQL ve HTTP akışı tür, limit, metaveri, çalışma alanı kapsamı ve URL önizlemesini kapsar.
+
+### P3-T05b2d3b — Editörde dosya seçme ve önizleme
+- [ ] Durum
+- Bağımlılık: P3-T05b2d3a
+- Referans: `04 §7`, ADR 0350
+- Kabul kriterleri: İçerik görseli ile çizim artalanı klavye ve dokunmayla seçilebilir, yüklenebilir, önizlenebilir ve taslaktan kaldırılabilir. Düzenleyici dosya özelliklerini sunucudan alır.
+
+### P3-T05b2d3c — Yayın sürümüne sabitlenmiş görseller
+- [ ] Durum
+- Bağımlılık: P3-T05b2d3a
+- Referans: `03 §6`, `04 §7`, `07 §4.5`, ADR 0350
+- Kabul kriterleri: Yayınlama yalnız çalışma alanının temiz görsellerine izin verir. Dolduran, sürümüne sabitlenmiş görseli geçerli oturumla önizler. Görsel çizim tuvalinde ve ortaya çıkan PNG’de yer alır.
 
 ### P3-T05b2e — Bulut depolama sürücüleri
 - [ ] Durum

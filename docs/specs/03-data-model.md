@@ -364,13 +364,21 @@ core.files (
   id text PK, tenant_id text NOT NULL, adapter text NOT NULL, storage_key text NOT NULL,
   name text NOT NULL, mime text NOT NULL, size bigint NOT NULL, sha256 text,
   status text NOT NULL CHECK (status IN ('uploading','quarantined','clean','rejected','deleted')),
-  owner_type text NOT NULL,            -- respondent_session|submission|theme|template|document|export|gdpr|ai
+  owner_type text NOT NULL,            -- respondent_session|submission|theme|template|document|export|gdpr|ai|form_media
   owner_id text NOT NULL, respondent_session_id text,  -- ilk dolduran oturumu
+  media_workspace_id text,            -- form_media sahibinin çalışma alanı
   scan jsonb, meta jsonb NOT NULL DEFAULT '{}',         -- {width,height,pages}
   created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz,
   UNIQUE (tenant_id, id), UNIQUE (tenant_id, id, respondent_session_id),
   UNIQUE (adapter, storage_key),
-  FOREIGN KEY (tenant_id, respondent_session_id) REFERENCES core.respondent_sessions (tenant_id, id)
+  FOREIGN KEY (tenant_id, respondent_session_id) REFERENCES core.respondent_sessions (tenant_id, id),
+  FOREIGN KEY (tenant_id, media_workspace_id) REFERENCES core.workspaces (tenant_id, id)
+)
+core.form_version_media (
+  tenant_id text NOT NULL, form_id text NOT NULL, version_id text NOT NULL, file_id text NOT NULL,
+  PRIMARY KEY (tenant_id, form_id, version_id, file_id),
+  FOREIGN KEY (tenant_id, form_id, version_id) REFERENCES core.form_versions (tenant_id, form_id, id),
+  FOREIGN KEY (tenant_id, file_id) REFERENCES core.files (tenant_id, id)
 )
 core.uploads (                         -- tus oturumları
   id text PK, tenant_id text NOT NULL, file_id text NOT NULL UNIQUE,

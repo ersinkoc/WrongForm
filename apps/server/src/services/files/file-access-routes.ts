@@ -1,21 +1,18 @@
 import { v } from '@oxog/vld'
-import { resolveInstallationPublicUrl, type DatabasePools, type SqlExecutor } from '@wrongform/kernel'
+import type { DatabasePools } from '@wrongform/kernel'
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
-import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
 import { withRespondentSession } from '../respondent/session-access.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
-import { fileDisposition, privateFileResponse, unavailableFile } from './private-file-response.js'
-import { createSignedFileUrls, fileUrlSeconds } from './signed-url.js'
+import { privateFileResponse, unavailableFile } from './private-file-response.js'
+import { createPrivateFileLinks, fileLinkResponses, fileLinkSchema } from './private-file-links.js'
 import { respondentFileIdSchema } from './tus-protocol.js'
 import type { UploadStorage } from './upload-records.js'
 
 const fileIdParameter: HttpParameter = { in: 'path', name: 'fileId', required: true, schema: respondentFileIdSchema }
 const sessionParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: respondentSessionIdSchema }
 const dispositionParameter: HttpParameter = { in: 'query', name: 'disposition', required: false, schema: v.enum(['attachment', 'inline']) }
-const fileGrantResponses = { 200: { description: 'Short-lived file link', schema: v.strictObject({ url: v.string(), expiresAt: v.string() }) } }
-const fileLinkSchema = v.strictObject({ storageKey: v.string(), name: v.string(), mime: v.string() })
 const privateFileSchema = fileLinkSchema.extend({
   size: v.number().int().nonnegative(), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
 })
@@ -27,21 +24,8 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
   readonly masterKey: Uint8Array
   readonly publicUrl: string
 }): readonly HttpRoute[] {
-  const signer = createSignedFileUrls(masterKey, publicUrl)
-  const fallback = new URL(publicUrl)
+  const links = createPrivateFileLinks(storage.driver, masterKey, publicUrl)
   const withScope = withFormScope(kernel)
-
-  async function issueLink(tx: SqlExecutor, request: Request, row: unknown, tenantId: string, fileId: string, now: Date) {
-    if (!row) return unavailableFile()
-    const file = fileLinkSchema.parse(row)
-    const disposition = fileDisposition(file.mime, new URL(request.url).searchParams.get('disposition'))
-    const grant = { tenantId, fileId, disposition }
-    const signed = storage.driver.presignGet
-      ? { url: await storage.driver.presignGet(file.storageKey, { expiresInSeconds: fileUrlSeconds, filename: file.name, disposition }),
-        expiresAt: new Date(now.getTime() + fileUrlSeconds * 1_000).toISOString() }
-      : signer.issue(grant, now, await resolveInstallationPublicUrl(tx, fallback))
-    return jsonResponse(signed, 200, { 'Cache-Control': 'private, no-store' })
-  }
 
   const download: Pick<HttpRoute, 'path' | 'parameters' | 'handler'> = {
     path: '/files/{fileId}', parameters: [fileIdParameter],
@@ -52,7 +36,7 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
       const [signature, extraSignature] = searchParams.getAll('sig')
       if (extraExpiry !== undefined || extraSignature !== undefined) return unavailableFile()
       const { now } = kernel.requests.require()
-      const grant = signer.verify(fileId, expiry ?? null, signature ?? null, now)
+      const grant = links.verify(fileId, expiry ?? null, signature ?? null, now)
       if (!grant) return unavailableFile()
       const [row] = await database.withTenant(grant.tenantId, tx => tx.query(`
         SELECT f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256
@@ -66,7 +50,7 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
   return [{
     path: '/api/public/v1/sessions/{id}/attachments/{fileId}/url', method: 'get', operationId: 'getRespondentAttachmentLink',
     summary: 'Get a link to a clean attachment in the current respondent session',
-    parameters: [sessionParameter, fileIdParameter, dispositionParameter], responses: fileGrantResponses,
+    parameters: [sessionParameter, fileIdParameter, dispositionParameter], responses: fileLinkResponses,
     async handler({ request, params }) {
       const sessionId = respondentSessionIdSchema.parse(params.id)
       const fileId = respondentFileIdSchema.parse(params.fileId)
@@ -78,13 +62,13 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
           WHERE tenant_id = $1 AND id = $2 AND adapter = $3 AND status = 'clean' AND sha256 IS NOT NULL
             AND owner_type = 'respondent_session' AND owner_id = $4 AND respondent_session_id = $4
         `, [tenantId, fileId, storage.name, respondent.session.id])
-        return issueLink(tx, request, file, tenantId, fileId, now)
+        return links.issue(tx, file, { tenantId, fileId }, new URL(request.url).searchParams.get('disposition'), now)
       })
     },
   }, {
     path: '/api/v1/files/{fileId}/url', method: 'get', operationId: 'getSubmissionFileLink',
     summary: 'Get a link to a clean submission attachment', authentication: 'required',
-    parameters: [fileIdParameter, dispositionParameter], responses: fileGrantResponses,
+    parameters: [fileIdParameter, dispositionParameter], responses: fileLinkResponses,
     async handler({ request, params }) {
       const fileId = respondentFileIdSchema.parse(params.fileId)
       return withScope(async (tx, scope) => {
@@ -97,7 +81,7 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
           WHERE f.tenant_id = $1 AND f.id = $2 AND f.adapter = $3 AND f.status = 'clean' AND f.sha256 IS NOT NULL
             AND f.owner_type = 'submission' AND ($4::text[] IS NULL OR w.id = ANY($4))
         `, [scope.tenantId, fileId, storage.name, workspaces])
-        return issueLink(tx, request, file, scope.tenantId, fileId, scope.now)
+        return links.issue(tx, file, { tenantId: scope.tenantId, fileId }, new URL(request.url).searchParams.get('disposition'), scope.now)
       })
     },
   }, {

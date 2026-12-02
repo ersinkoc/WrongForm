@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto'
 import { WfError, type SqlExecutor, type WrongformKernel } from '@wrongform/kernel'
 import type { StoredRespondent } from '../respondent/session-access.js'
+import { storeCanonicalFile } from './canonical-file.js'
 import { stripImageMetadata } from './exif-strip.js'
 import { identifyUpload, UploadMediaMismatch, type StoredFileSource } from './sniff.js'
 import { checkUploadType, removeRespondentAttachment, uploadPolicy, uploadStagingKey, type UploadRecord, type UploadStorage } from './upload-records.js'
@@ -49,21 +49,6 @@ function emptyBody(): ReadableStream<Uint8Array> {
   return new ReadableStream({ start(controller) { controller.close() } })
 }
 
-async function storeCanonical(storage: UploadStorage, record: UploadRecord, body: ReadableStream<Uint8Array>): Promise<string> {
-  const digest = createHash('sha256')
-  const hashed = body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
-      digest.update(chunk)
-      controller.enqueue(chunk)
-    },
-  }))
-  try { await storage.driver.put(record.storageKey, hashed, { size: record.size, mime: record.mime }) } catch (error) {
-    void hashed.cancel(error).catch(() => {})
-    throw error
-  }
-  return digest.digest('hex')
-}
-
 export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>): UploadFinalizer {
   const { outbox } = kernel.events
   if (!outbox) throw new WfError('server.infrastructure_unavailable', 'Upload completion requires the event outbox')
@@ -96,7 +81,7 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
       } else {
         completed = { ...record, mime, size, status: review.action === 'quarantine' ? 'quarantined' : 'clean' }
         const body = sanitized?.stream() ?? (size === 0 ? emptyBody() : await storage.driver.get(uploadStagingKey(record)))
-        sha256 = await storeCanonical(storage, completed, body)
+        sha256 = await storeCanonicalFile(storage.driver, completed, body)
       }
     } catch (error) {
       if (!(error instanceof UploadMediaMismatch) && !(error instanceof WfError && error.code === 'validation.upload_type')) throw error

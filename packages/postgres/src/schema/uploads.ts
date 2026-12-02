@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { bigint, check, foreignKey, index, text, unique } from 'drizzle-orm/pg-core'
 import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
-import { tenants } from './identity.js'
+import { tenants, workspaces } from './identity.js'
 import { respondentSessions } from './respondent.js'
 
 export const files = core.table('files', {
@@ -14,13 +14,14 @@ export const files = core.table('files', {
   size: bigint('size', { mode: 'bigint' }).notNull(),
   sha256: text('sha256'),
   status: text('status', { enum: ['uploading', 'quarantined', 'clean', 'rejected', 'deleted'] }).notNull(),
-  ownerType: text('owner_type', { enum: ['respondent_session', 'submission', 'theme', 'template', 'document', 'export', 'gdpr', 'ai'] }).notNull(),
+  ownerType: text('owner_type', { enum: ['respondent_session', 'submission', 'theme', 'template', 'document', 'export', 'gdpr', 'ai', 'form_media'] }).notNull(),
   ownerId: text('owner_id').notNull(),
   respondentSessionId: text('respondent_session_id'),
   scan: jsonObject('scan'),
   meta: jsonObject('meta').notNull().default({}),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   expiresAt: timestamptz('expires_at'),
+  mediaWorkspaceId: text('media_workspace_id'),
 }, table => [
   check('files_id_check', sql`${table.id} ~ '^fil_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('files_adapter_check', sql`${table.adapter} <> ''`),
@@ -29,7 +30,7 @@ export const files = core.table('files', {
   check('files_size_check', sql`${table.size} >= 0`),
   check('files_sha256_check', sql`${table.sha256} ~ '^[0-9a-f]{64}$'`),
   check('files_status_check', sql`${table.status} IN ('uploading','quarantined','clean','rejected','deleted')`),
-  check('files_owner_type_check', sql`${table.ownerType} IN ('respondent_session','submission','theme','template','document','export','gdpr','ai')`),
+  check('files_owner_type_check', sql`${table.ownerType} IN ('respondent_session','submission','theme','template','document','export','gdpr','ai','form_media')`),
   check('files_owner_id_check', sql`${table.ownerId} <> ''`),
   check('files_scan_check', sql`jsonb_typeof(${table.scan}) = 'object'`),
   check('files_meta_check', sql`jsonb_typeof(${table.meta}) = 'object'`),
@@ -42,7 +43,14 @@ export const files = core.table('files', {
   unique('files_adapter_storage_key_key').on(table.adapter, table.storageKey),
   foreignKey({ name: 'files_respondent_session_fkey', columns: [table.tenantId, table.respondentSessionId],
     foreignColumns: [respondentSessions.tenantId, respondentSessions.id] }),
+  check('files_media_owner_check', sql`(${table.ownerType} <> 'form_media' AND ${table.mediaWorkspaceId} IS NULL)
+    OR (${table.ownerType} = 'form_media' AND ${table.mediaWorkspaceId} IS NOT NULL AND ${table.ownerId} = ${table.mediaWorkspaceId}
+      AND ${table.respondentSessionId} IS NULL AND ${table.expiresAt} IS NULL)`),
+  foreignKey({ name: 'files_media_workspace_fkey', columns: [table.tenantId, table.mediaWorkspaceId],
+    foreignColumns: [workspaces.tenantId, workspaces.id] }),
   index('files_owner_idx').on(table.tenantId, table.ownerType, table.ownerId),
+  index('files_clean_media_workspace_idx').on(table.tenantId, table.mediaWorkspaceId, table.id)
+    .where(sql`${table.ownerType} = 'form_media' AND ${table.status} = 'clean'`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 

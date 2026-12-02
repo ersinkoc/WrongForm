@@ -10,7 +10,7 @@ const base64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
 const metadataKey = /^[!-~]+$/u
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const mimePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/u
-const nameSchema = v.string().min(1).max(255)
+export const uploadFileNameSchema = v.string().min(1).max(255)
   .refine(name => name.trim().length > 0 && name !== '.' && name !== '..' && !/[\p{Cc}/\\]/u.test(name), 'Expected a file name.')
 const mimeSchema = v.string().max(255).refine(mime => mime === '' || mimePattern.test(mime), 'Expected a MIME type.')
 export const respondentFileIdSchema = v.string().regex(/^fil_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -103,7 +103,7 @@ export function parseTusCreation(headers: Headers): TusCreation {
   }
   const metadata = parseMetadata(headers.get('upload-metadata'))
   const fieldKey = dataKeySchema.safeParse(metadata.get('fieldKey'))
-  const name = nameSchema.safeParse(metadata.get('name'))
+  const name = uploadFileNameSchema.safeParse(metadata.get('name'))
   const mime = mimeSchema.safeParse(metadata.get('mime')?.toLowerCase() ?? '')
   const size = metadata.get('size')
   const replaceFileId = metadata.get('replaceFileId')

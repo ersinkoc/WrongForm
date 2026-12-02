@@ -1,0 +1,28 @@
+import { v } from '@oxog/vld'
+import { resolveInstallationPublicUrl, type SqlExecutor, type StorageDriver } from '@wrongform/kernel'
+import { jsonResponse } from '../../http/json.js'
+import { fileDisposition, unavailableFile } from './private-file-response.js'
+import { createSignedFileUrls, fileUrlSeconds, type FileUrlGrant } from './signed-url.js'
+
+export const fileLinkResponses = { 200: { description: 'Short-lived file link', schema: v.strictObject({ url: v.string(), expiresAt: v.string() }) } }
+export const fileLinkSchema = v.strictObject({ storageKey: v.string(), name: v.string(), mime: v.string() })
+export const privateFileHeaders = { 'Cache-Control': 'private, no-store' }
+
+export function createPrivateFileLinks(driver: StorageDriver, masterKey: Uint8Array, publicUrl: string) {
+  const signer = createSignedFileUrls(masterKey, publicUrl)
+  const fallback = new URL(publicUrl)
+  return {
+    verify: signer.verify,
+    async issue(tx: SqlExecutor, row: unknown, scope: Omit<FileUrlGrant, 'disposition'>, requested: string | null, now: Date) {
+      if (!row) return unavailableFile()
+      const file = fileLinkSchema.parse(row)
+      const disposition = fileDisposition(file.mime, requested)
+      const grant = { ...scope, disposition }
+      const signed = driver.presignGet
+        ? { url: await driver.presignGet(file.storageKey, { expiresInSeconds: fileUrlSeconds, filename: file.name, disposition }),
+          expiresAt: new Date(now.getTime() + fileUrlSeconds * 1_000).toISOString() }
+        : signer.issue(grant, now, await resolveInstallationPublicUrl(tx, fallback))
+      return jsonResponse(signed, 200, privateFileHeaders)
+    },
+  }
+}

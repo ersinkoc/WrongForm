@@ -104,6 +104,7 @@ const coreFiles = [
   '0035_upload_termination.sql',
   '0036_upload_completion.sql',
   '0037_upload_staging_cleanup.sql',
+  '0038_form_media.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {
