@@ -1,0 +1,123 @@
+import { v } from '@oxog/vld'
+import { createRegistryCatalog, emptySchema } from '@wrongform/kernel'
+import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
+import { expect, test, vi } from 'vitest'
+import { createBuilderAiLoop } from './builder-loop.js'
+import type { BuilderAiInput } from './builder-loop.js'
+import type { AiGatewayScope } from './gateway.js'
+
+const scope = { tenantId: 'fixture', requestId: 'builder-fixture' }
+const registries = createRegistryCatalog(() => new Set(['sample']))
+const contribution = { name: 'text', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'string',
+  ai: { description: 'Short text' } }
+registries.fields.registerForReload('sample', contribution)
+const enabled = new Set(['sample'])
+
+function fixture(...streams: readonly AiChunk[][]) {
+  const available = [...streams]
+  const chat = vi.fn<(scope: AiGatewayScope, request: AiChatRequest) => AsyncIterable<AiChunk>>(async function* () {
+    const next = available.shift() ?? []
+    yield* next
+  })
+  return { chat, run: createBuilderAiLoop({ registries, gateway: { chat } }) }
+}
+
+function input(feature: BuilderAiInput['feature'] = 'builder.edit'): BuilderAiInput {
+  return { feature, instruction: 'Ask for the spouse name when married.', locale: 'en', enabled,
+    draft: { schema: { ...emptySchema('en'), pages: [{ id: 'pg_01', children: [] }] }, rev: 17, title: 'Family details' } }
+}
+
+function add(key: string, logic?: { visible: string }, index = 0) {
+  return { kind: 'node.insert', parent: { page: 'pg_01' }, index, descendants: [], node: {
+    id: '$new:' + key, kind: 'field', type: 'sample/text', typeVersion: 1, key, props: {}, label: { en: key },
+    layout: { span: 12 }, ...(logic && { logic }),
+  } }
+}
+
+function calls(value: object): AiChunk[] {
+  const payload = JSON.stringify(value)
+  const middle = Math.floor(payload.length / 2)
+  return [
+    { type: 'toolCall', id: 'tool-one', name: 'propose_changes', inputDelta: payload.slice(0, middle) },
+    { type: 'toolCall', id: 'tool-one', inputDelta: payload.slice(middle) },
+    { type: 'usage', inputTokens: 10, outputTokens: 3 },
+    { type: 'done' },
+  ]
+}
+
+async function collect<T>(stream: AsyncIterable<T>) {
+  const results: T[] = []
+  for await (const event of stream) results.push(event)
+  return results
+}
+
+test('retries schema and WFX diagnostics and returns an unapplied proposal', async () => {
+  const request = input()
+  const original = structuredClone(request.draft.schema)
+  const good = { summary: 'Add conditional spouse name', ops: [add('marital_status'), add('spouse_name', { visible: "marital_status == 'married'" }, 1)] }
+  const { run, chat } = fixture(
+    calls({ summary: 'Missing required operations', ops: [{ kind: 'node.insert', index: -1 }] }),
+    calls({ summary: 'Wrong expression', ops: [add('spouse_name', { visible: "unknown_status == 'married'" })] }),
+    calls(good),
+  )
+  const events = await collect(run(scope, request))
+  expect(events.map(event => event.type)).toEqual(['attempt', 'attempt', 'attempt', 'proposal', 'done'])
+  const proposal = events.find(event => event.type === 'proposal')
+  expect(proposal?.transaction).toMatchObject({ baseRev: 17, source: 'ai', label: good.summary })
+  expect(proposal?.transaction.ops).toHaveLength(2)
+  expect(Object.values(proposal?.preview.nodes ?? {})).toMatchObject([
+    { kind: 'field', key: 'marital_status' }, { kind: 'field', key: 'spouse_name', logic: { visible: "marital_status == 'married'" } },
+  ])
+  expect(request.draft.schema).toEqual(original)
+  expect(chat).toHaveBeenCalledTimes(3)
+  expect(chat.mock.calls[0]?.[1]).toMatchObject({ feature: 'builder.edit', stream: true, toolChoice: { name: 'propose_changes' } })
+  expect(chat.mock.calls[1]?.[1].messages.at(-1)?.content).toEqual(expect.stringContaining('index'))
+  expect(chat.mock.calls[2]?.[1].messages.at(-1)?.content).toEqual(expect.stringContaining('expr.unknown_ref'))
+})
+
+test('applies exactly three attempts and reports the operation error without modifying the input', async () => {
+  const request = input('builder.generate')
+  const bad = { summary: 'Bad placement', ops: [add('spouse_name', undefined, 900)] }
+  const { run, chat } = fixture(
+    [{ type: 'toolCall', id: 'malformed', name: 'propose_changes', inputDelta: '{' }, { type: 'done' }],
+    calls(bad), calls(bad),
+  )
+  await expect(collect(run(scope, request))).rejects.toMatchObject({ code: 'ai.proposal_invalid' })
+  expect(chat).toHaveBeenCalledTimes(3)
+  expect(chat.mock.calls[1]?.[1].messages.at(-1)?.content).toEqual(expect.stringContaining('invalid JSON'))
+  expect(chat.mock.calls[2]?.[1].messages.at(-1)?.content).toEqual(expect.stringContaining('invalid_index'))
+  expect(request.draft.schema.nodes).toEqual({})
+})
+
+test('rejects multiple calls and disabled types before returning a proposal', async () => {
+  const valid = calls({ summary: 'Contact form', ops: [add('contact')] })
+  const duplicate = [...valid.slice(0, 2), { type: 'toolCall', id: 'tool-two', name: 'propose_changes', inputDelta: '{}' },
+    { type: 'done' }] satisfies AiChunk[]
+  const { run, chat } = fixture(duplicate, valid, valid)
+  const request = { ...input('builder.generate'), enabled: new Set<string>() }
+  await expect(collect(run(scope, request))).rejects.toMatchObject({ code: 'ai.proposal_invalid' })
+  expect(chat.mock.calls[1]?.[1].messages.at(-1)?.content).toEqual(expect.stringContaining('exactly one'))
+  expect(chat.mock.calls[2]?.[1].messages.at(-1)?.content).toEqual(expect.stringContaining('type.unknown'))
+  expect(request.draft.schema.nodes).toEqual({})
+})
+
+test('streams chat without edits and uses automatic tool selection', async () => {
+  const { run, chat } = fixture([{ type: 'text', delta: 'Try a condition' }, { type: 'text', delta: ' on the field.' }, { type: 'done' }])
+  await expect(collect(run(scope, { ...input('builder.chat'), history: [{ role: 'user', content: 'What is WFX?' }] }))).resolves.toEqual([
+    { type: 'attempt', number: 1 }, { type: 'text', delta: 'Try a condition' }, { type: 'text', delta: ' on the field.' }, { type: 'done' },
+  ])
+  expect(chat).toHaveBeenCalledExactlyOnceWith(scope, expect.objectContaining({ feature: 'builder.chat', toolChoice: 'auto',
+    messages: expect.arrayContaining([{ role: 'user', content: 'What is WFX?' }]) }))
+})
+
+test('does not retry after cancellation while a response is streaming', async () => {
+  const { run, chat } = fixture([{ type: 'text', delta: 'Partial' }, { type: 'done' }], calls({ summary: 'Unexpected', ops: [] }))
+  const cancel = new AbortController()
+  const stream = run(scope, { ...input('builder.chat'), signal: cancel.signal })
+  const iterator = stream[Symbol.asyncIterator]()
+  await iterator.next()
+  expect((await iterator.next()).value).toEqual({ type: 'text', delta: 'Partial' })
+  cancel.abort()
+  await expect(iterator.next()).rejects.toMatchObject({ name: 'AbortError' })
+  expect(chat).toHaveBeenCalledTimes(1)
+})

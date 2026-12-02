@@ -1852,9 +1852,27 @@ interface AiProviderDef {
 
 ### P2-T17c — Öneri doğrulaması ve SSE
 - [ ] Durum
-- Bağımlılık: P2-T17b
+- Bağımlılık: P2-T17b, P2-T17c1, P2-T17c2
 - Referans: §2.12, `07 §4.8`, ADR 0271
 - İş: Kota denetimli öneriyi kopyada doğrula. İzinli üretim, düzenleme ve sohbet istemlerini sunucu taslağıyla akıt. İptal ve hata durumlarını ilet.
+
+### P2-T17c1 — Öneriyi taslak kopyasında doğrula
+- [x] Durum
+- Bağımlılık: P2-T17b
+- Referans: §2.12, ADR 0271, ADR 0289
+- Dosyalar: Sunucu builder AI doğrulama döngüsü ve deterministik sağlayıcı testleri
+- İş: Sağlayıcı metnini ve araç parçalarını tüket. VLD, Op ve WFX hatalarını en fazla üç denemede gider. Geçerli öneriyi taslak kopyası ve kaynak revizyonlu işlemle ilet.
+- Kabul kriterleri: Bozuk şekil ile yanlış WFX sağlayıcıya geri bildirilir. Başarılı öneri asıl taslağa yazılmaz. Üç geçersiz sonuç sonlanır. Sohbet metni değişiklik olmadan akabilir ve iptal tekrar çağrısını keser.
+- Doğrulama: Beş deterministik sağlayıcı testi VLD ve WFX düzeltmesini, bozuk JSON ve Op reddini, üçüncü denemeyi, kopyayı, etkin olmayan tipi, salt sohbeti ve iptali sınadı. `pnpm verify --maxWorkers=2` ile 1.677 test ve SDK API denetimi geçti.
+
+
+### P2-T17c2 — İzinli HTTP öneri akışları
+- [ ] Durum
+- Bağımlılık: P2-T17c1
+- Referans: §2.12, `07 §4.8`
+- Dosyalar: HTTP rotaları ve SSE sözleşmesi, PostgreSQL/HTTP senaryosu
+- İş: Üretim, düzenleme ve sohbet uçlarını izin, sunucu taslağı, istek iptali ve tenant kotasına bağla.
+- Kabul kriterleri: Yabancı form ve izinsiz alan çağrısı sağlayıcıya gitmez. Üç uç akış verir. Taslak revizyonu öneri üretirken değişmez.
 
 ### P2-T17d — İstemden yeni form
 - [ ] Durum
