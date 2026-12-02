@@ -845,7 +845,7 @@ interface ThemeTokens {
 - İş: S3 ve Azure adaptörleri, devamlı yüklemeye uygun saklama.
 
 ### P3-T05b2f — Geçici aktarım ve sahipsiz dosya temizliği
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2f1, P3-T05b2f2
 - Referans: §2.6, ADR 0342
 - İş: Geçici aktarım kopyası ve ayrı, varsayılan kapalı sahipsiz dosya işi.
@@ -858,10 +858,11 @@ interface ThemeTokens {
 - Doğrulama: 17 hedef PostgreSQL, pgboss ve migration testi, 1.767 genel test ve SDK API raporu geçti.
 
 ### P3-T05b2f2 — Süresi dolmuş sahipsiz yüklemeler
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2b3, P3-T05b2f1
 - Referans: §2.6, ADR 0342
 - Kabul kriterleri: Kurulum açıkça etkinleştirdiğinde, hem oturum hem aktarım en az 24 saat önce dolmuş ve kalıcı sahipliği bulunmayan dosya nesneleri ve kayıtları temizlenir.
+- Doğrulama: 34 hedef test, 1.770 genel test ve SDK API raporu geçti. PostgreSQL testi her iki süre eşiğini, kalıcı sahipliği, ertelenmiş yabancı anahtarı ve kapalı varsayılanı kapsar.
 
 ### P3-T06 — `antivirus-clamav`
 - [ ] Durum

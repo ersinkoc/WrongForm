@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { createWrongformKernel, emptySchema, newId, runCoreMigrations, type DatabasePool, type DatabasePools } from '@wrongform/kernel'
-import { createHttpApp, createLocalStorage, createRespondentUploadRoutes, createUploadStagingCleanup, identifyAccessLink, startRespondentSession, startServer, startUploadStagingCleanupWorker, type HttpApp } from '@wrongform/server'
+import { createHttpApp, createLocalStorage, createRespondentUploadRoutes, createUploadStagingCleanup, identifyAccessLink, startRespondentSession, startServer, startOrphanUploadCleanupWorker, startUploadStagingCleanupWorker, type HttpApp } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
@@ -41,6 +41,7 @@ interface UploadFixture {
   readonly sessionId: string
   readonly otherToken: string
   readonly otherSessionId: string
+  readonly issue: () => Promise<{ token: string; sessionId: string }>
 }
 
 async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFixture) => Promise<void>, cleanupStaging = false) {
@@ -62,9 +63,12 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
       VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{}',0,'test')`, [versionId, tenantId, formId, schema])
     await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
     const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' }) ?? expect.unreachable('Missing public link')
-    const respondent = await startRespondentSession({ database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null })
-    const stranger = await startRespondentSession({ database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null })
-    if (respondent.kind !== 'started' || stranger.kind !== 'started') return expect.unreachable('Missing respondent session')
+    async function issue() {
+      const result = await startRespondentSession({ database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null })
+      if (result.kind !== 'started') return expect.unreachable('Missing respondent session')
+      return { token: result.token, sessionId: result.session.id }
+    }
+    const [respondent, stranger] = await Promise.all([issue(), issue()])
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} },
       enabledPluginIds: () => new Set(['upload-fixture']) })
     try {
@@ -83,8 +87,8 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
           ...(cleanupStaging && { stagingCleanup: createUploadStagingCleanup(database, storage) }),
         }),
       })
-      await use({ app, pool, database, databaseUrl, storage, tenantId, token: respondent.token, sessionId: respondent.session.id,
-        otherToken: stranger.token, otherSessionId: stranger.session.id })
+      await use({ app, pool, database, databaseUrl, storage, tenantId, token: respondent.token, sessionId: respondent.sessionId,
+        otherToken: stranger.token, otherSessionId: stranger.sessionId, issue })
     } finally { await kernel.stop() }
   }) } finally { await rm(root, { recursive: true, force: true }) }
 }
@@ -215,6 +219,73 @@ test.runIf(databaseEnabled)('retains the original until the verified canonical o
         expect(await storage.driver.head(record.canonical)).toEqual({ size: original.length })
         expect((await storedUpload(pool, tenantId, id)).staged_deleted_at).toBeInstanceOf(Date)
       } finally { await stop() }
+    } finally { await queue.close() }
+  }))
+
+test.runIf(databaseEnabled)('runs optional orphan cleanup only after both deadlines and protects locked and durable files', { timeout: 40_000 }, () =>
+  withUploadFixture(false, async ({ app, pool, database, databaseUrl, storage, tenantId, issue }) => {
+    async function storedFixture(uploadHours: number, sessionHours: number, durable = false) {
+      const { token, sessionId } = await issue()
+      const uploaded = await app.fetch(createRequest(token, 'attachment', 'notes.txt', 'text/plain', Buffer.from('file')))
+      expect(uploaded.status).toBe(201)
+      const fileId = uploaded.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing file fixture')
+      const record = await storedUpload(pool, tenantId, fileId)
+      await pool.query(`UPDATE core.respondent_sessions SET started_at = now() - interval '5 days',
+        now_anchor = now() - interval '5 days', last_seen_at = now() - interval '5 days', expires_at = now() - make_interval(hours => $3::int)
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, sessionId, sessionHours])
+      await pool.query('UPDATE core.uploads SET expires_at = now() - make_interval(hours => $3::int) WHERE tenant_id = $1 AND id = $2',
+        [tenantId, record.id, uploadHours])
+      if (durable) await pool.query("UPDATE core.files SET owner_type = 'submission', owner_id = 'durable-record' WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
+      return { ...record, fileId, sessionId }
+    }
+    const expired = await storedFixture(25, 25)
+    const recentUpload = await storedFixture(23, 25)
+    const recentSession = await storedFixture(25, 23)
+    const durable = await storedFixture(25, 25, true)
+    const referenced = await storedFixture(25, 25)
+    await pool.query('CREATE TABLE core.fixture_file_reference (file_id text REFERENCES core.files(id) DEFERRABLE INITIALLY DEFERRED)')
+    await pool.query('INSERT INTO core.fixture_file_reference (file_id) VALUES ($1)', [referenced.fileId])
+    const name = 'core.files.removeOrphanUploads'
+    const queue = new PostgresJobQueue(databaseUrl, () => {})
+    const schedules = () => pool.query('SELECT cron, timezone FROM pgboss.schedule WHERE name = $1', [name])
+    const rows = () => pool.query('SELECT id FROM core.files WHERE tenant_id = $1 ORDER BY id', [tenantId])
+    async function tick(key: string) {
+      const job = await queue.send(name, { kind: 'cron' }, { singletonKey: key, retryLimit: 0 })
+      expect(job).toBeTruthy()
+      await expect.poll(async () => (await pool.query('SELECT state FROM pgboss.job WHERE name = $1 AND id = $2', [name, job]))[0]?.state,
+        { timeout: 6000 }).toBe('completed')
+    }
+    try {
+      await queue.start()
+      const inactive = await startOrphanUploadCleanupWorker(database, queue, storage, false, () => {})
+      expect(await schedules()).toEqual([])
+      expect(await rows()).toHaveLength(5)
+      await inactive()
+      const active = await startOrphanUploadCleanupWorker(database, queue, storage, true, () => {})
+      try {
+        expect(await schedules()).toEqual([{ cron: '30 4 * * *', timezone: 'UTC' }])
+        await pool.transaction(async tx => {
+          await tx.query('SELECT id FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [tenantId, expired.sessionId])
+          await tick('locked-fixture')
+          expect(await rows()).toHaveLength(5)
+          expect(await storage.driver.head(expired.canonical)).toEqual({ size: 4 })
+        })
+        await tick('eligible-fixture')
+        await tick('repeated-fixture')
+        expect(await rows()).toEqual([recentUpload, recentSession, durable, referenced].map(record => ({ id: record.fileId })).sort((a, b) => a.id.localeCompare(b.id)))
+        expect(await pool.query('SELECT id FROM core.uploads WHERE tenant_id = $1 AND id = $2', [tenantId, expired.id])).toEqual([])
+        expect(await storage.driver.head(expired.staged)).toBeNull()
+        expect(await storage.driver.head(expired.canonical)).toBeNull()
+        for (const record of [recentUpload, recentSession, durable, referenced]) {
+          expect(await storage.driver.head(record.staged)).toEqual({ size: 4 })
+          expect(await storage.driver.head(record.canonical)).toEqual({ size: 4 })
+        }
+        expect(await pool.query('SELECT id FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenantId, expired.sessionId]))
+          .toEqual([{ id: expired.sessionId }])
+      } finally { await active() }
+      const disabled = await startOrphanUploadCleanupWorker(database, queue, storage, false, () => {})
+      expect(await schedules()).toEqual([])
+      await disabled()
     } finally { await queue.close() }
   }))
 

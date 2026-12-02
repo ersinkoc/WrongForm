@@ -24,6 +24,7 @@ import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createLocalStorage } from './services/files/local-driver.js'
 import type { UploadStorage } from './services/files/upload-records.js'
 import { createRespondentUploadRoutes } from './services/files/upload-routes.js'
+import { startOrphanUploadCleanupWorker } from './services/files/upload-retention.js'
 import { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
@@ -206,6 +207,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       startDraftHistory: () => startDraftHistoryWorker(database, queue, config.maintenance?.pruneDraftHistory === true),
       startRespondentRetention: () => startRespondentRetentionWorker(database, queue, config.maintenance?.pruneRespondentRecords === true),
       startUploadStagingCleanup: () => startUploadStagingCleanupWorker(database, queue, storage, reportStagingCleanupFailure),
+      startOrphanUploadCleanup: () => startOrphanUploadCleanupWorker(database, queue, storage, config.maintenance?.pruneOrphanUploads === true,
+        () => hookLogger.warn({}, 'Orphan upload cleanup failed')),
       rateLimitCleanup: { limiter: rateLimiter, reportFailure: () => hookLogger.error({}, 'Rate limit cleanup failed') },
     }
     if (httpOptions === null) processOptions = { ...base, mode: 'worker', worker }
