@@ -10,7 +10,7 @@ import { createJobDefinition } from '../jobs/definition.js'
 import type { PluginJobs } from '../jobs/plugin-jobs.js'
 import { createPluginLogger } from '../logging/plugin-logger.js'
 import type { RegistryCatalog, RegistryName } from '../registry/catalog.js'
-import type { Contribution } from '../registry/registry.js'
+import type { Contribution, Registry } from '../registry/registry.js'
 import { createSafeFetch } from '../security/safe-fetch.js'
 import type { SecretStore } from '../security/secrets.js'
 import type { ServiceRegistry } from '../services/registry.js'
@@ -146,8 +146,9 @@ export function createServerContext(
 
   function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders'>, definition: T): void {
     requireSetup()
-    if (reloading) registries[name].registerForReload(id, definition)
-    else registries[name].register(id, definition)
+    const registry: Pick<Registry<Contribution>, 'register' | 'registerForReload'> = registries[name]
+    if (reloading) registry.registerForReload(id, definition)
+    else registry.register(id, definition)
   }
 
   const createLocalStorage = manifest.trust === 'core' ? options.localStorageFactories?.get(id) : undefined

@@ -31,6 +31,15 @@ curl --fail --silent --show-error --header 'Accept: text/html' "$app/admin/" | g
 curl --fail --silent --show-error --output /dev/null "$mail/"
 docker inspect --format '{{json .HostConfig.PortBindings}}' "$(compose ps -q postgres)" |
   node -e 'if (Object.keys(JSON.parse(require("node:fs").readFileSync(0)) ?? {}).length) process.exitCode = 1'
+curl --fail --silent --show-error --request OPTIONS --dump-header - --output /dev/null "$app/api/public/v1/uploads" |
+  tr -d '\r' | grep -qi '^tus-version: 1.0.0$'
+compose exec -T app node --input-type=module -e '
+  import { constants } from "node:fs"
+  import { access, stat } from "node:fs/promises"
+  const root = process.env.WRONGFORM_STORAGE_LOCAL_ROOT
+  await access(root, constants.W_OK)
+  if ((await stat(root)).mode & 0o077) throw new Error("Private storage directory is accessible to other users")
+'
 compose exec -T app node --input-type=module -e '
   if (process.getuid() === 0) throw new Error("Application user is root")
   for (const developmentPackage of ["typescript", "vitest", "@playwright/test", "@oxog/codeguardian"]) {
@@ -57,6 +66,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["core-validators", []],
     ["locale-en", []],
     ["notify-smtp", []],
+    ["storage-local", []],
   ])
   for (const row of rows) {
     const permissions = expected.get(row.id)

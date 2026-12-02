@@ -1,11 +1,12 @@
 import { v } from '@oxog/vld'
-import { toProblem, type DatabasePools, type RequestContextStore } from '@wrongform/kernel'
+import { toProblem, WfError, type DatabasePools, type RequestContextStore, type WrongformKernel } from '@wrongform/kernel'
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { locateRespondentSession, unavailableRespondentSession, withLocatedRespondentSession } from '../respondent/session-access.js'
+import { createUploadFinalizer, type UploadCompletion } from './upload-finalize.js'
 import { readUploadChunk } from './tus-body.js'
 import { parseTusCreation, parseTusPatch, requireTusVersion, tusCapabilities, TusProtocolError, tusVersion } from './tus-protocol.js'
-import { appendUpload, readUploadRecord, reserveUpload, terminateUpload, uploadIdSchema, type UploadRecord, type UploadStorage } from './upload-records.js'
+import { appendUpload, readUploadRecord, reserveUpload, terminateUpload, uploadIdSchema, type UploadStorage } from './upload-records.js'
 
 const path = '/api/public/v1/uploads'
 const resource = `${path}/{id}` as const
@@ -19,12 +20,23 @@ function privateHeaders(): Headers {
   return new Headers({ 'Tus-Resumable': tusVersion, 'Cache-Control': 'no-store' })
 }
 
-function uploadState(record: UploadRecord, status: 200 | 201 | 204): Response {
+function uploadState({ record, issue }: UploadCompletion, status: 200 | 201 | 204, requestId: string): Response {
   const headers = privateHeaders()
   headers.set('Upload-Offset', String(record.offset))
   headers.set('Upload-Expires', record.expiresAt.toUTCString())
   if (status === 201) headers.set('Location', `${path}/${record.id}`)
   if (status === 200) headers.set('Upload-Length', String(record.length))
+  if (record.status === 'clean' || record.status === 'quarantined') {
+    headers.set('X-WF-File-Id', record.fileId)
+    headers.set('X-WF-File-Type', record.mime)
+    headers.set('X-WF-File-Size', String(record.size))
+  }
+  if (record.status !== 'uploading') headers.set('X-WF-File-Status', record.status)
+  if (issue) {
+    headers.set('Content-Type', 'application/problem+json')
+    const payload = toProblem(new WfError(issue, 'The file could not be accepted'), requestId)
+    return Response.json(payload, { status: payload.status, headers })
+  }
   return new Response(null, { status, headers })
 }
 
@@ -43,7 +55,11 @@ function problem(error: unknown, requestId: string): Response {
   return Response.json(payload, { status: payload.status, headers })
 }
 
-const transferHeaders = { 'Tus-Resumable': v.literal(tusVersion), 'Upload-Offset': v.string(), 'Upload-Expires': v.string() }
+const transferHeaders = {
+  'Tus-Resumable': v.literal(tusVersion), 'Upload-Offset': v.string(), 'Upload-Expires': v.string(),
+  'X-WF-File-Id': v.string(), 'X-WF-File-Type': v.string(), 'X-WF-File-Size': v.string(),
+  'X-WF-File-Status': v.enum(['clean', 'quarantined', 'rejected']),
+}
 const versionFailure = { 412: { description: 'Unsupported tus protocol version', headers: { 'Tus-Version': v.literal(tusVersion) } } }
 const resourceFailures = {
   401: { description: 'Missing, expired or invalid form session credential' },
@@ -51,11 +67,13 @@ const resourceFailures = {
   ...versionFailure,
 }
 
-export function createRespondentUploadRoutes({ database, requests, storage }: {
+export function createRespondentUploadRoutes({ database, requests, storage, completion }: {
   readonly database: DatabasePools
   readonly requests: RequestContextStore
   readonly storage: UploadStorage
+  readonly completion?: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>
 }): readonly HttpRoute[] {
+  const finalize = completion && createUploadFinalizer(completion)
   function operation(perform: (event: HttpRequest, proof: Awaited<ReturnType<typeof locateRespondentSession>>) => Promise<Response>) {
     return async (event: HttpRequest) => {
       try {
@@ -90,23 +108,25 @@ export function createRespondentUploadRoutes({ database, requests, storage }: {
         413: { description: 'The file exceeds field or session limits' }, 415: { description: 'Invalid chunk content type' },
         422: { description: 'The published field does not accept this upload' }, ...versionFailure,
       },
-      handler: operation(async ({ request }, proof) => {
+      handler: operation(async ({ request, requestId }, proof) => {
         const input = parseTusCreation(request.headers)
         const bytes = await readUploadChunk(request, input.contentLength, input.length)
         const now = new Date()
-        const record = await withLocatedRespondentSession(database, proof, now, async (tx, respondent) => {
+        const result = await withLocatedRespondentSession(database, proof, now, async (tx, respondent) => {
           const reserved = await reserveUpload(tx, respondent, storage.name, input, now)
-          return appendUpload(tx, respondent, storage, reserved, 0, bytes)
+          const record = await appendUpload(tx, respondent, storage, reserved, 0, bytes)
+          return finalize ? finalize(tx, respondent, storage, record) : { record }
         })
-        return uploadState(record, 201)
+        return uploadState(result, 201, requestId)
       }),
     }, {
       path: resource, method: 'head', operationId: 'readRespondentUploadOffset', summary: 'Read an upload offset', parameters: idParameter, rateLimit,
       responses: { 200: { description: 'Upload length, offset and expiry', headers: { ...transferHeaders, 'Upload-Length': v.string() } }, ...resourceFailures },
-      handler: operation(async ({ params }, proof) => {
+      handler: operation(async ({ params, requestId }, proof) => {
         const now = requests.require().now
         const id = uploadIdSchema.parse(params.id)
-        return withLocatedRespondentSession(database, proof, now, async (tx, respondent) => uploadState(await readUploadRecord(tx, respondent, id, now), 200))
+        const record = await withLocatedRespondentSession(database, proof, now, (tx, respondent) => readUploadRecord(tx, respondent, id, now))
+        return uploadState({ record }, 200, requestId)
       }),
     }, {
       path: resource, method: 'patch', operationId: 'appendRespondentUpload', summary: 'Append a resumable upload chunk', parameters: idParameter, rateLimit,
@@ -114,18 +134,19 @@ export function createRespondentUploadRoutes({ database, requests, storage }: {
         204: { description: 'Chunk written with new offset', headers: transferHeaders }, ...resourceFailures,
         400: { description: 'Malformed offset or content length' }, 408: { description: 'Upload body interrupted' },
         409: { description: 'Offset mismatch' }, 413: { description: 'Chunk larger than its available upload length' },
-        415: { description: 'Invalid chunk content type' },
+        415: { description: 'Invalid chunk content type' }, 422: { description: 'Completed file was rejected' },
       },
-      handler: operation(async ({ request, params }, proof) => {
+      handler: operation(async ({ request, params, requestId }, proof) => {
         const { offset, contentLength } = parseTusPatch(request.headers)
         const bytes = await readUploadChunk(request, contentLength)
         const now = new Date()
         const id = uploadIdSchema.parse(params.id)
         const appended = await withLocatedRespondentSession(database, proof, now, async (tx, respondent) => {
           const record = await readUploadRecord(tx, respondent, id, now, true)
-          return appendUpload(tx, respondent, storage, record, offset, bytes)
+          const next = await appendUpload(tx, respondent, storage, record, offset, bytes)
+          return finalize ? finalize(tx, respondent, storage, next) : { record: next }
         })
-        return uploadState(appended, 204)
+        return uploadState(appended, 204, requestId)
       }),
     }, {
       path: resource, method: 'delete', operationId: 'terminateRespondentUpload', summary: 'Cancel a private upload', parameters: idParameter, rateLimit,

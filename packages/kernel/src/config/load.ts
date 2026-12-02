@@ -19,6 +19,7 @@ const environmentFields = Object.entries({
   DATABASE_POOL_SIZE: ['database.poolSize', 'integer'],
   PLUGINS: ['plugins', 'json'],
   STORAGE_DEFAULT: ['storage.default', 'string'],
+  STORAGE_LOCAL_ROOT: ['storage.localRoot', 'string'],
   SMTP_URL: ['smtp.url', 'string'],
   SMTP_FROM: ['smtp.from', 'string'],
   SECURITY_SESSION_TTL_HOURS: ['security.sessionTtlHours', 'integer'],

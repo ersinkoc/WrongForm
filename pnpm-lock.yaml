@@ -480,6 +480,9 @@ importers:
       '@wrongform/plugin-notify-smtp':
         specifier: workspace:*
         version: link:../plugins/notify-smtp
+      '@wrongform/plugin-storage-local':
+        specifier: workspace:*
+        version: link:../plugins/storage-local
 
   packages/builder-core:
     dependencies:

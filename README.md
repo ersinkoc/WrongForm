@@ -29,7 +29,7 @@ docker compose -f deploy/docker-compose.yml exec -T app wrongform seed-demo \
   --database-url-file /var/lib/wrongform/installation-url
 ```
 
-Compose, PostgreSQL'i kendi ağı içinde tutar. Kurulum anahtarı, veritabanı parolası ve hesap verileri named volume'larda saklanır. Host portunu `WRONGFORM_PORT`, dağıtımın varsayılan dış adresini `WRONGFORM_PUBLIC_URL` ile belirleyebilirsiniz. Sihirbazda kaydedilen adres, dağıtım yeniden başlatıldığında da giriş ve davet bağlantılarında kullanılır. TLS ve proxy ayarlarını dağıtımda yapın. Mailpit'i açmak için `docker compose` komutuna `--profile mail` ekleyin.
+Compose, PostgreSQL'i kendi ağı içinde tutar. Kurulum anahtarı, veritabanı parolası ve hesap verileri named volume'larda saklanır. Yerel form dosyaları özel `files` volume'unda tutulur. Compose dışında mutlak depolama yolunu `storage.localRoot` veya `WRONGFORM_STORAGE_LOCAL_ROOT` ile belirleyebilirsiniz. Host portunu `WRONGFORM_PORT`, dağıtımın varsayılan dış adresini `WRONGFORM_PUBLIC_URL` ile belirleyebilirsiniz. Sihirbazda kaydedilen adres, dağıtım yeniden başlatıldığında da giriş ve davet bağlantılarında kullanılır. TLS ve proxy ayarlarını dağıtımda yapın. Mailpit'i açmak için `docker compose` komutuna `--profile mail` ekleyin.
 
 İsteğe bağlı SMTP alanlarını doldurduğunuzda davetler ve tek kullanımlık giriş bağlantıları e-postayla gönderilir. Mailpit ile yerel deneme için sunucu adresine `smtp://mailpit:1025`, göndericiye `wrongform@example.test` yazın. [Mailpit gelen kutusu](http://localhost:8025/) iletileri gösterir.
 

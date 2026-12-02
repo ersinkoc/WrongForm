@@ -22,6 +22,8 @@ import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createDraftService } from './services/drafts/draft-service.js'
 import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createLocalStorage } from './services/files/local-driver.js'
+import type { UploadStorage } from './services/files/upload-records.js'
+import { createRespondentUploadRoutes } from './services/files/upload-routes.js'
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createFormLinkRoutes } from './services/links/link-routes.js'
@@ -131,6 +133,17 @@ function readiness(database: DatabasePools, kernel: WrongformKernel, config: Wro
   }
 }
 
+function configuredUploadStorage(kernel: WrongformKernel, config: WrongformConfig): UploadStorage | undefined {
+  const { default: name, localRoot } = config.storage
+  if (name !== 'local' || localRoot === undefined) return
+  const adapter = kernel.registries.storage.get('storage-local/local')
+  if (!adapter || kernel.plugins.status(adapter.pluginId)?.state !== 'ready'
+    || !config.plugins.some(plugin => plugin.id === adapter.pluginId && plugin.trust === 'core')) return
+  const driver = adapter.create(adapter.configSchema.parse({ root: localRoot }))
+  if (!driver.append) throw new WfError('plugin.unavailable', 'The configured local storage adapter cannot resume uploads')
+  return { name, driver: { ...driver, append: driver.append.bind(driver) } }
+}
+
 export async function startConfiguredServer(options: ConfiguredServerOptions, signal?: AbortSignal) {
   const { installationPool, database, queue, subscribe, closeInfrastructure, hookLogger, http } = options
   let startedKernel: WrongformKernel | undefined
@@ -204,6 +217,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       }
       const setupRoutes = httpOptions.setupKeyDigest
         ? createSetupRoutes(database, httpOptions.setupKeyDigest, config.publicUrl, smtpSetup) : []
+      const storage = configuredUploadStorage(kernel, config)
+      const uploadRoutes = storage ? createRespondentUploadRoutes({ database, requests: kernel.requests, storage, completion: kernel }) : []
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
       const app = createHttpApp({
@@ -214,7 +229,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         routes: [shared.route, assets.route, ...(runtime ? [runtime.route] : []),
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
-          createRespondentStartRoute({ database, kernel }),
+          createRespondentStartRoute({ database, kernel }), ...uploadRoutes,
           createRespondentReadRoute({ database, kernel }), createRespondentLocaleRoute({ database, kernel }),
           createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl,

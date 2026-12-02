@@ -35,6 +35,7 @@ const role = v.strictObject({ key: nonEmpty })
 const workspace = v.strictObject({ workspaceId: nonEmpty })
 const form = v.strictObject({ title: nonEmpty, workspaceId: nonEmpty })
 const accessLink = v.strictObject({ formId: nonEmpty, kind: v.enum(['public', 'single_use', 'personal', 'expiring']) })
+const file = v.strictObject({ ownerType: nonEmpty, ownerId: nonEmpty, mime: nonEmpty, size: v.number().int().min(0) })
 const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'tenant.created': tenant,
   'tenant.updated': tenant,
@@ -69,6 +70,9 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'form.version_restored': v.strictObject({ versionId: nonEmpty, draftRev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }),
   'link.created': accessLink,
   'link.revoked': accessLink,
+  'file.uploaded': file,
+  'file.accepted': file,
+  'file.rejected': file,
 }
 
 export class EventCatalog {

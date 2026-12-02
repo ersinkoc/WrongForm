@@ -1,0 +1,167 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { request as nodeRequest } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { crc32 } from 'node:zlib'
+import { createWrongformKernel, emptySchema, newId, runCoreMigrations, type DatabasePool } from '@wrongform/kernel'
+import { createHttpApp, createLocalStorage, createRespondentUploadRoutes, identifyAccessLink, startRespondentSession, startServer, type HttpApp } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const original = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
+const hidden = Buffer.from('eXIfsynthetic location metadata')
+const png = Buffer.concat([original.subarray(0, 33), Buffer.alloc(4), hidden, Buffer.alloc(4), original.subarray(33)])
+png.writeUInt32BE(hidden.length - 4, 33)
+png.writeUInt32BE(crc32(hidden), 37 + hidden.length)
+const origin = 'https://forms.example.test'
+const collection = '/api/public/v1/uploads'
+
+function uploadMetadata(fieldKey: string, name: string, mime: string) {
+  return Object.entries({ fieldKey, name, mime }).map(([key, value]) => `${key} ${Buffer.from(value).toString('base64')}`).join(',')
+}
+
+function createRequest(token: string, fieldKey: string, name: string, mime: string, bytes: Uint8Array) {
+  return new Request(origin + collection, { method: 'POST', headers: {
+    Authorization: 'Bearer ' + token, 'Tus-Resumable': '1.0.0', 'Upload-Length': String(bytes.length),
+    'Upload-Metadata': uploadMetadata(fieldKey, name, mime), 'Content-Length': String(bytes.length), 'Content-Type': 'application/offset+octet-stream',
+  }, body: new Uint8Array(bytes) })
+}
+
+interface UploadFixture {
+  readonly app: HttpApp
+  readonly pool: DatabasePool
+  readonly tenantId: string
+  readonly storage: { readonly name: string; readonly driver: ReturnType<typeof createLocalStorage> }
+  readonly token: string
+}
+
+async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFixture) => Promise<void>) {
+  const root = await mkdtemp(join(tmpdir(), 'wrongform-completed-upload-'))
+  try { await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 143))
+    const versionId = newId('fv')
+    const base = emptySchema('en')
+    const fields = [
+      { id: newId('nd'), key: 'photo', kind: 'field', type: 'core-fields/image', typeVersion: 1, props: { maxFiles: 4 }, layout: { span: 12 } },
+      { id: newId('nd'), key: 'attachment', kind: 'field', type: 'core-fields/file', typeVersion: 1, props: { maxFiles: 4, maxSizeMb: 2048 }, layout: { span: 12 } },
+    ]
+    const schema = { ...base, nodes: Object.fromEntries(fields.map(node => [node.id, node])),
+      pages: base.pages.map(page => ({ ...page, children: fields.map(node => node.id) })) }
+    await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{}',0,'test')`, [versionId, tenantId, formId, schema])
+    await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
+    const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' }) ?? expect.unreachable('Missing public link')
+    const respondent = await startRespondentSession({ database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null })
+    if (respondent.kind !== 'started') return expect.unreachable('Missing respondent session')
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} },
+      enabledPluginIds: () => new Set(['upload-fixture']) })
+    try {
+      if (reviewImages) kernel.hooks.on({ id: 'upload-fixture', trust: 'core' }, 'file.beforeAccept', input => {
+        expect(input.sniffedMime).toBe('image/png')
+        expect(input.file.size).toBe(original.length)
+        if (input.file.name === 'pending.png') return { action: 'quarantine' }
+        if (input.file.name === 'denied.png') return { action: 'reject', reason: 'policy fixture' }
+        return { action: 'accept' }
+      })
+      const storage = { name: 'local', driver: createLocalStorage(root) }
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests }, rateLimiter: { consume: async () => ({ allowed: true, limit: 600, remaining: 600, resetAfterMs: 60_000 }) },
+        routes: createRespondentUploadRoutes({ database, requests: kernel.requests, storage, completion: kernel }),
+      })
+      await use({ app, pool, storage, tenantId, token: respondent.token })
+    } finally { await kernel.stop() }
+  }) } finally { await rm(root, { recursive: true, force: true }) }
+}
+
+const databaseEnabled = process.env.WRONGFORM_DATABASE_TESTS === '1'
+test.runIf(databaseEnabled)('pins the sanitized private bytes and outbox to the terminal upload state', { timeout: 20_000 }, () =>
+  withUploadFixture(true, async ({ app, pool, storage, tenantId, token }) => {
+    const clean = await app.fetch(createRequest(token, 'photo', 'ready.png', 'image/png', png))
+    expect(clean.status).toBe(201)
+    expect(clean.headers.get('Upload-Offset')).toBe(String(png.length))
+    expect(clean.headers.get('X-WF-File-Type')).toBe('image/png')
+    expect(clean.headers.get('X-WF-File-Size')).toBe(String(original.length))
+    expect(clean.headers.get('X-WF-File-Status')).toBe('clean')
+    const id = clean.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing terminal file id')
+    const headUrl = origin + (clean.headers.get('Location') ?? expect.unreachable('Missing upload location'))
+    const head = await app.fetch(new Request(headUrl, { method: 'HEAD', headers: { Authorization: 'Bearer ' + token, 'Tus-Resumable': '1.0.0' } }))
+    expect(head.headers.get('Upload-Length')).toBe(String(png.length))
+    expect(head.headers.get('X-WF-File-Id')).toBe(id)
+    const [row] = await pool.query('SELECT storage_key, sha256, size::int AS size FROM core.files WHERE tenant_id = $1 AND id = $2', [tenantId, id])
+    expect(row).toMatchObject({ sha256: createHash('sha256').update(original).digest('hex'), size: original.length })
+    const key = typeof row?.storage_key === 'string' ? row.storage_key : expect.unreachable('Missing private object key')
+    expect(Buffer.from(await new Response(await storage.driver.get(key)).arrayBuffer())).toEqual(original)
+
+    const quarantined = await app.fetch(createRequest(token, 'photo', 'pending.png', 'image/png', png))
+    expect(quarantined.status).toBe(201)
+    expect(quarantined.headers.get('X-WF-File-Status')).toBe('quarantined')
+    expect(quarantined.headers.get('X-WF-File-Id')).toMatch(/^fil_/u)
+    const denied = await app.fetch(createRequest(token, 'photo', 'denied.png', 'image/png', png))
+    expect(denied.status).toBe(422)
+    expect(denied.headers.get('X-WF-File-Id')).toBeNull()
+    const disguised = await app.fetch(createRequest(token, 'attachment', 'fraud.jpg', 'application/pdf', Buffer.from('%PDF-1.6')))
+    expect(disguised.status).toBe(422)
+    expect(await disguised.json()).toMatchObject({ code: 'validation.upload_type' })
+    const audit = await pool.query(`SELECT type, COUNT(*)::int AS count FROM core.outbox
+      WHERE tenant_id = $1 AND type LIKE 'file.%' GROUP BY type ORDER BY type`, [tenantId])
+    expect(audit).toEqual([{ type: 'file.accepted', count: 1 }, { type: 'file.rejected', count: 2 }, { type: 'file.uploaded', count: 4 }])
+  }))
+
+function interruptPart(url: string, headers: Readonly<Record<string, string>>, chunkSize: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = nodeRequest(url, { method: 'PATCH', headers: { ...headers, 'Content-Length': String(chunkSize) } })
+    request.once('error', error => {
+      if ('code' in error && error.code === 'ECONNRESET') resolve()
+      else reject(error)
+    })
+    request.write(Buffer.alloc(128 * 1024, 0x7f), () => request.destroy())
+  })
+}
+
+test.runIf(databaseEnabled && process.env.WRONGFORM_UPLOAD_1G_TEST === '1')('resumes 1 GiB after losing the HTTP connection mid-part', { timeout: 180_000 }, () =>
+  withUploadFixture(false, async ({ app, pool, storage, tenantId, token }) => {
+    const server = await startServer({
+      mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 },
+      kernel: { jobs: { async startWorker() {} }, async stop() {} }, async closeInfrastructure() {},
+    })
+    try {
+      const gb = 1024 ** 3
+      const partSize = 8 * 1024 ** 2
+      const authorization = { Authorization: 'Bearer ' + token, 'Tus-Resumable': '1.0.0' }
+      const base = `http://127.0.0.1:${server.address?.port}`
+      const start = await fetch(base + collection, { method: 'POST', headers: {
+        ...authorization, 'Upload-Length': String(gb), 'Upload-Metadata': uploadMetadata('attachment', 'test.bin', 'application/octet-stream'),
+      } })
+      expect(start.status).toBe(201)
+      const url = base + (start.headers.get('Location') ?? expect.unreachable('Missing transfer location'))
+      const expected = createHash('sha256')
+      let fileId: string | null = null
+      for (let offset = 0; offset < gb; offset += partSize) {
+        const headers = { ...authorization, 'Content-Type': 'application/offset+octet-stream', 'Upload-Offset': String(offset) }
+        if (offset === gb / 2) {
+          await interruptPart(url, headers, partSize)
+          const head = await fetch(url, { method: 'HEAD', headers: authorization })
+          expect(head.status).toBe(200)
+          expect(head.headers.get('Upload-Offset')).toBe(String(offset))
+        }
+        const bytes = Buffer.alloc(partSize, offset / partSize)
+        expected.update(bytes)
+        const part = await fetch(url, { method: 'PATCH', headers, body: bytes })
+        expect(part.status).toBe(204)
+        expect(part.headers.get('Upload-Offset')).toBe(String(offset + partSize))
+        fileId = part.headers.get('X-WF-File-Id')
+      }
+      if (fileId === null) return expect.unreachable('Missing sealed file')
+      const [stored] = await pool.query('SELECT storage_key, sha256 FROM core.files WHERE tenant_id = $1 AND id = $2', [tenantId, fileId])
+      expect(stored?.sha256).toBe(expected.digest('hex'))
+      const storageKey = typeof stored?.storage_key === 'string' ? stored.storage_key : expect.unreachable('Missing sealed storage path')
+      expect(await storage.driver.head(storageKey)).toEqual({ size: gb })
+      const position = gb / 2 - 1
+      const range = await storage.driver.get(storageKey, { start: position, end: position + 1 })
+      expect(Buffer.from(await new Response(range).arrayBuffer())).toEqual(Buffer.from([63, 64]))
+    } finally { await server.stop() }
+  }))

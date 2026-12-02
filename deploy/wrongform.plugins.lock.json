@@ -72,6 +72,12 @@
       "version": "0.4.0",
       "trust": "core",
       "permissions": []
+    },
+    "storage-local": {
+      "package": "@wrongform/plugin-storage-local",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
     }
   }
 }

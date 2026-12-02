@@ -46,7 +46,7 @@ export async function bootstrapInstallation({ settingsDirectory, pluginDirectory
     url.password = password
     return url.href
   }
-  const config = parseWrongformConfig({ publicUrl, masterKey, plugins, storage: { default: 'local' },
+  const config = parseWrongformConfig({ publicUrl, masterKey, plugins, storage: { default: 'local', localRoot: join(settingsDirectory, 'files') },
     database: { url: connectionUrl('wrongform_app', appPassword), platformUrl: connectionUrl('wrongform_platform', platformPassword) } })
   const pool = postgresDriver({ url: installationUrl, max: 1 })
   try {

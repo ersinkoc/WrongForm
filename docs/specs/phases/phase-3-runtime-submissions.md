@@ -106,6 +106,8 @@ interface RuntimeBootstrap {
 
 JPEG, PNG ve WebP metaverisi sıkıştırılmış görüntü verisi yeniden kodlanmadan temizlenir. Kapsayıcı yapısı ve uzunluğu denetlenir. Çıktı boyutu ilk aralık geçişinde hesaplanır ve ikinci geçiş akışla yazılır. Bkz. [ADR 0338](../../adr/0338-image-metadata-stream-normalization.md).
 
+Son ofsetle alınan özel içerik için kalıcı dosya türü, gerçek boyut ve SHA-256 birlikte onaylanır. Orijinal aktarım ofseti değişmez. Varsayılan kurulum ayrı volume ile yerel sürücüyü etkinleştirir. Bkz. [ADR 0341](../../adr/0341-complete-private-respondent-uploads.md).
+
 ```ts
 interface StorageAdapterDef {
   name: string                               // 'local', 's3', 'azure'
@@ -713,7 +715,7 @@ interface ThemeTokens {
 - Doğrulama: 26 hedef tür ve metaveri testi, 1.746 genel test, mimari denetim ve SDK API raporu geçti.
 
 ### P3-T05b2b — Tus aktarımı ve dosya durumları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2b1, P3-T05b2b2, P3-T05b2b3
 - Referans: §2.6, `03 §6`, `07 §4.5`
 - İş: Dolduran oturumuna bağlı oluşturma, HEAD, PATCH, iptal ve süre sonu. Tamamlanmada alan, içerik ve hook denetimi; yerel varsayılan depolama.
@@ -734,10 +736,12 @@ interface ThemeTokens {
 - Doğrulama: 16 hedef PostgreSQL, taşıma, depolama ve migration testi, 1.761 genel test ve SDK API raporu geçti.
 
 ### P3-T05b2b3 — Tamamlama ve kurulumda kullanılabilirlik
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2a2, P3-T05b2b2
-- Referans: §2.6, `06 §4`
+- Referans: §2.6, `06 §4`, ADR 0341
+- Dosyalar: `apps/server/src/services/files/upload-finalize.ts`, aktarım rotaları, eklenti registry’si, migration ve kurulum paketi
 - İş: Geçici nesneden kalıcı özel nesneye içerik denetimi ve `file.beforeAccept` ile geçiş. Yerel eklentiyi varsayılan kurulumda etkinleştirme ve kesintili 1 GiB kabul testi.
+- Doğrulama: Tür reddi, metaverisiz özel nesne, kalıcı SHA-256 ve outbox doğrulandı. 1 GiB aktarım 512 MiB konumunda kesilip ağ üzerinden tamamlandı (`WRONGFORM_UPLOAD_1G_TEST=1`). 1.761 genel test, SDK API raporu ve izole Compose tarayıcı duman testi geçti.
 
 ### P3-T05b2c — Doldurma ekranında FileKit aktarımı
 - [ ] Durum
@@ -751,11 +755,17 @@ interface ThemeTokens {
 - Referans: §2.6
 - İş: İndirme ve güvenli önizleme. Görsel ile çizim arka planı için yetkilendirilmiş dosya seçimi.
 
-### P3-T05b2e — Bulut sürücüleri ve süresi dolan yüklemeler
+### P3-T05b2e — Bulut depolama sürücüleri
 - [ ] Durum
 - Bağımlılık: P3-T05b2b
 - Referans: §2.6, `06 §4`
-- İş: S3 ve Azure adaptörleri, devamlı yüklemeye uygun saklama ve temizlik işi.
+- İş: S3 ve Azure adaptörleri, devamlı yüklemeye uygun saklama.
+
+### P3-T05b2f — Geçici aktarım ve sahipsiz dosya temizliği
+- [?] Durum
+- Bağımlılık: P3-T05b2b3
+- Referans: §2.6, ADR 0342
+- İş: Temiz kopyası doğrulanmış geçici aktarım nesnesi ve kurulumun isteğe bağlı sahipsiz dosya işi.
 
 ### P3-T06 — `antivirus-clamav`
 - [ ] Durum

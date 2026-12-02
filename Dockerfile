@@ -16,7 +16,7 @@ COPY --from=build /workspace/apps/runtime/dist ./runtime
 COPY LICENSE ./LICENSE
 RUN chmod 0755 node_modules/@wrongform/cli/dist/cli.js \
     && ln -s /opt/wrongform/node_modules/@wrongform/cli/dist/cli.js /usr/local/bin/wrongform \
-    && install -d -o node -g node -m 0700 /var/lib/wrongform /var/lib/wrongform-postgres
+    && install -d -o node -g node -m 0700 /var/lib/wrongform /var/lib/wrongform-postgres /var/lib/wrongform-files
 USER node
 EXPOSE 3000
 ENTRYPOINT ["wrongform"]

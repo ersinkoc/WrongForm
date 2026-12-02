@@ -47,12 +47,14 @@ services:
   app:
     <<: *wrongform
     environment:
+      WRONGFORM_STORAGE_LOCAL_ROOT: /var/lib/wrongform-files
       WRONGFORM_MAINTENANCE_PRUNE_DRAFT_HISTORY:
       WRONGFORM_MAINTENANCE_PRUNE_RESPONDENT_RECORDS:
     ports:
       - "127.0.0.1:${WRONGFORM_PORT:-3000}:3000"
     volumes:
       - installation:/var/lib/wrongform:ro
+      - files:/var/lib/wrongform-files
     depends_on:
       bootstrap:
         condition: service_completed_successfully
@@ -75,5 +77,6 @@ services:
 
 volumes:
   installation:
+  files:
   postgres-data:
   postgres-secrets:

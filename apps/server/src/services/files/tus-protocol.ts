@@ -13,7 +13,7 @@ const mimePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/u
 const nameSchema = v.string().min(1).max(255)
   .refine(name => name.trim().length > 0 && name !== '.' && name !== '..' && !/[\p{Cc}/\\]/u.test(name), 'Expected a file name.')
 const mimeSchema = v.string().max(255).refine(mime => mime === '' || mimePattern.test(mime), 'Expected a MIME type.')
-const fieldPathSchema = v.array(v.union([dataKeySchema, v.number().int().min(0).max(499)])).min(1).max(7)
+export const uploadFieldPathSchema = v.array(v.union([dataKeySchema, v.number().int().min(0).max(499)])).min(1).max(7)
   .refine(path => path.length % 2 === 1 && path.every((part, index) => typeof part === (index % 2 === 0 ? 'string' : 'number')),
     'Expected a field path.')
 
@@ -52,7 +52,7 @@ function parseFieldPath(encoded: string | undefined, fieldKey: string): (string 
   if (encoded === undefined) return [fieldKey]
   let value: unknown
   try { value = JSON.parse(encoded) } catch { return invalidMetadata() }
-  const parsed = fieldPathSchema.safeParse(value)
+  const parsed = uploadFieldPathSchema.safeParse(value)
   if (!parsed.success || parsed.data.at(-1) !== fieldKey) return invalidMetadata()
   return parsed.data
 }

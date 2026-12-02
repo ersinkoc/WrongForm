@@ -1,4 +1,5 @@
 import { isIP } from 'node:net'
+import { isAbsolute } from 'node:path'
 import { v } from '@oxog/vld'
 import { databasePoolSchema } from '../db/pools.js'
 import { WfError } from '../errors.js'
@@ -49,7 +50,10 @@ export const wrongformConfigSchema = v.strictObject({
   plugins: v.array(pluginInstallationSchema)
     .refine(plugins => new Set(plugins.map(plugin => plugin.id)).size === plugins.length, 'Plugin IDs must be unique.')
     .default(() => []),
-  storage: v.strictObject({ default: v.string().refine(value => value.trim().length > 0, 'Expected a storage adapter name.') }),
+  storage: v.strictObject({
+    default: v.string().refine(value => value.trim().length > 0, 'Expected a storage adapter name.'),
+    localRoot: v.string().refine(value => isAbsolute(value) && !value.includes('\0'), 'Expected an absolute local storage directory.').exactOptional(),
+  }),
   smtp: v.strictObject({
     url: endpoint(['smtp:', 'smtps:']),
     from: v.string().refine(value => value.trim().length > 0 && !['\r', '\n', '\0'].some(character => value.includes(character)), 'Expected an SMTP sender.'),
