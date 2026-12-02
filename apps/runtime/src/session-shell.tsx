@@ -1,9 +1,10 @@
 import { createRespondentClient, localeDirection, WrongformApiError } from '@wrongform/sdk'
-import type { RespondentLocator } from '@wrongform/sdk'
+import type { RespondentLocator, StartRespondentInput } from '@wrongform/sdk'
 import { Button, DirectionProvider, Select } from '@wrongform/ui'
 import { Suspense, use, useLayoutEffect, useRef, useState } from 'react'
 import { applyPublishedLocale, applyVerifiedField, loadPublishedForm, PublishedFields } from './published-form.js'
 import type { PublishedForm } from './published-form.js'
+import { solveFormProof } from './pow-solver.js'
 import { installRuntimeTheme } from './runtime-theme.js'
 
 type Started = Awaited<ReturnType<ReturnType<typeof createRespondentClient>['start']>>
@@ -12,6 +13,8 @@ type RuntimeState = { kind: 'ready'; started: Started; form: PublishedForm } | {
 const text = {
   en: {
     loading: 'Opening form…',
+    protectedLoading: 'Opening protected form…',
+    protectionFailed: 'The security check could not finish',
     missing: 'Form link not found',
     closed: 'This form is closed',
     changed: 'The form has changed',
@@ -25,6 +28,8 @@ const text = {
   },
   tr: {
     loading: 'Form açılıyor…',
+    protectedLoading: 'Korumalı form açılıyor…',
+    protectionFailed: 'Güvenlik denetimi tamamlanamadı',
     missing: 'Form bağlantısı bulunamadı',
     closed: 'Bu form kapalı',
     changed: 'Form güncellendi',
@@ -53,6 +58,25 @@ async function openPublished(started: Started, copy: ReturnType<typeof messages>
   } catch { return { kind: 'error', message: copy.fields } }
 }
 
+function proofLevel(): 'low' | 'high' | undefined {
+  const value = document.querySelector<HTMLMetaElement>('meta[name="wrongform-pow"]')?.content
+  return value === 'low' || value === 'high' ? value : undefined
+}
+
+async function startProtectedForm(client: ReturnType<typeof createRespondentClient>, input: StartRespondentInput,
+  version: string | undefined, level: 'low' | 'high') {
+  async function attempt() {
+    const challenge = await client.proofChallenge(input.link, version)
+    if (challenge.difficulty !== (level === 'low' ? 16 : 20)) throw new WrongformApiError(409, 'conflict.form_version')
+    const nonce = await solveFormProof(challenge)
+    return client.start({ ...input, pow: { ...challenge, nonce } }, version)
+  }
+  try { return await attempt() } catch (error) {
+    if (error instanceof WrongformApiError && error.code === 'validation.pow_invalid') return attempt()
+    throw error
+  }
+}
+
 export async function beginForm(location: URL): Promise<RuntimeState> {
   const link = readLocator(location.pathname)
   const copy = messages()
@@ -60,12 +84,16 @@ export async function beginForm(location: URL): Promise<RuntimeState> {
   const version = document.querySelector<HTMLMetaElement>('meta[name="wrongform-version"]')?.content
   const prefill = Object.fromEntries([...location.searchParams].filter(([key, value]) =>
     key !== 'lang' && /^[a-z][a-z0-9_]{0,63}$/u.test(key) && value.length <= 4_096 && !value.includes('\0')))
+  const level = proofLevel()
+  const client = createRespondentClient()
+  const input = { link, locale: document.documentElement.lang, prefill }
   try {
-    const started = await createRespondentClient().start({ link, locale: document.documentElement.lang, prefill }, version)
+    const started = level ? await startProtectedForm(client, input, version, level) : await client.start(input, version)
     return openPublished(started, copy)
   } catch (error) {
     const status = error instanceof WrongformApiError ? error.status : 0
-    return { kind: 'error', message: status === 410 ? copy.closed : status === 404 ? copy.missing : status === 409 ? copy.changed : copy.failed }
+    const failed = level ? copy.protectionFailed : copy.failed
+    return { kind: 'error', message: status === 410 ? copy.closed : status === 404 ? copy.missing : status === 409 ? copy.changed : failed }
   }
 }
 
@@ -103,7 +131,8 @@ export function ResumeForm({ token }: { readonly token: string }) {
 }
 
 export function OpeningForm() {
-  return <main className="mx-auto max-w-2xl p-6"><p role="status">{messages().loading}</p></main>
+  const copy = messages()
+  return <main className="mx-auto max-w-2xl p-6"><p role="status">{proofLevel() ? copy.protectedLoading : copy.loading}</p></main>
 }
 
 export function SessionShell({ started }: { readonly started: Promise<RuntimeState> }) {

@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
+import { chromium, expect as browserExpect } from '@playwright/test'
 import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import type { FormProofChallenge, FormProofFactory } from '@wrongform/kernel'
-import { createHttpApp, createRespondentProofRoute, createRespondentStartRoute } from '@wrongform/server'
+import type { DatabasePools, FormProofChallenge, FormProofFactory, WrongformKernel } from '@wrongform/kernel'
+import { createHttpApp, createPluginAssets, createRespondentProofRoute, createRespondentStartRoute,
+  createRuntimeLinkRoutes, loadBrowserAssets, loadRuntimeSpa, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -90,6 +92,92 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens one form session
       await setVersion(off)
       expect((await challenge(off)).status).toBe(404)
       expect((await start(locator)).status).toBe(201)
+      await checkBrowserProof({ database, kernel, proof, key, enable: () => setVersion(first), disable: () => setVersion(off) })
     } finally { await kernel.stop() }
   }) } finally { await rm(directory, { recursive: true, force: true }) }
-}, 15_000)
+}, 45_000)
+
+interface WorkerHandle {
+  onmessage: ((event: { data: unknown }) => void) | null
+  onerror: ((event: unknown) => void) | null
+  postMessage(value: { challenge: string; difficulty: number }): void
+  terminate(): void
+}
+
+async function checkBrowserProof({ database, kernel, proof, key, enable, disable }: {
+  readonly database: DatabasePools
+  readonly kernel: WrongformKernel
+  readonly proof: ReturnType<FormProofFactory>
+  readonly key: Uint8Array
+  readonly enable: () => Promise<unknown>
+  readonly disable: () => Promise<unknown>
+}) {
+  const runtimeDirectory = fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url))
+  const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
+  const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity, development: false })
+  const runtime = await loadRuntimeSpa(runtimeDirectory, assets)
+  const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+    security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: key }),
+    routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
+      createRespondentProofRoute({ database, requests: kernel.requests, proof }), createRespondentStartRoute({ database, kernel, proof })],
+  })
+  const server = await startServer({ mode: 'api', kernel, http: { app, hostname: '127.0.0.1', port: 0 }, async closeInfrastructure() {} })
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+    const page = await context.newPage()
+    const url = `http://127.0.0.1:${server.address?.port}/f/realtime-test/realtime-form`
+    await enable()
+    const messages: string[] = []
+    let workerStarts = 0
+    page.on('worker', () => { workerStarts++ })
+    page.on('pageerror', error => messages.push(error.message))
+    const issued: string[] = []
+    page.on('response', async response => {
+      if (new URL(response.url()).pathname === '/api/public/v1/pow/challenge' && response.status() === 200) {
+        issued.push(challengeSchema.parse(await response.json()).sig)
+      }
+    })
+    let submissions = 0
+    await page.route('**/api/public/v1/sessions', async route => {
+      if (route.request().method() === 'POST' && ++submissions === 1) {
+        await route.fulfill({ status: 422, json: { code: 'validation.pow_invalid', requestId: 'fixture' } })
+      } else await route.continue()
+    })
+    await page.goto(url)
+    await browserExpect(page.locator('main.wf-respondent-form')).toBeVisible()
+    expect(submissions).toBe(2)
+    expect(new Set(issued).size).toBe(2)
+    expect(messages).toEqual([])
+
+    const worker = (await readdir(join(runtimeDirectory, 'assets'))).find(name => /^pow-worker-.+\.js$/u.test(name)) ?? expect.unreachable('Missing proof worker')
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+    const high = await page.evaluate(async path => {
+      const browser = globalThis as typeof globalThis & { Worker: new (path: string, opts: { type: 'module' }) => WorkerHandle }
+      const challenge = 'uMXS3-z5BhMgLTpHVGFuew'
+      const started = performance.now()
+      const worker = new browser.Worker(path, { type: 'module' })
+      try {
+        const nonce = await new Promise<unknown>((resolve, reject) => {
+          worker.onmessage = event => resolve(event.data)
+          worker.onerror = reject
+          worker.postMessage({ challenge, difficulty: 20 })
+        })
+        return { nonce, elapsed: performance.now() - started }
+      } finally { worker.terminate() }
+    }, `/_runtime/assets/${worker}`)
+    expect(high.nonce).toBe(1_145_621)
+    expect(high.elapsed).toBeLessThan(3_000)
+    process.stdout.write(JSON.stringify({ proofDifficulty: 20, workerElapsedMs: high.elapsed, cpuThrottle: 4 }) + '\n')
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    await disable()
+    const afterProof = issued.length
+    const afterWorkers = workerStarts
+    await page.reload()
+    await browserExpect(page.locator('main.wf-respondent-form')).toBeVisible()
+    expect(submissions).toBe(3)
+    expect(issued).toHaveLength(afterProof)
+    expect(workerStarts).toBe(afterWorkers)
+  } finally { await browser.close(); await server.stop() }
+}

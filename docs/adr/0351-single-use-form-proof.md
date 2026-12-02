@@ -14,4 +14,4 @@ Sunucu 16 rastgele bayt üretir ve tenant, bağlantı, yayın sürümü, zorluk,
 
 ## Sonuçlar
 
-Koruması kapalı form ek istek yapmadan açılır. Koruma etkinse istemci çalışmayı ayrı iş parçacığında yapar ve bekleme durumu erişilebilir biçimde gösterilir. İstemci kanıt bulamadığında yeni bir challenge isteyebilir.
+Koruması kapalı form ek istek yapmadan açılır. Koruma etkinse istemci çalışmayı ayrı iş parçacığında yapar ve bekleme durumu erişilebilir biçimde gösterilir. Açık form belgesi etkin zorluğu bildirir. Worker en çok 30 saniye çalışır ve sonuçta kapanır. Sunucu geçersiz veya kullanılmış kanıt yanıtı verirse istemci bir kez yeni challenge alır. Bağlantı veya arama hatasında kullanıcı aynı formu yeniden açabilir.

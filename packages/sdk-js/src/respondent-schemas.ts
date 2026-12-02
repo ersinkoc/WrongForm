@@ -6,6 +6,12 @@ const date = v.iso.datetime({ offset: true })
 const values = v.record(v.json<JsonValue>())
 export const respondentDraft = v.strictObject({ values, pageId: v.string().nullable() })
 const verified = v.object({ email: v.string().exactOptional(), phone: v.string().exactOptional() })
+export const respondentProofChallenge = v.strictObject({
+  challenge: v.string().regex(/^[A-Za-z0-9_-]{22}$/u), difficulty: v.union([v.literal(16), v.literal(20)]),
+  expiresAt: v.iso.datetime({ offset: true }), sig: v.string().regex(/^[A-Za-z0-9_-]{43}$/u),
+})
+export type RespondentProofChallenge = v.infer<typeof respondentProofChallenge>
+
 export const respondentBootstrap = v.object({
   session: v.object({ id: v.string(), nowAnchor: date, timezone: v.string(), locale: v.string(), expiresAt: date }),
   form: v.object({ id: v.string(), versionId: v.string(), version: v.number(), title: v.string(), schema: formSchema }),

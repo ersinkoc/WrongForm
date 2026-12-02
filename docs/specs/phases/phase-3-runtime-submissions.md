@@ -68,6 +68,7 @@ interface RuntimeBootstrap {
 - Yayın tema token'ları belge kökünden alan ve pencerelere geçer. Form paleti tenant markasını tamamlar, sistemin açık/koyu tercihi korunur. Bkz. [ADR 0326](../../adr/0326-runtime-theme-tokens.md).
 - Açık alanın uzak doğrulama isteği güncel değer ve parametreye bağlıdır. Bekleme ve hata aynı alanda gösterilir. Bkz. [ADR 0330](../../adr/0330-runtime-remote-validation.md).
 - Hata yönetimi: sunucu doğrulama hataları alanlara eşlenir; ilk hatalı alana focus ve ekran okuyucuya özet duyurusu (`aria-live`).
+- Proof-of-work etkin yayında açılış belgesi zorluğu bildirir. Runtime challenge alır, nonce aramasını Web Worker’a taşır ve kanıtla oturum açar. Süreli çalışma ve otomatik tek tekrar denemesi kullanılır. Bkz. [ADR 0351](../../adr/0351-single-use-form-proof.md).
 - Erişilebilirlik ve performans hedefleri: `00 §6`.
 - Yüklenen eklenti bundle'ları yalnızca bootstrap'taki liste; bilinmeyen tip için "bu alan şu anda gösterilemiyor" yer tutucusu ve form gönderimi engellenir. Uygun olmayan başka paket sürümü yüklenmez. Bkz. [ADR 0318](../../adr/0318-unavailable-published-fields.md).
 
@@ -685,10 +686,11 @@ interface ThemeTokens {
 - Doğrulama: Altı hedef test, 1.774 genel test, eklenti uygunluk denetimi ve SDK API raporu geçti. Gerçek HTTP ve PostgreSQL akışında aynı kanıt iki eşzamanlı istekten yalnız bir oturum üretti.
 
 ### P3-T04a3 — Tarayıcı Web Worker çözücüsü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T04a2
 - Referans: §2.4, ADR 0351
 - Kabul kriterleri: Worker yüksek zorlukta doğru nonce üretir. Bekleme ve tekrar deneme erişilebilir olur. Koruması kapalı form ek challenge isteği yapmaz.
+- Doğrulama: 17 hedef test, 1.776 genel test ve SDK API raporu geçti. Üretim mobil Chromium denemesinde yüksek zorluk vektörü 883 ms sürdü. İlk ret sonrası yeni challenge ve kapalı ayarda isteksiz açılış doğrulandı.
 
 ### P3-T04b — Gönderimde doldurma süresi ve honeypot
 - [ ] Durum

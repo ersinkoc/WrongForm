@@ -233,3 +233,22 @@ test('loads published media without sending the respondent bearer to the file ad
   expect(open).toMatchObject({ signal, credentials: 'omit', redirect: 'error' })
   expect(new Headers(open?.headers).has('authorization')).toBe(false)
 })
+
+test('requests a challenge for the pinned publication and keeps personal link tokens out of the URL', async () => {
+  const proof = { challenge: 'TU1NTU1NTU1NTU1NTU1NTQ', difficulty: 16,
+    expiresAt: '2030-07-14T09:32:00.000Z', sig: 'a'.repeat(43) }
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(proof))
+  const client = createRespondentClient({ fetch })
+  const signal = new AbortController().signal
+  const version = 'fv_fixture'
+  expect(await client.proofChallenge({ tenantSlug: 'demo', slug: 'request' }, version, signal)).toEqual(proof)
+  expect(await client.proofChallenge({ token: 'personal-fixture' }, version, signal)).toEqual(proof)
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    '/api/public/v1/pow/challenge?tenantSlug=demo&slug=request', '/api/public/v1/pow/challenge',
+  ])
+  const [, personal] = fetch.mock.calls[1] ?? []
+  const headers = new Headers(personal?.headers)
+  expect(headers.get('Authorization')).toBe('Bearer personal-fixture')
+  expect(headers.get('X-WF-Form-Version')).toBe(version)
+  expect(personal).toMatchObject({ signal, credentials: 'omit', cache: 'no-store' })
+})

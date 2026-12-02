@@ -1,6 +1,6 @@
 import type { v } from '@oxog/vld'
-import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentVerification, startedRespondent } from './respondent-schemas.js'
-import type { RespondentDraft, VerificationChannel } from './respondent-schemas.js'
+import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentVerification, startedRespondent } from './respondent-schemas.js'
+import type { RespondentDraft, RespondentProofChallenge, VerificationChannel } from './respondent-schemas.js'
 import { checkStructural, formVersionDiffSchema, migrateSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
@@ -19,7 +19,7 @@ interface BlockWrite {
   readonly fragment: BlockFragment
 }
 
-export type { RespondentBootstrap, RespondentDraft, RespondentVerification, VerificationChannel } from './respondent-schemas.js'
+export type { RespondentBootstrap, RespondentDraft, RespondentProofChallenge, RespondentVerification, VerificationChannel } from './respondent-schemas.js'
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -149,7 +149,7 @@ export interface StartRespondentInput {
   readonly link: RespondentLocator
   readonly locale?: string
   readonly prefill?: Readonly<Record<string, string>>
-  readonly pow?: Readonly<Record<string, JsonValue>>
+  readonly pow?: RespondentProofChallenge & { readonly nonce: number }
 }
 
 export function createRespondentClient(options: Pick<WrongformClientOptions, 'fetch'> = {}) {
@@ -158,6 +158,13 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
   const session = (id: string) => `${collection}/${encodeURIComponent(id)}`
   const bearer = (token: string) => ({ headers: { Authorization: 'Bearer ' + token } })
   return {
+    async proofChallenge(link: RespondentLocator, formVersion?: string, signal?: AbortSignal) {
+      const headers = { ...(formVersion && { 'X-WF-Form-Version': formVersion }),
+        ...('token' in link && { Authorization: `Bearer ${link.token}` }) }
+      const search = 'token' in link ? '' : `?${new URLSearchParams({ tenantSlug: link.tenantSlug, slug: link.slug })}`
+      const result = await send('/api/public/v1/pow/challenge' + search, 'GET', undefined, signal, { headers })
+      return respondentProofChallenge.parse(await result.json())
+    },
     async start(input: StartRespondentInput, formVersion?: string, signal?: AbortSignal) {
       const result = await send(collection, 'POST', input, signal, formVersion ? { headers: { 'X-WF-Form-Version': formVersion } } : {})
       return startedRespondent.parse(await result.json())
