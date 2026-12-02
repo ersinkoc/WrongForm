@@ -15,7 +15,7 @@ import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 const execute = promisify(execFile)
-const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.1.0', trust: 'core' } as const
+const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.2.0', trust: 'core' } as const
 const mailList = v.object({ messages: v.array(v.object({
   ID: v.string(), Subject: v.string(), To: v.array(v.object({ Address: v.string() })),
 })) })
@@ -126,6 +126,22 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sig
             await page.getByRole('button', { name: 'Sign in', exact: true }).click()
             await browserExpect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
             expect(await (await page.request.get(base + '/api/v1/me')).json()).toMatchObject({ memberships: [{ tenantId, tenantSlug: slug }] })
+            const { value: csrf } = (await page.context().cookies()).find(cookie => cookie.name === 'wf_csrf') ?? expect.unreachable('Missing CSRF cookie')
+            const options = v.object({ items: v.array(identifier) }).parse(await (await page.request.get(base + '/api/v1/forms/workspace-options')).json())
+            const workspace = options.items[0] ?? expect.unreachable('Missing tenant workspace')
+            const formResponse = await page.request.post(base + '/api/v1/forms', {
+              headers: { 'X-WF-CSRF': csrf }, data: { title: 'Equipment request', workspaceId: workspace.id },
+            })
+            expect(formResponse.status()).toBe(201)
+            const form = identifier.parse(await formResponse.json())
+            const recipient = `respondent-${phase}@example.test`
+            const assigned = await page.request.post(base + '/api/v1/forms/' + form.id + '/links/bulk', {
+              headers: { 'X-WF-CSRF': csrf, 'Idempotency-Key': 'mailpit-form-link' },
+              data: { csv: 'email\n' + recipient, sendEmail: true },
+            })
+            expect(assigned.status()).toBe(201)
+            const url = await deliveredLink(recipient, 'Your form link', '/l/')
+            expect(await assigned.json()).toMatchObject({ items: [{ url, delivery: 'sent' }] })
           } finally { await page.close() }
         }
         try {

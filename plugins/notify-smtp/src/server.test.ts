@@ -43,3 +43,18 @@ test('escapes invitation data in the HTML email while preserving the plaintext l
     html: '<p>You were invited to join Rain &amp; &lt;Sun&gt;.</p><p><a href="https://forms.example.test/invite?source=mail&amp;region=en">Accept invitation</a></p>',
   })
 })
+
+test('renders a localized personal form link with an escaped title', async () => {
+  vi.clearAllMocks()
+  const url = 'https://forms.example.test/l/example'
+  const config = { url: 'smtp://mail.example.test', from: 'sender@example.test' }
+  await expect(smtpChannel.send({
+    template: 'form-link', locale: 'tr-TR', data: { url, formTitle: 'Talep & <ek>' }, to: 'recipient@example.test',
+  }, config, { tenantId: null, signal: new AbortController().signal })).rejects.toThrow()
+
+  expect(failure.send).toHaveBeenCalledExactlyOnceWith({
+    from: config.from, to: 'recipient@example.test', subject: 'Form bağlantınız',
+    text: `Talep & <ek> formunu bu bağlantıdan doldurabilirsiniz.\n\n${url}`,
+    html: '<p>Talep &amp; &lt;ek&gt; formunu bu bağlantıdan doldurabilirsiniz.</p><p><a href="https://forms.example.test/l/example">Formu aç</a></p>',
+  })
+})

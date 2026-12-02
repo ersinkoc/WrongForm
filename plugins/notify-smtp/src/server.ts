@@ -19,6 +19,7 @@ const linkSchema = v.string().refine(value => {
 }, 'Expected a public link.')
 const magicLink = v.strictObject({ url: linkSchema })
 const invitation = v.strictObject({ url: linkSchema, tenantName: v.string().min(1) })
+const formLink = v.strictObject({ url: linkSchema, formTitle: v.string().min(1) })
 
 function escapeHtml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -50,6 +51,15 @@ function render(message: NotifyMessage<string>) {
       turkish ? 'WrongForm kuruluş daveti' : 'Your WrongForm invitation',
       turkish ? `${tenantName} kuruluşuna davet edildiniz.` : `You were invited to join ${tenantName}.`,
       turkish ? 'Daveti kabul et' : 'Accept invitation',
+      url,
+    )
+  }
+  if (message.template === 'form-link') {
+    const { url, formTitle } = formLink.parse(message.data)
+    return emailContent(
+      turkish ? 'Form bağlantınız' : 'Your form link',
+      turkish ? `${formTitle} formunu bu bağlantıdan doldurabilirsiniz.` : `Use this link to fill in ${formTitle}.`,
+      turkish ? 'Formu aç' : 'Open form',
       url,
     )
   }

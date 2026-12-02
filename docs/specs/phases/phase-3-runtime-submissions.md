@@ -268,7 +268,7 @@ interface ThemeTokens {
 - Doğrulama: Dört PostgreSQL testi açık ve kapalı durumları, iki zaman sınırını, gizli link verisini, askıya alma, paralel tek kullanım ve rollback davranışını sınadı. `pnpm verify --maxWorkers=2` ile 1.701 test ve SDK API raporu geçti.
 
 ### P3-T01c — Yönetim API'si ve toplu bağlantılar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T01c1, P3-T01c2
 - Referans: §2.1, `07 §4.5`
 - İş: Tekil ve toplu bağlantı yönetimi.
@@ -283,10 +283,13 @@ interface ThemeTokens {
 - Doğrulama: Beş PostgreSQL/HTTP testi, eşzamanlı oluşturma kanıtı, 1.701 genel test ve SDK API raporu geçti.
 
 ### P3-T01c2 — Toplu kişiye özel bağlantılar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T01c1
-- Referans: §2.1, `07 §4.5`, ADR 0304
+- Referans: §2.1, §2.10, `07 §4.5`, ADR 0304, ADR 0307
+- Dosyalar: Link yönetimi ve CSV ayrıştırıcısı, SMTP form bağlantısı şablonu, PostgreSQL/HTTP testleri
 - İş: CSV ve JSON alıcılarından kişiye özel bağlantı üret. İstenen ve yapılandırılmış teslimatı e-posta kanalıyla bağla.
+- Kabul kriterleri: CSV ve JSON alıcıları bir transaction ile oluşturulur. Geçersiz satır grup bırakmaz. Tekrar adres ve e-posta üretmez. SMTP hatası satır sonucunu bildirir.
+- Doğrulama: Sekiz PostgreSQL, Mailpit ve SMTP şablonu testi, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T01d — Formun paylaşım arayüzü
 - [ ] Durum

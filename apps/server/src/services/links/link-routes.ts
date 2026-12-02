@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { newId, WfError } from '@wrongform/kernel'
+import { resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import {
   accessLinkIdSchema, accessLinkRecordSchema, accessLinksPageSchema, createAccessLinkSchema, issuedAccessLinkSchema, updateAccessLinkSchema,
@@ -14,8 +14,9 @@ import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
-import { createAccessToken } from './access-link.js'
-import { checkLinkConstraints, encodeLinkPrefill, linkAddress, linkColumns, readLink, readTenantSlug } from './link-records.js'
+import { createBulkLinkRoute } from './bulk-link-route.js'
+import type { BulkLinkDelivery } from './bulk-link-route.js'
+import { checkLinkConstraints, encodeLinkPrefill, insertTokenLink, linkAddress, linkColumns, readLink, readTenantSlug } from './link-records.js'
 
 const linksPath = '/api/v1/forms/{id}/links'
 const linkPath = `${linksPath}/{lid}` as const
@@ -39,9 +40,10 @@ async function selectLink(sql: SqlExecutor, tenantId: string, formId: string, id
   return row
 }
 
-export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: string): readonly HttpRoute[] {
+export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: string, delivery?: BulkLinkDelivery): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
-  return [{
+  const fallbackOrigin = new URL(publicUrl)
+  return [createBulkLinkRoute(withScope, fallbackOrigin, delivery), {
     path: linksPath, method: 'get', operationId: 'listFormAccessLinks', summary: 'List links for a form',
     authentication: 'required', parameters: [formParam, ...paging],
     responses: { 200: { description: 'Page of link metadata', schema: accessLinksPageSchema } },
@@ -51,12 +53,13 @@ export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: 
       return withScope(async (tx, scope) => {
         await loadForm(tx, scope, formId, 'links:manage')
         const slug = await readTenantSlug(tx, scope.tenantId)
+        const origin = await resolveInstallationPublicUrl(tx, fallbackOrigin)
         const rows = await tx.query(`
           SELECT ${linkColumns} FROM core.access_links
           WHERE tenant_id = $1 AND form_id = $2 AND ($3::text IS NULL OR id < $3)
           ORDER BY id DESC LIMIT $4
         `, [scope.tenantId, formId, after, limit + 1])
-        return jsonResponse(page(collection, rows.map(row => readLink(row, slug, publicUrl)), limit), 200, noStore)
+        return jsonResponse(page(collection, rows.map(row => readLink(row, slug, origin)), limit), 200, noStore)
       })
     },
   }, jsonBodyRoute({
@@ -69,24 +72,15 @@ export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: 
       const { tenantId, actor } = scope
       await loadForm(tx, scope, formId, 'links:manage', true)
       const slug = await readTenantSlug(tx, tenantId)
-      const { kind, prefill = {}, lockedKeys = [], recipient = null, opensAt = null, closesAt = null } = input
-      const maxSubmissions = input.maxSubmissions === undefined ? (kind === 'single_use' ? 1 : null) : input.maxSubmissions
-      checkLinkConstraints({ kind, recipient, opensAt, closesAt, maxSubmissions, usedCount: 0 })
+      const origin = await resolveInstallationPublicUrl(tx, fallbackOrigin)
       let url: string | null = null
       const { id } = await replayCreation(tx, { tenantId, actorId: actor.id, operation: 'form.link.create' },
         request.headers.get('idempotency-key'), [formId, canonicalJsonHash(input)], receipt, async () => {
-          const id = newId('lnk')
-          const { token, tokenHash } = createAccessToken()
-          await tx.query(`
-            INSERT INTO core.access_links
-              (id, tenant_id, form_id, kind, token_hash, prefill, locked_keys, recipient, opens_at, closes_at, max_submissions, created_by)
-            VALUES ($1,$2,$3,$4,$5,$6::text::jsonb,$7,$8::jsonb,$9,$10,$11,$12)
-          `, [id, tenantId, formId, kind, tokenHash, encodeLinkPrefill(prefill), lockedKeys, recipient, opensAt, closesAt, maxSubmissions, actor.id])
-          await tx.emit('link.created', { formId, kind }, { subject: { type: 'access_link', id } })
-          url = linkAddress(publicUrl, '/l/' + token)
+          const { id, token } = await insertTokenLink(tx, scope, formId, input)
+          url = linkAddress(origin, '/l/' + token)
           return { id }
         })
-      const link = readLink(await selectLink(tx, tenantId, formId, id), slug, publicUrl)
+      const link = readLink(await selectLink(tx, tenantId, formId, id), slug, origin)
       return jsonResponse({ link, url }, 201, noStore)
     })
   }), jsonBodyRoute({
@@ -100,7 +94,8 @@ export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: 
       const { tenantId } = scope
       await loadForm(tx, scope, formId, 'links:manage', true)
       const slug = await readTenantSlug(tx, tenantId)
-      const current = readLink(await selectLink(tx, tenantId, formId, id, true), slug, publicUrl)
+      const origin = await resolveInstallationPublicUrl(tx, fallbackOrigin)
+      const current = readLink(await selectLink(tx, tenantId, formId, id, true), slug, origin)
       checkRevision(request, current.etag)
       if (current.status === 'revoked') throw new WfError('conflict.link_revoked', 'A revoked link cannot be changed')
       const {
@@ -113,7 +108,7 @@ export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: 
           opens_at = $7, closes_at = $8, max_submissions = $9, updated_at = clock_timestamp()
         WHERE tenant_id = $1 AND form_id = $2 AND id = $3 RETURNING ${linkColumns}
       `, [tenantId, formId, id, status, encodeLinkPrefill(prefill), lockedKeys, opensAt, closesAt, maxSubmissions])
-      return linkResponse(readLink(row, slug, publicUrl))
+      return linkResponse(readLink(row, slug, origin))
     })
   }), {
     path: linkPath, method: 'delete', operationId: 'revokeFormAccessLink', summary: 'Permanently revoke a token link',
@@ -125,7 +120,8 @@ export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: 
         const { tenantId } = scope
         await loadForm(tx, scope, formId, 'links:manage', true)
         const slug = await readTenantSlug(tx, tenantId)
-        const current = readLink(await selectLink(tx, tenantId, formId, id, true), slug, publicUrl)
+        const origin = await resolveInstallationPublicUrl(tx, fallbackOrigin)
+        const current = readLink(await selectLink(tx, tenantId, formId, id, true), slug, origin)
         checkRevision(request, current.etag)
         if (current.kind === 'public') throw new WfError('validation.public_link_pause', 'The public link can be paused')
         if (current.status === 'revoked') return linkResponse(current)
@@ -134,7 +130,7 @@ export function createFormLinkRoutes(kernel: TenantManagementKernel, publicUrl: 
           WHERE tenant_id = $1 AND form_id = $2 AND id = $3 RETURNING ${linkColumns}
         `, [tenantId, formId, id])
         await tx.emit('link.revoked', { formId, kind: current.kind }, { subject: { type: 'access_link', id } })
-        return linkResponse(readLink(row, slug, publicUrl))
+        return linkResponse(readLink(row, slug, origin))
       })
     },
   }]

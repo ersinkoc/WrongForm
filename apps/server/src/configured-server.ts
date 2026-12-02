@@ -207,7 +207,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantSettingsRoutes({ kernel }), ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel),
-          ...createFormRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl), ...createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),
+          ...createFormRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,
+            platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }), ...createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),
           ...createFormPublicationRoutes(kernel), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })

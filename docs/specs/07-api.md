@@ -349,6 +349,8 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 
 Yönetim link listesi varsayılan public bağlantı ve ardından en yeni tokenlı bağlantılarla başlar. Public adres listede kopyalanabilir. Tokenlı adres yalnız ilk başarılı oluşturma yanıtında verilir. `Idempotency-Key` tekrarında aynı kayıt ve boş adres döner. `PATCH` ve `DELETE` güncel satır ETag'ini ister. Public bağlantı duraklatılabilir. İptal edilen tokenlı bağlantı yeniden açılamaz. Bkz. [ADR 0304](../adr/0304-form-link-management.md).
 
+Toplu istek JSON `recipients` veya RFC 4180 `csv` metni, isteğe bağlı kullanım aralığı/sınırı ve `sendEmail` alır. Bir grupta en çok 200 benzersiz alıcı, e-posta seçilirse 20 alıcı vardır. İlk yanıttaki `items` her oluşturulan kaydı, adresi ve teslim durumunu taşır. Tekrarda adres boş, teslim durumu `replayed` olur. Bağlantılar kurulumda kaydedilen public origin'i kullanır. Bkz. [ADR 0307](../adr/0307-bulk-personal-form-links.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 | Metot ve yol | İzin |

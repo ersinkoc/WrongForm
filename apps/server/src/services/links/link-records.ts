@@ -1,9 +1,12 @@
 import { v } from '@oxog/vld'
-import { WfError } from '@wrongform/kernel'
-import type { SqlExecutor } from '@wrongform/kernel'
+import { newId, WfError } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor } from '@wrongform/kernel'
 import { accessLinkMetadataSchema, validLinkText } from '../../api/schemas/access-links.js'
+import type { createAccessLinkSchema } from '../../api/schemas/access-links.js'
 import { slugSchema } from '../../api/schemas/platform-tenancy.js'
+import type { FormScope } from '../forms/form-access.js'
 import { recordTag } from '../tenancy/record-revision.js'
+import { createAccessToken } from './access-link.js'
 
 export const linkColumns = `
   id, form_id AS "formId", kind, slug, status, recipient, prefill, locked_keys AS "lockedKeys",
@@ -21,11 +24,11 @@ export async function readTenantSlug(sql: SqlExecutor, tenantId: string): Promis
   return slugSchema.parse(tenant?.slug)
 }
 
-export function linkAddress(publicUrl: string, path: string): string {
+export function linkAddress(publicUrl: URL, path: string): string {
   return new URL(path, publicUrl).href
 }
 
-export function readLink(row: unknown, tenantSlug: string, publicUrl: string) {
+export function readLink(row: unknown, tenantSlug: string, publicUrl: URL) {
   if (!row) throw new WfError('links.not_found', 'The link was not found')
   const { createdAt, updatedAt, opensAt, closesAt, revision, ...record } = linkRow.parse(row)
   const metadata = {
@@ -57,4 +60,19 @@ export function encodeLinkPrefill(prefill: LinkMetadata['prefill']): string {
     }
     return value
   })
+}
+
+export async function insertTokenLink(tx: OutboxTransaction, { tenantId, actor }: FormScope, formId: string, input: v.infer<typeof createAccessLinkSchema>) {
+  const { kind, prefill = {}, lockedKeys = [], recipient = null, opensAt = null, closesAt = null } = input
+  const maxSubmissions = input.maxSubmissions === undefined ? (kind === 'single_use' ? 1 : null) : input.maxSubmissions
+  checkLinkConstraints({ kind, recipient, opensAt, closesAt, maxSubmissions, usedCount: 0 })
+  const id = newId('lnk')
+  const { token, tokenHash } = createAccessToken()
+  await tx.query(`
+    INSERT INTO core.access_links
+      (id, tenant_id, form_id, kind, token_hash, prefill, locked_keys, recipient, opens_at, closes_at, max_submissions, created_by)
+    VALUES ($1,$2,$3,$4,$5,$6::text::jsonb,$7,$8::jsonb,$9,$10,$11,$12)
+  `, [id, tenantId, formId, kind, tokenHash, encodeLinkPrefill(prefill), lockedKeys, recipient, opensAt, closesAt, maxSubmissions, actor.id])
+  await tx.emit('link.created', { formId, kind }, { subject: { type: 'access_link', id } })
+  return { id, token }
 }
