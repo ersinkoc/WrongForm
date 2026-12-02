@@ -100,6 +100,12 @@ test.runIf(databaseTests)('fills and reviews two production form steps by keyboa
       for (const number of [1, 2, 3]) await enterAnswer(number)
       await page.keyboard.press('Tab')
       await browserExpect(page.getByRole('button', { name: 'Continue', exact: true })).toBeFocused()
+      await page.evaluate(() => {
+        const browser = globalThis as typeof globalThis & { requestAnimationFrame(callback: (time: number) => void): number }
+        const nativeFrame = browser.requestAnimationFrame.bind(browser)
+        browser.requestAnimationFrame = callback => callback.toString().includes('.focus(')
+          ? Number(setTimeout(() => nativeFrame(callback), 750)) : nativeFrame(callback)
+      })
       await page.keyboard.press('Enter')
       await browserExpect(page.getByRole('heading', { name: 'Delivery', exact: true })).toBeVisible()
       for (const number of [4, 5, 6]) await enterAnswer(number)

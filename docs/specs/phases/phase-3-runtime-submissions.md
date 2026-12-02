@@ -71,6 +71,8 @@ interface RuntimeBootstrap {
 - Erişilebilirlik ve performans hedefleri: `00 §6`.
 - Yüklenen eklenti bundle'ları yalnızca bootstrap'taki liste; bilinmeyen tip için "bu alan şu anda gösterilemiyor" yer tutucusu ve form gönderimi engellenir. Uygun olmayan başka paket sürümü yüklenmez. Bkz. [ADR 0318](../../adr/0318-unavailable-published-fields.md).
 
+Gezinme sonrası klavye odağı yeni adım, hata veya özetle aynı React güncellemesinde taşınır. Bkz. [ADR 0346](../../adr/0346-commit-wizard-navigation-focus.md).
+
 ### 2.4 Kötüye kullanım koruması (`antiabuse` eklentisi)
 
 - **Proof-of-work:** `GET /api/public/v1/pow/challenge` → `{ challenge, difficulty, expiresAt, sig }`; `challenge` 16 bayt rastgele, `sig = HMAC(masterKey-derived, challenge|difficulty|expiresAt)`. İstemci Web Worker'da `sha256(challenge + nonce)` öncü sıfır bit sayısı ≥ difficulty olan nonce'u bulur. Zorluk: `low` 16 bit (~0,1 sn), `high` 20 bit (~1-2 sn). Çözüm tek kullanımlıktır (kullanılan challenge'lar 10 dk `ctx.kv`'de).
@@ -651,6 +653,13 @@ interface ThemeTokens {
 - İş: Taslak saklama süresini ve e-posta devamını, doğrulanacak üst düzey iletişim alanlarını ve zorunluluğu yönet.
 - Kabul kriterleri: Yalnız düzenleme yetkisiyle açılır. Ayarlar ortak geri alım ve eşzamanlı taslak modelini kullanır. Yeniden yüklemede görünür ve sonraki yayın için kaydedilir.
 - Doğrulama: Üretim ve Vite Chromium testinde geri alma, yineleme, 390 piksel, eşzamanlı ayar yüklemesi ve yinelenen işlem oluşmaması. 1.710 genel test, SDK API raporu ve Compose Chromium SMTP smoke geçti.
+
+### P3-T03c3e — Sihirbaz geçişinde klavye odağı
+- [x] Durum
+- Bağımlılık: P3-T03c3d
+- Referans: §2.3, ADR 0346
+- İş: Adım görünür olduğu anda işlem odağı yeni panele taşınır. Üretim tarayıcı testi geciktirilmiş animasyon karesiyle hızlı Enter ve Tab kullanır.
+- Doğrulama: Gecikmeli animasyon karesiyle önce kırılan üretim tarayıcı testi, 1.763 genel test ve SDK API raporu geçti.
 
 ### P3-T04 — `antiabuse` eklentisi
 - [ ] Durum

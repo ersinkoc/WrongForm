@@ -1,7 +1,7 @@
 import { FormView, useEngineSnapshot } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button } from '@wrongform/ui'
-import { memo, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 
 type WizardView = Omit<FormViewProps, 'mode' | 'pageId' | 'pageIds'>
 const WizardPage = memo(FormView)
@@ -52,6 +52,12 @@ export function Wizard({ view, hasUnavailableFields }: { readonly view: WizardVi
   const summaryHeading = useRef<HTMLHeadingElement>(null)
   const [summary, setSummary] = useState(false)
   const [invalid, setInvalid] = useState(false)
+  const [focus, setFocus] = useState<{ target: 'panel' | 'invalid' | 'summary' }>()
+  useLayoutEffect(() => {
+    if (focus?.target === 'invalid') focusFirstInvalid(panel.current)
+    else if (focus?.target === 'summary') summaryHeading.current?.focus()
+    else if (focus?.target === 'panel') panel.current?.focus()
+  }, [focus])
   const canReview = schema.settings.wizard?.summaryPage && !hasUnavailableFields
   const showInvalid = !summary && invalid && [...snapshot.nodes.values()].some(node => node.issues.length > 0)
   const showBack = schema.settings.wizard?.allowBack !== false && (summary || previous !== null)
@@ -61,23 +67,23 @@ export function Wizard({ view, hasUnavailableFields }: { readonly view: WizardVi
     const target = engine.nextPage()
     if (target === current) {
       setInvalid(true)
-      requestAnimationFrame(() => { focusFirstInvalid(panel.current) })
+      setFocus({ target: 'invalid' })
       return
     }
     setInvalid(false)
     if (target === '$submit') {
       if (canReview) {
         setSummary(true)
-        requestAnimationFrame(() => { summaryHeading.current?.focus() })
+        setFocus({ target: 'summary' })
       }
-    } else requestAnimationFrame(() => { panel.current?.focus() })
+    } else setFocus({ target: 'panel' })
   }
 
   function goBack() {
     if (summary) setSummary(false)
     else engine.previousPage()
     setInvalid(false)
-    requestAnimationFrame(() => { panel.current?.focus() })
+    setFocus({ target: 'panel' })
   }
 
   return <>
