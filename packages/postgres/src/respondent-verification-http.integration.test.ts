@@ -115,7 +115,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies either contac
       expect((await start(exhausted, 'phone', phone)).status).toBe(204)
       const phoneCode = lastCode()
       expect((await check(exhausted, 'phone', wrong(phoneCode))).status).toBe(422)
-      expect((await check(exhausted, 'phone', phoneCode)).status).toBe(429)
+      const noAttempts = await check(exhausted, 'phone', phoneCode)
+      expect(noAttempts.status).toBe(429)
+      expect(await noAttempts.json()).toMatchObject({ code: 'respondent.verification_attempts_exhausted' })
       expect((await start(exhausted, 'email', email)).status).toBe(429)
 
       deliveryFails = true

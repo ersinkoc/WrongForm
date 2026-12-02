@@ -2,10 +2,12 @@ import { v } from '@oxog/vld'
 import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createPublishedRendererEngine, createRuntimeRegistry, FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
-import type { FormSchema, RespondentBootstrap } from '@wrongform/sdk'
+import type { FormSchema, RespondentBootstrap, RespondentVerification } from '@wrongform/sdk'
+import { captureDraft } from './draft-snapshot.js'
 import { DraftStatusBar } from './draft-runtime.js'
 import type { DraftSession } from './draft-runtime.js'
 import { createRuntimeTranslation } from './runtime-messages.js'
+import { FieldVerification } from './field-verification.js'
 import { Wizard } from './wizard.js'
 
 const importMap = v.object({ imports: v.record(v.string()), integrity: v.record(v.string()) })
@@ -32,8 +34,10 @@ async function registeredRuntime(plugins: RespondentBootstrap['registry']['plugi
   return createRuntimeRegistry(entries)
 }
 
-export async function loadPublishedForm(bootstrap: RespondentBootstrap) {
-  const { fieldRegistry, engineRegistry, messages } = await registeredRuntime(bootstrap.registry.plugins)
+type PublishedRegistry = Awaited<ReturnType<typeof registeredRuntime>>
+
+function createPublishedForm(bootstrap: RespondentBootstrap, registry: PublishedRegistry) {
+  const { fieldRegistry, engineRegistry, messages } = registry
   const { locale, timezone, nowAnchor, id } = bootstrap.session
   const schema = lockedSchema(bootstrap.form.schema, bootstrap.lockedKeys)
   const initialPage = schema.pages.find(page => page.id === bootstrap.draft?.pageId)?.id
@@ -43,22 +47,57 @@ export async function loadPublishedForm(bootstrap: RespondentBootstrap) {
   }, bootstrap.draft?.values ?? bootstrap.initialValues, initialPage)
   if (!engine) throw new Error('The published form dependencies are unavailable')
   const t = createRuntimeTranslation(locale, messages, bootstrap.messages)
-  return { schema, engine, fieldRegistry, locale, t, hasUnavailableFields }
+  return { schema, engine, fieldRegistry, locale, t, hasUnavailableFields, bootstrap, registry }
 }
 
-export type PublishedForm = Awaited<ReturnType<typeof loadPublishedForm>>
+export async function loadPublishedForm(bootstrap: RespondentBootstrap) {
+  return createPublishedForm(bootstrap, await registeredRuntime(bootstrap.registry.plugins))
+}
+
+export type PublishedForm = ReturnType<typeof createPublishedForm>
+
+export function applyVerifiedField(form: PublishedForm, result: RespondentVerification): PublishedForm {
+  const { bootstrap, registry, schema } = form
+  const draft = captureDraft(form.engine)
+  const verified = { ...bootstrap.verified, ...result.verified }
+  const confirmedValues = Object.fromEntries((['email', 'phone'] as const).flatMap(channel => {
+    const field = schema.settings.verification?.[channel]?.nodeKey
+    const value = verified[channel]
+    return field && value !== undefined ? [[field, value] as const] : []
+  }))
+  return createPublishedForm({
+    ...bootstrap,
+    verified,
+    initialValues: { ...bootstrap.initialValues, ...confirmedValues },
+    lockedKeys: [...new Set([...bootstrap.lockedKeys, ...Object.keys(confirmedValues)])],
+    draft: { ...draft, values: { ...draft.values, ...confirmedValues } },
+  }, registry)
+}
 
 const uploads: FormViewProps['uploads'] = {
   async upload() { throw new Error('File upload is unavailable') },
 }
 const dataSource: FormViewProps['dataSource'] = async () => { throw new Error('The data source is unavailable') }
 
-export function PublishedFields({ form, title, session }: {
+export function PublishedFields({ form, title, session, onVerified }: {
   readonly form: PublishedForm
   readonly title: string
   readonly session: DraftSession
+  readonly onVerified: (result: RespondentVerification) => void
 }) {
-  const view = { schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads, dataSource }
+  const verification = form.schema.settings.verification
+  const view: Omit<FormViewProps, 'mode'> = {
+    schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads, dataSource,
+    ...(verification && !form.hasUnavailableFields && { renderFieldEnd({ node, value, path, inputId }) {
+      if (path.length !== 1) return null
+      const email = verification.email?.nodeKey === node.key
+      const phone = verification.phone?.nodeKey === node.key
+      if (email === phone) return null
+      const channel = email ? 'email' : 'phone'
+      return <FieldVerification inputId={inputId} channel={channel} value={typeof value === 'string' ? value : ''}
+        verified={form.bootstrap.verified[channel] !== undefined} session={session} t={form.t} onVerified={onVerified} />
+    } }),
+  }
   return <main className="mx-auto grid max-w-[46rem] gap-5 px-4 py-8 sm:px-8 sm:py-12">
     <h1 className="m-0 min-w-0 text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl">{title}</h1>
     {form.hasUnavailableFields && <p role="status" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-sm">

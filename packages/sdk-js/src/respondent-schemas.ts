@@ -1,10 +1,11 @@
 import { v } from '@oxog/vld'
-import { formSchema } from '@wrongform/schema'
+import { dataKeySchema, formSchema } from '@wrongform/schema'
 import type { JsonValue } from './schemas.js'
 
 const date = v.iso.datetime({ offset: true })
 const values = v.record(v.json<JsonValue>())
 export const respondentDraft = v.strictObject({ values, pageId: v.string().nullable() })
+const verified = v.object({ email: v.string().exactOptional(), phone: v.string().exactOptional() })
 export const respondentBootstrap = v.object({
   session: v.object({ id: v.string(), nowAnchor: date, timezone: v.string(), locale: v.string(), expiresAt: date }),
   form: v.object({ id: v.string(), versionId: v.string(), version: v.number(), title: v.string(), schema: formSchema }),
@@ -13,8 +14,12 @@ export const respondentBootstrap = v.object({
   initialValues: values, lockedKeys: v.array(v.string()),
   linkContext: v.object({ prefill: values, url: v.record(v.string()) }),
   draft: respondentDraft.exactOptional(),
-  verified: v.object({ email: v.string().exactOptional(), phone: v.string().exactOptional() }),
+  verified,
 })
 export const startedRespondent = v.object({ sessionToken: v.string(), bootstrap: respondentBootstrap })
 export type RespondentBootstrap = v.infer<typeof respondentBootstrap>
 export type RespondentDraft = v.infer<typeof respondentDraft>
+
+export type VerificationChannel = 'email' | 'phone'
+export const respondentVerification = v.object({ fieldKey: dataKeySchema, value: v.string(), verified })
+export type RespondentVerification = v.infer<typeof respondentVerification>

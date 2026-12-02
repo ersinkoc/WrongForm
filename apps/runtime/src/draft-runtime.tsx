@@ -1,14 +1,11 @@
-import { v } from '@oxog/vld'
 import { createRespondentClient } from '@wrongform/sdk'
-import type { JsonValue } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
 import { useEffect, useRef, useState } from 'react'
 import { createDraftAutosave } from './draft-autosave.js'
 import type { DraftStatus } from './draft-autosave.js'
+import { captureDraft } from './draft-snapshot.js'
 import type { PublishedForm } from './published-form.js'
 import { ResumeLater } from './resume-later.js'
-
-const draftValues = v.record(v.json<JsonValue>())
 
 export interface DraftSession {
   readonly id: string
@@ -18,25 +15,19 @@ export interface DraftSession {
 
 export function DraftStatusBar({ form: { engine, schema, t }, session }: { readonly form: PublishedForm; readonly session: DraftSession }) {
   const { id, token, hasSavedDraft } = session
+  const currentEngine = useRef(engine)
   const writer = useRef<ReturnType<typeof createDraftAutosave> | undefined>(undefined)
   const [status, setStatus] = useState<DraftStatus | null>(hasSavedDraft ? 'saved' : null)
 
   useEffect(() => {
     const client = createRespondentClient()
-    let page = engine.getNavigation().current
     const autosave = createDraftAutosave({
-      read: () => ({ pageId: page ?? null, values: draftValues.parse(engine.getState().values) }),
+      read: () => captureDraft(currentEngine.current),
       online: () => navigator.onLine,
       send: (draft, keepalive) => client.saveDraft(id, token, draft, undefined, { keepalive }),
       status: setStatus,
     })
     writer.current = autosave
-    const unsubscribe = engine.subscribe(changes => {
-      const current = changes.pages?.length ? engine.getNavigation().current : page
-      const moved = current !== page
-      page = current
-      if (moved || changes.values.length) autosave.markDirty(moved)
-    })
     const reconnect = () => { void autosave.flush() }
     const visibility = () => { void autosave.flush(document.visibilityState === 'hidden') }
     const hide = () => { void autosave.flush(true) }
@@ -45,7 +36,6 @@ export function DraftStatusBar({ form: { engine, schema, t }, session }: { reado
     document.addEventListener('visibilitychange', visibility)
     window.addEventListener('pagehide', hide)
     return () => {
-      unsubscribe()
       autosave.dispose()
       writer.current = undefined
       window.removeEventListener('online', reconnect)
@@ -53,6 +43,22 @@ export function DraftStatusBar({ form: { engine, schema, t }, session }: { reado
       document.removeEventListener('visibilitychange', visibility)
       window.removeEventListener('pagehide', hide)
     }
+  }, [id, token])
+
+  useEffect(() => {
+    const autosave = writer.current
+    if (!autosave) return
+    if (currentEngine.current !== engine) {
+      currentEngine.current = engine
+      autosave.markDirty(true)
+    }
+    let page = engine.getNavigation().current
+    return engine.subscribe(changes => {
+      const current = changes.pages?.length ? engine.getNavigation().current : page
+      const moved = current !== page
+      page = current
+      if (moved || changes.values.length) autosave.markDirty(moved)
+    })
   }, [engine, id, token])
 
   function saveBeforeSending(): Promise<boolean> {

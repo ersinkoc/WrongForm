@@ -45,7 +45,7 @@ function problemStatus(code: ErrorCode): readonly [number, string] {
   if (code === 'auth.forbidden' || code === 'auth.csrf_invalid' || code === 'auth.invalid_setup_key' || code === 'tenant.suspended') return [403, 'Forbidden']
   if (code.startsWith('validation.')) return [422, 'Validation failed']
   if (code.startsWith('conflict.')) return [409, 'Conflict']
-  if (code === 'rate_limited') return [429, 'Too Many Requests']
+  if (code === 'rate_limited' || code === 'respondent.verification_attempts_exhausted') return [429, 'Too Many Requests']
   if (code.startsWith('quota.')) return [402, 'Payment Required']
   if (code === 'ai.connection_failed') return [502, 'AI connection failed']
   if (code === 'plugin.unavailable') return [503, 'Service Unavailable']

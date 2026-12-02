@@ -14,6 +14,8 @@ Oturum satırı denetimde kilitlenir. İki kanal toplamında beş yanlış kod h
 
 Daha sonraki bootstrap ve taslak kaydı, doğrulanmış alanı doğrulanmış değerle kilitler. Gönderim kapısı P3-T07'de yayımlanmış zorunluluğu uygulayacaktır.
 
+Dolduran adrese ait alanın yanından kod ister ve aynı pencerede doğrular. Başarıda güncel yanıtlar korunur ve motor doğrulanmış değer bağlamıyla yeniden kurulur. Görünür alan kilidi ve doğrulama durumu duyurulur.
+
 ## Sonuçlar
 
 Kod ve bekleyen alıcı açık metin olarak saklanmaz. Kotayı aşan veya geçersiz kanıt oturumun doğrulanmış alanlarını değiştirmez.

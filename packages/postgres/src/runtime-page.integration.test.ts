@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
-import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import {
-  createHttpApp, createPluginAssets, createRespondentDraftRoute, createRespondentResumeRoutes, createRespondentStartRoute,
+  createHttpApp, createPluginAssets, createRespondentDraftRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentVerificationRoutes,
   createRuntimeLinkRoutes, createRuntimeResumeRoutes, loadBrowserAssets, loadRuntimeSpa, startServer,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -16,7 +16,8 @@ import { withTestDatabase } from './test-database.js'
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard'] as const)('opens one browser session for the publication in the respondent document (%s)', async mode => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
-    const { database, tenantId, formId, cookie } = await seedRealtimeForm(pool, Buffer.alloc(32, 127))
+    const masterKey = Buffer.alloc(32, 127)
+    const { database, tenantId, formId, cookie } = await seedRealtimeForm(pool, masterKey)
     const [older, newer] = [newId('fv'), newId('fv')] as const
     const base = emptySchema('en')
     const field = (key: string, label: string, type = 'text') => ({
@@ -28,20 +29,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     const delivery = { ...field('delivery', 'Delivery method', 'radio'), logic: { required: true },
       props: { options: [{ value: 'pickup', label: { en: 'Office pickup' } }] } }
     const notes = field('notes', 'Delivery notes')
+    const contact = field('contact', 'Contact email', 'email')
     const skipped = field('skipped', 'Skipped answer')
     const hidden = field('hidden', 'Hidden answer')
     const end = newId('pg')
-    const fields = mode === 'wizard' ? [request, teamField, date, delivery, notes, skipped, hidden] : [request, teamField, date]
+    const fields = mode === 'wizard' ? [request, teamField, date, delivery, notes, contact, skipped, hidden] : [request, teamField, date]
     const pages = mode === 'wizard' ? [
       { id: newId('pg'), title: { en: 'Request details' }, children: [request.id],
         next: [{ when: 'request == "Standing desk"', goto: end }] },
       { id: newId('pg'), title: { en: 'Alternate request' }, children: [skipped.id] },
       { id: newId('pg'), title: { en: 'Hidden details' }, visible: 'false', children: [hidden.id] },
-      { id: end, title: { en: 'Delivery details' }, children: [teamField.id, date.id, delivery.id, notes.id] },
+      { id: end, title: { en: 'Delivery details' }, children: [teamField.id, date.id, delivery.id, notes.id, contact.id] },
     ] : base.pages.map(page => ({ ...page, children: fields.map(node => node.id) }))
     const schema = { ...base, nodes: Object.fromEntries(fields.map(node => [node.id, node])), pages,
       settings: { ...base.settings, mode, ...(mode === 'wizard' && {
         saveAndResume: { enabled: true, emailLink: true, ttlDays: 2 },
+        verification: { email: { nodeKey: contact.key, requiredBeforeSubmit: true } },
         wizard: { progress: 'steps', allowBack: true, validateOnNext: true, summaryPage: true },
       }) } }
     const fieldPlugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
@@ -69,6 +72,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const runtime = await loadRuntimeSpa(fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)), assets)
       let emailed: URL | undefined
+      let code: string | undefined
       let mailReady = false
       const delivery = {
         ready: async () => mailReady,
@@ -83,7 +87,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, runtime }), createRespondentStartRoute({ database, kernel }),
           createRespondentDraftRoute({ database, requests: kernel.requests }),
-          ...createRespondentResumeRoutes({ database, kernel, delivery, publicUrl: 'http://127.0.0.1' })],
+          ...createRespondentResumeRoutes({ database, kernel, delivery, publicUrl: 'http://127.0.0.1' }),
+          ...createRespondentVerificationRoutes({ database, requests: kernel.requests, masterKey,
+            secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]),
+            delivery: { email: { ready: async () => true, notify: { async send({ data }) {
+              code = v.object({ code: v.string() }).parse(data).code
+              return {}
+            } } } },
+          })],
       })
       const server = await startServer({ kernel, mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, async closeInfrastructure() {} })
       const origin = 'http://127.0.0.1:' + (server.address?.port ?? expect.unreachable('Missing runtime listener'))
@@ -98,7 +109,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         const errors: string[] = []
         const attempts: { version: string | undefined; cookie: string | undefined }[] = []
         page.on('pageerror', failure => errors.push(failure.message))
-        page.on('console', message => { if (message.type() === 'error' && !message.text().includes('409') && !message.text().includes('503')) errors.push(message.text()) })
+        page.on('console', message => { if (message.type() === 'error' && !message.text().includes('409') && !message.text().includes('503') && !message.text().includes('422')) errors.push(message.text()) })
         await page.route('**/api/public/v1/sessions', async route => {
           const headers = await route.request().allHeaders()
           attempts.push({ version: headers['x-wf-form-version'], cookie: headers.cookie })
@@ -186,6 +197,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           await page.getByRole('button', { name: 'Back to form' }).click()
           await browserExpect(page.getByRole('heading', { name: 'Delivery details' })).toBeVisible()
           await browserExpect(draftSaved).toBeVisible()
+          const contactEmail = page.getByRole('textbox', { name: 'Contact email' })
+          await contactEmail.fill('verified@example.test')
+          await page.getByRole('button', { name: 'Verify email' }).click()
+          const verification = page.getByRole('dialog', { name: 'Verify email' })
+          await verification.getByRole('button', { name: 'Send code' }).click()
+          const input = verification.getByLabel('Verification code')
+          await browserExpect(input).toBeFocused()
+          const correct = code ?? expect.unreachable('Expected delivered email code')
+          await input.fill(String((Number(correct) + 1) % 1_000_000).padStart(6, '0'))
+          await verification.getByRole('button', { name: 'Verify code' }).click()
+          await browserExpect(verification.getByRole('alert')).toHaveText('The code is incorrect or has expired.')
+          await input.fill(correct)
+          await verification.getByRole('button', { name: 'Verify code' }).click()
+          await browserExpect(page.getByText('Email verified', { exact: true })).toBeVisible()
+          await browserExpect(contactEmail).toBeFocused()
+          await browserExpect(contactEmail).toHaveValue('verified@example.test')
+          await browserExpect(contactEmail).not.toBeEditable()
+          await browserExpect(page.getByRole('textbox', { name: 'Delivery notes' })).toHaveValue('Leave at reception')
           await page.getByRole('textbox', { name: 'Delivery notes' }).fill('Final delivery instruction')
           await page.getByRole('button', { name: 'Continue later' }).click()
           const dialog = page.getByRole('dialog', { name: 'Continue later' })
@@ -206,6 +235,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           await done.press('Enter')
         } else {
           await browserExpect(page.getByRole('button', { name: 'Continue later' })).toHaveCount(0)
+          await browserExpect(page.getByRole('button', { name: 'Verify email' })).toHaveCount(0)
           await browserExpect(draftSaved).toHaveCount(0)
           expect(await storedDraft()).toEqual([])
         }
@@ -251,6 +281,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             await browserExpect(resumed.getByRole('heading', { name: 'Delivery details' })).toBeVisible()
             await browserExpect(resumed.getByRole('radio', { name: 'Office pickup' })).toBeChecked()
             await browserExpect(resumed.getByRole('textbox', { name: 'Delivery notes' })).toHaveValue('Final delivery instruction')
+            await browserExpect(resumed.getByRole('textbox', { name: 'Contact email' })).toHaveValue('verified@example.test')
+            await browserExpect(resumed.getByRole('textbox', { name: 'Contact email' })).not.toBeEditable()
             expect(exchanges).toEqual([200])
             expect(resumed.url()).toBe(origin + '/r')
             await resumed.getByRole('button', { name: 'Back', exact: true }).click()

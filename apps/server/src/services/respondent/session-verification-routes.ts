@@ -62,7 +62,7 @@ function validatedDestination(channel: VerificationChannel, value: unknown): str
 
 async function remainingAttempts(tx: SqlExecutor, scope: Scope): Promise<void> {
   const [row] = await tx.query('SELECT verification_failures FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [scope.tenantId, scope.id])
-  if (failures.parse(row).verification_failures >= 5) throw new WfError('rate_limited', 'This form session has no verification attempts left')
+  if (failures.parse(row).verification_failures >= 5) throw new WfError('respondent.verification_attempts_exhausted', 'This form session has no verification attempts left')
 }
 
 async function activeChallenge(tx: SqlExecutor, { tenantId, id, channel }: Scope, now: Date) {

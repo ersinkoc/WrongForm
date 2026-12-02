@@ -2,7 +2,7 @@ import { createRespondentClient, WrongformApiError } from '@wrongform/sdk'
 import type { RespondentLocator } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
 import { Suspense, use, useState } from 'react'
-import { loadPublishedForm, PublishedFields } from './published-form.js'
+import { applyVerifiedField, loadPublishedForm, PublishedFields } from './published-form.js'
 import type { PublishedForm } from './published-form.js'
 
 type Started = Awaited<ReturnType<ReturnType<typeof createRespondentClient>['start']>>
@@ -111,7 +111,13 @@ export function SessionShell({ started }: { readonly started: Promise<RuntimeSta
     <h1 className="m-0 text-2xl font-semibold">{result.message}</h1>
     {result.retry !== false && <Button className="justify-self-start" onClick={() => window.location.reload()}>{messages().retry}</Button>}
   </main>
-  const { sessionToken, bootstrap } = result.started
-  return <PublishedFields form={result.form} title={bootstrap.form.title}
-    session={{ id: bootstrap.session.id, token: sessionToken, hasSavedDraft: bootstrap.draft !== undefined }} />
+  return <OpenedRespondent startup={result} />
+}
+
+function OpenedRespondent({ startup }: { readonly startup: Extract<RuntimeState, { kind: 'ready' }> }) {
+  const [form, setForm] = useState(startup.form)
+  const { sessionToken, bootstrap } = startup.started
+  return <PublishedFields form={form} title={bootstrap.form.title}
+    session={{ id: bootstrap.session.id, token: sessionToken, hasSavedDraft: bootstrap.draft !== undefined }}
+    onVerified={proof => { setForm(previous => applyVerifiedField(previous, proof)) }} />
 }

@@ -360,7 +360,7 @@ Taslak kaydı aynı oturum kanıtı ve yayımlanan formun devam ayarını ister.
 
 Devam bağlantısı kaydedilmiş taslağı olan, e-posta devamı etkin oturuma gönderilir. Kurulumun yayın adresi kullanılır. Gönderimler IP, oturum ve alıcı başına sınırlıdır. Yeni bağlantı öncekinin yerini alır. Onay isteği geçerli kanıtı tek işlemde tüketir, oturum bearer kanıtını yeniler ve ilk yayındaki taslağı açar. Bkz. [ADR 0320](../adr/0320-respondent-email-resume.md).
 
-Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.164 biçiminde telefon alır. İlgili kanal hazırsa başlangıç `204` döner. Başarılı kontrol `{ fieldKey, value, verified }` döndürür ve sonraki taslak yazmaları bu alanı korur. Aynı alan yeniden doğrulanamaz. Beş hatalı kod hakkı oturum boyunca ortaktır. Bkz. [ADR 0323](../adr/0323-respondent-verification.md).
+Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.164 biçiminde telefon alır. İlgili kanal hazırsa başlangıç `204` döner. Başarılı kontrol `{ fieldKey, value, verified }` döndürür ve sonraki taslak yazmaları bu alanı korur. Aynı alan yeniden doğrulanamaz. Beş hatalı kod hakkı oturum boyunca ortaktır. Oturumda hak kalmadığında `429 respondent.verification_attempts_exhausted` döner. Bkz. [ADR 0323](../adr/0323-respondent-verification.md).
 
 ### 4.6 Submission'lar (Faz 3)
 

@@ -1,6 +1,6 @@
 import type { v } from '@oxog/vld'
-import { respondentBootstrap, startedRespondent } from './respondent-schemas.js'
-import type { RespondentDraft } from './respondent-schemas.js'
+import { respondentBootstrap, respondentVerification, startedRespondent } from './respondent-schemas.js'
+import type { RespondentDraft, VerificationChannel } from './respondent-schemas.js'
 import { checkStructural, formVersionDiffSchema, migrateSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
@@ -18,7 +18,7 @@ interface BlockWrite {
   readonly fragment: BlockFragment
 }
 
-export type { RespondentBootstrap, RespondentDraft } from './respondent-schemas.js'
+export type { RespondentBootstrap, RespondentDraft, RespondentVerification, VerificationChannel } from './respondent-schemas.js'
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -145,6 +145,13 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     async start(input: StartRespondentInput, formVersion?: string, signal?: AbortSignal) {
       const result = await send(collection, 'POST', input, signal, formVersion ? { headers: { 'X-WF-Form-Version': formVersion } } : {})
       return startedRespondent.parse(await result.json())
+    },
+    async sendVerification(id: string, token: string, channel: VerificationChannel, value: string, signal?: AbortSignal) {
+      await send(session(id) + '/verify/' + channel + '/start', 'POST', { value }, signal, bearer(token))
+    },
+    async checkVerification(id: string, token: string, channel: VerificationChannel, code: string, signal?: AbortSignal) {
+      const result = await send(session(id) + '/verify/' + channel + '/check', 'POST', { code }, signal, bearer(token))
+      return respondentVerification.parse(await result.json())
     },
     async sendResumeLink(id: string, token: string, email: string, signal?: AbortSignal) {
       await send(session(id) + '/resume-link', 'POST', { email }, signal, bearer(token))

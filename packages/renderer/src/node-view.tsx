@@ -117,11 +117,14 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
   const placeholder = text(node.placeholder)
   return <div inert={mode === 'design'}>
     <FieldShell label={label} {...(description && { description })} {...(help && { help })} errors={errors} required={state.required}>
-      {({ ids, ...control }) => field.render({
-        node, state, value: state.value, mode, locale, t, ids, control, uploads, dataSource, ...(placeholder && { placeholder }),
-        onChange(value) { if (writable) engine.setValue(path, value) },
-        onBlur() { if (writable) engine.validate({ path }) },
-      })}
+      {({ ids, ...control }) => <>
+        {field.render({
+          node, state, value: state.value, mode, locale, t, ids, control, uploads, dataSource, ...(placeholder && { placeholder }),
+          onChange(value) { if (writable) engine.setValue(path, value) },
+          onBlur() { if (writable) engine.validate({ path }) },
+        })}
+        {mode === 'fill' && state.enabled && options.renderFieldEnd?.({ node, value: state.value, path, inputId: ids.input })}
+      </>}
     </FieldShell>
   </div>
 }

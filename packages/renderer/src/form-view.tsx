@@ -1,7 +1,8 @@
-import type { ChangeSet, FormEngine, FormState } from '@wrongform/engine'
+import type { ChangeSet, FormEngine, FormState, NodeState, ValuePath } from '@wrongform/engine'
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
-import type { FormSchema, PageId } from '@wrongform/schema'
+import type { FieldNode, FormSchema, PageId } from '@wrongform/schema'
 import { useMemo, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
 import type { FormDesignOptions } from './design/node-frame.js'
 import { PageView } from './page-view.js'
 import type { ClientFieldRegistry } from './registry-client.js'
@@ -15,6 +16,12 @@ export interface FormViewProps extends Pick<FieldRendererProps<unknown, unknown>
   readonly pageIds?: readonly PageId[]
   readonly dir?: 'ltr' | 'rtl'
   readonly design?: FormDesignOptions
+  readonly renderFieldEnd?: (field: {
+    readonly node: FieldNode
+    readonly value: NodeState['value']
+    readonly path: ValuePath
+    readonly inputId: string
+  }) => ReactNode
 }
 
 function preserveNodeStates(previous: FormState, current: FormState, changes: ChangeSet): FormState {

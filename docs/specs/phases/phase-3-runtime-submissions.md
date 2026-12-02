@@ -62,6 +62,7 @@ interface RuntimeBootstrap {
 - Sunucu, form URL'sine minimal bir HTML döner: CSP nonce'lu, import map'li, kritik CSS'li, `<div id="wf-root">`. Uygulama bundle'ı oturumu başlatır, bootstrap'ı alır, eklenti `runtime` entry'lerini yükler, `createFormEngine` ile engine'i kurar, renderer'ı `mode: 'fill'` ile çizer.
 - Wizard: Form motoru sonraki adımı ve gerçek geri dönüş geçmişini belirler. İlerleme görünür sayfaları gösterir (`bar`, `steps`, `none`). Doğrulama hatasında odak ilk hatalı kontrole gider. Son adım isteğe bağlı olarak geçerli ziyaret sırasını salt okunur özetler. Gönderim P3-T07 ile açılır. Bkz. [ADR 0319](../../adr/0319-respondent-wizard.md).
 - Etkin taslaklar son düzenlemeden 2 sn sonra ve sayfa değişiminde hemen kaydedilir. Çevrimdışı değişiklikleri sekme belleğinde kalır ve bağlantı dönünce sırayla kaydedilir. Gizlenme ve kapanışta sığan bekleyen taslak bearer başlıklı `fetch(keepalive)` ile kaydedilmeye çalışılır. Bkz. [ADR 0321](../../adr/0321-respondent-autosave.md).
+- İletişim doğrulaması etkinse ilgili alanın yanından kod istenir ve girilir. Aynı alan doğrulanan değerle kilitlenir.
 - E-posta devamı etkinse dolduran son yanıtlarını kaydedip bağlantıyı aynı sayfadan isteyebilir. Gönderim durumu pencerede duyurulur.
 - Hata yönetimi: sunucu doğrulama hataları alanlara eşlenir; ilk hatalı alana focus ve ekran okuyucuya özet duyurusu (`aria-live`).
 - Erişilebilirlik ve performans hedefleri: `00 §6`.
@@ -430,7 +431,7 @@ interface ThemeTokens {
 - Doğrulama: 11 motor ve PostgreSQL/Chromium testi, 1.705 genel test ve SDK API raporu geçti.
 
 ### P3-T02e — Dolduran doğrulama kodu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02e1, P3-T02e2, P3-T02e3
 - Referans: §2.2, `07 §4.5`, ADR 0323
 - İş: OTP gönderim/deneme sınırı, doğrulanan değer ve alan kilidi.
@@ -454,10 +455,13 @@ interface ThemeTokens {
 - Doğrulama: 10 hedef HTTP, SMTP ve PostgreSQL testi, kurulum ve dağıtım ayarlarında Mailpit teslimi, 1.710 genel test ve SDK API raporu geçti.
 
 ### P3-T02e3 — Formda doğrulama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02e2, P3-T03c1
 - Referans: §2.2, §2.3, `07 §4.5`, ADR 0323
+- Dosyalar: Runtime doğrulama penceresi, renderer alan eylemleri, SDK ve Chromium testi
 - İş: Yayımlanmış doğrulama alanında kod iste, doğrula ve salt okunur değeri göster.
+- Kabul kriterleri: Yalnız yapılandırılmış alan doğrulama eylemi gösterir. Yanlış kod alanı kilitlemez. Başarıda diğer yanıtlar, geçerli adım ve odak korunur. Devam bağlantısı aynı doğrulanmış alanı açar.
+- Doğrulama: Altı hedef Chromium, PostgreSQL ve otomatik kayıt testi, 1.710 genel test ve SDK API raporu geçti.
 
 ### P3-T02f — Dolduran oturumu temizliği
 - [ ] Durum
