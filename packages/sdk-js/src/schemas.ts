@@ -56,6 +56,12 @@ export const formWorkspaceOptionsSchema = v.object({
 export type FormStatus = v.infer<typeof formStatus>
 export type FormMetadata = v.infer<typeof formMetadata>
 export type FormWorkspaceOption = v.infer<typeof formWorkspaceOption>
+const templateSummary = v.strictObject({
+  id: v.string(), name: v.string(), category: v.string(), locale: v.string(), source: v.enum(['system', 'tenant']),
+})
+export const formTemplatesSchema = v.strictObject({ items: v.array(templateSummary), nextCursor: v.string().nullable() })
+export const formTemplateSchema = templateSummary.extend({ schema: formSchema })
+export type FormTemplateSummary = v.infer<typeof templateSummary>
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 const builderField = v.object({
   id: v.string().min(1), kind: v.enum(['field', 'display', 'section', 'repeat']),

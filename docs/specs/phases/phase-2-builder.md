@@ -1531,7 +1531,7 @@ interface AiProviderDef {
 - Kabul kriterleri: Onaylı güncelleme bir taslak işlemi üretir. Ayrılmış örnek ve yayımlanmış sürüm korunur.
 
 ### P2-T14d — Şablon galerisi ve iki dilli başlangıç formları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T13, P2-T18b, P2-T14d1, P2-T14d2
 - Referans: `04 §11`, `07 §4.4`
 - İş: Sistem ve tenant şablonlarını göster ve yeni form akışına bağla. On sistem şablonunu iki dilde ekle.
@@ -1547,11 +1547,13 @@ interface AiProviderDef {
 - Doğrulama: İki hedef PostgreSQL testi eşzamanlı kurulum, 20 değişmez dil kaydı, sayfalı erişim, çalışma alanı kapsamı, tenant sınırı ve şablondan taslağı doğruladı. HTTP başlangıcı ve OpenAPI sınandı. `pnpm verify --maxWorkers=2` 1.625 testle, SDK API raporu temiz geçti.
 
 ### P2-T14d2 — Form oluştururken şablon seç ve önizle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T14d1
-- Referans: `04 §11`, `07 §4.4`, `02 §7`
+- Referans: `04 §11`, `07 §4.4`, `02 §7`, ADR 0266
+- Dosyalar: yönetim form oluşturma ve galeri bileşenleri, ortak renderer önizlemesi, SDK, runtime import map, tarayıcı senaryosu
 - İş: Şablon galerisini yeni form diyaloğuna bağla. Kullanıcı dilinde gezinme, şablon önizleme ve taslak oluşturma sun.
 - Kabul kriterleri: Yetkili kullanıcı klavyeyle şablon seçip önizler ve gerçek form düzenleyicisine geçer. 390 piksel görünümü taşmaz. Boş, JSON ve çoğaltma yolları korunur.
+- Doğrulama: Beş hedef PostgreSQL senaryosu üretim ve Vite şablon, filtre, sayfa, 390 piksel görünüm, yeni taslak ve sürüm önizlemelerini doğruladı. İki HTTP testi tenant runtime haritasını sınadı. `pnpm verify --maxWorkers=2` 1.629 testle ve SDK API raporu temiz geçti.
 
 ### P2-T15 — Node yorumları
 - [x] Durum

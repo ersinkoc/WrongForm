@@ -641,6 +641,38 @@ async function checkInspectorCoverage(page: Page, canvas: Locator, saved: Locato
   expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
 }
 
+async function checkTemplateGallery(page: Page) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'New form', exact: true }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'New form', exact: true })
+  await dialog.getByRole('radio', { name: 'Template gallery', exact: true }).press('Space')
+  await dialog.getByRole('combobox', { name: 'Category', exact: true }).press('Space')
+  await page.getByRole('option', { name: 'People', exact: true }).click()
+  await browserExpect(dialog.getByRole('button', { name: 'Expense report', exact: true })).toHaveCount(0)
+  const search = dialog.getByRole('searchbox', { name: 'Search templates', exact: true })
+  await search.fill('no matching template')
+  await browserExpect(dialog.getByText('No templates match your filters.', { exact: true })).toBeVisible()
+  await search.fill('leave request')
+  await dialog.getByRole('button', { name: 'Leave request', exact: true }).press('Enter')
+  const preview = dialog.getByRole('article', { name: 'Template preview · Leave request', exact: true })
+  await browserExpect(preview.getByText('Full name', { exact: true })).toBeVisible()
+  await preview.getByRole('combobox', { name: 'Preview page', exact: true }).press('Space')
+  await page.getByRole('option', { name: 'Leave details', exact: true }).click()
+  await browserExpect(preview.getByText('Requested dates', { exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  const title = dialog.getByRole('textbox', { name: 'Form name', exact: true })
+  await browserExpect(title).toHaveValue('Leave request')
+  await title.fill('Team leave')
+  await dialog.getByRole('button', { name: 'Create draft', exact: true }).press('Enter')
+  await browserExpect(dialog).toHaveCount(0)
+  await browserExpect(page.getByText('Draft created for Team leave.', { exact: true })).toBeVisible()
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Team leave', exact: true }) })
+  await row.getByRole('link', { name: 'Open editor', exact: true }).press('Enter')
+  await browserExpect(page.getByRole('region', { name: 'Form canvas' }).getByRole('button', { name: 'Select Full name', exact: true })).toBeVisible()
+}
+
 async function checkReusableBlocks(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
   const text = page.getByRole('button', { name: 'Add Short text', exact: true })
@@ -2183,6 +2215,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'logic graph'], ['vite', 'logic graph'],
   ['production', 'inspector coverage'], ['vite', 'inspector coverage'],
   ['production', 'reusable blocks'], ['vite', 'reusable blocks'],
+  ['production', 'template gallery'], ['vite', 'template gallery'],
   ['production', 'comment panel'], ['vite', 'comment panel'],
   ['production', 'restore version'], ['vite', 'restore version'],
   ['production', 'published previews'], ['vite', 'published previews'],
@@ -2253,9 +2286,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
           [tenantId, roleId, scenario === 'reusable blocks' ? ['blocks:manage'] : []])
         const grantId = newId('wsg')
+        const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
+        if (scenario === 'template gallery') permissions.push('forms:create')
         await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
-          SELECT $3, tenant_id, workspace_id, 'role', $4, ARRAY['forms:read','forms:edit','forms:publish','forms:comment'] FROM core.forms WHERE tenant_id = $1 AND id = $2`,
-        [tenantId, formId, grantId, roleId])
+          SELECT $3, tenant_id, workspace_id, 'role', $4, $5 FROM core.forms WHERE tenant_id = $1 AND id = $2`,
+        [tenantId, formId, grantId, roleId, permissions])
         const browser = await chromium.launch()
         try {
           const browserContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 900 } })
@@ -2292,6 +2327,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           } catch (error) {
             const state = await page.locator('body').innerText({ timeout: 3000 })
             throw new Error([new URL(page.url()).pathname, state, ...errors, ...startupFailures].join('\n'), { cause: error })
+          }
+          if (scenario === 'template gallery') {
+            await checkTemplateGallery(page)
+            expect(errors).toEqual([])
+            return
           }
           await formRow.getByRole('link', { name: 'Open editor', exact: true }).press('Enter')
           const canvas = page.getByRole('region', { name: 'Form canvas' })

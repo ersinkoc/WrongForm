@@ -4,7 +4,7 @@ import type { BlockFragment, FormSchema } from '@wrongform/schema'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
-import { blockMetadata, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema } from './schemas.js'
+import { blockMetadata, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema } from './schemas.js'
 import type { FormRestoreInput } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
@@ -12,7 +12,7 @@ export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, 
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
-export type { BuilderCatalogField, BuilderCatalogValidator, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
+export type { BuilderCatalogField, BuilderCatalogValidator, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
 export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
 
 export function readFormJson(source: string): FormSchema | undefined {
@@ -175,10 +175,17 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     },
     formWorkspaceOptions: (cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor('/forms/workspace-options', cursor), 'GET', undefined, signal), formWorkspaceOptionsSchema),
+    formTemplates(locale: string, cursor?: string | null, signal?: AbortSignal) {
+      const query = new URLSearchParams({ locale, ...(cursor && { cursor }) })
+      return json(send(`/templates?${query}`, 'GET', undefined, signal), formTemplatesSchema)
+    },
+    formTemplate: (id: string, signal?: AbortSignal) => json(send(resource('/templates', id), 'GET', undefined, signal), formTemplateSchema),
     createBlankForm: (input: { readonly title: string; readonly workspaceId: string }, key: string) =>
       create('/forms', formMetadata, input, key),
     createImportedForm: ({ schema, ...input }: { readonly title: string; readonly workspaceId: string; readonly schema: FormSchema }, key: string) =>
       create('/forms', formMetadata, { ...input, from: { importSchema: schema } }, key),
+    createTemplateForm: ({ templateId, ...input }: { readonly title: string; readonly workspaceId: string; readonly templateId: string }, key: string) =>
+      create('/forms', formMetadata, { ...input, from: { templateId } }, key),
     duplicateForm: (id: string, input: { readonly title: string; readonly workspaceId: string }, key: string) =>
       create(`${resource('/forms', id)}/duplicate`, formMetadata, input, key),
     form: (id: string, signal?: AbortSignal) => revision(send(resource('/forms', id), 'GET', undefined, signal), formMetadata),

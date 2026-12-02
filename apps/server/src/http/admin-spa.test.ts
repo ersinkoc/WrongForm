@@ -133,6 +133,9 @@ test('distinguishes documents from assets and supplies only the authenticated ad
     expect(await (await renderEditor('wf_session=verified')).text()).toContain(runtimeModule)
     expect(await (await renderEditor('wf_session=verified-other')).text()).not.toContain(runtimeModule)
     expect(await (await renderEditor('')).text()).not.toContain(runtimeModule)
+    const renderLibrary = (cookie: string) => fetch('/admin/forms', { headers: { Accept: 'text/html', Cookie: cookie } })
+    expect(await (await renderLibrary('wf_session=verified')).text()).toContain(runtimeModule)
+    expect(await (await renderLibrary('wf_session=verified-other')).text()).not.toContain(runtimeModule)
     await writeFile(join(dist, 'index.html'), `<script type="module" src="/admin/assets/main.js"></script>${marker}`)
     await expect(loadAdminSpa(dist, pluginAssets)).rejects.toMatchObject({ code: 'http.invalid_admin_spa' })
   } finally {

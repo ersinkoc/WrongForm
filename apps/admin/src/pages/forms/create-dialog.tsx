@@ -1,11 +1,12 @@
 import { readFormJson } from '@wrongform/sdk'
-import type { FormMetadata, FormSchema } from '@wrongform/sdk'
+import type { FormMetadata, FormSchema, FormTemplateSummary } from '@wrongform/sdk'
 import { AddIcon, Button, Dialog, Field, Input, LayersIcon, RadioGroup, Select } from '@wrongform/ui'
-import { useCallback, useId, useRef, useState } from 'react'
-import { collectPages, RequestError, useAction, useApi, useCreationKey, useResource } from '../../api.js'
+import { lazy, Suspense, useCallback, useId, useRef, useState } from 'react'
+import { collectPages, RequestError, useAction, useApi, useCreationKey, useResource, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 
 const maxCreationBytes = 1_048_576
+const TemplateGallery = lazy(() => import('./template-gallery.js'))
 type ImportState =
   | { kind: 'empty' | 'reading' | 'invalid' | 'too-large' }
   | { kind: 'ready'; schema: FormSchema; bytes: number; fileName: string; suggestedTitle: string }
@@ -36,11 +37,13 @@ export function CreateFormDialog({ onCreated, duplicate }: CreateFormProps) {
 function CreateFormPanel({ onCreated, duplicate }: CreateFormProps) {
   const { t, locale } = useMessages()
   const client = useApi()
+  const canReadTemplates = useWorkspacePermission('forms:read')
   const load = useCallback((signal: AbortSignal) => collectPages(client.formWorkspaceOptions, signal), [client])
   const [result, retry] = useResource(load)
   const [name, setName] = useState<string | null>(null)
-  const [source, setSource] = useState<'blank' | 'json'>('blank')
+  const [source, setSource] = useState<'blank' | 'json' | 'template'>('blank')
   const [imported, setImported] = useState<ImportState>({ kind: 'empty' })
+  const [template, setTemplate] = useState<FormTemplateSummary>()
   const [selected, setSelected] = useState(duplicate?.workspaceId ?? '')
   const nameInput = useRef<HTMLInputElement>(null)
   const importAttempt = useRef(0)
@@ -50,12 +53,14 @@ function CreateFormPanel({ onCreated, duplicate }: CreateFormProps) {
   const locations = result.kind === 'ready' ? result.value : []
   const workspaceId = locations.length === 1 ? locations[0]?.id : locations.find(location => location.id === selected)?.id
   const schema = source === 'json' && imported.kind === 'ready' ? imported : undefined
-  const formName = name ?? (duplicate ? fitTitle(t('forms.copyTitle', { title: duplicate.title })) : schema?.suggestedTitle ?? '')
+  const selectedTemplate = source === 'template' ? template : undefined
+  const formName = name ?? (duplicate ? fitTitle(t('forms.copyTitle', { title: duplicate.title }))
+    : schema?.suggestedTitle ?? fitTitle(selectedTemplate?.name ?? ''))
   const title = formName.trim()
   // The request limit covers the UTF-8 envelope as well as the schema. `null` takes four bytes.
   const tooLarge = schema !== undefined
     && schema.bytes + new TextEncoder().encode(JSON.stringify({ title, workspaceId, from: { importSchema: null } })).byteLength - 4 > maxCreationBytes
-  const canCreate = !busy && Boolean(title && workspaceId) && (source === 'blank' || schema !== undefined && !tooLarge)
+  const canCreate = !busy && Boolean(title && workspaceId) && (source === 'blank' || schema !== undefined && !tooLarge || selectedTemplate !== undefined)
 
   async function importFile(file: File | undefined) {
     const attempt = ++importAttempt.current
@@ -71,7 +76,7 @@ function CreateFormPanel({ onCreated, duplicate }: CreateFormProps) {
     setImported({ kind: 'ready', schema: parsed, bytes, fileName: file.name, suggestedTitle })
   }
 
-  return <Dialog.Content className="grid gap-3"
+  return <Dialog.Content className={source === 'template' ? 'grid gap-3 [inline-size:min(64rem,calc(100%-2rem))]!' : 'grid gap-3'}
     onPointerDownOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (busy) event.preventDefault() }}
     onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus() }}>
     <Dialog.Title>{t(duplicate ? 'forms.duplicate' : 'forms.new')}</Dialog.Title>
@@ -85,12 +90,19 @@ function CreateFormPanel({ onCreated, duplicate }: CreateFormProps) {
       } else if (schema) {
         const request = { ...input, schema: schema.schema }
         void run(async () => onCreated(await client.createImportedForm(request, keyFor(request))))
+      } else if (selectedTemplate) {
+        const request = { ...input, templateId: selectedTemplate.id }
+        void run(async () => onCreated(await client.createTemplateForm(request, keyFor(request))))
       } else void run(async () => onCreated(await client.createBlankForm(input, keyFor(input))))
     }}>
       {!duplicate && <><Field label={<span id={sourceLabel}>{t('forms.startFrom')}</span>}>{control => <RadioGroup {...control}
         aria-labelledby={sourceLabel} appearance="buttons" value={source} disabled={busy}
-        options={[{ value: 'blank', label: t('forms.blank') }, { value: 'json', label: t('forms.importJson') }]}
-        onValueChange={value => setSource(value === 'json' ? 'json' : 'blank')} />}</Field>
+        options={[{ value: 'blank', label: t('forms.blank') }, ...(canReadTemplates ? [{ value: 'template', label: t('forms.templateGallery') }] : []),
+          { value: 'json', label: t('forms.importJson') }]}
+        onValueChange={value => setSource(value === 'json' || value === 'template' ? value : 'blank')} />}</Field>
+      {source === 'template' && <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+        <TemplateGallery selected={selectedTemplate} onSelect={setTemplate} disabled={busy} />
+      </Suspense>}
       <div hidden={source !== 'json'} className={source === 'json' ? 'grid min-w-0 gap-2' : 'hidden'}>
         <Field label={t('forms.importFile')} required>{control => <Input {...control} type="file" accept=".json,application/json"
           disabled={busy || source !== 'json'} className="min-w-0 file:me-3 file:rounded-md file:border-0 file:bg-(--wf-color-background) file:px-3 file:py-1"

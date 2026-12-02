@@ -406,6 +406,8 @@ Seçimden oluşturulan blok, alt ağaçtaki yerel node kimliklerini ve kullanıl
 
 Sistem şablonu iki dilde ad, sayfa ve alan metinleri içeren geçerli bir `FormSchema` sağlar. Galeri kategori ve varsayılan dil bilgisini gösterir. Şablon bir kez taslağa kopyalanır ve sonraki düzenlemeler bağımsızdır. Genel veri başvurusu ve memnuniyet şablonları yalnız çekirdek alan tiplerini kullanır. Bkz. [ADR 0265](../adr/0265-system-template-gallery.md).
 
+Yeni form diyaloğu şablonu gerçek renderer ile salt okunur gösterir. Önizlemenin sayfa seçimi, form oluşturma seçimini ve kayıtlı şablonu değiştirmez. Bkz. [ADR 0266](../adr/0266-new-form-template-preview.md).
+
 ## 12. Sürümleme ve migrasyon
 
 - `schemaVersion` şemanın genel biçimidir. Değiştiğinde `packages/schema/src/migrations/<n>-to-<n+1>.ts` eklenir; yükleme sırasında zincir halinde uygulanır.
