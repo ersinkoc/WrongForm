@@ -226,6 +226,10 @@ Statik `core-fields/checkboxes` seçilen benzersiz değerleri sırasıyla dizi o
 
 Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt açılır listede kullanır. Seçim sırasında liste açık kalır. Kapalı denetim seçilen etiketlerin özetini gösterir. Bkz. [ADR 0191](../adr/0191-multiple-choice-dropdown.md).
 
+### 6.3 Gün seçimi
+
+`core-fields/date` bir saat dilimine bağlanmayan `YYYY-MM-DD` değeri saklar. Takvim, form dilinde gösterilen Gregoryen takvimidir ve hafta pazartesi başlar. `disableWeekends` cumartesi ve pazarı seçilemez yapar ve aynı sınır motor doğrulamasında uygulanır. Dinamik `min` ve `max` ifadeleri tarih alanının ayrı aşamasında bağlanır. Bkz. [ADR 0193](../adr/0193-date-picker.md).
+
 ## 7. Çekirdek tipler kataloğu
 
 `core-fields`, `core-display` eklentilerinin sağladığı tipler. Değer tipleri §9'daki `Value` biçimindedir.

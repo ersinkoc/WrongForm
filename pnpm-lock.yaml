@@ -207,8 +207,8 @@ importers:
         specifier: file:tooling/vendor/oxog-i18n-0.1.3.tgz
         version: file:tooling/vendor/oxog-i18n-0.1.3.tgz
       '@oxog/kairos':
-        specifier: 1.1.0
-        version: 1.1.0
+        specifier: 1.2.0
+        version: 1.2.0
       '@oxog/plugin':
         specifier: 1.0.3
         version: 1.0.3
@@ -644,6 +644,9 @@ importers:
       '@oxog/classix':
         specifier: 1.0.0
         version: 1.0.0
+      '@oxog/kairos':
+        specifier: 1.2.0
+        version: 1.2.0
       '@oxog/scrollex':
         specifier: 1.0.3
         version: 1.0.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -763,6 +766,9 @@ importers:
 
   plugins/core-fields:
     dependencies:
+      '@oxog/kairos':
+        specifier: 1.2.0
+        version: 1.2.0
       '@oxog/strkit':
         specifier: 1.1.1
         version: 1.1.1
@@ -1304,9 +1310,9 @@ packages:
     resolution: {integrity: sha512-Bq0SIvwpCYFSYUu/C59erxW1vpB7Nid6Zjg65KulyKuCuNB+6trrzqhkgEL9+5xUUZRuDg8ZAubIy1JO5YTDGQ==, tarball: file:tooling/vendor/oxog-i18n-0.1.3.tgz}
     version: 0.1.3
 
-  '@oxog/kairos@1.1.0':
-    resolution: {integrity: sha512-qBzJM2mWvflZu+/UGp53kp/iJS/crEODCcPfuUf6Pbu/SpH437ZbpO4OBOxzDiMGyHXphnaTGPwnvymVsM2ZqA==}
-    engines: {node: '>=14.0.0'}
+  '@oxog/kairos@1.2.0':
+    resolution: {integrity: sha512-zN325/iGTUyShZ+G0ZauLSOu1xVmRfzQiazDTIIpkonOMorYJnqpY9GSOD3KmMqcMWXxXjqW6RxNqYcBwuTgzg==}
+    engines: {node: '>=18'}
 
   '@oxog/log@1.1.0':
     resolution: {integrity: sha512-H4L+QQx066RK6A8Pvq2Lm64vHKhmgMWwjrlcGUvpnMTpVn8Tvn8rhOPm6kRjVHC9HfXtK2l4XHisFNrJ7ESj8g==}
@@ -3875,7 +3881,7 @@ snapshots:
 
   '@oxog/i18n@file:tooling/vendor/oxog-i18n-0.1.3.tgz': {}
 
-  '@oxog/kairos@1.1.0': {}
+  '@oxog/kairos@1.2.0': {}
 
   '@oxog/log@1.1.0':
     dependencies:

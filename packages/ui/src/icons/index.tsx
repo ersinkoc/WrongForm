@@ -51,6 +51,10 @@ export function ChevronDownIcon(props: IconProps) {
   return <Icon {...props}><path d="m6 9 6 6 6-6" /></Icon>
 }
 
+export function CalendarIcon(props: IconProps) {
+  return <Icon {...props}><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M16 3v4M8 3v4M3 10h18" /></Icon>
+}
+
 export function ChevronEndIcon(props: IconProps) {
   const direction = useDirection()
   return <Icon {...props}><path d={direction === 'rtl' ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'} /></Icon>

@@ -1,11 +1,12 @@
 import { defineRuntime } from '@wrongform/plugin-sdk/client'
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
-import { Input, Textarea } from '@wrongform/ui'
+import { DatePicker, Input, Textarea } from '@wrongform/ui'
 import { useState } from 'react'
 import { NumberControl } from './number-control.js'
 import { CheckboxesControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
 import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
+import type { DateProps } from './types/date.js'
 import type { ShortTextProps } from './types/text.js'
 import type { LongTextProps } from './types/textarea.js'
 import type { TimeProps } from './types/time.js'
@@ -54,6 +55,17 @@ function TimeInput(field: FieldRendererProps<TimeProps, string>) {
   return <Input {...control} type="time" min={min} max={max} step={stepMinutes * 60} lang={field.locale} />
 }
 
+function DateInput(field: FieldRendererProps<DateProps, string>) {
+  const { t, ids, state } = field
+  const editable = field.mode === 'fill' && state.enabled && !state.readonly
+  return <DatePicker value={field.value} locale={field.locale} disableWeekends={field.props.disableWeekends} clearable={!state.required}
+    {...(field.placeholder !== undefined && { placeholder: field.placeholder })}
+    label={{ calendar: t('form.chooseDate'), previousMonth: t('form.previousMonth'), nextMonth: t('form.nextMonth'),
+      year: t('form.dateYear'), clear: t('form.clearDate') }}
+    triggerProps={{ ...field.control, id: ids.input, 'aria-labelledby': ids.label, disabled: !editable }}
+    onValueChange={date => { if (editable) field.onChange(date) }} onClose={() => { if (editable) field.onBlur() }} />
+}
+
 function UrlInput(field: FieldRendererProps<UrlProps, string>) {
   const control = useTextControl(field)
   return <Input {...control} type="url" inputMode="url" autoComplete="url" />
@@ -71,5 +83,6 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('multiselect', MultiSelectControl)
   ctx.fields.registerRenderer('scale', ScaleControl)
   ctx.fields.registerRenderer('time', TimeInput)
+  ctx.fields.registerRenderer('date', DateInput)
   ctx.fields.registerRenderer('url', UrlInput)
 })

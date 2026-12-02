@@ -1,6 +1,6 @@
 {
   "name": "@wrongform/plugin-core-fields",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -12,6 +12,7 @@
     "lint": "eslint src wrongform.plugin.ts"
   },
   "dependencies": {
+    "@oxog/kairos": "1.2.0",
     "@oxog/strkit": "1.1.1",
     "@oxog/vld": "3.3.3",
     "@wrongform/plugin-sdk": "workspace:*",

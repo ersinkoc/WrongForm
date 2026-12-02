@@ -2,6 +2,7 @@ import { cx } from '@oxog/classix'
 import { useId } from 'react'
 import type { ComponentPropsWithRef } from 'react'
 import { ChevronDownIcon } from '../icons/index.js'
+import { formattingLocale } from '../intl.js'
 import { DropdownMenu } from './menus.js'
 import type { ChoiceOption } from './select.js'
 import styles from './choices.module.css'
@@ -22,7 +23,7 @@ export function MultiSelect({ value, options, locale, placeholder, onValueChange
   const labelledBy = trigger['aria-labelledby'] ?? trigger.id
   const selected = new Set(value)
   const labels = new Map(options.map(option => [option.value, option.label]))
-  const summary = new Intl.ListFormat(locale).format(value.map(item => labels.get(item) ?? item))
+  const summary = value.length ? new Intl.ListFormat(formattingLocale(locale)).format(value.map(item => labels.get(item) ?? item)) : ''
   return <DropdownMenu.Root modal={false} onOpenChange={open => { if (!open) onClose?.() }}>
     <DropdownMenu.Trigger {...trigger} className={cx(styles.selectTrigger, styles.multiSelectTrigger, className)}
       aria-describedby={summary ? [description, summaryId].filter(Boolean).join(' ') : description}

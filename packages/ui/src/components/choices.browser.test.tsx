@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { Card, Checkbox, DirectionProvider, Field, RadioGroup, Select, Slider, SliderThumb, Switch, themeAttributes } from '../index.js'
+import { Card, Checkbox, DatePicker, DirectionProvider, Field, MultiSelect, RadioGroup, Select, Slider, SliderThumb, Switch, themeAttributes } from '../index.js'
 import '../tokens.css'
 
 const choices = [
@@ -36,6 +36,30 @@ function Choices({ dir }: { dir: 'ltr' | 'rtl' }) {
 }
 
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+
+test('formats dates and selected choices for a private-use form language', async () => {
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<>
+      <Field label="Date">{field => <DatePicker value="2000-01-03" locale="x-tenant" triggerProps={field} onValueChange={() => {}}
+        label={{ calendar: 'Choose a date', year: 'Year', previousMonth: 'Previous month', nextMonth: 'Next month', clear: 'Clear date' }} />}</Field>
+      <Field label="Plans">{field => <MultiSelect value={['starter', 'business']} options={choices} locale="x-tenant"
+        placeholder="Choose plans" triggerProps={field} onValueChange={() => {}} />}</Field>
+    </>))
+    const date = page.getByRole('button', { name: 'Date' })
+    await expect.element(date).toHaveTextContent('Jan 3, 2000')
+    await expect.element(page.getByRole('button', { name: 'Plans' })).toHaveAccessibleDescription('Starter and Business')
+    await date.click()
+    const dialog = page.getByRole('dialog', { name: 'Choose a date' })
+    await expect.element(dialog.getByRole('button', { name: 'Monday, January 3, 2000' })).toHaveFocus()
+    expect((await axe.run(dialog.element(), { runOnly: tags })).violations).toEqual([])
+  } finally {
+    root.unmount()
+    host.remove()
+  }
+})
 
 test.each(['ltr', 'rtl'] as const)('checks keyboard, form values and accessibility in %s', async dir => {
   const host = document.createElement('div')

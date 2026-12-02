@@ -99,6 +99,7 @@ class WfError extends Error {
 - Anahtar: `<alan>.<bölüm>.<anlam>`, ör. `builder.inspector.required`. Eklentiler kendi ad alanlarını kullanır: `locale-tr.tckn.invalid`.
 - Admin arayüzü mesajları `apps/admin/locales/<locale>.json`; eklentiler `ctx.locales.registerMessages(locale, messages)`.
 - Form içeriği (etiketler, seçenekler) i18n'i şemanın kendisindedir (`04-form-schema.md §8`), uygulama mesajlarından ayrıdır.
+- Takvim ve seçim özeti, `Intl` tarafından tanınmayan özel dil etiketlerinde İngilizce biçimlendirme kullanır. Form metinleri kendi etiketinden çözülür. Bkz. [ADR 0193](../adr/0193-date-picker.md).
 - vld hata mesajları `setLocale()` ile formun diline ayarlanır; eklenti validator'ları kendi i18n anahtarlarını döner.
 - RTL: `dir` HTML kökünde ayarlanır; CSS mantıksal özellikler (`margin-inline-start`) zorunlu, `left/right` yasak.
 
