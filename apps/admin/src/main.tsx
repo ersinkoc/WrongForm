@@ -14,6 +14,7 @@ import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
 import { afterLogin, formBuilderPattern, formDetailsPattern, formsPath, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, useRoute } from './router.js'
 import { PageHeading } from './page-heading.js'
+import { EditorBoundary } from './pages/forms/editor-recovery.js'
 import { WorkspaceEntry } from './pages/auth/workspace-entry.js'
 import { Overview } from './pages/overview.js'
 
@@ -76,8 +77,11 @@ function Loading() {
   return <p role="status">{t('app.loading')}</p>
 }
 
-function Redirect({ path }: { readonly path: string }) {
-  useEffect(() => navigate(path, true), [path])
+function Redirect({ path, reloadDocument = false }: { readonly path: string; readonly reloadDocument?: boolean }) {
+  useEffect(() => {
+    if (reloadDocument) window.location.replace(path)
+    else navigate(path, true)
+  }, [path, reloadDocument])
   return <Loading />
 }
 
@@ -123,7 +127,7 @@ function Admin() {
   const login = matchPath('/admin/login', pathname)
   const atSetup = matchPath(setupPath, pathname) !== null
   if (login || atSetup) {
-    if (profile) return <PublicFrame><Redirect path={afterLogin(url)} /></PublicFrame>
+    if (profile) return <PublicFrame><Redirect path={afterLogin(url)} reloadDocument /></PublicFrame>
     return <PublicFrame><Suspense fallback={<Loading />}>
       {login && url.searchParams.has('challengeId') ? <Login key={url.search} url={url} /> : <SignInEntry url={url} atSetup={atSetup} />}
     </Suspense></PublicFrame>
@@ -150,7 +154,12 @@ function Admin() {
   const content = Page ? <Page /> : <Overview profile={profile} pages={visible} platform={platform} />
   const overviewPath = platform ? platformHomePath : homePath
   if (current?.fullscreen && accessible.includes(current)) {
-    return <TenantScope profile={profile}><Suspense fallback={<div className="p-6"><Loading /></div>}>{content}</Suspense></TenantScope>
+    const formId = matchPath(formBuilderPattern, pathname)?.formId
+    return <TenantScope profile={profile}>
+      <EditorBoundary key={pathname} {...(formId && { formId })}>
+        <Suspense fallback={<div className="p-6"><Loading /></div>}>{content}</Suspense>
+      </EditorBoundary>
+    </TenantScope>
   }
   return <AppShell profile={profile} pages={visible} pathname={pathname} platform={platform}>
     <Suspense fallback={<Loading />}>

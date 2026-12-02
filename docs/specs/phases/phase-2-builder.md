@@ -164,6 +164,8 @@ interface BuilderStore {
 
 ### 2.6 Builder arayüzü
 
+- Oturumu açık kullanıcının giriş bağlantısından dönüşü sunucudan güncel belgeyi ve tenant çalışma zamanı modüllerini yükler. Düzenleyici paketi veya eklenti modülleri yüklenemezse görünür bir kurtarma ekranı sunulur. Kullanıcı aynı formu güncel sayfayla yeniden açabilir veya ayrıntılara dönebilir. Bkz. [ADR 0279](../../adr/0279-editor-load-recovery.md).
+
 ```
 ┌──────────┬──────────────────────────────────────────────┬──────────────┐
 │ Palet    │ Üst çubuk: form adı · görünüm sekmeleri ·     │ Inspector    │
@@ -1095,6 +1097,15 @@ interface AiProviderDef {
 - İş: Form yapısı panelinden çoklu seçim yap. Seçilen alanları ortak ebeveynlerinde yeni bölüme al. Tam yerleşim ve geçmiş senaryosunu gerçek düzenleyicide doğrula.
 - Kabul kriterleri: Bölüm ve çocuklarının sırası şemayla eşleşir. Alan ve cevap anahtarları korunur. Birden çok ebeveyn içeren seçim değişiklik üretmez. On alan, bölüm, sayfa ve genişlik değişimi ile beş geri alıp iki yineleme Chromium'da doğrulanır.
 - Doğrulama: 10 hedef test, üretim ve Vite kipinde altı Chromium/PostgreSQL koşusu ve `pnpm verify --maxWorkers=2` ile 1.541 test geçti. On alanlı senaryoda beş geri alma ilk şemayı geri getirdi. İki yineleme bölüm ve genişliğini aynı kimliklerle geri getirdi ve yeniden yüklemede korudu. 390 piksel görünümde araç çubuğundan gruplama taşma olmadan çalıştı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08au — Düzenleyici yükleme hatasından kurtarma
+- [x] Durum
+- Bağımlılık: P2-T08, P2-T14c
+- Referans: §2.6, ADR 0279
+- Dosyalar: Yönetim düzenleyici rotası, yerelleştirme, üretim Chromium senaryosu
+- İş: Düzenleyici kodu veya eklenti modülü yüklenemediğinde kullanıcıya form ayrıntıları ve yeniden açma eylemlerini ver.
+- Kabul kriterleri: Oturumu açık kullanıcı giriş bağlantısından alan modülleriyle editöre döner. Yükleme hatası boş sayfa oluşturmaz. Dosya geri geldiğinde yeniden açma güncel taslağı getirir.
+- Doğrulama: Üretim Chromium oturumu açık giriş bağlantısı, editör ve eklenti paketi yükleme hataları, yeniden açma ve PostgreSQL taslak revizyonunu doğruladı. `pnpm verify --maxWorkers=2` ile 1.650 test ve SDK API denetimi geçti.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [x] Durum

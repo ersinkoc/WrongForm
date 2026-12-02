@@ -10,6 +10,7 @@ import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPattern, formDetailsPath, matchPath, useRoute } from '../../router.js'
 import { loadBuilderModules } from './builder-modules.js'
+import { EditorRecovery } from './editor-recovery.js'
 
 export default function FormBuilder() {
   const { pathname } = useRoute()
@@ -63,6 +64,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   const canPublish = useWorkspacePermission('forms:publish', workspaceId)
   const canSaveBlocks = useTenantPermissions().includes('blocks:manage')
   const loadBlocks = useCallback(async (signal: AbortSignal) => workspaceId ? (await client.builderCatalog(workspaceId, signal)).blocks ?? [] : [], [client, workspaceId])
+  if (state.kind === 'error' && !(state.error instanceof WrongformApiError)) return <EditorRecovery formId={id} />
   if (state.kind !== 'ready') return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6">
     <a href={formDetailsPath(id)}>{t('builder.back')}</a>
     {state.kind === 'loading' ? <p role="status">{t('app.loading')}</p> : <>

@@ -2309,6 +2309,7 @@ async function checkHiddenField(page: Page, canvas: Locator, saved: Locator, rem
 }
 
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
+  ['production', 'editor load recovery'],
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
   ['production', 'repeats'], ['vite', 'repeats'],
@@ -2432,6 +2433,36 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           if (scenario === 'template gallery') {
             await checkTemplateGallery(page)
             expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'editor load recovery') {
+            const editorPath = `/admin/forms/${formId}/builder`
+            const editor = origin + editorPath
+            const recovery = page.getByRole('heading', { name: 'Editor unavailable', exact: true })
+            const canvas = page.getByRole('region', { name: 'Form canvas' })
+            await page.goto(`${origin}/admin/login?returnTo=${encodeURIComponent(editorPath)}`)
+            await browserExpect(page).toHaveURL(editor)
+            await browserExpect(canvas).toBeVisible()
+            await browserExpect(page.getByRole('button', { name: 'Add Short text', exact: true })).toBeVisible()
+            const details = page.getByRole('link', { name: 'Form details', exact: true })
+            const fail = (route: Route) => route.fulfill({ status: 404 })
+            const entry = /\/admin\/assets\/builder-(?!modules-)[a-zA-Z0-9_-]+\.js$/u
+            const runtime = /\/_plugins\/core-fields\/[^/]+\/runtime\.js(?:\?.*)?$/u
+            for (const broken of [entry, runtime]) {
+              await page.route(broken, fail)
+              await page.goto(editor)
+              await browserExpect(recovery).toBeVisible()
+              await browserExpect(details).toHaveAttribute('href', `/admin/forms/${formId}`)
+              expect(startupFailures.some(failure => failure.startsWith('404 '))).toBe(true)
+              startupFailures.length = 0
+              await page.unroute(broken, fail)
+              await page.getByRole('button', { name: 'Reopen editor', exact: true }).press('Enter')
+              await browserExpect(canvas).toBeVisible()
+              await browserExpect(page.getByRole('status').filter({ hasText: 'Draft saved' })).toBeVisible()
+              await browserExpect(recovery).toHaveCount(0)
+            }
+            expect(await pool.query('SELECT draft_rev::text AS rev FROM core.forms WHERE tenant_id = $1 AND id = $2',
+              [tenantId, formId])).toEqual([{ rev: '0' }])
             return
           }
           await formRow.getByRole('link', { name: 'Open editor', exact: true }).press('Enter')
