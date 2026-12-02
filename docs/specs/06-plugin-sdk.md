@@ -98,6 +98,7 @@ interface FieldTypeDef<P, V> {
   defaultProps: P
   valueSchema?: (props: P) => VldSchema<V>  // kind 'field' için zorunlu
   exprType: ExprType | ((props: P) => ExprType)
+  expressions?: Readonly<Record<string, ExprType>>
   normalize?: (raw: unknown, props: P) => V | null      // trim, büyük harf, E.164 vb.
   isEmpty?: (value: V, props: P) => boolean
   validate?: (value: V, props: P, ctx: FieldValidateContext) => Issue[]   // saf, senkron
@@ -417,6 +418,8 @@ HTTP handler Web Standard `Request`, tenant kimliği, rota parametreleri, iptal 
 Çekirdek servis cepheleri etkin tenant'ı bağlamdan alır. Form cephesi form meta verisini, sayfalanmış listeyi ve yayınlanmış versiyonu okur. Submission cephesi Faz 3 sorgu diliyle sayfalanmış okuma, düzenleme, atama, durum, etiket ve not işlemlerini sunar. Hassas alanlar ve iç depolama anahtarları bu okuma tiplerine dahil edilmez. Dosya cephesi metadata, izinli akış, süreli indirme adresi ve sahibine bağlı akışlı yazım sunar. Belge üretimi kuyruk iş kimliği döndürür. Bildirim cephesi şablon ve alıcıyı alır. AI cephesi, sağlayıcı çağrılarını gateway'deki `chat` akışı üzerinden yapar. Bir servis henüz etkin değilse giriş tipi korunur ve çalışma zamanı erişimi ilgili fazda açılır.
 
 ## 8. İstemci bağlamları
+
+Alan tanımının `expressions` haritası hangi prop'ların WFX kaynağı taşıdığını belirtir. Motor bu ifadeleri bildirilen tiple derler ve ilgili örnek için hesaplanan sonuçları doğrulama bağlamındaki `expressionProps` ile istemcideki `NodeState.expressionProps` alanına verir. Değerler alan örneğinin kapsamına bağlıdır.
 
 Eklenti `Text` alanını `@wrongform/plugin-sdk/client` içindeki `textSchema` ile doğrulayabilir. JSON Schema'da `x-wrongform-ui: localized-text` ile işaretlenen metin haritası yerleşik inspector'da form dilinde düzenlenir. Düzenleme diğer dil kayıtlarını korur.
 

@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, newBuilderField, newBuilderPage, paletteLabel, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderField, newBuilderPage, paletteLabel, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, FormSchema, Node, NodeId, NodeRegistry, Op, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -330,7 +330,9 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       return error
     }} />
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}
-    properties={properties} definition={definition} logic={logic} save={save} t={t} />
+    properties={properties} definition={definition} logic={logic}
+    checkExpressions={props => selected ? invalidFieldExpression(store.getSnapshot().schema, selected.id, props, engineRegistry) : undefined}
+    save={save} t={t} />
   const actions = (compact: boolean) => <FieldActions enabled={edit && Boolean(selected)} act={actOnField} t={t}
     focusAfterRemove={() => (compact ? drawerClose.current : inspectorTitle.current)?.focus()} />
   const pageStrip = { pages: schema.pages, selected: pageId, locale: localeOfForm, choose: choosePage, t }

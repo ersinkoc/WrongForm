@@ -8,6 +8,7 @@ import { ConsentControl } from './consent-control.js'
 import { MoneyControl } from './money-control.js'
 import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
+import { dateBounds } from './types/date.js'
 import type { DateProps } from './types/date.js'
 import type { DateRangeProps, DateRangeValue } from './types/daterange.js'
 import type { EmailProps } from './types/email.js'
@@ -68,11 +69,20 @@ function calendarNavigation(t: FieldRendererProps<DateProps, string>['t']) {
 function DateInput(field: FieldRendererProps<DateProps, string>) {
   const { t, ids, state } = field
   const editable = field.mode === 'fill' && state.enabled && !state.readonly
-  return <DatePicker value={field.value} locale={field.locale} disableWeekends={field.props.disableWeekends} clearable={!state.required}
-    {...(field.placeholder !== undefined && { placeholder: field.placeholder })}
-    label={{ ...calendarNavigation(t), calendar: t('form.chooseDate'), clear: t('form.clearDate') }}
-    triggerProps={{ ...field.control, id: ids.input, 'aria-labelledby': ids.label, disabled: !editable }}
-    onValueChange={date => { if (editable) field.onChange(date) }} onClose={() => { if (editable) field.onBlur() }} />
+  const bounds = dateBounds(state.expressionProps)
+  const reversed = bounds.min && bounds.max && bounds.min > bounds.max
+  const invalid = field.value !== null && (reversed || bounds.min && field.value < bounds.min || bounds.max && field.value > bounds.max)
+  const rangeMessage = reversed ? `${ids.input}-date-range` : undefined
+  const description = [field.control?.['aria-describedby'], rangeMessage].filter(Boolean).join(' ')
+  return <div style={{ display: 'grid', gap: 'var(--wf-space-1)' }}>
+    <DatePicker value={field.value} locale={field.locale} disableWeekends={field.props.disableWeekends} clearable={!state.required}
+      {...bounds} {...(field.placeholder !== undefined && { placeholder: field.placeholder })}
+      label={{ ...calendarNavigation(t), calendar: t('form.chooseDate'), clear: t('form.clearDate') }}
+      triggerProps={{ ...field.control, id: ids.input, 'aria-labelledby': ids.label, disabled: !editable,
+        'aria-describedby': description || undefined, 'aria-invalid': invalid || field.control?.['aria-invalid'] }}
+      onValueChange={date => { if (editable) field.onChange(date) }} onClose={() => { if (editable) field.onBlur() }} />
+    {rangeMessage && <small id={rangeMessage} style={{ color: 'var(--wf-color-muted)' }}>{t('form.dateRangeUnavailable')}</small>}
+  </div>
 }
 
 function DateRangeInput(field: FieldRendererProps<DateRangeProps, DateRangeValue>) {

@@ -29,6 +29,8 @@ export interface DatePickerProps {
   readonly label: DatePickerLabels
   readonly placeholder?: string
   readonly disableWeekends?: boolean
+  readonly min?: string
+  readonly max?: string
   readonly clearable?: boolean
   readonly onValueChange: (value: string | null) => void
   readonly onClose?: () => void
@@ -46,7 +48,7 @@ export interface DateRangePickerProps extends Pick<DatePickerProps, 'locale' | '
   readonly onValueChange: (value: CalendarDateRange | null) => void
 }
 
-export function DatePicker({ value, locale, label, placeholder, disableWeekends = false, clearable, onValueChange, onClose, triggerProps }: DatePickerProps) {
+export function DatePicker({ value, locale, label, placeholder, disableWeekends = false, min, max, clearable, onValueChange, onClose, triggerProps }: DatePickerProps) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const cursor = useRef<HTMLButtonElement>(null)
@@ -69,7 +71,8 @@ export function DatePicker({ value, locale, label, placeholder, disableWeekends 
         event.preventDefault()
         cursor.current?.focus()
       }}>
-        <Calendar value={formatted ? value : null} locale={formatLocale} label={label} disableWeekends={disableWeekends} cursor={cursor} select={next => {
+        <Calendar value={formatted ? value : null} locale={formatLocale} label={label} disableWeekends={disableWeekends}
+          min={min} max={max} cursor={cursor} select={next => {
           onValueChange(next)
           changeOpen(false)
         }} />
@@ -133,17 +136,25 @@ export function DateRangePicker({ value, locale, label, placeholder, clearable, 
   </div>
 }
 
-function Calendar({ value, through, locale, label, disableWeekends, cursor, select }: {
+function Calendar({ value, through, locale, label, disableWeekends, min, max, cursor, select }: {
   readonly value: string | null
   readonly through?: string | null
   readonly locale: string
   readonly label: DatePickerLabels
   readonly disableWeekends: boolean
+  readonly min?: string | undefined
+  readonly max?: string | undefined
   readonly cursor: RefObject<HTMLButtonElement | null>
   readonly select: (date: string) => void
 }) {
   const [today] = useState(() => kairos().format(iso))
-  const [focused, setFocused] = useState(value ?? today)
+  const [focused, setFocused] = useState(() => {
+    const initial = value ?? today
+    if (min && max && max < min) return initial
+    if (min && initial < min) return min
+    if (max && initial > max) return max
+    return initial
+  })
   const [yearDraft, setYearDraft] = useState<string | null>(null)
   const refocus = useRef(false)
   const direction = useDirection()
@@ -212,7 +223,8 @@ function Calendar({ value, through, locale, label, disableWeekends, cursor, sele
       <thead><tr>{weeks[0]?.map(day => <th scope="col" key={day.day()}>{weekdayLabel.format(day.toDate())}</th>)}</tr></thead>
       <tbody>{weeks.map(week => <tr key={week[0]?.format(iso)}>{week.map(day => {
         const key = day.format(iso)
-        const unavailable = day.year() < 1 || day.year() > 9999 || disableWeekends && (day.day() === 0 || day.day() === 6)
+        const unavailable = day.year() < 1 || day.year() > 9999 || Boolean(min && key < min || max && key > max)
+          || disableWeekends && (day.day() === 0 || day.day() === 6)
         const between = value !== null && through != null && value < key && key < through
         return <td key={key} aria-selected={value === key || through === key || between} data-in-range={between || undefined}>
           <button type="button" className={styles.day} data-adjacent={day.month() !== month.month() || undefined}

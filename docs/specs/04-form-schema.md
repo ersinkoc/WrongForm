@@ -228,7 +228,7 @@ Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt 
 
 ### 6.3 Gün seçimi
 
-`core-fields/date` bir saat dilimine bağlanmayan `YYYY-MM-DD` değeri saklar. Takvim, form dilinde gösterilen Gregoryen takvimidir ve hafta pazartesi başlar. `disableWeekends` cumartesi ve pazarı seçilemez yapar ve aynı sınır motor doğrulamasında uygulanır. Dinamik `min` ve `max` ifadeleri tarih alanının ayrı aşamasında bağlanır. Bkz. [ADR 0193](../adr/0193-date-picker.md).
+`core-fields/date` bir saat dilimine bağlanmayan `YYYY-MM-DD` değeri saklar. Takvim, form dilinde gösterilen Gregoryen takvimidir ve hafta pazartesi başlar. `disableWeekends` cumartesi ve pazarı seçilemez yapar ve aynı sınır motor doğrulamasında uygulanır. `min` ve `max` WFX ifadeleri geçerli bir tarih döndürdüğünde bu sınırlar dahil olarak uygulanır. Sonucu null olan ifade o tarafta sınır koymaz. Alt sınır üst sınırı geçerse hiçbir tarih seçilemez. Sınır değişince daha önce verilmiş yanıt görünür kalır ve yeniden doğrulanır. Bkz. [ADR 0216](../adr/0216-date-bounds-from-expressions.md). Bkz. [ADR 0193](../adr/0193-date-picker.md).
 
 ## 7. Çekirdek tipler kataloğu
 

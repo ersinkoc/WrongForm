@@ -171,3 +171,16 @@ export function validateFieldRule(
   if (result.success) return null
   return result.error.some(issue => issue.code === 'expr.cycle') ? 'cycle' : 'invalid'
 }
+
+export function invalidFieldExpression(schema: FormSchema, target: NodeId, props: FieldNode['props'], registry: EngineRegistry): string | undefined {
+  const node = schema.nodes[target]
+  if (node?.kind !== 'field') return
+  const changed = Object.keys(registry.fields.get(node.type)?.expressions ?? {}).filter(key => props[key] !== node.props[key])
+  if (!changed.length) return
+  const analysis = analyzeForm({ ...schema, nodes: { ...schema.nodes, [target]: { ...node, props } } }, registry)
+  if (analysis.success) return
+  for (const { path } of analysis.error) {
+    if (path[0] === 'nodes' && path[1] === target && path[2] === 'props'
+      && typeof path[3] === 'string' && changed.includes(path[3])) return path[3]
+  }
+}

@@ -15,6 +15,7 @@ interface FieldDefinition<Props, Value> {
   readonly propsSchema: VldSchema<Props>
   readonly defaultProps: NoInfer<Props>
   readonly exprType: ExprType | ((props: Props) => ExprType)
+  readonly expressions?: Readonly<Record<string, ExprType>>
   readonly normalize?: (raw: unknown, props: Props) => Value | null
   readonly isEmpty?: (value: Value, props: Props) => boolean
   readonly validate?: (value: Value, props: Props, context: FieldValidateContext) => readonly ContributionIssue[]

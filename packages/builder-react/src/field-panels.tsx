@@ -134,13 +134,14 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, properties, definition, logic, save, t }: {
+export function Inspector({ node, label, locale, properties, definition, logic, checkExpressions, save, t }: {
   readonly node: Node | undefined
   readonly label: string
   readonly locale: string
   readonly properties: readonly BuilderProperty[] | undefined
   readonly definition: NodeDefinition | undefined
   readonly logic: ReactNode
+  readonly checkExpressions: (props: Node['props']) => string | undefined
   readonly save: (ops: readonly Op[], label: string) => void
   readonly t: Translate
 }) {
@@ -168,7 +169,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
     </div>
   </div>
   const options = properties?.length && definition
-    ? <FieldOptions node={node} properties={properties} definition={definition} locale={locale} save={save} t={t} />
+    ? <FieldOptions node={node} properties={properties} definition={definition} locale={locale} checkExpressions={checkExpressions} save={save} t={t} />
     : null
   return options || logic ? <Tabs.Root key={node.id} defaultValue="general">
     <Tabs.List aria-label={t('builder.inspector')} className={styles.toolTabs}>

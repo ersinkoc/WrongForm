@@ -9,6 +9,7 @@ const metadata = v.object({
   default: scalar.optional(), enum: v.array(v.string()).optional(),
   minimum: v.number().optional(), maximum: v.number().optional(), minLength: v.number().int().min(0).optional(),
   maxLength: v.number().int().min(0).optional(),
+  'x-wrongform-ui': v.literal('expression').optional(),
 })
 const objectShape = v.object({ type: v.literal('object'), properties: v.record(v.unknown()), required: v.array(v.string()).optional() })
 const arrayMetadata = v.object({
@@ -37,7 +38,7 @@ const localizedTextMetadata = v.object({
 
 export interface BuilderProperty {
   readonly name: string
-  readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices' | 'localizedText'
+  readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices' | 'localizedText' | 'expression'
   readonly required: boolean
   readonly title?: string
   readonly description?: string
@@ -85,9 +86,10 @@ export function catalogProperties(schema: unknown): readonly BuilderProperty[] {
     }
     const field = metadata.safeParse(value)
     if (!field.success) return []
-    const { type, title, description, default: defaultValue, enum: options, minimum, maximum, minLength, maxLength } = field.data
+    const { type, title, description, default: defaultValue, enum: options, minimum, maximum, minLength, maxLength, 'x-wrongform-ui': control } = field.data
     if (options && (type !== 'string' || !options.length)) return []
-    return [{ name, kind: options ? 'enum' : type, required: required.has(name),
+    const kind = options ? 'enum' : type === 'string' && control === 'expression' ? 'expression' : type
+    return [{ name, kind, required: required.has(name),
       ...(title !== undefined && { title }), ...(description !== undefined && { description }),
       ...(defaultValue !== undefined && { defaultValue }), ...(options && { options }),
       ...(minimum !== undefined && { minimum }), ...(maximum !== undefined && { maximum }),

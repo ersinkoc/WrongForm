@@ -105,6 +105,25 @@ test('early cutoff preserves independent computed branches and reports stored pa
   expect(listener).toHaveBeenCalledOnce()
 })
 
+test('exposes evaluated field properties in the current instance state without changing the saved value', () => {
+  const schema = single([
+    { ...field('nd_01', 'deadline'), type: 'core-fields/date' },
+    { ...field('nd_02', 'visit'), type: 'core-fields/date', props: { max: 'deadline' } },
+    field('nd_03', 'unrelated'),
+  ])
+  const engine = createFormEngine(prepare(schema))
+  const withoutDeadline = engine.getState().nodes.get('nd_02')
+  expect(withoutDeadline?.expressionProps).toEqual({ max: null })
+  expect(engine.getState().nodes.get('nd_03')?.expressionProps).toBeUndefined()
+  engine.setValue(['visit'], '2026-03-07')
+  const change = engine.setValue(['deadline'], '2026-03-06')
+  expect(change.nodes).toContain('nd_02')
+  expect(engine.getState().nodes.get('nd_02')).toMatchObject({
+    value: '2026-03-07', expressionProps: { max: '2026-03-06' },
+  })
+  expect(withoutDeadline?.expressionProps).toEqual({ max: null })
+})
+
 test('nested repeat state uses the nearest row for edits, defaults and parent expressions', () => {
   const schema = single([
     { id: 'nd_01', kind: 'repeat', type: 'core-fields/repeat', key: 'groups', typeVersion: 1,

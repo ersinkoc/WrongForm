@@ -589,6 +589,12 @@ export class FormCells {
     return this.rebuild()
   }
 
+  private expressionProps(node: Node, field: EngineFieldDefinition | undefined, row: Row): ExprRecord {
+    return Object.fromEntries(Object.keys(field?.expressions ?? {}).map(key => [
+      key, copyValue(this.getCell(`${node.id}.props.${key}`, row)),
+    ]))
+  }
+
   *fields(): Iterable<ValidationField> {
     for (const [scope, rows] of this.active) for (const row of rows) for (const plan of scope.nodes) {
       const { node, page, field, props } = plan
@@ -607,7 +613,7 @@ export class FormCells {
         },
         context: {
           locale: this.input.context.locale, now: this.input.context.now, path,
-          expressionProps: Object.fromEntries(Object.keys(field?.expressions ?? {}).map(key => [key, cell(`props.${key}`)])),
+          expressionProps: this.expressionProps(node, field, row),
         },
       }
     }
@@ -831,13 +837,14 @@ export class FormCells {
 
   getState(): FormState {
     const nodes = new Map<string, NodeState>()
-    for (const [scope, rows] of this.active) for (const row of rows) for (const { node } of scope.nodes) {
+    for (const [scope, rows] of this.active) for (const row of rows) for (const { node, field } of scope.nodes) {
       const state = (name: string): ExprValue => this.getCell(`${node.id}.${name}`, row)
       const options = optionListSchema.safeParse(state('options')).data
       nodes.set(node.id + row.suffix, {
         visible: state('visible') === true, enabled: state('enabled') === true, required: state('required') === true,
         readonly: node.logic?.value !== undefined || state('readonly') === true, value: copyValue(state('value')), issues: [],
         ...(options && { options }),
+        ...(field?.expressions && { expressionProps: this.expressionProps(node, field, row) }),
       })
     }
     const diagnostics = [...this.values].flatMap(([cell, value]) => value.diagnostics.map(issue => ({ ...issue, cell })))

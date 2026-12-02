@@ -23,3 +23,18 @@ test('enforces the configured Saturday and Sunday restriction against the ISO da
   }
   expect(dateField.validate?.('2026-03-08', dateField.propsSchema.parse({}), context)).toEqual([])
 })
+
+test('uses inclusive dynamic bounds and leaves a missing result unbounded', () => {
+  const props = dateField.propsSchema.parse({ min: '$today', max: 'deadline' })
+  expect(dateField.propsSchema.toJSONSchema()).toMatchObject({
+    properties: { min: { type: 'string', 'x-wrongform-ui': 'expression' } },
+  })
+  const validate = (date: string, expressionProps: Record<string, string | null>) => dateField.validate?.(date, props, { ...context, expressionProps })
+  const bounds = { min: '2026-03-06', max: '2026-03-10' }
+  expect(validate('2026-03-06', bounds)).toEqual([])
+  expect(validate('2026-03-10', bounds)).toEqual([])
+  expect(validate('2026-03-05', bounds)).toMatchObject([{ code: 'core-fields.date_too_early' }])
+  expect(validate('2026-03-11', bounds)).toMatchObject([{ code: 'core-fields.date_too_late' }])
+  expect(validate('2026-03-11', { min: bounds.min, max: null })).toEqual([])
+  expect(validate('2026-03-06', { min: bounds.max, max: bounds.min })).toMatchObject([{ code: 'core-fields.date_range_reversed' }])
+})

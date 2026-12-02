@@ -3,6 +3,7 @@ import type { BuilderProperty, Node, NodeDefinition, Op, Option, Text } from '@w
 import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, Checkbox, Field, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
 import { useId, useRef, useState } from 'react'
+import { WfxInput } from './wfx-input.js'
 
 type Translate = FormViewProps['t']
 type PropertyValue = string | number | boolean | string[] | Option[] | Text
@@ -43,7 +44,7 @@ function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefi
   if (field.kind === 'boolean') return typeof input === 'boolean' ? input : undefined
   if (typeof input !== 'string' || !input.length && !field.required) return undefined
   if (field.kind === 'enum') return field.options?.includes(input) ? input : undefined
-  if (field.kind === 'string') return input
+  if (field.kind === 'string' || field.kind === 'expression') return input
   if (!input.trim()) return undefined
   const value = Number(input)
   return Number.isFinite(value) && (field.kind !== 'integer' || Number.isInteger(value)) ? value : undefined
@@ -128,6 +129,7 @@ function PropertyControl({ field, value, locale, change, t }: {
   readonly change: (value: Edit) => void
   readonly t: Translate
 }) {
+  const expressionInput = useRef<HTMLTextAreaElement>(null)
   if (field.kind === 'localizedText') {
     const text = textSchema.safeParse(value).data ?? {}
     return <Field label={optionLabel(field, t)} required={field.required} {...(field.description && { description: field.description })}>
@@ -138,6 +140,11 @@ function PropertyControl({ field, value, locale, change, t }: {
   if (field.kind === 'choices') {
     return <ChoicesControl field={field} options={choiceListSchema.safeParse(value).data ?? []} locale={locale} change={change} t={t} />
   }
+  if (field.kind === 'expression') return <Field label={optionLabel(field, t)} required={field.required}
+    description={t('builder.expressionOptionHelp')}>{control =>
+      <WfxInput {...control} ref={expressionInput} rows={2} value={String(value)} highlight={String(value).length <= 2_000}
+        onChange={event => change(event.currentTarget.value)} />
+    }</Field>
   if (field.kind === 'enumList') {
     const items = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
     return <EnumListControl field={field} value={items} change={change} t={t} />
@@ -172,11 +179,12 @@ function sameValue(previous: unknown, value: PropertyValue) {
   return typeof value === 'object' ? JSON.stringify(value) === JSON.stringify(previous) : previous === value
 }
 
-export function FieldOptions({ node, properties, definition, locale, save, t }: {
+export function FieldOptions({ node, properties, definition, locale, checkExpressions, save, t }: {
   readonly node: Node
   readonly properties: readonly BuilderProperty[]
   readonly definition: NodeDefinition
   readonly locale: string
+  readonly checkExpressions: (props: Node['props']) => string | undefined
   readonly save: (ops: readonly Op[], label: string) => void
   readonly t: Translate
 }) {
@@ -207,7 +215,15 @@ export function FieldOptions({ node, properties, definition, locale, save, t }: 
       setError(result.error.issues[0]?.message ?? t('builder.invalidOptions'))
       return
     }
-    if (changed) save([{ kind: 'node.set', nodeId: node.id, path: ['props'], value: props }], t('builder.applyOptions'))
+    if (changed) {
+      const invalid = checkExpressions(props)
+      if (invalid) {
+        const field = properties.find(item => item.name === invalid)
+        setError(t('builder.invalidOption', { field: field ? optionLabel(field, t) : invalid }))
+        return
+      }
+      save([{ kind: 'node.set', nodeId: node.id, path: ['props'], value: props }], t('builder.applyOptions'))
+    }
     setValues({})
     setError(null)
   }}>

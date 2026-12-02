@@ -493,7 +493,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16, P2-T07a17, P2-T07a18
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16, P2-T07a17, P2-T07a18, P2-T07a19
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -660,6 +660,15 @@ interface AiProviderDef {
 - İş: Alan seçeneklerinde para kodunu yapılandır. Tutarı form dilinde düzenle ve kesin alt birim tamsayısı olarak sakla.
 - Kabul kriterleri: Türkçe ondalık ayracı ve yerel rakamlar çalışır. Para kodu ve hassasiyet kuralları ortaktır. Fazla basamaklar ve güvenli tamsayı aralığı dışı değerler geçersizdir. Boş, sıfır, negatif ve salt okunur tutarlar ayrı davranır. Tutar en yüksek güvenli alt birimde görüntülenirken yuvarlanmaz.
 - Doğrulama: Dört hedef test, SDK API raporu, eklenti conformance ve `pnpm verify --maxWorkers=2` ile 1.497 test geçti. Üretim ve Vite Chromium koşuları para kodu ayarını, JPY için kesir hatasını, hatalı metnin görünür kalmasını ve odakla değişen gruplamayı doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a19 — Tarih sınırlarını formdaki cevaplara bağla
+- [x] Durum
+- Bağımlılık: P2-T07a10, P2-T09a, P2-T10h
+- Referans: `04 §6.3, §7`, `05 §3, §4, §9`, `06 §3.1, §8`, ADR 0216
+- Dosyalar: SDK alan sözleşmesi ve API raporu, engine alan durumu, sunucu katkı adaptörü, Radix takvimi, tarih alanı, düzenleyici seçenekleri ve testler
+- İş: Tarih alanının alt ve üst sınırını WFX ile başka bir tarih alanına veya `$today` bağla. Takvimi aynı sınırlarla kısıtla ve motorda doğrula.
+- Kabul kriterleri: Boş başvuru sınır koymaz. Bağlı alan değiştiğinde takvim anında geçerli günleri yansıtır ve eski değer görünür kalır. İki sınır dahildir. Ters aralıkta gün seçilemez. Geçersiz ifade kaydedilemez. Aynı kurallar sunucu denetiminde çalışır.
+- Doğrulama: 10 hedef test, SDK API raporu ve eklenti conformance geçti. Üretim ve Vite Chromium koşuları yanlış tipin kaydedilmediğini, bağlı alt sınırı, `$today` üst sınırını ve önceki yanıtı koruyan ters aralığı doğruladı. `pnpm verify --maxWorkers=2` 1.506 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

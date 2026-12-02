@@ -47,6 +47,7 @@ export interface NodeState {
   value: ExprValue
   issues: readonly FormIssue[]
   options?: readonly Option[]
+  expressionProps?: Readonly<ExprRecord>
 }
 
 export interface FormState {
