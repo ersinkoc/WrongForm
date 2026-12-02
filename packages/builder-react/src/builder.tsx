@@ -83,6 +83,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const [previewRun, restartPreview] = useState(0)
   const [drawer, setDrawer] = useState<Drawer | null>(null)
   const [outline, setOutline] = useState(false)
+  const [referencedField, setReferencedField] = useState<NodeId>()
   const editorRef = useRef<HTMLElement>(null)
   const toolbarRef = useRef<HTMLElement>(null)
   const focusReturn = useRef<HTMLElement | null>(null)
@@ -318,6 +319,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const references = useMemo(() => selected && ruleFields(schema, selected.id, engineRegistry), [schema, selected, engineRegistry])
   const logic = selected && references && <FieldLogic logic={selected.logic} fields={references} locale={localeOfForm}
     references={() => ruleReferences(store.getSnapshot().schema, selected.id, engineRegistry)}
+    highlightReference={setReferencedField}
     emptyChecks={emptyOperators.filter(operator => engineRegistry.functions.has(operator))} t={t}
     apply={(setting, value, description) => {
       const current = store.getSnapshot().schema
@@ -395,7 +397,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
                 {engine && page && <DesignCanvas key={page.id} pageId={page.id} childrenIds={page.children} label={label}
                   schema={schema} engine={engine} registry={fieldRegistry} mode="design" locale={localeOfForm} t={t}
-                  uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick }} edit={edit} resize={resize}
+                  uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick,
+                    ...(referencedField && { referenced: referencedField }) }} edit={edit} resize={resize}
                   multiplePages={schema.pages.length > 1} />}
                 {engine && !pageNodes.length && <div className={styles.blank}>
                   <span className={styles.blankIcon}><FileIcon width={26} height={26} /></span>

@@ -1,9 +1,9 @@
 import { comparisonOperators, emptyOperators, equalityOperators, membershipOperators, paletteLabel, printVisualRule, printVisualRuleGroup, readRuleConstant, readVisualRule, readVisualRuleGroup, ruleSyntaxIssue } from '@wrongform/builder-core'
-import type { Node, RuleError, RuleField, RuleReference, RuleSetting, VisualRule, VisualRuleGroup } from '@wrongform/builder-core'
+import type { Node, NodeId, RuleError, RuleField, RuleReference, RuleSetting, VisualRule, VisualRuleGroup } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Accordion, AddIcon, Button, Field, IconButton, Input, Select, Tabs, TrashIcon } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { completionRange, insertRuleReference } from './wfx-completion.js'
 import type { CompletionRange } from './wfx-completion.js'
 import { WfxInput } from './wfx-input.js'
@@ -15,6 +15,7 @@ interface FieldLogicProps {
   readonly emptyChecks: readonly (typeof emptyOperators)[number][]
   readonly locale: string
   readonly references: () => readonly RuleReference[]
+  readonly highlightReference: (nodeId: NodeId | undefined) => void
   readonly apply: (setting: RuleSetting, value: boolean | string, label: string) => RuleError | null
   readonly t: FormViewProps['t']
 }
@@ -69,12 +70,13 @@ function canEditCondition(rule: VisualRule, fields: readonly RuleField[], emptyC
     : emptyChecks.includes(rule.operator))
 }
 
-export function FieldLogic({ logic, fields, emptyChecks, locale, references, apply, t }: FieldLogicProps) {
+export function FieldLogic({ logic, fields, emptyChecks, locale, references, highlightReference, apply, t }: FieldLogicProps) {
   return <Accordion.Root type="single" collapsible defaultValue="visible">
     {rulePanels.map(panel => <Accordion.Item key={panel.setting} value={panel.setting}>
       <Accordion.Header><Accordion.Trigger>{t(panel.title)}</Accordion.Trigger></Accordion.Header>
       <Accordion.Content>
-        <RulePanel panel={panel} current={logic?.[panel.setting]} fields={fields} emptyChecks={emptyChecks} locale={locale} references={references} t={t}
+        <RulePanel panel={panel} current={logic?.[panel.setting]} fields={fields} emptyChecks={emptyChecks} locale={locale} references={references}
+          highlightReference={highlightReference} t={t}
           apply={value => apply(panel.setting, value, t(panel.applyLabel))} />
       </Accordion.Content>
     </Accordion.Item>)}
@@ -101,18 +103,19 @@ function RulePanel(props: RulePanelProps) {
     </Tabs.Content>}
     <Tabs.Content value="expression">
       <RuleExpression key={source} source={source} visual={canEditVisually} apply={props.apply} label={t(panel.applyLabel)}
-        locale={props.locale} references={props.references} t={t} />
+        locale={props.locale} references={props.references} highlightReference={props.highlightReference} t={t} />
     </Tabs.Content>
   </Tabs.Root>
 }
 
-function RuleExpression({ source, visual, apply, label, locale, references, t }: {
+function RuleExpression({ source, visual, apply, label, locale, references, highlightReference, t }: {
   readonly source: string
   readonly visual: boolean
   readonly apply: RulePanelProps['apply']
   readonly label: string
   readonly locale: string
   readonly references: FieldLogicProps['references']
+  readonly highlightReference: FieldLogicProps['highlightReference']
   readonly t: FormViewProps['t']
 }) {
   const [value, setValue] = useState(source)
@@ -120,6 +123,7 @@ function RuleExpression({ source, visual, apply, label, locale, references, t }:
   const [completion, setCompletion] = useState<{ range: CompletionRange; choices: readonly RuleReference[] } | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const returnSelection = useRef<{ start: number; end: number } | null>(null)
+  useEffect(() => () => highlightReference(undefined), [highlightReference])
   const issue = ruleSyntaxIssue(value)
   let feedback: string | undefined
   if (issue) {
@@ -173,8 +177,11 @@ function RuleExpression({ source, visual, apply, label, locale, references, t }:
     <div className="flex flex-wrap gap-2">
       <Button variant="secondary" type="submit" disabled={issue !== undefined || value === source}>{label}</Button>
       <WfxReferenceMenu open={completion !== null} references={completion?.choices ?? []} locale={locale} t={t}
-        onOpenChange={open => { if (open) showReferences(false); else setCompletion(null) }}
-        onChoose={chooseReference} onCloseAutoFocus={restoreCaret} />
+        onOpenChange={open => {
+          if (open) showReferences(false)
+          else { setCompletion(null); highlightReference(undefined) }
+        }}
+        onChoose={chooseReference} onHighlight={highlightReference} onCloseAutoFocus={restoreCaret} />
     </div>
   </form>
 }

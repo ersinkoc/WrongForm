@@ -1,5 +1,5 @@
 import { paletteLabel } from '@wrongform/builder-core'
-import type { RuleReference } from '@wrongform/builder-core'
+import type { NodeId, RuleReference } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button, DropdownMenu } from '@wrongform/ui'
 import { Fragment } from 'react'
@@ -10,12 +10,13 @@ const groups = [
   { kind: 'context', label: 'builder.ruleReferenceContexts' },
 ] as const
 
-export function WfxReferenceMenu({ open, references, locale, onOpenChange, onChoose, onCloseAutoFocus, t }: {
+export function WfxReferenceMenu({ open, references, locale, onOpenChange, onChoose, onHighlight, onCloseAutoFocus, t }: {
   readonly open: boolean
   readonly references: readonly RuleReference[]
   readonly locale: string
   readonly onOpenChange: (open: boolean) => void
   readonly onChoose: (reference: RuleReference) => void
+  readonly onHighlight: (nodeId: NodeId | undefined) => void
   readonly onCloseAutoFocus: (event: Event) => void
   readonly t: FormViewProps['t']
 }) {
@@ -35,7 +36,10 @@ export function WfxReferenceMenu({ open, references, locale, onOpenChange, onCho
           <DropdownMenu.Label className="px-2 py-1 text-xs font-medium text-(--wf-color-muted)">{t(label)}</DropdownMenu.Label>
           {choices.map(reference => {
             const name = reference.kind === 'field' && reference.label ? paletteLabel(reference.label, locale) : ''
+            const nodeId = reference.kind === 'field' ? reference.nodeId : undefined
             return <DropdownMenu.Item key={reference.name} textValue={name || reference.name}
+              onFocus={() => onHighlight(nodeId)} onBlur={() => onHighlight(undefined)}
+              onPointerEnter={() => onHighlight(nodeId)} onPointerLeave={() => onHighlight(undefined)}
               onSelect={() => onChoose(reference)}>
               <span className="grid min-w-0 [overflow-wrap:anywhere]">
                 {name && <span>{name}</span>}

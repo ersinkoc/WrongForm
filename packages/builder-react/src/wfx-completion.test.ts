@@ -9,7 +9,7 @@ test('replaces only the selected text or the identifier at the caret', () => {
   expect(insertRuleReference(value, range, { kind: 'context', name: '$form.locale' })).toEqual({
     value: 'true and $form.locale == "tr"', caret: position + '.locale'.length + 1,
   })
-  expect(insertRuleReference('true and false', completionRange('true and false', 9, 14, false), { kind: 'field', name: 'other' }))
+  expect(insertRuleReference('true and false', completionRange('true and false', 9, 14, false), { kind: 'field', name: 'other', nodeId: 'nd_01' }))
     .toEqual({ value: 'true and other', caret: 14 })
 })
 

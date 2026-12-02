@@ -6,6 +6,7 @@ import styles from '../renderer.module.css'
 
 export interface FormDesignOptions {
   readonly selected?: ReadonlySet<NodeId>
+  readonly referenced?: NodeId
   readonly ghosts?: ReadonlySet<NodeId>
   readonly comments?: ReadonlyMap<NodeId, number>
   readonly presence?: ReadonlyMap<NodeId, readonly string[]>
@@ -34,6 +35,7 @@ export function DesignNodeFrame({ node, visible, children, options, moveHandle }
   const compactTools = (selectable || Boolean(moveHandle)) && !handles && visible && !rules && !commentCount && !presence.length
 
   return <div className={styles.designNode} data-selected={selection || undefined} data-ghost={design?.ghosts?.has(id) || undefined}
+    data-referenced={design?.referenced === id ? '' : undefined}
     data-present={presence.length > 0 || undefined} data-node-id={id} data-selectable={selectable || undefined}
     data-compact-tools={compactTools || undefined} data-move-handle={moveHandle ? true : undefined} onClick={selectable ? event => {
       const target = event.target

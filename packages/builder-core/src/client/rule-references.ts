@@ -3,7 +3,7 @@ import type { FormSchema, NodeId, Text } from '@wrongform/schema'
 import { nodesInScope } from './scope.js'
 
 export type RuleReference =
-  | { readonly kind: 'field'; readonly name: string; readonly label?: Text }
+  | { readonly kind: 'field'; readonly name: string; readonly nodeId: NodeId; readonly label?: Text }
   | { readonly kind: 'function'; readonly name: string; readonly signature: string; readonly takesArguments: boolean }
   | { readonly kind: 'context'; readonly name: string }
 
@@ -32,7 +32,7 @@ export function ruleReferences(schema: FormSchema, target: NodeId, registry: Eng
     if (node.id === target || node.kind !== 'field' && node.kind !== 'repeat') return []
     const definition = registry.fields.get(node.type)
     if (!definition || definition.version !== undefined && definition.version !== node.typeVersion) return []
-    return [{ kind: 'field', name: node.key, ...(node.label !== undefined && { label: node.label }) }]
+    return [{ kind: 'field', name: node.key, nodeId: node.id, ...(node.label !== undefined && { label: node.label }) }]
   })
   const functions: RuleReference[] = [...registry.functions.entries()].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([name, fn]) => {
     const signature = 'signature' in fn ? fn.signature : fn

@@ -22,8 +22,8 @@ test('offers form scope keys, installed functions and known form contexts', () =
   )
   functions.set('always', { params: [], returns: 'boolean' })
   const proposals = ruleReferences(form, 'nd_01', { fields, functions })
-  expect(proposals.filter(item => item.kind === 'field').map(item => item.name))
-    .toEqual(['nd_02', 'nd_03', 'items', 'nd_06'])
+  expect(proposals.filter(item => item.kind === 'field').map(({ name, nodeId }) => [name, nodeId]))
+    .toEqual([['nd_02', 'nd_02'], ['nd_03', 'nd_03'], ['items', 'nd_07'], ['nd_06', 'nd_06']])
   expect(proposals.filter(item => item.kind === 'function')).toEqual([
     { kind: 'function', name: 'always', signature: '() → boolean', takesArguments: false },
     expect.objectContaining({ name: 'isFilled', signature: expect.stringContaining('→ boolean'), takesArguments: true }),

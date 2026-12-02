@@ -100,6 +100,11 @@
   border-style: dashed;
 }
 
+.designNode[data-referenced] {
+  outline: 2px dashed var(--wf-color-focus);
+  outline-offset: 3px;
+}
+
 .designTools,
 .presence {
   display: flex;
