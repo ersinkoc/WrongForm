@@ -288,6 +288,7 @@ interface AiGateway {
 - OpenAI uyumlu katkı `ai-openai/chat`, tenant config'inde API taban adresini ve uyumluluk seçeneklerini kullanır. Sağlayıcı yalnız bildirilip onaylanan ağ host'larına bağlanır. Diğer genel OpenAI uyumlu servisler için kurulum kendi paketinde host'u bildirir ve onaylar. Model uçları yetenek bilgisi döndürmezse arayüz verilmeyen alanları bilinmiyor olarak gösterir. Bkz. [ADR 0278](../../adr/0278-openai-compatible-provider.md).
 - Her çağrı: kota kontrolü (`usage_counters`, metrik `ai_tokens`), `ai.beforeRequest` hook'u (Faz 5'te PII maskeleme eklentisi), çağrı, `ai_usage` kaydı (maliyet: model fiyat tablosu `ai-gateway/pricing.json`, platform admin tarafından güncellenebilir).
 - Sunucu yalnız etkin tenant ve kayıtlı sağlayıcı katkısı için konfigürasyonu çözer. Sağlayıcının `api-key` sırrı kendi tenant kapsamından alınır. `ai.beforeRequest` mesaj, araç ve üretim seçeneklerini değiştirir. Çağrı kimliği, özellik, akış modu ve iptal sinyali çağırana bağlı kalır. İstek çıkış sınırı belirtilmezse 1.024 token uygulanır. Bkz. [ADR 0276](../../adr/0276-tenant-ai-resolution.md).
+- Hazırlanan isteğe ait birincil model, ilk metin veya araç parçası çıkmadan sağlayıcı hatası verirse aynı katkının farklı yedek modeli bir kez denenebilir. Her deneme kendi modeline kota ve kullanım yazar. Bkz. [ADR 0280](../../adr/0280-ai-fallback-before-output.md).
 - Gateway etkin tenant katkısını ve sağlayıcı konfigürasyonunu doğrular. İstek hazırlığı sonrası kota rezervasyonu yapar. Metin ve tool call parçaları akarken biriken usage son tamamlamadan önce muhasebeleştirilir. Erken bitiş, iptal ve sağlayıcı hatası rezervasyona bildirilir. Bkz. [ADR 0271](../../adr/0271-ai-gateway-stream.md).
 
 ```ts
@@ -1693,10 +1694,26 @@ interface AiProviderDef {
 
 ### P2-T16b3 — Model fiyat kataloğu ve yedek model
 - [ ] Durum
-- Bağımlılık: P2-T16b2
+- Bağımlılık: P2-T16b2, P2-T16b3a, P2-T16b3b
 - Referans: §2.11, `03 §8`
 - İş: Platform model fiyatlarını yükle ve yönetimden güncelle. Etkin sağlayıcı için isteğe bağlı yedek model denemesini bağla.
 - Kabul kriterleri: Fiyat kaynağı yönetilebilir ve muhasebe gerçek kullanılan modeli gösterir. Çıktı kullanıcıya ulaştıktan sonra ikinci deneme başlatılmaz.
+
+### P2-T16b3a — Çıktıdan önce yedek model denemesi
+- [x] Durum
+- Bağımlılık: P2-T16b2
+- Referans: §2.11, ADR 0280
+- Dosyalar: AI gateway, tenant model seçimi ve gateway testleri
+- İş: Gerekirse tek bir yedek model dene. Birincil ve yedek model için rezervasyonu ve kullanımı ayrı işle.
+- Kabul kriterleri: İptal, kota hatası ve istemciye çıkan metin veya araç parçasından sonra ek çağrı oluşmaz.
+- Doğrulama: Dokuz gateway testi, `pnpm verify --maxWorkers=2` ile 1.653 test ve SDK API denetimi geçti. Ayrı model rezervasyonu, kullanım, üretim sonrası hata, iptal ve yedek kota sınırı doğrulandı.
+
+### P2-T16b3b — Platform model fiyat kataloğu
+- [ ] Durum
+- Bağımlılık: P2-T16b2
+- Referans: §2.11, `03 §8`
+- İş: Model fiyatlarını başlangıç kataloğu ve platform düzenlemesiyle canlı kota yoluna bağla.
+- Kabul kriterleri: Yalnız yetkili platform kullanıcısı fiyatı değiştirebilir. Mevcut makbuzlar fiyat değişikliğinden etkilenmeden, yeni çağrılar yeni fiyatla sonuçlanır.
 
 ### P2-T16c — OpenAI uyumlu ve Anthropic sağlayıcıları
 - [ ] Durum

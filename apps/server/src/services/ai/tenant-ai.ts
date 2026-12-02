@@ -80,7 +80,8 @@ export function createTenantAi({ database, kernel, pricing }: TenantAiOptions): 
       const config = configuration.parse(await kernel.configurations.forTenant(provider.pluginId, tenantId))
       delete config.apiKey
       const apiKey = await kernel.secrets?.get({ tenantId, owner: provider.pluginId, name: 'api-key' })
-      return { provider: target.provider, model: target.model, configuration: { ...config, ...(apiKey && { apiKey }) } }
+      const { provider: name, model, fallbackModel } = target
+      return { provider: name, model, ...(fallbackModel && { fallbackModel }), configuration: { ...config, ...(apiKey && { apiKey }) } }
     },
   })
 }

@@ -11,10 +11,12 @@ const scope = { tenantId: 'enabled', requestId: 'test-request' }
 const request: AiChatRequest = { feature: 'builder.generate', messages: [{ role: 'user', content: 'Make a contact form' }], stream: true }
 const config = v.strictObject({ key: v.string().min(1) })
 
-function fixture(output: () => AsyncIterable<AiChunk>, overrides: Partial<AiGatewayDependencies> = {}) {
+type FixtureChat = (configuration: v.infer<typeof config>, request: AiChatRequest & { model: string }) => AsyncIterable<AiChunk>
+
+function fixture(output: FixtureChat, overrides: Partial<AiGatewayDependencies> = {}) {
   const registries = createRegistryCatalog(tenantId => new Set(tenantId === 'enabled' ? [manifest.id] : []))
   const { context, seal } = createServerContext(manifest, registries, new ServiceRegistry())
-  const chat = vi.fn<(configuration: v.infer<typeof config>, request: AiChatRequest & { model: string }) => AsyncIterable<AiChunk>>(output)
+  const chat = vi.fn<FixtureChat>(output)
   context.aiProviders?.register({ name: 'chat', configSchema: config, async listModels() { return [] }, chat })
   seal()
   const settle = vi.fn<Awaited<ReturnType<AiGatewayDependencies['reserve']>>['settle']>(async () => {})
@@ -119,4 +121,64 @@ test('keeps recorded usage when the provider sends an invalid continuation', asy
   const missingTool = fixture(async function* () { yield { type: 'toolCall', id: 'unknown-call', inputDelta: '{}' } })
   await expect(collect(missingTool.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'ai.provider_failed' })
   expect(missingTool.settle).toHaveBeenCalledExactlyOnceWith({ status: 'failed', usage: undefined })
+})
+
+const fallbackOptions: Partial<AiGatewayDependencies> = {
+  resolveTarget: async () => ({ provider: `${manifest.id}/chat`, model: 'fixture-model', fallbackModel: 'backup', configuration: { key: 'synthetic' } }),
+}
+
+test('retries the alternate model once before producing content and accounts for both attempts', async () => {
+  const { gateway, chat, reserve, settle, prepare } = fixture(async function* (_configuration, { model }) {
+    if (model === 'fixture-model') {
+      yield { type: 'usage', inputTokens: 2, outputTokens: 0 }
+      throw new Error('Primary model unavailable')
+    }
+    yield { type: 'text', delta: 'Backup' }
+    yield { type: 'usage', inputTokens: 5, outputTokens: 2 }
+    yield { type: 'done' }
+  }, fallbackOptions)
+  await expect(collect(gateway.chat(scope, request))).resolves.toEqual([
+    { type: 'text', delta: 'Backup' }, { type: 'usage', inputTokens: 5, outputTokens: 2 }, { type: 'done' },
+  ])
+  expect(prepare).toHaveBeenCalledOnce()
+  expect(chat).toHaveBeenCalledTimes(2)
+  expect(reserve).toHaveBeenNthCalledWith(1, scope, { provider: `${manifest.id}/chat`, model: 'fixture-model' }, expect.any(Object))
+  expect(reserve).toHaveBeenNthCalledWith(2, scope, { provider: `${manifest.id}/chat`, model: 'backup' }, expect.any(Object))
+  expect(settle).toHaveBeenNthCalledWith(1, { status: 'failed', usage: { inputTokens: 2, outputTokens: 0 } })
+  expect(settle).toHaveBeenNthCalledWith(2, { status: 'completed', usage: { inputTokens: 5, outputTokens: 2 } })
+})
+
+test('keeps already produced output on failure and avoids a second provider call', async () => {
+  const { gateway, reserve, settle, chat } = fixture(async function* () {
+    yield { type: 'toolCall', id: 'tool', name: 'propose_changes', inputDelta: '{' }
+    throw new Error('Interrupted tool result')
+  }, fallbackOptions)
+  const stream = gateway.chat(scope, request)[Symbol.asyncIterator]()
+  await expect(stream.next()).resolves.toMatchObject({ value: { type: 'toolCall', id: 'tool' }, done: false })
+  await expect(stream.next()).rejects.toMatchObject({ code: 'ai.provider_failed' })
+  expect(chat).toHaveBeenCalledOnce()
+  expect(reserve).toHaveBeenCalledOnce()
+  expect(settle).toHaveBeenCalledExactlyOnceWith({ status: 'failed', usage: undefined })
+})
+
+test('respects cancellation and the additional reservation before fallback is invoked', async () => {
+  const controller = new AbortController()
+  const interrupted = fixture(async function* () {
+    yield { type: 'usage', inputTokens: 3, outputTokens: 0 }
+    controller.abort()
+    throw controller.signal.reason
+  }, fallbackOptions)
+  await expect(collect(interrupted.gateway.chat(scope, { ...request, signal: controller.signal }))).rejects.toMatchObject({ name: 'AbortError' })
+  expect(interrupted.chat).toHaveBeenCalledOnce()
+  expect(interrupted.settle).toHaveBeenCalledExactlyOnceWith({ status: 'cancelled', usage: { inputTokens: 3, outputTokens: 0 } })
+
+  const reserve = vi.fn<AiGatewayDependencies['reserve']>().mockResolvedValueOnce({ async settle() {} })
+    .mockRejectedValueOnce(new WfError('quota.ai_tokens', 'Monthly capacity exhausted'))
+  const limited = fixture(async function* () {
+    yield { type: 'usage', inputTokens: 1, outputTokens: 0 }
+    throw new Error('Primary model unavailable')
+  }, { ...fallbackOptions, reserve })
+  await expect(collect(limited.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'quota.ai_tokens' })
+  expect(limited.chat).toHaveBeenCalledOnce()
+  expect(reserve).toHaveBeenCalledTimes(2)
 })

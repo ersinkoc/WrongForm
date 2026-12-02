@@ -14,6 +14,7 @@ interface AiModelTarget {
 
 export interface AiProviderTarget extends AiModelTarget {
   readonly configuration: unknown
+  readonly fallbackModel?: string
 }
 
 export interface AiUsage {
@@ -40,6 +41,47 @@ const chunkSchema = v.discriminatedUnion('type', [
   v.strictObject({ type: v.literal('done') }),
 ])
 
+async function* providerAttempt(
+  run: () => AsyncIterable<AiChunk>, reservation: AiReservation, signal: AbortSignal | undefined,
+): AsyncIterable<AiChunk> {
+  let status: 'completed' | 'failed' | 'cancelled' = 'cancelled'
+  let usage: AiUsage | undefined
+  const calls = new Map<string, string>()
+  try {
+    signal?.throwIfAborted()
+    for await (const chunk of run()) {
+      signal?.throwIfAborted()
+      const parsed = chunkSchema.safeParse(chunk)
+      if (!parsed.success) throw new Error('Invalid provider chunk')
+      const data = parsed.data
+      if (data.type === 'done') {
+        status = 'completed'
+        break
+      }
+      if (data.type === 'usage') {
+        const { inputTokens, outputTokens } = data
+        if (usage && (inputTokens < usage.inputTokens || outputTokens < usage.outputTokens)) throw new Error('Invalid provider accounting')
+        usage = { inputTokens, outputTokens }
+      } else if (data.type === 'toolCall') {
+        const { id, name, inputDelta } = data
+        const original = calls.get(id)
+        if (!original && !name || original && name && original !== name) throw new Error('Invalid provider tool call')
+        if (name) calls.set(id, name)
+        yield { type: 'toolCall', id, inputDelta, ...(!original && name && { name }) }
+      } else yield data
+    }
+    if (status !== 'completed') throw new Error('Incomplete provider stream')
+  } catch {
+    signal?.throwIfAborted()
+    status = 'failed'
+    throw new WfError('ai.provider_failed', 'The AI provider could not complete the request')
+  } finally {
+    await reservation.settle({ status, usage })
+  }
+  if (usage) yield { type: 'usage', ...usage }
+  yield { type: 'done' }
+}
+
 export function createAiGateway({ registries, resolveTarget, prepare, reserve }: AiGatewayDependencies) {
   return {
     async *chat(scope: AiGatewayScope, request: AiChatRequest): AsyncIterable<AiChunk> {
@@ -53,45 +95,24 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
       const config = entry.configSchema.safeParse(configuration)
       if (!config.success) throw new WfError('validation.ai_configuration', 'The AI provider configuration is invalid')
       const prepared = prepare ? await prepare(scope, request) : request
-      const input = { ...prepared, feature: request.feature, model, ...(signal && { signal }) }
-      signal?.throwIfAborted()
-      const reservation = await reserve(scope, { provider, model }, input)
-      let status: 'completed' | 'failed' | 'cancelled' = 'cancelled'
-      let usage: AiUsage | undefined
-      const calls = new Map<string, string>()
-      try {
+      const fallback = target.fallbackModel?.trim()
+      const models = fallback && fallback !== model ? [model, fallback] : [model]
+      for (const [index, selected] of models.entries()) {
+        const input = { ...prepared, feature: request.feature, model: selected, ...(signal && { signal }) }
         signal?.throwIfAborted()
-        for await (const chunk of entry.chat(config.data, input)) {
-          signal?.throwIfAborted()
-          const parsed = chunkSchema.safeParse(chunk)
-          if (!parsed.success) throw new Error('Invalid provider chunk')
-          const data = parsed.data
-          if (data.type === 'done') {
-            status = 'completed'
-            break
+        const reservation = await reserve(scope, { provider, model: selected }, input)
+        let emitted = false
+        try {
+          for await (const chunk of providerAttempt(() => entry.chat(config.data, input), reservation, signal)) {
+            emitted = true
+            yield chunk
           }
-          if (data.type === 'usage') {
-            const { inputTokens, outputTokens } = data
-            if (usage && (inputTokens < usage.inputTokens || outputTokens < usage.outputTokens)) throw new Error('Invalid provider accounting')
-            usage = { inputTokens, outputTokens }
-          } else if (data.type === 'toolCall') {
-            const { id, name, inputDelta } = data
-            const original = calls.get(id)
-            if (!original && !name || original && name && original !== name) throw new Error('Invalid provider tool call')
-            if (name) calls.set(id, name)
-            yield { type: 'toolCall', id, inputDelta, ...(!original && name && { name }) }
-          } else yield data
+          return
+        } catch (error) {
+          if (index === models.length - 1 || emitted || signal?.aborted ||
+              !(error instanceof WfError) || error.code !== 'ai.provider_failed') throw error
         }
-        if (status !== 'completed') throw new Error('Incomplete provider stream')
-      } catch {
-        signal?.throwIfAborted()
-        status = 'failed'
-        throw new WfError('ai.provider_failed', 'The AI provider could not complete the request')
-      } finally {
-        await reservation.settle({ status, usage })
       }
-      if (usage) yield { type: 'usage', ...usage }
-      yield { type: 'done' }
     },
   }
 }
