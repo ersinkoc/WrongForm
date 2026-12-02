@@ -119,7 +119,7 @@ interface StorageDriver {
 interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stream: ReadableStream<Uint8Array>, cfg: unknown): Promise<{ clean: boolean; signature?: string }> }
 ```
 
-- Anahtar düzeni: `t/<tenantId>/<yyyy>/<mm>/<fileId>`. Dosya ve aktarım kayıtları tenant ve ilk dolduran oturumunu taşıyan yabancı anahtarlarla ilişkilendirilir. Bkz. [ADR 0331](../../adr/0331-private-upload-records.md).
+- Anahtar düzeni: `t/<tenantId>/<yyyy>/<mm>/<fileId>`. Dosya ve aktarım kayıtları tenant ve ilk dolduran oturumunu taşıyan yabancı anahtarlarla ilişkilendirilir. Bkz. [ADR 0331](../../adr/0331-private-upload-records.md). Yerel sürücü akış, atomik tam yazım ve kayıtlı konumdan devam destekler. Bkz. [ADR 0333](../../adr/0333-local-stream-storage.md).
 - **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`.
 - `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
 - Temizlik işi: süresi dolan `uploads` ve sahipsiz `files` (oturum süresi + 24 sa).
@@ -673,9 +673,24 @@ interface ThemeTokens {
 
 ### P3-T05b — Yükleme protokolü, depolama ve doldurma arayüzü
 - [ ] Durum
-- Bağımlılık: P3-T05a
+- Bağımlılık: P3-T05b1, P3-T05b2
 - Referans: §2.6, `06 §4`, `07 §4.5`
 - İş: Depolama sürücüleri, tus akışı, içerik denetimi, imzalanmış dosya URL'leri ve doldurma yükleme istemcisi.
+
+### P3-T05b1 — `storage-local` akış depolaması
+- [x] Durum
+- Bağımlılık: P3-T05a
+- Referans: §2.6, `06 §4`, ADR 0333
+- Dosyalar: `plugins/storage-local`, SDK host fabrikası, sunucu sürücüsü, çalışma alanı kilidi ve adaptör testleri
+- İş: Özel kök altında güvenli dosya anahtarı, akış yazımı, konumdan ekleme, aralıklı okuma ve başlık desteği.
+- Kabul kriterleri: Yarım akış tam dosyayı bozmaz. Konumdan yeniden denemede tekrarlı bayt kalmaz. Aralık sınırları doğrulanır. Yabancı dosya yolu ve sembolik bağlantı reddedilir.
+- Doğrulama: On hedef sürücü ve SDK bağlam testi, eklenti uygunluk denetimi, 1.719 genel test ve SDK API raporu geçti.
+
+### P3-T05b2 — Tus protokolü ve dosya yaşam döngüsü
+- [ ] Durum
+- Bağımlılık: P3-T05b1
+- Referans: §2.6, `06 §4`, `07 §4.5`
+- İş: İçerik denetimi, tus akışı, özel erişim, doldurma yüklemesi, bulut adaptörleri ve temizlik.
 
 ### P3-T06 — `antivirus-clamav`
 - [ ] Durum

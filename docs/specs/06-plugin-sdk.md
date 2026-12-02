@@ -196,6 +196,8 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 | `httpRoutes` | server | `route(method, path, handler, opts)` | `/api/v1/plugins/<id>/...` altında |
 | `jobs` | server | `define(name, schema, handler, opts)` | |
 
+`storage.createLocal(root)` yalnız sunucunun yerel sürücü fabrikasını bağladığı çekirdek adaptörde vardır. Genel dosya sistemi veya dizin yetkisi vermez. Bkz. [ADR 0333](../adr/0333-local-stream-storage.md).
+
 AI sağlayıcısı `listModels(config, signal?)` ile bağlantı denetiminin iptal sinyalini alır. Ağ istekleri aynı sinyali taşır.
 
 Registry'ler kernel açılışının 7. adımında dondurulur (`01-architecture.md §4`).
@@ -365,7 +367,7 @@ interface ServerContext<Config> {
   remoteValidators: { register(def: RemoteValidatorDef<any>): void }
   blocks: { register(def: BlockDef): void }
   templates: { register(def: TemplateDef): void }
-  storage: { register(def: StorageAdapterDef): void }
+  storage: { register(def: StorageAdapterDef): void; createLocal?(root: string): StorageDriver }
   antivirus: { register(def: ScannerDef): void }
   pdfRenderers: { register(def: PdfRendererDef): void }
   pdfElements: { register(def: PdfElementDef): void }

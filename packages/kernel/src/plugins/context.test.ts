@@ -124,3 +124,26 @@ test('exposes network access for the approved manifest scopes and revokes retain
   revoke()
   await expect(fetch('https://allowed.example.test')).rejects.toMatchObject(denied)
 })
+
+test('exposes an installation storage factory only to the configured core adapter', async () => {
+  const registries = createRegistryCatalog(() => new Set())
+  const services = new ServiceRegistry()
+  const storageManifest = { ...manifest, id: 'local-fixture', trust: 'core' as const, contributes: ['storage' as const] }
+  const roots: string[] = []
+  const localStorageFactories = new Map([[storageManifest.id, (root: string) => {
+    roots.push(root)
+    return { async put() {}, async delete() {}, async head() { return { size: 2 } }, async get() {
+      return new ReadableStream<Uint8Array>({ start(controller) { controller.close() } })
+    } }
+  }]])
+  const trusted = createServerContext(storageManifest, registries, services, { localStorageFactories })
+  const createLocal = trusted.context.storage?.createLocal ?? expect.unreachable('Expected the trusted host factory')
+  expect(await createLocal('/storage/fixture').head('example')).toEqual({ size: 2 })
+  expect(roots).toEqual(['/storage/fixture'])
+  expect(createServerContext({ ...storageManifest, trust: 'platform' }, registries, services,
+    { localStorageFactories }).context.storage?.createLocal).toBeUndefined()
+  expect(createServerContext({ ...storageManifest, id: 'another-core' }, registries, services,
+    { localStorageFactories }).context.storage?.createLocal).toBeUndefined()
+  trusted.revoke()
+  expect(() => createLocal('/storage/fixture')).toThrow(denied)
+})

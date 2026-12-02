@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, MagicLinkIdentity, NotifyFacade, PluginLogger, TotpProvider } from '@wrongform/plugin-sdk'
+import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, MagicLinkIdentity, NotifyFacade, PluginLogger, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import type { MigrationResult } from './db/migrate.js'
@@ -14,6 +14,7 @@ import type { PluginJobQueue } from './jobs/queue.js'
 import { createPermissionResolver } from './permissions/authorization.js'
 import type { PermissionResolver } from './permissions/authorization.js'
 import { PluginConfigurations } from './plugins/config.js'
+import type { LocalStorageFactory } from './plugins/context.js'
 import { PluginHost } from './plugins/host.js'
 import { migratePreparedInstallation } from './plugins/installation-preparation.js'
 import { pluginCandidateDigest, PluginInstallations, readEnabledTenantPlugins } from './plugins/installations.js'
@@ -31,7 +32,7 @@ import type { SecretKeyRing } from './security/secrets.js'
 import { ServiceRegistry } from './services/registry.js'
 
 export * from './ids.js'
-export type { AiChatRequest, AiChunk, AiFeature, AiToolCall }
+export type { AiChatRequest, AiChunk, AiFeature, AiToolCall, StorageDriver }
 export { createJsonLogWriter } from './logging/json-log-writer.js'
 export * from './errors.js'
 export * from './config/schema.js'
@@ -98,6 +99,7 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly secretKeys?: SecretKeyRing
   readonly totp?: TotpProvider
   readonly magicLinks?: MagicLinkIdentity
+  readonly localStorageFactories?: ReadonlyMap<string, LocalStorageFactory>
   readonly platformNotify?: NotifyFacade
   readonly platformNotificationChannel?: PlatformNotificationChannel
   readonly platformPluginConfig?: Readonly<Record<string, unknown>>
@@ -174,6 +176,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     ...(secrets ? { secrets } : {}), ...(kv ? { kv } : {}), ...(passwords ? { passwords } : {}),
     ...(options.totp ? { totp: options.totp } : {}),
     ...(options.magicLinks ? { magicLinks: options.magicLinks } : {}),
+    ...(options.localStorageFactories && { localStorageFactories: options.localStorageFactories }),
     ...(platformNotify ? { platformNotify } : {}),
   })
   await plugins.start(plan.installations, plan.failures)

@@ -1,6 +1,6 @@
 import type {
   AiProviderDef, AuthProviderDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
-  PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, TotpProvider,
+  PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, StorageDriver, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
@@ -26,12 +26,15 @@ const nonstandard: ReadonlySet<RegistryName> = new Set(specializedOrClientOnly)
 
 type LifecycleHandler = () => void | Promise<void>
 
+export type LocalStorageFactory = (root: string) => StorageDriver
+
 interface RegistryFacade {
   register<T extends Contribution>(definition: T): void
 }
 
 interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, RegistryFacade>>> {
   readonly plugin: Readonly<Pick<PluginManifest, 'id' | 'version'>>
+  readonly storage?: RegistryFacade & { readonly createLocal?: LocalStorageFactory }
   readonly log: PluginLogger
   readonly services: {
     provide(name: string, implementation: unknown): void
@@ -91,6 +94,7 @@ export interface ServerContextOptions {
   readonly totp?: TotpProvider
   readonly magicLinks?: MagicLinkIdentity
   readonly platformNotify?: NotifyFacade
+  readonly localStorageFactories?: ReadonlyMap<string, LocalStorageFactory>
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
@@ -146,6 +150,7 @@ export function createServerContext(
     else registries[name].register(id, definition)
   }
 
+  const createLocalStorage = manifest.trust === 'core' ? options.localStorageFactories?.get(id) : undefined
   const contributions: Partial<Record<StandardRegistryName, RegistryFacade>> = {}
   for (const name of manifest.contributes) {
     if (isStandardRegistry(name)) {
@@ -160,6 +165,10 @@ export function createServerContext(
             ? definition.name : `${namespace}.${definition.name}`
           register(name, { ...definition, callName })
         },
+        ...(name === 'storage' && createLocalStorage && { createLocal(root: string) {
+          requireActive()
+          return createLocalStorage(root)
+        } }),
       })
     }
   }

@@ -21,6 +21,7 @@ import { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-r
 import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createDraftService } from './services/drafts/draft-service.js'
 import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
+import { createLocalStorage } from './services/files/local-driver.js'
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createFormLinkRoutes } from './services/links/link-routes.js'
@@ -156,6 +157,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const notificationChannel = options.platformNotificationChannel ?? (smtpChannel && { ...smtpChannel, ...(signal && { signal }) })
     const kernel = await createWrongformKernel({
       directory: options.directory, plugins: config.plugins, installationPool, database, jobQueue: queue, secretKeys, hookLogger,
+      localStorageFactories: new Map([['storage-local', createLocalStorage]]),
       totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours, mfaRequiredForPlatformAdmins }),
       magicLinks: createIdentityMagicLinks(database, sessions, { publicUrl: config.publicUrl }),
       ...(options.logWriter && { logWriter: options.logWriter }),

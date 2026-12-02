@@ -10,7 +10,7 @@ import type { PluginJobContext } from './jobs.js'
 import type { PluginKvContext } from './kv.js'
 import type {
   ExportFormatDef, KmsProviderDef, NotifyChannelDef, PaymentProviderDef, PdfElementDef,
-  PdfRendererDef, ScannerDef, SigningProviderDef, StorageAdapterDef,
+  PdfRendererDef, ScannerDef, SigningProviderDef, StorageAdapterDef, StorageDriver,
 } from './providers.js'
 import type { PluginSecretContext } from './secrets.js'
 import type { LocaleRegistry, PluginSetup } from './types.js'
@@ -38,7 +38,10 @@ export interface ServerContext<Config = unknown> extends FormContributionRegistr
   readonly notify: NotifyFacade
   readonly ai: AiFacade
   readonly templates: { register(definition: FormTemplateDef): void }
-  readonly storage: { register<ProviderConfig>(definition: StorageAdapterDef<ProviderConfig>): void }
+  readonly storage: {
+    register<ProviderConfig>(definition: StorageAdapterDef<ProviderConfig>): void
+    createLocal?(root: string): StorageDriver
+  }
   readonly antivirus: { register<ProviderConfig>(definition: ScannerDef<ProviderConfig>): void }
   readonly pdfRenderers: { register<ProviderConfig>(definition: PdfRendererDef<ProviderConfig>): void }
   readonly pdfElements: { register<Props>(definition: PdfElementDef<Props>): void }
