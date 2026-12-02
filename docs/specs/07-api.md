@@ -280,6 +280,8 @@ Liste satırları ayrıca `currentVersion: number | null` taşır. Numara kaydı
 
 Okunabilir çalışma alanları aynı tenant ve `forms:read` kapsamıyla kimliğe göre sayfalanır. Ebeveyn yalnız aynı erişim kapsamında etkinse `parentId` taşır. Bir alan seçildiğinde liste o alanın formlarını arama ve durum koşullarıyla birlikte getirir. Bkz. [ADR 0272](../adr/0272-form-library-workspaces.md).
 
+1.000 etkin formu bulunan tenant için gerçek HTTP ve PostgreSQL kabul testi, ısınma isteğinden sonra her liste ve okunabilir çalışma alanı sayfasının 300 ms altında tamamlanmasını bekler. Cursor sayfaları aynı izin ve etkin sorgu filtreleriyle okunur. Bkz. [ADR 0277](../adr/0277-form-library-http-budget.md).
+
 `POST` boş şemayı oturum diliyle başlatır. Şablon sistem kapsamından veya aynı tenant'tan seçilir. İçe aktarılan ve şablondan gelen şemaların yapısı doğrulanır. Oluşturma 201 döner ve `Idempotency-Key` destekler. Boşlukları kırpılmış başlık 1–200 karakterdir ve ilk slug'ı oluşturur. Çakışmada yeni formun kimlik son eki kullanılır. Slug tenant içinde tektir ve başlık değiştiğinde korunur. Kullanımda olan bir slug seçildiğinde API `409 conflict.form_slug` döner.
 
 Meta veri `GET`, `POST` ve `PATCH` yanıtları ETag taşır. `PATCH` ve `DELETE` güncel `If-Match` ister. Taşımada eski ve yeni çalışma alanında `forms:edit` aranır. `themeId: null` tema bağlantısını kaldırır. Silme `archived` durumu ve `deleted_at` yazar, sonra 204 döner. İçinde silinmemiş form bulunan çalışma alanı arşivlenemez.

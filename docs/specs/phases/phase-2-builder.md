@@ -1832,11 +1832,13 @@ interface AiProviderDef {
 - Doğrulama: Üç PostgreSQL ve Chromium senaryosu geçti. Güncel sürüm numarası, yetkisiz ve eski ETag ile arşiv, içerik ve sürümlerin korunması ile klavye onayı sınandı. `pnpm verify --maxWorkers=2` ile 1.646 test ve SDK API denetimi geçti.
 
 ### P2-T18j — Büyük kuruluş form listesi denetimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T18h, P2-T18i
-- Referans: `07 §4.4`
+- Referans: `07 §4.4`, ADR 0277
+- Dosyalar: Form kütüphanesi PostgreSQL ve HTTP kabul testi
 - İş: 1.000 kayıtlı tenant üzerinde sayfalı liste, arama ve çalışma alanı sorgusunu ölç.
 - Kabul kriterleri: Gerçek PostgreSQL ve HTTP'de sayfa gecikmesi < 300 ms. Sayfalar aynı yetki ve sorgu filtrelerini korur.
+- Doğrulama: 1.000 etkin form ve gerçek PostgreSQL ile 21 HTTP sayfası ölçüldü. En yavaş sayfa 59,3 ms sürdü. Erişim, filtreler ve tekrarsız cursor sırası geçti. `pnpm verify --maxWorkers=2` ile 1.650 test ve SDK API denetimi geçti.
 
 ### P2-T19 — Çıkış kapısı E2E senaryosu
 - [ ] Durum
