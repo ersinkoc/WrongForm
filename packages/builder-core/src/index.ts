@@ -55,3 +55,5 @@ export type { FieldNode, FormSchema, Node, NodeId, Option, PageId, Text, Validat
 
 export { commentIdSchema, createFormCommentSchema, formCommentPageSchema, formCommentSchema, updateFormCommentSchema } from './client/comment-protocol.js'
 export type { FormComment, FormCommentPage } from './client/comment-protocol.js'
+export { formLogicGraph } from './client/logic-graph.js'
+export type { LogicGraph, LogicGraphEdge, LogicGraphNode } from './client/logic-graph.js'

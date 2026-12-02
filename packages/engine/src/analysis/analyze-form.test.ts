@@ -62,6 +62,18 @@ test.each([
   }))
 })
 
+test('provides authored references and cycle diagnostics to the builder graph while strict analysis rejects', () => {
+  const schema = form([field('nd_01', 'a', { value: 'b' }), field('nd_02', 'b', { value: 'a' }),
+    field('nd_03', 'c', { visible: 'a > 1' })], ['nd_01', 'nd_02', 'nd_03'])
+  expect(analyzeForm(schema, registry).success).toBe(false)
+  const graph = analyzeForm(schema, registry, { graph: true })
+  if (!graph.success) expect.unreachable('Expected the graph analysis')
+  expect(graph.data.diagnostics).toContainEqual(expect.objectContaining({ code: 'expr.cycle' }))
+  expect(graph.data.cells.get('nd_03.visible')?.dependencies).toContain('pg_01.visible')
+  expect(graph.data.references?.get('nd_03.visible')).toContain('nd_01.value')
+  expect(graph.data.references?.get('nd_03.visible')).not.toContain('pg_01.visible')
+})
+
 test('repeat, variable and remote dependencies bind to the correct scope', () => {
   const schema = form([
     field('nd_01', 'limit', { default: '2' }),

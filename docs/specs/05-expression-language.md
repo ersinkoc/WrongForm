@@ -285,6 +285,8 @@ Sunucu bu fonksiyonu istemciden gelen ham değerler ve oturumun `now_anchor`'ı 
 
 ## 10. Uzak validator'lar
 
+Mantık grafiği için analiz, yapısal denetim geçerse ifade sorunlarıyla beraber hücre bağımlılıklarını döndürebilir. Doldurma ve yayın katı analizi kullanır. Bkz. [ADR 0256](../adr/0256-builder-logic-graph.md).
+
 - Sunucu tarafında eklentilerce kaydedilir (`ctx.remoteValidators.register`), ör. `locale-tr/mernis`.
 - Node'a `validations: [{ id: 'locale-tr/mernis', params: { tckn: { "$expr": "tckn" }, birthYear: { "$expr": "year(birth_date)" } } }]` ile bağlanır.
 - İstemci, parametre değerleri değiştiğinde (300 ms debounce) `POST /api/public/v1/sessions/:id/remote-validate` çağırır; sonuç `$remote.<id>` olarak duruma yazılır: `{ status: 'pending' | 'done' | 'error', valid: boolean | null, data: record | null }`.

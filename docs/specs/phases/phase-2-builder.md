@@ -232,7 +232,7 @@ interface BuilderStore {
 
 ### 2.8 Mantık görünümü
 
-- Düğümler: sayfalar ve kuralı olan/kurala konu olan node'lar. Kenarlar: hücre bağımlılıkları (engine `FormAnalysis`'ten) ve sayfa geçişleri (`next` kuralları, etiketli).
+- Düğümler: sayfalar, kuralı olan veya kurala konu olan node’lar, kullanılan form değişkenleri ve hedef olduğunda gönderim. Kenarlar motor analizindeki yazılmış koşulların bağımlılıklarını ve sıralı `next` dallarını gösterir. Bkz. [ADR 0256](../../adr/0256-builder-logic-graph.md).
 - Yerleşim: kendi katmanlı DAG algoritmamız (`builder-react/src/logic-graph/layout.ts`: katman atama → çaprazlama azaltma (barycenter, 4 tur) → koordinat), SVG çizim, yakınlaştırma/kaydırma.
 - Bir düğüme tıklamak canvas'ta o node'u seçer. Döngü hatası varsa döngü kırmızı çizilir.
 
@@ -1335,11 +1335,28 @@ interface AiProviderDef {
 
 ### P2-T11 — Mantık grafiği görünümü
 - [ ] Durum
-- Bağımlılık: P2-T10
+- Bağımlılık: P2-T10, P2-T11a, P2-T11b
 - Referans: §2.8
 - Dosyalar: `packages/builder-react/src/logic-graph/{layout,graph-view}.tsx`
 - İş: katmanlı yerleşim algoritması, SVG çizim, yakınlaştırma/kaydırma, seçim senkronu, döngü vurgusu.
 - Kabul kriterleri: 200 düğümlü grafik < 200 ms'de yerleşir; çaprazlama sayısı naif sıraya göre en az %30 az (test fixture'ları).
+
+### P2-T11a — Mantık grafiği verisi ve katmanlı yerleşim
+- [x] Durum
+- Bağımlılık: P2-T10
+- Referans: §2.8, `05 §10`, ADR 0256
+- Dosyalar: engine analiz seçeneği, builder-core grafik projeksiyonu, builder-react katman yerleşimi ve testler
+- İş: Yazılmış WFX bağımlılıklarını, sayfa dallarını ve motorun döngü kenarlarını grafiğe al. Dört geçişli deterministik yerleşim uygula.
+- Kabul kriterleri: Yalnız yazılmış bağımlılıklar ve ilgili düğümler gösterilir. Döngü ve bozuk ifade katı yayını durdurur. 200 düğümün yerleşimi 200 ms altında kalır, çaprazlama fixture’da en az yüzde 30 azalır.
+- Doğrulama: 42 hedef Node ve Chromium testi geçti. 200 düğümün yerleşimi 200 ms sınırında kaldı, çaprazlamalar aynı katmanların naif sırasına göre en az yüzde 30 azaldı. Katı analiz döngüyü reddederken grafik kenarları sınıflandırdı. `pnpm verify --maxWorkers=2` 1.617 testle geçti, SDK API raporu temiz ve engine ESM gzip 24.940 B. Yerel denetim Strkit için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T11b — Editörde Mantık grafiği sekmesi
+- [ ] Durum
+- Bağımlılık: P2-T11a, P2-T08
+- Referans: §2.8, ADR 0256
+- Dosyalar: `packages/builder-react/src/logic-graph`, builder sekmeleri, çeviriler ve tarayıcı senaryosu
+- İş: Yerleşimi SVG kenarlar ve odaklanabilir düğmelerle göster. Yakınlaştırma, kaydırma, kenar ayrıntıları ve canvas seçimine bağla.
+- Kabul kriterleri: Fare ve klavyeyle grafik düğümü ilgili sayfa veya alana götürür. 390 piksel görünüm taşmaz. Döngü kenarı görsel ve metinsel olarak ayırt edilir. Grafiği açmak veya gezinmek taslak revizyonunu değiştirmez.
 
 ### P2-T12 — Önizleme ve what-if
 - [x] Durum

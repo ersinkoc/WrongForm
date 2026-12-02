@@ -74,6 +74,7 @@ export interface FormAnalysis {
   dependents: ReadonlyMap<string, readonly string[]>
   types: ReadonlyMap<string, ExprType>
   diagnostics: readonly AnalysisIssue[]
+  readonly references?: ReadonlyMap<string, readonly string[]>
 }
 
 interface Input {
@@ -254,7 +255,8 @@ function isRecord(value: unknown): value is Props {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry): Result<FormAnalysis, AnalysisIssue[]> {
+export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
+  options?: { readonly graph: true }): Result<FormAnalysis, AnalysisIssue[]> {
   const diagnostics: AnalysisIssue[] = checkStructural(schema)
   if (diagnostics.some(issue => issue.severity === 'error')) return Err(diagnostics)
 
@@ -442,11 +444,13 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry): Res
     [name, 'signature' in definition ? definition.signature : definition],
   ))
   const scope = (context: Bindings): ExpressionScope => ({ roots, context, functions })
+  const references = options?.graph ? new Map<string, readonly string[]>() : undefined
   const dependencies = new Map<string, readonly string[]>()
   for (const [id, input] of definitions) {
     parseInput(input, diagnostics)
     const referenced = input.ast && input.ast.kind !== 'literal'
       ? inspectExpression(input.ast, scope(input.context), () => {}).dependencies : []
+    if (referenced.length) references?.set(id, referenced)
     dependencies.set(id, referenced.length > 0 && input.inputs?.length
       ? [...new Set([...referenced, ...input.inputs])] : input.inputs?.length ? input.inputs : referenced)
   }
@@ -508,6 +512,7 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry): Res
     }
   }
 
-  const analysis = { cells, inline: [...inlineValues.values()], order: [...cells.keys()], dependents: graph.dependents, types, diagnostics }
-  return diagnostics.some(issue => issue.severity === 'error') ? Err(diagnostics) : Ok(analysis)
+  const analysis = { cells, inline: [...inlineValues.values()], order: [...cells.keys()], dependents: graph.dependents, types, diagnostics,
+    ...(references && { references }) }
+  return !references && diagnostics.some(issue => issue.severity === 'error') ? Err(diagnostics) : Ok(analysis)
 }
