@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { dataKeySchema, formSchema } from '@wrongform/schema'
+import { dataKeySchema, formSchema, optionSchema } from '@wrongform/schema'
 import type { JsonValue } from './schemas.js'
 
 const date = v.iso.datetime({ offset: true })
@@ -30,3 +30,5 @@ export type RespondentVerification = v.infer<typeof respondentVerification>
 export const completedRespondentValidation = v.object({
   status: v.literal('done'), valid: v.boolean(), data: values.nullable(), messageKey: v.string().exactOptional(),
 })
+
+export const respondentOptions = v.array(optionSchema).max(1_000)

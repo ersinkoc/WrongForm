@@ -234,7 +234,7 @@ Yayımlanan eklenti seçenek kaynağı, alan yoluna bağlı bir sunucu katkısı
 
 Dataset `filter` ifadesinde `$row.<kolon>` kullanılır. Dinamik seçenek kaynağı değiştiğinde mevcut değer yeni listede yoksa değer temizlenir ve kullanıcıya bildirilir.
 
-Engine, veri kümesi satırlarını veya eklenti seçeneklerini çağırandan alır. Bekleyen bir kaynak mevcut seçimi korur. Gelen sonuç, alanın güncel isteğiyle eşleştiğinde kaynak listesinde bulunmayan seçimleri kaldırır. Çoklu seçimde kalan geçerli öğeler korunur. `allowOther` açıkken seçim korunur. `optionsFilter` görünür seçenek listesini değiştirir.
+Engine, veri kümesi satırlarını veya eklenti seçeneklerini çağırandan alır. Bekleyen bir kaynak mevcut seçimi korur. Gelen sonuç, alanın güncel isteğiyle eşleştiğinde kaynak listesinde bulunmayan seçimleri kaldırır. Çoklu seçimde kalan geçerli öğeler korunur. `allowOther` açıkken seçim korunur. `optionsFilter` görünür seçenek listesini değiştirir. Runtime güncel olmayan çağrıyı iptal eder ve seçim kaldırılırsa ilgili alanda bildirir. Bkz. [ADR 0332](../adr/0332-runtime-data-source-options.md).
 
 Statik `core-fields/radio` seçenekleri dolu, benzersiz bir değer ve en az bir dolu dil etiketi taşır. Seçilen değer dilden bağımsız kalır. Geniş yerleşimde bir ila dört kolon, dar yerleşimde tek kolon kullanılır. Bkz. [ADR 0186](../adr/0186-static-radio-options.md).
 

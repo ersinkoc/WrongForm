@@ -3,7 +3,9 @@ import { v } from '@oxog/vld'
 import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createPublishedRendererEngine, createRuntimeRegistry, FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
+import { createRespondentClient } from '@wrongform/sdk'
 import type { FormSchema, RespondentBootstrap, RespondentVerification } from '@wrongform/sdk'
+import { DataSourceOptions } from './data-source-options.js'
 import { captureDraft } from './draft-snapshot.js'
 import { DraftStatusBar } from './draft-runtime.js'
 import type { DraftSession } from './draft-runtime.js'
@@ -43,6 +45,10 @@ function createPublishedForm(bootstrap: RespondentBootstrap, registry: Published
   const { locale, timezone, nowAnchor, id } = bootstrap.session
   const schema = lockedSchema(bootstrap.form.schema, bootstrap.lockedKeys)
   const remoteValidators = new Set(bootstrap.registry.remoteValidators)
+  const hasOptionSources = Object.values(schema.nodes).some(node => {
+    const source = node.props.optionsSource
+    return source !== null && typeof source === 'object' && 'kind' in source && source.kind === 'dataSource'
+  })
   const initialPage = schema.pages.find(page => page.id === bootstrap.draft?.pageId)?.id
   const { engine, hasUnavailableFields } = createPublishedRendererEngine(schema, { ...engineRegistry, remoteValidators }, {
     now: nowAnchor, timezone, locale, form: { id: bootstrap.form.id, version: bootstrap.form.version, locale },
@@ -50,7 +56,7 @@ function createPublishedForm(bootstrap: RespondentBootstrap, registry: Published
   }, bootstrap.draft?.values ?? bootstrap.initialValues, initialPage)
   if (!engine) throw new Error('The published form dependencies are unavailable')
   const t = createRuntimeTranslation(locale, messages, bootstrap.messages)
-  return { schema, engine, fieldRegistry, locale, t, hasUnavailableFields, bootstrap, registry, remoteValidators }
+  return { schema, engine, fieldRegistry, locale, t, hasUnavailableFields, bootstrap, registry, remoteValidators, hasOptionSources }
 }
 
 export async function loadPublishedForm(bootstrap: RespondentBootstrap) {
@@ -92,7 +98,6 @@ export function applyVerifiedField(form: PublishedForm, result: RespondentVerifi
 const uploads: FormViewProps['uploads'] = {
   async upload() { throw new Error('File upload is unavailable') },
 }
-const dataSource: FormViewProps['dataSource'] = async () => { throw new Error('The data source is unavailable') }
 
 export function PublishedFields({ form, title, languageControl, session, onVerified }: {
   readonly form: PublishedForm
@@ -102,14 +107,18 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   readonly onVerified: (result: RespondentVerification) => void
 }) {
   const verification = form.schema.settings.verification
+  const respondent = createRespondentClient()
+  const dataSource: FormViewProps['dataSource'] = (id, params, path) => respondent.readOptions(session.id, session.token, id, path, params)
   const view: Omit<FormViewProps, 'mode'> = {
     schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads, dataSource,
-    ...(!form.hasUnavailableFields && (form.remoteValidators.size > 0 || verification) && { renderFieldEnd({ node, value, path, inputId }) {
+    ...(!form.hasUnavailableFields && (form.remoteValidators.size > 0 || form.hasOptionSources || verification) && { renderFieldEnd({ node, value, path, inputId }) {
       const email = path.length === 1 && verification?.email?.nodeKey === node.key
       const phone = path.length === 1 && verification?.phone?.nodeKey === node.key
       const channel = email ? 'email' : 'phone'
       const remoteRules = (node.validations ?? []).map(rule => rule.id).filter(id => form.remoteValidators.has(id))
+      const source = form.engine.getOptionsRequest(path)
       return <>
+        {source?.kind === 'dataSource' && <DataSourceOptions engine={form.engine} path={path} session={session} t={form.t} />}
         {[...new Set(remoteRules)].map(id =>
           <RemoteFieldValidation key={id} engine={form.engine} path={path} validatorId={id} session={session} t={form.t} />)}
         {email !== phone && <FieldVerification inputId={inputId} channel={channel} value={typeof value === 'string' ? value : ''}

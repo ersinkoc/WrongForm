@@ -9,7 +9,7 @@ import { publishedFieldAtPath, requirePinnedContribution, respondentContribution
   runPublishedContribution, unavailableContribution } from './published-contributions.js'
 import { withRespondentSession } from './session-access.js'
 
-const sourceNameSchema = v.string().min(1).max(128).regex(/^[^/\s]+$/u)
+const sourceNameSchema = v.string().min(1).regex(/^[^/\s]+$/u)
 const maxOptionBytes = 262_144
 const maxTimeoutMs = 5_000
 

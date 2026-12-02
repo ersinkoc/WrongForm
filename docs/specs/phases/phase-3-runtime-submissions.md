@@ -581,7 +581,7 @@ interface ThemeTokens {
 - Doğrulama: 13 hedef Chromium, HTTP ve PostgreSQL testi, 1.712 genel test, SDK API raporu ve Compose Chromium SMTP smoke geçti.
 
 ### P3-T03c3c — Uzak doğrulama, seçenekler ve hata odağı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T03c3c1, P3-T03c3c2, P3-T03c3c3
 - Referans: §2.3, `05 §9, §10`, `07 §4.5`
 - İş: Yayın katkılarına bağlı uzak validator ve seçenek API'leri, alan hataları ve duyuru.
@@ -605,7 +605,7 @@ interface ThemeTokens {
 - Doğrulama: Yedi hedef PostgreSQL, yayın, katalog ve hız limiti testi, 1.713 genel test ve SDK API raporu geçti.
 
 ### P3-T03c3c3 — Runtime uzak katkı istekleri ve alan hataları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T03c3c3a, P3-T03c3c3b
 - Referans: §2.3, `05 §9, §10`
 - İş: İptal ve yarış korumalı istemci istekleri, engine sonuçları, ilgili alan hataları ve odak. Nihai gönderim hataları P3-T07 ile aynı yüzeye bağlanır.
@@ -620,10 +620,13 @@ interface ThemeTokens {
 - Doğrulama: On hedef Chromium, PostgreSQL, HTTP ve engine testi, 1.715 genel test ve SDK API raporu geçti.
 
 ### P3-T03c3c3b — Runtime dinamik seçenekleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T03c3c3a
-- Referans: §2.3, `04 §5`, `07 §4.5`
+- Referans: §2.3, `04 §5`, `07 §4.5`, ADR 0332
+- Dosyalar: Runtime seçenek istekleri, SDK, Chromium ve PostgreSQL testi
 - İş: Yayın alanına bağlı seçenekleri getir, açık seçimleri koru ve artık geçerli olmayan değeri duyur.
+- Kabul kriterleri: Yalnız güncel isteğe uyan seçenekler uygulanır. Uygun seçim korunur. Başarısız ve geçersiz seçim durumları ilgili alandan duyurulur.
+- Doğrulama: Dokuz hedef Chromium, PostgreSQL, API ve engine testi, 1.715 genel test ve SDK API raporu geçti.
 
 ### P3-T03c3d — Runtime erişilebilirliği ve yükleme ölçümü
 - [ ] Durum

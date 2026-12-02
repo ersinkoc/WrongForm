@@ -6,11 +6,12 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import {
-  createHttpApp, createPluginAssets, createRespondentDraftRoute, createRespondentLocaleRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentVerificationRoutes,
+  createHttpApp, createPluginAssets, createRespondentDataSourceRoute, createRespondentDraftRoute, createRespondentLocaleRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentVerificationRoutes,
   createRuntimeLinkRoutes, createRuntimeResumeRoutes, loadBrowserAssets, loadRuntimeSpa, startServer,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { respondentChoicePlugin, writeRespondentChoiceFixture } from './respondent-choice-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard'] as const)('opens one browser session for the publication in the respondent document (%s)', async mode => {
@@ -33,16 +34,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       validations: [{ id: validatorPlugin + '/note', params: { candidate: { $expr: 'notes' } },
         message: { en: 'Use a valid delivery note.', tr: 'Geçerli bir teslimat notu yazın.' } }] }
     const contact = field('contact', 'Contact email', 'email')
+    const region = field('region', 'Region')
+    const city = { ...field('city', 'City'), type: respondentChoicePlugin.id + '/city',
+      props: { optionsSource: { kind: 'dataSource', id: respondentChoicePlugin.id + '/cities', params: { region: 'region' } } } }
     const skipped = field('skipped', 'Skipped answer')
     const hidden = field('hidden', 'Hidden answer')
     const end = newId('pg')
-    const fields = mode === 'wizard' ? [request, teamField, date, delivery, notes, contact, skipped, hidden] : [request, teamField, date]
+    const fields = mode === 'wizard' ? [request, teamField, date, delivery, notes, contact, region, city, skipped, hidden] : [request, teamField, date]
     const pages = mode === 'wizard' ? [
       { id: newId('pg'), title: { en: 'Request details' }, children: [request.id],
         next: [{ when: 'request == "Standing desk"', goto: end }] },
       { id: newId('pg'), title: { en: 'Alternate request' }, children: [skipped.id] },
       { id: newId('pg'), title: { en: 'Hidden details' }, visible: 'false', children: [hidden.id] },
-      { id: end, title: { en: 'Delivery details', ar: 'تفاصيل التسليم' }, children: [teamField.id, date.id, delivery.id, notes.id, contact.id] },
+      { id: end, title: { en: 'Delivery details', ar: 'تفاصيل التسليم' }, children: [teamField.id, date.id, delivery.id, notes.id, contact.id, region.id, city.id] },
     ] : base.pages.map(page => ({ ...page, children: fields.map(node => node.id) }))
     const schema = { ...base, nodes: Object.fromEntries(fields.map(node => [node.id, node])), pages,
       settings: { ...base.settings, mode, ...(mode === 'wizard' && {
@@ -55,7 +59,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     await pool.query(`
       INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($1,$3,$4,1,$5::jsonb,'fixture',$6::jsonb,0,'test'), ($2,$3,$4,2,$5::jsonb,'fixture',$7::jsonb,0,'test')
-    `, [older, newer, tenantId, formId, schema, { [fieldPlugin.id]: fieldPlugin.version, ...(mode === 'wizard' && { [validatorPlugin]: '1.0.0' }) },
+    `, [older, newer, tenantId, formId, schema, { [fieldPlugin.id]: fieldPlugin.version, ...(mode === 'wizard' && { [validatorPlugin]: '1.0.0', [respondentChoicePlugin.id]: respondentChoicePlugin.version }) },
       { [fieldPlugin.id]: '0.14.0' }])
     await pool.query(`
       UPDATE core.access_links SET prefill = '{"team":"Operations"}', locked_keys = ARRAY['team']
@@ -81,13 +85,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     try {
       await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
       await symlink(fileURLToPath(new URL('../../../plugins/core-fields/', import.meta.url)), join(directory, 'node_modules', fieldPlugin.package), 'junction')
-      await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
-        [fieldPlugin.id]: { package: fieldPlugin.package, version: fieldPlugin.version, trust: fieldPlugin.trust, permissions: [] },
-      } }))
-      const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [fieldPlugin],
-        corePackages: new Map([[fieldPlugin.id, fieldPlugin.package]]), hookLogger: { warn() {}, error() {} } })
-      await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, fieldPlugin.id])
+      if (mode === 'wizard') await writeRespondentChoiceFixture(directory)
+      const plugins = mode === 'wizard' ? [fieldPlugin, respondentChoicePlugin] : [fieldPlugin]
+      await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({
+        version: 1, plugins: Object.fromEntries(plugins.map(({ id, ...entry }) => [id, { ...entry, permissions: [] }])),
+      }))
+      const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins,
+        corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])), hookLogger: { warn() {}, error() {} } })
+      for (const plugin of plugins) await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, plugin.id])
       if (mode === 'wizard') {
+        const source = { name: 'cities', paramsSchema: v.strictObject({ region: v.string().nullable() }), cacheTtlSeconds: 0,
+          async fetch({ region }: { region: string | null }) {
+            if (region === 'TR') return [{ value: '06', label: { en: 'Ankara' } }]
+            if (region === 'TR-alt') return [{ value: '06', label: { en: 'Ankara centre' } }]
+            if (region === 'DE') return [{ value: 'BE', label: { en: 'Berlin' } }]
+            if (region === 'EE') return [{ value: 'TL', label: { en: 'Tallinn' } }]
+            return []
+          } }
+        kernel.registries.dataSources.registerForReload(respondentChoicePlugin.id, source)
         await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status)
           VALUES ($1,'1.0.0','core','{}','installed')`, [validatorPlugin])
         await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, validatorPlugin])
@@ -117,6 +132,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, runtime }), createRespondentStartRoute({ database, kernel }),
           createRespondentDraftRoute({ database, requests: kernel.requests }), createRespondentLocaleRoute({ database, kernel }),
+          createRespondentDataSourceRoute({ database, kernel }),
           createRespondentRemoteValidatorRoute({ database, kernel: {
             ...kernel, isCurrentPlugin: (id, candidate) => id === validatorPlugin || kernel.isCurrentPlugin?.(id, candidate) === true,
           } }),
@@ -222,6 +238,45 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         await browserExpect(team).not.toBeEditable()
         await browserExpect(page.getByText('Choose a date')).toBeVisible()
         if (mode === 'wizard') {
+          const regionInput = page.getByRole('textbox', { name: 'Region' })
+          const cityInput = page.getByRole('combobox', { name: 'City' })
+          const sourcePath = '**/sessions/*/data-sources/choice-fixture/cities'
+          await regionInput.fill('TR')
+          await browserExpect(cityInput.getByRole('option', { name: 'Ankara', exact: true })).toHaveCount(1)
+          await cityInput.selectOption('06')
+          await regionInput.fill('TR-alt')
+          await browserExpect(cityInput.getByRole('option', { name: 'Ankara centre', exact: true })).toHaveCount(1)
+          await browserExpect(cityInput).toHaveValue('06')
+          let allowOptions = () => {}
+          const heldOptions = new Promise<void>(resolve => { allowOptions = resolve })
+          await page.route(sourcePath, async route => { await heldOptions; await route.continue().catch(() => {}) }, { times: 1 })
+          await regionInput.fill('DE')
+          try {
+            await browserExpect(page.getByText('Loading options…', { exact: true })).toBeVisible()
+            await browserExpect(cityInput).toHaveValue('06')
+          } finally { allowOptions() }
+          await browserExpect(cityInput.getByRole('option', { name: 'Berlin', exact: true })).toHaveCount(1)
+          await browserExpect(cityInput).toHaveValue('')
+          await browserExpect(page.getByRole('status').filter({ hasText: 'Your previous selection is no longer available.' })).toBeVisible()
+          await page.route(sourcePath, route => route.fulfill({ status: 503 }), { times: 1 })
+          await regionInput.fill('EE')
+          await browserExpect(page.getByText('Options could not be loaded.', { exact: true })).toBeVisible()
+          await page.getByRole('button', { name: 'Try loading options again' }).click()
+          await browserExpect(cityInput.getByRole('option', { name: 'Tallinn', exact: true })).toHaveCount(1)
+          let allowOldOptions = () => {}
+          const waitOldOptions = new Promise<void>(resolve => { allowOldOptions = resolve })
+          await page.route(sourcePath, async route => {
+            await waitOldOptions
+            await route.fulfill({ json: [{ value: 'old', label: { en: 'Obsolete city' } }] }).catch(() => {})
+          }, { times: 1 })
+          const oldOptions = page.waitForRequest(request => request.url().endsWith('/data-sources/choice-fixture/cities') && request.postData()?.includes('OLD') === true)
+          await regionInput.fill('OLD')
+          await oldOptions
+          try {
+            await regionInput.fill('TR')
+            await browserExpect(cityInput.getByRole('option', { name: 'Ankara', exact: true })).toHaveCount(1)
+          } finally { allowOldOptions() }
+          await browserExpect(cityInput.getByRole('option', { name: 'Obsolete city', exact: true })).toHaveCount(0)
           const review = page.getByRole('button', { name: 'Review answers' })
           const pickup = page.getByRole('radio', { name: 'Office pickup' })
           await review.click()

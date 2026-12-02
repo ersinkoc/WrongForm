@@ -4,6 +4,11 @@ import type { FormViewProps } from '@wrongform/renderer'
 
 const runtimeMessages = {
   en: {
+    'options.pending': 'Loading options…',
+    'options.failed': 'Options could not be loaded.',
+    'options.cleared': 'Your previous selection is no longer available.',
+    'options.retry': 'Try loading options again',
+    'core.options_pending': 'Wait for the options to finish loading.',
     'remote.checking': 'Checking answer…',
     'remote.retry': 'Try checking again',
     'core.remote_pending': 'Wait for the answer check to finish.',
@@ -61,6 +66,11 @@ const runtimeMessages = {
     'verify.failed': 'Verification could not be completed. Try again.',
   },
   tr: {
+    'options.pending': 'Seçenekler yükleniyor…',
+    'options.failed': 'Seçenekler yüklenemedi.',
+    'options.cleared': 'Önceki seçiminiz artık kullanılamıyor.',
+    'options.retry': 'Seçenekleri tekrar yükle',
+    'core.options_pending': 'Seçeneklerin yüklenmesini bekleyin.',
     'remote.checking': 'Yanıt kontrol ediliyor…',
     'remote.retry': 'Tekrar kontrol et',
     'core.remote_pending': 'Yanıt kontrolünün bitmesini bekleyin.',
