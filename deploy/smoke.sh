@@ -45,6 +45,8 @@ installation=/var/lib/wrongform/installation-url
 compose exec -T app wrongform plugins list --database-url-file "$installation" | node -e '
   const rows = JSON.parse(require("node:fs").readFileSync(0))
   const expected = new Map([
+    ["ai-anthropic", ["network:api.anthropic.com", "secrets"]],
+    ["ai-openai", ["network:api.deepseek.com", "network:api.openai.com", "network:api.z.ai", "network:openrouter.ai", "secrets"]],
     ["audit", ["audit:capture"]],
     ["auth-magic-link", ["identity:magic-links", "jobs", "notify:send"]],
     ["auth-password", ["identity:passwords"]],

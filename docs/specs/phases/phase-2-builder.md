@@ -1661,7 +1661,7 @@ interface AiProviderDef {
 - Doğrulama: Üretim ve Vite PostgreSQL senaryolarında iki tarayıcı sekmesi, etiketli alan, yorum, yanıt, çözüm, doğrudan bağlama gezinme, kaldırılan bağlam ve 390 piksel görünüm doğrulandı. `pnpm verify --maxWorkers=2` 1.607 test ve üç hedef PostgreSQL testi geçti.
 
 ### P2-T16 — AI gateway ve sağlayıcılar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: Faz 1, P2-T16a, P2-T16b, P2-T16c, P2-T16d
 - Referans: §2.11, `03 §8`
 - Dosyalar: `apps/server/src/services/ai/{gateway,pricing,quota,usage}.ts`, `plugins/ai-openai/*`, `plugins/ai-anthropic/*`
@@ -1778,7 +1778,7 @@ interface AiProviderDef {
 - Doğrulama: Üç protokol testi, eklenti conformance, SDK API denetimi ve `pnpm verify --maxWorkers=2` ile 1.658 test geçti. Esnek model sayfalama, görsel ve araç girdisi, bölünmüş yanıt, kullanım ve güvenli hata aktarma sınandı.
 
 ### P2-T16d — Kuruluş AI ayarları ve bağlantı denetimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T16b, P2-T16c, P2-T16d1, P2-T16d2, P2-T16d3
 - Referans: §2.11, `07 §4.8`
 - İş: Yetkili kuruluş kullanıcısı sağlayıcıyı, modeli ve sırrı seçer. Bağlantı ve kota durumunu görür.
@@ -1803,11 +1803,14 @@ interface AiProviderDef {
 - Doğrulama: İki PostgreSQL senaryosu geçti. Gerçek kayıtlı sırla model listesi, başarısız sağlayıcı, istemci iptali ve rezervasyon oluşmaması sınandı. `pnpm verify --maxWorkers=2` ile 1.661 test ve SDK API denetimi geçti.
 
 ### P2-T16d3 — Kuruluş AI yönetim arayüzü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T16d1, P2-T16d2
 - Referans: §2.11, `07 §4.8`, ADR 0284
+- Dosyalar: Kuruluş AI ayar sayfası, SDK istemcisi, çeviriler ve Chromium senaryosu
 - İş: Sağlayıcıyı seç, modele geç, anahtarı gir ve bağlantıyı denetle. Durum ve kullanımı aynı ekranda göster.
 - Kabul kriterleri: Yetkili kullanıcı sırrı yeniden görmeden kaydedebilir. Aylık kota, bağlantı ve gerekli eklenti durumu okunabilir.
+- Doğrulama: Gerçek Chromium ve PostgreSQL senaryosu 390 pikselde kuruluş ayarlarını, kayıtlı anahtarın gizli kalmasını, bağlantı listesini, kotayı ve ETag çakışması sonrası yazılan değerleri doğruladı. `pnpm verify --maxWorkers=2` ile 1.661 test ve SDK API denetimi geçti.
+
 
 ### P2-T17 — Builder AI
 - [ ] Durum

@@ -391,7 +391,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 
 AI ayarları `selection`, kurulu `providers` ve UTC aylık `usage` döndürür. Her sağlayıcı etkinlik ve bildirilmiş anahtarın mevcut olup olmadığıyla görünür. Kullanım `{ period, usedTokens, limit }` biçimindedir ve `usedTokens` tam sayı dizgesidir. `PATCH`, güncel `If-Match` ile `{ selection, apiKey? }` kabul eder. `selection` etkin katkıyı, modeli ve isteğe bağlı yedek modeli taşır veya AI kapalıyken null olur. Anahtar yazma, eklentide bildirilmiş tenant `api-key` sırrı ve `plugins:manage` ister. Sır ile seçim aynı transaction'da saklanır. Bkz. [ADR 0284](../adr/0284-tenant-ai-settings.md).
 
-Bağlantı denetimi kaydedilen sağlayıcının model listesini en çok 15 saniyede okur. Başarıda `{ models, selectedModelAvailable }` döner. Kapatılmış seçim 409, eksik sağlayıcı ayarı 422, sağlayıcı ile bağlantı sorunu 502 döndürür. Bu denetim token rezervasyonu yapmaz.
+Bağlantı denetimi kaydedilen sağlayıcının model listesini en çok 15 saniyede okur. Başarıda `{ models, selectedModelAvailable }` döner. Kapatılmış seçim 409, eksik sağlayıcı ayarı 422, sağlayıcı ile bağlantı sorunu 502 döndürür. Bu denetim token rezervasyonu yapmaz. Yönetimde `/admin/settings/ai` seçimi, aylık kullanımı ve kayıtlı sağlayıcı denetimini birlikte sunar. Farklı yapılandırma gerektiğinde kullanıcı eklenti ayarlarına geçebilir.
 
 
 ### 4.9 Workflow (Faz 6)

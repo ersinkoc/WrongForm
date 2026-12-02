@@ -112,9 +112,10 @@ export const platformPlanSchema = v.object({ id: v.string(), name: v.string(), l
 export const platformTenantsSchema = v.object({ items: v.array(platformTenantSchema), nextCursor: v.string().nullable() })
 export const platformPlansSchema = v.object({ items: v.array(platformPlanSchema), nextCursor: v.string().nullable() })
 const priceMicros = v.string().regex(/^(?:0|[1-9][0-9]{0,11})$/u)
+const modelProvider = v.string().trim().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9_.-]*$/u).max(180)
+const aiModelId = v.string().trim().min(1).max(240)
 export const modelPriceInputSchema = v.strictObject({
-  provider: v.string().trim().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9_.-]*$/u).max(180),
-  model: v.string().trim().min(1).max(240),
+  provider: modelProvider, model: aiModelId,
   inputMicrosPerMillion: priceMicros,
   outputMicrosPerMillion: priceMicros,
 })
@@ -123,6 +124,26 @@ export const modelPricesSchema = v.strictObject({ items: v.array(modelPriceSchem
 export type ModelPriceInput = v.infer<typeof modelPriceInputSchema>
 export type ModelPrice = v.infer<typeof modelPriceSchema>
 export type ModelPrices = v.infer<typeof modelPricesSchema>
+
+export const tenantAiSelectionSchema = v.strictObject({ provider: modelProvider, model: aiModelId, fallbackModel: aiModelId.exactOptional() })
+const tenantAiProvider = v.strictObject({
+  id: modelProvider, pluginId: v.string(), name: v.record(v.string(), v.string()), active: v.boolean(),
+  key: v.enum(['missing', 'set', 'unavailable']),
+})
+const tenantAiUsage = v.strictObject({ period: v.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/u), usedTokens: v.string().regex(/^\d+$/u),
+  limit: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable() })
+export const tenantAiSettingsSchema = v.strictObject({
+  selection: tenantAiSelectionSchema.nullable(), providers: v.array(tenantAiProvider), usage: tenantAiUsage,
+})
+const discoveredAiModel = v.strictObject({
+  id: aiModelId, contextTokens: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).exactOptional(),
+  vision: v.boolean().exactOptional(), tools: v.boolean().exactOptional(), jsonSchema: v.boolean().exactOptional(), local: v.boolean(),
+})
+export const aiConnectionSchema = v.strictObject({ models: v.array(discoveredAiModel).max(10_000), selectedModelAvailable: v.boolean() })
+export type TenantAiSelection = v.infer<typeof tenantAiSelectionSchema>
+export type TenantAiSettings = v.infer<typeof tenantAiSettingsSchema>
+export type AiConnection = v.infer<typeof aiConnectionSchema>
+
 
 const platformPlugin = v.object({
   id: v.string(), packageName: v.string().nullable(), version: v.string(), trust: v.enum(['core', 'platform']),

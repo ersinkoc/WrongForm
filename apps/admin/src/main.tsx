@@ -26,6 +26,7 @@ const Setup = lazy(() => import('./pages/setup/setup.js'))
 const Invitation = lazy(() => import('./pages/auth/invitation.js'))
 const Security = lazy(() => import('./pages/auth/totp.js'))
 const Organization = lazy(() => import('./pages/settings/organization.js'))
+const OrganizationAi = lazy(() => import('./pages/settings/ai.js'))
 const Plugins = lazy(() => import('./pages/settings/plugins.js'))
 const Audit = lazy(() => import('./pages/settings/audit.js'))
 const Members = lazy(() => import('./pages/settings/members.js'))
@@ -52,6 +53,7 @@ const pages: readonly ProtectedPage[] = [
   { path: formDetailsPattern, label: 'navigation.forms', icon: FileIcon, component: FormDetails, permission: 'forms:read', allowWorkspace: true, navigation: false },
   { path: formBuilderPattern, label: 'navigation.forms', icon: FileIcon, component: FormBuilder, permission: 'forms:read', allowWorkspace: true, navigation: false, fullscreen: true },
   { path: '/admin/settings/general', label: 'navigation.general', component: Organization, group: 'organization', icon: BuildingIcon, permission: 'tenant:read' },
+  { path: '/admin/settings/ai', label: 'navigation.ai', component: OrganizationAi, group: 'organization', icon: PulseIcon, permission: 'tenant:read' },
   { path: '/admin/settings/members', label: 'navigation.members', component: Members, group: 'organization', icon: UsersIcon, permission: 'members:manage' },
   { path: '/admin/settings/roles', label: 'navigation.roles', component: Roles, group: 'organization', icon: ShieldIcon, permission: 'roles:manage' },
   { path: '/admin/settings/workspaces', label: 'navigation.workspaces', component: Workspaces, group: 'organization', icon: FolderIcon, permission: 'workspaces:manage' },
