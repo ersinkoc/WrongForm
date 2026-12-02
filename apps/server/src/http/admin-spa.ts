@@ -3,12 +3,13 @@ import { lstat, readFile, readdir, realpath } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { WfError } from '@wrongform/kernel'
 import { getMimeType } from 'hono/utils/mime'
+import { formIdSchema } from '../api/schemas/forms.js'
 import type { PluginAssets } from './plugin-assets.js'
 import type { HttpRequest } from './route.js'
 
 const prefix = '/admin/'
 const importMapMarker = '<!-- wrongform:import-map -->'
-const runtimeDocument = /^\/admin\/forms(?:\/[^/]+\/builder)?\/?$/u
+const runtimeDocument = /^\/admin\/forms(?:\/([^/]+)\/builder)?\/?$/u
 
 interface StaticFile {
   readonly bytes: Uint8Array<ArrayBuffer>
@@ -100,10 +101,13 @@ export async function loadAdminSpa(directory: string, plugins: Pick<PluginAssets
         throw missingAsset()
       },
       async render({ request, cspNonce }, tenantId) {
-        const preview = runtimeDocument.test(new URL(request.url).pathname)
+        const preview = runtimeDocument.exec(new URL(request.url).pathname)
         const importMap = await plugins.importMap(tenantId, { entry: preview ? ['builder', 'runtime'] : 'builder' })
+        const loadedForm = formIdSchema.safeParse(preview?.[1])
+        const provenance = tenantId && loadedForm.success
+          ? ` data-wf-editor-form="${loadedForm.data}" data-wf-editor-tenant="${encodeURIComponent(tenantId)}"` : ''
         const json = JSON.stringify(importMap).replaceAll('<', '\\u003c')
-        const html = `${head}<script type="importmap" nonce="${cspNonce}">${json}</script>${tail}`
+        const html = `${head}<script type="importmap" nonce="${cspNonce}"${provenance}>${json}</script>${tail}`
         return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
       },
     }

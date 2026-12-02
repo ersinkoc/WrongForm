@@ -164,7 +164,7 @@ interface BuilderStore {
 
 ### 2.6 Builder arayüzü
 
-- Oturumu açık kullanıcının giriş bağlantısından dönüşü sunucudan güncel belgeyi ve tenant çalışma zamanı modüllerini yükler. Düzenleyici paketi veya eklenti modülleri yüklenemezse görünür bir kurtarma ekranı sunulur. Kullanıcı aynı formu güncel sayfayla yeniden açabilir veya ayrıntılara dönebilir. Bkz. [ADR 0279](../../adr/0279-editor-load-recovery.md). Editör, dinamik eklenti haritasını kendi kanonik form adresinden yükler. Hata ekranı paket, eklenti, form bilgisi, taslak ve gösterim sorunlarına uygun açıklama verir. Bkz. [ADR 0283](../../adr/0283-editor-canonical-document.md).
+- Oturumu açık kullanıcının giriş bağlantısından dönüşü sunucudan güncel belgeyi ve tenant çalışma zamanı modüllerini yükler. Düzenleyici paketi veya eklenti modülleri yüklenemezse görünür bir kurtarma ekranı sunulur. Kullanıcı aynı formu güncel sayfayla yeniden açabilir veya ayrıntılara dönebilir. Bkz. [ADR 0279](../../adr/0279-editor-load-recovery.md). Üretim editörü, başlangıç belgesindeki form ve tenant kimlikleri eşleştiğinde hazır eklenti haritasını kullanır. Diğer açılışlarda çalışma zamanı haritasını kanonik form adresinden yükler. Bkz. [ADR 0298](../../adr/0298-editor-inline-runtime-map.md). Hata ekranı paket, eklenti, form bilgisi, taslak ve gösterim sorunlarına uygun açıklama verir. Bkz. [ADR 0283](../../adr/0283-editor-canonical-document.md).
 
 ```
 ┌──────────┬──────────────────────────────────────────────┬──────────────┐
@@ -1139,6 +1139,15 @@ interface AiProviderDef {
 - İş: Yönetim belgesine WrongForm simgesini ekle.
 - Kabul kriterleri: Kurulum sayfası sekme simgesini bildirir ve üretim sunucusu PNG varlığını 200 ile döndürür.
 - Doğrulama: Vite, yönetim kökünde simgeyi paketledi. Temiz Compose ve Chromium SMTP smoke testi gerçek PNG yanıtını, kurulum ile oturumu doğruladı. `pnpm verify --maxWorkers=2` ile 1.697 test geçti.
+
+### P2-T08ay — Doğrudan açılışta hazır çalışma zamanı haritası
+- [x] Durum
+- Bağımlılık: P2-T08av, P2-T08aw
+- Referans: §2.6, `01 §7`, ADR 0283, ADR 0298
+- Dosyalar: Yönetim belge üretimi, editör çalışma zamanı yükleyicisi ve Node/Chromium testleri
+- İş: Normal üretim açılışında aynı form ve tenant için doğrulanmış hazır haritadan eklentileri yükle.
+- Kabul kriterleri: İkinci belge isteği engellense bile doğrudan editör açılır. Başka belgeden geçiş kanonik haritayı alır. Gerçek eklenti hatasının kurtarma akışı çalışır.
+- Doğrulama: Düzeltmeden önce ikinci belge isteği 503 olduğunda canlı kurulumdaki iki form aynı kurtarma ekranını gösterdi. Düzeltmeden sonra iki form üretim Chrome’da engel altında açıldı ve konsol temiz kaldı. Beş Chromium/PostgreSQL senaryosu, iki sunucu testi, 1.697 genel doğrulama testi, SDK API raporu ve temiz Compose Chromium SMTP smoke geçti.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [x] Durum

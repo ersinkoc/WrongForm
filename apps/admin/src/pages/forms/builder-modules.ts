@@ -17,8 +17,14 @@ async function moduleDocument(signal: AbortSignal, pathname: string | undefined)
   return new DOMParser().parseFromString(await response.text(), 'text/html')
 }
 
-export function loadBuilderModules(signal: AbortSignal, formId?: string) {
-  return loadRuntimeModules(signal, formId && formBuilderPath(formId))
+export function loadBuilderModules(signal: AbortSignal, formId: string, tenantId?: string) {
+  if (!import.meta.env.DEV && tenantId) {
+    const inlineMap = document.querySelector<HTMLScriptElement>('script[type="importmap"]')
+    if (inlineMap?.dataset.wfEditorForm === formId && inlineMap.dataset.wfEditorTenant === encodeURIComponent(tenantId)) {
+      return loadRuntimeModules(signal)
+    }
+  }
+  return loadRuntimeModules(signal, formBuilderPath(formId))
 }
 
 export function loadTemplatePreviewModules(signal: AbortSignal) {

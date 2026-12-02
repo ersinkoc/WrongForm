@@ -2756,14 +2756,24 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
             const editor = origin + editorPath
             const recovery = page.getByRole('heading', { name: 'Editor unavailable', exact: true })
             const canvas = page.getByRole('region', { name: 'Form canvas' })
+            let duplicateRequests = 0
+            async function blockDuplicateDocument(route: Route) {
+              if (route.request().isNavigationRequest()) return route.continue()
+              duplicateRequests++
+              return route.fulfill({ status: 503 })
+            }
+            await page.route(editor, blockDuplicateDocument)
             await page.goto(`${origin}/admin/login?returnTo=${encodeURIComponent(editorPath)}`)
             await browserExpect(page).toHaveURL(editor)
             await browserExpect(canvas).toBeVisible()
             await browserExpect(page.getByRole('button', { name: 'Add Short text', exact: true })).toBeVisible()
+            expect(duplicateRequests).toBe(0)
+            await page.unroute(editor, blockDuplicateDocument)
             const detailsPath = `/admin/forms/${formId}`
             await page.goto(origin + detailsPath)
             await browserExpect(page.getByRole('heading', { name: 'Realtime form', exact: true })).toBeVisible()
             await browserExpect(page.locator('iframe')).toHaveCount(0)
+            const canonical = page.waitForResponse(response => response.url() === editor && !response.request().isNavigationRequest())
             await page.evaluate(path => {
               const browser = globalThis as unknown as {
                 readonly history: { pushState(data: null, title: string, url: string): void }
@@ -2772,6 +2782,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
               browser.history.pushState(null, '', path)
               browser.dispatchEvent(new Event('popstate'))
             }, editorPath)
+            expect((await canonical).status()).toBe(200)
             await browserExpect(canvas).toBeVisible()
             await browserExpect(page.getByRole('button', { name: 'Add Short text', exact: true })).toBeVisible()
 

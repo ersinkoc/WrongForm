@@ -130,9 +130,15 @@ test('distinguishes documents from assets and supplies only the authenticated ad
 
     const formEditor = '/admin/forms/frm_00000000000000000000000001/builder'
     const renderEditor = (cookie: string) => fetch(formEditor, { headers: { Accept: 'text/html', Cookie: cookie } })
-    expect(await (await renderEditor('wf_session=verified')).text()).toContain(runtimeModule)
-    expect(await (await renderEditor('wf_session=verified-other')).text()).not.toContain(runtimeModule)
-    expect(await (await renderEditor('')).text()).not.toContain(runtimeModule)
+    const editorHtml = await (await renderEditor('wf_session=verified')).text()
+    expect(editorHtml).toContain(runtimeModule)
+    expect(editorHtml).toContain('data-wf-editor-form="frm_00000000000000000000000001" data-wf-editor-tenant="tenant-a"')
+    const otherEditor = await (await renderEditor('wf_session=verified-other')).text()
+    expect(otherEditor).not.toContain(runtimeModule)
+    expect(otherEditor).toContain('data-wf-editor-tenant="tenant-b"')
+    const anonymousEditor = await (await renderEditor('')).text()
+    expect(anonymousEditor).not.toContain(runtimeModule)
+    expect(anonymousEditor).not.toContain('data-wf-editor-form')
     const renderLibrary = (cookie: string) => fetch('/admin/forms', { headers: { Accept: 'text/html', Cookie: cookie } })
     expect(await (await renderLibrary('wf_session=verified')).text()).toContain(runtimeModule)
     expect(await (await renderLibrary('wf_session=verified-other')).text()).not.toContain(runtimeModule)

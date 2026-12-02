@@ -31,7 +31,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
     const formRequest = editorStep('form', client.form(id, signal))
     const [{ value: form }, catalog, modules, draft] = await Promise.all([
       formRequest, formRequest.then(({ value }) => editorStep('form', client.builderCatalog(value.workspaceId, signal))),
-      editorStep('plugins', loadBuilderModules(signal, id)), editorStep('draft', transport.getDraft(signal)),
+      editorStep('plugins', loadBuilderModules(signal, id, tenantId)), editorStep('draft', transport.getDraft(signal)),
     ])
     if (!draft.success) {
       const { error } = draft
@@ -57,7 +57,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
         return resolved && expressionProps?.length ? { ...resolved, expressionProps } : resolved
       },
     }
-  }, [client, id, transport])
+  }, [client, id, tenantId, transport])
   const [state, retry] = useResource(load)
   const workspaceId = state.kind === 'ready' ? state.value.form.workspaceId : undefined
   const canEdit = useWorkspacePermission('forms:edit', workspaceId)
