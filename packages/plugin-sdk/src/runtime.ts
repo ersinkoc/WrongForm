@@ -1,4 +1,4 @@
-import type { NodeState } from '@wrongform/engine'
+import type { FieldData, NodeState } from '@wrongform/engine'
 import type { FieldNode, FileRef, Option } from '@wrongform/schema'
 import type { FormContributionRegistries } from './define.js'
 import type { NamedComponentRegistry } from './extensions.js'
@@ -18,6 +18,7 @@ export interface FieldRendererProps<Props, Value> {
   readonly state: NodeState
   readonly mode: 'fill' | 'design' | 'readonly'
   readonly locale: string
+  readonly fieldData?: FieldData
   readonly t: (key: string, params?: Readonly<Record<string, unknown>>) => string
   readonly onChange: (value: Value | null) => void
   readonly onBlur: () => void

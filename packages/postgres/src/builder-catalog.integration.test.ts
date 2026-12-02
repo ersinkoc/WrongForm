@@ -57,11 +57,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exposes scoped builder
 
     const database = identityDatabase(pool)
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    const activePhone = { name: 'phone:US', country: 'US', callingCode: '+1', nationalPattern: '[2-9][0-9]{9}', example: '(202) 555-0146' }
+    const disabledPhone = { ...activePhone, name: 'phone:TR', country: 'TR', callingCode: '+90' }
+    kernel.registries.locales.registerForReload('builder-fixture', activePhone)
+    kernel.registries.locales.registerForReload('disabled-fixture', disabledPhone)
     const contribution = {
       name: 'amount', kind: 'field', version: 1, label: { en: 'Amount' }, category: 'basic', icon: 'number',
       propsSchema: v.strictObject({ precision: v.number() }), defaultProps: { precision: 2 }, exprType: 'number',
       ai: { description: 'Amount', hidden: 'omit-me' },
-      check: () => [{ code: 'fixture.check', severity: 'warning', path: ['nodes', first, 'props'] }],
+      check: (_node: unknown, _schema: unknown, data: unknown) => {
+        expect(data).toMatchObject({ locales: { phone: { US: { country: 'US', callingCode: '+1', pluginId: 'builder-fixture' } } } })
+        expect(data).not.toHaveProperty('locales.phone.TR')
+        return [{ code: 'fixture.check', severity: 'warning', path: ['nodes', first, 'props'] }]
+      },
       privateSetting: 'omit-me',
     }
     kernel.registries.fields.registerForReload('builder-fixture', contribution)

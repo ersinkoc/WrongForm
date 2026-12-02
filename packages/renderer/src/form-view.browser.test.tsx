@@ -1,6 +1,7 @@
 import axe from 'axe-core'
 import { analyzeForm, createFormEngine, standardFunctions } from '@wrongform/engine'
 import type { EngineRegistry } from '@wrongform/engine'
+import { phoneMetadata } from '@wrongform/plugin-sdk/client'
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
 import { emptySchema, fieldNodeSchema, valueSchema } from '@wrongform/schema'
 import type { FormSchema, Node, PageId } from '@wrongform/schema'
@@ -11,7 +12,7 @@ import { expect, test, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
-import { createClientFieldRegistry, FormView } from './index.js'
+import { createClientFieldRegistry, createRuntimeRegistry, FormView } from './index.js'
 import type { FormDesignOptions, FormViewProps } from './index.js'
 import { exampleSchema } from './fixtures/example.js'
 
@@ -81,6 +82,32 @@ function mount(renderer: ReturnType<typeof fixture>, design?: FormDesignOptions)
     dispose() { root.unmount(); host.remove() },
   }
 }
+
+test('supplies registered locale data to a field renderer after all runtime entries load', async () => {
+  const runtime = await createRuntimeRegistry([{
+    pluginId: 'sample',
+    setup(ctx) {
+      ctx.fields.register({
+        name: 'input', kind: 'field', version: 1, category: 'basic', icon: 'text', label: { en: 'Input' },
+        propsSchema: fieldNodeSchema.shape.props, defaultProps: {}, valueSchema: () => valueSchema, exprType: 'string',
+        ai: { description: 'Regional input' },
+      })
+      ctx.fields.registerRenderer('input', ({ control, ids, fieldData }) =>
+        <Input {...control} id={ids.input} aria-labelledby={ids.label} value={phoneMetadata(fieldData).TR?.callingCode ?? ''} readOnly />)
+    },
+  }, {
+    pluginId: 'locale-en',
+    setup(ctx) {
+      ctx.locales.registerPhoneMeta({ country: 'TR', callingCode: '+90', nationalPattern: '[2-9][0-9]{9}', example: '5XX XXX XX XX' })
+    },
+  }])
+  const view = mount({ ...fixture(), registry: runtime.fieldRegistry })
+  try {
+    expect(phoneMetadata(runtime.engineRegistry.fieldData).TR?.pluginId).toBe('locale-en')
+    view.render('fill')
+    await expect.element(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('+90')
+  } finally { view.dispose() }
+})
 
 test('projects plugin controls, validates values and scopes edits to a repeat row', async () => {
   const renderer = fixture()

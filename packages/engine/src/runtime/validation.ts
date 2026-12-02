@@ -20,11 +20,14 @@ export interface FormIssue extends ContributionIssue {
   path: ValuePath
 }
 
+export type FieldData = Readonly<Record<string, unknown>>
+
 export interface FieldValidationContext {
   locale: string
   now: string
   path: ValuePath
   expressionProps: ExprRecord
+  readonly fieldData?: FieldData
 }
 
 export interface EngineValidator {

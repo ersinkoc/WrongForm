@@ -3,7 +3,7 @@ import { analyzeForm, expressionChildren } from '@wrongform/engine'
 import type { AnalysisIssue } from '@wrongform/engine'
 import type { formSchema, WrongformKernel } from '@wrongform/kernel'
 import { checkIssueSchema } from '../../api/schemas/builder-catalog.js'
-import { enabledFields, enabledFunctions, enabledValidators, engineFields } from './contributions.js'
+import { enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields } from './contributions.js'
 
 type Draft = v.infer<typeof formSchema>
 type CheckIssue = v.infer<typeof checkIssueSchema>
@@ -32,7 +32,8 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
   const contributions = enabledFunctions(registries, enabled)
   const functions = new Map([...contributions].map(([name, item]) => [name, item.signature]))
   const validators = enabledValidators(registries, enabled)
-  const analysis = analyzeForm(schema, { fields: engineFields(fields), functions })
+  const fieldData = enabledLocaleFieldData(registries, enabled)
+  const analysis = analyzeForm(schema, { fields: engineFields(fields), functions, fieldData })
   const issues = (analysis.success ? analysis.data.diagnostics : analysis.error).map(diagnostic)
   const dependencies = new Set(Object.keys(schema.plugins))
   if (analysis.success) for (const expression of [...analysis.data.cells.values(), ...analysis.data.inline]) {
@@ -51,7 +52,7 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
     if (field && field.kind === node.kind && field.version === node.typeVersion
         && 'check' in field.entry && typeof field.entry.check === 'function' && field.propsSchema.safeParse(node.props).success) {
       try {
-        issues.push(...pluginIssues.parse(field.entry.check(node, schema)))
+        issues.push(...pluginIssues.parse(field.entry.check(node, schema, fieldData)))
       } catch {
         issues.push({ code: 'field.check_failed', severity: 'error', path: ['nodes', node.id] })
       }

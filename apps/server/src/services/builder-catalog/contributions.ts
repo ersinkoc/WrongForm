@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import type { EngineFieldDefinition, ExprFunctionSignature, ExprType } from '@wrongform/engine'
+import { localeFieldData } from '@wrongform/kernel'
 import type { Contribution, RegisteredContribution, WrongformKernel } from '@wrongform/kernel'
 import { nodeKindSchema } from '../../api/schemas/builder-catalog.js'
 
@@ -24,6 +25,13 @@ export function enabledFields(registries: RegistryCatalog, enabled: ReadonlySet<
     if (propsSchema) fields.push({ ...identity.data, propsSchema, entry })
   }
   return fields
+}
+
+export function enabledLocaleFieldData(registries: RegistryCatalog, enabled: ReadonlySet<string>) {
+  const sources = registries.locales.list({ pluginIds: [...enabled] })
+    .filter(contribution => contribution.name.startsWith('phone:'))
+    .map(contribution => ({ pluginId: contribution.pluginId, contribution }))
+  return localeFieldData(sources)
 }
 
 const expressionType: v.Schema<ExprType, unknown, unknown> = v.lazy(() => v.union([

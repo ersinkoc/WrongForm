@@ -1,4 +1,4 @@
-import type { FieldRendererProps, RuntimeContext } from '@wrongform/plugin-sdk/client'
+import type { FieldData, FieldRendererProps, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import type { FieldNode, Text } from '@wrongform/schema'
 import { createElement } from 'react'
 import type { ComponentType, ReactNode } from 'react'
@@ -8,7 +8,7 @@ type FieldDefinition = Parameters<RuntimeContext['fields']['register']>[0]
 
 interface ResolvedField {
   readonly label: Text
-  render(props: Omit<FieldProps, 'props'>): ReactNode
+  render(props: Omit<FieldProps, 'props' | 'fieldData'>): ReactNode
 }
 
 export interface ClientFieldRegistry {
@@ -16,7 +16,7 @@ export interface ClientFieldRegistry {
   resolve(node: FieldNode): ResolvedField | undefined
 }
 
-export function createClientFieldRegistry(): ClientFieldRegistry {
+export function createClientFieldRegistry(fieldData?: FieldData): ClientFieldRegistry {
   const definitions = new Map<string, FieldDefinition>()
   const components = new Map<string, ComponentType<FieldProps>>()
   return {
@@ -39,7 +39,7 @@ export function createClientFieldRegistry(): ClientFieldRegistry {
       if (!parsed.success) return
       return {
         label: definition.label,
-        render: input => createElement(renderer, { ...input, props: parsed.data }),
+        render: input => createElement(renderer, { ...input, props: parsed.data, ...(fieldData && { fieldData }) }),
       }
     },
   }

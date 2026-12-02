@@ -116,14 +116,6 @@ function equalCellValue(a: ExprValue | undefined, b: ExprValue): boolean {
     && typeof a === 'object' && typeof b === 'object' && sameValue(a, b)
 }
 
-function normalize(plan: NodePlan, raw: unknown): ExprValue {
-  try {
-    return jsonValue(plan.field?.normalize ? plan.field.normalize(raw, plan.props) : raw)
-  } catch {
-    return null
-  }
-}
-
 function today(context: FormContext): ExprValue {
   if (!v.iso.datetime({ offset: true }).safeParse(context.now).success) return null
   try {
@@ -226,6 +218,14 @@ export class FormCells {
     }
   }
 
+  private normalize(plan: NodePlan, raw: unknown): ExprValue {
+    try {
+      return jsonValue(plan.field?.normalize ? plan.field.normalize(raw, plan.props, this.input.registry.fieldData) : raw)
+    } catch {
+      return null
+    }
+  }
+
   private reset(): void {
     this.changes = { cells: new Set(), nodes: new Set(), values: new Map(), clearedOptions: new Map() }
     this.pending.clear()
@@ -279,7 +279,7 @@ export class FormCells {
       const node = plan.node
       if (node.kind === 'field') {
         const value = readValue(row.input, node.key)
-        if (value !== undefined && node.logic?.value === undefined) row.stored[node.key] = normalize(plan, value)
+        if (value !== undefined && node.logic?.value === undefined) row.stored[node.key] = this.normalize(plan, value)
       }
       if (node.kind === 'repeat' && plan.childScope && plan.limits) {
         const source = readValue(row.input, node.key)
@@ -614,6 +614,7 @@ export class FormCells {
         context: {
           locale: this.input.context.locale, now: this.input.context.now, path,
           expressionProps: this.expressionProps(node, field, row),
+          ...(this.input.registry.fieldData && { fieldData: this.input.registry.fieldData }),
         },
       }
     }
@@ -673,7 +674,7 @@ export class FormCells {
       }
       if (name === 'value') {
         if (node.kind === 'field') {
-          if (node.logic?.value !== undefined) this.setStored(row, node.key, normalize(plan, value))
+          if (node.logic?.value !== undefined) this.setStored(row, node.key, this.normalize(plan, value))
           value = readValue(row.stored, node.key) ?? null
           if (value !== null && plan.choice && !plan.choice.allowOther && node.logic?.value === undefined
             && (plan.choice?.optionsSource?.kind === 'dataset' || plan.choice?.optionsSource?.kind === 'dataSource')) {
@@ -716,7 +717,7 @@ export class FormCells {
     const evaluated = this.evaluate(cell, row, undefined, this.budget)
     if (!this.budget.exhausted) {
       row.defaults.set(id, evaluated)
-      this.setStored(row, key, normalize(plan, evaluated.value))
+      this.setStored(row, key, this.normalize(plan, evaluated.value))
     }
     return evaluated
   }
@@ -800,7 +801,7 @@ export class FormCells {
     const node = target.plan.node
     if (node.logic?.value !== undefined || this.getCell(`${node.id}.readonly`, row) === true) return EMPTY_CHANGES
     this.reset()
-    this.setStored(row, node.key, normalize(plan, value))
+    this.setStored(row, node.key, this.normalize(plan, value))
     if (!this.changes.values.size) return EMPTY_CHANGES
     this.enqueue(`${node.id}.value`, row)
     this.run()

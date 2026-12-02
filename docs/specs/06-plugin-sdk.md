@@ -561,8 +561,10 @@ interface AddressFormatDef {
   fields: Array<{ key: 'line1' | 'line2' | 'city' | 'region' | 'postalCode' | string; label: Text; required: boolean; dataSource?: string; pattern?: string }>
   printTemplate: string                     // '{line1}\n{line2}\n{postalCode} {city}/{region}'
 }
-interface PhoneMetaDef { country: string; callingCode: string; nationalPattern: string; example: string }
+interface PhoneMetaDef { country: string; callingCode: string; nationalPattern: string; example: string; nationalPrefix?: string }
 ```
+
+Alan normalizasyonu, alan doğrulaması ve React renderer host'un etkin kayıtlardan hazırladığı `fieldData` bağlamını alabilir. Motor bu kaydı WFX'e açmaz. `fieldData.locales` SDK'nın çözümlediği telefon metadatasını taşır. Bir ülke için önce etkin `locale-<ülke>` katkısı, sonra `locale-en`, sonra alfabetik eklenti kimliği seçilir. Bkz. [ADR 0223](../adr/0223-field-locale-metadata.md).
 
 ## 12. Örnek: `locale-tr` sunucu girişi
 

@@ -124,6 +124,31 @@ test('exposes evaluated field properties in the current instance state without c
   expect(withoutDeadline?.expressionProps).toEqual({ max: null })
 })
 
+test('supplies field metadata to normalization and validation for browser and submission values', () => {
+  const fields = new Map(registry.fields).set('test/catalog', {
+    exprType: 'string',
+    normalize(raw, _props, data) {
+      return typeof raw === 'string' ? String(data?.prefix) + raw.trim() : null
+    },
+    valueSchema: () => v.string(),
+    validate(value, _props, context) {
+      const prefix = context.fieldData?.prefix
+      return typeof value === 'string' && typeof prefix === 'string' && value.startsWith(prefix)
+        ? [] : [{ code: 'test.catalog', message: 'Unexpected format' }]
+    },
+  })
+  const fieldRegistry = { ...registry, fields, fieldData: Object.freeze({ prefix: 'TEST-' }) }
+  const schema = single([{ ...field('nd_01', 'value'), type: 'test/catalog' }])
+  const input = prepare(schema, { registry: fieldRegistry })
+  const editor = createFormEngine(input)
+  editor.setValue(['value'], ' one ')
+  expect(editor.getState().values).toEqual({ value: 'TEST-one' })
+  expect(editor.validate('all')).toEqual([])
+  expect(editor.getState()).not.toHaveProperty('fieldData')
+  const submission = createFormEngine({ ...input, initialValues: { value: 'two' }, mode: 'submission' })
+  expect(submission.collectSubmission()).toMatchObject({ success: true, data: { value: 'TEST-two' } })
+})
+
 test('nested repeat state uses the nearest row for edits, defaults and parent expressions', () => {
   const schema = single([
     { id: 'nd_01', kind: 'repeat', type: 'core-fields/repeat', key: 'groups', typeVersion: 1,

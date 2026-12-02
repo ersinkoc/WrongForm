@@ -8,3 +8,6 @@ export * from './define.js'
 export type * from './types.js'
 export type { BuilderLintDef, BuilderPanelDef, NamedComponentRegistry } from './extensions.js'
 export type { PaymentIntent, PdfElementMetadata, PrintModel } from './providers.js'
+
+export { localeFieldData, phoneMetadata } from '@wrongform/schema'
+export type { LocaleFieldData, RegisteredPhoneMetadata } from '@wrongform/schema'

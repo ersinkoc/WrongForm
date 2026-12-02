@@ -1,4 +1,4 @@
-import type { ContributionIssue, ExprFunctionDef, ExprType, FieldValidationContext } from '@wrongform/engine'
+import type { ContributionIssue, ExprFunctionDef, ExprType, FieldData, FieldValidationContext } from '@wrongform/engine'
 import type { BlockFragment, FieldNode, FormSchema, Issue, Node, Option, Text } from '@wrongform/schema'
 import type { VldSchema } from './types.js'
 
@@ -16,10 +16,10 @@ interface FieldDefinition<Props, Value> {
   readonly defaultProps: NoInfer<Props>
   readonly exprType: ExprType | ((props: Props) => ExprType)
   readonly expressions?: Readonly<Record<string, ExprType>>
-  readonly normalize?: (raw: unknown, props: Props) => Value | null
+  readonly normalize?: (raw: unknown, props: Props, fieldData?: FieldData) => Value | null
   readonly isEmpty?: (value: Value, props: Props) => boolean
   readonly validate?: (value: Value, props: Props, context: FieldValidateContext) => readonly ContributionIssue[]
-  readonly check?: (node: Node, schema: FormSchema) => readonly Issue[]
+  readonly check?: (node: Node, schema: FormSchema, fieldData?: FieldData) => readonly Issue[]
   readonly migrateProps?: (fromVersion: number, props: unknown) => Props
   readonly pii?: boolean
   readonly export?: {

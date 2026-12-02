@@ -495,7 +495,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16, P2-T07a17, P2-T07a18, P2-T07a19, P2-T07a20, P2-T07a21, P2-T07a22
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16, P2-T07a17, P2-T07a18, P2-T07a19, P2-T07a20, P2-T07a21, P2-T07a22, P2-T07a23
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -698,6 +698,15 @@ interface AiProviderDef {
 - İş: Alan ayarlarından ek para birimlerini arayarak seç ve kesin ondalık tutar sınırları gir. Birden çok birim açıldığında katılımcının Radix listesinden seçim yapmasını sağla.
 - Kabul kriterleri: Tek birimli form aynı şekilde açılır. Ek birim ve sınırlar gerçek taslağa kaydolur. Sınırların iki ucu geçerlidir ve tarayıcı ile sunucu aynı kuralları uygular. Birim seçimi ana birim tutarını korur; yuvarlama gerektiren tutar görünür ve geçersiz kalır. Dışa aktarım seçilen birimi taşır.
 - Doğrulama: Dondurulmuş kurulum, dört alan testi, eklenti conformance, iki Chromium senaryosu ve `pnpm verify --maxWorkers=2` ile 1.515 test geçti. Üretim ve Vite düzenleyici koşuları klavyeyle TRY eklemeyi, kayıtlı JPY ve TRY ayarlarını, dahil alt sınırı ve dar hassasiyete geçince saklanan geçersiz metni doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a23 — Ülke metadatasını alan bağlamına bağla
+- [x] Durum
+- Bağımlılık: P2-T07a15, P2-T07a22, P2-T08aq
+- Referans: `04 §7`, `06 §8, §11`, ADR 0223
+- Dosyalar: engine alan çalışma bağlamı, izomorfik yerelleştirme veri şeması, SDK ve kernel API'leri, renderer ve katalog entegrasyonu, ortak testler
+- İş: Etkin yerelleştirme katkılarını motor ve alan denetimlerine salt okunur kayıt olarak geçir.
+- Kabul kriterleri: Telefon verisi aynı katkılardan aynı sırayla çözülür. Ülkeye özgü eklenti varsayılan kaydı değiştirir. Alanın normalizasyonu ve doğrulaması kayıtla çalışır. Kayıt WFX değerlerine veya taslak şemasına yazılmaz ve mevcut alan tiplerinin çalışması korunur.
+- Doğrulama: Dondurulmuş kurulum, SDK API raporu, 22 hedef test, iki PostgreSQL API testi ve `pnpm verify --maxWorkers=2` ile 1.526 test geçti. Chromium gerçek eklenti renderer'ında ülke verisini okudu. PostgreSQL taslak denetimi etkin katkıyı aldı ve kapalı katkıyı kapsam dışı bıraktı. Motor testi yerel ve gönderim kipinde aynı kayıtla normalizasyonu doğruladı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

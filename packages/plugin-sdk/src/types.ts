@@ -1,8 +1,8 @@
 import type { v } from '@oxog/vld'
-import type { Text } from '@wrongform/schema'
+import type { PhoneMeta, Text } from '@wrongform/schema'
 
 export type { BlockFragment, FieldNode, FileRef, FormSchema, FormValues, Option, Text } from '@wrongform/schema'
-export type { ContributionIssue, ExprCallContext, ExprFunctionSignature, ExprType, ExprValue, FieldValidationContext, NodeState } from '@wrongform/engine'
+export type { ContributionIssue, ExprCallContext, ExprFunctionSignature, ExprType, ExprValue, FieldData, FieldValidationContext, NodeState } from '@wrongform/engine'
 
 export type VldSchema<Value = unknown> = v.Schema<Value, unknown, unknown>
 export type PluginSetup<Context> = (context: Context) => void | Promise<void>
@@ -25,12 +25,7 @@ export interface AddressFormatDef {
   readonly printTemplate: string
 }
 
-export interface PhoneMetaDef {
-  readonly country: string
-  readonly callingCode: string
-  readonly nationalPattern: string
-  readonly example: string
-}
+export type PhoneMetaDef = PhoneMeta
 
 export interface LocaleRegistry {
   registerMessages(locale: string, messages: Readonly<Record<string, string>>): void
