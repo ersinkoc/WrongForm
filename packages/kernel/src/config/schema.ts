@@ -55,7 +55,9 @@ export const wrongformConfigSchema = v.strictObject({
     from: v.string().refine(value => value.trim().length > 0 && !['\r', '\n', '\0'].some(character => value.includes(character)), 'Expected an SMTP sender.'),
   }).exactOptional(),
   security,
-  maintenance: v.strictObject({ pruneDraftHistory: v.boolean().default(false) }).exactOptional(),
+  maintenance: v.strictObject({
+    pruneDraftHistory: v.boolean().default(false), pruneRespondentRecords: v.boolean().default(false),
+  }).exactOptional(),
   telemetry: v.strictObject({ otlpEndpoint: otlp.exactOptional() }).exactOptional(),
 })
 

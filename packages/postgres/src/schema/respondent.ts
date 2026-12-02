@@ -60,6 +60,7 @@ export const respondentDrafts = core.table('respondent_drafts', {
   check('respondent_drafts_current_page_id_check', sql`${table.currentPageId} ~ '^pg_[0-9A-HJKMNP-TV-Z]{1,26}$'`),
   foreignKey({ name: 'respondent_drafts_session_fkey', columns: [table.tenantId, table.sessionId],
     foreignColumns: [respondentSessions.tenantId, respondentSessions.id] }),
+  index('respondent_drafts_expiry_idx').on(table.expiresAt, table.tenantId, table.sessionId),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 
@@ -85,5 +86,6 @@ export const respondentVerifications = core.table('respondent_verifications', {
     AND (${table.closedAt} IS NULL OR ${table.closedAt} >= ${table.issuedAt})`),
   foreignKey({ name: 'respondent_verifications_session_fkey', columns: [table.tenantId, table.sessionId],
     foreignColumns: [respondentSessions.tenantId, respondentSessions.id] }),
+  index('respondent_verifications_expiry_idx').on(table.expiresAt, table.tenantId, table.sessionId, table.channel),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

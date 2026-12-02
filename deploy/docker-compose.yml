@@ -48,6 +48,7 @@ services:
     <<: *wrongform
     environment:
       WRONGFORM_MAINTENANCE_PRUNE_DRAFT_HISTORY:
+      WRONGFORM_MAINTENANCE_PRUNE_RESPONDENT_RECORDS:
     ports:
       - "127.0.0.1:${WRONGFORM_PORT:-3000}:3000"
     volumes:

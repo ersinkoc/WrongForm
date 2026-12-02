@@ -1,6 +1,6 @@
 # ADR 0324 — Süresi dolmuş doldurma taslaklarının temizliği
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 
@@ -8,7 +8,9 @@ Süresi dolan doldurma oturumu artık açılmaz. Taslak ve doğrulama kaydı dep
 
 ## Karar
 
-Kurulum yöneticisi temizliği açıkça etkinleştirebilir. İş yalnız oturumu ve kendi süresi en az 30 gün önce dolmuş doldurma taslaklarını ve doğrulama kayıtlarını siler. Boşta kaldıkça küçük gruplarla yinelenir. Gönderilmiş yanıtlar ve oturum kayıtları bu işin kapsamı dışındadır.
+Varsayılanı kapalı `maintenance.pruneRespondentRecords` ayarı, UTC 04.00'te günlük `core.respondents.retention` işini etkinleştirir. Her çalıştırmanın sabit kesim zamanı veritabanı saatinden 720 saat geridir. Oturum ve kayıt bitiş zamanı bu kesime eşit veya daha eski olan taslaklar ve doğrulama kayıtları silinir.
+
+İş yalnız yetkili platform worker bağlamında çalışır. İlgili oturum ve kayıt küçük gruplar hâlinde kilitlenir. Başka bir işlemde kilitli satırlar sonraki çalıştırmaya bırakılabilir. Gönderilmiş yanıtlar ve oturum kayıtları bu işin kapsamı dışındadır.
 
 ## Sonuçlar
 

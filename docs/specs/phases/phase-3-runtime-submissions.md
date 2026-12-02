@@ -240,6 +240,7 @@ interface ThemeTokens {
 - `export`: eşleşen submission'ların JSON + dosyaları ZIP, 7 gün indirme linki.
 - `erase`: eşleşen submission'lar **anonimleştirilir** (tüm alan değerleri `null`, dosyalar silinir, `respondent_email` NULL, `anonymized_at`) — istatistik için satır kalır; `submission.anonymized` event'i. Audit kaydı.
 - **Retention işi** (`core.retention.run`, günlük): `settings.retention` tanımlı formlarda süresi dolan submission'lara `anonymize` veya `delete` uygular; silmede dosyalar ve belgeler de silinir.
+- **Dolduran temizliği** (`core.respondents.retention`, UTC 04.00): `maintenance.pruneRespondentRecords` açıksa kendi ve oturum bitiş zamanları üzerinden en az 720 saat geçen taslak ve doğrulama kayıtlarını siler. Gönderilmiş yanıtlar ve oturumlar korunur. Bkz. [ADR 0324](../../adr/0324-expired-respondent-drafts.md).
 
 ### 2.17 Ülke paketleri (bu fazda)
 
@@ -329,7 +330,7 @@ interface ThemeTokens {
 - Doğrulama: Beş PostgreSQL/HTTP testi, CSP nonce ve kaçış, dil seçimi, 1.701 genel test ve SDK API raporu geçti.
 
 ### P3-T02 — Respondent oturumları, draft, devam, OTP
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02a, P3-T02b, P3-T02c, P3-T02d, P3-T02e, P3-T02f
 - Referans: §2.2
 - Dosyalar: `apps/server/src/services/respondent/*`, migration (respondent_sessions, respondent_drafts)
@@ -466,10 +467,13 @@ interface ThemeTokens {
 - Doğrulama: Altı hedef Chromium, PostgreSQL ve otomatik kayıt testi, 1.710 genel test ve SDK API raporu geçti.
 
 ### P3-T02f — Dolduran oturumu temizliği
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P3-T02d, P3-T02e
-- Referans: §2.2, §2.16, ADR 0324
-- İş: Süresi dolmuş oturumlarda 30 günlük bekleme sonrası taslak ve doğrulama kaydını isteğe bağlı temizle. İzin kararı bekleniyor.
+- Referans: §2.2, §2.16, Faz 1 §2.2, ADR 0324
+- Dosyalar: Worker işi, yapılandırma, PostgreSQL indeksleri ve zamanlanmış iş testi
+- İş: Süresi dolmuş taslak ve doğrulama kayıtlarını 30 günlük bekleme sonrası isteğe bağlı temizle.
+- Kabul kriterleri: Varsayılan kurulumda iş planlanmaz. Yalnız her iki süre de dolmuşsa kayıt silinir. Kilitli kayıtlar, oturumlar ve gönderilmiş yanıtlar korunur. Birden çok grup ve yinelenen çalıştırma güvenlidir.
+- Doğrulama: Gerçek PostgreSQL ve pg-boss ile iki grup, işlemde kilitli satır, etkinleştirme ve kapatma. 27 hedef test, 1.711 genel test ve SDK API raporu geçti.
 
 ### P3-T03 — `apps/runtime`
 - [ ] Durum

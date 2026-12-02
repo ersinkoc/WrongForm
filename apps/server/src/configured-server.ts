@@ -28,6 +28,7 @@ import { createRuntimeLinkRoutes } from './services/links/runtime-link-routes.js
 import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentLocaleRoute, createRespondentReadRoute } from './services/respondent/session-read-route.js'
+import { startRespondentRetentionWorker } from './services/respondent/session-retention.js'
 import { createRespondentResumeRoutes } from './services/respondent/session-resume-routes.js'
 import { createRespondentStartRoute } from './services/respondent/session-routes.js'
 import { createRespondentVerificationRoutes } from './services/respondent/session-verification-routes.js'
@@ -182,6 +183,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         report: stage => hookLogger.error({ stage }, 'Event worker operation failed') },
       reportJobFailure: stage => hookLogger.error({ stage }, 'Plugin job failed'),
       startDraftHistory: () => startDraftHistoryWorker(database, queue, config.maintenance?.pruneDraftHistory === true),
+      startRespondentRetention: () => startRespondentRetentionWorker(database, queue, config.maintenance?.pruneRespondentRecords === true),
       rateLimitCleanup: { limiter: rateLimiter, reportFailure: () => hookLogger.error({}, 'Rate limit cleanup failed') },
     }
     if (httpOptions === null) processOptions = { ...base, mode: 'worker', worker }

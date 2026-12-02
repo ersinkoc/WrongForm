@@ -99,6 +99,7 @@ const coreFiles = [
   '0030_respondent_link_context.sql',
   '0031_respondent_verifications.sql',
   '0032_respondent_locale.sql',
+  '0033_respondent_retention.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

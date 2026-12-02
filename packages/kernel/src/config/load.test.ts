@@ -53,6 +53,16 @@ test('requires a boolean opt-in for draft history retention', async () => {
     .rejects.toMatchObject({ code: 'validation.wrongform_config_env' })
 })
 
+test('enables respondent record pruning independently of draft history', async () => {
+  const read = (env: NodeJS.ProcessEnv) => loadWrongformConfig({ directory, env: { ...minimumEnv, ...env } })
+  await expect(read({ WRONGFORM_MAINTENANCE_PRUNE_DRAFT_HISTORY: 'true' }))
+    .resolves.toMatchObject({ maintenance: { pruneDraftHistory: true, pruneRespondentRecords: false } })
+  await expect(read({ WRONGFORM_MAINTENANCE_PRUNE_RESPONDENT_RECORDS: 'true' }))
+    .resolves.toMatchObject({ maintenance: { pruneDraftHistory: false, pruneRespondentRecords: true } })
+  await expect(read({ WRONGFORM_MAINTENANCE_PRUNE_RESPONDENT_RECORDS: 'invalid' }))
+    .rejects.toMatchObject({ code: 'validation.wrongform_config_env' })
+})
+
 test('selects only the explicit file and continues accepting extensionless JSON', async () => {
   await writeFile(join(directory, 'wrongform.config.ts'), 'throw new Error("Do not load the default");')
   const file = join(directory, 'distribution')
