@@ -196,6 +196,8 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 | `httpRoutes` | server | `route(method, path, handler, opts)` | `/api/v1/plugins/<id>/...` altında |
 | `jobs` | server | `define(name, schema, handler, opts)` | |
 
+AI sağlayıcısı `listModels(config, signal?)` ile bağlantı denetiminin iptal sinyalini alır. Ağ istekleri aynı sinyali taşır.
+
 Registry'ler kernel açılışının 7. adımında dondurulur (`01-architecture.md §4`).
 
 Sunucu kaydı ilgili fazın tipli sağlayıcı sözleşmesini alır. Yapılandırma ve parametre tipleri vld şemasının çıktısından çıkarılır. Export biçimi, anahtarlı sütunlar ve aynı anahtarları taşıyan JSON satırları ile dosya akışları alır. PDF öğesi sunucuda baskı modelinden HTML üretir. Builder ve print entry'leri aynı yerel öğe adına inspector veya baskı bileşeni bağlar. Workflow adımı, doğrulanmış config, run ve submission özeti, zaman ve iptal bağlamıyla çalışır.

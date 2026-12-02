@@ -31,7 +31,8 @@ const requestData = v.strictObject({
   responseFormat: v.strictObject({ type: v.literal('json_schema'), schema: jsonObject }).exactOptional(),
   maxOutputTokens: v.number().int().positive().max(2_147_483_647).exactOptional(),
 })
-type AiKernel = Pick<WrongformKernel, 'configurations' | 'hooks' | 'registries' | 'secrets'>
+type ProviderKernel = Pick<WrongformKernel, 'configurations' | 'registries' | 'secrets'>
+type AiKernel = ProviderKernel & Pick<WrongformKernel, 'hooks'>
 interface TenantAiOptions {
   readonly database: Pick<DatabasePools, 'withTenant'>
   readonly kernel: AiKernel
@@ -55,6 +56,15 @@ async function prepare(kernel: AiKernel, scope: AiGatewayScope, input: AiChatReq
   }
 }
 
+export async function resolveTenantProvider(kernel: ProviderKernel, tenantId: string, provider: string) {
+  const entry = (await kernel.registries.aiProviders.forTenant(tenantId)).find(item => item.fullName === provider)
+  if (!entry) return
+  const config = configuration.parse(await kernel.configurations.forTenant(entry.pluginId, tenantId))
+  delete config.apiKey
+  const apiKey = await kernel.secrets?.get({ tenantId, owner: entry.pluginId, name: 'api-key' })
+  return { entry, configuration: { ...config, ...(apiKey && { apiKey }) } }
+}
+
 export function createTenantAi({ database, kernel, pricing }: TenantAiOptions): ReturnType<typeof createAiGateway> {
   const { reserve } = createAiQuota(database, pricing && { pricing })
   return createAiGateway({
@@ -69,13 +79,10 @@ export function createTenantAi({ database, kernel, pricing }: TenantAiOptions): 
       const parsed = settingsRow.safeParse(row)
       const target = parsed.success ? parsed.data.settings.ai : undefined
       if (!target) return
-      const provider = (await kernel.registries.aiProviders.forTenant(tenantId)).find(item => item.fullName === target.provider)
-      if (!provider) return
-      const config = configuration.parse(await kernel.configurations.forTenant(provider.pluginId, tenantId))
-      delete config.apiKey
-      const apiKey = await kernel.secrets?.get({ tenantId, owner: provider.pluginId, name: 'api-key' })
-      const { provider: name, model, fallbackModel } = target
-      return { provider: name, model, ...(fallbackModel && { fallbackModel }), configuration: { ...config, ...(apiKey && { apiKey }) } }
+      const { provider, model, fallbackModel } = target
+      const resolved = await resolveTenantProvider(kernel, tenantId, provider)
+      if (!resolved) return
+      return { provider, model, ...(fallbackModel && { fallbackModel }), configuration: resolved.configuration }
     },
   })
 }

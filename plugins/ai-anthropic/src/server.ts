@@ -75,13 +75,13 @@ export function createAnthropicProvider(net: PluginNetContext): AiProviderDef<An
   return {
     name: 'chat',
     configSchema: runtimeSettings,
-    async listModels(config) {
+    async listModels(config, signal) {
       const url = new URL('models', base)
       url.searchParams.set('limit', '100')
       const result = new Map<string, AiModelInfo>()
       const cursors = new Set<string>()
       for (let index = 0; index < 20; index++) {
-        const response = await net.fetch(url.href, { redirect: 'error', headers: headers(config) })
+        const response = await net.fetch(url.href, { redirect: 'error', headers: headers(config), ...(signal && { signal }) })
         await ensureSuccess(response)
         const page = modelsPage.safeParse(await response.json().catch(() => undefined))
         if (!page.success) throw new Error('The Claude model catalog is unavailable')

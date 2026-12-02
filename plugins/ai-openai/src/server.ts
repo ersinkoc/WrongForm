@@ -62,8 +62,8 @@ export function createOpenAiProvider(net: PluginNetContext): AiProviderDef<OpenA
   return {
     name: 'chat',
     configSchema: runtimeSettings,
-    async listModels(config) {
-      const response = await net.fetch(endpoint(config.baseUrl, 'models').href, { redirect: 'error', headers: auth(config) })
+    async listModels(config, signal) {
+      const response = await net.fetch(endpoint(config.baseUrl, 'models').href, { redirect: 'error', headers: auth(config), ...(signal && { signal }) })
       await requireSuccess(response)
       const { data } = catalog.parse(await response.json())
       return data.map(model => {

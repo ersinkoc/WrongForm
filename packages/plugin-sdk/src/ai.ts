@@ -56,7 +56,7 @@ export interface AiModelInfo {
 export interface AiProviderDef<Config = unknown> {
   readonly name: string
   readonly configSchema: VldSchema<Config>
-  listModels(config: NoInfer<Config>): Promise<readonly AiModelInfo[]>
+  listModels(config: NoInfer<Config>, signal?: AbortSignal): Promise<readonly AiModelInfo[]>
   chat(config: NoInfer<Config>, request: AiChatRequest & { readonly model: string }): AsyncIterable<AiChunk>
 }
 

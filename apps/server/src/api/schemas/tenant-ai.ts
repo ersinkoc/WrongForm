@@ -24,3 +24,10 @@ export const aiQuotaSnapshot = v.strictObject({
 export const aiSettingsSchema = v.strictObject({
   selection: aiSelectionSchema.nullable(), providers: v.array(aiProviderSummary), usage: aiQuotaSnapshot,
 })
+
+const model = v.strictObject({
+  id: aiModelId, contextTokens: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).exactOptional(),
+  vision: v.boolean().exactOptional(), tools: v.boolean().exactOptional(), jsonSchema: v.boolean().exactOptional(),
+  local: v.boolean(),
+})
+export const aiConnectionSchema = v.strictObject({ models: v.array(model).max(10_000), selectedModelAvailable: v.boolean() })

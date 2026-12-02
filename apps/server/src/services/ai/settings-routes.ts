@@ -1,12 +1,13 @@
 import { v } from '@oxog/vld'
 import { lockTenantPluginCatalog, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
-import { aiProviderName, aiProviderSummary, aiQuotaSnapshot, aiSelectionSchema, aiSettingsPatch, aiSettingsSchema } from '../../api/schemas/tenant-ai.js'
+import { aiConnectionSchema, aiProviderName, aiProviderSummary, aiQuotaSnapshot, aiSelectionSchema, aiSettingsPatch, aiSettingsSchema } from '../../api/schemas/tenant-ai.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { noStore, storedLimits } from '../tenancy/platform-records.js'
 import { checkRevision, etagHeader, ifMatch, recordTag, revisionColumn } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
+import { resolveTenantProvider } from './tenant-ai.js'
 
 const settingsPath = '/api/v1/ai/settings'
 const settingsRow = v.strictObject({ settings: v.record(v.string(), v.unknown()), revision: v.string().regex(/^[1-9]\d{0,18}$/u) })
@@ -16,7 +17,7 @@ const providerRow = v.strictObject({
   declaresKey: v.boolean(), hasKey: v.boolean(),
 })
 type ProviderCatalog = WrongformKernel['registries']['aiProviders']
-type SettingsKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'secrets'>
+type SettingsKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'secrets' | 'configurations'>
 
 async function readUsage(sql: SqlExecutor, tenantId: string, period: string) {
   const [row] = await sql.query(`
@@ -64,11 +65,27 @@ async function readSelection(sql: SqlExecutor, tenantId: string) {
   return { selection: parsed.success ? parsed.data : null, tag: recordTag(['tenant-ai', tenantId, revision]) }
 }
 
+function withConnectionDeadline<Value>(signal: AbortSignal, work: () => Promise<Value>): Promise<Value> {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener('abort', abort)
+    const abort = () => { cleanup(); reject(signal.reason) }
+    signal.addEventListener('abort', abort, { once: true })
+    if (signal.aborted) { abort(); return }
+    void Promise.resolve().then(work).then(value => {
+      cleanup()
+      resolve(value)
+    }, error => {
+      cleanup()
+      reject(error)
+    })
+  })
+}
+
 const response = { 200: { description: 'Organization AI settings', schema: aiSettingsSchema, headers: etagHeader } }
 
 export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRoute[] {
   const { read } = tenantManagement(kernel, 'tenant:read')
-  const { mutate } = tenantManagement(kernel, 'tenant:manage', 'session')
+  const { mutate, read: readConnection } = tenantManagement(kernel, 'tenant:manage', 'session')
   const registry = kernel.registries.aiProviders
 
   async function getSettings(sql: SqlExecutor, tenantId: string, now: Date) {
@@ -119,6 +136,31 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
       return getSettings(tx, tenantId, now)
     })
   }), {
+    path: '/api/v1/ai/connection', method: 'post', operationId: 'testAiConnection', summary: 'Test the active model connection',
+    authentication: 'required', responses: {
+      200: { description: 'Available provider models', schema: aiConnectionSchema },
+      502: { description: 'Provider connection failed' },
+    },
+    async handler({ request }) {
+      const current = await readConnection(async (tx, { tenantId }) => ({
+        tenantId, ...(await readSelection(tx, tenantId)),
+      }))
+      const { selection, tenantId } = current
+      if (!selection) throw new WfError('conflict.ai_provider_unavailable', 'Choose an active provider before testing the connection')
+      const resolved = await resolveTenantProvider(kernel, tenantId, selection.provider)
+      if (!resolved) throw new WfError('conflict.ai_provider_unavailable', 'The selected provider is unavailable')
+      const config = resolved.entry.configSchema.safeParse(resolved.configuration)
+      if (!config.success) throw new WfError('validation.ai_configuration', 'Complete the provider configuration before testing the connection')
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15_000)])
+      try {
+        const models = await withConnectionDeadline(signal, () => resolved.entry.listModels(config.data, signal))
+        const result = aiConnectionSchema.parse({ models, selectedModelAvailable: models.some(model => model.id === selection.model) })
+        return jsonResponse(result, 200, noStore)
+      } catch {
+        throw new WfError('ai.connection_failed', 'The provider connection could not be verified')
+      }
+    },
+  }, {
     path: '/api/v1/ai/usage', method: 'get', operationId: 'getAiUsage', summary: 'Read monthly organization AI usage',
     authentication: 'required', responses: { 200: { description: 'Monthly AI token usage', schema: aiQuotaSnapshot } },
     async handler() {

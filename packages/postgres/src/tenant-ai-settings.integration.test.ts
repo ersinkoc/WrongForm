@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, parsePluginManifest, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import { createAiSettingsRoutes, createHttpApp, createSessionAuthenticator } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -29,10 +29,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization A
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], secretKeys, hookLogger: { warn() {}, error() {} } })
     const sessions = createIdentitySessions(database, { masterKey })
     try {
-      kernel.registries.aiProviders.registerForReload(pluginId, {
-        name: 'chat', configSchema: v.strictObject({ apiKey: v.string() }), async listModels() { return [] },
-        async *chat() { yield { type: 'done' } },
-      })
+      kernel.configurations.register(parsePluginManifest({
+        id: pluginId, version: '1.0.0', engine: '*', trust: 'core', author: 'WrongForm', license: 'MIT',
+        displayName: { en: 'Fixture AI' }, description: { en: 'Provider fixture' }, entries: {}, integrity: {},
+        configScope: 'tenant', config: { type: 'object' },
+      }), v.strictObject({}))
+      const listModels = vi.fn<(configuration: unknown, signal?: AbortSignal) => Promise<readonly { id: string; local: boolean }[]>>()
+        .mockResolvedValue([{ id: selection.model, local: false }])
+      const chat = vi.fn(async function* () { yield { type: 'done' } as const })
+      kernel.registries.aiProviders.registerForReload(pluginId, { name: 'chat', configSchema: v.strictObject({ apiKey: v.string() }), listModels, chat })
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
@@ -42,6 +47,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization A
       const path = 'http://127.0.0.1/api/v1/ai/'
       const header = (response: Response) => response.headers.get('etag') ?? expect.unreachable('Expected AI settings ETag')
       const fetchSettings = () => app.fetch(new Request(path + 'settings', { headers: { cookie } }))
+      const connect = (signal?: AbortSignal) => app.fetch(new Request(path + 'connection', {
+        method: 'POST', headers: { cookie, 'X-WF-CSRF': csrfToken }, ...(signal && { signal }),
+      }))
       const update = (etag: string, input: object) => app.fetch(new Request(path + 'settings', {
         method: 'PATCH', headers: { cookie, 'If-Match': etag, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
@@ -50,6 +58,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization A
       expect(sample.status).toBe(200)
       const firstTag = header(sample)
       const first: unknown = await sample.json()
+      expect((await connect()).status).toBe(409)
+      expect(listModels).not.toHaveBeenCalled()
       expect(first).toMatchObject({
         selection: null, providers: [{ id: provider, pluginId, name: { en: 'Fixture AI' }, active: false, key: 'missing' }],
         usage: { usedTokens: '0', limit: 8192 },
@@ -75,6 +85,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization A
       })
       expect(content).not.toContain(key)
       expect(await kernel.secrets?.get({ tenantId, owner: pluginId, name: 'api-key' })).toBe(key)
+      const connected = await connect()
+      expect(connected.status).toBe(200)
+      expect(await connected.json()).toEqual({ models: [{ id: selection.model, local: false }], selectedModelAvailable: true })
+      expect(listModels).toHaveBeenCalledExactlyOnceWith({ apiKey: key }, expect.any(AbortSignal))
+      listModels.mockRejectedValueOnce(new Error(`Unexpected provider response ${key}`))
+      const failed = await connect()
+      expect(failed.status).toBe(502)
+      expect(await failed.text()).not.toContain(key)
+      listModels.mockImplementationOnce(() => new Promise(() => {}))
+      const controller = new AbortController()
+      const cancelled = connect(controller.signal)
+      await vi.waitFor(() => expect(listModels).toHaveBeenCalledTimes(3))
+      controller.abort()
+      expect((await cancelled).status).toBe(502)
+      expect(chat).not.toHaveBeenCalled()
+      expect(await pool.query('SELECT id FROM core.ai_usage WHERE tenant_id = $1', [tenantId])).toEqual([])
       expect(await (await app.fetch(new Request(path + 'usage', { headers: { cookie } }))).json())
         .toEqual({ period, usedTokens: '31', limit: 8192 })
       expect((await update(firstTag, { selection: null })).status).toBe(409)

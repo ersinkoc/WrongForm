@@ -296,7 +296,7 @@ interface AiGateway {
 interface AiProviderDef {
   name: string
   configSchema: VldSchema<unknown>               // apiKey sır olarak, baseUrl, varsayılan model
-  listModels(config): Promise<Array<{ id: string; contextTokens?: number; vision?: boolean; tools?: boolean; jsonSchema?: boolean; local: boolean }>>
+  listModels(config, signal?): Promise<Array<{ id: string; contextTokens?: number; vision?: boolean; tools?: boolean; jsonSchema?: boolean; local: boolean }>>
   chat(config, req): AsyncIterable<AiChunk>
 }
 ```
@@ -1794,11 +1794,13 @@ interface AiProviderDef {
 - Doğrulama: Üç PostgreSQL senaryosu geçti. Etkinlik, oturum ve anahtar izni, ETag, UTC kotası, anahtar gizliliği ve seçim kapatma sınandı. `pnpm verify --maxWorkers=2` ile 1.661 test, SDK API denetimi ve iki sağlayıcı conformance denetimi geçti.
 
 ### P2-T16d2 — Kayıtlı sağlayıcı bağlantısını denetle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T16d1
 - Referans: §2.11, `07 §4.8`, ADR 0284
+- Dosyalar: Gateway sağlayıcı çözümü, SDK ve sağlayıcı ağ sinyali, bağlantı API ve PostgreSQL testi
 - İş: Yetkili kullanıcı seçili sağlayıcının model listesini gerçek ayarla denetler.
 - Kabul kriterleri: Denetim model üretim isteği açmaz. Sağlayıcı hatası sır ve yanıt gövdesi olmadan döner.
+- Doğrulama: İki PostgreSQL senaryosu geçti. Gerçek kayıtlı sırla model listesi, başarısız sağlayıcı, istemci iptali ve rezervasyon oluşmaması sınandı. `pnpm verify --maxWorkers=2` ile 1.661 test ve SDK API denetimi geçti.
 
 ### P2-T16d3 — Kuruluş AI yönetim arayüzü
 - [ ] Durum
