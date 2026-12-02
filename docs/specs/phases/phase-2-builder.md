@@ -1131,6 +1131,15 @@ interface AiProviderDef {
 - Doğrulama: Düzeltmeden önce Chromium iki stil ihlali yakaladı. Üretim PostgreSQL/Chromium koşusu klavye seçimini, bağlantı ve kayıt akışını CSP ihlali olmadan tamamladı. `pnpm verify --maxWorkers=2` ile 1.661 test ve SDK API denetimi geçti.
 
 
+### P2-T08ax — Tarayıcıda yönetim sekmesi simgesi
+- [x] Durum
+- Bağımlılık: P2-T08aw
+- Referans: `01 §7`, ADR 0074, ADR 0297
+- Dosyalar: Yönetim HTML girişi, simge varlığı, Chromium paketleme smoke testi
+- İş: Yönetim belgesine WrongForm simgesini ekle.
+- Kabul kriterleri: Kurulum sayfası sekme simgesini bildirir ve üretim sunucusu PNG varlığını 200 ile döndürür.
+- Doğrulama: Vite, yönetim kökünde simgeyi paketledi. Temiz Compose ve Chromium SMTP smoke testi gerçek PNG yanıtını, kurulum ile oturumu doğruladı. `pnpm verify --maxWorkers=2` ile 1.697 test geçti.
+
 ### P2-T09 — Inspector ve çeviri modu
 - [x] Durum
 - Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g, P2-T09h, P2-T09i, P2-T09j, P2-T09k

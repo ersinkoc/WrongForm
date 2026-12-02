@@ -28,6 +28,16 @@ try {
   await page.goto(new URL(platformPath, origin).href)
 
   if (phase === 'setup') {
+    step = 'load the administration tab icon'
+    const icon = await page.locator('link[rel="icon"]').getAttribute('href')
+    const iconUrl = icon && new URL(icon, origin)
+    if (!iconUrl || iconUrl.origin !== origin || iconUrl.pathname !== '/admin/favicon.png') {
+      throw new Error('The administration page did not declare its packaged icon')
+    }
+    const asset = await page.request.get(iconUrl.href)
+    if (asset.status() !== 200 || asset.headers()['content-type'] !== 'image/png') {
+      throw new Error('The administration icon is missing from the package')
+    }
     step = 'open the installation wizard'
     await page.getByRole('heading', { name: 'Set up WrongForm', exact: true }).waitFor()
     await expect(page).toHaveTitle('Set up WrongForm | WrongForm')
