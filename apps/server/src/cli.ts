@@ -19,7 +19,7 @@ const serveOptions = migrateOptions.extend({
   'config-file': v.string().min(1).exactOptional(), mode: v.enum(['api', 'worker', 'all']).exactOptional(),
   host: v.string().min(1), port: v.number().int().min(0).max(65_535),
   'admin-directory': v.string().min(1).exactOptional(), 'browser-directory': v.string().min(1).exactOptional(),
-  'setup-key-file': v.string().min(1).exactOptional(),
+  'runtime-directory': v.string().min(1).exactOptional(), 'setup-key-file': v.string().min(1).exactOptional(),
 })
 const connectionFlag = '--database-url-file <path>'
 const connectionDescription = 'File containing the PostgreSQL installation connection URL'
@@ -107,6 +107,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
     .option('--host <name>', 'HTTP listener address', { default: '127.0.0.1' })
     .option('--port <number>', 'HTTP listener port', { default: 3000 })
     .option('--admin-directory <path>', 'Admin application distribution directory')
+    .option('--runtime-directory <path>', 'Respondent application distribution directory')
     .option('--browser-directory <path>', 'Override the shared browser distribution directory')
     .option('--setup-key-file <path>', 'Enable browser setup using the key stored in this file')
     .action(async ({ options }) => {

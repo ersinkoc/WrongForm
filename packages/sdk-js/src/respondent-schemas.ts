@@ -1,0 +1,20 @@
+import { v } from '@oxog/vld'
+import { formSchema } from '@wrongform/schema'
+import type { JsonValue } from './schemas.js'
+
+const date = v.iso.datetime({ offset: true })
+const values = v.record(v.json<JsonValue>())
+export const respondentDraft = v.strictObject({ values, pageId: v.string().nullable() })
+export const respondentBootstrap = v.object({
+  session: v.object({ id: v.string(), nowAnchor: date, timezone: v.string(), locale: v.string(), expiresAt: date }),
+  form: v.object({ id: v.string(), versionId: v.string(), version: v.number(), title: v.string(), schema: formSchema }),
+  registry: v.object({ plugins: v.array(v.object({ id: v.string(), version: v.string(), runtimeUrl: v.string(), integrity: v.string() })) }),
+  theme: v.record(v.json<JsonValue>()), messages: v.record(v.string()),
+  initialValues: values, lockedKeys: v.array(v.string()),
+  linkContext: v.object({ prefill: values, url: v.record(v.string()) }),
+  draft: respondentDraft.exactOptional(),
+  verified: v.object({ email: v.string().exactOptional(), phone: v.string().exactOptional() }),
+})
+export const startedRespondent = v.object({ sessionToken: v.string(), bootstrap: respondentBootstrap })
+export type RespondentBootstrap = v.infer<typeof respondentBootstrap>
+export type RespondentDraft = v.infer<typeof respondentDraft>

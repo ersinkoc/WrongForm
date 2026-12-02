@@ -16,6 +16,7 @@ export type SharedModule = Readonly<v.infer<typeof sharedModuleSchema>>
 export interface ImportMapSelection {
   readonly entry: ClientPluginEntry | readonly ClientPluginEntry[]
   readonly pluginIds?: ReadonlySet<string>
+  readonly pluginVersions?: Readonly<Record<string, string>>
 }
 
 export interface ClientImportMap {
@@ -41,7 +42,7 @@ export function createImportMapBuilder(
 ) {
   const shared = Object.entries(sharedModules).map(([specifier, asset]) => [specifier, sharedModuleSchema.parse(asset)] as const)
   const integrityEntries = Object.entries(sharedIntegrity).map(([url, integrity]) => sharedModuleSchema.parse({ url, integrity }))
-  return (bundles: readonly ClientPluginBundle[], { entry, pluginIds }: ImportMapSelection): ClientImportMap => {
+  return (bundles: readonly ClientPluginBundle[], { entry, pluginIds, pluginVersions }: ImportMapSelection): ClientImportMap => {
     const entries = typeof entry === 'string' ? [entry] : entry
     const imports = new Map<string, string>()
     const integrity = new Map(integrityEntries.map(asset => [asset.url, asset.integrity]))
@@ -55,6 +56,7 @@ export function createImportMapBuilder(
     for (const [specifier, asset] of shared) add(specifier, asset)
     for (const bundle of bundles) {
       if (!entries.includes(bundle.entry) || (pluginIds && !pluginIds.has(bundle.pluginId))) continue
+      if (pluginVersions && (!Object.hasOwn(pluginVersions, bundle.pluginId) || pluginVersions[bundle.pluginId] !== bundle.version)) continue
       add(`@wrongform/plugin-${bundle.pluginId}/${bundle.entry}`, {
         url: pluginBundleUrl(bundle, development), integrity: bundle.integrity,
       })

@@ -24,6 +24,7 @@ interface ServeOptions {
   readonly host: string
   readonly port: number
   readonly 'admin-directory'?: string
+  readonly 'runtime-directory'?: string
   readonly 'browser-directory'?: string
   readonly 'setup-key-file'?: string
 }
@@ -58,7 +59,9 @@ async function listener(options: ServeOptions, mode: WrongformConfig['mode']): P
   const admin = options['admin-directory']
   if (!admin) throw new WfError('validation.server_http', 'HTTP modes require the admin distribution directory')
   const setupKeyFile = options['setup-key-file']
+  const runtime = options['runtime-directory']
   return { hostname: options.host, port: options.port, adminDirectory: resolve(admin),
+    ...(runtime && { runtimeDirectory: resolve(runtime) }),
     ...(setupKeyFile !== undefined && { setupKeyDigest: await readSetupKeyDigest(setupKeyFile) }),
     browserDirectory: resolve(options['browser-directory'] ?? fileURLToPath(new URL('./browser-assets/', import.meta.url))) }
 }

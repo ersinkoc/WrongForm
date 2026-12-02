@@ -50,7 +50,7 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 | `/_plugins/:id/:version/:entry.js` | Eklenti istemci bundle'ları (immutable) | 1 |
 | `/_modules/:digest/:file` | Ortak tarayıcı modülleri ve parçaları (immutable) | 1 |
 
-Public slug ve token adresleri yönetim oturumu istemez. Bilinmeyen bağlantı 404, bilinen kapalı bağlantı 410, açık bağlantı 200 HTML döner. `GET` ve `HEAD` bağlantı hakkını tüketmez. Kapalı form mesajı yalnız yayımlanmış şemadan alınır. Belgeler önbelleğe alınmaz ve indekslenmez. Bkz. [ADR 0306](../adr/0306-public-link-documents.md).
+Public slug ve token adresleri yönetim oturumu istemez. Bilinmeyen bağlantı 404, bilinen kapalı bağlantı 410, açık bağlantı 200 HTML döner. `GET` ve `HEAD` bağlantı hakkını tüketmez. Kapalı form mesajı yalnız yayımlanmış şemadan alınır. Belgeler önbelleğe alınmaz ve indekslenmez. Bkz. [ADR 0306](../adr/0306-public-link-documents.md). Açık form kurulu runtime dağıtımını `/_runtime/assets/` altından yükler. Nonce'lu import map yayın kilidine bağlıdır. Bkz. [ADR 0316](../adr/0316-public-runtime-shell.md).
 
 `/_plugins` yalnız doğrulanmış `runtime.js`, `builder.js` ve `print.js` paket dosyalarına GET ve HEAD ile hizmet verir. Bilinmeyen kimlik, sürüm veya giriş 404 döner. Bozulmuş bir paket dosyası sunulmaz. Geliştirme modunda import map, yeniden yüklenen girişin SHA-256 özetini `v` sorgu parametresine ekler ve bu yanıtlar önbelleğe alınmaz. Tenant'a özel giriş seçimi sunucuda sayfa oluşturulurken yapılır.
 
@@ -351,7 +351,7 @@ Yönetim link listesi varsayılan public bağlantı ve ardından en yeni tokenl�
 
 Toplu istek JSON `recipients` veya RFC 4180 `csv` metni, isteğe bağlı kullanım aralığı/sınırı ve `sendEmail` alır. Bir grupta en çok 200 benzersiz alıcı, e-posta seçilirse 20 alıcı vardır. İlk yanıttaki `items` her oluşturulan kaydı, adresi ve teslim durumunu taşır. Tekrarda adres boş, teslim durumu `replayed` olur. Bağlantılar kurulumda kaydedilen public origin'i kullanır. Bkz. [ADR 0307](../adr/0307-bulk-personal-form-links.md). Yönetim paneli sonucu `email,name,url,delivery` sütunlarıyla indirir. Bkz. [ADR 0308](../adr/0308-download-personal-form-links.md).
 
-Anonim başlangıç `201` ile yeni oturum kanıtı ve sürüme bağlı bootstrap döndürür. Kapalı bağlantı `410 link.closed`, bilinmeyen bağlantı `404`, işlem sırasında değişen yayın `409 conflict.form_version` döndürür. IP ve bağlantı hız limiti uygulanır. Bkz. [ADR 0312](../adr/0312-public-session-bootstrap.md).
+Anonim başlangıç `201` ile yeni oturum kanıtı ve sürüme bağlı bootstrap döndürür. Kapalı bağlantı `410 link.closed`, bilinmeyen bağlantı `404`, işlem sırasında değişen yayın `409 conflict.form_version` döndürür. IP ve bağlantı hız limiti uygulanır. Bkz. [ADR 0312](../adr/0312-public-session-bootstrap.md). Runtime belgesi `X-WF-Form-Version` ile okuduğu sürümü bildirir. Fark durumunda yeni oturum açılmaz.
 
 Mevcut oturum `Authorization: Bearer rs_…` ile açılır. Yol kimliği kanıtla aynı olmalıdır. Hatalı veya süresi bitmiş kanıt `401`, artık kapalı bağlantı `410` döner. İlk yayın sürümü, bağlam ve varsa mevcut taslak korunur. Bkz. [ADR 0313](../adr/0313-read-respondent-session.md).
 

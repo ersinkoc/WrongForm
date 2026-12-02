@@ -1,3 +1,4 @@
+import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { startedRespondentSchema, startRespondentSchema } from '../../api/schemas/respondent.js'
@@ -26,6 +27,7 @@ export function createRespondentStartRoute({ database, kernel, development = fal
   return jsonBodyRoute({
     path: '/api/public/v1/sessions', method: 'post', operationId: 'startRespondentSession', summary: 'Start a form session',
     body: startRespondentSchema, maxBodyBytes: 65_536,
+    parameters: [{ in: 'header', name: 'X-WF-Form-Version', required: false, schema: v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u) }],
     rateLimit: ({ clientIp }) => ({ namespace: 'respondent-start-ip', subject: clientIp ?? 'unavailable', limit: 30, windowMs }),
     responses: {
       201: { description: 'First credential and published form bootstrap', schema: startedRespondentSchema },
@@ -40,6 +42,8 @@ export function createRespondentStartRoute({ database, kernel, development = fal
     await event.consumeRateLimit({ namespace: 'respondent-start-link', subject: linkId, limit: 600, windowMs })
     const open = await database.withTenant(tenantId, tx => resolveIdentifiedAccessLink(tx, location, now))
     if (open.kind !== 'open') return unavailable(open)
+    const expected = event.request.headers.get('x-wf-form-version')
+    if (expected !== null && open.form.versionId !== expected) return unavailable({ kind: 'version_changed' })
     if (open.form.schema.settings.antiAbuse.pow !== 'off') {
       throw new WfError('plugin.unavailable', 'Form proof-of-work is unavailable')
     }

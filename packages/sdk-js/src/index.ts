@@ -1,4 +1,6 @@
 import type { v } from '@oxog/vld'
+import { respondentBootstrap, startedRespondent } from './respondent-schemas.js'
+import type { RespondentDraft } from './respondent-schemas.js'
 import { checkStructural, formVersionDiffSchema, migrateSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
@@ -16,6 +18,7 @@ interface BlockWrite {
   readonly fragment: BlockFragment
 }
 
+export type { RespondentBootstrap, RespondentDraft } from './respondent-schemas.js'
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -106,20 +109,49 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
   return async function send(path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', input?: object, signal?: AbortSignal,
     { headers: extra, acceptStatus }: SendOptions = {}): Promise<Response> {
     const headers = new Headers({ Accept: 'application/json' })
-    const csrf = method !== 'GET' ? options.csrfToken?.() : undefined
+    const respondent = path.startsWith('/api/public/v1/')
+    const csrf = method !== 'GET' && !respondent ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
     if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|registry|ai)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
-    const response = await request(path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
-      method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+    const response = await request(respondent || path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
+      method, headers, credentials: respondent ? 'omit' : 'same-origin', cache: 'no-store', redirect: 'error',
       ...(signal && { signal }), ...(input && { body: JSON.stringify(input) }),
     })
     if (response.ok || response.status === acceptStatus) return response
     const problem = problemSchema.safeParse(await response.json().catch(() => null))
     throw new WrongformApiError(response.status, problem.success ? problem.data.code : 'http.failed',
       problem.success ? problem.data.requestId : undefined)
+  }
+}
+
+export type RespondentLocator = { readonly token: string } | { readonly tenantSlug: string; readonly slug: string }
+
+export interface StartRespondentInput {
+  readonly link: RespondentLocator
+  readonly locale?: string
+  readonly prefill?: Readonly<Record<string, string>>
+  readonly pow?: Readonly<Record<string, JsonValue>>
+}
+
+export function createRespondentClient(options: Pick<WrongformClientOptions, 'fetch'> = {}) {
+  const send = createWrongformRequest(options)
+  const collection = '/api/public/v1/sessions'
+  const session = (id: string) => `${collection}/${encodeURIComponent(id)}`
+  const bearer = (token: string) => ({ headers: { Authorization: 'Bearer ' + token } })
+  return {
+    async start(input: StartRespondentInput, formVersion?: string, signal?: AbortSignal) {
+      const result = await send(collection, 'POST', input, signal, formVersion ? { headers: { 'X-WF-Form-Version': formVersion } } : {})
+      return startedRespondent.parse(await result.json())
+    },
+    async read(id: string, token: string, signal?: AbortSignal) {
+      return respondentBootstrap.parse(await (await send(session(id), 'GET', undefined, signal, bearer(token))).json())
+    },
+    async saveDraft(id: string, token: string, draft: RespondentDraft, signal?: AbortSignal) {
+      await send(session(id) + '/draft', 'PUT', draft, signal, bearer(token))
+    },
   }
 }
 

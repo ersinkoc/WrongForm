@@ -39,6 +39,7 @@ try {
     '--setup-key-file', setupKey,
     '--directory', pluginDirectory,
     '--admin-directory', join(root, 'apps/admin/dist'),
+    '--runtime-directory', join(root, 'apps/runtime/dist'),
   ])
 } catch (error) {
   const code = error instanceof WfError ? ` (${error.code})` : ''

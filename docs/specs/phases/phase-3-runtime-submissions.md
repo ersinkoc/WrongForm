@@ -424,11 +424,32 @@ interface ThemeTokens {
 
 ### P3-T03 — `apps/runtime`
 - [ ] Durum
-- Bağımlılık: P3-T02
+- Bağımlılık: P3-T02, P3-T03a, P3-T03b, P3-T03c
 - Referans: §2.3, `00 §6`
 - Dosyalar: `apps/runtime/src/*`, `apps/server/src/http/runtime-html.ts`
 - İş: HTML kabuğu (nonce, import map, kritik CSS), bootstrap, eklenti yükleme, engine + renderer fill modu, wizard ve özet, otomatik kayıt ve çevrimdışı tamponu, hata eşleme ve focus yönetimi, dil seçici, tema uygulama, uzak validator ve veri kaynağı çağrıları.
 - Kabul kriterleri: 50 alanlı formda 4G profilinde LCP < 2 sn (Lighthouse CI); axe hatasız; klavyeyle baştan sona doldurulabilir.
+
+### P3-T03a — Tarayıcı belgesi ve oturum başlangıcı
+- [x] Durum
+- Bağımlılık: P3-T02b, P3-T02c
+- Referans: §2.3, `07 §3 ve §4.5`, `00 §6`, ADR 0316
+- Dosyalar: `apps/runtime`, runtime SDK ve HTML, sunucu dağıtım dosyaları, Chromium kabul testi
+- İş: Runtime dağıtımı ve aynı yayın sürümünde tek React başlangıcı.
+- Kabul kriterleri: Gerçek tarayıcı nonce'lu belgeyi açar, bir başlangıç isteğinde doğru yayını okur. Sürüm arada değişirse yeni oturum üretilmez.
+- Doğrulama: Üç PostgreSQL/Chromium testi, sürüm değişimi ve tek başlangıç, 1.702 genel test ve SDK API raporu geçti.
+
+### P3-T03b — Motor, alanlar ve sayfa akışı
+- [ ] Durum
+- Bağımlılık: P3-T03a
+- Referans: §2.3, `00 §6`
+- İş: Kilitli runtime katkıları, form motoru, renderer fill, görünür sayfalar, geri/ileri ve özet.
+
+### P3-T03c — Doldurma deneyimi ve performans
+- [ ] Durum
+- Bağımlılık: P3-T03b, P3-T02
+- Referans: §2.3, `00 §6`
+- İş: Otomatik kayıt, çevrimdışı tampon, devam, dil, tema, hata/odak, doğrulama ve veri kaynakları. Erişilebilirlik ve yükleme hedefleri.
 
 ### P3-T04 — `antiabuse` eklentisi
 - [ ] Durum

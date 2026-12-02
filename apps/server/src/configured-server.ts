@@ -8,6 +8,7 @@ import type {
   TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
 } from '@wrongform/kernel'
 import { loadAdminSpa } from './http/admin-spa.js'
+import { loadRuntimeSpa } from './http/runtime-spa.js'
 import { createHttpApp } from './http/app.js'
 import { loadBrowserAssets } from './http/browser-assets.js'
 import { createPluginAssets } from './http/plugin-assets.js'
@@ -84,6 +85,7 @@ export interface ConfiguredServerOptions {
     readonly hostname: string
     readonly port: number
     readonly adminDirectory: string
+    readonly runtimeDirectory?: string
     readonly browserDirectory: string
     readonly setupKeyDigest?: Uint8Array
   }
@@ -183,6 +185,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const shared = await loadBrowserAssets(httpOptions.browserDirectory)
       const assets = createPluginAssets({ kernel, development: options.development ?? false, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const adminSpa = await loadAdminSpa(httpOptions.adminDirectory, assets)
+      const runtime = httpOptions.runtimeDirectory && await loadRuntimeSpa(httpOptions.runtimeDirectory, assets)
       const smtpSetup = installationSmtp && {
         toSecret: installationSmtp.toSecret,
         provider: () => kernel.plugins.status(smtpPluginId)?.state === 'ready'
@@ -197,7 +200,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         ...(telemetry && { telemetry }),
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
-        routes: [shared.route, assets.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests }),
+        routes: [shared.route, assets.route, ...(runtime ? [runtime.route] : []),
+          ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           createRespondentStartRoute({ database, kernel, development: options.development === true }),
           createRespondentReadRoute({ database, kernel, development: options.development === true }),
           createRespondentDraftRoute({ database, requests: kernel.requests }), ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),
