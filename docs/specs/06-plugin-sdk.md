@@ -430,6 +430,8 @@ Birinci parti `antiabuse` sunucu girişi `antiabuse.proof` hizmetini kaydeder. `
 
 Özel nesne depolama sürücüsü ileri sıralı `list(prefix)` destekleyebilir. Sunucu, doğrudan ekleme bulunmadığında bu çağrıyla tus aktarım parçalarını okur. Bkz. [ADR 0352](../adr/0352-private-object-storage-staging.md).
 
+`readStorageParts(body, size, partSize)`, depo yazımı için bayt akışını sırayla sabit boyutlu parçalara ayırır. Son parçayı vermeden önce toplam boyutu ve akışın bittiğini doğrular. Tüketim kesilirse okuyucuyu iptal eder. Sıfır boyut, doğrulanmış tek boş parçadır. Bkz. [ADR 0353](../adr/0353-private-s3-storage-driver.md).
+
 `kv` yalnız onaylanmış `storage:own` izni ve etkin tenant bağlamında açılır. Anahtar 1–256 karakter uzunluğundadır ve NUL içermez. Değerler JSON'dur. `set` mevcut değeri ve TTL'yi değiştirir. `setIfAbsent`, yalnız eksik veya süresi bitmiş anahtara tek PostgreSQL yazımıyla yeni değer ve TTL koyar. Eşzamanlı ilk yazımlardan biri `true` döner. Mevcut etkin değer, JSON `null` dahil, korunur ve `false` döner. TTL verilirse pozitif tam saniye olur ve PostgreSQL saatiyle değerlendirilir. Süresi dolmuş veya eksik değeri okumak `null` döner. `delete` yalnız etkin tenant ve eklentinin anahtarını siler.
 
 `jobs` katkısı ile bildirilen ve onaylanan `jobs` izni, eklentiye kendi işlerini kaydetme ve sıraya alma yetkisi verir. İş, çağrının etkin tenant kapsamını taşır. Platform kapsamındaki bir çağrıdan yalnız çekirdek eklenti platform işi oluşturabilir. Eklentinin tenant'taki etkinliği sıraya alırken ve handler çağrısından önce denetlenir. `startAfter` en erken başlama zamanıdır. Aynı tenant, iş adı ve `singletonKey` için sırada, yeniden denemede veya çalışan bir iş varsa `conflict.job_singleton` döner.

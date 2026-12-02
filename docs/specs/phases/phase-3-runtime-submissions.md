@@ -135,6 +135,7 @@ interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stre
 - Anahtar düzeni: `t/<tenantId>/<yyyy>/<mm>/<fileId>`. Dosya ve aktarım kayıtları tenant ve ilk dolduran oturumunu taşıyan yabancı anahtarlarla ilişkilendirilir. Bkz. [ADR 0331](../../adr/0331-private-upload-records.md). Yerel sürücü akış, atomik tam yazım ve kayıtlı konumdan devam destekler. Bkz. [ADR 0333](../../adr/0333-local-stream-storage.md).
 - Nesne sürücüleri `append` sunmadığında geçici `upl_` kökünde ofsetle adlandırılmış parçalar kullanılır. Kaynak akış ve aralıklar sıra ve boyut denetiminden geçer. Bkz. [ADR 0352](../../adr/0352-private-object-storage-staging.md).
 - S3 ve Azure, kabul edilen tus parçalarını geçici önekte ofset sırasıyla saklar. Aynı ofsetin tekrarında yalnız o parça değişir. Bkz. [ADR 0352](../../adr/0352-private-object-storage-staging.md).
+- S3 özel bucket, SDK kimlik zinciri, boyut doğrulaması ve 8 MiB parçalı kalıcı yazım kullanır. Bkz. [ADR 0353](../../adr/0353-private-s3-storage-driver.md).
 - **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`. Dolduran, geçerli taslak oturumundaki kendi `clean` ekine bağlantı alabilir. Yönetim API’si gönderiye atanmış ek için formun arşivlenmemiş çalışma alanında `submissions:read` arar. İmzalı uygulama adresi her erişimde etkin tenantı, dosyanın güncel durumunu ve depodaki boyutunu denetler.
 - Form editörünün içerik görseli ve çizim artalanı, formun çalışma alanına ait 8 MiB sınırındaki özel PNG, JPEG ve WebP dosyalarıdır. Yayın erişimi sürüme sabitlenir. Bkz. [ADR 0350](../../adr/0350-workspace-form-media.md).
 - `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
@@ -902,10 +903,12 @@ interface ThemeTokens {
 - Doğrulama: 21 hedef test, 1.780 genel test ve SDK API raporu geçti. Akış kesildiğinde sağlayıcı okuması iptal edildi.
 
 ### P3-T05b2e2 — S3 özel nesne sürücüsü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2e1
-- Referans: §2.6, `02 §8`, ADR 0352
+- Referans: §2.6, `02 §8`, ADR 0352, ADR 0353
+- Dosyalar: `plugins/storage-s3/*`, SDK akış okuyucusu, çalışma alanı kilidi
 - Kabul kriterleri: Özel bucket üzerinde akışlı yazım, bayt aralığı, boyut, sayfalı liste ve silme çalışır. Başarısız multipart yazım iptal edilir.
+- Doğrulama: 7 hedef test, 1.787 genel test, SDK API raporu ve eklenti uygunluğu geçti. RustFS üzerinde 8.388.611 bayt multipart yazım, sınırı geçen aralık, yetkisiz indirmede 403 ve yarım aktarımın iptali doğrulandı.
 
 ### P3-T05b2e3 — Azure özel blob sürücüsü
 - [ ] Durum

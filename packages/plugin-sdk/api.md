@@ -69,7 +69,9 @@ type FormProofFactory = (key: Uint8Array) => {
     verify(scope: FormProofScope, solution: FormProofSolution, now: Date): Promise<boolean>;
 };
 
-export { HookName, VldSchema, definePlugin, readServerEvents };
+declare function readStorageParts(body: ReadableStream<Uint8Array>, size: number, partSize: number): AsyncGenerator<Uint8Array<ArrayBuffer>>;
+
+export { HookName, VldSchema, definePlugin, readServerEvents, readStorageParts };
 export type { FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, PluginConfigScope, PluginContribution, PluginEntry, PluginManifest, PluginPermission, PluginSecretDefinition, PluginTrust, ServerEvent };
 ```
 
