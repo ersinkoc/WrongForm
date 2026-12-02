@@ -229,6 +229,7 @@ interface BuilderStore {
 - Form ayrıntıları yayımlanmış sürümleri tarih ve notla, en yeniden başlayarak listeler. Güncel sürüm işaretlenir. Sürüm ayrıntısı kayıtlı şema özetini ve eklenti kilidini okur. Bkz. [ADR 0170](../../adr/0170-visible-form-version-history.md).
 - `plugin_lock`: açıkça belirtilen eklentiler ile alan, doğrulayıcı ve ifade katkılarının etkin sürümlerini, kurulum bağımlılıklarıyla beraber içerir. Açık sürüm aralıkları kurulu sürümle karşılaştırılır. Bkz. [ADR 0168](../../adr/0168-atomic-form-publication.md).
 - Diff (`builder-core/src/diff.ts`): node id'sine göre eklenen/silinen/değişen (değişen yollar listesiyle)/taşınan; sayfalar ve ayarlar için de. UI: versiyon seçici, değişiklik listesi, iki önizlemeyi yan yana gösterme.
+- Yayımlanmış iki sürümün kayıtlı şeması alan, sayfa ve ayar listelerinde karşılaştırılır. Kardeşler arasına eklenen veya kaldırılan alan, diğer kardeşlerin sırasını kendiliğinden taşıma olarak işaretlemez. Bkz. [ADR 0201](../../adr/0201-compare-published-forms.md).
 - Geri yükleme: seçilen versiyonun şemasını mevcut draft'a getiren op'lar diff'ten üretilir ve tek transaction olarak (`source: 'system'`, `label: "v3'e geri dönüldü"`) uygulanır.
 
 ### 2.11 AI gateway iskeleti
@@ -885,7 +886,7 @@ interface AiProviderDef {
 
 ### P2-T13 — Yayın, versiyonlar, diff, geri yükleme
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T09, P2-T13a, P2-T13b, P2-T13c, P2-T13d
+- Bağımlılık: P2-T03, P2-T09, P2-T13a, P2-T13b, P2-T13c, P2-T13d, P2-T13e
 - Referans: §2.10
 - Dosyalar: `apps/server/src/services/forms/publish.ts`, `packages/builder-core/src/diff.ts`, `packages/builder-react/src/versions/*`
 - İş: yayın denetim paneli (hata/uyarıya tıklayınca ilgili node seçilir), yayın API'si, versiyon listesi, diff görünümü, geri yükleme.
@@ -926,6 +927,15 @@ interface AiProviderDef {
 - İş: Sürüm listesi ve tek sürüm okumasını form kapsamına bağla. Form ayrıntılarında güncel sürüm ve geçmişi göster.
 - Kabul kriterleri: Liste sürümleri en yeniden eskiye sayfalar. Salt okunur kullanıcı yayını görebilir. Başka formun veya çalışma alanının yayınları açılmaz. Mobil form ayrıntıları not ve güncel işaretini gösterir.
 - Doğrulama: Gerçek PostgreSQL'de sayfalama, salt okunur erişim ve form bazlı izolasyon sınandı. Üretim ve Vite Chromium senaryosu 390 pikselde güncel sürümü ve notu doğruladı. 10 hedef test, yönetim senaryosu ve `pnpm verify --maxWorkers=2` ile 1.432 test geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T13e — Yayımlanmış sürümlerin değişikliklerini karşılaştır
+- [x] Durum
+- Bağımlılık: P2-T13d
+- Referans: §2.10, `04 §3, §5, §6`, `07 §4.4`, ADR 0201
+- Dosyalar: `packages/builder-core/src/diff.ts`, ortak karşılaştırma şeması, sürüm okuma rotası, yönetim sürüm dialogu, SDK ve testler
+- İş: Alan ve sayfaları kararlı kimlikleriyle karşılaştır. Göreli sıra, ebeveyn ve değişen şema yollarını listele. Geçmişten iki sürüm seçimini Radix dialoguna bağla.
+- Kabul kriterleri: Ekleme, kaldırma, düzenleme, gerçek taşıma ve ayar değişikliği ayırt edilir. Aynı sürüm boş değişiklik verir. Salt okunur oturum karşılaştırır, başka form ve kuruluş sürümleri açılmaz. Karşılaştırma taslak ve yayın verisine yazmaz.
+- Doğrulama: Beş hedef test geçti. PostgreSQL senaryosu salt okunur karşılaştırmayı, form ve tenant kapsamını ve değişmeyen revizyonu doğruladı. Üretim ve Vite Chromium koşuları telefonda klavye ile sürüm seçimini ve odağın geri dönmesini sınadı. `pnpm verify --maxWorkers=2` 1.483 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T14 — Bloklar ve şablonlar
 - [ ] Durum

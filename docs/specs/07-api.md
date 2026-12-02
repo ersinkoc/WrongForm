@@ -245,7 +245,7 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `POST /api/v1/forms/:id/check` | `forms:read` | Yayın öncesi denetim sonucu |
 | `POST /api/v1/forms/:id/publish` | `forms:publish` | `{ notes?, expectedDraftRev? }` → yeni FormVersion |
 | `GET /api/v1/forms/:id/versions`, `/versions/:vid` | `forms:read` | Sayfalı sürüm özeti ve değişmez sürüm ayrıntısı |
-| `GET /api/v1/forms/:id/versions/:a/diff/:b` | `forms:read` | Yapısal diff |
+| `GET /api/v1/forms/:id/versions/:a/diff/:b` | `forms:read` | İki yayımlanmış sürümün alan, sayfa ve ayar farkları |
 | `POST /api/v1/forms/:id/restore` | `forms:edit` | `{ versionId }` → draft'a op'lar olarak geri yükler |
 | `POST /api/v1/forms/:id/duplicate` | Kaynakta `forms:read`, hedefte `forms:create` | `{ title, workspaceId }` ile kayıtlı taslaktan yeni form |
 | `GET/POST /api/v1/forms/:id/comments`, `PATCH /comments/:cid` | `forms:read` / `forms:comment` | |
@@ -286,6 +286,8 @@ Yeni form dialogu yerel WrongForm JSON şemasını içe aktarabilir. Dosya boyut
 `POST /api/v1/forms/:id/publish`, etkin çalışma alanında taslak veya yayımlanmış formun kayıtlı revizyonunu sürümler. Başarılı istek 201 ve `{ id, formId, version, draftRev, schema, schemaHash, pluginLock, notes, publishedBy, publishedAt, warnings }` döndürür. `notes` girilmediyse `null`, girildiyse en fazla 2.000 karakterdir. Gönderilen `expectedDraftRev` kayıtlı revizyonla uyuşmuyorsa 409 döner. Başarısız denetimde 422 ve RFC 9457 `issues` alanı döner. Aynı aktörün aynı istek ve `Idempotency-Key` birleşimi ilk sürüm yanıtını tekrar döndürür. Bkz. [ADR 0168](../adr/0168-atomic-form-publication.md).
 
 Sürüm listesi, form kapsamına bağlı cursor ile yeni sürümden eskiye sıralanır. Her öğe `{ id, formId, version, draftRev, notes, publishedBy, publishedAt, current }` taşır. Tek sürüm yanıtında `schema, schemaHash, pluginLock` da bulunur. Sürüm başka bir forma aitse 404 döner. Bkz. [ADR 0170](../adr/0170-visible-form-version-history.md).
+
+Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings } }` biçimindedir. `before` ve `after` sürüm numaralarıdır. Alan ve sayfa değişiklikleri `id, kind, moved, paths, label?` taşır. `kind` değeri `added`, `removed` veya `changed` olabilir. Alanın veri anahtarı varsa `key` eklenir. Sayfa için `position` son sürümdeki, kaldırılan sayfalarda ise ilk sürümdeki bir tabanlı sıra numarasıdır. `paths` ve ayarlar, metin anahtarı veya sıfır tabanlı dizi indeksi içeren şema yollarıdır. İki sürüm de aynı okunabilir forma ait olmalıdır. Bkz. [ADR 0201](../adr/0201-compare-published-forms.md).
 
 ### 4.5 Linkler, doldurma (Faz 3)
 

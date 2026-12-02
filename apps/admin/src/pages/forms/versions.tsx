@@ -4,6 +4,7 @@ import { useCallback } from 'react'
 import { useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
+import { VersionCompare } from './version-compare.js'
 
 export function FormVersions({ formId }: { readonly formId: string }) {
   const { t, locale } = useMessages()
@@ -11,7 +12,8 @@ export function FormVersions({ formId }: { readonly formId: string }) {
   const load = useCallback((cursor?: string | null, signal?: AbortSignal) => api.formVersions(formId, cursor, signal), [api, formId])
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
   return <section aria-label={t('forms.versions')} className="grid min-w-0 gap-4">
-    <PagedTable<FormVersionSummary> heading="h2" load={load} title={t('forms.versions')} empty={t('forms.noVersions')} columns={[
+    <PagedTable<FormVersionSummary> heading="h2" load={load} title={t('forms.versions')} empty={t('forms.noVersions')}
+      action={<VersionCompare formId={formId} load={load} />} columns={[
       { id: 'version', header: t('forms.version'), rowHeader: true, cell: row => <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">{t('forms.versionNumber', { version: row.version })}</span>
         {row.current && <Badge tone="success">{t('forms.currentVersion')}</Badge>}

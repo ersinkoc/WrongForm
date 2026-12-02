@@ -1,5 +1,5 @@
 import type { v } from '@oxog/vld'
-import { checkStructural, migrateSchema } from '@wrongform/schema'
+import { checkStructural, formVersionDiffSchema, migrateSchema } from '@wrongform/schema'
 import type { FormSchema } from '@wrongform/schema'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
@@ -12,7 +12,7 @@ export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant 
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
 export { formVersionIdentity, formVersionSummary, formVersionsSchema } from './schemas.js'
 export type { BuilderCatalogField, FormMetadata, FormStatus, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
-export type { FormSchema } from '@wrongform/schema'
+export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
 
 export function readFormJson(source: string): FormSchema | undefined {
   let raw: unknown
@@ -181,6 +181,9 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     form: (id: string, signal?: AbortSignal) => revision(send(resource('/forms', id), 'GET', undefined, signal), formMetadata),
     formVersions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(`${resource('/forms', id)}/versions`, cursor), 'GET', undefined, signal), formVersionsSchema),
+    formVersionDiff: (id: string, before: string, after: string, signal?: AbortSignal) =>
+      json(send(`${resource('/forms', id)}/versions/${encodeURIComponent(before)}/diff/${encodeURIComponent(after)}`, 'GET', undefined, signal),
+        formVersionDiffSchema),
     renameForm: (id: string, title: string, etag: string) => update(resource('/forms', id), formMetadata, { title }, etag),
     plugins: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/plugins', cursor), 'GET', undefined, signal), pluginsSchema),
     plugin: (id: string, signal?: AbortSignal) => revision(send(resource('/plugins', id), 'GET', undefined, signal), pluginSchema),

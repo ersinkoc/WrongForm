@@ -153,6 +153,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked r
       expect(await detail.json()).toMatchObject({
         id: first.id, current: false, schema: draft, schemaHash: first.schemaHash, pluginLock: first.pluginLock,
       })
+      const comparePath = `/${first.id}/diff/${second.id}`
+      const compare = await readVersion(formId, comparePath)
+      expect(compare.status).toBe(200)
+      expect(compare.headers.get('cache-control')).toBe('no-store')
+      expect(await compare.json()).toEqual({
+        before: 1, after: 2, changes: {
+          nodes: [{ id, label: { en: 'Total' }, key: 'total', kind: 'changed', moved: false, paths: [['key'], ['label', 'en']] }],
+          pages: [], settings: [],
+        },
+      })
+      const same = await readVersion(formId, `/${first.id}/diff/${first.id}`)
+      expect(same.status).toBe(200)
+      expect(await same.json()).toEqual({ before: 1, after: 1, changes: { nodes: [], pages: [], settings: [] } })
+      expect((await readVersion(formId, `/${first.id}/diff/${newId('fv')}`)).status).toBe(404)
+      expect((await readVersion(restricted, comparePath)).status).toBe(403)
       expect((await readVersion(formId, '/' + newId('fv'))).status).toBe(404)
       expect((await readVersion(restricted, '/' + first.id)).status).toBe(403)
       const secondaryGrant = newId('wsg')
@@ -161,7 +176,28 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked r
         VALUES ($1, $2, $3, 'role', $4, ARRAY['forms:read'])
       `, [secondaryGrant, tenantId, hidden, roleId])
       expect((await readVersion(restricted, '/' + first.id)).status).toBe(404)
+      expect((await readVersion(restricted, comparePath)).status).toBe(404)
       expect((await readVersion(restricted, `?cursor=${encodeURIComponent(listing.nextCursor)}`)).status).toBe(422)
+      const foreignTenant = newId('tnt')
+      const foreignWorkspace = newId('ws')
+      const foreignForm = newId('frm')
+      const foreignVersion = newId('fv')
+      await pool.query("INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1, 'other-comparison', 'Other', 'active', 'realtime-test')", [foreignTenant])
+      await pool.query("INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1, $2, 'Other')", [foreignWorkspace, foreignTenant])
+      await pool.query(`
+        INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+        SELECT $3, $4, $5, 'Other form', 'other-form', 'draft', draft_schema, created_by FROM core.forms WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, formId, foreignForm, foreignTenant, foreignWorkspace])
+      await pool.query(`
+        INSERT INTO core.form_versions (id, tenant_id, form_id, version, draft_rev, schema, schema_hash, plugin_lock, published_by)
+        SELECT $3, $4, $5, 1, draft_rev, schema, schema_hash, plugin_lock, published_by FROM core.form_versions WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, first.id, foreignVersion, foreignTenant, foreignForm])
+      expect((await readVersion(formId, `/${first.id}/diff/${foreignVersion}`)).status).toBe(404)
+      expect((await readVersion(foreignForm, `/${foreignVersion}/diff/${foreignVersion}`)).status).toBe(404)
+      expect(await pool.query('SELECT draft_rev::text AS rev FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId]))
+        .toEqual([{ rev: '6' }])
+      expect(await versions()).toHaveLength(2)
+      expect(await events()).toHaveLength(2)
     } finally { await kernel.stop() }
   })
 }, 25_000)

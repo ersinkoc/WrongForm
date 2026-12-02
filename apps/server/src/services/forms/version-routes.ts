@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { diff, formVersionDiffSchema } from '@wrongform/builder-core'
 import { migrateSchema, WfError } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { formVersionDetailSchema, formVersionSummary, formVersionsSchema } from '../../api/schemas/form-publication.js'
@@ -26,9 +27,16 @@ const versionScope = `
 `
 const summaryRow = formVersionSummary.extend({ draftRev: v.string(), publishedAt: v.date() })
 const detailRow = formVersionDetailSchema.extend({ draftRev: v.string(), publishedAt: v.date(), schema: v.unknown() })
+const diffRow = detailRow.pick({ id: true, version: true, schema: true })
 
 function serializeRecord<Row extends { readonly draftRev: string; readonly publishedAt: Date }>(row: Row) {
   return { ...row, draftRev: Number(row.draftRev), publishedAt: row.publishedAt.toISOString() }
+}
+
+function storedSchema(raw: unknown) {
+  const migrated = migrateSchema(raw)
+  if (!migrated.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
+  return migrated.data
 }
 
 export function createFormVersionRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>): readonly HttpRoute[] {
@@ -68,9 +76,34 @@ export function createFormVersionRoutes(kernel: Pick<WrongformKernel, 'requests'
         if (!row) throw new WfError('form_versions.not_found', 'The published version was not found')
         return detailRow.parse(row)
       })
-      const migrated = migrateSchema(stored.schema)
-      if (!migrated.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
-      return jsonResponse(formVersionDetailSchema.parse({ ...serializeRecord(stored), schema: migrated.data }), 200, noStore)
+      return jsonResponse(formVersionDetailSchema.parse({ ...serializeRecord(stored), schema: storedSchema(stored.schema) }), 200, noStore)
+    },
+  }, {
+    path: `${route}/{before}/diff/{after}`, method: 'get', operationId: 'compareFormVersions', summary: 'Compare two published versions of a readable form',
+    authentication: 'required', parameters: [
+      formId, { in: 'path', name: 'before', required: true, schema: versionId },
+      { in: 'path', name: 'after', required: true, schema: versionId },
+    ],
+    responses: { 200: { description: 'Field, page and settings changes', schema: formVersionDiffSchema } },
+    async handler({ params }) {
+      const id = formIdSchema.parse(params.id)
+      const beforeId = versionId.parse(params.before)
+      const afterId = versionId.parse(params.after)
+      const rows = await withScope(async (tx, scope) => {
+        const form = await loadForm(tx, scope, id, 'forms:read')
+        return tx.query(`
+          SELECT v.id, v.version, v.schema ${versionScope} AND v.id = ANY($4::text[])
+        `, [scope.tenantId, id, form.workspaceId, [beforeId, afterId]])
+      })
+      const snapshots = rows.map(row => diffRow.parse(row))
+      const before = snapshots.find(snapshot => snapshot.id === beforeId)
+      const after = snapshots.find(snapshot => snapshot.id === afterId)
+      if (!before || !after) throw new WfError('form_versions.not_found', 'The published version was not found')
+      const previous = storedSchema(before.schema)
+      const next = before === after ? previous : storedSchema(after.schema)
+      return jsonResponse(formVersionDiffSchema.parse({
+        before: before.version, after: after.version, changes: diff(previous, next),
+      }), 200, noStore)
     },
   }]
 }

@@ -1,4 +1,6 @@
 export { apply } from './ops/apply.js'
+export { diff } from './diff.js'
+export { formVersionDiffSchema } from '@wrongform/schema'
 export { rebase, transform, transformTx } from './ops/transform.js'
 export type { RebasedQueue, RejectedOperation, ResyncRequired, RevisionedOp, TransformedTransaction } from './ops/transform.js'
 export { formPathSchema, nodePathSchema, opEnvelopeSchema, opSchema, pagePathSchema, parentRefSchema, transactionSchema } from './ops/schemas.js'
