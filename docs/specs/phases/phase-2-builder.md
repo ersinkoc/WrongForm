@@ -134,7 +134,7 @@ Sunucu → istemci:
 
 `RevisionedOp` ve `DraftReceipt`, `07 §4.4` ile aynı biçimdedir. Geçmiş mesajı artan, kesintisiz en çok 1.000 satır taşır ve `rev` ile biter. Makbuz bir grubun sonuçlarını, boş kabulünü ve `revision_changed` gibi op retlerini taşır. `reject` makbuz oluşmadan dönen istek hatasını bildirir. `PresenceMember`, `connectionId`, `userId`, `displayName`, `selection`, `view` ve isteğe bağlı `pageId` taşır. Bağlantı kimliği her sokete ait `wsc_` önekli ULID'dir.
 
-Çok süreçli kurulumda her API süreci `LISTEN wf_form` ve `LISTEN wf_presence` yapar. `wf_form` bildirimi `formId:rev` taşır. Süreç op'ları DB'den okuyup kendi bağlı istemcilerine yayar. Presence, katılmış bağlantılar için bellekte tutulur ve `wf_presence` üzerinde şifreli, en çok 6 KiB bildirimlerle paylaşılır. Aktif bağlantılar 4 sn'de bir yenilenir. Uzak kayıt 10 sn'de sona erer ve normal ayrılış hemen iletilir. İlk `joined`, o anda bilinen üyeleri taşır. Sonraki bildirimler uzak üyeleri tamamlar. İstemciye oturumun erişebildiği formda en fazla 256 bağlantı iletilir. Bkz. [ADR 0154](../../adr/0154-distributed-builder-presence.md).
+Çok süreçli kurulumda her API süreci `LISTEN wf_form` ve `LISTEN wf_presence` yapar. `wf_form` bildirimi `formId:rev` veya `formId:commentId` taşır. Yorum bildirimi yetki yeniden denetlendikten sonra `comment` çerçevesiyle iletilir. Bkz. [ADR 0257](../../adr/0257-comment-realtime-refresh.md). Süreç op'ları DB'den okuyup kendi bağlı istemcilerine yayar. Presence, katılmış bağlantılar için bellekte tutulur ve `wf_presence` üzerinde şifreli, en çok 6 KiB bildirimlerle paylaşılır. Aktif bağlantılar 4 sn'de bir yenilenir. Uzak kayıt 10 sn'de sona erer ve normal ayrılış hemen iletilir. İlk `joined`, o anda bilinen üyeleri taşır. Sonraki bildirimler uzak üyeleri tamamlar. İstemciye oturumun erişebildiği formda en fazla 256 bağlantı iletilir. Bkz. [ADR 0154](../../adr/0154-distributed-builder-presence.md).
 
 ### 2.5 İstemci store'u (`builder-core/client`)
 
@@ -1475,7 +1475,7 @@ interface AiProviderDef {
 
 ### P2-T15 — Node yorumları
 - [ ] Durum
-- Bağımlılık: P2-T04, P2-T15a
+- Bağımlılık: P2-T04, P2-T15a, P2-T15b, P2-T15c
 - Referans: `03 §5` (comments), `07 §4.4`
 - Dosyalar: `apps/server/src/services/comments/*`, `packages/builder-react/src/comments/*`
 - İş: node'a/sayfaya yorum, yanıt, çözme, canvas rozeti, yorum paneli, realtime yayın, bahsetme (`@kullanıcı` → uygulama içi bildirim Faz 6'da; bu fazda sadece metin).
@@ -1489,6 +1489,23 @@ interface AiProviderDef {
 - İş: Çalışma alanı yetkili yorum okuma, yazma, yanıtlama ve çözümü ekle. Arşivlenmiş bağlamı taslağa göre belirle.
 - Kabul kriterleri: Yorum satırları çalışma alanı ve tenant sınırını aşmaz. Silinen alanın yorumu kalır. Yanıtlar aynı form ve köke aittir. Aynı işlem anahtarı tek yorum kaydı ve olay üretir. Başarılı akış taslak revizyonunu değiştirmez.
 - Doğrulama: Form yorumları ve migration için dokuz hedef test, iki kipte 12 protokol testi ve `pnpm verify --maxWorkers=2` ile 1.605 test geçti. PostgreSQL testi çalışma alanı ve tenant sınırını, tek işlem anahtarını, yanıtı, çözümü, sayfalamayı, silinmiş bağlamı ve taslak revizyonunu doğruladı. Yerel denetim Strkit için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T15b — Süreçler arasında yorum yenileme
+- [x] Durum
+- Bağımlılık: P2-T15a, P2-T04b
+- Referans: §2.4, `07 §4.4`, ADR 0257
+- Dosyalar: yorum kayıt servisi, realtime gateway, ortak HTTP/WebSocket taşıması, PostgreSQL testi
+- İş: Yorum değişikliğini kimlikle bildir. Form erişimini teslim öncesi tekrar denetle ve istemciyi normal yorum API'sini yenilemek üzere uyar.
+- Kabul kriterleri: İki ayrı API sürecindeki oturum aynı yorum güncellemesini alır. Katılınmamış forma mesaj gitmez. Mesaj yorum metni içermez. Op revizyonu ilerlemez.
+- Doğrulama: İki Chromium/Node protokol koşusunda 14 test geçti. Gerçek PostgreSQL ve bağımsız iki gateway, yalnız katılmış oturumlara kimlik bildirimi, API’den içerik okuma ve değişmeyen taslak revizyonunu doğruladı. `pnpm verify --maxWorkers=2` 1.607 testle geçti. Yerel denetim Strkit için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T15c — Yorum paneli ve bağlam rozeti
+- [ ] Durum
+- Bağımlılık: P2-T15b, P2-T08
+- Referans: §2.6, `07 §4.4`, ADR 0255
+- Dosyalar: `packages/builder-react/src/comments`, renderer tasarım araçları, çeviriler ve tarayıcı senaryosu
+- İş: Yorumları erişilebilir panelde aç. Alan veya sayfaya kök yorum yaz, yanıtla ve çöz. Silinen bağlamı göster. Açık dizilerin rozetini tuvale bağla.
+- Kabul kriterleri: Klavyeyle oluşturma, yorumdan alana gitme, yanıt ve çözüm çalışır. İkinci pencere yenileme almadan açık yorum kaydını görür. Silinen alanın yorumu panelde gezinilebilir kalır.
 
 ### P2-T16 — AI gateway ve sağlayıcılar
 - [ ] Durum

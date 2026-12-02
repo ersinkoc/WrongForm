@@ -1,7 +1,7 @@
 import type { IncomingMessage, Server } from 'node:http'
 import type { Duplex } from 'node:stream'
 import {
-  encodeRealtimeFrame, formIdSchema, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeClientFrame, revisionQuerySchema,
+  commentIdSchema, encodeRealtimeFrame, formIdSchema, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeClientFrame, revisionQuerySchema,
 } from '@wrongform/builder-core'
 import type { PresenceMember, RealtimeClientMessage, RealtimeServerMessage } from '@wrongform/builder-core'
 import { newId, WfError } from '@wrongform/kernel'
@@ -63,6 +63,7 @@ class DraftConnection {
   readonly #id = newId('wsc')
   readonly #forms = new Map<string, { readonly rev: number; readonly member: PresenceMember }>()
   readonly #dirty = new Set<string>()
+  readonly #comments = new Map<string, string>()
   readonly #showPresence = new Set<string>()
   readonly #renewPresence = new Set<string>()
   readonly #messages: { message: RealtimeClientMessage; bytes: number }[] = []
@@ -116,6 +117,12 @@ class DraftConnection {
       if (state && (rev === undefined || rev > state.rev)) this.#dirty.add(formId)
     }
     if (this.#dirty.size) this.#schedule()
+  }
+
+  showComment(formId: string, commentId: string) {
+    if (!this.#forms.has(formId)) return
+    this.#comments.set(formId, commentId)
+    this.wake(formId)
   }
 
   showPresence(tenantId: string, formId: string) {
@@ -177,6 +184,7 @@ class DraftConnection {
 
   #leave(formId: string) {
     this.#forms.delete(formId)
+    this.#comments.delete(formId)
     this.#dirty.delete(formId)
     this.#showPresence.delete(formId)
     this.#renewPresence.delete(formId)
@@ -193,6 +201,8 @@ class DraftConnection {
     const rev = sinceRev ?? current?.rev
     if (rev === undefined) return
     const tenantId = this.identity.tenantId
+    const commentId = this.#comments.get(formId)
+    this.#comments.delete(formId)
     try {
       const history = await this.options.drafts.getOps(formId, rev)
       if (this.socket.readyState !== WebSocket.OPEN) return
@@ -213,6 +223,7 @@ class DraftConnection {
       if (show && sinceRev === undefined) {
         send(this.socket, { t: 'presence', formId, members: this.presence.roster(tenantId, formId, member) })
       }
+      if (commentId !== undefined) send(this.socket, { t: 'comment', formId, commentId })
       if (sinceRev !== undefined) this.#dirty.add(formId)
     } catch (error) {
       const code = errorCode(error)
@@ -280,8 +291,15 @@ export function createDraftGateway(options: GatewayOptions) {
       const separator = payload.indexOf(':')
       if (separator < 0) return
       const id = formIdSchema.safeParse(payload.slice(0, separator))
-      const rev = revisionQuerySchema.safeParse(payload.slice(separator + 1))
-      if (id.success && rev.success) for (const peer of peers) peer.wake(id.data, Number(rev.data))
+      if (!id.success) return
+      const value = payload.slice(separator + 1)
+      const rev = revisionQuerySchema.safeParse(value)
+      if (rev.success) {
+        for (const peer of peers) peer.wake(id.data, Number(rev.data))
+      } else {
+        const comment = commentIdSchema.safeParse(value)
+        if (comment.success) for (const peer of peers) peer.showComment(id.data, comment.data)
+      }
     }, () => { for (const peer of peers) peer.wake() }), options.subscribePresence(payload => presence.receive(payload), () => {
       for (const peer of peers) peer.refreshPresence()
     })])

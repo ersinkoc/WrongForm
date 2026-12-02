@@ -2,6 +2,8 @@ import { Err, Ok } from '@oxog/vld'
 import type { Result, v } from '@oxog/vld'
 import { createWrongformRequest, csrfFromCookie, WrongformApiError } from '@wrongform/sdk'
 import type { WrongformClientOptions } from '@wrongform/sdk'
+import { formCommentPageSchema, formCommentSchema } from './comment-protocol.js'
+import type { CommentTransport } from './comment-protocol.js'
 import { builderReceipt, draftCheckResultSchema, draftHistorySchema, draftReceiptSchema, draftResponseSchema } from './draft-protocol.js'
 import type { DraftCheckResult } from './draft-protocol.js'
 import { formPublicationResponse } from './publication-protocol.js'
@@ -18,13 +20,14 @@ function browserCsrf(): string | undefined {
 }
 
 export function createHttpBuilderTransport({ formId, csrfToken = browserCsrf, ...options }: HttpBuilderTransportOptions):
-  BuilderTransport & {
+  BuilderTransport & CommentTransport & {
     getDraft(signal: AbortSignal): Promise<Result<BuilderDraft, TransportFailure>>
     checkDraft(signal: AbortSignal): Promise<Result<DraftCheckResult, TransportFailure>>
     publishDraft(input: FormPublicationInput, key: string, signal: AbortSignal): Promise<Result<FormPublicationResponse, TransportFailure>>
   } {
   const send = createWrongformRequest({ ...options, csrfToken })
   const form = `/forms/${encodeURIComponent(formId)}`
+  const comments = `${form}/comments`
   async function decode<T>(request: Promise<Response>, schema: v.Schema<T, unknown, unknown>): Promise<Result<T, TransportFailure>> {
     let response: Response
     try {
@@ -48,6 +51,14 @@ export function createHttpBuilderTransport({ formId, csrfToken = browserCsrf, ..
     publishDraft: (input, key, signal) => decode(send(`${form}/publish`, 'POST', input, signal, {
       acceptStatus: 422, headers: { 'Idempotency-Key': key },
     }), formPublicationResponse),
+    listComments: ({ parentId, cursor }, signal) => {
+      const query = new URLSearchParams({ ...(parentId && { parentId }), ...(cursor && { cursor }) })
+      return decode(send(query.size ? `${comments}?${query}` : comments, 'GET', undefined, signal), formCommentPageSchema)
+    },
+    createComment: (input, key, signal) =>
+      decode(send(comments, 'POST', input, signal, { headers: { 'Idempotency-Key': key } }), formCommentSchema),
+    resolveComment: (id, resolved, signal) =>
+      decode(send(`${comments}/${encodeURIComponent(id)}`, 'PATCH', { resolved }, signal), formCommentSchema),
     getOps: (sinceRev, signal) =>
       decode(send(`${form}/ops?${new URLSearchParams({ sinceRev: String(sinceRev) })}`, 'GET', undefined, signal), draftHistorySchema),
     async submit({ baseRev, ...tx }, signal) {

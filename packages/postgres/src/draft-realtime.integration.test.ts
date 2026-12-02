@@ -1,6 +1,6 @@
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
-import { createWebSocketBuilderTransport, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeServerFrame } from '@wrongform/builder-core'
+import { createHttpBuilderTransport, createWebSocketBuilderTransport, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeServerFrame } from '@wrongform/builder-core'
 import { newId, runCoreMigrations } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -15,6 +15,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers committed dra
     await runCoreMigrations(pool)
     const secret = Buffer.alloc(32, 56)
     const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, secret)
+    await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'forms:comment') WHERE tenant_id = $1 AND id = $2",
+      [tenantId, roleId])
     const start = () => {
       const queue = new PostgresJobQueue(url, () => {})
       return startConfiguredServer({
@@ -47,6 +49,34 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers committed dra
         viewer.send({ t: 'join', formId, sinceRev: 0 })
         await editor.receive('joined').toMatchObject({ rev: 0, missed: [] })
         await viewer.receive('joined').toMatchObject({ rev: 0, missed: [] })
+        const spectator = connectRealtime(secondPort, cookie, origin)
+        await spectator.open()
+        const unsolicited: string[] = []
+        spectator.socket.addEventListener('message', ({ data }) => {
+          const parsed = parseRealtimeServerFrame(data)
+          if (parsed.success && parsed.data.t === 'comment') unsolicited.push(parsed.data.commentId)
+        })
+        try {
+          const transport = createHttpBuilderTransport({ tenantId, formId, csrfToken: () => csrfToken, fetch(input, init) {
+            const headers = new Headers(init?.headers)
+            headers.set('origin', origin)
+            headers.set('cookie', cookie)
+            return fetch(new URL(String(input), `http://127.0.0.1:${firstPort}`), { ...init, headers })
+          } })
+          const signal = AbortSignal.timeout(8_000)
+          const created = await transport.createComment({ body: 'Review the form' }, 'realtime-comment', signal)
+          if (!created.success) expect.unreachable(JSON.stringify(created.error))
+          const commentId = created.data.id
+          const frame = { t: 'comment', formId, commentId } as const
+          await editor.receive('comment').toEqual(frame)
+          await viewer.receive('comment').toEqual(frame)
+          spectator.send({ t: 'ping' })
+          await spectator.receive('pong').toEqual({ t: 'pong' })
+          expect(unsolicited).toEqual([])
+          await expect(transport.listComments({}, signal)).resolves.toMatchObject({ success: true,
+            data: { items: [{ id: commentId, body: 'Review the form' }] } })
+          await expect(transport.getDraft(signal)).resolves.toMatchObject({ success: true, data: { rev: 0 } })
+        } finally { spectator.socket.close() }
         const allowed = newId('nd')
         const selections = [...Array.from({ length: 9 }, () => newId('nd')), allowed, newId('nd')]
         for (const id of selections) editor.send({ t: 'presence', formId, selection: [id], view: 'logic' })

@@ -46,6 +46,7 @@ export async function listComments(tx: SqlExecutor, tenantId: string, formId: st
 
 async function commentChanged(tx: OutboxTransaction, formId: string, commentId: string) {
   await tx.emit('form.comment_changed', { commentId }, { subject: { type: 'form', id: formId } })
+  await tx.query("SELECT pg_catalog.pg_notify('wf_form', $1)", [`${formId}:${commentId}`])
 }
 
 export async function createComment(tx: OutboxTransaction, scope: FormScope, formId: string, schema: FormSchema,

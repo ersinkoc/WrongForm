@@ -1,4 +1,5 @@
 import { Err, Ok } from '@oxog/vld'
+import type { CommentTransport } from './comment-protocol.js'
 import type { Result } from '@oxog/vld'
 import type { RevisionedOp } from '../ops/transform.js'
 import { builderReceipt, draftRequestSchema } from './draft-protocol.js'
@@ -21,7 +22,8 @@ export interface BuilderPresence {
   readonly pageId?: NonNullable<PresenceMember['pageId']>
 }
 
-export interface WebSocketBuilderTransport extends BuilderTransport {
+export interface WebSocketBuilderTransport extends BuilderTransport, CommentTransport {
+  subscribeComments(listener: () => void): () => void
   getDraft(signal: AbortSignal): Promise<Result<BuilderDraft, TransportFailure>>
   checkDraft(signal: AbortSignal): Promise<Result<DraftCheckResult, TransportFailure>>
   publishDraft(input: FormPublicationInput, key: string, signal: AbortSignal): Promise<Result<FormPublicationResponse, TransportFailure>>
@@ -67,6 +69,7 @@ export function createWebSocketBuilderTransport({ createSocket = browserSocket, 
   const http = createHttpBuilderTransport(options)
   const listeners = new Set<() => void>()
   const presenceListeners = new Set<() => void>()
+  const commentListeners = new Set<() => void>()
   const pending = new Map<string, (result: Submit) => void>()
   const history: { readonly items: readonly RevisionedOp[]; readonly bytes: number }[] = []
   let historyBytes = 0
@@ -88,6 +91,10 @@ export function createWebSocketBuilderTransport({ createSocket = browserSocket, 
 
   function notify() {
     for (const listener of listeners) listener()
+  }
+
+  function notifyComments() {
+    for (const listener of commentListeners) listener()
   }
 
   function poll() {
@@ -219,6 +226,7 @@ export function createWebSocketBuilderTransport({ createSocket = browserSocket, 
         presenceChanged = true
         publishPresence()
         notify()
+        notifyComments()
         return
       case 'ops':
         if (head === undefined) return
@@ -237,6 +245,9 @@ export function createWebSocketBuilderTransport({ createSocket = browserSocket, 
         return
       case 'presence':
         if (head !== undefined) showPresence(message.members)
+        return
+      case 'comment':
+        if (head !== undefined) notifyComments()
         return
       case 'pong':
         clearTimeout(pongTimer)
@@ -267,6 +278,13 @@ export function createWebSocketBuilderTransport({ createSocket = browserSocket, 
   return {
     checkDraft: http.checkDraft,
     publishDraft: http.publishDraft,
+    listComments: http.listComments,
+    createComment: http.createComment,
+    resolveComment: http.resolveComment,
+    subscribeComments(listener) {
+      commentListeners.add(listener)
+      return () => { commentListeners.delete(listener) }
+    },
     async getOps(sinceRev, signal) {
       if (signal.aborted) return Err({ code: 'offline' })
       requestedRev = sinceRev
