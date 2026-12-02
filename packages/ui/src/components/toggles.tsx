@@ -3,7 +3,7 @@ import * as RadixCheckbox from '@radix-ui/react-checkbox'
 import * as RadixRadio from '@radix-ui/react-radio-group'
 import * as RadixSwitch from '@radix-ui/react-switch'
 import { useId } from 'react'
-import type { ComponentPropsWithRef, CSSProperties } from 'react'
+import type { ComponentPropsWithRef, CSSProperties, ReactNode } from 'react'
 import type { ChoiceOption } from './select.js'
 import styles from './choices.module.css'
 
@@ -11,8 +11,9 @@ export type CheckboxProps = Omit<ComponentPropsWithRef<typeof RadixCheckbox.Root
 export type SwitchProps = Omit<ComponentPropsWithRef<typeof RadixSwitch.Root>, 'asChild' | 'children'>
 export type RadioGroupProps = Omit<ComponentPropsWithRef<typeof RadixRadio.Root>, 'asChild' | 'children'> & {
   readonly options: readonly ChoiceOption[]
-  readonly appearance?: 'buttons'
+  readonly appearance?: 'buttons' | 'icons'
   readonly columns?: number
+  readonly renderLabel?: (option: ChoiceOption) => ReactNode
 }
 
 export function Checkbox({ className, ...props }: CheckboxProps) {
@@ -39,19 +40,20 @@ function choiceLayout(style: CSSProperties | undefined, columns: number | undefi
   return columns ? { ...style, '--wf-choice-columns': columns } : style
 }
 
-export function RadioGroup({ className, options, appearance, columns, style, ...props }: RadioGroupProps) {
+export function RadioGroup({ className, options, appearance, columns, renderLabel, style, ...props }: RadioGroupProps) {
   const id = useId()
   return (
     <RadixRadio.Root {...props} className={cx(styles.radioGroup, className)} data-appearance={appearance} data-columns={columns}
       style={choiceLayout(style, columns)}>
-      {options.map(({ value, label, disabled }, index) => {
+      {options.map((option, index) => {
+        const { value, label, disabled } = option
         const optionId = `${id}-${index}`
         return (
           <label key={value} className={styles.radioLabel} htmlFor={optionId}>
-            <RadixRadio.Item id={optionId} value={value} disabled={disabled ?? false} className={styles.radio}>
+            <RadixRadio.Item id={optionId} value={value} disabled={disabled ?? false} aria-label={renderLabel ? label : undefined} className={styles.radio}>
               <RadixRadio.Indicator className={styles.radioIndicator} />
             </RadixRadio.Item>
-            {label}
+            {renderLabel ? renderLabel(option) : label}
           </label>
         )
       })}

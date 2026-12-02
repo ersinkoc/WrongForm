@@ -1,24 +1,30 @@
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
-import { RadioGroup } from '@wrongform/ui'
+import { HeartIcon, RadioGroup, StarIcon } from '@wrongform/ui'
 import { NumberControl } from './number-control.js'
 import type { RatingProps } from './types/rating.js'
 import type { ScaleProps } from './types/scale.js'
 
 const glyphs = { star: ' ★', heart: ' ♥', number: '' } as const
+const icons = { star: StarIcon, heart: HeartIcon, number: undefined } as const
 
-function ScoreOptions({ field, min, max, glyph = '' }: {
+function ScoreOptions({ field, min, max, icon = 'number' }: {
   readonly field: FieldRendererProps<unknown, number>
   readonly min: number
   readonly max: number
-  readonly glyph?: string
+  readonly icon?: RatingProps['icon']
 }) {
   const editable = field.mode === 'fill' && field.state.enabled && !field.state.readonly
+  const Icon = icons[icon]
   const options = Array.from({ length: max - min + 1 }, (_value, index) => {
     const value = String(min + index)
-    return { value, label: value + glyph }
+    return { value, label: value + glyphs[icon] }
   })
-  return <RadioGroup {...field.control} appearance="buttons" id={field.ids.input} aria-labelledby={field.ids.label}
+  return <RadioGroup {...field.control} appearance={Icon ? 'icons' : 'buttons'} id={field.ids.input} aria-labelledby={field.ids.label}
     options={options} disabled={!editable} value={field.value === null ? '' : String(field.value)}
+    {...(Icon && { renderLabel: ({ value }: { readonly value: string }) => {
+      const filled = field.value !== null && Number(value) <= field.value
+      return <Icon width={22} height={22} fill={filled ? 'currentColor' : 'none'} data-score-filled={filled || undefined} />
+    } })}
     onValueChange={value => { if (editable) field.onChange(Number(value)) }}
     onBlur={event => {
       if (editable && !event.currentTarget.contains(event.relatedTarget)) field.onBlur()
@@ -26,7 +32,7 @@ function ScoreOptions({ field, min, max, glyph = '' }: {
 }
 
 export function RatingControl(field: FieldRendererProps<RatingProps, number>) {
-  return <ScoreOptions field={field} min={1} max={field.props.max} glyph={glyphs[field.props.icon]} />
+  return <ScoreOptions field={field} min={1} max={field.props.max} icon={field.props.icon} />
 }
 
 function translated(text: Readonly<Record<string, string>> | undefined, locale: string) {

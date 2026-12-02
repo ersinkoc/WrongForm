@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.10.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.11.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -767,10 +767,25 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(draft).toBeVisible()
           const beforeTimePreview = await revision()
           await page.getByRole('tab', { name: 'Preview', exact: true }).click()
-          const rating = page.getByRole('radiogroup', { name: 'Rating', exact: true }).getByRole('radio', { name: '3 ♥', exact: true })
+          await page.getByRole('button', { name: 'Phone', exact: true }).click()
+          const ratingGroup = page.getByRole('radiogroup', { name: 'Rating', exact: true })
+          const rating = ratingGroup.getByRole('radio', { name: '3 ♥', exact: true })
+          const firstRating = ratingGroup.getByRole('radio', { name: '1 ♥', exact: true })
+          const lastRating = ratingGroup.getByRole('radio', { name: '5 ♥', exact: true })
+          expect((await center(firstRating)).y).toBeCloseTo((await center(lastRating)).y, 0)
           await rating.press('Space')
           await browserExpect(rating).toHaveAttribute('aria-checked', 'true')
-          const zero = page.getByRole('radiogroup', { name: 'Scale', exact: true }).getByRole('radio', { name: '0', exact: true })
+          await browserExpect(ratingGroup.locator('[data-score-filled="true"]')).toHaveCount(3)
+          await page.keyboard.down('ArrowRight')
+          try { await browserExpect(ratingGroup.getByRole('radio', { name: '4 ♥', exact: true })).toBeChecked() }
+          finally { await page.keyboard.up('ArrowRight') }
+          await browserExpect(ratingGroup.locator('[data-score-filled="true"]')).toHaveCount(4)
+          const scale = page.getByRole('radiogroup', { name: 'Scale', exact: true })
+          const zero = scale.getByRole('radio', { name: '0', exact: true })
+          const one = scale.getByRole('radio', { name: '1', exact: true })
+          const ten = scale.getByRole('radio', { name: '10', exact: true })
+          expect((await center(zero)).y).toBeCloseTo((await center(one)).y, 0)
+          expect((await center(ten)).y).toBeGreaterThan((await center(one)).y)
           await zero.press('Space')
           await browserExpect(zero).toHaveAttribute('aria-checked', 'true')
           const time = page.getByLabel('Time', { exact: true })

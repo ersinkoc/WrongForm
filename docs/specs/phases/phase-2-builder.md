@@ -479,7 +479,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -574,6 +574,15 @@ interface AiProviderDef {
 - İş: Date-only değeri ortak şema ve Radix takvim açılır paneliyle seç. Ay ve klavye gezinmesini, yıl girişini, isteğe bağlı temizlemeyi ve hafta sonu sınırını bağla.
 - Kabul kriterleri: Artık gün ve ay geçişi doğru çalışır. İzin verilmeyen hafta sonu tarayıcı ve motor tarafından reddedilir. Tarih saat dilimi değişiminden etkilenmez. Önizleme deneme değeri taslak revizyonu yazmaz.
 - Doğrulama: Dondurulmuş kurulum, eklenti conformance, iki saat diliminde yedişer hedef test ve `pnpm verify --maxWorkers=2` ile 1.474 test geçti. Üretim ve Vite Chromium koşuları takvim odağı, ay ve yıl geçişi, 29 Şubat seçimi ve temizlemeyi sınadı. Özel dil etiketiyle takvim axe denetiminden geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a11 — Kompakt derecelendirme ve puan denetimi
+- [x] Durum
+- Bağımlılık: P2-T07a3, P2-T08ad
+- Referans: `04 §7`, `06 §8`, ADR 0160, ADR 0195
+- Dosyalar: Radix RadioGroup, core-fields puan denetimleri, plugin sürümü ve Chromium senaryosu
+- İş: Simge derecelendirmesini erişilebilir yıldız ve kalplerle göster. Puan seçeneklerini genişliğe göre sarılan yatay sıraya al.
+- Kabul kriterleri: 390 px önizlemede beş simge tek sıraya sığar. Seçim ve klavyeyle yön değiştirme dolu simgeleri günceller. Ölçek satıra sarılır ve sıfır puan seçilebilir. Önizleme taslak revizyonunu değiştirmez.
+- Doğrulama: Eklenti conformance, iki Chromium koşusu ve `pnpm verify --maxWorkers=2` ile 1.474 test geçti. Telefon önizlemesinde simge konumları, sarılan sayı satırları, ok tuşuyla değişen puan, seçilen sıfır ve değişmeyen taslak revizyonu doğrulandı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

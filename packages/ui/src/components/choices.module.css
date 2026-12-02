@@ -153,8 +153,8 @@
   .radioGroup[data-columns], .checkboxGroup[data-columns] { display: grid; grid-template-columns: repeat(var(--wf-choice-columns), minmax(0, 1fr)); }
 }
 
-.radioGroup[data-appearance='buttons'] { display: flex; flex-wrap: wrap; gap: var(--wf-space-2); }
-.radioGroup[data-appearance='buttons'] .radioLabel {
+.radioGroup[data-appearance] { display: flex; flex-flow: row wrap; gap: var(--wf-space-2); }
+.radioGroup[data-appearance] .radioLabel {
   position: relative;
   justify-content: center;
   min-inline-size: 2.75rem;
@@ -167,8 +167,9 @@
   font-variant-numeric: tabular-nums;
   font-weight: var(--wf-font-weight-medium);
   cursor: pointer;
+  transition: background-color var(--wf-motion-duration), border-color var(--wf-motion-duration);
 }
-.radioGroup[data-appearance='buttons'] .radio {
+.radioGroup[data-appearance] .radio {
   position: absolute;
   inset: 0;
   inline-size: 100%;
@@ -176,16 +177,25 @@
   opacity: 0;
   cursor: inherit;
 }
+.radioGroup[data-appearance='icons'] .radioLabel { padding-inline: 0; border-color: transparent; background: transparent; }
+.radioGroup[data-appearance='icons'] .radioLabel:has([data-score-filled]) { color: var(--wf-color-primary); }
+.radioGroup[data-appearance] .radioLabel:has(.radio:not(:disabled)):hover {
+  background: color-mix(in srgb, var(--wf-color-primary) 10%, var(--wf-color-surface));
+  border-color: color-mix(in srgb, var(--wf-color-primary) 38%, transparent);
+}
 .radioGroup[data-appearance='buttons'] .radioLabel:has(.radio[data-state='checked']) {
   background: var(--wf-color-primary);
   border-color: var(--wf-color-primary);
   color: var(--wf-color-primary-contrast);
 }
-.radioGroup[data-appearance='buttons'] .radioLabel:has(.radio:focus-visible) {
+.radioGroup[data-appearance='icons'] .radioLabel:has(.radio[data-state='checked']) {
+  background: color-mix(in srgb, var(--wf-color-primary) 10%, var(--wf-color-surface));
+}
+.radioGroup[data-appearance] .radioLabel:has(.radio:focus-visible) {
   outline: 2px solid var(--wf-color-focus);
   outline-offset: 3px;
 }
-.radioGroup[data-appearance='buttons'] .radioLabel:has(.radio:disabled) { cursor: default; }
+.radioGroup[data-appearance] .radioLabel:has(.radio:disabled) { cursor: default; }
 
 .radioIndicator {
   inline-size: 0.75rem;
