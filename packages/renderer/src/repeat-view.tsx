@@ -3,7 +3,7 @@ import { repeatPropsSchema } from '@wrongform/schema'
 import type { NodeId, RepeatNode } from '@wrongform/schema'
 import { AddIcon, Button, ChevronDownIcon, IconButton, Table, TrashIcon } from '@wrongform/ui'
 import type { TableColumn } from '@wrongform/ui'
-import { memo, useRef } from 'react'
+import { memo, useLayoutEffect, useRef } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import type { FormViewProps } from './form-view.js'
 import styles from './renderer.module.css'
@@ -49,6 +49,15 @@ export function RepeatView({ node, state, parent, count, title, description, opt
 }) {
   const { engine, mode, schema, t } = options
   const group = useRef<HTMLFieldSetElement>(null)
+  const pendingFocus = useRef<{ key: RepeatRow['key']; direction: number }>(null)
+  useLayoutEffect(() => {
+    const target = pendingFocus.current
+    if (!target) return
+    pendingFocus.current = null
+    group.current?.querySelector<HTMLButtonElement>(
+      `[data-repeat-key="${CSS.escape(String(target.key))}"][data-repeat-direction="${target.direction}"]`,
+    )?.focus()
+  })
   const props = repeatPropsSchema.safeParse(node.props).data
   const edit = props !== undefined && mode === 'fill' && state.enabled && !state.readonly && props.count === undefined
   const canRemove = edit && count > props.min
@@ -72,11 +81,9 @@ export function RepeatView({ node, state, parent, count, title, description, opt
       return
     }
     const to = row.index + direction
-    if (!canMove || !inRange(to) || !engine.moveRepeatItem(parent, row.index, to).values.length) return
-    const focus = inRange(to + direction) ? direction : -direction
-    requestAnimationFrame(() => group.current?.querySelector<HTMLButtonElement>(
-      `[data-repeat-key="${CSS.escape(String(row.key))}"][data-repeat-direction="${focus}"]`,
-    )?.focus())
+    if (!canMove || !inRange(to)) return
+    pendingFocus.current = { key: row.key, direction: inRange(to + direction) ? direction : -direction }
+    if (!engine.moveRepeatItem(parent, row.index, to).values.length) pendingFocus.current = null
   }
   const actions = (row: RepeatRow) => <RepeatControls rowKey={row.key} index={row.index} label={row.label} count={count}
     canMove={canMove} canRemove={canRemove} t={t} />

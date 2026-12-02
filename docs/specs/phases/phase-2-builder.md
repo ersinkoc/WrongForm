@@ -753,6 +753,7 @@ interface AiProviderDef {
 - [x] Durum
 - Bağımlılık: P2-T07b2
 - Referans: `04 §6.1`, ADR 0150 ve ADR 0230
+- Klavye odağı satırın yeni konumu DOM'a uygulanırken güncellenir.
 - Dosyalar: engine tekrar çalışma durumu, renderer kart ve tablo denetimi, yönetim çevirileri, saf motor ve Chromium testleri
 - İş: Elle yönetilen bir tekrar satırını kayıpsız taşı. Klavye odağını taşıma sonrasında satırda koru. 50 öğeli örneğin React render süresini ölç.
 - Kabul kriterleri: Taşıma bağlı ve iç içe cevapları korur. Sınır, aynı konum ve dinamik tekrar değişiklik üretmez. Yeni sıra hem kart ve tabloda hem gönderim dizisinde doğrulanır. 50 öğeli etkileşimin React render süresi 16 ms sınırına sığar.
