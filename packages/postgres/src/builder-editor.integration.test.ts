@@ -18,6 +18,7 @@ import { withTestDatabase } from './test-database.js'
 
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.25.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
+const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.1.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.1.0', trust: 'core' } as const
 
@@ -570,17 +571,60 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
   expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
 }
 
+async function checkFormValidation(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const initial = await savedEditorDraft(remote)
+  const id = initial.schema.pages[0]?.children[0] ?? expect.unreachable()
+  const saveRules = async (rev: bigint, pattern: string) => {
+    const result = await remote.submit({ txId: newId('tx'), baseRev: Number(rev), source: 'user',
+      ops: [{ opId: newId('op'), op: { kind: 'node.set', nodeId: id, path: ['validations'], value: [
+        { id: 'core-validators/min-length', params: { length: 5 } },
+        { id: 'core-validators/pattern', params: { pattern } },
+        { id: 'core-validators/max-length', params: { length: 1 }, when: 'false' },
+      ] } }],
+    }, AbortSignal.timeout(10_000))
+    expect(result).toMatchObject({ success: true, data: { rev: Number(rev + 1n), rejected: [] } })
+  }
+  await saveRules(initial.rev, '[')
+  expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({
+    success: true, data: { valid: false, issues: expect.arrayContaining([expect.objectContaining({ code: 'expr.regex_unsafe' })]) },
+  })
+  await saveRules(initial.rev + 1n, '^WF-[0-9]+$')
+  expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
+  const publication = await remote.publishDraft({ expectedDraftRev: Number(initial.rev + 2n) },
+    'validator-fixture', AbortSignal.timeout(10_000))
+  expect(publication).toMatchObject({ success: true, data: { pluginLock: { 'core-validators': validators.version } } })
+
+  await page.reload()
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  await page.getByRole('button', { name: 'Test form flow', exact: true }).click()
+  const input = page.getByRole('textbox', { name: 'Short text', exact: true })
+  const submit = page.getByRole('button', { name: 'Test submission', exact: true })
+  await input.fill('abc')
+  await submit.click()
+  await browserExpect(page.getByText('Enter at least 5 characters.', { exact: true })).toBeVisible()
+  await browserExpect(page.getByText('Use the requested format.', { exact: true })).toBeVisible()
+  await input.fill('WF-1234')
+  await submit.click()
+  await browserExpect(page.getByText('Test submission passed.', { exact: true })).toBeVisible()
+  await browserExpect(page.getByText('Enter at most 1 characters.', { exact: true })).toHaveCount(0)
+  expect((await savedEditorDraft(remote)).rev).toBe(initial.rev + 2n)
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
   ['production', 'repeats'], ['vite', 'repeats'],
   ['production', 'content blocks'], ['vite', 'content blocks'],
+  ['production', 'validation rules'], ['vite', 'validation rules'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-builder-editor-'))
   try {
-    const plugins = mode === 'production' ? [fields, functions, localeDefaults, display] : [fields, localeDefaults, display]
+    const plugins = mode === 'production' ? [fields, functions, localeDefaults, display, validators] : [fields, localeDefaults, display, validators]
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
     await Promise.all(plugins.map(plugin =>
       symlink(fileURLToPath(new URL(`../../../plugins/${plugin.id}/`, import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction'),
@@ -675,6 +719,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'content blocks') {
             await checkFormContent(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'validation rules') {
+            await checkFormValidation(page, draft, remote)
             expect(errors).toEqual([])
             return
           }

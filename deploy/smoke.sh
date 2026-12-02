@@ -52,6 +52,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["core-display", []],
     ["core-fields", []],
     ["core-functions", []],
+    ["core-validators", []],
     ["locale-en", []],
     ["notify-smtp", []],
   ])

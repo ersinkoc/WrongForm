@@ -422,6 +422,9 @@ importers:
       '@wrongform/plugin-core-functions':
         specifier: workspace:*
         version: link:../plugins/core-functions
+      '@wrongform/plugin-core-validators':
+        specifier: workspace:*
+        version: link:../plugins/core-validators
       '@wrongform/plugin-locale-en':
         specifier: workspace:*
         version: link:../plugins/locale-en
@@ -852,6 +855,19 @@ importers:
 
   plugins/core-functions:
     dependencies:
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
+
+  plugins/core-validators:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
       '@wrongform/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk

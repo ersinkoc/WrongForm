@@ -14,6 +14,7 @@
     "@wrongform/plugin-core-display": "workspace:*",
     "@wrongform/plugin-core-fields": "workspace:*",
     "@wrongform/plugin-core-functions": "workspace:*",
+    "@wrongform/plugin-core-validators": "workspace:*",
     "@wrongform/plugin-locale-en": "workspace:*",
     "@wrongform/plugin-notify-smtp": "workspace:*"
   }

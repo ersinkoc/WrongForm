@@ -180,6 +180,8 @@ interface ValidationRef {
 }
 ```
 
+`core-validators/min-length` ve `core-validators/max-length` Unicode kod noktalarıyla sayılan `length` alır. `core-validators/min` ve `core-validators/max` dahil sayısal `limit` alır. `core-validators/pattern` sabit, güvenli `pattern` metniyle eşler. Bkz. [ADR 0233](../adr/0233-core-scalar-validators.md).
+
 ### 6.1 Repeat
 
 ```ts
