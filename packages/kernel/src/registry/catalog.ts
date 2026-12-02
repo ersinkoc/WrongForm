@@ -1,4 +1,4 @@
-import type { AuthProviderDef, NotifyChannelDef } from '@wrongform/plugin-sdk'
+import type { AiProviderDef, AuthProviderDef, NotifyChannelDef } from '@wrongform/plugin-sdk'
 import { Registry } from './registry.js'
 import type { Contribution, EnabledPluginIds } from './registry.js'
 import type { JobDefinition } from '../jobs/definition.js'
@@ -14,11 +14,12 @@ export const registryNames = [
 ] as const
 
 export type RegistryName = (typeof registryNames)[number]
-export type RegistryCatalog = Readonly<Record<Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels'>, Registry<Contribution>>> & {
+export type RegistryCatalog = Readonly<Record<Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders'>, Registry<Contribution>>> & {
   readonly jobs: Registry<JobDefinition>
   readonly httpRoutes: Registry<PluginHttpRoute>
   readonly authProviders: Registry<AuthProviderDef>
   readonly notifyChannels: Registry<NotifyChannelDef>
+  readonly aiProviders: Registry<AiProviderDef>
 }
 
 export function createRegistryCatalog(enabledPluginIds: EnabledPluginIds): RegistryCatalog {

@@ -1,5 +1,5 @@
 import type {
-  AuthProviderDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
+  AiProviderDef, AuthProviderDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
   PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
@@ -20,7 +20,7 @@ import type { PluginKvStorage } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
-const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels'] as const
+const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders'] as const
 type StandardRegistryName = Exclude<RegistryName, (typeof specializedOrClientOnly)[number]>
 const nonstandard: ReadonlySet<RegistryName> = new Set(specializedOrClientOnly)
 
@@ -62,6 +62,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly kv?: PluginKvContext
   readonly authProviders?: { register<Config>(definition: AuthProviderDef<Config>): void }
   readonly notifyChannels?: { register<Config, Recipient>(definition: NotifyChannelDef<Config, Recipient>): void }
+  readonly aiProviders?: { register<Config>(definition: AiProviderDef<Config>): void }
   readonly passwords?: PasswordVerifier
   readonly totp?: TotpProvider
   readonly magicLinks?: MagicLinkIdentity
@@ -139,7 +140,7 @@ export function createServerContext(
     }
   }
 
-  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels'>, definition: T): void {
+  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders'>, definition: T): void {
     requireSetup()
     if (reloading) registries[name].registerForReload(id, definition)
     else registries[name].register(id, definition)
@@ -323,6 +324,18 @@ export function createServerContext(
     ...(totp ? { totp } : {}),
     ...(magicLinks ? { magicLinks } : {}),
     ...(notify ? { notify } : {}),
+    ...(manifest.contributes.includes('aiProviders') ? {
+      aiProviders: Object.freeze({
+        register<Config>(definition: AiProviderDef<Config>) {
+          requireSetup()
+          if (typeof definition?.chat !== 'function' || typeof definition.listModels !== 'function' || typeof definition.configSchema?.safeParse !== 'function') {
+            throw new WfError('plugin.invalid_contribution', 'Expected an AI provider with chat, models and a configuration schema')
+          }
+          if (reloading) registries.aiProviders.registerForReload(id, definition)
+          else registries.aiProviders.register(id, definition)
+        },
+      }),
+    } : {}),
     ...(manifest.contributes.includes('notifyChannels') ? {
       notifyChannels: Object.freeze({
         register<Config, Recipient>(definition: NotifyChannelDef<Config, Recipient>) {

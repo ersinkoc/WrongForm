@@ -1,0 +1,122 @@
+import { v } from '@oxog/vld'
+import { createRegistryCatalog, createServerContext, parsePluginManifest, ServiceRegistry, WfError } from '@wrongform/kernel'
+import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
+import { expect, test, vi } from 'vitest'
+import { createAiGateway } from './gateway.js'
+import type { AiGatewayDependencies } from './gateway.js'
+
+const manifest = parsePluginManifest({ id: 'fixture-ai', version: '1.0.0', engine: '*', trust: 'platform', author: 'WrongForm', license: 'MIT',
+  displayName: { en: 'Fixture AI' }, description: { en: 'Local test messages' }, entries: {}, integrity: {}, contributes: ['aiProviders'], permissions: [] })
+const scope = { tenantId: 'enabled', requestId: 'test-request' }
+const request: AiChatRequest = { feature: 'builder.generate', messages: [{ role: 'user', content: 'Make a contact form' }], stream: true }
+const config = v.strictObject({ key: v.string().min(1) })
+
+function fixture(output: () => AsyncIterable<AiChunk>, overrides: Partial<AiGatewayDependencies> = {}) {
+  const registries = createRegistryCatalog(tenantId => new Set(tenantId === 'enabled' ? [manifest.id] : []))
+  const { context, seal } = createServerContext(manifest, registries, new ServiceRegistry())
+  const chat = vi.fn<(configuration: v.infer<typeof config>, request: AiChatRequest & { model: string }) => AsyncIterable<AiChunk>>(output)
+  context.aiProviders?.register({ name: 'chat', configSchema: config, async listModels() { return [] }, chat })
+  seal()
+  const settle = vi.fn<Awaited<ReturnType<AiGatewayDependencies['reserve']>>['settle']>(async () => {})
+  const reserve = vi.fn(async () => ({ settle }))
+  const resolveTarget = vi.fn(async () => ({ provider: `${manifest.id}/chat`, model: 'fixture-model', configuration: { key: 'synthetic' } }))
+  const prepare = vi.fn(async () => ({ ...request, messages: [{ role: 'user' as const, content: 'Prepared request' }] }))
+  const gateway = createAiGateway({ registries, resolveTarget, reserve, prepare, ...overrides })
+  return { gateway, chat, settle, reserve, resolveTarget, prepare }
+}
+
+async function collect(stream: AsyncIterable<AiChunk>) {
+  const result: AiChunk[] = []
+  for await (const chunk of stream) result.push(chunk)
+  return result
+}
+
+test('normalizes text, tool fragments, cumulative usage and terminal accounting', async () => {
+  const { gateway, chat, settle, reserve, prepare } = fixture(async function* () {
+    yield { type: 'usage', inputTokens: 10, outputTokens: 0 }
+    yield { type: 'text', delta: 'Drafting' }
+    yield { type: 'toolCall', id: 'call-one', name: 'propose_changes', inputDelta: '{' }
+    yield { type: 'toolCall', id: 'call-one', inputDelta: '}' }
+    yield { type: 'usage', inputTokens: 10, outputTokens: 5 }
+    yield { type: 'done' }
+    yield { type: 'text', delta: 'Outside the completed response' }
+  })
+  const output = await collect(gateway.chat(scope, request))
+  expect(output).toEqual([
+    { type: 'text', delta: 'Drafting' }, { type: 'toolCall', id: 'call-one', name: 'propose_changes', inputDelta: '{' },
+    { type: 'toolCall', id: 'call-one', inputDelta: '}' }, { type: 'usage', inputTokens: 10, outputTokens: 5 }, { type: 'done' },
+  ])
+  expect(chat).toHaveBeenCalledExactlyOnceWith({ key: 'synthetic' }, expect.objectContaining({ model: 'fixture-model', messages: [{ role: 'user', content: 'Prepared request' }] }))
+  expect(prepare).toHaveBeenCalledExactlyOnceWith(scope, request)
+  expect(reserve).toHaveBeenCalledExactlyOnceWith(scope, { provider: `${manifest.id}/chat`, model: 'fixture-model' }, expect.any(Object))
+  expect(settle).toHaveBeenCalledExactlyOnceWith({ status: 'completed', usage: { inputTokens: 10, outputTokens: 5 } })
+})
+
+test('rejects disabled providers, invalid configuration and full quotas before calling the provider', async () => {
+  async function* output(): AsyncIterable<AiChunk> { yield { type: 'done' } }
+  const disabled = fixture(output)
+  await expect(collect(disabled.gateway.chat({ ...scope, tenantId: 'disabled' }, request))).rejects.toMatchObject({ code: 'ai.provider_unavailable' })
+  expect(disabled.reserve).not.toHaveBeenCalled()
+  expect(disabled.chat).not.toHaveBeenCalled()
+  const invalid = fixture(output, { resolveTarget: async () => ({ provider: `${manifest.id}/chat`, model: 'fixture-model', configuration: {} }) })
+  await expect(collect(invalid.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'validation.ai_configuration' })
+  expect(invalid.chat).not.toHaveBeenCalled()
+  const full = fixture(output, { reserve: async () => { throw new WfError('quota.ai_tokens', 'Monthly capacity exhausted') } })
+  await expect(collect(full.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'quota.ai_tokens' })
+  expect(full.chat).not.toHaveBeenCalled()
+})
+
+test('settles an interrupted stream once and retains accounted usage', async () => {
+  const { gateway, settle } = fixture(async function* () {
+    yield { type: 'usage', inputTokens: 12, outputTokens: 0 }
+    yield { type: 'text', delta: 'First chunk' }
+    yield { type: 'done' }
+  })
+  for await (const chunk of gateway.chat(scope, request)) {
+    expect(chunk).toEqual({ type: 'text', delta: 'First chunk' })
+    break
+  }
+  expect(settle).toHaveBeenCalledExactlyOnceWith({ status: 'cancelled', usage: { inputTokens: 12, outputTokens: 0 } })
+})
+
+test('preserves the caller abort signal through preparation and settles cancelled usage', async () => {
+  const { gateway, chat, settle } = fixture(async function* () {
+    yield { type: 'usage', inputTokens: 2, outputTokens: 0 }
+    yield { type: 'text', delta: 'First chunk' }
+    yield { type: 'done' }
+  })
+  const controller = new AbortController()
+  const consume = async () => {
+    for await (const chunk of gateway.chat(scope, { ...request, signal: controller.signal })) {
+      expect(chunk.type).toBe('text')
+      controller.abort()
+    }
+  }
+  await expect(consume()).rejects.toMatchObject({ name: 'AbortError' })
+  expect(chat).toHaveBeenCalledExactlyOnceWith(expect.any(Object), expect.objectContaining({ signal: controller.signal }))
+  expect(settle).toHaveBeenCalledExactlyOnceWith({ status: 'cancelled', usage: { inputTokens: 2, outputTokens: 0 } })
+})
+
+test('masks provider errors and rejects incomplete streams', async () => {
+  const failing = fixture(async function* () {
+    yield { type: 'usage', inputTokens: 8, outputTokens: 0 }
+    throw new Error('Private upstream response')
+  })
+  await expect(collect(failing.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'ai.provider_failed', message: 'The AI provider could not complete the request' })
+  expect(failing.settle).toHaveBeenCalledExactlyOnceWith({ status: 'failed', usage: { inputTokens: 8, outputTokens: 0 } })
+  const incomplete = fixture(async function* () { yield { type: 'text', delta: 'Partial response' } })
+  await expect(collect(incomplete.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'ai.provider_failed' })
+  expect(incomplete.settle).toHaveBeenCalledExactlyOnceWith({ status: 'failed', usage: undefined })
+})
+
+test('keeps recorded usage when the provider sends an invalid continuation', async () => {
+  const rollback = fixture(async function* () {
+    yield { type: 'usage', inputTokens: 10, outputTokens: 5 }
+    yield { type: 'usage', inputTokens: 10, outputTokens: 4 }
+  })
+  await expect(collect(rollback.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'ai.provider_failed' })
+  expect(rollback.settle).toHaveBeenCalledExactlyOnceWith({ status: 'failed', usage: { inputTokens: 10, outputTokens: 5 } })
+  const missingTool = fixture(async function* () { yield { type: 'toolCall', id: 'unknown-call', inputDelta: '{}' } })
+  await expect(collect(missingTool.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'ai.provider_failed' })
+  expect(missingTool.settle).toHaveBeenCalledExactlyOnceWith({ status: 'failed', usage: undefined })
+})

@@ -284,6 +284,7 @@ interface AiGateway {
 - Sağlayıcı seçimi tenant ayarlarından (`tenants.settings.ai = { provider, model, fallbackModel? }`), sağlayıcı eklentileri `aiProviders` registry'sinde.
 - Bu fazda iki sağlayıcı eklentisi: `ai-openai` (OpenAI uyumlu her uç; `baseUrl` ayarlanabilir: OpenAI, OpenRouter, DeepSeek, GLM, vLLM, Ollama'nın OpenAI uyumlu ucu) ve `ai-anthropic`.
 - Her çağrı: kota kontrolü (`usage_counters`, metrik `ai_tokens`), `ai.beforeRequest` hook'u (Faz 5'te PII maskeleme eklentisi), çağrı, `ai_usage` kaydı (maliyet: model fiyat tablosu `ai-gateway/pricing.json`, platform admin tarafından güncellenebilir).
+- Gateway etkin tenant katkısını ve sağlayıcı konfigürasyonunu doğrular. İstek hazırlığı sonrası kota rezervasyonu yapar. Metin ve tool call parçaları akarken biriken usage son tamamlamadan önce muhasebeleştirilir. Erken bitiş, iptal ve sağlayıcı hatası rezervasyona bildirilir. Bkz. [ADR 0271](../../adr/0271-ai-gateway-stream.md).
 
 ```ts
 interface AiProviderDef {
@@ -1637,11 +1638,41 @@ interface AiProviderDef {
 
 ### P2-T16 — AI gateway ve sağlayıcılar
 - [ ] Durum
-- Bağımlılık: Faz 1
+- Bağımlılık: Faz 1, P2-T16a, P2-T16b, P2-T16c, P2-T16d
 - Referans: §2.11, `03 §8`
 - Dosyalar: `apps/server/src/services/ai/{gateway,pricing,quota,usage}.ts`, `plugins/ai-openai/*`, `plugins/ai-anthropic/*`
 - İş: gateway, sağlayıcı registry'si, streaming normalizasyonu (metin, tool call, usage), kota ve kullanım kaydı, tenant AI ayar ekranı (sağlayıcı, model, anahtar — sır olarak), bağlantı testi düğmesi.
 - Kabul kriterleri: Sahte sağlayıcıyla (test eklentisi) streaming, tool call ve kota aşımı testleri; gerçek sağlayıcılar için kayıtlı yanıt (fixture) testleri.
+
+### P2-T16a — Tenant sağlayıcısı ve ortak AI akışı
+- [x] Durum
+- Bağımlılık: Faz 1
+- Referans: §2.11, `06 §4`, `phase-5-ai §2.1`, ADR 0271
+- Dosyalar: Eklenti sağlayıcı kaydı ve AI gateway, sahte sağlayıcı senaryosu
+- İş: Etkin sağlayıcıyı seç, config'i vld ile doğrula, çağrı hazırlığı ve rezervasyon arayüzünü çalıştır. Metin, araç, usage ve bitiş parçalarını ortak akışa bağla.
+- Kabul kriterleri: Etkin olmayan provider çağrılmaz. Kota reddi sağlayıcıya ulaşmaz. Hata, bitiş ve erken tüketici ayrılışı rezervasyonu bir kez sonuçlandırır.
+- Doğrulama: 12 hedef test tenant etkinliği, config şeması, metin, parçalı tool call, birikimli usage, kota reddi, kesilme ve tek hesaplaşmayı ağ erişimsiz doğruladı. `pnpm verify --maxWorkers=2` 1.646 testle ve SDK API raporu temiz geçti.
+
+### P2-T16b — Postgres AI kota ve maliyet kaydı
+- [ ] Durum
+- Bağımlılık: P2-T16a
+- Referans: §2.11, `03 §8`
+- İş: Plan kotası, eşzamanlı rezervasyon, kullanım ve model fiyatı. Etkin tenant ayarı ve sağlayıcı sırlarını bağla.
+- Kabul kriterleri: Eşzamanlı istekler kotayı aşamaz. Kullanım maliyeti tenant'a yazılır. Gizli anahtar ve prompt kullanım kaydında yer almaz.
+
+### P2-T16c — OpenAI uyumlu ve Anthropic sağlayıcıları
+- [ ] Durum
+- Bağımlılık: P2-T16a
+- Referans: §2.11, `06 §4`
+- İş: Belirtilen sağlayıcıları tanımlı eklenti ve ağ izinleriyle ekle. Metin, tool call ve usage protokollerini normalize et.
+- Kabul kriterleri: Kayıtlı streaming ve hata yanıtları gerçek istemci koduyla sınanır.
+
+### P2-T16d — Kuruluş AI ayarları ve bağlantı denetimi
+- [ ] Durum
+- Bağımlılık: P2-T16b, P2-T16c
+- Referans: §2.11, `07 §4.8`
+- İş: Yetkili kuruluş kullanıcısı sağlayıcıyı, modeli ve sırrı seçer. Bağlantı ve kota durumunu görür.
+- Kabul kriterleri: Sır sonradan okunamaz. Bağlantı denetimi ve akış seçilen etkin sağlayıcıyı kullanır.
 
 ### P2-T17 — Builder AI
 - [ ] Durum

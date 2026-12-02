@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { v } from '@oxog/vld'
 import { createRegistryCatalog } from '../registry/catalog.js'
 import { ServiceRegistry } from '../services/registry.js'
 import { createServerContext } from './context.js'
@@ -38,6 +39,21 @@ test('provides only declared server contribution facades and assigns plugin owne
   expect(Reflect.get(context, Symbol.toStringTag)).toBeUndefined()
   expect(Object.getPrototypeOf(context)).toBeNull()
   expect('validators' in context).toBe(false)
+})
+
+test('validates AI provider registration within the declared plugin lifecycle', async () => {
+  const registries = createRegistryCatalog(tenant => tenant === 'enabled' ? new Set([manifest.id]) : new Set())
+  const source = { ...manifest, contributes: ['aiProviders' as const] }
+  const { context, seal } = createServerContext(source, registries, new ServiceRegistry())
+  const provider = { name: 'chat', configSchema: v.object({ key: v.string() }), async listModels() { return [] },
+    async *chat() { yield { type: 'done' as const } } }
+  expect(() => context.aiProviders?.register({ ...provider, chat: undefined } as unknown as typeof provider))
+    .toThrow(expect.objectContaining({ code: 'plugin.invalid_contribution' }))
+  context.aiProviders?.register(provider)
+  expect(await registries.aiProviders.forTenant('enabled')).toMatchObject([{ fullName: `${manifest.id}/chat`, pluginId: manifest.id }])
+  expect(await registries.aiProviders.forTenant('disabled')).toEqual([])
+  seal()
+  expect(() => context.aiProviders?.register(provider)).toThrow(expect.objectContaining({ code: 'plugin.registration_closed' }))
 })
 
 test('closing registration and revoking the context also affect cached methods', async () => {
