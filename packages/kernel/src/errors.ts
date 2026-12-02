@@ -37,6 +37,7 @@ function problemStatus(code: ErrorCode): readonly [number, string] {
   if (code === 'http.invalid_json') return [400, 'Bad Request']
   if (code === 'http.body_too_large') return [413, 'Content Too Large']
   if (code === 'http.unsupported_media_type') return [415, 'Unsupported Media Type']
+  if (code === 'link.closed') return [410, 'Gone']
   if (code.endsWith('.not_found')) return [404, 'Not Found']
   if (code === 'auth.unauthenticated' || code === 'auth.invalid_credentials' || code === 'auth.invalid_mfa' || code === 'auth.invalid_magic_link') {
     return [401, 'Unauthorized']

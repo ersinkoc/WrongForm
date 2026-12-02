@@ -51,7 +51,7 @@ interface RuntimeBootstrap {
 }
 ```
 
-`runtime.bootstrap` hook'u bu yükü değiştirebilir. Oturum süresi: `saveAndResume.ttlDays` veya (kapalıysa) 24 saat hareketsizlik.
+`runtime.bootstrap` hook'u tema token'larını ve UI mesajlarını değiştirebilir. Oturum ve yayın verisi sabit kalır. Bkz. [ADR 0312](../../adr/0312-public-session-bootstrap.md). Oturum süresi: `saveAndResume.ttlDays` veya (kapalıysa) 24 saat hareketsizlik.
 
 **Draft ve devam:** `PUT /sessions/:id/draft` (istemci 2 sn debounce, sayfa geçişinde hemen). "E-postama devam linki gönder" → `resume_token` üretilir, e-postayla `/r/:resumeToken` gönderilir. `/r/:token` aynı oturumu yeni bir `sessionToken` ile açar (eski token geçersiz olur).
 
@@ -342,7 +342,7 @@ interface ThemeTokens {
 - Doğrulama: Beş PostgreSQL testi, kurulum RLS denetimi, sekiz migration testi, Drizzle eşlemesi, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T02b — Anonim oturum başlangıcı ve bootstrap
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02b1, P3-T02b2
 - Referans: §2.2, `07 §4.5`
 - İş: Bağlantı, başlangıç hook'u, hız limiti, dil, prefill ve yayınlanmış sürüm bootstrap'ı.
@@ -357,7 +357,7 @@ interface ThemeTokens {
 - Doğrulama: Yedi PostgreSQL testi, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T02b2 — Oturum başlangıç API'si ve bootstrap
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02b2a, P3-T02b2b
 - Referans: §2.2, `07 §4.5`, `04 §8`
 - İş: Hız limiti, başlangıç ve bootstrap hook'ları, izinli URL prefill, tema ve kilitli eklenti katkıları.
@@ -372,10 +372,13 @@ interface ThemeTokens {
 - Doğrulama: Eski kayıt yükseltmesi dahil 17 hedef test, RLS kurulum denetimi, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T02b2b — Oturum uç noktası ve yayın bootstrap'ı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02b2a
-- Referans: §2.2, `07 §4.5`, `04 §8`
+- Referans: §2.2, §2.4, `07 §4.5`, `04 §8`, ADR 0312
+- Dosyalar: Önizleme DTO, respondent HTTP ve bootstrap hizmeti, PostgreSQL/HTTP testi
 - İş: Anonim başlangıç rotası, IP ve link limitleri, hook'lar ve doğrulanmış yayın katkıları.
+- Kabul kriterleri: Yönetim oturumu olmadan yayın bootstrap'ı alınır. IP ve link limitleri uygulanır. Hook veto olduğunda kayıt oluşmaz. Yalnız kilit sürümüyle eşleşen runtime bundle döner.
+- Doğrulama: Beş PostgreSQL/HTTP testi, gerçek PostgreSQL hız limiti ve hook veto geri alımı, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T02c — Oturumu ve taslağı tekrar aç
 - [ ] Durum

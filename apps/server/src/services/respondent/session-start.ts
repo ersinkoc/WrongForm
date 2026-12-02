@@ -1,36 +1,36 @@
 import { createOpaqueToken, digestOpaqueToken, newId } from '@wrongform/kernel'
 import type { DatabasePools } from '@wrongform/kernel'
+import type { RespondentLinkContext } from '../../api/schemas/respondent.js'
 import { lockPublishedLinkForm, resolveIdentifiedAccessLink } from '../links/access-link.js'
 import type { AccessLinkLocation, AccessLinkResolution } from '../links/access-link.js'
 import { encodeLinkPrefill } from '../links/link-records.js'
 import { selectRuntimeLocale } from '../links/runtime-locale.js'
 import { prepareRespondentValues } from './link-context.js'
-import type { RespondentLinkContext } from './link-context.js'
 
 const dayMs = 86_400_000
 const lastIsoTime = Date.parse('9999-12-31T23:59:59.999Z')
 
 type OpenLink = Extract<AccessLinkResolution, { kind: 'open' }>
+export interface PreparedRespondent {
+  readonly link: OpenLink['link']
+  readonly form: OpenLink['form']
+  readonly session: {
+    readonly id: string
+    readonly locale: string
+    readonly nowAnchor: Date
+    readonly expiresAt: Date
+    readonly initialValues: OpenLink['link']['prefill']
+    readonly lockedKeys: readonly string[]
+    readonly linkContext: RespondentLinkContext
+  }
+}
+
 export type RespondentStart =
   | Exclude<AccessLinkResolution, OpenLink>
   | { readonly kind: 'version_changed' }
-  | {
-    readonly kind: 'started'
-    readonly token: string
-    readonly link: OpenLink['link']
-    readonly form: OpenLink['form']
-    readonly session: {
-      readonly id: string
-      readonly locale: string
-      readonly nowAnchor: Date
-      readonly expiresAt: Date
-      readonly initialValues: OpenLink['link']['prefill']
-      readonly lockedKeys: readonly string[]
-      readonly linkContext: RespondentLinkContext
-    }
-  }
+  | (PreparedRespondent & { readonly kind: 'started'; readonly token: string })
 
-export function startRespondentSession({ database, location, expectedVersionId, now, requestedLocale, acceptLanguage, urlPrefill = {} }: {
+export function startRespondentSession({ database, location, expectedVersionId, now, requestedLocale, acceptLanguage, urlPrefill = {}, prepare }: {
   readonly database: DatabasePools
   readonly location: AccessLinkLocation
   readonly expectedVersionId: string
@@ -38,6 +38,7 @@ export function startRespondentSession({ database, location, expectedVersionId, 
   readonly requestedLocale: string | null
   readonly acceptLanguage: string | null
   readonly urlPrefill?: Readonly<Record<string, string>>
+  readonly prepare?: (respondent: PreparedRespondent) => Promise<void>
 }): Promise<RespondentStart> {
   const { tenantId, linkId } = location
   return database.withTenant(tenantId, async tx => {
@@ -52,6 +53,8 @@ export function startRespondentSession({ database, location, expectedVersionId, 
     const expiresAt = new Date(Math.min(now.getTime() + lifetime, lastIsoTime))
     const values = prepareRespondentValues(form.schema, link.prefill, link.lockedKeys, urlPrefill)
     const id = newId('rs')
+    const session = { id, locale, nowAnchor: now, expiresAt, ...values }
+    await prepare?.({ link, form, session })
     const token = id + '.' + createOpaqueToken()
     await tx.query(`
       INSERT INTO core.respondent_sessions
@@ -60,8 +63,6 @@ export function startRespondentSession({ database, location, expectedVersionId, 
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text::jsonb,$9,$10,$11,$7,$7,$12::text::jsonb)
     `, [id, tenantId, form.id, form.versionId, linkId, digestOpaqueToken(token), now, encodeLinkPrefill(values.initialValues),
       values.lockedKeys, locale, expiresAt, encodeLinkPrefill(values.linkContext)])
-    return { kind: 'started', token, link, form, session: {
-      id, locale, nowAnchor: now, expiresAt, ...values,
-    } }
+    return { kind: 'started', token, link, form, session }
   })
 }

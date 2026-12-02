@@ -1,0 +1,35 @@
+import { v } from '@oxog/vld'
+import { dataKeySchema, formSchema, localeSchema, pluginIdSchema } from '@wrongform/kernel'
+import { accessLinkLocatorSchema, validLinkText } from './access-links.js'
+import { formIdSchema } from './forms.js'
+
+const date = v.iso.datetime({ offset: true })
+export const respondentSessionIdSchema = v.string().regex(/^rs_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const initialValues = v.record(v.json<unknown>())
+export const respondentLinkContextSchema = v.strictObject({ prefill: initialValues, url: v.record(v.string()) })
+export type RespondentLinkContext = v.infer<typeof respondentLinkContextSchema>
+
+const urlValue = v.string().max(4_096).refine(validLinkText, 'Invalid URL value.')
+export const startRespondentSchema = v.strictObject({
+  link: accessLinkLocatorSchema,
+  locale: localeSchema.exactOptional(),
+  prefill: v.record(dataKeySchema, urlValue).exactOptional(),
+  pow: v.record(v.json<unknown>()).exactOptional(),
+})
+
+const runtimeBundle = v.strictObject({
+  id: pluginIdSchema, version: v.string(), runtimeUrl: v.string(), integrity: v.string(),
+})
+export const runtimePresentationSchema = v.strictObject({
+  theme: v.record(v.json<unknown>()),
+  messages: v.record(v.string()),
+})
+export const respondentBootstrapSchema = runtimePresentationSchema.extend({
+  session: v.strictObject({ id: respondentSessionIdSchema, nowAnchor: date, timezone: v.string(), locale: localeSchema, expiresAt: date }),
+  form: v.strictObject({ id: formIdSchema, versionId: v.string(), version: v.number().int().positive(), title: v.string(), schema: formSchema }),
+  registry: v.strictObject({ plugins: v.array(runtimeBundle) }),
+  initialValues, linkContext: respondentLinkContextSchema, lockedKeys: v.array(dataKeySchema),
+  verified: v.strictObject({ email: v.string().exactOptional(), phone: v.string().exactOptional() }),
+})
+export const startedRespondentSchema = v.strictObject({ sessionToken: v.string(), bootstrap: respondentBootstrapSchema })
+export type RespondentBootstrap = v.infer<typeof respondentBootstrapSchema>

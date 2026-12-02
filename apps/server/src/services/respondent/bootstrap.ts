@@ -1,0 +1,48 @@
+import { v } from '@oxog/vld'
+import { WfError } from '@wrongform/kernel'
+import type { ClientPluginBundle, DatabasePools, WrongformKernel } from '@wrongform/kernel'
+import { respondentBootstrapSchema, runtimePresentationSchema } from '../../api/schemas/respondent.js'
+import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
+import { pluginBundleUrl } from '../../http/import-map.js'
+import type { PreparedRespondent } from './session-start.js'
+
+export async function respondentPresentation(database: DatabasePools, tenantId: string, formId: string) {
+  const [row] = await database.withTenant(tenantId, tx => tx.query(`
+    SELECT t.settings, theme.tokens
+    FROM core.forms f
+    JOIN core.tenants t ON t.id = f.tenant_id AND t.status = 'active'
+    LEFT JOIN core.themes theme ON theme.tenant_id = f.tenant_id AND theme.id = f.theme_id
+    WHERE f.tenant_id = $1 AND f.id = $2 AND f.deleted_at IS NULL
+  `, [tenantId, formId]))
+  if (!row) throw new WfError('forms.not_found', 'The form was not found')
+  const { timezone, branding } = storedTenantSettings.parse(row.settings)
+  const { primary, primaryContrast } = branding
+  const tokens = row.tokens === null ? {} : v.record(v.json<unknown>()).parse(row.tokens)
+  const theme = { ...(primary && { primary }), ...(primaryContrast && { primaryContrast }), ...tokens }
+  return { theme, timezone }
+}
+
+export function lockedRuntimeBundles(bundles: readonly ClientPluginBundle[], lock: Readonly<Record<string, string>>, development: boolean) {
+  return bundles.filter(bundle => bundle.entry === 'runtime' && Object.hasOwn(lock, bundle.pluginId) && lock[bundle.pluginId] === bundle.version)
+    .map(bundle => ({ id: bundle.pluginId, version: bundle.version, runtimeUrl: pluginBundleUrl(bundle, development), integrity: bundle.integrity }))
+}
+
+export async function createRespondentBootstrap({ link, form, session }: PreparedRespondent, {
+  timezone, theme, plugins, hooks, requestId,
+}: Awaited<ReturnType<typeof respondentPresentation>> & {
+  readonly plugins: ReturnType<typeof lockedRuntimeBundles>
+  readonly hooks: WrongformKernel['hooks']
+  readonly requestId: string
+}) {
+  const { id, title, versionId, version, schema } = form
+  const bootstrap = respondentBootstrapSchema.parse({
+    session: { id: session.id, timezone, locale: session.locale, nowAnchor: session.nowAnchor.toISOString(), expiresAt: session.expiresAt.toISOString() },
+    form: { id, versionId, version, title, schema }, registry: { plugins }, theme, messages: {}, verified: {},
+    initialValues: session.initialValues, linkContext: session.linkContext, lockedKeys: session.lockedKeys,
+  })
+  const { payload } = await hooks.run('runtime.bootstrap', {
+    form: { id, title }, version: { id: versionId, version }, link: { id: link.id, kind: link.kind }, payload: bootstrap,
+  }, { tenantId: link.tenantId, requestId })
+  const presentation = runtimePresentationSchema.safeParse({ theme: payload.theme ?? theme, messages: payload.messages ?? {} })
+  return presentation.success ? { ...bootstrap, ...presentation.data } : bootstrap
+}

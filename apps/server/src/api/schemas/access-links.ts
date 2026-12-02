@@ -1,8 +1,13 @@
 import { v } from '@oxog/vld'
 import { dataKeySchema, magicLinkRequestSchema } from '@wrongform/kernel'
 import { formIdSchema, formSlugSchema } from './forms.js'
+import { slugSchema as tenantSlugSchema } from './platform-tenancy.js'
 
 export const accessLinkIdSchema = v.string().regex(/^lnk_(?:public_frm_)?[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const accessLinkLocatorSchema = v.union([
+  v.strictObject({ tenantSlug: tenantSlugSchema, slug: formSlugSchema }),
+  v.strictObject({ token: v.string().regex(/^[A-Za-z0-9_-]{43}$/u) }),
+])
 export const accessLinkKindSchema = v.enum(['public', 'single_use', 'personal', 'expiring'])
 const date = v.iso.datetime({ offset: true })
 const submissionLimit = v.number().int().positive().max(2_147_483_647)

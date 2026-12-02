@@ -55,3 +55,4 @@ export { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-r
 export { createAuditRoute } from './api/audit.js'
 
 export { startRespondentSession } from './services/respondent/session-start.js'
+export { createRespondentStartRoute } from './services/respondent/session-routes.js'

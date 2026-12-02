@@ -24,6 +24,7 @@ import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createFormLinkRoutes } from './services/links/link-routes.js'
 import { createRuntimeLinkRoutes } from './services/links/runtime-link-routes.js'
+import { createRespondentStartRoute } from './services/respondent/session-routes.js'
 import { createAiPriceRoutes } from './services/ai/price-routes.js'
 import { createBuilderAiRoutes } from './services/ai/builder-routes.js'
 import { createTenantAi } from './services/ai/tenant-ai.js'
@@ -194,7 +195,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         ...(telemetry && { telemetry }),
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
-        routes: [shared.route, assets.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests }), ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),
+        routes: [shared.route, assets.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests }),
+          createRespondentStartRoute({ database, kernel, development: options.development === true }), ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),
           createTotpStatusRoute(kernel, sessions),
           createAuthProvidersRoute(kernel, () => hookLogger.warn({}, 'Sign-in email availability check failed')),
           ...createMagicLinkRoutes(kernel, platformNotificationsAvailable),

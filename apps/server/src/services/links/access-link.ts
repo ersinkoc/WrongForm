@@ -3,15 +3,8 @@ import { v } from '@oxog/vld'
 import type { FormSchema, Text } from '@wrongform/builder-core'
 import { migrateSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
-import { accessLinkKindSchema } from '../../api/schemas/access-links.js'
-import { formSlugSchema } from '../../api/schemas/forms.js'
-import { slugSchema as tenantSlugSchema } from '../../api/schemas/platform-tenancy.js'
+import { accessLinkKindSchema, accessLinkLocatorSchema } from '../../api/schemas/access-links.js'
 
-const tokenSchema = v.string().regex(/^[A-Za-z0-9_-]{43}$/u)
-const locatorSchema = v.union([
-  v.strictObject({ tenantSlug: tenantSlugSchema, slug: formSlugSchema }),
-  v.strictObject({ token: tokenSchema }),
-])
 const closedReason = v.enum(['form_closed', 'paused', 'revoked', 'not_open', 'expired', 'limit_reached'])
 const identity = v.strictObject({ tenantId: v.string(), linkId: v.string() })
 const rowSchema = identity.extend({
@@ -60,7 +53,7 @@ export interface AccessLinkLocation {
 }
 
 export async function identifyAccessLink(database: DatabasePools, input: unknown): Promise<AccessLinkLocation | undefined> {
-  const parsed = locatorSchema.safeParse(input)
+  const parsed = accessLinkLocatorSchema.safeParse(input)
   if (!parsed.success) return
   const locator = parsed.data
   const [row] = await database.withPlatform('tenancy', sql => 'token' in locator

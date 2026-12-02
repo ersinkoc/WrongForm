@@ -1,12 +1,5 @@
-import { v } from '@oxog/vld'
 import { dataKeySchema } from '@wrongform/kernel'
 import type { FormSchema } from '@wrongform/builder-core'
-
-export const respondentLinkContextSchema = v.strictObject({
-  prefill: v.record(v.json<unknown>()),
-  url: v.record(v.string()),
-})
-export type RespondentLinkContext = v.infer<typeof respondentLinkContextSchema>
 
 export function prepareRespondentValues(schema: FormSchema, prefill: Readonly<Record<string, unknown>>,
   configuredLocks: readonly string[], urlPrefill: Readonly<Record<string, string>>) {

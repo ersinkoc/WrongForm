@@ -351,6 +351,8 @@ Yönetim link listesi varsayılan public bağlantı ve ardından en yeni tokenl�
 
 Toplu istek JSON `recipients` veya RFC 4180 `csv` metni, isteğe bağlı kullanım aralığı/sınırı ve `sendEmail` alır. Bir grupta en çok 200 benzersiz alıcı, e-posta seçilirse 20 alıcı vardır. İlk yanıttaki `items` her oluşturulan kaydı, adresi ve teslim durumunu taşır. Tekrarda adres boş, teslim durumu `replayed` olur. Bağlantılar kurulumda kaydedilen public origin'i kullanır. Bkz. [ADR 0307](../adr/0307-bulk-personal-form-links.md). Yönetim paneli sonucu `email,name,url,delivery` sütunlarıyla indirir. Bkz. [ADR 0308](../adr/0308-download-personal-form-links.md).
 
+Anonim başlangıç `201` ile yeni oturum kanıtı ve sürüme bağlı bootstrap döndürür. Kapalı bağlantı `410 link.closed`, bilinmeyen bağlantı `404`, işlem sırasında değişen yayın `409 conflict.form_version` döndürür. IP ve bağlantı hız limiti uygulanır. Bkz. [ADR 0312](../adr/0312-public-session-bootstrap.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 | Metot ve yol | İzin |
