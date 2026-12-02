@@ -8,7 +8,7 @@ import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { privateFileResponse, unavailableFile } from './private-file-response.js'
 import { createPrivateFileLinks, fileLinkResponses, fileLinkSchema } from './private-file-links.js'
 import { respondentFileIdSchema } from './tus-protocol.js'
-import type { UploadStorage } from './upload-records.js'
+import { uploadStorageFor, uploadStorageNames, type UploadStorageSelection } from './upload-records.js'
 
 const fileIdParameter: HttpParameter = { in: 'path', name: 'fileId', required: true, schema: respondentFileIdSchema }
 const sessionParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: respondentSessionIdSchema }
@@ -20,11 +20,12 @@ const privateFileSchema = fileLinkSchema.extend({
 export function createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl }: {
   readonly database: DatabasePools
   readonly kernel: TenantManagementKernel
-  readonly storage: UploadStorage
+  readonly storage: UploadStorageSelection
   readonly masterKey: Uint8Array
   readonly publicUrl: string
 }): readonly HttpRoute[] {
-  const links = createPrivateFileLinks(storage.driver, masterKey, publicUrl)
+  const links = createPrivateFileLinks(storage, masterKey, publicUrl)
+  const adapters = uploadStorageNames(storage)
   const withScope = withFormScope(kernel)
 
   const download: Pick<HttpRoute, 'path' | 'parameters' | 'handler'> = {
@@ -39,12 +40,14 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
       const grant = links.verify(fileId, expiry ?? null, signature ?? null, now)
       if (!grant) return unavailableFile()
       const [row] = await database.withTenant(grant.tenantId, tx => tx.query(`
-        SELECT f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256
+        SELECT f.adapter, f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256
         FROM core.files f JOIN core.tenants t ON t.id = f.tenant_id AND t.status = 'active'
-        WHERE f.tenant_id = $1 AND f.id = $2 AND f.adapter = $3 AND f.status = 'clean' AND f.sha256 IS NOT NULL
-      `, [grant.tenantId, fileId, storage.name]))
+        WHERE f.tenant_id = $1 AND f.id = $2 AND f.adapter = ANY($3::text[]) AND f.status = 'clean' AND f.sha256 IS NOT NULL
+      `, [grant.tenantId, fileId, adapters]))
       if (!row) return unavailableFile()
-      return privateFileResponse(request, storage.driver, privateFileSchema.parse(row), grant)
+      const file = privateFileSchema.parse(row)
+      const driver = uploadStorageFor(storage, file.adapter)?.driver
+      return driver ? privateFileResponse(request, driver, file, grant) : unavailableFile()
     },
   }
   return [{
@@ -58,10 +61,10 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
       return withRespondentSession(database, sessionId, request.headers.get('authorization'), now, async (tx, respondent) => {
         const { tenantId } = respondent.link
         const [file] = await tx.query(`
-          SELECT storage_key AS "storageKey", name, mime FROM core.files
-          WHERE tenant_id = $1 AND id = $2 AND adapter = $3 AND status = 'clean' AND sha256 IS NOT NULL
+          SELECT adapter, storage_key AS "storageKey", name, mime FROM core.files
+          WHERE tenant_id = $1 AND id = $2 AND adapter = ANY($3::text[]) AND status = 'clean' AND sha256 IS NOT NULL
             AND owner_type = 'respondent_session' AND owner_id = $4 AND respondent_session_id = $4
-        `, [tenantId, fileId, storage.name, respondent.session.id])
+        `, [tenantId, fileId, adapters, respondent.session.id])
         return links.issue(tx, file, { tenantId, fileId }, new URL(request.url).searchParams.get('disposition'), now)
       })
     },
@@ -74,13 +77,13 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
       return withScope(async (tx, scope) => {
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
         const [file] = await tx.query(`
-          SELECT f.storage_key AS "storageKey", f.name, f.mime FROM core.files f
+          SELECT f.adapter, f.storage_key AS "storageKey", f.name, f.mime FROM core.files f
           JOIN core.respondent_sessions s ON s.tenant_id = f.tenant_id AND s.id = f.respondent_session_id
           JOIN core.forms a ON a.tenant_id = s.tenant_id AND a.id = s.form_id AND a.deleted_at IS NULL
           JOIN core.workspaces w ON w.tenant_id = a.tenant_id AND w.id = a.workspace_id AND w.archived_at IS NULL
-          WHERE f.tenant_id = $1 AND f.id = $2 AND f.adapter = $3 AND f.status = 'clean' AND f.sha256 IS NOT NULL
+          WHERE f.tenant_id = $1 AND f.id = $2 AND f.adapter = ANY($3::text[]) AND f.status = 'clean' AND f.sha256 IS NOT NULL
             AND f.owner_type = 'submission' AND ($4::text[] IS NULL OR w.id = ANY($4))
-        `, [scope.tenantId, fileId, storage.name, workspaces])
+        `, [scope.tenantId, fileId, adapters, workspaces])
         return links.issue(tx, file, { tenantId: scope.tenantId, fileId }, new URL(request.url).searchParams.get('disposition'), scope.now)
       })
     },

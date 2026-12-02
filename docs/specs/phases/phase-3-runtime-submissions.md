@@ -137,6 +137,7 @@ interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stre
 - S3 ve Azure, kabul edilen tus parçalarını geçici önekte ofset sırasıyla saklar. Aynı ofsetin tekrarında yalnız o parça değişir. Bkz. [ADR 0352](../../adr/0352-private-object-storage-staging.md).
 - S3 özel bucket, SDK kimlik zinciri, boyut doğrulaması ve 8 MiB parçalı kalıcı yazım kullanır. Bkz. [ADR 0353](../../adr/0353-private-s3-storage-driver.md).
 - Azure özel container içinde her kalıcı aktarım için ayrı blok kimlikleri kullanır ve tam uzunluk doğrulanınca blok listesini işler. Bkz. [ADR 0354](../../adr/0354-private-azure-blob-driver.md).
+- Yeni yüklemeler kurulumdaki varsayılan sürücüye gider. Önceki aktarım ve dosyalar kayıtlı sürücüsünden açılır. Bkz. [ADR 0355](../../adr/0355-installation-file-storage-selection.md).
 - **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`. Dolduran, geçerli taslak oturumundaki kendi `clean` ekine bağlantı alabilir. Yönetim API’si gönderiye atanmış ek için formun arşivlenmemiş çalışma alanında `submissions:read` arar. İmzalı uygulama adresi her erişimde etkin tenantı, dosyanın güncel durumunu ve depodaki boyutunu denetler.
 - Form editörünün içerik görseli ve çizim artalanı, formun çalışma alanına ait 8 MiB sınırındaki özel PNG, JPEG ve WebP dosyalarıdır. Yayın erişimi sürüme sabitlenir. Bkz. [ADR 0350](../../adr/0350-workspace-form-media.md).
 - `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
@@ -921,9 +922,24 @@ interface ThemeTokens {
 
 ### P3-T05b2e4 — Bulut sürücülerini kurulumda seçme
 - [ ] Durum
-- Bağımlılık: P3-T05b2e2, P3-T05b2e3
-- Referans: §2.6, `06 §4`, ADR 0352
+- Bağımlılık: P3-T05b2e4a, P3-T05b2e4b
+- Referans: §2.6, `06 §4`, ADR 0352, ADR 0355
 - Kabul kriterleri: Kurulum seçilen sürücüyle korumalı tus aktarımı, devam ve tamamlama yapabilir. Yerel varsayılan kullanılabilir kalır. İmzalı indirme aynı yetki ve içerik durumunu doğrular.
+
+### P3-T05b2e4a — Mevcut dosyayı kayıtlı sürücüden açma
+- [x] Durum
+- Bağımlılık: P3-T05b2e2, P3-T05b2e3
+- Referans: §2.6, ADR 0355
+- Dosyalar: `apps/server/src/services/files/*`, PostgreSQL aktarım ve erişim testleri
+- Kabul kriterleri: Yeni aktarım varsayılan sürücüyü kullanır. Önceden başlatılmış aktarım, özel indirme, editör görselleri ve mevcut temizlik işleri dosyada kayıtlı sürücüyü kullanır. Bilinmeyen sürücülü nesneye erişim verilmez.
+- Doğrulama: 9 gerçek PostgreSQL testi, 1.791 genel test ve SDK API raporu geçti. Varsayılan değişiminde kesik yükleme, yetkili aralık okuma, eski editör ve yayın görselleri, ayrıca temizlik özgün sürücü üzerinden doğrulandı.
+
+### P3-T05b2e4b — Bulut depolarını kurulum yapılandırmasına bağlama
+- [ ] Durum
+- Bağımlılık: P3-T05b2e4a
+- Referans: §2.6, `phase-1 §2.2`, ADR 0355
+- Dosyalar: kurulum doğrulama ve env yükleme, `apps/server/src/configured-server.ts`, `deploy/*`, çalışma alanı kilidi ve Compose testi
+- Kabul kriterleri: Yerel kurulum varsayılan kalır. Açıkça yapılandırılan S3 ve Azure sürücüleri tus aktarımını tamamlar ve yetkili imzalı indirme çalışır. Eksik seçili yapılandırma sessizce başka sağlayıcıya geçmez.
 
 ### P3-T05b2f — Geçici aktarım ve sahipsiz dosya temizliği
 - [x] Durum

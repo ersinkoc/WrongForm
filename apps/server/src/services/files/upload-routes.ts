@@ -6,7 +6,7 @@ import { locateRespondentSession, unavailableRespondentSession, withLocatedRespo
 import { createUploadFinalizer, type UploadCompletion } from './upload-finalize.js'
 import { readUploadChunk } from './tus-body.js'
 import { parseTusCreation, parseTusPatch, requireTusVersion, respondentFileIdSchema, tusCapabilities, TusProtocolError, tusVersion } from './tus-protocol.js'
-import { appendUpload, readUploadRecord, removeRespondentAttachment, reserveUpload, terminateUpload, uploadIdSchema, type UploadStorage } from './upload-records.js'
+import { appendUpload, readUploadRecord, removeRespondentAttachment, reserveUpload, terminateUpload, uploadIdSchema, uploadStorageFor, type UploadStorageSelection } from './upload-records.js'
 
 const path = '/api/public/v1/uploads'
 const resource = `${path}/{id}` as const
@@ -70,7 +70,7 @@ const resourceFailures = {
 export function createRespondentUploadRoutes({ database, requests, storage, completion, stagingCleanup }: {
   readonly database: DatabasePools
   readonly requests: RequestContextStore
-  readonly storage: UploadStorage
+  readonly storage: UploadStorageSelection
   readonly completion?: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>
   readonly stagingCleanup?: (tenantId: string, uploadId: string) => Promise<void>
 }): readonly HttpRoute[] {
@@ -152,8 +152,10 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
         const id = uploadIdSchema.parse(params.id)
         const appended = await withLocatedRespondentSession(database, proof, now, async (tx, respondent) => {
           const record = await readUploadRecord(tx, respondent, id, now, true)
-          const next = await appendUpload(tx, respondent, storage, record, offset, bytes)
-          return finalize ? finalize(tx, respondent, storage, next) : { record: next }
+          const existing = uploadStorageFor(storage, record.adapter)
+          if (!existing) throw new WfError('plugin.unavailable', 'The upload storage is unavailable')
+          const next = await appendUpload(tx, respondent, existing, record, offset, bytes)
+          return finalize ? finalize(tx, respondent, existing, next) : { record: next }
         })
         await cleanupAfterCommit(proof.tenantId, appended)
         return uploadState(appended, 204, requestId)

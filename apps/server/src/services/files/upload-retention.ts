@@ -1,11 +1,11 @@
 import { v } from '@oxog/vld'
 import type { DatabasePools, PluginJobQueue, WorkerJobQueue } from '@wrongform/kernel'
-import { uploadIdSchema, uploadStagingKey, type UploadStorage } from './upload-records.js'
+import { uploadIdSchema, uploadStagingKey, uploadStorageFor, uploadStorageNames, type UploadStorage, type UploadStorageSelection } from './upload-records.js'
 
 const jobName = 'core.files.removeOrphanUploads'
 const batchSize = 100
 const jobPayload = v.strictObject({ kind: v.literal('cron') })
-const candidateSchema = v.strictObject({ id: uploadIdSchema, tenantId: v.string() })
+const candidateSchema = v.strictObject({ id: uploadIdSchema, tenantId: v.string(), adapter: v.string() })
 const recordSchema = v.strictObject({ fileId: v.string(), storageKey: v.string() })
 type Queue = Pick<PluginJobQueue, 'configureCron' | 'work'> & Pick<WorkerJobQueue, 'ensureQueue'>
 
@@ -13,7 +13,7 @@ const expiredRespondentUploads = `
   FROM core.uploads u
   JOIN core.files f ON f.tenant_id = u.tenant_id AND f.id = u.file_id
   JOIN core.respondent_sessions s ON s.tenant_id = u.tenant_id AND s.id = u.owner_session_id
-  WHERE f.adapter = $1 AND u.expires_at <= $2 AND s.expires_at <= $2
+  WHERE f.adapter = ANY($1::text[]) AND u.expires_at <= $2 AND s.expires_at <= $2
     AND f.owner_type = 'respondent_session' AND f.owner_id = s.id AND f.respondent_session_id = s.id
 `
 
@@ -23,7 +23,7 @@ async function removeOrphan(database: DatabasePools, storage: UploadStorage, cut
       SELECT f.id AS "fileId", f.storage_key AS "storageKey" ${expiredRespondentUploads}
       AND u.id = $3 AND u.tenant_id = $4
       FOR UPDATE OF u, f, s SKIP LOCKED
-    `, [storage.name, cutoff, id, tenantId])
+    `, [[storage.name], cutoff, id, tenantId])
     if (!row) return
     const { fileId, storageKey } = recordSchema.parse(row)
     const [removedUpload] = await tx.query(`
@@ -39,12 +39,13 @@ async function removeOrphan(database: DatabasePools, storage: UploadStorage, cut
   })
 }
 
-export async function startOrphanUploadCleanupWorker(database: DatabasePools, queue: Queue, storage: UploadStorage | undefined,
+export async function startOrphanUploadCleanupWorker(database: DatabasePools, queue: Queue, storage: UploadStorageSelection | undefined,
   enabled: boolean, report: () => void) {
   if (!enabled || !storage) {
     await queue.configureCron(jobName, null, 'core')
     return async () => {}
   }
+  const adapters = uploadStorageNames(storage)
   await queue.ensureQueue(jobName)
   await queue.configureCron(jobName, '30 4 * * *', 'core')
   return queue.work(jobName, async ({ data, signal }) => {
@@ -56,14 +57,16 @@ export async function startOrphanUploadCleanupWorker(database: DatabasePools, qu
     for (;;) {
       signal.throwIfAborted()
       const candidates = await database.withPlatform('jobs', tx => tx.query(`
-        SELECT u.id, u.tenant_id AS "tenantId" ${expiredRespondentUploads}
+        SELECT u.id, u.tenant_id AS "tenantId", f.adapter ${expiredRespondentUploads}
         AND u.id > $3 ORDER BY u.id LIMIT $4
-      `, [storage.name, cutoff, cursor, batchSize]))
+      `, [adapters, cutoff, cursor, batchSize]))
       for (const candidate of candidates) {
         signal.throwIfAborted()
-        const { tenantId, id } = candidateSchema.parse(candidate)
+        const { tenantId, id, adapter } = candidateSchema.parse(candidate)
         cursor = id
-        try { await removeOrphan(database, storage, cutoff, tenantId, id) } catch { report() }
+        const original = uploadStorageFor(storage, adapter)
+        if (!original) continue
+        try { await removeOrphan(database, original, cutoff, tenantId, id) } catch { report() }
       }
       if (candidates.length < batchSize) return
     }

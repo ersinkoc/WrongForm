@@ -4,8 +4,9 @@ import { request as nodeRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
+import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, type DatabasePool, type DatabasePools } from '@wrongform/kernel'
-import { createFileAccessRoutes, createHttpApp, createLocalStorage, createRespondentUploadRoutes, createSessionAuthenticator, createUploadStagingCleanup, identifyAccessLink, startRespondentSession, startServer, startOrphanUploadCleanupWorker, startUploadStagingCleanupWorker, type HttpApp } from '@wrongform/server'
+import { createFileAccessRoutes, createFormMediaRoutes, createHttpApp, createLocalStorage, createRespondentMediaRoute, createRespondentUploadRoutes, createSessionAuthenticator, createUploadStagingCleanup, identifyAccessLink, startRespondentSession, startServer, startOrphanUploadCleanupWorker, startUploadStagingCleanupWorker, type HttpApp } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
@@ -18,6 +19,7 @@ png.writeUInt32BE(hidden.length - 4, 33)
 png.writeUInt32BE(crc32(hidden), 37 + hidden.length)
 const origin = 'https://forms.example.test'
 const collection = '/api/public/v1/uploads'
+const linkResponse = v.object({ url: v.string() })
 
 function uploadMetadata(fieldKey: string, name: string, mime: string, replaceFileId?: string) {
   return Object.entries({ fieldKey, name, mime, ...(replaceFileId && { replaceFileId }) }).map(([key, value]) => `${key} ${Buffer.from(value).toString('base64')}`).join(',')
@@ -30,19 +32,28 @@ function createRequest(token: string, fieldKey: string, name: string, mime: stri
   }, body: new Uint8Array(bytes) })
 }
 
+interface FixtureStorage {
+  readonly name: string
+  readonly driver: ReturnType<typeof createLocalStorage>
+  readonly additional?: ReadonlyMap<string, FixtureStorage>
+}
+
 interface UploadFixture {
   readonly app: HttpApp
   readonly pool: DatabasePool
   readonly database: DatabasePools
   readonly databaseUrl: string
   readonly tenantId: string
-  readonly storage: { readonly name: string; readonly driver: ReturnType<typeof createLocalStorage> }
+  readonly storage: FixtureStorage
+  readonly storageRoot: string
+  readonly createApp: (storage: FixtureStorage) => HttpApp
   readonly token: string
   readonly sessionId: string
   readonly otherToken: string
   readonly otherSessionId: string
   readonly issue: () => Promise<{ token: string; sessionId: string }>
   readonly cookie: string
+  readonly csrfToken: string
   readonly roleId: string
   readonly formId: string
 }
@@ -52,7 +63,7 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
   try { await withTestDatabase(async ({ pool, url: databaseUrl }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 143)
-    const { database, tenantId, formId, cookie, roleId } = await seedRealtimeForm(pool, masterKey)
+    const { database, tenantId, formId, cookie, csrfToken, roleId } = await seedRealtimeForm(pool, masterKey)
     const versionId = newId('fv')
     const base = emptySchema('en')
     const fields = [
@@ -88,7 +99,7 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
       const authorization = kernel.authorization ?? expect.unreachable('Missing tenant authorization')
       const authenticate = createSessionAuthenticator({ sessions: createIdentitySessions(database, { masterKey }),
         resolvePermissions: authorization.resolvePermissions })
-      const app = createHttpApp({
+      const createApp = (storage: FixtureStorage) => createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate }, rateLimiter: { consume: async () => ({ allowed: true, limit: 600, remaining: 600, resetAfterMs: 60_000 }) },
         routes: [
@@ -96,10 +107,12 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
             ...(cleanupStaging && { stagingCleanup: createUploadStagingCleanup(database, storage) }),
           }),
           ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: origin }),
+          ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: origin }),
+          createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: origin }),
         ],
       })
-      await use({ app, pool, database, databaseUrl, storage, tenantId, token: respondent.token, sessionId: respondent.sessionId,
-        otherToken: stranger.token, otherSessionId: stranger.sessionId, issue, cookie, roleId, formId })
+      await use({ app: createApp(storage), createApp, pool, database, databaseUrl, storage, storageRoot: root, tenantId, token: respondent.token, sessionId: respondent.sessionId,
+        otherToken: stranger.token, otherSessionId: stranger.sessionId, issue, cookie, csrfToken, roleId, formId })
     } finally { await kernel.stop() }
   }) } finally { await rm(root, { recursive: true, force: true }) }
 }
@@ -136,6 +149,86 @@ test.runIf(databaseEnabled)('pins the sanitized private bytes and outbox to the 
     const audit = await pool.query(`SELECT type, COUNT(*)::int AS count FROM core.outbox
       WHERE tenant_id = $1 AND type LIKE 'file.%' GROUP BY type ORDER BY type`, [tenantId])
     expect(audit).toEqual([{ type: 'file.accepted', count: 1 }, { type: 'file.rejected', count: 2 }, { type: 'file.uploaded', count: 4 }])
+  }))
+
+test.runIf(databaseEnabled)('finishes and reads files on their original driver after changing the default', { timeout: 20_000 }, () =>
+  withUploadFixture(false, async ({ app, createApp, pool, storage, storageRoot, tenantId, token, sessionId }) => {
+    const initial = createRequest(token, 'attachment', 'original.bin', 'application/octet-stream', Buffer.from('old'))
+    initial.headers.set('Upload-Length', '7')
+    const started = await app.fetch(initial)
+    expect(started.status).toBe(201)
+    const location = started.headers.get('Location') ?? expect.unreachable('Missing partial upload')
+    const other = { name: 's3', driver: createLocalStorage(join(storageRoot, 'secondary')) }
+    const switched = createApp({ ...other, additional: new Map([[storage.name, storage]]) })
+    const resumed = await switched.fetch(new Request(origin + location, { method: 'PATCH', headers: {
+      Authorization: 'Bearer ' + token, 'Tus-Resumable': '1.0.0', 'Upload-Offset': '3',
+      'Content-Length': '4', 'Content-Type': 'application/offset+octet-stream',
+    }, body: 'byte' }))
+    expect(resumed.status).toBe(204)
+    expect(resumed.headers.get('Upload-Offset')).toBe('7')
+    const firstId = resumed.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing file ID')
+    const issue = (api: HttpApp, fileId: string) => api.fetch(new Request(
+      `${origin}/api/public/v1/sessions/${sessionId}/attachments/${fileId}/url`, { headers: { Authorization: 'Bearer ' + token } }))
+    const link = await issue(switched, firstId)
+    expect(link.status).toBe(200)
+    const { url } = linkResponse.parse(await link.json())
+    const download = await switched.fetch(new Request(url, { headers: { Range: 'bytes=2-5' } }))
+    expect(download.status).toBe(206)
+    expect(await download.text()).toBe('dbyt')
+    expect((await issue(createApp(other), firstId)).status).toBe(404)
+    expect((await createApp(other).fetch(new Request(url))).status).toBe(404)
+
+    const created = await switched.fetch(createRequest(token, 'attachment', 'new.bin', 'application/octet-stream', Buffer.from('new')))
+    expect(created.status).toBe(201)
+    const secondId = created.headers.get('X-WF-File-Id')
+    const objects = await pool.query(`
+      SELECT f.id, f.adapter, f.storage_key, u.staged_deleted_at IS NOT NULL AS cleared FROM core.files f
+      JOIN core.uploads u ON u.tenant_id = f.tenant_id AND u.file_id = f.id
+      WHERE f.tenant_id = $1 AND f.id IN ($2, $3) ORDER BY f.id
+    `, [tenantId, firstId, secondId])
+    const older = objects.find(row => row.id === firstId)
+    const newer = objects.find(row => row.id === secondId)
+    expect(older).toMatchObject({ adapter: 'local', cleared: true })
+    expect(newer).toMatchObject({ adapter: 's3', cleared: true })
+    if (typeof older?.storage_key !== 'string' || typeof newer?.storage_key !== 'string') expect.unreachable('Missing stored object')
+    else {
+      expect(await storage.driver.head(older.storage_key)).toEqual({ size: 7 })
+      expect(await other.driver.head(older.storage_key)).toBeNull()
+      expect(await other.driver.head(newer.storage_key)).toEqual({ size: 3 })
+    }
+  }, true))
+
+test.runIf(databaseEnabled)('retains the editor and published media on their original driver', { timeout: 20_000 }, () =>
+  withUploadFixture(false, async ({ app, createApp, pool, storage, storageRoot, tenantId, cookie, csrfToken, formId, token, sessionId }) => {
+    const media = `${origin}/api/v1/forms/${formId}/media`
+    const createImage = (api: HttpApp, name: string) => api.fetch(new Request(media, {
+      method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'image/png', 'Content-Length': String(original.length), 'X-WF-Filename': name },
+      body: new Uint8Array(original),
+    }))
+    const uploaded = await createImage(app, 'old.png')
+    expect(uploaded.status).toBe(201)
+    const { file: { fileId } } = v.object({ file: v.object({ fileId: v.string() }) }).parse(await uploaded.json())
+    await pool.query(`
+      INSERT INTO core.form_version_media (tenant_id, form_id, version_id, file_id)
+      SELECT tenant_id, id, current_version_id, $3 FROM core.forms WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, formId, fileId])
+    const switched = createApp({
+      name: 's3', driver: createLocalStorage(join(storageRoot, 'secondary')), additional: new Map([[storage.name, storage]]),
+    })
+    expect((await createImage(switched, 'new.png')).status).toBe(201)
+    const list = await switched.fetch(new Request(media, { headers: { Cookie: cookie } }))
+    expect(list.status).toBe(200)
+    const { items } = v.object({ items: v.array(v.object({ name: v.string() })) }).parse(await list.json())
+    expect(items).toHaveLength(2)
+    expect(items).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'old.png' }), expect.objectContaining({ name: 'new.png' })]))
+    const preview = await switched.fetch(new Request(`${media}/${fileId}/url`, { headers: { Cookie: cookie } }))
+    expect(preview.status).toBe(200)
+    const published = await switched.fetch(new Request(`${origin}/api/public/v1/sessions/${sessionId}/media/${fileId}/url`, {
+      headers: { Authorization: 'Bearer ' + token },
+    }))
+    expect(published.status).toBe(200)
+    const { url } = linkResponse.parse(await published.json())
+    expect(Buffer.from(await (await switched.fetch(new Request(url))).arrayBuffer())).toEqual(original)
   }))
 
 test.runIf(databaseEnabled)('issues scoped links to clean attachments and serves their verified bytes', { timeout: 20_000 }, () =>
@@ -323,7 +416,10 @@ test.runIf(databaseEnabled)('retains the original until the verified canonical o
   }))
 
 test.runIf(databaseEnabled)('runs optional orphan cleanup only after both deadlines and protects locked and durable files', { timeout: 40_000 }, () =>
-  withUploadFixture(false, async ({ app, pool, database, databaseUrl, storage, tenantId, issue }) => {
+  withUploadFixture(false, async ({ app, pool, database, databaseUrl, storage, storageRoot, tenantId, issue }) => {
+    const selected = {
+      name: 's3', driver: createLocalStorage(join(storageRoot, 'secondary')), additional: new Map([[storage.name, storage]]),
+    }
     async function storedFixture(uploadHours: number, sessionHours: number, durable = false) {
       const { token, sessionId } = await issue()
       const uploaded = await app.fetch(createRequest(token, 'attachment', 'notes.txt', 'text/plain', Buffer.from('file')))
@@ -357,11 +453,11 @@ test.runIf(databaseEnabled)('runs optional orphan cleanup only after both deadli
     }
     try {
       await queue.start()
-      const inactive = await startOrphanUploadCleanupWorker(database, queue, storage, false, () => {})
+      const inactive = await startOrphanUploadCleanupWorker(database, queue, selected, false, () => {})
       expect(await schedules()).toEqual([])
       expect(await rows()).toHaveLength(5)
       await inactive()
-      const active = await startOrphanUploadCleanupWorker(database, queue, storage, true, () => {})
+      const active = await startOrphanUploadCleanupWorker(database, queue, selected, true, () => {})
       try {
         expect(await schedules()).toEqual([{ cron: '30 4 * * *', timezone: 'UTC' }])
         await pool.transaction(async tx => {
@@ -383,7 +479,7 @@ test.runIf(databaseEnabled)('runs optional orphan cleanup only after both deadli
         expect(await pool.query('SELECT id FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenantId, expired.sessionId]))
           .toEqual([{ id: expired.sessionId }])
       } finally { await active() }
-      const disabled = await startOrphanUploadCleanupWorker(database, queue, storage, false, () => {})
+      const disabled = await startOrphanUploadCleanupWorker(database, queue, selected, false, () => {})
       expect(await schedules()).toEqual([])
       await disabled()
     } finally { await queue.close() }

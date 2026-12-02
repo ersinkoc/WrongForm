@@ -10,6 +10,18 @@ export interface UploadStorage {
   readonly driver: StorageDriver & Required<Pick<StorageDriver, 'append'>>
 }
 
+export interface UploadStorageSelection extends UploadStorage {
+  readonly additional?: ReadonlyMap<string, UploadStorage>
+}
+
+export function uploadStorageFor(selection: UploadStorageSelection, adapter: string): UploadStorage | undefined {
+  return adapter === selection.name ? selection : selection.additional?.get(adapter)
+}
+
+export function uploadStorageNames(selection: UploadStorageSelection): string[] {
+  return [selection.name, ...selection.additional?.keys() ?? []]
+}
+
 const decimal = v.string().regex(/^\d+$/u).transform(Number)
 const sizeSchema = v.number().int().min(0).max(maxUploadSize)
 export const uploadIdSchema = v.string().regex(/^upl_[0-9A-HJKMNP-TV-Z]{26}$/u)

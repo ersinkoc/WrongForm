@@ -14,7 +14,7 @@ import { createPrivateFileLinks, fileLinkResponses, privateFileHeaders } from '.
 import { identifyUpload, UploadMediaMismatch } from './sniff.js'
 import { readBoundedUpload } from './tus-body.js'
 import { respondentFileIdSchema, TusProtocolError, uploadFileNameSchema } from './tus-protocol.js'
-import type { UploadStorage } from './upload-records.js'
+import { uploadStorageNames, type UploadStorage, type UploadStorageSelection } from './upload-records.js'
 
 const path = '/api/v1/forms/{id}/media' as const
 const collection = 'form-media'
@@ -28,7 +28,7 @@ const mediaRef = fileRefSchema.extend({ fileId: respondentFileIdSchema, mime: me
 const mediaRow = v.strictObject({ id: respondentFileIdSchema, name: mediaRef.shape.name, size: mediaRef.shape.size, mime: mediaMime })
 const mediaPage = v.strictObject({ items: v.array(mediaRef), nextCursor: v.string().nullable() })
 const uploadedMedia = v.strictObject({ file: mediaRef, status: v.enum(['clean', 'quarantined']) })
-const visibleMedia = `tenant_id = $1 AND media_workspace_id = $2 AND adapter = $3
+const visibleMedia = `tenant_id = $1 AND media_workspace_id = $2 AND adapter = ANY($3::text[])
   AND owner_type = 'form_media' AND status = 'clean' AND sha256 IS NOT NULL`
 
 type MediaKernel = Pick<WrongformKernel, 'requests' | 'events' | 'hooks'>
@@ -101,12 +101,13 @@ async function storeMedia(tx: OutboxTransaction, scope: FormScope, kernel: Media
 
 export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl }: {
   readonly kernel: MediaKernel
-  readonly storage: UploadStorage
+  readonly storage: UploadStorageSelection
   readonly masterKey: Uint8Array
   readonly publicUrl: string
 }): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
-  const links = createPrivateFileLinks(storage.driver, masterKey, publicUrl)
+  const links = createPrivateFileLinks(storage, masterKey, publicUrl)
+  const adapters = uploadStorageNames(storage)
   return [{
     path, method: 'get', operationId: 'listFormMedia', summary: 'List clean images in the form workspace', authentication: 'required',
     parameters: [formParameter, ...paging], responses: { 200: { description: 'Images', schema: mediaPage } },
@@ -118,7 +119,7 @@ export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl }:
         return tx.query(`
           SELECT id, name, mime, size::float8 AS size FROM core.files WHERE ${visibleMedia}
           AND ($4::text IS NULL OR id > $4) ORDER BY id LIMIT $5
-        `, [scope.tenantId, workspaceId, storage.name, after, limit + 1])
+        `, [scope.tenantId, workspaceId, adapters, after, limit + 1])
       })
       const result = page(collection, rows.map(row => mediaRow.parse(row)), limit)
       return jsonResponse({ items: result.items.map(({ id, ...image }) => ({ ...image, fileId: id })), nextCursor: result.nextCursor }, 200, privateFileHeaders)
@@ -147,8 +148,8 @@ export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl }:
       return withScope(async (tx, scope) => {
         const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read')
         const [file] = await tx.query(`
-          SELECT storage_key AS "storageKey", name, mime FROM core.files WHERE ${visibleMedia} AND id = $4
-        `, [scope.tenantId, workspaceId, storage.name, fileId])
+          SELECT adapter, storage_key AS "storageKey", name, mime FROM core.files WHERE ${visibleMedia} AND id = $4
+        `, [scope.tenantId, workspaceId, adapters, fileId])
         return links.issue(tx, file, { tenantId: scope.tenantId, fileId }, 'inline', scope.now)
       })
     },

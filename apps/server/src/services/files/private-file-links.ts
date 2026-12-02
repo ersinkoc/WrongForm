@@ -1,14 +1,15 @@
 import { v } from '@oxog/vld'
-import { resolveInstallationPublicUrl, type SqlExecutor, type StorageDriver } from '@wrongform/kernel'
+import { resolveInstallationPublicUrl, type SqlExecutor } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import { fileDisposition, unavailableFile } from './private-file-response.js'
 import { createSignedFileUrls, fileUrlSeconds, type FileUrlGrant } from './signed-url.js'
+import { uploadStorageFor, type UploadStorageSelection } from './upload-records.js'
 
 export const fileLinkResponses = { 200: { description: 'Short-lived file link', schema: v.strictObject({ url: v.string(), expiresAt: v.string() }) } }
-export const fileLinkSchema = v.strictObject({ storageKey: v.string(), name: v.string(), mime: v.string() })
+export const fileLinkSchema = v.strictObject({ adapter: v.string(), storageKey: v.string(), name: v.string(), mime: v.string() })
 export const privateFileHeaders = { 'Cache-Control': 'private, no-store' }
 
-export function createPrivateFileLinks(driver: StorageDriver, masterKey: Uint8Array, publicUrl: string) {
+export function createPrivateFileLinks(storage: UploadStorageSelection, masterKey: Uint8Array, publicUrl: string) {
   const signer = createSignedFileUrls(masterKey, publicUrl)
   const fallback = new URL(publicUrl)
   return {
@@ -16,6 +17,8 @@ export function createPrivateFileLinks(driver: StorageDriver, masterKey: Uint8Ar
     async issue(tx: SqlExecutor, row: unknown, scope: Omit<FileUrlGrant, 'disposition'>, requested: string | null, now: Date) {
       if (!row) return unavailableFile()
       const file = fileLinkSchema.parse(row)
+      const driver = uploadStorageFor(storage, file.adapter)?.driver
+      if (!driver) return unavailableFile()
       const disposition = fileDisposition(file.mime, requested)
       const grant = { ...scope, disposition }
       const signed = driver.presignGet
