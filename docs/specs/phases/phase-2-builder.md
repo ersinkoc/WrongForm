@@ -194,6 +194,7 @@ interface BuilderStore {
 - **Inspector:** Genel (etiket, açıklama, yardım, placeholder — dil seçicili; key; tip değiştirme), Doğrulama (zorunlu, validator listesi, mesajlar), Mantık (görünür/aktif/zorunlu/salt okunur/hesaplanan/varsayılan için kural editörü), Görünüm (span, yeni satır, tipin props'u — eklentinin inspector'ı veya otomatik form), Baskı (gizle, sayfa kırılımı, birlikte tut, baskı etiketi), Gelişmiş (sensitive, analitik hariç, blok bağlantısı, node id).
 - **Alan seçenekleri:** Etkin tip ve sürümün katalog şeması temel denetimleri oluşturur. Alan seçenekleri bir bütün olarak vld ile doğrulanır ve tek taslak işlemiyle kaydolur. Bkz. [ADR 0171](../../adr/0171-scalar-field-options-in-inspector.md).
 - **Doğrulama:** Cevap alanı için uyumlu yerel doğrulayıcı seç, parametre ve isteğe bağlı mesajı düzenle. Kurallar ekleme, düzenleme ve kaldırmadan sonra geri alınabilir. Eşzamanlı düzenleme mevcut listeyi korur. Bkz. [ADR 0234](../../adr/0234-edit-field-validators.md).
+- **Veri anahtarı:** Cevap ve tekrar anahtarı Genel ayarlardan düzenlenir. Doğrudan WFX başvuruları aynı kayıtta güncellenir. Yayımlanmış form için yayın uyarısı gösterilir. Bkz. [ADR 0242](../../adr/0242-rename-form-data-key.md).
 - **Doğrulama koşulu:** İsteğe bağlı koşulu alan ve karşılaştırma seçerek veya WFX ile ayarla. Boş koşul her zaman uygulanır. Bkz. [ADR 0235](../../adr/0235-conditional-field-validation.md).
 - **Hesaplanan doğrulama sınırı:** İfade desteği bildiren tek sayısal parametre sabit değer veya WFX olabilir. Bkz. [ADR 0236](../../adr/0236-validation-parameters-from-answers.md).
 - **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
@@ -1007,7 +1008,7 @@ interface AiProviderDef {
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum
-- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g
+- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g, P2-T09h
 - Referans: §2.6, `06 §8`
 - Dosyalar: `packages/builder-react/src/inspector/*`, `auto-props-form.tsx`, `translation-mode.tsx`
 - İş: sekmeler, i18n metin editörü, key düzenleme (yayınlanmış key uyarısı), tip değiştirme (`node.changeType` + `migrateProps` veya uyumlu props eşlemesi), propsSchema'dan otomatik form (vld şema yürüyücüsü), validator listesi editörü, çeviri modu ve eksik çeviri listesi.
@@ -1075,6 +1076,15 @@ interface AiProviderDef {
 - İş: Standart sayısal sınır parametresini sabit değer veya ifade olarak düzenle. İfade sonucunun tipini istemci ve sunucu denetlesin.
 - Kabul kriterleri: Bir form alanının cevabıyla eşik değişir. Yanlış tipte ifade kaydolmaz ve API ile gelirse yayımlanamaz. Formül ve sabit değer arasında geçiş ile geri alma korunur. Desen girişi sabit kalır.
 - Doğrulama: `pnpm verify --maxWorkers=2` ile 1.571 test, 70 gerçek PostgreSQL testi, SDK API raporu, core-validators conformance ve temiz Compose kurulum/yeniden başlatma testi geçti. Üretim ve Vite Chromium koşuları kuralın mevcut formülünü, klavyeyle alan bulmayı, yanlış tipi, 422 yayın reddini, geri almayı ve değişen eşikleri sınadı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T09h — Cevap alanının veri anahtarını değiştir
+- [x] Durum
+- Bağımlılık: P2-T09a, P2-T08, P2-T13b
+- Referans: §2.6, `04 §6`, `05 §2, §9`, ADR 0242
+- Dosyalar: builder-core anahtar planı ve ifade rebinding, builder-react Genel ayar dialogu, admin form metadata ile çevirileri, Chromium senaryosu
+- İş: Alan ve tekrar anahtarını güvenle değiştir. Kural başvurularını güncelle. Yayın durumunu önceden göster.
+- Kabul kriterleri: Aynı kapsamdaki tekrar eden veya hatalı isim kaydolmaz. Başvuru, anahtar ve geri alma birlikte çalışır. Kardeş tekrar bağlamı ve geçmiş yayın korunur.
+- Doğrulama: Dört üretim/Vite Chromium koşusu alan anahtarı ve görünürlük açıklamalarını sınadı. Yayın uyarısı aynı oturumda görünür oldu, yanlış ve yinelenen anahtarlar kayıt üretmedi, bağlı kural yeni anahtarla çalıştı. Gerçek PostgreSQL'de geri alma, yineleme ve yayınlanmış eski şema doğrulandı. `pnpm verify --maxWorkers=2` ile 1.589 test, 80 PostgreSQL testi ve yerel üretim imajı geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T10 — Kural editörü
 - [ ] Durum

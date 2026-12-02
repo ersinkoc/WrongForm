@@ -73,5 +73,6 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
     engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} locale={locale}
     scenarioScope={scenarioScope}
     canPublish={canPublish && (form.status === 'draft' || form.status === 'published')}
+    published={form.currentVersionId !== null}
     t={translate(locale, t)} translatePreview={language => translate(language, previewI18n[languageOf(language)].t)} />
 }

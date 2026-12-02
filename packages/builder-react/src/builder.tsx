@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, invalidValidatorExpressions, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, invalidValidatorExpressions, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -6,6 +6,7 @@ import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { CanvasDragProvider, CanvasPaper, DesignCanvas } from './canvas.js'
 import { DraftCheck } from './draft-check.js'
+import { FieldDataKey } from './field-key.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
 import type { FieldAction } from './field-panels.js'
 import type { FieldSpan } from './field-resize.js'
@@ -35,6 +36,7 @@ export interface BuilderProps {
   readonly scenarioScope?: string
   readonly canEdit: boolean
   readonly canPublish: boolean
+  readonly published?: boolean
   readonly locale: string
   readonly t: FormViewProps['t']
   readonly translatePreview?: (locale: string) => FormViewProps['t']
@@ -76,9 +78,10 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, scenarioScope, canEdit, canPublish, locale, t, translatePreview }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, scenarioScope, canEdit, canPublish, published = false, locale, t, translatePreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
+  const [publishedDuringSession, setPublishedDuringSession] = useState(false)
   const [store] = useState(() => createBuilderStore({ ...draft, registry,
     onRejected: () => setNotice('rejected'), onHistoryConflict: () => setNotice('history'), onSyncError: setFailure,
   }))
@@ -410,6 +413,13 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     }} />
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}
     properties={properties} definition={definition} logic={logic} validation={validation} fieldData={engineRegistry.fieldData}
+    dataKey={selected && 'key' in selected && <FieldDataKey fieldKey={selected.key} published={published || publishedDuringSession} t={t}
+      apply={(original, value) => {
+        const result = planFieldKey(store.getSnapshot().schema, selected.id, original, value, engineRegistry)
+        if ('error' in result) return result.error
+        if (result.ops.length) save(result.ops, t('builder.saveDataKey'))
+        return null
+      }} />}
     references={() => ruleReferences(store.getSnapshot().schema, selected?.id, engineRegistry)} highlightReference={setReferencedField}
     checkExpressions={props => selected ? invalidFieldExpression(store.getSnapshot().schema, selected.id, props, engineRegistry) : undefined}
     save={save} t={t} />
@@ -454,6 +464,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
           </div>}
           {canPublish && <Publication publish={transport.publishDraft} rev={snapshot.rev}
             disabled={pending.length > 0 || fatal || recovery.length > 0}
+            onPublished={() => setPublishedDuringSession(true)}
             nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />}
         </div>
       </header>

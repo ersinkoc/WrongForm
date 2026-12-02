@@ -13,6 +13,7 @@ interface PublicationProps {
   readonly label: (node: Node) => string
   readonly locate: (id: NodeId) => void
   readonly focusField: (id: NodeId) => boolean
+  readonly onPublished: () => void
   readonly t: FormViewProps['t']
 }
 
@@ -21,7 +22,7 @@ type PublicationState =
   | { readonly kind: 'invalid'; readonly issues: readonly DraftCheckIssue[] }
   | { readonly kind: 'published'; readonly version: number; readonly warnings: readonly DraftCheckIssue[] }
 
-export function Publication({ publish, rev, disabled, nodes, label, locate, focusField, t }: PublicationProps) {
+export function Publication({ publish, rev, disabled, nodes, label, locate, focusField, onPublished, t }: PublicationProps) {
   const [state, setState] = useState<PublicationState>({ kind: 'ready' })
   const [draftRev, setDraftRev] = useState(rev)
   const [notes, setNotes] = useState('')
@@ -54,6 +55,7 @@ export function Publication({ publish, rev, disabled, nodes, label, locate, focu
           setState({ kind: 'invalid', issues: (result.data.issues ?? []).map(issue => ({ ...issue, severity: 'error' })) })
         } else {
           setState({ kind: 'published', version: result.data.version, warnings: result.data.warnings })
+          onPublished()
         }
       }, () => {
         if (!abort.signal.aborted) setState({ kind: 'retry' })

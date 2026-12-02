@@ -56,7 +56,7 @@ export function rewriteExpression(source: string, rebind: Rebind): string {
   return changed ? printExpression(updated) : source
 }
 
-function rewriteText(text: Text, rewrite: Rewrite): Text {
+export function rewriteText(text: Text, rewrite: Rewrite): Text {
   return Object.fromEntries(Object.entries(text).map(([locale, source]) => {
     let updated = ''
     let cursor = 0
@@ -84,8 +84,13 @@ function rewriteSource(source: unknown, rewrite: Rewrite): unknown {
     .map(([key, value]) => [key, typeof value === 'string' ? rewrite(value) : value])) }
 }
 
-export function rewriteNode(node: Node, rewrite: Rewrite, rewriteRepeatText: Rewrite, textTemplates: readonly string[]): Node {
+export function rewriteNode(node: Node, rewrite: Rewrite, rewriteRepeatText: Rewrite, textTemplates: readonly string[],
+  expressionProps: readonly string[] = []): Node {
   const next = { ...node, props: { ...node.props } }
+  for (const key of expressionProps) {
+    const source = next.props[key]
+    if (typeof source === 'string') next.props[key] = rewrite(source)
+  }
   for (const key of ['label', 'description', 'help'] as const) {
     const text = node[key]
     if (text) next[key] = rewriteText(text, rewrite)

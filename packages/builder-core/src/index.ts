@@ -34,6 +34,8 @@ export { comparisonOperators, emptyOperators, equalityOperators, invalidFieldExp
 export type { RuleError, RuleField, RuleSetting, VisualRule, VisualRuleGroup, VisualRuleTree } from './client/visual-rule.js'
 export { ruleReferences } from './client/rule-references.js'
 export type { RuleReference } from './client/rule-references.js'
+export { planFieldKey } from './client/field-key.js'
+export type { FieldKeyError } from './client/field-key.js'
 export { pageFlow, planPageFlow, samePageFlow } from './client/page-flow.js'
 export type { PageFlowDraft, PageFlowError } from './client/page-flow.js'
 export { previewScenarioScope, previewScenarios, savePreviewScenario } from './client/preview-scenarios.js'

@@ -981,6 +981,61 @@ async function checkPreviewVisibility(page: Page, saved: Locator, remote: Return
   expect((await savedEditorDraft(remote)).rev).toBe(initial.rev + 3n)
 }
 
+async function checkFieldKey(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const initial = await savedEditorDraft(remote)
+  const [number, text] = initial.schema.pages[0]?.children.map(id => initial.schema.nodes[id]) ?? []
+  if (number?.kind !== 'field' || text?.kind !== 'field') expect.unreachable('Expected the number and text fields')
+  const tested = Number(initial.rev) + 1
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(initial.rev), source: 'user',
+    ops: [{ opId: newId('op'), op: { kind: 'node.set', nodeId: text.id, path: ['logic', 'visible'], value: `${number.key} > 3` } }],
+  }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rev: tested, rejected: [] } })
+  await page.reload()
+  await page.getByRole('button', { name: 'Publish', exact: true }).click()
+  const release = page.getByRole('dialog', { name: 'Publish form', exact: true })
+  await release.getByRole('button', { name: 'Publish version', exact: true }).click()
+  await browserExpect(release.getByText('Version 1 published.', { exact: true })).toBeVisible()
+  await release.getByRole('button', { name: 'Close panel', exact: true }).click()
+  await canvas.locator(`[data-node-id="${number.id}"]`).click()
+  await page.getByRole('button', { name: 'Edit data key', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: 'Edit data key', exact: true })
+  const key = editor.getByRole('textbox', { name: 'Data key', exact: true })
+  const save = editor.getByRole('button', { name: 'Save data key', exact: true })
+  await browserExpect(editor.getByText('The next publication will use the replacement key.', { exact: true })).toBeVisible()
+  await key.fill(text.key)
+  await save.click()
+  await browserExpect(editor.getByText('This data key is already used in this scope.', { exact: true })).toBeVisible()
+  await key.fill('Invalid key')
+  await save.click()
+  await browserExpect(editor.getByText('Start with a lowercase letter. Use lowercase letters, digits and underscores.', { exact: true })).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(BigInt(tested))
+  const replacement = 'requested_quantity'
+  await key.fill(replacement)
+  await save.click()
+  await browserExpect(editor).toHaveCount(0)
+  const expected = { [number.id]: { key: replacement }, [text.id]: { logic: { visible: `${replacement} > 3` } } }
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes).toMatchObject(expected)
+  expect((await savedEditorDraft(remote)).rev).toBe(BigInt(tested + 2))
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes).toMatchObject({
+    [number.id]: { key: number.key }, [text.id]: { logic: { visible: `${number.key} > 3` } },
+  })
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes).toMatchObject(expected)
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  const input = page.getByRole('spinbutton', { name: 'Number', exact: true })
+  await input.fill('3')
+  const dependent = page.getByRole('textbox', { name: 'Short text', exact: true })
+  await browserExpect(dependent).toHaveCount(0)
+  await input.fill('4')
+  await browserExpect(dependent).toBeVisible()
+  return { [number.id]: { key: number.key }, [text.id]: { logic: { visible: `${number.key} > 3` } } }
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
@@ -991,6 +1046,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'file field'], ['vite', 'file field'],
   ['production', 'preview scenarios'], ['vite', 'preview scenarios'],
   ['production', 'preview visibility'], ['vite', 'preview visibility'],
+  ['production', 'field key'], ['vite', 'field key'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -1117,6 +1173,13 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'preview visibility') {
             await checkPreviewVisibility(page, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'field key') {
+            const published = await checkFieldKey(page, canvas, draft, remote)
+            const [version] = await pool.query('SELECT schema FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])
+            expect(version?.schema).toMatchObject({ nodes: published })
             expect(errors).toEqual([])
             return
           }
