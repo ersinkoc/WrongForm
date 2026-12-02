@@ -1,0 +1,21 @@
+{
+  "name": "@wrongform/plugin-ai-anthropic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "files": ["dist"],
+  "scripts": {
+    "build": "wrongform-plugin build",
+    "check": "wrongform-plugin check",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "lint": "eslint src wrongform.plugin.ts"
+  },
+  "dependencies": {
+    "@oxog/vld": "3.3.3",
+    "@wrongform/plugin-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@wrongform/create-wrongform-plugin": "workspace:*"
+  }
+}

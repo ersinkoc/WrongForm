@@ -286,6 +286,7 @@ interface AiGateway {
 - Sağlayıcı seçimi tenant ayarlarından (`tenants.settings.ai = { provider, model, fallbackModel? }`), sağlayıcı eklentileri `aiProviders` registry'sinde.
 - Bu fazda iki sağlayıcı eklentisi: `ai-openai` (OpenAI uyumlu her uç; `baseUrl` ayarlanabilir: OpenAI, OpenRouter, DeepSeek, GLM, vLLM, Ollama'nın OpenAI uyumlu ucu) ve `ai-anthropic`.
 - OpenAI uyumlu katkı `ai-openai/chat`, tenant config'inde API taban adresini ve uyumluluk seçeneklerini kullanır. Sağlayıcı yalnız bildirilip onaylanan ağ host'larına bağlanır. Diğer genel OpenAI uyumlu servisler için kurulum kendi paketinde host'u bildirir ve onaylar. Model uçları yetenek bilgisi döndürmezse arayüz verilmeyen alanları bilinmiyor olarak gösterir. Bkz. [ADR 0278](../../adr/0278-openai-compatible-provider.md).
+- Anthropic katkısı `ai-anthropic/chat`, Claude model listesi ile Messages API'sini kullanır. Sağlayıcının açıklanan model yetenekleri korunur. Akışta başlama, araç parçaları, toplam kullanım ve bitiş ortak gateway olaylarına çevrilir. Bkz. [ADR 0282](../../adr/0282-anthropic-provider.md).
 - Her çağrı: kota kontrolü (`usage_counters`, metrik `ai_tokens`), `ai.beforeRequest` hook'u (Faz 5'te PII maskeleme eklentisi), çağrı, `ai_usage` kaydı (maliyet: model fiyat tablosu `ai-gateway/pricing.json`, platform admin tarafından güncellenebilir).
 - Sunucu yalnız etkin tenant ve kayıtlı sağlayıcı katkısı için konfigürasyonu çözer. Sağlayıcının `api-key` sırrı kendi tenant kapsamından alınır. `ai.beforeRequest` mesaj, araç ve üretim seçeneklerini değiştirir. Çağrı kimliği, özellik, akış modu ve iptal sinyali çağırana bağlı kalır. İstek çıkış sınırı belirtilmezse 1.024 token uygulanır. Bkz. [ADR 0276](../../adr/0276-tenant-ai-resolution.md).
 - Hazırlanan isteğe ait birincil model, ilk metin veya araç parçası çıkmadan sağlayıcı hatası verirse aynı katkının farklı yedek modeli bir kez denenebilir. Her deneme kendi modeline kota ve kullanım yazar. Bkz. [ADR 0280](../../adr/0280-ai-fallback-before-output.md).
@@ -1732,7 +1733,7 @@ interface AiProviderDef {
 - Kabul kriterleri: Form ondalık tutarı kayıp olmadan mikro USD'ye çevirir. Çakışmada güncel tarifeyi yeniler ve tekrar onay ister.
 
 ### P2-T16c — OpenAI uyumlu ve Anthropic sağlayıcıları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T16a, P2-T16c1, P2-T16c2, P2-T16c3
 - Referans: §2.11, `06 §4`
 - İş: Belirtilen sağlayıcıları tanımlı eklenti ve ağ izinleriyle ekle. Metin, tool call ve usage protokollerini normalize et.
@@ -1757,11 +1758,13 @@ interface AiProviderDef {
 - Doğrulama: Altı hedef test, paket conformance, dondurulmuş kurulum, SDK API denetimi ve `pnpm verify --maxWorkers=2` ile 1.655 test geçti. Girdi ve çıktı fikstürleri gerçek sağlayıcı ayrıştırıcısını kullandı.
 
 ### P2-T16c3 — Anthropic sağlayıcısı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T16c1, P2-T16c2
-- Referans: §2.11
+- Referans: §2.11, `06 §4`, ADR 0282
+- Dosyalar: ai-anthropic eklentisi, paket ve dağıtım bildirimi, protokol testleri
 - İş: Eklenti ağ cephesiyle Messages ve model uçlarını kullan. Metin, araç, kullanım ve tamamlanmayı normalize et.
 - Kabul kriterleri: Akış ve tek yanıt, bölünmüş araç argümanları, sağlayıcı hataları ve iptal fikstürleri geçer.
+- Doğrulama: Üç protokol testi, eklenti conformance, SDK API denetimi ve `pnpm verify --maxWorkers=2` ile 1.658 test geçti. Esnek model sayfalama, görsel ve araç girdisi, bölünmüş yanıt, kullanım ve güvenli hata aktarma sınandı.
 
 ### P2-T16d — Kuruluş AI ayarları ve bağlantı denetimi
 - [ ] Durum

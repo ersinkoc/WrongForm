@@ -1,6 +1,12 @@
 {
   "version": 1,
   "plugins": {
+    "ai-anthropic": {
+      "package": "@wrongform/plugin-ai-anthropic",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["network:api.anthropic.com"]
+    },
     "ai-openai": {
       "package": "@wrongform/plugin-ai-openai",
       "version": "0.1.0",
