@@ -7,6 +7,7 @@ import type { HttpRoute } from '../../http/route.js'
 import { noStore, storedLimits } from '../tenancy/platform-records.js'
 import { checkRevision, etagHeader, ifMatch, recordTag, revisionColumn } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
+import { withAiCancellation } from './cancellation.js'
 import { resolveTenantProvider } from './tenant-ai.js'
 
 const settingsPath = '/api/v1/ai/settings'
@@ -63,22 +64,6 @@ async function readSelection(sql: SqlExecutor, tenantId: string) {
   const { settings, revision } = settingsRow.parse(row)
   const parsed = aiSelectionSchema.safeParse(settings.ai)
   return { selection: parsed.success ? parsed.data : null, tag: recordTag(['tenant-ai', tenantId, revision]) }
-}
-
-function withConnectionDeadline<Value>(signal: AbortSignal, work: () => Promise<Value>): Promise<Value> {
-  return new Promise((resolve, reject) => {
-    const cleanup = () => signal.removeEventListener('abort', abort)
-    const abort = () => { cleanup(); reject(signal.reason) }
-    signal.addEventListener('abort', abort, { once: true })
-    if (signal.aborted) { abort(); return }
-    void Promise.resolve().then(work).then(value => {
-      cleanup()
-      resolve(value)
-    }, error => {
-      cleanup()
-      reject(error)
-    })
-  })
 }
 
 const response = { 200: { description: 'Organization AI settings', schema: aiSettingsSchema, headers: etagHeader } }
@@ -153,7 +138,7 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
       if (!config.success) throw new WfError('validation.ai_configuration', 'Complete the provider configuration before testing the connection')
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15_000)])
       try {
-        const models = await withConnectionDeadline(signal, () => resolved.entry.listModels(config.data, signal))
+        const models = await withAiCancellation(signal, () => resolved.entry.listModels(config.data, signal))
         const result = aiConnectionSchema.parse({ models, selectedModelAvailable: models.some(model => model.id === selection.model) })
         return jsonResponse(result, 200, noStore)
       } catch {

@@ -376,9 +376,9 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 
 | Metot ve yol | İzin |
 | --- | --- |
-| `POST /api/v1/ai/builder/generate` | `ai:use` + `forms:create` — `{ prompt, locale, workspaceId }` → stream (SSE) |
-| `POST /api/v1/forms/:id/ai/edit` | `ai:use` + `forms:edit` — `{ instruction, selection?: NodeId[] }` → SSE, sonunda önerilen op transaction'ı |
-| `POST /api/v1/forms/:id/ai/chat` | `ai:use` — sohbet (SSE) |
+| `POST /api/v1/ai/builder/generate` | `ai:use` + çalışma alanında `forms:create`. `{ prompt, locale, workspaceId, mode? }` → SSE. `mode` varsayılanı `single`. |
+| `POST /api/v1/forms/:id/ai/edit` | `ai:use` + formda `forms:read` ve `forms:edit`. `{ instruction, selection?: NodeId[] }` → SSE ile öneri. |
+| `POST /api/v1/forms/:id/ai/chat` | `ai:use` + formda `forms:read`. `{ message, history?: { role: 'user' \| 'assistant', content }[] }` → SSE ile sohbet ve isteğe bağlı öneri. |
 | `POST /api/v1/ai/digitize` | `ai:use` — `{ fileId }` → iş (job) |
 | `POST /api/v1/forms/:id/ai/translate` | `ai:use` — `{ targetLocales }` → op önerisi |
 | `POST /api/v1/forms/:id/ai/lint` | `ai:use` |
@@ -388,6 +388,8 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `GET/PATCH /api/v1/ai/settings` | `tenant:read` ile oku, `tenant:manage` oturumuyla güncelle |
 | `POST /api/v1/ai/connection` | `tenant:manage` oturumu ile kayıtlı model bağlantısını denetle |
 | `GET /api/v1/ai/usage` | `tenant:read` |
+
+Builder AI uçları izin ve gövde kontrolünden sonra `text/event-stream` açar. Her olayda `event` adı ve aynı `type` alanına sahip tek satır JSON `data` bulunur. `attempt` birden başlayan deneme numarasını, `text` sohbet parçasını, `proposal` normal `source: 'ai'` işlemi ile önizleme şemasını taşır. `done` veya kodlu `error` akışı kapatır. Akış sırasında kota, yapılandırma, sağlayıcı, zaman aşımı ve öneri hatası ham sağlayıcı metni olmadan `error` olarak taşınır. İstek iptali sağlayıcıya iletilir. Mevcut formlarda bağlam kayıtlı taslak revizyonundan alınır. Yönetim SDK’sı kuruluş AI isteklerine `X-WF-Tenant` ekler. Üretim boş şemadan başlar. Akış sırasında form veya işlem satırı yazılmaz.
 
 AI ayarları `selection`, kurulu `providers` ve UTC aylık `usage` döndürür. Her sağlayıcı etkinlik ve bildirilmiş anahtarın mevcut olup olmadığıyla görünür. Kullanım `{ period, usedTokens, limit }` biçimindedir ve `usedTokens` tam sayı dizgesidir. `PATCH`, güncel `If-Match` ile `{ selection, apiKey? }` kabul eder. `selection` etkin katkıyı, modeli ve isteğe bağlı yedek modeli taşır veya AI kapalıyken null olur. Anahtar yazma, eklentide bildirilmiş tenant `api-key` sırrı ve `plugins:manage` ister. Sır ile seçim aynı transaction'da saklanır. Bkz. [ADR 0284](../adr/0284-tenant-ai-settings.md).
 

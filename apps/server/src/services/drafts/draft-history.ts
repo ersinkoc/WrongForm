@@ -8,7 +8,7 @@ import { requireFormPermission } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 
 type DraftSchema = ReturnType<typeof baseSchema>
-const storedDraft = v.strictObject({ workspaceId: v.string(), rev: v.string(), schema: v.unknown() })
+const storedDraft = v.strictObject({ workspaceId: v.string(), title: v.string(), rev: v.string(), schema: v.unknown() })
 const storedOp = draftEnvelopeSchema.extend({ rev: v.string(), txId: v.string(), inverse: v.array(opSchema) })
 type HistoryItem = RevisionedOp & { readonly inverse: readonly Op[] }
 export const draftHistoryLimit = 1_000
@@ -21,7 +21,7 @@ function baseSchema(value: unknown) {
 
 export async function loadDraft(tx: SqlExecutor, scope: FormScope, formId: string, write = false) {
   const [record] = await tx.query(`
-    SELECT f.workspace_id AS "workspaceId", f.draft_rev::text AS rev, f.draft_schema AS schema
+    SELECT f.workspace_id AS "workspaceId", f.title, f.draft_rev::text AS rev, f.draft_schema AS schema
     FROM core.forms f
     JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
     WHERE f.tenant_id = $1 AND f.id = $2 AND f.deleted_at IS NULL
@@ -30,7 +30,7 @@ export async function loadDraft(tx: SqlExecutor, scope: FormScope, formId: strin
   if (!record) throw new WfError('forms.not_found', 'The form was not found')
   const row = storedDraft.parse(record)
   requireFormPermission(scope, write ? 'forms:edit' : 'forms:read', row.workspaceId)
-  return { schema: baseSchema(row.schema), rev: revisionSchema.parse(Number(row.rev)), workspaceId: row.workspaceId }
+  return { schema: baseSchema(row.schema), rev: revisionSchema.parse(Number(row.rev)), workspaceId: row.workspaceId, title: row.title }
 }
 
 export function resync(): never {

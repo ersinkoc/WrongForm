@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { emptySchema, newId } from '@wrongform/schema'
-import { createWrongformClient, csrfFromCookie, readFormJson } from './index.js'
+import { createWrongformClient, createWrongformRequest, csrfFromCookie, readFormJson } from './index.js'
 
 test('lists forms with encoded search, status, cursor and tenant context', async () => {
   const form = { id: 'frm_fixture', workspaceId: 'ws_fixture', slug: 'request', title: 'Request', status: 'draft', draftRev: 4,
@@ -85,6 +85,19 @@ test('encodes an audit filter alongside the cursor and keeps the tenant and abor
   expect(request?.signal).toBe(signal)
   await client.audit(null, undefined, {})
   expect(fetch.mock.calls[1]?.[0]).toBe('/api/v1/audit')
+})
+
+test('keeps tenant scope on organization AI requests and omits it from platform AI requests', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }))
+  const send = createWrongformRequest({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf' })
+  await send('/ai/settings', 'GET')
+  await send('/ai/connection', 'POST')
+  await send('/ai/builder/generate', 'POST', { prompt: 'Create a contact form' }, undefined, { headers: { Accept: 'text/event-stream' } })
+  await send('/api/platform/v1/ai/pricing', 'GET')
+  expect(fetch.mock.calls.map(([path, init]) => [path, new Headers(init?.headers).get('x-wf-tenant')])).toEqual([
+    ['/api/v1/ai/settings', 'tnt_fixture'], ['/api/v1/ai/connection', 'tnt_fixture'],
+    ['/api/v1/ai/builder/generate', 'tnt_fixture'], ['/api/platform/v1/ai/pricing', null],
+  ])
 })
 
 test('only reads a unique CSRF cookie and sends the current value on each write', async () => {

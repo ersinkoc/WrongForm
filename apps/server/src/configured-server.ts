@@ -23,6 +23,8 @@ import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createAiPriceRoutes } from './services/ai/price-routes.js'
+import { createBuilderAiRoutes } from './services/ai/builder-routes.js'
+import { createTenantAi } from './services/ai/tenant-ai.js'
 import { createAiSettingsRoutes } from './services/ai/settings-routes.js'
 import { createFormPublicationRoutes } from './services/forms/publication-routes.js'
 import { seedSystemTemplates } from './services/templates/system-templates.js'
@@ -203,7 +205,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantSettingsRoutes({ kernel }), ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel),
-          ...createFormRoutes(kernel), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),
+          ...createFormRoutes(kernel), ...createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),
           ...createFormPublicationRoutes(kernel), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })

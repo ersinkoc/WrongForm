@@ -1853,10 +1853,11 @@ interface AiProviderDef {
 
 
 ### P2-T17c — Öneri doğrulaması ve SSE
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T17b, P2-T17c1, P2-T17c2
 - Referans: §2.12, `07 §4.8`, ADR 0271
 - İş: Kota denetimli öneriyi kopyada doğrula. İzinli üretim, düzenleme ve sohbet istemlerini sunucu taslağıyla akıt. İptal ve hata durumlarını ilet.
+
 
 ### P2-T17c1 — Öneriyi taslak kopyasında doğrula
 - [x] Durum
@@ -1869,12 +1870,14 @@ interface AiProviderDef {
 
 
 ### P2-T17c2 — İzinli HTTP öneri akışları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T17c1
-- Referans: §2.12, `07 §4.8`
-- Dosyalar: HTTP rotaları ve SSE sözleşmesi, PostgreSQL/HTTP senaryosu
+- Referans: §2.12, `07 §4.8`, ADR 0072, ADR 0290
+- Dosyalar: HTTP rotaları ve SSE sözleşmesi, kuruluş SDK kapsamı ve PostgreSQL/HTTP senaryosu
 - İş: Üretim, düzenleme ve sohbet uçlarını izin, sunucu taslağı, istek iptali ve tenant kotasına bağla.
 - Kabul kriterleri: Yabancı form ve izinsiz alan çağrısı sağlayıcıya gitmez. Üç uç akış verir. Taslak revizyonu öneri üretirken değişmez.
+- Doğrulama: Gerçek HTTP ve PostgreSQL üç rotayı, yabancı form reddini, kota reddini, iptalden sonra kullanım durumunu, yazısız öneriyi ve OpenAPI akış türünü sınadı. Yönetim AI ayar senaryosu ve SDK kuruluş başlığı denetimi geçti. `pnpm verify --maxWorkers=2` ile 1.678 test ve SDK API denetimi geçti.
+
 
 ### P2-T17d — İstemden yeni form
 - [ ] Durum

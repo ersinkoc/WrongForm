@@ -55,7 +55,7 @@ export type { BuilderProperty } from './client/catalog-properties.js'
 export { invalidValidatorExpressions, parseBuilderValidator, validatorsForField } from './client/validators.js'
 export type { AvailableValidator, BuilderValidator } from './client/validators.js'
 export { choiceListSchema, cropRatioSchema } from './client/catalog-properties.js'
-export { hasLocale, localeSchema, textSchema } from '@wrongform/schema'
+export { hasLocale, localeSchema, nodeIdSchema, textSchema } from '@wrongform/schema'
 export type { BlockFragment, FieldNode, FormSchema, KeyRename, Node, NodeId, Option, PageId, Text, ValidationRef } from '@wrongform/schema'
 
 export { commentIdSchema, createFormCommentSchema, formCommentCountsSchema, formCommentPageSchema, formCommentSchema, updateFormCommentSchema } from './client/comment-protocol.js'

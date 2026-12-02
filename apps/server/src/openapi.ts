@@ -2,8 +2,8 @@ import { problemDetailsSchema } from '@wrongform/kernel'
 import { openApiVersion } from './api/schemas/system.js'
 import type { HttpMethod, HttpRoute, JsonSchemaSource } from './http/route.js'
 
-function jsonContent(schema: JsonSchemaSource) {
-  return { 'application/json': { schema: schema.toJSONSchema() } }
+function responseContent(schema: JsonSchemaSource, mediaType = 'application/json') {
+  return { [mediaType]: { schema: schema.toJSONSchema() } }
 }
 
 function operation(route: HttpRoute) {
@@ -14,12 +14,12 @@ function operation(route: HttpRoute) {
     ...(parameters?.length && {
       parameters: parameters.map(({ schema, ...parameter }) => ({ ...parameter, schema: schema.toJSONSchema() })),
     }),
-    ...(requestBody && { requestBody: { required: true, content: jsonContent(requestBody) } }),
+    ...(requestBody && { requestBody: { required: true, content: responseContent(requestBody) } }),
     responses: {
-      ...Object.fromEntries(Object.entries(route.responses).map(([status, { description, schema, headers }]) => [
+      ...Object.fromEntries(Object.entries(route.responses).map(([status, { description, contentType, schema, headers }]) => [
         status, {
           description,
-          ...(schema && { content: jsonContent(schema) }),
+          ...(schema && { content: responseContent(schema, contentType) }),
           ...(headers && { headers: Object.fromEntries(Object.entries(headers).map(([name, header]) => [name, { schema: header.toJSONSchema() }])) }),
         },
       ])),

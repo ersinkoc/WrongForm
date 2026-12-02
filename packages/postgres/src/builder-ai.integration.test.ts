@@ -1,0 +1,165 @@
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createWrongformKernel, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
+import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
+import { createBuilderAiRoutes, createHttpApp, createSessionAuthenticator, createTenantAi, startServer } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const provider = 'fixture-ai'
+const fieldPlugin = 'fixture-field'
+const event = v.object({ type: v.string() }).passthrough()
+
+async function readEvents(response: Response) {
+  expect(response.status).toBe(200)
+  expect(response.headers.get('content-type')).toMatch(/^text\/event-stream/u)
+  const source = await response.text()
+  expect(source).not.toContain('private provider error')
+  return source.trimEnd().split('\n\n').map(frame => {
+    const [name, data] = frame.split('\n')
+    const value = event.parse(JSON.parse(data?.slice(6) ?? 'null'))
+    expect(name).toBe('event: ' + value.type)
+    return value
+  })
+}
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams authorized builder AI proposals and chat without writing a draft', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 71)
+    const { database, tenantId, roleId, formId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    const workspace = await pool.query('SELECT workspace_id AS id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+    const workspaceId = v.string().parse(workspace[0]?.id)
+    const foreign = newId('tnt')
+    const foreignWorkspace = newId('ws')
+    const foreignForm = newId('frm')
+    await pool.query("INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1, 'other-ai', 'Other AI', 'active', 'realtime-test')", [foreign])
+    await pool.query("INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1, $2, 'Other')", [foreignWorkspace, foreign])
+    await pool.query(`
+      INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+      SELECT $3, $4, $5, 'Foreign form', 'foreign', 'draft', draft_schema, created_by
+      FROM core.forms WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, formId, foreignForm, foreign, foreignWorkspace])
+    const permissions = (values: string[]) => pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, values])
+    const configured = ['ai:use', 'forms:read', 'forms:edit', 'forms:create']
+    await permissions(configured)
+    await pool.query("UPDATE core.tenants SET settings = $2::jsonb WHERE id = $1", [tenantId, { ai: { provider: provider + '/chat', model: 'fixture' } }])
+    await pool.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":200000}' WHERE id = 'realtime-test'")
+    await pool.query(`
+      INSERT INTO core.plugin_installations (plugin_id, version, status, trust, manifest)
+      SELECT id, '1.0.0', 'installed', 'core', '{}'::jsonb FROM unnest($1::text[]) AS plugin(id)
+    `, [[provider, fieldPlugin]])
+    await pool.query(`INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled)
+      SELECT $1, id, true FROM unnest($2::text[]) AS plugin(id)`, [tenantId, [provider, fieldPlugin]])
+
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      kernel.configurations.register(parsePluginManifest({
+        id: provider, version: '1.0.0', engine: '*', trust: 'core', author: 'WrongForm', license: 'MIT',
+        displayName: { en: 'Fixture AI' }, description: { en: 'Provider fixture' }, entries: {}, integrity: {},
+        configScope: 'tenant', config: { type: 'object' },
+      }), v.strictObject({}))
+      const field = { name: 'text', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'string',
+        ai: { description: 'Short input' } }
+      kernel.registries.fields.registerForReload(fieldPlugin, field)
+      const chat = vi.fn<(configuration: object, request: AiChatRequest) => AsyncIterable<AiChunk>>(async function* (configuration, request) {
+        expect(configuration).toEqual({})
+        const { feature, signal } = request
+        const instruction = request.messages.at(-1)?.content
+        if (instruction === 'provider-error') throw new Error('private provider error')
+        if (instruction === 'wait') {
+          yield { type: 'text', delta: 'Waiting' }
+          const stop = signal ?? expect.unreachable('Expected request abort signal')
+          stop.throwIfAborted()
+          await new Promise<void>(resolve => stop.addEventListener('abort', () => resolve(), { once: true }))
+          stop.throwIfAborted()
+        }
+        if (feature === 'builder.chat') yield { type: 'text', delta: 'A form can include a contact field.' }
+        else {
+          const context = request.messages[1]?.content
+          const page = typeof context === 'string' ? /^page (pg_[0-9A-HJKMNP-TV-Z]{1,26})/mu.exec(context)?.[1] : undefined
+          if (!page) throw new Error('Expected the server draft page in context')
+          yield { type: 'toolCall', id: 'tool', name: 'propose_changes', inputDelta: JSON.stringify({
+            summary: 'Add contact field', ops: [{ kind: 'node.insert', index: 0, parent: { page }, descendants: [],
+              node: { id: '$new:contact', kind: 'field', type: fieldPlugin + '/text', typeVersion: 1,
+                key: 'contact', props: {}, label: { en: 'Contact' }, layout: { span: 12 } } }],
+          }) }
+        }
+        yield { type: 'usage', inputTokens: 10, outputTokens: 4 }
+        yield { type: 'done' }
+      })
+      kernel.registries.aiProviders.registerForReload(provider, { name: 'chat', configSchema: v.strictObject({}),
+        async listModels() { return [] }, chat })
+      const sessions = createIdentitySessions(database, { masterKey })
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })),
+      })
+      const server = await startServer({ mode: 'api', kernel, async closeInfrastructure() {},
+        http: { app, hostname: '127.0.0.1', port: 0 } })
+      try {
+        const base = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing listener')}/api/v1`
+        const generate = '/ai/builder/generate'
+        const edits = '/forms/' + formId + '/ai/edit'
+        const chats = '/forms/' + formId + '/ai/chat'
+        const openapi = await fetch(base + '/openapi.json')
+        expect(openapi.status).toBe(200)
+        expect(await openapi.json()).toMatchObject({ paths: { ['/api/v1' + generate]: {
+          post: { responses: { '200': { content: { 'text/event-stream': { schema: { type: 'string' } } } } } },
+        } } })
+        const post = (path: string, value: object, signal?: AbortSignal) => fetch(base + path, {
+          method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
+          body: JSON.stringify(value), ...(signal && { signal }),
+        })
+        await permissions(['forms:read'])
+        expect((await post(edits, { instruction: 'Add contact' })).status).toBe(403)
+        await permissions(['ai:use', 'forms:read'])
+        expect((await post(edits, { instruction: 'Add contact' })).status).toBe(403)
+        expect((await post(generate, { prompt: 'Add contact', locale: 'en', workspaceId })).status).toBe(403)
+        await permissions(configured)
+        expect((await post('/forms/' + foreignForm + '/ai/chat', { message: 'What is this form?' })).status).toBe(404)
+        expect((await post(edits, { instruction: 'Add contact', selection: ['nd_01'] })).status).toBe(422)
+        expect(chat).not.toHaveBeenCalled()
+
+        const initial = await pool.query('SELECT id, draft_rev, draft_schema FROM core.forms WHERE tenant_id = $1', [tenantId])
+        const generated = await readEvents(await post(generate, { prompt: 'Add contact', locale: 'en', workspaceId, mode: 'wizard' }))
+        expect(generated.map(item => item.type)).toEqual(['attempt', 'proposal', 'done'])
+        expect(generated[1]).toMatchObject({ transaction: { baseRev: 0, source: 'ai' }, preview: { settings: { mode: 'wizard' } } })
+        const edited = await readEvents(await post(edits, { instruction: 'Add contact' }))
+        expect(edited.map(item => item.type)).toEqual(['attempt', 'proposal', 'done'])
+        expect(edited[1]).toMatchObject({ transaction: { baseRev: 0, source: 'ai', label: 'Add contact field' } })
+        const notes = await readEvents(await post(chats, { message: 'What can I add?' }))
+        expect(notes).toEqual([{ type: 'attempt', number: 1 }, { type: 'text', delta: 'A form can include a contact field.' }, { type: 'done' }])
+        expect(await pool.query('SELECT id, draft_rev, draft_schema FROM core.forms WHERE tenant_id = $1', [tenantId])).toEqual(initial)
+        expect(await pool.query('SELECT op_id FROM core.form_ops WHERE tenant_id = $1', [tenantId])).toEqual([])
+        expect(await pool.query("SELECT COUNT(*)::int AS count FROM core.ai_usage WHERE tenant_id = $1 AND status = 'completed'", [tenantId]))
+          .toEqual([{ count: 3 }])
+
+        const failed = await readEvents(await post(chats, { message: 'provider-error' }))
+        expect(failed.at(-1)).toEqual({ type: 'error', code: 'ai.provider_failed' })
+        const cancel = new AbortController()
+        const response = await post(chats, { message: 'wait' }, cancel.signal)
+        const reader = response.body?.getReader() ?? expect.unreachable('Expected SSE body')
+        try {
+          const decoder = new TextDecoder()
+          let content = ''
+          while (!content.includes('"Waiting"')) {
+            const step = await reader.read()
+            if (step.done) expect.unreachable('Missing streaming text')
+            content += decoder.decode(step.value, { stream: true })
+          }
+          cancel.abort()
+          await expect.poll(() => pool.query("SELECT status FROM core.ai_usage WHERE tenant_id = $1 AND status = 'cancelled'", [tenantId]))
+            .toEqual([{ status: 'cancelled' }])
+        } finally { reader.releaseLock() }
+
+        await pool.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":0}' WHERE id = 'realtime-test'")
+        const denied = await readEvents(await post(edits, { instruction: 'Add contact' }))
+        expect(denied.at(-1)).toEqual({ type: 'error', code: 'quota.ai_tokens' })
+        expect(chat).toHaveBeenCalledTimes(5)
+      } finally { await server.stop() }
+    } finally { await kernel.stop() }
+  })
+}, 35_000)
