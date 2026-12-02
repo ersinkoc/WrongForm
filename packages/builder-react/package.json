@@ -25,6 +25,7 @@
     "@oxog/codeshine": "1.1.1",
     "@oxog/dragkit": "file:../../tooling/vendor/oxog-dragkit-1.0.3.tgz",
     "@wrongform/builder-core": "workspace:*",
+    "@wrongform/plugin-sdk": "workspace:*",
     "@wrongform/renderer": "workspace:*",
     "@wrongform/ui": "workspace:*"
   },

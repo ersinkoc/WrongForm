@@ -13,6 +13,7 @@
     "@wrongform/plugin-auth-totp": "workspace:*",
     "@wrongform/plugin-core-fields": "workspace:*",
     "@wrongform/plugin-core-functions": "workspace:*",
+    "@wrongform/plugin-locale-en": "workspace:*",
     "@wrongform/plugin-notify-smtp": "workspace:*"
   }
 }

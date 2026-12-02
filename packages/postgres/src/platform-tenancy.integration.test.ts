@@ -22,7 +22,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions an isolated
     `, [admin, owner, disabled])
     await pool.query(`INSERT INTO core.plugin_installations (plugin_id, package_name, version, trust, manifest, status)
       VALUES ('core-fields', '@wrongform/plugin-core-fields', '0.1.0', 'core', '{}', 'installed'),
-        ('core-functions', '@wrongform/plugin-core-functions', '0.1.0', 'core', '{}', 'installed')`)
+        ('core-functions', '@wrongform/plugin-core-functions', '0.1.0', 'core', '{}', 'installed'),
+        ('locale-en', '@wrongform/plugin-locale-en', '0.1.0', 'core', '{}', 'installed')`)
     const database = identityDatabase(pool, ['tenancy'])
     const kernel = await createWrongformKernel({
       directory: process.cwd(), database, plugins: [], enabledPluginIds: () => new Set(), hookLogger: { warn() {}, error() {} },
@@ -113,7 +114,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions an isolated
       expect(await pool.query(`SELECT name, parent_id FROM core.workspaces WHERE tenant_id = $1`, [tenantId]))
         .toEqual([{ name: 'Root', parent_id: null }])
       expect(await pool.query('SELECT plugin_id, enabled FROM core.tenant_plugins WHERE tenant_id = $1 ORDER BY plugin_id', [tenantId]))
-        .toEqual([{ plugin_id: 'core-fields', enabled: true }, { plugin_id: 'core-functions', enabled: true }])
+        .toEqual([{ plugin_id: 'core-fields', enabled: true }, { plugin_id: 'core-functions', enabled: true }, { plugin_id: 'locale-en', enabled: true }])
       const roles = await pool.query(`SELECT key, permissions, is_system FROM core.roles WHERE tenant_id = $1 ORDER BY key`, [tenantId])
       expect(roles).toEqual(Object.entries(systemRolePermissions).sort(([a], [b]) => a.localeCompare(b))
         .map(([key, permissions]) => ({ key, permissions, is_system: true })))
@@ -127,7 +128,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions an isolated
       await pool.query("UPDATE core.plugin_installations SET status = 'disabled' WHERE plugin_id = 'core-fields'")
       expect((await request('tenants', { body: { ...payload, slug: 'another' } })).status).toBe(201)
       expect(await pool.query(`SELECT pref.plugin_id FROM core.tenant_plugins pref
-        JOIN core.tenants tenant ON tenant.id = pref.tenant_id WHERE tenant.slug = 'another'`)).toEqual([{ plugin_id: 'core-functions' }])
+        JOIN core.tenants tenant ON tenant.id = pref.tenant_id WHERE tenant.slug = 'another'
+        ORDER BY pref.plugin_id`)).toEqual([{ plugin_id: 'core-functions' }, { plugin_id: 'locale-en' }])
       const first: unknown = await (await request('tenants?limit=1')).json()
       expect(first).toMatchObject({ items: [expect.any(Object)], nextCursor: expect.any(String) })
       if (!first || typeof first !== 'object' || !('nextCursor' in first) || typeof first.nextCursor !== 'string') expect.unreachable('Missing cursor')

@@ -24,7 +24,8 @@ export async function activateDefaultFormPlugins(sql: SqlExecutor, tenantId: str
     JOIN core.tenants t ON t.id = $1 AND t.status = 'active'
     WHERE (i.plugin_id, i.package_name) IN (
       ('core-fields', '@wrongform/plugin-core-fields'),
-      ('core-functions', '@wrongform/plugin-core-functions')
+      ('core-functions', '@wrongform/plugin-core-functions'),
+      ('locale-en', '@wrongform/plugin-locale-en')
     ) AND i.trust = 'core' AND i.status = 'installed'
     ON CONFLICT (tenant_id, plugin_id) DO NOTHING
   `, [tenantId])

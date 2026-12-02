@@ -2,12 +2,14 @@ import { v } from '@oxog/vld'
 import { analyzeForm, expressionChildren } from '@wrongform/engine'
 import type { AnalysisIssue } from '@wrongform/engine'
 import type { formSchema, WrongformKernel } from '@wrongform/kernel'
+import { pluginIdSchema } from '@wrongform/kernel'
 import { checkIssueSchema } from '../../api/schemas/builder-catalog.js'
 import { enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields } from './contributions.js'
 
 type Draft = v.infer<typeof formSchema>
 type CheckIssue = v.infer<typeof checkIssueSchema>
 const pluginIssues = v.array(checkIssueSchema)
+const pluginDependencies = v.array(pluginIdSchema)
 
 function freezeSchema(value: unknown): void {
   if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return
@@ -49,10 +51,14 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
   for (const node of Object.values(schema.nodes)) {
     const field = definitions.get(node.type)
     if (field) dependencies.add(field.entry.pluginId)
-    if (field && field.kind === node.kind && field.version === node.typeVersion
-        && 'check' in field.entry && typeof field.entry.check === 'function' && field.propsSchema.safeParse(node.props).success) {
-      try {
-        issues.push(...pluginIssues.parse(field.entry.check(node, schema, fieldData)))
+    if (field && field.kind === node.kind && field.version === node.typeVersion) {
+      const { entry } = field
+      const parsed = field.propsSchema.safeParse(node.props)
+      if (parsed.success) try {
+        if ('check' in entry && typeof entry.check === 'function') issues.push(...pluginIssues.parse(entry.check(node, schema, fieldData)))
+        if ('pluginDependencies' in entry && typeof entry.pluginDependencies === 'function') {
+          for (const id of pluginDependencies.parse(entry.pluginDependencies(parsed.data, fieldData))) dependencies.add(id)
+        }
       } catch {
         issues.push({ code: 'field.check_failed', severity: 'error', path: ['nodes', node.id] })
       }

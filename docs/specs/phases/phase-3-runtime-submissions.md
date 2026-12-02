@@ -236,7 +236,7 @@ interface ThemeTokens {
 
 ### 2.17 Ülke paketleri (bu fazda)
 
-- `locale-en`: varsayılan telefon metadatası (ülke kodu listesi, örnek numaralar — telefon metadatası tek dosyada, `locale-*` paketleri kendi ülkesininkini ezer), genel adres formatı, `en` mesajları, ABD adres formatı ve eyalet listesi veri kaynağı.
+- `locale-en`: Faz 2’deki Kanada, ABD ve Türkiye başlangıç kayıtlarını genişleten varsayılan telefon metadatası (ülke kodu listesi, örnek numaralar — telefon metadatası tek dosyada, `locale-*` paketleri kendi ülkesininkini ezer), genel adres formatı, `en` mesajları, ABD adres formatı ve eyalet listesi veri kaynağı.
 - `locale-tr`: `tckn` (11 hane, checksum), `vkn` (10 hane, checksum), `tr-iban` validator'ı (mod 97 + TR uzunluğu), `tr.isValidTckn`, `tr.isValidVkn` fonksiyonları, il/ilçe veri kaynakları (paketle gelen statik veri), TR adres formatı, telefon metadatası, KVKK açık rıza ve aydınlatma blokları, `tr` mesajları, opsiyonel MERNİS uzak validator'ı (config ile kapalı varsayılan).
 
 ## 3. Görevler

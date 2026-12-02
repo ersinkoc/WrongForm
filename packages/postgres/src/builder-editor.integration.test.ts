@@ -16,8 +16,9 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.22.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.23.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
+const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
   getData(type: string): string
@@ -62,7 +63,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
 editorTest('opens, edits and reloads a real form in the %s workspace builder', async mode => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-builder-editor-'))
   try {
-    const plugins = mode === 'production' ? [fields, functions] : [fields]
+    const plugins = mode === 'production' ? [fields, functions, localeDefaults] : [fields, localeDefaults]
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
     await Promise.all(plugins.map(plugin =>
       symlink(fileURLToPath(new URL(`../../../plugins/${plugin.id}/`, import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction'),
@@ -1716,6 +1717,39 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(phone).toHaveValue('+12025550146')
           expect(await revision()).toBe(beforeEmail + 1n)
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).press('Enter')
+          const defaultCountry = page.getByRole('combobox', { name: 'Default country', exact: true })
+          await defaultCountry.press('Enter')
+          await page.getByRole('option', { name: /\+90 · TR$/u }).press('Enter')
+          await browserExpect(defaultCountry).toBeFocused()
+          const additionalCountries = page.getByRole('combobox', { name: 'Additional countries', exact: true })
+          await additionalCountries.fill('· US')
+          await additionalCountries.press('ArrowDown')
+          await additionalCountries.press('Enter')
+          await browserExpect(page.getByRole('button', { name: 'Remove US', exact: true })).toBeVisible()
+          await page.getByRole('button', { name: 'Apply options', exact: true }).press('Enter')
+          await expect.poll(revision).toBe(beforeEmail + 2n)
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const phoneCountry = page.getByRole('combobox', { name: 'Phone number Country', exact: true })
+          await browserExpect(phoneCountry).toContainText('+90')
+          await browserExpect(phone).toHaveAttribute('autocomplete', 'tel-national')
+          await phone.fill('555')
+          await phone.press('Tab')
+          await browserExpect(phone).toHaveAttribute('aria-invalid', 'true')
+          await phone.fill('0 (555) 000 00 00')
+          await phone.press('Tab')
+          await browserExpect(phone).toHaveValue('5550000000')
+          await browserExpect(phone).not.toHaveAttribute('aria-invalid', 'true')
+          await browserExpect(phone).toHaveAccessibleDescription('Country code +90')
+          await phoneCountry.press('Enter')
+          await page.getByRole('option', { name: 'United States +1', exact: true }).press('Enter')
+          await browserExpect(phoneCountry).toBeFocused()
+          await phone.fill('(202) 555-0146')
+          await phone.press('Tab')
+          await browserExpect(phone).toHaveValue('2025550146')
+          await browserExpect(phone).toHaveAccessibleDescription('Country code +1')
+          expect(await revision()).toBe(beforeEmail + 2n)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
           await page.getByRole('button', { name: 'Add Choice matrix', exact: true }).press('Enter')
           await browserExpect(draft).toBeVisible()
           const beforeMatrix = await revision()
@@ -1910,7 +1944,9 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
             method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
             body: JSON.stringify({ notes: 'Second review', expectedDraftRev: Number(savedRevision) }),
           })
-          expect(secondRelease.status, await secondRelease.text()).toBe(201)
+          const releaseBody = await secondRelease.text()
+          expect(secondRelease.status, releaseBody).toBe(201)
+          expect(JSON.parse(releaseBody)).toMatchObject({ pluginLock: { 'locale-en': '0.1.0' } })
           await pool.query("UPDATE core.workspace_grants SET permissions = ARRAY['forms:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, grantId])
           await page.reload()
           await browserExpect(page.getByText('Read-only draft', { exact: true })).toBeVisible()

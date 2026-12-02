@@ -494,12 +494,13 @@ interface AiProviderDef {
 - Doğrulama: Dondurulmuş kurulum, derleme, SDK API raporu ve `pnpm verify` geçti. Chromium form ağacını, koşullu alanı, hatanın denetime bağlanmasını, repeat değer yolunu ve tasarımda odak engelini doğruladı.
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
-- [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16, P2-T07a17, P2-T07a18, P2-T07a19, P2-T07a20, P2-T07a21, P2-T07a22, P2-T07a23
+- [x] Durum
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16, P2-T07a17, P2-T07a18, P2-T07a19, P2-T07a20, P2-T07a21, P2-T07a22, P2-T07a23, P2-T07a24
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
 - Kabul kriterleri: Conformance kit'ten geçer; her tip için klavye ve ekran okuyucu testleri.
+- Doğrulama: Standart katalogdaki 21 tip eklenti conformance'dan geçti. Alt görevlerin Chromium senaryoları alanların klavye etkileşimlerini, erişilebilir ad ve açıklamalarını, gerçek taslak ayarlarını ve motorla önizlemeyi kapsar. Doğrulamasız ve yerel planlı telefon girişleri, yayımlama kilidi ve temiz dağıtım P2-T07a24'te sınandı.
 
 ### P2-T07a1 — Tek ve çok satırlı metin alanları
 - [x] Durum
@@ -707,6 +708,15 @@ interface AiProviderDef {
 - İş: Etkin yerelleştirme katkılarını motor ve alan denetimlerine salt okunur kayıt olarak geçir.
 - Kabul kriterleri: Telefon verisi aynı katkılardan aynı sırayla çözülür. Ülkeye özgü eklenti varsayılan kaydı değiştirir. Alanın normalizasyonu ve doğrulaması kayıtla çalışır. Kayıt WFX değerlerine veya taslak şemasına yazılmaz ve mevcut alan tiplerinin çalışması korunur.
 - Doğrulama: Dondurulmuş kurulum, SDK API raporu, 22 hedef test, iki PostgreSQL API testi ve `pnpm verify --maxWorkers=2` ile 1.526 test geçti. Chromium gerçek eklenti renderer'ında ülke verisini okudu. PostgreSQL taslak denetimi etkin katkıyı aldı ve kapalı katkıyı kapsam dışı bıraktı. Motor testi yerel ve gönderim kipinde aynı kayıtla normalizasyonu doğruladı.
+
+### P2-T07a24 — Yerel numara ve ülke seçici
+- [x] Durum
+- Bağımlılık: P2-T07a23, P2-T09a, P2-T13b
+- Referans: `04 §7`, `06 §8, §11`, `phase-3 §2.17`, ADR 0224
+- Dosyalar: locale-en başlangıç katkıları, core-fields telefon alanı ve renderer, ayarlar, yayın bağımlılıkları, birinci parti paket listesi, dağıtım ve testler
+- İş: Phone prop'larından etkin ülke planlarını seç. Yerel giriş ve ülke seçiciyi E.164 normalizasyonuna bağla. Kullanılmış plan eklentilerini sürüm kilidine ekle.
+- Kabul kriterleri: Yerel ve uluslararası biçimler ortak tanımda tek gösterime döner. Alan ayarları ve ülke seçici klavyeyle kullanılır. Geçersiz ulusal biçim reddedilir. Ülke ayarı bulunmayan alan uluslararası biçimde çalışır. Kayıtlı sürüm gerekli ülke katkısını kilitler. Temiz dağıtım birinci parti paket listesini ve eklenti kilidini doğrular.
+- Doğrulama: Dondurulmuş kurulum, SDK API raporu, iki alan testi, iki eklenti conformance, `pnpm verify --maxWorkers=2` ile 1.528 test ve `pnpm test:db --maxWorkers=2` ile 60 test geçti. Üretim ve Vite düzenleyici koşuları klavyeyle ülke seçimini, yerel giriş hatasını, E.164 sözleşmesini ve yayımlanmış eklenti kilidini doğruladı. Temiz Compose kurulum ve yeniden açılış denetimi geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

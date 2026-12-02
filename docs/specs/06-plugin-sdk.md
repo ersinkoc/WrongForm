@@ -566,6 +566,8 @@ interface PhoneMetaDef { country: string; callingCode: string; nationalPattern: 
 
 Alan normalizasyonu, alan doğrulaması ve React renderer host'un etkin kayıtlardan hazırladığı `fieldData` bağlamını alabilir. Motor bu kaydı WFX'e açmaz. `fieldData.locales` SDK'nın çözümlediği telefon metadatasını taşır. Bir ülke için önce etkin `locale-<ülke>` katkısı, sonra `locale-en`, sonra alfabetik eklenti kimliği seçilir. Bkz. [ADR 0223](../adr/0223-field-locale-metadata.md).
 
+Alan tanımı `pluginDependencies(props, fieldData)` ile kullandığı etkin katkıların eklenti kimliklerini bildirir. Yayın bu kimlikleri sürüm kilidine ekler. `check` alan yoluna bağlı bir kod ve isteğe bağlı mesaj döndürebilir.
+
 ## 12. Örnek: `locale-tr` sunucu girişi
 
 ```ts

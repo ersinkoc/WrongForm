@@ -1,5 +1,6 @@
 import { paletteLabel } from '@wrongform/builder-core'
 import type { BuilderField, BuilderProperty, Node, NodeDefinition, NodeId, Op } from '@wrongform/builder-core'
+import type { FieldData } from '@wrongform/plugin-sdk/client'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Accordion, AddIcon, Button, CalendarIcon, CheckIcon, ClockIcon, DropdownMenu, Field, FileIcon, GridIcon, IconButton, Input, LayersIcon, MailIcon, MoreIcon, NumberIcon, PhoneIcon, SearchIcon, Select, StarIcon, Switch, Tabs, Textarea, TextIcon, ToggleIcon, TrashIcon } from '@wrongform/ui'
 import { useId, useRef, useState } from 'react'
@@ -134,13 +135,14 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, properties, definition, logic, checkExpressions, save, t }: {
+export function Inspector({ node, label, locale, properties, definition, logic, fieldData, checkExpressions, save, t }: {
   readonly node: Node | undefined
   readonly label: string
   readonly locale: string
   readonly properties: readonly BuilderProperty[] | undefined
   readonly definition: NodeDefinition | undefined
   readonly logic: ReactNode
+  readonly fieldData: FieldData | undefined
   readonly checkExpressions: (props: Node['props']) => string | undefined
   readonly save: (ops: readonly Op[], label: string) => void
   readonly t: Translate
@@ -169,7 +171,8 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
     </div>
   </div>
   const options = properties?.length && definition
-    ? <FieldOptions node={node} properties={properties} definition={definition} locale={locale} checkExpressions={checkExpressions} save={save} t={t} />
+    ? <FieldOptions node={node} properties={properties} definition={definition} locale={locale} fieldData={fieldData}
+      checkExpressions={checkExpressions} save={save} t={t} />
     : null
   return options || logic ? <Tabs.Root key={node.id} defaultValue="general">
     <Tabs.List aria-label={t('builder.inspector')} className={styles.toolTabs}>

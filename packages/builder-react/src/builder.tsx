@@ -330,7 +330,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       return error
     }} />
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}
-    properties={properties} definition={definition} logic={logic}
+    properties={properties} definition={definition} logic={logic} fieldData={engineRegistry.fieldData}
     checkExpressions={props => selected ? invalidFieldExpression(store.getSnapshot().schema, selected.id, props, engineRegistry) : undefined}
     save={save} t={t} />
   const actions = (compact: boolean) => <FieldActions enabled={edit && Boolean(selected)} act={actOnField} t={t}

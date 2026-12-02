@@ -7,12 +7,14 @@ import { CheckboxesControl, MatrixControl, MultiSelectControl, RadioControl, Sel
 import { ConsentControl } from './consent-control.js'
 import { DateTimeControl } from './date-time-control.js'
 import { MoneyControl } from './money-control.js'
+import { RegionalPhoneControl } from './regional-phone-control.js'
 import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
 import { dateBounds } from './types/date.js'
 import type { DateProps } from './types/date.js'
 import type { DateRangeProps, DateRangeValue } from './types/daterange.js'
 import type { EmailProps } from './types/email.js'
+import { phonePlans } from './types/phone.js'
 import type { PhoneProps } from './types/phone.js'
 import type { RichDoc, RichTextProps } from './types/richtext.js'
 import type { ShortTextProps } from './types/text.js'
@@ -115,6 +117,12 @@ function EmailInput(field: FieldRendererProps<EmailProps, string>) {
 }
 
 function PhoneInput(field: FieldRendererProps<PhoneProps, string>) {
+  const plans = phonePlans(field.props, field.fieldData)
+  const first = plans[0]
+  return first ? <RegionalPhoneControl field={field} plans={plans} defaultPlan={first} /> : <InternationalPhoneInput {...field} />
+}
+
+function InternationalPhoneInput(field: FieldRendererProps<PhoneProps, string>) {
   const control = useTextControl(field)
   const hint = !control.disabled && !control.readOnly ? `${field.ids.input}-country-code` : undefined
   const description = [control['aria-describedby'], hint].filter(Boolean).join(' ')

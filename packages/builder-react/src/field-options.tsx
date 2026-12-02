@@ -1,7 +1,10 @@
 import { choiceListSchema, paletteLabel, textSchema } from '@wrongform/builder-core'
 import type { BuilderProperty, Node, NodeDefinition, Op, Option, Text } from '@wrongform/builder-core'
+import { phoneMetadata } from '@wrongform/plugin-sdk/client'
+import type { FieldData } from '@wrongform/plugin-sdk/client'
 import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, Checkbox, CloseIcon, Combobox, Field, formattingLocale, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
+import type { ChoiceOption } from '@wrongform/ui'
 import { useId, useMemo, useRef, useState } from 'react'
 import { WfxInput } from './wfx-input.js'
 
@@ -25,7 +28,9 @@ function initialValue(field: BuilderProperty, props: Node['props']): Edit {
   const value = stored ?? (field.required ? field.defaultValue : undefined)
   if (field.kind === 'choices') return choiceListSchema.safeParse(value).data ?? []
   if (field.kind === 'localizedText') return textSchema.safeParse(value).data ?? {}
-  if (field.kind === 'enumList' || field.kind === 'currency-list') return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
+  if (field.kind === 'enumList' || field.kind === 'currency-list' || field.kind === 'phone-country-list') {
+    return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
+  }
   if (field.kind === 'boolean') return typeof value === 'boolean' ? value : ''
   return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 }
@@ -36,7 +41,7 @@ function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefi
     const options = choiceListSchema.safeParse(input).data
     return options && options.length >= (field.minItems ?? 0) ? options : undefined
   }
-  if (field.kind === 'currency-list') {
+  if (field.kind === 'currency-list' || field.kind === 'phone-country-list') {
     return Array.isArray(input) && input.every((item): item is string => typeof item === 'string') ? input : undefined
   }
   if (field.kind === 'enumList') {
@@ -47,7 +52,7 @@ function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefi
   if (field.kind === 'boolean') return typeof input === 'boolean' ? input : undefined
   if (typeof input !== 'string' || !input.length && !field.required) return undefined
   if (field.kind === 'enum') return field.options?.includes(input) ? input : undefined
-  if (field.kind === 'string' || field.kind === 'expression' || field.kind === 'timezone' || field.kind === 'decimal') return input
+  if (field.kind === 'string' || field.kind === 'expression' || field.kind === 'timezone' || field.kind === 'decimal' || field.kind === 'phone-country') return input
   if (!input.trim()) return undefined
   const value = Number(input)
   return Number.isFinite(value) && (field.kind !== 'integer' || Number.isInteger(value)) ? value : undefined
@@ -125,26 +130,29 @@ function EnumListControl({ field, value, change, t }: {
   </fieldset>
 }
 
-function CurrencyList({ field, value, locale, change, t }: {
+const currencyLabels = { remove: 'builder.removeCurrency', search: 'builder.searchCurrencies',
+  options: 'builder.currencyList', empty: 'builder.currencyEmpty' } as const
+const countryLabels = { remove: 'builder.removePhoneCountry', search: 'builder.searchPhoneCountries',
+  options: 'builder.phoneCountryList', empty: 'builder.phoneCountryEmpty' } as const
+
+function SearchList({ field, value, locale, change, t, options, labels }: {
   readonly field: BuilderProperty
   readonly value: string[]
   readonly locale: string
   readonly change: (value: string[]) => void
   readonly t: Translate
+  readonly options: readonly ChoiceOption[]
+  readonly labels: typeof currencyLabels | typeof countryLabels
 }) {
   const language = formattingLocale(locale)
   const input = useRef<HTMLInputElement>(null)
-  const codes = useMemo(() => {
-    const names = new Intl.DisplayNames(language, { type: 'currency' })
-    return Intl.supportedValuesOf('currency').map(code => ({ value: code, label: `${code} · ${names.of(code) ?? code}` }))
-  }, [language])
   const selected = new Set(value)
-  const choices = codes.filter(code => !selected.has(code.value))
+  const choices = options.filter(code => !selected.has(code.value))
   return <div className="grid min-w-0 gap-2">
     {value.length > 0 && <ul aria-label={optionLabel(field, t)} className="m-0 flex list-none flex-wrap gap-1 p-0">
       {value.map(code => <li key={code} className="flex items-center rounded-full border border-(--wf-color-border) pl-3 text-sm font-medium">
         <span>{code}</span>
-        <IconButton label={t('builder.removeCurrency', { currency: code })} onClick={() => {
+        <IconButton label={t(labels.remove, { currency: code, country: code })} onClick={() => {
           change(value.filter(currency => currency !== code))
           input.current?.focus()
         }}><CloseIcon width={14} height={14} /></IconButton>
@@ -152,9 +160,17 @@ function CurrencyList({ field, value, locale, change, t }: {
     </ul>}
     <Field label={optionLabel(field, t)}>{control =>
       <Combobox {...control} ref={input} options={choices} value="" locale={language} onValueChange={currency => change([...value, currency])}
-        placeholder={t('builder.searchCurrencies')} listLabel={t('builder.currencyList')} emptyMessage={t('builder.currencyEmpty')} />
+        placeholder={t(labels.search)} listLabel={t(labels.options)} emptyMessage={t(labels.empty)} />
     }</Field>
   </div>
+}
+
+function CurrencyList({ locale, ...props }: Omit<Parameters<typeof SearchList>[0], 'labels' | 'options'>) {
+  const options = useMemo(() => {
+    const names = new Intl.DisplayNames(formattingLocale(locale), { type: 'currency' })
+    return Intl.supportedValuesOf('currency').map(code => ({ value: code, label: `${code} · ${names.of(code) ?? code}` }))
+  }, [locale])
+  return <SearchList {...props} locale={locale} options={options} labels={currencyLabels} />
 }
 
 function TimeZoneOption({ field, value, locale, change, t }: {
@@ -175,17 +191,29 @@ function TimeZoneOption({ field, value, locale, change, t }: {
   }</Field>
 }
 
-function PropertyControl({ field, value, locale, change, t }: {
+function PropertyControl({ field, value, locale, change, countries, t }: {
   readonly field: BuilderProperty
   readonly value: Edit
   readonly locale: string
   readonly change: (value: Edit) => void
+  readonly countries: readonly ChoiceOption[]
   readonly t: Translate
 }) {
   const expressionInput = useRef<HTMLTextAreaElement>(null)
-  if (field.kind === 'currency-list') {
-    const currencies = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
-    return <CurrencyList field={field} value={currencies} locale={locale} change={change} t={t} />
+  if (field.kind === 'currency-list' || field.kind === 'phone-country-list') {
+    const selected = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+    return field.kind === 'currency-list'
+      ? <CurrencyList field={field} value={selected} locale={locale} change={change} t={t} />
+      : <SearchList field={field} value={selected} locale={locale} change={change} t={t} options={countries} labels={countryLabels} />
+  }
+  if (field.kind === 'phone-country') {
+    const current = String(value)
+    const none = 'unset'
+    const choices = [{ value: none, label: t('builder.noPhoneDefault') }, ...countries]
+    if (current && !countries.some(option => option.value === current)) choices.push({ value: current, label: current })
+    return <Field label={optionLabel(field, t)}>{control =>
+      <Select value={current || none} triggerProps={control} options={choices} onValueChange={next => change(next === none ? '' : next)} />
+    }</Field>
   }
   if (field.kind === 'timezone') return <TimeZoneOption field={field} value={String(value)} locale={locale} change={change} t={t} />
   if (field.kind === 'localizedText') {
@@ -239,17 +267,25 @@ function sameValue(previous: unknown, value: PropertyValue) {
   return typeof value === 'object' ? JSON.stringify(value) === JSON.stringify(previous) : previous === value
 }
 
-export function FieldOptions({ node, properties, definition, locale, checkExpressions, save, t }: {
+export function FieldOptions({ node, properties, definition, locale, fieldData, checkExpressions, save, t }: {
   readonly node: Node
   readonly properties: readonly BuilderProperty[]
   readonly definition: NodeDefinition
   readonly locale: string
+  readonly fieldData: FieldData | undefined
   readonly checkExpressions: (props: Node['props']) => string | undefined
   readonly save: (ops: readonly Op[], label: string) => void
   readonly t: Translate
 }) {
   const [values, setValues] = useState<Readonly<Record<string, Edit>>>({})
   const [error, setError] = useState<string | null>(null)
+  const countries = useMemo(() => {
+    if (!properties.some(field => field.kind === 'phone-country' || field.kind === 'phone-country-list')) return []
+    const names = new Intl.DisplayNames(formattingLocale(locale), { type: 'region' })
+    return Object.values(phoneMetadata(fieldData)).map(({ country, callingCode }) => ({
+      value: country, label: `${names.of(country) ?? country} ${callingCode} · ${country}`,
+    }))
+  }, [fieldData, locale, properties])
   return <form className="grid gap-3" noValidate onSubmit={event => {
     event.preventDefault()
     const next = new Map(Object.entries(node.props))
@@ -287,7 +323,7 @@ export function FieldOptions({ node, properties, definition, locale, checkExpres
     setValues({})
     setError(null)
   }}>
-    {properties.map(field => <PropertyControl key={field.name} field={field} locale={locale} t={t}
+    {properties.map(field => <PropertyControl key={field.name} field={field} locale={locale} countries={countries} t={t}
       value={Object.hasOwn(values, field.name) ? values[field.name]! : initialValue(field, node.props)}
       change={value => {
         setError(null)

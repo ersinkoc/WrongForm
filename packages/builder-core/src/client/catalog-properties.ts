@@ -9,7 +9,7 @@ const metadata = v.object({
   default: scalar.optional(), enum: v.array(v.string()).optional(),
   minimum: v.number().optional(), maximum: v.number().optional(), minLength: v.number().int().min(0).optional(),
   maxLength: v.number().int().min(0).optional(),
-  'x-wrongform-ui': v.enum(['expression', 'timezone', 'decimal']).optional(),
+  'x-wrongform-ui': v.enum(['expression', 'timezone', 'decimal', 'phone-country']).optional(),
 })
 const objectShape = v.object({ type: v.literal('object'), properties: v.record(v.unknown()), required: v.array(v.string()).optional() })
 const arrayMetadata = v.object({
@@ -30,9 +30,9 @@ const choiceMetadata = v.object({
   title: v.string().optional(), description: v.string().optional(),
   default: choiceListSchema.optional(), minItems: v.number().int().min(0).optional(),
 })
-const currencyListMetadata = v.object({
+const searchListMetadata = v.object({
   type: v.literal('array'), items: v.object({ type: v.literal('string') }),
-  'x-wrongform-ui': v.literal('currency-list'), default: v.array(v.string()).optional(),
+  'x-wrongform-ui': v.enum(['currency-list', 'phone-country-list']), default: v.array(v.string()).optional(),
 })
 const localizedTextMetadata = v.object({
   type: v.literal('object'), 'x-wrongform-ui': v.literal('localized-text'),
@@ -42,7 +42,8 @@ const localizedTextMetadata = v.object({
 
 export interface BuilderProperty {
   readonly name: string
-  readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices' | 'localizedText' | 'expression' | 'timezone' | 'decimal' | 'currency-list'
+  readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices' | 'localizedText'
+    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list'
   readonly required: boolean
   readonly title?: string
   readonly description?: string
@@ -62,10 +63,10 @@ export function catalogProperties(schema: unknown): readonly BuilderProperty[] {
   const required = new Set(parsed.data.required)
   return Object.entries(parsed.data.properties).flatMap(([name, value]): BuilderProperty[] => {
     if (['__proto__', 'prototype', 'constructor'].includes(name)) return []
-    const currencies = currencyListMetadata.safeParse(value)
-    if (currencies.success) return [{
-      name, kind: 'currency-list', required: required.has(name),
-      ...(currencies.data.default !== undefined && { defaultValue: currencies.data.default }),
+    const searchList = searchListMetadata.safeParse(value)
+    if (searchList.success) return [{
+      name, kind: searchList.data['x-wrongform-ui'], required: required.has(name),
+      ...(searchList.data.default !== undefined && { defaultValue: searchList.data.default }),
     }]
     const list = arrayMetadata.safeParse(value)
     if (list.success) {

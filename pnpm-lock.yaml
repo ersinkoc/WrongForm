@@ -419,6 +419,9 @@ importers:
       '@wrongform/plugin-core-functions':
         specifier: workspace:*
         version: link:../plugins/core-functions
+      '@wrongform/plugin-locale-en':
+        specifier: workspace:*
+        version: link:../plugins/locale-en
       '@wrongform/plugin-notify-smtp':
         specifier: workspace:*
         version: link:../plugins/notify-smtp
@@ -456,6 +459,9 @@ importers:
       '@wrongform/builder-core':
         specifier: workspace:*
         version: link:../builder-core
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
       '@wrongform/renderer':
         specifier: workspace:*
         version: link:../renderer
@@ -843,6 +849,16 @@ importers:
       react:
         specifier: 19.3.1
         version: 19.3.1
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
+
+  plugins/locale-en:
+    dependencies:
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
     devDependencies:
       '@wrongform/create-wrongform-plugin':
         specifier: workspace:*

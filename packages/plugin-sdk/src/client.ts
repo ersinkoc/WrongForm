@@ -1,4 +1,4 @@
-export { standardFunctions } from '@wrongform/engine'
+export { matchSafePattern, standardFunctions } from '@wrongform/engine'
 export { currencyFractionDigits, moneySchema, optionSchema, resolveText, textSchema } from '@wrongform/schema'
 export type { Money } from '@wrongform/schema'
 export * from './runtime.js'

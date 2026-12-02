@@ -6,6 +6,11 @@ export type { ExprFunctionDef } from '@wrongform/engine'
 export type FieldValidateContext = FieldValidationContext
 export type ValidateContext = FieldValidationContext
 
+export interface FieldCheckIssue extends Pick<Issue, 'severity' | 'path'> {
+  readonly code: string
+  readonly message?: string
+}
+
 interface FieldDefinition<Props, Value> {
   readonly name: string
   readonly version: number
@@ -19,7 +24,8 @@ interface FieldDefinition<Props, Value> {
   readonly normalize?: (raw: unknown, props: Props, fieldData?: FieldData) => Value | null
   readonly isEmpty?: (value: Value, props: Props) => boolean
   readonly validate?: (value: Value, props: Props, context: FieldValidateContext) => readonly ContributionIssue[]
-  readonly check?: (node: Node, schema: FormSchema, fieldData?: FieldData) => readonly Issue[]
+  readonly check?: (node: Node, schema: FormSchema, fieldData?: FieldData) => readonly FieldCheckIssue[]
+  readonly pluginDependencies?: (props: Props, fieldData?: FieldData) => readonly string[]
   readonly migrateProps?: (fromVersion: number, props: unknown) => Props
   readonly pii?: boolean
   readonly export?: {

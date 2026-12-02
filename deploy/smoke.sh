@@ -50,6 +50,8 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["auth-password", ["identity:passwords"]],
     ["auth-totp", ["identity:totp"]],
     ["core-fields", []],
+    ["core-functions", []],
+    ["locale-en", []],
     ["notify-smtp", []],
   ])
   for (const row of rows) {
