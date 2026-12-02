@@ -13,6 +13,7 @@ const mimePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/u
 const nameSchema = v.string().min(1).max(255)
   .refine(name => name.trim().length > 0 && name !== '.' && name !== '..' && !/[\p{Cc}/\\]/u.test(name), 'Expected a file name.')
 const mimeSchema = v.string().max(255).refine(mime => mime === '' || mimePattern.test(mime), 'Expected a MIME type.')
+export const respondentFileIdSchema = v.string().regex(/^fil_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const uploadFieldPathSchema = v.array(v.union([dataKeySchema, v.number().int().min(0).max(499)])).min(1).max(7)
   .refine(path => path.length % 2 === 1 && path.every((part, index) => typeof part === (index % 2 === 0 ? 'string' : 'number')),
     'Expected a field path.')
@@ -90,6 +91,7 @@ interface TusCreation {
   readonly name: string
   readonly mime: string
   readonly contentLength?: number
+  readonly replaceFileId?: string
 }
 
 export function parseTusCreation(headers: Headers): TusCreation {
@@ -104,11 +106,12 @@ export function parseTusCreation(headers: Headers): TusCreation {
   const name = nameSchema.safeParse(metadata.get('name'))
   const mime = mimeSchema.safeParse(metadata.get('mime')?.toLowerCase() ?? '')
   const size = metadata.get('size')
-  if (!fieldKey.success || !name.success || !mime.success || (size !== undefined && (!/^\d+$/u.test(size) || Number(size) !== length))) {
+  const replaceFileId = metadata.get('replaceFileId')
+  if (!fieldKey.success || !name.success || !mime.success || (replaceFileId !== undefined && !respondentFileIdSchema.safeParse(replaceFileId).success) || (size !== undefined && (!/^\d+$/u.test(size) || Number(size) !== length))) {
     return invalidMetadata()
   }
   const path = parseFieldPath(metadata.get('path'), fieldKey.data)
-  return { length, fieldKey: fieldKey.data, path, name: name.data, mime: mime.data, ...(contentLength !== undefined && { contentLength }) }
+  return { length, fieldKey: fieldKey.data, path, name: name.data, mime: mime.data, ...(replaceFileId !== undefined && { replaceFileId }), ...(contentLength !== undefined && { contentLength }) }
 }
 
 export function parseTusPatch(headers: Headers): { readonly offset: number; readonly contentLength?: number } {

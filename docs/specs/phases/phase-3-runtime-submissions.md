@@ -785,6 +785,24 @@ interface ThemeTokens {
 - İş: Dosya ve görsel alanlarında yükleme ölçüsü ve klavye işlemleri. Başarılı ekleri koru ve kalan dosyaları önceki konumdan dene.
 - Doğrulama: Dört hedef tarayıcı ve HTTP taşıma senaryosu, gerçek üretim yüklemesi, kaybolan yanıt sonrası devam, mobil Axe, 1.766 genel test ve SDK API raporu geçti.
 
+### P3-T05b2c2c — İmza ve çizim referanslarını özel depolamaya bağlama
+- [ ] Durum
+- Bağımlılık: P3-T05b2c2c1, P3-T05b2c2c2
+- Referans: §2.6, ADR 0347
+
+### P3-T05b2c2c1 — Yakalanan PNG dosyalarını güvenle değiştirme
+- [x] Durum
+- Bağımlılık: P3-T05b2b3, P3-T05b2c2a
+- Referans: §2.6, ADR 0347
+- Kabul kriterleri: Tek PNG kotası, başka alan veya oturuma karşı sahiplik ve reddedilen yeni dosyada önceki kaydın korunması.
+- Doğrulama: 17 hedef PostgreSQL ve tus başlık testi, 1.766 genel test ve SDK API raporu geçti.
+
+### P3-T05b2c2c2 — İmza ve çizim arayüzünden dosyayı gönderme
+- [ ] Durum
+- Bağımlılık: P3-T05b2c2b, P3-T05b2c2c1
+- Referans: §2.6, `06 §6.2`, ADR 0347
+- İş: Çizim veya imzayı yükle, değiştir ve kaldır. Hata, yeniden deneme ve mevcut yerel önizlemeyi koru.
+
 ### P3-T05b2d — İmzalı erişim ve editörde özel dosya seçimi
 - [ ] Durum
 - Bağımlılık: P3-T05b2b

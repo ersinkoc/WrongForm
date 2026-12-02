@@ -12,7 +12,6 @@ export interface UploadStorage {
 
 const decimal = v.string().regex(/^\d+$/u).transform(Number)
 const sizeSchema = v.number().int().min(0).max(maxUploadSize)
-export const respondentFileIdSchema = v.string().regex(/^fil_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const uploadIdSchema = v.string().regex(/^upl_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const fileStateSchema = v.enum(['uploading', 'quarantined', 'clean', 'rejected', 'deleted'])
 const uploadRecordSchema = v.strictObject({
@@ -26,18 +25,21 @@ const uploadFieldProps = v.object({
   accept: v.array(v.string().trim().toLowerCase()).default([]),
 })
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp']
+const captureTypes = new Set(['core-fields/signature', 'core-fields/drawing'])
 
 export function uploadPolicy(respondent: StoredRespondent, path: readonly (string | number)[]) {
   const node = publishedFieldAtPath(respondent.form.schema, path)
   const root = path[0]
-  if ((node?.type !== 'core-fields/file' && node?.type !== 'core-fields/image') || node.logic?.value !== undefined
+  const capture = node !== undefined && captureTypes.has(node.type)
+  if (!node || (!capture && node.type !== 'core-fields/file' && node.type !== 'core-fields/image') || node.logic?.value !== undefined
     || (typeof root === 'string' && respondent.session.lockedKeys.includes(root))) {
     throw new WfError('validation.upload_field', 'The published field does not accept uploads')
   }
+  if (capture) return { maxSizeMb: 32, maxFiles: 1, accept: ['image/png'], imageOnly: true, capture }
   const props = uploadFieldProps.safeParse(node.props)
   if (!props.success) throw new WfError('validation.upload_field', 'The published file configuration is unavailable')
   const imageOnly = node.type === 'core-fields/image'
-  return { ...props.data, accept: imageOnly ? imageTypes : props.data.accept, imageOnly }
+  return { ...props.data, accept: imageOnly ? imageTypes : props.data.accept, imageOnly, capture }
 }
 
 export function checkUploadType(accept: readonly string[], filename: string, mime: string, allowUnknown = false): void {
@@ -87,21 +89,32 @@ export async function reserveUpload(tx: SqlExecutor, respondent: StoredResponden
   const tenantId = respondent.link.tenantId
   const { id: owner, expiresAt } = respondent.session
   const path = JSON.stringify(input.path)
+  const replaced = input.replaceFileId ?? null
+  if (replaced !== null) {
+    if (!policy.capture) throw new WfError('validation.upload_replacement', 'The published field does not replace captured files')
+    const [existing] = await tx.query(`
+      SELECT f.id FROM core.files f
+      JOIN core.uploads u ON u.tenant_id = f.tenant_id AND u.file_id = f.id AND u.owner_session_id = f.owner_id
+      WHERE f.tenant_id = $1 AND f.owner_id = $2 AND f.respondent_session_id = $2 AND f.id = $3
+        AND f.owner_type = 'respondent_session' AND f.status IN ('clean','quarantined') AND u.metadata->'path' = $4::text::jsonb
+    `, [tenantId, owner, replaced, path])
+    if (!existing) throw new WfError('upload.not_found', 'The existing capture was not found')
+  }
   const [reserved] = await tx.query(`
     SELECT COALESCE(SUM(u.length), 0)::text AS bytes,
-      COUNT(*) FILTER (WHERE u.metadata->'path' = $4::text::jsonb)::text AS files
+      COUNT(*) FILTER (WHERE u.metadata->'path' = $4::text::jsonb AND f.id IS DISTINCT FROM $5::text)::text AS files
     FROM core.uploads u
     JOIN core.files f ON f.tenant_id = u.tenant_id AND f.id = u.file_id
     WHERE u.tenant_id = $1 AND u.owner_session_id = $2 AND f.owner_type = 'respondent_session' AND f.owner_id = $2
       AND f.status IN ('uploading','quarantined','clean') AND (f.status <> 'uploading' OR u.expires_at > $3)
-  `, [tenantId, owner, now, path])
+  `, [tenantId, owner, now, path, replaced])
   if (decimal.parse(reserved?.bytes) + input.length > maxUploadSize || decimal.parse(reserved?.files) >= policy.maxFiles) return tooLarge()
   const id = newId('upl')
   const fileId = newId('fil')
   const month = now.toISOString().slice(0, 7).replace('-', '/')
   const storageKey = `t/${tenantId}/${month}/${fileId}`
   const mime = input.mime || 'application/octet-stream'
-  const metadata = { fieldKey: input.fieldKey, path: input.path }
+  const metadata = { fieldKey: input.fieldKey, path: input.path, ...(replaced !== null && { replaceFileId: replaced }) }
   await tx.query(`
     INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, status, owner_type, owner_id, respondent_session_id, expires_at)
     VALUES ($1,$2,$3,$4,$5,$6,$7,'uploading','respondent_session',$8,$8,$9)

@@ -5,8 +5,8 @@ import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { locateRespondentSession, unavailableRespondentSession, withLocatedRespondentSession, withRespondentSession } from '../respondent/session-access.js'
 import { createUploadFinalizer, type UploadCompletion } from './upload-finalize.js'
 import { readUploadChunk } from './tus-body.js'
-import { parseTusCreation, parseTusPatch, requireTusVersion, tusCapabilities, TusProtocolError, tusVersion } from './tus-protocol.js'
-import { appendUpload, readUploadRecord, removeRespondentAttachment, reserveUpload, respondentFileIdSchema, terminateUpload, uploadIdSchema, type UploadStorage } from './upload-records.js'
+import { parseTusCreation, parseTusPatch, requireTusVersion, respondentFileIdSchema, tusCapabilities, TusProtocolError, tusVersion } from './tus-protocol.js'
+import { appendUpload, readUploadRecord, removeRespondentAttachment, reserveUpload, terminateUpload, uploadIdSchema, type UploadStorage } from './upload-records.js'
 
 const path = '/api/public/v1/uploads'
 const resource = `${path}/{id}` as const
@@ -105,6 +105,7 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
       responses: {
         201: { description: 'Private upload location and acknowledged offset', headers: { ...transferHeaders, Location: v.string() } },
         400: { description: 'Malformed tus metadata or headers' }, 401: { description: 'Invalid form session' },
+        404: { description: 'The capture being replaced is outside this field' },
         413: { description: 'The file exceeds field or session limits' }, 415: { description: 'Invalid chunk content type' },
         422: { description: 'The published field does not accept this upload' }, ...versionFailure,
       },

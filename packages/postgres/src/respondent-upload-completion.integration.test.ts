@@ -18,14 +18,14 @@ png.writeUInt32BE(crc32(hidden), 37 + hidden.length)
 const origin = 'https://forms.example.test'
 const collection = '/api/public/v1/uploads'
 
-function uploadMetadata(fieldKey: string, name: string, mime: string) {
-  return Object.entries({ fieldKey, name, mime }).map(([key, value]) => `${key} ${Buffer.from(value).toString('base64')}`).join(',')
+function uploadMetadata(fieldKey: string, name: string, mime: string, replaceFileId?: string) {
+  return Object.entries({ fieldKey, name, mime, ...(replaceFileId && { replaceFileId }) }).map(([key, value]) => `${key} ${Buffer.from(value).toString('base64')}`).join(',')
 }
 
-function createRequest(token: string, fieldKey: string, name: string, mime: string, bytes: Uint8Array) {
+function createRequest(token: string, fieldKey: string, name: string, mime: string, bytes: Uint8Array, replaceFileId?: string) {
   return new Request(origin + collection, { method: 'POST', headers: {
     Authorization: 'Bearer ' + token, 'Tus-Resumable': '1.0.0', 'Upload-Length': String(bytes.length),
-    'Upload-Metadata': uploadMetadata(fieldKey, name, mime), 'Content-Length': String(bytes.length), 'Content-Type': 'application/offset+octet-stream',
+    'Upload-Metadata': uploadMetadata(fieldKey, name, mime, replaceFileId), 'Content-Length': String(bytes.length), 'Content-Type': 'application/offset+octet-stream',
   }, body: new Uint8Array(bytes) })
 }
 
@@ -50,6 +50,8 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
     const fields = [
       { id: newId('nd'), key: 'photo', kind: 'field', type: 'core-fields/image', typeVersion: 1, props: { maxFiles: 4 }, layout: { span: 12 } },
       { id: newId('nd'), key: 'attachment', kind: 'field', type: 'core-fields/file', typeVersion: 1, props: { maxFiles: 4, maxSizeMb: 2048 }, layout: { span: 12 } },
+      { id: newId('nd'), key: 'sign', kind: 'field', type: 'core-fields/signature', typeVersion: 1, props: {}, layout: { span: 12 } },
+      { id: newId('nd'), key: 'sketch', kind: 'field', type: 'core-fields/drawing', typeVersion: 1, props: {}, layout: { span: 12 } },
     ]
     const schema = { ...base, nodes: Object.fromEntries(fields.map(node => [node.id, node])),
       pages: base.pages.map(page => ({ ...page, children: fields.map(node => node.id) })) }
@@ -132,6 +134,29 @@ test.runIf(databaseEnabled)('releases a restored draft attachment by file ID wit
     expect(stored?.status).toBe('deleted')
     const key = typeof stored?.storage_key === 'string' ? stored.storage_key : expect.unreachable('Missing private storage key')
     expect(await storage.driver.head(key)).toEqual({ size: 4 })
+  }))
+
+test.runIf(databaseEnabled)('keeps the previous signature until a valid same-field replacement finishes', { timeout: 20_000 }, () =>
+  withUploadFixture(false, async ({ app, pool, storage, tenantId, token, otherToken }) => {
+    const capture = (name: string, bytes = png, replace?: string) => app.fetch(createRequest(token, 'sign', name, 'image/png', bytes, replace))
+    const first = await capture('signature.png')
+    expect(first.status).toBe(201)
+    const originalId = first.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing original signature')
+    expect((await capture('duplicate.png')).status).toBe(413)
+    expect((await app.fetch(createRequest(token, 'sketch', 'drawing.png', 'image/png', png, originalId))).status).toBe(404)
+    expect((await app.fetch(createRequest(otherToken, 'sign', 'signature.png', 'image/png', png, originalId))).status).toBe(404)
+    expect((await app.fetch(createRequest(token, 'attachment', 'file.png', 'image/png', png, originalId))).status).toBe(422)
+    expect((await capture('rejected.png', Buffer.from('%PDF-1.6'), originalId)).status).toBe(422)
+    const state = async () => (await pool.query('SELECT status, storage_key FROM core.files WHERE tenant_id = $1 AND id = $2', [tenantId, originalId]))[0]
+    expect((await state())?.status).toBe('clean')
+    const replacement = await capture('replacement.png', png, originalId)
+    expect(replacement.status).toBe(201)
+    expect(replacement.headers.get('X-WF-File-Id')).not.toBe(originalId)
+    const previous = await state()
+    expect(previous?.status).toBe('deleted')
+    const key = typeof previous?.storage_key === 'string' ? previous.storage_key : expect.unreachable('Missing original path')
+    expect(await storage.driver.head(key)).toEqual({ size: original.length })
+    expect((await app.fetch(createRequest(token, 'sketch', 'drawing.png', 'image/png', png))).status).toBe(201)
   }))
 
 function interruptPart(url: string, headers: Readonly<Record<string, string>>, chunkSize: number): Promise<void> {

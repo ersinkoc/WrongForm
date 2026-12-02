@@ -3,8 +3,8 @@ import { WfError, type SqlExecutor, type WrongformKernel } from '@wrongform/kern
 import type { StoredRespondent } from '../respondent/session-access.js'
 import { stripImageMetadata } from './exif-strip.js'
 import { identifyUpload, UploadMediaMismatch, type StoredFileSource } from './sniff.js'
-import { checkUploadType, uploadPolicy, uploadStagingKey, type UploadRecord, type UploadStorage } from './upload-records.js'
-import { uploadFieldPathSchema } from './tus-protocol.js'
+import { checkUploadType, removeRespondentAttachment, uploadPolicy, uploadStagingKey, type UploadRecord, type UploadStorage } from './upload-records.js'
+import { respondentFileIdSchema, uploadFieldPathSchema } from './tus-protocol.js'
 
 export interface UploadCompletion {
   readonly record: UploadRecord
@@ -108,6 +108,10 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
       WHERE tenant_id = $1 AND id = $2 AND owner_type = 'respondent_session' AND owner_id = $3 AND status = 'uploading' RETURNING id
     `, [tenantId, record.fileId, ownerId, completed.mime, completed.size, sha256, completed.status])
     if (!saved) throw new WfError('conflict.upload_complete', 'The upload state has changed')
+    if (completed.status === 'clean' || completed.status === 'quarantined') {
+      const previous = record.metadata.replaceFileId
+      if (previous !== undefined) await removeRespondentAttachment(tx, respondent, respondentFileIdSchema.parse(previous))
+    }
     const eventData = { ownerType, ownerId, mime: completed.mime, size: completed.size }
     const eventScope = { subject: { type: 'file', id: record.fileId } }
     await events.emit('file.uploaded', eventData, eventScope)

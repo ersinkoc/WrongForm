@@ -357,6 +357,8 @@ Aktarım konumu başarılı `HEAD` ve `PATCH` yanıtlarının `Upload-Offset` ba
 
 Tamamlanan kabul veya karantina durumunda `X-WF-File-Id`, `X-WF-File-Type`, `X-WF-File-Size` ve `X-WF-File-Status` döner. `Upload-Length` istemcinin özgün bayt boyutudur ve metaveri temizliğiyle değişmez. Tür, alan veya kanca reddi `422` döndürür ve `HEAD` üzerinde `X-WF-File-Status: rejected` olarak görünür. Bkz. [ADR 0341](../adr/0341-complete-private-respondent-uploads.md).
 
+İmza ve çizim yüklemelerinde isteğe bağlı `replaceFileId` aynı oturum ve alanın dosyasını gösterir. Yeni PNG kabul edilince önceki kayıt aynı işlemde değiştirilir. Bkz. [ADR 0347](../adr/0347-captured-field-upload-replacement.md).
+
 Uzak doğrulama, oturumun yayınında alan yoluna bağlı bir kuralı ve sabitlenen eklenti sürümünü ister. Bağlanmamış kural `404`, geçersiz parametre `422`, erişilemeyen katkı `503` döndürür. Erişim sınırı IP başına 240/dk ve oturum başına 60/dk. Yanıt saklanmaz. Bkz. [ADR 0328](../adr/0328-respondent-remote-validator-api.md).
 
 Eklenti seçenekleri alan yolundaki `optionsSource` kimliğiyle eşleşmelidir. Bilinmeyen bağ `404`, geçersiz parametre `422`, erişilemeyen katkı `503` döndürür. Uzak doğrulama ile ortak hız sınırı uygulanır. Bkz. [ADR 0329](../adr/0329-respondent-data-source-api.md).
