@@ -15,6 +15,7 @@ type CatalogKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' 
 type Catalog = v.infer<typeof builderCatalogSchema>
 const fieldMetadata = v.object({
   category: v.string(), icon: v.string(), label: textSchema, defaultProps: jsonObjectSchema,
+  pii: v.boolean().exactOptional(),
   ai: v.object({ description: v.string(), propsHint: v.string().exactOptional() }),
 })
 const pluginBlock = v.object({
@@ -48,8 +49,9 @@ async function catalog(tx: SqlExecutor, registries: CatalogKernel['registries'],
   for (const { entry, kind, version, propsSchema } of enabledFields(registries, enabled)) {
     const data = fieldMetadata.safeParse(entry)
     if (!data.success) continue
-    const { category, icon, label, defaultProps, ai: { description, propsHint } } = data.data
+    const { category, icon, label, defaultProps, pii, ai: { description, propsHint } } = data.data
     fields.push({ id: entry.fullName, kind, version, category, icon, label, defaultProps,
+      ...(pii !== undefined && { pii }),
       propsSchema: jsonObjectSchema.parse(propsSchema.toJSONSchema()), ai: { description, ...(propsHint !== undefined && { propsHint }) } })
   }
   const validators = [...enabledValidators(registries, enabled).values()].map(({ entry, kind, paramsSchema }) => ({

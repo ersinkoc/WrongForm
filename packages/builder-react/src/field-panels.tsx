@@ -1,7 +1,7 @@
 import { paletteLabel } from '@wrongform/builder-core'
 import type { BuilderField, BuilderProperty, Node, NodeDefinition, NodeId, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { Accordion, AddIcon, Button, CalendarIcon, ClockIcon, DropdownMenu, Field, FileIcon, IconButton, Input, LayersIcon, MoreIcon, NumberIcon, SearchIcon, Select, StarIcon, Switch, Tabs, Textarea, TextIcon, TrashIcon } from '@wrongform/ui'
+import { Accordion, AddIcon, Button, CalendarIcon, ClockIcon, DropdownMenu, Field, FileIcon, IconButton, Input, LayersIcon, MailIcon, MoreIcon, NumberIcon, SearchIcon, Select, StarIcon, Switch, Tabs, Textarea, TextIcon, TrashIcon } from '@wrongform/ui'
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { DraggableField } from './canvas.js'
@@ -11,7 +11,7 @@ import styles from './builder.module.css'
 type Translate = FormViewProps['t']
 export interface OutlineEntry { readonly node: Node; readonly depth: number }
 export type FieldAction = 'duplicate' | 'remove'
-const kindIcons = { calendar: CalendarIcon, clock: ClockIcon, number: NumberIcon, star: StarIcon, text: TextIcon } as const
+const kindIcons = { calendar: CalendarIcon, clock: ClockIcon, mail: MailIcon, number: NumberIcon, star: StarIcon, text: TextIcon } as const
 const categories = ['basic', 'choice', 'date', 'media', 'structure', 'computed', 'display', 'locale', 'payment', 'other'] as const
 
 function paletteGroups(fields: readonly BuilderField[], locale: string, query: string, t: Translate) {

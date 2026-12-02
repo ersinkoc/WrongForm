@@ -7,6 +7,7 @@ import { CheckboxesControl, MultiSelectControl, RadioControl, SelectControl } fr
 import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
 import type { DateProps } from './types/date.js'
+import type { EmailProps } from './types/email.js'
 import type { ShortTextProps } from './types/text.js'
 import type { LongTextProps } from './types/textarea.js'
 import type { TimeProps } from './types/time.js'
@@ -71,6 +72,11 @@ function UrlInput(field: FieldRendererProps<UrlProps, string>) {
   return <Input {...control} type="url" inputMode="url" autoComplete="url" />
 }
 
+function EmailInput(field: FieldRendererProps<EmailProps, string>) {
+  const control = useTextControl(field)
+  return <Input {...control} type="email" inputMode="email" autoComplete="email" />
+}
+
 export default defineRuntime(ctx => {
   registerCoreFields(ctx)
   ctx.fields.registerRenderer('text', ShortText)
@@ -85,4 +91,5 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('time', TimeInput)
   ctx.fields.registerRenderer('date', DateInput)
   ctx.fields.registerRenderer('url', UrlInput)
+  ctx.fields.registerRenderer('email', EmailInput)
 })

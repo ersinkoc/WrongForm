@@ -52,6 +52,7 @@ const builderField = v.object({
   version: v.number().int().positive(), category: v.string(), icon: v.string(),
   label: v.record(v.string()), defaultProps: v.record(v.json<JsonValue>()),
   propsSchema: v.record(v.unknown()).optional(),
+  pii: v.boolean().exactOptional(),
 })
 export const builderCatalog = v.object({ fields: v.array(builderField) })
 export type BuilderCatalogField = v.infer<typeof builderField>

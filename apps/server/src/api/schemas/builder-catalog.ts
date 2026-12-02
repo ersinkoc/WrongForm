@@ -9,6 +9,7 @@ const aiFieldSchema = v.strictObject({ description: v.string(), propsHint: v.str
 const fields = v.strictObject({
   id, kind: nodeKindSchema, version: v.number().int().positive(), category: v.string(), icon: v.string(),
   label: textSchema, propsSchema: jsonObjectSchema, defaultProps: jsonObjectSchema, ai: aiFieldSchema,
+  pii: v.boolean().exactOptional(),
 })
 const validators = v.strictObject({
   id, kind: v.enum(['local', 'remote']), paramsSchema: jsonObjectSchema, messageKey: v.string().exactOptional(),

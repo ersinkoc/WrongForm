@@ -109,6 +109,10 @@ export function TextIcon(props: IconProps) {
   return <Icon {...props}><path d="M4 6V4h16v2M12 4v16m-4 0h8" /></Icon>
 }
 
+export function MailIcon(props: IconProps) {
+  return <Icon {...props}><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></Icon>
+}
+
 export function NumberIcon(props: IconProps) {
   return <Icon {...props}><path d="m10 4-4 16m12-16-4 16M4 9h16M3 15h16" /></Icon>
 }

@@ -8,17 +8,23 @@ export interface BuilderField {
   readonly version: number
   readonly category?: string
   readonly icon?: string
+  readonly pii?: boolean
   readonly label: Text
   readonly defaultProps: FieldNode['props']
   readonly properties?: readonly BuilderProperty[]
 }
 
-export function parseBuilderField(entry: Omit<BuilderField, 'id' | 'properties'> & { readonly id: string; readonly propsSchema?: unknown }): BuilderField | undefined {
+export function parseBuilderField(entry: Omit<BuilderField, 'id' | 'properties' | 'pii'> & {
+  readonly id: string
+  readonly propsSchema?: unknown
+  readonly pii?: boolean | undefined
+}): BuilderField | undefined {
   const type = nodeTypeSchema.safeParse(entry.id)
   if (!type.success) return
   const properties = catalogProperties(entry.propsSchema)
   return { id: type.data, version: entry.version, label: entry.label, defaultProps: entry.defaultProps,
-    ...(entry.category && { category: entry.category }), ...(entry.icon && { icon: entry.icon }), ...(properties.length && { properties }) }
+    ...(entry.category && { category: entry.category }), ...(entry.icon && { icon: entry.icon }),
+    ...(entry.pii !== undefined && { pii: entry.pii }), ...(properties.length && { properties }) }
 }
 
 export function paletteLabel(label: Text, locale: string): string {
@@ -32,6 +38,7 @@ export function newBuilderField(field: BuilderField, locale: string): FieldNode 
     id, kind: 'field', type: field.id, typeVersion: field.version,
     key: `f_${name.slice(0, 20)}_${id.slice(-12).toLowerCase()}`,
     label: { [locale]: paletteLabel(field.label, locale) }, props: structuredClone(field.defaultProps), layout: { span: 12 },
+    ...(field.pii && { sensitive: true }),
   }
 }
 

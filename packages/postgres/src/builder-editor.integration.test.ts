@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.11.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.12.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -1086,6 +1086,28 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(date).toHaveText('Choose a date')
           expect(await revision()).toBe(beforeDate + 1n)
           await page.clock.setFixedTime(new Date())
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Email address', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const beforeEmail = await revision()
+          const [emailDefinition] = await pool.query(`
+            SELECT n.value->'sensitive' AS sensitive
+            FROM core.forms f CROSS JOIN LATERAL jsonb_each(f.draft_schema->'nodes') n
+            WHERE f.tenant_id = $1 AND f.id = $2 AND n.value->>'type' = 'core-fields/email'
+          `, [tenantId, formId])
+          expect(emailDefinition?.sensitive).toBe(true)
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const email = page.getByRole('textbox', { name: 'Email address', exact: true })
+          await browserExpect(email).toHaveAttribute('type', 'email')
+          await browserExpect(email).toHaveAttribute('autocomplete', 'email')
+          await email.fill('not-an-email')
+          await email.press('Tab')
+          await browserExpect(email).toHaveAttribute('aria-invalid', 'true')
+          await email.fill('Ada+forms@EXAMPLE.TEST')
+          await email.press('Tab')
+          await browserExpect(email).not.toHaveAttribute('aria-invalid', 'true')
+          await browserExpect(email).toHaveValue('Ada+forms@example.test')
+          expect(await revision()).toBe(beforeEmail)
           await page.reload()
           await page.getByRole('button', { name: 'Page 2', exact: true }).click()
           await browserExpect(canvas.getByText('Rating', { exact: true })).toBeVisible()
