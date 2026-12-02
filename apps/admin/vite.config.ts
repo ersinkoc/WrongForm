@@ -12,6 +12,7 @@ export default defineConfig({
   plugins: [tailwindcss(), runtimePlugins(apiOrigin)],
   base: '/admin/',
   resolve: { dedupe: ['react', 'react-dom'] },
+  optimizeDeps: { include: ['react-dom'] },
   server: {
     host: '127.0.0.1',
     port: 5173,

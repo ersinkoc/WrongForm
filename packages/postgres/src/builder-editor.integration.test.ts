@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
-import type { Locator, Route } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { builderClipboardType, createHttpBuilderTransport, parseRealtimeServerFrame } from '@wrongform/builder-core'
 import { newId, runCoreMigrations } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.23.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.24.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.1.0', trust: 'core' } as const
 
@@ -58,9 +58,71 @@ async function viteServer(backend: number, port: number, cacheDir: string) {
   }
 }
 
-const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['production', 'vite'] as const)
+async function checkSectionWorkspace(page: Page, canvas: Locator, draft: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('tab', { name: 'Fields', exact: true }).click()
+  await page.getByRole('button', { name: 'Add Section', exact: true }).press('Enter')
+  await browserExpect(canvas.getByText('Add a field from the palette to this section.', { exact: true })).toBeVisible()
+  const sectionLabel = page.getByRole('textbox', { name: 'Field label', exact: true })
+  await sectionLabel.fill('Delivery details')
+  await sectionLabel.press('Tab')
+  await page.getByRole('tab', { name: 'Field options', exact: true }).press('Enter')
+  const collapsibleSection = page.getByRole('switch', { name: 'Collapsible section', exact: true })
+  await browserExpect(collapsibleSection).toHaveAttribute('aria-checked', 'false')
+  await collapsibleSection.press('Space')
+  await browserExpect(collapsibleSection).toHaveAttribute('aria-checked', 'true')
+  const sectionBorder = page.getByRole('switch', { name: 'Show border', exact: true })
+  await browserExpect(sectionBorder).toHaveAttribute('aria-checked', 'true')
+  await sectionBorder.press('Space')
+  await browserExpect(sectionBorder).toHaveAttribute('aria-checked', 'false')
+  await page.getByRole('button', { name: 'Apply options', exact: true }).press('Enter')
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await page.getByRole('button', { name: 'Add Long text', exact: true }).press('Enter')
+  await browserExpect(draft).toBeVisible()
+  const sectionDraft = async () => {
+    const result = await remote.getDraft(AbortSignal.timeout(10_000))
+    if (!result.success) throw new Error('Expected the saved section draft')
+    return result.data.schema
+  }
+  const savedSectionDraft = await sectionDraft()
+  const [originalSection] = Object.values(savedSectionDraft.nodes).filter(node => node.kind === 'section')
+  expect(originalSection).toMatchObject({ label: { en: 'Delivery details' }, props: { collapsible: true, border: false } })
+  expect(originalSection?.children.map(id => savedSectionDraft.nodes[id]?.type)).toEqual(['core-fields/text', 'core-fields/textarea'])
+  const sectionCard = canvas.getByRole('button', { name: 'Select Delivery details', exact: true })
+  await sectionCard.click()
+  await sectionCard.press('Control+d')
+  await browserExpect(sectionCard).toHaveCount(2)
+  await browserExpect(draft).toBeVisible()
+  const duplicatedDraft = await sectionDraft()
+  const copiedSection = Object.values(duplicatedDraft.nodes).find(node => node.kind === 'section' && node.id !== originalSection?.id)
+  expect(copiedSection).toMatchObject({ kind: 'section', children: [expect.any(String), expect.any(String)] })
+  expect(copiedSection && 'children' in copiedSection ? copiedSection.children : []).not.toEqual(originalSection?.children)
+  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await browserExpect(sectionCard).toHaveCount(1)
+  await browserExpect(draft).toBeVisible()
+  await page.reload()
+  await browserExpect(sectionCard).toHaveCount(1)
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  const sectionGroup = page.getByRole('tabpanel', { name: 'Preview', exact: true }).getByRole('group', { name: 'Delivery details', exact: true })
+  const sectionToggle = sectionGroup.getByRole('button', { name: 'Delivery details', exact: true })
+  const sectionAnswer = sectionGroup.getByRole('textbox', { name: 'Short text', exact: true })
+  await browserExpect(sectionGroup).toHaveAttribute('data-borderless', 'true')
+  await sectionAnswer.fill('Keep this answer')
+  await sectionToggle.press('Enter')
+  await browserExpect(sectionToggle).toHaveAttribute('aria-expanded', 'false')
+  await browserExpect(sectionAnswer).not.toBeVisible()
+  await sectionToggle.press('Enter')
+  await browserExpect(sectionAnswer).toHaveValue('Keep this answer')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await browserExpect(sectionGroup).toBeVisible()
+  expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+}
 
-editorTest('opens, edits and reloads a real form in the %s workspace builder', async mode => {
+const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
+  ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
+] as const)
+
+editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-builder-editor-'))
   try {
     const plugins = mode === 'production' ? [fields, functions, localeDefaults] : [fields, localeDefaults]
@@ -134,6 +196,18 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await formRow.getByRole('link', { name: 'Open editor', exact: true }).press('Enter')
           const canvas = page.getByRole('region', { name: 'Form canvas' })
           const draft = page.getByRole('status').filter({ hasText: 'Draft saved' })
+          const remote = createHttpBuilderTransport({ formId, tenantId, csrfToken: () => csrfToken,
+            fetch: (url, init) => {
+              const headers = new Headers(init?.headers)
+              headers.set('Cookie', cookie)
+              return fetch(new URL(String(url), origin), { ...init, headers })
+            },
+          })
+          if (scenario === 'sections') {
+            await checkSectionWorkspace(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
           const revision = async () => {
             const [row] = await pool.query('SELECT draft_rev::text AS rev FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
             if (typeof row?.rev !== 'string') throw new Error('Expected the current draft revision')
@@ -894,13 +968,6 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           expect(await publishedVersions()).toEqual([{ version: 1, notes: 'Browser review' }])
           await publishDialog.getByRole('button', { name: 'Close panel' }).click()
           await page.unroute('**/publish', loseFirstReply)
-          const remote = createHttpBuilderTransport({ formId, tenantId, csrfToken: () => csrfToken,
-            fetch: (url, init) => {
-              const headers = new Headers(init?.headers)
-              headers.set('Cookie', cookie)
-              return fetch(new URL(String(url), origin), { ...init, headers })
-            },
-          })
           const flowSignal = AbortSignal.timeout(10_000)
           const flowBase = await remote.getDraft(flowSignal)
           if (!flowBase.success) throw new Error('Expected the saved draft for the flow preview')

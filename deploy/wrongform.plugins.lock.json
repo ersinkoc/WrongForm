@@ -27,7 +27,7 @@
     },
     "core-fields": {
       "package": "@wrongform/plugin-core-fields",
-      "version": "0.23.0",
+      "version": "0.24.0",
       "trust": "core",
       "permissions": []
     },

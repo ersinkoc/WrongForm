@@ -9,14 +9,14 @@ import { Input } from '@wrongform/ui'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
 import { createClientFieldRegistry, createRuntimeRegistry, FormView } from './index.js'
 import type { FormDesignOptions, FormViewProps } from './index.js'
 import { exampleSchema } from './fixtures/example.js'
 
-function fixture(display: 'cards' | 'table' = 'cards') {
+function fixture(display: 'cards' | 'table' = 'cards', collapsible = false) {
   const nodes: Node[] = [
     { id: 'nd_01', kind: 'field', type: 'sample/input', typeVersion: 1, key: 'name', label: { en: 'Name' },
       placeholder: { en: 'Your name' }, props: {}, layout: { span: 6 } },
@@ -29,13 +29,13 @@ function fixture(display: 'cards' | 'table' = 'cards') {
     { id: 'nd_05', kind: 'field', type: 'sample/unavailable', typeVersion: 1, key: 'legacy', label: { en: 'Legacy field' },
       props: {}, layout: { span: 12 } },
     { id: 'nd_06', kind: 'section', type: 'sample/section', typeVersion: 1, label: { en: 'Profile' },
-      children: ['nd_01', 'nd_02'], props: {}, layout: { span: 12 } },
+      children: ['nd_01', 'nd_02'], props: collapsible ? { collapsible: true, border: false } : {}, layout: { span: 12 } },
   ]
   const initial = emptySchema('en')
   const schema: FormSchema = { ...initial, pages: [{ id: 'pg_01', title: { en: 'Example form' }, children: ['nd_06', 'nd_03', 'nd_05'] }],
     nodes: Object.fromEntries(nodes.map(node => [node.id, node])) }
   const engineRegistry: EngineRegistry = {
-    fields: new Map([['sample/input', { exprType: 'string' }], ['sample/repeat', { exprType: 'record' }],
+    fields: new Map([['sample/input', { exprType: 'string', valueSchema: () => valueSchema }], ['sample/repeat', { exprType: 'record' }],
       ['sample/section', { exprType: 'record' }], ['sample/unavailable', { exprType: 'string' }]]),
     functions: new Map(),
   }
@@ -130,6 +130,33 @@ test('projects plugin controls, validates values and scopes edits to a repeat ro
     view.render('readonly')
     await expect.element(name).toHaveAttribute('readonly')
     await expect.element(note).toBeVisible()
+  } finally { view.dispose() }
+})
+
+test('keeps section answers in their own scope and opens a collapsed section when a child is invalid', async () => {
+  const renderer = fixture('cards', true)
+  const view = mount(renderer)
+  try {
+    view.render('fill')
+    const section = page.getByRole('button', { name: 'Profile', exact: true })
+    const name = page.getByRole('textbox', { name: 'Name', exact: true })
+    const note = page.getByRole('textbox', { name: 'Private note', exact: true })
+    await expect.element(section).toHaveAttribute('aria-expanded', 'true')
+    await name.fill('Deniz')
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}')
+    await expect.element(section).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect.element(section).toHaveAttribute('aria-expanded', 'false')
+    await expect.element(note).not.toBeInTheDocument()
+    flushSync(() => { renderer.engine.validate('all') })
+    await expect.element(section).toHaveAttribute('aria-expanded', 'true')
+    await expect.element(note).toHaveAttribute('aria-invalid', 'true')
+    await expect.element(section).toHaveAttribute('aria-disabled', 'true')
+    await note.fill('Ready')
+    flushSync(() => { renderer.engine.validate('all') })
+    await expect.element(section).toHaveAttribute('aria-expanded', 'true')
+    expect(renderer.engine.getState().values.name).toBe('Deniz')
+    expect(renderer.engine.getState().values).not.toHaveProperty('section')
   } finally { view.dispose() }
 })
 

@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderField, newBuilderPage, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderNode, newBuilderPage, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, FormSchema, Node, NodeId, NodeRegistry, Op, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -228,17 +228,30 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     }
   }
 
-  function add(field: BuilderField, before?: NodeId) {
+  function add(field: BuilderField, before?: NodeId, sectionId?: NodeId) {
     if (!edit || !page) return
-    const activePage = store.getSnapshot().schema.pages.find(item => item.id === page.id)
+    const current = store.getSnapshot().schema
+    const activePage = current.pages.find(item => item.id === page.id)
     if (!activePage) return
-    const index = before === undefined ? activePage.children.length : activePage.children.indexOf(before)
+    let children = activePage.children
+    if (sectionId !== undefined) {
+      const section = current.nodes[sectionId]
+      if (section?.kind !== 'section') return
+      children = section.children
+    }
+    const index = before === undefined ? children.length : children.indexOf(before)
     if (index < 0) return
-    const node = newBuilderField(field, localeOfForm)
-    save([{ kind: 'node.insert', parent: { page: page.id }, index, node, descendants: [] }],
+    const node = newBuilderNode(field, localeOfForm)
+    save([{ kind: 'node.insert', parent: sectionId ? { node: sectionId } : { page: page.id }, index, node, descendants: [] }],
       t('builder.addField', { field: paletteLabel(field.label, locale) }))
     store.select([node.id])
     setDrawer(null)
+  }
+
+  function addFromPalette(field: BuilderField) {
+    const group = selected?.kind === 'section' ? selected : selected && pageNodes.find(({ node }) =>
+      node.kind === 'section' && node.children.includes(selected.id))?.node
+    add(field, undefined, field.kind === 'section' ? undefined : group?.id)
   }
 
   function choosePage(id: PageId) { setPage(id); store.select([]) }
@@ -313,7 +326,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }
 
   const tools = (drag = false) => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds}
-    label={label} add={add} pick={pickFromOutline} edit={edit} drag={drag} outline={outline} onOutline={setOutline} t={t} />
+    label={label} add={addFromPalette} pick={pickFromOutline} edit={edit} drag={drag} outline={outline} onOutline={setOutline} t={t} />
   const properties = selected && fields.find(field => field.id === selected.type && field.version === selected.typeVersion)?.properties
   const definition = selected && registry(selected.type, selected.typeVersion)
   const references = useMemo(() => selected && ruleFields(schema, selected.id, engineRegistry), [schema, selected, engineRegistry])

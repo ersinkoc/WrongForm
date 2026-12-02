@@ -28,7 +28,7 @@ export {
   presenceMemberSchema, realtimeClientMessageSchema, realtimeServerMessageSchema,
 } from './client/realtime-protocol.js'
 export type { PresenceMember, RealtimeClientMessage, RealtimeFrameError, RealtimeServerMessage } from './client/realtime-protocol.js'
-export { newBuilderField, newBuilderPage, paletteLabel, parseBuilderField } from './client/palette.js'
+export { newBuilderField, newBuilderNode, newBuilderPage, paletteLabel, parseBuilderField } from './client/palette.js'
 export { comparisonOperators, emptyOperators, equalityOperators, invalidFieldExpression, membershipOperators, printVisualRule, printVisualRuleTree, readRuleConstant, readVisualRule, readVisualRuleTree, ruleFields, ruleStorageValue, ruleSyntaxIssue, validateFieldRule } from './client/visual-rule.js'
 export type { RuleError, RuleField, RuleSetting, VisualRule, VisualRuleGroup, VisualRuleTree } from './client/visual-rule.js'
 export { ruleReferences } from './client/rule-references.js'

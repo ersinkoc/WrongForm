@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { newBuilderField, newBuilderPage, paletteLabel, parseBuilderField } from './palette.js'
+import { newBuilderField, newBuilderNode, newBuilderPage, paletteLabel, parseBuilderField } from './palette.js'
 
 test('makes independent form nodes from tenant catalog defaults and uses the form language', () => {
   const entry = { id: 'core-fields/text', version: 1, label: { en: 'Short text', tr: 'Kısa metin' }, defaultProps: { inputMode: 'text' } }
@@ -22,6 +22,18 @@ test('makes independent empty pages for the draft', () => {
   expect(first).toMatchObject({ id: expect.stringMatching(/^pg_/u), children: [] })
   expect(second.id).not.toBe(first.id)
   expect(second.children).not.toBe(first.children)
+})
+
+test('makes independent empty section nodes with catalog presentation settings', () => {
+  const entry = { id: 'core-fields/section', kind: 'section', version: 1, label: { en: 'Section', tr: 'Bölüm' },
+    defaultProps: { collapsible: false, border: true } }
+  const section = parseBuilderField(entry) ?? expect.unreachable('Expected the section contribution')
+  const first = newBuilderNode(section, 'tr')
+  const second = newBuilderNode(section, 'en')
+  expect(first).toMatchObject({ kind: 'section', children: [], label: { tr: 'Bölüm' }, props: entry.defaultProps })
+  expect(first).not.toHaveProperty('key')
+  expect(first.id).not.toBe(second.id)
+  expect(first.props).not.toBe(second.props)
 })
 
 test('describes supported catalog options and skips unsupported or unsafe properties', () => {

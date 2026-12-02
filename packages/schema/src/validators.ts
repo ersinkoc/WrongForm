@@ -192,6 +192,10 @@ export const fieldNodeSchema = v.strictObject({
 export const sectionNodeSchema = v.strictObject({
   ...nodeBaseShape, kind: v.literal('section'), children: v.array(nodeIdSchema),
 })
+export const sectionPropsSchema = v.strictObject({
+  collapsible: v.boolean().default(false),
+  border: v.boolean().default(true),
+})
 export const repeatNodeSchema = v.strictObject({
   ...nodeBaseShape, kind: v.literal('repeat'), key: v.string(), children: v.array(nodeIdSchema),
 })

@@ -178,7 +178,7 @@ interface BuilderStore {
 - Canvas seçimi ve tutamaçları çağıran uygulamadan alır. Renderer seçim, hayalet, gizli alan, yorum ve presence durumlarını çerçevede gösterir. Tutamaçlar çağıranın klavye ve işaretçi bağlarını kullanır.
 - **Sürükle-bırak (`@oxog/dragkit`):** paletten canvas'a ekleme, sıralama, container içine/dışına, sayfa şeridine bırakarak sayfalar arası taşıma, outline ağacında taşıma, klavye ile taşıma (`Space` al, ok tuşları, `Space` bırak). Her bırakma tek bir transaction.
 - **Sayfa içi sıralama:** Tuvalde sayfa kökündeki kartlar, kartın taşıma düğmesiyle işaretçi veya klavye kullanılarak sıralanır. Hedef kart vurgulanır. Bırakma tek `node.move` işlemi oluşturur. Escape iptal eder. Taşıma düğmesi düzenleme yetkisi ve en az iki kök kart olduğunda gösterilir. Bkz. [ADR 0163](../../adr/0163-sort-form-fields-in-canvas.md).
-- **Paletten alan bırakma:** Masaüstü palet tutamacı alanı boş tuvale veya mevcut kartın önüne bırakır. Her bırakma etkin sayfanın kökünde tek `node.insert` işlemi üretir. Palet düğmesi masaüstü ve mobilde sayfanın sonuna ekler. Bkz. [ADR 0167](../../adr/0167-add-fields-by-dropping-on-canvas.md).
+- **Paletten alan bırakma:** Masaüstü palet tutamacı alanı boş tuvale veya mevcut kartın önüne bırakır. Her bırakma etkin sayfanın kökünde tek `node.insert` işlemi üretir. Palet düğmesi masaüstü ve mobilde seçili bölüme, seçili alanın doğrudan bölümüne veya sayfanın sonuna ekler. Bkz. [ADR 0167](../../adr/0167-add-fields-by-dropping-on-canvas.md) ve [ADR 0225](../../adr/0225-form-sections.md).
 - **Sayfa ayarları:** Tasarımda etkin sayfanın başlığı ve açıklaması Radix dialog üzerinden formun varsayılan dilinde düzenlenir. Değişen metinler tek işlemde kaydedilir. Boş metnin başka çevirileri varsa varsayılan dilde boş metin saklanır. Tek dilde boş metin şemadan kaldırılır. Başlık şeritte, başlık ve açıklama renderer'da görünür. Bkz. [ADR 0174](../../adr/0174-editor-page-settings.md).
 - **Sayfa sıralama:** Düzenleyici sayfa sırasını şeritte işaretçi veya klavyeyle değiştirir. Bırakma tek `page.move` işlemidir. Etkin sayfanın kimliği ve içeriği korunur. Bkz. [ADR 0176](../../adr/0176-editor-page-order.md).
 - **Sayfalar arası taşıma:** Kök kart başka bir sayfanın şerit öğesine bırakılır. Hedefin sonuna tek işlemle eklenir ve hedef sayfada seçilir. Bkz. [ADR 0184](../../adr/0184-move-field-between-pages.md).
@@ -720,11 +720,20 @@ interface AiProviderDef {
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
-- Bağımlılık: P2-T07a
+- Bağımlılık: P2-T07a, P2-T07b1
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
 - Kabul kriterleri: Conformance; repeat'te 50 öğe ile kaydırma akıcı (React profili < 16 ms/etkileşim).
+
+### P2-T07b1 — Form bölümü ve bölüm içinde alan ekleme
+- [x] Durum
+- Bağımlılık: P2-T07a, P2-T06, P2-T08ad, P2-T09a
+- Referans: §2.6, `04 §6, §7`, `06 §3.1`, ADR 0225
+- Dosyalar: core-fields bölüm katkısı, builder paleti ve tuval ekleme hedefi, renderer bölüm yerleşimi, geliştirme bağımlılığı ayarı, çeviriler ve testler
+- İş: Bölümü paletten ekle, çerçeveyi ve açılır görünümü ayarlardan düzenle. Seçili bölüm bağlamında paletten eklenen alanları bölüme yerleştir.
+- Kabul kriterleri: Başlık, açıklama ve çocuk alanlar önizlemede görünür. Açılır bölüm klavyeyle kapanır ve doğrulama hatasında açılır. Düzenleyicide ekleme, çoğaltma ve geri alma bölüm ağacını korur. Kayıt yolunda ek bölüm anahtarı bulunmaz.
+- Doğrulama: SDK API raporu, 15 hedef test, eklenti conformance, dört Chromium senaryosu ve `pnpm verify --maxWorkers=2` ile 1.531 test geçti. Üretim ve Vite PostgreSQL senaryoları iki çocuk alan eklemeyi, bölümü çoğaltıp geri almayı, yeniden yüklemeyi, önizlemede klavye ve 390 piksel görünümü sınadı. Renderer testi kapalı bölümün hatada açıldığını ve alan cevabının kendi yolunda kaldığını doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum

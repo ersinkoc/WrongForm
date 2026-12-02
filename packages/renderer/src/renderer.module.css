@@ -70,6 +70,23 @@
   gap: var(--wf-space-3, .75rem);
 }
 
+.group[data-borderless] { border: 0; padding: 0; }
+.group[data-borderless] legend { padding: 0; }
+
+.group .sectionAccessibleTitle {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.group .sectionItem { border: 0; }
+.group .sectionTrigger { padding-inline: 0; font-weight: var(--wf-font-weight-medium); }
+.group .sectionContent { padding: var(--wf-space-3, .75rem) 0 0; }
+.sectionBody { display: grid; gap: var(--wf-space-4, 1rem); }
+.emptySection { color: var(--wf-color-muted); }
+
 .repeatAction {
   justify-self: start;
 }

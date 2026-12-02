@@ -1,10 +1,11 @@
 import { newId, nodeTypeSchema, resolveText } from '@wrongform/schema'
-import type { FieldNode, NodeType, Page, Text } from '@wrongform/schema'
+import type { FieldNode, NodeType, Page, SectionNode, Text } from '@wrongform/schema'
 import { catalogProperties } from './catalog-properties.js'
 import type { BuilderProperty } from './catalog-properties.js'
 
 export interface BuilderField {
   readonly id: NodeType
+  readonly kind?: 'field' | 'section'
   readonly version: number
   readonly category?: string
   readonly icon?: string
@@ -14,15 +15,17 @@ export interface BuilderField {
   readonly properties?: readonly BuilderProperty[]
 }
 
-export function parseBuilderField(entry: Omit<BuilderField, 'id' | 'properties' | 'pii'> & {
+export function parseBuilderField(entry: Omit<BuilderField, 'id' | 'properties' | 'pii' | 'kind'> & {
   readonly id: string
+  readonly kind?: string
   readonly propsSchema?: unknown
   readonly pii?: boolean | undefined
 }): BuilderField | undefined {
   const type = nodeTypeSchema.safeParse(entry.id)
-  if (!type.success) return
+  if (!type.success || entry.kind !== undefined && entry.kind !== 'field' && entry.kind !== 'section') return
   const properties = catalogProperties(entry.propsSchema)
   return { id: type.data, version: entry.version, label: entry.label, defaultProps: entry.defaultProps,
+    ...(entry.kind && { kind: entry.kind }),
     ...(entry.category && { category: entry.category }), ...(entry.icon && { icon: entry.icon }),
     ...(entry.pii !== undefined && { pii: entry.pii }), ...(properties.length && { properties }) }
 }
@@ -31,15 +34,25 @@ export function paletteLabel(label: Text, locale: string): string {
   return resolveText(label, locale, 'en') || Object.values(label)[0] || ''
 }
 
+function nodeDefaults(field: BuilderField, locale: string) {
+  return {
+    id: newId('nd'), type: field.id, typeVersion: field.version,
+    label: { [locale]: paletteLabel(field.label, locale) }, props: structuredClone(field.defaultProps), layout: { span: 12 as const },
+  }
+}
+
 export function newBuilderField(field: BuilderField, locale: string): FieldNode {
-  const id = newId('nd')
+  const defaults = nodeDefaults(field, locale)
   const name = field.id.split('/').at(-1)?.replace(/[^a-z0-9_]+/giu, '_').toLowerCase() || 'field'
   return {
-    id, kind: 'field', type: field.id, typeVersion: field.version,
-    key: `f_${name.slice(0, 20)}_${id.slice(-12).toLowerCase()}`,
-    label: { [locale]: paletteLabel(field.label, locale) }, props: structuredClone(field.defaultProps), layout: { span: 12 },
+    ...defaults, kind: 'field',
+    key: `f_${name.slice(0, 20)}_${defaults.id.slice(-12).toLowerCase()}`,
     ...(field.pii && { sensitive: true }),
   }
+}
+
+export function newBuilderNode(field: BuilderField, locale: string): FieldNode | SectionNode {
+  return field.kind === 'section' ? { ...nodeDefaults(field, locale), kind: 'section', children: [] } : newBuilderField(field, locale)
 }
 
 export function newBuilderPage(): Page {

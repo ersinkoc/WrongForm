@@ -274,6 +274,8 @@ Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt 
 
 Ülke paketleri ek tipler getirir (`locale-tr/tckn`, `locale-tr/vkn`, `locale-tr/iban`, `locale-ee/isikukood` ...), ödeme eklentileri `payment-*/payment` tipini.
 
+`core-fields/section`, çocukların dizilimini koruyan bir bölüm katkısıdır. `border` varsayılan olarak çerçeve gösterir. `collapsible` açılır görünümü etkinleştirir. Açılır bölüm form doldurulurken açık başlar ve çocuk alan hataları düzeltilene kadar görünür kalır. Bölüm çocuk alanların yanıtlarını kendi sayfa kapsamlarında tutar. Bkz. [ADR 0225](../adr/0225-form-sections.md).
+
 `core-fields/richtext` biçimli metni `RichDoc = { blocks: RichBlock[] }` olarak saklar. Blok `{ kind: 'paragraph'; runs: RichRun[] }` veya `{ kind: 'list'; ordered: boolean; items: RichRun[][] }` biçimindedir. Her `RichRun` bir `text`, isteğe bağlı `bold`, `italic` ve mutlak HTTP(S) `href` taşır. Yapıştırılan metin düz yazı olarak girer. Yapılandırılmış `marks` neleri düzenleyip kaydedebileceğini belirler. `maxLength` düz metnin UTF-16 uzunluğudur. Dışa aktarım düz metindir. Bkz. [ADR 0218](../adr/0218-structured-rich-text-field.md).
 
 `core-fields/number` sonlu JSON sayısı saklar. `min` ve `max` dahildir. `step`, `min` verilmişse `min`, aksi halde sıfırdan başlayan pozitif artımdır. `decimals` verildiğinde 0–15 arasındaki ondalık basamak sınırı uygulanır. Basamak ve artım karşılaştırmaları kayan nokta hatası için sayının büyüklüğüne göre tolerans kullanır. `unit` ve `thousandsSeparator` görünümü etkiler. Binlik ayırıcı, odak dışındaki değeri formun diliyle biçimlendirir. Dışa aktarım sayı değerini korur. Bkz. [ADR 0159](../adr/0159-core-number-field.md).

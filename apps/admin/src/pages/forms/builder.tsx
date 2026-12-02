@@ -36,7 +36,7 @@ function BuilderRoute({ id, tenantId }: { readonly id: string; readonly tenantId
     const fields: BuilderField[] = catalog.fields.flatMap(entry => {
       const field = parseBuilderField(entry)
       const definition = modules.fields.get(entry.id)
-      return field && entry.kind === 'field' && definition?.version === entry.version ? [field] : []
+      return field && definition?.kind === entry.kind && definition?.version === entry.version ? [field] : []
     })
     return { form, fields, draft: draft.data, modules,
       registry(type: string, version: number) {

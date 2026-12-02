@@ -1,4 +1,5 @@
 import type { FormState, NodeState, ValuePath } from '@wrongform/engine'
+import { sectionPropsSchema } from '@wrongform/schema'
 import type { Node, NodeId, Text } from '@wrongform/schema'
 import type { ReactNode } from 'react'
 import { DesignNodeFrame } from './design/node-frame.js'
@@ -6,6 +7,7 @@ import { FieldShell } from './field-shell.js'
 import type { FormViewProps } from './form-view.js'
 import { Grid } from './grid.js'
 import { RepeatView } from './repeat-view.js'
+import { SectionView } from './section-view.js'
 import styles from './renderer.module.css'
 
 const designState: NodeState = { visible: true, enabled: false, required: false, readonly: true, value: null, issues: [] }
@@ -47,11 +49,14 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
   const description = text(node.description)
 
   if (node.kind === 'section') {
-    return <fieldset className={styles.group} disabled={mode !== 'design' && !state.enabled}>
-      {title && <legend>{title}</legend>}
-      {description && <p>{description}</p>}
+    const appearance = sectionPropsSchema.safeParse({ collapsible: node.props.collapsible, border: node.props.border }).data
+    const collapsible = mode === 'fill' && appearance?.collapsible === true
+    return <SectionView title={title || (collapsible ? t('form.section') : undefined)} description={description}
+      bordered={appearance?.border ?? true} disabled={mode !== 'design' && !state.enabled}
+      collapsible={collapsible} invalid={collapsible && sectionHasIssues(node.children, scope)}>
+      {mode === 'design' && !node.children.length && <p className={styles.emptySection}>{t('form.emptySection')}</p>}
       <NodeList {...scope} ids={node.children} />
-    </fieldset>
+    </SectionView>
   }
   if (node.kind === 'repeat') {
     const parent = [...row, node.key]
@@ -84,6 +89,20 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
       })}
     </FieldShell>
   </div>
+}
+
+function sectionHasIssues(ids: readonly NodeId[], scope: Scope): boolean {
+  return ids.some(id => {
+    const node = scope.options.schema.nodes[id]
+    const state = scope.snapshot.nodes.get(nodeInstance(id, scope.row))
+    if (!node || !state?.visible || !state.enabled) return false
+    if (state.issues.length) return true
+    if (node.kind === 'section') return sectionHasIssues(node.children, scope)
+    if (node.kind === 'repeat' && Array.isArray(state.value)) {
+      return state.value.some((_, index) => sectionHasIssues(node.children, { ...scope, row: [...scope.row, node.key, index] }))
+    }
+    return false
+  })
 }
 
 function activeRows(snapshot: FormState, root: ValuePath, firstChild?: NodeId) {

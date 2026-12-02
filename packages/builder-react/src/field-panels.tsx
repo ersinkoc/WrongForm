@@ -13,7 +13,7 @@ type Translate = FormViewProps['t']
 export interface OutlineEntry { readonly node: Node; readonly depth: number }
 export type FieldAction = 'duplicate' | 'remove'
 const kindIcons = { calendar: CalendarIcon, check: CheckIcon, clock: ClockIcon, grid: GridIcon, mail: MailIcon, number: NumberIcon,
-  phone: PhoneIcon, star: StarIcon, text: TextIcon, toggle: ToggleIcon } as const
+  phone: PhoneIcon, star: StarIcon, text: TextIcon, toggle: ToggleIcon, layers: LayersIcon } as const
 const categories = ['basic', 'choice', 'date', 'media', 'structure', 'computed', 'display', 'locale', 'payment', 'other'] as const
 
 function paletteGroups(fields: readonly BuilderField[], locale: string, query: string, t: Translate) {
@@ -96,7 +96,7 @@ export function Tools({ fields, locale, pageNodes, selected, label, add, pick, e
       {pageNodes.length ? <ul className={styles.items}>{pageNodes.map(({ node, depth }) => <li key={node.id}>
         <button type="button" className={styles.outlineItem} style={{ paddingInlineStart: `${.55 + Math.min(depth, 4) * .75}rem` }}
           aria-pressed={selected.has(node.id)} onClick={() => pick(node.id)}>
-          <FileIcon width={16} height={16} />{label(node)}
+          {node.kind === 'section' ? <LayersIcon width={16} height={16} /> : <FileIcon width={16} height={16} />}{label(node)}
         </button>
       </li>)}</ul> : <p className={styles.hint}>{t('builder.emptyOutline')}</p>}
     </Tabs.Content>
