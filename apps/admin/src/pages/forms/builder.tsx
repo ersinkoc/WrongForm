@@ -1,11 +1,11 @@
-import { Builder, createWebSocketBuilderTransport, parseBuilderField, parseBuilderValidator } from '@wrongform/builder-react'
+import { Builder, createWebSocketBuilderTransport, parseBuilderField, parseBuilderValidator, previewScenarioScope } from '@wrongform/builder-react'
 import type { BuilderField, BuilderProps } from '@wrongform/builder-react'
 import { WrongformApiError } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import '@wrongform/builder-react/styles.css'
 import '@wrongform/renderer/styles.css'
-import { RequestError, useActiveTenantId, useApi, useResource, useWorkspacePermission } from '../../api.js'
+import { RequestError, useActiveTenantId, useApi, useCurrentUserId, useResource, useWorkspacePermission } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPattern, formDetailsPath, matchPath, useRoute } from '../../router.js'
@@ -15,10 +15,13 @@ export default function FormBuilder() {
   const { pathname } = useRoute()
   const id = matchPath(formBuilderPattern, pathname)?.formId
   const tenantId = useActiveTenantId()
-  return id && tenantId ? <BuilderRoute key={`${tenantId}:${id}`} id={id} tenantId={tenantId} /> : null
+  const userId = useCurrentUserId()
+  if (!id || !tenantId || !userId) return null
+  const scope = previewScenarioScope(tenantId, userId, id)
+  return <BuilderRoute key={scope} id={id} tenantId={tenantId} scenarioScope={scope} />
 }
 
-function BuilderRoute({ id, tenantId }: { readonly id: string; readonly tenantId: string }) {
+function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; readonly tenantId: string; readonly scenarioScope: string }) {
   const { locale, t } = useMessages()
   const client = useApi()
   const [previewI18n] = useState(() => ({ en: createAdminI18n('en'), tr: createAdminI18n('tr') }))
@@ -68,6 +71,7 @@ function BuilderRoute({ id, tenantId }: { readonly id: string; readonly tenantId
   }
   return <Builder title={form.title} backHref={formDetailsPath(id)} draft={draft} registry={registry} fields={fields} validators={validators} transport={transport}
     engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} locale={locale}
+    scenarioScope={scenarioScope}
     canPublish={canPublish && (form.status === 'draft' || form.status === 'published')}
     t={translate(locale, t)} translatePreview={language => translate(language, previewI18n[languageOf(language)].t)} />
 }

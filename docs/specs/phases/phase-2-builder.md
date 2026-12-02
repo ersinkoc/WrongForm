@@ -239,6 +239,7 @@ interface BuilderStore {
 - Form akışı kipi ilk görünür sayfada başlar, ileri ve geri için motorun gezinmesini kullanır ve bitişte gönderimi yerel olarak doğrular. Sayfa incelemesi etkin sayfaya doğrudan erişim sağlar. Cihaz genişliği test değerlerini korur. Bkz. [ADR 0175](../../adr/0175-editor-preview-form-flow.md).
 - Birden çok dil yapılandırılmışsa önizlemede form dili seçilir. Seçim, etkin dili motor bağlamına ve alan denetimlerine iletir. Dil değişikliği yeni bir yerel deneme başlatır. Bkz. [ADR 0202](../../adr/0202-preview-form-languages.md).
 - What-if paneli: test değerleri seti oluşturma/kaydetme (form başına, `localStorage`), "Neden görünür/gizli?" açıklaması: seçili node'un hücresi için değerlendirme izi (`engine.explain(cellAddress)` → ifade, referansların o anki değerleri, alt ifadelerin sonuçları ağacı).
+- Test verileri dialogu mevcut cevapları bu tarayıcıda bir adla kaydeder ve yeni bir denemeye yükler. Kayıt anahtarı kuruluş, kullanıcı ve formu kapsar. Bkz. [ADR 0239](../../adr/0239-remember-preview-scenarios.md).
 - `explain` engine'e bu fazda eklenir (P2-T12).
 
 ### 2.10 Yayın ve versiyonlar
@@ -1218,7 +1219,7 @@ interface AiProviderDef {
 
 ### P2-T12 — Önizleme ve what-if
 - [ ] Durum
-- Bağımlılık: P2-T08, P2-T12a, P2-T12b
+- Bağımlılık: P2-T08, P2-T12a, P2-T12b, P2-T12c
 - Referans: §2.9
 - Dosyalar: `packages/builder-react/src/preview/*`, `packages/engine/src/runtime/explain.ts`
 - İş: önizleme sekmesi, cihaz genişlikleri, dil, test değeri setleri, `engine.explain()` ve "Neden?" paneli.
@@ -1241,6 +1242,15 @@ interface AiProviderDef {
 - İş: Formun yapılandırılmış dillerini Radix seçicide göster. Önizlemenin motor bağlamına, sayfa şeridine ve alan mesajlarına seçili dili ver.
 - Kabul kriterleri: Seçim formun varsayılan dilinde başlar. Farklı dilde alan metni ve doğrulama görünür. Eksik sayfa çevirisi varsayılan dile düşer. Dil değişimi yeni test başlatır ve taslak revizyonunu değiştirmez. Tek dilli formda seçici gösterilmez.
 - Doğrulama: Üretim ve Vite Chromium koşuları Türkçe ve İngilizce arasında klavyeyle geçişi, yerel doğrulamayı, eksik sayfa çevirisinin varsayılan dilini ve değişmeyen PostgreSQL revizyonunu doğruladı. `pnpm verify --maxWorkers=2` 1.483 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T12c — Önizleme test verilerini kaydet ve yükle
+- [x] Durum
+- Bağımlılık: P2-T12a, P2-T12b
+- Referans: §2.9, `04 §6`, ADR 0239
+- Dosyalar: builder-core senaryo şeması, builder-react önizleme senaryo dialogu, renderer tasarım motoruna başlangıç cevapları, admin kullanıcı kapsamı ve çevirileri, Chromium senaryosu
+- İş: Test değerlerini tarayıcıya adla kaydet. Formun seçili dilindeki yeni denemeye yükle.
+- Kabul kriterleri: Yeniden yüklemeden sonra birden çok senaryo yüklenebilir. Sıfırlama cevapları temizler. Bozuk kayıt, başka form ve aynı tarayıcıdaki başka kullanıcı kayıtları listelenmez. Tarayıcı işlemleri taslak revizyonunu değiştirmez.
+- Doğrulama: `pnpm verify --maxWorkers=2` ile 1.577 test ve 76 gerçek PostgreSQL testi geçti. Üretim ve Vite Chromium koşuları iki senaryoyu kaydetme, aynı adın reddi, yeniden yükleme, klavye odağı, akışa yükleme, sıfırlama ve 390 piksel dialog genişliğini sınadı. Birim testi bozuk kayıt ve kuruluş, kullanıcı, form sınırlarını doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T13 — Yayın, versiyonlar, diff, geri yükleme
 - [ ] Durum

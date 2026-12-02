@@ -1,5 +1,5 @@
 import { createBuilderStore, emptyOperators, invalidFieldExpression, invalidValidatorExpressions, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
-import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
+import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
@@ -15,6 +15,7 @@ import type { OutlineEntry } from './outline.js'
 import { PageSettings } from './page-settings.js'
 import { PageStrip } from './page-strip.js'
 import { PreviewFlow } from './preview-flow.js'
+import { PreviewScenarios } from './preview-scenarios.js'
 import { Publication } from './publication.js'
 import { FieldLogic } from './rule-panel.js'
 import { ValidationSettings } from './validation-settings.js'
@@ -30,6 +31,7 @@ export interface BuilderProps {
   readonly fieldRegistry: ClientFieldRegistry
   readonly fields: readonly BuilderField[]
   readonly validators?: readonly BuilderValidator[]
+  readonly scenarioScope?: string
   readonly canEdit: boolean
   readonly canPublish: boolean
   readonly locale: string
@@ -73,7 +75,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, canEdit, canPublish, locale, t, translatePreview }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, scenarioScope, canEdit, canPublish, locale, t, translatePreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [store] = useState(() => createBuilderStore({ ...draft, registry,
@@ -88,7 +90,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const [flow, setFlow] = useState(false)
   const [previewWidth, setPreviewWidth] = useState<PreviewWidth>('desktop')
   const [requestedPreviewLanguage, setPreviewLanguage] = useState<string>()
-  const [previewRun, restartPreview] = useState(0)
+  const [previewRun, bumpPreviewRun] = useState(0)
+  const [previewValues, setPreviewValues] = useState<PreviewScenario['values']>()
   const [drawer, setDrawer] = useState<Drawer | null>(null)
   const [outline, setOutline] = useState(false)
   const [referencedField, setReferencedField] = useState<NodeId>()
@@ -121,7 +124,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const engineLocale = mode === 'preview' ? previewLanguage : localeOfForm
   const engine = useMemo(() => createDesignEngine(schema, engineRegistry, {
     now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', locale: engineLocale,
-  }), [schema, engineRegistry, engineLocale, mode, flow, previewRun])
+  }, mode === 'preview' ? previewValues : undefined), [schema, engineRegistry, engineLocale, mode, flow, previewRun, previewValues])
   const offline = failure?.code === 'offline' && pending.length > 0
   const fatal = failure !== null && failure.code !== 'offline'
   const edit = canEdit && !fatal
@@ -413,8 +416,17 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     focusAfterRemove={() => (compact ? drawerClose.current : inspectorTitle.current)?.focus()} />
   const pageStrip = { pages: schema.pages, selected: pageId, locale: localeOfForm, choose: choosePage, t }
 
+  function restartPreview(values?: PreviewScenario['values']) {
+    setPreviewValues(values)
+    bumpPreviewRun(previous => previous + 1)
+  }
+
   return <main className={styles.editor} aria-label={t('builder.title')} ref={editorRef}>
-    <Tabs.Root value={mode} onValueChange={value => { setMode(value === 'preview' ? 'preview' : 'design'); setDrawer(null) }} className={styles.shell}>
+    <Tabs.Root value={mode} onValueChange={value => {
+      setMode(value === 'preview' ? 'preview' : 'design')
+      if (value !== 'preview') setPreviewValues(undefined)
+      setDrawer(null)
+    }} className={styles.shell}>
       <header className={styles.toolbar} ref={toolbarRef}>
         <div className={styles.document}>
           <a href={backHref} className={styles.back} aria-label={t('builder.back')} title={t('builder.back')}>
@@ -518,10 +530,14 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
               {(Object.keys(previewWidths) as PreviewWidth[]).map(width => <Button key={width} variant={previewWidth === width ? 'secondary' : 'ghost'}
                 aria-pressed={previewWidth === width} onClick={() => setPreviewWidth(width)}>{t('builder.' + width)}</Button>)}
             </div>
-            {languages.length > 1 && <Select value={previewLanguage} onValueChange={setPreviewLanguage}
+            {languages.length > 1 && <Select value={previewLanguage} onValueChange={language => {
+              setPreviewLanguage(language)
+              setPreviewValues(undefined)
+            }}
               triggerProps={{ 'aria-label': t('builder.previewLanguage'), className: 'max-w-full' }}
               options={languages.map(language => ({ value: language, label: languageName(language) }))} />}
-            <Button variant="ghost" onClick={() => restartPreview(value => value + 1)}>{t('builder.resetPreview')}</Button>
+            {scenarioScope && engine && <PreviewScenarios scope={scenarioScope} t={t} values={() => engine.getState().values} load={restartPreview} />}
+            <Button variant="ghost" onClick={() => restartPreview()}>{t('builder.resetPreview')}</Button>
           </div>
           <div className={styles.paper + ' ' + styles.previewPaper} style={{ maxInlineSize: previewWidths[previewWidth] }}>
             {!engine && <p role="alert">{t('builder.previewFailed')}</p>}

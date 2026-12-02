@@ -869,6 +869,58 @@ async function checkFileField(page: Page, saved: Locator, remote: ReturnType<typ
   expect((await savedEditorDraft(remote)).rev).toBe(draft.rev)
 }
 
+async function checkPreviewScenarios(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const draft = await savedEditorDraft(remote)
+  const previewTab = page.getByRole('tab', { name: 'Preview', exact: true })
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  const input = preview.getByRole('textbox', { name: 'Short text', exact: true })
+  const data = preview.getByRole('button', { name: 'Test data', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Test data', exact: true })
+  const name = dialog.getByRole('textbox', { name: 'Scenario name', exact: true })
+  const save = dialog.getByRole('button', { name: 'Save current answers', exact: true })
+  await previewTab.click()
+  await input.fill('Laptop request')
+  await data.press('Enter')
+  await browserExpect(dialog.getByText('No saved scenarios', { exact: true })).toBeVisible()
+  await name.fill('Operations')
+  await save.click()
+  await browserExpect(dialog.getByRole('status')).toHaveText('Test data saved.')
+  await name.fill('Operations')
+  await save.click()
+  await browserExpect(dialog.getByRole('alert')).toHaveText('A scenario already uses this name.')
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await input.fill('Building pass')
+  await data.click()
+  await name.fill('Facilities')
+  await save.click()
+  await browserExpect(dialog.getByRole('listitem')).toHaveCount(2)
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+
+  await page.reload()
+  await previewTab.click()
+  await browserExpect(input).toHaveValue('')
+  await data.click()
+  await dialog.getByRole('button', { name: 'Load Operations', exact: true }).press('Enter')
+  await browserExpect(input).toHaveValue('Laptop request')
+  await browserExpect(data).toBeFocused()
+  await preview.getByRole('button', { name: 'Test form flow', exact: true }).click()
+  await browserExpect(input).toHaveValue('Laptop request')
+  await data.click()
+  await dialog.getByRole('button', { name: 'Load Facilities', exact: true }).click()
+  await browserExpect(input).toHaveValue('Building pass')
+  await preview.getByRole('button', { name: 'Reset preview', exact: true }).click()
+  await browserExpect(input).toHaveValue('')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await data.click()
+  await browserExpect(dialog.getByRole('listitem')).toHaveCount(2)
+  const bounds = await dialog.boundingBox()
+  expect(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390).toBe(true)
+  expect((await savedEditorDraft(remote)).rev).toBe(draft.rev)
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
@@ -877,6 +929,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'validation rules'], ['vite', 'validation rules'],
   ['production', 'computed field'], ['vite', 'computed field'],
   ['production', 'file field'], ['vite', 'file field'],
+  ['production', 'preview scenarios'], ['vite', 'preview scenarios'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -993,6 +1046,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'file field') {
             await checkFileField(page, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'preview scenarios') {
+            await checkPreviewScenarios(page, draft, remote)
             expect(errors).toEqual([])
             return
           }

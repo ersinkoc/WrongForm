@@ -26,6 +26,7 @@ export function useTenantPermissions(): readonly string[] {
 }
 
 export function useActiveTenantId() { return useContext(ProfileContext)?.activeTenantId ?? null }
+export function useCurrentUserId() { return useContext(ProfileContext)?.user.id ?? null }
 
 export function hasPermission(profile: AccountProfile | null, permission: string, allowWorkspace = false, workspaceId?: string): boolean {
   if (!profile?.activeTenantId) return false
