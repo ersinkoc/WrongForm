@@ -238,6 +238,23 @@ test('compiles dataset, provider and inline expressions with their own context',
   expect(analyzeForm(form([pattern], ['nd_04']), registry).error?.[0]?.code).toBe('expr.regex_unsafe')
 })
 
+test('checks declared validator expression types and preserves undeclared parameter behavior', () => {
+  const withParameter = (source: string) => form([
+    field('nd_01', 'limit'),
+    { ...field('nd_02', 'name', undefined, 'test/text'), kind: 'field', key: 'name',
+      validations: [{ id: 'test/length', params: { length: { $expr: source }, other: { $expr: '"other"' } } }],
+    },
+  ], ['nd_01', 'nd_02'])
+  const typed = { ...registry, validators: new Map([['test/length', { expressions: { length: 'number' as const } }]]) }
+  const valid = analyzeForm(withParameter('limit + 1'), typed)
+  expect(valid.data?.cells.get('nd_02.validation.0.params.length')).toMatchObject({ type: 'number',
+    dependencies: expect.arrayContaining(['nd_01.value']) })
+  expect(analyzeForm(withParameter('"long"'), typed).error).toEqual([
+    expect.objectContaining({ code: 'expr.type', severity: 'error', path: ['nodes', 'nd_02', 'validations', 0, 'params', 'length', '$expr'] }),
+  ])
+  expect(analyzeForm(withParameter('"long"'), registry).success).toBe(true)
+})
+
 test('tracks visibility through hidden containers and conditionally visited pages', () => {
   const section: Node = {
     id: 'nd_01', type: 'test/section', kind: 'section', typeVersion: 1, props: {}, layout: { span: 12 },

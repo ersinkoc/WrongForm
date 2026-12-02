@@ -3,7 +3,7 @@ import type { EngineRegistry } from '@wrongform/engine'
 import { emptySchema } from '@wrongform/schema'
 import type { FieldNode, ValidationRef } from '@wrongform/schema'
 import { expect, test } from 'vitest'
-import { parseBuilderValidator, validValidatorCondition, validatorsForField } from './validators.js'
+import { invalidValidatorExpressions, parseBuilderValidator, validatorsForField } from './validators.js'
 
 test('reads scalar parameters from catalog and filters by the active field and validator registrations', () => {
   const paramsSchema = v.strictObject({ length: v.number().int().min(0) })
@@ -14,11 +14,11 @@ test('reads scalar parameters from catalog and filters by the active field and v
   const registry: EngineRegistry = {
     fields: new Map([['sample/answer', { exprType: props => props.numeric ? 'number' : 'string', version: 1 }]]),
     functions: new Map(),
-    validators: new Map([['core-validators/min-length', { paramsSchema, appliesTo: ['string'], validate: () => null }]]),
+    validators: new Map([['core-validators/min-length', { paramsSchema, appliesTo: ['string'], expressions: { length: 'number' }, validate: () => null }]]),
   }
   const node: FieldNode = { id: 'nd_01', kind: 'field', type: 'sample/answer', typeVersion: 1, key: 'name', props: {}, layout: { span: 12 } }
   const inactive = { id: 'core-validators/max-length' as const, properties: text.properties }
-  expect(validatorsForField(node, [text, inactive], registry)).toEqual([{ ...text, paramsSchema }])
+  expect(validatorsForField(node, [text, inactive], registry)).toEqual([{ ...text, paramsSchema, expressionParam: text.properties[0] }])
   expect(validatorsForField({ ...node, props: { numeric: true } }, [text], registry)).toEqual([])
   expect(validatorsForField({ ...node, typeVersion: 2 }, [text], registry)).toEqual([])
 })
@@ -37,9 +37,9 @@ test('checks the edited condition in the form scope without blocking on other ru
     { id: 'core-validators/pattern', params: { pattern: '[' } },
     { id: 'core-validators/min-length', params: { length: 5 }, ...(when !== undefined && { when }) },
   ]
-  expect(validValidatorCondition(schema, field.id, rules('count >= 2'), 1, registry)).toBe(true)
-  expect(validValidatorCondition(schema, field.id, rules(), 1, registry)).toBe(true)
-  expect(validValidatorCondition(schema, field.id, rules('count'), 1, registry)).toBe(false)
-  expect(validValidatorCondition(schema, field.id, rules('missing'), 1, registry)).toBe(false)
-  expect(validValidatorCondition(schema, field.id, rules('count >'), 1, registry)).toBe(false)
+  expect(invalidValidatorExpressions(schema, field.id, rules('count >= 2'), 1, registry)).toEqual(new Set())
+  expect(invalidValidatorExpressions(schema, field.id, rules(), 1, registry)).toEqual(new Set())
+  for (const invalid of ['count', 'missing', 'count >']) {
+    expect(invalidValidatorExpressions(schema, field.id, rules(invalid), 1, registry)).toEqual(new Set(['when']))
+  }
 })

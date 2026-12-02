@@ -1,5 +1,5 @@
 import type { AvailableValidator, FieldNode, ValidationRef } from '@wrongform/builder-core'
-import { Accordion, AddIcon, Badge, Button, Dialog, DropdownMenu, Field, IconButton, ShieldIcon, Textarea, TrashIcon } from '@wrongform/ui'
+import { Accordion, AddIcon, Badge, Button, Dialog, DropdownMenu, Field, IconButton, ShieldIcon, Switch, Textarea, TrashIcon } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { initialValue, optionLabel, PropertyControl, readOption } from './field-options.js'
 import type { Edit } from './field-options.js'
@@ -12,7 +12,7 @@ interface ValidationSettingsProps extends WfxReferenceProps {
   readonly node: FieldNode
   readonly validators: readonly AvailableValidator[]
   readonly visual: Pick<PageVisualConditionOptions, 'fields' | 'emptyChecks'>
-  readonly checkCondition: (rules: readonly ValidationRef[], index: number) => boolean
+  readonly checkExpressions: (rules: readonly ValidationRef[], index: number) => ReadonlySet<'when' | 'params'>
   readonly save: (previous: readonly ValidationRef[], next: readonly ValidationRef[], label: string) => boolean
 }
 
@@ -29,11 +29,11 @@ function ruleName(id: string, t: WfxReferenceProps['t']): string {
   return translated === key ? id : translated
 }
 
-function dynamicRule(rule: ValidationRef): boolean {
-  return Object.values(rule.params ?? {}).some(value => typeof value === 'object' && value !== null && Object.hasOwn(value, '$expr'))
+function expressionSource(value: unknown): string | undefined {
+  if (typeof value === 'object' && value !== null && '$expr' in value && typeof value.$expr === 'string') return value.$expr
 }
 
-export function ValidationSettings({ node, validators, save, visual, checkCondition, ...control }: ValidationSettingsProps) {
+export function ValidationSettings({ node, validators, save, visual, checkExpressions, ...control }: ValidationSettingsProps) {
   const { t } = control
   const [selection, setSelection] = useState<Selection>()
   const [conflict, setConflict] = useState(false)
@@ -51,7 +51,8 @@ export function ValidationSettings({ node, validators, save, visual, checkCondit
       {rules.map((rule, index) => {
         const validator = validators.find(item => item.id === rule.id)
         const name = ruleName(rule.id, t)
-        const dynamic = dynamicRule(rule)
+        const expressions = Object.entries(rule.params ?? {}).filter(([, value]) => expressionSource(value) !== undefined)
+        const editable = validator && expressions.every(([name]) => name === validator.expressionParam?.name)
         const parameters = Object.values(rule.params ?? {}).filter(value => typeof value === 'number' || typeof value === 'string').join(' · ')
         return <li key={`${rule.id}-${index}`} className="flex min-w-0 flex-wrap items-center justify-between gap-2 p-2.5">
           <div className="min-w-0 flex-1">
@@ -62,12 +63,12 @@ export function ValidationSettings({ node, validators, save, visual, checkCondit
             <div className="ms-5 flex min-w-0 flex-wrap items-center gap-1">
               {parameters && <span className="min-w-0 text-xs text-(--wf-color-muted) [overflow-wrap:anywhere]">{parameters}</span>}
               {!validator && <Badge>{t('builder.unavailableValidation')}</Badge>}
-              {dynamic && <Badge>{t('builder.dynamicValidation')}</Badge>}
+              {expressions.length > 0 && <Badge>{t('builder.dynamicValidation')}</Badge>}
               {rule.when && <Badge>{t('builder.conditionalValidation')}</Badge>}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {validator && !dynamic && <Button variant="ghost" className="px-2 text-sm" aria-label={t('builder.editValidation', { rule: name })}
+            {editable && <Button variant="ghost" className="px-2 text-sm" aria-label={t('builder.editValidation', { rule: name })}
               onClick={event => {
                 focusReturn.current = event.currentTarget
                 open(validator, index)
@@ -102,28 +103,33 @@ export function ValidationSettings({ node, validators, save, visual, checkCondit
           focusReturn.current?.focus()
           focusReturn.current = null
         }}>
-        <RuleEditor selection={selection} save={save} visual={visual} checkCondition={checkCondition}
+        <RuleEditor selection={selection} save={save} visual={visual} checkExpressions={checkExpressions}
           close={() => setSelection(undefined)} {...control} />
       </Dialog.Content>
     </Dialog.Root>}
   </div>
 }
 
-function RuleEditor({ selection: { validator, previous, index }, save, close, visual, checkCondition, ...control }: WfxReferenceProps & {
+function RuleEditor({ selection: { validator, previous, index }, save, close, visual, checkExpressions, ...control }: WfxReferenceProps & {
   readonly selection: Selection
   readonly save: ValidationSettingsProps['save']
   readonly visual: ValidationSettingsProps['visual']
-  readonly checkCondition: ValidationSettingsProps['checkCondition']
+  readonly checkExpressions: ValidationSettingsProps['checkExpressions']
   readonly close: () => void
 }) {
   const { locale, t } = control
   const rule = index === undefined ? undefined : previous[index]
   const params = rule?.params ?? {}
+  const expressionParam = validator.expressionParam
+  const savedFormula = expressionParam && expressionSource(params[expressionParam.name])
   const [values, setValues] = useState<Record<string, Edit>>({})
   const [message, setMessage] = useState(rule?.message?.[locale] ?? '')
+  const [useFormula, setUseFormula] = useState(savedFormula !== undefined)
+  const [formula, setFormula] = useState(savedFormula ?? '')
   const [when, setWhen] = useState(rule?.when ?? '')
   const [conditionOpen, setConditionOpen] = useState(Boolean(rule?.when))
   const [invalidCondition, setInvalidCondition] = useState(false)
+  const [invalidFormula, setInvalidFormula] = useState(false)
   const [error, setError] = useState<string>()
   const name = ruleName(validator.id, t)
 
@@ -139,7 +145,12 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, vi
   function submit() {
     const updated = new Map(Object.entries(params))
     for (const field of validator.properties) {
-      if (rule && !Object.hasOwn(values, field.name)) continue
+      const derived = field.name === expressionParam?.name
+      if (derived && useFormula) {
+        updated.set(field.name, { $expr: formula })
+        continue
+      }
+      if (rule && !(derived && savedFormula !== undefined) && !Object.hasOwn(values, field.name)) continue
       const input = valueOf(field)
       const value = readOption(field, input)
       if (value !== undefined) updated.set(field.name, value)
@@ -150,7 +161,7 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, vi
       }
     }
     const nextParams = Object.fromEntries(updated)
-    if (!validator.paramsSchema.safeParse(nextParams).success) {
+    if (!useFormula && !validator.paramsSchema.safeParse(nextParams).success) {
       setError(t('builder.invalidValidation'))
       return
     }
@@ -164,11 +175,18 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, vi
       ...(condition !== undefined && { when: condition }),
     }
     const rules = index === undefined ? [...previous, next] : previous.with(index, next)
-    if (condition !== rule?.when && !checkCondition(rules, index ?? previous.length)) {
-      setError(undefined)
-      setConditionOpen(true)
-      setInvalidCondition(true)
-      return
+    const changedCondition = condition !== rule?.when
+    if (useFormula || changedCondition) {
+      const invalid = checkExpressions(rules, index ?? previous.length)
+      const invalidValue = useFormula && invalid.has('params')
+      const invalidWhen = changedCondition && invalid.has('when')
+      if (invalidValue || invalidWhen) {
+        setError(undefined)
+        setInvalidFormula(invalidValue)
+        setInvalidCondition(invalidWhen)
+        if (invalidWhen) setConditionOpen(true)
+        return
+      }
     }
     const label = index === undefined ? t('builder.addValidation') : t('builder.editValidation', { rule: name })
     if (save(previous, rules, label)) close()
@@ -178,11 +196,22 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, vi
   return <>
     <Dialog.Title>{name}</Dialog.Title>
     <form className="grid min-w-0 gap-4" noValidate onSubmit={event => { event.preventDefault(); submit() }}>
-      {validator.properties.map(field => <PropertyControl key={field.name} field={field} value={valueOf(field)}
-        countries={[]} count={false} change={value => {
-          setValues(current => ({ ...current, [field.name]: value }))
+      {expressionParam && <Field label={t('builder.validatorFormulaMode')} className="flex items-center justify-between gap-3">
+        {props => <Switch {...props} checked={useFormula} onCheckedChange={value => {
+          setUseFormula(value)
           setError(undefined)
-        }} {...control} />)}
+          setInvalidFormula(false)
+        }} />}
+      </Field>}
+      {useFormula && expressionParam
+        ? <WfxField {...control} label={optionLabel(expressionParam, t)} description={t('builder.validatorFormulaHelp')}
+          value={formula} allowEmpty required rows={2} error={invalidFormula ? t('builder.validatorFormulaError') : undefined}
+          change={value => { setFormula(value); setInvalidFormula(false) }} />
+        : validator.properties.map(field => <PropertyControl key={field.name} field={field} value={valueOf(field)}
+          countries={[]} count={false} change={value => {
+            setValues(current => ({ ...current, [field.name]: value }))
+            setError(undefined)
+          }} {...control} />)}
       <Field label={t('builder.validationMessage')}>{props => <Textarea {...props} rows={2}
         value={message} onChange={event => { setMessage(event.currentTarget.value); setError(undefined) }} />}</Field>
       <Accordion.Root type="single" collapsible value={conditionOpen ? 'condition' : ''} onValueChange={value => setConditionOpen(value === 'condition')}>

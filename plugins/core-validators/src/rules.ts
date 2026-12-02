@@ -12,6 +12,7 @@ const issue = (name: string, en: string, tr: string) => ({ code: `core-validator
 
 export const minLength = defineValidator({
   name: 'min-length', appliesTo: ['string'], paramsSchema: lengthParams, messageKey: 'core-validators.min-length',
+  expressions: { length: 'number' },
   validate(value, { length }) {
     if (typeof value !== 'string' || Array.from(value).length >= length) return null
     return issue('min-length', `Enter at least ${length} characters.`, `En az ${length} karakter gir.`)
@@ -21,6 +22,7 @@ export const minLength = defineValidator({
 
 export const maxLength = defineValidator({
   name: 'max-length', appliesTo: ['string'], paramsSchema: lengthParams, messageKey: 'core-validators.max-length',
+  expressions: { length: 'number' },
   validate(value, { length }) {
     if (typeof value !== 'string' || Array.from(value).length <= length) return null
     return issue('max-length', `Enter at most ${length} characters.`, `En çok ${length} karakter gir.`)
@@ -30,6 +32,7 @@ export const maxLength = defineValidator({
 
 export const minimum = defineValidator({
   name: 'min', appliesTo: ['number'], paramsSchema: numberParams, messageKey: 'core-validators.min',
+  expressions: { limit: 'number' },
   validate(value, { limit }) {
     if (typeof value !== 'number' || value >= limit) return null
     return issue('min', `Enter ${limit} or more.`, `${limit} veya daha büyük bir değer gir.`)
@@ -39,6 +42,7 @@ export const minimum = defineValidator({
 
 export const maximum = defineValidator({
   name: 'max', appliesTo: ['number'], paramsSchema: numberParams, messageKey: 'core-validators.max',
+  expressions: { limit: 'number' },
   validate(value, { limit }) {
     if (typeof value !== 'number' || value <= limit) return null
     return issue('max', `Enter ${limit} or less.`, `${limit} veya daha küçük bir değer gir.`)

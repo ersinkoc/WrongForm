@@ -195,6 +195,7 @@ interface BuilderStore {
 - **Alan seçenekleri:** Etkin tip ve sürümün katalog şeması temel denetimleri oluşturur. Alan seçenekleri bir bütün olarak vld ile doğrulanır ve tek taslak işlemiyle kaydolur. Bkz. [ADR 0171](../../adr/0171-scalar-field-options-in-inspector.md).
 - **Doğrulama:** Cevap alanı için uyumlu yerel doğrulayıcı seç, parametre ve isteğe bağlı mesajı düzenle. Kurallar ekleme, düzenleme ve kaldırmadan sonra geri alınabilir. Eşzamanlı düzenleme mevcut listeyi korur. Bkz. [ADR 0234](../../adr/0234-edit-field-validators.md).
 - **Doğrulama koşulu:** İsteğe bağlı koşulu alan ve karşılaştırma seçerek veya WFX ile ayarla. Boş koşul her zaman uygulanır. Bkz. [ADR 0235](../../adr/0235-conditional-field-validation.md).
+- **Hesaplanan doğrulama sınırı:** İfade desteği bildiren tek sayısal parametre sabit değer veya WFX olabilir. Bkz. [ADR 0236](../../adr/0236-validation-parameters-from-answers.md).
 - **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
 - **Form dilleri:** Tasarımda formun dillerini ve varsayılan dilini göster. Kullanıma açılan dil, önizlemede hemen seçilebilir. Eşzamanlı eklemeler ortak listede korunur. Bkz. [ADR 0203](../../adr/0203-add-form-languages.md).
 - **Sayfa çevirileri:** Form dilleri dialogunda etkin sayfanın başlık, açıklama ve alan metinlerini hedef dile çevir. Kaynak ve hedef masaüstünde yan yana, telefonda alt alta görünür. Bkz. [ADR 0204](../../adr/0204-editor-page-translations.md).
@@ -986,7 +987,7 @@ interface AiProviderDef {
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum
-- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f
+- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g
 - Referans: §2.6, `06 §8`
 - Dosyalar: `packages/builder-react/src/inspector/*`, `auto-props-form.tsx`, `translation-mode.tsx`
 - İş: sekmeler, i18n metin editörü, key düzenleme (yayınlanmış key uyarısı), tip değiştirme (`node.changeType` + `migrateProps` veya uyumlu props eşlemesi), propsSchema'dan otomatik form (vld şema yürüyücüsü), validator listesi editörü, çeviri modu ve eksik çeviri listesi.
@@ -1045,6 +1046,15 @@ interface AiProviderDef {
 - İş: İsteğe bağlı koşulu görsel kural veya WFX olarak ayarla. Motor sonucunu kayıttan önce denetle.
 - Kabul kriterleri: Görsel koşul aynı kural adımında kaydedilir. Boolean olmayan ifade revizyon üretmez. Önizlemede diğer cevaba göre doğrulayıcı açılır ve kapanır. Koşulu kaldırma ve geri alma tarayıcıdan çalışır.
 - Doğrulama: Dört üretim/Vite Chromium koşusu doğrulama ve tekrar grubu akışlarını gerçek PostgreSQL ile sınadı. Bir sayı alanının değeri değiştirilerek aynı cevabın koşula bağlı olarak reddedildiği ve geçtiği doğrulandı. Geçersiz ifade revizyon üretmedi. `pnpm verify --maxWorkers=2` ile 1.569 test geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T09g — Doğrulama sınırını diğer cevaplara bağla
+- [x] Durum
+- Bağımlılık: P2-T09f, P2-T07b6
+- Referans: §2.6, `04 §6`, `05 §9.5`, `06 §3.2`, ADR 0236
+- Dosyalar: SDK validator katkısı, engine ifade çözümlemesi, etkin validator metadata ve yayın denetimi, core-validators, builder-core, builder-react, admin çevirileri, dağıtım kilidi ve tarayıcı senaryosu
+- İş: Standart sayısal sınır parametresini sabit değer veya ifade olarak düzenle. İfade sonucunun tipini istemci ve sunucu denetlesin.
+- Kabul kriterleri: Bir form alanının cevabıyla eşik değişir. Yanlış tipte ifade kaydolmaz ve API ile gelirse yayımlanamaz. Formül ve sabit değer arasında geçiş ile geri alma korunur. Desen girişi sabit kalır.
+- Doğrulama: `pnpm verify --maxWorkers=2` ile 1.571 test, 70 gerçek PostgreSQL testi, SDK API raporu, core-validators conformance ve temiz Compose kurulum/yeniden başlatma testi geçti. Üretim ve Vite Chromium koşuları kuralın mevcut formülünü, klavyeyle alan bulmayı, yanlış tipi, 422 yayın reddini, geri almayı ve değişen eşikleri sınadı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T10 — Kural editörü
 - [ ] Durum

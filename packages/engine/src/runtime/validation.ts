@@ -34,6 +34,7 @@ export interface FieldValidationContext {
 export interface EngineValidator {
   paramsSchema: RuntimeSchema
   appliesTo?: readonly ExprType[] | 'any'
+  readonly expressions?: Readonly<Record<string, ExprType>>
   validate(value: unknown, params: unknown, context: FieldValidationContext): ContributionIssue | null
 }
 

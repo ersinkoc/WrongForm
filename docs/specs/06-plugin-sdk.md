@@ -121,6 +121,7 @@ interface FieldTypeDef<P, V> {
 interface ValidatorDef<Params> {
   name: string                              // 'tr-iban'
   paramsSchema: VldSchema<Params>
+  expressions?: Readonly<Record<string, ExprType>>  // WFX parametre adı ve beklenen sonuç tipi
   appliesTo: ExprType[] | 'any'
   validate: (value: unknown, params: Params, ctx: ValidateContext) => Issue | null   // saf, senkron
   messageKey: string                        // 'locale-tr.iban.invalid'

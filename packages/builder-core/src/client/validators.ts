@@ -13,6 +13,7 @@ export interface BuilderValidator {
 
 export interface AvailableValidator extends BuilderValidator {
   readonly paramsSchema: EngineValidator['paramsSchema']
+  readonly expressionParam?: BuilderProperty
 }
 
 const fieldProps = v.record(v.unknown())
@@ -43,18 +44,26 @@ export function validatorsForField(node: FieldNode, catalog: readonly BuilderVal
   return catalog.flatMap((entry): AvailableValidator[] => {
     const validator = registry.validators?.get(entry.id)
     if (!validator) return []
-    const { appliesTo, paramsSchema } = validator
+    const { appliesTo, paramsSchema, expressions } = validator
     if (appliesTo && appliesTo !== 'any' && appliesTo.every(expected => compatible(type, expected) === 'invalid')) return []
-    return [{ ...entry, paramsSchema }]
+    const field = entry.properties.length === 1 ? entry.properties[0] : undefined
+    const expressionParam = field && (field.kind === 'integer' || field.kind === 'number')
+      && expressions && Object.hasOwn(expressions, field.name) && expressions[field.name] === 'number'
+      ? field : undefined
+    return [{ ...entry, paramsSchema, ...(expressionParam && { expressionParam }) }]
   })
 }
 
-export function validValidatorCondition(
+export function invalidValidatorExpressions(
   schema: FormSchema, target: NodeId, rules: readonly ValidationRef[], index: number, registry: EngineRegistry,
-): boolean {
+): ReadonlySet<'when' | 'params'> {
+  const invalid = new Set<'when' | 'params'>()
   const field = schema.nodes[target]
-  if (field?.kind !== 'field') return false
+  if (field?.kind !== 'field') return invalid
   const result = analyzeForm({ ...schema, nodes: { ...schema.nodes, [target]: { ...field, validations: [...rules] } } }, registry)
-  return result.success || !result.error.some(({ path, severity }) => severity === 'error'
-    && path[0] === 'nodes' && path[1] === target && path[2] === 'validations' && path[3] === index && path[4] === 'when')
+  if (!result.success) for (const { path, severity } of result.error) {
+    if (severity !== 'error' || path[0] !== 'nodes' || path[1] !== target || path[2] !== 'validations' || path[3] !== index) continue
+    if (path[4] === 'when' || path[4] === 'params') invalid.add(path[4])
+  }
+  return invalid
 }

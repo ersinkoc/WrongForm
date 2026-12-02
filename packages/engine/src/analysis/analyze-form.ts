@@ -38,6 +38,10 @@ export interface EngineRegistry {
   fieldData?: FieldData
 }
 
+type AnalysisRegistry = Omit<EngineRegistry, 'validators'> & {
+  validators?: ReadonlyMap<string, Pick<EngineValidator, 'expressions'>>
+}
+
 export interface AnalysisIssue {
   code: Issue['code'] | StaticIssue['code'] | ExpressionIssue['code'] | 'expr.cycle'
     | 'type.unknown' | 'props.invalid' | 'page.unreachable' | 'required.never_visible'
@@ -250,7 +254,7 @@ function isRecord(value: unknown): value is Props {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Result<FormAnalysis, AnalysisIssue[]> {
+export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry): Result<FormAnalysis, AnalysisIssue[]> {
   const diagnostics: AnalysisIssue[] = checkStructural(schema)
   if (diagnostics.some(issue => issue.severity === 'error')) return Err(diagnostics)
 
@@ -404,9 +408,11 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
     for (const [index, validation] of (node.validations ?? []).entries()) {
       const suffix = ['validations', index]
       addNode(`validation.${index}.when`, [...suffix, 'when'], 'boolean', validation.when ?? true)
+      const expressions = registry.validators?.get(validation.id)?.expressions
       for (const [name, parameter] of Object.entries(validation.params ?? {})) {
         if (isRecord(parameter) && typeof parameter.$expr === 'string') {
-          addNode(`validation.${index}.params.${name}`, [...suffix, 'params', name, '$expr'], 'unknown', parameter.$expr)
+          const type = expressions && Object.hasOwn(expressions, name) ? expressions[name] : undefined
+          addNode(`validation.${index}.params.${name}`, [...suffix, 'params', name, '$expr'], type ?? 'unknown', parameter.$expr)
         }
       }
       if (validation.id === 'core-validators/pattern') patternDiagnostics(validation.params, [...path, ...suffix, 'params', 'pattern'], diagnostics)

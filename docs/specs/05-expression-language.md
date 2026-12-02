@@ -259,6 +259,8 @@ Boş bir düzenleme abone bildirimi üretmez. Değişiklik kümesi, değişmiş 
 
 Bir alan şu koşullarda doğrulanır: etkin görünür ∧ etkin enabled ∧ (gönderim doğrulamasında) bulunduğu sayfa ziyaret edilmiş.
 
+Doğrulayıcı bir ifade parametresinin tipini bildirirse analiz aynı kapsamda beklenen tipi denetler. Parametrenin çalıştırma anındaki değeri doğrulayıcının Vld şemasına tabidir. Bkz. [ADR 0236](../adr/0236-validation-parameters-from-answers.md).
+
 Sıra: (1) `required` → `isEmpty` ise `core.required` hatası ve diğer kontroller atlanır; (2) boş değilse tipin `valueSchema`'sı (vld); (3) tipin `validate` fonksiyonu; (4) `validations` listesi sırayla (`when` true olanlar); (5) `$remote` sonuçları (`invalid` ise hata, `pending` ise gönderimde bekletir).
 
 Hata: `{ path: (string|number)[], code: string, message: Text | i18nKey, params?: Record<string, unknown> }`.

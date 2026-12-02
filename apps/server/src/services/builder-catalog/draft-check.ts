@@ -35,7 +35,7 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
   const functions = new Map([...contributions].map(([name, item]) => [name, item.signature]))
   const validators = enabledValidators(registries, enabled)
   const fieldData = enabledLocaleFieldData(registries, enabled)
-  const analysis = analyzeForm(schema, { fields: engineFields(fields), functions, fieldData })
+  const analysis = analyzeForm(schema, { fields: engineFields(fields), functions, validators, fieldData })
   const issues = (analysis.success ? analysis.data.diagnostics : analysis.error).map(diagnostic)
   const dependencies = new Set(Object.keys(schema.plugins))
   if (analysis.success) for (const expression of [...analysis.data.cells.values(), ...analysis.data.inline]) {

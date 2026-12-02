@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validValidatorCondition, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, invalidValidatorExpressions, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -367,7 +367,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     ? <ValidationSettings node={selected} validators={availableValidators} locale={localeOfForm} t={t}
       references={() => ruleReferences(store.getSnapshot().schema, selected.id, engineRegistry)} highlightReference={setReferencedField}
       visual={{ fields: references || [], emptyChecks }}
-      checkCondition={(rules, index) => validValidatorCondition(store.getSnapshot().schema, selected.id, rules, index, engineRegistry)}
+      checkExpressions={(rules, index) => invalidValidatorExpressions(store.getSnapshot().schema, selected.id, rules, index, engineRegistry)}
       save={(previous, next, description) => {
         const current = store.getSnapshot().schema.nodes[selected.id]
         if (!edit || current?.kind !== 'field' || current.type !== selected.type || current.typeVersion !== selected.typeVersion

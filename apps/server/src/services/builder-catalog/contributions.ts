@@ -57,13 +57,16 @@ export function engineFields(fields: ReturnType<typeof enabledFields>): Readonly
 
 export function enabledValidators(registries: RegistryCatalog, enabled: ReadonlySet<string>) {
   const filter = { pluginIds: [...enabled] }
-  const validators = new Map<string, { readonly entry: Entry; readonly kind: 'local' | 'remote'; readonly paramsSchema: ContributionSchema }>()
+  const validators = new Map<string, { readonly entry: Entry; readonly kind: 'local' | 'remote'; readonly paramsSchema: ContributionSchema
+    readonly expressions?: Readonly<Record<string, ExprType>> }>()
   for (const [entries, kind] of [
     [registries.validators.list(filter), 'local'], [registries.remoteValidators.list(filter), 'remote'],
   ] as const) {
     for (const entry of entries) {
       const paramsSchema = contributionSchema('paramsSchema' in entry ? entry.paramsSchema : undefined)
-      if (paramsSchema) validators.set(entry.fullName, { entry, kind, paramsSchema })
+      if (!paramsSchema) continue
+      const expressions = kind === 'local' && 'expressions' in entry ? expressionProps.safeParse(entry.expressions).data : undefined
+      validators.set(entry.fullName, { entry, kind, paramsSchema, ...(expressions && { expressions }) })
     }
   }
   return validators
