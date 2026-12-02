@@ -1,8 +1,8 @@
 import { choiceListSchema, paletteLabel, textSchema } from '@wrongform/builder-core'
 import type { BuilderProperty, Node, NodeDefinition, Op, Option, Text } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { AddIcon, Button, Checkbox, Field, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
-import { useId, useRef, useState } from 'react'
+import { AddIcon, Button, Checkbox, Combobox, Field, formattingLocale, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
+import { useId, useMemo, useRef, useState } from 'react'
 import { WfxInput } from './wfx-input.js'
 
 type Translate = FormViewProps['t']
@@ -44,7 +44,7 @@ function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefi
   if (field.kind === 'boolean') return typeof input === 'boolean' ? input : undefined
   if (typeof input !== 'string' || !input.length && !field.required) return undefined
   if (field.kind === 'enum') return field.options?.includes(input) ? input : undefined
-  if (field.kind === 'string' || field.kind === 'expression') return input
+  if (field.kind === 'string' || field.kind === 'expression' || field.kind === 'timezone') return input
   if (!input.trim()) return undefined
   const value = Number(input)
   return Number.isFinite(value) && (field.kind !== 'integer' || Number.isInteger(value)) ? value : undefined
@@ -122,6 +122,24 @@ function EnumListControl({ field, value, change, t }: {
   </fieldset>
 }
 
+function TimeZoneOption({ field, value, locale, change, t }: {
+  readonly field: BuilderProperty
+  readonly value: string
+  readonly locale: string
+  readonly change: (value: string) => void
+  readonly t: Translate
+}) {
+  const zones = useMemo(() => Array.from(new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])), [])
+  const selected = value || 'respondent'
+  const current = selected !== 'respondent' && !zones.includes(selected) ? [selected, ...zones] : zones
+  const options = [{ value: 'respondent', label: t('builder.timeZoneRespondent') },
+    ...current.map(zone => ({ value: zone, label: zone }))]
+  return <Field label={optionLabel(field, t)} required={field.required}>{control =>
+    <Combobox {...control} options={options} value={selected} locale={formattingLocale(locale)} onValueChange={change}
+      listLabel={t('builder.timeZoneList')} emptyMessage={t('builder.timeZoneEmpty')} />
+  }</Field>
+}
+
 function PropertyControl({ field, value, locale, change, t }: {
   readonly field: BuilderProperty
   readonly value: Edit
@@ -130,6 +148,7 @@ function PropertyControl({ field, value, locale, change, t }: {
   readonly t: Translate
 }) {
   const expressionInput = useRef<HTMLTextAreaElement>(null)
+  if (field.kind === 'timezone') return <TimeZoneOption field={field} value={String(value)} locale={locale} change={change} t={t} />
   if (field.kind === 'localizedText') {
     const text = textSchema.safeParse(value).data ?? {}
     return <Field label={optionLabel(field, t)} required={field.required} {...(field.description && { description: field.description })}>

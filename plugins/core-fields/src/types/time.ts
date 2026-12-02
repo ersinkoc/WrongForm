@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { defineFieldType } from '@wrongform/plugin-sdk/client'
 import { textValue } from './text-value.js'
 
-const clockTime = v.string().regex(/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/u, 'Use a time in HH:mm format.').meta({ examples: ['09:00'] })
+export const clockTime = v.string().regex(/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/u, 'Use a time in HH:mm format.').meta({ examples: ['09:00'] })
 const propsSchema = v.strictObject({
   min: clockTime.exactOptional(), max: clockTime.exactOptional(), stepMinutes: v.number().int().min(1).max(1440).default(1),
 }).refine(({ min, max }) => min === undefined || max === undefined || min <= max, 'Minimum must be at most maximum.')

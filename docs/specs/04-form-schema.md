@@ -292,6 +292,8 @@ Telefon alanının ilk sürümü ülke kodu içeren uluslararası gösterimi kab
 
 `core-fields/time` gün içindeki saati `HH:mm` metniyle saklar. Alt ve üst sınır dahildir. Varsayılan dakika adımı 1'dir. Adım alt sınırdan veya 00:00'dan başlar. Bkz. [ADR 0172](../adr/0172-core-time-field.md).
 
+`core-fields/datetime` Radix takvimi ve dakika hassasiyetli saat denetimiyle yerel duvar saatini alır. Alan sabit IANA saat dilimi veya katılımcının saat dilimiyle çalışır. İleri saat değişiminde var olmayan saat reddedilir. Geri saat değişiminde iki geçerli UTC karşılığı gösterilir ve katılımcı birini seçer. Saklanan değer saniye hassasiyetli UTC ISO zaman damgasıdır. Bkz. [ADR 0217](../adr/0217-zoned-date-time-field.md).
+
 `core-fields/daterange` başlangıç ve bitişi `YYYY-MM-DD` olarak taşır. Takvimde iki tarih seçilince kronolojik aralık yazılır. `minDays` ve `maxDays` bitiş eksi başlangıç UTC takvim günü farkına uygulanan dahil, negatif olmayan sınırlardır. Bkz. [ADR 0210](../adr/0210-calendar-date-range.md).
 
 `core-fields/matrix` cevaplanan satırları kararlı değerleriyle saklar. Her satır varsayılan olarak tek sütun değeri, `multiple` etkinse eşsiz sütun değerleri dizisi taşır. Zorunlu matris en az bir cevaplanan satır ister. Bkz. [ADR 0211](../adr/0211-row-choice-matrix.md).

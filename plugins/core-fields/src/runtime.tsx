@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { NumberControl } from './number-control.js'
 import { CheckboxesControl, MatrixControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
 import { ConsentControl } from './consent-control.js'
+import { DateTimeControl } from './date-time-control.js'
 import { MoneyControl } from './money-control.js'
 import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
@@ -154,6 +155,7 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('scale', ScaleControl)
   ctx.fields.registerRenderer('time', TimeInput)
   ctx.fields.registerRenderer('date', DateInput)
+  ctx.fields.registerRenderer('datetime', DateTimeControl)
   ctx.fields.registerRenderer('daterange', DateRangeInput)
   ctx.fields.registerRenderer('url', UrlInput)
   ctx.fields.registerRenderer('email', EmailInput)

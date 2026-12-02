@@ -493,7 +493,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16, P2-T07a17, P2-T07a18, P2-T07a19
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16, P2-T07a17, P2-T07a18, P2-T07a19, P2-T07a20
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -669,6 +669,15 @@ interface AiProviderDef {
 - İş: Tarih alanının alt ve üst sınırını WFX ile başka bir tarih alanına veya `$today` bağla. Takvimi aynı sınırlarla kısıtla ve motorda doğrula.
 - Kabul kriterleri: Boş başvuru sınır koymaz. Bağlı alan değiştiğinde takvim anında geçerli günleri yansıtır ve eski değer görünür kalır. İki sınır dahildir. Ters aralıkta gün seçilemez. Geçersiz ifade kaydedilemez. Aynı kurallar sunucu denetiminde çalışır.
 - Doğrulama: 10 hedef test, SDK API raporu ve eklenti conformance geçti. Üretim ve Vite Chromium koşuları yanlış tipin kaydedilmediğini, bağlı alt sınırı, `$today` üst sınırını ve önceki yanıtı koruyan ters aralığı doğruladı. `pnpm verify --maxWorkers=2` 1.506 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a20 — Saat dilimli tarih ve saat alanı
+- [x] Durum
+- Bağımlılık: P2-T07a4, P2-T07a19, P2-T09a
+- Referans: `02 §8`, `04 §7, §9`, `05 §4`, `06 §3.1, §8`, ADR 0217
+- Dosyalar: core-fields tarih-saat şeması ve denetimi, saat dilimi seçenekleri, eklenti sürümü, çeviriler ve testler
+- İş: Radix takvimi ve saat girişini birleştir. İstenen saat diliminde atlanan ve yinelenen duvar saatlerini göster. Kaydedilen yanıtı UTC olarak taşı.
+- Kabul kriterleri: Saat dilimi ayarı aranarak seçilir. Eksik tarih veya saat yanıt sayılmaz. Var olmayan yerel zaman reddedilir. Yinelenen saat için iki UTC karşılığı seçilebilir. Ekrandaki zaman kayıtlı anda kullanılan saat dilimiyle eşleşir.
+- Doğrulama: Dondurulmuş kurulum, eklenti conformance, beş hedef test ve `pnpm verify --maxWorkers=2` ile 1.509 test geçti. Üretim ve Vite Chromium koşuları saat dilimi aramasını, New York'ta atlanan ve yinelenen saatleri, seçilen UTC farkını ve PostgreSQL ayarını doğruladı. Küresel Temporal bulunmayan Node 24 koşusunda da yinelenen saatin ikinci karşılığı doğrulandı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

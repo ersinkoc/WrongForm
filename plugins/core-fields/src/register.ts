@@ -3,6 +3,7 @@ import { checkboxField } from './types/checkbox.js'
 import { checkboxesField } from './types/checkboxes.js'
 import { dateField } from './types/date.js'
 import { dateRangeField } from './types/daterange.js'
+import { dateTimeField } from './types/datetime.js'
 import { emailField } from './types/email.js'
 import { matrixField } from './types/matrix.js'
 import { moneyField } from './types/money.js'
@@ -33,6 +34,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(scaleField)
   fields.register(timeField)
   fields.register(dateField)
+  fields.register(dateTimeField)
   fields.register(dateRangeField)
   fields.register(emailField)
   fields.register(phoneField)
