@@ -1678,7 +1678,7 @@ interface AiProviderDef {
 - Doğrulama: 12 hedef test tenant etkinliği, config şeması, metin, parçalı tool call, birikimli usage, kota reddi, kesilme ve tek hesaplaşmayı ağ erişimsiz doğruladı. `pnpm verify --maxWorkers=2` 1.646 testle ve SDK API raporu temiz geçti.
 
 ### P2-T16b — Postgres AI kota ve maliyet kaydı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T16a, P2-T16b1, P2-T16b2, P2-T16b3
 - Referans: §2.11, `03 §8`
 - İş: Plan kotası, eşzamanlı rezervasyon, kullanım ve model fiyatı. Etkin tenant ayarı ve sağlayıcı sırlarını bağla.
@@ -1703,7 +1703,7 @@ interface AiProviderDef {
 - Doğrulama: İki PostgreSQL senaryosu geçti. Tenant seçimi, şifreli sır, istek hook'u, varsayılan çıktı sınırı ve kullanımdan fiyat hesaplama doğrulandı. `pnpm verify --maxWorkers=2` ile 1.646 test ve SDK API denetimi geçti.
 
 ### P2-T16b3 — Model fiyat kataloğu ve yedek model
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T16b2, P2-T16b3a, P2-T16b3b
 - Referans: §2.11, `03 §8`
 - İş: Platform model fiyatlarını yükle ve yönetimden güncelle. Etkin sağlayıcı için isteğe bağlı yedek model denemesini bağla.
@@ -1719,7 +1719,7 @@ interface AiProviderDef {
 - Doğrulama: Dokuz gateway testi, `pnpm verify --maxWorkers=2` ile 1.653 test ve SDK API denetimi geçti. Ayrı model rezervasyonu, kullanım, üretim sonrası hata, iptal ve yedek kota sınırı doğrulandı.
 
 ### P2-T16b3b — Platform model fiyat kataloğu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T16b2, P2-T16b3b1, P2-T16b3b2
 - Referans: §2.11, `03 §8`
 - İş: Model fiyatlarını başlangıç kataloğu ve platform düzenlemesiyle canlı kota yoluna bağla.
@@ -1735,11 +1735,13 @@ interface AiProviderDef {
 - Doğrulama: Üç PostgreSQL senaryosu geçti. Platform yetkisi, uygulama rolü izinleri, eski ETag, fiyat olayı ve ayrı rezervasyon tarifeleri sınandı. `pnpm verify --maxWorkers=2` ile 1.650 test ve SDK API denetimi geçti.
 
 ### P2-T16b3b2 — Platformda model fiyatlarını düzenle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T16b3b1
 - Referans: `07 §4.3`, ADR 0281
+- Dosyalar: Platform fiyat sayfası, SDK istemcisi, çeviriler ve Chromium senaryosu
 - İş: Platform yöneticisi model fiyat kaydını, kaynağını ve maliyet birimini görür ve düzenler.
 - Kabul kriterleri: Form ondalık tutarı kayıp olmadan mikro USD'ye çevirir. Çakışmada güncel tarifeyi yeniler ve tekrar onay ister.
+- Doğrulama: Üretim PostgreSQL ve Chromium senaryosu geçti. Referans fiyat, eşzamanlı güncelleme, yazılan tutarların korunması, altı ondalık basamak, denetim olayı ve odak dönüşü sınandı. `pnpm verify --maxWorkers=2` ile 1.658 test ve SDK API denetimi geçti.
 
 ### P2-T16c — OpenAI uyumlu ve Anthropic sağlayıcıları
 - [x] Durum

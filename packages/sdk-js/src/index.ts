@@ -5,7 +5,8 @@ import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, plat
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
-import type { FormRestoreInput } from './schemas.js'
+import { modelPricesSchema } from './schemas.js'
+import type { FormRestoreInput, ModelPriceInput } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
 interface BlockWrite {
@@ -17,7 +18,9 @@ interface BlockWrite {
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
+export { modelPriceInputSchema } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
+export type { ModelPrice, ModelPriceInput, ModelPrices } from './schemas.js'
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
 export type { BuilderCatalogField, BuilderCatalogValidator, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
 export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
@@ -134,6 +137,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   const platformTenants = '/api/platform/v1/tenants'
   const ownerInvitation = (id: string) => `${resource(platformTenants, id)}/owner-invitation`
   const platformPlans = '/api/platform/v1/plans'
+  const platformPricing = '/api/platform/v1/ai/pricing'
   const platformPlugins = '/api/platform/v1/plugins'
   const platformJobs = '/api/platform/v1/jobs'
   const jobsPage = (view: 'queues' | 'dead', cursor: string | null | undefined) =>
@@ -233,6 +237,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     platformOwnerInvitation: (id: string, signal?: AbortSignal) => json(send(ownerInvitation(id), 'GET', undefined, signal), ownerInvitationStatusSchema),
     resendPlatformOwnerInvitation: (id: string, key?: string) => create(ownerInvitation(id), invitationSchema, {}, key),
     updatePlatformTenant: (id: string, input: PlatformTenantPatch, etag: string) => update(resource(platformTenants, id), platformTenantSchema, input, etag),
+    platformModelPrices: (signal?: AbortSignal) => revision(send(platformPricing, 'GET', undefined, signal), modelPricesSchema),
+    updatePlatformModelPrice: (input: ModelPriceInput, etag: string) => update(platformPricing, modelPricesSchema, input, etag),
     platformPlans: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor(platformPlans, cursor), 'GET', undefined, signal), platformPlansSchema),
     platformPlan: (id: string, signal?: AbortSignal) => revision(send(resource(platformPlans, id), 'GET', undefined, signal), platformPlanSchema),
     createPlatformPlan: (input: PlatformPlanInput, key?: string) => create(platformPlans, platformPlanSchema, input, key),

@@ -34,6 +34,7 @@ const Workspaces = lazy(() => import('./pages/settings/workspaces.js'))
 const ApiKeys = lazy(() => import('./pages/settings/api-keys.js'))
 const PlatformTenants = lazy(() => import('./pages/platform/tenants.js'))
 const PlatformPlans = lazy(() => import('./pages/platform/plans.js'))
+const PlatformPrices = lazy(() => import('./pages/platform/prices.js'))
 const PlatformPlugins = lazy(() => import('./pages/platform/plugins.js'))
 const PlatformJobs = lazy(() => import('./pages/platform/jobs.js'))
 
@@ -60,6 +61,7 @@ const pages: readonly ProtectedPage[] = [
   { path: platformHomePath, label: 'navigation.home', group: 'platform', icon: GridIcon },
   { path: '/admin/platform/tenants', label: 'navigation.platform', component: PlatformTenants, group: 'platform', icon: BuildingIcon },
   { path: '/admin/platform/plans', label: 'navigation.platformPlans', component: PlatformPlans, group: 'platform', icon: LayersIcon },
+  { path: '/admin/platform/ai/pricing', label: 'navigation.platformPricing', component: PlatformPrices, group: 'platform', icon: NumberIcon },
   { path: '/admin/platform/plugins', label: 'navigation.platformPlugins', component: PlatformPlugins, group: 'platform', icon: GridIcon },
   { path: '/admin/platform/jobs', label: 'navigation.platformJobs', component: PlatformJobs, group: 'platform', icon: PulseIcon },
   { path: '/admin/account/security', label: 'navigation.security', component: Security, group: 'account', icon: ShieldIcon },

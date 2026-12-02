@@ -569,6 +569,43 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await operator.keyboard.press('Escape')
           await browserExpect(accountDetails).toBeFocused()
           expect(await operator.evaluate(() => Object.keys(localStorage))).toEqual([])
+          const platformNavigation = operator.getByRole('navigation', { name: 'Administration', exact: true })
+          await platformNavigation.getByRole('link', { name: 'Model prices', exact: true }).click()
+          await browserExpect(heading(operator, 'Model prices')).toBeVisible()
+          const model = 'gpt-6.2-sol'
+          const editPrice = operator.getByRole('button', { name: `Edit ${model} price`, exact: true })
+          await editPrice.press('Enter')
+          const priceDialog = operator.getByRole('dialog', { name: `Edit ${model} price`, exact: true })
+          const inputPrice = priceDialog.getByRole('textbox', { name: 'Input', exact: true })
+          const outputPrice = priceDialog.getByRole('textbox', { name: 'Output', exact: true })
+          const savePrice = priceDialog.getByRole('button', { name: 'Save changes', exact: true })
+          await browserExpect(inputPrice).toHaveValue('2')
+          await inputPrice.fill('2,000001')
+          await outputPrice.fill('12.123456')
+          const pricePath = base + '/api/platform/v1/ai/pricing'
+          const currentPrice = await operator.request.get(pricePath)
+          expect(currentPrice.status()).toBe(200)
+          const priceCsrf = (await operator.context().cookies()).find(cookie => cookie.name === 'wf_csrf')?.value
+          const concurrent = await operator.request.patch(pricePath, {
+            headers: { 'If-Match': currentPrice.headers().etag ?? '', 'X-WF-CSRF': priceCsrf ?? '' },
+            data: { provider: 'ai-openai/chat', model, inputMicrosPerMillion: '3000000', outputMicrosPerMillion: '12000000' },
+          })
+          expect(concurrent.status()).toBe(200)
+          await savePrice.press('Enter')
+          await browserExpect(priceDialog.getByRole('alert')).toContainText('The model prices changed')
+          await priceDialog.getByRole('button', { name: 'Load latest prices', exact: true }).press('Enter')
+          await browserExpect(priceDialog.getByRole('status')).toContainText('$3.00 for input')
+          await browserExpect(inputPrice).toHaveValue('2,000001')
+          await browserExpect(outputPrice).toHaveValue('12.123456')
+          await savePrice.press('Enter')
+          await browserExpect(priceDialog).toHaveCount(0)
+          await browserExpect(editPrice).toBeFocused()
+          const savedPrice = operator.getByRole('row').filter({ hasText: model })
+          await browserExpect(savedPrice).toContainText('$2.000001')
+          await browserExpect(savedPrice).toContainText('$12.123456')
+          await browserExpect(savedPrice).toContainText('Platform')
+          await platformNavigation.getByRole('link', { name: 'Overview', exact: true }).click()
+          await browserExpect(heading(operator, 'Overview')).toBeVisible()
 
           await member.goto(`${base}/admin/settings/plugins`)
           await browserExpect(heading(member, 'Plugins')).toBeVisible()

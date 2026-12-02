@@ -111,6 +111,19 @@ const platformLimits = v.object({ forms: platformLimit, members: platformLimit, 
 export const platformPlanSchema = v.object({ id: v.string(), name: v.string(), limits: platformLimits, createdAt: v.iso.datetime({ offset: true }) })
 export const platformTenantsSchema = v.object({ items: v.array(platformTenantSchema), nextCursor: v.string().nullable() })
 export const platformPlansSchema = v.object({ items: v.array(platformPlanSchema), nextCursor: v.string().nullable() })
+const priceMicros = v.string().regex(/^(?:0|[1-9][0-9]{0,11})$/u)
+export const modelPriceInputSchema = v.strictObject({
+  provider: v.string().trim().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9_.-]*$/u).max(180),
+  model: v.string().trim().min(1).max(240),
+  inputMicrosPerMillion: priceMicros,
+  outputMicrosPerMillion: priceMicros,
+})
+const modelPriceSchema = modelPriceInputSchema.extend({ source: v.enum(['reference', 'platform']) })
+export const modelPricesSchema = v.strictObject({ items: v.array(modelPriceSchema) })
+export type ModelPriceInput = v.infer<typeof modelPriceInputSchema>
+export type ModelPrice = v.infer<typeof modelPriceSchema>
+export type ModelPrices = v.infer<typeof modelPricesSchema>
+
 const platformPlugin = v.object({
   id: v.string(), packageName: v.string().nullable(), version: v.string(), trust: v.enum(['core', 'platform']),
   status: v.enum(['installed', 'disabled', 'failed']), error: v.string().nullable(), candidate: v.string().regex(/^[0-9a-f]{64}$/u).nullable(),

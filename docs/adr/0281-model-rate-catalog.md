@@ -8,7 +8,7 @@ AI kullanımı sağlayıcıların bildirdiği token adetleriyle ölçülür. Fiy
 
 ## Karar
 
-`ai-gateway/pricing.json` standart örnek tarifeyi taşır. MFA doğrulanmış platform yöneticisi ETag ile model fiyatını geçersiz kılan kayıt ekleyebilir veya güncelleyebilir. Kurulum genelindeki singleton kaydı uygulama rolüne sadece fiyat okumasını açar. Her rezervasyon o andaki model fiyatını saklar.
+`ai-gateway/pricing.json` standart örnek tarifeyi taşır. MFA doğrulanmış platform yöneticisi ETag ile model fiyatını geçersiz kılan kayıt ekleyebilir veya güncelleyebilir. Kurulum genelindeki singleton kaydı uygulama rolüne sadece fiyat okumasını açar. Her rezervasyon o andaki model fiyatını saklar. Yönetim formu USD ondalık tutarını tam mikro USD değerine dönüştürür ve çakışmada yazılan değerleri korur.
 
 ## Sonuçlar
 

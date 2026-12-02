@@ -24,13 +24,14 @@ const signatures: Readonly<Record<string, readonly string[]>> = {
   putTenantPluginSecret: ['plugin.secret_updated'],
   createPlatformPlan: ['plan.created'],
   updatePlatformPlan: ['plan.updated'],
+  updateAiPrice: ['ai.pricing_updated'],
   createPlatformTenant: ['member.joined+tenant.created', 'member.invited+tenant.created'],
   updatePlatformTenant: ['tenant.suspended', 'tenant.updated'],
   resendInitialOwnerInvitation: ['member.invited'],
   approvePlatformPluginPermissions: ['plugin.permissions_approved'],
   retryPlatformJob: ['job.retry_requested'],
 }
-const platformAudit = new Set(['createPlatformPlan', 'updatePlatformPlan', 'approvePlatformPluginPermissions', 'retryPlatformJob'])
+const platformAudit = new Set(['createPlatformPlan', 'updatePlatformPlan', 'updateAiPrice', 'approvePlatformPluginPermissions', 'retryPlatformJob'])
 const writes = new Set(['post', 'patch', 'put', 'delete'])
 const management = /^\/api\/(?:platform\/v1\/|v1\/(?:tenant|members|invitations|roles|workspaces|api-keys|plugins|audit)(?:\/|$))/u
 const openApi = v.object({ paths: v.record(v.record(v.unknown())) })
