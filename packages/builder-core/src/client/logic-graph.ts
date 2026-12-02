@@ -1,5 +1,5 @@
 import { analyzeForm } from '@wrongform/engine'
-import type { AnalyzedExpression, EngineRegistry, FormCell } from '@wrongform/engine'
+import type { AnalyzedExpression, FormCell } from '@wrongform/engine'
 import type { FormSchema, NodeId, PageId } from '@wrongform/schema'
 
 export type LogicGraphNode = { readonly kind: 'page'; readonly id: PageId }
@@ -25,7 +25,7 @@ function authored(cell: FormCell, schema: FormSchema): boolean {
   return logic !== undefined && Object.hasOwn(logic, key)
 }
 
-export function formLogicGraph(schema: FormSchema, registry: EngineRegistry): LogicGraph {
+export function formLogicGraph(schema: FormSchema, registry: Parameters<typeof analyzeForm>[1]): LogicGraph {
   const candidates = new Map<string, LogicGraphNode>()
   const active = new Set<string>()
   for (const page of schema.pages) {

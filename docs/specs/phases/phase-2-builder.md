@@ -313,7 +313,7 @@ interface AiProviderDef {
     nd_02 core-fields/text key=spouse_name label="Eşinizin adı" visible:"marital_status == 'married'"
   ```
 - Tip kataloğu: tenant'ta etkin her alan tipinin `fullName`, `ai.description`, `ai.propsHint` ve `describeSchema(propsSchema)` çıktısı; fonksiyon listesi ve imzaları; validator listesi.
-- Seçim bağlamı (Cmd+K): sadece seçili alt ağaç + ebeveyn zinciri + referans verilen alanlar tam ayrıntıyla, gerisi sadece başlık satırlarıyla.
+- Seçim bağlamı (Cmd+K): sadece seçili alt ağaç + ebeveyn zinciri + referans verilen alanlar tam ayrıntıyla, gerisi sadece başlık satırlarıyla. Bağımlılıklar kural motorunun çözdüğü WFX kapsamından gelir. Bağımlı alanın ebeveynleri, kullanılan form değişkenleri ve dolaylı bağımlılıklar da ayrıntılıdır. Form şeması ve etkin tip kataloğu dışında yanıtlar, bağlantı anahtarları, örnek cevaplar ve kuruluş ayarları istem bağlamına alınmaz.
 
 **Araç (tool):** `propose_changes` — giriş şeması `{ summary: string, ops: Op[] }`; `Op` vld şemasından `toJSONSchema` ile üretilir. Yeni node id'lerini AI yazmaz; `node.insert` için `node.id` yerine geçici `"$new:<etiket>"` kullanır, istemci/servis gerçek id'leri atar ve aynı transaction'daki referansları eşler.
 
@@ -1824,11 +1824,57 @@ interface AiProviderDef {
 
 ### P2-T17 — Builder AI
 - [ ] Durum
-- Bağımlılık: P2-T16, P2-T13
+- Bağımlılık: P2-T16, P2-T13, P2-T17a, P2-T17b, P2-T17c, P2-T17d, P2-T17e, P2-T17f, P2-T17g
 - Referans: §2.12
 - Dosyalar: `packages/builder-core/src/ai/{context,tool-schema,temp-ids}.ts`, `apps/server/src/services/ai/builder-loop.ts`, `packages/builder-react/src/ai/{generate-dialog,command-k,chat-panel,ghost-review}.tsx`
 - İş: `describeForm`, tip kataloğu bağlamı, `propose_changes` aracı, geçici id eşleme, doğrulama döngüsü, SSE uçları, sıfırdan üretim, Cmd+K, sohbet, hayalet inceleme ve op bazında kabul.
 - Kabul kriterleri: 30 komutluk eval seti (`apps/server/test/ai-evals/builder/*.json`: istek + beklenen özellikler, ör. "evliyse eş adı sorulsun" → `spouse_name` alanı + doğru `visible` ifadesi). Referans modelde ilk denemede geçerli çıktı oranı ≥ %80, 3 deneme içinde ≥ %95; sonuçlar CI artefaktı olarak raporlanır (CI'yı kırmaz, eşik altı uyarı).
+
+### P2-T17a — Etkin katalog ve form istem bağlamı
+- [x] Durum
+- Bağımlılık: P2-T16, P2-T13
+- Referans: §2.12, `04 §2, §6`, `05 §9`, `06 §3`, ADR 0286
+- Dosyalar: builder-core form metni, sunucu etkin katalog bağlamı ve testler
+- İş: Seçili dilde form başlığını ve şemayı anlat. Fokus halinde WFX'in gerçekten çözdüğü alan ve değişken bağımlılıklarına göre ayrıntıyı daralt. Etkin alan, fonksiyon ve doğrulayıcıları istemde kullanılabilir biçimde anlat.
+- Kabul kriterleri: Sayfa ve düğüm sırası korunur. İstenmeyen komşu, tekrardaki aynı isimli alan ve etkin olmayan eklenti katkıları kataloğa girmez. Alan açıklaması, VLD prop özeti ve fonksiyon imzası etkin katalogdan gelir.
+- Doğrulama: Node ve Chromium sıra, yerelleştirme, tekrardaki doğru kapsam, dolaylı bağımlılık ve komşu ayrıntılarının dışarıda kalmasını sınadı. Sunucu testi etkin katalog açıklamaları ve atıl katkıları sınadı. `pnpm verify --maxWorkers=2` ile 1.666 test ve SDK API denetimi geçti.
+
+
+### P2-T17b — Öneri aracı ve geçici kimlikler
+- [ ] Durum
+- Bağımlılık: P2-T17a
+- Referans: §2.12, ADR 0134
+- İş: Op şemasından araç şemasını üret. İşlemde yeni düğüm ve sayfa kimliklerini ve yapısal başvuruları denetleyip çöz.
+
+### P2-T17c — Öneri doğrulaması ve SSE
+- [ ] Durum
+- Bağımlılık: P2-T17b
+- Referans: §2.12, `07 §4.8`, ADR 0271
+- İş: Kota denetimli öneriyi kopyada doğrula. İzinli üretim, düzenleme ve sohbet istemlerini sunucu taslağıyla akıt. İptal ve hata durumlarını ilet.
+
+### P2-T17d — İstemden yeni form
+- [ ] Durum
+- Bağımlılık: P2-T17c
+- Referans: §2.12, `07 §4.4, §4.8`
+- İş: Galeriden istemli üretim, dil ve mod seçimi, önizleme ve kullanıcının onayıyla kaydetme.
+
+### P2-T17e — Düzenleyicide AI komutu ve öneri inceleme
+- [ ] Durum
+- Bağımlılık: P2-T17c
+- Referans: §2.12, `07 §4.8`
+- İş: Seçimden komut ver. Eklenen, kaldırılan ve değişen alanları incele. İşlem bazında kabul, geri alma ve revizyon çakışmasını yönet.
+
+### P2-T17f — Düzenleyicide sohbet
+- [ ] Durum
+- Bağımlılık: P2-T17e
+- Referans: §2.12, `07 §4.8`
+- İş: Akışlı sohbet ve gerekirse aynı öneri incelemesine geçiş.
+
+### P2-T17g — Builder AI eval raporu
+- [ ] Durum
+- Bağımlılık: P2-T17d, P2-T17e, P2-T17f
+- Referans: §2.12, P2-T17 kabul kriterleri
+- İş: 30 komutun çıktı beklentilerini ve 1. ile 3. deneme başarı oranlarını raporla.
 
 ### P2-T18 — Form listesi ve workspace gezinmesi
 - [ ] Durum

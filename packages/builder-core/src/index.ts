@@ -62,3 +62,4 @@ export { commentIdSchema, createFormCommentSchema, formCommentCountsSchema, form
 export type { CommentTransport, CreateFormComment, FormComment, FormCommentCounts, FormCommentPage } from './client/comment-protocol.js'
 export { formLogicGraph } from './client/logic-graph.js'
 export type { LogicGraph, LogicGraphEdge, LogicGraphNode } from './client/logic-graph.js'
+export { describeForm } from './ai/context.js'
