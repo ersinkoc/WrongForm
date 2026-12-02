@@ -1,9 +1,13 @@
 import { createBuilderStore, emptyOperators, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, repeatedFields, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, textSchema, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, LogicGraphNode, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
+import { packBlockSelection, planBlockInsertion } from '@wrongform/builder-core'
+import type { BlockCatalogEntry, KeyRename } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, CommentIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, PulseIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { BlockLibrary } from './blocks/block-library.js'
+import type { BlockLibraryConnection } from './blocks/block-library.js'
 import { CanvasDragProvider, CanvasPaper, DesignCanvas } from './canvas.js'
 import { CommentPanel } from './comments/comment-panel.js'
 import type { CommentAnchor } from './comments/comment-panel.js'
@@ -38,6 +42,7 @@ export interface BuilderProps {
   readonly fieldRegistry: ClientFieldRegistry
   readonly fields: readonly BuilderField[]
   readonly validators?: readonly BuilderValidator[]
+  readonly blockLibrary?: BlockLibraryConnection
   readonly scenarioScope?: string
   readonly canEdit: boolean
   readonly canComment?: boolean
@@ -91,10 +96,11 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, scenarioScope, canEdit, canComment = false, canPublish, published = false, locale, t, translatePreview }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, scenarioScope, canEdit, canComment = false, canPublish, published = false, locale, t, translatePreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
+  const [insertedBlock, setInsertedBlock] = useState<{ name: string; keyRenames: readonly KeyRename[] }>()
   const [store] = useState(() => createBuilderStore({ ...draft, registry,
     onRejected: () => setNotice('rejected'), onHistoryConflict: () => setNotice('history'), onSyncError: setFailure,
   }))
@@ -316,6 +322,33 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     const group = selected && ('children' in selected ? selected : pageNodes.find(({ node }) =>
       'children' in node && node.children.includes(selected.id))?.node)
     add(field, field.kind === 'section' || !group ? undefined : { container: { node: group.id } })
+  }
+
+  function packSelection() {
+    const current = store.getSnapshot()
+    return packBlockSelection(current.schema, current.selection, registry).data
+  }
+
+  function canInsertBlock(block: BlockCatalogEntry) {
+    return block.fragment.rootIds.length > 0 && Object.values(block.fragment.nodes).every(node => registry(node.type, node.typeVersion)?.kind === node.kind)
+  }
+
+  function insertBlock(block: BlockCatalogEntry) {
+    const current = store.getSnapshot()
+    if (!edit || !pageId || !canInsertBlock(block)) return false
+    const target = current.selection.length === 1 ? current.schema.nodes[current.selection[0]!] : undefined
+    const position = nodeDropPosition(current.schema, { container: target && 'children' in target ? { node: target.id } : { page: pageId } })
+    if (!position) return false
+    const plan = planBlockInsertion(current.schema, block, position.parent, position.index, registry)
+    if (!plan.success) return false
+    const name = paletteLabel(block.label, locale)
+    save(plan.data.ops, t('builder.blockInsertName', { name }))
+    const next = store.getSnapshot().schema
+    const roots = plan.data.ops.flatMap(op => op.kind === 'node.insert' && next.nodes[op.node.id] ? [op.node.id] : [])
+    if (!roots.length) return false
+    store.select(roots)
+    setInsertedBlock({ name, keyRenames: plan.data.keyRenames })
+    return true
   }
 
   function choosePage(id: PageId) { setPage(id); store.select([]) }
@@ -592,6 +625,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 {groupEnabled && <Button variant="secondary" onClick={groupSelection} aria-keyshortcuts="Control+G Meta+G">
                   <LayersIcon width={17} height={17} />{t('builder.groupFields')}
                 </Button>}
+                {edit && page && blockLibrary && <BlockLibrary connection={blockLibrary} selectionCount={selection.length}
+                  pack={packSelection} canInsert={canInsertBlock} insert={insertBlock} locale={locale} t={t} />}
                 {edit && <FormLanguages settings={schema.settings} checkPrintLabel={checkPrintLabel} save={save} t={t}
                   scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes, fields, checkProperty: checkPropertyTranslation }} />}
                 <Button ref={commentButton} variant="secondary" aria-label={t('builder.comments')}
@@ -605,6 +640,15 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
                   nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
               </div>
+              {insertedBlock && <div className="mx-3 mb-2 flex min-w-0 items-start justify-between gap-2 rounded-lg border border-(--wf-color-border) bg-(--wf-color-surface) px-3 py-2 sm:mx-5">
+                <div role="status" className="grid min-w-0 gap-1 text-sm [overflow-wrap:anywhere]">
+                  <strong className="font-medium">{t('builder.blockInserted', { name: insertedBlock.name })}</strong>
+                  {insertedBlock.keyRenames.length > 0 && <span className="text-(--wf-color-muted)">
+                    {t('builder.blockRenamedKeys')} · {insertedBlock.keyRenames.map(({ from, to }) => `${from} → ${to}`).join(', ')}
+                  </span>}
+                </div>
+                <IconButton label={t('settings.close')} variant="ghost" onClick={() => setInsertedBlock(undefined)}><CloseIcon width={15} height={15} /></IconButton>
+              </div>}
               <CanvasPaper pageId={edit ? pageId : undefined} roots={page?.children ?? []} t={t}>
                 {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
                 {engine && page && <DesignCanvas key={page.id} pageId={page.id} nodes={layoutNodes} label={label}

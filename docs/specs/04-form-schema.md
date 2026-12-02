@@ -130,7 +130,7 @@ interface NodeBase {
   layout: Layout
   logic?: NodeLogic
   print?: NodePrint
-  blockRef?: { blockId: string; version: number; detached: boolean }
+  blockRef?: { blockId: string; version: number; detached: boolean; link?: { instanceId: string; sourceNodeId: NodeId } }
 }
 
 interface FieldNode extends NodeBase {
@@ -392,13 +392,15 @@ interface BlockFragment {
 }
 ```
 
-Forma eklenirken node id'leri yeniden üretilir, data key çakışması varsa `_2` son eki eklenir ve kullanıcıya bildirilir. Kök node'lar `blockRef` taşır. Blok güncellendiğinde `detached: false` olan örnekler için builder "güncelleme mevcut" bildirimi gösterir; güncelleme kullanıcı onayıyla op'lar olarak uygulanır.
+Forma eklenirken node id'leri yeniden üretilir, data key çakışması varsa `_2` son eki eklenir ve kullanıcıya bildirilir. Bağlı tenant bloğunda her node, aynı `blockRef.link.instanceId` ile kendi yerel `sourceNodeId` değerini taşır. İlk üç `blockRef` alanı eski sürümlerde geçerliliğini korur. Eklenti blokları kopya olarak eklenir. Blok güncellendiğinde `detached: false` olan örnekler için builder "güncelleme mevcut" bildirimi gösterir; güncelleme kullanıcı onayıyla op'lar olarak uygulanır.
 
 `instantiateFragment` hedef kapsamdaki data key'leri alır. Önce çakışmayan özgün anahtarları ayırır, ardından çakışan kök kapsamı anahtarları için boş olan ilk sayısal son eki seçer. Anahtarlar 64 karakter sınırına sığdırılır. İç repeat kapsamları kendi anahtarlarını korur. Fonksiyon eski-yeni node kimliği ve data key eşlemelerini döndürür. İfade referanslarının kapsam duyarlı güncellemesi builder'ın engine parser'ı kullanan op aşamasında gerçekleşir.
 
 Pano fragment'ı birden fazla kaynak repeat kapsamında seçilmiş kökler taşıyabilir. `instantiateFragment`, `rootScopes` için kök node kimliğinden kaynak repeat kimliğine eşleme alır. Kaynak anahtarları kendi kapsamlarında doğrulanır. Hedefe birleşirken aynı adı isteyen kök kapsamı alanları fragment sırasına göre ayrılır. Bkz. [ADR 0142](../adr/0142-builder-clipboard.md).
 
 Kalıcı blok en az bir kök, ulaşılabilir ve benzersiz node kimlikleri, kendi repeat kapsamlarına uygun anahtarlar ve benzersiz değişken adları içerir. Kaynak formdaki `blockRef` bağlantıları saklanan fragment'ın parçası olamaz. Arşivlenen blok düzenleyicinin ekleme kataloğundan çıkar, kaydedilmiş fragment sürümleri tutulur. Bkz. [ADR 0263](../adr/0263-versioned-tenant-blocks.md).
+
+Seçimden oluşturulan blok, alt ağaçtaki yerel node kimliklerini ve kullanılan form değişkenlerini içerir. Kaynak repeat kapsamları bağımsız fragment’a uyarlanır. Hedefte özgün alan anahtarı çakışırsa aynı düzenleme ilgili WFX başvurularını eşler ve yeniden adlandırılan anahtarları gösterir. Pano kopyaları mevcut bağlı örneğin kimliğini taşımaz. Bkz. [ADR 0264](../adr/0264-editor-block-insertion.md).
 
 ## 12. Sürümleme ve migrasyon
 

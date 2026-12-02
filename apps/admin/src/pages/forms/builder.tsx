@@ -5,7 +5,7 @@ import { Button } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import '@wrongform/builder-react/styles.css'
 import '@wrongform/renderer/styles.css'
-import { RequestError, useActiveTenantId, useApi, useCurrentUserId, useResource, useWorkspacePermission } from '../../api.js'
+import { RequestError, useActiveTenantId, useApi, useCurrentUserId, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPattern, formDetailsPath, matchPath, useRoute } from '../../router.js'
@@ -46,17 +46,23 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
       const validator = parseBuilderValidator(entry)
       return validator ? [validator] : []
     })
+    const expressions = new Map([...modules.engineRegistry.fields].map(([type, definition]) => [type, Object.keys(definition.expressions ?? {})]))
     return { form, fields, validators, draft: draft.data, modules,
       registry(type: string, version: number) {
         const definition = modules.fields.get(type)
-        return definition && entries.get(type)?.version === definition.version ? resolveNodeVersion(definition, version) : undefined
+        const resolved = definition && entries.get(type)?.version === definition.version ? resolveNodeVersion(definition, version) : undefined
+        const expressionProps = expressions.get(type)
+        return resolved && expressionProps?.length ? { ...resolved, expressionProps } : resolved
       },
     }
   }, [client, id, transport])
   const [state, retry] = useResource(load)
-  const canEdit = useWorkspacePermission('forms:edit', state.kind === 'ready' ? state.value.form.workspaceId : undefined)
-  const canComment = useWorkspacePermission('forms:comment', state.kind === 'ready' ? state.value.form.workspaceId : undefined)
-  const canPublish = useWorkspacePermission('forms:publish', state.kind === 'ready' ? state.value.form.workspaceId : undefined)
+  const workspaceId = state.kind === 'ready' ? state.value.form.workspaceId : undefined
+  const canEdit = useWorkspacePermission('forms:edit', workspaceId)
+  const canComment = useWorkspacePermission('forms:comment', workspaceId)
+  const canPublish = useWorkspacePermission('forms:publish', workspaceId)
+  const canSaveBlocks = useTenantPermissions().includes('blocks:manage')
+  const loadBlocks = useCallback(async (signal: AbortSignal) => workspaceId ? (await client.builderCatalog(workspaceId, signal)).blocks ?? [] : [], [client, workspaceId])
   if (state.kind !== 'ready') return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6">
     <a href={formDetailsPath(id)}>{t('builder.back')}</a>
     {state.kind === 'loading' ? <p role="status">{t('app.loading')}</p> : <>
@@ -72,6 +78,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   }
   return <Builder title={form.title} backHref={formDetailsPath(id)} draft={draft} registry={registry} fields={fields} validators={validators} transport={transport}
     engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} canComment={canComment} locale={locale}
+    blockLibrary={{ load: loadBlocks, ...(canSaveBlocks && { create: client.createBlock }) }}
     scenarioScope={scenarioScope}
     canPublish={canPublish && (form.status === 'draft' || form.status === 'published')}
     published={form.currentVersionId !== null}

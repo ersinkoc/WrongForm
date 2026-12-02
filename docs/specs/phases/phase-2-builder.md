@@ -1515,11 +1515,13 @@ interface AiProviderDef {
 - Doğrulama: Dört hedef dosyada 18 test, `pnpm verify --maxWorkers=2` ile 1.625 test geçti. PostgreSQL eşzamanlı kayıt ve sürüm, geçersiz fragment’ın geri alınması, sayfalama, tenant izolasyonu ve arşivden sonra geçmişi sınadı. SDK API raporu temiz, motor 24.940 bayt gzip.
 
 ### P2-T14b — Düzenleyicide bloğu kaydet ve ekle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T14a
-- Referans: `04 §11`, `07 §4.4`
+- Referans: `04 §11`, `07 §4.4`, ADR 0264
+- Dosyalar: builder-core pano ve blok planı, builder-react blok dialogu, SDK, admin katalog bağlantısı ve PostgreSQL tarayıcı senaryosu
 - İş: Seçimi adlandırılmış blok olarak kaydet. Kitaplıktan etkin eklenti ve tenant bloklarını ekle. Yeniden eşlenen data key'leri göster.
 - Kabul kriterleri: Ekleme tek düzenleme olarak geri alınır. Yeniden eşlenen kimlikler, ifade referansları ve repeat kapsamları korunur.
+- Doğrulama: 24 hedef Node ve Chromium testi repeat kapsamı, değişkenler ve pano kopyasını sınadı. Üretim ve Vite PostgreSQL senaryolarında 390 piksel dialog, arama, kaydetme, bağlı ekleme, anahtar bildirimi ve tek geri alma geçti. `pnpm verify --maxWorkers=2` 1.629 testle, SDK API raporu ve motor boyutu denetimi temiz tamamlandı.
 
 ### P2-T14c — Bağlı blokları güncelle ve ayır
 - [ ] Durum

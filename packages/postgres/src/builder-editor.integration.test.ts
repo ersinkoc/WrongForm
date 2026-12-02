@@ -641,6 +641,59 @@ async function checkInspectorCoverage(page: Page, canvas: Locator, saved: Locato
   expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
 }
 
+async function checkReusableBlocks(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  const text = page.getByRole('button', { name: 'Add Short text', exact: true })
+  const label = page.getByRole('textbox', { name: 'Field label', exact: true })
+  for (const name of ['Request code', 'Observation']) {
+    await text.press('Enter')
+    await label.fill(name)
+    await label.press('Enter')
+    await expect.poll(async () => Object.values((await savedEditorDraft(remote)).schema.nodes).map(node => node.label?.en)).toContain(name)
+  }
+  await browserExpect(saved).toBeVisible()
+  const before = await savedEditorDraft(remote)
+  const original = Object.values(before.schema.nodes).filter(node => 'key' in node)
+  const keys = original.flatMap(node => 'key' in node ? [node.key] : [])
+  expect(keys).toHaveLength(2)
+  await canvas.getByRole('button', { name: 'Select Request code', exact: true }).click()
+  await canvas.getByRole('button', { name: 'Select Observation', exact: true }).click({ modifiers: ['Control'] })
+  const trigger = page.getByRole('button', { name: 'Blocks', exact: true })
+  await trigger.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Blocks', exact: true })
+  await dialog.getByRole('tab', { name: 'Save selection', exact: true }).press('Enter')
+  await browserExpect(dialog.getByText('2 items selected on the canvas.', { exact: true })).toBeVisible()
+  const name = dialog.getByRole('textbox', { name: 'Block name', exact: true })
+  await name.fill('Request identifiers')
+  await dialog.getByRole('textbox', { name: 'Description', exact: true }).fill('Reference and supporting note.')
+  await dialog.getByRole('button', { name: 'Save block', exact: true }).press('Enter')
+  await browserExpect(dialog.getByText('Saved Request identifiers to the library.', { exact: true })).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(before.rev)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await dialog.getByRole('searchbox', { name: 'Search blocks', exact: true }).fill('no such block')
+  await browserExpect(dialog.getByText('No blocks match your search.', { exact: true })).toBeVisible()
+  await dialog.getByRole('searchbox', { name: 'Search blocks', exact: true }).fill('request identifiers')
+  await browserExpect(dialog.getByText('Reference and supporting note.', { exact: true })).toBeVisible()
+  expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  await dialog.getByRole('button', { name: 'Insert Request identifiers', exact: true }).press('Enter')
+  await browserExpect(dialog).toHaveCount(0)
+  const renamed = page.getByText('Data keys updated for this form', { exact: false })
+  for (const key of keys) await browserExpect(renamed).toContainText(`${key} → ${key}_2`)
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(before.rev + 2n)
+  const after = await savedEditorDraft(remote)
+  const linked = Object.values(after.schema.nodes).filter(node => node.blockRef?.link)
+  expect(linked).toHaveLength(2)
+  expect(new Set(linked.map(node => node.blockRef?.link?.instanceId)).size).toBe(1)
+  expect(linked.map(node => node.blockRef?.link?.sourceNodeId).sort()).toEqual(original.map(node => node.id).sort())
+  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes).toEqual(before.schema.nodes)
+  await browserExpect(saved).toBeVisible()
+  await trigger.press('Enter')
+  await browserExpect(dialog.getByRole('button', { name: 'Insert Request identifiers', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await browserExpect(trigger).toBeFocused()
+}
+
 async function checkCommentPanel(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
   const open = (view: Page) => view.getByRole('button', { name: 'Comments', exact: true })
@@ -2129,6 +2182,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'repeats'], ['vite', 'repeats'],
   ['production', 'logic graph'], ['vite', 'logic graph'],
   ['production', 'inspector coverage'], ['vite', 'inspector coverage'],
+  ['production', 'reusable blocks'], ['vite', 'reusable blocks'],
   ['production', 'comment panel'], ['vite', 'comment panel'],
   ['production', 'restore version'], ['vite', 'restore version'],
   ['production', 'published previews'], ['vite', 'published previews'],
@@ -2196,7 +2250,8 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled)
           SELECT $1, id, true FROM unnest($2::text[]) AS plugin(id)
         `, [tenantId, plugins.map(plugin => plugin.id)])
-        await pool.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+        await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
+          [tenantId, roleId, scenario === 'reusable blocks' ? ['blocks:manage'] : []])
         const grantId = newId('wsg')
         await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
           SELECT $3, tenant_id, workspace_id, 'role', $4, ARRAY['forms:read','forms:edit','forms:publish','forms:comment'] FROM core.forms WHERE tenant_id = $1 AND id = $2`,
@@ -2270,6 +2325,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'inspector coverage') {
             await checkInspectorCoverage(page, canvas, draft, formId, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'reusable blocks') {
+            await checkReusableBlocks(page, canvas, draft, remote)
             expect(errors).toEqual([])
             return
           }

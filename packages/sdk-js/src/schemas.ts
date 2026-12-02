@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { formSchema, pluginIdSchema } from '@wrongform/schema'
+import { blockFragmentSchema, formSchema, pluginIdSchema, textSchema } from '@wrongform/schema'
 
 export const setupStatusSchema = v.strictObject({
   required: v.boolean(),
@@ -68,7 +68,16 @@ const builderValidator = v.object({
   id: v.string().min(1), kind: v.enum(['local', 'remote']), paramsSchema: v.record(v.unknown()),
   messageKey: v.string().exactOptional(),
 })
-export const builderCatalog = v.object({ fields: v.array(builderField), validators: v.array(builderValidator).exactOptional() })
+const blockEntry = { id: v.string().min(1), label: textSchema, fragment: blockFragmentSchema, description: v.string().exactOptional(),
+  category: v.string().exactOptional() }
+const builderBlock = v.union([
+  v.object({ ...blockEntry, source: v.literal('tenant'), version: v.number().int().positive() }),
+  v.object({ ...blockEntry, source: v.literal('plugin') }),
+])
+export const builderCatalog = v.object({ fields: v.array(builderField), validators: v.array(builderValidator).exactOptional(),
+  blocks: v.array(builderBlock).exactOptional() })
+export const blockMetadata = v.strictObject({ id: v.string().regex(/^blk_[0-9A-HJKMNP-TV-Z]{26}$/u), name: v.string(), description: v.string(),
+  currentVersion: v.number().int().positive(), createdAt: v.iso.datetime({ offset: true }), archivedAt: v.iso.datetime({ offset: true }).nullable() })
 export type BuilderCatalogField = v.infer<typeof builderField>
 export type BuilderCatalogValidator = v.infer<typeof builderValidator>
 export const pluginSchema = v.object({ id: v.string(), version: v.string(), displayName: v.record(v.string()), description: v.record(v.string()),

@@ -14,6 +14,8 @@ export type { BuilderDraft, BuilderHistory, BuilderReceipt, BuilderTransport, Tr
 export type { SelectionMode } from './client/selection.js'
 export { builderClipboardType, readBuilderClipboard, writeBuilderClipboard } from './client/clipboard.js'
 export type { ClipboardPayload } from './client/clipboard.js'
+export { packBlockSelection, planBlockInsertion } from './client/block-insertion.js'
+export type { BlockCatalogEntry } from './client/block-insertion.js'
 export {
   draftCheckIssueSchema, draftCheckResultSchema, draftEnvelopeSchema, draftHistorySchema, draftReceiptSchema, draftRequestSchema,
   draftResponseSchema, formIdSchema, revisionQuerySchema, revisionSchema,
@@ -51,7 +53,7 @@ export { invalidValidatorExpressions, parseBuilderValidator, validatorsForField 
 export type { AvailableValidator, BuilderValidator } from './client/validators.js'
 export { choiceListSchema, cropRatioSchema } from './client/catalog-properties.js'
 export { hasLocale, localeSchema, textSchema } from '@wrongform/schema'
-export type { FieldNode, FormSchema, Node, NodeId, Option, PageId, Text, ValidationRef } from '@wrongform/schema'
+export type { BlockFragment, FieldNode, FormSchema, KeyRename, Node, NodeId, Option, PageId, Text, ValidationRef } from '@wrongform/schema'
 
 export { commentIdSchema, createFormCommentSchema, formCommentCountsSchema, formCommentPageSchema, formCommentSchema, updateFormCommentSchema } from './client/comment-protocol.js'
 export type { CommentTransport, CreateFormComment, FormComment, FormCommentCounts, FormCommentPage } from './client/comment-protocol.js'

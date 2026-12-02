@@ -165,6 +165,7 @@ export const blockRefSchema = v.strictObject({
   blockId: v.string(),
   version: positiveInt,
   detached: v.boolean(),
+  link: v.strictObject({ instanceId: v.string().regex(/^bki_[0-9A-HJKMNP-TV-Z]{26}$/u), sourceNodeId: nodeIdSchema }).exactOptional(),
 })
 const nodeBaseShape = {
   id: nodeIdSchema,

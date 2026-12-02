@@ -1,10 +1,10 @@
 import type { v } from '@oxog/vld'
 import { checkStructural, formVersionDiffSchema, migrateSchema } from '@wrongform/schema'
-import type { FormSchema } from '@wrongform/schema'
+import type { BlockFragment, FormSchema } from '@wrongform/schema'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
-import { builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema } from './schemas.js'
+import { blockMetadata, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema } from './schemas.js'
 import type { FormRestoreInput } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
@@ -110,8 +110,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     return { value: await json(Promise.resolve(reply), schema), etag }
   }
 
-  function create<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, key?: string) {
-    return json(send(path, 'POST', input, undefined, key ? { headers: { 'Idempotency-Key': key } } : undefined), schema)
+  function create<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, key?: string, signal?: AbortSignal) {
+    return json(send(path, 'POST', input, signal, key ? { headers: { 'Idempotency-Key': key } } : undefined), schema)
   }
 
   function update<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, etag: string) {
@@ -166,6 +166,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     usage: (signal?: AbortSignal) => json(send('/tenant/usage', 'GET', undefined, signal), usageSchema),
     builderCatalog: (workspaceId: string, signal?: AbortSignal) =>
       json(send(`/registry?${new URLSearchParams({ workspaceId })}`, 'GET', undefined, signal), builderCatalog),
+    createBlock: (input: { readonly name: string; readonly description?: string; readonly fragment: BlockFragment }, key: string, signal?: AbortSignal) =>
+      create('/blocks', blockMetadata, input, key, signal),
     forms(cursor?: string | null, signal?: AbortSignal, filter: FormFilter = {}) {
       const { q, status, workspaceId } = filter
       const query = new URLSearchParams({ ...(cursor && { cursor }), ...(q && { q }), ...(status && { status }), ...(workspaceId && { workspaceId }) })

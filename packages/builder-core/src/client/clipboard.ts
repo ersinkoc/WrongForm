@@ -1,7 +1,7 @@
 import { Err, Ok, v } from '@oxog/vld'
 import type { Result } from '@oxog/vld'
 import { blockFragmentSchema, dataKeySchema, instantiateFragment, nodeIdSchema, resolveText } from '@wrongform/schema'
-import type { BlockFragment, FormSchema, Locale, NodeId, Variable } from '@wrongform/schema'
+import type { BlockFragment, FormSchema, KeyRename, Locale, NodeId, Variable } from '@wrongform/schema'
 import { collectNodes, nodePosition } from '../ops/apply.js'
 import { parentRefSchema } from '../ops/schemas.js'
 import type { NodeRegistry, Op, OpError, ParentRef } from '../ops/types.js'
@@ -16,6 +16,18 @@ const payloadSchema = v.json(v.strictObject({
 
 export type ClipboardPayload = v.infer<typeof payloadSchema>
 export const builderClipboardType = 'application/vnd.wrongform.nodes+json'
+
+export interface PastePlan {
+  readonly ops: Op[]
+  readonly nodeIds: ReadonlyMap<NodeId, NodeId>
+  readonly keyRenames: readonly KeyRename[]
+}
+
+interface PasteLink {
+  readonly blockId: string
+  readonly version: number
+  readonly instanceId: string
+}
 
 function ancestors(schema: FormSchema, id: NodeId): NodeId[] {
   const repeats: NodeId[] = []
@@ -95,13 +107,21 @@ function variableNames(current: readonly Variable[], incoming: readonly Variable
 }
 
 export function pasteNodes(schema: FormSchema, raw: ClipboardPayload, target: ParentRef, index: number, registry?: NodeRegistry): Result<Op[], OpError> {
+  const plan = planClipboardPaste(schema, raw, target, index, registry)
+  return plan.success ? Ok(plan.data.ops) : plan
+}
+
+export function planClipboardPaste(schema: FormSchema, raw: ClipboardPayload, target: ParentRef, index: number,
+  registry?: NodeRegistry, link?: PasteLink): Result<PastePlan, OpError> {
   const parsed = payloadSchema.safeParse(raw)
   const parent = parentRefSchema.safeParse(target)
   if (!parsed.success || !parent.success) return Err({ code: 'invalid_op' })
   const { fragment, sourceRepeats = {} } = parsed.data
   const roots = new Set<string>(fragment.rootIds)
   if (Object.keys(sourceRepeats).some(id => !roots.has(id))) return Err({ code: 'invalid_op' })
-  if (!fragment.rootIds.length && !Object.keys(fragment.nodes).length && !fragment.variables?.length) return Ok([])
+  if (!fragment.rootIds.length && !Object.keys(fragment.nodes).length && !fragment.variables?.length) {
+    return Ok({ ops: [], nodeIds: new Map(), keyRenames: [] })
+  }
   const into = destination(schema, parent.data)
   if (!into) return Err({ code: 'parent_deleted' })
   if (!Number.isSafeInteger(index) || index < 0 || index > into.children.length) return Err({ code: 'invalid_index', path: ['index'] })
@@ -117,7 +137,7 @@ export function pasteNodes(schema: FormSchema, raw: ClipboardPayload, target: Pa
     existingKeys, rootScopes, existingNodeIds: Object.values(schema.nodes).map(node => node.id),
   })
   if (!validated.success) return Err({ code: 'invalid_structure', issues: validated.error, path: validated.error[0]?.path ?? [] })
-  const { fragment: copy, nodeIds } = validated.data
+  const { fragment: copy, nodeIds, keyRenames } = validated.data
   const variables = copy.variables ?? []
   const names = variableNames(schema.variables, variables)
   if (!names) return Err({ code: 'invalid_value', path: ['fragment', 'variables'] })
@@ -159,8 +179,13 @@ export function pasteNodes(schema: FormSchema, raw: ClipboardPayload, target: Pa
     const childrenRepeats = node.kind === 'repeat' ? [id, ...repeats] : repeats
     const childrenDepth = node.kind === 'repeat' ? depth + 1 : depth
     const edit = rewrite(repeats, depth)
-    const textTemplates = registry?.(node.type, node.typeVersion)?.textTemplates ?? []
-    copy.nodes[targetId] = rewriteNode(copy.nodes[targetId]!, edit, rewrite(childrenRepeats, childrenDepth), textTemplates)
+    const definition = registry?.(node.type, node.typeVersion)
+    const updated = { ...rewriteNode(copy.nodes[targetId]!, edit, rewrite(childrenRepeats, childrenDepth),
+      definition?.textTemplates ?? [], definition?.expressionProps) }
+    if (link) updated.blockRef = { blockId: link.blockId, version: link.version, detached: false,
+      link: { instanceId: link.instanceId, sourceNodeId: id } }
+    else delete updated.blockRef
+    copy.nodes[targetId] = updated
     if (node.kind === 'repeat' || node.kind === 'section') {
       for (const child of node.children) pending.push({ id: child, repeats: childrenRepeats, depth: childrenDepth })
     }
@@ -176,5 +201,5 @@ export function pasteNodes(schema: FormSchema, raw: ClipboardPayload, target: Pa
       node: copy.nodes[id]!, descendants: collectNodes(copy.nodes, [id]).slice(1),
     })
   }
-  return Ok(ops)
+  return Ok({ ops, nodeIds, keyRenames })
 }
