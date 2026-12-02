@@ -172,6 +172,47 @@ test('nested repeat state uses the nearest row for edits, defaults and parent ex
   expect(engine.removeRepeatItem(['groups', 1, 'rows'], 0).cells).toEqual([])
 })
 
+test('moves a repeating row and its nested answers while recalculating the row position', () => {
+  const schema = single([
+    { id: 'nd_01', kind: 'repeat', type: 'core-fields/repeat', key: 'groups', typeVersion: 1,
+      layout: { span: 12 }, props: { min: 2, max: 3 }, children: ['nd_02', 'nd_03', 'nd_05'] },
+    field('nd_02', 'amount'),
+    { id: 'nd_03', kind: 'repeat', type: 'core-fields/repeat', key: 'rows', typeVersion: 1,
+      layout: { span: 12 }, props: { min: 1, max: 2, count: '1' }, children: ['nd_04'] },
+    field('nd_04', 'subtotal'),
+    field('nd_05', 'position', { value: '$index + 1' }),
+  ], ['nd_01'])
+  const fields = new Map(registry.fields).set('core-fields/number', { exprType: 'number', valueSchema: () => v.number() })
+  const engine = createFormEngine(prepare(schema, { registry: { ...registry, fields } }))
+  const groupKeys = engine.getRepeatItemKeys(['groups'])
+  const innerKeys = engine.getRepeatItemKeys(['groups', 0, 'rows'])
+  expect(new Set(groupKeys).size).toBe(2)
+  expect(innerKeys).toHaveLength(1)
+  expect(engine.getRepeatItemKeys(['groups', 0, 'amount'])).toEqual([])
+  engine.setValue(['groups', 0, 'amount'], 10)
+  engine.setValue(['groups', 1, 'amount'], 20)
+  engine.setValue(['groups', 0, 'rows', 0, 'subtotal'], 11)
+  engine.setValue(['groups', 1, 'rows', 0, 'subtotal'], 22)
+  for (const [from, to] of [[-1, 0], [0, 2], [1, 1], [1, 0.5]] as const) {
+    expect(engine.moveRepeatItem(['groups'], from, to).values).toEqual([])
+  }
+  expect(engine.moveRepeatItem(['groups', 0, 'rows'], 0, 1).values).toEqual([])
+  expect(engine.moveRepeatItem(['missing'], 0, 1).values).toEqual([])
+  expect(engine.moveRepeatItem(['groups'], 0, 1).values).toContainEqual(['groups'])
+  expect(engine.getRepeatItemKeys(['groups'])).toEqual(groupKeys.toReversed())
+  expect(engine.getRepeatItemKeys(['groups', 1, 'rows'])).toEqual(innerKeys)
+  expect(engine.collectSubmission()).toMatchObject({ success: true, data: { groups: [
+    { amount: 20, position: 1, rows: [{ subtotal: 22 }] },
+    { amount: 10, position: 2, rows: [{ subtotal: 11 }] },
+  ] } })
+  const group = schema.nodes.nd_01 ?? expect.unreachable()
+  const dynamic = createFormEngine(prepare({ ...schema, nodes: { ...schema.nodes, nd_01: { ...group, props: { count: '2' } } } }))
+  const dynamicKeys = dynamic.getRepeatItemKeys(['groups'])
+  expect(dynamicKeys).toHaveLength(2)
+  expect(dynamic.moveRepeatItem(['groups'], 0, 1).values).toEqual([])
+  expect(dynamic.getRepeatItemKeys(['groups'])).toEqual(dynamicKeys)
+})
+
 test('keeps snapshots independent and normalizes values with contribution props', () => {
   const schema = single([
     { ...field('nd_01', 'label'), type: 'test/normalized' },

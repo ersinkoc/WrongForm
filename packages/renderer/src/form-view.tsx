@@ -1,4 +1,4 @@
-import type { FormEngine } from '@wrongform/engine'
+import type { ChangeSet, FormEngine, FormState } from '@wrongform/engine'
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
 import type { FormSchema, PageId } from '@wrongform/schema'
 import { useMemo, useSyncExternalStore } from 'react'
@@ -16,13 +16,23 @@ export interface FormViewProps extends Pick<FieldRendererProps<unknown, unknown>
   readonly design?: FormDesignOptions
 }
 
+function preserveNodeStates(previous: FormState, current: FormState, changes: ChangeSet): FormState {
+  const updated = new Set(changes.nodes)
+  const nodes = new Map(current.nodes)
+  for (const [id, state] of previous.nodes) {
+    if (nodes.has(id) && !updated.has(id)) nodes.set(id, state)
+  }
+  return { ...current, nodes }
+}
+
 function useEngineSnapshot(engine: FormEngine) {
   const store = useMemo(() => {
     let snapshot = engine.getState()
     return {
       subscribe(notify: () => void) {
-        const sync = () => {
-          snapshot = engine.getState()
+        const sync = (changes?: ChangeSet) => {
+          const current = engine.getState()
+          snapshot = changes ? preserveNodeStates(snapshot, current, changes) : current
           notify()
         }
         const unsubscribe = engine.subscribe(sync)

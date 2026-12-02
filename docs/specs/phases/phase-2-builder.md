@@ -723,7 +723,7 @@ interface AiProviderDef {
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
-- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2
+- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
@@ -746,6 +746,15 @@ interface AiProviderDef {
 - İş: Paletten tekrarlanan grup ekle. Alanları örnek satırın içine yerleştir. Satır sınırlarını, kart veya tabloyu, etiketleri ve dinamik satır sayısını ayarla.
 - Kabul kriterleri: Grup ve çocukları yayın denetiminden geçer. Geçersiz sınır veya ifade taslak revizyonu üretmez. Önizleme ekleme ve silmeyi sınırlar. Dinamik sayıyı azaltıp geri artırmak yazılan satır yanıtını korur.
 - Doğrulama: SDK API raporu, core-fields conformance, `pnpm verify --maxWorkers=2` ile 1.545 test ve üretim/Vite kipinde sekiz Chromium/PostgreSQL koşusu geçti. Tarayıcı denetimi palet tıklamasını ve sürüklemeyi, sınır hatası, satır etiketleri, sayısal başvuru, yayın denetimi ve gizli satır yanıtının geri gelmesini sınadı. Eski geri alma testi düğmenin etkinleşmesini bekleyecek şekilde düzeltildi. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07b3 — Tekrarlanan satırları sırala
+- [x] Durum
+- Bağımlılık: P2-T07b2
+- Referans: `04 §6.1`, ADR 0150 ve ADR 0230
+- Dosyalar: engine tekrar çalışma durumu, renderer kart ve tablo denetimi, yönetim çevirileri, saf motor ve Chromium testleri
+- İş: Elle yönetilen bir tekrar satırını kayıpsız taşı. Klavye odağını taşıma sonrasında satırda koru. 50 öğeli örneğin React render süresini ölç.
+- Kabul kriterleri: Taşıma bağlı ve iç içe cevapları korur. Sınır, aynı konum ve dinamik tekrar değişiklik üretmez. Yeni sıra hem kart ve tabloda hem gönderim dizisinde doğrulanır. 50 öğeli etkileşimin React render süresi 16 ms sınırına sığar.
+- Doğrulama: Yedi hedef test, SDK API raporu, üretim ve Vite kipinde sekiz Chromium/PostgreSQL koşusu ve `pnpm verify --maxWorkers=2` ile 1.552 test geçti. 50 satırlı kart ve tabloda kaydırma yeniden render tetiklemedi. Yanıt düzenleme ve sıralama için ilk üç örnek ısınmaya ayrıldığında sonraki dokuz React Profiler ölçümünün medyanı her iki görünümde 16 ms'nin altında kaldı. Tarayıcı denetimi satır ve giriş kimliğinin korunduğunu, odak dönüşünü ve başka alana bağlı açıklamanın güncellendiğini doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [x] Durum

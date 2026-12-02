@@ -73,6 +73,8 @@ export interface FormEngine {
   setValue(path: ValuePath, value: unknown): ChangeSet
   addRepeatItem(path: ValuePath, at?: number): ChangeSet
   removeRepeatItem(path: ValuePath, index: number): ChangeSet
+  moveRepeatItem(path: ValuePath, from: number, to: number): ChangeSet
+  getRepeatItemKeys(path: ValuePath): readonly number[]
   getOptionsRequest(path: ValuePath): OptionsRequest | undefined
   setOptions(path: ValuePath, supply: OptionsSupply): ChangeSet
   getRemoteRequest(validatorId: string, path: ValuePath): RemoteRequest | undefined
@@ -148,6 +150,8 @@ export function createFormEngine(input: FormEngineInput): FormEngine {
     setValue: (path, value) => edit(cells.setValue(path, value)),
     addRepeatItem: (path, at) => edit(cells.editRepeat(path, 'add', at)),
     removeRepeatItem: (path, index) => edit(cells.editRepeat(path, 'remove', index)),
+    moveRepeatItem: (path, from, to) => edit(cells.editRepeat(path, 'move', from, to)),
+    getRepeatItemKeys: path => cells.getRepeatItemKeys(path),
     getOptionsRequest: path => cells.getOptionsRequest(path),
     setOptions: (path, supply) => edit(cells.setOptions(path, supply)),
     getRemoteRequest: (validator, path) => cells.getRemoteRequest(validator, path),

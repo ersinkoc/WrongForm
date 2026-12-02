@@ -742,5 +742,7 @@
   "form.repeatGroup": "Repeated fields",
   "form.repeatItem": "Item {number}",
   "form.repeatRemove": "Remove {label}",
+  "form.repeatMoveUp": "Move {label} up",
+  "form.repeatMoveDown": "Move {label} down",
   "form.repeatRow": "Row"
 }

@@ -50,6 +50,7 @@ interface Template {
 }
 
 interface Row {
+  readonly id: number
   scope: ScopePlan
   parent: Row | undefined
   path: ValuePath
@@ -161,13 +162,6 @@ function makePlans(schema: FormSchema, root: ScopePlan, fields: FormEngineInput[
   return plans
 }
 
-function makeRow(scope: ScopePlan, input: ExprRecord, parent?: Row): Row {
-  return {
-    scope, parent, input, path: [], index: 0, suffix: '', stored: {}, effective: {},
-    repeats: new Map(), defaults: new Map(), prepared: false, supplies: new Map(), remote: new Map(),
-  }
-}
-
 function ancestor(row: Row, scope: ScopePlan): Row | undefined {
   for (let current: Row | undefined = row; current; current = current.parent) if (current.scope === scope) return current
 }
@@ -178,6 +172,7 @@ function sharesScope(scope: ScopePlan, target: ScopePlan): boolean {
 }
 
 export class FormCells {
+  private nextRowId = 0
   private readonly templates = new Map<string, Template>()
   private readonly order: Template[] = []
   private readonly active = new Map<ScopePlan, Set<Row>>()
@@ -206,7 +201,7 @@ export class FormCells {
     }
     for (const [name, definition] of input.registry.functions) if ('impl' in definition) this.functions.set(name, definition)
     const initial = jsonValue(input.initialValues)
-    this.root = makeRow(rootScope, isExprRecord(initial) ? initial : {})
+    this.root = this.makeRow(rootScope, isExprRecord(initial) ? initial : {})
     this.context = {
       now: input.context.now, today: today(input.context), form: { ...input.context.form, locale: input.context.locale },
       link: input.context.link ?? {}, session: input.context.session ?? {},
@@ -215,6 +210,13 @@ export class FormCells {
     this.rebuild()
     for (const entry of input.remote ?? []) {
       this.setRemote(entry.request.validatorId, entry.request.path, entry.result, entry.request)
+    }
+  }
+
+  private makeRow(scope: ScopePlan, input: ExprRecord, parent?: Row): Row {
+    return {
+      id: this.nextRowId++, scope, parent, input, path: [], index: 0, suffix: '', stored: {}, effective: {},
+      repeats: new Map(), defaults: new Map(), prepared: false, supplies: new Map(), remote: new Map(),
     }
   }
 
@@ -284,7 +286,7 @@ export class FormCells {
       if (node.kind === 'repeat' && plan.childScope && plan.limits) {
         const source = readValue(row.input, node.key)
         const rows = isExprList(source)
-          ? source.slice(0, plan.limits.max).map(value => makeRow(plan.childScope ?? row.scope, isExprRecord(value) ? value : {}, row))
+          ? source.slice(0, plan.limits.max).map(value => this.makeRow(plan.childScope ?? row.scope, isExprRecord(value) ? value : {}, row))
           : []
         row.repeats.set(node.id, {
           rows, active: plan.limits.dynamic ? 0 : repeatCount(rows.length, plan.limits),
@@ -311,7 +313,7 @@ export class FormCells {
       const repeat = row.repeats.get(plan.node.id)
       if (!repeat) continue
       for (let item = 0; item < repeat.active; item++) {
-        const child = repeat.rows[item] ?? makeRow(plan.childScope, {}, row)
+        const child = repeat.rows[item] ?? this.makeRow(plan.childScope, {}, row)
         repeat.rows[item] = child
         if (!this.activate(child, [...path, plan.node.key, item], item)) {
           repeat.active = item
@@ -350,7 +352,7 @@ export class FormCells {
     state.active = Math.min(before, count)
     while (state.active < count) {
       const index = state.active
-      const child = state.rows[index] ?? makeRow(plan.childScope, {}, row)
+      const child = state.rows[index] ?? this.makeRow(plan.childScope, {}, row)
       if (!this.activate(child, [...row.path, plan.node.key, index], index)) break
       state.rows[index] = child
       state.active++
@@ -808,7 +810,13 @@ export class FormCells {
     return this.changeSet()
   }
 
-  editRepeat(path: ValuePath, action: 'add' | 'remove', at?: number): ChangeSet {
+  getRepeatItemKeys(path: ValuePath): readonly number[] {
+    const target = this.locate(path)
+    const repeat = target?.row.repeats.get(target.plan.node.id)
+    return repeat?.rows.slice(0, repeat.active).map(row => row.id) ?? []
+  }
+
+  editRepeat(path: ValuePath, action: 'add' | 'remove' | 'move', at?: number, to?: number): ChangeSet {
     const target = this.locate(path)
     if (!target || !target.plan.childScope || !target.plan.limits || target.plan.limits.dynamic) return EMPTY_CHANGES
     const { row, plan } = target
@@ -817,11 +825,15 @@ export class FormCells {
     const index = at ?? repeat.active
     if (!Number.isSafeInteger(index) || index < 0 || index > repeat.active) return EMPTY_CHANGES
     if (action === 'add' && repeat.active < plan.limits.max) {
-      repeat.rows.splice(index, 0, makeRow(plan.childScope, {}, row))
+      repeat.rows.splice(index, 0, this.makeRow(plan.childScope, {}, row))
       repeat.active++
     } else if (action === 'remove' && index < repeat.active && repeat.active > plan.limits.min) {
       repeat.rows.splice(index, 1)
       repeat.active--
+    } else if (action === 'move' && index < repeat.active && to !== undefined && Number.isSafeInteger(to)
+      && to >= 0 && to < repeat.active && index !== to) {
+      const selected = repeat.rows.splice(index, 1)
+      repeat.rows.splice(to, 0, ...selected)
     } else return EMPTY_CHANGES
     return this.rebuild(path)
   }

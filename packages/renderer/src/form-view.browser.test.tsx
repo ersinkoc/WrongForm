@@ -6,6 +6,8 @@ import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
 import { emptySchema, fieldNodeSchema, valueSchema } from '@wrongform/schema'
 import type { FormSchema, Node, PageId } from '@wrongform/schema'
 import { Input } from '@wrongform/ui'
+import { Profiler } from 'react'
+import type { ProfilerOnRenderCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
@@ -16,15 +18,16 @@ import { createClientFieldRegistry, createRuntimeRegistry, FormView } from './in
 import type { FormDesignOptions, FormViewProps } from './index.js'
 import { exampleSchema } from './fixtures/example.js'
 
-function fixture(display: 'cards' | 'table' = 'cards', collapsible = false) {
+function fixture(display: 'cards' | 'table' = 'cards', collapsible = false, min = 2, memberDescription?: string) {
   const nodes: Node[] = [
     { id: 'nd_01', kind: 'field', type: 'sample/input', typeVersion: 1, key: 'name', label: { en: 'Name' },
       placeholder: { en: 'Your name' }, props: {}, layout: { span: 6 } },
     { id: 'nd_02', kind: 'field', type: 'sample/input', typeVersion: 1, key: 'note', label: { en: 'Private note' },
       description: { en: 'A note for the team.' }, logic: { visible: "name == 'Deniz'", required: true }, props: {}, layout: { span: 6 } },
     { id: 'nd_03', kind: 'repeat', type: 'sample/repeat', typeVersion: 1, key: 'members', label: { en: 'Members' },
-      children: ['nd_04'], props: { min: 2, max: 3, display }, layout: { span: 12 } },
+      children: ['nd_04'], props: { min, max: Math.max(3, min), display }, layout: { span: 12 } },
     { id: 'nd_04', kind: 'field', type: 'sample/input', typeVersion: 1, key: 'member', label: { en: 'Member name' },
+      ...(memberDescription && { description: { en: memberDescription } }),
       props: {}, layout: { span: 12 } },
     { id: 'nd_05', kind: 'field', type: 'sample/unavailable', typeVersion: 1, key: 'legacy', label: { en: 'Legacy field' },
       props: {}, layout: { span: 12 } },
@@ -65,20 +68,21 @@ function testFields(pluginId: string, names: readonly string[]) {
   return registry
 }
 
-function mount(renderer: ReturnType<typeof fixture>, design?: FormDesignOptions) {
+function mount(renderer: ReturnType<typeof fixture>, design?: FormDesignOptions, onRender?: ProfilerOnRenderCallback) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
   return {
-    render: (mode: FormViewProps['mode'], pageId?: PageId) => flushSync(() => root.render(<main>
-      <FormView {...renderer} mode={mode} locale={renderer.schema.settings.defaultLocale} {...(design && { design })} {...(pageId && { pageId })}
+    render: (mode: FormViewProps['mode'], pageId?: PageId) => {
+      const form = <FormView {...renderer} mode={mode} locale={renderer.schema.settings.defaultLocale} {...(design && { design })} {...(pageId && { pageId })}
         uploads={{ async upload() { throw new Error('No file field') } }} dataSource={async () => []}
         t={(key, params) => {
           if (key === 'form.repeatItem') return `Member ${params?.number}`
           if (key === 'form.designSelect') return `Select ${params?.label}`
           return key
         }} />
-    </main>)),
+      flushSync(() => root.render(<main>{onRender ? <Profiler id="Form" onRender={onRender}>{form}</Profiler> : form}</main>))
+    },
     dispose() { root.unmount(); host.remove() },
   }
 }
@@ -210,6 +214,86 @@ test.each(['cards', 'table'] as const)('adds and removes repeat rows in %s withi
     await expect.element(remove).not.toBeInTheDocument()
     view.render('readonly')
     await expect.element(add).not.toBeInTheDocument()
+  } finally { view.dispose() }
+})
+
+test.each(['cards', 'table'] as const)('reorders %s rows without remounting an answer control', async display => {
+  const renderer = fixture(display)
+  const view = mount(renderer)
+  try {
+    view.render('fill')
+    const row = (index: number) => display === 'table'
+      ? page.getByRole('row', { name: new RegExp(`^Member ${index}(?:\\s|$)`, 'u') })
+      : page.getByRole('group', { name: `Member ${index}`, exact: true })
+    const answer = (index: number) => row(index).getByRole('textbox', { name: 'Member name', exact: true })
+    const up = (index: number) => row(index).getByRole('button', { name: 'form.repeatMoveUp', exact: true })
+    const down = (index: number) => row(index).getByRole('button', { name: 'form.repeatMoveDown', exact: true })
+    await answer(1).fill('Ada')
+    const ada = answer(1).element()
+    await answer(2).fill('Bea')
+    await expect.element(up(1)).toBeDisabled()
+    await expect.element(down(2)).toBeDisabled()
+    await down(1).click()
+    await expect.element(answer(1)).toHaveValue('Bea')
+    await expect.element(answer(2)).toHaveValue('Ada')
+    expect(answer(2).element()).toBe(ada)
+    await expect.element(up(2)).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect.element(answer(1)).toHaveValue('Ada')
+    await expect.element(down(1)).toHaveFocus()
+    expect(renderer.engine.getState().values.members).toEqual([{ member: 'Ada' }, { member: 'Bea' }])
+    view.render('readonly')
+    await expect.element(up(1)).not.toBeInTheDocument()
+  } finally { view.dispose() }
+})
+
+test.each(['cards', 'table'] as const)('scrolls and edits a 50-row repeat in %s within the React render budget', async display => {
+  const renderer = fixture(display, false, 50)
+  const measurements: number[] = []
+  const view = mount(renderer, undefined, (_id, phase, duration) => {
+    if (phase === 'update') measurements.push(duration)
+  })
+  try {
+    view.render('fill')
+    const last = display === 'table'
+      ? page.getByRole('row', { name: /^Member 50(?:\s|$)/u })
+      : page.getByRole('group', { name: 'Member 50', exact: true })
+    await expect.element(last).toBeVisible()
+    const beforeScroll = measurements.length
+    last.element().scrollIntoView({ block: 'center' })
+    await expect.poll(() => last.element().getBoundingClientRect().top).toBeLessThan(window.innerHeight)
+    expect(measurements.length).toBe(beforeScroll)
+    const renderBudget = (baseline: number) => {
+      const samples = measurements.slice(baseline + 3).sort((a, b) => a - b)
+      expect(samples).toHaveLength(9)
+      expect(samples[4]).toBeLessThan(16)
+    }
+    for (let index = 0; index < 12; index++) {
+      flushSync(() => { renderer.engine.setValue(['members', 49, 'member'], `Answer ${index}`) })
+    }
+    renderBudget(beforeScroll)
+    const beforeMoves = measurements.length
+    for (let index = 0; index < 12; index++) {
+      const [from, to] = index % 2 === 0 ? [49, 48] as const : [48, 49] as const
+      flushSync(() => { renderer.engine.moveRepeatItem(['members'], from, to) })
+    }
+    renderBudget(beforeMoves)
+    await expect.element(last.getByRole('textbox', { name: 'Member name', exact: true })).toHaveValue('Answer 11')
+  } finally { view.dispose() }
+})
+
+test('refreshes repeat field descriptions when an expression uses a value outside the row', async () => {
+  const renderer = fixture('cards', false, 2, 'For {{ name }}')
+  const view = mount(renderer)
+  try {
+    view.render('fill')
+    const name = page.getByRole('textbox', { name: 'Name', exact: true })
+    const member = page.getByRole('group', { name: 'Member 1', exact: true })
+      .getByRole('textbox', { name: 'Member name', exact: true })
+    await name.fill('Nur')
+    await expect.element(member).toHaveAccessibleDescription('For Nur')
+    await name.fill('Sam')
+    await expect.element(member).toHaveAccessibleDescription('For Sam')
   } finally { view.dispose() }
 })
 

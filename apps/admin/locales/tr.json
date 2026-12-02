@@ -742,5 +742,7 @@
   "form.repeatGroup": "Tekrarlanan alanlar",
   "form.repeatItem": "Öğe {number}",
   "form.repeatRemove": "{label} satırını kaldır",
+  "form.repeatMoveUp": "{label} satırını yukarı taşı",
+  "form.repeatMoveDown": "{label} satırını aşağı taşı",
   "form.repeatRow": "Satır"
 }

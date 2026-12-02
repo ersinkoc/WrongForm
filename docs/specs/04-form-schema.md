@@ -200,6 +200,8 @@ Repeat içindeki ifadeler `$item.<key>` ile aynı öğenin değerlerine, `$index
 
 Paletten eklenen grup 0–50 satır ve kart görünümüyle başlar. Düzenleyicide içerik bir örnek satırda seçilir ve yerleştirilir. Alan seçenekleri sınırları, görünümü, satır ve ekleme etiketlerini, varsa satır sayısı ifadesini birlikte doğrular. Satır etiketi kendi satır kapsamını, ekleme etiketi grubun dış kapsamını kullanır. Bkz. [ADR 0229](../adr/0229-configure-repeating-groups.md).
 
+Elle yönetilen grup doldurma sırasında satırları yukarı veya aşağı taşıyabilir. Satırın cevapları birlikte taşınır, `$index` yeni sıraya göre değerlendirilir ve gönderim dizisi yeni sırayı kullanır. Bkz. [ADR 0230](../adr/0230-order-repeating-rows.md).
+
 ### 6.2 Seçenekli alanlar
 
 ```ts

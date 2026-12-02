@@ -429,6 +429,13 @@ async function checkRepeatingGroup(page: Page, canvas: Locator, saved: Locator, 
   await add.click()
   await browserExpect(add).toHaveCount(0)
   await second.getByRole('textbox', { name: 'Participant name', exact: true }).fill('Bea')
+  await first.getByRole('button', { name: 'Move Participant 1 down', exact: true }).click()
+  await browserExpect(first.getByRole('textbox', { name: 'Participant name', exact: true })).toHaveValue('Bea')
+  await browserExpect(second.getByRole('textbox', { name: 'Participant name', exact: true })).toHaveValue('Ada')
+  const restoreOrder = second.getByRole('button', { name: 'Move Participant 2 up', exact: true })
+  await browserExpect(restoreOrder).toBeFocused()
+  await page.keyboard.press('Enter')
+  await browserExpect(first.getByRole('textbox', { name: 'Participant name', exact: true })).toHaveValue('Ada')
   await second.getByRole('button', { name: 'Remove Participant 2', exact: true }).press('Enter')
   await browserExpect(add).toBeVisible()
   await browserExpect(first.getByRole('textbox', { name: 'Participant name', exact: true })).toHaveValue('Ada')
@@ -462,6 +469,7 @@ async function checkRepeatingGroup(page: Page, canvas: Locator, saved: Locator, 
   await browserExpect(name).toHaveValue('Restore this answer')
   await browserExpect(add).toHaveCount(0)
   await browserExpect(preview.getByRole('button', { name: /^Remove Participant/u })).toHaveCount(0)
+  await browserExpect(preview.getByRole('button', { name: /^Move Participant/u })).toHaveCount(0)
   expect((await savedEditorDraft(remote)).rev).toBe(original.rev + 2n)
 }
 

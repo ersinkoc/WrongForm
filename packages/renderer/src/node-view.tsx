@@ -1,6 +1,7 @@
 import type { FormState, NodeState, ValuePath } from '@wrongform/engine'
 import { sectionPropsSchema } from '@wrongform/schema'
-import type { Node, NodeId, Text } from '@wrongform/schema'
+import type { FieldNode, Node, NodeId, Text } from '@wrongform/schema'
+import { memo } from 'react'
 import type { ReactNode } from 'react'
 import { DesignNodeFrame } from './design/node-frame.js'
 import { FieldShell } from './field-shell.js'
@@ -22,7 +23,31 @@ function nodeInstance(id: NodeId, row: ValuePath) {
   return row.length ? `${id}@${row.join('.')}` : id
 }
 
-export function NodeList({ ids, ...scope }: Scope & { readonly ids: readonly NodeId[] }) {
+interface NodeListProps extends Scope {
+  readonly ids: readonly NodeId[]
+}
+
+function staticFieldText(node: FieldNode, defaultLocale: string): boolean {
+  if (!node.label?.[defaultLocale] || Object.values(node.label).some(label => !label)) return false
+  return [node.label, node.description, node.help, node.placeholder].every(text =>
+    !text || Object.values(text).every(translation => !translation.includes('{{')))
+}
+
+function sameRowFields(previous: NodeListProps, next: NodeListProps): boolean {
+  if (previous.options !== next.options || !next.row.length || next.options.mode === 'design') return false
+  if (previous.row.length !== next.row.length || previous.row.some((part, index) => part !== next.row[index])) return false
+  if (previous.ids.length !== next.ids.length || previous.ids.some((id, index) => id !== next.ids[index])) return false
+  return next.ids.every(id => {
+    const node = next.options.schema.nodes[id]
+    // Field templates and validation messages can refer to values outside this row.
+    if (node?.kind !== 'field' || !staticFieldText(node, next.options.schema.settings.defaultLocale)) return false
+    const key = nodeInstance(id, next.row)
+    const state = next.snapshot.nodes.get(key)
+    return state === previous.snapshot.nodes.get(key) && !state?.issues.length
+  })
+}
+
+export const NodeList = memo(function NodeList({ ids, ...scope }: NodeListProps) {
   const { options, snapshot, row } = scope
   const items = ids.flatMap(id => {
     const node = options.schema.nodes[id]
@@ -39,7 +64,7 @@ export function NodeList({ ids, ...scope }: Scope & { readonly ids: readonly Nod
     return [{ id, layout: layout ?? node.layout, content }]
   })
   return <Grid items={items} />
-}
+}, sameRowFields)
 
 function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; readonly state: NodeState }) {
   const { options, row, snapshot } = scope

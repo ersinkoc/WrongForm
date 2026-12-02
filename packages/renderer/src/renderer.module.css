@@ -90,6 +90,8 @@
 .repeatAction {
   justify-self: start;
 }
+.repeatControls { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; }
+.upArrow { transform: rotate(180deg); }
 
 .designNode {
   position: relative;
