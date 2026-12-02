@@ -77,6 +77,20 @@ test('uses server order for competing writes, including paths that overlap', () 
   expect(transform(form, formWrite, { ...formWrite, value: true })).toMatchObject({ success: true, data: formWrite })
 })
 
+test('protects a replaced validation list from another replacement at the same revision', () => {
+  const form = draft()
+  const remote: Op = { kind: 'node.set', nodeId: 'nd_01', path: ['validations'],
+    value: [{ id: 'core-validators/min-length', params: { length: 5 } }] }
+  const local: Op = { kind: 'node.set', nodeId: 'nd_01', path: ['validations'],
+    value: [{ id: 'core-validators/max-length', params: { length: 20 } }] }
+  expect(transformTx(form, transaction('rules', [local]), [entry(remote)])).toMatchObject({
+    success: false,
+    error: { code: 'op_rejected', error: { code: 'revision_changed', path: ['nodes', 'nd_01', 'validations'] } },
+  })
+  expect(transform(form, local, { kind: 'node.set', nodeId: 'nd_01', path: ['label', 'en'], value: 'New caption' }))
+    .toMatchObject({ success: true, data: local })
+})
+
 test('applies the same rules to pages and their children', () => {
   const form = draft()
   const newPage: Op = { kind: 'page.insert', index: 1, page: { id: 'pg_03', children: [] } }

@@ -1,4 +1,4 @@
-import { Builder, createWebSocketBuilderTransport, parseBuilderField } from '@wrongform/builder-react'
+import { Builder, createWebSocketBuilderTransport, parseBuilderField, parseBuilderValidator } from '@wrongform/builder-react'
 import type { BuilderField, BuilderProps } from '@wrongform/builder-react'
 import { WrongformApiError } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
@@ -38,7 +38,11 @@ function BuilderRoute({ id, tenantId }: { readonly id: string; readonly tenantId
       const definition = modules.fields.get(entry.id)
       return field && definition?.kind === entry.kind && definition?.version === entry.version ? [field] : []
     })
-    return { form, fields, draft: draft.data, modules,
+    const validators = (catalog.validators ?? []).flatMap(entry => {
+      const validator = parseBuilderValidator(entry)
+      return validator ? [validator] : []
+    })
+    return { form, fields, validators, draft: draft.data, modules,
       registry(type: string, version: number) {
         const definition = modules.fields.get(type)
         return entries.get(type)?.version === version && definition?.version === version ? definition : undefined
@@ -54,14 +58,14 @@ function BuilderRoute({ id, tenantId }: { readonly id: string; readonly tenantId
       <RequestError error={state.error} /><Button variant="secondary" className="justify-self-start" onClick={retry}>{t('app.retry')}</Button>
     </>}
   </main>
-  const { form, draft, registry, modules, fields } = state.value
+  const { form, draft, registry, modules, fields, validators } = state.value
   const translate = (language: string, fallback: typeof t): BuilderProps['t'] => (key, parameters) => {
     const values = Object.fromEntries(Object.entries(parameters ?? {}).flatMap(([name, value]) =>
       typeof value === 'string' || typeof value === 'number' ? [[name, value] as const] : []))
     return modules.messages.get(language)?.get(key) ?? modules.messages.get(language.split('-')[0] ?? language)?.get(key)
       ?? fallback(key as Message, values)
   }
-  return <Builder title={form.title} backHref={formDetailsPath(id)} draft={draft} registry={registry} fields={fields} transport={transport}
+  return <Builder title={form.title} backHref={formDetailsPath(id)} draft={draft} registry={registry} fields={fields} validators={validators} transport={transport}
     engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} locale={locale}
     canPublish={canPublish && (form.status === 'draft' || form.status === 'published')}
     t={translate(locale, t)} translatePreview={language => translate(language, previewI18n[languageOf(language)].t)} />

@@ -132,12 +132,13 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, properties, definition, logic, fieldData, references, highlightReference, checkExpressions, save, t }: WfxReferenceProps & {
+export function Inspector({ node, label, locale, properties, definition, logic, validation, fieldData, references, highlightReference, checkExpressions, save, t }: WfxReferenceProps & {
   readonly node: Node | undefined
   readonly label: string
   readonly properties: readonly BuilderProperty[] | undefined
   readonly definition: NodeDefinition | undefined
   readonly logic: ReactNode
+  readonly validation: ReactNode
   readonly fieldData: FieldData | undefined
   readonly checkExpressions: (props: Node['props']) => string | undefined
   readonly save: (ops: readonly Op[], label: string) => void
@@ -170,14 +171,16 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
       references={references} highlightReference={highlightReference}
       checkExpressions={checkExpressions} save={save} t={t} />
     : null
-  return options || logic ? <Tabs.Root key={node.id} defaultValue="general">
+  return options || validation || logic ? <Tabs.Root key={node.id} defaultValue="general">
     <Tabs.List aria-label={t('builder.inspector')} className={styles.toolTabs}>
       <Tabs.Trigger value="general">{t('builder.general')}</Tabs.Trigger>
       {options && <Tabs.Trigger value="options">{t('builder.fieldOptions')}</Tabs.Trigger>}
+      {validation && <Tabs.Trigger value="validation">{t('builder.validation')}</Tabs.Trigger>}
       {logic && <Tabs.Trigger value="logic">{t('builder.logic')}</Tabs.Trigger>}
     </Tabs.List>
     <Tabs.Content value="general" className={styles.toolPanel}>{general}</Tabs.Content>
     {options && <Tabs.Content value="options" className={styles.toolPanel}>{options}</Tabs.Content>}
+    {validation && <Tabs.Content value="validation" className={styles.toolPanel}>{validation}</Tabs.Content>}
     {logic && <Tabs.Content value="logic" className={styles.toolPanel}>{logic}</Tabs.Content>}
   </Tabs.Root> : general
 }

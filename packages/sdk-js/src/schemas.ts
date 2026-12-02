@@ -54,8 +54,13 @@ const builderField = v.object({
   propsSchema: v.record(v.unknown()).optional(),
   pii: v.boolean().exactOptional(),
 })
-export const builderCatalog = v.object({ fields: v.array(builderField) })
+const builderValidator = v.object({
+  id: v.string().min(1), kind: v.enum(['local', 'remote']), paramsSchema: v.record(v.unknown()),
+  messageKey: v.string().exactOptional(),
+})
+export const builderCatalog = v.object({ fields: v.array(builderField), validators: v.array(builderValidator).exactOptional() })
 export type BuilderCatalogField = v.infer<typeof builderField>
+export type BuilderCatalogValidator = v.infer<typeof builderValidator>
 export const pluginSchema = v.object({ id: v.string(), version: v.string(), displayName: v.record(v.string()), description: v.record(v.string()),
   status: v.enum(['installed', 'disabled', 'failed']), enabled: v.boolean(), configuredEnabled: v.boolean(), dependsOn: strings,
   configSchema: v.record(v.unknown()).nullable(), config: v.record(v.json<JsonValue>()),

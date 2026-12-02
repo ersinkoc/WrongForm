@@ -2,6 +2,7 @@ import type { v } from '@oxog/vld'
 import { valueSchema } from '@wrongform/schema'
 import type { FieldNode, PageId, Text, ValidationRef, Value } from '@wrongform/schema'
 import type { EngineFieldDefinition, EngineRegistry } from '../analysis/analyze-form.js'
+import type { ExprType } from '../analysis/types.js'
 import { isEmpty } from '../stdlib/logic.js'
 import type { ExprRecord, ExprValue } from '../stdlib/types.js'
 import type { ValuePath } from './form-engine.js'
@@ -32,6 +33,7 @@ export interface FieldValidationContext {
 
 export interface EngineValidator {
   paramsSchema: RuntimeSchema
+  appliesTo?: readonly ExprType[] | 'any'
   validate(value: unknown, params: unknown, context: FieldValidationContext): ContributionIssue | null
 }
 

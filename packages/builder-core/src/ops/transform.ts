@@ -56,6 +56,14 @@ function project(step: AppliedStep, target: FormSchema, positions: Positions,
   if (missingTarget(target, op)) {
     return op.kind === 'node.delete' || op.kind === 'page.delete' || op.kind === 'variable.delete' ? Ok(null) : Err({ code: 'target_deleted' })
   }
+  if ((op.kind === 'node.set' || op.kind === 'node.unset') && op.path[0] === 'validations') {
+    const before = step.before.nodes[op.nodeId]
+    const current = target.nodes[op.nodeId]
+    if (before?.kind !== 'field' || current?.kind !== 'field' || before.type !== current.type || before.typeVersion !== current.typeVersion
+      || JSON.stringify(before.validations ?? []) !== JSON.stringify(current.validations ?? [])) {
+      return Err({ code: 'revision_changed', path: ['nodes', op.nodeId, 'validations'] })
+    }
+  }
   const transformed = positions.project(op, step.before, target)
   const applied = apply(target, transformed, registry)
   if (!applied.success) return applied

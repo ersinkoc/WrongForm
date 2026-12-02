@@ -577,23 +577,80 @@ async function checkFormValidation(page: Page, saved: Locator, remote: ReturnTyp
   await browserExpect(saved).toBeVisible()
   const initial = await savedEditorDraft(remote)
   const id = initial.schema.pages[0]?.children[0] ?? expect.unreachable()
-  const saveRules = async (rev: bigint, pattern: string) => {
-    const result = await remote.submit({ txId: newId('tx'), baseRev: Number(rev), source: 'user',
-      ops: [{ opId: newId('op'), op: { kind: 'node.set', nodeId: id, path: ['validations'], value: [
-        { id: 'core-validators/min-length', params: { length: 5 } },
-        { id: 'core-validators/pattern', params: { pattern } },
-        { id: 'core-validators/max-length', params: { length: 1 }, when: 'false' },
-      ] } }],
-    }, AbortSignal.timeout(10_000))
-    expect(result).toMatchObject({ success: true, data: { rev: Number(rev + 1n), rejected: [] } })
+  await page.getByRole('tab', { name: 'Validation', exact: true }).click()
+  await page.getByRole('button', { name: 'Add rule', exact: true }).press('Enter')
+  await browserExpect(page.getByRole('menuitem', { name: 'Minimum number', exact: true })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: 'Minimum length', exact: true }).press('Enter')
+  const editor = page.getByRole('dialog', { name: 'Minimum length', exact: true })
+  await editor.getByRole('spinbutton', { name: 'Character count' }).fill('-1')
+  await editor.getByRole('button', { name: 'Save rule' }).click()
+  await browserExpect(editor.getByRole('alert')).toHaveText('Check the rule parameters.')
+  expect((await savedEditorDraft(remote)).rev).toBe(initial.rev)
+  await editor.getByRole('spinbutton', { name: 'Character count' }).fill('5')
+  await editor.getByRole('textbox', { name: 'Custom error message' }).fill('Use at least five characters.')
+  await editor.getByRole('button', { name: 'Save rule' }).click()
+  await browserExpect(page.getByRole('button', { name: 'Add rule', exact: true })).toBeFocused()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[id]).toMatchObject({
+    validations: [{ id: 'core-validators/min-length', params: { length: 5 }, message: { en: 'Use at least five characters.' } }],
+  })
+
+  const editMinimum = page.getByRole('button', { name: 'Edit Minimum length', exact: true })
+  await editMinimum.click()
+  const externalRules = [
+    { id: 'core-validators/min-length', params: { length: 5 }, message: { en: 'Use at least five characters.', fr: 'Cinq caractères.' } },
+    { id: 'core-validators/pattern', params: { pattern: '[' } },
+    { id: 'core-validators/max-length', params: { length: 1 }, when: 'false' },
+  ]
+  const remoteWrite = { txId: newId('tx'), baseRev: Number(initial.rev + 1n), source: 'user' as const,
+    ops: [{ opId: newId('op'), op: { kind: 'node.set' as const, nodeId: id, path: ['validations'] as ['validations'], value: externalRules } }],
   }
-  await saveRules(initial.rev, '[')
+  expect(await remote.submit(remoteWrite, AbortSignal.timeout(10_000))).toMatchObject({
+    success: true, data: { rev: Number(initial.rev + 2n), rejected: [] },
+  })
+  expect(await remote.submit({ ...remoteWrite, txId: newId('tx'), ops: remoteWrite.ops.map(({ op }) => ({
+    opId: newId('op'), op: { ...op, value: [] },
+  })) }, AbortSignal.timeout(10_000))).toMatchObject({
+    success: true, data: { rev: Number(initial.rev + 2n), rejected: [{ code: 'revision_changed' }] },
+  })
+  await browserExpect(page.getByText('Conditional', { exact: true })).toBeVisible()
+  await editor.getByRole('textbox', { name: 'Custom error message' }).fill('Stale message.')
+  await editor.getByRole('button', { name: 'Save rule' }).click()
+  await browserExpect(editor.getByRole('alert')).toContainText('Another editor changed these rules.')
+  await editor.getByRole('button', { name: 'Cancel' }).click()
+  await browserExpect(editMinimum).toBeFocused()
   expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({
     success: true, data: { valid: false, issues: expect.arrayContaining([expect.objectContaining({ code: 'expr.regex_unsafe' })]) },
   })
-  await saveRules(initial.rev + 1n, '^WF-[0-9]+$')
+  await editMinimum.click()
+  await editor.getByRole('textbox', { name: 'Custom error message' }).fill('The reference needs five characters.')
+  await editor.getByRole('button', { name: 'Save rule' }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(initial.rev + 3n)
+
+  await page.getByRole('button', { name: 'Edit Text pattern', exact: true }).click()
+  const pattern = page.getByRole('dialog', { name: 'Text pattern', exact: true })
+  await pattern.getByRole('textbox', { name: 'Pattern', exact: true }).fill('^WF-[0-9]+$')
+  await pattern.getByRole('button', { name: 'Save rule' }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(initial.rev + 4n)
+  await page.getByRole('button', { name: 'Edit Maximum length', exact: true }).click()
+  const maxLength = page.getByRole('dialog', { name: 'Maximum length', exact: true })
+  await maxLength.getByRole('spinbutton').fill('2')
+  await maxLength.getByRole('button', { name: 'Save rule' }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(initial.rev + 5n)
+  const removePattern = page.getByRole('button', { name: 'Remove Text pattern', exact: true })
+  await removePattern.click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(initial.rev + 6n)
+  await browserExpect(removePattern).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(initial.rev + 7n)
+  await browserExpect(removePattern).toBeVisible()
   expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
-  const publication = await remote.publishDraft({ expectedDraftRev: Number(initial.rev + 2n) },
+  const current = await savedEditorDraft(remote)
+  expect(current.schema.nodes[id]).toMatchObject({ validations: [
+    { ...externalRules[0], message: { en: 'The reference needs five characters.', fr: 'Cinq caractères.' } },
+    { id: 'core-validators/pattern', params: { pattern: '^WF-[0-9]+$' } },
+    { id: 'core-validators/max-length', params: { length: 2 }, when: 'false' },
+  ] })
+  const publication = await remote.publishDraft({ expectedDraftRev: Number(current.rev) },
     'validator-fixture', AbortSignal.timeout(10_000))
   expect(publication).toMatchObject({ success: true, data: { pluginLock: { 'core-validators': validators.version } } })
 
@@ -604,13 +661,13 @@ async function checkFormValidation(page: Page, saved: Locator, remote: ReturnTyp
   const submit = page.getByRole('button', { name: 'Test submission', exact: true })
   await input.fill('abc')
   await submit.click()
-  await browserExpect(page.getByText('Enter at least 5 characters.', { exact: true })).toBeVisible()
+  await browserExpect(page.getByText('The reference needs five characters.', { exact: true })).toBeVisible()
   await browserExpect(page.getByText('Use the requested format.', { exact: true })).toBeVisible()
   await input.fill('WF-1234')
   await submit.click()
   await browserExpect(page.getByText('Test submission passed.', { exact: true })).toBeVisible()
-  await browserExpect(page.getByText('Enter at most 1 characters.', { exact: true })).toHaveCount(0)
-  expect((await savedEditorDraft(remote)).rev).toBe(initial.rev + 2n)
+  await browserExpect(page.getByText('Enter at most 2 characters.', { exact: true })).toHaveCount(0)
+  expect((await savedEditorDraft(remote)).rev).toBe(current.rev)
 }
 
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([

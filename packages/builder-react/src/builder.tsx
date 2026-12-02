@@ -1,5 +1,5 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
-import type { BuilderDraft, BuilderField, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
+import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
@@ -17,6 +17,7 @@ import { PageStrip } from './page-strip.js'
 import { PreviewFlow } from './preview-flow.js'
 import { Publication } from './publication.js'
 import { FieldLogic } from './rule-panel.js'
+import { ValidationSettings } from './validation-settings.js'
 import styles from './builder.module.css'
 
 export interface BuilderProps {
@@ -28,6 +29,7 @@ export interface BuilderProps {
   readonly engineRegistry: Parameters<typeof createDesignEngine>[1]
   readonly fieldRegistry: ClientFieldRegistry
   readonly fields: readonly BuilderField[]
+  readonly validators?: readonly BuilderValidator[]
   readonly canEdit: boolean
   readonly canPublish: boolean
   readonly locale: string
@@ -66,7 +68,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, canEdit, canPublish, locale, t, translatePreview }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, canEdit, canPublish, locale, t, translatePreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [store] = useState(() => createBuilderStore({ ...draft, registry,
@@ -358,6 +360,21 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const properties = selected && fields.find(field => field.id === selected.type && field.version === selected.typeVersion)?.properties
   const definition = selected && registry(selected.type, selected.typeVersion)
   const references = useMemo(() => selected && ruleFields(schema, selected.id, engineRegistry), [schema, selected, engineRegistry])
+  const availableValidators = useMemo(() => selected?.kind === 'field' && validators
+    ? validatorsForField(selected, validators, engineRegistry) : [], [selected, validators, engineRegistry])
+  const validation = selected?.kind === 'field' && (availableValidators.length > 0 || Boolean(selected.validations?.length))
+    ? <ValidationSettings node={selected} validators={availableValidators} locale={localeOfForm} t={t}
+      references={() => ruleReferences(store.getSnapshot().schema, selected.id, engineRegistry)} highlightReference={setReferencedField}
+      save={(previous, next, description) => {
+        const current = store.getSnapshot().schema.nodes[selected.id]
+        if (!edit || current?.kind !== 'field' || current.type !== selected.type || current.typeVersion !== selected.typeVersion
+          || JSON.stringify(current.validations ?? []) !== JSON.stringify(previous)) return false
+        if (JSON.stringify(previous) !== JSON.stringify(next)) save([next.length > 0
+          ? { kind: 'node.set', nodeId: selected.id, path: ['validations'], value: [...next] }
+          : { kind: 'node.unset', nodeId: selected.id, path: ['validations'] }], description)
+        return true
+      }} />
+    : null
   const logic = selected && references && <FieldLogic logic={selected.logic} fields={references} locale={localeOfForm}
     references={() => ruleReferences(store.getSnapshot().schema, selected.id, engineRegistry)}
     highlightReference={setReferencedField}
@@ -371,7 +388,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       return error
     }} />
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}
-    properties={properties} definition={definition} logic={logic} fieldData={engineRegistry.fieldData}
+    properties={properties} definition={definition} logic={logic} validation={validation} fieldData={engineRegistry.fieldData}
     references={() => ruleReferences(store.getSnapshot().schema, selected?.id, engineRegistry)} highlightReference={setReferencedField}
     checkExpressions={props => selected ? invalidFieldExpression(store.getSnapshot().schema, selected.id, props, engineRegistry) : undefined}
     save={save} t={t} />

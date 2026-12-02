@@ -11,7 +11,7 @@ export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, 
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
 export { formVersionIdentity, formVersionSummary, formVersionsSchema } from './schemas.js'
-export type { BuilderCatalogField, FormMetadata, FormStatus, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
+export type { BuilderCatalogField, BuilderCatalogValidator, FormMetadata, FormStatus, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
 export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
 
 export function readFormJson(source: string): FormSchema | undefined {

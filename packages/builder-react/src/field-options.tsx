@@ -11,9 +11,9 @@ import type { WfxReferenceProps } from './wfx-field.js'
 
 type Translate = FormViewProps['t']
 type PropertyValue = string | number | boolean | string[] | Option[] | Text
-type Edit = string | boolean | string[] | Option[] | Text
+export type Edit = string | boolean | string[] | Option[] | Text
 
-function optionLabel(field: BuilderProperty, t: Translate) {
+export function optionLabel(field: BuilderProperty, t: Translate) {
   if (field.title) return field.title
   const typedKey = `builder.property.${field.kind}.${field.name}`
   const typedLabel = t(typedKey)
@@ -24,7 +24,7 @@ function optionLabel(field: BuilderProperty, t: Translate) {
   return field.name.replace(/([a-z0-9])([A-Z])/gu, '$1 $2').replace(/[_-]+/gu, ' ').replace(/^./u, letter => letter.toUpperCase())
 }
 
-function initialValue(field: BuilderProperty, props: Node['props']): Edit {
+export function initialValue(field: BuilderProperty, props: Node['props']): Edit {
   const stored = Object.hasOwn(props, field.name) ? props[field.name] : undefined
   const value = stored ?? (field.required ? field.defaultValue : undefined)
   if (field.kind === 'choices') return choiceListSchema.safeParse(value).data ?? []
@@ -36,7 +36,7 @@ function initialValue(field: BuilderProperty, props: Node['props']): Edit {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 }
 
-function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefined {
+export function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefined {
   if (field.kind === 'localizedText') return textSchema.safeParse(input).data
   if (field.kind === 'choices') {
     const options = choiceListSchema.safeParse(input).data
@@ -192,7 +192,7 @@ function TimeZoneOption({ field, value, locale, change, t }: {
   }</Field>
 }
 
-function PropertyControl({ field, value, locale, change, countries, references, highlightReference, count, t }: WfxReferenceProps & {
+export function PropertyControl({ field, value, locale, change, countries, references, highlightReference, count, t }: WfxReferenceProps & {
   readonly field: BuilderProperty
   readonly value: Edit
   readonly change: (value: Edit) => void

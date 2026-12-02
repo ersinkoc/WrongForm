@@ -1,0 +1,172 @@
+import type { AvailableValidator, FieldNode, ValidationRef } from '@wrongform/builder-core'
+import { AddIcon, Badge, Button, Dialog, DropdownMenu, Field, IconButton, ShieldIcon, Textarea, TrashIcon } from '@wrongform/ui'
+import { useRef, useState } from 'react'
+import { initialValue, optionLabel, PropertyControl, readOption } from './field-options.js'
+import type { Edit } from './field-options.js'
+import type { WfxReferenceProps } from './wfx-field.js'
+
+interface ValidationSettingsProps extends WfxReferenceProps {
+  readonly node: FieldNode
+  readonly validators: readonly AvailableValidator[]
+  readonly save: (previous: readonly ValidationRef[], next: readonly ValidationRef[], label: string) => boolean
+}
+
+interface Selection {
+  readonly validator: AvailableValidator
+  readonly previous: readonly ValidationRef[]
+  readonly index?: number
+}
+
+function ruleName(id: string, t: WfxReferenceProps['t']): string {
+  if (!id.startsWith('core-validators/')) return id
+  const key = `builder.validator.${id.slice('core-validators/'.length)}`
+  const translated = t(key)
+  return translated === key ? id : translated
+}
+
+function dynamicRule(rule: ValidationRef): boolean {
+  return Object.values(rule.params ?? {}).some(value => typeof value === 'object' && value !== null && Object.hasOwn(value, '$expr'))
+}
+
+export function ValidationSettings({ node, validators, save, ...control }: ValidationSettingsProps) {
+  const { t } = control
+  const [selection, setSelection] = useState<Selection>()
+  const [conflict, setConflict] = useState(false)
+  const addButton = useRef<HTMLButtonElement>(null)
+  const focusReturn = useRef<HTMLButtonElement>(null)
+  const rules = node.validations ?? []
+
+  function open(validator: AvailableValidator, index?: number) {
+    setConflict(false)
+    setSelection({ validator, previous: rules, ...(index !== undefined && { index }) })
+  }
+
+  return <div className="grid min-w-0 gap-3">
+    {rules.length > 0 && <ul className="m-0 list-none divide-y divide-(--wf-color-border) rounded-xl border border-(--wf-color-border) p-0">
+      {rules.map((rule, index) => {
+        const validator = validators.find(item => item.id === rule.id)
+        const name = ruleName(rule.id, t)
+        const dynamic = dynamicRule(rule)
+        const parameters = Object.values(rule.params ?? {}).filter(value => typeof value === 'number' || typeof value === 'string').join(' · ')
+        return <li key={`${rule.id}-${index}`} className="flex min-w-0 flex-wrap items-center justify-between gap-2 p-2.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start gap-2 text-sm font-medium">
+              <ShieldIcon width={15} height={15} className="mt-0.5 shrink-0 text-(--wf-color-muted)" />
+              <span className="[overflow-wrap:anywhere]">{name}</span>
+            </div>
+            <div className="ms-5 flex min-w-0 flex-wrap items-center gap-1">
+              {parameters && <span className="min-w-0 text-xs text-(--wf-color-muted) [overflow-wrap:anywhere]">{parameters}</span>}
+              {!validator && <Badge>{t('builder.unavailableValidation')}</Badge>}
+              {dynamic && <Badge>{t('builder.dynamicValidation')}</Badge>}
+              {rule.when && <Badge>{t('builder.conditionalValidation')}</Badge>}
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {validator && !dynamic && <Button variant="ghost" className="px-2 text-sm" aria-label={t('builder.editValidation', { rule: name })}
+              onClick={event => {
+                focusReturn.current = event.currentTarget
+                open(validator, index)
+              }}>{t('builder.editRule')}</Button>}
+            <IconButton label={t('builder.removeValidation', { rule: name })} onClick={() => {
+              const accepted = save(rules, rules.toSpliced(index, 1), t('builder.removeValidation', { rule: name }))
+              setConflict(!accepted)
+              if (accepted) addButton.current?.focus()
+            }}><TrashIcon width={16} height={16} /></IconButton>
+          </div>
+        </li>
+      })}
+    </ul>}
+    {conflict && <p role="alert" className="text-sm text-(--wf-color-muted)">{t('builder.validationChanged')}</p>}
+    {validators.length > 0 && <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild><Button ref={addButton} className="justify-self-start" variant="secondary">
+        <AddIcon width={16} height={16} />{t('builder.addValidation')}
+      </Button></DropdownMenu.Trigger>
+      <DropdownMenu.Content align="start" onCloseAutoFocus={event => {
+        if (focusReturn.current === addButton.current && focusReturn.current) event.preventDefault()
+      }}>
+        {validators.map(validator => <DropdownMenu.Item key={validator.id} onSelect={() => {
+          focusReturn.current = addButton.current
+          open(validator)
+        }}>{ruleName(validator.id, t)}</DropdownMenu.Item>)}
+      </DropdownMenu.Content>
+    </DropdownMenu.Root>}
+    {selection && <Dialog.Root open onOpenChange={open => { if (!open) setSelection(undefined) }}>
+      <Dialog.Content aria-describedby={undefined} portalContainer={document.body}
+        onCloseAutoFocus={event => {
+          event.preventDefault()
+          focusReturn.current?.focus()
+          focusReturn.current = null
+        }}>
+        <RuleEditor selection={selection} save={save} close={() => setSelection(undefined)} {...control} />
+      </Dialog.Content>
+    </Dialog.Root>}
+  </div>
+}
+
+function RuleEditor({ selection: { validator, previous, index }, save, close, ...control }: WfxReferenceProps & {
+  readonly selection: Selection
+  readonly save: ValidationSettingsProps['save']
+  readonly close: () => void
+}) {
+  const { locale, t } = control
+  const rule = index === undefined ? undefined : previous[index]
+  const params = rule?.params ?? {}
+  const [values, setValues] = useState<Record<string, Edit>>({})
+  const [message, setMessage] = useState(rule?.message?.[locale] ?? '')
+  const [error, setError] = useState<string>()
+  const name = ruleName(validator.id, t)
+
+  function valueOf(field: AvailableValidator['properties'][number]): Edit {
+    return Object.hasOwn(values, field.name) ? values[field.name]! : initialValue(field, params)
+  }
+
+  function submit() {
+    const updated = new Map(Object.entries(params))
+    for (const field of validator.properties) {
+      if (rule && !Object.hasOwn(values, field.name)) continue
+      const input = valueOf(field)
+      const value = readOption(field, input)
+      if (value !== undefined) updated.set(field.name, value)
+      else if (!field.required && input === '') updated.delete(field.name)
+      else {
+        setError(t('builder.invalidOption', { field: optionLabel(field, t) }))
+        return
+      }
+    }
+    const nextParams = Object.fromEntries(updated)
+    if (!validator.paramsSchema.safeParse(nextParams).success) {
+      setError(t('builder.invalidValidation'))
+      return
+    }
+    const messages = { ...rule?.message }
+    if (message.trim()) messages[locale] = message.trim()
+    else delete messages[locale]
+    const next: ValidationRef = { id: validator.id,
+      ...(Object.keys(nextParams).length > 0 && { params: nextParams }),
+      ...(Object.keys(messages).length > 0 && { message: messages }),
+      ...(rule?.when !== undefined && { when: rule.when }),
+    }
+    const rules = index === undefined ? [...previous, next] : previous.with(index, next)
+    const label = index === undefined ? t('builder.addValidation') : t('builder.editValidation', { rule: name })
+    if (save(previous, rules, label)) close()
+    else setError(t('builder.validationChanged'))
+  }
+
+  return <>
+    <Dialog.Title>{name}</Dialog.Title>
+    <form className="grid min-w-0 gap-4" noValidate onSubmit={event => { event.preventDefault(); submit() }}>
+      {validator.properties.map(field => <PropertyControl key={field.name} field={field} value={valueOf(field)}
+        countries={[]} count={false} change={value => {
+          setValues(current => ({ ...current, [field.name]: value }))
+          setError(undefined)
+        }} {...control} />)}
+      <Field label={t('builder.validationMessage')}>{props => <Textarea {...props} rows={2}
+        value={message} onChange={event => { setMessage(event.currentTarget.value); setError(undefined) }} />}</Field>
+      {error && <p role="alert" className="text-sm text-(--wf-color-danger)">{error}</p>}
+      <footer className="flex flex-wrap justify-end gap-2">
+        <Dialog.Close asChild><Button variant="secondary">{t('settings.cancel')}</Button></Dialog.Close>
+        <Button type="submit">{t('builder.saveValidation')}</Button>
+      </footer>
+    </form>
+  </>
+}
