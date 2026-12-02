@@ -55,7 +55,7 @@ interface Transaction {
   txId: string
   baseRev: number                               // istemcinin gördüğü son rev
   source: 'user' | 'ai' | 'mcp' | 'system' | 'import'
-  mode?: 'compensation'                        // undo/redo için baseRev güncel olmalı
+  mode?: 'compensation' | 'exact'              // baseRev güncel olmalı
   label?: string                                // geçmiş ve undo menüsü için: "3 alan eklendi"
   ops: OpEnvelope[]
 }
@@ -102,6 +102,7 @@ Uzak geçmiş `{ rev, txId, opId, op }` kayıtlarından oluşur ve `baseRev + 1`
 - `baseRev` veya `sinceRev` sunucudan ilerideyse, 1.000 revizyondan fazla gerideyse, geçmiş eksikse veya bir işlem grubunun ortasına denk geliyorsa `409 conflict.resync_required` döner. Uygulanmış veya tamamen reddedilmiş işlem grubunun makbuzu aynı doğrulanmış aktöre ilk sonucu döndürür.
 - Tenant'a etkin eklentiler mevcut DB transaction'ında çözülür. Alan tipi doğrulaması kayıtlı tip ve sürümle yapılır. Eski sürüm, mevcut eklenti göçüyle doğrulanabiliyorsa taslak işlemleri bu prop'ları saklayabilir. Hook, mevcut op kimliklerini ve sırasını koruyarak op gövdesini değiştirebilir. Bir hook hatası tüm yazımı geri alır. Bkz. [ADR 0137](../../adr/0137-persisted-draft-transactions.md) ve [ADR 0243](../../adr/0243-change-field-type.md).
 - `mode: 'compensation'`, form satırı kilitliyken `baseRev` eşitliği ister. Araya işlem girdiyse `revision_changed` ret makbuzu yazılır. Hook böyle bir grubu veto edebilir. Op gövdesini değiştirirse grup `compensation_modified` ile reddedilir. Bkz. [ADR 0143](../../adr/0143-builder-undo-redo.md).
+- `mode: 'exact'` kullanıcı onayındaki revizyona bağlı grubu taşır. Sunucu aynı revizyonu ve değişmemiş hook çıktısını arar. İstemci yerel kuyruk boşken grubu oluşturur ve değişen uzak revizyonda tekrar kurmaz. Kabul edilen grup olağan geri alma geçmişine girer. Bkz. [ADR 0268](../../adr/0268-exact-draft-revision.md).
 - Op log kırpma: kurulumda açılırsa, en son yayının kapsadığı ve son 1.000 revizyonun dışında kalan 30 günden eski tam işlem grupları `form_ops`'un başından silinir. Makbuzlar, yayın sürümleri ve güncel taslak korunur. Bkz. [ADR 0139](../../adr/0139-draft-history-retention.md).
 
 ### 2.4 Realtime protokolü
@@ -1541,10 +1542,33 @@ interface AiProviderDef {
 
 ### P2-T14c2 — Blok kaynak sürümünü oluştur ve bağlı örneğe uygula
 - [ ] Durum
-- Bağımlılık: P2-T14c1
+- Bağımlılık: P2-T14c1, P2-T14c2a, P2-T14c2b, P2-T14c2c
 - Referans: `04 §11`, `07 §4.4`
 - İş: Seçimle kitaplıkta yeni sürüm yayımla. Düzenleyici bağlı örnekte güncel sürümü gösterir ve onaylı farkı uygular.
 - Kabul kriterleri: Güncelleme tek taslak düzenlemesidir. Aynı örneğin devam eden alanları, kapsama bağlı başvurular ve ayrılmış örnekler korunur.
+
+### P2-T14c2a — Onaylanan taslak revizyonunu koru
+- [x] Durum
+- Bağımlılık: P2-T14c1
+- Referans: §2.3, `07 §4.4`, ADR 0268
+- Dosyalar: işlem şeması, dönüşüm ve store, taslak servisi, Node, Chromium ve PostgreSQL senaryosu
+- İş: Kullanıcı onayından gelen işlem grubu için kesin revizyon modu ekle.
+- Kabul kriterleri: Aynı revizyona bağlı yarışan işlemlerden biri yazılır. Diğeri tekrarlanabilir ret alır. Hook veto edebilir. Onaylı gövde değişirse grup uygulanmaz.
+- Doğrulama: 30 hedef Node ve Chromium testi yerel kuyruk, uzak yarış, kabul ve geri almayı sınadı. Gerçek HTTP ve PostgreSQL eşzamanlı yazarı, replay, hook veto ve değiştirmeyi doğruladı. `pnpm verify --maxWorkers=2` 1.633 testle ve SDK API raporu temiz geçti.
+
+### P2-T14c2b — Bağlı örnekte sürüm geçişini planla
+- [ ] Durum
+- Bağımlılık: P2-T14c2a
+- Referans: `04 §11`
+- İş: Bloğun yeni fragment'ını bağlı örneğe uygula. Eşleşen kaynak kimlikleriyle yerel alan kimliklerini ve anahtarları koru. Etkilenmemesi gereken form alanlarını ve ifadeleri denetle.
+- Kabul kriterleri: Güncellenmiş sürümün alanları görünür. Bağlantısı kaldırılan veya bağımsız alanlara op yazılmaz. Geçersiz yerleşim veya yeni ifade hatası onayı durdurur.
+
+### P2-T14c2c — Kaynak sürümünü ve güncellemeyi düzenleyiciye bağla
+- [ ] Durum
+- Bağımlılık: P2-T14c2b
+- Referans: `04 §11`, `07 §4.4`
+- İş: Kitaplıkta bir blok için sonraki sürümü kaydet. Bağlı örnekte sürüm bildirimini ve onayı göster.
+- Kabul kriterleri: Gerçek tarayıcı sürüm oluşturur ve bağlı örneğe uygular. Ayrılmış örnek, yayımlanmış form ve önceki blok sürümü tutulur.
 
 ### P2-T14d — Şablon galerisi ve iki dilli başlangıç formları
 - [x] Durum

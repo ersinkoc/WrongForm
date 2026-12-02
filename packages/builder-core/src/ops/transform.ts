@@ -163,7 +163,7 @@ function rebaseBatch(base: FormSchema, baseRev: number, pending: readonly Transa
       leftOnly(positions, local.data.steps, schema, acknowledged)
       continue
     }
-    if ((restored || tx.mode === 'compensation') && tx.baseRev !== revision) {
+    if ((restored || tx.mode !== undefined) && tx.baseRev !== revision) {
       rejectedTxs.push(rejected(tx.txId, tx.ops[0]!.opId, { code: 'revision_changed' }))
       leftOnly(positions, local.data.steps, schema, false)
       continue

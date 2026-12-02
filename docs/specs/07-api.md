@@ -293,6 +293,8 @@ Aynı aktör ve aynı işlem girdisi `txId` ile ilk makbuzu tekrar alır. İste�
 
 Geri al ve yinele grupları `mode: 'compensation'` taşır. Sunucu erişilebilir geçmişte eski bir `baseRev` gördüğünde `200` ile `applied: []` ve `rejected` içinde ilk op için `revision_changed` döndürür. Hook grup içeriğini değiştirirse `compensation_modified` döner. Ret makbuzu da tekrar gönderimde aynı sonucu verir. Güncel revizyonda oluşturulacak yeni deneme yeni bir `txId` kullanır.
 
+Bağlı blok güncellemesi gibi revizyona bağlı kullanıcı onayları `mode: 'exact'` kullanır. Aynı revizyon ve replay koşulları uygulanır. Hook içeriği değiştirirse `transaction_modified` ret makbuzu döner. Biçim HTTP ve realtime işlem yolunda ortaktır. Bkz. [ADR 0268](../adr/0268-exact-draft-revision.md).
+
 `GET /api/v1/registry` yanıtı `{ fields, validators, functions, blocks }` biçimindedir. Alanlar `id, kind, version, category, icon, label, propsSchema, defaultProps, ai` ve eklenti tanımladıysa `pii`, validator'lar `id, kind, paramsSchema, messageKey?`, fonksiyonlar `id, name, signature` taşır. Fonksiyon imzasında dönüş tipi parametrelere göre hesaplanıyorsa `returns: "unknown"` döner. Blok `id, source, label, description?, category?, version?, fragment` taşır. Tenant bloklarında güncel sürüm seçilir. Tenant kapsamı `forms:read` ister. `?workspaceId=` ile katalog açıldığında aynı izin etkin çalışma alanı kapsamında çözülür.
 
 Form kütüphanesi satırları detay bağlantısına ek olarak çalışma alanında yetkiye uygun düzenleyici bağlantısı sunar. Oluşturma bildirimi aynı bağlantıyı içerir. Bkz. [ADR 0162](../adr/0162-open-editor-from-form-library.md).

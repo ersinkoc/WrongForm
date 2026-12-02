@@ -178,6 +178,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serializes draft revis
         rev: 1_027, applied: [], transformed: [], rejected: [{ opId: 'rewrite-undo', code: 'compensation_modified' }],
       })
 
+      const exact = (baseRev: number, txId: string, opId: string, actor = session) => request('/ops', { actor, body: {
+        baseRev, tx: { txId, source: 'user', mode: 'exact', ops: [{ ...later, opId, op: { ...later.op, value: false } }] },
+      } })
+      const race = [(baseRev: number) => exact(baseRev, 'first-exact', 'first-exact'),
+        (baseRev: number) => exact(baseRev, 'second-exact', 'second-exact', secondSession)]
+      const races = await Promise.all(race.map(send => send(1_027).then(response => read(response))))
+      const accepted = races.filter(result => v.object({ rejected: v.array(v.unknown()).max(0) }).safeParse(result).success)
+      expect(accepted).toMatchObject([{ rev: 1_028, applied: [expect.objectContaining({ rev: 1_028 })], rejected: [] }])
+      expect(races.find(result => result !== accepted[0])).toMatchObject({ rev: 1_028, applied: [], transformed: [], rejected: [
+        { opId: expect.any(String), code: 'revision_changed' },
+      ] })
+      expect(await Promise.all(race.map(send => send(1_027).then(response => read(response))))).toEqual(races)
+      expect(await read(await exact(1_028, 'modified-exact', 'rewrite-undo'))).toEqual({
+        rev: 1_028, applied: [], transformed: [], rejected: [{ opId: 'rewrite-undo', code: 'transaction_modified' }],
+      })
+      expect(await read(await exact(1_028, 'vetoed-exact', 'veto'), 409)).toMatchObject({ code: 'conflict.fixture_veto' })
+      expect(await read(await request('/draft'))).toMatchObject({ rev: 1_028, schema: { print: { showEmpty: false } } })
+
       const anotherTenant = newId('tnt')
       const anotherWorkspace = newId('ws')
       const unpublishedForm = newId('frm')
@@ -250,7 +268,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serializes draft revis
         expect(await revisions(anotherTenant, recentForm)).toEqual([3, 4, 5, 6])
         expect(await revisions(tenant, unpublishedForm)).toEqual([1, 2, 3, 4, 5, 6])
         await tick('unlocked')
-        expect(await revisions(tenant, form)).toEqual([21, 22, 23, 1025, 1026, 1027])
+        expect(await revisions(tenant, form)).toEqual([21, 22, 23, 1025, 1026, 1027, 1028])
         expect(await database.withTenant(tenant, sql => sql.query("SELECT DISTINCT tenant_id FROM core.form_pruned_op_ids")))
           .toEqual([{ tenant_id: tenant }])
         expect(await pool.query('SELECT count(*)::int AS count FROM core.form_pruned_op_ids')).toEqual([{ count: 22 }])
@@ -261,7 +279,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serializes draft revis
         expect(await pool.query('SELECT * FROM core.form_versions ORDER BY id')).toEqual(versionsBefore)
         expect(await read(await request('/ops?sinceRev=1'), 409)).toMatchObject({ code: 'conflict.resync_required' })
         expect(await read(await submit(0, 'insert-0', firstBodies[0] ?? []))).toEqual(receipts[0])
-        expect(await read(await submit(1027, 'reuse-pruned-id', [flag('insert-0')]), 409)).toMatchObject({ code: 'conflict.form_operation' })
+        expect(await read(await submit(1028, 'reuse-pruned-id', [flag('insert-0')]), 409)).toMatchObject({ code: 'conflict.form_operation' })
       } finally { await enabled.worker.stop() }
       const restored = await runWorker(false)
       try { expect(await schedules()).toEqual([]) } finally { await restored.worker.stop() }

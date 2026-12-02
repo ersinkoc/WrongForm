@@ -312,6 +312,34 @@ test('guards a queued undo against an unseen remote commit and lets the user ret
   } finally { stop() }
 })
 
+test('requires a clean local queue and a current server revision for confirmed edits', async () => {
+  const schema = draft()
+  const server = authority(schema)
+  const rejected: BuilderRejection[] = []
+  const store = createBuilderStore({ schema, rev: 0, onRejected: error => rejected.push(error) })
+  store.dispatch([label('nd_01', 'Confirmed block')], { mode: 'exact' })
+  store.dispatch([set(true)], { mode: 'exact' })
+  expect(store.getSnapshot().pending).toMatchObject([{ baseRev: 0, mode: 'exact' }])
+  expect(rejected.map(error => error.code)).toEqual(['revision_changed'])
+  await remote(server, 'separate-edit', [label('nd_02', 'Other editor')])
+  const stop = store.connect(server.transport)
+  try {
+    await expect.poll(() => store.getSnapshot().rev).toBe(1)
+    expect(store.getSnapshot().schema).toEqual(server.schema())
+    expect(store.getSnapshot().pending).toEqual([])
+    expect(rejected.map(error => error.code)).toEqual(['revision_changed', 'revision_changed'])
+    store.dispatch([label('nd_01', 'Confirmed block')], { mode: 'exact' })
+    await expect.poll(() => store.getSnapshot().rev).toBe(2)
+    expect(server.submissions.at(-1)).toMatchObject({ baseRev: 1, mode: 'exact' })
+    expect(server.schema().nodes.nd_01?.label?.en).toBe('Confirmed block')
+    expect(store.canUndo()).toBe(true)
+    store.undo()
+    await expect.poll(() => store.getSnapshot().rev).toBe(3)
+    expect(server.schema().nodes.nd_01?.label?.en).toBeUndefined()
+    expect(server.schema().nodes.nd_02?.label?.en).toBe('Other editor')
+  } finally { stop() }
+})
+
 test('restores a deletion next to surviving siblings and retains remote work inside a locally inserted subtree', async () => {
   const schema = draft()
   const server = authority(schema)

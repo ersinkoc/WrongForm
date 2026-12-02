@@ -133,7 +133,8 @@ export function createDraftService(kernel: DraftKernel) {
         }
         const history = await readDraftHistory(tx, scope.tenantId, formId, baseRev, draft.rev)
         if (history.some(item => item.txId === input.txId)) return resync()
-        if (input.mode === 'compensation' && baseRev !== draft.rev) {
+        const exactRevision = input.mode !== undefined
+        if (exactRevision && baseRev !== draft.rev) {
           return reject({ opId: input.ops[0]!.opId, code: 'revision_changed' })
         }
         const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
@@ -146,10 +147,10 @@ export function createDraftService(kernel: DraftKernel) {
           return reject({ opId, code: error.code, ...(error.path && { path: [...error.path] }) })
         }
         const ops = projected.data.transaction.ops
-        const envelopes = await beforeApply(kernel, scope, formId, draft, input.mode === 'compensation' ? structuredClone(ops) : ops, enabled)
+        const envelopes = await beforeApply(kernel, scope, formId, draft, exactRevision ? structuredClone(ops) : ops, enabled)
         const originals = new Map(input.ops.map(({ opId, op }) => [opId, op]))
         const transformed = envelopes.filter(({ opId, op }) => !isDeepStrictEqual(originals.get(opId), op)).map(({ opId }) => opId)
-        if (input.mode === 'compensation' && transformed[0]) return reject({ opId: transformed[0], code: 'compensation_modified' })
+        if (exactRevision && transformed[0]) return reject({ opId: transformed[0], code: input.mode === 'compensation' ? 'compensation_modified' : 'transaction_modified' })
         const commit = prepareCommit(draft, input.txId, envelopes, registry)
         await writeCommit(tx, scope, formId, input, commit)
         const receipt = { rev: commit.rev, applied: publicHistory(commit.rows), transformed, rejected: [] }

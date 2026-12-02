@@ -50,7 +50,7 @@ export const opSchema = v.json(v.discriminatedUnion('kind', [
 ]))
 
 export const opEnvelopeSchema = v.strictObject({ opId: identifier, op: opSchema })
-export const transactionModeSchema = v.literal('compensation').exactOptional()
+export const transactionModeSchema = v.enum(['compensation', 'exact']).exactOptional()
 const transactionShape = v.strictObject({
   txId: identifier, baseRev: index, source: v.enum(['user', 'ai', 'mcp', 'system', 'import']),
   label: v.string().exactOptional(), mode: transactionModeSchema, ops: v.array(opEnvelopeSchema).min(1),

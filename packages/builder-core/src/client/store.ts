@@ -40,6 +40,7 @@ export interface BuilderStoreOptions {
 export interface DispatchOptions {
   readonly label?: string
   readonly source?: Transaction['source']
+  readonly mode?: 'exact'
 }
 
 export interface PasteOptions extends DispatchOptions {
@@ -255,9 +256,13 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     })
   }
 
-  function enqueue(ops: readonly Op[], { label, source = 'user' }: DispatchOptions, historyChange?: HistoryChange) {
+  function enqueue(ops: readonly Op[], { label, source = 'user', mode }: DispatchOptions, historyChange?: HistoryChange) {
     if (!ops.length) return
     const txId = newId('tx')
+    if (mode === 'exact' && snapshot.pending.length > 0) {
+      onRejected?.({ txId, opId: newId('op'), code: 'revision_changed' })
+      return
+    }
     let updated = snapshot.schema
     const envelopes: OpEnvelope[] = []
     for (const op of ops) {
@@ -281,8 +286,9 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
     const description = label?.replace(/[\uD800-\uDFFF]/gu, '\uFFFD')
     const caption = description && description.length > MAX_DRAFT_LABEL_LENGTH
       ? [...description].slice(0, MAX_DRAFT_LABEL_LENGTH).join('') : description
+    const transactionMode = historyChange ? 'compensation' : mode
     const tx: Transaction = { txId, baseRev: snapshot.rev, source, ops: envelopes, ...(caption !== undefined && { label: caption }),
-      ...(historyChange && { mode: 'compensation' as const }) }
+      ...(transactionMode !== undefined && { mode: transactionMode }) }
     if (historyChange) compensation = { ...historyChange, submissionId: txId }
     publish({ ...snapshot, schema: updated, pending: [...snapshot.pending, tx], selection: activeSelection(updated, snapshot.selection) })
     schedule()
