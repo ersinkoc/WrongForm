@@ -245,11 +245,42 @@ interface ThemeTokens {
 
 ### P3-T01 — Access link'ler ve link çözümleme
 - [ ] Durum
-- Bağımlılık: Faz 2
+- Bağımlılık: Faz 2, P3-T01a, P3-T01b, P3-T01c, P3-T01d, P3-T01e
 - Referans: §2.1, `03 §6`, `07 §3, §4.5`
-- Dosyalar: `apps/server/src/services/links/*`, migration (access_links), `apps/admin/src/pages/forms/links/*`
-- İş: link CRUD, otomatik public link, token üretimi, toplu kişiye özel link (CSV/JSON, e-posta ile gönderim opsiyonel), link çözümleme ve kapalı durum sayfaları. Link listesi UI kopyalama ve QR kodu sunar. QR kodu için Faz 1’de eklenen `packages/ui/src/qr.ts` kullanılır. Faz 4 de aynı üreticiyi kullanır.
-- Kabul kriterleri: Süresi dolmuş, kapalı, limiti dolmuş, iptal edilmiş linklerin her biri doğru durumu verir; tek kullanımlık link ikinci gönderimi reddeder.
+- İş: Bağlantı oluşturma, yönetim ve anonim çözümleme. Tek kullanımlık bağlantı ikinci kullanımı kabul etmez.
+
+### P3-T01a — Varsayılan public bağlantı ve kayıt modeli
+- [x] Durum
+- Bağımlılık: Faz 2
+- Referans: §2.1, `03 §6`, ADR 0302
+- Dosyalar: `packages/kernel/migrations/0028_access_links.sql`, Drizzle modeli, migration ve PostgreSQL testleri
+- İş: Eski kayıtları doldur. Yeni form ve slug değişimini aynı transaction'da bağla. Tenant RLS ve tür kısıtlarını ekle.
+- Kabul kriterleri: Eski ve yeni formlar birer public bağlantı alır. Slug değişimi bağlantı kimliğini ve kullanım durumunu korur. Aynı slug iki tenant'ta çalışır.
+- Doğrulama: Önceki 27 migration üzerinde kayıtlı iki tenant yükseltildi. Yeni kayıt, adres değişimi, çapraz tenant sınırı, token özeti ve tek kullanım kısıtları gerçek PostgreSQL'de sınandı. 12 hedef test, 1.701 genel test, SDK API raporu ve Drizzle şema eşlemesi geçti.
+
+### P3-T01b — Anonim çözümleme ve tek kullanım
+- [ ] Durum
+- Bağımlılık: P3-T01a
+- Referans: §2.1, `03 §6`, ADR 0302
+- İş: Tenant veya token özetiyle bağlantıyı bul. Yayın, açılış, son kullanma, iptal ve limit durumlarını ayır. Son kullanım hakkını transaction içinde atomik ayır.
+
+### P3-T01c — Yönetim API'si ve toplu bağlantılar
+- [ ] Durum
+- Bağımlılık: P3-T01a
+- Referans: §2.1, `07 §4.5`
+- İş: Çalışma alanı izinli liste, oluşturma, güncelleme ve iptal. CSV ve JSON alıcılarından kişiye özel bağlantı üret. Bildirim isteği gönderilmişse teslim işini bağla.
+
+### P3-T01d — Formun paylaşım arayüzü
+- [ ] Durum
+- Bağımlılık: P3-T01c
+- Referans: §2.1, `07 §4.5`, ADR 0132
+- İş: Linki kopyala, QR kodunu göster, süre ve kullanım sınırını yönet. Toplu bağlantıları indir.
+
+### P3-T01e — Public adresler ve erişim durumları
+- [ ] Durum
+- Bağımlılık: P3-T01b
+- Referans: §2.1, `07 §3`
+- İş: Public slug ve token adreslerini anonime aç. Kapalı form mesajı ve hatalı bağlantı durumlarını sun. Respondent kabuğu P3-T03 ile bağlanır.
 
 ### P3-T02 — Respondent oturumları, draft, devam, OTP
 - [ ] Durum

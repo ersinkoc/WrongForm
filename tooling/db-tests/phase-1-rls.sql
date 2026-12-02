@@ -18,8 +18,12 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 37 THEN
-    RAISE EXCEPTION 'The core migrations must create 37 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 38 THEN
+    RAISE EXCEPTION 'The core migrations must create 38 tables';
+  END IF;
+  IF has_table_privilege('wrongform_app', 'core.access_links', 'DELETE') OR
+     has_column_privilege('wrongform_app', 'core.access_links', 'token_hash', 'UPDATE') THEN
+    RAISE EXCEPTION 'Tenant connection can delete links or rewrite their digests';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.form_ops', 'DELETE') OR
      has_table_privilege('wrongform_app', 'core.form_pruned_op_ids', 'INSERT,UPDATE,DELETE') THEN

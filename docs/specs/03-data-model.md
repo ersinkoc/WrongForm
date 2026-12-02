@@ -289,9 +289,11 @@ Form sürümleri tenant RLS ile okunur ve eklenir. Uygulama rolü bir sürümü 
 
 ## 6. Doldurma ve submission'lar (Faz 3)
 
+Formun varsayılan public bağlantısı form satırıyla aynı transaction'da oluşturulur. Slug değişimi aynı bağlantının adresini günceller. Eski formlar migration sırasında bağlanır. Bkz. [ADR 0302](../adr/0302-default-form-access-link.md).
+
 ```sql
 core.access_links (
-  id text PK, tenant_id text NOT NULL, form_id text NOT NULL REFERENCES core.forms,
+  id text PK, tenant_id text NOT NULL, form_id text NOT NULL,
   kind text NOT NULL CHECK (kind IN ('public','single_use','personal','expiring')),
   slug text,                           -- public: okunabilir, (tenant_id, slug) tekil
   token_hash text UNIQUE,              -- diğerleri: tahmin edilemez token
@@ -299,9 +301,13 @@ core.access_links (
   recipient jsonb,                     -- personal: {email, name}
   max_submissions int, used_count int NOT NULL DEFAULT 0,
   opens_at timestamptz, closes_at timestamptz,
-  status text NOT NULL DEFAULT 'active', created_by text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, slug)
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'revoked')),
+  created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, slug), UNIQUE (tenant_id, id),
+  FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
 )
+-- Her form için bir public bağlantı. Public satır slug, diğer satırlar yalnız token özeti taşır.
+-- Single-use sınırı 1. Expiring satırında kapanış zamanı zorunlu.
 core.respondent_sessions (
   id text PK, tenant_id text NOT NULL, form_id text NOT NULL, form_version_id text NOT NULL,
   link_id text NOT NULL REFERENCES core.access_links,
