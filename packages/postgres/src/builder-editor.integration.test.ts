@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.29.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.30.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.3.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
@@ -1452,6 +1452,68 @@ async function checkSignatureField(page: Page, canvas: Locator, saved: Locator, 
   expect((await savedEditorDraft(remote)).rev).toBe(drafted.rev)
 }
 
+async function checkDrawingField(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add Drawing', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const initial = await savedEditorDraft(remote)
+  const field = Object.values(initial.schema.nodes).find(node => node.type === 'core-fields/drawing') ?? expect.unreachable()
+  await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+  const width = page.getByRole('spinbutton', { name: 'Canvas width (px)', exact: true })
+  const height = page.getByRole('spinbutton', { name: 'Canvas height (px)', exact: true })
+  const apply = page.getByRole('button', { name: 'Apply options', exact: true })
+  await width.fill('63')
+  await apply.click()
+  await browserExpect(width).toHaveValue('63')
+  await browserExpect(page.getByRole('alert')).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(initial.rev)
+  await width.fill('560')
+  await height.fill('280')
+  await apply.click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[field.id]?.props).toEqual({ width: 560, height: 280 })
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[field.id]?.props).toEqual(field.props)
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[field.id]?.props).toEqual({ width: 560, height: 280 })
+  await page.getByRole('button', { name: 'Add page', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.pages.length).toBe(2)
+  const drafted = await savedEditorDraft(remote)
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  await preview.getByRole('button', { name: 'Test form flow', exact: true }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const changes: string[] = []
+  page.on('request', request => { if (!['GET', 'HEAD'].includes(request.method())) changes.push(request.method()) })
+  await preview.getByRole('button', { name: 'Add drawing', exact: true }).press('Enter')
+  const drawing = page.getByRole('dialog', { name: 'Add drawing', exact: true })
+  const pad = drawing.getByRole('img', { name: 'Drawing area', exact: true })
+  const bounds = await drawing.boundingBox()
+  expect(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390).toBe(true)
+  await browserExpect(pad).toHaveAttribute('width', '560')
+  await pad.press('Space')
+  await pad.press('Shift+ArrowLeft')
+  await pad.press('Shift+ArrowUp')
+  await pad.press('Space')
+  const save = drawing.getByRole('button', { name: 'Save drawing', exact: true })
+  await browserExpect(save).toBeEnabled()
+  await drawing.getByRole('button', { name: 'Clear drawing', exact: true }).press('Enter')
+  await browserExpect(save).toBeDisabled()
+  await pad.press('Space')
+  await pad.press('Shift+ArrowRight')
+  await save.click()
+  const thumbnail = preview.getByRole('img', { name: 'Saved drawing', exact: true })
+  await browserExpect(thumbnail).toHaveAttribute('data-preview-width', '560')
+  await browserExpect(thumbnail).toHaveAttribute('data-preview-height', '280')
+  await preview.getByRole('button', { name: 'Continue', exact: true }).click()
+  await browserExpect(thumbnail).toHaveCount(0)
+  await preview.getByRole('button', { name: 'Back one page', exact: true }).click()
+  await browserExpect(thumbnail).toHaveAttribute('data-preview-height', '280')
+  await preview.getByRole('button', { name: 'Remove drawing', exact: true }).click()
+  await browserExpect(preview.getByRole('button', { name: 'Add drawing', exact: true })).toBeFocused()
+  expect(changes).toEqual([])
+  expect((await savedEditorDraft(remote)).rev).toBe(drafted.rev)
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
@@ -1468,6 +1530,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'field type'], ['vite', 'field type'],
   ['production', 'node settings'], ['vite', 'node settings'],
   ['production', 'signature field'], ['vite', 'signature field'],
+  ['production', 'drawing field'], ['vite', 'drawing field'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -1641,6 +1704,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'signature field') {
             await checkSignatureField(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'drawing field') {
+            await checkDrawingField(page, draft, remote)
             expect(errors).toEqual([])
             return
           }

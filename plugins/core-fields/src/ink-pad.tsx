@@ -1,6 +1,6 @@
 import { Button, TrashIcon } from '@wrongform/ui'
 import { useId, useRef, useState } from 'react'
-import type { PointerEvent } from 'react'
+import type { PointerEvent, ReactNode } from 'react'
 
 type Point = { readonly x: number; readonly y: number }
 type Stroke = Point[]
@@ -19,7 +19,7 @@ function paint(context: CanvasRenderingContext2D, color: string, start: Point, e
   context.stroke()
 }
 
-export function InkPad({ width, height, color, label, instructions, undo, clear, disabled, canvas, setInk }: {
+export function InkPad({ width, height, color, label, instructions, undo, clear, disabled, canvas, setInk, background }: {
   readonly width: number
   readonly height: number
   readonly color: string
@@ -30,6 +30,7 @@ export function InkPad({ width, height, color, label, instructions, undo, clear,
   readonly disabled: boolean
   readonly canvas: { current: HTMLCanvasElement | null }
   readonly setInk: (ink: boolean) => void
+  readonly background?: ReactNode
 }) {
   const help = useId()
   const draft = useRef<Stroke[]>([])
@@ -87,10 +88,11 @@ export function InkPad({ width, height, color, label, instructions, undo, clear,
   }
 
   return <div className="grid min-w-0 gap-2">
-    <div className="relative min-w-0">
+    <div className="relative w-full min-w-0 justify-self-center rounded-xl bg-white" style={{ maxInlineSize: `${width / height * 54}dvh` }}>
+      {background}
       <canvas ref={canvas} width={width} height={height} role="img" tabIndex={disabled ? -1 : 0}
         aria-label={label} aria-describedby={help} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Space"
-        className="block h-auto w-full touch-none cursor-crosshair rounded-xl border border-(--wf-color-border) bg-white focus-visible:outline-2 focus-visible:outline-(--wf-color-primary)"
+        className="relative block h-auto w-full touch-none cursor-crosshair rounded-xl border border-(--wf-color-border) focus-visible:outline-2 focus-visible:outline-(--wf-color-primary)"
         onPointerDown={event => {
           if (disabled || event.button !== 0 || !event.isPrimary || pointer.current !== null) return
           pointer.current = event.pointerId

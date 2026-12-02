@@ -732,7 +732,7 @@ interface AiProviderDef {
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
-- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8, P2-T07b9, P2-T07b10, P2-T07b12
+- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8, P2-T07b9, P2-T07b10, P2-T07b11, P2-T07b12
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
@@ -828,6 +828,15 @@ interface AiProviderDef {
 - İş: Çizilen imzayı düzenle, son izi geri al ve kaydet. Yapılandırma izin verirse ad yazma seçeneği sun. Kalem rengini ayarla ve yerel form akışında imzayı göster.
 - Kabul kriterleri: İmza hassas alan olarak başlar. Hem çizim hem yazı PNG cevabı oluşturur. Çizim zorunluysa yazı seçeneği görünmez. Fare, dokunma ve klavye aynı çizim yüzeyini kullanır. Kaydedilmiş cevap değişiklik ve iptal arasında korunur. Sayfaya dönüldüğünde küçük resim görülür, imza ağı kullanmaz.
 - Doğrulama: Dört üretim/Vite Chromium koşusu imza ve görüntü alanlarını sınadı. Yazılı imza, fare ve dokunma çizimi, klavyeyle çizim ve geri alma, mobil pencere, iptalde saklı cevabın korunması ve sayfalar arası küçük resim doğrulandı. `pnpm verify --maxWorkers=2` ana çalıştırmasında 1.591 test, core-fields conformance, SDK API denetimi ve 88 gerçek PostgreSQL testi geçti. PostgreSQL koşusu görsel regresyonlarını ve tam çalışma alanı senaryosunu kapsadı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07b11 — Çizim alanı ve düzenlenebilir tuval
+- [x] Durum
+- Bağımlılık: P2-T07b10, P2-T09a, P2-T12a
+- Referans: §2.6, §2.9, `04 §7`, `06 §8`, ADR 0248
+- Dosyalar: core-fields çizim şeması ve renderer, ortak çizim yüzeyi ve yerel yakalama, yönetim çevirileri, dağıtım kilidi ve testler
+- İş: Çizim alanını ekle, tuval boyutlarını ayarla, çizgiyi geri al ve PNG yanıtını kaydet. Artalan başvurusu olduğunda oturumun erişebildiği görseli çizimin altında göster.
+- Kabul kriterleri: Boyut değişiklikleri taslak geçmişini kullanır ve geçersiz değer saklanmaz. Fare, dokunma ve klavye aynı tuvali kullanır. Kaydedilen PNG ayarlanan boyutları taşır. Erişilebilir artalan çizime katılır. Ekran daraldığında tuval taşmaz, form akışında önceki sayfaya dönüşte kayıtlı küçük resim görünür.
+- Doğrulama: İki doğrudan test ve altı üretim/Vite Chromium koşusu çizim, imza ve görsel akışlarını sınadı. Çizim boyutu, geçersiz ayar, geri alma, tuval temizliği, 390 piksel görünüm, küçük resim ve değişmeyen taslak revizyonu doğrulandı. Ayrı Chromium testi 800×400 PNG içinde hem artalan hem de çizgi pikselini okudu. `pnpm verify --maxWorkers=2` ana çalıştırmasında 1.596 test, SDK API denetimi, core-fields conformance ve 92 gerçek PostgreSQL testi geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b12 — E-posta, tarih ve dosya doğrulayıcıları
 - [x] Durum

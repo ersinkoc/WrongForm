@@ -290,6 +290,8 @@ Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt 
 
 `core-fields/signature` imza görünümünü PNG `FileRef` olarak saklar. Alan taslağa hassas olarak eklenir. `penColor` altı basamaklı RGB hex rengidir. `requireDrawn` öntanımlı kapalıdır. Bu seçeneğin açılması klavyeyle ad yazma seçeneğini gizler. Kaydetme işlemi başlamadan önce yazı ve çizim yalnız düzenleme yüzeyinde kalır. Bkz. [ADR 0246](../adr/0246-signature-field.md).
 
+`core-fields/drawing` aynı yerel çizim yüzeyini 64–2048 piksel aralığında ayarlanabilen genişlik ve yükseklikle kullanır. Varsayılan boyut 720×360 pikseldir. `background` isteğe bağlı görsel `FileRef`'idir. Oturumda mevcut olan artalan kaydedilen PNG'ye katılır. Bkz. [ADR 0248](../adr/0248-drawing-field.md).
+
 Hesaplanan alanın görünümü saklanan değeri değiştirmez. Gizli görünüm, formun yerleşimine eklenmez ve hesaplama diğer alanlara açık kalır. Bkz. [ADR 0237](../adr/0237-computed-field.md).
 
 `core-fields/file` dosya sayısını, dosya başına MiB sınırını ve uzantı veya MIME kabul listesini denetler. Tasarım önizlemesi geçici dosya metadata'sıyla seçim ve kaldırmayı destekler. Bkz. [ADR 0238](../adr/0238-file-field-preview.md).

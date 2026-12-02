@@ -5,6 +5,7 @@ import { computedField } from './types/computed.js'
 import { dateField } from './types/date.js'
 import { dateRangeField } from './types/daterange.js'
 import { dateTimeField } from './types/datetime.js'
+import { drawingField } from './types/drawing.js'
 import { emailField } from './types/email.js'
 import { fileField } from './types/file.js'
 import { imageField } from './types/image.js'
@@ -51,6 +52,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(fileField)
   fields.register(imageField)
   fields.register(signatureField)
+  fields.register(drawingField)
   fields.register(phoneField)
   fields.register(toggleField)
   fields.register(checkboxField)

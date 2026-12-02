@@ -1,20 +1,24 @@
 import { useEffect, useRef } from 'react'
 
-export function LocalImagePreview({ blob, label, width, height, className }: {
+export function LocalImagePreview({ blob, label, width, height, className, surface, scaleToFit = false }: {
   readonly blob: Blob
-  readonly label: string
+  readonly label?: string
   readonly width: number
   readonly height: number
   readonly className: string
+  readonly surface?: { current: HTMLCanvasElement | null }
+  readonly scaleToFit?: boolean
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
+  const local = useRef<HTMLCanvasElement>(null)
+  const canvas = surface ?? local
   useEffect(() => {
     let active = true
     void createImageBitmap(blob).then(bitmap => {
       try {
         const surface = canvas.current
         if (!active || !surface) return
-        const scale = Math.min(1, width / bitmap.width, height / bitmap.height)
+        const fit = Math.min(width / bitmap.width, height / bitmap.height)
+        const scale = scaleToFit ? fit : Math.min(1, fit)
         const drawnWidth = Math.max(1, Math.round(bitmap.width * scale))
         const drawnHeight = Math.max(1, Math.round(bitmap.height * scale))
         const context = surface.getContext('2d')
@@ -26,6 +30,6 @@ export function LocalImagePreview({ blob, label, width, height, className }: {
       } finally { bitmap.close() }
     }).catch(() => undefined)
     return () => { active = false }
-  }, [blob, width, height])
-  return <canvas ref={canvas} width={width} height={height} role="img" aria-label={label} className={className} />
+  }, [blob, canvas, width, height, scaleToFit])
+  return <canvas ref={canvas} width={width} height={height} role={label ? 'img' : undefined} aria-label={label} aria-hidden={!label || undefined} className={className} />
 }
