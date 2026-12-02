@@ -1,4 +1,4 @@
-import { formCommentPageSchema, formCommentSchema } from '@wrongform/builder-core'
+import { formCommentCountsSchema, formCommentPageSchema, formCommentSchema } from '@wrongform/builder-core'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createFormCommentRoutes, createHttpApp, createSessionAuthenticator } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -57,6 +57,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps form comment thr
           ...(body && { body: JSON.stringify(body) }),
         }))
       expect((await request(hiddenForm, 'GET')).status).toBe(403)
+      expect((await request(hiddenForm, 'GET', '/counts')).status).toBe(403)
       expect((await request(foreign, 'GET')).status).toBe(404)
       expect((await request(formId, 'POST', '', { body: 'Missing', anchor: { nodeId: newId('nd') } })).status).toBe(422)
       const body = { body: '  Explain the name field to @reviewers.  ', anchor: { nodeId } }
@@ -79,6 +80,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps form comment thr
       expect((await request(formId, 'PATCH', `/${reply.id}`, { resolved: true })).status).toBe(404)
       const anotherResponse = await request(formId, 'POST', '', { body: 'Check the title.', anchor: { pageId: originalPage.id } })
       expect(anotherResponse.status).toBe(201)
+      const counts = async () => formCommentCountsSchema.parse(await (await request(formId, 'GET', '/counts')).json())
+      expect(await counts()).toEqual({ total: 2, nodes: { [nodeId]: 1 } })
       const another = formCommentSchema.parse(await anotherResponse.json())
       const firstPage = formCommentPageSchema.parse(await (await request(formId, 'GET', '?limit=1')).json())
       expect(firstPage.items.map(item => item.id)).toEqual([root.id])
@@ -91,6 +94,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps form comment thr
       await saveDraft(blank, 6)
       const resolve = async (value: boolean) => formCommentSchema.parse(await (await request(formId, 'PATCH', `/${root.id}`, { resolved: value })).json())
       const solved = await resolve(true)
+      expect(await counts()).toEqual({ total: 1, nodes: {} })
       expect(solved).toMatchObject({ resolvedAt: expect.any(String), anchorUnavailable: true })
       expect(await resolve(true)).toEqual(solved)
       expect(await resolve(false)).toMatchObject({ resolvedAt: null, anchorUnavailable: true })

@@ -641,6 +641,63 @@ async function checkInspectorCoverage(page: Page, canvas: Locator, saved: Locato
   expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
 }
 
+async function checkCommentPanel(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  const open = (view: Page) => view.getByRole('button', { name: 'Comments', exact: true })
+  const dialog = (view: Page) => view.getByRole('dialog', { name: 'Comments', exact: true })
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  const label = page.getByRole('textbox', { name: 'Field label', exact: true })
+  await label.fill('Approval reason')
+  await label.press('Enter')
+  await expect.poll(async () => Object.values((await savedEditorDraft(remote)).schema.nodes).map(node => node.label?.en)).toContain('Approval reason')
+  await browserExpect(saved).toBeVisible()
+  const before = await savedEditorDraft(remote)
+  const field = Object.values(before.schema.nodes).find(node => node.label?.en === 'Approval reason') ?? expect.unreachable()
+  const second = await page.context().newPage()
+  try {
+    await second.setViewportSize({ width: 390, height: 844 })
+    await second.goto(page.url())
+    await open(second).click()
+    expect(await second.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+    await browserExpect(dialog(second).getByText('No comments yet', { exact: true })).toBeVisible()
+    await open(page).press('Enter')
+    const first = dialog(page)
+    await browserExpect(first.getByText('Comment on Approval reason', { exact: true })).toBeVisible()
+    const note = 'Please explain when approval is required.'
+    await first.getByRole('textbox', { name: 'Write a comment', exact: true }).fill(note)
+    await first.getByRole('button', { name: 'Post comment', exact: true }).press('Enter')
+    await browserExpect(dialog(second).getByText(note, { exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await browserExpect(first).toHaveCount(0)
+    await browserExpect(open(page)).toBeFocused()
+    const badge = canvas.getByRole('button', { name: 'Comments (1)', exact: true })
+    await browserExpect(badge).toBeVisible()
+    await badge.press('Enter')
+    await browserExpect(first.getByText('Comment on Approval reason', { exact: true })).toBeVisible()
+    await first.getByRole('button', { name: 'Replies', exact: true }).click()
+    const next = dialog(second)
+    await next.getByRole('button', { name: 'Replies', exact: true }).click()
+    await next.getByRole('textbox', { name: 'Reply', exact: true }).fill('I will add the requirement.')
+    await next.getByRole('button', { name: 'Send reply', exact: true }).press('Enter')
+    await browserExpect(first.getByText('I will add the requirement.', { exact: true })).toBeVisible()
+    await next.getByRole('button', { name: 'Resolve', exact: true }).click()
+    await browserExpect(first.getByText('Resolved', { exact: true })).toBeVisible()
+    await first.getByRole('button', { name: 'Approval reason', exact: true }).press('Enter')
+    await browserExpect(first).toHaveCount(0)
+    const card = canvas.getByRole('button', { name: 'Select Approval reason', exact: true })
+    await browserExpect(card).toBeFocused()
+    await browserExpect(badge).toHaveCount(0)
+    expect((await savedEditorDraft(remote)).rev).toBe(before.rev)
+
+    expect(await remote.submit({ txId: newId('tx'), baseRev: Number(before.rev), source: 'user',
+      ops: [{ opId: newId('op'), op: { kind: 'node.delete', nodeId: field.id } }],
+    }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rev: Number(before.rev + 1n), rejected: [] } })
+    await browserExpect(next.getByText('Context removed', { exact: true })).toBeVisible()
+    await browserExpect(next.getByText(note, { exact: true })).toBeVisible()
+    await browserExpect(next.getByText('I will add the requirement.', { exact: true })).toBeVisible()
+  } finally { await second.close() }
+}
+
 async function checkFormContent(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
   await page.getByRole('button', { name: 'Add Heading', exact: true }).press('Enter')
@@ -1964,6 +2021,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'repeats'], ['vite', 'repeats'],
   ['production', 'logic graph'], ['vite', 'logic graph'],
   ['production', 'inspector coverage'], ['vite', 'inspector coverage'],
+  ['production', 'comment panel'], ['vite', 'comment panel'],
   ['production', 'content blocks'], ['vite', 'content blocks'],
   ['production', 'validation rules'], ['vite', 'validation rules'],
   ['production', 'repeat uniqueness'], ['vite', 'repeat uniqueness'],
@@ -2031,7 +2089,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         await pool.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
         const grantId = newId('wsg')
         await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
-          SELECT $3, tenant_id, workspace_id, 'role', $4, ARRAY['forms:read','forms:edit','forms:publish'] FROM core.forms WHERE tenant_id = $1 AND id = $2`,
+          SELECT $3, tenant_id, workspace_id, 'role', $4, ARRAY['forms:read','forms:edit','forms:publish','forms:comment'] FROM core.forms WHERE tenant_id = $1 AND id = $2`,
         [tenantId, formId, grantId, roleId])
         const browser = await chromium.launch()
         try {
@@ -2102,6 +2160,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'inspector coverage') {
             await checkInspectorCoverage(page, canvas, draft, formId, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'comment panel') {
+            await checkCommentPanel(page, canvas, draft, remote)
             expect(errors).toEqual([])
             return
           }

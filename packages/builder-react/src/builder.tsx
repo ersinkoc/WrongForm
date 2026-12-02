@@ -2,9 +2,12 @@ import { createBuilderStore, emptyOperators, invalidValidatorExpressions, manage
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, LogicGraphNode, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
-import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, PulseIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
+import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, CommentIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, PulseIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { CanvasDragProvider, CanvasPaper, DesignCanvas } from './canvas.js'
+import { CommentPanel } from './comments/comment-panel.js'
+import type { CommentAnchor } from './comments/comment-panel.js'
+import { useFormComments } from './comments/use-comment-data.js'
 import { DraftCheck } from './draft-check.js'
 import { FieldDataKey } from './field-key.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
@@ -37,6 +40,7 @@ export interface BuilderProps {
   readonly validators?: readonly BuilderValidator[]
   readonly scenarioScope?: string
   readonly canEdit: boolean
+  readonly canComment?: boolean
   readonly canPublish: boolean
   readonly published?: boolean
   readonly locale: string
@@ -87,7 +91,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, scenarioScope, canEdit, canPublish, published = false, locale, t, translatePreview }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, scenarioScope, canEdit, canComment = false, canPublish, published = false, locale, t, translatePreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -96,6 +100,12 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }))
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const members = useSyncExternalStore(transport.subscribePresence, transport.getPresence, transport.getPresence)
+  const comments = useFormComments(transport)
+  const commentNodes = useMemo(() => new Map(Object.entries(comments.counts.nodes).map(([id, count]) => [id as NodeId, count])),
+    [comments.counts.nodes])
+  const [commentAnchor, setCommentAnchor] = useState<CommentAnchor>()
+  const commentOrigin = useRef<HTMLElement | null>(null)
+  const commentButton = useRef<HTMLButtonElement>(null)
   const compact = useSyncExternalStore(subscribeCompact, compactMode, () => false)
   const { schema, pending, recovery, selection } = snapshot
   const [requestedPage, setPage] = useState<PageId | null>(null)
@@ -478,6 +488,34 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     }
   }
 
+  function commentAt(anchor: CommentAnchor) {
+    commentOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setCommentAnchor(anchor)
+  }
+
+  function commentContext(anchor: CommentAnchor) {
+    if (!anchor) return undefined
+    if ('nodeId' in anchor) {
+      const node = schema.nodes[anchor.nodeId]
+      return node && label(node)
+    }
+    const index = schema.pages.findIndex(item => item.id === anchor.pageId)
+    if (index < 0) return undefined
+    const title = schema.pages[index]?.title
+    return title && paletteLabel(title, localeOfForm) || t('builder.page', { number: index + 1 })
+  }
+
+  function followComment(anchor: NonNullable<CommentAnchor>) {
+    setCommentAnchor(undefined)
+    if ('nodeId' in anchor) {
+      locate(anchor.nodeId)
+      requestAnimationFrame(() => { focusField(anchor.nodeId) })
+    } else {
+      choosePage(anchor.pageId)
+      requestAnimationFrame(() => { canvasRef.current?.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus() })
+    }
+  }
+
   function restartPreview(values?: PreviewScenario['values']) {
     setPreviewValues(values)
     bumpPreviewRun(previous => previous + 1)
@@ -556,6 +594,14 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 </Button>}
                 {edit && <FormLanguages settings={schema.settings} checkPrintLabel={checkPrintLabel} save={save} t={t}
                   scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes, fields, checkProperty: checkPropertyTranslation }} />}
+                <Button ref={commentButton} variant="secondary" aria-label={t('builder.comments')}
+                  aria-description={comments.counts.total ? t('builder.commentOpenCount', { count: comments.counts.total }) : undefined}
+                  onClick={() => commentAt(selected ? { nodeId: selected.id } : pageId ? { pageId } : null)}>
+                  <CommentIcon width={17} height={17} />{t('builder.comments')}
+                  {comments.counts.total > 0 && <span className="font-mono text-xs" aria-hidden="true">
+                    {comments.counts.total}
+                  </span>}
+                </Button>
                 <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
                   nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
               </div>
@@ -563,7 +609,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
                 {engine && page && <DesignCanvas key={page.id} pageId={page.id} nodes={layoutNodes} label={label}
                   schema={schema} engine={engine} registry={fieldRegistry} mode="design" locale={localeOfForm} t={t}
-                  uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick,
+                  uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick, comments: commentNodes, onComments: id => commentAt({ nodeId: id }),
                     ...(referencedField && { referenced: referencedField }) }} edit={edit} resize={resize}
                   multiplePages={schema.pages.length > 1} />}
                 {engine && !pageNodes.length && <div className={styles.blank}>
@@ -586,6 +632,13 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       <Tabs.Content value="logic" className={styles.modePanel}>
         <LogicGraphView schema={schema} registry={engineRegistry} locale={localeOfForm} selected={selected?.id ?? pageId} open={openGraphNode} t={t} />
       </Tabs.Content>
+
+      {commentAnchor !== undefined && <CommentPanel anchor={commentAnchor} anchorName={commentContext}
+        navigate={followComment} close={() => setCommentAnchor(undefined)} restoreFocus={() => {
+          const origin = commentOrigin.current
+          if (origin?.isConnected) origin.focus()
+          else commentButton.current?.focus()
+        }} transport={transport} canComment={canComment} locale={locale} epoch={comments.epoch} refresh={comments.refresh} t={t} />}
 
       <Tabs.Content value="preview" className={styles.modePanel}>
         <section className={styles.preview} aria-label={t('builder.preview')}>

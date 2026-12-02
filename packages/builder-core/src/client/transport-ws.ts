@@ -278,6 +278,7 @@ export function createWebSocketBuilderTransport({ createSocket = browserSocket, 
   return {
     checkDraft: http.checkDraft,
     publishDraft: http.publishDraft,
+    commentCounts: http.commentCounts,
     listComments: http.listComments,
     createComment: http.createComment,
     resolveComment: http.resolveComment,

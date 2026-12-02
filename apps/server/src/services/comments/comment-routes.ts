@@ -1,15 +1,16 @@
 import type { WrongformKernel } from '@wrongform/kernel'
 import {
-  commentIdSchema, createFormCommentSchema, formCommentPageSchema, formCommentSchema, updateFormCommentSchema,
+  commentIdSchema, createFormCommentSchema, formCommentCountsSchema, formCommentPageSchema, formCommentSchema, updateFormCommentSchema,
 } from '@wrongform/builder-core'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { loadDraft } from '../drafts/draft-history.js'
 import { requireFormPermission, withFormScope } from '../forms/form-access.js'
+import { loadForm } from '../forms/form-records.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
-import { createComment, listComments, resolveComment } from './comment-records.js'
+import { countComments, createComment, listComments, resolveComment } from './comment-records.js'
 
 const path = '/api/v1/forms/{id}/comments'
 const form: HttpParameter = { in: 'path', name: 'id', required: true, schema: formIdSchema }
@@ -20,6 +21,17 @@ const noStore = { 'Cache-Control': 'no-store' }
 export function createFormCommentRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   return [{
+    path: `${path}/counts`, method: 'get', operationId: 'countFormComments', summary: 'Count open comment threads',
+    authentication: 'required', parameters: [form], responses: { 200: { description: 'Open thread counts', schema: formCommentCountsSchema } },
+    async handler({ params }) {
+      const id = formIdSchema.parse(params.id)
+      const counts = await withScope(async (tx, scope) => {
+        await loadForm(tx, scope, id, 'forms:read')
+        return countComments(tx, scope.tenantId, id)
+      })
+      return jsonResponse(formCommentCountsSchema.parse(counts), 200, noStore)
+    },
+  }, {
     path, method: 'get', operationId: 'listFormComments', summary: 'List form threads or replies', authentication: 'required',
     parameters: [form, ...paging, parent], responses: { 200: { description: 'Comment page', schema: formCommentPageSchema } },
     async handler({ request, params }) {

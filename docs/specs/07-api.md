@@ -255,6 +255,8 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 
 `GET /api/v1/forms/:id/comments` ilgili formun kök yorumlarını sayfalar. `parentId` verilirse yalnız o kökün yanıtları döner. `POST` `{ body, anchor?: { nodeId } | { pageId } | null }` veya `{ body, parentId }` alır. Metin kırpıldıktan sonra 1–8.000 karakterdir. Form erişimi ve `forms:comment` yetkisi birlikte denetlenir. Kökün bağlamı canlı taslakta bulunmalıdır. Yanıt kökün kayıtlı bağlamını alır. Oluşturma `Idempotency-Key` destekler.
 
+Okuma yetkili `GET /api/v1/forms/:id/comments/counts`, `{ total, nodes }` döndürür. Yalnız açık kök yorumlar sayılır. `nodes` alan kimliklerine göre sayı taşır. Gövde ve yazar bilgisi bu yanıta girmez. Bkz. [ADR 0258](../adr/0258-builder-comment-panel.md).
+
 Yanıtlar `{ id, parentId, anchor, anchorUnavailable, authorId, authorName, body, resolvedAt, createdAt }` biçimindedir. `PATCH` kök için `{ resolved: boolean }` alır. Zaten aynı durumdaysa mevcut kayıt döner. Bağlamı kaldırılmış yorumlar listede görünür. Oluşturma ve çözüm değişiklikleri `form.comment_changed` outbox olayında yalnız yorum kimliğini taşır.
 
 Form meta verisi `{ id, workspaceId, slug, title, status, draftRev, currentVersionId, themeId, createdBy, createdAt, updatedAt }` biçimindedir. Liste yalnız okunabilir etkin çalışma alanlarındaki silinmemiş formları, kimliğe göre sayfalayarak döndürür. Belirli bir çalışma alanı filtresi açıkça yetkilendirilir. `q` başlık ve slug içinde büyük/küçük harften bağımsız düz metin arar. Aynı tenant içinde yetersiz çalışma alanı yetkisi 403, form bulunamadığında 404 döner.

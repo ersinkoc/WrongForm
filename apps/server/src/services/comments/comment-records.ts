@@ -33,6 +33,17 @@ async function getComment(tx: SqlExecutor, tenantId: string, formId: string, id:
   return readComment(row, schema)
 }
 
+export async function countComments(tx: SqlExecutor, tenantId: string, formId: string) {
+  const rows = await tx.query(`
+    SELECT c.anchor->>'nodeId' AS "nodeId", count(*)::int AS count FROM core.comments c
+    WHERE ${scopeFilter} AND c.parent_id IS NULL AND c.resolved_at IS NULL
+    GROUP BY c.anchor->>'nodeId'
+  `, [tenantId, formId])
+  const groups = v.array(v.strictObject({ nodeId: v.string().nullable(), count: v.number().int().min(0) })).parse(rows)
+  return { total: groups.reduce((sum, group) => sum + group.count, 0),
+    nodes: Object.fromEntries(groups.flatMap(group => group.nodeId ? [[group.nodeId, group.count]] : [])) }
+}
+
 export async function listComments(tx: SqlExecutor, tenantId: string, formId: string, schema: FormSchema,
   parentId: string | null, after: string | null, limit: number) {
   if (parentId) await getComment(tx, tenantId, formId, parentId, schema, true)

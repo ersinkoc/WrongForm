@@ -53,7 +53,7 @@ export { choiceListSchema, cropRatioSchema } from './client/catalog-properties.j
 export { hasLocale, localeSchema, textSchema } from '@wrongform/schema'
 export type { FieldNode, FormSchema, Node, NodeId, Option, PageId, Text, ValidationRef } from '@wrongform/schema'
 
-export { commentIdSchema, createFormCommentSchema, formCommentPageSchema, formCommentSchema, updateFormCommentSchema } from './client/comment-protocol.js'
-export type { CommentTransport, CreateFormComment, FormComment, FormCommentPage } from './client/comment-protocol.js'
+export { commentIdSchema, createFormCommentSchema, formCommentCountsSchema, formCommentPageSchema, formCommentSchema, updateFormCommentSchema } from './client/comment-protocol.js'
+export type { CommentTransport, CreateFormComment, FormComment, FormCommentCounts, FormCommentPage } from './client/comment-protocol.js'
 export { formLogicGraph } from './client/logic-graph.js'
 export type { LogicGraph, LogicGraphEdge, LogicGraphNode } from './client/logic-graph.js'

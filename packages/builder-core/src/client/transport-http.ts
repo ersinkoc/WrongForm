@@ -2,7 +2,7 @@ import { Err, Ok } from '@oxog/vld'
 import type { Result, v } from '@oxog/vld'
 import { createWrongformRequest, csrfFromCookie, WrongformApiError } from '@wrongform/sdk'
 import type { WrongformClientOptions } from '@wrongform/sdk'
-import { formCommentPageSchema, formCommentSchema } from './comment-protocol.js'
+import { formCommentCountsSchema, formCommentPageSchema, formCommentSchema } from './comment-protocol.js'
 import type { CommentTransport } from './comment-protocol.js'
 import { builderReceipt, draftCheckResultSchema, draftHistorySchema, draftReceiptSchema, draftResponseSchema } from './draft-protocol.js'
 import type { DraftCheckResult } from './draft-protocol.js'
@@ -51,6 +51,7 @@ export function createHttpBuilderTransport({ formId, csrfToken = browserCsrf, ..
     publishDraft: (input, key, signal) => decode(send(`${form}/publish`, 'POST', input, signal, {
       acceptStatus: 422, headers: { 'Idempotency-Key': key },
     }), formPublicationResponse),
+    commentCounts: signal => decode(send(`${comments}/counts`, 'GET', undefined, signal), formCommentCountsSchema),
     listComments: ({ parentId, cursor }, signal) => {
       const query = new URLSearchParams({ ...(parentId && { parentId }), ...(cursor && { cursor }) })
       return decode(send(query.size ? `${comments}?${query}` : comments, 'GET', undefined, signal), formCommentPageSchema)

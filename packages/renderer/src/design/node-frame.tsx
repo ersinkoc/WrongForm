@@ -1,5 +1,5 @@
 import type { ContainerNode, Node, NodeId } from '@wrongform/schema'
-import { Badge, FileIcon, IconButton, UsersIcon } from '@wrongform/ui'
+import { Badge, CommentIcon, FileIcon, IconButton, UsersIcon } from '@wrongform/ui'
 import type { ReactNode } from 'react'
 import type { FormViewProps } from '../form-view.js'
 import styles from '../renderer.module.css'
@@ -9,6 +9,7 @@ export interface FormDesignOptions {
   readonly referenced?: NodeId
   readonly ghosts?: ReadonlySet<NodeId>
   readonly comments?: ReadonlyMap<NodeId, number>
+  readonly onComments?: (nodeId: NodeId) => void
   readonly presence?: ReadonlyMap<NodeId, readonly string[]>
   readonly renderHandles?: (node: Node) => ReactNode
   readonly layoutFor?: (node: Node) => Node['layout'] | undefined
@@ -52,7 +53,9 @@ export function DesignNodeFrame({ node, visible, children, options, moveHandle }
       {handles}
       {!visible && <Badge>{t('form.designHidden')}</Badge>}
       {rules && <Badge>{t('form.designRules')}</Badge>}
-      {commentCount > 0 && <Badge>{t('form.designComments', { count: commentCount })}</Badge>}
+      {commentCount > 0 && (design?.onComments ? <IconButton label={t('form.designComments', { count: commentCount })}
+        onClick={() => design.onComments?.(id)}><CommentIcon width={16} height={16} />{commentCount}</IconButton>
+        : <Badge>{t('form.designComments', { count: commentCount })}</Badge>)}
       {presence.length > 0 && <span className={styles.presence}>
         <UsersIcon width={16} height={16} />{presence.join(', ')}
       </span>}

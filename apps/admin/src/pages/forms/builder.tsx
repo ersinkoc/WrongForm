@@ -55,6 +55,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   }, [client, id, transport])
   const [state, retry] = useResource(load)
   const canEdit = useWorkspacePermission('forms:edit', state.kind === 'ready' ? state.value.form.workspaceId : undefined)
+  const canComment = useWorkspacePermission('forms:comment', state.kind === 'ready' ? state.value.form.workspaceId : undefined)
   const canPublish = useWorkspacePermission('forms:publish', state.kind === 'ready' ? state.value.form.workspaceId : undefined)
   if (state.kind !== 'ready') return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6">
     <a href={formDetailsPath(id)}>{t('builder.back')}</a>
@@ -70,7 +71,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
       ?? fallback(key as Message, values)
   }
   return <Builder title={form.title} backHref={formDetailsPath(id)} draft={draft} registry={registry} fields={fields} validators={validators} transport={transport}
-    engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} locale={locale}
+    engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} canComment={canComment} locale={locale}
     scenarioScope={scenarioScope}
     canPublish={canPublish && (form.status === 'draft' || form.status === 'published')}
     published={form.currentVersionId !== null}

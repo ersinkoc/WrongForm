@@ -1476,12 +1476,13 @@ interface AiProviderDef {
 - Kabul kriterleri: Blok güncellemesi, bağlı olan formlarda tek tıkla uygulanır ve ayrılmış olanları etkilemez.
 
 ### P2-T15 — Node yorumları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T04, P2-T15a, P2-T15b, P2-T15c
 - Referans: `03 §5` (comments), `07 §4.4`
 - Dosyalar: `apps/server/src/services/comments/*`, `packages/builder-react/src/comments/*`
 - İş: node'a/sayfaya yorum, yanıt, çözme, canvas rozeti, yorum paneli, realtime yayın, bahsetme (`@kullanıcı` → uygulama içi bildirim Faz 6'da; bu fazda sadece metin).
 - Kabul kriterleri: Silinen node'un yorumları "bağlamı silindi" olarak listede kalır.
+- Doğrulama: Üç alt görev çalışma alanı ve tenant izinlerini, API’yi, süreçler arası bildirimleri ve erişilebilir yorum panelini kapsadı. Silinen alanın konuşma dizisi tarayıcıda okunabilir kaldı.
 
 ### P2-T15a — Form yorumları ve çözüm API'si
 - [x] Durum
@@ -1502,12 +1503,13 @@ interface AiProviderDef {
 - Doğrulama: İki Chromium/Node protokol koşusunda 14 test geçti. Gerçek PostgreSQL ve bağımsız iki gateway, yalnız katılmış oturumlara kimlik bildirimi, API’den içerik okuma ve değişmeyen taslak revizyonunu doğruladı. `pnpm verify --maxWorkers=2` 1.607 testle geçti. Yerel denetim Strkit için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T15c — Yorum paneli ve bağlam rozeti
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T15b, P2-T08
-- Referans: §2.6, `07 §4.4`, ADR 0255
+- Referans: §2.6, `07 §4.4`, ADR 0258
 - Dosyalar: `packages/builder-react/src/comments`, renderer tasarım araçları, çeviriler ve tarayıcı senaryosu
 - İş: Yorumları erişilebilir panelde aç. Alan veya sayfaya kök yorum yaz, yanıtla ve çöz. Silinen bağlamı göster. Açık dizilerin rozetini tuvale bağla.
 - Kabul kriterleri: Klavyeyle oluşturma, yorumdan alana gitme, yanıt ve çözüm çalışır. İkinci pencere yenileme almadan açık yorum kaydını görür. Silinen alanın yorumu panelde gezinilebilir kalır.
+- Doğrulama: Üretim ve Vite PostgreSQL senaryolarında iki tarayıcı sekmesi, etiketli alan, yorum, yanıt, çözüm, doğrudan bağlama gezinme, kaldırılan bağlam ve 390 piksel görünüm doğrulandı. `pnpm verify --maxWorkers=2` 1.607 test ve üç hedef PostgreSQL testi geçti.
 
 ### P2-T16 — AI gateway ve sağlayıcılar
 - [ ] Durum
