@@ -768,6 +768,8 @@
   "builder.validator.expr": "Custom expression",
   "builder.property.passes": "Accept the answer when",
   "builder.validatorPredicateHelp": "Use a WFX expression that returns true for an accepted answer.",
+  "builder.validator.unique-in-repeat": "Unique within repeat",
+  "builder.property.matchCase": "Match letter case",
   "builder.property.domains": "Email domains",
   "builder.property.allowSubdomains": "Include subdomains",
   "builder.property.earliest": "Earliest accepted date",

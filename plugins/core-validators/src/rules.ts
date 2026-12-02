@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { defineValidator, matchSafePattern } from '@wrongform/plugin-sdk/client'
 import type { FormContributionRegistries } from '@wrongform/plugin-sdk/client'
 import { dateRange, emailDomain, fileSize, fileType } from './domain-date-files.js'
+import { uniqueInRepeat } from './repeat-uniqueness.js'
 
 const lengthParams = v.strictObject({ length: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER) })
 const numberParams = v.strictObject({ limit: v.number() })
@@ -80,5 +81,6 @@ export function registerValidators({ validators }: Pick<FormContributionRegistri
   validators.register(dateRange)
   validators.register(fileType)
   validators.register(fileSize)
+  validators.register(uniqueInRepeat)
   validators.register(expression)
 }

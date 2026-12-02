@@ -3,12 +3,18 @@ import { FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button, CheckIcon, ChevronEndIcon } from '@wrongform/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { PointerEvent } from 'react'
 import styles from './builder.module.css'
 
 interface FlowPosition {
   readonly engine: FormViewProps['engine']
   readonly pageId: PageId
   readonly outcome?: 'blocked' | 'invalid' | 'passed'
+}
+
+function keepPositionUntilClick(event: PointerEvent<HTMLButtonElement>) {
+  // Blurring a field can insert an error and move the button before pointerup.
+  if (event.isPrimary && event.button === 0) event.preventDefault()
 }
 
 export function PreviewFlow({ schema, engine, t, ...view }: Omit<FormViewProps, 'mode' | 'pageId'>) {
@@ -38,11 +44,14 @@ export function PreviewFlow({ schema, engine, t, ...view }: Omit<FormViewProps, 
     {wizard && <p className={styles.flowStep} ref={step} tabIndex={-1}>{t('builder.page', { number: index + 1 })}</p>}
     <FormView {...view} schema={schema} engine={engine} t={t} mode="fill" pageId={pageId} />
     <div className={styles.flowActions}>
-      {wizard && schema.settings.wizard?.allowBack !== false && <Button variant="secondary" disabled={pageId === first} onClick={() => {
+      {wizard && schema.settings.wizard?.allowBack !== false && <Button variant="secondary" disabled={pageId === first}
+        onPointerDown={keepPositionUntilClick} onClick={event => {
+        event.currentTarget.focus({ preventScroll: true })
         const destination = engine.previousPage()
         if (destination) setPosition({ engine, pageId: destination })
       }}>{t('builder.previewBack')}</Button>}
-      <Button onClick={() => {
+      <Button onPointerDown={keepPositionUntilClick} onClick={event => {
+        event.currentTarget.focus({ preventScroll: true })
         const destination = engine.nextPage()
         if (destination === '$submit') {
           setPosition({ engine, pageId, outcome: engine.collectSubmission().success ? 'passed' : 'invalid' })

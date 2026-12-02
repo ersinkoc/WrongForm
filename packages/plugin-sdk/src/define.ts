@@ -51,6 +51,7 @@ export type FieldTypeDef<Props, Value> = FieldDefinition<Props, Value> & (
 export interface ValidatorDef<Params> {
   readonly name: string
   readonly paramsSchema: VldSchema<Params>
+  readonly scope?: 'repeat'
   readonly expressions?: Readonly<Record<string, ExprType>>
   readonly appliesTo: readonly ExprType[] | 'any'
   readonly validate: (value: unknown, params: NoInfer<Params>, context: ValidateContext) => ContributionIssue | null

@@ -186,6 +186,8 @@ interface ValidationRef {
 
 `core-validators/expr` içindeki `passes` parametresi boolean WFX ifadesi alır. Kural uygulandığında `true` cevabı kabul eder; `false` hata mesajı üretir. `when` doğrulamanın çalışıp çalışmayacağını belirler. Bkz. [ADR 0250](../adr/0250-expression-validator.md).
 
+`core-validators/unique-in-repeat` aynı tekrar örneğinin etkin kardeşlerindeki aynı cevap alanını karşılaştırır. Gizli veya devre dışı cevaplar karşılaştırmaya girmez. Bkz. [ADR 0252](../adr/0252-repeat-uniqueness.md).
+
 `core-validators/min-length` ve `core-validators/max-length` Unicode kod noktalarıyla sayılan `length` alır. `core-validators/min` ve `core-validators/max` dahil sayısal `limit` alır. `core-validators/pattern` sabit, güvenli `pattern` metniyle eşler. Bkz. [ADR 0233](../adr/0233-core-scalar-validators.md).
 
 Uzunluk ve sayı doğrulayıcılarının sınırı sabit sayı veya sayı döndüren `{ "$expr": "..." }` olabilir. İfade sonucu çalışma anında aynı parametre şemasına uymalıdır. Bkz. [ADR 0236](../adr/0236-validation-parameters-from-answers.md).

@@ -768,6 +768,8 @@
   "builder.validator.expr": "Özel ifade",
   "builder.property.passes": "Cevabı kabul etme koşulu",
   "builder.validatorPredicateHelp": "Geçerli cevap için doğru döndüren bir WFX ifadesi kullan.",
+  "builder.validator.unique-in-repeat": "Tekrarda benzersiz",
+  "builder.property.matchCase": "Büyük küçük harfi ayır",
   "builder.property.domains": "E-posta alan adları",
   "builder.property.allowSubdomains": "Alt alan adlarını dahil et",
   "builder.property.earliest": "Kabul edilen ilk tarih",

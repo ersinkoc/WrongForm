@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { repeatedFields } from '@wrongform/builder-core'
 import { analyzeForm, expressionChildren } from '@wrongform/engine'
 import type { AnalysisIssue } from '@wrongform/engine'
 import type { formSchema, WrongformKernel } from '@wrongform/kernel'
@@ -38,6 +39,7 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
   const analysis = analyzeForm(schema, { fields: engineFields(fields), functions, validators, fieldData })
   const issues = (analysis.success ? analysis.data.diagnostics : analysis.error).map(diagnostic)
   const dependencies = new Set(Object.keys(schema.plugins))
+  const repeated = repeatedFields(schema)
   if (analysis.success) for (const expression of [...analysis.data.cells.values(), ...analysis.data.inline]) {
     const stack = expression.ast ? [expression.ast] : []
     for (let ast = stack.pop(); ast; ast = stack.pop()) {
@@ -72,6 +74,10 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
         continue
       }
       dependencies.add(validator.entry.pluginId)
+      if (validator.scope === 'repeat' && !repeated.has(node.id)) {
+        issues.push({ code: 'validator.repeat_scope', severity: 'error', path: [...path, 'id'],
+          message: 'Keep this rule inside a repeating group.' })
+      }
       const params = rule.params ?? {}
       // Expression values are evaluated and checked by the runtime against their actual input.
       if (Object.values(params).some(value => typeof value === 'object' && value !== null && '$expr' in value && typeof value.$expr === 'string')) continue

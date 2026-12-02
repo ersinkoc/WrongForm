@@ -125,6 +125,7 @@ interface ValidatorDef<Params> {
   name: string                              // 'tr-iban'
   paramsSchema: VldSchema<Params>
   expressions?: Readonly<Record<string, ExprType>>  // WFX parametre adı ve beklenen sonuç tipi
+  scope?: 'repeat'                          // tekrar bağlamı gerekir
   appliesTo: ExprType[] | 'any'
   validate: (value: unknown, params: Params, ctx: ValidateContext) => Issue | null   // saf, senkron
   messageKey: string                        // 'locale-tr.iban.invalid'
@@ -159,6 +160,8 @@ Paylaşılan tanım yardımcıları vld şemalarının props, değer ve parametr
 Runtime girişinde `fields.registerDisplayRenderer(name, component)`, `kind: 'display'` tanımının bileşenini kaydeder. `DisplayRendererProps` doğrulanmış props, düğüm, görünüm kipi, etkin dil, varsayılan dil ve çeviri işlevini taşır. İçerik bileşeni cevap düzenleme işlevi almaz.
 
 Alan katkısının `textTemplates` dizisi WFX içerebilen `Text` prop adlarını bildirir. Motor bu metinleri düğümün kapsamıyla derler. İçerik çizeri `interpolate(text)` ile aynı kapsamda metin üretebilir ve `parseInterpolation` ile biçimden önce kaynak parçalarını ayırabilir.
+
+Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı grubun diğer etkin, görünür ve etkinleştirilmiş satırlarındaki aynı alanın değerlerini verir. `scope: 'repeat'` katkılarını inspector ve yayın denetimi tekrar kapsamına bağlar.
 
 ## 4. Contribution registry'leri
 

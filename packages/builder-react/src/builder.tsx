@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, repeatedFields, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -385,7 +385,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const definition = selected && registry(selected.type, selected.typeVersion)
   const references = useMemo(() => selected && ruleFields(schema, selected.id, engineRegistry), [schema, selected, engineRegistry])
   const availableValidators = useMemo(() => selected?.kind === 'field' && validators
-    ? validatorsForField(selected, validators, engineRegistry) : [], [selected, validators, engineRegistry])
+    ? validatorsForField(selected, validators, engineRegistry, repeatedFields(schema).has(selected.id))
+    : [], [selected, validators, engineRegistry, schema])
   const emptyChecks = emptyOperators.filter(operator => engineRegistry.functions.has(operator))
   const validation = selected?.kind === 'field' && (availableValidators.length > 0 || Boolean(selected.validations?.length))
     ? <ValidationSettings node={selected} validators={availableValidators} locale={localeOfForm} t={t}

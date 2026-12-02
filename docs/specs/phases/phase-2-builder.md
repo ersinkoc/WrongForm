@@ -732,7 +732,7 @@ interface AiProviderDef {
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
-- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8, P2-T07b9, P2-T07b10, P2-T07b11, P2-T07b12, P2-T07b13, P2-T07b14, P2-T07b15
+- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8, P2-T07b9, P2-T07b10, P2-T07b11, P2-T07b12, P2-T07b13, P2-T07b14, P2-T07b15, P2-T07b16
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
@@ -873,6 +873,15 @@ interface AiProviderDef {
 - İş: Gizli cevap alanı ekle. İfade, bağlantı öndoldurması ve izinli URL parametresi kaynaklarını ayarla. Yönetilen kaynak değişince formülü aynı kayıtta üret.
 - Kabul kriterleri: Alan tasarımda seçilir ve doldurma yerleşiminde yer kaplamaz. İfade sonucu diğer alanlarda kullanılabilir. Yönetilen kaynak her zaman güvenilir bağlantı bağlamından okunur. Katılımcı değeri motor hesabını değiştirmez. Kaynak ve formül birlikte geri alınır.
 - Doğrulama: Dört hedef Node ve Chromium testi, 1.605 ana doğrulama testi, 98 PostgreSQL testi, SDK API raporu ve eklenti conformance geçti. Yerel imajın temiz kurulumu ve yeniden açılışı denetlendi. Engine ESM gzip 24.783 B. Doğrulamada Codeshine ve Strkit, temiz Compose kurulumunda Strkit için geçici yayın yaşı istisnası kullanıldı.
+
+### P2-T07b16 — Tekrarlanan cevaplarda benzersizlik
+- [x] Durum
+- Bağımlılık: P2-T07b3, P2-T09e, P2-T07b12
+- Referans: §2.6, `04 §6.1`, `06 §3.2`, ADR 0252
+- Dosyalar: engine tekrar doğrulama bağlamı, SDK kural kapsamı, core-validators katkısı, builder ve yayın denetimi, çeviriler ve testler
+- İş: Aynı grubun etkin, görünür ve etkinleştirilmiş kardeş satırlarındaki alan değerini karşılaştır. Düzenleyicide yalnız uygun alan ve kapsamda kuralı sun.
+- Kabul kriterleri: Yalnız aynı tekrar örneğinin satırları karşılaştırılır. Kaldırılan veya görünmeyen cevaplar eşleşme oluşturmaz. Büyük küçük harf duyarlılığı seçilebilir. Kural tekrar dışına taşıdığında yayın denetimi ilgili alanı gösterir. İlk tıklama, odak kaybında yeni hata gösterildiğinde de test gönderimini çalıştırır.
+- Doğrulama: İç içe tekrar örnekleri, gizli değerler ve harf duyarlılığı Node ile Chromium’da doğrulandı. Üretim ve Vite PostgreSQL senaryolarında iki satırın hatası ilk tıklamada görünür oldu, tekrar kapsamı dışında yayın denetimi alan yolunu döndürdü. `pnpm verify --maxWorkers=2` ile 1.608 test, `pnpm test:db --maxWorkers=2` ile 100 test, SDK API raporu, core-validators conformance ve temiz Compose smoke geçti. Engine ESM gzip 24.894 B. Yerel denetim Strkit için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [x] Durum

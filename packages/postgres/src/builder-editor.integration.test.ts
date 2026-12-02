@@ -18,7 +18,7 @@ import { withTestDatabase } from './test-database.js'
 
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.32.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
-const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.4.0', trust: 'core' } as const
+const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.5.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.2.0', trust: 'core' } as const
 
@@ -733,6 +733,66 @@ async function checkFormValidation(page: Page, saved: Locator, remote: ReturnTyp
   await browserExpect(page.getByText('Test submission passed.', { exact: true })).toBeVisible()
   await browserExpect(page.getByText('Enter at most 2 characters.', { exact: true })).toHaveCount(0)
   expect((await savedEditorDraft(remote)).rev).toBe(current.rev)
+}
+
+async function checkRepeatUniqueness(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  const ruleName = 'Unique within repeat'
+  const validation = page.getByRole('tab', { name: 'Validation', exact: true })
+  const addRule = page.getByRole('button', { name: 'Add rule', exact: true })
+  const rule = page.getByRole('menuitem', { name: ruleName, exact: true })
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await validation.click()
+  await addRule.press('Enter')
+  await browserExpect(page.getByRole('menu')).toBeVisible()
+  await browserExpect(rule).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await browserExpect(addRule).toBeFocused()
+  await page.getByRole('button', { name: 'Add Repeating group', exact: true }).press('Enter')
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await page.getByRole('textbox', { name: 'Field label', exact: true }).fill('Member identifier')
+  await validation.click()
+  await addRule.press('Enter')
+  await rule.press('Enter')
+  const dialog = page.getByRole('dialog', { name: ruleName, exact: true })
+  const matchCase = dialog.getByRole('switch', { name: 'Match letter case', exact: true })
+  await browserExpect(matchCase).toBeChecked()
+  await matchCase.press('Space')
+  await dialog.getByRole('button', { name: 'Save rule', exact: true }).click()
+  await browserExpect(dialog).toHaveCount(0)
+  await browserExpect(saved).toBeVisible()
+  const draft = await savedEditorDraft(remote)
+  const firstPage = draft.schema.pages[0] ?? expect.unreachable('Expected the first form page')
+  const field = Object.values(draft.schema.nodes).find(node => node.label?.en === 'Member identifier')
+  if (field?.kind !== 'field') expect.unreachable('Expected the repeated member field')
+  expect(field.validations).toMatchObject([{ id: 'core-validators/unique-in-repeat', params: { matchCase: false } }])
+  expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
+
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  await preview.getByRole('button', { name: 'Test form flow', exact: true }).click()
+  const addRow = preview.getByRole('button', { name: 'Add row', exact: true })
+  await addRow.click()
+  await addRow.click()
+  const members = preview.getByRole('textbox', { name: 'Member identifier', exact: true })
+  await browserExpect(members).toHaveCount(2)
+  await members.nth(0).fill('MEMBER-1')
+  await members.nth(1).fill('member-1')
+  await browserExpect(members.nth(1)).toBeFocused()
+  const submit = preview.getByRole('button', { name: 'Test submission', exact: true })
+  await submit.click()
+  await browserExpect(preview.getByText('Use a different answer in each row.', { exact: true })).toHaveCount(2)
+  await preview.getByRole('button', { name: 'Remove Item 2', exact: true }).click()
+  await browserExpect(members).toHaveCount(1)
+  await submit.click()
+  await browserExpect(preview.getByText('Test submission passed.', { exact: true })).toBeVisible()
+
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(draft.rev), source: 'user', ops: [{ opId: newId('op'),
+    op: { kind: 'node.move', nodeId: field.id, parent: { page: firstPage.id }, index: firstPage.children.length } }],
+  }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rev: Number(draft.rev + 1n), rejected: [] } })
+  expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: false, issues: expect.arrayContaining([
+    expect.objectContaining({ code: 'validator.repeat_scope', path: ['nodes', field.id, 'validations', 0, 'id'] }),
+  ]) } })
 }
 
 async function checkDomainDateFiles(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
@@ -1719,6 +1779,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'repeats'], ['vite', 'repeats'],
   ['production', 'content blocks'], ['vite', 'content blocks'],
   ['production', 'validation rules'], ['vite', 'validation rules'],
+  ['production', 'repeat uniqueness'], ['vite', 'repeat uniqueness'],
   ['production', 'domain date files'], ['vite', 'domain date files'],
   ['production', 'expression validator'], ['vite', 'expression validator'],
   ['production', 'computed field'], ['vite', 'computed field'],
@@ -1854,6 +1915,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'validation rules') {
             await checkFormValidation(page, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'repeat uniqueness') {
+            await checkRepeatUniqueness(page, draft, remote)
             expect(errors).toEqual([])
             return
           }

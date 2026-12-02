@@ -29,11 +29,13 @@ export interface FieldValidationContext {
   path: ValuePath
   expressionProps: ExprRecord
   readonly fieldData?: FieldData
+  readonly siblingValues?: () => readonly ExprValue[]
 }
 
 export interface EngineValidator {
   paramsSchema: RuntimeSchema
   appliesTo?: readonly ExprType[] | 'any'
+  readonly scope?: 'repeat'
   readonly expressions?: Readonly<Record<string, ExprType>>
   validate(value: unknown, params: unknown, context: FieldValidationContext): ContributionIssue | null
 }

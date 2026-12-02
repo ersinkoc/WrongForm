@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { emptySchema, fileRefSchema } from '@wrongform/schema'
-import type { FormSchema, Node, Page } from '@wrongform/schema'
+import type { FieldNode, FormSchema, Node, Page } from '@wrongform/schema'
 import { expect, test, vi } from 'vitest'
 import { analyzeForm } from '../analysis/analyze-form.js'
 import type { EngineFieldDefinition } from '../analysis/analyze-form.js'
@@ -8,6 +8,7 @@ import { exampleSchema } from '../fixtures/example.js'
 import { standardFunctions } from '../stdlib/index.js'
 import { createFormEngine } from './form-engine.js'
 import type { FormEngineInput } from './form-engine.js'
+import type { FieldValidationContext } from './validation.js'
 
 const functions = new Map(standardFunctions.map(definition => [definition.name, definition]))
 const fields = new Map<string, EngineFieldDefinition>([
@@ -28,7 +29,7 @@ function engine(schema: FormSchema, overrides?: Partial<FormEngineInput>) {
     context: { now: '2026-11-29T22:30:00Z', timezone: 'Europe/Istanbul', locale: 'tr' }, ...overrides })
 }
 
-function node(id: Node['id'], key: string, logic: Node['logic'] = {}): Node {
+function node(id: Node['id'], key: string, logic: Node['logic'] = {}): FieldNode {
   return { id, key, type: 'core-fields/text', kind: 'field', typeVersion: 1, props: {}, layout: { span: 12 }, logic }
 }
 
@@ -89,6 +90,31 @@ test('uses server-owned prefill and URL inputs for computed answers', () => {
   } }
   const state = engine(schema, { mode: 'submission', context, initialValues: { prefilled: 'forged', link_value: 'forged' } })
   expect(state.collectSubmission().data).toEqual({ prefilled: 'invited', link_value: 'newsletter' })
+})
+
+test('offers visible active values from the same nested repeat instance to validators', () => {
+  const schema = form([
+    { id: 'nd_01', kind: 'repeat', key: 'groups', type: 'core-fields/repeat', typeVersion: 1,
+      layout: { span: 12 }, props: { min: 0, max: 3 }, children: ['nd_02'] },
+    { id: 'nd_02', kind: 'repeat', key: 'rows', type: 'core-fields/repeat', typeVersion: 1,
+      layout: { span: 12 }, props: { min: 0, max: 4 }, children: ['nd_03', 'nd_04'] },
+    { ...node('nd_03', 'active'), type: 'core-fields/checkbox' },
+    { ...node('nd_04', 'code', { visible: '$item.active' }), validations: [{ id: 'example/unique' }] },
+  ], [{ id: 'pg_01', children: ['nd_01'] }])
+  const unique = { paramsSchema: v.strictObject({}), appliesTo: ['string'] as const,
+    validate(value: unknown, _params: unknown, context: FieldValidationContext) {
+      return context.siblingValues?.().some(sibling => sibling === value) ? { code: 'example.duplicate', message: 'Duplicate' } : null
+    },
+  }
+  const state = engine(schema, { registry: { fields, functions, validators: new Map([['example/unique', unique]]) }, initialValues: {
+    groups: [{ rows: [{ active: true, code: 'first' }, { active: true, code: 'first' }, { active: false, code: 'ignored' }] },
+      { rows: [{ active: true, code: 'first' }, { active: true, code: 'ignored' }, { active: false, code: 'ignored' }] }],
+  } })
+  expect(state.validate('all').map(issue => issue.path)).toEqual([
+    ['groups', 0, 'rows', 0, 'code'], ['groups', 0, 'rows', 1, 'code'],
+  ])
+  state.removeRepeatItem(['groups', 0, 'rows'], 1)
+  expect(state.validate('all')).toEqual([])
 })
 
 test('validation order applies emptiness, vld, field and conditional contributions', () => {

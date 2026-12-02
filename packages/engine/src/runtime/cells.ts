@@ -26,6 +26,7 @@ const exprValue: v.Schema<ExprValue, unknown, unknown> = v.union([
 ])
 
 interface ScopePlan {
+  owner?: NodeId
   parent: ScopePlan | undefined
   nodes: NodePlan[]
   keys: Map<string, NodePlan>
@@ -152,6 +153,7 @@ function makePlans(schema: FormSchema, root: ScopePlan, fields: FormEngineInput[
     if (node.kind === 'field' || node.kind === 'repeat') next.scope.keys.set(node.key, plan)
     if (node.kind === 'repeat') {
       plan.childScope = newScope(next.scope)
+      plan.childScope.owner = node.id
       plan.limits = repeatLimits(props)
     }
     if (node.kind === 'repeat' || node.kind === 'section') {
@@ -604,6 +606,20 @@ export class FormCells {
     ]))
   }
 
+  private siblingValues(id: NodeId, row: Row): readonly ExprValue[] {
+    const owner = row.scope.owner
+    const repeat = owner && row.parent?.repeats.get(owner)
+    if (!repeat) return []
+    const values: ExprValue[] = []
+    for (let index = 0; index < repeat.active; index++) {
+      const other = repeat.rows[index]
+      if (other && other !== row && this.getCell(`${id}.visible`, other) === true && this.getCell(`${id}.enabled`, other) === true) {
+        values.push(copyValue(this.getCell(`${id}.value`, other)))
+      }
+    }
+    return values
+  }
+
   *fields(): Iterable<ValidationField> {
     for (const [scope, rows] of this.active) for (const row of rows) for (const plan of scope.nodes) {
       const { node, page, field, props } = plan
@@ -623,6 +639,7 @@ export class FormCells {
         context: {
           locale: this.input.context.locale, now: this.input.context.now, path,
           expressionProps: this.expressionProps(node, field, row),
+          ...(row.parent && { siblingValues: () => this.siblingValues(node.id, row) }),
           ...(this.input.registry.fieldData && { fieldData: this.input.registry.fieldData }),
         },
       }

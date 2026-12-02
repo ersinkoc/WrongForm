@@ -31,6 +31,7 @@ export {
 } from './client/realtime-protocol.js'
 export type { PresenceMember, RealtimeClientMessage, RealtimeFrameError, RealtimeServerMessage } from './client/realtime-protocol.js'
 export { newBuilderField, newBuilderNode, newBuilderPage, paletteLabel, parseBuilderField } from './client/palette.js'
+export { repeatedFields } from './client/scope.js'
 export { managedValueExpression, planNodeProperties } from './client/managed-value.js'
 export { comparisonOperators, emptyOperators, equalityOperators, invalidFieldExpression, membershipOperators, printVisualRule, printVisualRuleTree, readRuleConstant, readVisualRule, readVisualRuleTree, ruleFields, ruleStorageValue, ruleSyntaxIssue, validateFieldRule, validateValueExpression, validPrintLabel } from './client/visual-rule.js'
 export type { RuleError, RuleField, RuleSetting, VisualRule, VisualRuleGroup, VisualRuleTree } from './client/visual-rule.js'

@@ -38,12 +38,12 @@ function answerType(node: FieldNode, registry: EngineRegistry): ExprType | undef
   }
 }
 
-export function validatorsForField(node: FieldNode, catalog: readonly BuilderValidator[], registry: EngineRegistry): readonly AvailableValidator[] {
+export function validatorsForField(node: FieldNode, catalog: readonly BuilderValidator[], registry: EngineRegistry, inRepeat = false): readonly AvailableValidator[] {
   const type = answerType(node, registry)
   if (!type) return []
   return catalog.flatMap((entry): AvailableValidator[] => {
     const validator = registry.validators?.get(entry.id)
-    if (!validator) return []
+    if (!validator || validator.scope === 'repeat' && !inRepeat) return []
     const { appliesTo, paramsSchema, expressions } = validator
     if (appliesTo && appliesTo !== 'any' && appliesTo.every(expected => compatible(type, expected) === 'invalid')) return []
     const field = entry.properties.length === 1 ? entry.properties[0] : undefined
