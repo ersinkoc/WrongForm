@@ -19,7 +19,7 @@ export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant 
 export type { ReadableFormWorkspace } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
-export type { BuilderCatalogField, BuilderCatalogValidator, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
+export type { BuilderCatalogField, BuilderCatalogValidator, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
 export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
 
 export function readFormJson(source: string): FormSchema | undefined {
@@ -214,6 +214,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       json(send(`${resource('/forms', id)}/versions/${encodeURIComponent(before)}/diff/${encodeURIComponent(after)}`, 'GET', undefined, signal),
         formVersionDiffSchema),
     renameForm: (id: string, title: string, etag: string) => update(resource('/forms', id), formMetadata, { title }, etag),
+    archiveForm: (id: string, etag: string) => remove(resource('/forms', id), etag),
     plugins: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/plugins', cursor), 'GET', undefined, signal), pluginsSchema),
     plugin: (id: string, signal?: AbortSignal) => revision(send(resource('/plugins', id), 'GET', undefined, signal), pluginSchema),
     updatePlugin: (id: string, input: TenantPluginPatch, etag: string) => update(resource('/plugins', id), pluginSchema, input, etag),

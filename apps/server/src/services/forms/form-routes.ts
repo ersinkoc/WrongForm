@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import {
-  createFormSchema, duplicateFormSchema, formIdSchema, formMetadataSchema, formStatusSchema, formsPageSchema, formWorkspaceOptionSchema,
+  createFormSchema, duplicateFormSchema, formIdSchema, formListRecordSchema, formMetadataSchema, formStatusSchema, formsPageSchema, formWorkspaceOptionSchema,
   formWorkspaceOptionsSchema, readableFormWorkspaceSchema, readableFormWorkspacesSchema, updateFormSchema,
 } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
@@ -42,8 +42,9 @@ export function createFormRoutes(kernel: TenantManagementKernel): readonly HttpR
       const rows = await withScope(async (tx, scope) => {
         if (workspaceId !== null) await requireFormWorkspace(tx, scope, 'forms:read', workspaceId)
         return tx.query(`
-          SELECT ${formColumns} FROM core.forms f
+          SELECT ${formColumns}, v.version AS "currentVersion" FROM core.forms f
           JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+          LEFT JOIN core.form_versions v ON v.tenant_id = f.tenant_id AND v.form_id = f.id AND v.id = f.current_version_id
           WHERE f.tenant_id = $1 AND f.deleted_at IS NULL
             AND ($2::text[] IS NULL OR f.workspace_id = ANY($2))
             AND ($3::text IS NULL OR f.workspace_id = $3)
@@ -53,7 +54,8 @@ export function createFormRoutes(kernel: TenantManagementKernel): readonly HttpR
           ORDER BY f.id LIMIT $7
         `, [scope.tenantId, allowedFormWorkspaces(scope, 'forms:read'), workspaceId, status, query, after, limit + 1])
       })
-      return jsonResponse(page('forms', rows.map(readForm), limit), 200, noStore)
+      const forms = rows.map(({ currentVersion, ...row }) => formListRecordSchema.parse({ ...readForm(row), currentVersion }))
+      return jsonResponse(page('forms', forms, limit), 200, noStore)
     },
   }, {
     path: `${collectionPath}/workspace-options`, method: 'get', operationId: 'listFormWorkspaceOptions', summary: 'List locations for form creation',

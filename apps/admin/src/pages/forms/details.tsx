@@ -1,12 +1,12 @@
 import { WrongformApiError } from '@wrongform/sdk'
 import type { FormMetadata, Revision } from '@wrongform/sdk'
-import { Button, Card, Field, Input } from '@wrongform/ui'
+import { AlertDialog, Button, Card, Field, Input } from '@wrongform/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useResource, useWorkspacePermission } from '../../api.js'
 import styles from '../../app.module.css'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { formBuilderPath, formDetailsPath, formDetailsPattern, formsPath, Link, matchPath, useRoute } from '../../router.js'
+import { formBuilderPath, formDetailsPath, formDetailsPattern, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { CreateFormDialog } from './create-dialog.js'
 import { FormStatusBadge } from './status.js'
 import { FormVersions } from './versions.js'
@@ -36,6 +36,7 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
   const [record, setRecord] = useState(initial)
   const { value: form, etag } = record
   const canEdit = useWorkspacePermission('forms:edit', form.workspaceId)
+  const canArchive = useWorkspacePermission('forms:delete', form.workspaceId)
   const canCreate = useWorkspacePermission('forms:create')
   const [copy, setCopy] = useState<FormMetadata | null>(null)
   const canReadCopy = useWorkspacePermission('forms:read', copy?.workspaceId)
@@ -79,11 +80,14 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
         <div><dt className="text-sm text-(--wf-color-muted)">{t('forms.updated')}</dt>
           <dd className="m-0 font-medium"><time dateTime={form.updatedAt}>{updatedAt}</time></dd></div>
       </dl>
-      {canEdit && !editing && <Button ref={editButton} variant="secondary" className="justify-self-start" onClick={() => {
-        setName(form.title)
-        setSaved(false)
-        setEditing(true)
-      }}>{t('forms.rename')}</Button>}
+      {!editing && (canEdit || canArchive) && <div className="flex flex-wrap gap-2">
+        {canEdit && <Button ref={editButton} variant="secondary" onClick={() => {
+          setName(form.title)
+          setSaved(false)
+          setEditing(true)
+        }}>{t('forms.rename')}</Button>}
+        {canArchive && <FormArchive record={record} reload={reload} />}
+      </div>}
       {canEdit && editing && <form className="grid gap-3" aria-busy={busy} onSubmit={event => {
         event.preventDefault()
         if (stale || !title || title === form.title) return
@@ -107,4 +111,41 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
     </Card>
     <FormVersions formId={form.id} canRestore={canEdit} />
   </>
+}
+
+function FormArchive({ record, reload }: { readonly record: Revision<FormMetadata>; readonly reload: () => void }) {
+  const { t } = useMessages()
+  const [open, setOpen] = useState(false)
+  return <AlertDialog.Root open={open} onOpenChange={setOpen}>
+    <AlertDialog.Trigger asChild><Button variant="ghost">{t('settings.archive')}</Button></AlertDialog.Trigger>
+    {open && <ArchiveConfirmation record={record} reload={() => { setOpen(false); reload() }} />}
+  </AlertDialog.Root>
+}
+
+function ArchiveConfirmation({ record, reload }: { readonly record: Revision<FormMetadata>; readonly reload: () => void }) {
+  const { t } = useMessages()
+  const client = useApi()
+  const { busy, error, run } = useAction()
+  const stale = error instanceof WrongformApiError && error.code === 'conflict.stale'
+  return <AlertDialog.Content className="grid gap-4" aria-busy={busy} onEscapeKeyDown={event => {
+    if (busy) event.preventDefault()
+  }}>
+    <header className="grid gap-2">
+      <AlertDialog.Title>{t('forms.archiveTitle', { title: record.value.title })}</AlertDialog.Title>
+      <AlertDialog.Description>{t('forms.archiveDescription')}</AlertDialog.Description>
+    </header>
+    {stale ? <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{t('forms.archiveStale')}</p> : <RequestError error={error} />}
+    <footer className="flex flex-wrap justify-end gap-2">
+      <AlertDialog.Cancel asChild><Button variant="secondary" disabled={busy}>{t('settings.cancel')}</Button></AlertDialog.Cancel>
+      {stale ? <Button onClick={reload}>{t('forms.archiveReload')}</Button> : <AlertDialog.Action asChild>
+        <Button variant="danger" disabled={busy} onClick={event => {
+          event.preventDefault()
+          void run(async () => {
+            await client.archiveForm(record.value.id, record.etag)
+            navigate(`${formsPath}?archived=1`, true)
+          })
+        }}>{t('settings.archive')}</Button>
+      </AlertDialog.Action>}
+    </footer>
+  </AlertDialog.Content>
 }

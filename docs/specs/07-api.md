@@ -274,6 +274,8 @@ Yönetim sürüm karşılaştırması iki yetkili sürüm ayrıntısından salt 
 
 Form meta verisi `{ id, workspaceId, slug, title, status, draftRev, currentVersionId, themeId, createdBy, createdAt, updatedAt }` biçimindedir. Liste yalnız okunabilir etkin çalışma alanlarındaki silinmemiş formları, kimliğe göre sayfalayarak döndürür. Belirli bir çalışma alanı filtresi açıkça yetkilendirilir. `q` başlık ve slug içinde büyük/küçük harften bağımsız düz metin arar. Aynı tenant içinde yetersiz çalışma alanı yetkisi 403, form bulunamadığında 404 döner.
 
+Liste satırları ayrıca `currentVersion: number | null` taşır. Numara kaydın `currentVersionId` ile gösterdiği aynı tenant ve forma ait sürümden gelir. Yönetim form ayrıntısındaki arşiv onayı `forms:delete` izni ister. Eski ETag ile `409 conflict.stale` döndüğünde kullanıcı ayrıntıyı yeniler ve işlemi tekrar onaylar. Başarıda etkin listeye döner. Bkz. [ADR 0275](../adr/0275-form-library-publication-archive.md).
+
 Çalışma alanı seçenekleri, kullanıcının form oluşturabileceği etkin çalışma alanlarını kimliğe göre sayfalar. Tenant genelinde veya alan kapsamındaki `forms:create` izni geçerlidir. Kimlik ve görünen ad dışında alan ayrıntısı sunulmaz. Kapsamı olmayan istek 403 döner. Oluşturma sırasında izin yeniden doğrulanır.
 
 Okunabilir çalışma alanları aynı tenant ve `forms:read` kapsamıyla kimliğe göre sayfalanır. Ebeveyn yalnız aynı erişim kapsamında etkinse `parentId` taşır. Bir alan seçildiğinde liste o alanın formlarını arama ve durum koşullarıyla birlikte getirir. Bkz. [ADR 0272](../adr/0272-form-library-workspaces.md).

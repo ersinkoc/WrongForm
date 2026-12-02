@@ -31,7 +31,8 @@ export const formMetadata = v.object({
   draftRev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER), currentVersionId: v.string().nullable(),
   themeId: v.string().nullable(), createdBy: v.string(), createdAt: v.iso.datetime({ offset: true }), updatedAt: v.iso.datetime({ offset: true }),
 })
-export const formsSchema = v.object({ items: v.array(formMetadata), nextCursor: v.string().nullable() })
+const formListRecord = formMetadata.extend({ currentVersion: v.number().int().positive().nullable().exactOptional() })
+export const formsSchema = v.object({ items: v.array(formListRecord), nextCursor: v.string().nullable() })
 export const formVersionIdentity = v.strictObject({
   id: v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u), formId: v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u),
   version: v.number().int().positive(), draftRev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
@@ -58,6 +59,7 @@ export const readableFormWorkspacesSchema = v.strictObject({ items: v.array(read
 export type ReadableFormWorkspace = v.infer<typeof readableFormWorkspace>
 export type FormStatus = v.infer<typeof formStatus>
 export type FormMetadata = v.infer<typeof formMetadata>
+export type FormListRecord = v.infer<typeof formListRecord>
 export type FormWorkspaceOption = v.infer<typeof formWorkspaceOption>
 const templateSummary = v.strictObject({
   id: v.string(), name: v.string(), category: v.string(), locale: v.string(), source: v.enum(['system', 'tenant']),

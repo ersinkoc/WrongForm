@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createFormPublicationRoutes, createHttpApp, createSessionAuthenticator } from '@wrongform/server'
+import { createFormPublicationRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -69,7 +69,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked r
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: createFormPublicationRoutes(kernel),
+        routes: [...createFormRoutes(kernel), ...createFormPublicationRoutes(kernel)],
       })
       const readVersion = (target: string, suffix = '') =>
         app.fetch(new Request(`http://127.0.0.1/api/v1/forms/${target}/versions${suffix}`, { headers: { cookie } }))
@@ -198,6 +198,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked r
         .toEqual([{ rev: '6' }])
       expect(await versions()).toHaveLength(2)
       expect(await events()).toHaveLength(2)
+
+      const readLibrary = () => app.fetch(new Request('http://127.0.0.1/api/v1/forms', { headers: { cookie } }))
+      const library = await readLibrary()
+      expect(library.status).toBe(200)
+      expect(await library.json()).toMatchObject({ items: expect.arrayContaining([
+        expect.objectContaining({ id: formId, currentVersionId: second.id, currentVersion: 2 }),
+        expect.objectContaining({ id: restricted, currentVersionId: null, currentVersion: null }),
+      ]) })
+      const recordUrl = `http://127.0.0.1/api/v1/forms/${formId}`
+      const record = await app.fetch(new Request(recordUrl, { headers: { cookie } }))
+      const etag = record.headers.get('etag') ?? expect.unreachable('Expected the form ETag')
+      const archive = () => app.fetch(new Request(recordUrl, { method: 'DELETE', headers: { cookie, 'If-Match': etag, 'X-WF-CSRF': csrfToken } }))
+      expect((await archive()).status).toBe(403)
+      await pool.query("UPDATE core.workspace_grants SET permissions = ARRAY['forms:read', 'forms:delete'] WHERE tenant_id = $1 AND id = $2",
+        [tenantId, grantId])
+      expect((await archive()).status).toBe(204)
+      expect(await (await readLibrary()).json()).toMatchObject({ items: [{ id: restricted }] })
+      expect(await versions()).toHaveLength(2)
     } finally { await kernel.stop() }
   })
 }, 25_000)

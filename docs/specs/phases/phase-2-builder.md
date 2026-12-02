@@ -1763,11 +1763,13 @@ interface AiProviderDef {
 - Doğrulama: İki PostgreSQL ve Chromium senaryosu geçti. Masaüstü ağacı, 390 piksel mobil klavye seçimi, erişilemeyen üst alanın gizlenmesi ve form oluşturma konumu sınandı. `pnpm verify --maxWorkers=2` ile 1.639 test ve SDK API denetimi geçti.
 
 ### P2-T18i — Kütüphanede yayın sürümü ve form arşivi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T13, P2-T18h
-- Referans: `07 §4.4`
+- Referans: `07 §4.4`, ADR 0275
+- Dosyalar: Form liste sorgusu ve yanıt şeması, SDK, yönetim form listesi ve ayrıntısı, PostgreSQL ve Chromium senaryoları
 - İş: Liste kayıtlarında güncel yayın sürümünü göster. Form ayrıntısından yetkili arşiv eylemine bağlan.
 - Kabul kriterleri: Sürüm numarası güncel yayını gösterir. Onaylı arşiv formu etkin listeden kaldırır. Eski ETag çakışma döndürür.
+- Doğrulama: Üç PostgreSQL ve Chromium senaryosu geçti. Güncel sürüm numarası, yetkisiz ve eski ETag ile arşiv, içerik ve sürümlerin korunması ile klavye onayı sınandı. `pnpm verify --maxWorkers=2` ile 1.646 test ve SDK API denetimi geçti.
 
 ### P2-T18j — Büyük kuruluş form listesi denetimi
 - [ ] Durum

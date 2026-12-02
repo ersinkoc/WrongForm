@@ -16,7 +16,8 @@ export const formMetadataSchema = v.strictObject({
   currentVersionId: v.string().nullable(), themeId: recordId.nullable(), createdBy: v.string(),
   createdAt: date, updatedAt: date,
 })
-export const formsPageSchema = v.strictObject({ items: v.array(formMetadataSchema), nextCursor: v.string().nullable() })
+export const formListRecordSchema = formMetadataSchema.extend({ currentVersion: v.number().int().positive().nullable() })
+export const formsPageSchema = v.strictObject({ items: v.array(formListRecordSchema), nextCursor: v.string().nullable() })
 export const formWorkspaceOptionSchema = v.strictObject({ id: workspaceIdSchema, name: v.string() })
 export const formWorkspaceOptionsSchema = v.strictObject({
   items: v.array(formWorkspaceOptionSchema), nextCursor: v.string().nullable(),

@@ -1,10 +1,10 @@
-import type { FormFilter, FormMetadata } from '@wrongform/sdk'
+import type { FormFilter, FormListRecord, FormMetadata } from '@wrongform/sdk'
 import { Button, ChevronEndIcon, Field, FileIcon, Input, SearchIcon, Select } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { useApi, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { formBuilderPath, formDetailsPath, Link } from '../../router.js'
+import { formBuilderPath, formDetailsPath, Link, useRoute } from '../../router.js'
 import { PagedTable } from '../paged-table.js'
 import { CreateFormDialog } from './create-dialog.js'
 import { FormStatusBadge, statusLabels } from './status.js'
@@ -24,6 +24,7 @@ function EditorLink({ form }: { readonly form: FormMetadata }) {
 
 export default function FormList() {
   const { t, locale } = useMessages()
+  const { searchParams } = useRoute()
   const client = useApi()
   const canRead = useWorkspacePermission('forms:read')
   const canCreate = useWorkspacePermission('forms:create')
@@ -48,6 +49,7 @@ export default function FormList() {
         setFilters({})
       }} />}
     </div>
+    {searchParams.get('archived') === '1' && <p className={styles.created} role="status">{t('forms.archiveDone')}</p>}
     {created && <div className={styles.created}>
       <p role="status">{t('forms.created', { title: created.title })}</p>
       <EditorLink form={created} />
@@ -76,7 +78,7 @@ export default function FormList() {
             setFilters({})
           }}>{t('forms.clear')}</Button>}
         </form>
-        <PagedTable<FormMetadata> key={JSON.stringify([workspace, filters, created?.id])} heading={false} title={title}
+        <PagedTable<FormListRecord> key={JSON.stringify([workspace, filters, created?.id])} heading={false} title={title}
           empty={workspace || filters.q || filters.status ? t('forms.noMatches') : t('forms.empty')} load={load} columns={[
             { id: 'name', header: t('forms.name'), rowHeader: true, cell: form => <div className={styles.identity}>
               <span className={styles.symbol}><FileIcon width={20} height={20} /></span>
@@ -86,7 +88,12 @@ export default function FormList() {
                 <EditorLink form={form} />
               </div>
             </div> },
-            { id: 'status', header: t('forms.status'), cell: form => <FormStatusBadge status={form.status} /> },
+            { id: 'status', header: t('forms.status'), cell: form => <div className="grid justify-items-start gap-1">
+              <FormStatusBadge status={form.status} />
+              {form.currentVersion != null && <span className="text-xs text-(--wf-color-muted)">
+                {t('forms.versionNumber', { version: form.currentVersion })}
+              </span>}
+            </div> },
             { id: 'updated', header: t('forms.updated'), cell: form => (
               <time dateTime={form.updatedAt} title={time.format(new Date(form.updatedAt))}>{date.format(new Date(form.updatedAt))}</time>
             ) },
