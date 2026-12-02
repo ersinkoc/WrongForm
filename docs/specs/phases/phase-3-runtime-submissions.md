@@ -136,6 +136,7 @@ interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stre
 - Nesne sürücüleri `append` sunmadığında geçici `upl_` kökünde ofsetle adlandırılmış parçalar kullanılır. Kaynak akış ve aralıklar sıra ve boyut denetiminden geçer. Bkz. [ADR 0352](../../adr/0352-private-object-storage-staging.md).
 - S3 ve Azure, kabul edilen tus parçalarını geçici önekte ofset sırasıyla saklar. Aynı ofsetin tekrarında yalnız o parça değişir. Bkz. [ADR 0352](../../adr/0352-private-object-storage-staging.md).
 - S3 özel bucket, SDK kimlik zinciri, boyut doğrulaması ve 8 MiB parçalı kalıcı yazım kullanır. Bkz. [ADR 0353](../../adr/0353-private-s3-storage-driver.md).
+- Azure özel container içinde her kalıcı aktarım için ayrı blok kimlikleri kullanır ve tam uzunluk doğrulanınca blok listesini işler. Bkz. [ADR 0354](../../adr/0354-private-azure-blob-driver.md).
 - **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`. Dolduran, geçerli taslak oturumundaki kendi `clean` ekine bağlantı alabilir. Yönetim API’si gönderiye atanmış ek için formun arşivlenmemiş çalışma alanında `submissions:read` arar. İmzalı uygulama adresi her erişimde etkin tenantı, dosyanın güncel durumunu ve depodaki boyutunu denetler.
 - Form editörünün içerik görseli ve çizim artalanı, formun çalışma alanına ait 8 MiB sınırındaki özel PNG, JPEG ve WebP dosyalarıdır. Yayın erişimi sürüme sabitlenir. Bkz. [ADR 0350](../../adr/0350-workspace-form-media.md).
 - `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
@@ -911,10 +912,12 @@ interface ThemeTokens {
 - Doğrulama: 7 hedef test, 1.787 genel test, SDK API raporu ve eklenti uygunluğu geçti. RustFS üzerinde 8.388.611 bayt multipart yazım, sınırı geçen aralık, yetkisiz indirmede 403 ve yarım aktarımın iptali doğrulandı.
 
 ### P3-T05b2e3 — Azure özel blob sürücüsü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2e1
-- Referans: §2.6, `02 §8`, ADR 0352
+- Referans: §2.6, `02 §8`, ADR 0352, ADR 0354
+- Dosyalar: `plugins/storage-azure/*`, çalışma alanı kilidi
 - Kabul kriterleri: Özel container üzerinde blok akışı, doğrulanmış commit, bayt aralığı, boyut, sayfalı liste ve silme çalışır.
+- Doğrulama: Dört hedef test, 1.791 genel test, SDK API raporu ve eklenti uygunluğu geçti. Azurite üzerinde 8.388.611 bayt blok aktarımı, sınırı geçen aralık, yetkisiz indirmede 403, iptal ve başarısız yazım sonrasında eski blob doğrulandı.
 
 ### P3-T05b2e4 — Bulut sürücülerini kurulumda seçme
 - [ ] Durum
