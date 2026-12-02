@@ -466,6 +466,8 @@
   "builder.property.options": "Seçenekler",
   "builder.property.columns": "Seçenek sütunları",
   "builder.property.searchable": "Seçenekleri ara",
+  "builder.property.minSelected": "En az seçim",
+  "builder.property.maxSelected": "En fazla seçim",
   "builder.choiceNumber": "Seçenek {number}",
   "builder.addChoice": "Seçenek ekle",
   "builder.removeChoice": "{number}. seçeneği kaldır",

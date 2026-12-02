@@ -222,6 +222,8 @@ Statik `core-fields/radio` seçenekleri dolu, benzersiz bir değer ve en az bir 
 
 Statik `core-fields/select` aynı tek değer sözleşmesini kullanır. `searchable` açıkken etiketler aranabilir. İsteğe bağlı alanın seçimi temizlenebilir. Bkz. [ADR 0187](../adr/0187-static-select-field.md).
 
+Statik `core-fields/checkboxes` seçilen benzersiz değerleri sırasıyla dizi olarak saklar. Dolu bir değer `minSelected` ve `maxSelected` sınırlarına uyar. İsteğe bağlı seçim boş kalabilir. Bkz. [ADR 0188](../adr/0188-static-checkbox-list.md).
+
 ## 7. Çekirdek tipler kataloğu
 
 `core-fields`, `core-display` eklentilerinin sağladığı tipler. Değer tipleri §9'daki `Value` biçimindedir.

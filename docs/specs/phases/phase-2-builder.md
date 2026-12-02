@@ -475,7 +475,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -543,6 +543,15 @@ interface AiProviderDef {
 - İş: Statik seçenekleri açılır Radix denetimine bağla. Arama seçeneğinde ortak Combobox'ı kullan. İsteğe bağlı seçimi temizle.
 - Kabul kriterleri: Standart ve aranabilir denetimler klavyeyle aynı değeri seçebilir. Geçersiz değer reddedilir. Arama, seçim ve temizleme taslak revizyonu oluşturmaz.
 - Doğrulama: Eklenti conformance, beş hedef test ve `pnpm verify --maxWorkers=2` ile 1.461 test geçti. Chromium Radix denetiminde klavye seçimini, aranabilir listede filtre ve temizlemeyi ve değişmeyen PostgreSQL revizyonunu doğruladı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a8 — Birden fazla seçenek için onay kutuları
+- [x] Durum
+- Bağımlılık: P2-T07a6, P2-T07a7
+- Referans: `04 §6.2, §7`, `06 §3.1, §8`, ADR 0188
+- Dosyalar: core-fields çoklu seçenek tanımı ve arayüzü, Radix onay kutusu grubu, yönetim çevirileri, plugin sürümü ve testler
+- İş: Statik seçenekleri çoklu değer olarak sakla. Grup düzenini ve alt/üst sınırı mevcut seçenek formuyla düzenle.
+- Kabul kriterleri: Yalnız geçerli benzersiz değerler kabul edilir. Alt ve üst sınır uygulanır. Klavyeyle seçim ve kaldırma çalışır. Önizleme deneme değerlerini taslağa yazmaz.
+- Doğrulama: Eklenti conformance, dört hedef test ve `pnpm verify --maxWorkers=2` ile 1.463 test geçti. Üretim ve Vite Chromium koşuları seçenek düzenlemeyi, bir alt sınır hatasını, üst sınıra ulaşınca seçim kilidini ve değişmeyen PostgreSQL revizyonunu doğruladı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

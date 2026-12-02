@@ -466,6 +466,8 @@
   "builder.property.options": "Choices",
   "builder.property.columns": "Option columns",
   "builder.property.searchable": "Search options",
+  "builder.property.minSelected": "Minimum selections",
+  "builder.property.maxSelected": "Maximum selections",
   "builder.choiceNumber": "Option {number}",
   "builder.addChoice": "Add option",
   "builder.removeChoice": "Remove option {number}",

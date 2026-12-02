@@ -1,4 +1,5 @@
 import type { FormContributionRegistries } from '@wrongform/plugin-sdk/client'
+import { checkboxesField } from './types/checkboxes.js'
 import { numberField } from './types/number.js'
 import { radioField } from './types/radio.js'
 import { ratingField } from './types/rating.js'
@@ -16,6 +17,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(ratingField)
   fields.register(radioField)
   fields.register(selectField)
+  fields.register(checkboxesField)
   fields.register(scaleField)
   fields.register(timeField)
   fields.register(urlField)

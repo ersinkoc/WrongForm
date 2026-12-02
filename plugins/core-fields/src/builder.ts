@@ -9,6 +9,7 @@ export default defineBuilder(ctx => {
   ctx.palette.add({ type: 'core-fields/rating', group: 'choice', keywords: ['rate', 'stars', 'derecelendirme'] })
   ctx.palette.add({ type: 'core-fields/radio', group: 'choice', keywords: ['radio', 'option', 'choice', 'tek seçim'] })
   ctx.palette.add({ type: 'core-fields/select', group: 'choice', keywords: ['select', 'dropdown', 'menu', 'açılır liste'] })
+  ctx.palette.add({ type: 'core-fields/checkboxes', group: 'choice', keywords: ['checkbox', 'multiple choice', 'çoklu seçim'] })
   ctx.palette.add({ type: 'core-fields/scale', group: 'choice', keywords: ['score', 'NPS', 'puan', 'ölçek'] })
   ctx.palette.add({ type: 'core-fields/time', group: 'date', keywords: ['time', 'hour', 'saat'] })
   ctx.palette.add({ type: 'core-fields/url', group: 'basic', keywords: ['url', 'link', 'website', 'bağlantı', 'adres'] })

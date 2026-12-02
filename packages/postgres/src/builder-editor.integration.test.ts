@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.7.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.8.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -859,6 +859,47 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await operationChoice.press('Space')
           await browserExpect(dropdown).toHaveText('Operations')
           expect(await revision()).toBe(beforeDropdown + 2n)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Multiple choice', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const beforeMultiple = await revision()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          await choices.getByRole('button', { name: 'Add option', exact: true }).click()
+          const logistics = choices.getByRole('textbox', { name: 'Option 3', exact: true })
+          await browserExpect(logistics).toBeFocused()
+          await logistics.fill('Logistics')
+          await browserExpect(logistics).toHaveValue('Logistics')
+          await page.getByRole('spinbutton', { name: 'Minimum selections', exact: true }).fill('2')
+          await page.getByRole('spinbutton', { name: 'Maximum selections', exact: true }).fill('2')
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await browserExpect(draft).toBeVisible()
+          expect(await revision()).toBe(beforeMultiple + 1n)
+          const [storedMultiple] = await pool.query(`
+            SELECT n.value->'props' AS props
+            FROM core.forms f CROSS JOIN LATERAL jsonb_each(f.draft_schema->'nodes') n
+            WHERE f.tenant_id = $1 AND f.id = $2 AND n.value->>'type' = 'core-fields/checkboxes'
+          `, [tenantId, formId])
+          expect(storedMultiple?.props).toMatchObject({ minSelected: 2, maxSelected: 2, options: [
+            { value: 'option-1' }, { value: 'option-2' }, { label: { en: 'Logistics' } },
+          ] })
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const multipleChoice = page.getByRole('group', { name: 'Multiple choice', exact: true })
+          const firstChoice = multipleChoice.getByRole('checkbox', { name: 'Option 1', exact: true })
+          const secondChoice = multipleChoice.getByRole('checkbox', { name: 'Option 2', exact: true })
+          const lastChoice = multipleChoice.getByRole('checkbox', { name: 'Logistics', exact: true })
+          await browserExpect(multipleChoice).toContainText('Logistics')
+          await firstChoice.press('Space')
+          await browserExpect(firstChoice).toBeChecked()
+          await lastChoice.press('Tab')
+          await browserExpect(page.getByText('Choose at least 2 options.', { exact: true })).toBeVisible()
+          await secondChoice.press('Space')
+          await browserExpect(secondChoice).toBeChecked()
+          await browserExpect(lastChoice).toBeDisabled()
+          await firstChoice.press('Space')
+          await browserExpect(lastChoice).toBeEnabled()
+          await lastChoice.press('Space')
+          await browserExpect(lastChoice).toBeChecked()
+          expect(await revision()).toBe(beforeMultiple + 1n)
           await page.reload()
           await page.getByRole('button', { name: 'Page 2', exact: true }).click()
           await browserExpect(canvas.getByText('Rating', { exact: true })).toBeVisible()

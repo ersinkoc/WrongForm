@@ -1,6 +1,7 @@
 import type { FieldRendererProps, Option } from '@wrongform/plugin-sdk/client'
-import { CloseIcon, Combobox, IconButton, RadioGroup, Select } from '@wrongform/ui'
+import { CheckboxGroup, CloseIcon, Combobox, IconButton, RadioGroup, Select } from '@wrongform/ui'
 import { useRef } from 'react'
+import type { CheckboxesProps } from './types/checkboxes.js'
 import type { RadioProps } from './types/radio.js'
 import type { SelectProps } from './types/select.js'
 
@@ -16,6 +17,22 @@ export function RadioControl(field: FieldRendererProps<RadioProps, string>) {
   const options = choices(field.state.options ?? field.props.options, field.locale)
   return <RadioGroup {...field.control} id={field.ids.input} aria-labelledby={field.ids.label}
     disabled={!editable} value={field.value ?? ''} options={options} columns={field.props.columns}
+    onValueChange={value => { if (editable) field.onChange(value) }}
+    onBlur={event => {
+      if (editable && !event.currentTarget.contains(event.relatedTarget)) field.onBlur()
+    }} />
+}
+
+export function CheckboxesControl(field: FieldRendererProps<CheckboxesProps, string[]>) {
+  const { ids, props, state, locale } = field
+  const editable = field.mode === 'fill' && state.enabled && !state.readonly
+  const selection = field.value ?? []
+  const capped = props.maxSelected !== undefined && selection.length >= props.maxSelected
+  const options = choices(state.options ?? props.options, locale).map(option => ({
+    ...option, disabled: !editable || capped && !selection.includes(option.value),
+  }))
+  return <CheckboxGroup id={ids.input} aria-labelledby={ids.label} aria-describedby={field.control?.['aria-describedby']}
+    aria-invalid={field.control?.['aria-invalid']} options={options} value={selection} columns={props.columns}
     onValueChange={value => { if (editable) field.onChange(value) }}
     onBlur={event => {
       if (editable && !event.currentTarget.contains(event.relatedTarget)) field.onBlur()

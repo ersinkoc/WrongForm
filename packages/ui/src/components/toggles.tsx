@@ -31,15 +31,19 @@ export function Switch({ className, ...props }: SwitchProps) {
   )
 }
 
-interface RadioLayout extends CSSProperties {
-  readonly '--wf-radio-columns': number
+interface ChoiceLayout extends CSSProperties {
+  readonly '--wf-choice-columns': number
+}
+
+function choiceLayout(style: CSSProperties | undefined, columns: number | undefined): ChoiceLayout | CSSProperties | undefined {
+  return columns ? { ...style, '--wf-choice-columns': columns } : style
 }
 
 export function RadioGroup({ className, options, appearance, columns, style, ...props }: RadioGroupProps) {
   const id = useId()
-  const layout: RadioLayout | CSSProperties | undefined = columns ? { ...style, '--wf-radio-columns': columns } : style
   return (
-    <RadixRadio.Root {...props} className={cx(styles.radioGroup, className)} data-appearance={appearance} data-columns={columns} style={layout}>
+    <RadixRadio.Root {...props} className={cx(styles.radioGroup, className)} data-appearance={appearance} data-columns={columns}
+      style={choiceLayout(style, columns)}>
       {options.map(({ value, label, disabled }, index) => {
         const optionId = `${id}-${index}`
         return (
@@ -53,4 +57,28 @@ export function RadioGroup({ className, options, appearance, columns, style, ...
       })}
     </RadixRadio.Root>
   )
+}
+
+export interface CheckboxGroupProps extends Omit<ComponentPropsWithRef<'div'>, 'children' | 'role'> {
+  readonly options: readonly ChoiceOption[]
+  readonly value: readonly string[]
+  readonly columns?: number
+  readonly onValueChange: (value: string[]) => void
+}
+
+export function CheckboxGroup({ options, value, columns, onValueChange, className, style, ...props }: CheckboxGroupProps) {
+  const id = useId()
+  return <div {...props} role="group" className={cx(styles.checkboxGroup, className)} data-columns={columns} style={choiceLayout(style, columns)}>
+    {options.map((option, index) => {
+      const optionId = `${id}-${index}`
+      const selected = value.includes(option.value)
+      return <label key={option.value} className={styles.checkboxLabel} htmlFor={optionId}>
+        <Checkbox id={optionId} checked={selected} disabled={option.disabled ?? false} onCheckedChange={checked => {
+          if (checked === true && !selected) onValueChange([...value, option.value])
+          else if (checked === false && selected) onValueChange(value.filter(item => item !== option.value))
+        }} />
+        {option.label}
+      </label>
+    })}
+  </div>
 }
