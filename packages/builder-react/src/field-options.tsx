@@ -1,4 +1,4 @@
-import { choiceListSchema, paletteLabel, textSchema } from '@wrongform/builder-core'
+import { choiceListSchema, cropRatioSchema, paletteLabel, textSchema } from '@wrongform/builder-core'
 import type { BuilderProperty, Node, NodeDefinition, Op, Option, Text } from '@wrongform/builder-core'
 import { phoneMetadata } from '@wrongform/plugin-sdk/client'
 import type { FieldData } from '@wrongform/plugin-sdk/client'
@@ -10,7 +10,7 @@ import { WfxField } from './wfx-field.js'
 import type { WfxReferenceProps } from './wfx-field.js'
 
 type Translate = FormViewProps['t']
-type PropertyValue = string | number | boolean | string[] | Option[] | Text
+type PropertyValue = string | number | boolean | string[] | Option[] | Text | { aspect?: number | undefined }
 export type Edit = string | boolean | string[] | Option[] | Text
 
 export function optionLabel(field: BuilderProperty, t: Translate) {
@@ -29,6 +29,10 @@ export function initialValue(field: BuilderProperty, props: Node['props']): Edit
   const value = stored ?? (field.required ? field.defaultValue : undefined)
   if (field.kind === 'string-list') return Array.isArray(value) ? value.filter(item => typeof item === 'string').join(', ') : ''
   if (field.kind === 'choices') return choiceListSchema.safeParse(value).data ?? []
+  if (field.kind === 'crop-ratio') {
+    const crop = cropRatioSchema.safeParse(value).data
+    return crop ? crop.aspect !== undefined ? String(crop.aspect) : 'original' : ''
+  }
   if (field.kind === 'localizedText') return textSchema.safeParse(value).data ?? {}
   if (field.kind === 'enumList' || field.kind === 'currency-list' || field.kind === 'phone-country-list') {
     return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
@@ -39,6 +43,10 @@ export function initialValue(field: BuilderProperty, props: Node['props']): Edit
 
 export function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefined {
   if (field.kind === 'string-list') return typeof input === 'string' ? input.split(',').map(value => value.trim()).filter(Boolean) : undefined
+  if (field.kind === 'crop-ratio') {
+    if (!input || typeof input !== 'string') return
+    return cropRatioSchema.safeParse(input === 'original' ? {} : { aspect: Number(input) }).data
+  }
   if (field.kind === 'localizedText') return textSchema.safeParse(input).data
   if (field.kind === 'choices') {
     const options = choiceListSchema.safeParse(input).data
@@ -194,6 +202,32 @@ function TimeZoneOption({ field, value, locale, change, t }: {
   }</Field>
 }
 
+const cropPresets = [{ value: '1', label: '1:1' }, { value: String(4 / 3), label: '4:3' }, { value: String(16 / 9), label: '16:9' }]
+
+function CropRatioOption({ field, value, change, t }: {
+  readonly field: BuilderProperty
+  readonly value: string
+  readonly change: (value: string) => void
+  readonly t: Translate
+}) {
+  const [custom, setCustom] = useState(false)
+  const choices = [{ value: 'off', label: t('builder.cropDisabled') }, { value: 'original', label: t('builder.cropOriginal') },
+    ...cropPresets, { value: 'custom', label: t('builder.cropCustom') }]
+  const selected = choices.some(option => option.value === value) ? value : value ? 'custom' : 'off'
+  const active = custom ? 'custom' : selected
+  return <div className="grid min-w-0 gap-3">
+    <Field label={optionLabel(field, t)}>{control => <Select value={active} triggerProps={control} options={choices}
+      onValueChange={choice => {
+        setCustom(choice === 'custom')
+        change(choice === 'off' ? '' : choice)
+      }} />}</Field>
+    {active === 'custom' && <Field label={t('builder.cropCustomRatio')} description={t('builder.cropRatioDescription')}>
+      {control => <Input {...control} type="number" min={0.1} max={10} step="any" value={value === 'custom' ? '' : value}
+        onChange={event => change(event.currentTarget.value || 'custom')} />}
+    </Field>}
+  </div>
+}
+
 export function PropertyControl({ field, value, locale, change, countries, references, highlightReference, count, t }: WfxReferenceProps & {
   readonly field: BuilderProperty
   readonly value: Edit
@@ -217,6 +251,7 @@ export function PropertyControl({ field, value, locale, change, countries, refer
     }</Field>
   }
   if (field.kind === 'timezone') return <TimeZoneOption field={field} value={String(value)} locale={locale} change={change} t={t} />
+  if (field.kind === 'crop-ratio') return <CropRatioOption field={field} value={String(value)} change={change} t={t} />
   if (field.kind === 'localizedText') {
     const text = textSchema.safeParse(value).data ?? {}
     return <Field label={optionLabel(field, t)} required={field.required} {...(field.description && { description: field.description })}>

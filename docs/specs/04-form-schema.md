@@ -284,6 +284,8 @@ Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt 
 
 Ülke paketleri ek tipler getirir (`locale-tr/tckn`, `locale-tr/vkn`, `locale-tr/iban`, `locale-ee/isikukood` ...), ödeme eklentileri `payment-*/payment` tipini.
 
+`core-fields/image` PNG, JPEG ve WebP `FileRef[]` değerleri alır. `maxDimension` en uzun kenarı piksel cinsinden sınırlar, öntanımlı 2048 ve en yüksek 8192'dir. Boş `crop` nesnesi fotoğraf oranını koruyarak kırpma sunar. `crop.aspect` genişlik/yükseklik oranını sabitler. `crop` eksikse kırpma kapalıdır. Tarayıcı seçilen alanı kırpar ve gerekirse boyutu küçültür. Görsel sınırları cevap şemasında dosya türü, adet ve bayt büyüklüğüyle doğrulanır. Bkz. [ADR 0245](../adr/0245-image-field.md).
+
 Hesaplanan alanın görünümü saklanan değeri değiştirmez. Gizli görünüm, formun yerleşimine eklenmez ve hesaplama diğer alanlara açık kalır. Bkz. [ADR 0237](../adr/0237-computed-field.md).
 
 `core-fields/file` dosya sayısını, dosya başına MiB sınırını ve uzantı veya MIME kabul listesini denetler. Tasarım önizlemesi geçici dosya metadata'sıyla seçim ve kaldırmayı destekler. Bkz. [ADR 0238](../adr/0238-file-field-preview.md).

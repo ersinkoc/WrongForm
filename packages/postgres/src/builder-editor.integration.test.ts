@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.27.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.28.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.2.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
@@ -869,6 +869,92 @@ async function checkFileField(page: Page, saved: Locator, remote: ReturnType<typ
   expect((await savedEditorDraft(remote)).rev).toBe(draft.rev)
 }
 
+async function checkImageField(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add Image', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+  await page.getByRole('spinbutton', { name: 'Longest edge in pixels', exact: true }).fill('60')
+  const cropSetting = page.getByRole('combobox', { name: 'Crop images', exact: true })
+  await cropSetting.press('Enter')
+  await page.getByRole('option', { name: 'Custom ratio', exact: true }).press('Enter')
+  await page.getByRole('spinbutton', { name: 'Width to height ratio', exact: true }).fill('0.01')
+  const apply = page.getByRole('button', { name: 'Apply options', exact: true })
+  await apply.click()
+  await browserExpect(page.getByText('Enter a valid value for Crop images.', { exact: true })).toBeVisible()
+  await cropSetting.press('Enter')
+  await page.getByRole('option', { name: '1:1', exact: true }).press('Enter')
+  await apply.click()
+  await expect.poll(async () => Object.values((await savedEditorDraft(remote)).schema.nodes)[0]?.props)
+    .toMatchObject({ maxDimension: 60, crop: { aspect: 1 } })
+  await page.getByRole('button', { name: 'Add page', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.pages.length).toBe(2)
+  const draft = await savedEditorDraft(remote)
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  await page.getByRole('button', { name: 'Test form flow', exact: true }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  const uploads: string[] = []
+  page.on('request', request => { if (!['GET', 'HEAD'].includes(request.method())) uploads.push(request.method()) })
+  const input = preview.locator('input[type="file"]')
+  await browserExpect(input).toHaveAttribute('accept', 'image/png,image/jpeg,image/webp')
+  await input.setInputFiles({ name: 'drawing.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg></svg>') })
+  await browserExpect(preview.getByRole('alert')).toHaveText('The file type for drawing.svg is unavailable.')
+  await input.setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('invalid image') })
+  await browserExpect(preview.getByRole('alert')).toHaveText('That image could not be opened or saved. Try another image.')
+  const base64 = await preview.evaluate(element => {
+    const sample = element.ownerDocument.createElement('canvas')
+    sample.width = 300
+    sample.height = 180
+    const drawing = sample.getContext('2d')
+    if (!drawing) throw new Error('Expected canvas fixture rendering')
+    drawing.fillStyle = '#ff0000'
+    drawing.fillRect(0, 0, 150, 180)
+    drawing.fillStyle = '#0000ff'
+    drawing.fillRect(150, 0, 150, 180)
+    return sample.toDataURL('image/png').split(',')[1] ?? ''
+  })
+  const file = { name: 'sample.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') }
+  const crop = page.getByRole('dialog', { name: 'Crop image', exact: true })
+  const choose = preview.getByRole('button', { name: 'Choose image', exact: true })
+  const thumbnail = preview.getByRole('img', { name: 'Preview of sample.png', exact: true })
+  await input.setInputFiles(file)
+  await browserExpect(crop).toBeVisible()
+  const bounds = await crop.boundingBox()
+  expect(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390).toBe(true)
+  await page.keyboard.press('Escape')
+  await browserExpect(crop).toHaveCount(0)
+  await browserExpect(choose).toBeFocused()
+  await browserExpect(thumbnail).toHaveCount(0)
+  await input.setInputFiles(file)
+  const zoom = crop.getByRole('slider', { name: 'Zoom', exact: true })
+  await zoom.press('ArrowRight')
+  await browserExpect(zoom).toHaveAttribute('aria-valuenow', '1.05')
+  const horizontal = crop.getByRole('slider', { name: 'Horizontal position', exact: true })
+  await horizontal.press('End')
+  await browserExpect(horizontal).toHaveAttribute('aria-valuenow', '100')
+  await crop.getByRole('button', { name: 'Use cropped image', exact: true }).press('Enter')
+  await browserExpect(crop).toHaveCount(0)
+  await browserExpect(thumbnail).toHaveAttribute('data-preview-width', '60')
+  await browserExpect(thumbnail).toHaveAttribute('data-preview-height', '60')
+  const centerPixel = await preview.evaluate(element => {
+    const surface = element.querySelector('canvas[data-preview-width]')
+    const view = element.ownerDocument.defaultView
+    if (!view || !(surface instanceof view.HTMLCanvasElement)) throw new Error('Expected a rendered canvas preview')
+    return Array.from(surface.getContext('2d')?.getImageData(48, 48, 1, 1).data ?? [])
+  })
+  expect(centerPixel).toEqual([0, 0, 255, 255])
+  await preview.getByRole('button', { name: 'Continue', exact: true }).click()
+  await browserExpect(thumbnail).toHaveCount(0)
+  await preview.getByRole('button', { name: 'Back one page', exact: true }).click()
+  await browserExpect(thumbnail).toHaveAttribute('data-preview-width', '60')
+  await preview.getByRole('button', { name: 'Remove sample.png', exact: true }).press('Enter')
+  await browserExpect(choose).toBeFocused()
+  await browserExpect(thumbnail).toHaveCount(0)
+  expect(uploads).toEqual([])
+  expect((await savedEditorDraft(remote)).rev).toBe(draft.rev)
+}
+
 async function checkPreviewScenarios(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
   await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
@@ -1189,6 +1275,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'validation rules'], ['vite', 'validation rules'],
   ['production', 'computed field'], ['vite', 'computed field'],
   ['production', 'file field'], ['vite', 'file field'],
+  ['production', 'image field'], ['vite', 'image field'],
   ['production', 'preview scenarios'], ['vite', 'preview scenarios'],
   ['production', 'preview visibility'], ['vite', 'preview visibility'],
   ['production', 'field key'], ['vite', 'field key'],
@@ -1252,7 +1339,12 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           const page = await browserContext.newPage()
           const errors: string[] = []
           const events: string[] = []
+          const startupFailures: string[] = []
           page.on('pageerror', error => errors.push(error.message))
+          page.on('response', response => {
+            if (response.status() >= 400) startupFailures.push(`${response.status()} ${new URL(response.url()).pathname}`)
+          })
+          page.on('requestfailed', request => startupFailures.push(`${request.failure()?.errorText} ${new URL(request.url()).pathname}`))
           page.on('websocket', socket => {
             if (!socket.url().endsWith('/api/v1/realtime')) return
             socket.on('framereceived', ({ payload }) => {
@@ -1266,8 +1358,18 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }))
           await page.goto(`${origin}/admin/forms`)
           const formRow = page.getByRole('row').filter({ hasText: 'Realtime form' })
-          await browserExpect(formRow.getByRole('link', { name: 'Realtime form', exact: true }))
-            .toHaveAttribute('href', `/admin/forms/${formId}`, { timeout: 10_000 })
+          const waitForLibrary = () => browserExpect(formRow.getByRole('link', { name: 'Realtime form', exact: true }))
+            .toHaveAttribute('href', `/admin/forms/${formId}`, { timeout: mode === 'vite' ? 20_000 : 10_000 })
+          try {
+            await waitForLibrary().catch(async error => {
+              if (!startupFailures.some(failure => failure.startsWith('net::ERR_NETWORK_CHANGED '))) throw error
+              await page.reload()
+              await waitForLibrary()
+            })
+          } catch (error) {
+            const state = await page.locator('body').innerText({ timeout: 3000 })
+            throw new Error([String(error), new URL(page.url()).pathname, state, ...errors, ...startupFailures].join('\n'))
+          }
           await formRow.getByRole('link', { name: 'Open editor', exact: true }).press('Enter')
           const canvas = page.getByRole('region', { name: 'Form canvas' })
           const draft = page.getByRole('status').filter({ hasText: 'Draft saved' })
@@ -1310,6 +1412,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'file field') {
             await checkFileField(page, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'image field') {
+            await checkImageField(page, draft, remote)
             expect(errors).toEqual([])
             return
           }
@@ -3188,4 +3295,4 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
       }
     })
   } finally { await rm(directory, { recursive: true, force: true }) }
-}, 60_000)
+}, 120_000)

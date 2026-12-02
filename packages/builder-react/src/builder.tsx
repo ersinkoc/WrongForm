@@ -43,11 +43,18 @@ export interface BuilderProps {
   readonly translatePreview?: (locale: string) => FormViewProps['t']
 }
 
-const uploads: FormViewProps['uploads'] = {
-  async upload(file, options) {
-    options?.signal?.throwIfAborted()
-    return { fileId: `preview-${crypto.randomUUID()}`, name: file.name, size: file.size, mime: file.type || 'application/octet-stream' }
-  },
+function createPreviewUploads(): FormViewProps['uploads'] {
+  const images = new Map<string, Blob>()
+  return {
+    async upload(file, options) {
+      options?.signal?.throwIfAborted()
+      const fileId = `preview-${crypto.randomUUID()}`
+      if (options?.retainLocalPreview) images.set(fileId, file)
+      return { fileId, name: file.name, size: file.size, mime: file.type || 'application/octet-stream' }
+    },
+    localPreview: id => images.get(id),
+    discardLocalPreview: id => { images.delete(id) },
+  }
 }
 const noData = async () => []
 const compactQuery = '(max-width: 62rem)'
@@ -127,9 +134,12 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const previewLanguage = languages.find(language => language === requestedPreviewLanguage) ?? localeOfForm
   const previewText = translatePreview?.(previewLanguage) ?? t
   const engineLocale = mode === 'preview' ? previewLanguage : localeOfForm
-  const engine = useMemo(() => createDesignEngine(schema, engineRegistry, {
-    now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', locale: engineLocale,
-  }, mode === 'preview' ? previewValues : undefined), [schema, engineRegistry, engineLocale, mode, flow, previewRun, previewValues])
+  const { engine, uploads } = useMemo(() => ({
+    engine: createDesignEngine(schema, engineRegistry, {
+      now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', locale: engineLocale,
+    }, mode === 'preview' ? previewValues : undefined),
+    uploads: createPreviewUploads(),
+  }), [schema, engineRegistry, engineLocale, mode, flow, previewRun, previewValues])
   const offline = failure?.code === 'offline' && pending.length > 0
   const fatal = failure !== null && failure.code !== 'offline'
   const edit = canEdit && !fatal

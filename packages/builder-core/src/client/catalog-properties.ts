@@ -44,10 +44,17 @@ const localizedTextMetadata = v.object({
   title: v.string().optional(), description: v.string().optional(), default: textSchema.optional(),
 })
 
+const cropRatioMetadata = v.object({
+  type: v.literal('object'), 'x-wrongform-ui': v.literal('crop-ratio'),
+  properties: v.object({ aspect: v.object({ type: v.literal('number') }) }),
+  title: v.string().optional(), description: v.string().optional(),
+})
+export const cropRatioSchema = v.strictObject({ aspect: v.number().min(0.1).max(10).optional() })
+
 export interface BuilderProperty {
   readonly name: string
   readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices' | 'localizedText'
-    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list'
+    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list' | 'crop-ratio'
   readonly required: boolean
   readonly title?: string
   readonly description?: string
@@ -96,6 +103,13 @@ export function catalogProperties(schema: unknown): readonly BuilderProperty[] {
       return [{ name, kind: 'choices', required: required.has(name),
         ...(title !== undefined && { title }), ...(description !== undefined && { description }),
         ...(defaultValue !== undefined && { defaultValue }), ...(minItems !== undefined && { minItems }),
+      }]
+    }
+    const crop = cropRatioMetadata.safeParse(value)
+    if (crop.success) {
+      const { title, description } = crop.data
+      return [{ name, kind: 'crop-ratio', required: required.has(name),
+        ...(title !== undefined && { title }), ...(description !== undefined && { description }),
       }]
     }
     const localized = localizedTextMetadata.safeParse(value)

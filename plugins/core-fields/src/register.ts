@@ -7,6 +7,7 @@ import { dateRangeField } from './types/daterange.js'
 import { dateTimeField } from './types/datetime.js'
 import { emailField } from './types/email.js'
 import { fileField } from './types/file.js'
+import { imageField } from './types/image.js'
 import { matrixField } from './types/matrix.js'
 import { moneyField } from './types/money.js'
 import { multiselectField } from './types/multiselect.js'
@@ -47,6 +48,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(dateRangeField)
   fields.register(emailField)
   fields.register(fileField)
+  fields.register(imageField)
   fields.register(phoneField)
   fields.register(toggleField)
   fields.register(checkboxField)

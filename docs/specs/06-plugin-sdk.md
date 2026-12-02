@@ -434,7 +434,7 @@ Alan tanımının `expressions` haritası hangi prop'ların WFX kaynağı taşı
 
 Eklenti `Text` alanını `@wrongform/plugin-sdk/client` içindeki `textSchema` ile doğrulayabilir. JSON Schema'da `x-wrongform-ui: localized-text` ile işaretlenen metin haritası yerleşik inspector'da form dilinde düzenlenir. Düzenleme diğer dil kayıtlarını korur.
 
-`x-wrongform-ui: currency-list` işaretli metin dizisi, yerleşik inspector'da arama ve kaldırma denetimleriyle düzenlenir. `x-wrongform-ui: decimal` işaretli metin, ondalık klavye açar ve kesinliği korumak için sunucuya metin olarak gönderilir.
+`x-wrongform-ui: currency-list` işaretli metin dizisi, yerleşik inspector'da arama ve kaldırma denetimleriyle düzenlenir. `x-wrongform-ui: decimal` işaretli metin, ondalık klavye açar ve kesinliği korumak için sunucuya metin olarak gönderilir. `x-wrongform-ui: crop-ratio` işaretli, `{ aspect?: number }` nesnesi kırpma ve oran seçimini gösterir.
 
 ```ts
 // runtime.tsx
@@ -474,7 +474,7 @@ Inspector verilmezse builder, `propsSchema`'dan otomatik bir props formu üretir
 
 SDK istemci girişi, çekirdek seçeneklerin ortak Vld sözleşmesini `optionSchema` olarak dışa açar. Builder bu seçenek biçimini tanıdığında görünen etiketleri varsayılan dilde düzenler ve mevcut değerler ile diğer dil etiketlerini korur.
 
-Renderer'ın alan durumu engine'in public `NodeState` tipini kullanır. Yükleme cephesi `upload(file, { signal?, onProgress? })` ile bir şema dosya referansı döner. İstemci girişinde paylaşılan tanım yardımcıları da bulunur.
+Renderer'ın alan durumu engine'in public `NodeState` tipini kullanır. Yükleme cephesi `upload(file, { signal?, onProgress? })` ile bir şema dosya referansı döner. İstemci girişinde paylaşılan tanım yardımcıları da bulunur. `retainLocalPreview` seçeneği yerel küçük resim için bir kopya ister. `UploadApi.localPreview?(fileId)` yerel oturumdaki dosyanın Blob'unu verir. `discardLocalPreview?(fileId)` önizleme kopyasını kaldırır. Bu isteğe bağlı yöntemler dosya kimliğinden ağ adresi üretmez. Bkz. [ADR 0245](../adr/0245-image-field.md).
 
 Ortak renderer, `control` ile bağlantısı olan açıklama ve hata özniteliklerini gönderir. Eklenti bunları erişilebilir odaklanabilir denetime uygular. `ids.input` denetimi etiketle bağlar.
 Varsa `placeholder`, node metninin formun dil ve kapsamıyla çözümlenmiş değeridir.

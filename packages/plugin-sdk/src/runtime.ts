@@ -8,7 +8,10 @@ export interface UploadApi {
   upload(file: File, options?: {
     readonly signal?: AbortSignal
     readonly onProgress?: (loaded: number, total: number) => void
+    readonly retainLocalPreview?: boolean
   }): Promise<FileRef>
+  localPreview?(fileId: string): Blob | undefined
+  discardLocalPreview?(fileId: string): void
 }
 
 export interface FieldRendererProps<Props, Value> {
