@@ -280,6 +280,8 @@ Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt 
 
 `core-display/heading` yerelleştirilmiş düz metni seçilen 1–4 başlık seviyesinde çizer. Yeni başlık seviye 2 ile başlar. `core-display/divider` semantik bir yatay çizgidir. İki katkı da cevap anahtarı taşımaz. Bkz. [ADR 0231](../adr/0231-display-heading-and-divider.md).
 
+`core-display/paragraph` düz metin, kalın, italik, satır sonu ve yazılmış HTTP(S) bağlantısı çizer. WFX sonuçları düz metindir, bağlantı adresleri sabittir. `core-display/callout` yerelleştirilmiş düz metni bilgi, uyarı veya başarı tonuyla gösterir. Bkz. [ADR 0232](../adr/0232-display-paragraph-and-callout.md).
+
 `core-fields/section`, çocukların dizilimini koruyan bir bölüm katkısıdır. `border` varsayılan olarak çerçeve gösterir. `collapsible` açılır görünümü etkinleştirir. Açılır bölüm form doldurulurken açık başlar ve çocuk alan hataları düzeltilene kadar görünür kalır. Bölüm çocuk alanların yanıtlarını kendi sayfa kapsamlarında tutar. Bkz. [ADR 0225](../adr/0225-form-sections.md).
 
 `core-fields/richtext` biçimli metni `RichDoc = { blocks: RichBlock[] }` olarak saklar. Blok `{ kind: 'paragraph'; runs: RichRun[] }` veya `{ kind: 'list'; ordered: boolean; items: RichRun[][] }` biçimindedir. Her `RichRun` bir `text`, isteğe bağlı `bold`, `italic` ve mutlak HTTP(S) `href` taşır. Yapıştırılan metin düz yazı olarak girer. Yapılandırılmış `marks` neleri düzenleyip kaydedebileceğini belirler. `maxLength` düz metnin UTF-16 uzunluğudur. Dışa aktarım düz metindir. Bkz. [ADR 0218](../adr/0218-structured-rich-text-field.md).

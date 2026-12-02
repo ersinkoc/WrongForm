@@ -95,6 +95,18 @@ test('allows row variables in the row caption and uses the containing scope for 
   )
 })
 
+test('analyzes contributed text templates in their node scope', () => {
+  const fields = new Map(registry.fields).set('test/content', { kind: 'display', exprType: 'record', textTemplates: ['text'] })
+  const withText = (source: string) => form([
+    repeat('nd_01', 'items', ['nd_02', 'nd_03']), field('nd_02', 'qty'),
+    { id: 'nd_03', kind: 'display', type: 'test/content', typeVersion: 1, props: { text: { en: source } }, layout: { span: 12 } },
+  ], ['nd_01'])
+  expect(analyzeForm(withText('**Total {{ $item.qty }}**'), { ...registry, fields }).success).toBe(true)
+  expect(analyzeForm(withText('**Total {{ $item.missing }}**'), { ...registry, fields }).error).toContainEqual(
+    expect.objectContaining({ code: 'expr.unknown_ref', path: ['nodes', 'nd_03', 'props', 'text', 'en', 1] }),
+  )
+})
+
 test('resolves registered field kind and version for each individual node', () => {
   const first = field('nd_01', 'a', undefined, 'test/date')
   const schema = form([

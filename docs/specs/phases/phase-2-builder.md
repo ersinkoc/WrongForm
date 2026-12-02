@@ -723,7 +723,7 @@ interface AiProviderDef {
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
-- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4
+- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
@@ -764,6 +764,15 @@ interface AiProviderDef {
 - İş: Başlık ve ayırıcıyı paletten ekle. Başlık seviyesini ve metni düzenle. Aynı içeriği tasarım ve doldurma kipinde göster.
 - Kabul kriterleri: Başlık seviyesi ve metin iki kipte aynıdır. Ayırıcı erişilebilir semantik taşır. İçerik anahtarsız kaydolur ve form denetiminden geçer. Standart Compose kurulumu eklentiyi yükler ve yeni kuruluşta etkinleştirir.
 - Doğrulama: Dondurulmuş kurulum, SDK API raporu, core-display conformance, `pnpm verify --maxWorkers=2` ile 1.554 test ve `pnpm test:db --maxWorkers=2` ile 68 test geçti. On Chromium/PostgreSQL koşusu içinde başlık seviyesi, düz metin, Tailwind stilleri, Türkçe önizleme, 390 piksel görünüm ve yayın kilidi doğrulandı. Temiz Compose kurulum ve yeniden açılış denetimi geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07b5 — Paragraf ve vurgu kutusu
+- [x] Durum
+- Bağımlılık: P2-T07b4, P2-T10g
+- Referans: `04 §7`, `05 §8–9`, `06 §3.1, §8`, ADR 0232
+- Dosyalar: core-display içerik katkıları, SDK ve motor metin şablonu, katalog ve renderer, yönetim çevirileri ve tarayıcı senaryosu
+- İş: Paragraf ve vurgu kutusunu palete ekle. Metni ve kutu tonunu düzenle. Paragrafın Markdown ve WFX parçalarını güvenli içerik olarak göster.
+- Kabul kriterleri: Yalnız yazılmış biçim ve HTTP(S) bağlantısı uygulanır. İfade sonucu metin olarak görünür. Geçersiz ifade revizyon üretmez. İki öğe dil seçimini ve küçük ekranı destekler.
+- Doğrulama: 52 hedef test, SDK API raporu, core-display conformance, `pnpm verify --maxWorkers=2` ile 1.560 test ve `pnpm test:db --maxWorkers=2` ile 68 test geçti. On Chromium/PostgreSQL koşusu içinde biçim, bağlantı, yazılan yanıtın düz metin olarak eklenmesi, geçersiz ifade, uyarı tonu, Türkçe önizleme ve yayın kilidi doğrulandı. Pano testi kopyalanan alanın başvurusunu yeniden bağladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [x] Durum

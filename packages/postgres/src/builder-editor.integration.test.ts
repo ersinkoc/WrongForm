@@ -17,7 +17,7 @@ import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber 
 import { withTestDatabase } from './test-database.js'
 
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.25.0', trust: 'core' } as const
-const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.1.0', trust: 'core' } as const
+const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.1.0', trust: 'core' } as const
 
@@ -501,6 +501,30 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
   await browserExpect(canvas.locator('hr')).toHaveCSS('border-bottom-width', '0px')
   await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
   await browserExpect(saved).toBeVisible()
+  const withInput = await savedEditorDraft(remote)
+  const answer = Object.values(withInput.schema.nodes).find(node => node.kind === 'field')
+    ?? expect.unreachable('Expected the referenced text field')
+  await page.getByRole('button', { name: 'Add Paragraph', exact: true }).press('Enter')
+  await page.getByRole('tab', { name: 'Field options', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const initialParagraph = await savedEditorDraft(remote)
+  const content = page.getByRole('textbox', { name: 'Displayed text', exact: true })
+  await content.fill('Hello {{ missing }}')
+  await apply.press('Enter')
+  await browserExpect(page.getByText('Enter a valid value for Displayed text.', { exact: true })).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(initialParagraph.rev)
+  const instructions = `**Thanks {{ ${answer.key} }}**\n*Next steps.* [Guide](https://example.test/guide)`
+  await content.fill(instructions)
+  await apply.press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await page.getByRole('button', { name: 'Add Callout', exact: true }).press('Enter')
+  await page.getByRole('tab', { name: 'Field options', exact: true }).press('Enter')
+  await page.getByRole('combobox', { name: 'Tone', exact: true }).press('Enter')
+  await page.getByRole('option', { name: 'Warning', exact: true }).press('Enter')
+  const noteText = 'One contact per department.'
+  await content.fill(noteText)
+  await apply.press('Enter')
+  await browserExpect(saved).toBeVisible()
 
   await page.getByRole('button', { name: 'Form languages', exact: true }).click()
   const languages = page.getByRole('dialog', { name: 'Form languages', exact: true })
@@ -516,23 +540,33 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
     { kind: 'display', type: 'core-display/heading', props: { level: 3, text: { en: title, tr: 'Bölüm başlığı' } } },
     { kind: 'display', type: 'core-display/divider', props: {} },
     { kind: 'field', type: 'core-fields/text', key: expect.any(String) },
+    { kind: 'display', type: 'core-display/paragraph', props: { text: { en: instructions, tr: 'Bu form için açıklama ekle.' } } },
+    { kind: 'display', type: 'core-display/callout', props: { tone: 'warning', text: { en: noteText } } },
   ])
-  expect(nodes?.[0]).not.toHaveProperty('key')
-  expect(nodes?.[1]).not.toHaveProperty('key')
+  for (const node of nodes ?? []) if (node?.kind === 'display') expect(node).not.toHaveProperty('key')
 
   const check = await remote.checkDraft(AbortSignal.timeout(10_000))
   expect(check).toMatchObject({ success: true, data: { valid: true } })
   const release = await remote.publishDraft({ expectedDraftRev: Number(rev) }, 'display-fixture', AbortSignal.timeout(10_000))
-  expect(release).toMatchObject({ success: true, data: { schema, pluginLock: { 'core-display': '0.1.0' } } })
+  expect(release).toMatchObject({ success: true, data: { schema, pluginLock: { 'core-display': display.version } } })
 
   await page.getByRole('tab', { name: 'Preview', exact: true }).click()
   const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
   await browserExpect(preview.getByRole('heading', { name: title, level: 3, exact: true })).toBeVisible()
   await browserExpect(preview.getByRole('separator')).toHaveCount(1)
+  const literal = '**literal** [added](https://example.test/answer)'
+  await preview.getByRole('textbox', { name: 'Short text', exact: true }).fill(literal)
+  await browserExpect(preview.locator('strong')).toHaveText(`Thanks ${literal}`)
+  await browserExpect(preview.locator('em')).toHaveText('Next steps.')
+  await browserExpect(preview.getByRole('link', { name: 'Guide', exact: true })).toHaveAttribute('href', 'https://example.test/guide')
+  await browserExpect(preview.getByRole('link')).toHaveCount(1)
+  await browserExpect(preview.getByRole('note', { name: 'Warning', exact: true })).toHaveText(noteText)
   await preview.getByRole('combobox', { name: 'Form language', exact: true }).press('Enter')
   await page.getByRole('option', { name: 'Türkçe', exact: true }).press('Enter')
   await page.setViewportSize({ width: 390, height: 844 })
   await browserExpect(preview.getByRole('heading', { name: 'Bölüm başlığı', level: 3, exact: true })).toBeVisible()
+  await browserExpect(preview.getByText('Bu form için açıklama ekle.', { exact: true })).toBeVisible()
+  await browserExpect(preview.getByRole('note', { name: 'Uyarı', exact: true })).toHaveText('Önemli bir notu burada göster.')
   expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
 }
 

@@ -25,6 +25,7 @@ export interface AppliedOp {
 export interface NodeDefinition {
   readonly kind: Node['kind']
   readonly propsSchema: Pick<v.Schema<unknown, unknown, unknown>, 'safeParse'>
+  readonly textTemplates?: readonly string[]
 }
 
 export type NodeRegistry = (type: NodeType, version: number) => NodeDefinition | undefined

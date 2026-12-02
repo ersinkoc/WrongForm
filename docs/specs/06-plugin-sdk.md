@@ -154,6 +154,8 @@ Paylaşılan tanım yardımcıları vld şemalarının props, değer ve parametr
 
 Runtime girişinde `fields.registerDisplayRenderer(name, component)`, `kind: 'display'` tanımının bileşenini kaydeder. `DisplayRendererProps` doğrulanmış props, düğüm, görünüm kipi, etkin dil, varsayılan dil ve çeviri işlevini taşır. İçerik bileşeni cevap düzenleme işlevi almaz.
 
+Alan katkısının `textTemplates` dizisi WFX içerebilen `Text` prop adlarını bildirir. Motor bu metinleri düğümün kapsamıyla derler. İçerik çizeri `interpolate(text)` ile aynı kapsamda metin üretebilir ve `parseInterpolation` ile biçimden önce kaynak parçalarını ayırabilir.
+
 ## 4. Contribution registry'leri
 
 | Registry | Entry | Kayıt | Tanım |

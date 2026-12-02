@@ -21,6 +21,7 @@ interface FieldDefinition<Props, Value> {
   readonly defaultProps: NoInfer<Props>
   readonly exprType: ExprType | ((props: Props) => ExprType)
   readonly expressions?: Readonly<Record<string, ExprType>>
+  readonly textTemplates?: readonly string[]
   readonly normalize?: (raw: unknown, props: Props, fieldData?: FieldData) => Value | null
   readonly isEmpty?: (value: Value, props: Props) => boolean
   readonly validate?: (value: Value, props: Props, context: FieldValidateContext) => readonly ContributionIssue[]

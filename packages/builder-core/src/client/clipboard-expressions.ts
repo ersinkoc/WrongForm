@@ -84,7 +84,7 @@ function rewriteSource(source: unknown, rewrite: Rewrite): unknown {
     .map(([key, value]) => [key, typeof value === 'string' ? rewrite(value) : value])) }
 }
 
-export function rewriteNode(node: Node, rewrite: Rewrite, rewriteRepeatText: Rewrite = rewrite): Node {
+export function rewriteNode(node: Node, rewrite: Rewrite, rewriteRepeatText: Rewrite, textTemplates: readonly string[]): Node {
   const next = { ...node, props: { ...node.props } }
   for (const key of ['label', 'description', 'help'] as const) {
     const text = node[key]
@@ -101,10 +101,14 @@ export function rewriteNode(node: Node, rewrite: Rewrite, rewriteRepeatText: Rew
   }
   if (next.kind === 'repeat') {
     if (typeof next.props.count === 'string') next.props.count = rewrite(next.props.count)
-    for (const key of ['itemLabel', 'addLabel']) {
-      const text = textSchema.safeParse(next.props[key])
-      if (text.success) next.props[key] = rewriteText(text.data, rewriteRepeatText)
-    }
+    const caption = textSchema.safeParse(next.props.itemLabel)
+    if (caption.success) next.props.itemLabel = rewriteText(caption.data, rewriteRepeatText)
+  }
+  const templates = next.kind === 'repeat' ? [...textTemplates, 'addLabel'] : textTemplates
+  for (const key of templates) {
+    if (!Object.hasOwn(next.props, key)) continue
+    const text = textSchema.safeParse(next.props[key])
+    if (text.success) next.props[key] = rewriteText(text.data, rewrite)
   }
   if (next.kind === 'field') {
     if (typeof next.props.optionsFilter === 'string') next.props.optionsFilter = rewrite(next.props.optionsFilter)

@@ -41,6 +41,7 @@ const expressionType: v.Schema<ExprType, unknown, unknown> = v.lazy(() => v.unio
   v.strictObject({ kind: v.literal('union'), types: v.array(expressionType) }),
 ]))
 const expressionProps = v.record(v.string(), expressionType)
+const templateNames = v.array(v.string())
 
 export function engineFields(fields: ReturnType<typeof enabledFields>): ReadonlyMap<string, EngineFieldDefinition> {
   return new Map(fields.map(({ entry, kind, version, propsSchema }) => {
@@ -49,7 +50,8 @@ export function engineFields(fields: ReturnType<typeof enabledFields>): Readonly
       ? (props: Record<string, unknown>) => expressionType.parse(declared(props))
       : expressionType.safeParse(declared).data ?? 'unknown'
     const expressions = expressionProps.safeParse('expressions' in entry ? entry.expressions : undefined).data
-    return [entry.fullName, { kind, version, propsSchema, exprType, ...(expressions && { expressions }) }]
+    const textTemplates = templateNames.safeParse('textTemplates' in entry ? entry.textTemplates : undefined).data
+    return [entry.fullName, { kind, version, propsSchema, exprType, ...(expressions && { expressions }), ...(textTemplates && { textTemplates }) }]
   }))
 }
 

@@ -4,7 +4,7 @@ import { blockFragmentSchema, dataKeySchema, instantiateFragment, nodeIdSchema, 
 import type { BlockFragment, FormSchema, Locale, NodeId, Variable } from '@wrongform/schema'
 import { collectNodes, nodePosition } from '../ops/apply.js'
 import { parentRefSchema } from '../ops/schemas.js'
-import type { Op, OpError, ParentRef } from '../ops/types.js'
+import type { NodeRegistry, Op, OpError, ParentRef } from '../ops/types.js'
 import { rewriteExpression, rewriteNode } from './clipboard-expressions.js'
 import type { Rebind } from './clipboard-expressions.js'
 import { nodesInScope } from './scope.js'
@@ -94,7 +94,7 @@ function variableNames(current: readonly Variable[], incoming: readonly Variable
   return renamed
 }
 
-export function pasteNodes(schema: FormSchema, raw: ClipboardPayload, target: ParentRef, index: number): Result<Op[], OpError> {
+export function pasteNodes(schema: FormSchema, raw: ClipboardPayload, target: ParentRef, index: number, registry?: NodeRegistry): Result<Op[], OpError> {
   const parsed = payloadSchema.safeParse(raw)
   const parent = parentRefSchema.safeParse(target)
   if (!parsed.success || !parent.success) return Err({ code: 'invalid_op' })
@@ -159,7 +159,8 @@ export function pasteNodes(schema: FormSchema, raw: ClipboardPayload, target: Pa
     const childrenRepeats = node.kind === 'repeat' ? [id, ...repeats] : repeats
     const childrenDepth = node.kind === 'repeat' ? depth + 1 : depth
     const edit = rewrite(repeats, depth)
-    copy.nodes[targetId] = rewriteNode(copy.nodes[targetId]!, edit, rewrite(childrenRepeats, childrenDepth))
+    const textTemplates = registry?.(node.type, node.typeVersion)?.textTemplates ?? []
+    copy.nodes[targetId] = rewriteNode(copy.nodes[targetId]!, edit, rewrite(childrenRepeats, childrenDepth), textTemplates)
     if (node.kind === 'repeat' || node.kind === 'section') {
       for (const child of node.children) pending.push({ id: child, repeats: childrenRepeats, depth: childrenDepth })
     }

@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { runtimeConfigSchema } from '@wrongform/kernel'
-import { emptySchema, newId, nodeSchema, valueSchema } from '@wrongform/schema'
-import type { FormValues, Node } from '@wrongform/schema'
+import { emptySchema, newId, nodeSchema, resolveText, valueSchema } from '@wrongform/schema'
+import type { FormValues, Node, Text } from '@wrongform/schema'
 import type { EventData, PrintModel } from '@wrongform/plugin-sdk'
 import { JSDOM } from 'jsdom'
 import React from 'react'
@@ -103,6 +103,7 @@ function fieldFixture(
   return {
     node, props, value,
     state, model, locale: 'en', defaultLocale: 'en', t: (key: string) => key,
+    interpolate: (text: Text) => resolveText(text, 'en', 'en'),
     ids: { input: 'fixture-input', label: 'fixture-label', description: 'fixture-description', error: 'fixture-error' },
     onBlur() {}, onChange() {}, dataSource: async () => [],
     uploads: { async upload() { throw new Error('Renderer fixture cannot upload') } },

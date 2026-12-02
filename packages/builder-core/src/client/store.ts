@@ -315,7 +315,7 @@ export function createBuilderStore({ schema, rev, registry, onRejected, onSyncEr
   }
 
   function paste(payload: ClipboardPayload, target: ParentRef, index: number, options: DispatchOptions = {}) {
-    const result = pasteNodes(snapshot.schema, payload, target, index)
+    const result = pasteNodes(snapshot.schema, payload, target, index, registry)
     if (result.success) {
       enqueue(result.data, options)
       return result.data

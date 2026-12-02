@@ -27,7 +27,7 @@
     },
     "core-display": {
       "package": "@wrongform/plugin-core-display",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "trust": "core",
       "permissions": []
     },

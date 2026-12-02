@@ -1,8 +1,10 @@
+import { v } from '@oxog/vld'
 import { expect, test } from 'vitest'
 import type { FormSchema, Node } from '@wrongform/schema'
 import { builderClipboardType, createBuilderStore, readBuilderClipboard, writeBuilderClipboard } from '../index.js'
 import type { BuilderRejection } from '../index.js'
 import { draft, field } from '../ops/fixtures/draft.js'
+import { copyNodes, pasteNodes } from './clipboard.js'
 
 const repeat = (id: Node['id'], key: string, children: Node['id'][]): Node => ({
   id, kind: 'repeat', type: 'core-fields/repeat', typeVersion: 1, key, children, props: { display: 'cards' }, layout: { span: 12 },
@@ -84,6 +86,21 @@ test('renames keys and scoped references atomically while preserving literals an
   expect(payload.fragment.nodes.nd_01).toMatchObject({ key: 'amount' })
 })
 
+test('rebinds declared text templates when a paragraph is copied with its referenced field', () => {
+  const schema = draft()
+  schema.nodes.nd_01 = { ...field('nd_01'), key: 'amount' }
+  schema.nodes.nd_07 = { id: 'nd_07', kind: 'display', type: 'core-display/paragraph', typeVersion: 1,
+    props: { text: { en: '**Total {{ amount }}**' }, plain: { en: '{{ amount }}' } }, layout: { span: 12 } }
+  const page = schema.pages[0] ?? expect.unreachable()
+  page.children.push('nd_07')
+  const result = pasteNodes(schema, copyNodes(schema, ['nd_01', 'nd_07']), { page: page.id }, page.children.length,
+    type => type === 'core-display/paragraph' ? { kind: 'display', propsSchema: v.record(v.unknown()), textTemplates: ['text'] } : undefined)
+  expect(result).toMatchObject({ success: true, data: [
+    { kind: 'node.insert', node: { key: 'amount_2' } },
+    { kind: 'node.insert', node: { kind: 'display', props: { text: { en: '**Total {{ amount_2 }}**' }, plain: { en: '{{ amount }}' } } } },
+  ] })
+})
+
 function repeated(): FormSchema {
   const schema = draft()
   schema.nodes.nd_02 = repeat('nd_02', 'items', ['nd_07', 'nd_08'])
@@ -119,6 +136,7 @@ test('binds copied repeat members in the destination scope and preserves inner r
   const schema = repeated()
   schema.nodes.nd_08 = { ...schema.nodes.nd_08!, props: {
     display: 'cards', count: '$item["qty"]', itemLabel: { en: '{{ $parent.qty }}' },
+    addLabel: { en: 'Add {{ $item.qty }}' },
   } }
   const store = createBuilderStore({ schema, rev: 0 })
   store.select(['nd_07', 'nd_08'])
@@ -133,7 +151,9 @@ test('binds copied repeat members in the destination scope and preserves inner r
     [result.pages[1]?.children.slice(0, 2) ?? [], 'qty_2', 'qty_2']] as const) {
     const [qty, extras] = ids.map(id => result.nodes[id])
     expect(qty).toMatchObject({ key: 'qty_2' })
-    expect(extras).toMatchObject({ kind: 'repeat', props: { count, itemLabel: { en: `{{ ${quantity} }}` } } })
+    expect(extras).toMatchObject({ kind: 'repeat', props: {
+      count, itemLabel: { en: `{{ ${quantity} }}` }, addLabel: { en: `Add {{ ${count} }}` },
+    } })
     if (extras?.kind !== 'repeat') throw new Error('Missing pasted repeat')
     expect(extras.children).not.toContain('nd_09')
     expect(result.nodes[extras.children[0]!]).toMatchObject({ key: 'qty', logic: { value: `$item.qty + ${quantity}` } })

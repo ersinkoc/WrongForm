@@ -23,6 +23,7 @@ export interface EngineFieldDefinition {
   version?: number
   propsSchema?: Pick<v.Schema<unknown, unknown, unknown>, 'safeParse'>
   expressions?: Readonly<Record<string, ExprType>>
+  textTemplates?: readonly string[]
   normalize?: (raw: unknown, props: Props, fieldData?: FieldData) => unknown
   valueSchema?: (props: Props) => RuntimeSchema
   isEmpty?: (value: unknown, props: Props) => boolean
@@ -360,6 +361,10 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
     addText(node.description, [...path, 'description'], context)
     addText(node.help, [...path, 'help'], context)
     addText(node.print?.label, [...path, 'print', 'label'], postSubmit(context))
+    for (const key of registeredFields.get(id)?.textTemplates ?? []) {
+      if (!Object.hasOwn(node.props, key)) continue
+      addText(textSchema.safeParse(node.props[key]).data, [...path, 'props', key], context)
+    }
     if (node.kind !== 'field') continue
 
     addText(node.placeholder, [...path, 'placeholder'], context)

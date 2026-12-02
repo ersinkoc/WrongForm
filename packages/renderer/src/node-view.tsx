@@ -96,6 +96,7 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
     const display = registry.resolveDisplay(node)
     if (display) return <div inert={mode === 'design'}>{display.render({
       node, mode, locale, defaultLocale: options.schema.settings.defaultLocale, t,
+      interpolate: value => engine.interpolate(value, row),
     })}</div>
   }
   const field = node.kind === 'field' ? registry.resolve(node) : undefined

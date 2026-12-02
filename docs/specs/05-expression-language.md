@@ -219,7 +219,7 @@ Engine, şemayı **hücrelere** ayırır. Her hücre bir ifade ve bir sonuç ta�
 - Form değişkenleri: `$var.<ad>`.
 - Repeat içindeki node'ların hücreleri her öğe için ayrı örneklenir; hücre adresi `nd_05@children.2` biçimindedir.
 
-`Text` interpolasyonları hücre değildir; render anında mevcut duruma göre değerlendirilir.
+`Text` interpolasyonları hücre değildir; render anında mevcut duruma göre değerlendirilir. Eklentinin `textTemplates` olarak bildirdiği metin prop'ları da düğüm kapsamıyla statik denetimden geçer.
 
 Değer yolu data key ve sıfır tabanlı repeat indeksinden oluşur. Section değer yoluna girmez. Hücre adresi, şablon hücre kimliğine varsa satır yolunu `@` işaretinden sonra ekler. Örneğin `nd_05.value@children.2`. `getState()` her çağrıda saklanan değerlerin ve etkin hücrelerin bir anlık görüntüsünü verir.
 

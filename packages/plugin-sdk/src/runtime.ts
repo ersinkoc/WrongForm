@@ -1,5 +1,5 @@
 import type { FieldData, NodeState } from '@wrongform/engine'
-import type { DisplayNode, FieldNode, FileRef, Option } from '@wrongform/schema'
+import type { DisplayNode, FieldNode, FileRef, Option, Text } from '@wrongform/schema'
 import type { FormContributionRegistries } from './define.js'
 import type { NamedComponentRegistry } from './extensions.js'
 import type { ClientComponent, LocaleRegistry, PluginSetup } from './types.js'
@@ -33,6 +33,7 @@ export interface DisplayRendererProps<Props> extends Pick<FieldRendererProps<Pro
   readonly node: DisplayNode
   readonly props: Props
   readonly defaultLocale: string
+  readonly interpolate: (text: Text) => string
 }
 
 export interface RuntimeContext extends Pick<FormContributionRegistries, 'validators' | 'functions'> {
