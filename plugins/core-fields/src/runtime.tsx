@@ -1,7 +1,7 @@
 import { defineRuntime } from '@wrongform/plugin-sdk/client'
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
-import { DatePicker, Input, Textarea } from '@wrongform/ui'
-import { useState } from 'react'
+import { Button, DatePicker, Input, Switch, Textarea } from '@wrongform/ui'
+import { useRef, useState } from 'react'
 import { NumberControl } from './number-control.js'
 import { CheckboxesControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
 import { registerCoreFields } from './register.js'
@@ -11,6 +11,7 @@ import type { EmailProps } from './types/email.js'
 import type { ShortTextProps } from './types/text.js'
 import type { LongTextProps } from './types/textarea.js'
 import type { TimeProps } from './types/time.js'
+import type { ToggleProps } from './types/toggle.js'
 import type { UrlProps } from './types/url.js'
 
 function useTextControl<Props>(field: FieldRendererProps<Props, string>) {
@@ -77,6 +78,28 @@ function EmailInput(field: FieldRendererProps<EmailProps, string>) {
   return <Input {...control} type="email" inputMode="email" autoComplete="email" />
 }
 
+function ToggleInput(field: FieldRendererProps<ToggleProps, boolean>) {
+  const { ids, value, props, state } = field
+  const control = useRef<HTMLButtonElement>(null)
+  const editable = field.mode === 'fill' && state.enabled && !state.readonly
+  const status = value === null ? undefined : value ? props.onLabel : props.offLabel
+  const statusId = status ? `${ids.input}-state` : undefined
+  const description = [field.control?.['aria-describedby'], statusId].filter(Boolean).join(' ')
+  return <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--wf-space-2)' }} onBlur={event => {
+    if (editable && !event.currentTarget.contains(event.relatedTarget)) field.onBlur()
+  }}>
+    <Switch ref={control} id={ids.input} aria-labelledby={ids.label} aria-describedby={description || undefined}
+      aria-invalid={field.control?.['aria-invalid']} checked={value === true} disabled={!editable}
+      onCheckedChange={next => { if (editable) field.onChange(next) }} />
+    {status && <span id={statusId}>{status}</span>}
+    {editable && state.required && value === null && <Button variant="ghost" onClick={() => {
+      field.onChange(false)
+      control.current?.focus()
+      field.onBlur()
+    }}>{field.t('form.keepSwitchOff')}</Button>}
+  </div>
+}
+
 export default defineRuntime(ctx => {
   registerCoreFields(ctx)
   ctx.fields.registerRenderer('text', ShortText)
@@ -92,4 +115,5 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('date', DateInput)
   ctx.fields.registerRenderer('url', UrlInput)
   ctx.fields.registerRenderer('email', EmailInput)
+  ctx.fields.registerRenderer('toggle', ToggleInput)
 })

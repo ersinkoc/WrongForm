@@ -282,6 +282,8 @@ Puan seçimleri yatay başlar ve denetim genişliğine göre bir sonraki sıraya
 
 `core-fields/email` adresin çevresindeki boşlukları kaldırır ve alan adını küçük harfe çevirir. Yerel bölümün yazımı korunur. Biçim denetimi tarayıcı ve sunucuda ortak tanımdan gelir. Katalogdaki `pii` işareti yeni alanı `sensitive` başlatır. Teslimat doğrulaması ve geçici e-posta politikası ayrı aşamada eklenir. Bkz. [ADR 0198](../adr/0198-core-email-field.md).
 
+`core-fields/toggle` açık ve kapalı yanıtları boolean olarak saklar. Yanıtsız değer `null` kalır. İsteğe bağlı `onLabel` ve `offLabel`, yanıtın yanında gösterilen metinlerdir. Zorunlu, yanıtsız anahtar kapalı yanıtı doğrudan seçebilir. Bkz. [ADR 0199](../adr/0199-boolean-switch.md).
+
 `core-fields/time` gün içindeki saati `HH:mm` metniyle saklar. Alt ve üst sınır dahildir. Varsayılan dakika adımı 1'dir. Adım alt sınırdan veya 00:00'dan başlar. Bkz. [ADR 0172](../adr/0172-core-time-field.md).
 
 `core-fields/url` mutlak HTTP ve HTTPS adreslerini kırpılmış metin olarak saklar. `protocols` iki protokolden en az bir benzersiz seçim içerir. Varsayılan iki protokol de açıktır. Bkz. [ADR 0181](../adr/0181-core-url-field.md).

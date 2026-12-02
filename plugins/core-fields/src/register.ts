@@ -11,6 +11,7 @@ import { selectField } from './types/select.js'
 import { textField } from './types/text.js'
 import { textareaField } from './types/textarea.js'
 import { timeField } from './types/time.js'
+import { toggleField } from './types/toggle.js'
 import { urlField } from './types/url.js'
 
 export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 'fields'>) {
@@ -26,5 +27,6 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(timeField)
   fields.register(dateField)
   fields.register(emailField)
+  fields.register(toggleField)
   fields.register(urlField)
 }

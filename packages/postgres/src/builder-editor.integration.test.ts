@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.12.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.13.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -1108,6 +1108,34 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(email).not.toHaveAttribute('aria-invalid', 'true')
           await browserExpect(email).toHaveValue('Ada+forms@example.test')
           expect(await revision()).toBe(beforeEmail)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Switch', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const beforeToggle = await revision()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          await page.getByRole('textbox', { name: 'On label', exact: true }).fill('Updates on')
+          await page.getByRole('textbox', { name: 'Off label', exact: true }).fill('Updates off')
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await browserExpect(draft).toBeVisible()
+          await page.getByRole('tab', { name: 'General', exact: true }).click()
+          await page.getByRole('switch', { name: 'Required field', exact: true }).click()
+          await browserExpect(draft).toBeVisible()
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const toggle = page.getByRole('switch', { name: 'Switch', exact: true })
+          const keepOff = page.getByRole('button', { name: 'Keep off', exact: true })
+          await keepOff.press('Enter')
+          await browserExpect(toggle).toBeFocused()
+          await browserExpect(toggle).not.toBeChecked()
+          await browserExpect(toggle).toHaveAccessibleDescription('Updates off')
+          await browserExpect(keepOff).toHaveCount(0)
+          await toggle.press('Space')
+          await browserExpect(toggle).toBeChecked()
+          await browserExpect(toggle).toHaveAccessibleDescription('Updates on')
+          await toggle.press('Space')
+          await browserExpect(toggle).not.toBeChecked()
+          await toggle.press('Tab')
+          await browserExpect(toggle).not.toHaveAttribute('aria-invalid', 'true')
+          expect(await revision()).toBe(beforeToggle + 2n)
           await page.reload()
           await page.getByRole('button', { name: 'Page 2', exact: true }).click()
           await browserExpect(canvas.getByText('Rating', { exact: true })).toBeVisible()

@@ -16,4 +16,5 @@ export default defineBuilder(ctx => {
   ctx.palette.add({ type: 'core-fields/date', group: 'date', keywords: ['calendar', 'day', 'takvim', 'tarih'] })
   ctx.palette.add({ type: 'core-fields/url', group: 'basic', keywords: ['url', 'link', 'website', 'bağlantı', 'adres'] })
   ctx.palette.add({ type: 'core-fields/email', group: 'basic', keywords: ['email', 'mail', 'e-posta', 'adres'] })
+  ctx.palette.add({ type: 'core-fields/toggle', group: 'choice', keywords: ['switch', 'yes', 'no', 'aç', 'kapat', 'anahtar'] })
 })

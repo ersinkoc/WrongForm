@@ -479,7 +479,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -592,6 +592,15 @@ interface AiProviderDef {
 - İş: E-posta adresini ortak şemayla doğrula ve standart mobil e-posta klavyesini kullan. Eklentinin PII varsayılanını katalog üzerinden yeni alana uygula.
 - Kabul kriterleri: Biçimsiz adres reddedilir. Alan adı normalize olurken yerel bölüm korunur. Yeni alanın hassas işareti PostgreSQL taslağına yazılır. Önizleme değeri taslak revizyonunu değiştirmez.
 - Doğrulama: Eklenti conformance, dört hedef test ve `pnpm verify --maxWorkers=2` ile 1.476 test geçti. Üretim ve Vite Chromium koşuları e-posta denetimini, biçim hatasını, alan adı normalizasyonunu ve PostgreSQL'de hassas alan varsayılanını doğruladı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a13 — Aç veya kapat alanı
+- [x] Durum
+- Bağımlılık: P2-T07a12, P2-T09a
+- Referans: `04 §7, §9`, `06 §3.1, §8`, ADR 0199
+- Dosyalar: core-fields boolean alanı, Radix Switch arayüzü, yönetim çevirileri, plugin sürümü ve testler
+- İş: Boolean yanıtı Radix Switch ile seç. Durum metinlerini alan seçeneklerinde düzenle. Zorunlu anahtarda doğrudan kapalı yanıtı sun.
+- Kabul kriterleri: `false` geçerli bir yanıt ve `null` yanıtsız değerdir. Klavyeyle iki durum seçilir ve metin değişir. Zorunlu alan kapalı yanıtı kabul eder. Önizleme taslak revizyonu yazmaz.
+- Doğrulama: Eklenti conformance, üç hedef test ve `pnpm verify --maxWorkers=2` ile 1.477 test geçti. Üretim ve Vite Chromium koşuları iki boolean durumu, erişilebilir durum metnini, doğrudan kapalı yanıtı, odağı ve taslak revizyonunu sınadı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
