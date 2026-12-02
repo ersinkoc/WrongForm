@@ -487,6 +487,7 @@
   "builder.property.searchable": "Search options",
   "builder.property.onLabel": "On label",
   "builder.property.offLabel": "Off label",
+  "builder.property.text": "Displayed text",
   "builder.property.minSelected": "Minimum selections",
   "builder.property.maxSelected": "Maximum selections",
   "builder.choiceNumber": "Option {number}",

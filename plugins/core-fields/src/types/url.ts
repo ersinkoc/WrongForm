@@ -8,7 +8,7 @@ const propsSchema = v.strictObject({
     .refine(values => new Set(values).size === values.length, 'Select each protocol once.')
     .default([...protocols]),
 })
-const webAddress = v.string().url().regex(/^https?:\/\/[^/\s][^\s]*$/iu, 'Use an absolute web address.')
+export const webAddress = v.string().url().regex(/^https?:\/\/[^/\s][^\s]*$/iu, 'Use an absolute web address.')
 
 export type UrlProps = v.infer<typeof propsSchema>
 

@@ -4,6 +4,7 @@ import { Button, DatePicker, Input, Switch, Textarea } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { NumberControl } from './number-control.js'
 import { CheckboxesControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
+import { ConsentControl } from './consent-control.js'
 import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
 import type { DateProps } from './types/date.js'
@@ -116,4 +117,5 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('url', UrlInput)
   ctx.fields.registerRenderer('email', EmailInput)
   ctx.fields.registerRenderer('toggle', ToggleInput)
+  ctx.fields.registerRenderer('checkbox', ConsentControl)
 })

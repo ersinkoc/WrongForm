@@ -1,5 +1,5 @@
 export { standardFunctions } from '@wrongform/engine'
-export { optionSchema } from '@wrongform/schema'
+export { optionSchema, resolveText, textSchema } from '@wrongform/schema'
 export * from './runtime.js'
 export * from './builder.js'
 export * from './print.js'

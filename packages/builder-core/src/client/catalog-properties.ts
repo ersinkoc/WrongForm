@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { optionSchema } from '@wrongform/schema'
-import type { Option } from '@wrongform/schema'
+import { optionSchema, textSchema } from '@wrongform/schema'
+import type { Option, Text } from '@wrongform/schema'
 
 const kinds = v.enum(['string', 'number', 'integer', 'boolean'])
 const scalar = v.union([v.string(), v.number(), v.boolean()])
@@ -29,14 +29,19 @@ const choiceMetadata = v.object({
   title: v.string().optional(), description: v.string().optional(),
   default: choiceListSchema.optional(), minItems: v.number().int().min(0).optional(),
 })
+const localizedTextMetadata = v.object({
+  type: v.literal('object'), 'x-wrongform-ui': v.literal('localized-text'),
+  additionalProperties: v.object({ type: v.literal('string') }),
+  title: v.string().optional(), description: v.string().optional(), default: textSchema.optional(),
+})
 
 export interface BuilderProperty {
   readonly name: string
-  readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices'
+  readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices' | 'localizedText'
   readonly required: boolean
   readonly title?: string
   readonly description?: string
-  readonly defaultValue?: v.infer<typeof scalar> | readonly string[] | readonly Option[]
+  readonly defaultValue?: v.infer<typeof scalar> | readonly string[] | readonly Option[] | Text
   readonly options?: readonly string[]
   readonly minimum?: number
   readonly maximum?: number
@@ -68,6 +73,14 @@ export function catalogProperties(schema: unknown): readonly BuilderProperty[] {
       return [{ name, kind: 'choices', required: required.has(name),
         ...(title !== undefined && { title }), ...(description !== undefined && { description }),
         ...(defaultValue !== undefined && { defaultValue }), ...(minItems !== undefined && { minItems }),
+      }]
+    }
+    const localized = localizedTextMetadata.safeParse(value)
+    if (localized.success) {
+      const { title, description, default: defaultValue } = localized.data
+      return [{ name, kind: 'localizedText', required: required.has(name),
+        ...(title !== undefined && { title }), ...(description !== undefined && { description }),
+        ...(defaultValue !== undefined && { defaultValue }),
       }]
     }
     const field = metadata.safeParse(value)

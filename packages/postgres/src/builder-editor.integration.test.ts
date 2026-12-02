@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.13.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.14.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -1136,6 +1136,39 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await toggle.press('Tab')
           await browserExpect(toggle).not.toHaveAttribute('aria-invalid', 'true')
           expect(await revision()).toBe(beforeToggle + 2n)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Consent checkbox', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const beforeConsent = await revision()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          const terms = 'I accept [the terms](https://example.test/terms).'
+          await page.getByRole('textbox', { name: 'Displayed text', exact: true }).fill(terms)
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await browserExpect(draft).toBeVisible()
+          await page.getByRole('tab', { name: 'General', exact: true }).click()
+          await page.getByRole('switch', { name: 'Required field', exact: true }).click()
+          await browserExpect(draft).toBeVisible()
+          const [consentDefinition] = await pool.query(`
+            SELECT n.value->'props'->'text' AS text
+            FROM core.forms f CROSS JOIN LATERAL jsonb_each(f.draft_schema->'nodes') n
+            WHERE f.tenant_id = $1 AND f.id = $2 AND n.value->>'type' = 'core-fields/checkbox'
+          `, [tenantId, formId])
+          expect(consentDefinition?.text).toEqual({ en: terms, tr: 'Onaylıyorum' })
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const consent = page.getByRole('checkbox', { name: 'Consent checkbox', exact: true })
+          const termsLink = page.getByRole('link', { name: 'the terms', exact: true })
+          await browserExpect(termsLink).toHaveAttribute('href', 'https://example.test/terms')
+          await consent.press('Space')
+          await browserExpect(consent).toBeChecked()
+          await consent.press('Tab')
+          await browserExpect(termsLink).toBeFocused()
+          await termsLink.press('Tab')
+          await browserExpect(consent).not.toHaveAttribute('aria-invalid', 'true')
+          await consent.press('Space')
+          await browserExpect(consent).not.toBeChecked()
+          await termsLink.press('Tab')
+          await browserExpect(consent).toHaveAttribute('aria-invalid', 'true')
+          expect(await revision()).toBe(beforeConsent + 2n)
           await page.reload()
           await page.getByRole('button', { name: 'Page 2', exact: true }).click()
           await browserExpect(canvas.getByText('Rating', { exact: true })).toBeVisible()

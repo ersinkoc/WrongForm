@@ -1,12 +1,12 @@
-import { choiceListSchema, paletteLabel } from '@wrongform/builder-core'
-import type { BuilderProperty, Node, NodeDefinition, Op, Option } from '@wrongform/builder-core'
+import { choiceListSchema, paletteLabel, textSchema } from '@wrongform/builder-core'
+import type { BuilderProperty, Node, NodeDefinition, Op, Option, Text } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { AddIcon, Button, Checkbox, Field, IconButton, Input, Select, Switch, TrashIcon } from '@wrongform/ui'
+import { AddIcon, Button, Checkbox, Field, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
 import { useId, useRef, useState } from 'react'
 
 type Translate = FormViewProps['t']
-type PropertyValue = string | number | boolean | string[] | Option[]
-type Edit = string | boolean | string[] | Option[]
+type PropertyValue = string | number | boolean | string[] | Option[] | Text
+type Edit = string | boolean | string[] | Option[] | Text
 
 function optionLabel(field: BuilderProperty, t: Translate) {
   if (field.title) return field.title
@@ -20,12 +20,14 @@ function initialValue(field: BuilderProperty, props: Node['props']): Edit {
   const stored = Object.hasOwn(props, field.name) ? props[field.name] : undefined
   const value = stored ?? (field.required ? field.defaultValue : undefined)
   if (field.kind === 'choices') return choiceListSchema.safeParse(value).data ?? []
+  if (field.kind === 'localizedText') return textSchema.safeParse(value).data ?? {}
   if (field.kind === 'enumList') return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
   if (field.kind === 'boolean') return typeof value === 'boolean' ? value : ''
   return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 }
 
 function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefined {
+  if (field.kind === 'localizedText') return textSchema.safeParse(input).data
   if (field.kind === 'choices') {
     const options = choiceListSchema.safeParse(input).data
     return options && options.length >= (field.minItems ?? 0) ? options : undefined
@@ -123,6 +125,13 @@ function PropertyControl({ field, value, locale, change, t }: {
   readonly change: (value: Edit) => void
   readonly t: Translate
 }) {
+  if (field.kind === 'localizedText') {
+    const text = textSchema.safeParse(value).data ?? {}
+    return <Field label={optionLabel(field, t)} required={field.required} {...(field.description && { description: field.description })}>
+      {control => <Textarea {...control} rows={3} value={text[locale] ?? paletteLabel(text, locale)}
+        onChange={event => change({ ...text, [locale]: event.currentTarget.value })} />}
+    </Field>
+  }
   if (field.kind === 'choices') {
     return <ChoicesControl field={field} options={choiceListSchema.safeParse(value).data ?? []} locale={locale} change={change} t={t} />
   }
@@ -157,8 +166,7 @@ function PropertyControl({ field, value, locale, change, t }: {
 }
 
 function sameValue(previous: unknown, value: PropertyValue) {
-  if (!Array.isArray(value)) return previous === value
-  return Array.isArray(previous) && JSON.stringify(previous) === JSON.stringify(value)
+  return typeof value === 'object' ? JSON.stringify(value) === JSON.stringify(previous) : previous === value
 }
 
 export function FieldOptions({ node, properties, definition, locale, save, t }: {

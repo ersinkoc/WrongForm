@@ -416,6 +416,8 @@ HTTP handler Web Standard `Request`, tenant kimliği, rota parametreleri, iptal 
 
 ## 8. İstemci bağlamları
 
+Eklenti `Text` alanını `@wrongform/plugin-sdk/client` içindeki `textSchema` ile doğrulayabilir. JSON Schema'da `x-wrongform-ui: localized-text` ile işaretlenen metin haritası yerleşik inspector'da form dilinde düzenlenir. Düzenleme diğer dil kayıtlarını korur.
+
 ```ts
 // runtime.tsx
 export default defineRuntime((ctx: RuntimeContext) => {
