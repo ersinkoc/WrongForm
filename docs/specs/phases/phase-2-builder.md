@@ -1149,6 +1149,15 @@ interface AiProviderDef {
 - Kabul kriterleri: İkinci belge isteği engellense bile doğrudan editör açılır. Başka belgeden geçiş kanonik haritayı alır. Gerçek eklenti hatasının kurtarma akışı çalışır.
 - Doğrulama: Düzeltmeden önce ikinci belge isteği 503 olduğunda canlı kurulumdaki iki form aynı kurtarma ekranını gösterdi. Düzeltmeden sonra iki form üretim Chrome’da engel altında açıldı ve konsol temiz kaldı. Beş Chromium/PostgreSQL senaryosu, iki sunucu testi, 1.697 genel doğrulama testi, SDK API raporu ve temiz Compose Chromium SMTP smoke geçti.
 
+### P2-T08az — AI eylemleriyle araç çubuğu yerleşimi
+- [x] Durum
+- Bağımlılık: P2-T08ay, P2-T17f
+- Referans: §2.6, ADR 0301
+- Dosyalar: Builder araç çubuğu stilleri ve Chromium geometrisi
+- İş: Masaüstünde görünüm sekmeleri ve eylemlerin çakışmasını kaldır. 390 pikselde üç sekmeyi ve yayını tek satırlı gruplarında tut.
+- Kabul kriterleri: 1.440 ve 1.120 pikselde kayıt durumu görünüm sekmeleriyle örtüşmez. 390 pikselde üç sekme aynı satırdadır ve yayın eylemi araç çubuğuna sığar.
+- Doğrulama: Düzeltme öncesi üretim ve Vite kaydın sekmelerle 39 piksel örtüştüğünü gösterdi. Düzeltme sonrası iki geometri ve sohbet, iki komut ve bir kısa eşzamanlı düzenleme/yayın koşusu geçti. `pnpm verify --maxWorkers=2` ile 1.701 test ve SDK API denetimi geçti.
+
 ### P2-T09 — Inspector ve çeviri modu
 - [x] Durum
 - Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g, P2-T09h, P2-T09i, P2-T09j, P2-T09k

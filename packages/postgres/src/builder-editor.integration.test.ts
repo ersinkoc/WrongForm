@@ -845,6 +845,23 @@ async function checkAiCommand(page: Page, canvas: Locator, remote: ReturnType<ty
   await browserExpect(trigger).toHaveCount(0)
 }
 
+async function checkAiToolbarLayout(page: Page) {
+  const tabs = page.getByRole('tablist', { name: 'Editor views', exact: true })
+  const saved = page.getByText('Draft saved', { exact: true })
+  for (const width of [1440, 1120]) {
+    await page.setViewportSize({ width, height: 900 })
+    const [views, status] = await Promise.all([tabs.boundingBox(), saved.boundingBox()])
+    if (!views || !status) throw new Error('Expected the editor tabs and save state')
+    expect(Math.round(views.x + views.width)).toBeLessThanOrEqual(Math.round(status.x))
+  }
+  await page.setViewportSize({ width: 390, height: 900 })
+  const rows = await tabs.getByRole('tab').evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().top)))
+  expect(new Set(rows).size).toBe(1)
+  const [status, publish] = await Promise.all([saved.boundingBox(), page.getByRole('button', { name: 'Publish', exact: true }).boundingBox()])
+  if (!status || !publish) throw new Error('Expected the mobile save state and publish action')
+  expect(Math.abs(status.y + status.height / 2 - publish.y - publish.height / 2)).toBeLessThan(3)
+}
+
 async function checkAiChat(page: Page, canvas: Locator, remote: ReturnType<typeof createHttpBuilderTransport>,
   formId: string, tenantId: string, revokeEdit: () => Promise<unknown>) {
   await browserExpect(canvas).toBeVisible()
@@ -889,7 +906,7 @@ async function checkAiChat(page: Page, canvas: Locator, remote: ReturnType<typeo
   const send = dialog.getByRole('button', { name: 'Send', exact: true })
   const description = 'What does this form collect?'
   const firstAnswer = 'This form asks for contact details.'
-  await page.setViewportSize({ width: 390, height: 900 })
+  await checkAiToolbarLayout(page)
   await trigger.click()
   await browserExpect(input).toBeFocused()
   await input.fill(description)

@@ -21,6 +21,7 @@
   border-block-end: 1px solid var(--editor-line);
   background: var(--wf-color-surface);
 }
+.toolbar[data-ai-chat] { grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); }
 .document, .back, .toolbarActions, .saveState, .people { display: flex; align-items: center; gap: .55rem; }
 .document { min-inline-size: 0; gap: .9rem; }
 .document h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(1.05rem, 2vw, 1.35rem); }
@@ -336,6 +337,12 @@
     border-radius: 1.35rem 1.35rem 0 0;
   }
 }
+@media (max-width: 62rem) {
+  .toolbar[data-ai-chat] { grid-template-columns: minmax(0, 1fr) auto; }
+  .toolbar[data-ai-chat] .toolbarActions { grid-column: 2; grid-row: 1; }
+  .toolbar[data-ai-chat] .modeTabs { grid-column: 1 / -1; }
+  .toolbar[data-ai-chat] .modeTabs button { flex: 1 1 0; }
+}
 @media (max-width: 46rem) {
   .toolbar { grid-template-columns: minmax(0, 1fr) auto; gap: .4rem .6rem; }
   .document { gap: .45rem; }
@@ -352,15 +359,34 @@
 }
 @media (max-width: 32rem) {
   .toolbar[data-ai-chat] { grid-template-columns: minmax(0, 1fr); }
+  .toolbar[data-ai-chat] .modeTabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .toolbar[data-ai-chat] .modeTabs button {
+    min-inline-size: 0;
+    padding: .4rem .22rem;
+    gap: .25rem;
+    font-size: .855rem;
+    text-align: center;
+    white-space: normal;
+  }
+  .toolbar[data-ai-chat] .modeTabs button svg { flex: none; inline-size: .85rem; block-size: .85rem; }
   .toolbar[data-ai-chat] .toolbarActions {
     grid-column: 1;
     grid-row: 3;
     justify-content: flex-start;
     flex-wrap: wrap;
     min-inline-size: 0;
-    gap: .45rem;
+    gap: .35rem;
   }
-  .toolbar[data-ai-chat] .saveState { margin-inline-end: auto; }
+  .toolbar[data-ai-chat] .toolbarActions > button { padding-inline: .55rem; }
+  .toolbar[data-ai-chat] .saveState {
+    flex: 1 1 4.5rem;
+    min-inline-size: 0;
+    max-inline-size: 10rem;
+    margin-inline-end: auto;
+    font-size: .72rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .paper { animation: none; }
