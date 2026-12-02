@@ -1,10 +1,12 @@
 {
   "name": "@wrongform/plugin-core-display",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "license": "MIT",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "wrongform-plugin build",
     "check": "wrongform-plugin check",
@@ -14,10 +16,13 @@
   "dependencies": {
     "@oxog/vld": "3.3.3",
     "@wrongform/plugin-sdk": "workspace:*",
+    "@wrongform/ui": "workspace:*",
     "react": "19.3.1"
   },
   "devDependencies": {
     "@types/react": "19.3.3",
-    "@wrongform/create-wrongform-plugin": "workspace:*"
+    "@types/react-dom": "19.3.0",
+    "@wrongform/create-wrongform-plugin": "workspace:*",
+    "react-dom": "19.3.1"
   }
 }

@@ -17,7 +17,7 @@ import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber 
 import { withTestDatabase } from './test-database.js'
 
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.32.0', trust: 'core' } as const
-const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
+const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.3.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.5.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.2.0', trust: 'core' } as const
@@ -528,6 +528,24 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
   await apply.press('Enter')
   await browserExpect(saved).toBeVisible()
 
+  await page.getByRole('button', { name: 'Add Content image', exact: true }).press('Enter')
+  await browserExpect(canvas.getByText('Image preview unavailable', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Field options', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const beforeImage = await savedEditorDraft(remote)
+  const imageId = page.getByRole('textbox', { name: 'Image file ID', exact: true })
+  await imageId.fill('https://example.test/guide.png')
+  await apply.press('Enter')
+  await browserExpect(page.getByText('Enter a valid value for Image file ID.', { exact: true })).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(beforeImage.rev)
+  await imageId.fill('fil_layout_guide')
+  await page.getByRole('textbox', { name: 'Alternative text', exact: true }).fill('Layout guide')
+  await page.getByRole('combobox', { name: 'Image alignment', exact: true }).press('Enter')
+  await page.getByRole('option', { name: 'End', exact: true }).press('Enter')
+  await apply.press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await browserExpect(canvas.locator('[data-image-align="end"]')).toHaveText('Layout guide')
+
   await page.getByRole('button', { name: 'Form languages', exact: true }).click()
   const languages = page.getByRole('dialog', { name: 'Form languages', exact: true })
   await languages.getByRole('combobox', { name: 'Language to add' }).press('Enter')
@@ -544,6 +562,7 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
     { kind: 'field', type: 'core-fields/text', key: expect.any(String) },
     { kind: 'display', type: 'core-display/paragraph', props: { text: { en: instructions, tr: 'Bu form için açıklama ekle.' } } },
     { kind: 'display', type: 'core-display/callout', props: { tone: 'warning', text: { en: noteText } } },
+    { kind: 'display', type: 'core-display/image', props: { fileId: 'fil_layout_guide', alt: { en: 'Layout guide', tr: '' }, align: 'end' } },
   ])
   for (const node of nodes ?? []) if (node?.kind === 'display') expect(node).not.toHaveProperty('key')
 
@@ -556,6 +575,7 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
   const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
   await browserExpect(preview.getByRole('heading', { name: title, level: 3, exact: true })).toBeVisible()
   await browserExpect(preview.getByRole('separator')).toHaveCount(1)
+  await browserExpect(preview.locator('img, canvas')).toHaveCount(0)
   const literal = '**literal** [added](https://example.test/answer)'
   await preview.getByRole('textbox', { name: 'Short text', exact: true }).fill(literal)
   await browserExpect(preview.locator('strong')).toHaveText(`Thanks ${literal}`)

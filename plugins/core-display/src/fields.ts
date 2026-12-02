@@ -10,6 +10,13 @@ const headingProps = v.strictObject({
 const paragraphProps = v.strictObject({ text: localizedText })
 const calloutProps = v.strictObject({ tone: v.enum(['info', 'warning', 'success']), text: localizedText })
 
+const imageProps = v.strictObject({
+  fileId: v.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/u).optional(),
+  alt: localizedText,
+  align: v.enum(['start', 'center', 'end']).default('center'),
+})
+
+export type ImageProps = v.infer<typeof imageProps>
 export type HeadingProps = v.infer<typeof headingProps>
 export type ParagraphProps = v.infer<typeof paragraphProps>
 export type CalloutProps = v.infer<typeof calloutProps>
@@ -41,9 +48,17 @@ const callout = defineFieldType<CalloutProps, never>({
   exprType: 'record', ai: { description: 'A visible note in information, warning or success tone.' },
 })
 
+const image = defineFieldType<ImageProps, never>({
+  name: 'image', kind: 'display', version: 1, category: 'display', icon: 'file',
+  label: { en: 'Content image', tr: 'İçerik görseli' }, propsSchema: imageProps,
+  defaultProps: { alt: { en: '', tr: '' }, align: 'center' },
+  exprType: 'record', ai: { description: 'Shows an existing image asset with localized alternative text and logical alignment.' },
+})
+
 export function registerDisplayFields({ fields }: Pick<FormContributionRegistries, 'fields'>) {
   fields.register(heading)
   fields.register(paragraph)
   fields.register(callout)
   fields.register(divider)
+  fields.register(image)
 }

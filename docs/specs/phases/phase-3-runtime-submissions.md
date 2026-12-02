@@ -280,7 +280,7 @@ interface ThemeTokens {
 - Bağımlılık: P3-T02
 - Referans: §2.6, `03 §6` (files, uploads)
 - Dosyalar: `apps/server/src/services/files/{tus,sniff,exif-strip,signed-url,cleanup}.ts`, `plugins/storage-local`, `plugins/storage-s3`, `plugins/storage-azure`, `plugins/core-fields` (file/image/signature/drawing runtime yükleme)
-- İş: tus sunucusu, MIME sniffing, EXIF temizliği, depolama sürücüleri, imzalı URL'ler, temizlik işi; istemcide `@oxog/filekit` ile yükleme UI'ı (ilerleme, iptal, yeniden deneme, istemci tarafı resim sıkıştırma `maxDimension`).
+- İş: tus sunucusu, MIME sniffing, EXIF temizliği, depolama sürücüleri, imzalı URL'ler, temizlik işi, form içi görsel ve çizim arka planı için yetkilendirilmiş özel dosya seçimi ve çözümleme; istemcide `@oxog/filekit` ile yükleme UI'ı (ilerleme, iptal, yeniden deneme, istemci tarafı resim sıkıştırma `maxDimension`).
 - Kabul kriterleri: 1 GB dosya kesintiyle yarıda kalıp devam ettirilebilir; uzantısı `.jpg` olan bir PDF reddedilir; EXIF GPS etiketi içeren JPEG temizlenmiş olarak saklanır (test fixture'ı).
 
 ### P3-T06 — `antivirus-clamav`

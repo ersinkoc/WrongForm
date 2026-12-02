@@ -284,7 +284,7 @@ Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt 
 | `core-fields/repeat` | repeat | `FormValues[]` | §6.1 |
 | `core-display/heading` | display | — | `level: 1-4`, `text: Text` |
 | `core-display/paragraph` | display | — | `text: Text` (sınırlı markdown + interpolasyon) |
-| `core-display/image` | display | — | `fileId`, `alt: Text`, `align` |
+| `core-display/image` | display | — | `fileId?` (opak dosya kimliği), `alt: Text`, `align: 'start'\|'center'\|'end'` |
 | `core-display/divider` | display | — | — |
 | `core-display/callout` | display | — | `tone: 'info'\|'warning'\|'success'`, `text: Text` |
 

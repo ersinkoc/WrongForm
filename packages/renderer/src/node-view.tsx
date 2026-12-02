@@ -98,6 +98,7 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
     if (display) return <div inert={mode === 'design'}>{display.render({
       node, mode, locale, defaultLocale: options.schema.settings.defaultLocale, t,
       interpolate: value => engine.interpolate(value, row),
+      localAsset: fileId => options.uploads.localPreview?.(fileId),
     })}</div>
   }
   const field = node.kind === 'field' ? registry.resolve(node) : undefined

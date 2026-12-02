@@ -37,6 +37,7 @@ export interface DisplayRendererProps<Props> extends Pick<FieldRendererProps<Pro
   readonly props: Props
   readonly defaultLocale: string
   readonly interpolate: (text: Text) => string
+  readonly localAsset?: (fileId: string) => Blob | undefined
 }
 
 export interface RuntimeContext extends Pick<FormContributionRegistries, 'validators' | 'functions'> {

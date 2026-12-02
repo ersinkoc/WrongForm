@@ -1,6 +1,7 @@
 import { defineRuntime, resolveText } from '@wrongform/plugin-sdk/client'
 import type { DisplayRendererProps } from '@wrongform/plugin-sdk/client'
 import { Fragment } from 'react'
+import { ContentImage } from './content-image.js'
 import { registerDisplayFields } from './fields.js'
 import type { CalloutProps, HeadingProps, ParagraphProps } from './fields.js'
 import { paragraphParts } from './paragraph.js'
@@ -58,4 +59,5 @@ export default defineRuntime(ctx => {
   ctx.fields.registerDisplayRenderer('divider', Divider)
   ctx.fields.registerDisplayRenderer('paragraph', Paragraph)
   ctx.fields.registerDisplayRenderer('callout', Callout)
+  ctx.fields.registerDisplayRenderer('image', ContentImage)
 })

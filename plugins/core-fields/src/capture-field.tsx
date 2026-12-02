@@ -1,8 +1,7 @@
 import type { FieldRendererProps, FileRef } from '@wrongform/plugin-sdk/client'
-import { Button, Dialog, IconButton, TextIcon, TrashIcon } from '@wrongform/ui'
+import { Button, Dialog, IconButton, LocalImagePreview, TextIcon, TrashIcon } from '@wrongform/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { LocalImagePreview } from './local-image-preview.js'
 
 export type CaptureView<Props = unknown> = FieldRendererProps<Props, FileRef>
 

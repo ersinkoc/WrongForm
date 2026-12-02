@@ -1,9 +1,8 @@
-import { Button, Dialog } from '@wrongform/ui'
+import { Button, Dialog, LocalImagePreview } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { CaptureField, useCaptureSave } from './capture-field.js'
 import type { CaptureView } from './capture-field.js'
 import { InkPad } from './ink-pad.js'
-import { LocalImagePreview } from './local-image-preview.js'
 import type { DrawingProps } from './types/drawing.js'
 
 type DrawingView = CaptureView<DrawingProps>

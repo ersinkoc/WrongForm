@@ -731,12 +731,13 @@ interface AiProviderDef {
 - Doğrulama: Dondurulmuş kurulum, SDK API raporu, iki alan testi, iki eklenti conformance, `pnpm verify --maxWorkers=2` ile 1.528 test ve `pnpm test:db --maxWorkers=2` ile 60 test geçti. Üretim ve Vite düzenleyici koşuları klavyeyle ülke seçimini, yerel giriş hatasını, E.164 sözleşmesini ve yayımlanmış eklenti kilidini doğruladı. Temiz Compose kurulum ve yeniden açılış denetimi geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
-- [ ] Durum
-- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8, P2-T07b9, P2-T07b10, P2-T07b11, P2-T07b12, P2-T07b13, P2-T07b14, P2-T07b15, P2-T07b16
+- [x] Durum
+- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8, P2-T07b9, P2-T07b10, P2-T07b11, P2-T07b12, P2-T07b13, P2-T07b14, P2-T07b15, P2-T07b16, P2-T07b17
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
 - Kabul kriterleri: Conformance; repeat'te 50 öğe ile kaydırma akıcı (React profili < 16 ms/etkileşim).
+- Doğrulama: Alt görevler yapısal, medya, adres, hesaplanan ve gizli alanları, beş içerik bloğunu ve doğrulama kurallarını kapsar. İki izole React Profiler testi, 50 satırlı kart ve tablo tekrarlarında kaydırmanın render üretmemesini ve düzenleme ile taşımanın medyan 16 ms sınırında kalmasını doğruladı. Üç çekirdek eklenti conformance denetiminden geçti.
 
 ### P2-T07b1 — Form bölümü ve bölüm içinde alan ekleme
 - [x] Durum
@@ -882,6 +883,15 @@ interface AiProviderDef {
 - İş: Aynı grubun etkin, görünür ve etkinleştirilmiş kardeş satırlarındaki alan değerini karşılaştır. Düzenleyicide yalnız uygun alan ve kapsamda kuralı sun.
 - Kabul kriterleri: Yalnız aynı tekrar örneğinin satırları karşılaştırılır. Kaldırılan veya görünmeyen cevaplar eşleşme oluşturmaz. Büyük küçük harf duyarlılığı seçilebilir. Kural tekrar dışına taşıdığında yayın denetimi ilgili alanı gösterir. İlk tıklama, odak kaybında yeni hata gösterildiğinde de test gönderimini çalıştırır.
 - Doğrulama: İç içe tekrar örnekleri, gizli değerler ve harf duyarlılığı Node ile Chromium’da doğrulandı. Üretim ve Vite PostgreSQL senaryolarında iki satırın hatası ilk tıklamada görünür oldu, tekrar kapsamı dışında yayın denetimi alan yolunu döndürdü. `pnpm verify --maxWorkers=2` ile 1.608 test, `pnpm test:db --maxWorkers=2` ile 100 test, SDK API raporu, core-validators conformance ve temiz Compose smoke geçti. Engine ESM gzip 24.894 B. Yerel denetim Strkit için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07b17 — Form içi görsel bloğu
+- [x] Durum
+- Bağımlılık: P2-T07b4, P2-T07b9, P2-T09a, P2-T09f
+- Referans: `04 §7`, `06 §8`, ADR 0253
+- Dosyalar: `plugins/core-display`, ortak görsel önizlemesi, SDK, renderer, inspector çevirileri, dağıtım ve testler
+- İş: Cevap üretmeyen görsel bloğunu palete ve renderer'a ekle. Dosya kimliği, alternatif metin ve hizayı düzenle. Host desteklediğinde yerel görseli göster. Özel dosya seçimi ve uzaktan çözümlemeyi P3-T05'e bağla.
+- Kabul kriterleri: Yerleşim seçenekleri ve çok dilli alternatif metin saklanır. Geçersiz kimlik kaydedilmez. Yerel resim gerçek pikselleriyle oranını korur. Aynı alan tasarımda, önizlemede ve yayında cevap anahtarı üretmez.
+- Doğrulama: Chromium 120×60 görselde gerçek pikseli, oranı ve erişilebilir çeviriyi doğruladı. Gerçek düzenleyicinin iki kipi geçersiz kimliği, hizayı, alt metni ve yayın kilidini sınadı. `pnpm verify --maxWorkers=2` 1.609 test, `pnpm test:db --maxWorkers=2` 102 test, SDK API raporu, core-display ve core-fields conformance ile temiz Compose smoke geçti. Yerel denetim Strkit için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [x] Durum

@@ -365,7 +365,9 @@ export function FieldOptions({ node, properties, definition, locale, fieldData, 
     const props = Object.fromEntries(next)
     const result = definition.propsSchema.safeParse(props)
     if (!result.success) {
-      setError(result.error.issues[0]?.message ?? t('builder.invalidOptions'))
+      const issue = result.error.issues[0]
+      const field = properties.find(item => item.name === issue?.path[0])
+      setError(field ? t('builder.invalidOption', { field: optionLabel(field, t) }) : issue?.message ?? t('builder.invalidOptions'))
       return
     }
     if (changed) {

@@ -1,11 +1,10 @@
 import type { FieldRendererProps, FileRef } from '@wrongform/plugin-sdk/client'
-import { Button, Dialog, Slider, SliderThumb } from '@wrongform/ui'
+import { Button, Dialog, LocalImagePreview, Slider, SliderThumb } from '@wrongform/ui'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { FileAttachments } from './file-control.js'
 import { cropWindow, encodeImage, fitImageDimensions } from './image-processing.js'
 import type { CropPosition, CropWindow } from './image-processing.js'
-import { LocalImagePreview } from './local-image-preview.js'
 import { imageFormats } from './types/image.js'
 import type { ImageProps } from './types/image.js'
 
