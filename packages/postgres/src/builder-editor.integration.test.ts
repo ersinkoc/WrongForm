@@ -947,6 +947,35 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(canvas.getByText('Scale', { exact: true })).toBeVisible()
           await browserExpect(canvas.getByText('Time', { exact: true })).toBeVisible()
 
+          await page.setViewportSize({ width: 1440, height: 640 })
+          const inspectorPanel = page.getByRole('complementary', { name: 'Field settings', exact: true })
+          const toolbar = page.locator('header').filter({ has: page.getByRole('tab', { name: 'Design', exact: true }) })
+          const viewport = page.locator('html')
+          const scrolled = await viewport.evaluate(root => {
+            root.scrollTop = root.scrollHeight
+            return root.scrollTop
+          })
+          expect(scrolled).toBeGreaterThan(0)
+          await browserExpect(fieldTools).toBeInViewport({ ratio: 0.9 })
+          await browserExpect(inspectorPanel).toBeInViewport({ ratio: 0.9 })
+          const toolbarBottom = await toolbar.evaluate(node => node.getBoundingClientRect().bottom)
+          const inspectorTop = await inspectorPanel.evaluate(node => node.getBoundingClientRect().top)
+          expect(Math.abs(inspectorTop - toolbarBottom)).toBeLessThan(1)
+          const paletteScroll = await fieldTools.evaluate(panel => {
+            panel.scrollTop = panel.scrollHeight
+            return panel.scrollTop
+          })
+          expect(paletteScroll).toBeGreaterThan(0)
+          expect(await viewport.evaluate(root => root.scrollTop)).toBe(scrolled)
+          await fieldTools.getByRole('tab', { name: 'Outline', exact: true }).click()
+          const outlineRating = fieldTools.getByRole('button', { name: 'Rating', exact: true })
+          await outlineRating.press('Enter')
+          await browserExpect(outlineRating).toBeFocused()
+          await browserExpect(outlineRating).toHaveAttribute('aria-pressed', 'true')
+          const selectedRating = canvas.getByRole('button', { name: 'Select Rating', exact: true })
+          await browserExpect(selectedRating).toBeInViewport()
+          expect(await selectedRating.evaluate(node => node.getBoundingClientRect().top)).toBeGreaterThanOrEqual(toolbarBottom)
+
           await page.getByRole('button', { name: 'Page 1', exact: true }).click()
           await browserExpect(canvas.getByText('Contact name', { exact: true })).toBeVisible()
 

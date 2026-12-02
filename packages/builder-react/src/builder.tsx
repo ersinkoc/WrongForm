@@ -3,7 +3,7 @@ import type { BuilderDraft, BuilderField, FormSchema, Node, NodeId, NodeRegistry
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Tabs, UsersIcon } from '@wrongform/ui'
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { CanvasDragProvider, CanvasPaper, DesignCanvas } from './canvas.js'
 import { DraftCheck } from './draft-check.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
@@ -34,6 +34,7 @@ export interface BuilderProps {
 const uploads = { async upload(): Promise<never> { throw new Error('Editor preview does not accept uploads') } }
 const noData = async () => []
 const compactQuery = '(max-width: 62rem)'
+const dockedPanel = 'sticky top-(--editor-toolbar-height) h-[calc(100dvh-var(--editor-toolbar-height))] self-start overflow-auto overscroll-contain [scrollbar-width:thin]'
 const textControls = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
 const previewWidths = { phone: '390px', tablet: '768px', desktop: '100%' } as const
 type PreviewWidth = keyof typeof previewWidths
@@ -78,6 +79,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const [previewRun, restartPreview] = useState(0)
   const [drawer, setDrawer] = useState<Drawer | null>(null)
   const [outline, setOutline] = useState(false)
+  const editorRef = useRef<HTMLElement>(null)
+  const toolbarRef = useRef<HTMLElement>(null)
   const focusReturn = useRef<HTMLElement | null>(null)
   const canvasRef = useRef<HTMLElement>(null)
   const toolsRef = useRef<HTMLElement>(null)
@@ -105,6 +108,16 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const edit = canEdit && !fatal
 
   useEffect(() => store.connect(transport), [store, transport])
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current
+    const editor = editorRef.current
+    if (!toolbar || !editor) return
+    const measure = () => editor.style.setProperty('--editor-toolbar-height', `${toolbar.getBoundingClientRect().height}px`)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(toolbar, { box: 'border-box' })
+    return () => observer.disconnect()
+  }, [])
   useEffect(() => { transport.setPresence({ selection, view: mode, ...(pageId && { pageId }) }) }, [transport, selection, mode, pageId])
   useEffect(() => {
     if (!pending.length) return
@@ -183,6 +196,11 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   function pick(id: NodeId, selectionMode: 'replace' | 'add' | 'toggle' = 'replace') {
     store.select([id], selectionMode)
     if (edit && compact && selectionMode === 'replace') showDrawer('inspector')
+  }
+
+  function pickFromOutline(id: NodeId) {
+    pick(id)
+    if (!compact) canvasRef.current?.querySelector(`[data-node-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' })
   }
 
   function save(ops: readonly Op[], description: string) {
@@ -286,7 +304,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }
 
   const tools = (drag = false) => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds}
-    label={label} add={add} pick={pick} edit={edit} drag={drag} outline={outline} onOutline={setOutline} t={t} />
+    label={label} add={add} pick={pickFromOutline} edit={edit} drag={drag} outline={outline} onOutline={setOutline} t={t} />
   const properties = selected && fields.find(field => field.id === selected.type && field.version === selected.typeVersion)?.properties
   const definition = selected && registry(selected.type, selected.typeVersion)
   const references = useMemo(() => selected && ruleFields(schema, selected.id, engineRegistry), [schema, selected, engineRegistry])
@@ -307,9 +325,9 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     focusAfterRemove={() => (compact ? drawerClose.current : inspectorTitle.current)?.focus()} />
   const pageStrip = { pages: schema.pages, selected: pageId, locale: localeOfForm, choose: choosePage, t }
 
-  return <main className={styles.editor} aria-label={t('builder.title')}>
+  return <main className={styles.editor} aria-label={t('builder.title')} ref={editorRef}>
     <Tabs.Root value={mode} onValueChange={value => { setMode(value === 'preview' ? 'preview' : 'design'); setDrawer(null) }} className={styles.shell}>
-      <header className={styles.toolbar}>
+      <header className={styles.toolbar} ref={toolbarRef}>
         <div className={styles.document}>
           <a href={backHref} className={styles.back} aria-label={t('builder.back')} title={t('builder.back')}>
             <ChevronEndIcon width={18} height={18} /><span>{t('builder.back')}</span>
@@ -347,7 +365,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
         <CanvasDragProvider page={edit ? page : undefined} fields={fields} add={add} move={move} movePage={movePage}
           moveFieldToPage={moveFieldToPage}>
           <div className={styles.workspace} data-readonly={!edit || undefined}>
-            {!compact && <aside className={styles.tools} aria-label={t('builder.tools')} ref={toolsRef}>{tools(edit && Boolean(page))}</aside>}
+            {!compact && <aside className={`${styles.tools} ${dockedPanel}`} aria-label={t('builder.tools')} ref={toolsRef}>{tools(edit && Boolean(page))}</aside>}
             <section className={styles.canvas} aria-label={t('builder.canvas')} ref={canvasRef}>
               <div className={styles.canvasTop}>
                 <PageStrip {...pageStrip} sortable={edit && schema.pages.length > 1} actions={edit && <>
@@ -376,7 +394,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 </div>}
               </CanvasPaper>
             </section>
-            {!compact && edit && <aside className={styles.inspector} aria-label={t('builder.inspector')}>
+            {!compact && edit && <aside className={`${styles.inspector} ${dockedPanel}`} aria-label={t('builder.inspector')}>
               <div className={styles.inspectorHeader}>
                 <h2 tabIndex={-1} ref={inspectorTitle}>{t('builder.inspector')}</h2>{actions(false)}
               </div>

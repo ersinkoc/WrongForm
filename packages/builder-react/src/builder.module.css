@@ -1,4 +1,5 @@
 .editor {
+  --editor-toolbar-height: 4.65rem;
   --editor-line: color-mix(in srgb, var(--wf-color-border) 28%, transparent);
   --editor-raised: color-mix(in srgb, var(--wf-color-surface) 94%, var(--wf-color-primary));
   --editor-accent: color-mix(in srgb, var(--wf-color-surface) 87%, var(--wf-color-primary));
@@ -200,6 +201,7 @@
   max-inline-size: 59rem;
   margin: 0 auto .85rem;
 }
+.canvas :global([data-node-id]) { scroll-margin-block: calc(var(--editor-toolbar-height) + 1rem) 1rem; }
 .pages, .deviceChoices { display: flex; min-inline-size: 0; align-items: center; flex-wrap: wrap; gap: .33rem; }
 .pages button { gap: .42rem; }
 .pages button[aria-current='page'] { background: var(--editor-accent); }
