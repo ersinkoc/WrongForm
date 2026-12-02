@@ -1,6 +1,6 @@
 import { createBuilderStore, emptyOperators, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, repeatedFields, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, textSchema, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, LogicGraphNode, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
-import { packBlockSelection, planBlockInsertion } from '@wrongform/builder-core'
+import { packBlockSelection, planBlockDetach, planBlockInsertion } from '@wrongform/builder-core'
 import type { BlockCatalogEntry, KeyRename } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -8,6 +8,7 @@ import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, CommentIcon, Dia
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BlockLibrary } from './blocks/block-library.js'
 import type { BlockLibraryConnection } from './blocks/block-library.js'
+import { LinkedBlock } from './blocks/linked-block.js'
 import { CanvasDragProvider, CanvasPaper, DesignCanvas } from './canvas.js'
 import { CommentPanel } from './comments/comment-panel.js'
 import type { CommentAnchor } from './comments/comment-panel.js'
@@ -485,6 +486,12 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}
     properties={properties} definition={definition} logic={logic} validation={validation} fieldData={engineRegistry.fieldData}
+    linkedBlock={selected?.blockRef && <LinkedBlock key={selected.id} reference={selected.blockRef} t={t} detach={() => {
+      if (!edit) return
+      const current = store.getSnapshot()
+      const ops = planBlockDetach(current.schema, selected.id)
+      if (ops.length) save(ops, t('builder.blockDetach'))
+    }} />}
     fieldType={selected?.kind === 'field' && <FieldTypeSettings field={selected} fields={fields} locale={locale} t={t}
       apply={(original, choice) => {
         const result = planFieldType(store.getSnapshot().schema, original, choice, registry, engineRegistry)

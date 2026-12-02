@@ -402,6 +402,8 @@ Kalıcı blok en az bir kök, ulaşılabilir ve benzersiz node kimlikleri, kendi
 
 Seçimden oluşturulan blok, alt ağaçtaki yerel node kimliklerini ve kullanılan form değişkenlerini içerir. Kaynak repeat kapsamları bağımsız fragment’a uyarlanır. Hedefte özgün alan anahtarı çakışırsa aynı düzenleme ilgili WFX başvurularını eşler ve yeniden adlandırılan anahtarları gösterir. Pano kopyaları mevcut bağlı örneğin kimliğini taşımaz. Bkz. [ADR 0264](../adr/0264-editor-block-insertion.md).
 
+Bir node üzerinden blok bağlantısını ayırma, aynı tenant blok ve örnek kimliğine sahip bağlı node’lara `detached: true` yazar. Ayrılan tanımlar, veri anahtarları, yerleşim ve kaynak sürümü korunur. Eski, örnek kimliği bulunmayan `blockRef` seçili node üzerinden ayrılır. Bkz. [ADR 0267](../adr/0267-detach-linked-block.md).
+
 ### 11.1 Form şablonları
 
 Sistem şablonu iki dilde ad, sayfa ve alan metinleri içeren geçerli bir `FormSchema` sağlar. Galeri kategori ve varsayılan dil bilgisini gösterir. Şablon bir kez taslağa kopyalanır ve sonraki düzenlemeler bağımsızdır. Genel veri başvurusu ve memnuniyet şablonları yalnız çekirdek alan tiplerini kullanır. Bkz. [ADR 0265](../adr/0265-system-template-gallery.md).

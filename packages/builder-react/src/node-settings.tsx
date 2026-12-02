@@ -1,6 +1,6 @@
 import type { Node, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { Accordion, Badge, Button, Field, Input, Switch } from '@wrongform/ui'
+import { Accordion, Button, Field, Input, Switch } from '@wrongform/ui'
 import { useState } from 'react'
 
 const printFlags = [
@@ -46,13 +46,7 @@ export function NodeSettings(props: SettingsProps) {
           </div>
           {node.blockRef && <div className="grid min-w-0 gap-1">
             <dt className="text-(--wf-color-muted)">{t('builder.blockReference')}</dt>
-            <dd className="m-0 grid min-w-0 justify-items-start gap-1">
-              <code className="select-all [overflow-wrap:anywhere]">{node.blockRef.blockId}</code>
-              <span className="flex flex-wrap gap-1">
-                <Badge>{t('builder.blockVersion', { version: node.blockRef.version })}</Badge>
-                {node.blockRef.detached && <Badge>{t('builder.blockDetached')}</Badge>}
-              </span>
-            </dd>
+            <dd className="m-0"><code className="select-all [overflow-wrap:anywhere]">{node.blockRef.blockId}</code></dd>
           </div>}
         </dl>
       </Accordion.Content>

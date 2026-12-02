@@ -1525,10 +1525,26 @@ interface AiProviderDef {
 
 ### P2-T14c — Bağlı blokları güncelle ve ayır
 - [ ] Durum
-- Bağımlılık: P2-T14b
+- Bağımlılık: P2-T14b, P2-T14c1, P2-T14c2
 - Referans: `04 §11`
 - İş: Bağlı blok örnekleri için güncelleme ve ayırma eylemlerini sun.
 - Kabul kriterleri: Onaylı güncelleme bir taslak işlemi üretir. Ayrılmış örnek ve yayımlanmış sürüm korunur.
+
+### P2-T14c1 — Bağlı blok örneğini ayır
+- [x] Durum
+- Bağımlılık: P2-T14b
+- Referans: `04 §11`, ADR 0267
+- Dosyalar: builder-core blok örneği planı, builder-react denetçi, yönetim çevirileri, Node, Chromium ve PostgreSQL senaryosu
+- İş: Seçili bağlı örneği görünür kıl ve tüm örnek üyelerini bir işlemle ayır. İşlemi geri alabil.
+- Kabul kriterleri: Başka örnek ve özgün blok korunur. Ayrılmış düğümlerin değerleri, anahtarları ve yerleşimi değişmez. Geri alma bağlantıları geri getirir.
+- Doğrulama: Node ve Chromium varyantları repeat altındaki tüm üyeleri, eski kayıtları ve ters işlemi doğruladı. Gerçek üretim ve Vite PostgreSQL senaryolarında Radix onayı, tüm örneği ayırma ve geri alma geçti. `pnpm verify --maxWorkers=2` 1.631 testle ve SDK API raporu temiz tamamlandı.
+
+### P2-T14c2 — Blok kaynak sürümünü oluştur ve bağlı örneğe uygula
+- [ ] Durum
+- Bağımlılık: P2-T14c1
+- Referans: `04 §11`, `07 §4.4`
+- İş: Seçimle kitaplıkta yeni sürüm yayımla. Düzenleyici bağlı örnekte güncel sürümü gösterir ve onaylı farkı uygular.
+- Kabul kriterleri: Güncelleme tek taslak düzenlemesidir. Aynı örneğin devam eden alanları, kapsama bağlı başvurular ve ayrılmış örnekler korunur.
 
 ### P2-T14d — Şablon galerisi ve iki dilli başlangıç formları
 - [x] Durum

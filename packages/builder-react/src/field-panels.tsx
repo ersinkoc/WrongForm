@@ -133,7 +133,7 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, references, highlightReference, planOptions, checkPrintLabel, save, t }: WfxReferenceProps & {
+export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, linkedBlock, references, highlightReference, planOptions, checkPrintLabel, save, t }: WfxReferenceProps & {
   readonly node: Node | undefined
   readonly label: string
   readonly properties: readonly BuilderProperty[] | undefined
@@ -143,6 +143,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   readonly dataKey: ReactNode
   readonly fieldType: ReactNode
   readonly fieldData: FieldData | undefined
+  readonly linkedBlock: ReactNode
   readonly planOptions: (props: Node['props']) => { readonly ops: readonly Op[] } | { readonly error: string }
   readonly checkPrintLabel: (value: string) => boolean
   readonly save: (ops: readonly Op[], label: string) => void
@@ -154,6 +155,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   const span = node.layout.span
   const widths = [...new Set([...sizes, span])].sort((a, b) => a - b)
   const general = <div className="grid min-w-0 gap-5">
+    {linkedBlock}
     <FieldTextEditor key={node.id} node={node} label={label} locale={locale} save={save} t={t} />
     {fieldType}
     {dataKey}
