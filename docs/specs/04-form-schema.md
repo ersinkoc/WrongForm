@@ -292,6 +292,8 @@ Telefon alanının ilk sürümü ülke kodu içeren uluslararası gösterimi kab
 
 `core-fields/daterange` başlangıç ve bitişi `YYYY-MM-DD` olarak taşır. Takvimde iki tarih seçilince kronolojik aralık yazılır. `minDays` ve `maxDays` bitiş eksi başlangıç UTC takvim günü farkına uygulanan dahil, negatif olmayan sınırlardır. Bkz. [ADR 0210](../adr/0210-calendar-date-range.md).
 
+`core-fields/matrix` cevaplanan satırları kararlı değerleriyle saklar. Her satır varsayılan olarak tek sütun değeri, `multiple` etkinse eşsiz sütun değerleri dizisi taşır. Zorunlu matris en az bir cevaplanan satır ister. Bkz. [ADR 0211](../adr/0211-row-choice-matrix.md).
+
 `core-fields/url` mutlak HTTP ve HTTPS adreslerini kırpılmış metin olarak saklar. `protocols` iki protokolden en az bir benzersiz seçim içerir. Varsayılan iki protokol de açıktır. Bkz. [ADR 0181](../adr/0181-core-url-field.md).
 
 ## 8. Çok dillilik

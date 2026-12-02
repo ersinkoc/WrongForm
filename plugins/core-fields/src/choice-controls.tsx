@@ -2,6 +2,7 @@ import type { FieldRendererProps, Option } from '@wrongform/plugin-sdk/client'
 import { CheckboxGroup, CloseIcon, Combobox, IconButton, MultiSelect, RadioGroup, Select } from '@wrongform/ui'
 import { useRef } from 'react'
 import type { CheckboxesProps } from './types/checkboxes.js'
+import type { MatrixProps, MatrixValue } from './types/matrix.js'
 import type { MultipleChoiceProps } from './types/multiple-choice.js'
 import type { RadioProps } from './types/radio.js'
 import type { SelectProps } from './types/select.js'
@@ -35,6 +36,51 @@ export function CheckboxesControl(field: FieldRendererProps<CheckboxesProps, str
     onBlur={event => {
       if (editable && !event.currentTarget.contains(event.relatedTarget)) field.onBlur()
     }} />
+}
+
+export function MatrixControl(field: FieldRendererProps<MatrixProps, MatrixValue>) {
+  const { ids, props, state, locale, t } = field
+  const editable = field.mode === 'fill' && state.enabled && !state.readonly
+  const columns = choices(props.columns, locale).map(option => ({ ...option, disabled: !editable }))
+  const value = field.value ?? {}
+
+  function answer(row: string, selection: string | string[]) {
+    if (!editable) return
+    const updated = new Map(Object.entries(value))
+    if (selection.length) updated.set(row, selection)
+    else updated.delete(row)
+    field.onChange(Object.fromEntries(updated))
+  }
+
+  return <div id={ids.input} role="group" aria-labelledby={ids.label} aria-describedby={field.control?.['aria-describedby']}
+    aria-invalid={field.control?.['aria-invalid']} style={{ display: 'grid', gap: 'var(--wf-space-2)', minInlineSize: 0 }}
+    onBlur={event => {
+      if (editable && !event.currentTarget.contains(event.relatedTarget)) field.onBlur()
+    }}>
+    {choices(props.rows, locale).map(({ value: row, label }, index) => {
+      const labelId = `${ids.input}-row-${index}`
+      const selected = Object.hasOwn(value, row) ? value[row] : undefined
+      return <div key={row} data-matrix-row style={{
+        display: 'grid', minInlineSize: 0, gap: 'var(--wf-space-2)', padding: 'var(--wf-space-3)',
+        border: '1px solid var(--wf-color-border)', borderRadius: 'var(--wf-radius)',
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--wf-space-2)' }}>
+          <strong id={labelId} style={{ overflowWrap: 'anywhere' }}>{label}</strong>
+          {!props.multiple && editable && typeof selected === 'string' && selected && <IconButton
+            label={t('form.clearMatrixRow', { row: label })} onClick={event => {
+              const focus = event.currentTarget.closest('[data-matrix-row]')?.querySelector<HTMLButtonElement>('button[role="radio"]')
+              focus?.focus()
+              answer(row, '')
+            }}><CloseIcon width={16} height={16} /></IconButton>}
+        </div>
+        {props.multiple
+          ? <CheckboxGroup aria-labelledby={labelId} options={columns} value={Array.isArray(selected) ? selected : []}
+            columns={Math.min(columns.length, 4)} onValueChange={selection => answer(row, selection)} />
+          : <RadioGroup orientation="horizontal" appearance="buttons" aria-labelledby={labelId} options={columns}
+            value={typeof selected === 'string' ? selected : ''} disabled={!editable} onValueChange={selection => answer(row, selection)} />}
+      </div>
+    })}
+  </div>
 }
 
 function multipleChoices(options: readonly Option[], locale: string, value: string[], maximum: number | undefined, editable: boolean) {

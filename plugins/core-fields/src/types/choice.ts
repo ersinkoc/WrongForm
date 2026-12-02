@@ -8,10 +8,14 @@ export const defaultChoices: Option[] = [
   { value: 'option-2', label: { en: 'Option 2', tr: 'Seçenek 2' } },
 ]
 
-export const staticOptions: VldSchema<Option[]> = v.array(optionSchema).min(1).refine(options =>
-  new Set(options.map(option => option.value)).size === options.length
-    && options.every(option => option.value.trim() && Object.values(option.label).some(label => label.trim())),
-'Use distinct option values and a label for each choice.').default(defaultChoices)
+export function staticChoiceList(defaultOptions: Option[]): VldSchema<Option[]> {
+  return v.array(optionSchema).min(1).refine(options =>
+    new Set(options.map(option => option.value)).size === options.length
+      && options.every(option => option.value.trim() && Object.values(option.label).some(label => label.trim())),
+  'Use distinct option values and a label for each choice.').default(defaultOptions)
+}
+
+export const staticOptions = staticChoiceList(defaultChoices)
 
 export const choiceValue = {
   isEmpty: textValue.isEmpty,

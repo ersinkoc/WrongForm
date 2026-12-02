@@ -3,7 +3,7 @@ import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
 import { Button, DatePicker, DateRangePicker, Input, Switch, Textarea } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { NumberControl } from './number-control.js'
-import { CheckboxesControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
+import { CheckboxesControl, MatrixControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
 import { ConsentControl } from './consent-control.js'
 import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
@@ -138,6 +138,7 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('select', SelectControl)
   ctx.fields.registerRenderer('checkboxes', CheckboxesControl)
   ctx.fields.registerRenderer('multiselect', MultiSelectControl)
+  ctx.fields.registerRenderer('matrix', MatrixControl)
   ctx.fields.registerRenderer('scale', ScaleControl)
   ctx.fields.registerRenderer('time', TimeInput)
   ctx.fields.registerRenderer('date', DateInput)

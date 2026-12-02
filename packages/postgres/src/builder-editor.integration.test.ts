@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.16.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.17.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -1388,6 +1388,57 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(phone).not.toHaveAttribute('aria-invalid', 'true')
           await browserExpect(phone).toHaveValue('+12025550146')
           expect(await revision()).toBe(beforeEmail + 1n)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Choice matrix', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const beforeMatrix = await revision()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          await page.getByRole('group', { name: 'Rows', exact: true }).getByRole('textbox', { name: 'Option 1', exact: true }).fill('Service')
+          await page.getByRole('group', { name: 'Columns', exact: true }).getByRole('textbox', { name: 'Option 1', exact: true }).fill('Good')
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await expect.poll(revision).toBe(beforeMatrix + 1n)
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const matrix = page.getByRole('group', { name: 'Choice matrix', exact: true })
+          const serviceRating = matrix.getByRole('radiogroup', { name: 'Service', exact: true })
+          const secondRating = matrix.getByRole('radiogroup', { name: 'Row 2', exact: true })
+          const goodService = serviceRating.getByRole('radio', { name: 'Good', exact: true })
+          const secondServiceOption = serviceRating.getByRole('radio', { name: 'Column 2', exact: true })
+          await goodService.press('Space')
+          await page.keyboard.down('ArrowRight')
+          try { await browserExpect(secondServiceOption).toBeChecked() }
+          finally { await page.keyboard.up('ArrowRight') }
+          await secondRating.getByRole('radio', { name: 'Good', exact: true }).press('Space')
+          await matrix.getByRole('button', { name: 'Clear answer for Service', exact: true }).press('Enter')
+          await browserExpect(secondServiceOption).not.toBeChecked()
+          await browserExpect(secondRating.getByRole('radio', { name: 'Good', exact: true })).toBeChecked()
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          await page.getByRole('switch', { name: 'Multiple selections per row', exact: true }).click()
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await expect.poll(revision).toBe(beforeMatrix + 2n)
+          const [matrixDefinition] = await pool.query(`
+            SELECT n.value->'props' AS props
+            FROM core.forms f CROSS JOIN LATERAL jsonb_each(f.draft_schema->'nodes') n
+            WHERE f.tenant_id = $1 AND f.id = $2 AND n.value->>'type' = 'core-fields/matrix'
+          `, [tenantId, formId])
+          expect(matrixDefinition?.props).toMatchObject({
+            multiple: true,
+            rows: [expect.objectContaining({ value: 'row-1', label: expect.objectContaining({ en: 'Service' }) }), expect.anything()],
+            columns: [expect.objectContaining({ value: 'column-1', label: expect.objectContaining({ en: 'Good' }) }), expect.anything()],
+          })
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const matrixViewport = page.viewportSize() ?? expect.unreachable()
+          await page.setViewportSize({ width: 390, height: 844 })
+          const serviceChoices = matrix.getByRole('group', { name: 'Service', exact: true })
+          const goodChoice = serviceChoices.getByRole('checkbox', { name: 'Good', exact: true })
+          const secondMatrixChoice = serviceChoices.getByRole('checkbox', { name: 'Column 2', exact: true })
+          await goodChoice.press('Space')
+          await secondMatrixChoice.press('Space')
+          await browserExpect(goodChoice).toBeChecked()
+          await browserExpect(secondMatrixChoice).toBeChecked()
+          expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+          expect(await revision()).toBe(beforeMatrix + 2n)
+          await page.setViewportSize(matrixViewport)
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
           await page.getByRole('button', { name: 'Add Switch', exact: true }).press('Enter')
           await browserExpect(draft).toBeVisible()

@@ -10,6 +10,9 @@ type Edit = string | boolean | string[] | Option[] | Text
 
 function optionLabel(field: BuilderProperty, t: Translate) {
   if (field.title) return field.title
+  const typedKey = `builder.property.${field.kind}.${field.name}`
+  const typedLabel = t(typedKey)
+  if (typedLabel !== typedKey) return typedLabel
   const key = `builder.property.${field.name}`
   const translated = t(key)
   if (translated !== key) return translated
