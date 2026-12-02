@@ -180,6 +180,7 @@ interface BuilderStore {
 - **Sayfa içi sıralama:** Tuvalde kartlar, taşıma düğmesiyle işaretçi veya klavye kullanılarak sıralanır. Hedef kart vurgulanır. Bırakma tek `node.move` işlemi oluşturur. Escape iptal eder. Taşıma düğmesi düzenleme yetkisi ve en az iki kart veya sayfa olduğunda gösterilir. Bkz. [ADR 0163](../../adr/0163-sort-form-fields-in-canvas.md).
 - **Bölüm hedefleri:** Bölümün sonu ayrı bir bırakma hedefidir. Bölüm içi kartlar tuvalde sıraya girer ve sayfa köküne veya diğer sayfaya taşınabilir. Kartın kimliği korunur ve ebeveyn değişiminde odak taşınan karta döner. Bkz. [ADR 0226](../../adr/0226-drag-fields-through-sections.md).
 - **Anahat:** İç içe listeler formun sayfa ve bölüm yapısını gösterir. Masaüstünde alan, tutamacından başka satıra, bölüm sonuna veya sayfa sonuna taşınabilir. Klavyedeki hedef ve geri alma davranışı tuvali izler. Tek seçili alan `Alt+↑/↓` ile kendi ebeveyni içinde sıralanabilir. Bkz. [ADR 0227](../../adr/0227-move-fields-from-outline.md).
+- **Alanları bölüme al:** Aynı ebeveyndeki seçim, tuval araç çubuğu veya `Ctrl/Cmd+G` ile yeni bölüme alınır. Bölüm ilk seçili alanın yerinde açılır ve alanların formdaki sırasını korur. İşlem tek adımda geri alınır. Bkz. [ADR 0228](../../adr/0228-group-selected-fields.md).
 - **Paletten alan bırakma:** Masaüstü palet tutamacı alanı boş tuvale, mevcut kartın önüne veya bölümün sonuna bırakır. Her bırakma tek `node.insert` işlemi üretir. Palet düğmesi masaüstü ve mobilde seçili bölüme, seçili alanın doğrudan bölümüne veya sayfanın sonuna ekler. Bkz. [ADR 0167](../../adr/0167-add-fields-by-dropping-on-canvas.md), [ADR 0225](../../adr/0225-form-sections.md) ve [ADR 0226](../../adr/0226-drag-fields-through-sections.md).
 - **Sayfa ayarları:** Tasarımda etkin sayfanın başlığı ve açıklaması Radix dialog üzerinden formun varsayılan dilinde düzenlenir. Değişen metinler tek işlemde kaydedilir. Boş metnin başka çevirileri varsa varsayılan dilde boş metin saklanır. Tek dilde boş metin şemadan kaldırılır. Başlık şeritte, başlık ve açıklama renderer'da görünür. Bkz. [ADR 0174](../../adr/0174-editor-page-settings.md).
 - **Sayfa sıralama:** Düzenleyici sayfa sırasını şeritte işaretçi veya klavyeyle değiştirir. Bırakma tek `page.move` işlemidir. Etkin sayfanın kimliği ve içeriği korunur. Bkz. [ADR 0176](../../adr/0176-editor-page-order.md).
@@ -738,12 +739,13 @@ interface AiProviderDef {
 - Doğrulama: SDK API raporu, 15 hedef test, eklenti conformance, dört Chromium senaryosu ve `pnpm verify --maxWorkers=2` ile 1.531 test geçti. Üretim ve Vite PostgreSQL senaryoları iki çocuk alan eklemeyi, bölümü çoğaltıp geri almayı, yeniden yüklemeyi, önizlemede klavye ve 390 piksel görünümü sınadı. Renderer testi kapalı bölümün hatada açıldığını ve alan cevabının kendi yolunda kaldığını doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
-- [ ] Durum
-- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T08al, P2-T08am, P2-T08an, P2-T08ao, P2-T08ap, P2-T08aq, P2-T08ar, P2-T08as, P2-T07a
+- [x] Durum
+- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T08al, P2-T08am, P2-T08an, P2-T08ao, P2-T08ap, P2-T08aq, P2-T08ar, P2-T08as, P2-T08at, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
 - Kabul kriterleri: E2E: paletten 10 alan ekle, section'a taşı, sayfa değiştir, span değiştir, undo ×5, redo ×2 — sonuç şeması beklenenle aynı.
+- Doğrulama: P2-T08at üretim ve Vite PostgreSQL senaryolarında tam yerleşim geçmişini doğruladı.
 
 ### P2-T08a — Görsel düzenleyicinin ilk kullanılabilir akışı
 - [x] Durum
@@ -923,6 +925,15 @@ interface AiProviderDef {
 - İş: Anahat içinde bölümlere veya sayfa köküne alan taşı. Tuval ve anahatta seçili tek alanı kısayolla sırala.
 - Kabul kriterleri: Anahat semantik olarak bölüm ağacını gösterir. İşaretçi ve klavye aynı yerleşim hesabını kullanır. Alan kimliği, seçim ve odak korunur. Başarılı hareket bir revizyon, kenar ve iptal sıfır revizyon üretir. Tuval, anahat ve kayıtlı şema geri alma sonrasında aynı sırayı gösterir.
 - Doğrulama: Sekiz yerleşim testi, üretim ve Vite kipinde dört Chromium/PostgreSQL koşusu ve `pnpm verify --maxWorkers=2` ile 1.539 test geçti. Anahatta bölüm içine işaretçiyle, sayfa köküne klavyeyle taşıma, kısayolla sıralama, kenar ve iptal, odak ve geri alma doğrulandı. Tuvalde Alt ile sıralama alan genişliğini değiştirmedi. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08at — Seçili alanları bölüme al
+- [x] Durum
+- Bağımlılık: P2-T07b1, P2-T08as
+- Referans: §2.6, `04 §6`, ADR 0228
+- Dosyalar: builder-core bölümleme hesabı, builder-react seçim ve araç çubuğu, yönetim çevirileri, Chromium senaryosu
+- İş: Form yapısı panelinden çoklu seçim yap. Seçilen alanları ortak ebeveynlerinde yeni bölüme al. Tam yerleşim ve geçmiş senaryosunu gerçek düzenleyicide doğrula.
+- Kabul kriterleri: Bölüm ve çocuklarının sırası şemayla eşleşir. Alan ve cevap anahtarları korunur. Birden çok ebeveyn içeren seçim değişiklik üretmez. On alan, bölüm, sayfa ve genişlik değişimi ile beş geri alıp iki yineleme Chromium'da doğrulanır.
+- Doğrulama: 10 hedef test, üretim ve Vite kipinde altı Chromium/PostgreSQL koşusu ve `pnpm verify --maxWorkers=2` ile 1.541 test geçti. On alanlı senaryoda beş geri alma ilk şemayı geri getirdi. İki yineleme bölüm ve genişliğini aynı kimliklerle geri getirdi ve yeniden yüklemede korudu. 390 piksel görünümde araç çubuğundan gruplama taşma olmadan çalıştı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum

@@ -1,4 +1,4 @@
-import type { FormSchema, Node, NodeId } from '@wrongform/builder-core'
+import type { FormSchema, Node, NodeId, SelectionMode } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { FileIcon, LayersIcon } from '@wrongform/ui'
 import type { ReactNode } from 'react'
@@ -12,7 +12,7 @@ interface OutlineProps {
   readonly page: FormSchema['pages'][number] | undefined
   readonly selected: ReadonlySet<NodeId>
   readonly label: (node: Node) => string
-  readonly pick: (id: NodeId) => void
+  readonly pick: (id: NodeId, selection: SelectionMode) => void
   readonly drag: boolean
   readonly t: FormViewProps['t']
 }
@@ -28,7 +28,8 @@ export function Outline({ schema, page, selected, label, pick, drag, t }: Outlin
         const title = label(node)
         const group = 'children' in node
         const row = (handle?: ReactNode) => <div data-outline-node={id} className={styles.outlineRow}>
-          <button type="button" className={styles.outlineItem} aria-pressed={selected.has(id)} onClick={() => pick(id)}
+          <button type="button" className={styles.outlineItem} aria-pressed={selected.has(id)}
+            onClick={event => pick(id, event.metaKey || event.ctrlKey ? 'toggle' : event.shiftKey ? 'add' : 'replace')}
             aria-keyshortcuts={drag ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}>
             {group ? <LayersIcon width={16} height={16} /> : <FileIcon width={16} height={16} />}
             <span>{title}</span>

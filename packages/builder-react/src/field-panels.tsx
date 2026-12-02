@@ -1,5 +1,5 @@
 import { paletteLabel } from '@wrongform/builder-core'
-import type { BuilderField, BuilderProperty, FormSchema, Node, NodeDefinition, NodeId, Op } from '@wrongform/builder-core'
+import type { BuilderField, BuilderProperty, FormSchema, Node, NodeDefinition, NodeId, Op, SelectionMode } from '@wrongform/builder-core'
 import type { FieldData } from '@wrongform/plugin-sdk/client'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Accordion, AddIcon, Button, CalendarIcon, CheckIcon, ClockIcon, DropdownMenu, Field, FileIcon, GridIcon, IconButton, Input, LayersIcon, MailIcon, MoreIcon, NumberIcon, PhoneIcon, SearchIcon, Select, StarIcon, Switch, Tabs, Textarea, TextIcon, ToggleIcon, TrashIcon } from '@wrongform/ui'
@@ -80,7 +80,7 @@ export function Tools({ fields, locale, schema, page, selected, label, add, pick
   readonly selected: ReadonlySet<NodeId>
   readonly label: (node: Node) => string
   readonly add: (field: BuilderField) => void
-  readonly pick: (id: NodeId) => void
+  readonly pick: (id: NodeId, selection: SelectionMode) => void
   readonly edit: boolean
   readonly drag?: boolean
   readonly outline: boolean

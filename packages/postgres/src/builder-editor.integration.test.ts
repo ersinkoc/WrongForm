@@ -58,6 +58,12 @@ async function viteServer(backend: number, port: number, cacheDir: string) {
   }
 }
 
+async function savedEditorDraft(remote: ReturnType<typeof createHttpBuilderTransport>) {
+  const result = await remote.getDraft(AbortSignal.timeout(10_000))
+  if (!result.success) throw new Error('Expected the saved editor draft')
+  return { schema: result.data.schema, rev: BigInt(result.data.rev) }
+}
+
 async function checkSectionWorkspace(page: Page, canvas: Locator, draft: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
   await page.getByRole('tab', { name: 'Fields', exact: true }).click()
@@ -82,11 +88,7 @@ async function checkSectionWorkspace(page: Page, canvas: Locator, draft: Locator
   await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
   await page.getByRole('button', { name: 'Add Long text', exact: true }).press('Enter')
   await browserExpect(draft).toBeVisible()
-  const sectionDraft = async () => {
-    const result = await remote.getDraft(AbortSignal.timeout(10_000))
-    if (!result.success) throw new Error('Expected the saved section draft')
-    return { schema: result.data.schema, rev: BigInt(result.data.rev) }
-  }
+  const sectionDraft = () => savedEditorDraft(remote)
   const savedSectionDraft = (await sectionDraft()).schema
   const originalSection = Object.values(savedSectionDraft.nodes).find(node => node.kind === 'section')
     ?? expect.unreachable('Expected the original section')
@@ -255,8 +257,109 @@ async function checkSectionWorkspace(page: Page, canvas: Locator, draft: Locator
   expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
 }
 
+async function checkLayoutHistory(page: Page, canvas: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  const tools = page.getByRole('complementary', { name: 'Editor tools', exact: true })
+  const current = () => savedEditorDraft(remote)
+  const track = async (rev: bigint) => {
+    await expect.poll(async () => (await current()).rev).toBe(rev)
+    return (await current()).schema
+  }
+  const baseline = (await current()).rev
+  for (const title of ['Short text', 'Long text', 'Number', 'Amount of money', 'Rating', 'Website URL', 'Email address', 'Phone number', 'Switch', 'Consent checkbox']) {
+    await tools.getByRole('button', { name: `Add ${title}`, exact: true }).press('Enter')
+  }
+  const firstRev = baseline + 10n
+  const initial = await track(firstRev)
+  const roots = initial.pages[0]?.children ?? []
+  expect(roots).toHaveLength(10)
+  const textId = roots[0] ?? expect.unreachable()
+  const numberId = roots[2] ?? expect.unreachable()
+
+  await tools.getByRole('tab', { name: 'Outline', exact: true }).click()
+  const number = tools.getByRole('button', { name: 'Number', exact: true })
+  const text = tools.getByRole('button', { name: 'Short text', exact: true })
+  await number.click()
+  await text.click({ modifiers: ['Control'] })
+  await browserExpect(number).toHaveAttribute('aria-pressed', 'true')
+  await browserExpect(text).toHaveAttribute('aria-pressed', 'true')
+  const groupAction = canvas.getByRole('button', { name: 'Group in a section', exact: true })
+  await browserExpect(groupAction).toBeVisible()
+  await text.press('Control+g')
+  const groupRev = firstRev + 3n
+  const grouped = await track(groupRev)
+  const groupId = grouped.pages[0]?.children[0] ?? expect.unreachable()
+  expect(grouped.pages[0]?.children).toEqual([groupId, ...roots.filter(id => id !== textId && id !== numberId)])
+  expect(grouped.nodes[groupId]).toMatchObject({ kind: 'section', children: [textId, numberId] })
+  expect(grouped.nodes[textId]).toEqual(initial.nodes[textId])
+  expect(grouped.nodes[numberId]).toEqual(initial.nodes[numberId])
+
+  const group = canvas.getByRole('button', { name: 'Select Section', exact: true })
+  const resize = canvas.getByRole('slider', { name: 'Resize Section', exact: true })
+  await browserExpect(group).toBeFocused()
+  await number.click()
+  await tools.getByRole('button', { name: 'Long text', exact: true }).click({ modifiers: ['Shift'] })
+  await browserExpect(groupAction).toHaveCount(0)
+  expect((await current()).rev).toBe(groupRev)
+  await group.click()
+  await resize.press('ArrowLeft')
+  const resized = await track(groupRev + 1n)
+  expect(resized.nodes[groupId]?.layout.span).toBe(11)
+
+  await page.getByRole('button', { name: 'Add page', exact: true }).click()
+  await track(groupRev + 3n)
+  const pages = canvas.getByRole('navigation', { name: 'Form pages', exact: true })
+  const second = pages.getByRole('button', { name: 'Page 2', exact: true })
+  await browserExpect(second).toHaveAttribute('aria-current', 'page')
+  await pages.getByRole('button', { name: 'Page 1', exact: true }).click()
+  const handle = canvas.getByRole('button', { name: 'Move Section', exact: true })
+  await handle.scrollIntoViewIfNeeded()
+  const from = await center(handle)
+  const to = await center(second)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 12 })
+  await browserExpect(second.locator('..')).toHaveAttribute('data-page-drop-target', 'true')
+  await page.mouse.up()
+  const moved = await track(groupRev + 4n)
+  expect(moved.pages[1]?.children).toEqual([groupId])
+  await browserExpect(second).toHaveAttribute('aria-current', 'page')
+  await browserExpect(group).toBeFocused()
+  await resize.press('ArrowLeft')
+  let rev = groupRev + 5n
+  expect((await track(rev)).nodes[groupId]?.layout.span).toBe(10)
+
+  const undo = page.getByRole('button', { name: 'Undo', exact: true })
+  const redo = page.getByRole('button', { name: 'Redo', exact: true })
+  for (const count of [1n, 1n, 2n, 1n, 3n]) {
+    await undo.click()
+    rev += count
+    await track(rev)
+  }
+  expect((await current()).schema).toEqual(initial)
+  await browserExpect(group).toHaveCount(0)
+  await redo.click()
+  expect(await track(rev + 3n)).toEqual(grouped)
+  await redo.click()
+  expect(await track(rev + 4n)).toEqual(resized)
+  await browserExpect(group).toBeVisible()
+  await page.reload()
+  await browserExpect(group).toBeVisible()
+  expect((await current()).schema).toEqual(resized)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await canvas.getByRole('button', { name: 'Select Long text', exact: true }).press('Enter')
+  const phoneSettings = page.getByRole('dialog', { name: 'Field settings', exact: true })
+  await phoneSettings.getByRole('button', { name: 'Close panel', exact: true }).click()
+  await groupAction.click()
+  const mobile = await track(rev + 6n)
+  const mobileGroup = mobile.pages[0]?.children[1] ?? expect.unreachable()
+  expect(mobile.nodes[mobileGroup]).toMatchObject({ kind: 'section', children: [roots[1]] })
+  expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
+  ['production', 'layout history'], ['vite', 'layout history'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -342,6 +445,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           })
           if (scenario === 'sections') {
             await checkSectionWorkspace(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'layout history') {
+            await checkLayoutHistory(page, canvas, remote)
             expect(errors).toEqual([])
             return
           }

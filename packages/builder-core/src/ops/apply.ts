@@ -52,6 +52,22 @@ export function nodePosition(schema: FormSchema, nodeId: NodeId): { readonly par
 
 export type NodeDropTarget = { readonly anchor: NodeId } | { readonly container: ParentRef }
 
+export function sectionGroupPosition(schema: FormSchema, selection: readonly NodeId[]): {
+  readonly parent: ParentRef
+  readonly index: number
+  readonly members: readonly NodeId[]
+} | undefined {
+  const [first] = selection
+  const parent = first && findParent(schema, first)
+  if (!parent) return
+  const chosen = new Set(selection)
+  const siblings = childrenOf(parent)
+  const members = siblings.filter(id => chosen.has(id))
+  const [earliest] = members
+  if (!earliest || members.length !== chosen.size) return
+  return { parent: parentRef(parent), index: siblings.indexOf(earliest), members }
+}
+
 export function siblingDropTarget(schema: FormSchema, id: NodeId, direction: -1 | 1): NodeDropTarget | undefined {
   const parent = findParent(schema, id)
   if (!parent) return

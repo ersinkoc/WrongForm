@@ -1,7 +1,7 @@
 import { emptySchema } from '@wrongform/schema'
 import type { FormSchema, Node } from '@wrongform/schema'
 import { expect, test } from 'vitest'
-import { apply, nodeDropPosition, siblingDropTarget } from './apply.js'
+import { apply, nodeDropPosition, sectionGroupPosition, siblingDropTarget } from './apply.js'
 
 const field = (id: Node['id'], key: string): Node => ({
   id, kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 }, key,
@@ -50,4 +50,14 @@ test('finds an adjacent sibling without leaving the selected node’s parent', (
   expect(siblingDropTarget(base, 'nd_03', -1)).toBeUndefined()
   expect(siblingDropTarget(base, 'nd_05', 1)).toBeUndefined()
   expect(siblingDropTarget(base, 'nd_99', 1)).toBeUndefined()
+})
+
+test('groups selected siblings in document order at the first selected position', () => {
+  expect(sectionGroupPosition(base, ['nd_04', 'nd_03', 'nd_04'])).toEqual({
+    parent: { node: 'nd_02' }, index: 0, members: ['nd_03', 'nd_04'],
+  })
+  expect(sectionGroupPosition(base, ['nd_02'])).toEqual({ parent: { page: 'pg_01' }, index: 1, members: ['nd_02'] })
+  expect(sectionGroupPosition(base, ['nd_03', 'nd_05'])).toBeUndefined()
+  expect(sectionGroupPosition(base, ['nd_01', 'nd_99'])).toBeUndefined()
+  expect(sectionGroupPosition(base, [])).toBeUndefined()
 })

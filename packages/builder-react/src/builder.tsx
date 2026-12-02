@@ -1,5 +1,5 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, siblingDropTarget, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
-import type { BuilderDraft, BuilderField, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
+import type { BuilderDraft, BuilderField, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
@@ -118,6 +118,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const offline = failure?.code === 'offline' && pending.length > 0
   const fatal = failure !== null && failure.code !== 'offline'
   const edit = canEdit && !fatal
+  const sectionField = fields.find(field => field.kind === 'section')
+  const groupEnabled = edit && Boolean(sectionField && sectionGroupPosition(schema, selection))
 
   useEffect(() => store.connect(transport), [store, transport])
   useLayoutEffect(() => {
@@ -176,6 +178,11 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       return
     }
     if (!command) return
+    if (key === 'g' && !event.shiftKey && groupEnabled) {
+      event.preventDefault()
+      if (!event.repeat) groupSelection()
+      return
+    }
     const redo = key === 'y' || (key === 'z' && event.shiftKey)
     if (redo && store.canRedo()) { event.preventDefault(); store.redo() }
     else if (key === 'z' && !event.shiftKey && store.canUndo()) { event.preventDefault(); store.undo() }
@@ -217,13 +224,13 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     setDrawer(view)
   }
 
-  function pick(id: NodeId, selectionMode: 'replace' | 'add' | 'toggle' = 'replace') {
+  function pick(id: NodeId, selectionMode: SelectionMode = 'replace') {
     store.select([id], selectionMode)
     if (edit && compact && selectionMode === 'replace') showDrawer('inspector')
   }
 
-  function pickFromOutline(id: NodeId) {
-    pick(id)
+  function pickFromOutline(id: NodeId, selectionMode: SelectionMode) {
+    pick(id, selectionMode)
     if (!compact) canvasRef.current?.querySelector(`[data-node-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' })
   }
 
@@ -241,6 +248,20 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     } else {
       save([{ kind: 'node.delete', nodeId: selected.id }], t('builder.removeField'))
     }
+  }
+
+  function groupSelection() {
+    if (!edit || !sectionField) return
+    const current = store.getSnapshot()
+    const position = sectionGroupPosition(current.schema, current.selection)
+    if (!position) return
+    const node = newBuilderNode(sectionField, localeOfForm)
+    const members = position.members.map<Op>((nodeId, index) => ({ kind: 'node.move', nodeId, parent: { node: node.id }, index }))
+    save([{ kind: 'node.insert', parent: position.parent, index: position.index, node, descendants: [] }, ...members],
+      t('builder.groupFields'))
+    store.select([node.id])
+    setDrawer(null)
+    requestAnimationFrame(() => { focusField(node.id) })
   }
 
   function add(field: BuilderField, target?: NodeDropTarget) {
@@ -419,6 +440,9 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 {compact && edit && selected && <IconButton label={t('builder.inspector')} variant="secondary" onClick={() => showDrawer('inspector')}>
                   <FileIcon width={17} height={17} />
                 </IconButton>}
+                {groupEnabled && <Button variant="secondary" onClick={groupSelection} aria-keyshortcuts="Control+G Meta+G">
+                  <LayersIcon width={17} height={17} />{t('builder.groupFields')}
+                </Button>}
                 {edit && <FormLanguages settings={schema.settings} save={save} t={t}
                   scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes }} />}
                 <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
