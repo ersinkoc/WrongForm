@@ -2115,16 +2115,30 @@ interface AiProviderDef {
 
 ### P2-T19 — Çıkış kapısı E2E senaryosu
 - [ ] Durum
+- Bağımlılık: P2-T17, P2-T15, P2-T19a, P2-T19b
+- Referans: §4, ADR 0300
+- İş: İki kullanıcı ve programlanmış AI sağlayıcısıyla aynı formu ekle, taşı, sil, aynı alan etiketini eşzamanlı değiştir ve AI onayı sırasında silinen hedefi denetle. İki editör ve sunucu taslağı yakınsayınca formu yayımla.
+- Kabul kriterleri: Her biri iki dakikalık on ardışık koşu aynı sonuca ulaşır.
+
+### P2-T19a — İki tarayıcı ve sağlayıcı ile yakınsama senaryosu
+- [x] Durum
 - Bağımlılık: P2-T17, P2-T15
-- Referans: §4
-- Dosyalar: `apps/admin/test/e2e/collab-ai.e2e.ts`
-- İş: İki tarayıcı bağlamı (iki editör) + AI (sahte sağlayıcı, deterministik öneri) aynı formu 2 dakika boyunca betikle düzenler: ekleme, taşıma, silme, aynı alanın etiketini eş zamanlı değiştirme, AI önerisinin kabulü sırasında başka editörün silmesi. Sonunda üç görünüm (iki tarayıcı + sunucu draft'ı) aynı; form yayınlanır.
-- Kabul kriterleri: Senaryo 10 ardışık koşuda kararlı (flaky değil).
+- Referans: §4, ADR 0300
+- Dosyalar: `packages/postgres/src/builder-collab.integration.test.ts`, PostgreSQL test fixture'ları ve kök test komutu
+- İş: Ayrı kullanıcı oturumlarından gerçek taslak kuyruğunu, kayıt makbuzunu ve yayını kullan.
+- Kabul kriterleri: Eşzamanlı etiketler aynı kaynak revizyondan gönderilir. Öneri onaylanırken silinen hedef reddedilir, kalan seçim kabul edilir ve iki açık editör son taslaktan yayın sürümüne yakınsar.
+- Doğrulama: Kısa Chromium/PostgreSQL koşusu iki farklı kullanıcı, iki aynı-revizyon etiketi, taşıma, onay sırasında silme, tek kabul edilen AI işlemi ve yayını geçti. `pnpm verify --maxWorkers=2` ile 1.701 test ve SDK API denetimi geçti.
+
+### P2-T19b — On tam süreli yakınsama koşusu
+- [ ] Durum
+- Bağımlılık: P2-T19a
+- Referans: §4, ADR 0300
+- İş: `pnpm test:collab-ai` ile iki dakikalık on yeni veritabanı ve tarayıcı koşusunu sırayla çalıştır.
 
 ## 4. Çıkış kapısı
 
 - [ ] P2-T19 senaryosu yeşil (iki editör + AI, çakışmasız yakınsama).
 - [x] P2-T02 yakınsama simülasyonu yeşil.
-- [ ] Bir form yayınlanıyor, versiyonlanıyor, diff'leniyor, eski versiyona geri dönülüyor.
-- [ ] Tüm `core-fields`, `core-display`, `core-validators` tipleri conformance'tan geçiyor.
+- [x] Bir form yayınlanıyor, versiyonlanıyor, diff'leniyor, eski versiyona geri dönülüyor. Üretim ve Vite üzerinde dört PostgreSQL/Chromium koşusu geçti.
+- [x] Tüm `core-fields`, `core-display`, `core-validators` tipleri conformance'tan geçiyor. Üç etkin paketin `pnpm check` koşusu geçti.
 - [x] Builder AI eval raporu üretiliyor. Yapılandırılmış bir referans sağlayıcı olduğunda gerçek model oranları aynı rapora girer.
