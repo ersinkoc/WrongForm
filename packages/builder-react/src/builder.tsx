@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, invalidValidatorExpressions, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -403,7 +403,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       }} />
     : null
   const logic = selected && references && <FieldLogic logic={selected.logic} fields={references} locale={localeOfForm}
-    {...(catalogField?.defaultValueExpression !== undefined && { valueFormula: {
+    {...(catalogField?.defaultValueExpression !== undefined && managedValueExpression(definition, selected.props) === undefined && { valueFormula: {
       source: selected.logic?.value ?? '',
       apply(value) {
         const error = validateValueExpression(store.getSnapshot().schema, selected.id, value, engineRegistry)
@@ -441,7 +441,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
         return null
       }} />}
     references={() => ruleReferences(store.getSnapshot().schema, selected?.id, engineRegistry)} highlightReference={setReferencedField}
-    checkExpressions={props => selected ? invalidFieldExpression(store.getSnapshot().schema, selected.id, props, engineRegistry) : undefined}
+    planOptions={props => selected && definition ? planNodeProperties(store.getSnapshot().schema, selected.id, props, definition, engineRegistry) : { error: 'props' }}
     checkPrintLabel={value => selected ? checkPrintLabel(selected.id, localeOfForm, value) : false}
     save={save} t={t} />
   const actions = (compact: boolean) => <FieldActions enabled={edit && Boolean(selected)} act={actOnField} t={t}

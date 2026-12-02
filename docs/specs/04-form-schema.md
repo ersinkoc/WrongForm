@@ -296,6 +296,8 @@ Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt 
 
 `core-fields/address` etkin locale katkısının bileşenlerine göre şekillenir. Sabit ülke verilirse ülke seçimi gizlenir. İzin listesi boş olduğunda etkin biçimlerin tümü kullanılabilir. Temel `Address` anahtarlarına ek katkı bileşenleri `extra` altında tutulur. Boş, isteğe bağlı bir adres cevap oluşturmaz. Alan taslağa hassas olarak eklenir. Bkz. [ADR 0249](../adr/0249-regional-address-field.md).
 
+`core-fields/hidden` form yerleşiminden çıkarılır ve değeri `logic.value` üzerinden hesaplanır. `source: 'expr'` tasarımcının WFX ifadesini kullanır. `prefill` ve `url`, `param` anahtarına göre ilgili onaylı bağlantı bağlamını okur. Tasarımdaki kaynak ayarıyla yönetilen formül tek işlem grubunda değişir. Bkz. [ADR 0251](../adr/0251-hidden-field.md).
+
 Hesaplanan alanın görünümü saklanan değeri değiştirmez. Gizli görünüm, formun yerleşimine eklenmez ve hesaplama diğer alanlara açık kalır. Bkz. [ADR 0237](../adr/0237-computed-field.md).
 
 `core-fields/file` dosya sayısını, dosya başına MiB sınırını ve uzantı veya MIME kabul listesini denetler. Tasarım önizlemesi geçici dosya metadata'sıyla seçim ve kaldırmayı destekler. Bkz. [ADR 0238](../adr/0238-file-field-preview.md).

@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import type { EngineRegistry } from '@wrongform/engine'
 import type { FieldNode, FormSchema } from '@wrongform/schema'
 import type { NodeDefinition, NodeRegistry, Op } from '../ops/types.js'
+import { managedValueExpression } from './managed-value.js'
 import { introducesAnalysisErrors } from './draft-diagnostics.js'
 import type { BuilderField } from './palette.js'
 
@@ -43,8 +44,9 @@ export function planFieldType(
   if (!props) return { error: 'invalid' }
   let updated: FieldNode = { ...node, type: choice.id, typeVersion: choice.version, props }
   const ops: Op[] = [{ kind: 'node.changeType', nodeId: node.id, type: choice.id, typeVersion: choice.version, props }]
-  const formula = definition.defaultValueExpression ?? choice.defaultValueExpression
-  if (formula !== undefined && node.logic?.value === undefined) {
+  const managed = managedValueExpression(definition, props)
+  const formula = managed ?? definition.defaultValueExpression ?? choice.defaultValueExpression
+  if (formula !== undefined && (node.logic?.value === undefined || managed !== undefined && node.logic.value !== managed)) {
     updated = { ...updated, logic: { ...node.logic, value: formula } }
     ops.push({ kind: 'node.set', nodeId: node.id, path: ['logic', 'value'], value: formula })
   } else if (formula === undefined && registry(node.type, node.typeVersion)?.defaultValueExpression !== undefined && node.logic?.value !== undefined) {

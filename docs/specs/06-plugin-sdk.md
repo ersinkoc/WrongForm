@@ -99,6 +99,7 @@ interface FieldTypeDef<P, V> {
   propsSchema: VldSchema<P>
   defaultProps: P
   defaultValueExpression?: Expr             // yeni düğümün logic.value değeri
+  managedValueExpression?: (props: Props) => string | undefined // kaynak ayarından üretilen WFX ifadesi
   designOnly?: (props: P) => boolean         // true ise tasarım kartı çizilir, form yerleşiminde atlanır
   valueSchema?: (props: P) => VldSchema<V>  // kind 'field' için zorunlu
   exprType: ExprType | ((props: P) => ExprType)

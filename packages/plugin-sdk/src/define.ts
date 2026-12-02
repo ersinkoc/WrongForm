@@ -20,6 +20,7 @@ interface FieldDefinition<Props, Value> {
   readonly propsSchema: VldSchema<Props>
   readonly defaultProps: NoInfer<Props>
   readonly defaultValueExpression?: string
+  readonly managedValueExpression?: (props: Props) => string | undefined
   readonly designOnly?: (props: Props) => boolean
   readonly exprType: ExprType | ((props: Props) => ExprType)
   readonly expressions?: Readonly<Record<string, ExprType>>

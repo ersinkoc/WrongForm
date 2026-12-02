@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.31.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.32.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.4.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
@@ -1652,6 +1652,67 @@ async function checkAddressField(page: Page, saved: Locator, remote: ReturnType<
   } })
 }
 
+async function checkHiddenField(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  for (const label of ['Short text', 'Hidden value', 'Paragraph']) {
+    await page.getByRole('button', { name: `Add ${label}`, exact: true }).press('Enter')
+    await browserExpect(saved).toBeVisible()
+  }
+  const initial = await savedEditorDraft(remote)
+  const [text, hidden, output] = initial.schema.pages[0]?.children.map(id => initial.schema.nodes[id]) ?? []
+  if (text?.kind !== 'field' || hidden?.kind !== 'field' || output?.kind !== 'display') expect.unreachable('Expected source, hidden answer and result')
+  expect(hidden).toMatchObject({ type: 'core-fields/hidden', props: { source: 'expr' }, logic: { value: 'null' } })
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(initial.rev), source: 'user', ops: [{ opId: newId('op'), op: {
+    kind: 'node.set', nodeId: output.id, path: ['props', 'text'], value: { en: `Reference {{ ${hidden.key} }}` },
+  } }] }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rejected: [] } })
+  await page.reload()
+  const select = canvas.getByRole('button', { name: 'Select Hidden value', exact: true })
+  const logic = page.getByRole('tab', { name: 'Logic', exact: true })
+  const options = page.getByRole('tab', { name: 'Field options', exact: true })
+  const formula = page.getByRole('textbox', { name: 'Value formula', exact: true })
+  await select.click()
+  await logic.click()
+  await formula.fill(text.key)
+  await page.getByRole('button', { name: 'Save formula', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[hidden.id]?.logic?.value).toBe(text.key)
+  const previewTab = page.getByRole('tab', { name: 'Preview', exact: true })
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  const design = page.getByRole('tab', { name: 'Design', exact: true })
+  await previewTab.click()
+  await preview.getByRole('textbox', { name: 'Short text', exact: true }).fill('Reference A')
+  await browserExpect(preview.getByText('Reference Reference A', { exact: true })).toBeVisible()
+  await browserExpect(preview.getByText('Hidden value', { exact: true })).toHaveCount(0)
+  await design.click()
+  await select.click()
+  await options.click()
+  const source = page.getByRole('combobox', { name: 'Value source', exact: true })
+  const apply = page.getByRole('button', { name: 'Apply options', exact: true })
+  const param = page.getByRole('textbox', { name: 'Link parameter', exact: true })
+  const before = (await savedEditorDraft(remote)).rev
+  await source.press('Enter')
+  await page.getByRole('option', { name: 'Allowed URL parameter', exact: true }).press('Enter')
+  await apply.click()
+  await browserExpect(page.getByText('Enter a parameter key for the selected source.', { exact: true })).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(before)
+  await param.fill('campaign')
+  await apply.click()
+  const applied = { props: { source: 'url', param: 'campaign' }, logic: { value: '$link.url.campaign' } }
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[hidden.id]).toMatchObject(applied)
+  await logic.click()
+  await browserExpect(formula).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[hidden.id]).toMatchObject({
+    props: { source: 'expr' }, logic: { value: text.key },
+  })
+  await page.getByRole('button', { name: 'Calculation', exact: true }).click()
+  await browserExpect(formula).toHaveValue(text.key)
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[hidden.id]).toMatchObject(applied)
+  const ready = await savedEditorDraft(remote)
+  expect(await remote.publishDraft({ expectedDraftRev: Number(ready.rev) }, 'managed-hidden-value', AbortSignal.timeout(10_000)))
+    .toMatchObject({ success: true, data: { pluginLock: { 'core-fields': fields.version } } })
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
@@ -1671,6 +1732,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'signature field'], ['vite', 'signature field'],
   ['production', 'drawing field'], ['vite', 'drawing field'],
   ['production', 'address field'], ['vite', 'address field'],
+  ['production', 'hidden field'], ['vite', 'hidden field'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -1859,6 +1921,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'address field') {
             await checkAddressField(page, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'hidden field') {
+            await checkHiddenField(page, canvas, draft, remote)
             expect(errors).toEqual([])
             return
           }

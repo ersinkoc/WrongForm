@@ -58,6 +58,8 @@ Tanımlayıcılar ASCII harfle başlar. `true`, `false`, `null`, `and`, `or`, `n
 | `$today` | `$now`'ın form saat dilimindeki tarihi (`YYYY-MM-DD`) |
 | `$form.locale`, `$form.id`, `$form.version` | Form bağlamı |
 | `$link.params.<ad>` | Erişim linkinin prefill/URL parametreleri (sadece izinli parametreler) |
+| `$link.prefill.<ad>` | Erişim linkinin oturuma eklenen güvenilir öndoldurma verisi |
+| `$link.url.<ad>` | Erişim linki politikasının oturuma aldığı URL parametreleri |
 | `$session.verified.email` | Doğrulanmış e-posta (yoksa `null`) |
 | `$remote.<validatorId>` | Uzak validator sonucu: `{ status, valid, data }` (§10) |
 | `$submission.number`, `$submission.status`, `$submission.tags`, `$submission.createdAt` | Sadece gönderim sonrası bağlamda (teşekkür, PDF, workflow) |

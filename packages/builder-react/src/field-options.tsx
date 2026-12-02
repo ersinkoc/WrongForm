@@ -319,12 +319,12 @@ function sameValue(previous: unknown, value: PropertyValue) {
   return typeof value === 'object' ? JSON.stringify(value) === JSON.stringify(previous) : previous === value
 }
 
-export function FieldOptions({ node, properties, definition, locale, fieldData, references, highlightReference, checkExpressions, save, t }: WfxReferenceProps & {
+export function FieldOptions({ node, properties, definition, locale, fieldData, references, highlightReference, planOptions, save, t }: WfxReferenceProps & {
   readonly node: Node
   readonly properties: readonly BuilderProperty[]
   readonly definition: NodeDefinition
   readonly fieldData: FieldData | undefined
-  readonly checkExpressions: (props: Node['props']) => string | undefined
+  readonly planOptions: (props: Node['props']) => { readonly ops: readonly Op[] } | { readonly error: string }
   readonly save: (ops: readonly Op[], label: string) => void
 }) {
   const [values, setValues] = useState<Readonly<Record<string, Edit>>>({})
@@ -369,13 +369,13 @@ export function FieldOptions({ node, properties, definition, locale, fieldData, 
       return
     }
     if (changed) {
-      const invalid = checkExpressions(props)
-      if (invalid) {
-        const field = properties.find(item => item.name === invalid)
-        setError(t('builder.invalidOption', { field: field ? optionLabel(field, t) : invalid }))
+      const plan = planOptions(props)
+      if ('error' in plan) {
+        const field = properties.find(item => item.name === plan.error)
+        setError(t('builder.invalidOption', { field: field ? optionLabel(field, t) : plan.error }))
         return
       }
-      save([{ kind: 'node.set', nodeId: node.id, path: ['props'], value: props }], t('builder.applyOptions'))
+      save(plan.ops, t('builder.applyOptions'))
     }
     setValues({})
     setError(null)

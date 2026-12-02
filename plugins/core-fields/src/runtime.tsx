@@ -6,6 +6,7 @@ import { NumberControl } from './number-control.js'
 import { ComputedControl } from './computed-control.js'
 import { DrawingControl } from './drawing-control.js'
 import { FileControl } from './file-control.js'
+import { HiddenControl } from './hidden-control.js'
 import { ImageControl } from './image-control.js'
 import { AddressControl } from './address-control.js'
 import { CheckboxesControl, MatrixControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
@@ -168,6 +169,7 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('richtext', RichTextInput)
   ctx.fields.registerRenderer('number', NumberControl)
   ctx.fields.registerRenderer('computed', ComputedControl)
+  ctx.fields.registerRenderer('hidden', HiddenControl)
   ctx.fields.registerRenderer('money', MoneyControl)
   ctx.fields.registerRenderer('rating', RatingControl)
   ctx.fields.registerRenderer('radio', RadioControl)

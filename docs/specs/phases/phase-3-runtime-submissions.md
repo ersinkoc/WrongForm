@@ -14,6 +14,8 @@ Formların linkle doldurulması, dosya yükleme, kötüye kullanım koruması, s
 
 ## 2. Tasarım
 
+Oturum motoruna verilen `$link.prefill` ve `$link.url` bağlamları güvenilir link verisi ve doğrulanmış izinli URL parametrelerinden ayrı ayrı üretilir. İstek gövdesindeki cevaplar bu bağlamlara yazılmaz. Yönetilen gizli alan `logic.value` üzerinden hesaplanır.
+
 ### 2.1 Link çözümleme
 
 | İstek | Çözüm |

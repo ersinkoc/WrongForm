@@ -27,6 +27,7 @@ export interface NodeDefinition {
   readonly propsSchema: Pick<v.Schema<unknown, unknown, unknown>, 'safeParse'>
   readonly textTemplates?: readonly string[]
   readonly defaultValueExpression?: string
+  readonly managedValueExpression?: (props: unknown) => string | undefined
   readonly migrateProps?: (fromVersion: number, props: unknown) => unknown
 }
 

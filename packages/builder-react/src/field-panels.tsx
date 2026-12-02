@@ -133,7 +133,7 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, references, highlightReference, checkExpressions, checkPrintLabel, save, t }: WfxReferenceProps & {
+export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, references, highlightReference, planOptions, checkPrintLabel, save, t }: WfxReferenceProps & {
   readonly node: Node | undefined
   readonly label: string
   readonly properties: readonly BuilderProperty[] | undefined
@@ -143,7 +143,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   readonly dataKey: ReactNode
   readonly fieldType: ReactNode
   readonly fieldData: FieldData | undefined
-  readonly checkExpressions: (props: Node['props']) => string | undefined
+  readonly planOptions: (props: Node['props']) => { readonly ops: readonly Op[] } | { readonly error: string }
   readonly checkPrintLabel: (value: string) => boolean
   readonly save: (ops: readonly Op[], label: string) => void
 }) {
@@ -178,7 +178,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   const options = properties?.length && definition
     ? <FieldOptions node={node} properties={properties} definition={definition} locale={locale} fieldData={fieldData}
       references={references} highlightReference={highlightReference}
-      checkExpressions={checkExpressions} save={save} t={t} />
+      planOptions={planOptions} save={save} t={t} />
     : null
   return options || validation || logic ? <Tabs.Root key={node.id} defaultValue="general">
     <Tabs.List aria-label={t('builder.inspector')} className={styles.toolTabs}>

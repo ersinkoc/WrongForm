@@ -33,7 +33,7 @@
     },
     "core-fields": {
       "package": "@wrongform/plugin-core-fields",
-      "version": "0.31.0",
+      "version": "0.32.0",
       "trust": "core",
       "permissions": []
     },

@@ -79,6 +79,18 @@ test('server replay discards hidden, disabled, excess repeat and skipped page da
     .toEqual({ switcher: 'done', derived: 'done-kept', rows: [{ name: 'Ada' }] })
 })
 
+test('uses server-owned prefill and URL inputs for computed answers', () => {
+  const schema = form([
+    node('nd_01', 'prefilled', { value: '$link.prefill.campaign' }),
+    node('nd_02', 'link_value', { value: '$link.url.campaign' }),
+  ], [{ id: 'pg_01', children: ['nd_01', 'nd_02'] }])
+  const context = { now: '2026-11-29T22:30:00Z', timezone: 'UTC', locale: 'en', link: {
+    prefill: { campaign: 'invited' }, url: { campaign: 'newsletter' },
+  } }
+  const state = engine(schema, { mode: 'submission', context, initialValues: { prefilled: 'forged', link_value: 'forged' } })
+  expect(state.collectSubmission().data).toEqual({ prefilled: 'invited', link_value: 'newsletter' })
+})
+
 test('validation order applies emptiness, vld, field and conditional contributions', () => {
   const fieldValidation = vi.fn(() => [{ code: 'field.test', message: 'example.field' }])
   const secondary = vi.fn(() => ({ code: 'field.secondary', message: 'example.secondary' }))

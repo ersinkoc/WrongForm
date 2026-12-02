@@ -732,7 +732,7 @@ interface AiProviderDef {
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
-- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8, P2-T07b9, P2-T07b10, P2-T07b11, P2-T07b12, P2-T07b13, P2-T07b14
+- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8, P2-T07b9, P2-T07b10, P2-T07b11, P2-T07b12, P2-T07b13, P2-T07b14, P2-T07b15
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
@@ -864,6 +864,15 @@ interface AiProviderDef {
 - İş: Cevabı bir WFX boolean ifadesiyle doğrula. Kullanıcıya doğrudan ifade düzenleyicisini ve hata mesajını göster.
 - Kabul kriterleri: Boolean dışı ifade kaydolmaz. Geçerli ifade ve yerelleştirilmiş mesaj kaydolur. Önizlemede yeniden denetim güncel diğer cevapları kullanır. Mevcut doğrulama koşulu aynı doğrulayıcıda uygulanır ve kaldırılabilir.
 - Doğrulama: Dört validator birim testi ve dört üretim/Vite Chromium koşusu geçti. Boolean dışı sonuç revizyon üretmedi. Form verisine göre geçerli, geçersiz ve koşul dışı durumlar, özel mesaj, kaldırma ve geri alma doğrulandı. Yayın kilidi core-validators 0.4.0 sürümünü içerdi. `pnpm verify --maxWorkers=2` ana çalıştırmasında 1.601 test, SDK API denetimi, core-validators conformance ve 96 gerçek PostgreSQL testi geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07b15 — Gizli cevap ve güvenilir kaynak ayarı
+- [x] Durum
+- Bağımlılık: P2-T07b7, P2-T09a, P2-T09i, P2-T12a
+- Referans: §2.6, §2.9, `04 §7`, `05 §3`, `06 §3.1`, ADR 0251
+- Dosyalar: core-fields gizli alan katkısı, SDK yönetilen formül sözleşmesi, builder seçenek ve mantık panelleri, motor bağlam tipi, çeviriler ve testler
+- İş: Gizli cevap alanı ekle. İfade, bağlantı öndoldurması ve izinli URL parametresi kaynaklarını ayarla. Yönetilen kaynak değişince formülü aynı kayıtta üret.
+- Kabul kriterleri: Alan tasarımda seçilir ve doldurma yerleşiminde yer kaplamaz. İfade sonucu diğer alanlarda kullanılabilir. Yönetilen kaynak her zaman güvenilir bağlantı bağlamından okunur. Katılımcı değeri motor hesabını değiştirmez. Kaynak ve formül birlikte geri alınır.
+- Doğrulama: Dört hedef Node ve Chromium testi, 1.605 ana doğrulama testi, 98 PostgreSQL testi, SDK API raporu ve eklenti conformance geçti. Yerel imajın temiz kurulumu ve yeniden açılışı denetlendi. Engine ESM gzip 24.783 B. Doğrulamada Codeshine ve Strkit, temiz Compose kurulumunda Strkit için geçici yayın yaşı istisnası kullanıldı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [x] Durum

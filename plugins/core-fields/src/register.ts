@@ -9,6 +9,7 @@ import { dateTimeField } from './types/datetime.js'
 import { drawingField } from './types/drawing.js'
 import { emailField } from './types/email.js'
 import { fileField } from './types/file.js'
+import { hiddenField } from './types/hidden.js'
 import { imageField } from './types/image.js'
 import { matrixField } from './types/matrix.js'
 import { moneyField } from './types/money.js'
@@ -37,6 +38,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(richTextField)
   fields.register(numberField)
   fields.register(computedField)
+  fields.register(hiddenField)
   fields.register(moneyField)
   fields.register(ratingField)
   fields.register(radioField)

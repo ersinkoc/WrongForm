@@ -103,7 +103,7 @@ function contexts(variables: Bindings): Map<string, ExprBinding> {
     ['now', { type: 'datetime' }],
     ['today', { type: 'date' }],
     ['form', record({ id: 'string', locale: 'string', version: 'number', title: 'string' })],
-    ['link', record({ params: 'record' })],
+    ['link', record({ params: 'record', prefill: 'record', url: 'record' })],
     ['session', { type: 'record', members: new Map([['verified', record({ email: 'string', phone: 'string' })]]) }],
     ['remote', {
       type: 'record', cells: ['$remote'],
