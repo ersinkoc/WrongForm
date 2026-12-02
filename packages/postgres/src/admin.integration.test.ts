@@ -813,6 +813,38 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(operator.getByRole('row', { name: /Equipment request.*Draft/u })).toHaveCount(1)
           expect(await pool.query("SELECT COUNT(*)::integer AS count FROM core.forms WHERE title = 'Equipment request'")).toEqual([{ count: 1 }])
 
+          await newForm.click()
+          await createDialog.getByRole('radio', { name: 'Import JSON', exact: true }).press('Space')
+          const jsonFile = createDialog.getByLabel('WrongForm JSON file')
+          await browserExpect(jsonFile).toHaveAccessibleName('WrongForm JSON file')
+          await jsonFile.setInputFiles({ name: 'not-a-form.json', mimeType: 'application/json', buffer: Buffer.from('{') })
+          await browserExpect(createDialog.getByRole('alert')).toHaveText('Select a valid WrongForm JSON schema.')
+          await browserExpect(createDraft).toBeDisabled()
+          await jsonFile.setInputFiles({ name: 'large-form.json', mimeType: 'application/json', buffer: Buffer.alloc(1_048_577) })
+          await browserExpect(createDialog.getByRole('alert')).toHaveText('The form must fit within 1 MiB.')
+          await browserExpect(createDraft).toBeDisabled()
+          const blankImport = emptySchema('tr')
+          const imported = { ...blankImport, pages: blankImport.pages.map(page => ({ ...page, title: { tr: 'Ekip isteği' } })) }
+          await jsonFile.setInputFiles({ name: 'Imported request.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(imported)) })
+          await browserExpect(formName).toHaveValue('Imported request')
+          await createDialog.getByRole('radio', { name: 'Blank form', exact: true }).press('Space')
+          await browserExpect(jsonFile).toBeHidden()
+          await browserExpect(formName).toHaveValue('')
+          await createDialog.getByRole('radio', { name: 'Import JSON', exact: true }).press('Space')
+          await browserExpect(formName).toHaveValue('Imported request')
+          await browserExpect(createDraft).toBeEnabled()
+          await lostResponse()
+          await createDraft.click()
+          await browserExpect(createDialog.getByRole('alert')).toBeVisible()
+          await createDraft.click()
+          await browserExpect(createDialog).toHaveCount(0)
+          await browserExpect(newForm).toBeFocused()
+          await browserExpect(operator.getByRole('row', { name: /Imported request.*Draft/u })).toHaveCount(1)
+          expect(await pool.query(`SELECT f.draft_schema, f.draft_rev::integer AS rev FROM core.forms f
+            JOIN core.tenants t ON t.id = f.tenant_id WHERE f.title = 'Imported request' AND t.slug = 'other'`)).toEqual([
+            { draft_schema: imported, rev: 0 },
+          ])
+
           await pool.query(`INSERT INTO core.workspaces (id, tenant_id, name, parent_id)
             SELECT $1, w.tenant_id, 'Finance', w.id FROM core.workspaces w
             JOIN core.tenants t ON t.id = w.tenant_id WHERE t.slug = 'other' AND w.parent_id IS NULL`, [newId('ws')])

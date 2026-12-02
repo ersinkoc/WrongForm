@@ -1,4 +1,6 @@
 import type { v } from '@oxog/vld'
+import { checkStructural, migrateSchema } from '@wrongform/schema'
+import type { FormSchema } from '@wrongform/schema'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
@@ -10,6 +12,14 @@ export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant 
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
 export { formVersionIdentity, formVersionSummary, formVersionsSchema } from './schemas.js'
 export type { BuilderCatalogField, FormMetadata, FormStatus, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
+export type { FormSchema } from '@wrongform/schema'
+
+export function readFormJson(source: string): FormSchema | undefined {
+  let raw: unknown
+  try { raw = JSON.parse(source) } catch { return }
+  const parsed = migrateSchema(raw)
+  if (parsed.success && checkStructural(parsed.data).length === 0) return parsed.data
+}
 
 export class WrongformApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly requestId?: string) {
@@ -164,6 +174,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       json(send(withCursor('/forms/workspace-options', cursor), 'GET', undefined, signal), formWorkspaceOptionsSchema),
     createBlankForm: (input: { readonly title: string; readonly workspaceId: string }, key: string) =>
       create('/forms', formMetadata, input, key),
+    createImportedForm: ({ schema, ...input }: { readonly title: string; readonly workspaceId: string; readonly schema: FormSchema }, key: string) =>
+      create('/forms', formMetadata, { ...input, from: { importSchema: schema } }, key),
     form: (id: string, signal?: AbortSignal) => revision(send(resource('/forms', id), 'GET', undefined, signal), formMetadata),
     formVersions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(`${resource('/forms', id)}/versions`, cursor), 'GET', undefined, signal), formVersionsSchema),

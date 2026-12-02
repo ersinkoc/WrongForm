@@ -277,6 +277,8 @@ Geri al ve yinele grupları `mode: 'compensation'` taşır. Sunucu erişilebilir
 
 Form kütüphanesi satırları detay bağlantısına ek olarak çalışma alanında yetkiye uygun düzenleyici bağlantısı sunar. Oluşturma bildirimi aynı bağlantıyı içerir. Bkz. [ADR 0162](../adr/0162-open-editor-from-form-library.md).
 
+Yeni form dialogu yerel WrongForm JSON şemasını içe aktarabilir. Dosya boyutu, şema ve yapı doğrulanır. Geçerli dosya mevcut `POST /api/v1/forms` isteğinin `from.importSchema` alanına yazılır. 1 MiB sınırı tam istek gövdesine uygulanır. Sonuç seçili çalışma alanında düzenlenebilir taslaktır. Bkz. [ADR 0196](../adr/0196-import-form-json.md).
+
 `POST /api/v1/forms/:id/check` kayıtlı taslağın güncel sürümünü okur ve `{ rev, valid, issues }` döndürür. Her sorun `code, severity, path` ve varsa `message, start, end, cycle` taşır. Uyarılarla birlikte `valid: true` dönebilir. Yayın hook'u, yayın işlemi sırasında çalışır.
 
 `POST /api/v1/forms/:id/publish`, etkin çalışma alanında taslak veya yayımlanmış formun kayıtlı revizyonunu sürümler. Başarılı istek 201 ve `{ id, formId, version, draftRev, schema, schemaHash, pluginLock, notes, publishedBy, publishedAt, warnings }` döndürür. `notes` girilmediyse `null`, girildiyse en fazla 2.000 karakterdir. Gönderilen `expectedDraftRev` kayıtlı revizyonla uyuşmuyorsa 409 döner. Başarısız denetimde 422 ve RFC 9457 `issues` alanı döner. Aynı aktörün aynı istek ve `Idempotency-Key` birleşimi ilk sürüm yanıtını tekrar döndürür. Bkz. [ADR 0168](../adr/0168-atomic-form-publication.md).

@@ -1,8 +1,14 @@
-import type { FormMetadata } from '@wrongform/sdk'
-import { AddIcon, Button, Dialog, Field, Input, Select } from '@wrongform/ui'
-import { useCallback, useState } from 'react'
+import { readFormJson } from '@wrongform/sdk'
+import type { FormMetadata, FormSchema } from '@wrongform/sdk'
+import { AddIcon, Button, Dialog, Field, Input, RadioGroup, Select } from '@wrongform/ui'
+import { useCallback, useId, useRef, useState } from 'react'
 import { collectPages, RequestError, useAction, useApi, useCreationKey, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+
+const maxCreationBytes = 1_048_576
+type ImportState =
+  | { kind: 'empty' | 'reading' | 'invalid' | 'too-large' }
+  | { kind: 'ready'; schema: FormSchema; bytes: number; fileName: string; suggestedTitle: string }
 
 export function CreateFormDialog({ onCreated }: { readonly onCreated: (form: FormMetadata) => void }) {
   const { t } = useMessages()
@@ -21,26 +27,71 @@ function CreateFormPanel({ onCreated }: { readonly onCreated: (form: FormMetadat
   const client = useApi()
   const load = useCallback((signal: AbortSignal) => collectPages(client.formWorkspaceOptions, signal), [client])
   const [result, retry] = useResource(load)
-  const [name, setName] = useState('')
+  const [name, setName] = useState<string | null>(null)
+  const [source, setSource] = useState<'blank' | 'json'>('blank')
+  const [imported, setImported] = useState<ImportState>({ kind: 'empty' })
   const [selected, setSelected] = useState('')
+  const nameInput = useRef<HTMLInputElement>(null)
+  const importAttempt = useRef(0)
+  const sourceLabel = useId()
   const { busy, error, run } = useAction()
   const keyFor = useCreationKey()
   const locations = result.kind === 'ready' ? result.value : []
   const workspaceId = locations.length === 1 ? locations[0]?.id : selected
-  const title = name.trim()
+  const schema = source === 'json' && imported.kind === 'ready' ? imported : undefined
+  const formName = name ?? schema?.suggestedTitle ?? ''
+  const title = formName.trim()
+  // The request limit covers the UTF-8 envelope as well as the schema. `null` takes four bytes.
+  const tooLarge = schema !== undefined
+    && schema.bytes + new TextEncoder().encode(JSON.stringify({ title, workspaceId, from: { importSchema: null } })).byteLength - 4 > maxCreationBytes
+  const canCreate = !busy && Boolean(title && workspaceId) && (source === 'blank' || schema !== undefined && !tooLarge)
+
+  async function importFile(file: File | undefined) {
+    const attempt = ++importAttempt.current
+    if (!file) { setImported({ kind: 'empty' }); return }
+    if (file.size > maxCreationBytes) { setImported({ kind: 'too-large' }); return }
+    setImported({ kind: 'reading' })
+    const raw = await file.text().catch(() => '')
+    if (attempt !== importAttempt.current) return
+    const parsed = readFormJson(raw)
+    if (!parsed) { setImported({ kind: 'invalid' }); return }
+    const bytes = new TextEncoder().encode(JSON.stringify(parsed)).byteLength
+    const suggestedTitle = file.name.replace(/\.json$/iu, '').trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '')
+    setImported({ kind: 'ready', schema: parsed, bytes, fileName: file.name, suggestedTitle })
+  }
 
   return <Dialog.Content className="grid gap-3"
-    onPointerDownOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (busy) event.preventDefault() }}>
+    onPointerDownOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (busy) event.preventDefault() }}
+    onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus() }}>
     <Dialog.Title>{t('forms.new')}</Dialog.Title>
-    <Dialog.Description>{t('forms.newDescription')}</Dialog.Description>
+    <Dialog.Description className="sr-only">{t('forms.newDescription')}</Dialog.Description>
     <form className="grid min-w-0 gap-4" aria-busy={busy} onSubmit={event => {
       event.preventDefault()
-      if (!title || !workspaceId) return
+      if (!canCreate || !workspaceId) return
       const input = { title, workspaceId }
-      void run(async () => onCreated(await client.createBlankForm(input, keyFor(input))))
+      if (schema) {
+        const request = { ...input, schema: schema.schema }
+        void run(async () => onCreated(await client.createImportedForm(request, keyFor(request))))
+      } else void run(async () => onCreated(await client.createBlankForm(input, keyFor(input))))
     }}>
+      <Field label={<span id={sourceLabel}>{t('forms.startFrom')}</span>}>{control => <RadioGroup {...control}
+        aria-labelledby={sourceLabel} appearance="buttons" value={source} disabled={busy}
+        options={[{ value: 'blank', label: t('forms.blank') }, { value: 'json', label: t('forms.importJson') }]}
+        onValueChange={value => setSource(value === 'json' ? 'json' : 'blank')} />}</Field>
+      <div hidden={source !== 'json'} className={source === 'json' ? 'grid min-w-0 gap-2' : 'hidden'}>
+        <Field label={t('forms.importFile')} required>{control => <Input {...control} type="file" accept=".json,application/json"
+          disabled={busy || source !== 'json'} className="min-w-0 file:me-3 file:rounded-md file:border-0 file:bg-(--wf-color-background) file:px-3 file:py-1"
+          onChange={event => void importFile(event.currentTarget.files?.[0])} />}</Field>
+        {imported.kind === 'reading' && <p role="status">{t('app.loading')}</p>}
+        {(imported.kind === 'invalid' || imported.kind === 'too-large' || tooLarge) && <p role="alert" className="text-sm text-(--wf-color-danger)">
+          {t(imported.kind === 'invalid' ? 'forms.importInvalid' : 'forms.importTooLarge')}
+        </p>}
+        {schema && !tooLarge && <p role="status" className="min-w-0 break-words text-sm text-(--wf-color-muted)">
+          {t('forms.importReady', { name: schema.fileName })}
+        </p>}
+      </div>
       <Field label={t('forms.title')} required>{control => (
-        <Input {...control} value={name} onChange={event => setName(event.target.value)} maxLength={200} disabled={busy} />
+        <Input {...control} ref={nameInput} value={formName} onChange={event => setName(event.target.value)} maxLength={200} disabled={busy} />
       )}</Field>
       {result.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
       {result.kind === 'error' && <div>
@@ -54,7 +105,7 @@ function CreateFormPanel({ onCreated }: { readonly onCreated: (form: FormMetadat
       <RequestError error={error} />
       <div className="flex flex-wrap justify-end gap-2">
         <Dialog.Close asChild><Button variant="secondary" type="button" disabled={busy}>{t('settings.cancel')}</Button></Dialog.Close>
-        <Button type="submit" disabled={busy || !title || !workspaceId}>{t('forms.create')}</Button>
+        <Button type="submit" disabled={!canCreate}>{t('forms.create')}</Button>
       </div>
     </form>
   </Dialog.Content>

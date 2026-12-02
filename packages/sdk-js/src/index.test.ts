@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
-import { createWrongformClient, csrfFromCookie } from './index.js'
+import { emptySchema, newId } from '@wrongform/schema'
+import { createWrongformClient, csrfFromCookie, readFormJson } from './index.js'
 
 test('lists forms with encoded search, status, cursor and tenant context', async () => {
   const form = { id: 'frm_fixture', workspaceId: 'ws_fixture', slug: 'request', title: 'Request', status: 'draft', draftRev: 4,
@@ -33,6 +34,22 @@ test('paginates draft destinations and keeps the idempotency key on creation', a
   expect(new Headers(request?.headers).get('idempotency-key')).toBe('draft-key')
   expect(new Headers(request?.headers).get('x-wf-csrf')).toBe('csrf')
   expect(new Headers(request?.headers).get('x-wf-tenant')).toBe('tnt_fixture')
+})
+
+test('validates imports with the shared schema and sends the source with the creation key', async () => {
+  const schema = emptySchema('tr')
+  expect(readFormJson('{')).toBeUndefined()
+  expect(readFormJson(JSON.stringify({ ...schema, pages: schema.pages.map(page => ({ ...page, children: [newId('nd')] })) }))).toBeUndefined()
+  expect(readFormJson(JSON.stringify(schema))).toEqual(schema)
+  const form = { id: 'frm_fixture', workspaceId: 'ws_fixture', slug: 'request', title: 'Request', status: 'draft', draftRev: 0,
+    currentVersionId: null, themeId: null, createdBy: 'usr_fixture', createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T15:00:00Z' }
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(form, { status: 201 }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture' })
+  await expect(client.createImportedForm({ title: 'Request', workspaceId: 'ws_fixture', schema }, 'import-key')).resolves.toEqual(form)
+  const [path, request] = fetch.mock.calls[0] ?? []
+  expect(path).toBe('/api/v1/forms')
+  expect(request).toMatchObject({ method: 'POST', body: JSON.stringify({ title: 'Request', workspaceId: 'ws_fixture', from: { importSchema: schema } }) })
+  expect(new Headers(request?.headers).get('idempotency-key')).toBe('import-key')
 })
 
 test('reads the form revision and submits the title with the matching ETag', async () => {

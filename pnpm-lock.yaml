@@ -601,6 +601,9 @@ importers:
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
+      '@wrongform/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/testing:
     dependencies:

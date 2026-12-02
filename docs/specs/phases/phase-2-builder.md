@@ -934,7 +934,7 @@ interface AiProviderDef {
 
 ### P2-T18 — Form listesi ve workspace gezinmesi
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T18a, P2-T18b, P2-T18c, P2-T18d, P2-T18e
+- Bağımlılık: P2-T03, P2-T18a, P2-T18b, P2-T18c, P2-T18d, P2-T18e, P2-T18f
 - Referans: `07 §4.4`
 - Dosyalar: `apps/admin/src/pages/forms/{list,create-dialog}.tsx`
 - İş: workspace ağacı, form kartları/listesi (durum, son düzenleme, versiyon), arama, filtre, oluşturma (boş, şablon, JSON içe aktarma, AI), çoğaltma, arşivleme.
@@ -984,6 +984,15 @@ interface AiProviderDef {
 - İş: Etkin `core-fields` 0.4.0 veya sonraki uyumlu sürümle demo kuruluşunun kök alanına iki sayfalı Türkçe örnek taslak ekle. Alan görünürlüğü, zorunluluk, saat adımı ve ızgara yerleşimini örnekle.
 - Kabul kriterleri: Hazır eklenti yoksa kurulum plan ve kuruluşla tamamlanır. Uygun sürümde taslak ve `form.created` bir kez oluşur. Yeniden çalıştırma değiştirilmiş taslağın adını, slug'ını ve içeriğini korur. Kayıt yalnız demo kuruluşunda görünür ve yayımlanmaz.
 - Doğrulama: Dört hedef senaryo gerçek PostgreSQL ve Chromium'da geçti. İki eşzamanlı kurulum tek taslak ve olay üretti. Canlı yerel demo mevcut kuruluşta iki sayfalı taslağı oluşturdu. `pnpm verify --maxWorkers=2` 1.438 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T18f — JSON dosyasından form oluştur
+- [x] Durum
+- Bağımlılık: P2-T03, P2-T18b, P2-T18d
+- Referans: `04 §3`, `07 §4.4`, `02 §7`, ADR 0196
+- Dosyalar: yönetim form oluşturma dialogu, SDK form içe aktarımı, yönetim çevirileri, Chromium senaryosu
+- İş: Boş form ve yerel JSON kaynağı arasında seç. Dosyayı şema ve yapı denetiminden geçir. Yetkili çalışma alanında mevcut idempotent API ile taslağı oluştur.
+- Kabul kriterleri: Hatalı dosya istek göndermez. Geçerli şemanın ayar ve sayfaları aynen kaydolur. Yanıtı kaybolan tekrar aynı taslağı döndürür. Boş formun klavye akışı sürer.
+- Doğrulama: Dondurulmuş kurulum, dokuz hedef test ve `pnpm verify --maxWorkers=2` ile 1.475 test geçti. Chromium yanlış ve büyük dosyayı, kaynak değiştirirken seçimin korunmasını, kayıp yanıt tekrarını, klavye odağını ve PostgreSQL'de tek taslak kaydını sınadı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T19 — Çıkış kapısı E2E senaryosu
 - [ ] Durum
