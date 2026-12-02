@@ -1,0 +1,62 @@
+import { v } from '@oxog/vld'
+import type { DatabasePools, PluginJobQueue, WorkerJobQueue } from '@wrongform/kernel'
+import { uploadIdSchema, uploadStagingKey, type UploadStorage } from './upload-records.js'
+
+const jobName = 'core.files.removeCompletedStaging'
+const batchSize = 100
+const jobPayload = v.strictObject({ kind: v.literal('cron') })
+const targetSchema = v.strictObject({ id: uploadIdSchema, storageKey: v.string(), size: v.number().int().min(0) })
+const candidateSchema = v.strictObject({ id: uploadIdSchema, tenantId: v.string() })
+type Queue = Pick<PluginJobQueue, 'configureCron' | 'work'> & Pick<WorkerJobQueue, 'ensureQueue'>
+
+export function createUploadStagingCleanup(database: Pick<DatabasePools, 'withTenant'>, storage: UploadStorage) {
+  return async (tenantId: string, id: string): Promise<void> => database.withTenant(tenantId, async tx => {
+    const [row] = await tx.query(`
+      SELECT u.id, f.storage_key AS "storageKey", f.size::float8 AS size
+      FROM core.uploads u
+      JOIN core.files f ON f.tenant_id = u.tenant_id AND f.id = u.file_id
+      WHERE u.tenant_id = $1 AND u.id = $2 AND u.offset_bytes = u.length AND u.staged_deleted_at IS NULL
+        AND f.adapter = $3 AND f.status IN ('clean','quarantined') AND f.sha256 IS NOT NULL
+      FOR UPDATE OF u SKIP LOCKED
+    `, [tenantId, id, storage.name])
+    if (!row) return
+    const target = targetSchema.parse(row)
+    if ((await storage.driver.head(target.storageKey))?.size !== target.size) throw new Error('The verified private file is unavailable')
+    await storage.driver.delete(uploadStagingKey(target))
+    await tx.query(`
+      UPDATE core.uploads SET staged_deleted_at = clock_timestamp()
+      WHERE tenant_id = $1 AND id = $2 AND staged_deleted_at IS NULL
+    `, [tenantId, id])
+  })
+}
+
+export async function startUploadStagingCleanupWorker(database: DatabasePools, queue: Queue, storage: UploadStorage | undefined, report: () => void) {
+  if (!storage) {
+    await queue.configureCron(jobName, null, 'core')
+    return async () => {}
+  }
+  const cleanup = createUploadStagingCleanup(database, storage)
+  await queue.ensureQueue(jobName)
+  await queue.configureCron(jobName, '*/15 * * * *', 'core')
+  return queue.work(jobName, async ({ data, signal }) => {
+    jobPayload.parse(data)
+    let cursor = ''
+    for (;;) {
+      signal.throwIfAborted()
+      const candidates = await database.withPlatform('jobs', tx => tx.query(`
+        SELECT u.id, u.tenant_id AS "tenantId" FROM core.uploads u
+        JOIN core.files f ON f.tenant_id = u.tenant_id AND f.id = u.file_id
+        WHERE u.id > $1 AND u.offset_bytes = u.length AND u.staged_deleted_at IS NULL
+          AND f.adapter = $2 AND f.status IN ('clean','quarantined') AND f.sha256 IS NOT NULL
+        ORDER BY u.id LIMIT $3
+      `, [cursor, storage.name, batchSize]))
+      for (const candidate of candidates) {
+        signal.throwIfAborted()
+        const { tenantId, id } = candidateSchema.parse(candidate)
+        cursor = id
+        try { await cleanup(tenantId, id) } catch { report() }
+      }
+      if (candidates.length < batchSize) return
+    }
+  })
+}

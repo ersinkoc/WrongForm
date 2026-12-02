@@ -57,6 +57,7 @@ export const uploads = core.table('uploads', {
   metadata: jsonObject('metadata').notNull(),
   expiresAt: timestamptz('expires_at').notNull(),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
+  stagedDeletedAt: timestamptz('staged_deleted_at'),
 }, table => [
   check('uploads_id_check', sql`${table.id} ~ '^upl_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('uploads_length_check', sql`${table.length} BETWEEN 0 AND 2147483648`),
@@ -70,5 +71,6 @@ export const uploads = core.table('uploads', {
     foreignColumns: [files.tenantId, files.id, files.respondentSessionId] }),
   index('uploads_owner_session_idx').on(table.tenantId, table.ownerSessionId),
   index('uploads_expiry_idx').on(table.expiresAt, table.tenantId, table.id),
+  index('uploads_pending_stage_cleanup_idx').on(table.id).where(sql`${table.stagedDeletedAt} IS NULL AND ${table.offsetBytes} = ${table.length}`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

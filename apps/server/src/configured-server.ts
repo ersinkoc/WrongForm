@@ -24,6 +24,7 @@ import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createLocalStorage } from './services/files/local-driver.js'
 import type { UploadStorage } from './services/files/upload-records.js'
 import { createRespondentUploadRoutes } from './services/files/upload-routes.js'
+import { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createFormLinkRoutes } from './services/links/link-routes.js'
@@ -194,6 +195,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
 
     const rateLimiter = createRateLimiter(database, { secret: masterKey })
     const deliveries = new EventDeliveries(database, new EventProcessor(outbox, consumers), queue)
+    const storage = configuredUploadStorage(kernel, config)
+    const reportStagingCleanupFailure = () => hookLogger.warn({}, 'Private upload staging cleanup failed')
+    const stagingCleanup = storage && createUploadStagingCleanup(database, storage)
     const base = { kernel, closeInfrastructure: close }
     const worker: Extract<ServerOptions, { mode: 'worker' }>['worker'] = {
       events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries, queue, subscribe,
@@ -201,6 +205,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       reportJobFailure: stage => hookLogger.error({ stage }, 'Plugin job failed'),
       startDraftHistory: () => startDraftHistoryWorker(database, queue, config.maintenance?.pruneDraftHistory === true),
       startRespondentRetention: () => startRespondentRetentionWorker(database, queue, config.maintenance?.pruneRespondentRecords === true),
+      startUploadStagingCleanup: () => startUploadStagingCleanupWorker(database, queue, storage, reportStagingCleanupFailure),
       rateLimitCleanup: { limiter: rateLimiter, reportFailure: () => hookLogger.error({}, 'Rate limit cleanup failed') },
     }
     if (httpOptions === null) processOptions = { ...base, mode: 'worker', worker }
@@ -217,8 +222,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       }
       const setupRoutes = httpOptions.setupKeyDigest
         ? createSetupRoutes(database, httpOptions.setupKeyDigest, config.publicUrl, smtpSetup) : []
-      const storage = configuredUploadStorage(kernel, config)
-      const uploadRoutes = storage ? createRespondentUploadRoutes({ database, requests: kernel.requests, storage, completion: kernel }) : []
+      const uploadRoutes = storage ? createRespondentUploadRoutes({
+        database, requests: kernel.requests, storage, completion: kernel,
+        ...(stagingCleanup && { stagingCleanup: (tenantId: string, id: string) => stagingCleanup(tenantId, id).catch(reportStagingCleanupFailure) }),
+      }) : []
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
       const app = createHttpApp({

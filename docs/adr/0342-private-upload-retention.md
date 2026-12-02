@@ -8,7 +8,7 @@ Durum: Kabul edildi
 
 ## Karar
 
-Doğrulanmış `fil_` nesnesi ve dosya durumu kalıcılaştıktan sonra yalnız aynı aktarıma ait özgün `upl_` kopyası kaldırılabilir. Hata olursa işlem daha sonra yeniden denenir. Kalıcı `fil_` kopyası ve dosya referansı korunur.
+Doğrulanmış `fil_` nesnesi ve dosya durumu kalıcılaştıktan sonra aynı aktarıma ait özgün `upl_` kopyası kaldırılır. Onaylı SHA-256, terminal ofset ve kalıcı nesnenin başlık boyutu doğrulanır. Geçici nesne kaldırıldıktan sonra `staged_deleted_at` kaydedilir. Her 15 dakikada bir çekirdek iş, geriye kalan uygun aktarımları yeniden dener. Kalıcı `fil_` kopyası ve dosya referansı korunur.
 
 Süresi dolan veya iptal edilen diğer aktarımlar için ayrı zamanlanmış temizlik varsayılan kapalı olur. Etkinleştirilirse yalnız yükleme ve ilk dolduran oturumu en az 24 saat önce sona ermiş ve bir submission'a veya başka bir kalıcı kaynağa bağlanmamış dosyalar temizlenebilir. Bu durumda özel nesneler ve ilgili yükleme/dosya kayıtları kaldırılabilir.
 

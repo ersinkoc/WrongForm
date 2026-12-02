@@ -68,3 +68,4 @@ export { createRespondentDataSourceRoute } from './services/respondent/session-d
 export { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 export { createRespondentUploadRoutes } from './services/files/upload-routes.js'
 export { createLocalStorage } from './services/files/local-driver.js'
+export { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'

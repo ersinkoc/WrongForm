@@ -376,7 +376,7 @@ core.uploads (                         -- tus oturumları
   id text PK, tenant_id text NOT NULL, file_id text NOT NULL UNIQUE,
   length bigint NOT NULL, offset_bytes bigint NOT NULL DEFAULT 0,
   owner_session_id text, owner_user_id text, metadata jsonb NOT NULL,
-  expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), staged_deleted_at timestamptz,
   FOREIGN KEY (tenant_id, file_id) REFERENCES core.files (tenant_id, id),
   FOREIGN KEY (tenant_id, file_id, owner_session_id) REFERENCES core.files (tenant_id, id, respondent_session_id)
 )
@@ -410,6 +410,8 @@ core.webhook_deliveries (
 Dosya ve yükleme tabloları tenant RLS ile korunur. Yükleme sahipliği tek bir oturum veya yönetim kullanıcısıyla başlar. İlk oturum ve depolama anahtarı dosyanın değişmez kapsamını taşır. Bkz. [ADR 0331](../adr/0331-private-upload-records.md).
 
 Geçici aktarım nesnesinde `uploads.id`, yayımlanabilir özel dosya nesnesinde `files.id` kullanılır. Geçici nesne anahtarı aynı tenant ve tarih yolundan türetilir. Dolduran iptali `files.status` alanında kayıtlıdır ve fiziksel yaşam döngüsünden ayrıdır. Bkz. [ADR 0340](../adr/0340-respondent-tus-transfer.md).
+
+Tamamlanmış aktarımda `staged_deleted_at`, doğrulanmış kalıcı kopyası bulunan geçici nesnenin kaldırılmasını kaydeder. Bkz. [ADR 0342](../adr/0342-private-upload-retention.md).
 
 ## 7. Belgeler (Faz 4)
 

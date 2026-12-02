@@ -67,13 +67,20 @@ const resourceFailures = {
   ...versionFailure,
 }
 
-export function createRespondentUploadRoutes({ database, requests, storage, completion }: {
+export function createRespondentUploadRoutes({ database, requests, storage, completion, stagingCleanup }: {
   readonly database: DatabasePools
   readonly requests: RequestContextStore
   readonly storage: UploadStorage
   readonly completion?: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>
+  readonly stagingCleanup?: (tenantId: string, uploadId: string) => Promise<void>
 }): readonly HttpRoute[] {
   const finalize = completion && createUploadFinalizer(completion)
+  async function cleanupAfterCommit(tenantId: string, result: UploadCompletion) {
+    if (result.record.status === 'clean' || result.record.status === 'quarantined') {
+      await stagingCleanup?.(tenantId, result.record.id).catch(() => {})
+    }
+  }
+
   function operation(perform: (event: HttpRequest, proof: Awaited<ReturnType<typeof locateRespondentSession>>) => Promise<Response>) {
     return async (event: HttpRequest) => {
       try {
@@ -118,6 +125,7 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
           const record = await appendUpload(tx, respondent, storage, reserved, 0, bytes)
           return finalize ? finalize(tx, respondent, storage, record) : { record }
         })
+        await cleanupAfterCommit(proof.tenantId, result)
         return uploadState(result, 201, requestId)
       }),
     }, {
@@ -147,6 +155,7 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
           const next = await appendUpload(tx, respondent, storage, record, offset, bytes)
           return finalize ? finalize(tx, respondent, storage, next) : { record: next }
         })
+        await cleanupAfterCommit(proof.tenantId, appended)
         return uploadState(appended, 204, requestId)
       }),
     }, {

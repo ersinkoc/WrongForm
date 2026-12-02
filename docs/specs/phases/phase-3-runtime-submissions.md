@@ -132,7 +132,7 @@ interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stre
 - Anahtar düzeni: `t/<tenantId>/<yyyy>/<mm>/<fileId>`. Dosya ve aktarım kayıtları tenant ve ilk dolduran oturumunu taşıyan yabancı anahtarlarla ilişkilendirilir. Bkz. [ADR 0331](../../adr/0331-private-upload-records.md). Yerel sürücü akış, atomik tam yazım ve kayıtlı konumdan devam destekler. Bkz. [ADR 0333](../../adr/0333-local-stream-storage.md).
 - **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`.
 - `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
-- Temizlik işi: süresi dolan `uploads` ve sahipsiz `files` (oturum süresi + 24 sa).
+- Temizlik: Kalıcı kopyası onaylanan aktarımın geçici nesnesi kaldırılır. Ayrı ve varsayılan kapalı sahipsiz dosya işi, hem yükleme hem ilk oturum için 24 saat eşiği uygular. Bkz. [ADR 0342](../../adr/0342-private-upload-retention.md).
 - `antivirus-clamav`: clamd `INSTREAM` protokolünün kendi implementasyonu (TCP), 30 sn zaman aşımı; tarayıcı erişilemezse dosya `quarantined` kalır ve iş yeniden denenir.
 
 ### 2.7 Gelen kutusu (inbox)
@@ -833,10 +833,11 @@ interface ThemeTokens {
 - İş: Geçici aktarım kopyası ve ayrı, varsayılan kapalı sahipsiz dosya işi.
 
 ### P3-T05b2f1 — Doğrulanmış yüklemenin geçici kopyası
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2b3
 - Referans: §2.6, ADR 0342
 - Kabul kriterleri: Yalnız kalıcı özel kopyası ve onaylı özeti bulunan aktarımın geçici nesnesi kaldırılır. Kesinti ve tekrar güvenli, kalıcı dosya erişilebilir kalır.
+- Doğrulama: 17 hedef PostgreSQL, pgboss ve migration testi, 1.767 genel test ve SDK API raporu geçti.
 
 ### P3-T05b2f2 — Süresi dolmuş sahipsiz yüklemeler
 - [ ] Durum

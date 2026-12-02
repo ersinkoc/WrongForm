@@ -4,10 +4,11 @@ import { request as nodeRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
-import { createWrongformKernel, emptySchema, newId, runCoreMigrations, type DatabasePool } from '@wrongform/kernel'
-import { createHttpApp, createLocalStorage, createRespondentUploadRoutes, identifyAccessLink, startRespondentSession, startServer, type HttpApp } from '@wrongform/server'
+import { createWrongformKernel, emptySchema, newId, runCoreMigrations, type DatabasePool, type DatabasePools } from '@wrongform/kernel'
+import { createHttpApp, createLocalStorage, createRespondentUploadRoutes, createUploadStagingCleanup, identifyAccessLink, startRespondentSession, startServer, startUploadStagingCleanupWorker, type HttpApp } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 const original = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
@@ -32,6 +33,8 @@ function createRequest(token: string, fieldKey: string, name: string, mime: stri
 interface UploadFixture {
   readonly app: HttpApp
   readonly pool: DatabasePool
+  readonly database: DatabasePools
+  readonly databaseUrl: string
   readonly tenantId: string
   readonly storage: { readonly name: string; readonly driver: ReturnType<typeof createLocalStorage> }
   readonly token: string
@@ -40,9 +43,9 @@ interface UploadFixture {
   readonly otherSessionId: string
 }
 
-async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFixture) => Promise<void>) {
+async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFixture) => Promise<void>, cleanupStaging = false) {
   const root = await mkdtemp(join(tmpdir(), 'wrongform-completed-upload-'))
-  try { await withTestDatabase(async ({ pool }) => {
+  try { await withTestDatabase(async ({ pool, url: databaseUrl }) => {
     await runCoreMigrations(pool)
     const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 143))
     const versionId = newId('fv')
@@ -76,9 +79,11 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests }, rateLimiter: { consume: async () => ({ allowed: true, limit: 600, remaining: 600, resetAfterMs: 60_000 }) },
-        routes: createRespondentUploadRoutes({ database, requests: kernel.requests, storage, completion: kernel }),
+        routes: createRespondentUploadRoutes({ database, requests: kernel.requests, storage, completion: kernel,
+          ...(cleanupStaging && { stagingCleanup: createUploadStagingCleanup(database, storage) }),
+        }),
       })
-      await use({ app, pool, storage, tenantId, token: respondent.token, sessionId: respondent.session.id,
+      await use({ app, pool, database, databaseUrl, storage, tenantId, token: respondent.token, sessionId: respondent.session.id,
         otherToken: stranger.token, otherSessionId: stranger.session.id })
     } finally { await kernel.stop() }
   }) } finally { await rm(root, { recursive: true, force: true }) }
@@ -157,6 +162,60 @@ test.runIf(databaseEnabled)('keeps the previous signature until a valid same-fie
     const key = typeof previous?.storage_key === 'string' ? previous.storage_key : expect.unreachable('Missing original path')
     expect(await storage.driver.head(key)).toEqual({ size: original.length })
     expect((await app.fetch(createRequest(token, 'sketch', 'drawing.png', 'image/png', png))).status).toBe(201)
+  }))
+
+async function storedUpload(pool: DatabasePool, tenantId: string, fileId: string) {
+  const [record] = await pool.query(`
+    SELECT u.id, f.storage_key, f.sha256, u.staged_deleted_at FROM core.files f
+    JOIN core.uploads u ON u.tenant_id = f.tenant_id AND u.file_id = f.id WHERE f.tenant_id = $1 AND f.id = $2
+  `, [tenantId, fileId])
+  if (typeof record?.storage_key !== 'string' || typeof record.id !== 'string') return expect.unreachable('Missing stored fixture')
+  return { id: record.id, sha256: record.sha256, staged_deleted_at: record.staged_deleted_at, canonical: record.storage_key, staged: record.storage_key.replace(/fil_[^/]+$/u, record.id) }
+}
+
+test.runIf(databaseEnabled)('removes the duplicate after the canonical upload transaction commits', { timeout: 20_000 }, () =>
+  withUploadFixture(false, async ({ app, pool, database, storage, tenantId, token }) => {
+    const response = await app.fetch(createRequest(token, 'photo', 'ready.png', 'image/png', png))
+    expect(response.status).toBe(201)
+    const id = response.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing clean file')
+    const record = await storedUpload(pool, tenantId, id)
+    expect(record.staged_deleted_at).toBeInstanceOf(Date)
+    expect(record.sha256).toBe(createHash('sha256').update(original).digest('hex'))
+    expect(await storage.driver.head(record.staged)).toBeNull()
+    expect(Buffer.from(await new Response(await storage.driver.get(record.canonical)).arrayBuffer())).toEqual(original)
+    const cleanup = createUploadStagingCleanup(database, storage)
+    await cleanup(tenantId, record.id)
+    expect((await storedUpload(pool, tenantId, id)).staged_deleted_at).toEqual(record.staged_deleted_at)
+  }, true))
+
+test.runIf(databaseEnabled)('retains the original until the verified canonical object is present and the queue retries', { timeout: 30_000 }, () =>
+  withUploadFixture(false, async ({ app, pool, database, databaseUrl, storage, tenantId, token }) => {
+    const response = await app.fetch(createRequest(token, 'photo', 'ready.png', 'image/png', png))
+    const id = response.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing clean file')
+    const record = await storedUpload(pool, tenantId, id)
+    const cleanup = createUploadStagingCleanup(database, storage)
+    await storage.driver.delete(record.canonical)
+    await expect(cleanup(tenantId, record.id)).rejects.toThrow('The verified private file is unavailable')
+    expect(await storage.driver.head(record.staged)).toEqual({ size: png.length })
+    expect((await storedUpload(pool, tenantId, id)).staged_deleted_at).toBeNull()
+    await storage.driver.put(record.canonical, new Response(original).body ?? expect.unreachable(), { size: original.length, mime: 'image/png' })
+    const name = 'core.files.removeCompletedStaging'
+    const queue = new PostgresJobQueue(databaseUrl, () => {})
+    try {
+      await queue.start()
+      const stop = await startUploadStagingCleanupWorker(database, queue, storage, () => {})
+      try {
+        expect(await pool.query('SELECT cron, timezone FROM pgboss.schedule WHERE name = $1', [name]))
+          .toEqual([{ cron: '*/15 * * * *', timezone: 'UTC' }])
+        const job = await queue.send(name, { kind: 'cron' }, { singletonKey: 'staged-cleanup-fixture', retryLimit: 0 })
+        expect(job).toBeTruthy()
+        await expect.poll(async () => (await pool.query('SELECT state FROM pgboss.job WHERE name = $1 AND id = $2', [name, job]))[0]?.state,
+          { timeout: 5000 }).toBe('completed')
+        expect(await storage.driver.head(record.staged)).toBeNull()
+        expect(await storage.driver.head(record.canonical)).toEqual({ size: original.length })
+        expect((await storedUpload(pool, tenantId, id)).staged_deleted_at).toBeInstanceOf(Date)
+      } finally { await stop() }
+    } finally { await queue.close() }
   }))
 
 function interruptPart(url: string, headers: Readonly<Record<string, string>>, chunkSize: number): Promise<void> {
