@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
@@ -13,69 +16,100 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens one browser sess
     await runCoreMigrations(pool)
     const { database, tenantId, formId, cookie } = await seedRealtimeForm(pool, Buffer.alloc(32, 127))
     const [older, newer] = [newId('fv'), newId('fv')] as const
+    const base = emptySchema('en')
+    const fields = ['request', 'team'].map(key => ({
+      id: newId('nd'), key, kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 },
+      label: { en: key === 'team' ? 'Team' : 'Request' },
+    }))
+    const schema = { ...base, nodes: Object.fromEntries(fields.map(node => [node.id, node])),
+      pages: base.pages.map(page => ({ ...page, children: fields.map(node => node.id) })) }
+    const fieldPlugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
     await pool.query(`
       INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
-      VALUES ($1,$3,$4,1,$5::jsonb,'fixture','{}',0,'test'), ($2,$3,$4,2,$5::jsonb,'fixture','{}',0,'test')
-    `, [older, newer, tenantId, formId, emptySchema('en')])
+      VALUES ($1,$3,$4,1,$5::jsonb,'fixture',$6::jsonb,0,'test'), ($2,$3,$4,2,$5::jsonb,'fixture',$6::jsonb,0,'test')
+    `, [older, newer, tenantId, formId, schema, { [fieldPlugin.id]: fieldPlugin.version }])
+    await pool.query(`
+      UPDATE core.access_links SET prefill = '{"team":"Operations"}', locked_keys = ARRAY['team']
+      WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'
+    `, [tenantId, formId])
     const publish = (version: string) => pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, version])
     await publish(older)
-    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
-    const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
-    const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
-    const runtime = await loadRuntimeSpa(fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)), assets)
-    const app = createHttpApp({
-      version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-      security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: Buffer.alloc(32, 128) }),
-      routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
-        createRespondentStartRoute({ database, kernel })],
-    })
-    const server = await startServer({ kernel, mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, async closeInfrastructure() {} })
-    const origin = 'http://127.0.0.1:' + (server.address?.port ?? expect.unreachable('Missing runtime listener'))
-    const browser = await chromium.launch()
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-runtime-fields-'))
     try {
-      const context = await browser.newContext({ locale: 'en-US', viewport: { width: 390, height: 844 } })
-      await context.addCookies(cookie.split('; ').map(pair => {
-        const separator = pair.indexOf('=')
-        return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: origin }
-      }))
-      const page = await context.newPage()
-      const errors: string[] = []
-      const attempts: { version: string | undefined; cookie: string | undefined }[] = []
-      page.on('pageerror', failure => errors.push(failure.message))
-      page.on('console', message => { if (message.type() === 'error' && !message.text().includes('409')) errors.push(message.text()) })
-      await page.route('**/api/public/v1/sessions', async route => {
-        const headers = await route.request().allHeaders()
-        attempts.push({ version: headers['x-wf-form-version'], cookie: headers.cookie })
-        await route.continue()
+      await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
+      await symlink(fileURLToPath(new URL('../../../plugins/core-fields/', import.meta.url)), join(directory, 'node_modules', fieldPlugin.package), 'junction')
+      await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
+        [fieldPlugin.id]: { package: fieldPlugin.package, version: fieldPlugin.version, trust: fieldPlugin.trust, permissions: [] },
+      } }))
+      const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [fieldPlugin],
+        corePackages: new Map([[fieldPlugin.id, fieldPlugin.package]]), hookLogger: { warn() {}, error() {} } })
+      await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, fieldPlugin.id])
+      const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
+      const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
+      const runtime = await loadRuntimeSpa(fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)), assets)
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: Buffer.alloc(32, 128) }),
+        routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
+          createRespondentStartRoute({ database, kernel })],
       })
-      const url = origin + '/f/realtime-test/realtime-form'
-      const document = await page.goto(url)
-      expect(document?.status()).toBe(200)
-      expect(document?.headers()['cache-control']).toBe('no-store')
-      const html = await document?.text() ?? ''
-      expect(html).toContain(`name="wrongform-version" content="${older}"`)
-      expect(html.indexOf('type="importmap"')).toBeLessThan(html.indexOf('type="module"'))
-      const nonce = /<script type="importmap" nonce="([^"]+)"/u.exec(html)?.[1]
-      expect(nonce).toBeTruthy()
-      expect(document?.headers()['content-security-policy']).toContain(`'nonce-${nonce}'`)
-      await browserExpect(page.getByRole('heading', { name: 'Realtime form' })).toBeVisible()
-      expect(attempts).toEqual([{ version: older, cookie: undefined }])
-      expect(await page.locator('iframe').count()).toBe(0)
-      const sessions = () => pool.query('SELECT form_version_id FROM core.respondent_sessions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])
-      expect(await sessions()).toEqual([{ form_version_id: older }])
+      const server = await startServer({ kernel, mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, async closeInfrastructure() {} })
+      const origin = 'http://127.0.0.1:' + (server.address?.port ?? expect.unreachable('Missing runtime listener'))
+      const browser = await chromium.launch()
+      try {
+        const context = await browser.newContext({ locale: 'en-US', viewport: { width: 390, height: 844 } })
+        await context.addCookies(cookie.split('; ').map(pair => {
+          const separator = pair.indexOf('=')
+          return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: origin }
+        }))
+        const page = await context.newPage()
+        const errors: string[] = []
+        const attempts: { version: string | undefined; cookie: string | undefined }[] = []
+        page.on('pageerror', failure => errors.push(failure.message))
+        page.on('console', message => { if (message.type() === 'error' && !message.text().includes('409')) errors.push(message.text()) })
+        await page.route('**/api/public/v1/sessions', async route => {
+          const headers = await route.request().allHeaders()
+          attempts.push({ version: headers['x-wf-form-version'], cookie: headers.cookie })
+          await route.continue()
+        })
+        const url = origin + '/f/realtime-test/realtime-form'
+        const document = await page.goto(url)
+        expect(document?.status()).toBe(200)
+        expect(document?.headers()['cache-control']).toBe('no-store')
+        const html = await document?.text() ?? ''
+        expect(html).toContain(`name="wrongform-version" content="${older}"`)
+        expect(html.indexOf('type="importmap"')).toBeLessThan(html.indexOf('type="module"'))
+        const nonce = /<script type="importmap" nonce="([^"]+)"/u.exec(html)?.[1]
+        expect(nonce).toBeTruthy()
+        expect(document?.headers()['content-security-policy']).toContain(`'nonce-${nonce}'`)
+        await browserExpect(page.getByRole('heading', { name: 'Realtime form' })).toBeVisible()
+        const requestField = page.getByRole('textbox', { name: 'Request' })
+        await requestField.fill('Standing desk')
+        await browserExpect(requestField).toHaveValue('Standing desk')
+        const team = page.getByRole('textbox', { name: 'Team' })
+        await browserExpect(team).toHaveValue('Operations')
+        await browserExpect(team).not.toBeEditable()
+        expect(await page.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
+        expect(html).toContain('@wrongform/plugin-core-fields/runtime')
+        expect(html).toContain('/_plugins/core-fields/0.33.0/runtime.js')
+        expect(attempts).toEqual([{ version: older, cookie: undefined }])
+        expect(await page.locator('iframe').count()).toBe(0)
+        const sessions = () => pool.query('SELECT form_version_id FROM core.respondent_sessions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])
+        expect(await sessions()).toEqual([{ form_version_id: older }])
 
-      await page.route('**/api/public/v1/sessions', async route => {
-        await publish(newer)
-        await route.fallback()
-      }, { times: 1 })
-      await page.goto(url)
-      await browserExpect(page.getByRole('heading', { name: 'The form has changed' })).toBeVisible()
-      expect(await sessions()).toEqual([{ form_version_id: older }])
-      await page.getByRole('button', { name: 'Open again' }).click()
-      await browserExpect(page.getByRole('heading', { name: 'Realtime form' })).toBeVisible()
-      expect(await sessions()).toEqual(expect.arrayContaining([{ form_version_id: older }, { form_version_id: newer }]))
-      expect(attempts).toEqual([{ version: older, cookie: undefined }, { version: older, cookie: undefined }, { version: newer, cookie: undefined }])
-      expect(errors).toEqual([])
-    } finally { await browser.close(); await server.stop() }
+        await page.route('**/api/public/v1/sessions', async route => {
+          await publish(newer)
+          await route.fallback()
+        }, { times: 1 })
+        await page.goto(url)
+        await browserExpect(page.getByRole('heading', { name: 'The form has changed' })).toBeVisible()
+        expect(await sessions()).toEqual([{ form_version_id: older }])
+        await page.getByRole('button', { name: 'Open again' }).click()
+        await browserExpect(page.getByRole('heading', { name: 'Realtime form' })).toBeVisible()
+        expect(await sessions()).toEqual(expect.arrayContaining([{ form_version_id: older }, { form_version_id: newer }]))
+        expect(attempts).toEqual([{ version: older, cookie: undefined }, { version: older, cookie: undefined }, { version: newer, cookie: undefined }])
+        expect(errors).toEqual([])
+      } finally { await browser.close(); await server.stop() }
+    } finally { await rm(directory, { recursive: true, force: true }) }
   })
 }, 30_000)

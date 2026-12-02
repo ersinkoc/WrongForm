@@ -9,6 +9,9 @@
     "lint": "eslint src vite.config.ts"
   },
   "dependencies": {
+    "@oxog/vld": "3.3.3",
+    "@wrongform/plugin-sdk": "workspace:*",
+    "@wrongform/renderer": "workspace:*",
     "@wrongform/sdk": "workspace:*",
     "@wrongform/ui": "workspace:*",
     "react": "19.3.1",

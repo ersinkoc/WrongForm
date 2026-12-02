@@ -441,9 +441,24 @@ interface ThemeTokens {
 
 ### P3-T03b — Motor, alanlar ve sayfa akışı
 - [ ] Durum
-- Bağımlılık: P3-T03a
+- Bağımlılık: P3-T03b1, P3-T03b2
 - Referans: §2.3, `00 §6`
 - İş: Kilitli runtime katkıları, form motoru, renderer fill, görünür sayfalar, geri/ileri ve özet.
+
+### P3-T03b1 — Yayın alanları ve kilitli ilk değerler
+- [x] Durum
+- Bağımlılık: P3-T03a
+- Referans: §2.3, `05 §3`, `00 §6`, ADR 0317
+- Dosyalar: Runtime saha uygulaması ve PostgreSQL/Chromium testi
+- İş: Doğrulanmış eklenti katkısı, motor ve renderer bağla.
+- Kabul kriterleri: Gerçek yayın alanları tarayıcıda düzenlenir. Kilitli ilk değer salt okunurdur. Yüklenen bundle adresi ve özeti belgeyle eşleşir.
+- Doğrulama: İki PostgreSQL/Chromium testi, gerçek core-fields paketi, 390 piksel düzenleme ve salt okunur ilk değer, 1.702 genel test ve SDK API raporu geçti.
+
+### P3-T03b2 — Dinamik sayfa akışı ve özet
+- [ ] Durum
+- Bağımlılık: P3-T03b1
+- Referans: §2.3, `00 §6`
+- İş: İleri/geri, doğrulama ve odak, özet, eksik alan tipi için yer tutucu.
 
 ### P3-T03c — Doldurma deneyimi ve performans
 - [ ] Durum

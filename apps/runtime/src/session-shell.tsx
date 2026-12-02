@@ -2,9 +2,11 @@ import { createRespondentClient, WrongformApiError } from '@wrongform/sdk'
 import type { RespondentLocator } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
 import { use } from 'react'
+import { loadPublishedForm, PublishedFields } from './published-form.js'
+import type { PublishedForm } from './published-form.js'
 
 type Started = Awaited<ReturnType<ReturnType<typeof createRespondentClient>['start']>>
-type RuntimeState = { kind: 'ready'; started: Started } | { kind: 'error'; message: string }
+type RuntimeState = { kind: 'ready'; started: Started; form: PublishedForm } | { kind: 'error'; message: string }
 
 const text = {
   en: {
@@ -13,6 +15,7 @@ const text = {
     closed: 'This form is closed',
     changed: 'The form has changed',
     failed: 'The form could not be opened',
+    fields: 'The form fields could not be loaded',
     retry: 'Open again',
   },
   tr: {
@@ -21,6 +24,7 @@ const text = {
     closed: 'Bu form kapalı',
     changed: 'Form güncellendi',
     failed: 'Form açılamadı',
+    fields: 'Form alanları yüklenemedi',
     retry: 'Tekrar aç',
   },
 } as const
@@ -43,7 +47,9 @@ export async function beginForm(location: URL): Promise<RuntimeState> {
     key !== 'lang' && /^[a-z][a-z0-9_]{0,63}$/u.test(key) && value.length <= 4_096 && !value.includes('\0')))
   try {
     const started = await createRespondentClient().start({ link, locale: document.documentElement.lang, prefill }, version)
-    return { kind: 'ready', started }
+    try {
+      return { kind: 'ready', started, form: await loadPublishedForm(started.bootstrap) }
+    } catch { return { kind: 'error', message: copy.fields } }
   } catch (error) {
     const status = error instanceof WrongformApiError ? error.status : 0
     return { kind: 'error', message: status === 410 ? copy.closed : status === 404 ? copy.missing : status === 409 ? copy.changed : copy.failed }
@@ -60,7 +66,5 @@ export function SessionShell({ started }: { readonly started: Promise<RuntimeSta
     <h1 className="m-0 text-2xl font-semibold">{result.message}</h1>
     <Button className="justify-self-start" onClick={() => window.location.reload()}>{messages().retry}</Button>
   </main>
-  return <main className="mx-auto max-w-2xl p-6">
-    <h1 className="m-0 text-2xl font-semibold">{result.started.bootstrap.form.title}</h1>
-  </main>
+  return <PublishedFields form={result.form} title={result.started.bootstrap.form.title} />
 }

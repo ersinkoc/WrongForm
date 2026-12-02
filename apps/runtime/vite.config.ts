@@ -8,7 +8,7 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       external: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime',
-        '@wrongform/ui', '@wrongform/ui/icons', '@oxog/vld'],
+        '@wrongform/ui', '@wrongform/ui/icons', '@wrongform/plugin-sdk/client', '@oxog/vld'],
       checks: { moduleLevelDirective: false },
       output: { strictExecutionOrder: true },
     },

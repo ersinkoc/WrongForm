@@ -3,6 +3,7 @@ import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
+import '@wrongform/renderer/styles.css'
 import './tailwind.css'
 import { beginForm, OpeningForm, SessionShell } from './session-shell.js'
 

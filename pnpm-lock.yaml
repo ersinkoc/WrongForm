@@ -358,6 +358,15 @@ importers:
 
   apps/runtime:
     dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@wrongform/renderer':
+        specifier: workspace:*
+        version: link:../../packages/renderer
       '@wrongform/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk-js
