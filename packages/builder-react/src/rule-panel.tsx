@@ -2,6 +2,7 @@ import { comparisonOperators, emptyOperators, equalityOperators, paletteLabel, p
 import type { Node, RuleError, RuleField, RuleSetting, VisualRule } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Accordion, Button, Field, Input, Select, Textarea } from '@wrongform/ui'
+import type { ChoiceOption } from '@wrongform/ui'
 import { useState } from 'react'
 
 interface FieldLogicProps {
@@ -42,6 +43,7 @@ function conditionSource(field: RuleField, operator: string, value: string): str
   const comparison = comparisons(field).find(check => check === operator)
   if (!comparison) return
   if (field.type === 'boolean' && value !== 'true' && value !== 'false') return
+  if (field.options && !field.options.some(option => option.value === value)) return
   const scalar = field.type === 'number' ? Number(value) : field.type === 'boolean' ? value === 'true' : value
   if (typeof scalar === 'number' && (!value.trim() || !Number.isFinite(scalar))) return
   return printVisualRule({ field: fieldKey, operator: comparison, value: scalar })
@@ -92,6 +94,14 @@ function RuleForm({ panel, current, fields, emptyChecks, locale, apply, t, rule 
   const labels = fields.map(({ node }) => ({
     value: node.key, label: node.label ? paletteLabel(node.label, locale) || node.key : node.key,
   }))
+  const choices = field?.options?.map(option => ({ value: option.value, label: paletteLabel(option.label, locale) || option.value }))
+  const valueOptions: ChoiceOption[] | undefined = field?.type === 'boolean'
+    ? [{ value: 'true', label: t('builder.optionYes') }, { value: 'false', label: t('builder.optionNo') }]
+    : choices?.map((option, index) => ({ ...option, label: choices.some(other => other !== option && other.label === option.label)
+      ? `${option.label} (${index + 1})` : option.label }))
+  if (valueOptions && value && !valueOptions.some(option => option.value === value)) {
+    valueOptions.push({ value, label: t('builder.ruleRemovedOption'), disabled: true })
+  }
 
   return <form className="grid min-w-0 gap-3" onSubmit={event => {
     event.preventDefault()
@@ -103,7 +113,7 @@ function RuleForm({ panel, current, fields, emptyChecks, locale, apply, t, rule 
       { value: 'when', label: t('builder.showWhen'), disabled: !fields.length },
     ]} onValueChange={next => { setError(null); setMode(next) }} />}</Field>
     {mode === 'when' && <>
-      <Field label={t('builder.ruleField')}>{control => <Select value={reference} triggerProps={control} placeholder={t('builder.selectField')}
+      <Field label={t('builder.ruleField')}>{control => <Select value={reference} triggerProps={control} placeholder={t('builder.chooseRuleField')}
         options={labels.map(option => ({ ...option, label: labels.some(item => item.value !== option.value && item.label === option.label)
           ? `${option.label} (${option.value})` : option.label }))}
         onValueChange={next => { setError(null); setReference(next); setOperator('=='); setValue('') }} />}</Field>
@@ -113,9 +123,9 @@ function RuleForm({ panel, current, fields, emptyChecks, locale, apply, t, rule 
           const found = operators.find(item => item === next)
           if (found) { setError(null); setOperator(found) }
         }} />}</Field>}
-      {field && needsValue && <Field label={t('builder.ruleValue')}>{control => field.type === 'boolean'
+      {field && needsValue && <Field label={t('builder.ruleValue')}>{control => valueOptions
         ? <Select value={value} triggerProps={control} placeholder={t('builder.chooseRuleValue')}
-          options={[{ value: 'true', label: t('builder.optionYes') }, { value: 'false', label: t('builder.optionNo') }]}
+          options={valueOptions}
           onValueChange={next => { setError(null); setValue(next) }} />
         : <Input {...control} type={field.type === 'number' ? 'number' : 'text'} step={field.type === 'number' ? 'any' : undefined}
           value={value} onChange={event => { setError(null); setValue(event.currentTarget.value) }} />}

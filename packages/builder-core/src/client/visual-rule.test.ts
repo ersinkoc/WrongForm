@@ -48,3 +48,23 @@ test('offers fields in the root scope and rejects circular visibility and incomp
   expect(validateFieldRule(schema, 'nd_02', 'visible', 'isEmpty(contact)', registry)).toBeNull()
   expect(validateFieldRule(schema, 'nd_02', 'required', 'isFilled(contact)', registry)).toBeNull()
 })
+
+test('offers stored static options only for closed single-choice references', () => {
+  const options = [{ value: 'feature', label: { en: 'Feature', tr: 'Özellik' } }]
+  const node = (id: `nd_${string}`, props: Record<string, unknown>) => ({
+    id, key: `f_${id}`, kind: 'field', type: 'test/choice', typeVersion: 1, props, layout: { span: 12 },
+  }) as const
+  const schema: FormSchema = {
+    ...emptySchema('en'),
+    pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04', 'nd_05'] }],
+    nodes: {
+      nd_01: node('nd_01', {}),
+      nd_02: node('nd_02', { options, optionsSource: { kind: 'static' } }),
+      nd_03: node('nd_03', { options, optionsSource: { kind: 'dataSource', id: 'test/categories', params: {} } }),
+      nd_04: node('nd_04', { options, allowOther: true }),
+      nd_05: node('nd_05', { options: [...options, ...options] }),
+    },
+  }
+  const registry = { fields: new Map([['test/choice', { exprType: 'string' as const }]]), functions: new Map() }
+  expect(ruleFields(schema, 'nd_01', registry)?.map(field => field.options)).toEqual([options, undefined, undefined, undefined])
+})

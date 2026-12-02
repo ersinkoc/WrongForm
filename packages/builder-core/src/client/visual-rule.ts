@@ -1,6 +1,7 @@
 import { analyzeForm, parseExpression, printExpression } from '@wrongform/engine'
 import type { EngineRegistry, Expression } from '@wrongform/engine'
-import type { FieldNode, FormSchema, NodeId } from '@wrongform/schema'
+import { choicePropsSchema } from '@wrongform/schema'
+import type { FieldNode, FormSchema, NodeId, Option } from '@wrongform/schema'
 import { nodesInScope } from './scope.js'
 
 export const equalityOperators = ['==', '!='] as const
@@ -18,6 +19,7 @@ export type VisualRule =
 export interface RuleField {
   readonly node: FieldNode
   readonly type: 'string' | 'number' | 'boolean'
+  readonly options?: readonly Option[]
 }
 
 function scalarLiteral(value: Expression): Scalar | undefined {
@@ -59,8 +61,20 @@ export function ruleFields(schema: FormSchema, target: NodeId, registry: EngineR
     const definition = registry.fields.get(node.type)
     if (definition?.version !== undefined && definition.version !== node.typeVersion) return []
     const type = definition?.exprType
-    return type === 'string' || type === 'number' || type === 'boolean' ? [{ node, type }] : []
+    if (type !== 'string' && type !== 'number' && type !== 'boolean') return []
+    const options = type === 'string' ? staticChoiceOptions(node.props) : undefined
+    return [{ node, type, ...(options && { options }) }]
   })
+}
+
+function staticChoiceOptions(props: FieldNode['props']): readonly Option[] | undefined {
+  if (props.options === undefined || props.allowOther === true) return
+  const parsed = choicePropsSchema.safeParse({ options: props.options, optionsSource: props.optionsSource })
+  if (!parsed.success) return
+  const { options, optionsSource } = parsed.data
+  if (!options?.length || (optionsSource && optionsSource.kind !== 'static')) return
+  const keys = new Set(options.map(option => option.value))
+  if (keys.size === options.length && !keys.has('')) return options
 }
 
 export type RuleSetting = 'visible' | 'required'
