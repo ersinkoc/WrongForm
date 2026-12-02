@@ -1,5 +1,6 @@
 export { themeAttributes, themeOptionsSchema } from './theme.js'
 export type { ThemeAttributes, ThemeOptions } from './theme.js'
+export { formattingLocale } from './intl.js'
 export { createQrMatrix } from './qr.js'
 export type { QrMatrix } from './qr.js'
 export { Button, IconButton } from './components/button.js'

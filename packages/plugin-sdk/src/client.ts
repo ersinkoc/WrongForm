@@ -1,5 +1,6 @@
 export { standardFunctions } from '@wrongform/engine'
-export { optionSchema, resolveText, textSchema } from '@wrongform/schema'
+export { currencyFractionDigits, moneySchema, optionSchema, resolveText, textSchema } from '@wrongform/schema'
+export type { Money } from '@wrongform/schema'
 export * from './runtime.js'
 export * from './builder.js'
 export * from './print.js'

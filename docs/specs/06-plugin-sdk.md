@@ -4,6 +4,8 @@
 
 `packages/plugin-sdk/api.md`, paket manifestindeki public entry'lerin derlenmiş TypeScript deklarasyonlarından üretilir. `pnpm sdk:api` raporu günceller. CI, `pnpm sdk:api:check` ile mevcut raporun derlemedeki public entry'lerle eşleştiğini denetler.
 
+`@wrongform/plugin-sdk/client` para alanları için `Money`, `moneySchema` ve üç harfli kodun ECMA-402 hassasiyetini veren `currencyFractionDigits` işlevini sunar.
+
 ## 1. Eklenti paketi yapısı
 
 ```

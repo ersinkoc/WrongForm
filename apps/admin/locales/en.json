@@ -539,6 +539,7 @@
   "builder.option.http": "HTTP",
   "builder.option.https": "HTTPS",
   "builder.property.decimals": "Decimal places",
+  "builder.property.currency": "Currency code",
   "builder.property.unit": "Unit",
   "builder.property.thousandsSeparator": "Use thousands separators",
   "builder.property.maxLength": "Character limit",

@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.17.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.18.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -1002,6 +1002,29 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await time.press('Tab')
           await browserExpect(time).toHaveValue('13:05')
           expect(await revision()).toBe(beforeTimePreview)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Amount of money', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const beforeMoney = await revision()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          await page.getByRole('textbox', { name: 'Currency code', exact: true }).fill('jpy')
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await expect.poll(revision).toBe(beforeMoney + 1n)
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const money = page.getByRole('textbox', { name: 'Amount of money', exact: true })
+          await browserExpect(money).toHaveAccessibleDescription('JPY')
+          await browserExpect(money).toHaveAttribute('inputmode', 'decimal')
+          await money.fill('1200.4')
+          await money.press('Tab')
+          await browserExpect(money).toHaveAttribute('aria-invalid', 'true')
+          await browserExpect(money).toHaveValue('1200.4')
+          await money.fill('1200')
+          await money.press('Tab')
+          await browserExpect(money).not.toHaveAttribute('aria-invalid', 'true')
+          await browserExpect(money).toHaveValue('1,200')
+          await money.focus()
+          await browserExpect(money).toHaveValue('1200')
+          expect(await revision()).toBe(beforeMoney + 1n)
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
           await page.getByRole('button', { name: 'Add Website URL', exact: true }).press('Enter')
           await browserExpect(draft).toBeVisible()

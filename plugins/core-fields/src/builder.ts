@@ -6,6 +6,7 @@ export default defineBuilder(ctx => {
   ctx.palette.add({ type: 'core-fields/text', group: 'basic', keywords: ['name', 'metin', 'isim'] })
   ctx.palette.add({ type: 'core-fields/textarea', group: 'basic', keywords: ['notes', 'description', 'not', 'açıklama'] })
   ctx.palette.add({ type: 'core-fields/number', group: 'basic', keywords: ['number', 'quantity', 'sayı', 'miktar'] })
+  ctx.palette.add({ type: 'core-fields/money', group: 'basic', keywords: ['currency', 'price', 'budget', 'para birimi', 'fiyat', 'bütçe'] })
   ctx.palette.add({ type: 'core-fields/rating', group: 'choice', keywords: ['rate', 'stars', 'derecelendirme'] })
   ctx.palette.add({ type: 'core-fields/radio', group: 'choice', keywords: ['radio', 'option', 'choice', 'tek seçim'] })
   ctx.palette.add({ type: 'core-fields/select', group: 'choice', keywords: ['select', 'dropdown', 'menu', 'açılır liste'] })

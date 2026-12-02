@@ -490,7 +490,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16, P2-T07a17
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16, P2-T07a17, P2-T07a18
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -648,6 +648,15 @@ interface AiProviderDef {
 - İş: Matrisin satırlarını ve ortak seçeneklerini düzenle. Her satırda seçilen moda göre Radix tekli ya da çoklu seçim göster.
 - Kabul kriterleri: Satırlar ayrı cevaplanır. Klavyeyle aynı satırda seçenek değiştirilir veya çoklu seçim yapılır. Bilinmeyen satır ve sütun kimlikleri reddedilir. Satır ve sütun etiketleri ve seçim modu PostgreSQL taslağıyla açılır. Dar ekranda seçenekler taşmadan görünür.
 - Doğrulama: Üretim ve Vite Chromium koşuları, ortak alan testi ve `pnpm verify --maxWorkers=2` ile 1.495 test geçti. 390 piksel görünüm, tek satırın temizlenmesi ve PostgreSQL'de kararlı kimliklerin korunması doğrulandı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a18 — Yerelleştirilmiş para girişi
+- [x] Durum
+- Bağımlılık: P2-T07a2, P2-T07a17, P2-T09a
+- Referans: `04 §7, §9`, `05 §6`, `06 §3.1, §8`, ADR 0212
+- Dosyalar: core-fields para tanımı ve denetimi, ortak para hassasiyeti, SDK dışa aktarımları, yönetim çevirileri, plugin sürümü ve testler
+- İş: Alan seçeneklerinde para kodunu yapılandır. Tutarı form dilinde düzenle ve kesin alt birim tamsayısı olarak sakla.
+- Kabul kriterleri: Türkçe ondalık ayracı ve yerel rakamlar çalışır. Para kodu ve hassasiyet kuralları ortaktır. Fazla basamaklar ve güvenli tamsayı aralığı dışı değerler geçersizdir. Boş, sıfır, negatif ve salt okunur tutarlar ayrı davranır. Tutar en yüksek güvenli alt birimde görüntülenirken yuvarlanmaz.
+- Doğrulama: Dört hedef test, SDK API raporu, eklenti conformance ve `pnpm verify --maxWorkers=2` ile 1.497 test geçti. Üretim ve Vite Chromium koşuları para kodu ayarını, JPY için kesir hatasını, hatalı metnin görünür kalmasını ve odakla değişen gruplamayı doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

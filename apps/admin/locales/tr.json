@@ -539,6 +539,7 @@
   "builder.option.http": "HTTP",
   "builder.option.https": "HTTPS",
   "builder.property.decimals": "Ondalık basamak",
+  "builder.property.currency": "Para birimi kodu",
   "builder.property.unit": "Birim",
   "builder.property.thousandsSeparator": "Binlik ayırıcı kullan",
   "builder.property.maxLength": "Karakter sınırı",
