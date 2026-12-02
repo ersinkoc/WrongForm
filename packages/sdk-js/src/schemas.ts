@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { formSchema, pluginIdSchema } from '@wrongform/schema'
 
 export const setupStatusSchema = v.strictObject({
   required: v.boolean(),
@@ -37,6 +38,11 @@ export const formVersionIdentity = v.strictObject({
   notes: v.string().nullable(), publishedBy: v.string(), publishedAt: v.iso.datetime({ offset: true }),
 })
 export const formVersionSummary = formVersionIdentity.extend({ current: v.boolean() })
+export const formVersionSnapshot = {
+  schema: formSchema, schemaHash: v.string().regex(/^[a-f0-9]{64}$/u), pluginLock: v.record(pluginIdSchema, v.string().min(1)),
+}
+export const formVersionDetailSchema = formVersionSummary.extend(formVersionSnapshot)
+export type FormVersionDetail = v.infer<typeof formVersionDetailSchema>
 export const formVersionsSchema = v.strictObject({ items: v.array(formVersionSummary), nextCursor: v.string().nullable() })
 export type FormVersionSummary = v.infer<typeof formVersionSummary>
 const formWorkspaceOption = v.object({ id: v.string(), name: v.string() })

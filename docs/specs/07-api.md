@@ -259,6 +259,8 @@ Okuma yetkili `GET /api/v1/forms/:id/comments/counts`, `{ total, nodes }` dönd�
 
 Yanıtlar `{ id, parentId, anchor, anchorUnavailable, authorId, authorName, body, resolvedAt, createdAt }` biçimindedir. `PATCH` kök için `{ resolved: boolean }` alır. Zaten aynı durumdaysa mevcut kayıt döner. Bağlamı kaldırılmış yorumlar listede görünür. Oluşturma ve çözüm değişiklikleri `form.comment_changed` outbox olayında yalnız yorum kimliğini taşır.
 
+Yönetim sürüm karşılaştırması iki yetkili sürüm ayrıntısından salt okunur önizleme oluşturur. Sağ ve sol görünüm kendi kayıtlı şemasını ve sayfa seçimini kullanır. Bkz. [ADR 0259](../adr/0259-readonly-version-previews.md).
+
 Form meta verisi `{ id, workspaceId, slug, title, status, draftRev, currentVersionId, themeId, createdBy, createdAt, updatedAt }` biçimindedir. Liste yalnız okunabilir etkin çalışma alanlarındaki silinmemiş formları, kimliğe göre sayfalayarak döndürür. Belirli bir çalışma alanı filtresi açıkça yetkilendirilir. `q` başlık ve slug içinde büyük/küçük harften bağımsız düz metin arar. Aynı tenant içinde yetersiz çalışma alanı yetkisi 403, form bulunamadığında 404 döner.
 
 Çalışma alanı seçenekleri, kullanıcının form oluşturabileceği etkin çalışma alanlarını kimliğe göre sayfalar. Tenant genelinde veya alan kapsamındaki `forms:create` izni geçerlidir. Kimlik ve görünen ad dışında alan ayrıntısı sunulmaz. Kapsamı olmayan istek 403 döner. Oluşturma sırasında izin yeniden doğrulanır.

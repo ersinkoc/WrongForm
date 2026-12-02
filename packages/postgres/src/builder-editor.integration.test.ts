@@ -698,6 +698,64 @@ async function checkCommentPanel(page: Page, canvas: Locator, saved: Locator, re
   } finally { await second.close() }
 }
 
+async function checkVersionPreviews(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>,
+  origin: string, leaveReadOnly: () => Promise<unknown>) {
+  page.setDefaultTimeout(7500)
+  const label = page.getByRole('textbox', { name: 'Field label', exact: true })
+  const addText = page.getByRole('button', { name: 'Add Short text', exact: true })
+  async function add(name: string) {
+    await addText.press('Enter')
+    await label.fill(name)
+    await label.press('Enter')
+    await expect.poll(async () => Object.values((await savedEditorDraft(remote)).schema.nodes).map(node => node.label?.en)).toContain(name)
+  }
+  await add('Original answer')
+  await page.getByRole('button', { name: 'Add page', exact: true }).press('Enter')
+  await browserExpect(canvas.getByRole('button', { name: 'Page 2', exact: true })).toHaveAttribute('aria-current', 'page')
+  await add('Second page answer')
+  await browserExpect(saved).toBeVisible()
+  const first = await savedEditorDraft(remote)
+  expect(await remote.publishDraft({ expectedDraftRev: Number(first.rev) }, 'version-preview-first', AbortSignal.timeout(10_000)))
+    .toMatchObject({ success: true, data: { version: 1 } })
+  await canvas.getByRole('button', { name: 'Page 1', exact: true }).click()
+  await canvas.getByRole('button', { name: 'Select Original answer', exact: true }).click()
+  await label.fill('Updated answer')
+  await label.press('Enter')
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(first.rev + 1n)
+  const next = await savedEditorDraft(remote)
+  expect(await remote.publishDraft({ expectedDraftRev: Number(next.rev) }, 'version-preview-second', AbortSignal.timeout(10_000)))
+    .toMatchObject({ success: true, data: { version: 2 } })
+  await leaveReadOnly()
+  await page.goto(`${origin}/admin/forms`)
+  await page.getByRole('link', { name: 'Realtime form', exact: true }).click()
+  const writes: string[] = []
+  page.on('request', request => { if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method()) })
+  await page.getByRole('button', { name: 'Compare versions', exact: true }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Compare versions', exact: true })
+  await dialog.getByRole('tab', { name: 'Version previews', exact: true }).press('Enter')
+  const previous = dialog.getByRole('article', { name: /Version 1$/u })
+  const current = dialog.getByRole('article', { name: /Version 2$/u })
+  const olderAnswer = previous.getByRole('textbox', { name: 'Original answer', exact: true })
+  const newerAnswer = current.getByRole('textbox', { name: 'Updated answer', exact: true })
+  await browserExpect(olderAnswer).toHaveAttribute('readonly', '')
+  await browserExpect(newerAnswer).toHaveAttribute('readonly', '')
+  const left = await previous.boundingBox() ?? expect.unreachable()
+  const right = await current.boundingBox() ?? expect.unreachable()
+  expect(left.x).toBeLessThan(right.x)
+  expect(Math.abs(left.y - right.y)).toBeLessThan(3)
+  await previous.getByRole('combobox', { name: 'Preview page', exact: true }).press('Enter')
+  await page.getByRole('option', { name: 'Page 2', exact: true }).press('Enter')
+  await browserExpect(previous.getByRole('textbox', { name: 'Second page answer', exact: true })).toBeVisible()
+  await browserExpect(newerAnswer).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const top = await previous.boundingBox() ?? expect.unreachable()
+  const bottom = await current.boundingBox() ?? expect.unreachable()
+  expect(top.y).toBeLessThan(bottom.y)
+  expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+  expect((await savedEditorDraft(remote)).rev).toBe(next.rev)
+  expect(writes).toEqual([])
+}
+
 async function checkFormContent(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
   await page.getByRole('button', { name: 'Add Heading', exact: true }).press('Enter')
@@ -2022,6 +2080,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'logic graph'], ['vite', 'logic graph'],
   ['production', 'inspector coverage'], ['vite', 'inspector coverage'],
   ['production', 'comment panel'], ['vite', 'comment panel'],
+  ['production', 'published previews'], ['vite', 'published previews'],
   ['production', 'content blocks'], ['vite', 'content blocks'],
   ['production', 'validation rules'], ['vite', 'validation rules'],
   ['production', 'repeat uniqueness'], ['vite', 'repeat uniqueness'],
@@ -2165,6 +2224,12 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'comment panel') {
             await checkCommentPanel(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'published previews') {
+            await checkVersionPreviews(page, canvas, draft, remote, origin, () => pool.query(`UPDATE core.workspace_grants
+              SET permissions = ARRAY['forms:read'] WHERE tenant_id = $1 AND id = $2`, [tenantId, grantId]))
             expect(errors).toEqual([])
             return
           }

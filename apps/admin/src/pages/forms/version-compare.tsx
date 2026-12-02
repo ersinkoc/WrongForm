@@ -1,10 +1,11 @@
 import type { FormSchemaDiff, FormVersionSummary } from '@wrongform/sdk'
-import { Badge, Button, Dialog, Field, LayersIcon, Select } from '@wrongform/ui'
+import { Badge, Button, Dialog, Field, LayersIcon, Select, Tabs } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { collectPages, RequestError, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
+import { VersionPreviews } from './version-previews.js'
 
 const kindMessages = { added: 'forms.changeAdded', removed: 'forms.changeRemoved', changed: 'forms.changeEdited' } as const
 const pathMessages = {
@@ -12,6 +13,8 @@ const pathMessages = {
   help: 'forms.pathHelp', props: 'forms.pathProperties', layout: 'builder.layout', logic: 'builder.logic',
   placeholder: 'builder.placeholder', settings: 'forms.changedSettings', validations: 'forms.pathValidation',
 } satisfies Record<string, Message>
+
+type View = 'changes' | 'preview'
 
 type VersionLoad = (cursor?: string | null, signal?: AbortSignal) =>
 Promise<{ items: FormVersionSummary[]; nextCursor: string | null }>
@@ -31,7 +34,9 @@ function ComparePanel({ formId, load }: { readonly formId: string; readonly load
   const { t } = useMessages()
   const loadVersions = useCallback((signal: AbortSignal) => collectPages(load, signal), [load])
   const [versions, retry] = useResource(loadVersions)
-  return <Dialog.Content className="grid gap-4 [inline-size:min(40rem,calc(100%-2rem))]">
+  const [view, setView] = useState<View>('changes')
+  const width = view === 'preview' ? '[inline-size:min(74rem,calc(100%-2rem))]' : '[inline-size:min(40rem,calc(100%-2rem))]'
+  return <Dialog.Content className={`grid gap-4 ${width}`}>
     <header className="grid gap-1">
       <Dialog.Title>{t('forms.compareVersions')}</Dialog.Title>
       <Dialog.Description>{t('forms.compareDescription')}</Dialog.Description>
@@ -41,14 +46,19 @@ function ComparePanel({ formId, load }: { readonly formId: string; readonly load
       <RequestError error={versions.error} />
       <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
     </div>}
-    {versions.kind === 'ready' && <VersionChoices formId={formId} versions={versions.value} />}
+    {versions.kind === 'ready' && <VersionChoices formId={formId} versions={versions.value} view={view} setView={setView} />}
     <footer className="flex justify-end">
       <Dialog.Close asChild><Button variant="secondary">{t('settings.close')}</Button></Dialog.Close>
     </footer>
   </Dialog.Content>
 }
 
-function VersionChoices({ formId, versions }: { readonly formId: string; readonly versions: FormVersionSummary[] }) {
+function VersionChoices({ formId, versions, view, setView }: {
+  readonly formId: string
+  readonly versions: FormVersionSummary[]
+  readonly view: View
+  readonly setView: (view: View) => void
+}) {
   const { t } = useMessages()
   const [before, setBefore] = useState(versions[1]?.id ?? '')
   const [after, setAfter] = useState(versions[0]?.id ?? '')
@@ -65,7 +75,14 @@ function VersionChoices({ formId, versions }: { readonly formId: string; readonl
       <Field label={t('forms.compareAfter')}>{control => <Select triggerProps={control}
         options={options} value={after} onValueChange={setAfter} />}</Field>
     </div>
-    <VersionChanges key={`${before}/${after}`} formId={formId} before={before} after={after} />
+    <Tabs.Root value={view} onValueChange={value => setView(value === 'preview' ? 'preview' : 'changes')} className="grid min-w-0 gap-3">
+      <Tabs.List aria-label={t('forms.compareVersions')}>
+        <Tabs.Trigger value="changes">{t('forms.versionChanges')}</Tabs.Trigger>
+        <Tabs.Trigger value="preview">{t('forms.versionPreviews')}</Tabs.Trigger>
+      </Tabs.List>
+      <Tabs.Content value="changes"><VersionChanges key={`${before}/${after}`} formId={formId} before={before} after={after} /></Tabs.Content>
+      <Tabs.Content value="preview"><VersionPreviews key={`${before}/${after}`} formId={formId} before={before} after={after} /></Tabs.Content>
+    </Tabs.Root>
   </>
 }
 
