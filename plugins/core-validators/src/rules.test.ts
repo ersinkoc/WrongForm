@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { maximum, maxLength, minimum, minLength, pattern } from './rules.js'
+import { expression, maximum, maxLength, minimum, minLength, pattern } from './rules.js'
 
 const context = { locale: 'tr', now: '2026-12-02T10:00:00Z', path: ['sample'], expressionProps: {} }
 
@@ -29,4 +29,11 @@ test('accepts a supported literal pattern and rejects invalid syntax', () => {
   const params = pattern.paramsSchema.parse({ pattern: '^WF-[0-9]+$' })
   expect(pattern.validate('WF-1234', params, context)).toBeNull()
   expect(pattern.validate('1234', params, context)).toMatchObject({ code: 'core-validators.pattern' })
+})
+
+
+test('requires a boolean predicate result and reports a useful default rejection', () => {
+  expect(expression.paramsSchema.safeParse({ passes: 'true' }).success).toBe(false)
+  expect(expression.validate('answer', { passes: true }, context)).toBeNull()
+  expect(expression.validate('answer', { passes: false }, context)).toMatchObject({ code: 'core-validators.expr' })
 })

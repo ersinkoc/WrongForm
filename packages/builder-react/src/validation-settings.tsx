@@ -124,7 +124,9 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, vi
   const savedFormula = expressionParam && expressionSource(params[expressionParam.name])
   const [values, setValues] = useState<Record<string, Edit>>({})
   const [message, setMessage] = useState(rule?.message?.[locale] ?? '')
-  const [useFormula, setUseFormula] = useState(savedFormula !== undefined)
+  const predicate = expressionParam?.kind === 'validation-predicate'
+  const [formulaEnabled, setFormulaEnabled] = useState(savedFormula !== undefined)
+  const useFormula = predicate || formulaEnabled
   const [formula, setFormula] = useState(savedFormula ?? '')
   const [when, setWhen] = useState(rule?.when ?? '')
   const [conditionOpen, setConditionOpen] = useState(Boolean(rule?.when))
@@ -196,16 +198,16 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, vi
   return <>
     <Dialog.Title>{name}</Dialog.Title>
     <form className="grid min-w-0 gap-4" noValidate onSubmit={event => { event.preventDefault(); submit() }}>
-      {expressionParam && <Field label={t('builder.validatorFormulaMode')} className="flex items-center justify-between gap-3">
+      {expressionParam && !predicate && <Field label={t('builder.validatorFormulaMode')} className="flex items-center justify-between gap-3">
         {props => <Switch {...props} checked={useFormula} onCheckedChange={value => {
-          setUseFormula(value)
+          setFormulaEnabled(value)
           setError(undefined)
           setInvalidFormula(false)
         }} />}
       </Field>}
       {useFormula && expressionParam
-        ? <WfxField {...control} label={optionLabel(expressionParam, t)} description={t('builder.validatorFormulaHelp')}
-          value={formula} allowEmpty required rows={2} error={invalidFormula ? t('builder.validatorFormulaError') : undefined}
+        ? <WfxField {...control} label={optionLabel(expressionParam, t)} description={t(predicate ? 'builder.validatorPredicateHelp' : 'builder.validatorFormulaHelp')}
+          value={formula} allowEmpty required rows={2} error={invalidFormula ? t(predicate ? 'builder.ruleExpressionType' : 'builder.validatorFormulaError') : undefined}
           change={value => { setFormula(value); setInvalidFormula(false) }} />
         : validator.properties.map(field => <PropertyControl key={field.name} field={field} value={valueOf(field)}
           countries={[]} count={false} change={value => {

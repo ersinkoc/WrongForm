@@ -18,7 +18,7 @@ import { withTestDatabase } from './test-database.js'
 
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.31.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
-const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.3.0', trust: 'core' } as const
+const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.4.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.2.0', trust: 'core' } as const
 
@@ -814,6 +814,70 @@ async function checkDomainDateFiles(page: Page, saved: Locator, remote: ReturnTy
   expect((await savedEditorDraft(remote)).rev).toBe(draft.rev)
 }
 
+async function checkExpressionValidator(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const initial = await savedEditorDraft(remote)
+  const [number, answer] = initial.schema.pages[0]?.children.map(id => initial.schema.nodes[id]) ?? []
+  if (number?.kind !== 'field' || answer?.kind !== 'field') expect.unreachable('Expected two answer fields')
+  await page.getByRole('tab', { name: 'Validation', exact: true }).click()
+  await page.getByRole('button', { name: 'Add rule', exact: true }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Custom expression', exact: true }).press('Enter')
+  const rule = page.getByRole('dialog', { name: 'Custom expression', exact: true })
+  const passes = rule.getByRole('textbox', { name: 'Accept the answer when', exact: true })
+  const save = rule.getByRole('button', { name: 'Save rule', exact: true })
+  await browserExpect(rule.getByRole('switch', { name: 'Calculate from answers', exact: true })).toHaveCount(0)
+  await passes.fill(number.key)
+  await save.click()
+  await browserExpect(rule.getByText('Use accessible fields and an expression that returns true or false.')).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(initial.rev)
+  const predicate = `${number.key} >= 2`
+  const condition = `${number.key} > 0`
+  const message = 'Request at least two units.'
+  await passes.fill(predicate)
+  await rule.getByRole('textbox', { name: 'Custom error message', exact: true }).fill(message)
+  await rule.getByRole('button', { name: 'Validation condition', exact: true }).press('Enter')
+  await rule.getByRole('textbox', { name: 'Run only when', exact: true }).fill(condition)
+  await save.click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[answer.id]).toMatchObject({ validations: [
+    { id: 'core-validators/expr', params: { passes: { $expr: predicate } }, when: condition, message: { en: message } },
+  ] })
+  const draft = await savedEditorDraft(remote)
+  expect(await remote.publishDraft({ expectedDraftRev: Number(draft.rev) }, 'expression-validation', AbortSignal.timeout(10_000)))
+    .toMatchObject({ success: true, data: { pluginLock: { 'core-validators': validators.version } } })
+
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  const quantity = preview.getByRole('spinbutton', { name: 'Number', exact: true })
+  const text = preview.getByRole('textbox', { name: 'Short text', exact: true })
+  const error = preview.getByText(message, { exact: true })
+  await quantity.fill('1')
+  await text.fill('Server purchase')
+  await text.press('Tab')
+  await browserExpect(error).toBeVisible()
+  await quantity.fill('2')
+  await text.press('Tab')
+  await browserExpect(error).toHaveCount(0)
+  await quantity.fill('1')
+  await text.press('Tab')
+  await browserExpect(error).toBeVisible()
+  await quantity.fill('0')
+  await text.press('Tab')
+  await browserExpect(error).toHaveCount(0)
+  expect((await savedEditorDraft(remote)).rev).toBe(draft.rev)
+
+  await page.getByRole('tab', { name: 'Design', exact: true }).click()
+  await page.getByRole('tab', { name: 'Validation', exact: true }).click()
+  await page.getByRole('button', { name: 'Remove Custom expression', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(draft.rev + 1n)
+  await browserExpect(page.getByRole('button', { name: 'Edit Custom expression', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await browserExpect(page.getByRole('button', { name: 'Edit Custom expression', exact: true })).toBeVisible()
+}
+
 async function checkComputedField(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
   await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
@@ -1586,6 +1650,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'content blocks'], ['vite', 'content blocks'],
   ['production', 'validation rules'], ['vite', 'validation rules'],
   ['production', 'domain date files'], ['vite', 'domain date files'],
+  ['production', 'expression validator'], ['vite', 'expression validator'],
   ['production', 'computed field'], ['vite', 'computed field'],
   ['production', 'file field'], ['vite', 'file field'],
   ['production', 'image field'], ['vite', 'image field'],
@@ -1723,6 +1788,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'domain date files') {
             await checkDomainDateFiles(page, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'expression validator') {
+            await checkExpressionValidator(page, draft, remote)
             expect(errors).toEqual([])
             return
           }

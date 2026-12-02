@@ -37,7 +37,7 @@ export function initialValue(field: BuilderProperty, props: Node['props']): Edit
   if (field.kind === 'enumList' || field.kind === 'currency-list' || field.kind === 'phone-country-list' || field.kind === 'address-country-list') {
     return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
   }
-  if (field.kind === 'boolean') return typeof value === 'boolean' ? value : ''
+  if (field.kind === 'boolean' || field.kind === 'validation-predicate') return typeof value === 'boolean' ? value : ''
   return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 }
 
@@ -66,7 +66,7 @@ export function readOption(field: BuilderProperty, input: Edit): PropertyValue |
       || !input.every((item): item is string => typeof item === 'string' && Boolean(field.options?.includes(item)))) return undefined
     return input
   }
-  if (field.kind === 'boolean') return typeof input === 'boolean' ? input : undefined
+  if (field.kind === 'boolean' || field.kind === 'validation-predicate') return typeof input === 'boolean' ? input : undefined
   if (typeof input !== 'string' || !input.length && !field.required) return undefined
   if (field.kind === 'enum') return field.options?.includes(input) ? input : undefined
   if (field.kind === 'string' || field.kind === 'expression' || field.kind === 'timezone' || field.kind === 'decimal' || field.kind === 'phone-country' || field.kind === 'address-country' || field.kind === 'calendar-date') return input
@@ -288,10 +288,10 @@ export function PropertyControl({ field, value, locale, change, countries, refer
   }
   const description = field.kind === 'decimal' ? t('builder.decimalLimitHelp')
     : field.kind === 'string-list' ? t('builder.listSeparatorHelp') : field.description
-  return <Field label={optionLabel(field, t)} required={field.required && field.kind !== 'boolean'}
+  return <Field label={optionLabel(field, t)} required={field.required && field.kind !== 'boolean' && field.kind !== 'validation-predicate'}
     {...(description && { description })}>
     {control => {
-      if (field.kind === 'boolean') {
+      if (field.kind === 'boolean' || field.kind === 'validation-predicate') {
         return field.required ? <Switch {...control} checked={value === true} onCheckedChange={change} />
           : <Select value={String(value) || 'default'} triggerProps={control} options={[
             { value: 'default', label: t('builder.optionDefault') },

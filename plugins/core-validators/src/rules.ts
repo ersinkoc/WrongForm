@@ -60,6 +60,16 @@ export const pattern = defineValidator({
   ai: { description: 'Matches a literal pattern with the bounded WrongForm matcher.' },
 })
 
+const expressionParams = v.strictObject({ passes: v.boolean().meta({ 'x-wrongform-ui': 'validation-predicate' }) })
+export const expression = defineValidator<v.infer<typeof expressionParams>>({
+  name: 'expr', appliesTo: 'any', paramsSchema: expressionParams, messageKey: 'core-validators.expr',
+  expressions: { passes: 'boolean' },
+  validate(_value, { passes }) {
+    return passes ? null : issue('expr', 'Check this answer against the form rules.', 'Bu cevabı form kurallarına göre kontrol et.')
+  },
+  ai: { description: 'Requires the boolean WFX passes parameter to evaluate to true whenever this validator runs.' },
+})
+
 export function registerValidators({ validators }: Pick<FormContributionRegistries, 'validators'>) {
   validators.register(minLength)
   validators.register(maxLength)
@@ -70,4 +80,5 @@ export function registerValidators({ validators }: Pick<FormContributionRegistri
   validators.register(dateRange)
   validators.register(fileType)
   validators.register(fileSize)
+  validators.register(expression)
 }

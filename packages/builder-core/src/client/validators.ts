@@ -47,9 +47,9 @@ export function validatorsForField(node: FieldNode, catalog: readonly BuilderVal
     const { appliesTo, paramsSchema, expressions } = validator
     if (appliesTo && appliesTo !== 'any' && appliesTo.every(expected => compatible(type, expected) === 'invalid')) return []
     const field = entry.properties.length === 1 ? entry.properties[0] : undefined
-    const expressionParam = field && (field.kind === 'integer' || field.kind === 'number')
-      && expressions && Object.hasOwn(expressions, field.name) && expressions[field.name] === 'number'
-      ? field : undefined
+    const expected = field && expressions && Object.hasOwn(expressions, field.name) ? expressions[field.name] : undefined
+    const expressionParam = field && (expected === 'number' && (field.kind === 'integer' || field.kind === 'number')
+      || expected === 'boolean' && field.kind === 'validation-predicate') ? field : undefined
     return [{ ...entry, paramsSchema, ...(expressionParam && { expressionParam }) }]
   })
 }
