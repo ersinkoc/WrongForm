@@ -102,6 +102,8 @@ interface RuntimeBootstrap {
 
 **Akış:** `POST /uploads` (metadata: `fieldKey`, `name`, `mime`, `size`) → alanın `accept`/`maxSizeMb` kontrolü → `files` (`uploading`) + `uploads` → `PATCH` chunk'lar → tamamlanınca MIME sniffing (sihirli baytlar: JPEG, PNG, GIF, WebP, HEIC, PDF, ZIP/OOXML, MP4, SVG yasak — resim alanlarında; beyan edilen MIME ile uyumsuzsa ret) → resimlerde EXIF/metaveri temizliği (JPEG APP1/APP13, PNG `eXIf`/`tEXt`/`iTXt`/`zTXt`, WebP `EXIF`/`XMP`) → `file.beforeAccept` hook'u → virüs taraması işi kuyruğa (`quarantined`) veya tarayıcı yoksa `clean`.
 
+İçerik türü özel depolamadaki tamamlanmış bayt aralıklarından saptanır. Tanınan bir uzantı, desteklenen içerik imzası ve varsa genel olmayan MIME beyanı birbiriyle uyumlu olmalıdır. Türü bilinmeyen ve tanınan bir türü taklit etmeyen ekler özel `application/octet-stream` olarak kalır. Görsel alanı yalnız tanınan raster türlerini kabul eder. Ofis türü saptaması ZIP merkez dizinindeki giriş adlarıyla sınırlıdır. Bkz. [ADR 0337](../../adr/0337-private-upload-media-identification.md).
+
 ```ts
 interface StorageAdapterDef {
   name: string                               // 'local', 's3', 'azure'
@@ -691,6 +693,44 @@ interface ThemeTokens {
 - Bağımlılık: P3-T05b1
 - Referans: §2.6, `06 §4`, `07 §4.5`
 - İş: İçerik denetimi, tus akışı, özel erişim, doldurma yüklemesi, bulut adaptörleri ve temizlik.
+
+### P3-T05b2a1 — Özel dosya türünü baytlardan saptama
+- [x] Durum
+- Bağımlılık: P3-T05b1
+- Referans: §2.6, ADR 0337
+- Dosyalar: `apps/server/src/services/files/sniff.ts`, `sniff.test.ts`
+- Kabul kriterleri: JPEG, PNG, GIF, WebP, HEIC, PDF, ZIP, OOXML ve MP4 tanınır. `.jpg` uzantılı PDF, uyuşmayan MIME ve görsel alanında SVG reddedilir. Okumalar dosyanın boyutundan bağımsız olarak sınırlıdır.
+- Doğrulama: 18 hedef tür testi, 1.738 genel test, mimari denetim ve SDK API raporu geçti.
+
+### P3-T05b2a2 — Görsel metaverisini temizleme
+- [ ] Durum
+- Bağımlılık: P3-T05b2a1
+- Referans: §2.6
+- İş: JPEG, PNG ve WebP metaveri temizliği ve bozuk kapsayıcı reddi. GPS etiketli örnek kabul testidir.
+
+### P3-T05b2b — Tus aktarımı ve dosya durumları
+- [ ] Durum
+- Bağımlılık: P3-T05a, P3-T05b1, P3-T05b2a2
+- Referans: §2.6, `03 §6`, `07 §4.5`
+- İş: Dolduran oturumuna bağlı oluşturma, HEAD, PATCH, iptal ve süre sonu. Tamamlanmada alan, içerik ve hook denetimi; yerel varsayılan depolama.
+
+### P3-T05b2c — Doldurma ekranında FileKit aktarımı
+- [ ] Durum
+- Bağımlılık: P3-T05b2b
+- Referans: §2.6
+- İş: Doğrudan yükleme, ilerleme, iptal, devam ve yapılandırılmış resim sıkıştırması.
+
+### P3-T05b2d — İmzalı erişim ve editörde özel dosya seçimi
+- [ ] Durum
+- Bağımlılık: P3-T05b2b
+- Referans: §2.6
+- İş: İndirme ve güvenli önizleme. Görsel ile çizim arka planı için yetkilendirilmiş dosya seçimi.
+
+### P3-T05b2e — Bulut sürücüleri ve süresi dolan yüklemeler
+- [ ] Durum
+- Bağımlılık: P3-T05b2b
+- Referans: §2.6, `06 §4`
+- İş: S3 ve Azure adaptörleri, devamlı yüklemeye uygun saklama ve temizlik işi.
 
 ### P3-T06 — `antivirus-clamav`
 - [ ] Durum
