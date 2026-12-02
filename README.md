@@ -31,6 +31,13 @@ docker compose -f deploy/docker-compose.yml exec -T app wrongform seed-demo \
 
 Compose, PostgreSQL'i kendi ağı içinde tutar. Kurulum anahtarı, veritabanı parolası ve hesap verileri named volume'larda saklanır. Yerel form dosyaları özel `files` volume'unda tutulur. Compose dışında mutlak depolama yolunu `storage.localRoot` veya `WRONGFORM_STORAGE_LOCAL_ROOT` ile belirleyebilirsiniz. Host portunu `WRONGFORM_PORT`, dağıtımın varsayılan dış adresini `WRONGFORM_PUBLIC_URL` ile belirleyebilirsiniz. Sihirbazda kaydedilen adres, dağıtım yeniden başlatıldığında da giriş ve davet bağlantılarında kullanılır. TLS ve proxy ayarlarını dağıtımda yapın. Mailpit'i açmak için `docker compose` komutuna `--profile mail` ekleyin.
 
+Yeni dosyalar için isteğe bağlı özel bulut depolaması seçebilirsiniz.
+
+- S3 için `WRONGFORM_STORAGE_DEFAULT=s3`, `WRONGFORM_STORAGE_S3_BUCKET` ve `WRONGFORM_STORAGE_S3_REGION` ayarlayın. S3 uyumlu bir servis için ayrıca `WRONGFORM_STORAGE_S3_ENDPOINT` ve gerekiyorsa `WRONGFORM_STORAGE_S3_FORCE_PATH_STYLE=true` kullanın. Kimlik doğrulamayı AWS SDK'nın kurulumdaki kimlik bilgileri zinciri yönetir. Compose, varsa `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` ve `AWS_SESSION_TOKEN` değerlerini alır.
+- Azure için `WRONGFORM_STORAGE_DEFAULT=azure`, `WRONGFORM_STORAGE_AZURE_CONTAINER` ve kurulumunuzun gizli ortamında `WRONGFORM_STORAGE_AZURE_CONNECTION_STRING` ayarlayın.
+
+Bucket veya container özel erişimli olmalıdır. Varsayılanı değiştirirken mevcut dosyaların depo ayarlarını koruyun. Bu dosyalar ve devam eden aktarımlar başladıkları depoyu kullanır.
+
 `WRONGFORM_MAINTENANCE_PRUNE_ORPHAN_UPLOADS=1`, en az 24 saat önce hem yüklemesi hem dolduran oturumu dolan ve kalıcı sahipliği bulunmayan dosyalar için 04:30 UTC temizliğini açar. Varsayılan değer kapalıdır.
 
 İsteğe bağlı SMTP alanlarını doldurduğunuzda davetler ve tek kullanımlık giriş bağlantıları e-postayla gönderilir. Mailpit ile yerel deneme için sunucu adresine `smtp://mailpit:1025`, göndericiye `wrongform@example.test` yazın. [Mailpit gelen kutusu](http://localhost:8025/) iletileri gösterir.

@@ -1,4 +1,4 @@
-const ids = ['ai-anthropic', 'ai-openai', 'antiabuse', 'audit', 'auth-magic-link', 'auth-password', 'auth-totp', 'core-display', 'core-fields', 'core-functions', 'core-validators', 'locale-en', 'notify-smtp', 'storage-local'] as const
+const ids = ['ai-anthropic', 'ai-openai', 'antiabuse', 'audit', 'auth-magic-link', 'auth-password', 'auth-totp', 'core-display', 'core-fields', 'core-functions', 'core-validators', 'locale-en', 'notify-smtp', 'storage-azure', 'storage-local', 'storage-s3'] as const
 
 export function firstPartyCorePackages(): ReadonlyMap<string, string> {
   return new Map(ids.map(id => [id, `@wrongform/plugin-${id}`]))

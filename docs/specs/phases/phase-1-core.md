@@ -78,7 +78,12 @@ interface WrongformConfig {
   masterKey: string                        // 32 bayt base64; secrets ve token türetme
   mode: 'all' | 'api' | 'worker'
   plugins: Array<{ id: string; package: string; version: string; trust: 'core' | 'platform' }>
-  storage: { default: string }             // Faz 3
+  storage: {
+    default: string                        // local, s3, azure
+    localRoot?: string
+    s3?: { bucket: string; region: string; endpoint?: string; forcePathStyle: boolean }
+    azure?: { container: string; connectionString: string }
+  }
   smtp?: { url: string; from: string }     // notify-smtp platform varsayılanı
   security: { sessionTtlHours: number; mfaRequiredForPlatformAdmins: boolean; trustedProxies: string[] }
   maintenance?: { pruneDraftHistory: boolean; pruneRespondentRecords: boolean }
@@ -99,6 +104,10 @@ Ortam değişkenleri dosyadaki eşleşen alanları geçersiz kılar. Verilmeyen 
 | `PUBLIC_URL`, `MASTER_KEY`, `MODE` | `publicUrl`, `masterKey`, `mode` | Metin |
 | `DATABASE_URL`, `DATABASE_PLATFORM_URL`, `DATABASE_POOL_SIZE` | `database.url`, `database.platformUrl`, `database.poolSize` | Metin, metin, tam sayı |
 | `PLUGINS`, `STORAGE_DEFAULT` | `plugins`, `storage.default` | JSON dizisi, metin |
+| `STORAGE_LOCAL_ROOT` | `storage.localRoot` | Mutlak yol |
+| `STORAGE_S3_BUCKET`, `STORAGE_S3_REGION`, `STORAGE_S3_ENDPOINT` | `storage.s3.bucket`, `storage.s3.region`, `storage.s3.endpoint` | Metin |
+| `STORAGE_S3_FORCE_PATH_STYLE` | `storage.s3.forcePathStyle` | Boolean, varsayılan kapalı |
+| `STORAGE_AZURE_CONTAINER`, `STORAGE_AZURE_CONNECTION_STRING` | `storage.azure.container`, `storage.azure.connectionString` | Metin |
 | `SMTP_URL`, `SMTP_FROM` | `smtp.url`, `smtp.from` | Metin |
 | `SECURITY_SESSION_TTL_HOURS`, `SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS`, `SECURITY_TRUSTED_PROXIES` | `security.sessionTtlHours`, `security.mfaRequiredForPlatformAdmins`, `security.trustedProxies` | Tam sayı, boolean, JSON dizisi |
 | `MAINTENANCE_PRUNE_DRAFT_HISTORY` | `maintenance.pruneDraftHistory` | Boolean, varsayılan kapalı |
@@ -106,6 +115,8 @@ Ortam değişkenleri dosyadaki eşleşen alanları geçersiz kılar. Verilmeyen 
 | `TELEMETRY_OTLP_ENDPOINT` | `telemetry.otlpEndpoint` | Metin |
 
 EnvGuard metin, tam sayı, boolean ve JSON girdilerini okur. Eşleşmeyen ortam değişkenleri yoksayılır. Birleşik nesne katı vld şemasından geçer ve varsayılanlar bu adımda uygulanır. Başarılı doğrulamadan sonra açık `--mode` seçeneği modu belirler.
+
+`storage.default` yeni dosya yazımını seçer. Kurulumda yapılandırılmış diğer sürücüler mevcut dosyaları açar. S3 ve Azure için seçili eklenti ve ayarlar zorunludur. Bkz. [ADR 0355](../../adr/0355-installation-file-storage-selection.md).
 
 `telemetry.otlpEndpoint` kurulum operatörünün verdiği OTLP/HTTP taban adresidir. URL kimlik bilgisi, sorgu ve fragment içeremez. `/v1/traces` veya `/v1/metrics` ile biten tam adresler aynı tabanı paylaşır.
 

@@ -26,6 +26,10 @@ const otlp = http.refine(value => {
   const url = URL.parse(value)
   return url !== null && !url.username && !url.password && !/[?#]/u.test(url.href)
 }, 'Expected a collector URL without credentials, query or fragment.')
+const storageEndpoint = http.refine(value => {
+  const url = URL.parse(value)
+  return url !== null && !url.username && !url.password && !/[?#]/u.test(url.href)
+}, 'Expected a storage endpoint without credentials, query or fragment.')
 const postgres = endpoint(['postgres:', 'postgresql:'])
 const masterKey = v.string().length(44).refine(value => {
   const key = Buffer.from(value, 'base64')
@@ -53,6 +57,11 @@ export const wrongformConfigSchema = v.strictObject({
   storage: v.strictObject({
     default: v.string().refine(value => value.trim().length > 0, 'Expected a storage adapter name.'),
     localRoot: v.string().refine(value => isAbsolute(value) && !value.includes('\0'), 'Expected an absolute local storage directory.').exactOptional(),
+    s3: v.strictObject({
+      bucket: v.string().min(1), region: v.string().min(1), endpoint: storageEndpoint.exactOptional(),
+      forcePathStyle: v.boolean().default(false),
+    }).exactOptional(),
+    azure: v.strictObject({ container: v.string().min(1), connectionString: v.string().min(1) }).exactOptional(),
   }),
   smtp: v.strictObject({
     url: endpoint(['smtp:', 'smtps:']),

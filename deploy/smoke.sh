@@ -67,7 +67,9 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["core-validators", []],
     ["locale-en", []],
     ["notify-smtp", []],
+    ["storage-azure", []],
     ["storage-local", []],
+    ["storage-s3", []],
   ])
   for (const row of rows) {
     const permissions = expected.get(row.id)

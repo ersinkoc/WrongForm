@@ -706,12 +706,13 @@ interface ThemeTokens {
 - Kabul kriterleri: Sunucu süresi ve honeypot kullanılır. Sessiz ret form yanıtı veya dosya sahipliği oluşturmaz. P3-T07 HTTP yolunda doğrulanır.
 
 ### P3-T05 — Dosya yükleme ve depolama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05a, P3-T05b
 - Referans: §2.6, `03 §6` (files, uploads)
 - Dosyalar: `apps/server/src/services/files/{tus,sniff,exif-strip,signed-url,cleanup}.ts`, `plugins/storage-local`, `plugins/storage-s3`, `plugins/storage-azure`, `plugins/core-fields` (file/image/signature/drawing runtime yükleme)
 - İş: tus sunucusu, MIME sniffing, EXIF temizliği, depolama sürücüleri, imzalı URL'ler, temizlik işi, form içi görsel ve çizim arka planı için yetkilendirilmiş özel dosya seçimi ve çözümleme; istemcide `@oxog/filekit` ile yükleme UI'ı (ilerleme, iptal, yeniden deneme, istemci tarafı resim sıkıştırma `maxDimension`).
 - Kabul kriterleri: 1 GB dosya kesintiyle yarıda kalıp devam ettirilebilir; uzantısı `.jpg` olan bir PDF reddedilir; EXIF GPS etiketi içeren JPEG temizlenmiş olarak saklanır (test fixture'ı).
+- Doğrulama: Gerçek HTTP bağlantısı yarıda kesilen 1 GiB aktarım aynı SHA-256 ile tamamlandı. Yerel, S3 ve Azure depoları ile MIME ve resim metaverisi sınandı.
 
 ### P3-T05a — Dosya ve aktarım kayıtları
 - [x] Durum
@@ -723,7 +724,7 @@ interface ThemeTokens {
 - Doğrulama: 13 hedef PostgreSQL, migration ve Drizzle testi, 43 tablo için RLS denetimi, 1.713 genel test ve SDK API raporu geçti.
 
 ### P3-T05b — Yükleme protokolü, depolama ve doldurma arayüzü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b1, P3-T05b2
 - Referans: §2.6, `06 §4`, `07 §4.5`
 - İş: Depolama sürücüleri, tus akışı, içerik denetimi, imzalanmış dosya URL'leri ve doldurma yükleme istemcisi.
@@ -738,7 +739,7 @@ interface ThemeTokens {
 - Doğrulama: On hedef sürücü ve SDK bağlam testi, eklenti uygunluk denetimi, 1.719 genel test ve SDK API raporu geçti.
 
 ### P3-T05b2 — Tus protokolü ve dosya yaşam döngüsü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b1
 - Referans: §2.6, `06 §4`, `07 §4.5`
 - İş: İçerik denetimi, tus akışı, özel erişim, doldurma yüklemesi, bulut adaptörleri ve temizlik.
@@ -893,7 +894,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL aynı formun ayrı sürümlerini, güncel karantina durumunu ve yayın kaydını sınadı. Üretim tarayıcısı yayımlanan içerik görselini açtı ve kaydedilen çizimin arka plan pikselini doğruladı.
 
 ### P3-T05b2e — Bulut depolama sürücüleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2e1, P3-T05b2e2, P3-T05b2e3, P3-T05b2e4
 - Referans: §2.6, `06 §4`, ADR 0352
 
@@ -921,7 +922,7 @@ interface ThemeTokens {
 - Doğrulama: Dört hedef test, 1.791 genel test, SDK API raporu ve eklenti uygunluğu geçti. Azurite üzerinde 8.388.611 bayt blok aktarımı, sınırı geçen aralık, yetkisiz indirmede 403, iptal ve başarısız yazım sonrasında eski blob doğrulandı.
 
 ### P3-T05b2e4 — Bulut sürücülerini kurulumda seçme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2e4a, P3-T05b2e4b
 - Referans: §2.6, `06 §4`, ADR 0352, ADR 0355
 - Kabul kriterleri: Kurulum seçilen sürücüyle korumalı tus aktarımı, devam ve tamamlama yapabilir. Yerel varsayılan kullanılabilir kalır. İmzalı indirme aynı yetki ve içerik durumunu doğrular.
@@ -935,11 +936,12 @@ interface ThemeTokens {
 - Doğrulama: 9 gerçek PostgreSQL testi, 1.791 genel test ve SDK API raporu geçti. Varsayılan değişiminde kesik yükleme, yetkili aralık okuma, eski editör ve yayın görselleri, ayrıca temizlik özgün sürücü üzerinden doğrulandı.
 
 ### P3-T05b2e4b — Bulut depolarını kurulum yapılandırmasına bağlama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2e4a
 - Referans: §2.6, `phase-1 §2.2`, ADR 0355
 - Dosyalar: kurulum doğrulama ve env yükleme, `apps/server/src/configured-server.ts`, `deploy/*`, çalışma alanı kilidi ve Compose testi
 - Kabul kriterleri: Yerel kurulum varsayılan kalır. Açıkça yapılandırılan S3 ve Azure sürücüleri tus aktarımını tamamlar ve yetkili imzalı indirme çalışır. Eksik seçili yapılandırma sessizce başka sağlayıcıya geçmez.
+- Doğrulama: RustFS ve Azurite ile iki gerçek HTTP ve PostgreSQL senaryosu geçti. Her iki sürücüde 8.388.611 bayt aktarım, eski ofsete 409, SHA-256, temizlik ve imzalı 206 sınandı. 12 yapılandırma testi, SDK API raporu ve ayrı Compose tarayıcı kurulumu geçti.
 
 ### P3-T05b2f — Geçici aktarım ve sahipsiz dosya temizliği
 - [x] Durum

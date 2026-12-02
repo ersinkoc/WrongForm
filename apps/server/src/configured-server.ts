@@ -25,9 +25,8 @@ import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFileAccessRoutes } from './services/files/file-access-routes.js'
 import { createFormMediaRoutes } from './services/files/form-media-routes.js'
 import { createRespondentMediaRoute } from './services/files/respondent-media-route.js'
-import { createObjectStagingStorage } from './services/files/object-staging.js'
+import { configuredUploadStorage } from './services/files/configured-storage.js'
 import { createLocalStorage } from './services/files/local-driver.js'
-import type { UploadStorage } from './services/files/upload-records.js'
 import { createRespondentUploadRoutes } from './services/files/upload-routes.js'
 import { startOrphanUploadCleanupWorker } from './services/files/upload-retention.js'
 import { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'
@@ -141,18 +140,6 @@ function readiness(database: DatabasePools, kernel: WrongformKernel, config: Wro
   }
 }
 
-function configuredUploadStorage(kernel: WrongformKernel, config: WrongformConfig): UploadStorage | undefined {
-  const { default: name, localRoot } = config.storage
-  if (name !== 'local' || localRoot === undefined) return
-  const adapter = kernel.registries.storage.get('storage-local/local')
-  if (!adapter || kernel.plugins.status(adapter.pluginId)?.state !== 'ready'
-    || !config.plugins.some(plugin => plugin.id === adapter.pluginId && plugin.trust === 'core')) return
-  const driver = adapter.create(adapter.configSchema.parse({ root: localRoot }))
-  if (driver.append) return { name, driver: { ...driver, append: driver.append.bind(driver) } }
-  if (driver.list) return { name, driver: createObjectStagingStorage(driver, driver.list.bind(driver)) }
-  throw new WfError('plugin.unavailable', 'The configured storage adapter cannot resume uploads')
-}
-
 function configuredFormProof(kernel: WrongformKernel, config: WrongformConfig, masterKey: Uint8Array) {
   if (!config.plugins.some(plugin => plugin.id === 'antiabuse' && plugin.trust === 'core')
     || kernel.plugins.status('antiabuse')?.state !== 'ready') return
@@ -212,7 +199,12 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
 
     const rateLimiter = createRateLimiter(database, { secret: masterKey })
     const deliveries = new EventDeliveries(database, new EventProcessor(outbox, consumers), queue)
-    const storage = configuredUploadStorage(kernel, config)
+    const storage = configuredUploadStorage(config.storage, name => {
+      const pluginId = `storage-${name}`
+      if (kernel.plugins.status(pluginId)?.state !== 'ready'
+        || !config.plugins.some(plugin => plugin.id === pluginId && plugin.trust === 'core')) return
+      return kernel.registries.storage.get(`${pluginId}/${name}`)
+    })
     const reportStagingCleanupFailure = () => hookLogger.warn({}, 'Private upload staging cleanup failed')
     const stagingCleanup = storage && createUploadStagingCleanup(database, storage)
     const base = { kernel, closeInfrastructure: close }

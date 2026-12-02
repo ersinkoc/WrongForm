@@ -489,9 +489,15 @@ importers:
       '@wrongform/plugin-notify-smtp':
         specifier: workspace:*
         version: link:../plugins/notify-smtp
+      '@wrongform/plugin-storage-azure':
+        specifier: workspace:*
+        version: link:../plugins/storage-azure
       '@wrongform/plugin-storage-local':
         specifier: workspace:*
         version: link:../plugins/storage-local
+      '@wrongform/plugin-storage-s3':
+        specifier: workspace:*
+        version: link:../plugins/storage-s3
 
   packages/builder-core:
     dependencies:

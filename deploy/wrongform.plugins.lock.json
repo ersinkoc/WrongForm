@@ -79,8 +79,20 @@
       "trust": "core",
       "permissions": []
     },
+    "storage-azure": {
+      "package": "@wrongform/plugin-storage-azure",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "storage-local": {
       "package": "@wrongform/plugin-storage-local",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
+    "storage-s3": {
+      "package": "@wrongform/plugin-storage-s3",
       "version": "0.1.0",
       "trust": "core",
       "permissions": []

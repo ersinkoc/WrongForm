@@ -106,3 +106,33 @@ test('reports environment keys and schema paths without putting raw environment 
     .rejects.toMatchObject({ code: 'validation.wrongform_config', message: 'Invalid WrongForm configuration',
       details: { paths: expect.arrayContaining([['masterKey']]) }, cause: undefined })
 })
+
+test('merges cloud storage configuration independently of the local store', async () => {
+  await writeFile(join(directory, 'wrongform.config.ts'), `export default ${JSON.stringify({
+    ...config, storage: { default: 'local', localRoot: '/private/files', s3: { bucket: 'fixtures', region: 'us-east-1' } },
+  })};`)
+  const result = await loadWrongformConfig({ directory, env: {
+    WRONGFORM_STORAGE_DEFAULT: 'azure',
+    WRONGFORM_STORAGE_S3_ENDPOINT: 'https://storage.example.test',
+    WRONGFORM_STORAGE_S3_FORCE_PATH_STYLE: 'true',
+    WRONGFORM_STORAGE_AZURE_CONTAINER: 'fixture-media',
+    WRONGFORM_STORAGE_AZURE_CONNECTION_STRING: 'fixture-connection',
+  } })
+  expect(result.storage).toEqual({
+    default: 'azure', localRoot: '/private/files',
+    s3: { bucket: 'fixtures', region: 'us-east-1', endpoint: 'https://storage.example.test', forcePathStyle: true },
+    azure: { container: 'fixture-media', connectionString: 'fixture-connection' },
+  })
+})
+
+test('reports the cloud config path without echoing connection secrets', async () => {
+  const credential = 'fixture-sensitive'
+  const reading = loadWrongformConfig({ directory, env: { ...minimumEnv,
+    WRONGFORM_STORAGE_S3_BUCKET: 'fixtures', WRONGFORM_STORAGE_S3_REGION: 'us-east-1',
+    WRONGFORM_STORAGE_S3_ENDPOINT: `https://user:${credential}@storage.example.test`,
+  } })
+  await expect(reading).rejects.toMatchObject({
+    code: 'validation.wrongform_config', details: { paths: [['storage', 's3', 'endpoint']] },
+  })
+  await reading.catch((error: unknown) => expect(JSON.stringify(error)).not.toContain(credential))
+})
