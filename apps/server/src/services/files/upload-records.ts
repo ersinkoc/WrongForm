@@ -12,6 +12,7 @@ export interface UploadStorage {
 
 const decimal = v.string().regex(/^\d+$/u).transform(Number)
 const sizeSchema = v.number().int().min(0).max(maxUploadSize)
+export const respondentFileIdSchema = v.string().regex(/^fil_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const uploadIdSchema = v.string().regex(/^upl_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const fileStateSchema = v.enum(['uploading', 'quarantined', 'clean', 'rejected', 'deleted'])
 const uploadRecordSchema = v.strictObject({
@@ -134,4 +135,16 @@ export async function terminateUpload(tx: SqlExecutor, respondent: StoredRespond
     UPDATE core.files SET status = 'deleted'
     WHERE tenant_id = $1 AND id = $2 AND owner_type = 'respondent_session' AND owner_id = $3
   `, [respondent.link.tenantId, record.fileId, respondent.session.id])
+}
+
+export async function removeRespondentAttachment(tx: SqlExecutor, respondent: StoredRespondent, fileId: string): Promise<void> {
+  const [removed] = await tx.query(`
+    UPDATE core.files f SET status = 'deleted'
+    FROM core.uploads u
+    WHERE f.tenant_id = $1 AND f.id = $2 AND f.owner_type = 'respondent_session'
+      AND f.owner_id = $3 AND f.respondent_session_id = $3 AND f.status IN ('clean','quarantined','deleted')
+      AND u.tenant_id = f.tenant_id AND u.owner_session_id = $3 AND u.file_id = f.id
+    RETURNING f.id
+  `, [respondent.link.tenantId, fileId, respondent.session.id])
+  if (!removed) throw new WfError('upload.not_found', 'The attachment was not found')
 }

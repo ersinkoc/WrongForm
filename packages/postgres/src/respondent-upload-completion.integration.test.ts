@@ -35,6 +35,9 @@ interface UploadFixture {
   readonly tenantId: string
   readonly storage: { readonly name: string; readonly driver: ReturnType<typeof createLocalStorage> }
   readonly token: string
+  readonly sessionId: string
+  readonly otherToken: string
+  readonly otherSessionId: string
 }
 
 async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFixture) => Promise<void>) {
@@ -55,7 +58,8 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
     await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
     const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' }) ?? expect.unreachable('Missing public link')
     const respondent = await startRespondentSession({ database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null })
-    if (respondent.kind !== 'started') return expect.unreachable('Missing respondent session')
+    const stranger = await startRespondentSession({ database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null })
+    if (respondent.kind !== 'started' || stranger.kind !== 'started') return expect.unreachable('Missing respondent session')
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} },
       enabledPluginIds: () => new Set(['upload-fixture']) })
     try {
@@ -72,7 +76,8 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
         security: { requests: kernel.requests }, rateLimiter: { consume: async () => ({ allowed: true, limit: 600, remaining: 600, resetAfterMs: 60_000 }) },
         routes: createRespondentUploadRoutes({ database, requests: kernel.requests, storage, completion: kernel }),
       })
-      await use({ app, pool, storage, tenantId, token: respondent.token })
+      await use({ app, pool, storage, tenantId, token: respondent.token, sessionId: respondent.session.id,
+        otherToken: stranger.token, otherSessionId: stranger.session.id })
     } finally { await kernel.stop() }
   }) } finally { await rm(root, { recursive: true, force: true }) }
 }
@@ -109,6 +114,24 @@ test.runIf(databaseEnabled)('pins the sanitized private bytes and outbox to the 
     const audit = await pool.query(`SELECT type, COUNT(*)::int AS count FROM core.outbox
       WHERE tenant_id = $1 AND type LIKE 'file.%' GROUP BY type ORDER BY type`, [tenantId])
     expect(audit).toEqual([{ type: 'file.accepted', count: 1 }, { type: 'file.rejected', count: 2 }, { type: 'file.uploaded', count: 4 }])
+  }))
+
+test.runIf(databaseEnabled)('releases a restored draft attachment by file ID without removing its private bytes', { timeout: 20_000 }, () =>
+  withUploadFixture(false, async ({ app, pool, storage, tenantId, token, sessionId, otherToken, otherSessionId }) => {
+    const uploaded = await app.fetch(createRequest(token, 'attachment', 'notes.txt', 'text/plain', Buffer.from('file')))
+    expect(uploaded.status).toBe(201)
+    const fileId = uploaded.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing attachment ID')
+    const remove = (bearer: string, respondent: string) => app.fetch(new Request(`${origin}/api/public/v1/sessions/${respondent}/attachments/${fileId}`, {
+      method: 'DELETE', headers: { Authorization: 'Bearer ' + bearer },
+    }))
+    expect((await remove(otherToken, otherSessionId)).status).toBe(404)
+    expect((await remove(otherToken, sessionId)).status).toBe(401)
+    expect((await remove(token, sessionId)).status).toBe(204)
+    expect((await remove(token, sessionId)).status).toBe(204)
+    const [stored] = await pool.query('SELECT storage_key, status FROM core.files WHERE tenant_id = $1 AND id = $2', [tenantId, fileId])
+    expect(stored?.status).toBe('deleted')
+    const key = typeof stored?.storage_key === 'string' ? stored.storage_key : expect.unreachable('Missing private storage key')
+    expect(await storage.driver.head(key)).toEqual({ size: 4 })
   }))
 
 function interruptPart(url: string, headers: Readonly<Record<string, string>>, chunkSize: number): Promise<void> {

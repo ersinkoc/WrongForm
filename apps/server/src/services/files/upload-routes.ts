@@ -2,11 +2,11 @@ import { v } from '@oxog/vld'
 import { toProblem, WfError, type DatabasePools, type RequestContextStore, type WrongformKernel } from '@wrongform/kernel'
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
-import { locateRespondentSession, unavailableRespondentSession, withLocatedRespondentSession } from '../respondent/session-access.js'
+import { locateRespondentSession, unavailableRespondentSession, withLocatedRespondentSession, withRespondentSession } from '../respondent/session-access.js'
 import { createUploadFinalizer, type UploadCompletion } from './upload-finalize.js'
 import { readUploadChunk } from './tus-body.js'
 import { parseTusCreation, parseTusPatch, requireTusVersion, tusCapabilities, TusProtocolError, tusVersion } from './tus-protocol.js'
-import { appendUpload, readUploadRecord, reserveUpload, terminateUpload, uploadIdSchema, type UploadStorage } from './upload-records.js'
+import { appendUpload, readUploadRecord, removeRespondentAttachment, reserveUpload, respondentFileIdSchema, terminateUpload, uploadIdSchema, type UploadStorage } from './upload-records.js'
 
 const path = '/api/public/v1/uploads'
 const resource = `${path}/{id}` as const
@@ -160,6 +160,25 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
         })
         return new Response(null, { status: 204, headers: privateHeaders() })
       }),
+    },
+    {
+      path: '/api/public/v1/sessions/{id}/attachments/{fileId}', method: 'delete',
+      operationId: 'removeRespondentAttachment', summary: 'Remove a completed attachment from the form session', rateLimit,
+      parameters: [
+        { in: 'path', name: 'id', required: true, schema: respondentSessionIdSchema },
+        { in: 'path', name: 'fileId', required: true, schema: respondentFileIdSchema },
+      ],
+      responses: {
+        204: { description: 'Attachment removed' }, 401: { description: 'Invalid form session' },
+        404: { description: 'Attachment does not belong to this session' }, 410: { description: 'Closed form link' },
+      },
+      async handler({ request, params }) {
+        const id = respondentSessionIdSchema.parse(params.id)
+        const fileId = respondentFileIdSchema.parse(params.fileId)
+        await withRespondentSession(database, id, request.headers.get('authorization'), requests.require().now,
+          (tx, respondent) => removeRespondentAttachment(tx, respondent, fileId))
+        return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
+      },
     },
   ]
 }
