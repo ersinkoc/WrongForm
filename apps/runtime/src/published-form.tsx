@@ -3,6 +3,8 @@ import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createPublishedRendererEngine, createRuntimeRegistry, FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import type { FormSchema, RespondentBootstrap } from '@wrongform/sdk'
+import { DraftStatusBar } from './draft-runtime.js'
+import type { DraftSession } from './draft-runtime.js'
 import { createRuntimeTranslation } from './runtime-messages.js'
 import { Wizard } from './wizard.js'
 
@@ -51,7 +53,11 @@ const uploads: FormViewProps['uploads'] = {
 }
 const dataSource: FormViewProps['dataSource'] = async () => { throw new Error('The data source is unavailable') }
 
-export function PublishedFields({ form, title }: { readonly form: PublishedForm; readonly title: string }) {
+export function PublishedFields({ form, title, session }: {
+  readonly form: PublishedForm
+  readonly title: string
+  readonly session: DraftSession
+}) {
   const view = { schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads, dataSource }
   return <main className="mx-auto grid max-w-[46rem] gap-5 px-4 py-8 sm:px-8 sm:py-12">
     <h1 className="m-0 min-w-0 text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl">{title}</h1>
@@ -62,5 +68,6 @@ export function PublishedFields({ form, title }: { readonly form: PublishedForm;
       <div className="min-w-0 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:p-7">
         <FormView mode="fill" {...view} />
       </div>}
+    {form.schema.settings.saveAndResume.enabled && !form.hasUnavailableFields && <DraftStatusBar form={form} session={session} />}
   </main>
 }

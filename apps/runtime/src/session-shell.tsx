@@ -111,5 +111,7 @@ export function SessionShell({ started }: { readonly started: Promise<RuntimeSta
     <h1 className="m-0 text-2xl font-semibold">{result.message}</h1>
     {result.retry !== false && <Button className="justify-self-start" onClick={() => window.location.reload()}>{messages().retry}</Button>}
   </main>
-  return <PublishedFields form={result.form} title={result.started.bootstrap.form.title} />
+  const { sessionToken, bootstrap } = result.started
+  return <PublishedFields form={result.form} title={bootstrap.form.title}
+    session={{ id: bootstrap.session.id, token: sessionToken, hasSavedDraft: bootstrap.draft !== undefined }} />
 }

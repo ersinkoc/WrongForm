@@ -17,6 +17,12 @@ const runtimeMessages = {
     'wizard.invalid': 'Check the highlighted answers to continue.',
     'wizard.stalled': 'The next step could not be opened.',
     'wizard.empty': 'There are no steps to complete.',
+    'draft.pending': 'Changes pending',
+    'draft.saving': 'Saving draft…',
+    'draft.saved': 'Draft saved',
+    'draft.offline': 'Offline. Keep this tab open to save when you reconnect.',
+    'draft.failed': 'Your changes could not be saved.',
+    'draft.retry': 'Try saving again',
   },
   tr: {
     'form.unsupportedField': 'Bu alan şu anda gösterilemiyor.',
@@ -32,6 +38,12 @@ const runtimeMessages = {
     'wizard.invalid': 'Devam etmek için işaretli yanıtları kontrol edin.',
     'wizard.stalled': 'Sonraki adım açılamadı.',
     'wizard.empty': 'Doldurulacak adım bulunmuyor.',
+    'draft.pending': 'Değişiklikler kaydedilecek',
+    'draft.saving': 'Taslak kaydediliyor…',
+    'draft.saved': 'Taslak kaydedildi',
+    'draft.offline': 'Çevrimdışısınız. Yeniden bağlanınca kaydetmek için bu sekmeyi açık tutun.',
+    'draft.failed': 'Değişiklikler kaydedilemedi.',
+    'draft.retry': 'Kaydetmeyi tekrar dene',
   },
 }
 

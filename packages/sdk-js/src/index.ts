@@ -89,7 +89,7 @@ type PlatformTenantInput = Pick<PlatformTenant, 'slug' | 'name' | 'planId'> & (
   | { readonly ownerEmail: string; readonly ownerUserId?: never }
 )
 interface PlatformTenantPatch { readonly name?: string; readonly planId?: string; readonly status?: Exclude<PlatformTenant['status'], 'deleted'> }
-interface SendOptions { readonly headers?: Record<string, string>; readonly acceptStatus?: number }
+interface SendOptions { readonly headers?: Record<string, string>; readonly acceptStatus?: number; readonly keepalive?: boolean }
 interface RoleInput { readonly name: string; readonly permissions: readonly string[] }
 interface WorkspaceInput { readonly name: string; readonly parentId: string }
 interface GrantInput { readonly principalType: 'user' | 'role'; readonly principalId: string; readonly permissions: readonly string[] }
@@ -107,7 +107,7 @@ function withCursor(path: string, cursor?: string | null) {
 
 export function createWrongformRequest(options: WrongformClientOptions = {}) {
   return async function send(path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', input?: object, signal?: AbortSignal,
-    { headers: extra, acceptStatus }: SendOptions = {}): Promise<Response> {
+    { headers: extra, acceptStatus, keepalive }: SendOptions = {}): Promise<Response> {
     const headers = new Headers({ Accept: 'application/json' })
     const respondent = path.startsWith('/api/public/v1/')
     const csrf = method !== 'GET' && !respondent ? options.csrfToken?.() : undefined
@@ -118,7 +118,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const request = options.fetch ?? globalThis.fetch
     const response = await request(respondent || path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
       method, headers, credentials: respondent ? 'omit' : 'same-origin', cache: 'no-store', redirect: 'error',
-      ...(signal && { signal }), ...(input && { body: JSON.stringify(input) }),
+      ...(signal && { signal }), ...(keepalive && { keepalive: true }), ...(input && { body: JSON.stringify(input) }),
     })
     if (response.ok || response.status === acceptStatus) return response
     const problem = problemSchema.safeParse(await response.json().catch(() => null))
@@ -152,8 +152,9 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     async read(id: string, token: string, signal?: AbortSignal) {
       return respondentBootstrap.parse(await (await send(session(id), 'GET', undefined, signal, bearer(token))).json())
     },
-    async saveDraft(id: string, token: string, draft: RespondentDraft, signal?: AbortSignal) {
-      await send(session(id) + '/draft', 'PUT', draft, signal, bearer(token))
+    async saveDraft(id: string, token: string, draft: RespondentDraft, signal?: AbortSignal,
+      { keepalive = false }: { readonly keepalive?: boolean } = {}) {
+      await send(session(id) + '/draft', 'PUT', draft, signal, { ...bearer(token), keepalive })
     },
   }
 }

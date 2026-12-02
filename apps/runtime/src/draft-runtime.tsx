@@ -1,0 +1,61 @@
+import { v } from '@oxog/vld'
+import { createRespondentClient } from '@wrongform/sdk'
+import type { JsonValue } from '@wrongform/sdk'
+import { Button } from '@wrongform/ui'
+import { useEffect, useRef, useState } from 'react'
+import { createDraftAutosave } from './draft-autosave.js'
+import type { DraftStatus } from './draft-autosave.js'
+import type { PublishedForm } from './published-form.js'
+
+const draftValues = v.record(v.json<JsonValue>())
+
+export interface DraftSession {
+  readonly id: string
+  readonly token: string
+  readonly hasSavedDraft: boolean
+}
+
+export function DraftStatusBar({ form: { engine, t }, session }: { readonly form: PublishedForm; readonly session: DraftSession }) {
+  const { id, token, hasSavedDraft } = session
+  const writer = useRef<ReturnType<typeof createDraftAutosave> | undefined>(undefined)
+  const [status, setStatus] = useState<DraftStatus | null>(hasSavedDraft ? 'saved' : null)
+
+  useEffect(() => {
+    const client = createRespondentClient()
+    let page = engine.getNavigation().current
+    const autosave = createDraftAutosave({
+      read: () => ({ pageId: page ?? null, values: draftValues.parse(engine.getState().values) }),
+      online: () => navigator.onLine,
+      send: (draft, keepalive) => client.saveDraft(id, token, draft, undefined, { keepalive }),
+      status: setStatus,
+    })
+    writer.current = autosave
+    const unsubscribe = engine.subscribe(changes => {
+      const current = changes.pages?.length ? engine.getNavigation().current : page
+      const moved = current !== page
+      page = current
+      if (moved || changes.values.length) autosave.markDirty(moved)
+    })
+    const reconnect = () => { void autosave.flush() }
+    const visibility = () => { void autosave.flush(document.visibilityState === 'hidden') }
+    const hide = () => { void autosave.flush(true) }
+    window.addEventListener('online', reconnect)
+    window.addEventListener('offline', reconnect)
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('pagehide', hide)
+    return () => {
+      unsubscribe()
+      autosave.dispose()
+      writer.current = undefined
+      window.removeEventListener('online', reconnect)
+      window.removeEventListener('offline', reconnect)
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pagehide', hide)
+    }
+  }, [engine, id, token])
+
+  return <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{status && t('draft.' + status)}</p>
+    {status === 'failed' && <Button variant="ghost" onClick={() => { void writer.current?.flush() }}>{t('draft.retry')}</Button>}
+  </div>
+}

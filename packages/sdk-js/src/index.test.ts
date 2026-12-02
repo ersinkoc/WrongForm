@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { emptySchema, newId } from '@wrongform/schema'
-import { createWrongformClient, createWrongformRequest, csrfFromCookie, readFormJson } from './index.js'
+import { createRespondentClient, createWrongformClient, createWrongformRequest, csrfFromCookie, readFormJson } from './index.js'
 
 test('lists forms with encoded search, status, cursor and tenant context', async () => {
   const form = { id: 'frm_fixture', workspaceId: 'ws_fixture', slug: 'request', title: 'Request', status: 'draft', draftRev: 4,
@@ -173,4 +173,15 @@ test('reads SMTP setup availability and sends the pair only in the setup request
   expect(request?.method).toBe('POST')
   expect(new Headers(request?.headers).get('x-wf-setup-key')).toBe('fixture-key')
   expect(request?.body).toBe(JSON.stringify(input))
+})
+
+test('keeps the respondent draft PUT alive with its bearer header and no cookies', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }))
+  const client = createRespondentClient({ fetch })
+  const draft = { pageId: 'pg_fixture', values: { answer: 'Saved' } }
+  await client.saveDraft('rs_fixture', 'fixture-proof', draft, undefined, { keepalive: true })
+  const [path, request] = fetch.mock.calls[0] ?? []
+  expect(path).toBe('/api/public/v1/sessions/rs_fixture/draft')
+  expect(request).toMatchObject({ method: 'PUT', keepalive: true, credentials: 'omit', body: JSON.stringify(draft) })
+  expect(new Headers(request?.headers).get('authorization')).toBe('Bearer fixture-proof')
 })

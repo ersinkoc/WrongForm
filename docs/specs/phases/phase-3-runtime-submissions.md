@@ -61,7 +61,7 @@ interface RuntimeBootstrap {
 
 - Sunucu, form URL'sine minimal bir HTML döner: CSP nonce'lu, import map'li, kritik CSS'li, `<div id="wf-root">`. Uygulama bundle'ı oturumu başlatır, bootstrap'ı alır, eklenti `runtime` entry'lerini yükler, `createFormEngine` ile engine'i kurar, renderer'ı `mode: 'fill'` ile çizer.
 - Wizard: Form motoru sonraki adımı ve gerçek geri dönüş geçmişini belirler. İlerleme görünür sayfaları gösterir (`bar`, `steps`, `none`). Doğrulama hatasında odak ilk hatalı kontrole gider. Son adım isteğe bağlı olarak geçerli ziyaret sırasını salt okunur özetler. Gönderim P3-T07 ile açılır. Bkz. [ADR 0319](../../adr/0319-respondent-wizard.md).
-- Otomatik kayıt; çevrimdışıyken değişiklikler bellekte tutulur ve bağlantı gelince gönderilir; sayfa kapatılırken `navigator.sendBeacon` ile son draft.
+- Etkin taslaklar son düzenlemeden 2 sn sonra ve sayfa değişiminde hemen kaydedilir. Çevrimdışı değişiklikleri sekme belleğinde kalır ve bağlantı dönünce sırayla kaydedilir. Gizlenme ve kapanışta sığan bekleyen taslak bearer başlıklı `fetch(keepalive)` ile kaydedilmeye çalışılır. Bkz. [ADR 0321](../../adr/0321-respondent-autosave.md).
 - Hata yönetimi: sunucu doğrulama hataları alanlara eşlenir; ilk hatalı alana focus ve ekran okuyucuya özet duyurusu (`aria-live`).
 - Erişilebilirlik ve performans hedefleri: `00 §6`.
 - Yüklenen eklenti bundle'ları yalnızca bootstrap'taki liste; bilinmeyen tip için "bu alan şu anda gösterilemiyor" yer tutucusu ve form gönderimi engellenir. Uygun olmayan başka paket sürümü yüklenmez. Bkz. [ADR 0318](../../adr/0318-unavailable-published-fields.md).
@@ -426,7 +426,7 @@ interface ThemeTokens {
 - Dosyalar: Runtime HTML ve React açılışı, SDK, PostgreSQL/Chromium testi
 - İş: Bağlantı önizleme ve açık onay, mevcut taslak adımından doldurmaya devam.
 - Kabul kriterleri: GET ve HEAD kanıtı tüketmez. Açık onay ilk yayın ve taslağın geçerli adımını açar. Tüketilen kanıt adres çubuğundan çıkarılır. Süresi bitmiş bağlantı anlaşılır hata gösterir.
-- Doğrulama: 11 motor ve PostgreSQL/Chromium testi, 1.704 genel test ve SDK API raporu geçti.
+- Doğrulama: 11 motor ve PostgreSQL/Chromium testi, 1.705 genel test ve SDK API raporu geçti.
 
 ### P3-T02e — Dolduran doğrulama kodu
 - [ ] Durum
@@ -498,9 +498,30 @@ interface ThemeTokens {
 
 ### P3-T03c — Doldurma deneyimi ve performans
 - [ ] Durum
-- Bağımlılık: P3-T03b, P3-T02
+- Bağımlılık: P3-T02, P3-T03c1, P3-T03c2, P3-T03c3
 - Referans: §2.3, `00 §6`
 - İş: Otomatik kayıt, çevrimdışı tampon, devam, dil, tema, hata/odak, doğrulama ve veri kaynakları. Erişilebilirlik ve yükleme hedefleri.
+
+### P3-T03c1 — Otomatik taslak kaydı ve bağlantı dönüşü
+- [x] Durum
+- Bağımlılık: P3-T03b, P3-T02c
+- Referans: §2.3, `07 §4.5`, ADR 0321
+- Dosyalar: Runtime taslak kaydı ve durum göstergesi, SDK ve Chromium testleri
+- İş: Değer değişiminden sonra bekle, gezinmede hemen kaydet. Çevrimdışı düzenlemeyi bellekte tut, ağ geldiğinde son taslağı gönder.
+- Kabul kriterleri: Yalnız etkin devam özelliği ve tam alan katkısı olan formlar yazılır. Eşzamanlı yazmalar sıraya girer. Çevrimdışı düzenleme kaybolmadan son sayfa ve değer geri gelir. Uygun son yazma bearer ile arka planda gönderilir.
+- Doğrulama: 18 hedef SDK, kayıt ve PostgreSQL/Chromium testi, 1.709 genel test ve SDK API raporu geçti.
+
+### P3-T03c2 — E-postayla devam etme arayüzü
+- [ ] Durum
+- Bağımlılık: P3-T03c1, P3-T02d
+- Referans: §2.2, §2.3, `07 §4.5`, ADR 0320
+- İş: E-posta girişini göster, son taslağı kaydet ve devam adresini gönder. Gönderim durumunu yerelleştir.
+
+### P3-T03c3 — Dil, tema, istemci katkıları ve kalite hedefleri
+- [ ] Durum
+- Bağımlılık: P3-T03c1, P3-T02
+- Referans: §2.3, `00 §6`
+- İş: Dil, tema, hata/odak, uzak doğrulama ve veri kaynakları. Erişilebilirlik ve yükleme hedefleri.
 
 ### P3-T04 — `antiabuse` eklentisi
 - [ ] Durum

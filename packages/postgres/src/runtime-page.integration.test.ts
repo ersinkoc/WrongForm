@@ -27,16 +27,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     const date = field('needed_on', 'Needed on', 'date')
     const delivery = { ...field('delivery', 'Delivery method', 'radio'), logic: { required: true },
       props: { options: [{ value: 'pickup', label: { en: 'Office pickup' } }] } }
+    const notes = field('notes', 'Delivery notes')
     const skipped = field('skipped', 'Skipped answer')
     const hidden = field('hidden', 'Hidden answer')
     const end = newId('pg')
-    const fields = mode === 'wizard' ? [request, teamField, date, delivery, skipped, hidden] : [request, teamField, date]
+    const fields = mode === 'wizard' ? [request, teamField, date, delivery, notes, skipped, hidden] : [request, teamField, date]
     const pages = mode === 'wizard' ? [
       { id: newId('pg'), title: { en: 'Request details' }, children: [request.id],
         next: [{ when: 'request == "Standing desk"', goto: end }] },
       { id: newId('pg'), title: { en: 'Alternate request' }, children: [skipped.id] },
       { id: newId('pg'), title: { en: 'Hidden details' }, visible: 'false', children: [hidden.id] },
-      { id: end, title: { en: 'Delivery details' }, children: [teamField.id, date.id, delivery.id] },
+      { id: end, title: { en: 'Delivery details' }, children: [teamField.id, date.id, delivery.id, notes.id] },
     ] : base.pages.map(page => ({ ...page, children: fields.map(node => node.id) }))
     const schema = { ...base, nodes: Object.fromEntries(fields.map(node => [node.id, node])), pages,
       settings: { ...base.settings, mode, ...(mode === 'wizard' && {
@@ -122,6 +123,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         const saved = v.object({ sessionToken: v.string(), bootstrap: v.object({ session: v.object({ id: v.string() }) }) })
           .parse(await (await firstSession).json())
         const requestField = page.getByRole('textbox', { name: 'Request' })
+        const storedDraft = () => pool.query(
+          'SELECT current_page_id, values FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2',
+          [tenantId, saved.bootstrap.session.id],
+        )
+        const draftSaved = page.getByRole('status').filter({ hasText: 'Draft saved' })
         const next = page.getByRole('button', { name: 'Continue' })
         const back = page.getByRole('button', { name: 'Back', exact: true })
         if (mode === 'wizard') {
@@ -141,6 +147,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           await browserExpect(page.getByRole('heading', { name: 'Delivery details' })).toBeVisible()
           await browserExpect(page.locator('[aria-current="step"]')).toHaveText('Delivery details')
           await browserExpect(page.getByRole('textbox', { name: 'Skipped answer' })).toHaveCount(0)
+          await browserExpect(draftSaved).toBeVisible()
+          expect(await storedDraft()).toEqual([expect.objectContaining({ current_page_id: end,
+            values: expect.objectContaining({ request: 'Standing desk' }) })])
+          await context.setOffline(true)
+          const deliveryNotes = page.getByRole('textbox', { name: 'Delivery notes' })
+          await deliveryNotes.fill('Leave at reception')
+          await browserExpect(page.getByText('Offline. Keep this tab open to save when you reconnect.')).toBeVisible()
+          expect(await storedDraft()).not.toEqual([expect.objectContaining({ values: expect.objectContaining({ notes: 'Leave at reception' }) })])
+          await context.setOffline(false)
+          await browserExpect(draftSaved).toBeVisible()
+          expect(await storedDraft()).toEqual([expect.objectContaining({ current_page_id: end,
+            values: expect.objectContaining({ notes: 'Leave at reception' }) })])
           await browserExpect(requestField).toHaveCount(0)
           await back.click()
           await browserExpect(requestField).toHaveValue('Standing desk')
@@ -166,6 +184,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           await browserExpect(page.getByRole('heading', { name: 'Alternate request' })).toHaveCount(0)
           await page.getByRole('button', { name: 'Back to form' }).click()
           await browserExpect(page.getByRole('heading', { name: 'Delivery details' })).toBeVisible()
+          await browserExpect(draftSaved).toBeVisible()
+        } else {
+          await browserExpect(draftSaved).toHaveCount(0)
+          expect(await storedDraft()).toEqual([])
         }
         expect(await page.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
         expect(html).toContain('@wrongform/plugin-core-fields/runtime')
