@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, invalidValidatorExpressions, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, invalidValidatorExpressions, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -10,6 +10,7 @@ import { FieldDataKey } from './field-key.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
 import type { FieldAction } from './field-panels.js'
 import type { FieldSpan } from './field-resize.js'
+import { FieldTypeSettings } from './field-type.js'
 import { FormLanguages } from './form-languages.js'
 import { languageName } from './language-name.js'
 import type { OutlineEntry } from './outline.js'
@@ -413,6 +414,13 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     }} />
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}
     properties={properties} definition={definition} logic={logic} validation={validation} fieldData={engineRegistry.fieldData}
+    fieldType={selected?.kind === 'field' && <FieldTypeSettings field={selected} fields={fields} locale={locale} t={t}
+      apply={(original, choice) => {
+        const result = planFieldType(store.getSnapshot().schema, original, choice, registry, engineRegistry)
+        if ('error' in result) return result.error
+        if (result.ops.length) save(result.ops, t('builder.applyFieldType'))
+        return null
+      }} />}
     dataKey={selected && 'key' in selected && <FieldDataKey fieldKey={selected.key} published={published || publishedDuringSession} t={t}
       apply={(original, value) => {
         const result = planFieldKey(store.getSnapshot().schema, selected.id, original, value, engineRegistry)

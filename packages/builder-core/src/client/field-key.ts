@@ -1,9 +1,9 @@
-import { analyzeForm } from '@wrongform/engine'
 import type { EngineRegistry } from '@wrongform/engine'
 import { dataKeySchema } from '@wrongform/schema'
 import type { FormSchema, Node, NodeId, Text } from '@wrongform/schema'
 import type { FormPath, NodePath, Op, PagePath } from '../ops/types.js'
 import { rewriteExpression, rewriteNode, rewriteText } from './clipboard-expressions.js'
+import { introducesAnalysisErrors } from './draft-diagnostics.js'
 
 export type FieldKeyError = 'invalid' | 'duplicate' | 'conflict' | 'references'
 type Confirmation = FormSchema['submit']['confirmation']
@@ -26,12 +26,6 @@ function nodeScopes(schema: FormSchema): ReadonlyMap<NodeId, readonly NodeId[]> 
 
 function changed(before: unknown, after: unknown): boolean {
   return JSON.stringify(before) !== JSON.stringify(after)
-}
-
-function diagnostics(schema: FormSchema, registry: EngineRegistry): readonly string[] {
-  const result = analyzeForm(schema, registry)
-  return (result.success ? result.data.diagnostics : result.error).filter(issue => issue.severity === 'error')
-    .map(({ code, path, message }) => JSON.stringify([code, path, message]))
 }
 
 function nodeWrites(original: Node, updated: Node): Op[] {
@@ -105,8 +99,7 @@ export function planFieldKey(
     ops.push(...nodeWrites(current, updated))
   }
   const next = { ...schema, nodes, ...(owner === undefined && rootExpressions(schema, bind([]))) }
-  const prior = new Set(diagnostics(schema, registry))
-  if (diagnostics(next, registry).some(issue => !prior.has(issue))) return { error: 'references' }
+  if (introducesAnalysisErrors(schema, next, registry)) return { error: 'references' }
   if (owner === undefined) {
     const pageFields = ['title', 'description', 'visible', 'next'] as const
     for (const [index, original] of schema.pages.entries()) {

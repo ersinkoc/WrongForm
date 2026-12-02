@@ -1036,6 +1036,62 @@ async function checkFieldKey(page: Page, canvas: Locator, saved: Locator, remote
   return { [number.id]: { key: number.key }, [text.id]: { logic: { visible: `${number.key} > 3` } } }
 }
 
+async function checkFieldType(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const initial = await savedEditorDraft(remote)
+  const [text, number] = initial.schema.pages[0]?.children.map(id => initial.schema.nodes[id]) ?? []
+  if (text?.kind !== 'field' || number?.kind !== 'field') expect.unreachable('Expected the text and number fields')
+  expect(await remote.submit({ txId: newId('tx'), baseRev: Number(initial.rev), source: 'user', ops: [
+    { opId: newId('op'), op: { kind: 'node.set', nodeId: text.id, path: ['props'], value: { maxLength: 24, mask: '##', transform: 'none' } } },
+    { opId: newId('op'), op: { kind: 'node.set', nodeId: text.id, path: ['label', 'en'], value: 'Intake details' } },
+    { opId: newId('op'), op: { kind: 'node.set', nodeId: text.id, path: ['layout', 'span'], value: 8 } },
+    { opId: newId('op'), op: { kind: 'node.set', nodeId: number.id, path: ['logic', 'visible'], value: `${text.key} > "A"` } },
+  ] }, AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { rejected: [] } })
+  await page.reload()
+  const card = canvas.locator(`[data-node-id="${text.id}"]`)
+  await card.click()
+  const open = page.getByRole('button', { name: 'Change field type', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Change field type', exact: true })
+  const select = dialog.getByRole('combobox', { name: 'New field type', exact: true })
+  const apply = dialog.getByRole('button', { name: 'Apply field type', exact: true })
+  const choose = async (label: string) => {
+    await open.click()
+    await select.fill(label)
+    await page.getByRole('option', { name: label, exact: true }).click()
+    await apply.click()
+  }
+  const previous = await savedEditorDraft(remote)
+  await choose('Long text')
+  await browserExpect(dialog).toHaveCount(0)
+  await browserExpect(open).toBeFocused()
+  const expected = { type: 'core-fields/textarea', key: text.key, label: { en: 'Intake details' },
+    layout: { span: 8 }, props: { rows: 4, autoGrow: false, maxLength: 24 } }
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[text.id]).toMatchObject(expected)
+  const changed = await savedEditorDraft(remote)
+  expect(changed.schema.nodes[text.id]?.props).toEqual(expected.props)
+  expect(changed.rev).toBe(previous.rev + 1n)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[text.id]).toEqual(previous.schema.nodes[text.id])
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[text.id]).toEqual(changed.schema.nodes[text.id])
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  const answer = page.getByRole('textbox', { name: 'Intake details', exact: true })
+  await browserExpect(answer).toHaveAttribute('maxlength', '24')
+  expect(await answer.evaluate(element => element.tagName)).toBe('TEXTAREA')
+
+  await page.getByRole('tab', { name: 'Design', exact: true }).click()
+  await card.click()
+  const beforeFailure = await savedEditorDraft(remote)
+  await choose('Number')
+  await browserExpect(dialog.getByText('An existing rule needs this field’s current answer type.', { exact: true })).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(beforeFailure.rev)
+  expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
@@ -1047,6 +1103,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'preview scenarios'], ['vite', 'preview scenarios'],
   ['production', 'preview visibility'], ['vite', 'preview visibility'],
   ['production', 'field key'], ['vite', 'field key'],
+  ['production', 'field type'], ['vite', 'field type'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -1180,6 +1237,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
             const published = await checkFieldKey(page, canvas, draft, remote)
             const [version] = await pool.query('SELECT schema FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])
             expect(version?.schema).toMatchObject({ nodes: published })
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'field type') {
+            await checkFieldType(page, canvas, draft, remote)
             expect(errors).toEqual([])
             return
           }

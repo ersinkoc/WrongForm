@@ -1,4 +1,4 @@
-import { Builder, createWebSocketBuilderTransport, parseBuilderField, parseBuilderValidator, previewScenarioScope } from '@wrongform/builder-react'
+import { Builder, createWebSocketBuilderTransport, parseBuilderField, parseBuilderValidator, previewScenarioScope, resolveNodeVersion } from '@wrongform/builder-react'
 import type { BuilderField, BuilderProps } from '@wrongform/builder-react'
 import { WrongformApiError } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
@@ -49,7 +49,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
     return { form, fields, validators, draft: draft.data, modules,
       registry(type: string, version: number) {
         const definition = modules.fields.get(type)
-        return entries.get(type)?.version === version && definition?.version === version ? definition : undefined
+        return definition && entries.get(type)?.version === definition.version ? resolveNodeVersion(definition, version) : undefined
       },
     }
   }, [client, id, transport])

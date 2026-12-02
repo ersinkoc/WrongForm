@@ -132,7 +132,7 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldData, references, highlightReference, checkExpressions, save, t }: WfxReferenceProps & {
+export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, references, highlightReference, checkExpressions, save, t }: WfxReferenceProps & {
   readonly node: Node | undefined
   readonly label: string
   readonly properties: readonly BuilderProperty[] | undefined
@@ -140,6 +140,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   readonly logic: ReactNode
   readonly validation: ReactNode
   readonly dataKey: ReactNode
+  readonly fieldType: ReactNode
   readonly fieldData: FieldData | undefined
   readonly checkExpressions: (props: Node['props']) => string | undefined
   readonly save: (ops: readonly Op[], label: string) => void
@@ -152,6 +153,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   const widths = [...new Set([...sizes, span])].sort((a, b) => a - b)
   const general = <div className="grid min-w-0 gap-5">
     <FieldTextEditor key={node.id} node={node} label={label} locale={locale} save={save} t={t} />
+    {fieldType}
     {dataKey}
     <div className={styles.inspectorSection}>
       <h3>{t('builder.layout')}</h3>

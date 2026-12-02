@@ -99,7 +99,7 @@ Uzak geçmiş `{ rev, txId, opId, op }` kayıtlarından oluşur ve `baseRev + 1`
 - `POST /forms/:id/ops` ve WebSocket `tx` mesajı aynı `drafts.submitTransaction(formId, tx, actor)` fonksiyonuna gider.
 - Form satırı tenant kapsamında kilitlenir. `form_transactions` tekrar teslimi saptar. Sunucu geçerli taslaktan art arda kaydedilmiş ters op'larla `baseRev` şemasına döner ve aynı `builder-core` dönüşümünü kullanır. `form.ops.beforeApply` sonrasında kabul edilen op'lar baştan uygulanır. Op satırları, işlem makbuzu ve yeni taslak tek DB transaction'ında yazılır. `pg_notify('wf_form', '<formId>:<rev>')` aynı transaction içinde çağrılır ve commit'te teslim edilir.
 - `baseRev` veya `sinceRev` sunucudan ilerideyse, 1.000 revizyondan fazla gerideyse, geçmiş eksikse veya bir işlem grubunun ortasına denk geliyorsa `409 conflict.resync_required` döner. Uygulanmış veya tamamen reddedilmiş işlem grubunun makbuzu aynı doğrulanmış aktöre ilk sonucu döndürür.
-- Tenant'a etkin eklentiler mevcut DB transaction'ında çözülür. Alan tipi doğrulaması kayıtlı tam tip ve sürümle yapılır. Hook, mevcut op kimliklerini ve sırasını koruyarak op gövdesini değiştirebilir. Bir hook hatası tüm yazımı geri alır. Bkz. [ADR 0137](../../adr/0137-persisted-draft-transactions.md).
+- Tenant'a etkin eklentiler mevcut DB transaction'ında çözülür. Alan tipi doğrulaması kayıtlı tip ve sürümle yapılır. Eski sürüm, mevcut eklenti göçüyle doğrulanabiliyorsa taslak işlemleri bu prop'ları saklayabilir. Hook, mevcut op kimliklerini ve sırasını koruyarak op gövdesini değiştirebilir. Bir hook hatası tüm yazımı geri alır. Bkz. [ADR 0137](../../adr/0137-persisted-draft-transactions.md) ve [ADR 0243](../../adr/0243-change-field-type.md).
 - `mode: 'compensation'`, form satırı kilitliyken `baseRev` eşitliği ister. Araya işlem girdiyse `revision_changed` ret makbuzu yazılır. Hook böyle bir grubu veto edebilir. Op gövdesini değiştirirse grup `compensation_modified` ile reddedilir. Bkz. [ADR 0143](../../adr/0143-builder-undo-redo.md).
 - Op log kırpma: kurulumda açılırsa, en son yayının kapsadığı ve son 1.000 revizyonun dışında kalan 30 günden eski tam işlem grupları `form_ops`'un başından silinir. Makbuzlar, yayın sürümleri ve güncel taslak korunur. Bkz. [ADR 0139](../../adr/0139-draft-history-retention.md).
 
@@ -195,6 +195,7 @@ interface BuilderStore {
 - **Alan seçenekleri:** Etkin tip ve sürümün katalog şeması temel denetimleri oluşturur. Alan seçenekleri bir bütün olarak vld ile doğrulanır ve tek taslak işlemiyle kaydolur. Bkz. [ADR 0171](../../adr/0171-scalar-field-options-in-inspector.md).
 - **Doğrulama:** Cevap alanı için uyumlu yerel doğrulayıcı seç, parametre ve isteğe bağlı mesajı düzenle. Kurallar ekleme, düzenleme ve kaldırmadan sonra geri alınabilir. Eşzamanlı düzenleme mevcut listeyi korur. Bkz. [ADR 0234](../../adr/0234-edit-field-validators.md).
 - **Veri anahtarı:** Cevap ve tekrar anahtarı Genel ayarlardan düzenlenir. Doğrudan WFX başvuruları aynı kayıtta güncellenir. Yayımlanmış form için yayın uyarısı gösterilir. Bkz. [ADR 0242](../../adr/0242-rename-form-data-key.md).
+- **Alan tipi:** Cevap alanının tipi Genel ayarlardan değiştirilebilir. Geçerli ortak seçenekler, veri anahtarı ve etiket korunur. Bkz. [ADR 0243](../../adr/0243-change-field-type.md).
 - **Doğrulama koşulu:** İsteğe bağlı koşulu alan ve karşılaştırma seçerek veya WFX ile ayarla. Boş koşul her zaman uygulanır. Bkz. [ADR 0235](../../adr/0235-conditional-field-validation.md).
 - **Hesaplanan doğrulama sınırı:** İfade desteği bildiren tek sayısal parametre sabit değer veya WFX olabilir. Bkz. [ADR 0236](../../adr/0236-validation-parameters-from-answers.md).
 - **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
@@ -1008,7 +1009,7 @@ interface AiProviderDef {
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum
-- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g, P2-T09h
+- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g, P2-T09h, P2-T09i
 - Referans: §2.6, `06 §8`
 - Dosyalar: `packages/builder-react/src/inspector/*`, `auto-props-form.tsx`, `translation-mode.tsx`
 - İş: sekmeler, i18n metin editörü, key düzenleme (yayınlanmış key uyarısı), tip değiştirme (`node.changeType` + `migrateProps` veya uyumlu props eşlemesi), propsSchema'dan otomatik form (vld şema yürüyücüsü), validator listesi editörü, çeviri modu ve eksik çeviri listesi.
@@ -1085,6 +1086,15 @@ interface AiProviderDef {
 - İş: Alan ve tekrar anahtarını güvenle değiştir. Kural başvurularını güncelle. Yayın durumunu önceden göster.
 - Kabul kriterleri: Aynı kapsamdaki tekrar eden veya hatalı isim kaydolmaz. Başvuru, anahtar ve geri alma birlikte çalışır. Kardeş tekrar bağlamı ve geçmiş yayın korunur.
 - Doğrulama: Dört üretim/Vite Chromium koşusu alan anahtarı ve görünürlük açıklamalarını sınadı. Yayın uyarısı aynı oturumda görünür oldu, yanlış ve yinelenen anahtarlar kayıt üretmedi, bağlı kural yeni anahtarla çalıştı. Gerçek PostgreSQL'de geri alma, yineleme ve yayınlanmış eski şema doğrulandı. `pnpm verify --maxWorkers=2` ile 1.589 test, 80 PostgreSQL testi ve yerel üretim imajı geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T09i — Cevap alanının tipini değiştir
+- [x] Durum
+- Bağımlılık: P2-T09a, P2-T08, P2-T07b7
+- Referans: §2.6, `04 §6, §7`, `06 §3.1`, ADR 0243
+- Dosyalar: builder-core tip değiştirme planı, builder-react Genel ayar dialogu, admin çevirileri, Chromium senaryosu
+- İş: Etkin cevap tipi seç. Aynı tipin yeni sürümüne eklenti göçünü uygula. Uyumlu prop'ları taşı ve motoru doğrula.
+- Kabul kriterleri: Kısa metin uzun metne geçerken etiket, anahtar ve karakter sınırı korunur. Geçersiz referans tipi eski kayıt ve revizyonu korur. Tip ve seçenekler tek adımda geri alınabilir.
+- Doğrulama: Dört Chromium/PostgreSQL koşusu ve iki tip planı testi geçti. Kısa metin uzun metne dönüşürken kimlik, etiket, anahtar, yerleşim ve karakter sınırı korundu. Bir metin karşılaştırmasına bağlı alan sayıya geçirilmedi ve revizyon değişmedi. `pnpm verify --maxWorkers=2` ana çalıştırmasında 1.587 test, SDK API denetimi ve 82 PostgreSQL testi geçti. Yerel imajın demo editörü HTTP 200 döndürdü. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T10 — Kural editörü
 - [ ] Durum
