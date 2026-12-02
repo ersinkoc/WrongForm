@@ -2444,14 +2444,30 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
             await browserExpect(page).toHaveURL(editor)
             await browserExpect(canvas).toBeVisible()
             await browserExpect(page.getByRole('button', { name: 'Add Short text', exact: true })).toBeVisible()
+            const detailsPath = `/admin/forms/${formId}`
+            await page.goto(origin + detailsPath)
+            await browserExpect(page.getByRole('heading', { name: 'Realtime form', exact: true })).toBeVisible()
+            await browserExpect(page.locator('iframe')).toHaveCount(0)
+            await page.evaluate(path => {
+              const browser = globalThis as unknown as {
+                readonly history: { pushState(data: null, title: string, url: string): void }
+                dispatchEvent(event: Event): boolean
+              }
+              browser.history.pushState(null, '', path)
+              browser.dispatchEvent(new Event('popstate'))
+            }, editorPath)
+            await browserExpect(canvas).toBeVisible()
+            await browserExpect(page.getByRole('button', { name: 'Add Short text', exact: true })).toBeVisible()
+
             const details = page.getByRole('link', { name: 'Form details', exact: true })
             const fail = (route: Route) => route.fulfill({ status: 404 })
             const entry = /\/admin\/assets\/builder-(?!modules-)[a-zA-Z0-9_-]+\.js$/u
             const runtime = /\/_plugins\/core-fields\/[^/]+\/runtime\.js(?:\?.*)?$/u
-            for (const broken of [entry, runtime]) {
+            for (const [broken, reason] of [[entry, 'The editor files could not be loaded.'], [runtime, 'The form plugins could not be loaded.']] as const) {
               await page.route(broken, fail)
               await page.goto(editor)
               await browserExpect(recovery).toBeVisible()
+              await browserExpect(page.getByRole('alert')).toContainText(reason)
               await browserExpect(details).toHaveAttribute('href', `/admin/forms/${formId}`)
               expect(startupFailures.some(failure => failure.startsWith('404 '))).toBe(true)
               startupFailures.length = 0

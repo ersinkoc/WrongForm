@@ -10,7 +10,7 @@ import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPattern, formDetailsPath, matchPath, useRoute } from '../../router.js'
 import { loadBuilderModules } from './builder-modules.js'
-import { EditorRecovery } from './editor-recovery.js'
+import { EditorRecovery, EditorStartupError, editorStep } from './editor-recovery.js'
 
 export default function FormBuilder() {
   const { pathname } = useRoute()
@@ -28,13 +28,14 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   const [previewI18n] = useState(() => ({ en: createAdminI18n('en'), tr: createAdminI18n('tr') }))
   const [transport] = useState(() => createWebSocketBuilderTransport({ tenantId, formId: id }))
   const load = useCallback(async (signal: AbortSignal) => {
-    const formRequest = client.form(id, signal)
+    const formRequest = editorStep('form', client.form(id, signal))
     const [{ value: form }, catalog, modules, draft] = await Promise.all([
-      formRequest, formRequest.then(({ value }) => client.builderCatalog(value.workspaceId, signal)), loadBuilderModules(signal), transport.getDraft(signal),
+      formRequest, formRequest.then(({ value }) => editorStep('form', client.builderCatalog(value.workspaceId, signal))),
+      editorStep('plugins', loadBuilderModules(signal, id)), editorStep('draft', transport.getDraft(signal)),
     ])
     if (!draft.success) {
       const { error } = draft
-      throw error.code === 'request_failed' ? new WrongformApiError(error.status, error.apiCode, error.requestId) : new Error('Draft unavailable')
+      throw error.code === 'request_failed' ? new WrongformApiError(error.status, error.apiCode, error.requestId) : new EditorStartupError('draft')
     }
     const entries = new Map(catalog.fields.map(entry => [entry.id, entry]))
     const fields: BuilderField[] = catalog.fields.flatMap(entry => {
@@ -64,7 +65,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   const canPublish = useWorkspacePermission('forms:publish', workspaceId)
   const canSaveBlocks = useTenantPermissions().includes('blocks:manage')
   const loadBlocks = useCallback(async (signal: AbortSignal) => workspaceId ? (await client.builderCatalog(workspaceId, signal)).blocks ?? [] : [], [client, workspaceId])
-  if (state.kind === 'error' && !(state.error instanceof WrongformApiError)) return <EditorRecovery formId={id} />
+  if (state.kind === 'error' && !(state.error instanceof WrongformApiError)) return <EditorRecovery formId={id} error={state.error} />
   if (state.kind !== 'ready') return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6">
     <a href={formDetailsPath(id)}>{t('builder.back')}</a>
     {state.kind === 'loading' ? <p role="status">{t('app.loading')}</p> : <>

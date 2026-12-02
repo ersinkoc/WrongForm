@@ -1,15 +1,42 @@
+import { WrongformApiError } from '@wrongform/sdk'
 import { Button, Card } from '@wrongform/ui'
 import { Component } from 'react'
 import type { ReactNode } from 'react'
 import { useMessages } from '../../i18n.js'
+import type { Message } from '../../i18n.js'
 import { formDetailsPath, formsPath } from '../../router.js'
 
-export function EditorRecovery({ formId }: { readonly formId?: string }) {
+const errorDetails = {
+  files: 'builder.recoveryFiles',
+  plugins: 'builder.recoveryPlugins',
+  form: 'builder.recoveryForm',
+  draft: 'builder.recoveryDraft',
+  render: 'builder.recoveryRender',
+} as const satisfies Record<string, Message>
+type EditorStepName = keyof typeof errorDetails
+
+export class EditorStartupError extends Error {
+  constructor(readonly step: EditorStepName) { super(`Editor startup failed at ${step}`) }
+}
+
+export async function editorStep<T>(step: EditorStepName, work: Promise<T>): Promise<T> {
+  try { return await work } catch (error) {
+    if (error instanceof WrongformApiError) throw error
+    throw new EditorStartupError(step)
+  }
+}
+
+function failureStep(error: unknown): EditorStepName {
+  return error instanceof EditorStartupError ? error.step : 'render'
+}
+
+export function EditorRecovery({ formId, error }: { readonly formId?: string; readonly error: unknown }) {
   const { t } = useMessages()
   return <main className="mx-auto grid min-h-dvh max-w-lg content-center px-4 py-8 sm:px-6">
     <Card className="grid gap-4">
       <div role="alert" className="grid gap-2">
         <h1 className="m-0 text-xl font-semibold">{t('builder.recoveryTitle')}</h1>
+        <p className="m-0 text-sm text-(--wf-color-muted)">{t(errorDetails[failureStep(error)])}</p>
         <p className="m-0 text-sm text-(--wf-color-muted)">{t('builder.recoveryDetails')}</p>
       </div>
       <div className="flex flex-wrap items-center gap-4">
@@ -25,13 +52,14 @@ interface EditorBoundaryProps {
   readonly formId?: string
 }
 
-export class EditorBoundary extends Component<EditorBoundaryProps, { failed: boolean }> {
-  override state = { failed: false }
+export class EditorBoundary extends Component<EditorBoundaryProps, { failure: { error: unknown } | null }> {
+  override state: Readonly<{ failure: { error: unknown } | null }> = { failure: null }
 
-  static getDerivedStateFromError() { return { failed: true } }
+  static getDerivedStateFromError(error: unknown) { return { failure: { error } } }
 
   override render() {
     const { children, formId } = this.props
-    return this.state.failed ? <EditorRecovery {...(formId && { formId })} /> : children
+    const { failure } = this.state
+    return failure ? <EditorRecovery error={failure.error} {...(formId && { formId })} /> : children
   }
 }

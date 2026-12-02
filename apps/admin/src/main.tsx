@@ -14,14 +14,14 @@ import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
 import { afterLogin, formBuilderPattern, formDetailsPattern, formsPath, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, useRoute } from './router.js'
 import { PageHeading } from './page-heading.js'
-import { EditorBoundary } from './pages/forms/editor-recovery.js'
+import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
 import { WorkspaceEntry } from './pages/auth/workspace-entry.js'
 import { Overview } from './pages/overview.js'
 
 const Login = lazy(() => import('./pages/auth/login.js'))
 const FormList = lazy(() => import('./pages/forms/list.js'))
 const FormDetails = lazy(() => import('./pages/forms/details.js'))
-const FormBuilder = lazy(() => import('./pages/forms/builder.js'))
+const FormBuilder = lazy(() => editorStep('files', import('./pages/forms/builder.js')))
 const Setup = lazy(() => import('./pages/setup/setup.js'))
 const Invitation = lazy(() => import('./pages/auth/invitation.js'))
 const Security = lazy(() => import('./pages/auth/totp.js'))

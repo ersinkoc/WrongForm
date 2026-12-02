@@ -164,7 +164,7 @@ interface BuilderStore {
 
 ### 2.6 Builder arayüzü
 
-- Oturumu açık kullanıcının giriş bağlantısından dönüşü sunucudan güncel belgeyi ve tenant çalışma zamanı modüllerini yükler. Düzenleyici paketi veya eklenti modülleri yüklenemezse görünür bir kurtarma ekranı sunulur. Kullanıcı aynı formu güncel sayfayla yeniden açabilir veya ayrıntılara dönebilir. Bkz. [ADR 0279](../../adr/0279-editor-load-recovery.md).
+- Oturumu açık kullanıcının giriş bağlantısından dönüşü sunucudan güncel belgeyi ve tenant çalışma zamanı modüllerini yükler. Düzenleyici paketi veya eklenti modülleri yüklenemezse görünür bir kurtarma ekranı sunulur. Kullanıcı aynı formu güncel sayfayla yeniden açabilir veya ayrıntılara dönebilir. Bkz. [ADR 0279](../../adr/0279-editor-load-recovery.md). Editör, dinamik eklenti haritasını kendi kanonik form adresinden yükler. Hata ekranı paket, eklenti, form bilgisi, taslak ve gösterim sorunlarına uygun açıklama verir. Bkz. [ADR 0283](../../adr/0283-editor-canonical-document.md).
 
 ```
 ┌──────────┬──────────────────────────────────────────────┬──────────────┐
@@ -1109,6 +1109,15 @@ interface AiProviderDef {
 - İş: Düzenleyici kodu veya eklenti modülü yüklenemediğinde kullanıcıya form ayrıntıları ve yeniden açma eylemlerini ver.
 - Kabul kriterleri: Oturumu açık kullanıcı giriş bağlantısından alan modülleriyle editöre döner. Yükleme hatası boş sayfa oluşturmaz. Dosya geri geldiğinde yeniden açma güncel taslağı getirir.
 - Doğrulama: Üretim Chromium oturumu açık giriş bağlantısı, editör ve eklenti paketi yükleme hataları, yeniden açma ve PostgreSQL taslak revizyonunu doğruladı. `pnpm verify --maxWorkers=2` ile 1.650 test ve SDK API denetimi geçti.
+
+### P2-T08av — Her editör girişinde çalışma zamanı haritası
+- [x] Durum
+- Bağımlılık: P2-T08au
+- Referans: §2.6, ADR 0283
+- Dosyalar: Yönetim editör açılışı, eklenti haritası, Chromium senaryosu ve yerelleştirme
+- İş: Çalışma zamanı haritasını açılan formun adresinden al. Yükleme hatasının ilgili parçasını anlaşılır biçimde göster.
+- Kabul kriterleri: Form ayrıntıları belgesi içinden yönlendirilse de alan eklentileri görünür. Çalışma zamanı dosyası hatası, uygulama paketi hatasından ayırt edilir.
+- Doğrulama: Üretim ve Vite PostgreSQL/Chromium koşuları geçti. Ayrıntı belgesinden geçiş, ağ hataları ve yeniden açma sınandı. `pnpm verify --maxWorkers=2` ile 1.658 test ve SDK API denetimi geçti. Canlı yerel kurulumda iki form Chrome 158 ile tekrar açıldı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [x] Durum
