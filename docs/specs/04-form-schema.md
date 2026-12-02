@@ -224,6 +224,8 @@ Statik `core-fields/select` aynı tek değer sözleşmesini kullanır. `searchab
 
 Statik `core-fields/checkboxes` seçilen benzersiz değerleri sırasıyla dizi olarak saklar. Dolu bir değer `minSelected` ve `maxSelected` sınırlarına uyar. İsteğe bağlı seçim boş kalabilir. Bkz. [ADR 0188](../adr/0188-static-checkbox-list.md).
 
+Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt açılır listede kullanır. Seçim sırasında liste açık kalır. Kapalı denetim seçilen etiketlerin özetini gösterir. Bkz. [ADR 0191](../adr/0191-multiple-choice-dropdown.md).
+
 ## 7. Çekirdek tipler kataloğu
 
 `core-fields`, `core-display` eklentilerinin sağladığı tipler. Değer tipleri §9'daki `Value` biçimindedir.

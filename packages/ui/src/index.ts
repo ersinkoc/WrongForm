@@ -13,6 +13,8 @@ export type { BadgeProps, EmptyStateProps, SkeletonProps } from './components/co
 export { DirectionProvider } from '@radix-ui/react-direction'
 export { Select } from './components/select.js'
 export type { ChoiceOption, SelectProps } from './components/select.js'
+export { MultiSelect } from './components/multi-select.js'
+export type { MultiSelectProps } from './components/multi-select.js'
 export { Checkbox, CheckboxGroup, RadioGroup, Switch } from './components/toggles.js'
 export type { CheckboxGroupProps, CheckboxProps, RadioGroupProps, SwitchProps } from './components/toggles.js'
 export { Slider, SliderThumb } from './components/slider.js'

@@ -1,7 +1,8 @@
 import type { FieldRendererProps, Option } from '@wrongform/plugin-sdk/client'
-import { CheckboxGroup, CloseIcon, Combobox, IconButton, RadioGroup, Select } from '@wrongform/ui'
+import { CheckboxGroup, CloseIcon, Combobox, IconButton, MultiSelect, RadioGroup, Select } from '@wrongform/ui'
 import { useRef } from 'react'
 import type { CheckboxesProps } from './types/checkboxes.js'
+import type { MultipleChoiceProps } from './types/multiple-choice.js'
 import type { RadioProps } from './types/radio.js'
 import type { SelectProps } from './types/select.js'
 
@@ -27,16 +28,30 @@ export function CheckboxesControl(field: FieldRendererProps<CheckboxesProps, str
   const { ids, props, state, locale } = field
   const editable = field.mode === 'fill' && state.enabled && !state.readonly
   const selection = field.value ?? []
-  const capped = props.maxSelected !== undefined && selection.length >= props.maxSelected
-  const options = choices(state.options ?? props.options, locale).map(option => ({
-    ...option, disabled: !editable || capped && !selection.includes(option.value),
-  }))
+  const options = multipleChoices(state.options ?? props.options, locale, selection, props.maxSelected, editable)
   return <CheckboxGroup id={ids.input} aria-labelledby={ids.label} aria-describedby={field.control?.['aria-describedby']}
     aria-invalid={field.control?.['aria-invalid']} options={options} value={selection} columns={props.columns}
     onValueChange={value => { if (editable) field.onChange(value) }}
     onBlur={event => {
       if (editable && !event.currentTarget.contains(event.relatedTarget)) field.onBlur()
     }} />
+}
+
+function multipleChoices(options: readonly Option[], locale: string, value: string[], maximum: number | undefined, editable: boolean) {
+  const capped = maximum !== undefined && value.length >= maximum
+  return choices(options, locale).map(option => ({
+    ...option, disabled: !editable || capped && !value.includes(option.value),
+  }))
+}
+
+export function MultiSelectControl(field: FieldRendererProps<MultipleChoiceProps, string[]>) {
+  const { ids, props, state, locale, t } = field
+  const editable = field.mode === 'fill' && state.enabled && !state.readonly
+  const value = field.value ?? []
+  return <MultiSelect value={value} locale={locale} placeholder={field.placeholder ?? t('form.chooseOptions')}
+    options={multipleChoices(state.options ?? props.options, locale, value, props.maxSelected, editable)}
+    triggerProps={{ ...field.control, id: ids.input, 'aria-labelledby': ids.label, disabled: !editable }}
+    onValueChange={next => { if (editable) field.onChange(next) }} onClose={() => { if (editable) field.onBlur() }} />
 }
 
 export function SelectControl(field: FieldRendererProps<SelectProps, string>) {

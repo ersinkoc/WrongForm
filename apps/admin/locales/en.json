@@ -538,6 +538,7 @@
   "form.designComments": "Comments ({count})",
   "form.unsupportedField": "Field type unavailable",
   "form.chooseOption": "Choose an option",
+  "form.chooseOptions": "Choose options",
   "form.choiceList": "Options",
   "form.noOptions": "No matching options.",
   "form.clearChoice": "Clear selection",

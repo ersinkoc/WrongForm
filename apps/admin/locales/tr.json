@@ -538,6 +538,7 @@
   "form.designComments": "Yorumlar ({count})",
   "form.unsupportedField": "Alan türü kullanılamıyor",
   "form.chooseOption": "Bir seçenek seç",
+  "form.chooseOptions": "Seçenekleri seç",
   "form.choiceList": "Seçenekler",
   "form.noOptions": "Eşleşen seçenek yok.",
   "form.clearChoice": "Seçimi temizle",

@@ -3,7 +3,7 @@ import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
 import { Input, Textarea } from '@wrongform/ui'
 import { useState } from 'react'
 import { NumberControl } from './number-control.js'
-import { CheckboxesControl, RadioControl, SelectControl } from './choice-controls.js'
+import { CheckboxesControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
 import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
 import type { ShortTextProps } from './types/text.js'
@@ -68,6 +68,7 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('radio', RadioControl)
   ctx.fields.registerRenderer('select', SelectControl)
   ctx.fields.registerRenderer('checkboxes', CheckboxesControl)
+  ctx.fields.registerRenderer('multiselect', MultiSelectControl)
   ctx.fields.registerRenderer('scale', ScaleControl)
   ctx.fields.registerRenderer('time', TimeInput)
   ctx.fields.registerRenderer('url', UrlInput)

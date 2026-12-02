@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.8.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.9.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -941,6 +941,33 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await lastChoice.press('Space')
           await browserExpect(lastChoice).toBeChecked()
           expect(await revision()).toBe(beforeMultiple + 1n)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Multiple-choice dropdown', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const beforeCompactChoices = await revision()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          await page.getByRole('spinbutton', { name: 'Minimum selections', exact: true }).fill('2')
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await browserExpect(draft).toBeVisible()
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const compactChoices = page.getByRole('button', { name: 'Multiple-choice dropdown', exact: true })
+          const firstCompactChoice = page.getByRole('menuitemcheckbox', { name: 'Option 1', exact: true })
+          const secondCompactChoice = page.getByRole('menuitemcheckbox', { name: 'Option 2', exact: true })
+          await compactChoices.press('Space')
+          await firstCompactChoice.press('Space')
+          await browserExpect(firstCompactChoice).toHaveAttribute('aria-checked', 'true')
+          await firstCompactChoice.press('Escape')
+          await browserExpect(compactChoices).toBeFocused()
+          await browserExpect(compactChoices).toHaveAttribute('aria-invalid', 'true')
+          await compactChoices.press('Enter')
+          await secondCompactChoice.press('Space')
+          await browserExpect(firstCompactChoice).toHaveAttribute('aria-checked', 'true')
+          await browserExpect(secondCompactChoice).toHaveAttribute('aria-checked', 'true')
+          await secondCompactChoice.press('Escape')
+          await browserExpect(compactChoices).toBeFocused()
+          await browserExpect(compactChoices).toHaveAccessibleDescription('Option 1 and Option 2')
+          await browserExpect(compactChoices).not.toHaveAttribute('aria-invalid', 'true')
+          expect(await revision()).toBe(beforeCompactChoices + 1n)
           await page.reload()
           await page.getByRole('button', { name: 'Page 2', exact: true }).click()
           await browserExpect(canvas.getByText('Rating', { exact: true })).toBeVisible()

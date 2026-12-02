@@ -45,6 +45,20 @@
 .selectTrigger[data-placeholder] { color: var(--wf-color-muted); }
 .selectTrigger[aria-invalid='true'] { border-color: var(--wf-color-danger); }
 .selectTrigger svg { display: block; }
+.multiSelectTrigger > svg { flex: none; }
+.selectedChoices { display: flex; flex-wrap: wrap; min-inline-size: 0; gap: var(--wf-space-1); }
+.choiceChip {
+  max-inline-size: 100%;
+  padding: .12rem .45rem;
+  border-radius: var(--wf-radius-small);
+  background: color-mix(in srgb, var(--wf-color-primary) 12%, var(--wf-color-surface));
+  color: var(--wf-color-text);
+  font-size: var(--wf-font-size-small);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.multiSelectMenu { min-inline-size: min(var(--radix-dropdown-menu-trigger-width), var(--radix-dropdown-menu-content-available-width)); }
 
 .selectContent {
   z-index: 10;
