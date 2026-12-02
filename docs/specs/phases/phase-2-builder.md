@@ -732,7 +732,7 @@ interface AiProviderDef {
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
-- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8, P2-T07b9, P2-T07b10
+- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8, P2-T07b9, P2-T07b10, P2-T07b12
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
@@ -828,6 +828,15 @@ interface AiProviderDef {
 - İş: Çizilen imzayı düzenle, son izi geri al ve kaydet. Yapılandırma izin verirse ad yazma seçeneği sun. Kalem rengini ayarla ve yerel form akışında imzayı göster.
 - Kabul kriterleri: İmza hassas alan olarak başlar. Hem çizim hem yazı PNG cevabı oluşturur. Çizim zorunluysa yazı seçeneği görünmez. Fare, dokunma ve klavye aynı çizim yüzeyini kullanır. Kaydedilmiş cevap değişiklik ve iptal arasında korunur. Sayfaya dönüldüğünde küçük resim görülür, imza ağı kullanmaz.
 - Doğrulama: Dört üretim/Vite Chromium koşusu imza ve görüntü alanlarını sınadı. Yazılı imza, fare ve dokunma çizimi, klavyeyle çizim ve geri alma, mobil pencere, iptalde saklı cevabın korunması ve sayfalar arası küçük resim doğrulandı. `pnpm verify --maxWorkers=2` ana çalıştırmasında 1.591 test, core-fields conformance, SDK API denetimi ve 88 gerçek PostgreSQL testi geçti. PostgreSQL koşusu görsel regresyonlarını ve tam çalışma alanı senaryosunu kapsadı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07b12 — E-posta, tarih ve dosya doğrulayıcıları
+- [x] Durum
+- Bağımlılık: P2-T07b6, P2-T07b8, P2-T09g
+- Referans: §2.6, `04 §6, §7`, `06 §3.2`, ADR 0247
+- Dosyalar: core-validators parametre ve doğrulama tanımları, builder katalog ve tarih parametresi, çeviriler, dağıtım kilidi ve testler
+- İş: E-posta alan adı, kapsayıcı tarih aralığı, dosya MIME türü ve dosya başına boyut kurallarını yerleşik doğrulayıcılara ekle.
+- Kabul kriterleri: Alan adı karşılaştırması harf büyüklüğünü ayırmaz ve nokta sınırında alt alanı seçer. Tarih aralığı uçları kapsar ve ters sınır kaydolmaz. Tek dosya ve dosya listesi MIME ve boyutla doğrulanır. Düzenleyicide parametreler ayarlanır, gerçek önizleme sonucu ve eklenti yayın kilidi doğrulanır.
+- Doğrulama: Üç birim testi ve iki üretim/Vite Chromium koşusu geçti. Nokta sınırı, izinli alt alan, artık gün, ters tarih aralığı, dosya tipi, tam bayt sınırı, dört hata ve düzeltme sonrası başarılı önizleme doğrulandı. Yayın kilidi core-validators 0.3.0 sürümünü içerdi. `pnpm verify --maxWorkers=2` ana çalıştırmasında 1.594 test, SDK API denetimi, core-validators conformance ve 90 gerçek PostgreSQL testi geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [x] Durum

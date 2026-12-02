@@ -18,7 +18,7 @@ import { withTestDatabase } from './test-database.js'
 
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.29.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
-const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.2.0', trust: 'core' } as const
+const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.3.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.1.0', trust: 'core' } as const
 
@@ -735,6 +735,85 @@ async function checkFormValidation(page: Page, saved: Locator, remote: ReturnTyp
   expect((await savedEditorDraft(remote)).rev).toBe(current.rev)
 }
 
+async function checkDomainDateFiles(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  const addRule = async (label: string) => {
+    await page.getByRole('tab', { name: 'Validation', exact: true }).click()
+    await page.getByRole('button', { name: 'Add rule', exact: true }).press('Enter')
+    await page.getByRole('menuitem', { name: label, exact: true }).press('Enter')
+    return page.getByRole('dialog', { name: label, exact: true })
+  }
+  const save = async (dialog: Locator) => {
+    await dialog.getByRole('button', { name: 'Save rule', exact: true }).click()
+    await browserExpect(dialog).toHaveCount(0)
+    await browserExpect(saved).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Add Email address', exact: true }).press('Enter')
+  const domain = await addRule('Allowed email domains')
+  await domain.getByRole('textbox', { name: 'Email domains', exact: true }).fill('example.test')
+  await domain.getByRole('switch', { name: 'Include subdomains', exact: true }).press('Space')
+  await save(domain)
+  await page.getByRole('button', { name: 'Add Date', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const before = (await savedEditorDraft(remote)).rev
+  const range = await addRule('Accepted date range')
+  const min = range.getByLabel('Earliest accepted date')
+  const max = range.getByLabel('Latest accepted date')
+  await browserExpect(min).toHaveAttribute('type', 'date')
+  await min.fill('2024-02-29')
+  await max.fill('2024-02-28')
+  await range.getByRole('button', { name: 'Save rule', exact: true }).click()
+  await browserExpect(range.getByRole('alert')).toHaveText('Check the rule parameters.')
+  expect((await savedEditorDraft(remote)).rev).toBe(before)
+  await max.fill('2024-03-01')
+  await save(range)
+  await page.getByRole('button', { name: 'Add File attachment', exact: true }).press('Enter')
+  const types = await addRule('Allowed attachment types')
+  await types.getByRole('textbox', { name: 'Accepted MIME types', exact: true }).fill('application/pdf')
+  await save(types)
+  const bytes = await addRule('Attachment size')
+  await bytes.getByRole('spinbutton', { name: 'Maximum size per file (MiB)', exact: true }).fill('0.001')
+  await save(bytes)
+  const draft = await savedEditorDraft(remote)
+  const rules = Object.values(draft.schema.nodes).flatMap(node => node.kind === 'field' ? node.validations ?? [] : [])
+  expect(rules.map(rule => rule.id)).toEqual(expect.arrayContaining([
+    'core-validators/email-domain', 'core-validators/date-range', 'core-validators/file-type', 'core-validators/file-size',
+  ]))
+  expect(await remote.publishDraft({ expectedDraftRev: Number(draft.rev) }, 'specialized-rules', AbortSignal.timeout(10_000)))
+    .toMatchObject({ success: true, data: { pluginLock: { 'core-validators': validators.version } } })
+
+  await page.clock.setFixedTime(new Date('2024-02-15T12:00:00.000Z'))
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  await preview.getByRole('button', { name: 'Test form flow', exact: true }).click()
+  const email = preview.getByRole('textbox', { name: 'Email address', exact: true })
+  const date = preview.getByRole('button', { name: 'Date', exact: true })
+  const calendar = page.getByRole('dialog', { name: 'Choose a date', exact: true })
+  const submit = preview.getByRole('button', { name: 'Test submission', exact: true })
+  const setDay = async (day: string) => {
+    await date.press('Enter')
+    await calendar.getByRole('button', { name: day, exact: true }).press('Space')
+  }
+  await email.fill('person@badexample.test')
+  await setDay('Wednesday, February 28, 2024')
+  const attachment = preview.locator('input[type="file"]')
+  await attachment.setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.alloc(2048) })
+  await browserExpect(preview.getByText('photo.png', { exact: true })).toBeVisible()
+  await submit.click()
+  await browserExpect(preview.getByText('Use an email address from an approved domain.', { exact: true })).toBeVisible()
+  await browserExpect(preview.getByText('Choose a date from 2024-02-29 to 2024-03-01.', { exact: true })).toBeVisible()
+  await browserExpect(preview.getByText('Use an approved attachment type.', { exact: true })).toBeVisible()
+  await browserExpect(preview.getByText('Use attachments no larger than 0.001 MiB each.', { exact: true })).toBeVisible()
+  await email.fill('person@staff.example.test')
+  await setDay('Thursday, February 29, 2024')
+  await preview.getByRole('button', { name: 'Remove photo.png', exact: true }).click()
+  await attachment.setInputFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(1024) })
+  await browserExpect(preview.getByText('report.pdf', { exact: true })).toBeVisible()
+  await submit.click()
+  await browserExpect(preview.getByText('Test submission passed.', { exact: true })).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(draft.rev)
+}
+
 async function checkComputedField(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
   page.setDefaultTimeout(7500)
   await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
@@ -1379,6 +1458,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'repeats'], ['vite', 'repeats'],
   ['production', 'content blocks'], ['vite', 'content blocks'],
   ['production', 'validation rules'], ['vite', 'validation rules'],
+  ['production', 'domain date files'], ['vite', 'domain date files'],
   ['production', 'computed field'], ['vite', 'computed field'],
   ['production', 'file field'], ['vite', 'file field'],
   ['production', 'image field'], ['vite', 'image field'],
@@ -1509,6 +1589,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'validation rules') {
             await checkFormValidation(page, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'domain date files') {
+            await checkDomainDateFiles(page, draft, remote)
             expect(errors).toEqual([])
             return
           }

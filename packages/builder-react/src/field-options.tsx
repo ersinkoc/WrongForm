@@ -69,7 +69,7 @@ export function readOption(field: BuilderProperty, input: Edit): PropertyValue |
   if (field.kind === 'boolean') return typeof input === 'boolean' ? input : undefined
   if (typeof input !== 'string' || !input.length && !field.required) return undefined
   if (field.kind === 'enum') return field.options?.includes(input) ? input : undefined
-  if (field.kind === 'string' || field.kind === 'expression' || field.kind === 'timezone' || field.kind === 'decimal' || field.kind === 'phone-country') return input
+  if (field.kind === 'string' || field.kind === 'expression' || field.kind === 'timezone' || field.kind === 'decimal' || field.kind === 'phone-country' || field.kind === 'calendar-date') return input
   if (!input.trim()) return undefined
   const value = Number(input)
   return Number.isFinite(value) && (field.kind !== 'integer' || Number.isInteger(value)) ? value : undefined
@@ -305,7 +305,7 @@ export function PropertyControl({ field, value, locale, change, countries, refer
           options={choices} onValueChange={item => change(values[Number(item)] ?? '')} />
       }
       const numeric = field.kind === 'integer' || field.kind === 'number'
-      return <Input {...control} value={String(value)} type={numeric ? 'number' : 'text'}
+      return <Input {...control} value={String(value)} type={numeric ? 'number' : field.kind === 'calendar-date' ? 'date' : 'text'}
         inputMode={field.kind === 'decimal' ? 'decimal' : undefined}
         {...(numeric ? { step: field.kind === 'integer' ? 1 : 'any', min: field.minimum, max: field.maximum }
           : { minLength: field.minLength, maxLength: field.maxLength })} onChange={event => change(event.currentTarget.value)} />
