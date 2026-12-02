@@ -46,6 +46,7 @@ test('offers fields in the root scope and rejects circular visibility and incomp
     functions: new Map(standardFunctions.map(fn => [fn.name, fn])),
   }
   expect(ruleFields(schema, 'nd_01', registry)?.map(field => field.node.id)).toEqual(['nd_02'])
+  expect(ruleFields(schema, undefined, registry)?.map(field => field.node.id)).toEqual(['nd_01', 'nd_02'])
   expect(validateFieldRule(schema, 'nd_01', 'visible', 'isFilled(details)', registry)).toBe('cycle')
   expect(validateFieldRule(schema, 'nd_02', 'visible', 'contact > 3', registry)).toBe('invalid')
   expect(validateFieldRule(schema, 'nd_02', 'visible', 'contact == "Ada"', registry)).toBeNull()

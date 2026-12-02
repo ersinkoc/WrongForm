@@ -115,9 +115,9 @@ export function printVisualRuleTree(rule: VisualRuleTree): string {
   return formatTree(rule, false)
 }
 
-export function ruleFields(schema: FormSchema, target: NodeId, registry: EngineRegistry): readonly RuleField[] | null {
+export function ruleFields(schema: FormSchema, target: NodeId | undefined, registry: EngineRegistry): readonly RuleField[] | null {
   const scope = Array.from(nodesInScope(schema.nodes, schema.pages.flatMap(page => page.children)))
-  if (!scope.some(node => node.id === target && node.kind === 'field')) return null
+  if (target !== undefined && !scope.some(node => node.id === target && node.kind === 'field')) return null
   return scope.flatMap((node): RuleField[] => {
     if (node.kind !== 'field' || node.id === target) return []
     const definition = registry.fields.get(node.type)

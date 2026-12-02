@@ -218,6 +218,7 @@ interface BuilderStore {
 - Statik tek seçimli referanslar karşılaştırma değerini seçenek etiketiyle gösterir ve kuralda aynı seçeneğin kararlı değerini kullanır. Silinmiş seçenek karşılaştırması yeni bir seçim yapılana kadar saklanır. Bkz. [ADR 0189](../../adr/0189-choice-values-in-visual-rules.md).
 - Statik çoklu seçimli referanslar, bir kalıcı seçeneğin seçili olup olmadığını `in` ve `not in` ile denetler. Boş seçim hiçbir seçeneği içermez. Bkz. [ADR 0192](../../adr/0192-multiple-choice-rules.md).
 - Sayfa ayarlarının Akış sekmesi sayfa görünürlüğünü ve sıralı dalları ortak WFX denetimiyle düzenler. Dal hedefi seçili sayfa veya gönderimdir. Eşleşme yoksa bir sonraki görünür sayfa açılır. Eşzamanlı akış düzenlemesi varsa mevcut kayıt korunur. Bkz. [ADR 0221](../../adr/0221-page-routing-controls.md).
+- Sayfa koşulları ortak görsel kural dialogundan kurulabilir. Koşul önce yerel akışa eklenir ve akış uygulanınca kaydolur. Bkz. [ADR 0222](../../adr/0222-visual-page-conditions.md).
 
 ### 2.8 Mantık görünümü
 
@@ -921,7 +922,7 @@ interface AiProviderDef {
 
 ### P2-T10 — Kural editörü
 - [ ] Durum
-- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f, P2-T10g, P2-T10h, P2-T10i, P2-T10j, P2-T10k, P2-T10l, P2-T10m
+- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f, P2-T10g, P2-T10h, P2-T10i, P2-T10j, P2-T10k, P2-T10l, P2-T10m, P2-T10n
 - Referans: §2.7, `05`
 - Dosyalar: `packages/builder-react/src/logic/{rule-editor,visual,expression-input,autocomplete,ast-visual}.tsx`
 - İş: görsel ↔ ifade modu, otomatik tamamlama, satır içi tanılama, referans vurgulama, canvas mantık rozetleri ve bağımlılık vurgusu.
@@ -1043,6 +1044,15 @@ interface AiProviderDef {
 - İş: Sayfa ayarlarında görünürlük ifadesini, dal koşullarını, hedef sayfayı ve sıralamayı düzenle. Dal listesine gönderim hedefini ekle.
 - Kabul kriterleri: Hatalı veya boolean olmayan ifade kaydolmaz. Geçerli akış tek geçmiş adımında saklanır ve geri alınır. İlk eşleşen kural önizlemede uygulanır. Kural olmadığında sonraki görünür sayfa kullanılır. Klavyeyle sıralanabilir. Eşzamanlı kayıt düzenleme sırasında görünür ve korunur.
 - Doğrulama: 16 hedef test, iki Chromium senaryosu ve `pnpm verify --maxWorkers=2` ile 1.521 test geçti. Üretim ve Vite düzenleyici koşuları tip hatasını, eşzamanlı akışın yeniden yüklenmesini, WFX başvurusunu, klavyeyle dal sıralamayı, tek adımda geri almayı ve gerçek motor önizlemesini doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T10n — Görsel sayfa koşulları
+- [x] Durum
+- Bağımlılık: P2-T10m, P2-T10l
+- Referans: §2.7, `04 §5`, ADR 0222
+- Dosyalar: builder-core kök WFX kapsamı, builder-react sayfa koşulu dialogu, yönetim çevirileri ve Chromium senaryosu
+- İş: Sayfa görünürlüğü ve dallanma koşullarında ortak görsel kural denetimini kullan. Koşulu yerel akışa ekle ve düzenleme odağını geri ver.
+- Kabul kriterleri: Alan etiketi, karşılaştırma ve değer klavyeyle seçilebilir. Koşul görsel dialogdan akışa eklenir ve kaydetmeden revizyon değişmez. Akış kaydolduğunda önizleme dalı uygular. Metni görsel alt kümeye sığmayan kural WFX alanında düzenlenebilir.
+- Doğrulama: 14 hedef test, iki Chromium senaryosu ve `pnpm verify --maxWorkers=2` ile 1.521 test geçti. Üretim ve Vite düzenleyici koşuları klavyeyle koşul oluşturmayı, kayıt öncesi değişmeyen PostgreSQL revizyonunu, yeniden açılışta aynı karşılaştırmayı, odak dönüşünü ve gerçek önizlemeyi doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T11 — Mantık grafiği görünümü
 - [ ] Durum

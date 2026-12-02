@@ -383,6 +383,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 <PageStrip {...pageStrip} sortable={edit && schema.pages.length > 1} actions={edit && <>
                   {page && <PageSettings key={page.id} page={page} pages={schema.pages} locale={localeOfForm} save={save} t={t}
                     references={() => ruleReferences(store.getSnapshot().schema, undefined, engineRegistry)}
+                    fields={() => ruleFields(store.getSnapshot().schema, undefined, engineRegistry) ?? []}
+                    emptyChecks={emptyOperators.filter(operator => engineRegistry.functions.has(operator))}
                     highlightReference={setReferencedField} saveFlow={(original, draft) => {
                       const result = planPageFlow(store.getSnapshot().schema, page.id, original, draft, engineRegistry)
                       if ('error' in result) return result

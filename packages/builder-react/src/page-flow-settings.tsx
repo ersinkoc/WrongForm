@@ -2,6 +2,8 @@ import { pageFlow, ruleSyntaxIssue, samePageFlow } from '@wrongform/builder-core
 import type { FormSchema, PageFlowDraft, PageFlowError } from '@wrongform/builder-core'
 import { AddIcon, Button, Field, Select, TrashIcon } from '@wrongform/ui'
 import { useRef, useState } from 'react'
+import { PageVisualCondition } from './page-visual-condition.js'
+import type { PageVisualConditionOptions } from './page-visual-condition.js'
 import { WfxField } from './wfx-field.js'
 import type { WfxReferenceProps } from './wfx-field.js'
 
@@ -13,12 +15,15 @@ function branchRows(flow: PageFlowDraft): BranchRow[] {
   return flow.next.map((rule, index) => ({ id: String(index), rule }))
 }
 
-export function PageFlowSettings({ page, pages, apply, ...references }: WfxReferenceProps & {
+export function PageFlowSettings({ page, pages, apply, fields, emptyChecks, ...references }: WfxReferenceProps & {
   readonly page: Page
   readonly pages: readonly Page[]
+  readonly fields: () => PageVisualConditionOptions['fields']
+  readonly emptyChecks: PageVisualConditionOptions['emptyChecks']
   readonly apply: (original: PageFlowDraft, draft: PageFlowDraft) => PageFlowError | null
 }) {
   const { locale, t } = references
+  const visual = { fields: fields(), emptyChecks, locale, t }
   const [original, setOriginal] = useState(() => pageFlow(page))
   const [visible, setVisible] = useState(original.visible)
   const [branches, setBranches] = useState(() => branchRows(original))
@@ -35,6 +40,11 @@ export function PageFlowSettings({ page, pages, apply, ...references }: WfxRefer
       value: item.id, label: item.title?.[locale] || t('builder.page', { number: index + 1 }),
     }]),
   ]
+
+  function changeVisibility(value: string) {
+    setVisible(value)
+    setError(null)
+  }
 
   function focusBranch(id?: string) {
     requestAnimationFrame(() => {
@@ -80,7 +90,8 @@ export function PageFlowSettings({ page, pages, apply, ...references }: WfxRefer
   }}>
     <WfxField {...references} label={t('builder.pageFlowVisibility')} description={t('builder.pageFlowVisibilityHelp')}
       value={visible} allowEmpty rows={2} error={error?.error === 'invalid' && error.field === 'visible' ? t('builder.ruleExpressionType') : undefined}
-      change={value => { setVisible(value); setError(null) }} />
+      change={changeVisibility} actions={<PageVisualCondition {...visual} value={visible} allowEmpty
+        title={t('builder.pageFlowVisibility')} change={changeVisibility} />} />
     <p className="text-sm text-(--wf-color-muted)">{t('builder.pageFlowHelp')}</p>
     <div className="grid gap-3">
       {branches.map(({ id, rule }, index) => <fieldset key={id} data-branch={id}
@@ -88,7 +99,9 @@ export function PageFlowSettings({ page, pages, apply, ...references }: WfxRefer
         <legend className="px-1 text-sm font-medium">{t('builder.pageFlowBranch', { number: index + 1 })}</legend>
         <WfxField {...references} label={t('builder.pageFlowCondition')} value={rule.when} rows={2}
           error={error?.error === 'invalid' && error.field === index ? t('builder.ruleExpressionType') : undefined}
-          change={when => change(index, { when })} />
+          change={when => change(index, { when })}
+          actions={<PageVisualCondition {...visual} value={rule.when}
+            title={t('builder.pageFlowBranch', { number: index + 1 })} change={when => change(index, { when })} />} />
         <Field label={t('builder.pageFlowDestination')}
           error={error?.error === 'target' && error.field === index ? t('builder.pageFlowTargetUnavailable') : undefined}>
           {control => <Select value={rule.goto} options={targets} triggerProps={control} placeholder={t('builder.pageFlowTargetUnavailable')}
