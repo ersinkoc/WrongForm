@@ -8,7 +8,10 @@ import { PageView } from './page-view.js'
 import type { ClientFieldRegistry } from './registry-client.js'
 import styles from './renderer.module.css'
 
+export type LoadFormMedia = (fileId: string, signal: AbortSignal) => Promise<Blob>
+
 export interface FormViewProps extends Pick<FieldRendererProps<unknown, unknown>, 'mode' | 'locale' | 't' | 'uploads'> {
+  readonly loadMedia?: LoadFormMedia
   readonly uploadsForField?: (path: ValuePath) => FieldRendererProps<unknown, unknown>['uploads']
   readonly dataSource: (id: string, params: Record<string, unknown>, path: ValuePath) => ReturnType<FieldRendererProps<unknown, unknown>['dataSource']>
   readonly schema: FormSchema

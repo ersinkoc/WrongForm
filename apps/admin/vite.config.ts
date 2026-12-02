@@ -20,6 +20,7 @@ export default defineConfig({
     proxy: {
       '/api/v1/realtime': { target: apiOrigin, ws: true },
       '/api/': apiOrigin,
+      '/files/': apiOrigin,
       '/_plugins/': apiOrigin,
       '/_modules/': apiOrigin,
       '^/admin/__editor-document/forms(?:/frm_[0-9A-HJKMNP-TV-Z]{26}/builder)?/?$': {

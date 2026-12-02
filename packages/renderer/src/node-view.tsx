@@ -4,6 +4,7 @@ import type { FieldNode, Node, NodeId, Text } from '@wrongform/schema'
 import { memo } from 'react'
 import type { ReactNode } from 'react'
 import { DesignNodeFrame } from './design/node-frame.js'
+import { authoredMediaId, FormMediaView } from './form-media-view.js'
 import { FieldShell } from './field-shell.js'
 import type { FormViewProps } from './form-view.js'
 import { Grid } from './grid.js'
@@ -54,7 +55,11 @@ export const NodeList = memo(function NodeList({ ids, ...scope }: NodeListProps)
     const state = snapshot.nodes.get(nodeInstance(id, row))
     if (!node || (options.mode !== 'design' && !state?.visible)) return []
     if (options.mode !== 'design' && node.kind === 'field' && options.registry.designOnly(node)) return []
-    const body = <NodeView {...scope} node={node} state={state ?? designState} />
+    const input = { ...scope, node, state: state ?? designState }
+    const mediaId = options.loadMedia && authoredMediaId(node)
+    const body = mediaId && options.loadMedia ? <FormMediaView key={mediaId} id={mediaId} load={options.loadMedia}
+      edit={options.mode === 'design'} t={options.t}>{blob => <NodeView {...input} media={{ id: mediaId, blob }} />}</FormMediaView>
+      : <NodeView {...input} />
     let content: ReactNode = body
     if (options.mode === 'design') {
       const frame = (moveHandle?: ReactNode) =>
@@ -67,7 +72,11 @@ export const NodeList = memo(function NodeList({ ids, ...scope }: NodeListProps)
   return <Grid items={items} />
 }, sameRowFields)
 
-function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; readonly state: NodeState }) {
+function NodeView({ node, state, media, ...scope }: Scope & {
+  readonly node: Node
+  readonly state: NodeState
+  readonly media?: { readonly id: string; readonly blob: Blob }
+}) {
   const { options, row, snapshot } = scope
   const { dataSource, engine, locale, mode, registry, t, uploads } = options
   const text = (value: Text | undefined) => value && engine.interpolate(value, row)
@@ -98,7 +107,7 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
     if (display) return <div inert={mode === 'design'}>{display.render({
       node, mode, locale, defaultLocale: options.schema.settings.defaultLocale, t,
       interpolate: value => engine.interpolate(value, row),
-      localAsset: fileId => options.uploads.localPreview?.(fileId),
+      localAsset: fileId => media?.id === fileId ? media.blob : options.uploads.localPreview?.(fileId),
     })}</div>
   }
   const field = node.kind === 'field' ? registry.resolve(node) : undefined
@@ -111,6 +120,9 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
   const writable = mode === 'fill' && state.enabled && !state.readonly
   const path = [...row, node.key]
   const scopedUploads = options.uploadsForField?.(path) ?? uploads
+  const availableUploads = media ? { ...scopedUploads,
+    localPreview: (id: string) => id === media.id ? media.blob : scopedUploads.localPreview?.(id),
+  } : scopedUploads
   const errors = state.issues.map(issue => typeof issue.message === 'string'
     ? t(issue.message, issue.params) : engine.interpolate(issue.message, row))
   const label = title || text(field.label) || node.key
@@ -120,7 +132,7 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
     <FieldShell label={label} {...(description && { description })} {...(help && { help })} errors={errors} required={state.required}>
       {({ ids, ...control }) => <>
         {field.render({
-          node, state, value: state.value, mode, locale, t, ids, control, uploads: scopedUploads, ...(placeholder && { placeholder }),
+          node, state, value: state.value, mode, locale, t, ids, control, uploads: availableUploads, ...(placeholder && { placeholder }),
           dataSource: (id, params) => dataSource(id, params, path),
           onChange(value) { if (writable) engine.setValue(path, value) },
           onBlur() { if (writable) engine.validate({ path }) },

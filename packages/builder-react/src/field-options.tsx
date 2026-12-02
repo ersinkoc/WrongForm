@@ -6,6 +6,7 @@ import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, Checkbox, CloseIcon, Combobox, Field, formattingLocale, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { MediaPicker, type BuilderMediaLibrary } from './media-picker.js'
 import { WfxField } from './wfx-field.js'
 import type { WfxReferenceProps } from './wfx-field.js'
 
@@ -368,11 +369,12 @@ function sameValue(previous: unknown, value: PropertyValue) {
   return typeof value === 'object' ? JSON.stringify(value) === JSON.stringify(previous) : previous === value
 }
 
-export function FieldOptions({ node, properties, definition, locale, fieldData, references, highlightReference, planOptions, save, t }: WfxReferenceProps & {
+export function FieldOptions({ node, properties, definition, locale, fieldData, references, highlightReference, planOptions, save, media, t }: WfxReferenceProps & {
   readonly node: Node
   readonly properties: readonly BuilderProperty[]
   readonly definition: NodeDefinition
   readonly fieldData: FieldData | undefined
+  readonly media?: BuilderMediaLibrary
   readonly planOptions: (props: Node['props']) => { readonly ops: readonly Op[] } | { readonly error: string }
   readonly save: (ops: readonly Op[], label: string) => void
 }) {
@@ -431,13 +433,23 @@ export function FieldOptions({ node, properties, definition, locale, fieldData, 
     setValues({})
     setError(null)
   }}>
-    {properties.map(field => <PropertyControl key={field.name} field={field} locale={locale} countries={field.kind === 'address-country' || field.kind === 'address-country-list' ? countries.address : countries.phone} t={t}
-      count={node.kind === 'repeat' && field.name === 'count'} references={references} highlightReference={highlightReference}
-      value={Object.hasOwn(values, field.name) ? values[field.name]! : initialValue(field, node.props)}
-      change={value => {
-        setError(null)
-        setValues(current => ({ ...current, [field.name]: value }))
-      }} />)}
+    {properties.map(field => {
+      const value = Object.hasOwn(values, field.name) ? values[field.name]! : initialValue(field, node.props)
+      const change = (next: Edit) => { setError(null); setValues(current => ({ ...current, [field.name]: next })) }
+      const drawing = node.type === 'core-fields/drawing' && field.name === 'background' && field.kind === 'file-reference'
+      const illustration = node.type === 'core-display/image' && field.name === 'fileId'
+      if (media && (drawing || illustration)) {
+        const existing = drawing ? fileReferenceEdit(value) : undefined
+        const currentId = existing?.fileId || (typeof value === 'string' ? value : '')
+        return <MediaPicker key={field.name} media={media} currentId={currentId || undefined}
+          {...(existing?.name && { currentName: existing.name })} label={drawing ? optionLabel(field, t) : t('builder.media.figure')}
+          change={file => change(file ? (drawing ? { ...file, size: String(file.size) } : file.fileId) : '')} t={t} />
+      }
+      return <PropertyControl key={field.name} field={field} locale={locale}
+        countries={field.kind === 'address-country' || field.kind === 'address-country-list' ? countries.address : countries.phone} t={t}
+        count={node.kind === 'repeat' && field.name === 'count'} references={references} highlightReference={highlightReference}
+        value={value} change={change} />
+    })}
     {error && <p role="alert" className="text-sm text-(--wf-color-danger)">{error}</p>}
     <Button className="justify-self-start" variant="secondary" type="submit" disabled={!Object.keys(values).length}>
       {t('builder.applyOptions')}

@@ -1,8 +1,8 @@
 import { Builder, createWebSocketBuilderTransport, parseBuilderField, parseBuilderValidator, previewScenarioScope, resolveNodeVersion } from '@wrongform/builder-react'
-import type { BuilderField, BuilderProps } from '@wrongform/builder-react'
+import type { BuilderField, BuilderMediaLibrary, BuilderProps } from '@wrongform/builder-react'
 import { WrongformApiError } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import '@wrongform/builder-react/styles.css'
 import '@wrongform/renderer/styles.css'
 import { RequestError, useActiveTenantId, useApi, useCurrentUserId, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
@@ -26,6 +26,11 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   const { locale, t } = useMessages()
   const client = useApi()
   const [previewI18n] = useState(() => ({ en: createAdminI18n('en'), tr: createAdminI18n('tr') }))
+  const media = useMemo<BuilderMediaLibrary>(() => ({
+    list: (cursor, signal) => client.formMedia(id, cursor, signal),
+    upload: (file, key, signal) => client.uploadFormMedia(id, file, key, signal),
+    preview: (fileId, signal) => client.previewFormMedia(id, fileId, signal),
+  }), [client, id])
   const [transport] = useState(() => createWebSocketBuilderTransport({ tenantId, formId: id }))
   const load = useCallback(async (signal: AbortSignal) => {
     const formRequest = editorStep('form', client.form(id, signal))
@@ -91,7 +96,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   return <Builder title={form.title} backHref={formDetailsPath(id)} draft={draft} registry={registry} fields={fields} validators={validators} transport={transport}
     engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} canComment={canComment} locale={locale}
     blockLibrary={{ load: loadBlocks, ...(canSaveBlocks && { create: client.createBlock, updateVersion: client.updateBlockVersion }) }}
-    scenarioScope={scenarioScope}
+    media={media} scenarioScope={scenarioScope}
     {...(canEdit && tenantPermissions.includes('ai:use') && { requestAiEdit })}
     {...(canRead && tenantPermissions.includes('ai:use') && { requestAiChat })}
     {...(tenantPermissions.includes('tenant:read') && { aiSettingsHref: '/admin/settings/ai' })}

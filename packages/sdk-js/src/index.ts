@@ -7,6 +7,7 @@ import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, plat
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
+import { formMediaPageSchema, formMediaUploadSchema, privateFileLinkSchema } from './schemas.js'
 import { bulkFormLinksSchema, formLinkIssuedSchema, formLinkPageSchema, formLinkSchema } from './schemas.js'
 import { aiConnectionSchema, modelPricesSchema, tenantAiSettingsSchema } from './schemas.js'
 import type { FormLink, FormRestoreInput, ModelPriceInput, TenantAiSelection } from './schemas.js'
@@ -90,7 +91,12 @@ type PlatformTenantInput = Pick<PlatformTenant, 'slug' | 'name' | 'planId'> & (
   | { readonly ownerEmail: string; readonly ownerUserId?: never }
 )
 interface PlatformTenantPatch { readonly name?: string; readonly planId?: string; readonly status?: Exclude<PlatformTenant['status'], 'deleted'> }
-interface SendOptions { readonly headers?: Record<string, string>; readonly acceptStatus?: number; readonly keepalive?: boolean }
+interface SendOptions {
+  readonly headers?: Record<string, string>
+  readonly acceptStatus?: number
+  readonly keepalive?: boolean
+  readonly body?: Blob
+}
 interface RoleInput { readonly name: string; readonly permissions: readonly string[] }
 interface WorkspaceInput { readonly name: string; readonly parentId: string }
 interface GrantInput { readonly principalType: 'user' | 'role'; readonly principalId: string; readonly permissions: readonly string[] }
@@ -108,7 +114,7 @@ function withCursor(path: string, cursor?: string | null) {
 
 export function createWrongformRequest(options: WrongformClientOptions = {}) {
   return async function send(path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', input?: object, signal?: AbortSignal,
-    { headers: extra, acceptStatus, keepalive }: SendOptions = {}): Promise<Response> {
+    { headers: extra, acceptStatus, keepalive, body }: SendOptions = {}): Promise<Response> {
     const headers = new Headers({ Accept: 'application/json' })
     const respondent = path.startsWith('/api/public/v1/')
     const csrf = method !== 'GET' && !respondent ? options.csrfToken?.() : undefined
@@ -119,7 +125,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const request = options.fetch ?? globalThis.fetch
     const response = await request(respondent || path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
       method, headers, credentials: respondent ? 'omit' : 'same-origin', cache: 'no-store', redirect: 'error',
-      ...(signal && { signal }), ...(keepalive && { keepalive: true }), ...(input && { body: JSON.stringify(input) }),
+      ...(signal && { signal }), ...(keepalive && { keepalive: true }), ...(body ? { body } : input && { body: JSON.stringify(input) }),
     })
     if (response.ok || response.status === acceptStatus) return response
     const problem = problemSchema.safeParse(await response.json().catch(() => null))
@@ -218,6 +224,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   }
 
   const resource = (collection: string, id: string) => `${collection}/${encodeURIComponent(id)}`
+  const formMedia = (formId: string) => `${resource('/forms', formId)}/media`
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
   const grants = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/grants`
   const platformTenants = '/api/platform/v1/tenants'
@@ -304,6 +311,19 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       json(send(resource(formLinks(id), linkId), 'PATCH', input, signal, { headers: { 'If-Match': etag } }), formLinkSchema),
     revokeFormLink: (id: string, linkId: string, etag: string, signal?: AbortSignal) =>
       json(send(resource(formLinks(id), linkId), 'DELETE', undefined, signal, { headers: { 'If-Match': etag } }), formLinkSchema),
+    formMedia: (formId: string, cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor(formMedia(formId), cursor), 'GET', undefined, signal), formMediaPageSchema),
+    uploadFormMedia: (formId: string, file: File, key: string, signal?: AbortSignal) =>
+      json(send(formMedia(formId), 'POST', undefined, signal, { body: file,
+        headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-WF-Filename': encodeURIComponent(file.name), 'Idempotency-Key': key } }),
+      formMediaUploadSchema),
+    async previewFormMedia(formId: string, fileId: string, signal?: AbortSignal) {
+      const path = `${formMedia(formId)}/${encodeURIComponent(fileId)}/url`
+      const { url } = await json(send(path, 'GET', undefined, signal), privateFileLinkSchema)
+      const response = await (options.fetch ?? globalThis.fetch)(url, { credentials: 'omit', cache: 'no-store', redirect: 'error', ...(signal && { signal }) })
+      if (!response.ok) throw new WrongformApiError(response.status, 'file.not_found')
+      return response.blob()
+    },
     formVersions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(`${resource('/forms', id)}/versions`, cursor), 'GET', undefined, signal), formVersionsSchema),
     formVersion: (id: string, versionId: string, signal?: AbortSignal) =>

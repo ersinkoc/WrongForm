@@ -846,10 +846,11 @@ interface ThemeTokens {
 - Doğrulama: 34 hedef test, 1.770 genel test ve SDK API raporu geçti. Gerçek PostgreSQL ve HTTP akışı tür, limit, metaveri, çalışma alanı kapsamı ve URL önizlemesini kapsar.
 
 ### P3-T05b2d3b — Editörde dosya seçme ve önizleme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2d3a
 - Referans: `04 §7`, ADR 0350
 - Kabul kriterleri: İçerik görseli ile çizim artalanı klavye ve dokunmayla seçilebilir, yüklenebilir, önizlenebilir ve taslaktan kaldırılabilir. Düzenleyici dosya özelliklerini sunucudan alır.
+- Doğrulama: Dört gerçek tarayıcı senaryosu üretim ve Vite ortamında geçti. Klavye ile seçim, 390 piksel dokunma düzeni, taslağa kaydetme ve geri alma kapsanır.
 
 ### P3-T05b2d3c — Yayın sürümüne sabitlenmiş görseller
 - [ ] Durum

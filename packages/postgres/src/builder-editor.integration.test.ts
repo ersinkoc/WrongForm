@@ -23,6 +23,7 @@ const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', ve
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.3.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.5.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
+const storageLocal = { id: 'storage-local', package: '@wrongform/plugin-storage-local', version: '0.1.0', trust: 'core' } as const
 const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.2.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -643,22 +644,48 @@ async function checkInspectorCoverage(page: Page, canvas: Locator, saved: Locato
   const before = await savedEditorDraft(remote)
   const drawing = Object.values(before.schema.nodes).find(node => node.type === 'core-fields/drawing') ?? expect.unreachable()
   const background = page.getByRole('group', { name: 'Background image', exact: true })
-  await background.getByRole('textbox', { name: 'File reference ID', exact: true }).fill('fil_floor_plan')
-  await apply.click()
-  await browserExpect(page.getByText('Enter a valid value for Background image.', { exact: true })).toBeVisible()
-  expect((await savedEditorDraft(remote)).rev).toBe(before.rev)
-  const file = { fileId: 'fil_floor_plan', name: 'floor-plan.png', mime: 'image/png', size: 125 }
-  await background.getByRole('textbox', { name: 'File name', exact: true }).fill(file.name)
-  await background.getByRole('textbox', { name: 'Media type', exact: true }).fill(file.mime)
-  await background.getByRole('textbox', { name: 'Size in bytes', exact: true }).fill(String(file.size))
+  await browserExpect(background.getByRole('textbox')).toHaveCount(0)
+  await background.getByRole('button', { name: 'Choose image', exact: true }).press('Enter')
+  const file = await uploadEditorImage(page, 'floor-plan.png')
   await apply.click()
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[drawing.id]?.props.background).toEqual(file)
-  await background.getByRole('button', { name: 'Clear background', exact: true }).press('Enter')
-  await apply.click()
+  await browserExpect(background.getByRole('img', { name: 'floor-plan.png' })).toHaveAttribute('data-preview-width', '3')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Field settings', exact: true }).tap()
+  const sidebar = page.getByRole('dialog', { name: 'Field settings', exact: true })
+  await sidebar.getByRole('tab', { name: 'Field options', exact: true }).tap()
+  await sidebar.getByRole('button', { name: 'Change image', exact: true }).tap()
+  const mediaDialog = page.getByRole('dialog', { name: 'Image library', exact: true })
+  await browserExpect(mediaDialog.getByRole('button', { name: 'floor-plan.png', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  const bounds = await mediaDialog.boundingBox()
+  expect(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390).toBe(true)
+  await mediaDialog.getByRole('button', { name: 'Use image', exact: true }).tap()
+  await browserExpect(mediaDialog).toHaveCount(0)
+  await sidebar.getByRole('button', { name: 'Remove image', exact: true }).tap()
+  await sidebar.getByRole('button', { name: 'Apply options', exact: true }).tap()
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[drawing.id]?.props.background).toBeUndefined()
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[drawing.id]?.props.background).toEqual(file)
   expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
+}
+
+async function uploadEditorImage(page: Page, name: string) {
+  const dialog = page.getByRole('dialog', { name: 'Image library', exact: true })
+  await browserExpect(dialog).toBeVisible()
+  const fixture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
+  const posted = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/media'))
+  await dialog.locator('input[type="file"]').setInputFiles({ name, mimeType: 'image/png', buffer: fixture })
+  const answer = await posted
+  expect(answer.status()).toBe(201)
+  const { file } = v.object({ file: v.strictObject({ fileId: v.string(), name: v.string(), mime: v.string(), size: v.number() }) }).parse(await answer.json())
+  expect(file).toMatchObject({ name, mime: 'image/png', size: fixture.length })
+  await browserExpect(dialog.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await browserExpect(dialog.getByRole('img', { name: 'Selected image preview' })).toHaveAttribute('data-preview-width', '3')
+  await dialog.getByRole('button', { name: 'Use image', exact: true }).press('Enter')
+  await browserExpect(dialog).toHaveCount(0)
+  return file
 }
 
 async function checkAiGeneration(page: Page, database: DatabasePool, tenantId: string) {
@@ -1389,19 +1416,15 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
   await browserExpect(canvas.getByText('Image preview unavailable', { exact: true })).toBeVisible()
   await page.getByRole('tab', { name: 'Field options', exact: true }).press('Enter')
   await browserExpect(saved).toBeVisible()
-  const beforeImage = await savedEditorDraft(remote)
-  const imageId = page.getByRole('textbox', { name: 'Image file ID', exact: true })
-  await imageId.fill('https://example.test/guide.png')
-  await apply.press('Enter')
-  await browserExpect(page.getByText('Enter a valid value for Image file ID.', { exact: true })).toBeVisible()
-  expect((await savedEditorDraft(remote)).rev).toBe(beforeImage.rev)
-  await imageId.fill('fil_layout_guide')
+  await browserExpect(page.getByRole('textbox', { name: 'Image file ID', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Choose image', exact: true }).press('Enter')
+  const contentImage = await uploadEditorImage(page, 'layout-guide.png')
   await page.getByRole('textbox', { name: 'Alternative text', exact: true }).fill('Layout guide')
   await page.getByRole('combobox', { name: 'Image alignment', exact: true }).press('Enter')
   await page.getByRole('option', { name: 'End', exact: true }).press('Enter')
   await apply.press('Enter')
   await browserExpect(saved).toBeVisible()
-  await browserExpect(canvas.locator('[data-image-align="end"]')).toHaveText('Layout guide')
+  await browserExpect(canvas.locator('[data-image-align="end"] canvas')).toHaveAttribute('data-preview-width', '3')
 
   await page.getByRole('button', { name: 'Form languages', exact: true }).click()
   const languages = page.getByRole('dialog', { name: 'Form languages', exact: true })
@@ -1419,7 +1442,7 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
     { kind: 'field', type: 'core-fields/text', key: expect.any(String) },
     { kind: 'display', type: 'core-display/paragraph', props: { text: { en: instructions, tr: 'Bu form için açıklama ekle.' } } },
     { kind: 'display', type: 'core-display/callout', props: { tone: 'warning', text: { en: noteText } } },
-    { kind: 'display', type: 'core-display/image', props: { fileId: 'fil_layout_guide', alt: { en: 'Layout guide', tr: '' }, align: 'end' } },
+    { kind: 'display', type: 'core-display/image', props: { fileId: contentImage.fileId, alt: { en: 'Layout guide', tr: '' }, align: 'end' } },
   ])
   for (const node of nodes ?? []) if (node?.kind === 'display') expect(node).not.toHaveProperty('key')
 
@@ -1432,7 +1455,7 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
   const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
   await browserExpect(preview.getByRole('heading', { name: title, level: 3, exact: true })).toBeVisible()
   await browserExpect(preview.getByRole('separator')).toHaveCount(1)
-  await browserExpect(preview.locator('img, canvas')).toHaveCount(0)
+  await browserExpect(preview.getByRole('img', { name: 'Layout guide', exact: true })).toHaveAttribute('data-preview-width', '3')
   const literal = '**literal** [added](https://example.test/answer)'
   await preview.getByRole('textbox', { name: 'Short text', exact: true }).fill(literal)
   await browserExpect(preview.locator('strong')).toHaveText(`Thanks ${literal}`)
@@ -2799,7 +2822,9 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-builder-editor-'))
   try {
-    const plugins = mode === 'production' ? [fields, functions, localeDefaults, display, validators] : [fields, localeDefaults, display, validators]
+    const needsMedia = scenario === 'inspector coverage' || scenario === 'content blocks'
+    const plugins = [...(mode === 'production' ? [fields, functions, localeDefaults, display, validators] : [fields, localeDefaults, display, validators]),
+      ...(needsMedia ? [storageLocal] : [])]
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
     await Promise.all(plugins.map(plugin =>
       symlink(fileURLToPath(new URL(`../../../plugins/${plugin.id}/`, import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction'),
@@ -2824,7 +2849,8 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
       const server = await startConfiguredServer({
         directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url), realtime: postgresRealtimeSubscriber(url),
         closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} }, corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])),
-        config: { publicUrl: origin, mode: 'api', database: { url }, storage: { default: 'local' }, masterKey: masterKey.toString('base64'), plugins },
+        config: { publicUrl: origin, mode: 'api', database: { url },
+          storage: { default: 'local', ...(needsMedia && { localRoot: join(directory, 'files') }) }, masterKey: masterKey.toString('base64'), plugins },
         http: {
           hostname: '127.0.0.1', port,
           adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
@@ -2853,7 +2879,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         [tenantId, formId, grantId, roleId, permissions])
         const browser = await chromium.launch()
         try {
-          const browserContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 900 } })
+          const browserContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 900 }, hasTouch: scenario === 'inspector coverage' })
           const page = await browserContext.newPage()
           const errors: string[] = []
           const events: string[] = []

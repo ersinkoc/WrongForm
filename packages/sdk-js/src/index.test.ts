@@ -185,3 +185,32 @@ test('keeps the respondent draft PUT alive with its bearer header and no cookies
   expect(request).toMatchObject({ method: 'PUT', keepalive: true, credentials: 'omit', body: JSON.stringify(draft) })
   expect(new Headers(request?.headers).get('authorization')).toBe('Bearer fixture-proof')
 })
+
+test('loads scoped form media and sends the original image with CSRF and a retry key', async () => {
+  const file = new File([new Uint8Array([5, 6, 9])], 'çizim.png', { type: 'image/png' })
+  const ref = { fileId: 'fil_01ARZ3NDEKTSV4RRFFQ69G5FAV', name: file.name, size: 3, mime: 'image/png' }
+  const signedUrl = 'https://forms.example.test/files/fixture?exp=1&sig=fixture'
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ items: [ref], nextCursor: null }))
+    .mockResolvedValueOnce(Response.json({ file: ref, status: 'clean' }, { status: 201 }))
+    .mockResolvedValueOnce(Response.json({ url: signedUrl, expiresAt: '2030-07-14T09:35:00.000Z' }))
+    .mockResolvedValueOnce(new Response(file, { headers: { 'Content-Type': file.type } }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf' })
+  const signal = new AbortController().signal
+  expect(await client.formMedia('frm_fixture', 'next', signal)).toEqual({ items: [ref], nextCursor: null })
+  expect(await client.uploadFormMedia('frm_fixture', file, 'attempt-fixture', signal)).toEqual({ file: ref, status: 'clean' })
+  const preview = await client.previewFormMedia('frm_fixture', ref.fileId, signal)
+  expect(await preview.bytes()).toEqual(new Uint8Array([5, 6, 9]))
+  expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+    '/api/v1/forms/frm_fixture/media?cursor=next', '/api/v1/forms/frm_fixture/media',
+    `/api/v1/forms/frm_fixture/media/${ref.fileId}/url`, signedUrl,
+  ])
+  const headers = new Headers(fetch.mock.calls[1]?.[1]?.headers)
+  expect(headers.get('X-WF-CSRF')).toBe('csrf')
+  expect(headers.get('X-WF-Tenant')).toBe('tnt_fixture')
+  expect(headers.get('X-WF-Filename')).toBe('%C3%A7izim.png')
+  expect(headers.get('Content-Type')).toBe('image/png')
+  expect(headers.get('Idempotency-Key')).toBe('attempt-fixture')
+  expect(fetch.mock.calls[1]?.[1]?.body).toBe(file)
+  expect(fetch.mock.calls[3]?.[1]).toMatchObject({ signal, credentials: 'omit', redirect: 'error' })
+})

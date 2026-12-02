@@ -6,6 +6,7 @@ import { Accordion, AddIcon, Button, CalendarIcon, CheckIcon, ClockIcon, Dropdow
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { DraggableField } from './canvas.js'
+import type { BuilderMediaLibrary } from './media-picker.js'
 import { FieldOptions } from './field-options.js'
 import { NodeSettings } from './node-settings.js'
 import { Outline } from './outline.js'
@@ -133,7 +134,7 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, linkedBlock, references, highlightReference, planOptions, checkPrintLabel, save, t }: WfxReferenceProps & {
+export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, linkedBlock, references, highlightReference, planOptions, checkPrintLabel, save, media, t }: WfxReferenceProps & {
   readonly node: Node | undefined
   readonly label: string
   readonly properties: readonly BuilderProperty[] | undefined
@@ -144,6 +145,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   readonly fieldType: ReactNode
   readonly fieldData: FieldData | undefined
   readonly linkedBlock: ReactNode
+  readonly media?: BuilderMediaLibrary
   readonly planOptions: (props: Node['props']) => { readonly ops: readonly Op[] } | { readonly error: string }
   readonly checkPrintLabel: (value: string) => boolean
   readonly save: (ops: readonly Op[], label: string) => void
@@ -180,7 +182,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   const options = properties?.length && definition
     ? <FieldOptions node={node} properties={properties} definition={definition} locale={locale} fieldData={fieldData}
       references={references} highlightReference={highlightReference}
-      planOptions={planOptions} save={save} t={t} />
+      planOptions={planOptions} save={save} {...(media && { media })} t={t} />
     : null
   return options || validation || logic ? <Tabs.Root key={node.id} defaultValue="general">
     <Tabs.List aria-label={t('builder.inspector')} className={styles.toolTabs}>

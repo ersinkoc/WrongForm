@@ -29,6 +29,7 @@ import { RespondentSettings, respondentSettingsOperations } from './respondent-s
 import { languageName } from './language-name.js'
 import { LogicGraphView } from './logic-graph/graph-view.js'
 import type { OutlineEntry } from './outline.js'
+import type { BuilderMediaLibrary } from './media-picker.js'
 import { PageSettings } from './page-settings.js'
 import { PageStrip } from './page-strip.js'
 import { PreviewFlow } from './preview-flow.js'
@@ -50,6 +51,7 @@ export interface BuilderProps {
   readonly fields: readonly BuilderField[]
   readonly validators?: readonly BuilderValidator[]
   readonly blockLibrary?: BlockLibraryConnection
+  readonly media?: BuilderMediaLibrary
   readonly scenarioScope?: string
   readonly canEdit: boolean
   readonly requestAiEdit?: RequestAiEdit
@@ -107,7 +109,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -169,6 +171,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     }, mode === 'preview' ? previewValues : undefined),
     uploads: createPreviewUploads(),
   }), [schema, engineRegistry, engineLocale, mode, flow, previewRun, previewValues])
+  const mediaPreview = media && { loadMedia: media.preview }
   const offline = failure?.code === 'offline' && pending.length > 0
   const fatal = failure !== null && failure.code !== 'offline'
   const edit = canEdit && !fatal
@@ -538,7 +541,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     references={() => ruleReferences(store.getSnapshot().schema, selected?.id, engineRegistry)} highlightReference={setReferencedField}
     planOptions={props => selected && definition ? planNodeProperties(store.getSnapshot().schema, selected.id, props, definition, engineRegistry) : { error: 'props' }}
     checkPrintLabel={value => selected ? checkPrintLabel(selected.id, localeOfForm, value) : false}
-    save={save} t={t} />
+    save={save} {...(media && { media })} t={t} />
   const actions = (compact: boolean) => <FieldActions enabled={edit && Boolean(selected)} act={actOnField} t={t}
     focusAfterRemove={() => (compact ? drawerClose.current : inspectorTitle.current)?.focus()} />
   const pageStrip = { pages: schema.pages, selected: pageId, locale: localeOfForm, choose: choosePage, t }
@@ -703,7 +706,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                 {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
                 {engine && page && <DesignCanvas key={page.id} pageId={page.id} nodes={layoutNodes} label={label}
                   schema={schema} engine={engine} registry={fieldRegistry} mode="design" locale={localeOfForm} t={t}
-                  uploads={uploads} dataSource={noData} design={{ selected: selectedIds, presence, onSelect: pick, comments: commentNodes, onComments: id => commentAt({ nodeId: id }),
+                  uploads={uploads} dataSource={noData} {...mediaPreview} design={{ selected: selectedIds, presence, onSelect: pick, comments: commentNodes, onComments: id => commentAt({ nodeId: id }),
                     ...(referencedField && { referenced: referencedField }) }} edit={edit} resize={resize}
                   multiplePages={schema.pages.length > 1} />}
                 {engine && !pageNodes.length && <div className={styles.blank}>
@@ -759,9 +762,9 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
           <div className={styles.paper + ' ' + styles.previewPaper} style={{ maxInlineSize: previewWidths[previewWidth] }}>
             {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
             {engine && (flow ? <PreviewFlow schema={schema} engine={engine} registry={fieldRegistry}
-              locale={previewLanguage} t={previewText} uploads={uploads} dataSource={noData} />
+              locale={previewLanguage} t={previewText} uploads={uploads} dataSource={noData} {...mediaPreview} />
               : page && <FormView schema={schema} engine={engine} registry={fieldRegistry} mode="fill" pageId={page.id}
-                locale={previewLanguage} t={previewText} uploads={uploads} dataSource={noData} />)}
+                locale={previewLanguage} t={previewText} uploads={uploads} dataSource={noData} {...mediaPreview} />)}
           </div>
         </section>
       </Tabs.Content>

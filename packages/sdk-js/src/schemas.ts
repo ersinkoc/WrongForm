@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { blockFragmentSchema, formSchema, pluginIdSchema, textSchema } from '@wrongform/schema'
+import { blockFragmentSchema, fileRefSchema, formSchema, pluginIdSchema, textSchema } from '@wrongform/schema'
 
 export const setupStatusSchema = v.strictObject({
   required: v.boolean(),
@@ -33,6 +33,12 @@ export const formMetadata = v.object({
 })
 const formListRecord = formMetadata.extend({ currentVersion: v.number().int().positive().nullable().exactOptional() })
 export const formsSchema = v.object({ items: v.array(formListRecord), nextCursor: v.string().nullable() })
+export const formMediaPageSchema = v.strictObject({ items: v.array(fileRefSchema), nextCursor: v.string().nullable() })
+export const formMediaUploadSchema = v.strictObject({ file: fileRefSchema, status: v.enum(['clean', 'quarantined']) })
+export const privateFileLinkSchema = v.strictObject({
+  url: v.string().refine(value => URL.canParse(value) && /^https?:\/\//iu.test(value), 'Expected a web address.'),
+  expiresAt: v.iso.datetime({ offset: true }),
+})
 export const formVersionIdentity = v.strictObject({
   id: v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u), formId: v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u),
   version: v.number().int().positive(), draftRev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
