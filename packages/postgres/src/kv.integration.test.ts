@@ -65,3 +65,38 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('provisions plugin KV a
     })).rejects.toBe(rollback)
   })
 })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('allows one atomic claim per live plugin key across independent transactions', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const id = 'kv-claim-fixture'
+    const packageDirectory = fileURLToPath(new URL('../', import.meta.url))
+    await runMigrations(pool, { plugins: [{ packageDirectory, manifest: { id, version: '1.0.0', dependsOn: {}, permissions: ['storage:own'] } }] })
+    const database: DatabasePools = {
+      withTenant(tenantId, run) {
+        return pool.transaction(async tx => {
+          await tx.query('SET LOCAL ROLE wrongform_app')
+          await tx.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId])
+          return run(tx)
+        })
+      },
+      async withPlatform() { throw new Error('Expected tenant KV') },
+      async close() {},
+    }
+    const kv = new PluginKv(database)
+    const tenantId = newId('tnt')
+    const secondTenant = newId('tnt')
+    const key = 'single-use'
+    const claims = await Promise.all([
+      kv.setIfAbsent(id, tenantId, key, 'first', 600),
+      kv.setIfAbsent(id, tenantId, key, 'second', 600),
+    ])
+    expect(claims.filter(Boolean)).toHaveLength(1)
+    expect(await kv.get(id, tenantId, key)).toBe(claims[0] ? 'first' : 'second')
+    expect(await kv.setIfAbsent(id, secondTenant, key, null)).toBe(true)
+    expect(await kv.setIfAbsent(id, secondTenant, key, 'second tenant')).toBe(false)
+    await pool.query(`UPDATE plugin_kv_claim_fixture.kv SET expires_at = now() - interval '1 second'
+      WHERE tenant_id = $1 AND key = $2`, [tenantId, key])
+    expect(await kv.setIfAbsent(id, tenantId, key, 'renewed', 600)).toBe(true)
+    expect(await kv.get(id, tenantId, key)).toBe('renewed')
+  })
+})

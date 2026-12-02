@@ -312,6 +312,11 @@ export function createServerContext(
     async set(key, value, ttlSeconds) {
       await kv.set(id, requireKvTenant(), key, value, ttlSeconds)
     },
+    async setIfAbsent(key, value, ttlSeconds) {
+      const claimed = await kv.setIfAbsent(id, requireKvTenant(), key, value, ttlSeconds)
+      requireActive()
+      return claimed
+    },
     async delete(key) {
       await kv.delete(id, requireKvTenant(), key)
     },

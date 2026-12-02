@@ -16,6 +16,15 @@ export function memoryKv(now: () => Date): PluginKvStorage {
     validatePluginKvKey(key)
     return JSON.stringify([pluginId, tenantId, key])
   }
+  function write(id: string, input: unknown, ttlSeconds: number | undefined, onlyAbsent: boolean) {
+    const entry = parsePluginKvEntry(input, ttlSeconds)
+    const currentTime = now().getTime()
+    const previous = values.get(id)
+    if (onlyAbsent && previous !== undefined && previous.expiresAt > currentTime) return false
+    const expiresAt = entry.ttlSeconds === undefined ? Infinity : currentTime + entry.ttlSeconds * 1000
+    values.set(id, { value: structuredClone(entry.value), expiresAt })
+    return true
+  }
   return {
     async get(pluginId, tenantId, key) {
       const id = storageKey(pluginId, tenantId, key)
@@ -28,10 +37,10 @@ export function memoryKv(now: () => Date): PluginKvStorage {
       return structuredClone(entry.value)
     },
     async set(pluginId, tenantId, key, input, ttlSeconds) {
-      const id = storageKey(pluginId, tenantId, key)
-      const entry = parsePluginKvEntry(input, ttlSeconds)
-      const expiresAt = entry.ttlSeconds === undefined ? Infinity : now().getTime() + entry.ttlSeconds * 1000
-      values.set(id, { value: structuredClone(entry.value), expiresAt })
+      write(storageKey(pluginId, tenantId, key), input, ttlSeconds, false)
+    },
+    async setIfAbsent(pluginId, tenantId, key, input, ttlSeconds) {
+      return write(storageKey(pluginId, tenantId, key), input, ttlSeconds, true)
     },
     async delete(pluginId, tenantId, key) { values.delete(storageKey(pluginId, tenantId, key)) },
   }

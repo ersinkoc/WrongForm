@@ -25,7 +25,7 @@ export function parsePluginKvEntry(value: unknown, ttlSeconds?: number): { value
   return { value: input.data, ttlSeconds: ttl.data }
 }
 
-export type PluginKvStorage = Pick<PluginKv, 'get' | 'set' | 'delete'>
+export type PluginKvStorage = Pick<PluginKv, 'get' | 'set' | 'setIfAbsent' | 'delete'>
 
 export class PluginKv {
   constructor(private readonly db: DatabasePools) {}
@@ -42,15 +42,26 @@ export class PluginKv {
   }
 
   async set(pluginId: string, tenantId: string, key: string, value: unknown, ttlSeconds?: number): Promise<void> {
+    await this.write(pluginId, tenantId, key, value, ttlSeconds, false)
+  }
+
+  setIfAbsent(pluginId: string, tenantId: string, key: string, value: unknown, ttlSeconds?: number): Promise<boolean> {
+    return this.write(pluginId, tenantId, key, value, ttlSeconds, true)
+  }
+
+  private async write(pluginId: string, tenantId: string, key: string, value: unknown, ttlSeconds: number | undefined, onlyAbsent: boolean): Promise<boolean> {
     const table = storage(pluginId, key)
     const entry = parsePluginKvEntry(value, ttlSeconds)
-    await this.db.withTenant(tenantId, async tx => {
-      await tx.query(`
-        INSERT INTO ${table} (tenant_id, key, value, expires_at)
+    return this.db.withTenant(tenantId, async tx => {
+      const [written] = await tx.query(`
+        INSERT INTO ${table} AS previous (tenant_id, key, value, expires_at)
         VALUES ($1, $2, $3::text::jsonb, now() + $4::integer * interval '1 second')
         ON CONFLICT (tenant_id, key) DO UPDATE
         SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at
+        ${onlyAbsent ? 'WHERE previous.expires_at <= now()' : ''}
+        RETURNING key
       `, [tenantId, key, JSON.stringify(entry.value), entry.ttlSeconds ?? null])
+      return written !== undefined
     })
   }
 

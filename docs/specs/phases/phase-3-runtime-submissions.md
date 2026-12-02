@@ -77,7 +77,7 @@ Doldurma CSS’i, dinamik çekirdek alan bileşenlerinin Tailwind sınıfların�
 
 ### 2.4 Kötüye kullanım koruması (`antiabuse` eklentisi)
 
-- **Proof-of-work:** `GET /api/public/v1/pow/challenge` → `{ challenge, difficulty, expiresAt, sig }`; `challenge` 16 bayt rastgele, `sig = HMAC(masterKey-derived, challenge|difficulty|expiresAt)`. İstemci Web Worker'da `sha256(challenge + nonce)` öncü sıfır bit sayısı ≥ difficulty olan nonce'u bulur. Zorluk: `low` 16 bit (~0,1 sn), `high` 20 bit (~1-2 sn). Çözüm tek kullanımlıktır (kullanılan challenge'lar 10 dk `ctx.kv`'de).
+- **Proof-of-work:** `GET /api/public/v1/pow/challenge` → `{ challenge, difficulty, expiresAt, sig }`; `challenge` 16 bayt rastgele, `sig = HMAC(masterKey-derived, challenge|difficulty|expiresAt)`. İstemci Web Worker'da `sha256(challenge + nonce)` öncü sıfır bit sayısı ≥ difficulty olan nonce'u bulur. Zorluk: `low` 16 bit (~0,1 sn), `high` 20 bit (~1-2 sn). Çözüm tek kullanımlıktır. Kullanılan challenge `ctx.kv.setIfAbsent` ile 10 dakika işaretlenir. İmza tenant, link ve yayın sürümüne bağlanır. Bkz. [ADR 0351](../../adr/0351-single-use-form-proof.md).
 - **Honeypot:** runtime görünmez bir alan ekler (`aria-hidden`, `tabindex=-1`); doluysa gönderim sessizce "başarılı" görünür ama kaydedilmez (`submission.rejected_spam` metrik).
 - **Minimum doldurma süresi:** `now - now_anchor < minFillSeconds` ise aynı sessiz ret.
 - **Hız limitleri:** IP başına oturum başlatma 30/10 dk, link başına 600/10 dk; submit IP başına 20/10 dk. Aşımda 429.
@@ -666,11 +666,34 @@ interface ThemeTokens {
 
 ### P3-T04 — `antiabuse` eklentisi
 - [ ] Durum
+- Bağımlılık: P3-T04a1, P3-T04a2, P3-T04a3, P3-T04b
+- Referans: §2.4, ADR 0351
+- Kabul kriterleri: Tekrarlanan challenge reddedilir. `high` zorluk orta seviye bir telefonda < 3 sn. Honeypot doldurulursa gönderim kaydı açılmadan 200 döner.
+
+### P3-T04a1 — Plugin KV'de atomik ilk yazım
+- [x] Durum
 - Bağımlılık: P3-T02
-- Referans: §2.4
-- Dosyalar: `plugins/antiabuse/*`, `apps/runtime/src/pow-worker.ts`
-- İş: PoW challenge/doğrulama, Web Worker çözücü, honeypot, minimum süre, hız limitleri.
-- Kabul kriterleri: Tekrarlanan challenge reddedilir; `high` zorluk orta seviye bir telefonda < 3 sn (Playwright mobil emülasyonu yaklaşık ölçüm); bot simülasyonu (honeypot dolu) kayıt oluşturmaz ama 200 döner.
+- Referans: §2.4, `06 §6`, ADR 0351
+- Kabul kriterleri: Aynı tenant ve eklenti anahtarına eşzamanlı iki yazımdan biri başarılı olur. Süresi bitmiş anahtar yeniden alınabilir. Tenant ve eklenti KV alanları ayrı kalır.
+- Doğrulama: Altı hedef test, 1.772 genel test ve SDK API raporu geçti. Gerçek PostgreSQL eşzamanlı yazımda yalnız bir kayıt üretir.
+
+### P3-T04a2 — İmzalı challenge ve oturum doğrulaması
+- [ ] Durum
+- Bağımlılık: P3-T04a1
+- Referans: §2.4, `07 §4.5`, ADR 0351
+- Kabul kriterleri: İmza link, tenant, sürüm, süre ve zorluğu kapsar. Doğru nonce tek oturum açar. Süresi bitmiş veya başka yayına ait kanıt reddedilir.
+
+### P3-T04a3 — Tarayıcı Web Worker çözücüsü
+- [ ] Durum
+- Bağımlılık: P3-T04a2
+- Referans: §2.4, ADR 0351
+- Kabul kriterleri: Worker yüksek zorlukta doğru nonce üretir. Bekleme ve tekrar deneme erişilebilir olur. Koruması kapalı form ek challenge isteği yapmaz.
+
+### P3-T04b — Gönderimde doldurma süresi ve honeypot
+- [ ] Durum
+- Bağımlılık: P3-T02
+- Referans: §2.4, §2.5
+- Kabul kriterleri: Sunucu süresi ve honeypot kullanılır. Sessiz ret form yanıtı veya dosya sahipliği oluşturmaz. P3-T07 HTTP yolunda doğrulanır.
 
 ### P3-T05 — Dosya yükleme ve depolama
 - [ ] Durum

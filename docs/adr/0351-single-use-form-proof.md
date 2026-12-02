@@ -1,0 +1,17 @@
+# ADR 0351 — Form başlatma kanıtını tek kullanımlık yap
+
+Durum: Kabul edildi
+
+## Bağlam
+
+Form ayarındaki düşük ve yüksek proof-of-work seviyesi, geçerli bağlantıyla yeni bir oturum kurulmadan önce uygulanır. İki eşzamanlı isteğin aynı kanıtı kullanması engellenir.
+
+## Karar
+
+Sunucu 16 rastgele bayt üretir ve tenant, bağlantı, yayın sürümü, zorluk, süre ve challenge değerini kurulum anahtarından türetilen HMAC ile bağlar. Bkz. [RFC 2104](https://www.rfc-editor.org/rfc/rfc2104). Tarayıcı Web Worker’da 16 baytlık challenge ve 32 bit büyük uçlu nonce üzerinde SHA-256 arar. Bkz. [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final). Düşük zorluk 16, yüksek zorluk 20 öncü sıfır bit ister.
+
+`antiabuse` eklentisi doğrulanmış kanıtın işaretini kendi tenant kapsamındaki KV alanında 10 dakika tutar. `setIfAbsent` eksik veya süresi bitmiş aynı anahtara atomik olarak yazar. Başarıyla işaretlenen kanıt tekrar kullanılamaz. Challenge uç noktası kişisel bağlantı kanıtını `Authorization` başlığından alır.
+
+## Sonuçlar
+
+Koruması kapalı form ek istek yapmadan açılır. Koruma etkinse istemci çalışmayı ayrı iş parçacığında yapar ve bekleme durumu erişilebilir biçimde gösterilir. İstemci kanıt bulamadığında yeni bir challenge isteyebilir.
