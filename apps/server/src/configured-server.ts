@@ -25,6 +25,7 @@ import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFileAccessRoutes } from './services/files/file-access-routes.js'
 import { createFormMediaRoutes } from './services/files/form-media-routes.js'
 import { createRespondentMediaRoute } from './services/files/respondent-media-route.js'
+import { createObjectStagingStorage } from './services/files/object-staging.js'
 import { createLocalStorage } from './services/files/local-driver.js'
 import type { UploadStorage } from './services/files/upload-records.js'
 import { createRespondentUploadRoutes } from './services/files/upload-routes.js'
@@ -147,8 +148,9 @@ function configuredUploadStorage(kernel: WrongformKernel, config: WrongformConfi
   if (!adapter || kernel.plugins.status(adapter.pluginId)?.state !== 'ready'
     || !config.plugins.some(plugin => plugin.id === adapter.pluginId && plugin.trust === 'core')) return
   const driver = adapter.create(adapter.configSchema.parse({ root: localRoot }))
-  if (!driver.append) throw new WfError('plugin.unavailable', 'The configured local storage adapter cannot resume uploads')
-  return { name, driver: { ...driver, append: driver.append.bind(driver) } }
+  if (driver.append) return { name, driver: { ...driver, append: driver.append.bind(driver) } }
+  if (driver.list) return { name, driver: createObjectStagingStorage(driver, driver.list.bind(driver)) }
+  throw new WfError('plugin.unavailable', 'The configured storage adapter cannot resume uploads')
 }
 
 function configuredFormProof(kernel: WrongformKernel, config: WrongformConfig, masterKey: Uint8Array) {

@@ -9,6 +9,8 @@ export interface StorageDriver {
   append?(key: string, body: ReadableStream<Uint8Array>, offset: number): Promise<void>
   get(key: string, range?: { readonly start: number; readonly end: number }): Promise<ReadableStream<Uint8Array>>
   head(key: string): Promise<{ readonly size: number } | null>
+  /** Streams matching object keys and sizes in ascending key order. */
+  list?(prefix: string): AsyncIterable<{ readonly key: string; readonly size: number }>
   delete(key: string): Promise<void>
   presignGet?(key: string, options: {
     readonly expiresInSeconds: number

@@ -121,9 +121,11 @@ interface StorageAdapterDef {
 }
 interface StorageDriver {
   put(key: string, body: ReadableStream<Uint8Array>, meta: { size: number; mime: string }): Promise<void>
-  append?(key: string, body: ReadableStream<Uint8Array>, offset: number): Promise<void>   // tus için; yoksa parça nesneleri + birleştirme
+  append?(key: string, body: ReadableStream<Uint8Array>, offset: number): Promise<void>   // alternatif: sıralı list ile parça nesneleri
   get(key: string, range?: { start: number; end: number }): Promise<ReadableStream<Uint8Array>>
   head(key: string): Promise<{ size: number } | null>
+  list?(prefix: string): AsyncIterable<{ key: string; size: number }>   // anahtara göre artan sıra
+  list?(prefix: string): AsyncIterable<{ key: string; size: number }>  // nesne anahtarına göre artan sıra
   delete(key: string): Promise<void>
   presignGet?(key: string, opts: { expiresInSeconds: number; filename: string; disposition: 'inline' | 'attachment' }): Promise<string>
 }
@@ -131,6 +133,8 @@ interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stre
 ```
 
 - Anahtar düzeni: `t/<tenantId>/<yyyy>/<mm>/<fileId>`. Dosya ve aktarım kayıtları tenant ve ilk dolduran oturumunu taşıyan yabancı anahtarlarla ilişkilendirilir. Bkz. [ADR 0331](../../adr/0331-private-upload-records.md). Yerel sürücü akış, atomik tam yazım ve kayıtlı konumdan devam destekler. Bkz. [ADR 0333](../../adr/0333-local-stream-storage.md).
+- Nesne sürücüleri `append` sunmadığında geçici `upl_` kökünde ofsetle adlandırılmış parçalar kullanılır. Kaynak akış ve aralıklar sıra ve boyut denetiminden geçer. Bkz. [ADR 0352](../../adr/0352-private-object-storage-staging.md).
+- S3 ve Azure, kabul edilen tus parçalarını geçici önekte ofset sırasıyla saklar. Aynı ofsetin tekrarında yalnız o parça değişir. Bkz. [ADR 0352](../../adr/0352-private-object-storage-staging.md).
 - **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`. Dolduran, geçerli taslak oturumundaki kendi `clean` ekine bağlantı alabilir. Yönetim API’si gönderiye atanmış ek için formun arşivlenmemiş çalışma alanında `submissions:read` arar. İmzalı uygulama adresi her erişimde etkin tenantı, dosyanın güncel durumunu ve depodaki boyutunu denetler.
 - Form editörünün içerik görseli ve çizim artalanı, formun çalışma alanına ait 8 MiB sınırındaki özel PNG, JPEG ve WebP dosyalarıdır. Yayın erişimi sürüme sabitlenir. Bkz. [ADR 0350](../../adr/0350-workspace-form-media.md).
 - `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
@@ -887,9 +891,33 @@ interface ThemeTokens {
 
 ### P3-T05b2e — Bulut depolama sürücüleri
 - [ ] Durum
+- Bağımlılık: P3-T05b2e1, P3-T05b2e2, P3-T05b2e3, P3-T05b2e4
+- Referans: §2.6, `06 §4`, ADR 0352
+
+### P3-T05b2e1 — Nesne sürücüleri için geçici tus parçaları
+- [x] Durum
 - Bağımlılık: P3-T05b2b
-- Referans: §2.6, `06 §4`
-- İş: S3 ve Azure adaptörleri, devamlı yüklemeye uygun saklama.
+- Referans: §2.6, ADR 0352
+- Kabul kriterleri: Aynı ofset tekrar yazılır ve önceki geçici parça değiştirilir. Tam akış ve birden fazla parçayı kapsayan aralık doğru baytları verir. Eksik veya sırasız parça akışı durdurur. Temizlik yalnız aktarımın parça önekine dokunur.
+- Doğrulama: 21 hedef test, 1.780 genel test ve SDK API raporu geçti. Akış kesildiğinde sağlayıcı okuması iptal edildi.
+
+### P3-T05b2e2 — S3 özel nesne sürücüsü
+- [ ] Durum
+- Bağımlılık: P3-T05b2e1
+- Referans: §2.6, `02 §8`, ADR 0352
+- Kabul kriterleri: Özel bucket üzerinde akışlı yazım, bayt aralığı, boyut, sayfalı liste ve silme çalışır. Başarısız multipart yazım iptal edilir.
+
+### P3-T05b2e3 — Azure özel blob sürücüsü
+- [ ] Durum
+- Bağımlılık: P3-T05b2e1
+- Referans: §2.6, `02 §8`, ADR 0352
+- Kabul kriterleri: Özel container üzerinde blok akışı, doğrulanmış commit, bayt aralığı, boyut, sayfalı liste ve silme çalışır.
+
+### P3-T05b2e4 — Bulut sürücülerini kurulumda seçme
+- [ ] Durum
+- Bağımlılık: P3-T05b2e2, P3-T05b2e3
+- Referans: §2.6, `06 §4`, ADR 0352
+- Kabul kriterleri: Kurulum seçilen sürücüyle korumalı tus aktarımı, devam ve tamamlama yapabilir. Yerel varsayılan kullanılabilir kalır. İmzalı indirme aynı yetki ve içerik durumunu doğrular.
 
 ### P3-T05b2f — Geçici aktarım ve sahipsiz dosya temizliği
 - [x] Durum
