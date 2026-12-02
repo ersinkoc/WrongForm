@@ -208,6 +208,7 @@ interface BuilderStore {
 - Her alan kuralında Görsel ve İfade sekmeleri vardır. Görsel alt kümenin dışındaki kural İfade sekmesinde açılır. Sözdizimi hatası satır ve karakterle, kaydetme öncesi tip veya döngü hatası alanın yanında gösterilir. Bkz. [ADR 0206](../../adr/0206-edit-field-rule-expressions.md).
 - İfade girişi WFX için Codeshine token'larını formun renkleriyle gösterir. Klavye, seçim ve yardımcı teknoloji için yerel metin denetimini kullanır. Bkz. [ADR 0207](../../adr/0207-highlight-wfx-input.md).
 - İfade içindeki menü alan anahtarlarını, etkin işlevleri ve form bağlamlarını ekler. `Ctrl+Space` imleçteki adı tamamlar. Bkz. [ADR 0208](../../adr/0208-complete-wfx-references.md).
+- Görsel mod aynı satır düzenleyicisiyle birden çok koşulu grup olarak birleştirir. Kullanıcı tüm koşulları veya herhangi bir koşulu seçer. Düz grup sırayı koruyan bir WFX zinciridir. Bkz. [ADR 0213](../../adr/0213-flat-visual-rule-groups.md).
 - İfade modu: tek satırlık/çok satırlık editör, `@oxog/codeshine` ile sözdizimi renklendirme, otomatik tamamlama (data key'ler, `$` bağlamları, fonksiyonlar ve imzaları), satır içi hata (parser ve tip denetimi), referans verilen alanın üzerine gelince canvas'ta vurgulama.
 - Dönüşüm: görsel → AST → `printer` → kaynak; kaynak → parser → AST → görsel (round-trip testli).
 - Görünürlük için ilk görsel akış Mantık sekmesinden tek alan karşılaştırması sunar. Boşluk denetimi ilgili standart işlev etkinse seçilebilir. Motor döngü ve tip hatasını kayıt öncesi denetler. Bkz. [ADR 0179](../../adr/0179-visual-field-visibility.md).
@@ -872,7 +873,7 @@ interface AiProviderDef {
 
 ### P2-T10 — Kural editörü
 - [ ] Durum
-- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f, P2-T10g, P2-T10h, P2-T10i
+- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f, P2-T10g, P2-T10h, P2-T10i, P2-T10j
 - Referans: §2.7, `05`
 - Dosyalar: `packages/builder-react/src/logic/{rule-editor,visual,expression-input,autocomplete,ast-visual}.tsx`
 - İş: görsel ↔ ifade modu, otomatik tamamlama, satır içi tanılama, referans vurgulama, canvas mantık rozetleri ve bağımlılık vurgusu.
@@ -958,6 +959,15 @@ interface AiProviderDef {
 - İş: Etkin alan etiketlerini ve anahtarlarını, işlev imzalarını ve form bağlamlarını Radix menüsünde göster. Klavye kısayoluyla imleçteki ön eki tamamla.
 - Kabul kriterleri: Yalnız geçerli kök kapsam alanları ve etkin işlevler önerilir. İmleç veya seçim çevresindeki metin korunur. İşlev argümanları için imleç paranteze yerleşir. Menü fare ve klavyeyle çalışır. Öneri tek başına taslağa yazmaz.
 - Doğrulama: Beş hedef test geçti. Üretim ve Vite Chromium koşuları seçilen metnin değişimini, klavyeyle bağlam tamamlamayı, odağı ve değişmeyen PostgreSQL revizyonunu doğruladı. Üretimde etkin işlevin imza ve parantez konumu sınandı. `pnpm verify --maxWorkers=2` 1.492 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T10j — Görsel kurala birden çok koşul ekle
+- [x] Durum
+- Bağımlılık: P2-T10f, P2-T10g, P2-T10i
+- Referans: §2.7, `04 §6`, `05 §2, §4, §8`, ADR 0213
+- Dosyalar: builder-core görsel kural dönüşümleri, builder-react kural paneli, yönetim çevirileri ve testler
+- İş: Aynı mantık kuralında birden çok koşul düzenle. Grup için tümü veya herhangi biri kipini seç. Eklenen koşulun alan seçicisini odakla.
+- Kabul kriterleri: Tek kural WFX kaynağıyla bütünlük korunur. İki veya daha çok koşul mevcut işlemin tek kaydıyla saklanır. Karma bağlaçlı veya görsel alt kümeye uymayan kurallar ifade modunda açılır. Koşul eklemek veya çıkarmak kaydetmeden revizyon yazmaz. Bir koşul kaldığında tekli denetim ve kaynak biçimi kullanılır.
+- Doğrulama: 500 grup gidiş dönüşü ve 16 hedef test geçti. Üretim ve Vite Chromium koşuları eklenen satırın odağını, tümü ve herhangi biri kipini, ikinci koşulun yeniden açılmasını, önizlemede görünürlüğü ve tek PostgreSQL revizyonunu doğruladı. `pnpm verify --maxWorkers=2` 1.501 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T11 — Mantık grafiği görünümü
 - [ ] Durum

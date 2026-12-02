@@ -19,6 +19,11 @@ export type VisualRule =
   | { readonly field: string; readonly operator: Comparison; readonly value: Scalar }
   | { readonly field: string; readonly operator: Membership; readonly value: string }
 
+export interface VisualRuleGroup {
+  readonly operator: 'and' | 'or'
+  readonly rules: readonly [VisualRule, VisualRule, ...VisualRule[]]
+}
+
 export interface RuleField {
   readonly node: FieldNode
   readonly type: 'string' | 'number' | 'boolean' | 'list'
@@ -31,10 +36,7 @@ function scalarLiteral(value: Expression): Scalar | undefined {
     && typeof value.operand.value === 'number') return -value.operand.value
 }
 
-export function readVisualRule(source: string): VisualRule | undefined {
-  const parsed = parseExpression(source)
-  if (!parsed.success) return
-  const ast = parsed.data
+function readCondition(ast: Expression): VisualRule | undefined {
   if (ast.kind === 'call' && ast.args.length === 1 && ast.args[0]?.kind === 'ref') {
     const operator = emptyOperators.find(item => item === ast.name)
     if (operator) return { field: ast.args[0].name, operator }
@@ -51,15 +53,48 @@ export function readVisualRule(source: string): VisualRule | undefined {
   }
 }
 
-export function printVisualRule(rule: VisualRule): string {
+export function readVisualRule(source: string): VisualRule | undefined {
+  const parsed = parseExpression(source)
+  return parsed.success ? readCondition(parsed.data) : undefined
+}
+
+export function readVisualRuleGroup(source: string): VisualRuleGroup | undefined {
+  const parsed = parseExpression(source)
+  if (!parsed.success || parsed.data.kind !== 'logical') return
+  const { op: operator } = parsed.data
+  const tail: VisualRule[] = []
+  let current: Expression = parsed.data
+  while (current.kind === 'logical' && current.op === operator) {
+    const rule = readCondition(current.right)
+    if (!rule) return
+    tail.push(rule)
+    current = current.left
+  }
+  const first = readCondition(current)
+  const [second, ...rest] = tail.reverse()
+  if (first && second) return { operator, rules: [first, second, ...rest] }
+}
+
+function conditionAst(rule: VisualRule): Expression {
   const ref = { kind: 'ref', name: rule.field } as const
-  if (!('value' in rule)) return printExpression({ kind: 'call', name: rule.operator, args: [ref] })
+  if (!('value' in rule)) return { kind: 'call', name: rule.operator, args: [ref] }
   const { value } = rule
   const literal: Expression = typeof value === 'number' && value < 0
     ? { kind: 'unary', op: '-', operand: { kind: 'literal', value: -value } }
     : { kind: 'literal', value }
   const operands = rule.operator === 'in' || rule.operator === 'not in' ? { left: literal, right: ref } : { left: ref, right: literal }
-  return printExpression({ kind: 'binary', op: rule.operator, ...operands })
+  return { kind: 'binary', op: rule.operator, ...operands }
+}
+
+export function printVisualRule(rule: VisualRule): string {
+  return printExpression(conditionAst(rule))
+}
+
+export function printVisualRuleGroup({ operator, rules: [first, ...rest] }: VisualRuleGroup): string {
+  return printExpression(rest.reduce<Expression>(
+    (left, rule) => ({ kind: 'logical', op: operator, left, right: conditionAst(rule) }),
+    conditionAst(first),
+  ))
 }
 
 export function ruleFields(schema: FormSchema, target: NodeId, registry: EngineRegistry): readonly RuleField[] | null {

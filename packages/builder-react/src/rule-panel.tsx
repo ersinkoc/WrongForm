@@ -1,7 +1,7 @@
-import { comparisonOperators, emptyOperators, equalityOperators, membershipOperators, paletteLabel, printVisualRule, readRuleConstant, readVisualRule, ruleSyntaxIssue } from '@wrongform/builder-core'
-import type { Node, RuleError, RuleField, RuleReference, RuleSetting, VisualRule } from '@wrongform/builder-core'
+import { comparisonOperators, emptyOperators, equalityOperators, membershipOperators, paletteLabel, printVisualRule, printVisualRuleGroup, readRuleConstant, readVisualRule, readVisualRuleGroup, ruleSyntaxIssue } from '@wrongform/builder-core'
+import type { Node, RuleError, RuleField, RuleReference, RuleSetting, VisualRule, VisualRuleGroup } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { Accordion, Button, Field, Input, Select, Tabs } from '@wrongform/ui'
+import { Accordion, AddIcon, Button, Field, IconButton, Input, Select, Tabs, TrashIcon } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { completionRange, insertRuleReference } from './wfx-completion.js'
@@ -47,18 +47,26 @@ function comparisons(field: RuleField) {
   return field.type === 'number' ? comparisonOperators : equalityOperators
 }
 
-function conditionSource(field: RuleField, operator: string, value: string): string | undefined {
+function visualCondition(field: RuleField, operator: string, value: string, original?: VisualRule): VisualRule | undefined {
   const fieldKey = field.node.key
   const empty = emptyOperators.find(check => check === operator)
-  if (empty) return printVisualRule({ field: fieldKey, operator: empty })
+  if (empty) return { field: fieldKey, operator: empty }
   const comparison = comparisons(field).find(check => check === operator)
   if (!comparison) return
   if (field.type === 'boolean' && value !== 'true' && value !== 'false') return
-  if (field.options && !field.options.some(option => option.value === value)) return
-  if (comparison === 'in' || comparison === 'not in') return printVisualRule({ field: fieldKey, operator: comparison, value })
+  const retained = original?.field === fieldKey && original.operator === operator && 'value' in original && original.value === value
+  if (field.options && !retained && !field.options.some(option => option.value === value)) return
+  if (comparison === 'in' || comparison === 'not in') return { field: fieldKey, operator: comparison, value }
   const scalar = field.type === 'number' ? Number(value) : field.type === 'boolean' ? value === 'true' : value
   if (typeof scalar === 'number' && (!value.trim() || !Number.isFinite(scalar))) return
-  return printVisualRule({ field: fieldKey, operator: comparison, value: scalar })
+  return { field: fieldKey, operator: comparison, value: scalar }
+}
+
+function canEditCondition(rule: VisualRule, fields: readonly RuleField[], emptyChecks: FieldLogicProps['emptyChecks']) {
+  const field = fields.find(item => item.node.key === rule.field)
+  return field && ('value' in rule
+    ? typeof rule.value === (field.type === 'list' ? 'string' : field.type) && comparisons(field).some(item => item === rule.operator)
+    : emptyChecks.includes(rule.operator))
 }
 
 export function FieldLogic({ logic, fields, emptyChecks, locale, references, apply, t }: FieldLogicProps) {
@@ -78,10 +86,10 @@ function RulePanel(props: RulePanelProps) {
   const [tab, setTab] = useState('visual')
   const constant = readRuleConstant(current)
   const rule = typeof current === 'string' && constant === undefined ? readVisualRule(current) : undefined
-  const field = rule && fields.find(item => item.node.key === rule.field)
-  const canEditVisually = typeof current !== 'string' || constant !== undefined || Boolean(field && rule && ('value' in rule
-    ? typeof rule.value === (field.type === 'list' ? 'string' : field.type) && comparisons(field).some(item => item === rule.operator)
-    : emptyChecks.includes(rule.operator)))
+  const group = typeof current === 'string' && constant === undefined && !rule ? readVisualRuleGroup(current) : undefined
+  const rules = group?.rules ?? (rule ? [rule] : [])
+  const canEditVisually = typeof current !== 'string' || constant !== undefined
+    || rules.length > 0 && rules.every(condition => canEditCondition(condition, fields, emptyChecks))
   const source = typeof current === 'string' ? current : String(constant ?? panel.defaultValue)
   return <Tabs.Root value={canEditVisually ? tab : 'expression'} onValueChange={setTab} className="grid min-w-0 gap-3">
     <Tabs.List aria-label={t('builder.ruleEditor')}>
@@ -89,7 +97,7 @@ function RulePanel(props: RulePanelProps) {
       <Tabs.Trigger value="expression">{t('builder.ruleSource')}</Tabs.Trigger>
     </Tabs.List>
     {canEditVisually && <Tabs.Content value="visual">
-      <RuleForm key={String(current)} {...props} rule={rule} constant={constant} />
+      <RuleForm key={String(current)} {...props} rules={rules} join={group?.operator ?? 'and'} constant={constant} />
     </Tabs.Content>}
     <Tabs.Content value="expression">
       <RuleExpression key={source} source={source} visual={canEditVisually} apply={props.apply} label={t(panel.applyLabel)}
@@ -171,35 +179,56 @@ function RuleExpression({ source, visual, apply, label, locale, references, t }:
   </form>
 }
 
-function RuleForm({ panel, fields, emptyChecks, locale, apply, t, rule, constant }: RulePanelProps & {
-  readonly rule: VisualRule | undefined
+interface ConditionDraft {
+  readonly id: number
+  readonly reference: string
+  readonly operator: string
+  readonly value: string
+}
+
+function newCondition(id: number, rule?: VisualRule): ConditionDraft {
+  return { id, reference: rule?.field ?? '', operator: rule?.operator ?? '==', value: rule && 'value' in rule ? String(rule.value) : '' }
+}
+
+function groupSource(rules: readonly VisualRule[], join: VisualRuleGroup['operator']): string | undefined {
+  const [first, second, ...rest] = rules
+  if (!first) return
+  return second ? printVisualRuleGroup({ operator: join, rules: [first, second, ...rest] }) : printVisualRule(first)
+}
+
+function RuleForm({ panel, fields, emptyChecks, locale, apply, t, rules, join, constant }: RulePanelProps & {
+  readonly rules: readonly VisualRule[]
+  readonly join: VisualRuleGroup['operator']
   readonly constant: boolean | undefined
 }) {
   const priorMode = constant ?? panel.defaultValue
-  const previous = rule ? printVisualRule(rule) : priorMode
-  const initialMode = rule ? 'when' : priorMode ? 'always' : 'off'
-  const [mode, setMode] = useState(initialMode)
-  const [reference, setReference] = useState(rule?.field ?? '')
-  const [operator, setOperator] = useState(rule?.operator ?? '==')
-  const [value, setValue] = useState(rule && 'value' in rule ? String(rule.value) : '')
+  const previous = groupSource(rules, join) ?? priorMode
+  const [mode, setMode] = useState(rules.length ? 'when' : priorMode ? 'always' : 'off')
+  const [operator, setOperator] = useState(join)
+  const [conditions, setConditions] = useState(() => rules.length ? rules.map((rule, id) => newCondition(id, rule)) : [newCondition(0)])
   const [error, setError] = useState<RuleError | null>(null)
-  const field = fields.find(item => item.node.key === reference)
-  const operators = field ? [...comparisons(field), ...emptyChecks] : []
-  const needsValue = field && comparisons(field).some(op => op === operator)
-  const source = mode === 'when' ? field && conditionSource(field, operator, value) : mode === 'always'
+  const nextId = useRef(conditions.length)
+  const form = useRef<HTMLFormElement>(null)
+  const grouped = conditions.length > 1
+  const complete = conditions.flatMap(({ id, reference, operator, value }) => {
+    const field = fields.find(item => item.node.key === reference)
+    const rule = field && visualCondition(field, operator, value, rules[id])
+    return rule ? [rule] : []
+  })
+  const source = mode === 'when'
+    ? complete.length === conditions.length ? groupSource(complete, operator) : undefined
+    : mode === 'always'
   const labels = fields.map(({ node }) => ({
     value: node.key, label: node.label ? paletteLabel(node.label, locale) || node.key : node.key,
   }))
-  const choices = field?.options?.map(option => ({ value: option.value, label: paletteLabel(option.label, locale) || option.value }))
-  const valueOptions: ChoiceOption[] | undefined = field?.type === 'boolean'
-    ? [{ value: 'true', label: t('builder.optionYes') }, { value: 'false', label: t('builder.optionNo') }]
-    : choices?.map((option, index) => ({ ...option, label: choices.some(other => other !== option && other.label === option.label)
-      ? `${option.label} (${index + 1})` : option.label }))
-  if (valueOptions && value && !valueOptions.some(option => option.value === value)) {
-    valueOptions.push({ value, label: t('builder.ruleRemovedOption'), disabled: true })
+  const fieldOptions = labels.map(option => ({ ...option, label: labels.some(item => item.value !== option.value && item.label === option.label)
+    ? `${option.label} (${option.value})` : option.label }))
+
+  function focusCondition(id: number) {
+    requestAnimationFrame(() => form.current?.querySelector<HTMLButtonElement>(`[data-condition="${id}"] [role="combobox"]`)?.focus())
   }
 
-  return <form className="grid min-w-0 gap-3" onSubmit={event => {
+  return <form ref={form} className="grid min-w-0 gap-3" onSubmit={event => {
     event.preventDefault()
     if (source !== undefined) setError(apply(source))
   }}>
@@ -209,28 +238,33 @@ function RuleForm({ panel, fields, emptyChecks, locale, apply, t, rule, constant
       { value: 'when', label: t('builder.showWhen'), disabled: !fields.length },
     ]} onValueChange={next => { setError(null); setMode(next) }} />}</Field>
     {mode === 'when' && <>
-      <Field label={t('builder.ruleField')}>{control => <Select value={reference} triggerProps={control} placeholder={t('builder.chooseRuleField')}
-        options={labels.map(option => ({ ...option, label: labels.some(item => item.value !== option.value && item.label === option.label)
-          ? `${option.label} (${option.value})` : option.label }))}
-        onValueChange={next => {
+      {grouped && <Field label={t('builder.ruleMatch')}>{control => <Select value={operator} triggerProps={control} options={[
+        { value: 'and', label: t('builder.ruleMatchAll') }, { value: 'or', label: t('builder.ruleMatchAny') },
+      ]} onValueChange={next => {
+        if (next === 'and' || next === 'or') { setError(null); setOperator(next) }
+      }} />}</Field>}
+      {conditions.map((condition, index) => <fieldset key={condition.id} data-condition={condition.id}
+        className={grouped ? 'grid min-w-0 gap-3 rounded-xl border border-(--wf-color-border) p-3' : 'grid min-w-0 gap-3 border-0 p-0'}>
+        {grouped && <legend className="px-1 text-sm font-medium">{t('builder.ruleConditionNumber', { number: index + 1 })}</legend>}
+        <RuleCondition condition={condition} fields={fields} emptyChecks={emptyChecks} fieldOptions={fieldOptions} locale={locale} t={t}
+          update={change => {
+            setError(null)
+            setConditions(current => current.map(item => item.id === condition.id ? { ...item, ...change } : item))
+          }} />
+        {grouped && <IconButton className="justify-self-end" label={t('builder.ruleRemoveCondition', { number: index + 1 })} onClick={() => {
+          const remaining = conditions.filter(item => item.id !== condition.id)
+          const next = remaining[index] ?? remaining.at(-1)
           setError(null)
-          setReference(next)
-          setOperator(fields.find(item => item.node.key === next)?.type === 'list' ? 'in' : '==')
-          setValue('')
-        }} />}</Field>
-      {field && <Field label={t('builder.ruleCondition')}>{control => <Select value={operator} triggerProps={control}
-        options={operators.map(item => ({ value: item, label: t(`builder.ruleOperator.${operationLabels[item]}`) }))}
-        onValueChange={next => {
-          const found = operators.find(item => item === next)
-          if (found) { setError(null); setOperator(found) }
-        }} />}</Field>}
-      {field && needsValue && <Field label={t('builder.ruleValue')}>{control => valueOptions
-        ? <Select value={value} triggerProps={control} placeholder={t('builder.chooseRuleValue')}
-          options={valueOptions}
-          onValueChange={next => { setError(null); setValue(next) }} />
-        : <Input {...control} type={field.type === 'number' ? 'number' : 'text'} step={field.type === 'number' ? 'any' : undefined}
-          value={value} onChange={event => { setError(null); setValue(event.currentTarget.value) }} />}
-      </Field>}
+          setConditions(remaining)
+          if (next) focusCondition(next.id)
+        }}><TrashIcon width={16} height={16} /></IconButton>}
+      </fieldset>)}
+      <Button className="justify-self-start" variant="ghost" onClick={() => {
+        const id = nextId.current++
+        setError(null)
+        setConditions(current => [...current, newCondition(id)])
+        focusCondition(id)
+      }}><AddIcon width={16} height={16} />{t('builder.ruleAddCondition')}</Button>
     </>}
     {error && <p role="alert" className="text-sm text-(--wf-color-danger)">
       {t(error === 'cycle' ? 'builder.ruleCycle' : 'builder.ruleInvalid')}
@@ -239,4 +273,39 @@ function RuleForm({ panel, fields, emptyChecks, locale, apply, t, rule, constant
       {t(panel.applyLabel)}
     </Button>
   </form>
+}
+
+function RuleCondition({ condition, fields, emptyChecks, fieldOptions, locale, t, update }: Pick<RulePanelProps, 'fields' | 'emptyChecks' | 'locale' | 't'> & {
+  readonly condition: ConditionDraft
+  readonly fieldOptions: readonly ChoiceOption[]
+  readonly update: (change: Partial<Omit<ConditionDraft, 'id'>>) => void
+}) {
+  const { reference, operator, value } = condition
+  const field = fields.find(item => item.node.key === reference)
+  const operators = field ? [...comparisons(field), ...emptyChecks] : []
+  const needsValue = field && comparisons(field).some(op => op === operator)
+  const choices = field?.options?.map(option => ({ value: option.value, label: paletteLabel(option.label, locale) || option.value }))
+  const valueOptions: ChoiceOption[] | undefined = field?.type === 'boolean'
+    ? [{ value: 'true', label: t('builder.optionYes') }, { value: 'false', label: t('builder.optionNo') }]
+    : choices?.map((option, index) => ({ ...option, label: choices.some(other => other !== option && other.label === option.label)
+      ? `${option.label} (${index + 1})` : option.label }))
+  if (valueOptions && value && !valueOptions.some(option => option.value === value)) {
+    valueOptions.push({ value, label: t('builder.ruleRemovedOption'), disabled: true })
+  }
+
+  return <>
+    <Field label={t('builder.ruleField')}>{control => <Select value={reference} triggerProps={control} placeholder={t('builder.chooseRuleField')}
+      options={fieldOptions} onValueChange={next => update({
+        reference: next, operator: fields.find(item => item.node.key === next)?.type === 'list' ? 'in' : '==', value: '',
+      })} />}</Field>
+    {field && <Field label={t('builder.ruleCondition')}>{control => <Select value={operator} triggerProps={control}
+      options={operators.map(item => ({ value: item, label: t(`builder.ruleOperator.${operationLabels[item]}`) }))}
+      onValueChange={next => update({ operator: next })} />}</Field>}
+    {field && needsValue && <Field label={t('builder.ruleValue')}>{control => valueOptions
+      ? <Select value={value} triggerProps={control} placeholder={t('builder.chooseRuleValue')}
+        options={valueOptions} onValueChange={next => update({ value: next })} />
+      : <Input {...control} type={field.type === 'number' ? 'number' : 'text'} step={field.type === 'number' ? 'any' : undefined}
+        value={value} onChange={event => update({ value: event.currentTarget.value })} />}
+    </Field>}
+  </>
 }
