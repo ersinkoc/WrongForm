@@ -4,7 +4,7 @@ import type { BlockFragment, FormSchema } from '@wrongform/schema'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
-import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema } from './schemas.js'
+import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
 import type { FormRestoreInput } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 
@@ -16,6 +16,7 @@ interface BlockWrite {
 
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
+export type { ReadableFormWorkspace } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
 export type { BuilderCatalogField, BuilderCatalogValidator, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
@@ -187,6 +188,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     },
     formWorkspaceOptions: (cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor('/forms/workspace-options', cursor), 'GET', undefined, signal), formWorkspaceOptionsSchema),
+    readableFormWorkspaces: (cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor('/forms/readable-workspaces', cursor), 'GET', undefined, signal), readableFormWorkspacesSchema),
     formTemplates(locale: string, cursor?: string | null, signal?: AbortSignal) {
       const query = new URLSearchParams({ locale, ...(cursor && { cursor }) })
       return json(send(`/templates?${query}`, 'GET', undefined, signal), formTemplatesSchema)

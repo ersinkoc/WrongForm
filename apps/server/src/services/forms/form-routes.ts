@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import {
   createFormSchema, duplicateFormSchema, formIdSchema, formMetadataSchema, formStatusSchema, formsPageSchema, formWorkspaceOptionSchema,
-  formWorkspaceOptionsSchema, updateFormSchema,
+  formWorkspaceOptionsSchema, readableFormWorkspaceSchema, readableFormWorkspacesSchema, updateFormSchema,
 } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -17,6 +17,7 @@ import { formColumns, formTag, insertForm, insertNamedDraft, loadForm, readForm,
 
 const collectionPath = '/api/v1/forms'
 const workspacesCollection = 'form-workspaces'
+const readableWorkspacesCollection = 'readable-form-workspaces'
 const formPath = '/api/v1/forms/{id}'
 const formId: HttpParameter = { in: 'path', name: 'id', required: true, schema: formIdSchema }
 const filters: readonly HttpParameter[] = [
@@ -67,6 +68,21 @@ export function createFormRoutes(kernel: TenantManagementKernel): readonly HttpR
       `, [scope.tenantId, allowedFormWorkspaces(scope, 'forms:create'), after, limit + 1]))
       const options = rows.map(row => formWorkspaceOptionSchema.parse(row))
       return jsonResponse(page(workspacesCollection, options, limit), 200, noStore)
+    },
+  }, {
+    path: `${collectionPath}/readable-workspaces`, method: 'get', operationId: 'listReadableFormWorkspaces', summary: 'List locations with readable forms',
+    authentication: 'required', parameters: paging,
+    responses: { 200: { description: 'Readable workspace page', schema: readableFormWorkspacesSchema } },
+    async handler({ request }) {
+      const { limit, after } = pagination(request, readableWorkspacesCollection, workspaceIdSchema)
+      const rows = await withScope((tx, scope) => tx.query(`
+        SELECT w.id, w.name, p.id AS "parentId" FROM core.workspaces w
+        LEFT JOIN core.workspaces p ON p.tenant_id = w.tenant_id AND p.id = w.parent_id AND p.archived_at IS NULL
+          AND ($2::text[] IS NULL OR p.id = ANY($2))
+        WHERE w.tenant_id = $1 AND w.archived_at IS NULL AND ($2::text[] IS NULL OR w.id = ANY($2))
+          AND ($3::text IS NULL OR w.id > $3) ORDER BY w.id LIMIT $4
+      `, [scope.tenantId, allowedFormWorkspaces(scope, 'forms:read'), after, limit + 1]))
+      return jsonResponse(page(readableWorkspacesCollection, rows.map(row => readableFormWorkspaceSchema.parse(row)), limit), 200, noStore)
     },
   }, jsonBodyRoute({
     path: collectionPath, method: 'post', operationId: 'createForm', summary: 'Create a form and its initial draft',

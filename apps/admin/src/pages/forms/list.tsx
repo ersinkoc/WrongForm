@@ -8,6 +8,7 @@ import { formBuilderPath, formDetailsPath, Link } from '../../router.js'
 import { PagedTable } from '../paged-table.js'
 import { CreateFormDialog } from './create-dialog.js'
 import { FormStatusBadge, statusLabels } from './status.js'
+import { FormWorkspaceFilter } from './workspace-filter.js'
 import styles from './list.module.css'
 
 const statuses = ['draft', 'published', 'closed', 'archived'] as const
@@ -29,8 +30,10 @@ export default function FormList() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [filters, setFilters] = useState<FormFilter>({})
+  const [workspace, setWorkspace] = useState('')
   const [created, setCreated] = useState<FormMetadata | null>(null)
-  const load = useCallback((cursor?: string | null, signal?: AbortSignal) => client.forms(cursor, signal, filters), [client, filters])
+  const load = useCallback((cursor?: string | null, signal?: AbortSignal) => client.forms(cursor, signal,
+    { ...filters, ...(workspace && { workspaceId: workspace }) }), [client, filters, workspace])
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
   const time = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short' })
   const title = t('navigation.forms')
@@ -38,7 +41,7 @@ export default function FormList() {
   return <>
     <div className={styles.heading}>
       <PageHeading>{title}</PageHeading>
-      {canCreate && <CreateFormDialog onCreated={form => {
+      {canCreate && <CreateFormDialog {...(workspace && { suggestedWorkspace: workspace })} onCreated={form => {
         setCreated(form)
         setQuery('')
         setStatus('all')
@@ -49,41 +52,46 @@ export default function FormList() {
       <p role="status">{t('forms.created', { title: created.title })}</p>
       <EditorLink form={created} />
     </div>}
-    {canRead && <><form className={styles.filters} role="search" onSubmit={event => {
-      event.preventDefault()
-      const q = query.trim()
-      const chosen = statuses.find(value => value === status)
-      setFilters({ ...(q && { q }), ...(chosen && { status: chosen }) })
-    }}>
-      <Field label={t('forms.searchLabel')} className="min-w-0 grow basis-56">{control => <span className={styles.searchInput}>
-        <SearchIcon width={16} height={16} />
-        <Input {...control} type="search" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} />
-      </span>}</Field>
-      <Field label={t('forms.status')} className="min-w-36">{control => (
-        <Select triggerProps={control} value={status} onValueChange={setStatus}
-          options={[{ value: 'all', label: t('forms.allStatuses') }, ...statuses.map(value => ({ value, label: t(statusLabels[value]) }))]} />
-      )}</Field>
-      <Button type="submit">{t('forms.search')}</Button>
-      {(query || status !== 'all' || filters.q || filters.status) && <Button type="button" variant="secondary" onClick={() => {
-        setQuery('')
-        setStatus('all')
-        setFilters({})
-      }}>{t('forms.clear')}</Button>}
-    </form>
-    <PagedTable<FormMetadata> key={JSON.stringify([filters, created?.id])} heading={false} title={title}
-      empty={filters.q || filters.status ? t('forms.noMatches') : t('forms.empty')} load={load} columns={[
-        { id: 'name', header: t('forms.name'), rowHeader: true, cell: form => <div className={styles.identity}>
-          <span className={styles.symbol}><FileIcon width={20} height={20} /></span>
-          <div className="grid min-w-0 gap-1">
-            <Link className="w-fit break-words font-semibold" href={formDetailsPath(form.id)}>{form.title}</Link>
-            <span className="text-xs text-(--wf-color-muted)">{form.slug}</span>
-            <EditorLink form={form} />
-          </div>
-        </div> },
-        { id: 'status', header: t('forms.status'), cell: form => <FormStatusBadge status={form.status} /> },
-        { id: 'updated', header: t('forms.updated'), cell: form => (
-          <time dateTime={form.updatedAt} title={time.format(new Date(form.updatedAt))}>{date.format(new Date(form.updatedAt))}</time>
-        ) },
-      ]} /></>}
+    {canRead && <div className={styles.workspaceLayout}>
+      <FormWorkspaceFilter value={workspace} select={setWorkspace} />
+      <section className={styles.results} aria-label={title}>
+        <form className={styles.filters} role="search" onSubmit={event => {
+          event.preventDefault()
+          const q = query.trim()
+          const chosen = statuses.find(value => value === status)
+          setFilters({ ...(q && { q }), ...(chosen && { status: chosen }) })
+        }}>
+          <Field label={t('forms.searchLabel')} className="min-w-0 grow basis-56">{control => <span className={styles.searchInput}>
+            <SearchIcon width={16} height={16} />
+            <Input {...control} type="search" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} />
+          </span>}</Field>
+          <Field label={t('forms.status')} className="min-w-36">{control => (
+            <Select triggerProps={control} value={status} onValueChange={setStatus}
+              options={[{ value: 'all', label: t('forms.allStatuses') }, ...statuses.map(value => ({ value, label: t(statusLabels[value]) }))]} />
+          )}</Field>
+          <Button type="submit">{t('forms.search')}</Button>
+          {(query || status !== 'all' || filters.q || filters.status) && <Button type="button" variant="secondary" onClick={() => {
+            setQuery('')
+            setStatus('all')
+            setFilters({})
+          }}>{t('forms.clear')}</Button>}
+        </form>
+        <PagedTable<FormMetadata> key={JSON.stringify([workspace, filters, created?.id])} heading={false} title={title}
+          empty={workspace || filters.q || filters.status ? t('forms.noMatches') : t('forms.empty')} load={load} columns={[
+            { id: 'name', header: t('forms.name'), rowHeader: true, cell: form => <div className={styles.identity}>
+              <span className={styles.symbol}><FileIcon width={20} height={20} /></span>
+              <div className="grid min-w-0 gap-1">
+                <Link className="w-fit break-words font-semibold" href={formDetailsPath(form.id)}>{form.title}</Link>
+                <span className="text-xs text-(--wf-color-muted)">{form.slug}</span>
+                <EditorLink form={form} />
+              </div>
+            </div> },
+            { id: 'status', header: t('forms.status'), cell: form => <FormStatusBadge status={form.status} /> },
+            { id: 'updated', header: t('forms.updated'), cell: form => (
+              <time dateTime={form.updatedAt} title={time.format(new Date(form.updatedAt))}>{date.format(new Date(form.updatedAt))}</time>
+            ) },
+          ]} />
+      </section>
+    </div>}
   </>
 }

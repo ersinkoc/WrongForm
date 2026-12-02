@@ -1684,7 +1684,7 @@ interface AiProviderDef {
 
 ### P2-T18 — Form listesi ve workspace gezinmesi
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T18a, P2-T18b, P2-T18c, P2-T18d, P2-T18e, P2-T18f, P2-T18g
+- Bağımlılık: P2-T03, P2-T14d, P2-T17, P2-T18a, P2-T18b, P2-T18c, P2-T18d, P2-T18e, P2-T18f, P2-T18g, P2-T18h, P2-T18i, P2-T18j
 - Referans: `07 §4.4`
 - Dosyalar: `apps/admin/src/pages/forms/{list,create-dialog}.tsx`
 - İş: workspace ağacı, form kartları/listesi (durum, son düzenleme, versiyon), arama, filtre, oluşturma (boş, şablon, JSON içe aktarma, AI), çoğaltma, arşivleme.
@@ -1752,6 +1752,29 @@ interface AiProviderDef {
 - İş: Form ayrıntısından yetkili hedef seçip kayıtlı şemadan yeni taslak oluştur. Kaynağın okuma ve hedefin oluşturma iznini doğrula.
 - Kabul kriterleri: Kaynak içerik ve yeni kayıt ayrı düzenlenir. Başarılı tekrar tek taslak oluşturur. Aynı tenant içinde yetersiz izin ve başka tenant kaynağı kopyalamayı engeller. Yeni forma yetkiye uygun bağlantı sunulur.
 - Doğrulama: `pnpm test:db --maxWorkers=2` ile 60 PostgreSQL testi ve `pnpm verify --maxWorkers=2` ile 1.475 test geçti. Eşzamanlı tekrar, iki çalışma alanı izni, başka tenant kaynağı ve Chromium'da hedef seçimi ile yeni düzenleyici bağlantısı sınandı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T18h — Formlarda çalışma alanı ağacı ve filtre
+- [x] Durum
+- Bağımlılık: P2-T18a, P2-T18g
+- Referans: `03 §3`, `07 §4.4`, `02 §7`, ADR 0272
+- Dosyalar: Forms API konum sorgusu, SDK, yönetim çalışma alanı filtresi, PostgreSQL ve Chromium senaryosu
+- İş: Okunabilir etkin çalışma alanlarını ad ve görünür ebeveynle getir. Form kütüphanesinde çalışma alanı ağacını arama ve durum filtresiyle birleştir.
+- Kabul kriterleri: Kapsam dışındaki konum ve üst kimlikler görünmez. Masaüstü ağacı ve mobil seçim form listesini aynı filtreyle değiştirir.
+- Doğrulama: İki PostgreSQL ve Chromium senaryosu geçti. Masaüstü ağacı, 390 piksel mobil klavye seçimi, erişilemeyen üst alanın gizlenmesi ve form oluşturma konumu sınandı. `pnpm verify --maxWorkers=2` ile 1.639 test ve SDK API denetimi geçti.
+
+### P2-T18i — Kütüphanede yayın sürümü ve form arşivi
+- [ ] Durum
+- Bağımlılık: P2-T13, P2-T18h
+- Referans: `07 §4.4`
+- İş: Liste kayıtlarında güncel yayın sürümünü göster. Form ayrıntısından yetkili arşiv eylemine bağlan.
+- Kabul kriterleri: Sürüm numarası güncel yayını gösterir. Onaylı arşiv formu etkin listeden kaldırır. Eski ETag çakışma döndürür.
+
+### P2-T18j — Büyük kuruluş form listesi denetimi
+- [ ] Durum
+- Bağımlılık: P2-T18h, P2-T18i
+- Referans: `07 §4.4`
+- İş: 1.000 kayıtlı tenant üzerinde sayfalı liste, arama ve çalışma alanı sorgusunu ölç.
+- Kabul kriterleri: Gerçek PostgreSQL ve HTTP'de sayfa gecikmesi < 300 ms. Sayfalar aynı yetki ve sorgu filtrelerini korur.
 
 ### P2-T19 — Çıkış kapısı E2E senaryosu
 - [ ] Durum

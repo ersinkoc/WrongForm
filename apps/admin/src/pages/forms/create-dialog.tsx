@@ -14,27 +14,28 @@ type ImportState =
 interface CreateFormProps {
   readonly onCreated: (form: FormMetadata) => void
   readonly duplicate?: FormMetadata
+  readonly suggestedWorkspace?: string
 }
 
 function fitTitle(title: string): string {
   return title.trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '')
 }
 
-export function CreateFormDialog({ onCreated, duplicate }: CreateFormProps) {
+export function CreateFormDialog({ onCreated, duplicate, suggestedWorkspace }: CreateFormProps) {
   const { t } = useMessages()
   const [open, setOpen] = useState(false)
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <Dialog.Trigger asChild><Button variant={duplicate ? 'secondary' : 'primary'}>
       {duplicate ? <LayersIcon width={16} height={16} /> : <AddIcon width={16} height={16} />}{t(duplicate ? 'forms.duplicate' : 'forms.new')}
     </Button></Dialog.Trigger>
-    {open && <CreateFormPanel {...(duplicate && { duplicate })} onCreated={form => {
+    {open && <CreateFormPanel {...(duplicate && { duplicate })} {...(suggestedWorkspace && { suggestedWorkspace })} onCreated={form => {
       setOpen(false)
       onCreated(form)
     }} />}
   </Dialog.Root>
 }
 
-function CreateFormPanel({ onCreated, duplicate }: CreateFormProps) {
+function CreateFormPanel({ onCreated, duplicate, suggestedWorkspace }: CreateFormProps) {
   const { t, locale } = useMessages()
   const client = useApi()
   const canReadTemplates = useWorkspacePermission('forms:read')
@@ -44,7 +45,7 @@ function CreateFormPanel({ onCreated, duplicate }: CreateFormProps) {
   const [source, setSource] = useState<'blank' | 'json' | 'template'>('blank')
   const [imported, setImported] = useState<ImportState>({ kind: 'empty' })
   const [template, setTemplate] = useState<FormTemplateSummary>()
-  const [selected, setSelected] = useState(duplicate?.workspaceId ?? '')
+  const [selected, setSelected] = useState(duplicate?.workspaceId ?? suggestedWorkspace ?? '')
   const nameInput = useRef<HTMLInputElement>(null)
   const importAttempt = useRef(0)
   const sourceLabel = useId()

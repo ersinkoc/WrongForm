@@ -53,6 +53,9 @@ const formWorkspaceOption = v.object({ id: v.string(), name: v.string() })
 export const formWorkspaceOptionsSchema = v.object({
   items: v.array(formWorkspaceOption), nextCursor: v.string().nullable(),
 })
+const readableFormWorkspace = formWorkspaceOption.extend({ parentId: v.string().nullable() })
+export const readableFormWorkspacesSchema = v.strictObject({ items: v.array(readableFormWorkspace), nextCursor: v.string().nullable() })
+export type ReadableFormWorkspace = v.infer<typeof readableFormWorkspace>
 export type FormStatus = v.infer<typeof formStatus>
 export type FormMetadata = v.infer<typeof formMetadata>
 export type FormWorkspaceOption = v.infer<typeof formWorkspaceOption>

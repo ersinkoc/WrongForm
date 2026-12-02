@@ -94,6 +94,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
       expect(await options.json()).toEqual({ items: [
         { id: root, name: 'Root' }, { id: visible, name: 'Visible' }, { id: child, name: 'Child' }, { id: hidden, name: 'Hidden' },
       ].sort((a, b) => a.id.localeCompare(b.id)), nextCursor: null })
+      const readable = await request('/readable-workspaces', { session: editorSession })
+      expect(readable.status).toBe(200)
+      expect(await readable.json()).toEqual({ items: [
+        { id: visible, name: 'Visible', parentId: null }, { id: child, name: 'Child', parentId: visible },
+      ].sort((a, b) => a.id.localeCompare(b.id)), nextCursor: null })
+      const ownerLocations = await request('/readable-workspaces')
+      expect(await ownerLocations.json()).toEqual({ items: [
+        { id: root, name: 'Root', parentId: null }, { id: visible, name: 'Visible', parentId: root },
+        { id: child, name: 'Child', parentId: visible }, { id: hidden, name: 'Hidden', parentId: root },
+      ].sort((a, b) => a.id.localeCompare(b.id)), nextCursor: null })
       const scopedOptions = await request('/workspace-options?limit=1', { session: editorSession })
       expect(scopedOptions.status).toBe(200)
       const [firstLocation, secondLocation] = [{ id: visible, name: 'Visible' }, { id: child, name: 'Child' }]
@@ -201,6 +211,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
         .toEqual([{ status: 'archived', deleted_at: expect.any(Date) }])
       await pool.query("UPDATE core.workspace_grants SET revoked_at = statement_timestamp() WHERE tenant_id = $1 AND id = 'editor-scope'", [tenant])
       expect((await request('/workspace-options', { session: editorSession })).status).toBe(403)
+      expect((await request('/readable-workspaces', { session: editorSession })).status).toBe(403)
       expect((await request(library, { session: editorSession })).status).toBe(403)
     } finally { await server.stop() }
   })

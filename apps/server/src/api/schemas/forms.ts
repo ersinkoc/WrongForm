@@ -21,6 +21,8 @@ export const formWorkspaceOptionSchema = v.strictObject({ id: workspaceIdSchema,
 export const formWorkspaceOptionsSchema = v.strictObject({
   items: v.array(formWorkspaceOptionSchema), nextCursor: v.string().nullable(),
 })
+export const readableFormWorkspaceSchema = formWorkspaceOptionSchema.extend({ parentId: workspaceIdSchema.nullable() })
+export const readableFormWorkspacesSchema = v.strictObject({ items: v.array(readableFormWorkspaceSchema), nextCursor: v.string().nullable() })
 const source = v.union([
   v.strictObject({ blank: v.literal(true) }),
   v.strictObject({ templateId: templateIdSchema }),

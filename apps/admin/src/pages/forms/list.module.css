@@ -8,6 +8,10 @@
 }
 .filters { align-items: end; }
 .created { align-items: center; justify-content: space-between; }
+.workspaceLayout, .results { display: grid; min-inline-size: 0; gap: .85rem; }
+@media (min-width: 72rem) {
+  .workspaceLayout:has(> nav) { grid-template-columns: minmax(12rem, 14rem) minmax(0, 1fr); align-items: start; }
+}
 .searchInput { position: relative; display: block; min-inline-size: 0; }
 .searchInput svg {
   position: absolute;
