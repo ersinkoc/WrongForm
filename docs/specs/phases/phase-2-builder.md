@@ -284,6 +284,7 @@ interface AiGateway {
 - Sağlayıcı seçimi tenant ayarlarından (`tenants.settings.ai = { provider, model, fallbackModel? }`), sağlayıcı eklentileri `aiProviders` registry'sinde.
 - Bu fazda iki sağlayıcı eklentisi: `ai-openai` (OpenAI uyumlu her uç; `baseUrl` ayarlanabilir: OpenAI, OpenRouter, DeepSeek, GLM, vLLM, Ollama'nın OpenAI uyumlu ucu) ve `ai-anthropic`.
 - Her çağrı: kota kontrolü (`usage_counters`, metrik `ai_tokens`), `ai.beforeRequest` hook'u (Faz 5'te PII maskeleme eklentisi), çağrı, `ai_usage` kaydı (maliyet: model fiyat tablosu `ai-gateway/pricing.json`, platform admin tarafından güncellenebilir).
+- Sunucu yalnız etkin tenant ve kayıtlı sağlayıcı katkısı için konfigürasyonu çözer. Sağlayıcının `api-key` sırrı kendi tenant kapsamından alınır. `ai.beforeRequest` mesaj, araç ve üretim seçeneklerini değiştirir. Çağrı kimliği, özellik, akış modu ve iptal sinyali çağırana bağlı kalır. İstek çıkış sınırı belirtilmezse 1.024 token uygulanır. Bkz. [ADR 0276](../../adr/0276-tenant-ai-resolution.md).
 - Gateway etkin tenant katkısını ve sağlayıcı konfigürasyonunu doğrular. İstek hazırlığı sonrası kota rezervasyonu yapar. Metin ve tool call parçaları akarken biriken usage son tamamlamadan önce muhasebeleştirilir. Erken bitiş, iptal ve sağlayıcı hatası rezervasyona bildirilir. Bkz. [ADR 0271](../../adr/0271-ai-gateway-stream.md).
 
 ```ts
@@ -1655,7 +1656,7 @@ interface AiProviderDef {
 
 ### P2-T16b — Postgres AI kota ve maliyet kaydı
 - [ ] Durum
-- Bağımlılık: P2-T16a, P2-T16b1, P2-T16b2
+- Bağımlılık: P2-T16a, P2-T16b1, P2-T16b2, P2-T16b3
 - Referans: §2.11, `03 §8`
 - İş: Plan kotası, eşzamanlı rezervasyon, kullanım ve model fiyatı. Etkin tenant ayarı ve sağlayıcı sırlarını bağla.
 - Kabul kriterleri: Eşzamanlı istekler kotayı aşamaz. Kullanım maliyeti tenant'a yazılır. Gizli anahtar ve prompt kullanım kaydında yer almaz.
@@ -1669,12 +1670,21 @@ interface AiProviderDef {
 - Kabul kriterleri: Aynı tenant'ta yarışan rezervasyonlar plan sınırını aşmaz. Tekrar sonuçlandırma sayacı değiştirmez. Ay ve tenant sınırı, izin ve maliyet doğrulanır.
 - Doğrulama: PostgreSQL üzerinde eşzamanlı rezervasyon, tek sonuçlandırma, UTC ay sınırı, tenant RLS ve mikro USD maliyeti geçti. `pnpm verify --maxWorkers=2` ile 1.646 test ve SDK API denetimi geçti.
 
-### P2-T16b2 — Etkin AI hedefi, sır ve model fiyatı
-- [ ] Durum
+### P2-T16b2 — Etkin AI hedefi, şifreli sır ve istek hook'u
+- [x] Durum
 - Bağımlılık: P2-T16b1
+- Referans: §2.11, `03 §8`, ADR 0276
+- Dosyalar: Sunucu AI seçim ve hazırlık servisi, PostgreSQL entegrasyonu
+- İş: Tenant AI ayarındaki etkin katkı, model, sağlayıcı config ve şifreli sırla gateway'i çalıştır. İsteği kota ayırmadan önce doğrula ve istek hook'unu uygula.
+- Kabul kriterleri: Etkin tenant seçimi, gizli anahtar ve kota aynı çalışma yolunda uygulanır. Hook izinli istek alanlarını değiştirir. Kullanım kaydı prompt ve anahtar içermez.
+- Doğrulama: İki PostgreSQL senaryosu geçti. Tenant seçimi, şifreli sır, istek hook'u, varsayılan çıktı sınırı ve kullanımdan fiyat hesaplama doğrulandı. `pnpm verify --maxWorkers=2` ile 1.646 test ve SDK API denetimi geçti.
+
+### P2-T16b3 — Model fiyat kataloğu ve yedek model
+- [ ] Durum
+- Bağımlılık: P2-T16b2
 - Referans: §2.11, `03 §8`
-- İş: Tenant AI ayarındaki etkin katkı, model, sağlayıcı config ve şifreli sırla gateway'i çalıştır. Platform model fiyatlarını kullan.
-- Kabul kriterleri: Etkin tenant seçimi, gizli anahtar ve kota gerçek gateway yolunda uygulanır. İstek ve maliyet kullanım kaydını içerik taşımadan üretir.
+- İş: Platform model fiyatlarını yükle ve yönetimden güncelle. Etkin sağlayıcı için isteğe bağlı yedek model denemesini bağla.
+- Kabul kriterleri: Fiyat kaynağı yönetilebilir ve muhasebe gerçek kullanılan modeli gösterir. Çıktı kullanıcıya ulaştıktan sonra ikinci deneme başlatılmaz.
 
 ### P2-T16c — OpenAI uyumlu ve Anthropic sağlayıcıları
 - [ ] Durum

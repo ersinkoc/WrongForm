@@ -1,7 +1,8 @@
-import { newId, runCoreMigrations } from '@wrongform/kernel'
+import { v } from '@oxog/vld'
+import { createWrongformKernel, newId, parsePluginManifest, runCoreMigrations, SecretKeyRing, SecretStore } from '@wrongform/kernel'
 import type { AiChatRequest } from '@wrongform/kernel'
-import { createAiQuota, estimateAiTokens } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { createAiQuota, createTenantAi, estimateAiTokens } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -50,5 +51,78 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves and settles t
     await otherRun.settle({ status: 'completed', usage: { inputTokens: 3, outputTokens: 0 } })
     expect(await usage(other)).toEqual([{ period: '2027-01', value: '3' }])
     expect(await database.withTenant(other, sql => sql.query('SELECT tenant_id FROM core.ai_usage'))).toEqual([{ tenant_id: other }])
+  })
+}, 25_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('selects tenant AI and prepares its request with the installed provider and encrypted secret', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const tenantId = newId('tnt')
+    const other = newId('tnt')
+    const providerId = 'fixture-ai'
+    const config = v.strictObject({ url: v.string().min(1) })
+    const runtimeConfig = config.extend({ apiKey: v.string().min(1) })
+    const database = identityDatabase(pool)
+    const secretKeys = new SecretKeyRing(1, [{ version: 1, key: Buffer.alloc(32, 54) }])
+    const keys = new SecretStore(database, secretKeys)
+    const storedSettings = { ai: target }
+    await pool.query("INSERT INTO core.plans (id, name, limits) VALUES ('ai-settings', 'AI settings', '{\"aiTokensPerMonth\":4096}')")
+    await pool.query(`INSERT INTO core.tenants (id, name, slug, status, plan_id, settings)
+      VALUES ($1, 'AI team', 'ai-team', 'active', 'ai-settings', $3::jsonb),
+             ($2, 'Other AI team', 'ai-other', 'active', 'ai-settings', $3::jsonb)`, [tenantId, other, storedSettings])
+    await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, status, trust, manifest)
+      VALUES ($1, '1.0.0', 'installed', 'core', '{}')`, [providerId])
+    await pool.query(`INSERT INTO core.tenant_plugins (tenant_id, plugin_id, config, enabled)
+      VALUES ($1, $3, '{"url":"https://provider.example.test"}', true), ($2, $3, '{"url":"https://other.example.test"}', false)`,
+    [tenantId, other, providerId])
+    await keys.put({ tenantId, owner: providerId, name: 'api-key' }, 'synthetic-tenant-key')
+    await keys.put({ tenantId: other, owner: providerId, name: 'api-key' }, 'synthetic-other-key')
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], secretKeys, hookLogger: { warn() {}, error() {} } })
+    try {
+      const manifest = parsePluginManifest({ id: providerId, version: '1.0.0', engine: '*', trust: 'core', author: 'WrongForm',
+        license: 'MIT', displayName: { en: 'AI' }, description: { en: 'AI fixture' }, entries: {}, integrity: {},
+        configScope: 'tenant', config: { type: 'object' } })
+      kernel.configurations.register(manifest, config)
+      const received = vi.fn<(configuration: unknown, request: AiChatRequest & { model: string }) => void>()
+      kernel.registries.aiProviders.registerForReload(providerId, {
+        name: 'chat', configSchema: runtimeConfig, async listModels() { return [] },
+        async *chat(configuration, input) {
+          received(configuration, input)
+          yield { type: 'text', delta: 'Ready' }
+          yield { type: 'usage', inputTokens: 3, outputTokens: 2 }
+          yield { type: 'done' }
+        },
+      })
+      const before = vi.fn<() => void>()
+      kernel.hooks.on({ id: providerId, trust: 'core' }, 'ai.beforeRequest', ({ feature, request: input }, scope) => {
+        before()
+        expect(feature).toBe('builder.generate')
+        expect(scope.tenantId).toBe(tenantId)
+        expect(Object.keys(input)).toEqual(['messages'])
+        return { request: { messages: [{ role: 'user', content: 'Sanitized text' }] } }
+      })
+      const gateway = createTenantAi({ database, kernel, pricing: () => ({ inputMicrosPerMillion: 1_000_000n, outputMicrosPerMillion: 2_000_000n }) })
+      async function call(id: string) {
+        const chunks = []
+        for await (const chunk of gateway.chat({ tenantId: id, requestId: newId('req') }, {
+          feature: 'builder.generate', messages: [{ role: 'user', content: 'Fixture prompt' }], stream: true, signal: new AbortController().signal,
+        })) chunks.push(chunk)
+        return chunks
+      }
+      await expect(call(other)).rejects.toMatchObject({ code: 'ai.provider_unavailable' })
+      await expect(call(tenantId)).resolves.toEqual([
+        { type: 'text', delta: 'Ready' }, { type: 'usage', inputTokens: 3, outputTokens: 2 }, { type: 'done' },
+      ])
+      expect(before).toHaveBeenCalledOnce()
+      expect(received).toHaveBeenCalledExactlyOnceWith({ url: 'https://provider.example.test', apiKey: 'synthetic-tenant-key' },
+        expect.objectContaining({ model: target.model, maxOutputTokens: 1_024, messages: [{ role: 'user', content: 'Sanitized text' }],
+          feature: 'builder.generate', stream: true, signal: expect.any(AbortSignal) }))
+      const [receipt] = await pool.query(`SELECT row_to_json(u) AS row FROM core.ai_usage u WHERE u.tenant_id = $1`, [tenantId])
+      expect(receipt?.row).toMatchObject({ ...target, status: 'completed', input_tokens: 3, output_tokens: 2, cost_micros: 7 })
+      expect(JSON.stringify(receipt)).not.toMatch(/Fixture prompt|Sanitized text|synthetic-tenant-key/u)
+      await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, providerId])
+      await expect(call(tenantId)).rejects.toMatchObject({ code: 'ai.provider_unavailable' })
+      expect(received).toHaveBeenCalledOnce()
+    } finally { await kernel.stop() }
   })
 }, 25_000)

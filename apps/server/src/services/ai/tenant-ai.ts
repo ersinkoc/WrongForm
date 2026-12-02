@@ -1,0 +1,86 @@
+import { v } from '@oxog/vld'
+import { WfError } from '@wrongform/kernel'
+import type { AiChatRequest, AiToolCall, DatabasePools, WrongformKernel } from '@wrongform/kernel'
+import { createAiGateway } from './gateway.js'
+import type { AiGatewayDependencies, AiGatewayScope } from './gateway.js'
+import type { AiRates } from './pricing.js'
+import { createAiQuota, defaultAiOutputTokens } from './quota.js'
+
+const modelId = v.string().trim().min(1).max(240)
+const selection = v.strictObject({
+  provider: v.string().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9_.-]*$/u).max(180),
+  model: modelId,
+  fallbackModel: modelId.exactOptional(),
+})
+const settings = v.object({ ai: selection.exactOptional() })
+const settingsRow = v.object({ settings })
+const configuration = v.record(v.string(), v.unknown())
+const jsonObject = v.record(v.string(), v.json())
+const part = v.discriminatedUnion('type', [
+  v.strictObject({ type: v.literal('text'), text: v.string() }),
+  v.strictObject({ type: v.literal('image'), mime: v.enum(['image/png', 'image/jpeg', 'image/webp']), data: v.instanceof(Uint8Array) }),
+])
+const content = v.union([v.string(), v.array(part)])
+const message = v.discriminatedUnion('role', [
+  v.strictObject({ role: v.literal('system'), content }),
+  v.strictObject({ role: v.literal('user'), content }),
+  v.strictObject({ role: v.literal('assistant'), content, toolCalls: v.array(v.strictObject({
+    id: v.string().min(1), name: v.string().min(1), input: v.json<AiToolCall['input']>(),
+  })).exactOptional() }),
+  v.strictObject({ role: v.literal('tool'), toolCallId: v.string().min(1), content: v.string() }),
+])
+
+const requestData = v.strictObject({
+  messages: v.array(message).min(1),
+  tools: v.array(v.strictObject({ name: v.string().min(1), description: v.string(), inputSchema: jsonObject })).exactOptional(),
+  toolChoice: v.union([v.literal('auto'), v.strictObject({ name: v.string().min(1) })]).exactOptional(),
+  responseFormat: v.strictObject({ type: v.literal('json_schema'), schema: jsonObject }).exactOptional(),
+  maxOutputTokens: v.number().int().positive().max(2_147_483_647).exactOptional(),
+})
+type AiKernel = Pick<WrongformKernel, 'configurations' | 'hooks' | 'registries' | 'secrets'>
+interface TenantAiOptions {
+  readonly database: Pick<DatabasePools, 'withTenant'>
+  readonly kernel: AiKernel
+  readonly pricing?: (target: Parameters<AiGatewayDependencies['reserve']>[1]) => AiRates | undefined | Promise<AiRates | undefined>
+}
+
+async function prepare(kernel: AiKernel, scope: AiGatewayScope, input: AiChatRequest): Promise<AiChatRequest> {
+  const { feature, signal, stream, ...data } = input
+  const prepared = await kernel.hooks.run('ai.beforeRequest', { feature, request: data }, scope)
+  const parsed = requestData.safeParse(prepared.request)
+  if (!parsed.success) throw new WfError('validation.ai_request', 'The AI request is invalid')
+  const { messages, tools, toolChoice, responseFormat, maxOutputTokens = defaultAiOutputTokens } = parsed.data
+  return {
+    messages: messages.map(message => {
+      if (message.role !== 'assistant') return message
+      const { toolCalls, ...assistant } = message
+      return { ...assistant, ...(toolCalls && { toolCalls }) }
+    }),
+    feature, stream, maxOutputTokens, ...(signal && { signal }), ...(tools && { tools }),
+    ...(toolChoice && { toolChoice }), ...(responseFormat && { responseFormat }),
+  }
+}
+
+export function createTenantAi({ database, kernel, pricing }: TenantAiOptions): ReturnType<typeof createAiGateway> {
+  const { reserve } = createAiQuota(database, pricing && { pricing })
+  return createAiGateway({
+    registries: kernel.registries,
+    prepare: (scope, input) => prepare(kernel, scope, input),
+    reserve,
+    async resolveTarget({ tenantId }) {
+      const row = await database.withTenant(tenantId, async sql => {
+        const [record] = await sql.query('SELECT settings FROM core.tenants WHERE id = $1 AND status = $2', [tenantId, 'active'])
+        return record
+      })
+      const parsed = settingsRow.safeParse(row)
+      const target = parsed.success ? parsed.data.settings.ai : undefined
+      if (!target) return
+      const provider = (await kernel.registries.aiProviders.forTenant(tenantId)).find(item => item.fullName === target.provider)
+      if (!provider) return
+      const config = configuration.parse(await kernel.configurations.forTenant(provider.pluginId, tenantId))
+      delete config.apiKey
+      const apiKey = await kernel.secrets?.get({ tenantId, owner: provider.pluginId, name: 'api-key' })
+      return { provider: target.provider, model: target.model, configuration: { ...config, ...(apiKey && { apiKey }) } }
+    },
+  })
+}
