@@ -547,6 +547,7 @@
   "builder.design": "Design",
   "builder.preview": "Preview",
   "builder.previewWidth": "Preview width",
+  "builder.previewLanguage": "Form language",
   "builder.desktop": "Desktop",
   "builder.tablet": "Tablet",
   "builder.phone": "Phone",

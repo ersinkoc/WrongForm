@@ -1,12 +1,12 @@
 import { Builder, createWebSocketBuilderTransport, parseBuilderField } from '@wrongform/builder-react'
-import type { BuilderField } from '@wrongform/builder-react'
+import type { BuilderField, BuilderProps } from '@wrongform/builder-react'
 import { WrongformApiError } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import '@wrongform/builder-react/styles.css'
 import '@wrongform/renderer/styles.css'
 import { RequestError, useActiveTenantId, useApi, useResource, useWorkspacePermission } from '../../api.js'
-import { useMessages } from '../../i18n.js'
+import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPattern, formDetailsPath, matchPath, useRoute } from '../../router.js'
 import { loadBuilderModules } from './builder-modules.js'
@@ -21,6 +21,7 @@ export default function FormBuilder() {
 function BuilderRoute({ id, tenantId }: { readonly id: string; readonly tenantId: string }) {
   const { locale, t } = useMessages()
   const client = useApi()
+  const [previewI18n] = useState(() => ({ en: createAdminI18n('en'), tr: createAdminI18n('tr') }))
   const [transport] = useState(() => createWebSocketBuilderTransport({ tenantId, formId: id }))
   const load = useCallback(async (signal: AbortSignal) => {
     const formRequest = client.form(id, signal)
@@ -54,12 +55,14 @@ function BuilderRoute({ id, tenantId }: { readonly id: string; readonly tenantId
     </>}
   </main>
   const { form, draft, registry, modules, fields } = state.value
+  const translate = (language: string, fallback: typeof t): BuilderProps['t'] => (key, parameters) => {
+    const values = Object.fromEntries(Object.entries(parameters ?? {}).flatMap(([name, value]) =>
+      typeof value === 'string' || typeof value === 'number' ? [[name, value] as const] : []))
+    return modules.messages.get(language)?.get(key) ?? modules.messages.get(language.split('-')[0] ?? language)?.get(key)
+      ?? fallback(key as Message, values)
+  }
   return <Builder title={form.title} backHref={formDetailsPath(id)} draft={draft} registry={registry} fields={fields} transport={transport}
     engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} locale={locale}
     canPublish={canPublish && (form.status === 'draft' || form.status === 'published')}
-    t={(key, parameters) => {
-      const values = Object.fromEntries(Object.entries(parameters ?? {}).flatMap(([name, value]) =>
-        typeof value === 'string' || typeof value === 'number' ? [[name, value] as const] : []))
-      return modules.messages.get(locale)?.get(key) ?? t(key as Message, values)
-    }} />
+    t={translate(locale, t)} translatePreview={language => translate(language, previewI18n[languageOf(language)].t)} />
 }

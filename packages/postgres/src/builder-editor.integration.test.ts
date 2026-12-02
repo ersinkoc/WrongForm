@@ -617,6 +617,7 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(draft).toBeVisible()
           await page.getByRole('tab', { name: 'Preview', exact: true }).click()
           const previewPanel = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+          await browserExpect(previewPanel.getByRole('combobox', { name: 'Form language' })).toHaveCount(0)
           await browserExpect(previewPanel.getByRole('heading', { name: 'Availability', exact: true })).toBeVisible()
           await browserExpect(previewPanel.getByText('Tell us when you can start.', { exact: true })).toBeVisible()
           await browserExpect(pageSettings).toHaveCount(0)
@@ -687,17 +688,33 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
                 value: { progress: 'steps', validateOnNext: true, allowBack: true, summaryPage: false } } },
               { opId: newId('op'), op: { kind: 'page.set', pageId: startPage.id, path: ['next'],
                 value: [{ when: `${contactField.key} == "Skip"`, goto: '$submit' }] } },
+              { opId: newId('op'), op: { kind: 'form.set', path: ['settings', 'locales'], value: ['en', 'tr'] } },
+              { opId: newId('op'), op: { kind: 'node.set', nodeId: contactField.id, path: ['label', 'tr'], value: 'İlgili kişi' } },
+              { opId: newId('op'), op: { kind: 'page.set', pageId: startPage.id, path: ['description', 'en'], value: 'Tell us who to contact.' } },
             ],
           }, flowSignal)
-          expect(flowChange.data?.applied).toHaveLength(2)
+          expect(flowChange.data?.applied).toHaveLength(5)
           const beforeFlow = await revision()
           await page.reload()
           await page.getByRole('tab', { name: 'Preview', exact: true }).click()
           await page.getByRole('button', { name: 'Test form flow', exact: true }).click()
           const continueFlow = page.getByRole('button', { name: 'Continue', exact: true })
+          const contactInput = page.getByRole('textbox', { name: 'Contact name' })
+          const previewLanguage = page.getByRole('combobox', { name: 'Form language', exact: true })
+          await browserExpect(previewLanguage).toHaveText('English')
+          await contactInput.fill('Alex')
+          await previewLanguage.press('Enter')
+          await page.getByRole('option', { name: 'Türkçe', exact: true }).press('Enter')
+          const turkishContact = page.locator('[lang="tr"]').getByRole('textbox', { name: 'İlgili kişi' })
+          await browserExpect(turkishContact).toHaveValue('')
+          await browserExpect(page.locator('[lang="tr"]').getByText('Tell us who to contact.')).toBeVisible()
+          await page.getByRole('button', { name: 'Devam et', exact: true }).click()
+          await browserExpect(page.getByText('Bu alan zorunlu.', { exact: true })).toBeVisible()
+          await previewLanguage.press('Enter')
+          await page.getByRole('option', { name: 'English', exact: true }).press('Enter')
+          await browserExpect(contactInput).toHaveValue('')
           await continueFlow.click()
           await browserExpect(page.getByText('This field is required.', { exact: true })).toBeVisible()
-          const contactInput = page.getByRole('textbox', { name: 'Contact name' })
           await contactInput.fill('Alex')
           await continueFlow.click()
           await browserExpect(page.getByRole('spinbutton', { name: 'Number', exact: true })).toBeVisible()
@@ -717,6 +734,11 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           expect(await revision()).toBe(beforeFlow)
 
           const signal = AbortSignal.timeout(10_000)
+          const singleLanguage = await remote.submit({
+            txId: newId('tx'), source: 'user', baseRev: Number(beforeFlow),
+            ops: [{ opId: newId('op'), op: { kind: 'form.set', path: ['settings', 'locales'], value: ['en'] } }],
+          }, signal)
+          expect(singleLanguage.data?.applied).toHaveLength(1)
           const remoteDraft = await remote.getDraft(signal)
           const issueNode = remoteDraft.data?.schema.pages[1]?.children[0]
           if (!issueNode || !remoteDraft.success) throw new Error('Expected the saved field on page two')

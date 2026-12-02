@@ -21,8 +21,8 @@ export function rememberLanguage(locale: Language): void {
   try { localStorage.setItem(storageKey, locale) } catch { /* Language still changes for this document. */ }
 }
 
-export function createAdminI18n() {
-  return createI18n({ locale: storedLanguage() ?? languageOf(navigator.language), fallbackLocale: 'en', messages: translations, plugins: [icuPlugin] })
+export function createAdminI18n(locale = storedLanguage() ?? languageOf(navigator.language)) {
+  return createI18n({ locale, fallbackLocale: 'en', messages: translations, plugins: [icuPlugin] })
 }
 
 export function useMessages() { return useTranslation<typeof en>() }

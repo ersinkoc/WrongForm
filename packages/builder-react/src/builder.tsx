@@ -2,7 +2,7 @@ import { createBuilderStore, emptyOperators, newBuilderField, newBuilderPage, pa
 import type { BuilderDraft, BuilderField, FormSchema, Node, NodeId, NodeRegistry, Op, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
-import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Tabs, UsersIcon } from '@wrongform/ui'
+import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { CanvasDragProvider, CanvasPaper, DesignCanvas } from './canvas.js'
 import { DraftCheck } from './draft-check.js'
@@ -29,6 +29,7 @@ export interface BuilderProps {
   readonly canPublish: boolean
   readonly locale: string
   readonly t: FormViewProps['t']
+  readonly translatePreview?: (locale: string) => FormViewProps['t']
 }
 
 const uploads = { async upload(): Promise<never> { throw new Error('Editor preview does not accept uploads') } }
@@ -62,7 +63,11 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, canEdit, canPublish, locale, t }: BuilderProps) {
+function languageName(locale: string): string {
+  try { return new Intl.DisplayNames(locale, { type: 'language' }).of(locale) ?? locale } catch { return locale }
+}
+
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, canEdit, canPublish, locale, t, translatePreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [store] = useState(() => createBuilderStore({ ...draft, registry,
@@ -76,6 +81,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const [mode, setMode] = useState<'design' | 'preview'>('design')
   const [flow, setFlow] = useState(false)
   const [previewWidth, setPreviewWidth] = useState<PreviewWidth>('desktop')
+  const [requestedPreviewLanguage, setPreviewLanguage] = useState<string>()
   const [previewRun, restartPreview] = useState(0)
   const [drawer, setDrawer] = useState<Drawer | null>(null)
   const [outline, setOutline] = useState(false)
@@ -100,9 +106,13 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     return active
   }, [members])
   const localeOfForm = schema.settings.defaultLocale
+  const languages = schema.settings.locales
+  const previewLanguage = languages.find(language => language === requestedPreviewLanguage) ?? localeOfForm
+  const previewText = translatePreview?.(previewLanguage) ?? t
+  const engineLocale = mode === 'preview' ? previewLanguage : localeOfForm
   const engine = useMemo(() => createDesignEngine(schema, engineRegistry, {
-    now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', locale: localeOfForm,
-  }), [schema, engineRegistry, localeOfForm, mode, flow, previewRun])
+    now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', locale: engineLocale,
+  }), [schema, engineRegistry, engineLocale, mode, flow, previewRun])
   const offline = failure?.code === 'offline' && pending.length > 0
   const fatal = failure !== null && failure.code !== 'offline'
   const edit = canEdit && !fatal
@@ -410,19 +420,22 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             <Button variant="secondary" onClick={() => setFlow(active => !active)}>
               {t(flow ? 'builder.inspectPages' : 'builder.testFlow')}
             </Button>
-            {!flow && <PageStrip {...pageStrip} />}
+            {!flow && <PageStrip {...pageStrip} locale={previewLanguage} defaultLocale={localeOfForm} />}
             <div className={styles.deviceChoices} role="group" aria-label={t('builder.previewWidth')}>
               {(Object.keys(previewWidths) as PreviewWidth[]).map(width => <Button key={width} variant={previewWidth === width ? 'secondary' : 'ghost'}
                 aria-pressed={previewWidth === width} onClick={() => setPreviewWidth(width)}>{t('builder.' + width)}</Button>)}
             </div>
+            {languages.length > 1 && <Select value={previewLanguage} onValueChange={setPreviewLanguage}
+              triggerProps={{ 'aria-label': t('builder.previewLanguage'), className: 'max-w-full' }}
+              options={languages.map(language => ({ value: language, label: languageName(language) }))} />}
             <Button variant="ghost" onClick={() => restartPreview(value => value + 1)}>{t('builder.resetPreview')}</Button>
           </div>
           <div className={styles.paper + ' ' + styles.previewPaper} style={{ maxInlineSize: previewWidths[previewWidth] }}>
             {!engine && <p role="alert">{t('builder.previewFailed')}</p>}
             {engine && (flow ? <PreviewFlow schema={schema} engine={engine} registry={fieldRegistry}
-              locale={localeOfForm} t={t} uploads={uploads} dataSource={noData} />
+              locale={previewLanguage} t={previewText} uploads={uploads} dataSource={noData} />
               : page && <FormView schema={schema} engine={engine} registry={fieldRegistry} mode="fill" pageId={page.id}
-                locale={localeOfForm} t={t} uploads={uploads} dataSource={noData} />)}
+                locale={previewLanguage} t={previewText} uploads={uploads} dataSource={noData} />)}
           </div>
         </section>
       </Tabs.Content>

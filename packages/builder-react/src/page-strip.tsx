@@ -6,17 +6,18 @@ import type { ReactNode } from 'react'
 import { isPageTabDrag, pageTabDragId } from './canvas.js'
 import styles from './builder.module.css'
 
-export function PageStrip({ pages, selected, locale, choose, sortable = false, actions, t }: {
+export function PageStrip({ pages, selected, locale, defaultLocale = locale, choose, sortable = false, actions, t }: {
   readonly pages: FormSchema['pages']
   readonly selected: PageId | undefined
   readonly locale: string
+  readonly defaultLocale?: string
   readonly choose: (id: PageId) => void
   readonly sortable?: boolean
   readonly actions?: ReactNode
   readonly t: FormViewProps['t']
 }) {
   const tabs = pages.map((page, index) => {
-    const title = page.title?.[locale] || t('builder.page', { number: index + 1 })
+    const title = (page.title?.[locale] ?? page.title?.[defaultLocale]) || t('builder.page', { number: index + 1 })
     const current = page.id === selected
     const button = <Button className={styles.pageTab} title={title} variant={current ? 'secondary' : 'ghost'}
       aria-current={current ? 'page' : undefined} onClick={() => choose(page.id)}>

@@ -36,14 +36,14 @@ function useEngineSnapshot(engine: FormEngine) {
 }
 
 export function FormView(props: FormViewProps) {
-  const { dir, engine, mode, pageId, schema } = props
+  const { dir, engine, locale, mode, pageId, schema } = props
   const snapshot = useEngineSnapshot(engine)
   const visible = schema.pages.filter(page => mode === 'design' || snapshot.pages.get(page.id)?.visible)
   const pages = pageId === undefined
     ? (mode === 'fill' && schema.settings.mode === 'wizard' ? visible.slice(0, 1) : visible)
     : visible.filter(page => page.id === pageId)
 
-  return <div dir={dir} className={styles.form}>
+  return <div dir={dir} lang={locale} className={styles.form}>
     {pages.map(page => <PageView key={page.id} page={page} options={props} snapshot={snapshot} />)}
   </div>
 }

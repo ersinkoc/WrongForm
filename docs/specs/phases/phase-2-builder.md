@@ -216,6 +216,7 @@ interface BuilderStore {
 
 - Önizleme sekmesi: renderer `mode: 'fill'`, engine tarayıcıda, cihaz genişlikleri (360, 768, 1280), dil seçici, wizard gezinmesi; veri sunucuya gönderilmez.
 - Form akışı kipi ilk görünür sayfada başlar, ileri ve geri için motorun gezinmesini kullanır ve bitişte gönderimi yerel olarak doğrular. Sayfa incelemesi etkin sayfaya doğrudan erişim sağlar. Cihaz genişliği test değerlerini korur. Bkz. [ADR 0175](../../adr/0175-editor-preview-form-flow.md).
+- Birden çok dil yapılandırılmışsa önizlemede form dili seçilir. Seçim, etkin dili motor bağlamına ve alan denetimlerine iletir. Dil değişikliği yeni bir yerel deneme başlatır. Bkz. [ADR 0202](../../adr/0202-preview-form-languages.md).
 - What-if paneli: test değerleri seti oluşturma/kaydetme (form başına, `localStorage`), "Neden görünür/gizli?" açıklaması: seçili node'un hücresi için değerlendirme izi (`engine.explain(cellAddress)` → ifade, referansların o anki değerleri, alt ifadelerin sonuçları ağacı).
 - `explain` engine'e bu fazda eklenir (P2-T12).
 
@@ -869,7 +870,7 @@ interface AiProviderDef {
 
 ### P2-T12 — Önizleme ve what-if
 - [ ] Durum
-- Bağımlılık: P2-T08, P2-T12a
+- Bağımlılık: P2-T08, P2-T12a, P2-T12b
 - Referans: §2.9
 - Dosyalar: `packages/builder-react/src/preview/*`, `packages/engine/src/runtime/explain.ts`
 - İş: önizleme sekmesi, cihaz genişlikleri, dil, test değeri setleri, `engine.explain()` ve "Neden?" paneli.
@@ -883,6 +884,15 @@ interface AiProviderDef {
 - İş: Etkin sayfanın incelemesi ile ilk görünür sayfadan başlayan deneme akışı arasında geç. Akışta sayfa gezinmesini ve gönderim denetimini motor üzerinden çalıştır.
 - Kabul kriterleri: Formun ilerleme doğrulaması ve koşullu dalı uygulanır. Geri dönüş girilen değerleri korur. Sıfırlama yeni deneme başlatır. Deneme taslak revizyonunu değiştirmez ve gönderim oluşturmaz.
 - Doğrulama: Üretim ve Vite Chromium senaryoları zorunlu alanı, koşullu gönderim dalını, geri gezinmeyi, cihaz genişliği değişimini ve sıfırlamayı sınadı. `pnpm verify --maxWorkers=2` 1.438 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T12b — Önizlemede form dili
+- [x] Durum
+- Bağımlılık: P2-T12a
+- Referans: §2.9, `04 §2, §4`, `06 §8`, ADR 0202
+- Dosyalar: builder-react önizleme ve sayfa şeridi, yönetim dil bağlama katmanı, renderer dil niteliği, Chromium düzenleyici senaryosu
+- İş: Formun yapılandırılmış dillerini Radix seçicide göster. Önizlemenin motor bağlamına, sayfa şeridine ve alan mesajlarına seçili dili ver.
+- Kabul kriterleri: Seçim formun varsayılan dilinde başlar. Farklı dilde alan metni ve doğrulama görünür. Eksik sayfa çevirisi varsayılan dile düşer. Dil değişimi yeni test başlatır ve taslak revizyonunu değiştirmez. Tek dilli formda seçici gösterilmez.
+- Doğrulama: Üretim ve Vite Chromium koşuları Türkçe ve İngilizce arasında klavyeyle geçişi, yerel doğrulamayı, eksik sayfa çevirisinin varsayılan dilini ve değişmeyen PostgreSQL revizyonunu doğruladı. `pnpm verify --maxWorkers=2` 1.483 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T13 — Yayın, versiyonlar, diff, geri yükleme
 - [ ] Durum

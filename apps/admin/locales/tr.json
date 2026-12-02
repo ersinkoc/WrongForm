@@ -547,6 +547,7 @@
   "builder.design": "Tasarım",
   "builder.preview": "Önizleme",
   "builder.previewWidth": "Önizleme genişliği",
+  "builder.previewLanguage": "Form dili",
   "builder.desktop": "Masaüstü",
   "builder.tablet": "Tablet",
   "builder.phone": "Telefon",
