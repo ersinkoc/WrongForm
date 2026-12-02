@@ -382,9 +382,24 @@ interface ThemeTokens {
 
 ### P3-T02c — Oturumu ve taslağı tekrar aç
 - [ ] Durum
-- Bağımlılık: P3-T02b
+- Bağımlılık: P3-T02c1, P3-T02c2
 - Referans: §2.2, `07 §4.5`
 - İş: Oturum kanıtıyla mevcut bootstrap ve sayfa/değer kaydı. Süresi bitmiş oturum işlem almaz.
+
+### P3-T02c1 — Oturum kanıtı ve sürüme bağlı okuma
+- [x] Durum
+- Bağımlılık: P3-T02b
+- Referans: §2.2, `07 §4.5`, ADR 0313
+- Dosyalar: Respondent erişim ve bootstrap rotası, PostgreSQL/HTTP testi
+- İş: Bearer, tenant kapsamı, hareketsizlik ve mevcut taslağı oku.
+- Kabul kriterleri: Hatalı ve süresi biten kanıt reddedilir. Geçerli oturum eski yayını ve taslağı döndürür. Süre ilk yayın ayarına göre ilerler.
+- Doğrulama: Dört PostgreSQL/HTTP testi, eski yayın ve taslak, bağımsız bearer ve süre yenilemesi, 1.702 genel test ve SDK API raporu geçti.
+
+### P3-T02c2 — Sayfa ve değerleri taslağa kaydet
+- [ ] Durum
+- Bağımlılık: P3-T02c1
+- Referans: §2.2, §2.3, `07 §4.5`
+- İş: Yetkili oturumun yayın şeması ve kilitleriyle birlikte taslak yazımı.
 
 ### P3-T02d — E-postayla devam
 - [ ] Durum

@@ -6,6 +6,11 @@ import { formIdSchema } from './forms.js'
 const date = v.iso.datetime({ offset: true })
 export const respondentSessionIdSchema = v.string().regex(/^rs_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const initialValues = v.record(v.json<unknown>())
+export const respondentDraftSchema = v.strictObject({ values: initialValues, pageId: v.string().nullable() })
+export const respondentVerifiedSchema = v.object({ email: v.string().exactOptional(), phone: v.string().exactOptional() })
+export type RespondentDraft = v.infer<typeof respondentDraftSchema>
+export type RespondentVerified = v.infer<typeof respondentVerifiedSchema>
+
 export const respondentLinkContextSchema = v.strictObject({ prefill: initialValues, url: v.record(v.string()) })
 export type RespondentLinkContext = v.infer<typeof respondentLinkContextSchema>
 
@@ -29,7 +34,7 @@ export const respondentBootstrapSchema = runtimePresentationSchema.extend({
   form: v.strictObject({ id: formIdSchema, versionId: v.string(), version: v.number().int().positive(), title: v.string(), schema: formSchema }),
   registry: v.strictObject({ plugins: v.array(runtimeBundle) }),
   initialValues, linkContext: respondentLinkContextSchema, lockedKeys: v.array(dataKeySchema),
-  verified: v.strictObject({ email: v.string().exactOptional(), phone: v.string().exactOptional() }),
+  verified: respondentVerifiedSchema, draft: respondentDraftSchema.exactOptional(),
 })
 export const startedRespondentSchema = v.strictObject({ sessionToken: v.string(), bootstrap: respondentBootstrapSchema })
 export type RespondentBootstrap = v.infer<typeof respondentBootstrapSchema>

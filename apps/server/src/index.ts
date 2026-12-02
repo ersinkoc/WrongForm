@@ -56,3 +56,4 @@ export { createAuditRoute } from './api/audit.js'
 
 export { startRespondentSession } from './services/respondent/session-start.js'
 export { createRespondentStartRoute } from './services/respondent/session-routes.js'
+export { createRespondentReadRoute } from './services/respondent/session-read-route.js'

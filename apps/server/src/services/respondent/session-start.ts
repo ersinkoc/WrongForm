@@ -12,7 +12,7 @@ const lastIsoTime = Date.parse('9999-12-31T23:59:59.999Z')
 
 type OpenLink = Extract<AccessLinkResolution, { kind: 'open' }>
 export interface PreparedRespondent {
-  readonly link: OpenLink['link']
+  readonly link: Pick<OpenLink['link'], 'id' | 'tenantId' | 'kind'>
   readonly form: OpenLink['form']
   readonly session: {
     readonly id: string
@@ -29,6 +29,10 @@ export type RespondentStart =
   | Exclude<AccessLinkResolution, OpenLink>
   | { readonly kind: 'version_changed' }
   | (PreparedRespondent & { readonly kind: 'started'; readonly token: string })
+
+export function respondentExpiration(now: Date, days = 1): Date {
+  return new Date(Math.min(now.getTime() + days * dayMs, lastIsoTime))
+}
 
 export function startRespondentSession({ database, location, expectedVersionId, now, requestedLocale, acceptLanguage, urlPrefill = {}, prepare }: {
   readonly database: DatabasePools
@@ -49,8 +53,7 @@ export function startRespondentSession({ database, location, expectedVersionId, 
     if (!locked || form.versionId !== expectedVersionId) return { kind: 'version_changed' }
     const { saveAndResume, locales, defaultLocale } = form.schema.settings
     const locale = selectRuntimeLocale({ locales, defaultLocale, requested: requestedLocale, acceptLanguage })
-    const lifetime = (saveAndResume.enabled ? saveAndResume.ttlDays : 1) * dayMs
-    const expiresAt = new Date(Math.min(now.getTime() + lifetime, lastIsoTime))
+    const expiresAt = respondentExpiration(now, saveAndResume.enabled ? saveAndResume.ttlDays : 1)
     const values = prepareRespondentValues(form.schema, link.prefill, link.lockedKeys, urlPrefill)
     const id = newId('rs')
     const session = { id, locale, nowAnchor: now, expiresAt, ...values }

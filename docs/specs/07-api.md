@@ -353,6 +353,8 @@ Toplu istek JSON `recipients` veya RFC 4180 `csv` metni, isteğe bağlı kullan�
 
 Anonim başlangıç `201` ile yeni oturum kanıtı ve sürüme bağlı bootstrap döndürür. Kapalı bağlantı `410 link.closed`, bilinmeyen bağlantı `404`, işlem sırasında değişen yayın `409 conflict.form_version` döndürür. IP ve bağlantı hız limiti uygulanır. Bkz. [ADR 0312](../adr/0312-public-session-bootstrap.md).
 
+Mevcut oturum `Authorization: Bearer rs_…` ile açılır. Yol kimliği kanıtla aynı olmalıdır. Hatalı veya süresi bitmiş kanıt `401`, artık kapalı bağlantı `410` döner. İlk yayın sürümü, bağlam ve varsa mevcut taslak korunur. Bkz. [ADR 0313](../adr/0313-read-respondent-session.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 | Metot ve yol | İzin |

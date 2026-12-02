@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { ClientPluginBundle, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { respondentBootstrapSchema, runtimePresentationSchema } from '../../api/schemas/respondent.js'
+import type { RespondentDraft, RespondentVerified } from '../../api/schemas/respondent.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { pluginBundleUrl } from '../../http/import-map.js'
 import type { PreparedRespondent } from './session-start.js'
@@ -28,16 +29,18 @@ export function lockedRuntimeBundles(bundles: readonly ClientPluginBundle[], loc
 }
 
 export async function createRespondentBootstrap({ link, form, session }: PreparedRespondent, {
-  timezone, theme, plugins, hooks, requestId,
+  timezone, theme, plugins, hooks, requestId, draft, verified = {},
 }: Awaited<ReturnType<typeof respondentPresentation>> & {
   readonly plugins: ReturnType<typeof lockedRuntimeBundles>
   readonly hooks: WrongformKernel['hooks']
   readonly requestId: string
+  readonly draft?: RespondentDraft
+  readonly verified?: RespondentVerified
 }) {
   const { id, title, versionId, version, schema } = form
   const bootstrap = respondentBootstrapSchema.parse({
     session: { id: session.id, timezone, locale: session.locale, nowAnchor: session.nowAnchor.toISOString(), expiresAt: session.expiresAt.toISOString() },
-    form: { id, versionId, version, title, schema }, registry: { plugins }, theme, messages: {}, verified: {},
+    form: { id, versionId, version, title, schema }, registry: { plugins }, theme, messages: {}, verified, ...(draft && { draft }),
     initialValues: session.initialValues, linkContext: session.linkContext, lockedKeys: session.lockedKeys,
   })
   const { payload } = await hooks.run('runtime.bootstrap', {
