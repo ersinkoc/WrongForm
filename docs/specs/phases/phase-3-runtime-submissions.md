@@ -40,7 +40,7 @@ Link kontrolleri: `status = 'active'`, `opens_at ≤ now < closes_at`, `max_subm
 interface RuntimeBootstrap {
   session: { id: string; nowAnchor: string; timezone: string; locale: string; expiresAt: string }
   form: { id: string; versionId: string; version: number; title: string; schema: FormSchema }
-  registry: { plugins: Array<{ id: string; version: string; runtimeUrl: string; integrity: string }> }  // sadece şemanın kullandıkları
+  registry: { plugins: Array<{ id: string; version: string; runtimeUrl: string; integrity: string }>; remoteValidators?: string[] }
   theme: ThemeTokens & { logoUrl?: string; customCss?: string }
   initialValues: FormValues
   linkContext: { prefill: Record<string, Value>; url: Record<string, string> }
@@ -66,6 +66,7 @@ interface RuntimeBootstrap {
 - Birden çok yayın dili varsa dolduran aynı formda dili seçer. Oturumda saklanan seçimden sonra yanıtlar ve erişilebilen adım korunur. HTML kökü ve Radix kontrolleri yazı yönünü taşır. Bkz. [ADR 0327](../../adr/0327-respondent-language.md).
 - E-posta devamı etkinse dolduran son yanıtlarını kaydedip bağlantıyı aynı sayfadan isteyebilir. Gönderim durumu pencerede duyurulur.
 - Yayın tema token'ları belge kökünden alan ve pencerelere geçer. Form paleti tenant markasını tamamlar, sistemin açık/koyu tercihi korunur. Bkz. [ADR 0326](../../adr/0326-runtime-theme-tokens.md).
+- Açık alanın uzak doğrulama isteği güncel değer ve parametreye bağlıdır. Bekleme ve hata aynı alanda gösterilir. Bkz. [ADR 0330](../../adr/0330-runtime-remote-validation.md).
 - Hata yönetimi: sunucu doğrulama hataları alanlara eşlenir; ilk hatalı alana focus ve ekran okuyucuya özet duyurusu (`aria-live`).
 - Erişilebilirlik ve performans hedefleri: `00 §6`.
 - Yüklenen eklenti bundle'ları yalnızca bootstrap'taki liste; bilinmeyen tip için "bu alan şu anda gösterilemiyor" yer tutucusu ve form gönderimi engellenir. Uygun olmayan başka paket sürümü yüklenmez. Bkz. [ADR 0318](../../adr/0318-unavailable-published-fields.md).
@@ -605,9 +606,24 @@ interface ThemeTokens {
 
 ### P3-T03c3c3 — Runtime uzak katkı istekleri ve alan hataları
 - [ ] Durum
-- Bağımlılık: P3-T03c3c2
+- Bağımlılık: P3-T03c3c3a, P3-T03c3c3b
 - Referans: §2.3, `05 §9, §10`
 - İş: İptal ve yarış korumalı istemci istekleri, engine sonuçları, ilgili alan hataları ve odak. Nihai gönderim hataları P3-T07 ile aynı yüzeye bağlanır.
+
+### P3-T03c3c3a — Runtime uzak alan doğrulaması
+- [x] Durum
+- Bağımlılık: P3-T03c3c2
+- Referans: §2.2, §2.3, `05 §10`, ADR 0330
+- Dosyalar: Respondent bootstrap, SDK, runtime alan doğrulaması ve Chromium testi
+- İş: Geçerli alan ve parametre için uzak sonucu getir, engine'e bağla ve hatayı duyur.
+- Kabul kriterleri: 300 ms bekleme, eski isteğin iptali, geçerli ve geçersiz sonuç, ağ hatasında yeniden deneme, wizard hata odağı, yerelleştirme.
+- Doğrulama: On hedef Chromium, PostgreSQL, HTTP ve engine testi, 1.715 genel test ve SDK API raporu geçti.
+
+### P3-T03c3c3b — Runtime dinamik seçenekleri
+- [ ] Durum
+- Bağımlılık: P3-T03c3c3a
+- Referans: §2.3, `04 §5`, `07 §4.5`
+- İş: Yayın alanına bağlı seçenekleri getir, açık seçimleri koru ve artık geçerli olmayan değeri duyur.
 
 ### P3-T03c3d — Runtime erişilebilirliği ve yükleme ölçümü
 - [ ] Durum

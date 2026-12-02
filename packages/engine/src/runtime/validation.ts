@@ -132,7 +132,7 @@ export function validateField(field: ValidationField, registry: EngineRegistry):
         if (remote?.status === 'done' && remote.valid === true) continue
         const code = remote?.status === 'done' ? 'core.remote_invalid'
           : remote?.status === 'error' ? 'core.remote_error' : 'core.remote_pending'
-        issues.push({ code, path, message: rule.message ?? remote?.messageKey ?? code })
+        issues.push({ code, path, message: remote?.status === 'done' ? rule.message ?? remote.messageKey ?? code : code })
       }
     }
     const formValue = valueSchema.safeParse(value)

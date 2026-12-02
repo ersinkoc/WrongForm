@@ -10,7 +10,7 @@ import type { StoredRespondent } from './session-access.js'
 
 interface RespondentReadDependencies {
   readonly database: DatabasePools
-  readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'requests'>
+  readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
 }
 
 const sessionPath = '/api/public/v1/sessions/{id}'
@@ -26,7 +26,7 @@ async function bootstrapResponse({ database, kernel }: RespondentReadDependencie
     respondentPresentation(database, tenantId, respondent.form.id), kernel.listClientBundles(tenantId),
   ])
   const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
-  const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, hooks: kernel.hooks,
+  const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, kernel,
     verified: respondent.verified, ...(draft && { draft }) })
   return jsonResponse(bootstrap, 200, { 'Cache-Control': 'no-store' })
 }

@@ -1,5 +1,5 @@
 import type { v } from '@oxog/vld'
-import { respondentBootstrap, respondentVerification, startedRespondent } from './respondent-schemas.js'
+import { completedRespondentValidation, respondentBootstrap, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, VerificationChannel } from './respondent-schemas.js'
 import { checkStructural, formVersionDiffSchema, migrateSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
@@ -162,6 +162,14 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     },
     async read(id: string, token: string, signal?: AbortSignal) {
       return respondentBootstrap.parse(await (await send(session(id), 'GET', undefined, signal, bearer(token))).json())
+    },
+    async validateRemote(id: string, token: string, input: {
+      readonly validatorId: string
+      readonly path: readonly (string | number)[]
+      readonly params: Readonly<Record<string, unknown>>
+    }, signal?: AbortSignal) {
+      const result = await send(session(id) + '/remote-validate', 'POST', input, signal, bearer(token))
+      return completedRespondentValidation.parse(await result.json())
     },
     async setLocale(id: string, token: string, locale: string, signal?: AbortSignal) {
       const result = await send(session(id) + '/locale', 'PATCH', { locale }, signal, bearer(token))

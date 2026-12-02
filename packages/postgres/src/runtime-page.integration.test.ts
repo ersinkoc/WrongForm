@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import {
-  createHttpApp, createPluginAssets, createRespondentDraftRoute, createRespondentLocaleRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentVerificationRoutes,
+  createHttpApp, createPluginAssets, createRespondentDraftRoute, createRespondentLocaleRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentVerificationRoutes,
   createRuntimeLinkRoutes, createRuntimeResumeRoutes, loadBrowserAssets, loadRuntimeSpa, startServer,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -28,7 +28,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     const date = field('needed_on', 'Needed on', 'date')
     const delivery = { ...field('delivery', 'Delivery method', 'radio'), logic: { required: true },
       props: { options: [{ value: 'pickup', label: { en: 'Office pickup' } }] } }
-    const notes = { ...field('notes', 'Delivery notes'), label: { en: 'Delivery notes', ar: 'ملاحظات التسليم' } }
+    const validatorPlugin = 'remote-fixture'
+    const notes = { ...field('notes', 'Delivery notes'), label: { en: 'Delivery notes', ar: 'ملاحظات التسليم' },
+      validations: [{ id: validatorPlugin + '/note', params: { candidate: { $expr: 'notes' } },
+        message: { en: 'Use a valid delivery note.', tr: 'Geçerli bir teslimat notu yazın.' } }] }
     const contact = field('contact', 'Contact email', 'email')
     const skipped = field('skipped', 'Skipped answer')
     const hidden = field('hidden', 'Hidden answer')
@@ -52,7 +55,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     await pool.query(`
       INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($1,$3,$4,1,$5::jsonb,'fixture',$6::jsonb,0,'test'), ($2,$3,$4,2,$5::jsonb,'fixture',$7::jsonb,0,'test')
-    `, [older, newer, tenantId, formId, schema, { [fieldPlugin.id]: fieldPlugin.version }, { [fieldPlugin.id]: '0.14.0' }])
+    `, [older, newer, tenantId, formId, schema, { [fieldPlugin.id]: fieldPlugin.version, ...(mode === 'wizard' && { [validatorPlugin]: '1.0.0' }) },
+      { [fieldPlugin.id]: '0.14.0' }])
     await pool.query(`
       UPDATE core.access_links SET prefill = '{"team":"Operations"}', locked_keys = ARRAY['team']
       WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'
@@ -83,6 +87,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [fieldPlugin],
         corePackages: new Map([[fieldPlugin.id, fieldPlugin.package]]), hookLogger: { warn() {}, error() {} } })
       await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, fieldPlugin.id])
+      if (mode === 'wizard') {
+        await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status)
+          VALUES ($1,'1.0.0','core','{}','installed')`, [validatorPlugin])
+        await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, validatorPlugin])
+        const paramsSchema = v.strictObject({ candidate: v.string().min(1) })
+        const validate = { name: 'note', paramsSchema, timeoutMs: 2000, cacheTtlSeconds: 0,
+          async run({ candidate }: v.infer<typeof paramsSchema>) { return { valid: candidate !== 'Declined' } } }
+        kernel.registries.remoteValidators.registerForReload(validatorPlugin, validate)
+      }
       const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
       const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const runtime = await loadRuntimeSpa(fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)), assets)
@@ -104,6 +117,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, runtime }), createRespondentStartRoute({ database, kernel }),
           createRespondentDraftRoute({ database, requests: kernel.requests }), createRespondentLocaleRoute({ database, kernel }),
+          createRespondentRemoteValidatorRoute({ database, kernel: {
+            ...kernel, isCurrentPlugin: (id, candidate) => id === validatorPlugin || kernel.isCurrentPlugin?.(id, candidate) === true,
+          } }),
           ...createRespondentResumeRoutes({ database, kernel, delivery, publicUrl: 'http://127.0.0.1' }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, masterKey,
             secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]),
@@ -211,6 +227,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           await review.click()
           await browserExpect(pickup).toBeFocused()
           await pickup.click()
+          await browserExpect(page.getByText('Checking answer…', { exact: true })).toHaveCount(0)
           await review.click()
           await browserExpect(page.getByRole('heading', { name: 'Review your answers' })).toBeFocused()
           await browserExpect(pickup).toBeChecked()
@@ -240,13 +257,44 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           await browserExpect(contactEmail).toHaveValue('verified@example.test')
           await browserExpect(contactEmail).not.toBeEditable()
           await browserExpect(page.getByRole('textbox', { name: 'Delivery notes' })).toHaveValue('Leave at reception')
+          const notesInput = page.getByRole('textbox', { name: 'Delivery notes' })
+          await notesInput.fill('Declined')
+          await browserExpect(page.getByText('Checking answer…', { exact: true })).toBeVisible()
+          await browserExpect(page.getByText('Use a valid delivery note.', { exact: true })).toBeVisible()
+          await review.click()
+          await browserExpect(notesInput).toBeFocused()
+          await page.route('**/sessions/*/remote-validate', route => route.fulfill({ status: 503 }), { times: 1 })
+          await notesInput.fill('Retry this note')
+          await browserExpect(page.getByText('The answer could not be checked.', { exact: true })).toBeVisible()
+          const retryReply = page.waitForResponse(response => response.url().endsWith('/remote-validate') && response.status() === 200)
+          await page.getByRole('button', { name: 'Try checking again', exact: true }).click()
+          await retryReply
+          await browserExpect(notesInput).not.toHaveAttribute('aria-invalid', 'true')
+          let allowStaleReply = () => {}
+          const waitStale = new Promise<void>(resolve => { allowStaleReply = resolve })
+          const staleRequest = page.waitForRequest(request => request.url().endsWith('/remote-validate') && request.postData()?.includes('Old instructions') === true)
+          const staleRoute = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
+            await waitStale
+            await route.fulfill({ json: { status: 'done', valid: false, data: null } }).catch(() => {})
+          }
+          await page.route('**/sessions/*/remote-validate', staleRoute, { times: 1 })
+          await notesInput.fill('Old instructions')
+          await staleRequest
+          try {
+            const currentReply = page.waitForResponse(response => response.url().endsWith('/remote-validate') && response.status() === 200)
+            await notesInput.fill('Current instructions')
+            await currentReply
+          } finally { allowStaleReply() }
+          await browserExpect(notesInput).toHaveValue('Current instructions')
+          await browserExpect(notesInput).not.toHaveAttribute('aria-invalid', 'true')
+          await browserExpect(page.getByText('Use a valid delivery note.', { exact: true })).toHaveCount(0)
           const selectLanguage = async (label: string, option: string) => {
             await page.getByRole('combobox', { name: label }).press('Enter')
             await page.getByRole('option', { name: option }).click()
           }
           await page.route('**/sessions/*/locale', route => route.fulfill({ status: 503 }), { times: 1 })
           await selectLanguage('Form language', 'Türkçe')
-          await browserExpect(page.getByRole('alert')).toHaveText('The language could not be changed. Try again.')
+          await browserExpect(page.getByRole('alert').filter({ hasText: 'The language could not be changed. Try again.' })).toBeVisible()
           await browserExpect(page.locator('html')).toHaveAttribute('lang', 'en')
           let allowTranslation = () => {}
           const waitToTranslate = new Promise<void>(resolve => { allowTranslation = resolve })
@@ -359,4 +407,4 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       } finally { await browser.close(); await server.stop() }
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
-}, 45_000)
+}, 60_000)

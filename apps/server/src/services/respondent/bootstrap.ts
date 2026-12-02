@@ -30,22 +30,29 @@ export function lockedRuntimeBundles(bundles: readonly ClientPluginBundle[], loc
 }
 
 export async function createRespondentBootstrap({ link, form, session }: PreparedRespondent, {
-  timezone, theme, plugins, hooks, requestId, draft, verified = {},
+  timezone, theme, plugins, kernel, requestId, draft, verified = {},
 }: Awaited<ReturnType<typeof respondentPresentation>> & {
   readonly plugins: ReturnType<typeof lockedRuntimeBundles>
-  readonly hooks: WrongformKernel['hooks']
+  readonly kernel: Pick<WrongformKernel, 'hooks' | 'registries'>
   readonly requestId: string
   readonly draft?: RespondentDraft
   readonly verified?: RespondentVerified
 }) {
   const { id, title, versionId, version, schema } = form
+  const remoteValidators = [...new Set(Object.values(schema.nodes).flatMap(node => {
+    if (node.kind !== 'field') return []
+    return (node.validations ?? []).flatMap(rule => {
+      const contribution = kernel.registries.remoteValidators.get(rule.id)
+      return contribution && Object.hasOwn(form.pluginLock, contribution.pluginId) ? [rule.id] : []
+    })
+  }))]
   const bootstrap = respondentBootstrapSchema.parse({
     session: { id: session.id, timezone, locale: session.locale, nowAnchor: session.nowAnchor.toISOString(), expiresAt: session.expiresAt.toISOString() },
-    form: { id, versionId, version, title, schema }, registry: { plugins }, theme, messages: {}, verified,
+    form: { id, versionId, version, title, schema }, registry: { plugins, ...(remoteValidators.length > 0 && { remoteValidators }) }, theme, messages: {}, verified,
     ...(draft && { draft: { ...draft, values: { ...draft.values, ...verifiedFieldValues(schema, verified) } } }),
     initialValues: session.initialValues, linkContext: session.linkContext, lockedKeys: session.lockedKeys,
   })
-  const { payload } = await hooks.run('runtime.bootstrap', {
+  const { payload } = await kernel.hooks.run('runtime.bootstrap', {
     form: { id, title }, version: { id: versionId, version }, link: { id: link.id, kind: link.kind }, payload: bootstrap,
   }, { tenantId: link.tenantId, requestId })
   const presentation = runtimePresentationSchema.safeParse({ theme: payload.theme ?? theme, messages: payload.messages ?? {} })

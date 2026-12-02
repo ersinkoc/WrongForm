@@ -9,6 +9,7 @@ import { DraftStatusBar } from './draft-runtime.js'
 import type { DraftSession } from './draft-runtime.js'
 import { createRuntimeTranslation } from './runtime-messages.js'
 import { FieldVerification } from './field-verification.js'
+import { RemoteFieldValidation } from './remote-field-validation.js'
 import { Wizard } from './wizard.js'
 
 const importMap = v.object({ imports: v.record(v.string()), integrity: v.record(v.string()) })
@@ -41,14 +42,15 @@ function createPublishedForm(bootstrap: RespondentBootstrap, registry: Published
   const { fieldRegistry, engineRegistry, messages } = registry
   const { locale, timezone, nowAnchor, id } = bootstrap.session
   const schema = lockedSchema(bootstrap.form.schema, bootstrap.lockedKeys)
+  const remoteValidators = new Set(bootstrap.registry.remoteValidators)
   const initialPage = schema.pages.find(page => page.id === bootstrap.draft?.pageId)?.id
-  const { engine, hasUnavailableFields } = createPublishedRendererEngine(schema, engineRegistry, {
+  const { engine, hasUnavailableFields } = createPublishedRendererEngine(schema, { ...engineRegistry, remoteValidators }, {
     now: nowAnchor, timezone, locale, form: { id: bootstrap.form.id, version: bootstrap.form.version, locale },
     link: bootstrap.linkContext, session: { id, verified: { email: bootstrap.verified.email ?? null, phone: bootstrap.verified.phone ?? null } },
   }, bootstrap.draft?.values ?? bootstrap.initialValues, initialPage)
   if (!engine) throw new Error('The published form dependencies are unavailable')
   const t = createRuntimeTranslation(locale, messages, bootstrap.messages)
-  return { schema, engine, fieldRegistry, locale, t, hasUnavailableFields, bootstrap, registry }
+  return { schema, engine, fieldRegistry, locale, t, hasUnavailableFields, bootstrap, registry, remoteValidators }
 }
 
 export async function loadPublishedForm(bootstrap: RespondentBootstrap) {
@@ -102,14 +104,17 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   const verification = form.schema.settings.verification
   const view: Omit<FormViewProps, 'mode'> = {
     schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads, dataSource,
-    ...(verification && !form.hasUnavailableFields && { renderFieldEnd({ node, value, path, inputId }) {
-      if (path.length !== 1) return null
-      const email = verification.email?.nodeKey === node.key
-      const phone = verification.phone?.nodeKey === node.key
-      if (email === phone) return null
+    ...(!form.hasUnavailableFields && (form.remoteValidators.size > 0 || verification) && { renderFieldEnd({ node, value, path, inputId }) {
+      const email = path.length === 1 && verification?.email?.nodeKey === node.key
+      const phone = path.length === 1 && verification?.phone?.nodeKey === node.key
       const channel = email ? 'email' : 'phone'
-      return <FieldVerification inputId={inputId} channel={channel} value={typeof value === 'string' ? value : ''}
-        verified={form.bootstrap.verified[channel] !== undefined} session={session} t={form.t} onVerified={onVerified} />
+      const remoteRules = (node.validations ?? []).map(rule => rule.id).filter(id => form.remoteValidators.has(id))
+      return <>
+        {[...new Set(remoteRules)].map(id =>
+          <RemoteFieldValidation key={id} engine={form.engine} path={path} validatorId={id} session={session} t={form.t} />)}
+        {email !== phone && <FieldVerification inputId={inputId} channel={channel} value={typeof value === 'string' ? value : ''}
+          verified={form.bootstrap.verified[channel] !== undefined} session={session} t={form.t} onVerified={onVerified} />}
+      </>
     } }),
   }
   return <main className="wf-respondent-form grid gap-5 px-4 py-8 sm:px-8 sm:py-12">

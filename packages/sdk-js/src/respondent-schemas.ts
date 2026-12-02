@@ -9,7 +9,10 @@ const verified = v.object({ email: v.string().exactOptional(), phone: v.string()
 export const respondentBootstrap = v.object({
   session: v.object({ id: v.string(), nowAnchor: date, timezone: v.string(), locale: v.string(), expiresAt: date }),
   form: v.object({ id: v.string(), versionId: v.string(), version: v.number(), title: v.string(), schema: formSchema }),
-  registry: v.object({ plugins: v.array(v.object({ id: v.string(), version: v.string(), runtimeUrl: v.string(), integrity: v.string() })) }),
+  registry: v.object({
+    plugins: v.array(v.object({ id: v.string(), version: v.string(), runtimeUrl: v.string(), integrity: v.string() })),
+    remoteValidators: v.array(v.string()).exactOptional(),
+  }),
   theme: v.record(v.json<JsonValue>()), messages: v.record(v.string()),
   initialValues: values, lockedKeys: v.array(v.string()),
   linkContext: v.object({ prefill: values, url: v.record(v.string()) }),
@@ -23,3 +26,7 @@ export type RespondentDraft = v.infer<typeof respondentDraft>
 export type VerificationChannel = 'email' | 'phone'
 export const respondentVerification = v.object({ fieldKey: dataKeySchema, value: v.string(), verified })
 export type RespondentVerification = v.infer<typeof respondentVerification>
+
+export const completedRespondentValidation = v.object({
+  status: v.literal('done'), valid: v.boolean(), data: values.nullable(), messageKey: v.string().exactOptional(),
+})

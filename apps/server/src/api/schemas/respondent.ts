@@ -33,7 +33,7 @@ export const runtimePresentationSchema = v.strictObject({
 export const respondentBootstrapSchema = runtimePresentationSchema.extend({
   session: v.strictObject({ id: respondentSessionIdSchema, nowAnchor: date, timezone: v.string(), locale: localeSchema, expiresAt: date }),
   form: v.strictObject({ id: formIdSchema, versionId: v.string(), version: v.number().int().positive(), title: v.string(), schema: formSchema }),
-  registry: v.strictObject({ plugins: v.array(runtimeBundle) }),
+  registry: v.strictObject({ plugins: v.array(runtimeBundle), remoteValidators: v.array(nodeTypeSchema).exactOptional() }),
   initialValues, linkContext: respondentLinkContextSchema, lockedKeys: v.array(dataKeySchema),
   verified: respondentVerifiedSchema, draft: respondentDraftSchema.exactOptional(),
 })

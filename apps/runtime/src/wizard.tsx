@@ -53,6 +53,7 @@ export function Wizard({ view, hasUnavailableFields }: { readonly view: WizardVi
   const [summary, setSummary] = useState(false)
   const [invalid, setInvalid] = useState(false)
   const canReview = schema.settings.wizard?.summaryPage && !hasUnavailableFields
+  const showInvalid = !summary && invalid && [...snapshot.nodes.values()].some(node => node.issues.length > 0)
   const showBack = schema.settings.wizard?.allowBack !== false && (summary || previous !== null)
   const showNext = !summary && current && next !== null && (next !== '$submit' || canReview)
 
@@ -88,14 +89,14 @@ export function Wizard({ view, hasUnavailableFields }: { readonly view: WizardVi
       </div> : <div ref={panel} tabIndex={-1}>
         {current ? <WizardPage {...view} mode="fill" pageId={current} /> : <p role="status">{t('wizard.empty')}</p>}
       </div>}
-      {!summary && invalid && <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{t('wizard.invalid')}</p>}
+      {showInvalid && <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{t('wizard.invalid')}</p>}
       {!summary && current && next === null && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{t('wizard.stalled')}</p>}
       {(showBack || showNext) &&
         <div className="flex flex-wrap items-center gap-2 border-t border-(--wf-color-border) pt-4">
-          {showBack && <Button variant="secondary" onClick={goBack}>
+          {showBack && <Button variant="secondary" onMouseDown={event => { event.preventDefault() }} onClick={goBack}>
             {t(summary ? 'wizard.return' : 'wizard.back')}
           </Button>}
-          {showNext && <Button className="ms-auto" onClick={advance}>
+          {showNext && <Button className="ms-auto" onMouseDown={event => { event.preventDefault() }} onClick={advance}>
             {t(next === '$submit' ? 'wizard.answers' : 'wizard.next')}
           </Button>}
         </div>}

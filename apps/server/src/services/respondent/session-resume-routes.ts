@@ -16,7 +16,7 @@ interface ResumeDelivery {
 
 export function createRespondentResumeRoutes({ database, kernel, publicUrl, delivery }: {
   readonly database: DatabasePools
-  readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'requests'>
+  readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
   readonly publicUrl: string
   readonly delivery?: ResumeDelivery
 }): readonly HttpRoute[] {
@@ -85,7 +85,7 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
       const draft = enabled && emailLink ? await readSavedRespondentDraft(tx, tenantId, id, now) : undefined
       if (!draft) return unavailableRespondentSession()
       const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
-      const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, hooks: kernel.hooks,
+      const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, kernel,
         verified: respondent.verified, draft })
       const sessionToken = id + '.' + createOpaqueToken()
       await tx.query(`

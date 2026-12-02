@@ -4,6 +4,11 @@ import type { FormViewProps } from '@wrongform/renderer'
 
 const runtimeMessages = {
   en: {
+    'remote.checking': 'Checking answer…',
+    'remote.retry': 'Try checking again',
+    'core.remote_pending': 'Wait for the answer check to finish.',
+    'core.remote_invalid': 'This answer could not be verified.',
+    'core.remote_error': 'The answer could not be checked.',
     'language.label': 'Form language',
     'language.failed': 'The language could not be changed. Try again.',
     'form.unsupportedField': 'This field is currently unavailable.',
@@ -56,6 +61,11 @@ const runtimeMessages = {
     'verify.failed': 'Verification could not be completed. Try again.',
   },
   tr: {
+    'remote.checking': 'Yanıt kontrol ediliyor…',
+    'remote.retry': 'Tekrar kontrol et',
+    'core.remote_pending': 'Yanıt kontrolünün bitmesini bekleyin.',
+    'core.remote_invalid': 'Bu yanıt doğrulanamadı.',
+    'core.remote_error': 'Yanıt kontrol edilemedi.',
     'language.label': 'Form dili',
     'language.failed': 'Dil değiştirilemedi. Tekrar deneyin.',
     'form.unsupportedField': 'Bu alan şu anda gösterilemiyor.',

@@ -21,7 +21,7 @@ function unavailable(result: Exclude<AccessLinkResolution | RespondentStart, { k
 
 export function createRespondentStartRoute({ database, kernel }: {
   readonly database: DatabasePools
-  readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'requests'>
+  readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
 }): HttpRoute {
   return jsonBodyRoute({
     path: '/api/public/v1/sessions', method: 'post', operationId: 'startRespondentSession', summary: 'Start a form session',
@@ -60,7 +60,7 @@ export function createRespondentStartRoute({ database, kernel }: {
       database, location, expectedVersionId: open.form.versionId, now, requestedLocale: input.locale ?? null,
       acceptLanguage: event.request.headers.get('accept-language'), urlPrefill: input.prefill ?? {},
       async prepare(respondent) {
-        bootstrap = await createRespondentBootstrap(respondent, { ...presentation, plugins, hooks: kernel.hooks, requestId: event.requestId })
+        bootstrap = await createRespondentBootstrap(respondent, { ...presentation, plugins, kernel, requestId: event.requestId })
       },
     })
     if (started.kind !== 'started') return unavailable(started)

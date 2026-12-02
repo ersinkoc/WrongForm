@@ -97,6 +97,19 @@ test('remote results update dependent expressions and cannot be reused for diffe
   expect(engine.validate('all')[0]?.code).toBe('core.remote_error')
 })
 
+test('uses the authored remote error only for a rejected answer', () => {
+  const remoteRegistry: EngineRegistry = { ...registry, remoteValidators: new Set(['test/lookup']) }
+  const message = { en: 'Enter an eligible code.' }
+  const engine = build([
+    { ...field('nd_01', 'code'), kind: 'field', key: 'code', validations: [{ id: 'test/lookup', message }] },
+  ], { initialValues: { code: 'WF-21' }, registry: remoteRegistry })
+  expect(engine.validate('all')).toEqual([{ code: 'core.remote_pending', message: 'core.remote_pending', path: ['code'] }])
+  engine.setRemote('test/lookup', ['code'], { status: 'done', valid: false, data: null, messageKey: 'test.invalid' })
+  expect(engine.validate('all')).toEqual([{ code: 'core.remote_invalid', message, path: ['code'] }])
+  engine.setRemote('test/lookup', ['code'], { status: 'error', valid: null, data: null })
+  expect(engine.validate('all')).toEqual([{ code: 'core.remote_error', message: 'core.remote_error', path: ['code'] }])
+})
+
 test('labels resolve dynamically indexed fields and actual rows in lazy list calls', () => {
   const engine = build([
     { ...field('nd_01', 'index'), type: 'test/number' },
