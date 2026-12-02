@@ -91,7 +91,7 @@ export interface AuthProviderDef<Config = unknown> {
 }
 
 export interface PluginNetContext {
-  fetch(url: string, init?: RequestInit & { readonly timeoutMs?: number }): Promise<Response>
+  fetch(url: string, init?: RequestInit & { readonly timeoutMs?: number; readonly stream?: boolean }): Promise<Response>
 }
 
 export type SqlValue = EventData | Date | Uint8Array | bigint

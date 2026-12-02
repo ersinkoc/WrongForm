@@ -1678,10 +1678,33 @@ interface AiProviderDef {
 
 ### P2-T16c — OpenAI uyumlu ve Anthropic sağlayıcıları
 - [ ] Durum
-- Bağımlılık: P2-T16a
+- Bağımlılık: P2-T16a, P2-T16c1, P2-T16c2, P2-T16c3
 - Referans: §2.11, `06 §4`
 - İş: Belirtilen sağlayıcıları tanımlı eklenti ve ağ izinleriyle ekle. Metin, tool call ve usage protokollerini normalize et.
 - Kabul kriterleri: Kayıtlı streaming ve hata yanıtları gerçek istemci koduyla sınanır.
+
+### P2-T16c1 — Sınırlı eklenti yanıt akışı
+- [x] Durum
+- Bağımlılık: P2-T16a
+- Referans: `02 §8`, `06 §4`, ADR 0274
+- Dosyalar: SDK ağ cephesi, kernel güvenli HTTP ve kabul testleri
+- İş: Ağ cephesinden izinli akış yanıtlarını taşı. Bayt sınırını, zaman aşımını ve isteğin iptalini gövde okunurken uygula.
+- Kabul kriterleri: İlk parça sunucu gövdeyi bitirmeden okunur. Kaynak bayt sınırı, süre ve iptalde kapanır. Yönlendirme ve genel adres denetimi sürer.
+- Doğrulama: İlk parçanın zamanında alınması, gövde ve başlık sınırı, iptal ve ağ hataları dahil 12 hedef test geçti. `pnpm verify --maxWorkers=2` ile 1.650 test ve SDK API denetimi geçti.
+
+### P2-T16c2 — OpenAI uyumlu sağlayıcı
+- [ ] Durum
+- Bağımlılık: P2-T16c1
+- Referans: §2.11
+- İş: Eklenti ağ cephesiyle uyumlu Chat Completions uçlarını ve model listesini kullan. Metin, araç, kullanım ve tamamlanmayı normalize et.
+- Kabul kriterleri: Akış ve tek yanıt, bölünmüş araç argümanları, sağlayıcı hataları ve iptal fikstürleri geçer.
+
+### P2-T16c3 — Anthropic sağlayıcısı
+- [ ] Durum
+- Bağımlılık: P2-T16c1
+- Referans: §2.11
+- İş: Eklenti ağ cephesiyle Messages ve model uçlarını kullan. Metin, araç, kullanım ve tamamlanmayı normalize et.
+- Kabul kriterleri: Akış ve tek yanıt, bölünmüş araç argümanları, sağlayıcı hataları ve iptal fikstürleri geçer.
 
 ### P2-T16d — Kuruluş AI ayarları ve bağlantı denetimi
 - [ ] Durum

@@ -132,7 +132,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 | Log | `@oxog/log` | JSON transport |
 | Konfigürasyon, env doğrulama | `@oxog/config`, `@oxog/envguard` | |
 | Sağlık uçları | `@oxog/health` | |
-| HTTP istemcisi (webhook, AI, uzak validator) | `@oxog/requestkit` | Her zaman `ctx.net.fetch` üzerinden (allowlist) |
+| HTTP istemcisi (webhook, AI, uzak validator) | `@oxog/requestkit` | Her zaman `ctx.net.fetch` üzerinden (allowlist), yanıt akışı için `stream: true` |
 | Önbellek | `@oxog/cachekeeper` | |
 | Tarih | `@oxog/kairos` | Engine hariç |
 | i18n | `@oxog/i18n`, `@oxog/i18n-react` | |

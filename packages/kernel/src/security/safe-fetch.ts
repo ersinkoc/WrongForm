@@ -50,34 +50,80 @@ function tooLarge(): WfError {
   return new WfError('network.response_too_large', 'The response exceeds the configured size limit')
 }
 
-async function boundedResponse(response: Response, url: URL, followed: boolean, maximum: number, signal: AbortSignal): Promise<Response> {
-  let body: Buffer<ArrayBuffer> | null = null
-  if (response.body) {
-    const length = response.headers.get('content-length')
-    if (length !== null && Number(length) > maximum) {
-      void response.body.cancel().catch(() => {})
-      throw tooLarge()
+function networkError(error: unknown, signal: AbortSignal, deadline: AbortSignal): WfError {
+  if (deadline.aborted) return new WfError('network.timeout', 'The network request timed out')
+  if (signal.aborted) return new WfError('network.cancelled', 'The network request was cancelled')
+  if (error instanceof WfError) return error
+  return new WfError('network.request_failed', 'The network request failed')
+}
+
+async function bufferBody(body: ReadableStream<Uint8Array>, maximum: number, signal: AbortSignal) {
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (true) {
+      const chunk = await withSignal(reader.read(), signal)
+      if (chunk.done) return Buffer.concat(chunks, size)
+      size += chunk.value.byteLength
+      if (size > maximum) throw tooLarge()
+      chunks.push(chunk.value)
     }
-    const reader = response.body.getReader()
-    const chunks: Uint8Array[] = []
-    let size = 0
-    try {
-      while (true) {
-        const chunk = await withSignal(reader.read(), signal)
-        if (chunk.done) break
+  } catch (error) {
+    void reader.cancel().catch(() => {})
+    throw error
+  } finally { reader.releaseLock() }
+}
+
+function streamBody(body: ReadableStream<Uint8Array>, maximum: number, signal: AbortSignal, deadline: AbortSignal) {
+  const reader = body.getReader()
+  let controller: ReadableStreamDefaultController<Uint8Array>
+  let size = 0
+  let finished = false
+
+  function finish() {
+    finished = true
+    signal.removeEventListener('abort', abort)
+    reader.releaseLock()
+  }
+
+  function cancel() {
+    const cancelled = reader.cancel().catch(() => {})
+    finish()
+    return cancelled
+  }
+
+  function fail(error: unknown) {
+    controller.error(networkError(error, signal, deadline))
+    void cancel()
+  }
+
+  function abort() { fail(signal.reason) }
+
+  return new ReadableStream<Uint8Array>({
+    start(target) {
+      controller = target
+      signal.addEventListener('abort', abort, { once: true })
+      if (signal.aborted) abort()
+    },
+    async pull() {
+      try {
+        const chunk = await reader.read()
+        if (finished) return
+        if (chunk.done) {
+          finish()
+          controller.close()
+          return
+        }
         size += chunk.value.byteLength
         if (size > maximum) throw tooLarge()
-        chunks.push(chunk.value)
+        controller.enqueue(chunk.value)
+      } catch (error) {
+        if (!finished) fail(error)
       }
-      body = Buffer.concat(chunks, size)
-    } catch (error) {
-      void reader.cancel().catch(() => {})
-      throw error
-    } finally { reader.releaseLock() }
-  }
-  return Object.defineProperties(new Response(body, response), {
-    url: { value: url.href }, redirected: { value: followed },
-  })
+    },
+    cancel,
+  }, { highWaterMark: 0 })
 }
 
 export function createSafeFetch(allowedHosts: readonly string[], {
@@ -88,7 +134,7 @@ export function createSafeFetch(allowedHosts: readonly string[], {
   const client = createClient({ retry: 0, responseType: 'raw', redirect: 'manual', validateStatus: () => true })
   const allowed = [...allowedHosts]
   const isPublic = createPublicAddressPolicy()
-  return async (raw, { timeoutMs = 10_000, ...init } = {}) => {
+  return async (raw, { timeoutMs = 10_000, stream = false, ...init } = {}) => {
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
       throw new WfError('network.invalid_timeout', 'The request timeout must be a positive integer within range')
     }
@@ -117,7 +163,19 @@ export function createSafeFetch(allowedHosts: readonly string[], {
           method, headers, signal, transport: connect(target), ...(body !== undefined && { body }),
         }), signal)
         const location = redirectStatuses.includes(response.status) ? response.headers.get('location') : null
-        if (location === null || init.redirect === 'manual') return await boundedResponse(response, url, redirected > 0, maximumBytes, signal)
+        if (location === null || init.redirect === 'manual') {
+          const length = response.headers.get('content-length')
+          if (response.body && length !== null && Number(length) > maximumBytes) {
+            void response.body.cancel().catch(() => {})
+            throw tooLarge()
+          }
+          const result = response.body === null ? null : stream
+            ? streamBody(response.body, maximumBytes, signal, deadline)
+            : await bufferBody(response.body, maximumBytes, signal)
+          return Object.defineProperties(new Response(result, response), {
+            url: { value: url.href }, redirected: { value: redirected > 0 },
+          })
+        }
         void response.body?.cancel().catch(() => {})
         if (init.redirect === 'error') throw new WfError('network.redirect_denied', 'Redirects are disabled for the request')
         if (redirected === 5) throw new WfError('network.redirect_limit', 'The request exceeded the redirect limit')
@@ -136,10 +194,7 @@ export function createSafeFetch(allowedHosts: readonly string[], {
         url = next
       }
     } catch (error) {
-      if (deadline.aborted) throw new WfError('network.timeout', 'The network request timed out')
-      if (signal.aborted) throw new WfError('network.cancelled', 'The network request was cancelled')
-      if (error instanceof WfError) throw error
-      throw new WfError('network.request_failed', 'The network request failed')
+      throw networkError(error, signal, deadline)
     }
   }
 }

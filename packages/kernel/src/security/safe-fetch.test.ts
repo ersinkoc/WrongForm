@@ -107,3 +107,95 @@ test('fails closed for invalid URL, timeout, request and cancelled callers', asy
   await expect(fetch('file:///fixture')).rejects.toMatchObject({ code: 'network.invalid_url' })
   expect(lookup).not.toHaveBeenCalled()
 })
+
+function streamFixture(options: { readonly headers?: Readonly<Record<string, string>>; readonly maximumBytes?: number } = {}) {
+  const cancel = vi.fn()
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined
+  const source = new ReadableStream<Uint8Array>({ start: value => { controller = value }, cancel })
+  if (!controller) throw new Error('Missing stream controller')
+  const fetch = createSafeFetch(['api.example.test'], {
+    ...(options.maximumBytes !== undefined && { maximumBytes: options.maximumBytes }),
+    lookup: async () => [address],
+    connect: () => async () => new Response(source, options.headers ? { headers: options.headers } : undefined),
+  })
+  return { fetch, controller, source, cancel }
+}
+
+test('reads streaming bytes before EOF while the default waits for the full body', async () => {
+  const streamed = streamFixture({ headers: { 'Content-Type': 'text/event-stream' } })
+  const response = await streamed.fetch(first, { stream: true })
+  expect(response).toMatchObject({ url: first, redirected: false })
+  expect(response.headers.get('content-type')).toBe('text/event-stream')
+  const reader = response.body?.getReader() ?? expect.unreachable('Expected a stream')
+  const source = streamed.controller
+  const encode = new TextEncoder()
+  source.enqueue(encode.encode('first'))
+  await expect(reader.read()).resolves.toEqual({ done: false, value: encode.encode('first') })
+  source.enqueue(encode.encode('second'))
+  source.close()
+  await expect(reader.read()).resolves.toEqual({ done: false, value: encode.encode('second') })
+  await expect(reader.read()).resolves.toMatchObject({ done: true })
+  expect(streamed.source.locked).toBe(false)
+  expect(streamed.cancel).not.toHaveBeenCalled()
+
+  const buffered = streamFixture()
+  const resolved = vi.fn()
+  const bufferedResult = buffered.fetch(first).then(result => { resolved(); return result })
+  const bufferedSource = buffered.controller
+  bufferedSource.enqueue(encode.encode('buffered'))
+  await new Promise<void>(resolve => setImmediate(resolve))
+  expect(resolved).not.toHaveBeenCalled()
+  bufferedSource.close()
+  expect(await (await bufferedResult).text()).toBe('buffered')
+})
+
+test('applies declared and received size limits to streaming responses', async () => {
+  const oversized = streamFixture({ headers: { 'Content-Length': '5' }, maximumBytes: 4 })
+  await expect(oversized.fetch(first, { stream: true })).rejects.toMatchObject({ code: 'network.response_too_large' })
+  expect(oversized.cancel).toHaveBeenCalledOnce()
+
+  const received = streamFixture({ maximumBytes: 4 })
+  const response = await received.fetch(first, { stream: true })
+  const reader = response.body?.getReader() ?? expect.unreachable('Expected a stream')
+  const source = received.controller
+  source.enqueue(Uint8Array.of(1, 2, 3))
+  await expect(reader.read()).resolves.toEqual({ done: false, value: Uint8Array.of(1, 2, 3) })
+  source.enqueue(Uint8Array.of(4, 5))
+  await expect(reader.read()).rejects.toMatchObject({ code: 'network.response_too_large' })
+  expect(received.cancel).toHaveBeenCalledOnce()
+  expect(received.source.locked).toBe(false)
+})
+
+test('cancels the source for caller abort, reader cancellation and an unread body deadline', async () => {
+  const aborted = streamFixture()
+  const controller = new AbortController()
+  const response = await aborted.fetch(first, { stream: true, signal: controller.signal })
+  const reader = response.body?.getReader() ?? expect.unreachable('Expected a stream')
+  const reading = expect(reader.read()).rejects.toMatchObject({ code: 'network.cancelled' })
+  controller.abort(new Error('Caller details'))
+  await reading
+  expect(aborted.cancel).toHaveBeenCalledOnce()
+  expect(aborted.source.locked).toBe(false)
+
+  const cancelled = streamFixture()
+  await (await cancelled.fetch(first, { stream: true })).body?.cancel()
+  expect(cancelled.cancel).toHaveBeenCalledOnce()
+  expect(cancelled.source.locked).toBe(false)
+
+  const slow = streamFixture()
+  const idle = await slow.fetch(first, { stream: true, timeoutMs: 30 })
+  await vi.waitFor(() => expect(slow.cancel).toHaveBeenCalledOnce(), { timeout: 1_000 })
+  await expect(idle.text()).rejects.toMatchObject({ code: 'network.timeout' })
+  expect(slow.source.locked).toBe(false)
+})
+
+test('masks transport errors while reading the stream', async () => {
+  const fixture = streamFixture()
+  const response = await fixture.fetch(first, { stream: true })
+  const source = fixture.controller
+  source.error(new Error('Upstream body details'))
+  await expect(response.text()).rejects.toMatchObject({
+    code: 'network.request_failed', message: 'The network request failed',
+  })
+  expect(fixture.source.locked).toBe(false)
+})
