@@ -1,0 +1,45 @@
+.review {
+  --review-line: color-mix(in srgb, var(--wf-color-border) 35%, transparent);
+  container-type: inline-size;
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+}
+.heading { display: grid; gap: .3rem; }
+.heading h3 { margin: 0; font-size: 1.125rem; letter-spacing: -.025em; }
+.heading p, .count, .empty { margin: 0; color: var(--wf-color-muted); font-size: .875rem; overflow-wrap: anywhere; }
+.layout { display: grid; gap: 1rem; min-inline-size: 0; }
+.operations, .tabs { min-inline-size: 0; }
+.operations {
+  margin: 0;
+  padding: .8rem;
+  border: 1px solid var(--review-line);
+  border-radius: var(--wf-radius-large);
+}
+.operations legend { padding-inline: .35rem; font-size: .875rem; font-weight: 650; }
+.choices { display: grid; margin: .55rem 0 0; padding: 0; list-style: none; }
+.choices li + li { border-block-start: 1px solid var(--review-line); }
+.choice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .3rem .6rem; padding-block: .6rem; cursor: pointer; }
+.choice > span { display: grid; gap: .18rem; font-size: .875rem; overflow-wrap: anywhere; }
+.choice strong { color: var(--wf-color-muted); font-size: .8rem; font-weight: 450; }
+.choice .issue { grid-column: 2; }
+.preview {
+  display: grid;
+  gap: .8rem;
+  min-inline-size: 0;
+  padding: clamp(.65rem, 3cqi, 1.25rem);
+  border: 1px solid var(--review-line);
+  border-radius: var(--wf-radius-large);
+  background: color-mix(in srgb, var(--wf-color-muted) 6%, var(--wf-color-surface));
+  overflow-wrap: anywhere;
+}
+.preview > div { min-inline-size: 0; }
+.footer { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+.footer > button { margin-inline-start: auto; }
+.issue { margin: 0; color: var(--wf-color-danger); font-size: .81rem; overflow-wrap: anywhere; }
+.issue ul { margin-block: .3rem 0; padding-inline-start: 1.1rem; }
+
+@container (min-width: 39rem) {
+  .layout { grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr); align-items: start; }
+  .operations { max-block-size: 28rem; overflow-y: auto; overscroll-behavior: contain; }
+}

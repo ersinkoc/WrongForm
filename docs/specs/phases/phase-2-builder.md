@@ -325,7 +325,7 @@ interface AiProviderDef {
 
 **Arayüz:**
 - **Sıfırdan üret:** "Yeni form → AI ile" diyaloğu; açıklama + dil + mod; sonuç önizlemesi; "Oluştur" ile form yaratılır ve transaction `source: 'ai'` ile uygulanır.
-- **Cmd+K:** seçim üzerinde komut; sonuç **hayalet** olarak gösterilir (renderer tasarım modunda `ghost: 'added' | 'removed' | 'changed'` süslemeleri); her op için kabul/ret onay kutusu, "Tümünü uygula".
+- **Cmd+K:** seçim üzerinde komut; sonuç **hayalet** olarak gösterilir (renderer tasarım modunda `ghost: 'added' | 'removed' | 'changed'` süslemeleri); her işlem için ayrı onay kutusu. Önce ve Sonra sekmeleri seçimin etkisini karşılaştırır. Seçim, hedefleri ve kuralları doğrulandıktan sonra bütün olarak uygulanır.
 - **Sohbet paneli:** formun tamamıyla serbest sohbet; model değişiklik önerirse aynı hayalet akışı.
 - Önerilen transaction bekletilirken başka biri formu değiştirirse, öneri kabul edildiğinde normal rebase uygulanır; reddedilen op'lar kullanıcıya listelenir.
 
@@ -1923,7 +1923,7 @@ interface AiProviderDef {
 
 
 ### P2-T17e2 — Seçilen öneriyi görsel olarak incele
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T17e1, P2-T17e2a, P2-T17e2b
 - Referans: §2.12, `04 §6`, ADR 0293, ADR 0294
 - İş: Seçilen işlemlerin geçerli taslağını hesapla. Eklenen, değişen ve kaldırılan alanları ayırt eden önizleme ile işlem bazında seçim sun.
@@ -1938,10 +1938,13 @@ interface AiProviderDef {
 - Doğrulama: Node ve Chromium seçili işlemleri, bağımlılık hatalarını ve alan işaretlerini sınadı. `pnpm verify --maxWorkers=2` ile 1.691 test ve SDK API denetimi geçti.
 
 ### P2-T17e2b — İşlem bazında öneri inceleme bileşeni
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T17e2a
 - Referans: §2.12, ADR 0294
+- Dosyalar: `packages/builder-react/src/ai/ghost-review*`, yönetim çevirileri ve Chromium bileşen testi için bağımlılık kuralı
 - İş: İşlemleri açıp kapatan, kaynak ve öneri görünümünü değiştiren erişilebilir inceleme bileşeni oluştur.
+- Kabul kriterleri: Klavyeyle değiştirilen seçim önizlemeyi günceller. Geçersiz seçimde ilgili işlemin hatası görünür ve onay devre dışı kalır. Onay yalnızca seçilen işlemleri kaynak revizyonuyla gönderir. Salt okunur incelemede onay görünmez.
+- Doğrulama: İki Chromium bileşen testi klavye seçimini, alan işaretlerini, bağımlılık hatasını, mobil genişliği ve seçili onayı sınadı. `pnpm verify --maxWorkers=2` ile 1.693 test ve SDK API denetimi geçti. T17e2a revizyonuna sabitlenen PostgreSQL koşusunda 128 test geçti.
 
 ### P2-T17e3 — Düzenleyicide komut ve onay akışı
 - [ ] Durum

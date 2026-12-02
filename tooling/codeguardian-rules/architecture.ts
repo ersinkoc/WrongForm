@@ -86,8 +86,10 @@ function importViolation(root: string, file: string, specifier: string, typeOnly
 
   const test = /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)
   if (test && ['vitest', 'fast-check', '@vitest/browser', '@vitest/browser-playwright'].includes(dependency)) return
-  const rendererBrowserTest = workspace === 'packages/renderer' && file.endsWith('.browser.test.tsx')
-  if (rendererBrowserTest && ['react-dom', 'axe-core'].includes(dependency)) return
+  if (file.endsWith('.browser.test.tsx')) {
+    if (dependency === 'react-dom' && ['packages/renderer', 'packages/builder-react'].includes(workspace)) return
+    if (dependency === 'axe-core' && workspace === 'packages/renderer') return
+  }
   const engineE2E = file.startsWith('packages/engine/test/') && file.endsWith('.e2e.ts')
   if (engineE2E && ['@playwright/test', 'fast-check', 'vite'].includes(dependency)) return
 
