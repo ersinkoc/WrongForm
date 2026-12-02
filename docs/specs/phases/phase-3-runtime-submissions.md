@@ -825,10 +825,22 @@ interface ThemeTokens {
 - İş: S3 ve Azure adaptörleri, devamlı yüklemeye uygun saklama.
 
 ### P3-T05b2f — Geçici aktarım ve sahipsiz dosya temizliği
-- [?] Durum
+- [ ] Durum
+- Bağımlılık: P3-T05b2f1, P3-T05b2f2
+- Referans: §2.6, ADR 0342
+- İş: Geçici aktarım kopyası ve ayrı, varsayılan kapalı sahipsiz dosya işi.
+
+### P3-T05b2f1 — Doğrulanmış yüklemenin geçici kopyası
+- [ ] Durum
 - Bağımlılık: P3-T05b2b3
 - Referans: §2.6, ADR 0342
-- İş: Temiz kopyası doğrulanmış geçici aktarım nesnesi ve kurulumun isteğe bağlı sahipsiz dosya işi.
+- Kabul kriterleri: Yalnız kalıcı özel kopyası ve onaylı özeti bulunan aktarımın geçici nesnesi kaldırılır. Kesinti ve tekrar güvenli, kalıcı dosya erişilebilir kalır.
+
+### P3-T05b2f2 — Süresi dolmuş sahipsiz yüklemeler
+- [ ] Durum
+- Bağımlılık: P3-T05b2b3, P3-T05b2f1
+- Referans: §2.6, ADR 0342
+- Kabul kriterleri: Kurulum açıkça etkinleştirdiğinde, hem oturum hem aktarım en az 24 saat önce dolmuş ve kalıcı sahipliği bulunmayan dosya nesneleri ve kayıtları temizlenir.
 
 ### P3-T06 — `antivirus-clamav`
 - [ ] Durum
