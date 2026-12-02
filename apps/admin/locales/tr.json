@@ -392,6 +392,8 @@
   "builder.ruleOperator.atMost": "En fazla",
   "builder.ruleOperator.greater": "Büyüktür",
   "builder.ruleOperator.atLeast": "En az",
+  "builder.ruleOperator.includes": "Seçenek işaretli",
+  "builder.ruleOperator.excludes": "Seçenek işaretli değil",
   "builder.ruleOperator.isEmpty": "Boş",
   "builder.ruleOperator.isFilled": "Dolu",
   "builder.ruleRequiresExpression": "Bu ifade burada salt okunur.",

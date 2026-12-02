@@ -5,20 +5,23 @@ import type { FieldNode, FormSchema, NodeId, Option } from '@wrongform/schema'
 import { nodesInScope } from './scope.js'
 
 export const equalityOperators = ['==', '!='] as const
+export const membershipOperators = ['in', 'not in'] as const
 const orderingOperators = ['<', '<=', '>', '>='] as const
 export const emptyOperators = ['isEmpty', 'isFilled'] as const
 export const comparisonOperators = [...equalityOperators, ...orderingOperators] as const
 type Comparison = typeof comparisonOperators[number]
+type Membership = typeof membershipOperators[number]
 type EmptyCheck = typeof emptyOperators[number]
 type Scalar = string | number | boolean
 
 export type VisualRule =
   | { readonly field: string; readonly operator: EmptyCheck }
   | { readonly field: string; readonly operator: Comparison; readonly value: Scalar }
+  | { readonly field: string; readonly operator: Membership; readonly value: string }
 
 export interface RuleField {
   readonly node: FieldNode
-  readonly type: 'string' | 'number' | 'boolean'
+  readonly type: 'string' | 'number' | 'boolean' | 'list'
   readonly options?: readonly Option[]
 }
 
@@ -36,6 +39,11 @@ export function readVisualRule(source: string): VisualRule | undefined {
     const operator = emptyOperators.find(item => item === ast.name)
     if (operator) return { field: ast.args[0].name, operator }
   }
+  if (ast.kind === 'binary' && ast.right.kind === 'ref'
+    && ast.left.kind === 'literal' && typeof ast.left.value === 'string') {
+    const operator = membershipOperators.find(item => item === ast.op)
+    if (operator) return { field: ast.right.name, operator, value: ast.left.value }
+  }
   if (ast.kind === 'binary' && ast.left.kind === 'ref') {
     const operator = comparisonOperators.find(item => item === ast.op)
     const value = scalarLiteral(ast.right)
@@ -47,10 +55,11 @@ export function printVisualRule(rule: VisualRule): string {
   const ref = { kind: 'ref', name: rule.field } as const
   if (!('value' in rule)) return printExpression({ kind: 'call', name: rule.operator, args: [ref] })
   const { value } = rule
-  const right: Expression = typeof value === 'number' && value < 0
+  const literal: Expression = typeof value === 'number' && value < 0
     ? { kind: 'unary', op: '-', operand: { kind: 'literal', value: -value } }
     : { kind: 'literal', value }
-  return printExpression({ kind: 'binary', op: rule.operator, left: ref, right })
+  const operands = rule.operator === 'in' || rule.operator === 'not in' ? { left: literal, right: ref } : { left: ref, right: literal }
+  return printExpression({ kind: 'binary', op: rule.operator, ...operands })
 }
 
 export function ruleFields(schema: FormSchema, target: NodeId, registry: EngineRegistry): readonly RuleField[] | null {
@@ -61,6 +70,10 @@ export function ruleFields(schema: FormSchema, target: NodeId, registry: EngineR
     const definition = registry.fields.get(node.type)
     if (definition?.version !== undefined && definition.version !== node.typeVersion) return []
     const type = definition?.exprType
+    if (typeof type === 'object' && type.kind === 'list' && type.item === 'string') {
+      const options = staticChoiceOptions(node.props)
+      return options ? [{ node, type: 'list', options }] : []
+    }
     if (type !== 'string' && type !== 'number' && type !== 'boolean') return []
     const options = type === 'string' ? staticChoiceOptions(node.props) : undefined
     return [{ node, type, ...(options && { options }) }]

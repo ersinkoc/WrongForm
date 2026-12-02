@@ -203,6 +203,7 @@ interface BuilderStore {
 - Görünürlük için ilk görsel akış Mantık sekmesinden tek alan karşılaştırması sunar. Boşluk denetimi ilgili standart işlev etkinse seçilebilir. Motor döngü ve tip hatasını kayıt öncesi denetler. Bkz. [ADR 0179](../../adr/0179-visual-field-visibility.md).
 - Zorunluluk aynı görsel alt kümeyi kullanır. Mantık sekmesinde görünürlük ve zorunluluk ayrı Radix accordion bölümleridir. Koşul etkin olduğunda genel ayarlardaki anahtar düzenleme yerini belirtir. Bkz. [ADR 0182](../../adr/0182-visual-field-required.md).
 - Statik tek seçimli referanslar karşılaştırma değerini seçenek etiketiyle gösterir ve kuralda aynı seçeneğin kararlı değerini kullanır. Silinmiş seçenek karşılaştırması yeni bir seçim yapılana kadar saklanır. Bkz. [ADR 0189](../../adr/0189-choice-values-in-visual-rules.md).
+- Statik çoklu seçimli referanslar, bir kalıcı seçeneğin seçili olup olmadığını `in` ve `not in` ile denetler. Boş seçim hiçbir seçeneği içermez. Bkz. [ADR 0192](../../adr/0192-multiple-choice-rules.md).
 
 ### 2.8 Mantık görünümü
 
@@ -751,7 +752,7 @@ interface AiProviderDef {
 
 ### P2-T10 — Kural editörü
 - [ ] Durum
-- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d
+- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e
 - Referans: §2.7, `05`
 - Dosyalar: `packages/builder-react/src/logic/{rule-editor,visual,expression-input,autocomplete,ast-visual}.tsx`
 - İş: görsel ↔ ifade modu, otomatik tamamlama, satır içi tanılama, referans vurgulama, canvas mantık rozetleri ve bağımlılık vurgusu.
@@ -792,6 +793,15 @@ interface AiProviderDef {
 - İş: Statik tek seçimli alanın değeri Radix seçim listesinden seçilir. Var olan kuralın seçeneği ve güncel etiketi gösterilir.
 - Kabul kriterleri: Etiket değişince motor aynı kalıcı değeri karşılaştırır. Kaldırılan seçenek mevcut kuralı değiştirmez ve editörde işaretlenir. Dinamik seçeneklerde mevcut metin denetimi sürer.
 - Doğrulama: 12 hedef test ve `pnpm verify --maxWorkers=2` ile 1.465 test geçti. Üretim ve Vite Chromium koşuları etiketle seçim, yeniden adlandırma, önizlemede aynı değerle etkinleşen kural, kaldırılan seçenek ve geri almayı gerçek PostgreSQL ile sınadı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T10e — Çoklu seçim için görsel kural
+- [x] Durum
+- Bağımlılık: P2-T07a9, P2-T10d
+- Referans: §2.7, `04 §6.2`, `05 §4`, ADR 0192
+- Dosyalar: builder-core görsel kural dönüşümü, builder-react kural paneli, yönetim çevirileri, Chromium düzenleyici senaryosu
+- İş: Statik çoklu seçimde açık seçeneği etiketle belirle. Seçili ve seçili değil koşullarını ortak motor ifadelerine dönüştür.
+- Kabul kriterleri: Kural girilen yanıta göre aynı önizlemede tepki verir. İki üyelik operatörü parser ve printer ile eşleşir. Boş seçim ve seçili değer kararlı değer üzerinden doğrulanır.
+- Doğrulama: 14 hedef test ve `pnpm verify --maxWorkers=2` ile 1.470 test geçti. Üretim ve Vite Chromium koşuları boş ve seçili cevapta iki üyelik koşulunu ve değişmeyen PostgreSQL revizyonunu doğruladı. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T11 — Mantık grafiği görünümü
 - [ ] Durum

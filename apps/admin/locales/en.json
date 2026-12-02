@@ -392,6 +392,8 @@
   "builder.ruleOperator.atMost": "At most",
   "builder.ruleOperator.greater": "Greater than",
   "builder.ruleOperator.atLeast": "At least",
+  "builder.ruleOperator.includes": "Includes option",
+  "builder.ruleOperator.excludes": "Excludes option",
   "builder.ruleOperator.isEmpty": "Is empty",
   "builder.ruleOperator.isFilled": "Is filled",
   "builder.ruleRequiresExpression": "This expression is read-only here.",

@@ -1,4 +1,4 @@
-import { comparisonOperators, emptyOperators, equalityOperators, paletteLabel, printVisualRule, readVisualRule } from '@wrongform/builder-core'
+import { comparisonOperators, emptyOperators, equalityOperators, membershipOperators, paletteLabel, printVisualRule, readVisualRule } from '@wrongform/builder-core'
 import type { Node, RuleError, RuleField, RuleSetting, VisualRule } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Accordion, Button, Field, Input, Select, Textarea } from '@wrongform/ui'
@@ -29,10 +29,12 @@ interface RulePanelProps extends Omit<FieldLogicProps, 'logic' | 'apply'> {
 
 const operationLabels = {
   '==': 'equals', '!=': 'notEqual', '<': 'less', '<=': 'atMost', '>': 'greater', '>=': 'atLeast',
+  in: 'includes', 'not in': 'excludes',
   isEmpty: 'isEmpty', isFilled: 'isFilled',
 } as const
 
 function comparisons(field: RuleField) {
+  if (field.type === 'list') return membershipOperators
   return field.type === 'number' ? comparisonOperators : equalityOperators
 }
 
@@ -44,6 +46,7 @@ function conditionSource(field: RuleField, operator: string, value: string): str
   if (!comparison) return
   if (field.type === 'boolean' && value !== 'true' && value !== 'false') return
   if (field.options && !field.options.some(option => option.value === value)) return
+  if (comparison === 'in' || comparison === 'not in') return printVisualRule({ field: fieldKey, operator: comparison, value })
   const scalar = field.type === 'number' ? Number(value) : field.type === 'boolean' ? value === 'true' : value
   if (typeof scalar === 'number' && (!value.trim() || !Number.isFinite(scalar))) return
   return printVisualRule({ field: fieldKey, operator: comparison, value: scalar })
@@ -67,7 +70,7 @@ function RulePanel(props: RulePanelProps) {
   if (typeof current === 'string') {
     const field = fields.find(item => item.node.key === rule?.field)
     const supported = field && rule && ('value' in rule
-      ? typeof rule.value === field.type && comparisons(field).some(item => item === rule.operator)
+      ? typeof rule.value === (field.type === 'list' ? 'string' : field.type) && comparisons(field).some(item => item === rule.operator)
       : emptyChecks.includes(rule.operator))
     if (!supported) {
       return <div className="grid gap-3">
@@ -116,7 +119,12 @@ function RuleForm({ panel, current, fields, emptyChecks, locale, apply, t, rule 
       <Field label={t('builder.ruleField')}>{control => <Select value={reference} triggerProps={control} placeholder={t('builder.chooseRuleField')}
         options={labels.map(option => ({ ...option, label: labels.some(item => item.value !== option.value && item.label === option.label)
           ? `${option.label} (${option.value})` : option.label }))}
-        onValueChange={next => { setError(null); setReference(next); setOperator('=='); setValue('') }} />}</Field>
+        onValueChange={next => {
+          setError(null)
+          setReference(next)
+          setOperator(fields.find(item => item.node.key === next)?.type === 'list' ? 'in' : '==')
+          setValue('')
+        }} />}</Field>
       {field && <Field label={t('builder.ruleCondition')}>{control => <Select value={operator} triggerProps={control}
         options={operators.map(item => ({ value: item, label: t(`builder.ruleOperator.${operationLabels[item]}`) }))}
         onValueChange={next => {

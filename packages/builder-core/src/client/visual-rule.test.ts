@@ -1,6 +1,7 @@
 import { standardFunctions } from '@wrongform/engine'
+import type { EngineFieldDefinition } from '@wrongform/engine'
 import { emptySchema } from '@wrongform/schema'
-import type { FormSchema } from '@wrongform/schema'
+import type { FormSchema, NodeType } from '@wrongform/schema'
 import { expect, test } from 'vitest'
 import { printVisualRule, readVisualRule, ruleFields, validateFieldRule } from './visual-rule.js'
 import type { VisualRule } from './visual-rule.js'
@@ -11,6 +12,8 @@ test.each<VisualRule>([
   { field: 'priority', operator: '<', value: 0 },
   { field: 'contact', operator: '==', value: 'Ada "quoted"\n\\' },
   { field: 'confirmed', operator: '!=', value: true },
+  { field: 'contact_methods', operator: 'in', value: 'email' },
+  { field: 'contact_methods', operator: 'not in', value: 'phone' },
   { field: 'contact', operator: 'isFilled' },
   { field: 'contact', operator: 'isEmpty' },
 ])('round-trips the visual condition $operator with typed values', rule => {
@@ -51,20 +54,26 @@ test('offers fields in the root scope and rejects circular visibility and incomp
 
 test('offers stored static options only for closed single-choice references', () => {
   const options = [{ value: 'feature', label: { en: 'Feature', tr: 'Özellik' } }]
-  const node = (id: `nd_${string}`, props: Record<string, unknown>) => ({
-    id, key: `f_${id}`, kind: 'field', type: 'test/choice', typeVersion: 1, props, layout: { span: 12 },
+  const node = (id: `nd_${string}`, props: Record<string, unknown>, type: NodeType = 'test/choice') => ({
+    id, key: `f_${id}`, kind: 'field', type, typeVersion: 1, props, layout: { span: 12 },
   }) as const
   const schema: FormSchema = {
     ...emptySchema('en'),
-    pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04', 'nd_05'] }],
+    pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04', 'nd_05', 'nd_06'] }],
     nodes: {
       nd_01: node('nd_01', {}),
       nd_02: node('nd_02', { options, optionsSource: { kind: 'static' } }),
       nd_03: node('nd_03', { options, optionsSource: { kind: 'dataSource', id: 'test/categories', params: {} } }),
       nd_04: node('nd_04', { options, allowOther: true }),
       nd_05: node('nd_05', { options: [...options, ...options] }),
+      nd_06: node('nd_06', { options }, 'test/multiple'),
     },
   }
-  const registry = { fields: new Map([['test/choice', { exprType: 'string' as const }]]), functions: new Map() }
-  expect(ruleFields(schema, 'nd_01', registry)?.map(field => field.options)).toEqual([options, undefined, undefined, undefined])
+  const registry = { fields: new Map<string, EngineFieldDefinition>([
+    ['test/choice', { exprType: 'string' }], ['test/multiple', { exprType: { kind: 'list', item: 'string' } }],
+  ]), functions: new Map() }
+  expect(ruleFields(schema, 'nd_01', registry)?.map(({ type, options }) => [type, options])).toEqual([
+    ['string', options], ['string', undefined], ['string', undefined], ['string', undefined], ['list', options],
+  ])
+  expect(validateFieldRule(schema, 'nd_01', 'visible', '"feature" in f_nd_06', registry)).toBeNull()
 })
