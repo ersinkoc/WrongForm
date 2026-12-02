@@ -13,11 +13,12 @@ export interface PageVisualConditionOptions {
   readonly t: FormViewProps['t']
 }
 
-export function PageVisualCondition({ value, allowEmpty, title, change, ...options }: PageVisualConditionOptions & {
+export function PageVisualCondition({ value, allowEmpty, title, change, labels, ...options }: PageVisualConditionOptions & {
   readonly value: string
   readonly allowEmpty?: boolean
   readonly title: string
   readonly change: (value: string) => void
+  readonly labels?: Pick<Parameters<typeof VisualRuleForm>[0]['panel'], 'modeLabel' | 'inactive'>
 }) {
   const { fields, emptyChecks, t } = options
   const [open, setOpen] = useState(false)
@@ -34,8 +35,8 @@ export function PageVisualCondition({ value, allowEmpty, title, change, ...optio
         <Dialog.Close asChild><IconButton label={t('builder.closePanel')}><CloseIcon width={18} height={18} /></IconButton></Dialog.Close>
       </div>
       <VisualRuleForm {...options} rule={rule} constant={constant}
-        panel={{ defaultValue: true, modeLabel: 'builder.pageConditionMode',
-          active: 'builder.showAlways', inactive: 'builder.showNever', applyLabel: 'builder.applyPageCondition' }}
+        panel={{ defaultValue: true, modeLabel: labels?.modeLabel ?? 'builder.pageConditionMode',
+          active: 'builder.showAlways', inactive: labels?.inactive ?? 'builder.showNever', applyLabel: 'builder.applyPageCondition' }}
         apply={next => {
           change(allowEmpty && next === true ? '' : String(next))
           setOpen(false)

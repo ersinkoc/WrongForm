@@ -1,8 +1,8 @@
 import { v } from '@oxog/vld'
-import { compatible } from '@wrongform/engine'
+import { analyzeForm, compatible } from '@wrongform/engine'
 import type { EngineRegistry, EngineValidator, ExprType } from '@wrongform/engine'
 import { nodeTypeSchema } from '@wrongform/schema'
-import type { FieldNode, ValidationRef } from '@wrongform/schema'
+import type { FieldNode, FormSchema, NodeId, ValidationRef } from '@wrongform/schema'
 import { catalogProperties } from './catalog-properties.js'
 import type { BuilderProperty } from './catalog-properties.js'
 
@@ -47,4 +47,14 @@ export function validatorsForField(node: FieldNode, catalog: readonly BuilderVal
     if (appliesTo && appliesTo !== 'any' && appliesTo.every(expected => compatible(type, expected) === 'invalid')) return []
     return [{ ...entry, paramsSchema }]
   })
+}
+
+export function validValidatorCondition(
+  schema: FormSchema, target: NodeId, rules: readonly ValidationRef[], index: number, registry: EngineRegistry,
+): boolean {
+  const field = schema.nodes[target]
+  if (field?.kind !== 'field') return false
+  const result = analyzeForm({ ...schema, nodes: { ...schema.nodes, [target]: { ...field, validations: [...rules] } } }, registry)
+  return result.success || !result.error.some(({ path, severity }) => severity === 'error'
+    && path[0] === 'nodes' && path[1] === target && path[2] === 'validations' && path[3] === index && path[4] === 'when')
 }

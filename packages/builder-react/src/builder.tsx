@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validValidatorCondition, validatorsForField, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -362,9 +362,12 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const references = useMemo(() => selected && ruleFields(schema, selected.id, engineRegistry), [schema, selected, engineRegistry])
   const availableValidators = useMemo(() => selected?.kind === 'field' && validators
     ? validatorsForField(selected, validators, engineRegistry) : [], [selected, validators, engineRegistry])
+  const emptyChecks = emptyOperators.filter(operator => engineRegistry.functions.has(operator))
   const validation = selected?.kind === 'field' && (availableValidators.length > 0 || Boolean(selected.validations?.length))
     ? <ValidationSettings node={selected} validators={availableValidators} locale={localeOfForm} t={t}
       references={() => ruleReferences(store.getSnapshot().schema, selected.id, engineRegistry)} highlightReference={setReferencedField}
+      visual={{ fields: references || [], emptyChecks }}
+      checkCondition={(rules, index) => validValidatorCondition(store.getSnapshot().schema, selected.id, rules, index, engineRegistry)}
       save={(previous, next, description) => {
         const current = store.getSnapshot().schema.nodes[selected.id]
         if (!edit || current?.kind !== 'field' || current.type !== selected.type || current.typeVersion !== selected.typeVersion
@@ -378,7 +381,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const logic = selected && references && <FieldLogic logic={selected.logic} fields={references} locale={localeOfForm}
     references={() => ruleReferences(store.getSnapshot().schema, selected.id, engineRegistry)}
     highlightReference={setReferencedField}
-    emptyChecks={emptyOperators.filter(operator => engineRegistry.functions.has(operator))} t={t}
+    emptyChecks={emptyChecks} t={t}
     apply={(setting, value, description) => {
       const current = store.getSnapshot().schema
       const error = validateFieldRule(current, selected.id, setting, value, engineRegistry)
@@ -443,7 +446,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                   {page && <PageSettings key={page.id} page={page} pages={schema.pages} locale={localeOfForm} save={save} t={t}
                     references={() => ruleReferences(store.getSnapshot().schema, undefined, engineRegistry)}
                     fields={() => ruleFields(store.getSnapshot().schema, undefined, engineRegistry) ?? []}
-                    emptyChecks={emptyOperators.filter(operator => engineRegistry.functions.has(operator))}
+                    emptyChecks={emptyChecks}
                     highlightReference={setReferencedField} saveFlow={(original, draft) => {
                       const result = planPageFlow(store.getSnapshot().schema, page.id, original, draft, engineRegistry)
                       if ('error' in result) return result

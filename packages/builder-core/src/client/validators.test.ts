@@ -1,8 +1,9 @@
 import { v } from '@oxog/vld'
 import type { EngineRegistry } from '@wrongform/engine'
-import type { FieldNode } from '@wrongform/schema'
+import { emptySchema } from '@wrongform/schema'
+import type { FieldNode, ValidationRef } from '@wrongform/schema'
 import { expect, test } from 'vitest'
-import { parseBuilderValidator, validatorsForField } from './validators.js'
+import { parseBuilderValidator, validValidatorCondition, validatorsForField } from './validators.js'
 
 test('reads scalar parameters from catalog and filters by the active field and validator registrations', () => {
   const paramsSchema = v.strictObject({ length: v.number().int().min(0) })
@@ -20,4 +21,25 @@ test('reads scalar parameters from catalog and filters by the active field and v
   expect(validatorsForField(node, [text, inactive], registry)).toEqual([{ ...text, paramsSchema }])
   expect(validatorsForField({ ...node, props: { numeric: true } }, [text], registry)).toEqual([])
   expect(validatorsForField({ ...node, typeVersion: 2 }, [text], registry)).toEqual([])
+})
+
+test('checks the edited condition in the form scope without blocking on other rules', () => {
+  const field: FieldNode = { id: 'nd_01', kind: 'field', type: 'sample/input', typeVersion: 1, key: 'name', props: {}, layout: { span: 12 } }
+  const count: FieldNode = { ...field, id: 'nd_02', key: 'count', type: 'sample/count' }
+  const schema = {
+    ...emptySchema('en'), pages: [{ id: 'pg_01' as const, children: [field.id, count.id] }],
+    nodes: { [field.id]: field, [count.id]: count },
+  }
+  const registry: EngineRegistry = { fields: new Map([
+    ['sample/input', { exprType: 'string' }], ['sample/count', { exprType: 'number' }],
+  ]), functions: new Map() }
+  const rules = (when?: string): ValidationRef[] => [
+    { id: 'core-validators/pattern', params: { pattern: '[' } },
+    { id: 'core-validators/min-length', params: { length: 5 }, ...(when !== undefined && { when }) },
+  ]
+  expect(validValidatorCondition(schema, field.id, rules('count >= 2'), 1, registry)).toBe(true)
+  expect(validValidatorCondition(schema, field.id, rules(), 1, registry)).toBe(true)
+  expect(validValidatorCondition(schema, field.id, rules('count'), 1, registry)).toBe(false)
+  expect(validValidatorCondition(schema, field.id, rules('missing'), 1, registry)).toBe(false)
+  expect(validValidatorCondition(schema, field.id, rules('count >'), 1, registry)).toBe(false)
 })

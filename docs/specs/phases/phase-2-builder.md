@@ -194,6 +194,7 @@ interface BuilderStore {
 - **Inspector:** Genel (etiket, açıklama, yardım, placeholder — dil seçicili; key; tip değiştirme), Doğrulama (zorunlu, validator listesi, mesajlar), Mantık (görünür/aktif/zorunlu/salt okunur/hesaplanan/varsayılan için kural editörü), Görünüm (span, yeni satır, tipin props'u — eklentinin inspector'ı veya otomatik form), Baskı (gizle, sayfa kırılımı, birlikte tut, baskı etiketi), Gelişmiş (sensitive, analitik hariç, blok bağlantısı, node id).
 - **Alan seçenekleri:** Etkin tip ve sürümün katalog şeması temel denetimleri oluşturur. Alan seçenekleri bir bütün olarak vld ile doğrulanır ve tek taslak işlemiyle kaydolur. Bkz. [ADR 0171](../../adr/0171-scalar-field-options-in-inspector.md).
 - **Doğrulama:** Cevap alanı için uyumlu yerel doğrulayıcı seç, parametre ve isteğe bağlı mesajı düzenle. Kurallar ekleme, düzenleme ve kaldırmadan sonra geri alınabilir. Eşzamanlı düzenleme mevcut listeyi korur. Bkz. [ADR 0234](../../adr/0234-edit-field-validators.md).
+- **Doğrulama koşulu:** İsteğe bağlı koşulu alan ve karşılaştırma seçerek veya WFX ile ayarla. Boş koşul her zaman uygulanır. Bkz. [ADR 0235](../../adr/0235-conditional-field-validation.md).
 - **Çeviri modu:** inspector ve canvas'ta iki dil yan yana; eksik çeviri listesi.
 - **Form dilleri:** Tasarımda formun dillerini ve varsayılan dilini göster. Kullanıma açılan dil, önizlemede hemen seçilebilir. Eşzamanlı eklemeler ortak listede korunur. Bkz. [ADR 0203](../../adr/0203-add-form-languages.md).
 - **Sayfa çevirileri:** Form dilleri dialogunda etkin sayfanın başlık, açıklama ve alan metinlerini hedef dile çevir. Kaynak ve hedef masaüstünde yan yana, telefonda alt alta görünür. Bkz. [ADR 0204](../../adr/0204-editor-page-translations.md).
@@ -985,7 +986,7 @@ interface AiProviderDef {
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum
-- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e
+- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f
 - Referans: §2.6, `06 §8`
 - Dosyalar: `packages/builder-react/src/inspector/*`, `auto-props-form.tsx`, `translation-mode.tsx`
 - İş: sekmeler, i18n metin editörü, key düzenleme (yayınlanmış key uyarısı), tip değiştirme (`node.changeType` + `migrateProps` veya uyumlu props eşlemesi), propsSchema'dan otomatik form (vld şema yürüyücüsü), validator listesi editörü, çeviri modu ve eksik çeviri listesi.
@@ -1035,6 +1036,15 @@ interface AiProviderDef {
 - İş: Alanla uyumlu yerel doğrulayıcıyı Doğrulama sekmesine ekle. Parametreleri ve yerelleştirilmiş özel mesajı düzenle. Eşzamanlı kayıt değişikliğini yönet.
 - Kabul kriterleri: Geçersiz parametre ve eşzamanlı çakışma revizyon üretmez. Kural ekleme, düzenleme, kaldırma ve geri alma görünür. Doğru alan tipi seçilir ve önizleme özel mesajı kullanır.
 - Doğrulama: Üretim ve Vite Chromium senaryoları uygunsuz kuralı gizlemeyi, parametre ve çakışma reddini, diğer dildeki mesajı ve koşulu korumayı, odak dönüşünü, kaldırma ve geri almayı gerçek PostgreSQL taslağında sınadı. Önizleme özel mesajı gösterdi, yayın doğrulayıcıyı kilitledi. SDK API raporu ve `pnpm verify --maxWorkers=2` ile 1.567 test geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T09f — Doğrulama kuralına koşul ekle
+- [x] Durum
+- Bağımlılık: P2-T09e, P2-T10n
+- Referans: §2.6, `04 §6`, `05 §13`, ADR 0235
+- Dosyalar: builder-core doğrulama koşulu planı, builder-react kural dialogu ve görsel koşul denetimi, admin çevirileri, Chromium senaryosu
+- İş: İsteğe bağlı koşulu görsel kural veya WFX olarak ayarla. Motor sonucunu kayıttan önce denetle.
+- Kabul kriterleri: Görsel koşul aynı kural adımında kaydedilir. Boolean olmayan ifade revizyon üretmez. Önizlemede diğer cevaba göre doğrulayıcı açılır ve kapanır. Koşulu kaldırma ve geri alma tarayıcıdan çalışır.
+- Doğrulama: Dört üretim/Vite Chromium koşusu doğrulama ve tekrar grubu akışlarını gerçek PostgreSQL ile sınadı. Bir sayı alanının değeri değiştirilerek aynı cevabın koşula bağlı olarak reddedildiği ve geçtiği doğrulandı. Geçersiz ifade revizyon üretmedi. `pnpm verify --maxWorkers=2` ile 1.569 test geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T10 — Kural editörü
 - [ ] Durum

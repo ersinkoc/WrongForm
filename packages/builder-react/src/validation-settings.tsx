@@ -1,13 +1,18 @@
 import type { AvailableValidator, FieldNode, ValidationRef } from '@wrongform/builder-core'
-import { AddIcon, Badge, Button, Dialog, DropdownMenu, Field, IconButton, ShieldIcon, Textarea, TrashIcon } from '@wrongform/ui'
+import { Accordion, AddIcon, Badge, Button, Dialog, DropdownMenu, Field, IconButton, ShieldIcon, Textarea, TrashIcon } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { initialValue, optionLabel, PropertyControl, readOption } from './field-options.js'
 import type { Edit } from './field-options.js'
+import { PageVisualCondition } from './page-visual-condition.js'
+import type { PageVisualConditionOptions } from './page-visual-condition.js'
+import { WfxField } from './wfx-field.js'
 import type { WfxReferenceProps } from './wfx-field.js'
 
 interface ValidationSettingsProps extends WfxReferenceProps {
   readonly node: FieldNode
   readonly validators: readonly AvailableValidator[]
+  readonly visual: Pick<PageVisualConditionOptions, 'fields' | 'emptyChecks'>
+  readonly checkCondition: (rules: readonly ValidationRef[], index: number) => boolean
   readonly save: (previous: readonly ValidationRef[], next: readonly ValidationRef[], label: string) => boolean
 }
 
@@ -28,7 +33,7 @@ function dynamicRule(rule: ValidationRef): boolean {
   return Object.values(rule.params ?? {}).some(value => typeof value === 'object' && value !== null && Object.hasOwn(value, '$expr'))
 }
 
-export function ValidationSettings({ node, validators, save, ...control }: ValidationSettingsProps) {
+export function ValidationSettings({ node, validators, save, visual, checkCondition, ...control }: ValidationSettingsProps) {
   const { t } = control
   const [selection, setSelection] = useState<Selection>()
   const [conflict, setConflict] = useState(false)
@@ -97,15 +102,18 @@ export function ValidationSettings({ node, validators, save, ...control }: Valid
           focusReturn.current?.focus()
           focusReturn.current = null
         }}>
-        <RuleEditor selection={selection} save={save} close={() => setSelection(undefined)} {...control} />
+        <RuleEditor selection={selection} save={save} visual={visual} checkCondition={checkCondition}
+          close={() => setSelection(undefined)} {...control} />
       </Dialog.Content>
     </Dialog.Root>}
   </div>
 }
 
-function RuleEditor({ selection: { validator, previous, index }, save, close, ...control }: WfxReferenceProps & {
+function RuleEditor({ selection: { validator, previous, index }, save, close, visual, checkCondition, ...control }: WfxReferenceProps & {
   readonly selection: Selection
   readonly save: ValidationSettingsProps['save']
+  readonly visual: ValidationSettingsProps['visual']
+  readonly checkCondition: ValidationSettingsProps['checkCondition']
   readonly close: () => void
 }) {
   const { locale, t } = control
@@ -113,11 +121,19 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, ..
   const params = rule?.params ?? {}
   const [values, setValues] = useState<Record<string, Edit>>({})
   const [message, setMessage] = useState(rule?.message?.[locale] ?? '')
+  const [when, setWhen] = useState(rule?.when ?? '')
+  const [conditionOpen, setConditionOpen] = useState(Boolean(rule?.when))
+  const [invalidCondition, setInvalidCondition] = useState(false)
   const [error, setError] = useState<string>()
   const name = ruleName(validator.id, t)
 
   function valueOf(field: AvailableValidator['properties'][number]): Edit {
     return Object.hasOwn(values, field.name) ? values[field.name]! : initialValue(field, params)
+  }
+
+  function changeCondition(value: string) {
+    setWhen(value)
+    setInvalidCondition(false)
   }
 
   function submit() {
@@ -141,12 +157,19 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, ..
     const messages = { ...rule?.message }
     if (message.trim()) messages[locale] = message.trim()
     else delete messages[locale]
+    const condition = when.trim() ? when : undefined
     const next: ValidationRef = { id: validator.id,
       ...(Object.keys(nextParams).length > 0 && { params: nextParams }),
       ...(Object.keys(messages).length > 0 && { message: messages }),
-      ...(rule?.when !== undefined && { when: rule.when }),
+      ...(condition !== undefined && { when: condition }),
     }
     const rules = index === undefined ? [...previous, next] : previous.with(index, next)
+    if (condition !== rule?.when && !checkCondition(rules, index ?? previous.length)) {
+      setError(undefined)
+      setConditionOpen(true)
+      setInvalidCondition(true)
+      return
+    }
     const label = index === undefined ? t('builder.addValidation') : t('builder.editValidation', { rule: name })
     if (save(previous, rules, label)) close()
     else setError(t('builder.validationChanged'))
@@ -162,6 +185,18 @@ function RuleEditor({ selection: { validator, previous, index }, save, close, ..
         }} {...control} />)}
       <Field label={t('builder.validationMessage')}>{props => <Textarea {...props} rows={2}
         value={message} onChange={event => { setMessage(event.currentTarget.value); setError(undefined) }} />}</Field>
+      <Accordion.Root type="single" collapsible value={conditionOpen ? 'condition' : ''} onValueChange={value => setConditionOpen(value === 'condition')}>
+        <Accordion.Item value="condition">
+          <Accordion.Header><Accordion.Trigger>{t('builder.validationCondition')}</Accordion.Trigger></Accordion.Header>
+          <Accordion.Content>
+            <WfxField {...control} label={t('builder.validationWhen')} description={t('builder.validationWhenHelp')}
+              rows={2} allowEmpty value={when} change={changeCondition}
+              error={invalidCondition ? t('builder.ruleExpressionType') : undefined}
+              actions={<PageVisualCondition {...visual} locale={locale} t={t} value={when} allowEmpty change={changeCondition}
+                title={t('builder.validationCondition')} labels={{ modeLabel: 'builder.validationConditionMode', inactive: 'builder.validationNever' }} />} />
+          </Accordion.Content>
+        </Accordion.Item>
+      </Accordion.Root>
       {error && <p role="alert" className="text-sm text-(--wf-color-danger)">{error}</p>}
       <footer className="flex flex-wrap justify-end gap-2">
         <Dialog.Close asChild><Button variant="secondary">{t('settings.cancel')}</Button></Dialog.Close>
