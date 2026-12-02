@@ -2,7 +2,7 @@ import fc from 'fast-check'
 import { expect, test } from 'vitest'
 import type { BinaryOperator, Expression } from './ast.js'
 import { lexExpression } from './lexer.js'
-import { parseExpression } from './parser.js'
+import { parseExpression, parseExpressionWithGroups } from './parser.js'
 import { printExpression } from './printer.js'
 
 const ref = (name: string): Expression => ({ kind: 'ref', name })
@@ -14,6 +14,19 @@ function parsed(source: string): Expression {
   if (!result.success) throw new Error(JSON.stringify(result.error))
   return result.data
 }
+
+test('reports explicitly parenthesized subtrees without changing the AST or parse errors', () => {
+  const source = '(first and second) and not (third or fourth)'
+  const result = parseExpressionWithGroups(source)
+  if (!result.success || result.data.expression.kind !== 'logical') return expect.unreachable()
+  const { expression, groups } = result.data
+  expect(expression).toEqual(parsed(source))
+  expect(groups.size).toBe(2)
+  expect(groups.has(expression.left)).toBe(true)
+  expect(expression.right.kind === 'unary' && groups.has(expression.right.operand)).toBe(true)
+  expect(groups.has(expression)).toBe(false)
+  expect(parseExpressionWithGroups('(')).toEqual(parseExpression('('))
+})
 
 test('identifier paths distinguish a function call from member and index access', () => {
   expect(parsed('locale.isEqual($item.name, children[0].name, [null, true, false])')).toEqual({

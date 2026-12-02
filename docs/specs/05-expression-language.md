@@ -39,7 +39,7 @@ Karşılaştırma operatörleri zincirlenemez (`a < b < c` sözdizimi hatası). 
 
 Tanımlayıcılar ASCII harfle başlar. `true`, `false`, `null`, `and`, `or`, `not` ve `in` ayrılmış sözcüklerdir. Dizgeler iki tırnak türünden biriyle yazılabilir. Ters eğik çizgi ile iki tırnak, ters eğik çizgi, `n`, `r`, `t`, `b`, `f` ve dört hex haneli `u` kaçışı yazılabilir.
 
-`parseExpression(source)` anlamı taşıyan AST'yi ve hata halinde `Result` içinde tanılamayı döndürür. Tanılama aralığı sıfırdan başlayan, bitişi hariç UTF-16 indeksleridir. `printExpression` operatör takma adlarını `and`, `or` ve `not` olarak yazar ve AST'yi koruyacak parantezleri ekler.
+`parseExpression(source)` anlamı taşıyan AST'yi ve hata halinde `Result` içinde tanılamayı döndürür. `parseExpressionWithGroups(source)` aynı AST ile açık parantezde yazılan alt ağaçları döndürür. Bu bilgi görsel düzenleyicinin grup sınırlarını korumasını sağlar. Tanılama aralığı sıfırdan başlayan, bitişi hariç UTF-16 indeksleridir. `printExpression` operatör takma adlarını `and`, `or` ve `not` olarak yazar ve AST'yi koruyacak parantezleri ekler.
 
 ## 3. Referanslar ve bağlam
 

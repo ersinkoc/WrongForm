@@ -1,4 +1,4 @@
-import { analyzeForm, parseExpression, printExpression } from '@wrongform/engine'
+import { analyzeForm, parseExpression, parseExpressionWithGroups, printExpression } from '@wrongform/engine'
 import type { EngineRegistry, Expression } from '@wrongform/engine'
 import { choicePropsSchema } from '@wrongform/schema'
 import type { FieldNode, FormSchema, NodeId, Option } from '@wrongform/schema'
@@ -21,8 +21,10 @@ export type VisualRule =
 
 export interface VisualRuleGroup {
   readonly operator: 'and' | 'or'
-  readonly rules: readonly [VisualRule, VisualRule, ...VisualRule[]]
+  readonly rules: readonly [VisualRuleTree, VisualRuleTree, ...VisualRuleTree[]]
 }
+
+export type VisualRuleTree = (VisualRule | VisualRuleGroup) & { readonly negated?: true }
 
 export interface RuleField {
   readonly node: FieldNode
@@ -58,21 +60,33 @@ export function readVisualRule(source: string): VisualRule | undefined {
   return parsed.success ? readCondition(parsed.data) : undefined
 }
 
-export function readVisualRuleGroup(source: string): VisualRuleGroup | undefined {
-  const parsed = parseExpression(source)
-  if (!parsed.success || parsed.data.kind !== 'logical') return
-  const { op: operator } = parsed.data
-  const tail: VisualRule[] = []
-  let current: Expression = parsed.data
+function readTree(expression: Expression, depth: number, groups: ReadonlySet<Expression>): VisualRuleTree | undefined {
+  const inversion = expression.kind === 'unary' && expression.op === 'not'
+  const ast = inversion ? expression.operand : expression
+  const leaf = readCondition(ast)
+  const rule = leaf ?? (ast.kind === 'logical' && depth < 2 ? readGroup(ast, depth, groups) : undefined)
+  if (rule) return inversion ? { ...rule, negated: true } : rule
+}
+
+function readGroup(root: Extract<Expression, { kind: 'logical' }>, depth: number, groups: ReadonlySet<Expression>): VisualRuleGroup | undefined {
+  const { op: operator } = root
+  const tail: VisualRuleTree[] = []
+  let current: Expression = root
   while (current.kind === 'logical' && current.op === operator) {
-    const rule = readCondition(current.right)
+    const rule = readTree(current.right, depth + 1, groups)
     if (!rule) return
     tail.push(rule)
     current = current.left
+    if (groups.has(current)) break
   }
-  const first = readCondition(current)
+  const first = readTree(current, depth + 1, groups)
   const [second, ...rest] = tail.reverse()
   if (first && second) return { operator, rules: [first, second, ...rest] }
+}
+
+export function readVisualRuleTree(source: string): VisualRuleTree | undefined {
+  const parsed = parseExpressionWithGroups(source)
+  if (parsed.success) return readTree(parsed.data.expression, 0, parsed.data.groups)
 }
 
 function conditionAst(rule: VisualRule): Expression {
@@ -90,11 +104,15 @@ export function printVisualRule(rule: VisualRule): string {
   return printExpression(conditionAst(rule))
 }
 
-export function printVisualRuleGroup({ operator, rules: [first, ...rest] }: VisualRuleGroup): string {
-  return printExpression(rest.reduce<Expression>(
-    (left, rule) => ({ kind: 'logical', op: operator, left, right: conditionAst(rule) }),
-    conditionAst(first),
-  ))
+function formatTree(rule: VisualRuleTree, nested: boolean): string {
+  const group = 'rules' in rule
+  const source = group ? rule.rules.map(child => formatTree(child, true)).join(` ${rule.operator} `) : printVisualRule(rule)
+  const body = group && (nested || rule.negated) ? `(${source})` : source
+  return rule.negated ? `not ${body}` : body
+}
+
+export function printVisualRuleTree(rule: VisualRuleTree): string {
+  return formatTree(rule, false)
 }
 
 export function ruleFields(schema: FormSchema, target: NodeId, registry: EngineRegistry): readonly RuleField[] | null {

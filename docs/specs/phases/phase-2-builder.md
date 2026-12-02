@@ -210,6 +210,7 @@ interface BuilderStore {
 - İfade içindeki menü alan anahtarlarını, etkin işlevleri ve form bağlamlarını ekler. `Ctrl+Space` imleçteki adı tamamlar. Bkz. [ADR 0208](../../adr/0208-complete-wfx-references.md).
 - İfade menüsünde alan önerisi işaretçi veya klavyeyle vurgulandığında açık tuvaldeki kartın çevresinde kesikli çerçeve belirir. Menü kapanınca çerçeve kalkar. Bkz. [ADR 0214](../../adr/0214-highlight-wfx-field-references.md).
 - Görsel mod aynı satır düzenleyicisiyle birden çok koşulu grup olarak birleştirir. Kullanıcı tüm koşulları veya herhangi bir koşulu seçer. Düz grup sırayı koruyan bir WFX zinciridir. Bkz. [ADR 0213](../../adr/0213-flat-visual-rule-groups.md).
+- Ana grupta bir iç grup seviyesi düzenlenebilir. Koşulların ve grupların sonucu tersine çevrilebilir. Açık parantezler, aynı bağlacı kullanan iç grubun biçimini de korur. Bkz. [ADR 0215](../../adr/0215-nested-visual-rules.md).
 - İfade modu: tek satırlık/çok satırlık editör, `@oxog/codeshine` ile sözdizimi renklendirme, otomatik tamamlama (data key'ler, `$` bağlamları, fonksiyonlar ve imzaları), satır içi hata (parser ve tip denetimi), referans verilen alanın üzerine gelince canvas'ta vurgulama.
 - Dönüşüm: görsel → AST → `printer` → kaynak; kaynak → parser → AST → görsel (round-trip testli).
 - Görünürlük için ilk görsel akış Mantık sekmesinden tek alan karşılaştırması sunar. Boşluk denetimi ilgili standart işlev etkinse seçilebilir. Motor döngü ve tip hatasını kayıt öncesi denetler. Bkz. [ADR 0179](../../adr/0179-visual-field-visibility.md).
@@ -874,7 +875,7 @@ interface AiProviderDef {
 
 ### P2-T10 — Kural editörü
 - [ ] Durum
-- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f, P2-T10g, P2-T10h, P2-T10i, P2-T10j, P2-T10k
+- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f, P2-T10g, P2-T10h, P2-T10i, P2-T10j, P2-T10k, P2-T10l
 - Referans: §2.7, `05`
 - Dosyalar: `packages/builder-react/src/logic/{rule-editor,visual,expression-input,autocomplete,ast-visual}.tsx`
 - İş: görsel ↔ ifade modu, otomatik tamamlama, satır içi tanılama, referans vurgulama, canvas mantık rozetleri ve bağımlılık vurgusu.
@@ -967,7 +968,7 @@ interface AiProviderDef {
 - Referans: §2.7, `04 §6`, `05 §2, §4, §8`, ADR 0213
 - Dosyalar: builder-core görsel kural dönüşümleri, builder-react kural paneli, yönetim çevirileri ve testler
 - İş: Aynı mantık kuralında birden çok koşul düzenle. Grup için tümü veya herhangi biri kipini seç. Eklenen koşulun alan seçicisini odakla.
-- Kabul kriterleri: Tek kural WFX kaynağıyla bütünlük korunur. İki veya daha çok koşul mevcut işlemin tek kaydıyla saklanır. Karma bağlaçlı veya görsel alt kümeye uymayan kurallar ifade modunda açılır. Koşul eklemek veya çıkarmak kaydetmeden revizyon yazmaz. Bir koşul kaldığında tekli denetim ve kaynak biçimi kullanılır.
+- Kabul kriterleri: Tek kural WFX kaynağıyla bütünlük korunur. İki veya daha çok koşul mevcut işlemin tek kaydıyla saklanır. Görsel alt kümeye uymayan kurallar ifade modunda açılır. Koşul eklemek veya çıkarmak kaydetmeden revizyon yazmaz. Bir koşul kaldığında tekli denetim ve kaynak biçimi kullanılır.
 - Doğrulama: 500 grup gidiş dönüşü ve 16 hedef test geçti. Üretim ve Vite Chromium koşuları eklenen satırın odağını, tümü ve herhangi biri kipini, ikinci koşulun yeniden açılmasını, önizlemede görünürlüğü ve tek PostgreSQL revizyonunu doğruladı. `pnpm verify --maxWorkers=2` 1.501 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T10k — İfade menüsündeki başvuruyu tuvalde vurgula
@@ -978,6 +979,15 @@ interface AiProviderDef {
 - İş: Alan önerisinin işaretçi ve odak durumunu açık tuvaldeki kartla ilişkilendir.
 - Kabul kriterleri: Yalnız önerilen kart vurgulanır. Odak ve işaretçi çıkışı veya menünün kapanması vurguyu kaldırır. Öneri seçimi, taslak revizyonu ve asıl kart seçimi kendi mevcut davranışlarını korur.
 - Doğrulama: Beş hedef test geçti. Üretim ve Vite Chromium koşuları kesikli çerçeveyi, işaretçiyi bağlam önerisine taşıma ve Escape ile temizlemeyi, klavye odağını ve mevcut seçimi korumayı doğruladı. `pnpm verify --maxWorkers=2` 1.501 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T10l — Görsel kurala iç grup ve tersleme ekle
+- [x] Durum
+- Bağımlılık: P2-T10j, P2-T10k
+- Referans: §2.7, `04 §6`, `05 §2, §4, §8`, ADR 0215
+- Dosyalar: engine parantez bilgisi, builder-core alt küme dönüşümü, builder-react kural paneli, yönetim çevirileri ve testler
+- İş: Ana gruba tek seviyede iç grup ekle. Koşul ve grubun sonucunu tersine çevir. Aynı bağlacı kullanan iki seviyeyi parantezle koru.
+- Kabul kriterleri: İç grubun bağlacı üst gruptan bağımsızdır. Geçerli görsel ağaç WFX kaynağına dönüşüp geri açılır. Bir koşula indirgenen grup sadeleşir. Üçüncü grup seviyesi ve görsel alt kümeye uymayan ifadeler İfade sekmesinde açılır.
+- Doğrulama: 500 görsel ağaç gidiş dönüşü ve 54 hedef test geçti. Üretim ve Vite Chromium koşuları iç grubu eklemeyi, tersleme ile değişen önizleme görünürlüğünü, grubun tekrar açılmasını ve tek koşula sadeleşmesini gerçek taslakta doğruladı. `pnpm verify --maxWorkers=2` 1.503 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T11 — Mantık grafiği görünümü
 - [ ] Durum

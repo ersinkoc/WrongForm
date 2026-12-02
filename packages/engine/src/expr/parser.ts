@@ -19,7 +19,7 @@ class Parser {
   private cursor = 0
   private readonly eof: Token
 
-  constructor(private readonly tokens: readonly Token[], length: number) {
+  constructor(private readonly tokens: readonly Token[], length: number, private readonly groups?: Set<Expression>) {
     this.eof = { kind: 'eof', start: length, end: length }
   }
 
@@ -117,6 +117,7 @@ class Parser {
         this.cursor++
         const expression = this.expression(TERNARY_PRECEDENCE, depth + 1)
         this.expect(')')
+        this.groups?.add(expression)
         return expression
       }
       case '[':
@@ -157,11 +158,11 @@ class Parser {
   }
 }
 
-export function parseExpression(source: string): Result<Expression, ExpressionIssue[]> {
+function parse(source: string, groups?: Set<Expression>): Result<Expression, ExpressionIssue[]> {
   const lexed = lexExpression(source)
   if (!lexed.success) return lexed
   try {
-    const expression = new Parser(lexed.data, source.length).parse()
+    const expression = new Parser(lexed.data, source.length, groups).parse()
     const pending = [{ expression, depth: 1 }]
     for (let entry = pending.pop(); entry; entry = pending.pop()) {
       if (entry.depth > MAX_EXPRESSION_DEPTH) return Err([depthIssue({ start: 0, end: source.length })])
@@ -174,4 +175,17 @@ export function parseExpression(source: string): Result<Expression, ExpressionIs
     if (error instanceof ParseFailure) return Err([error.issue])
     throw error
   }
+}
+
+export function parseExpression(source: string): Result<Expression, ExpressionIssue[]> {
+  return parse(source)
+}
+
+export function parseExpressionWithGroups(source: string): Result<{
+  readonly expression: Expression
+  readonly groups: ReadonlySet<Expression>
+}, ExpressionIssue[]> {
+  const groups = new Set<Expression>()
+  const parsed = parse(source, groups)
+  return parsed.success ? Ok({ expression: parsed.data, groups }) : parsed
 }
