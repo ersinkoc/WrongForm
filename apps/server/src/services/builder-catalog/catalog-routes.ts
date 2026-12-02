@@ -34,7 +34,7 @@ async function readBlocks(tx: SqlExecutor, tenantId: string, locale: string) {
   const rows = await tx.query(`
     SELECT b.id, b.name, b.description, v.version, v.fragment
     FROM core.blocks b JOIN core.block_versions v ON v.tenant_id = b.tenant_id AND v.block_id = b.id AND v.version = b.current_version
-    WHERE b.tenant_id = $1
+    WHERE b.tenant_id = $1 AND b.archived_at IS NULL
   `, [tenantId])
   const language = localeSchema.safeParse(locale).data ?? 'en'
   return rows.map(row => {

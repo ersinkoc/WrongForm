@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { instantiateFragment } from './fragment.js'
+import { checkBlockFragment, instantiateFragment } from './fragment.js'
 import { newId } from './ids.js'
 import type { BlockFragment, FieldNode, NodeId } from './types.js'
 
@@ -66,6 +66,22 @@ test('a broken fragment returns path-specific schema issues', () => {
   expect(instantiateFragment({ rootIds: ['invalid'], nodes: {} })).toMatchObject({
     success: false, error: [{ code: 'schema.invalid', path: ['rootIds', 0] }],
   })
+})
+
+test('stored blocks require reachable nodes and independent, unique definitions', () => {
+  const first = field('nd_01', 'name')
+  const second = field('nd_02', 'name')
+  expect(checkBlockFragment({ rootIds: [first.id], nodes: { [first.id]: first } })).toEqual([])
+  expect(checkBlockFragment({ rootIds: [], nodes: {} })).toMatchObject([{ code: 'schema.invalid', path: ['rootIds'] }])
+  expect(checkBlockFragment({
+    rootIds: [first.id, second.id],
+    nodes: { [first.id]: first, [second.id]: { ...second, blockRef: { blockId: 'blk_old', version: 1, detached: true } } },
+    variables: [{ name: 'answer', value: '1' }, { name: 'answer', value: '2' }],
+  })).toMatchObject([
+    { code: 'key.duplicate', path: ['nodes', second.id, 'key'] },
+    { code: 'key.duplicate', path: ['variables', 1, 'name'] },
+    { code: 'schema.invalid', path: ['nodes', second.id, 'blockRef'] },
+  ])
 })
 
 test('display nodes and sections preserve content and have their child references remapped', () => {

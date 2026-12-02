@@ -1,6 +1,6 @@
 import { Err, Ok } from '@oxog/vld'
 import type { Result } from '@oxog/vld'
-import { inspectForest } from './checks/forest.js'
+import { checkKey, inspectForest } from './checks/forest.js'
 import { newId } from './ids.js'
 import type { BlockFragment, BlockRef, DataKey, Issue, NodeId } from './types.js'
 import { blockFragmentSchema } from './validators.js'
@@ -25,6 +25,18 @@ export interface InstantiatedFragment {
   fragment: BlockFragment
   nodeIds: ReadonlyMap<NodeId, NodeId>
   keyRenames: KeyRename[]
+}
+
+export function checkBlockFragment(fragment: BlockFragment): Issue[] {
+  const { rootIds, nodes, variables = [] } = fragment
+  const { issues } = inspectForest(rootIds.map((id, index) => ({ id, path: ['rootIds', index] })), nodes)
+  if (!rootIds.length) issues.push({ code: 'schema.invalid', severity: 'error', path: ['rootIds'] })
+  const names = new Set<DataKey>()
+  variables.forEach(({ name }, index) => checkKey(name, names, ['variables', index, 'name'], issues))
+  for (const [id, node] of Object.entries(nodes)) {
+    if (node.blockRef) issues.push({ code: 'schema.invalid', severity: 'error', path: ['nodes', id, 'blockRef'] })
+  }
+  return issues
 }
 
 export function instantiateFragment(raw: unknown, options: FragmentOptions = {}): Result<InstantiatedFragment, Issue[]> {

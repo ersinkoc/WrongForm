@@ -115,7 +115,12 @@ export const blocks = core.table('blocks', {
   description: text('description').notNull(),
   currentVersion: integer('current_version').notNull(),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
-}, table => [unique('blocks_tenant_id_id_key').on(table.tenantId, table.id), tenantPolicy(table.tenantId)]).enableRLS()
+  archivedAt: timestamptz('archived_at'),
+}, table => [
+  unique('blocks_tenant_id_id_key').on(table.tenantId, table.id),
+  index('blocks_active_tenant_idx').on(table.tenantId, table.id).where(sql`${table.archivedAt} IS NULL`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
 
 export const blockVersions = core.table('block_versions', {
   blockId: text('block_id').notNull(),

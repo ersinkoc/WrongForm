@@ -15,6 +15,7 @@ import { startServer } from './main.js'
 import type { ServerOptions } from './main.js'
 import { createDraftGateway } from './realtime/gateway.js'
 import type { SubscribeRealtime } from './realtime/gateway.js'
+import { createBlockRoutes } from './services/blocks/block-routes.js'
 import { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-routes.js'
 import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createDraftService } from './services/drafts/draft-service.js'
@@ -197,7 +198,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantSettingsRoutes({ kernel }), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel),
-          ...createFormRoutes(kernel), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel), ...createFormPublicationRoutes(kernel)],
+          ...createFormRoutes(kernel), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),
+          ...createFormPublicationRoutes(kernel), ...createBlockRoutes(kernel)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })
       const realtime = options.realtime && createDraftGateway({

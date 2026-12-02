@@ -256,7 +256,8 @@ core.form_versions (
 )
 core.blocks (
   id text PK, tenant_id text NOT NULL, name text NOT NULL, description text NOT NULL,
-  current_version int NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (tenant_id, id)
+  current_version int NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  archived_at timestamptz, UNIQUE (tenant_id, id)
 )
 core.block_versions (
   block_id text NOT NULL, version int NOT NULL, tenant_id text NOT NULL,
@@ -279,6 +280,8 @@ core.comments (
 ```
 
 Form yorumları `(tenant_id, subject_id, parent_id, id)` sırasıyla sayfalanır. Yanıt aynı tenant, form ve kök yorumla eşleşir. Bağlamın taslaktan kaldırılması yorum satırını değiştirmez. Bkz. [ADR 0255](../adr/0255-form-comment-threads.md).
+
+Etkin tenant blokları `(tenant_id, id)` kısmi indeksiyle listelenir. Blok satırı kilitlenerek ardışık fragment sürümü eklenir ve işaretçi ilerletilir. Arşiv yalnız `archived_at` zamanını yazar. Bkz. [ADR 0263](../adr/0263-versioned-tenant-blocks.md).
 
 Form sürümleri tenant RLS ile okunur ve eklenir. Uygulama rolü bir sürümü yerinde güncelleyemez veya silemez.
 

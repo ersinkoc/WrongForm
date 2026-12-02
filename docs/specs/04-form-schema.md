@@ -398,6 +398,8 @@ Forma eklenirken node id'leri yeniden üretilir, data key çakışması varsa `_
 
 Pano fragment'ı birden fazla kaynak repeat kapsamında seçilmiş kökler taşıyabilir. `instantiateFragment`, `rootScopes` için kök node kimliğinden kaynak repeat kimliğine eşleme alır. Kaynak anahtarları kendi kapsamlarında doğrulanır. Hedefe birleşirken aynı adı isteyen kök kapsamı alanları fragment sırasına göre ayrılır. Bkz. [ADR 0142](../adr/0142-builder-clipboard.md).
 
+Kalıcı blok en az bir kök, ulaşılabilir ve benzersiz node kimlikleri, kendi repeat kapsamlarına uygun anahtarlar ve benzersiz değişken adları içerir. Kaynak formdaki `blockRef` bağlantıları saklanan fragment'ın parçası olamaz. Arşivlenen blok düzenleyicinin ekleme kataloğundan çıkar, kaydedilmiş fragment sürümleri tutulur. Bkz. [ADR 0263](../adr/0263-versioned-tenant-blocks.md).
+
 ## 12. Sürümleme ve migrasyon
 
 - `schemaVersion` şemanın genel biçimidir. Değiştiğinde `packages/schema/src/migrations/<n>-to-<n+1>.ts` eklenir; yükleme sırasında zincir halinde uygulanır.

@@ -1499,11 +1499,41 @@ interface AiProviderDef {
 
 ### P2-T14 — Bloklar ve şablonlar
 - [ ] Durum
-- Bağımlılık: P2-T13
+- Bağımlılık: P2-T13, P2-T14a, P2-T14b, P2-T14c, P2-T14d
 - Referans: `04 §11`, `07 §4.4`
 - Dosyalar: `apps/server/src/services/blocks/*`, `services/templates/*`, `packages/builder-react/src/blocks/*`, `apps/server/seeds/templates/*.json`
 - İş: seçimi blok olarak kaydet, blok kütüphanesi, bloğu ekle, blok güncellemesi bildirimi ve uygulama, bloktan ayır; şablon galerisi ve şablondan form; 10 sistem şablonu (tr + en): iş başvurusu, izin talebi, masraf bildirimi, müşteri şikayeti, etkinlik kaydı, tedarikçi kaydı, iş güvenliği denetimi, satın alma talebi, memnuniyet anketi, KVKK veri sahibi başvurusu (son ikisi `locale-tr` gerektirebilir; yoksa genel sürüm).
 - Kabul kriterleri: Blok güncellemesi, bağlı olan formlarda tek tıkla uygulanır ve ayrılmış olanları etkilemez.
+
+### P2-T14a — Tenant blok kitaplığı ve sürümleri
+- [x] Durum
+- Bağımlılık: P2-T13
+- Referans: `04 §11`, `03 §5`, `06 §3.2`, `07 §4.4`, ADR 0263
+- Dosyalar: `apps/server/src/services/blocks/*`, API şeması ve rota bağlantısı, blok yapısı denetimi, çekirdek migration, Drizzle modeli ve PostgreSQL testi
+- İş: Tenant kapsamlı liste, sürüm okuma, blok oluşturma, güncelleme ve arşivleme API'lerini ekle. Düzenleyici kataloğuna yalnız etkin kayıtları ekle.
+- Kabul kriterleri: Yinelenen oluşturma bir blok üretir. Eşzamanlı düzenlemeden yalnız biri yeni sürüm yazar. Arşiv mevcut sürümleri korur. Aynı tenant yetkisi ve tenant izolasyonu gerçek PostgreSQL ve HTTP ile doğrulanır.
+- Doğrulama: Dört hedef dosyada 18 test, `pnpm verify --maxWorkers=2` ile 1.625 test geçti. PostgreSQL eşzamanlı kayıt ve sürüm, geçersiz fragment’ın geri alınması, sayfalama, tenant izolasyonu ve arşivden sonra geçmişi sınadı. SDK API raporu temiz, motor 24.940 bayt gzip.
+
+### P2-T14b — Düzenleyicide bloğu kaydet ve ekle
+- [ ] Durum
+- Bağımlılık: P2-T14a
+- Referans: `04 §11`, `07 §4.4`
+- İş: Seçimi adlandırılmış blok olarak kaydet. Kitaplıktan etkin eklenti ve tenant bloklarını ekle. Yeniden eşlenen data key'leri göster.
+- Kabul kriterleri: Ekleme tek düzenleme olarak geri alınır. Yeniden eşlenen kimlikler, ifade referansları ve repeat kapsamları korunur.
+
+### P2-T14c — Bağlı blokları güncelle ve ayır
+- [ ] Durum
+- Bağımlılık: P2-T14b
+- Referans: `04 §11`
+- İş: Bağlı blok örnekleri için güncelleme ve ayırma eylemlerini sun.
+- Kabul kriterleri: Onaylı güncelleme bir taslak işlemi üretir. Ayrılmış örnek ve yayımlanmış sürüm korunur.
+
+### P2-T14d — Şablon galerisi ve iki dilli başlangıç formları
+- [ ] Durum
+- Bağımlılık: P2-T13, P2-T18b
+- Referans: `04 §11`, `07 §4.4`
+- İş: Sistem ve tenant şablonlarını göster ve yeni form akışına bağla. On sistem şablonunu iki dilde ekle.
+- Kabul kriterleri: On şablonun iki dili ve form oluşturma akışı çalışır. Başka tenant'ın şablonu görünmez.
 
 ### P2-T15 — Node yorumları
 - [x] Durum
