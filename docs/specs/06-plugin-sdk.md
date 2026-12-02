@@ -434,7 +434,7 @@ Alan tanımının `expressions` haritası hangi prop'ların WFX kaynağı taşı
 
 Eklenti `Text` alanını `@wrongform/plugin-sdk/client` içindeki `textSchema` ile doğrulayabilir. JSON Schema'da `x-wrongform-ui: localized-text` ile işaretlenen metin haritası yerleşik inspector'da form dilinde düzenlenir. Düzenleme diğer dil kayıtlarını korur.
 
-`x-wrongform-ui: currency-list` işaretli metin dizisi, yerleşik inspector'da arama ve kaldırma denetimleriyle düzenlenir. `x-wrongform-ui: decimal` işaretli metin, ondalık klavye açar ve kesinliği korumak için sunucuya metin olarak gönderilir. `x-wrongform-ui: crop-ratio` işaretli, `{ aspect?: number }` nesnesi kırpma ve oran seçimini gösterir. `x-wrongform-ui: color` işaretli altı basamaklı hex metni renk seçiciyle düzenlenir. `x-wrongform-ui: calendar-date` işaretli gün değeri yerel tarih girdisiyle düzenlenir.
+`x-wrongform-ui: currency-list` işaretli metin dizisi, yerleşik inspector'da arama ve kaldırma denetimleriyle düzenlenir. `x-wrongform-ui: decimal` işaretli metin, ondalık klavye açar ve kesinliği korumak için sunucuya metin olarak gönderilir. `x-wrongform-ui: crop-ratio` işaretli, `{ aspect?: number }` nesnesi kırpma ve oran seçimini gösterir. `x-wrongform-ui: color` işaretli altı basamaklı hex metni renk seçiciyle düzenlenir. `x-wrongform-ui: calendar-date` işaretli gün değeri yerel tarih girdisiyle düzenlenir. `address-country` ve `address-country-list`, etkin adres dağılımlarından ülke seçer.
 
 ```ts
 // runtime.tsx
@@ -573,7 +573,7 @@ interface AddressFormatDef {
 interface PhoneMetaDef { country: string; callingCode: string; nationalPattern: string; example: string; nationalPrefix?: string }
 ```
 
-Alan normalizasyonu, alan doğrulaması ve React renderer host'un etkin kayıtlardan hazırladığı `fieldData` bağlamını alabilir. Motor bu kaydı WFX'e açmaz. `fieldData.locales` SDK'nın çözümlediği telefon metadatasını taşır. Bir ülke için önce etkin `locale-<ülke>` katkısı, sonra `locale-en`, sonra alfabetik eklenti kimliği seçilir. Bkz. [ADR 0223](../adr/0223-field-locale-metadata.md).
+Alan normalizasyonu, alan doğrulaması ve React renderer host'un etkin kayıtlardan hazırladığı `fieldData` bağlamını alabilir. Motor bu kaydı WFX'e açmaz. `fieldData.locales` SDK'nın çözümlediği telefon ve adres metadatasını taşır. `addressMetadata(fieldData)` etkin ülke biçimlerini ve katkı eklentisinin kimliğini verir. Bakanlık, belediye veya dağıtım veri kaynakları katkının ayrı sağlayıcısından gelir. Bir ülke için önce etkin `locale-<ülke>` katkısı, sonra `locale-en`, sonra alfabetik eklenti kimliği seçilir. Bkz. [ADR 0223](../adr/0223-field-locale-metadata.md).
 
 Alan tanımı `pluginDependencies(props, fieldData)` ile kullandığı etkin katkıların eklenti kimliklerini bildirir. Yayın bu kimlikleri sürüm kilidine ekler. `check` alan yoluna bağlı bir kod ve isteğe bağlı mesaj döndürebilir.
 

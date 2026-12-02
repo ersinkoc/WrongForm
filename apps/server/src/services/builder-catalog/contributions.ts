@@ -29,7 +29,7 @@ export function enabledFields(registries: RegistryCatalog, enabled: ReadonlySet<
 
 export function enabledLocaleFieldData(registries: RegistryCatalog, enabled: ReadonlySet<string>) {
   const sources = registries.locales.list({ pluginIds: [...enabled] })
-    .filter(contribution => contribution.name.startsWith('phone:'))
+    .filter(contribution => contribution.name.startsWith('phone:') || contribution.name.startsWith('address:'))
     .map(contribution => ({ pluginId: contribution.pluginId, contribution }))
   return localeFieldData(sources)
 }

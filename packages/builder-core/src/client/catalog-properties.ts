@@ -9,7 +9,7 @@ const metadata = v.object({
   default: scalar.optional(), enum: v.array(v.string()).optional(),
   minimum: v.number().optional(), maximum: v.number().optional(), minLength: v.number().int().min(0).optional(),
   maxLength: v.number().int().min(0).optional(),
-  'x-wrongform-ui': v.enum(['expression', 'timezone', 'decimal', 'phone-country', 'color', 'calendar-date']).optional(),
+  'x-wrongform-ui': v.enum(['expression', 'timezone', 'decimal', 'phone-country', 'color', 'address-country', 'calendar-date']).optional(),
 })
 const objectShape = v.object({ type: v.literal('object'), properties: v.record(v.unknown()), required: v.array(v.string()).optional() })
 const arrayMetadata = v.object({
@@ -32,7 +32,7 @@ const choiceMetadata = v.object({
 })
 const searchListMetadata = v.object({
   type: v.literal('array'), items: v.object({ type: v.literal('string') }),
-  'x-wrongform-ui': v.enum(['currency-list', 'phone-country-list']), default: v.array(v.string()).optional(),
+  'x-wrongform-ui': v.enum(['currency-list', 'phone-country-list', 'address-country-list']), default: v.array(v.string()).optional(),
 })
 const stringListMetadata = v.object({
   type: v.literal('array'), 'x-wrongform-ui': v.literal('string-list'),
@@ -54,7 +54,7 @@ export const cropRatioSchema = v.strictObject({ aspect: v.number().min(0.1).max(
 export interface BuilderProperty {
   readonly name: string
   readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices' | 'localizedText'
-    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list' | 'crop-ratio' | 'color' | 'calendar-date'
+    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list' | 'crop-ratio' | 'color' | 'address-country' | 'address-country-list' | 'calendar-date'
   readonly required: boolean
   readonly title?: string
   readonly description?: string

@@ -1,6 +1,6 @@
 import type { EngineRegistry, EngineValidator, ExprFunctionDef } from '@wrongform/engine'
 import { localeFieldData } from '@wrongform/plugin-sdk/client'
-import type { FieldTypeDef, LocaleFieldData, PhoneMetaDef, PluginSetup, RuntimeContext, ValidatorDef } from '@wrongform/plugin-sdk/client'
+import type { AddressFormatDef, FieldTypeDef, LocaleFieldData, PhoneMetaDef, PluginSetup, RuntimeContext, ValidatorDef } from '@wrongform/plugin-sdk/client'
 import { createClientFieldRegistry } from './registry-client.js'
 
 interface RuntimeEntry {
@@ -10,7 +10,7 @@ interface RuntimeEntry {
 
 export async function createRuntimeRegistry(entries: readonly RuntimeEntry[]) {
   const fieldData: Partial<LocaleFieldData> = {}
-  const phoneEntries: { pluginId: string; contribution: PhoneMetaDef }[] = []
+  const localeEntries: { pluginId: string; contribution: AddressFormatDef | PhoneMetaDef }[] = []
   const fieldRegistry = createClientFieldRegistry(fieldData)
   const fields = new Map<string, FieldTypeDef<unknown, unknown>>()
   const validators = new Map<string, EngineValidator>()
@@ -41,13 +41,13 @@ export async function createRuntimeRegistry(entries: readonly RuntimeEntry[]) {
           for (const [key, value] of Object.entries(values)) current.set(key, value)
           messages.set(locale, current)
         },
-        registerAddressFormat() {},
-        registerPhoneMeta(contribution) { phoneEntries.push({ pluginId, contribution }) },
+        registerAddressFormat(contribution) { localeEntries.push({ pluginId, contribution }) },
+        registerPhoneMeta(contribution) { localeEntries.push({ pluginId, contribution }) },
       },
       paymentProviders: { register() {} },
     })
   }
-  Object.assign(fieldData, localeFieldData(phoneEntries))
+  Object.assign(fieldData, localeFieldData(localeEntries))
   Object.freeze(fieldData)
   const engineRegistry: EngineRegistry = { fields, functions, validators, fieldData }
   return { fieldRegistry, fields, engineRegistry, messages }

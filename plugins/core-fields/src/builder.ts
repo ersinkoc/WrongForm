@@ -27,6 +27,7 @@ export default defineBuilder(ctx => {
   ctx.palette.add({ type: 'core-fields/signature', group: 'media', keywords: ['sign', 'draw', 'imza', 'çizim'] })
   ctx.palette.add({ type: 'core-fields/drawing', group: 'media', keywords: ['draw', 'sketch', 'canvas', 'çizim', 'tuval'] })
   ctx.palette.add({ type: 'core-fields/phone', group: 'basic', keywords: ['phone', 'telephone', 'mobile', 'telefon', 'numara'] })
+  ctx.palette.add({ type: 'core-fields/address', group: 'locale', keywords: ['postal', 'city', 'country', 'adres', 'posta', 'ülke'] })
   ctx.palette.add({ type: 'core-fields/toggle', group: 'choice', keywords: ['switch', 'yes', 'no', 'aç', 'kapat', 'anahtar'] })
   ctx.palette.add({ type: 'core-fields/checkbox', group: 'choice', keywords: ['checkbox', 'consent', 'agreement', 'onay', 'koşullar'] })
 })

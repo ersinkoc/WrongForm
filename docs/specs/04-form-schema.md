@@ -292,6 +292,8 @@ Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt 
 
 `core-fields/drawing` aynı yerel çizim yüzeyini 64–2048 piksel aralığında ayarlanabilen genişlik ve yükseklikle kullanır. Varsayılan boyut 720×360 pikseldir. `background` isteğe bağlı görsel `FileRef`'idir. Oturumda mevcut olan artalan kaydedilen PNG'ye katılır. Bkz. [ADR 0248](../adr/0248-drawing-field.md).
 
+`core-fields/address` etkin locale katkısının bileşenlerine göre şekillenir. Sabit ülke verilirse ülke seçimi gizlenir. İzin listesi boş olduğunda etkin biçimlerin tümü kullanılabilir. Temel `Address` anahtarlarına ek katkı bileşenleri `extra` altında tutulur. Boş, isteğe bağlı bir adres cevap oluşturmaz. Alan taslağa hassas olarak eklenir. Bkz. [ADR 0249](../adr/0249-regional-address-field.md).
+
 Hesaplanan alanın görünümü saklanan değeri değiştirmez. Gizli görünüm, formun yerleşimine eklenmez ve hesaplama diğer alanlara açık kalır. Bkz. [ADR 0237](../adr/0237-computed-field.md).
 
 `core-fields/file` dosya sayısını, dosya başına MiB sınırını ve uzantı veya MIME kabul listesini denetler. Tasarım önizlemesi geçici dosya metadata'sıyla seçim ve kaldırmayı destekler. Bkz. [ADR 0238](../adr/0238-file-field-preview.md).

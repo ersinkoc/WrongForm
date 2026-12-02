@@ -16,11 +16,11 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.30.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.31.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.3.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
-const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.1.0', trust: 'core' } as const
+const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.2.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
   readonly items: { add(file: File): unknown }
@@ -1514,6 +1514,71 @@ async function checkDrawingField(page: Page, saved: Locator, remote: ReturnType<
   expect((await savedEditorDraft(remote)).rev).toBe(drafted.rev)
 }
 
+async function checkAddressField(page: Page, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add Address', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+  const initial = await savedEditorDraft(remote)
+  const field = Object.values(initial.schema.nodes).find(node => node.type === 'core-fields/address') ?? expect.unreachable()
+  expect(field).toMatchObject({ sensitive: true, props: { countries: [] } })
+  const fixed = page.getByRole('combobox', { name: 'Fixed country', exact: true })
+  await fixed.press('Enter')
+  const turkey = /T(?:ü|u)rk(?:iye|ey)/iu
+  await page.getByRole('option', { name: turkey }).press('Enter')
+  const apply = page.getByRole('button', { name: 'Apply options', exact: true })
+  await apply.click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[field.id]?.props).toMatchObject({ country: 'TR' })
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  const country = preview.getByRole('combobox', { name: 'Address country', exact: true })
+  await browserExpect(country).toHaveCount(0)
+  await browserExpect(preview.getByRole('textbox', { name: 'District', exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Design', exact: true }).click()
+  await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+  await fixed.press('Enter')
+  await page.getByRole('option', { name: 'Let respondents choose', exact: true }).press('Enter')
+  const allowed = page.getByRole('combobox', { name: 'Allowed address countries', exact: true })
+  await allowed.fill('United')
+  await page.getByRole('option', { name: 'United States', exact: true }).click()
+  await allowed.fill('T')
+  await page.getByRole('option', { name: turkey }).click()
+  await apply.click()
+  const expected = { countries: ['US', 'TR'] }
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[field.id]?.props).toEqual(expected)
+  const drafted = await savedEditorDraft(remote)
+  expect(await remote.publishDraft({ expectedDraftRev: Number(drafted.rev) }, 'regional-address', AbortSignal.timeout(10_000)))
+    .toMatchObject({ success: true, data: { pluginLock: { 'locale-en': localeDefaults.version } } })
+
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  await preview.getByRole('button', { name: 'Test form flow', exact: true }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await country.click()
+  await page.getByRole('option', { name: turkey }).press('Enter')
+  const neighborhood = preview.getByRole('textbox', { name: 'Neighborhood or village', exact: true })
+  const street = preview.getByRole('textbox', { name: 'Street address', exact: true })
+  await neighborhood.fill('Example')
+  await street.fill('Example Road 12')
+  await preview.getByRole('textbox', { name: 'District', exact: true }).fill('Sample District')
+  await preview.getByRole('textbox', { name: 'Province', exact: true }).fill('Sample Province')
+  const submit = preview.getByRole('button', { name: 'Test submission', exact: true })
+  await preview.getByRole('textbox', { name: 'Postal code', exact: true }).fill('1234')
+  await submit.click()
+  await browserExpect(preview.getByText('Enter a valid value for Postal code.', { exact: true })).toBeVisible()
+  await country.click()
+  await page.getByRole('option', { name: 'United States', exact: true }).press('Enter')
+  await browserExpect(neighborhood).toHaveCount(0)
+  await browserExpect(street).toHaveValue('')
+  await street.fill('12 Example Road')
+  await preview.getByRole('textbox', { name: 'City', exact: true }).fill('Example City')
+  await preview.getByRole('textbox', { name: 'State', exact: true }).fill('NY')
+  await preview.getByRole('textbox', { name: 'ZIP code', exact: true }).fill('12345-1234')
+  expect(await preview.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await submit.click()
+  await browserExpect(preview.getByText('Test submission passed.', { exact: true })).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(drafted.rev)
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
@@ -1531,6 +1596,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'node settings'], ['vite', 'node settings'],
   ['production', 'signature field'], ['vite', 'signature field'],
   ['production', 'drawing field'], ['vite', 'drawing field'],
+  ['production', 'address field'], ['vite', 'address field'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -1709,6 +1775,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'drawing field') {
             await checkDrawingField(page, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'address field') {
+            await checkAddressField(page, draft, remote)
             expect(errors).toEqual([])
             return
           }
@@ -3518,7 +3589,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           })
           const releaseBody = await secondRelease.text()
           expect(secondRelease.status, releaseBody).toBe(201)
-          expect(JSON.parse(releaseBody)).toMatchObject({ pluginLock: { 'locale-en': '0.1.0' } })
+          expect(JSON.parse(releaseBody)).toMatchObject({ pluginLock: { 'locale-en': localeDefaults.version } })
           await pool.query("UPDATE core.workspace_grants SET permissions = ARRAY['forms:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, grantId])
           await page.reload()
           await browserExpect(page.getByText('Read-only draft', { exact: true })).toBeVisible()

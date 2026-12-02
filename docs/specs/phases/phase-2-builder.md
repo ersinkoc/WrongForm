@@ -732,7 +732,7 @@ interface AiProviderDef {
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
-- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8, P2-T07b9, P2-T07b10, P2-T07b11, P2-T07b12
+- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2, P2-T07b3, P2-T07b4, P2-T07b5, P2-T07b6, P2-T07b7, P2-T07b8, P2-T07b9, P2-T07b10, P2-T07b11, P2-T07b12, P2-T07b13
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
@@ -846,6 +846,15 @@ interface AiProviderDef {
 - İş: E-posta alan adı, kapsayıcı tarih aralığı, dosya MIME türü ve dosya başına boyut kurallarını yerleşik doğrulayıcılara ekle.
 - Kabul kriterleri: Alan adı karşılaştırması harf büyüklüğünü ayırmaz ve nokta sınırında alt alanı seçer. Tarih aralığı uçları kapsar ve ters sınır kaydolmaz. Tek dosya ve dosya listesi MIME ve boyutla doğrulanır. Düzenleyicide parametreler ayarlanır, gerçek önizleme sonucu ve eklenti yayın kilidi doğrulanır.
 - Doğrulama: Üç birim testi ve iki üretim/Vite Chromium koşusu geçti. Nokta sınırı, izinli alt alan, artık gün, ters tarih aralığı, dosya tipi, tam bayt sınırı, dört hata ve düzeltme sonrası başarılı önizleme doğrulandı. Yayın kilidi core-validators 0.3.0 sürümünü içerdi. `pnpm verify --maxWorkers=2` ana çalıştırmasında 1.594 test, SDK API denetimi, core-validators conformance ve 90 gerçek PostgreSQL testi geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07b13 — Ülkeye göre adres alanı
+- [x] Durum
+- Bağımlılık: P2-T07a23, P2-T09a, P2-T12a
+- Referans: §2.6, §2.9, `04 §7, §9`, `06 §3.1, §11`, ADR 0249
+- Dosyalar: locale veri ayrıştırıcısı, SDK istemci ve sunucu kayıtları, core-fields adres tipi ve kontrolü, locale-en biçimleri, builder seçenek paneli, yayın kilidi ve testler
+- İş: Etkin ülke biçimlerini yerel katkılardan oku. Sabit ülke veya izinli ülke listesi ayarla. Yerel alan adlarını, gerekli bileşenleri ve posta kodu biçimini önizlemede göster.
+- Kabul kriterleri: Türkiye ve ABD düzenleri etkin katkıyı kullanır. Alan izin verilen ülke ve zorunlu bileşenleri motorla denetler. Ülke değişince önceki ülkeye ait ek bileşenler taşınmaz. Yayın kilidi kullanılan locale katkısını içerir. Mobil form ve klavye gezinmesi uygundur.
+- Doğrulama: Dört hedef birim testi ve iki üretim/Vite Chromium koşusu geçti. Sabit ülke ve izin listesi, Türkiye bileşenleri, ABD ZIP+4, geçersiz posta kodu, ülke değişiminde temizlenen alanlar, 390 piksel görünüm ve locale-en yayın kilidi doğrulandı. `pnpm verify --maxWorkers=2` ana çalıştırmasında 1.600 test, SDK API raporu, engine ESM gzip 24.774 B, iki eklenti conformance ve 94 gerçek PostgreSQL testi geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [x] Durum

@@ -7,6 +7,7 @@ import { ComputedControl } from './computed-control.js'
 import { DrawingControl } from './drawing-control.js'
 import { FileControl } from './file-control.js'
 import { ImageControl } from './image-control.js'
+import { AddressControl } from './address-control.js'
 import { CheckboxesControl, MatrixControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
 import { ConsentControl } from './consent-control.js'
 import { DateTimeControl } from './date-time-control.js'
@@ -185,6 +186,7 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('image', ImageControl)
   ctx.fields.registerRenderer('signature', SignatureControl)
   ctx.fields.registerRenderer('drawing', DrawingControl)
+  ctx.fields.registerRenderer('address', AddressControl)
   ctx.fields.registerRenderer('phone', PhoneInput)
   ctx.fields.registerRenderer('toggle', ToggleInput)
   ctx.fields.registerRenderer('checkbox', ConsentControl)
