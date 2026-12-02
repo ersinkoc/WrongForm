@@ -13,7 +13,7 @@ const CORE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   'plugin-sdk': ['@wrongform/schema', '@wrongform/engine', '@oxog/vld'],
   'builder-core': ['@wrongform/schema', '@wrongform/engine', '@wrongform/sdk', '@oxog/*'],
   renderer: ['@wrongform/schema', '@wrongform/engine', '@wrongform/ui', '@wrongform/plugin-sdk', 'react'],
-  'builder-react': ['@wrongform/builder-core', '@wrongform/renderer', '@wrongform/ui', '@wrongform/plugin-sdk', 'react', '@radix-ui/*', '@oxog/dragkit'],
+  'builder-react': ['@wrongform/builder-core', '@wrongform/renderer', '@wrongform/ui', '@wrongform/plugin-sdk', 'react', '@radix-ui/*', '@oxog/dragkit', '@oxog/codeshine'],
 }
 const ADMIN_RUNTIME_IMPORTS = [
   '@wrongform/builder-react', '@wrongform/renderer', '@wrongform/ui', '@wrongform/sdk', '@wrongform/plugin-sdk',

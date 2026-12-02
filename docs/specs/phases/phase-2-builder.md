@@ -206,6 +206,7 @@ interface BuilderStore {
 - AST görsel alt kümeye sığmıyorsa görsel mod kilitlenir ve "Bu kural ifade modunda düzenlenebilir" gösterilir.
 - Mantık paneli görünürlüğün yanında alanın kullanılabilirliğini ve salt okunur olmasını da aynı koşul denetimleriyle düzenler. Görünürlük ve kullanılabilirlik sabitleri WFX `true` ve `false` olarak saklanır. Bkz. [ADR 0205](../../adr/0205-edit-field-access-rules.md).
 - Her alan kuralında Görsel ve İfade sekmeleri vardır. Görsel alt kümenin dışındaki kural İfade sekmesinde açılır. Sözdizimi hatası satır ve karakterle, kaydetme öncesi tip veya döngü hatası alanın yanında gösterilir. Bkz. [ADR 0206](../../adr/0206-edit-field-rule-expressions.md).
+- İfade girişi WFX için Codeshine token'larını formun renkleriyle gösterir. Klavye, seçim ve yardımcı teknoloji için yerel metin denetimini kullanır. Bkz. [ADR 0207](../../adr/0207-highlight-wfx-input.md).
 - İfade modu: tek satırlık/çok satırlık editör, `@oxog/codeshine` ile sözdizimi renklendirme, otomatik tamamlama (data key'ler, `$` bağlamları, fonksiyonlar ve imzaları), satır içi hata (parser ve tip denetimi), referans verilen alanın üzerine gelince canvas'ta vurgulama.
 - Dönüşüm: görsel → AST → `printer` → kaynak; kaynak → parser → AST → görsel (round-trip testli).
 - Görünürlük için ilk görsel akış Mantık sekmesinden tek alan karşılaştırması sunar. Boşluk denetimi ilgili standart işlev etkinse seçilebilir. Motor döngü ve tip hatasını kayıt öncesi denetler. Bkz. [ADR 0179](../../adr/0179-visual-field-visibility.md).
@@ -834,7 +835,7 @@ interface AiProviderDef {
 
 ### P2-T10 — Kural editörü
 - [ ] Durum
-- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f, P2-T10g
+- Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f, P2-T10g, P2-T10h
 - Referans: §2.7, `05`
 - Dosyalar: `packages/builder-react/src/logic/{rule-editor,visual,expression-input,autocomplete,ast-visual}.tsx`
 - İş: görsel ↔ ifade modu, otomatik tamamlama, satır içi tanılama, referans vurgulama, canvas mantık rozetleri ve bağımlılık vurgusu.
@@ -902,6 +903,15 @@ interface AiProviderDef {
 - İş: Dört boolean alan kuralına bir WFX ifade girişi ekle. Kayıtlı kaynağı aç, sözdizimi konumunu göster, uygulamadan önce form motoruyla doğrula.
 - Kabul kriterleri: Hatalı sözdizimi ve boolean olmayan sonuç revizyon oluşturmaz. Birleşik ifade kaydedilir ve önizlemede çalışır. Görsel alt kümeye geri dönen ifade görsel denetimlerde açılır. Değişiklikler geri alınır.
 - Doğrulama: 14 hedef test geçti. Üretim ve Vite Chromium koşuları iki satırlı sözdizimi hatasını, boolean tip denetimini, birleşik ifadenin önizlemesini, Görsel sekmesine dönüşü ve PostgreSQL geri almayı doğruladı. `pnpm verify --maxWorkers=2` 1.487 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T10h — WFX ifadesini renklendir
+- [x] Durum
+- Bağımlılık: P2-T10g
+- Referans: §2.7, `05 §2, §8`, ADR 0207
+- Dosyalar: builder-react ifade girişi ve Codeshine WFX dil tanımı, derleme bağımlılığı, codeguardian sınırı ve testler
+- İş: İfade sekmesinde WFX sözcükleri, bağlamlar ve sabitleri Codeshine ile renklendir. Kaydırma, seçim ve erişilebilirliği yerel textarea ile sürdür.
+- Kabul kriterleri: Renklendirilen metin kaynakla birebir eşleşir. İşaretleme metin olarak çizilir. Yatay ve dikey kaydırma hizası korunur. Zorunlu renk kipinde metin kullanılabilir. Bozuk ifade mevcut tanılamayı göstermeye devam eder.
+- Doğrulama: Dondurulmuş kurulum ve 3 hedef test geçti. Üretim ve Vite Chromium koşuları bağlam rengi, metin kaçışını, iki eksenli kaydırmayı ve zorunlu renk kipini doğruladı. `pnpm verify --maxWorkers=2` 1.488 testle geçti. Tam PostgreSQL paketinde 60 test geçti. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T11 — Mantık grafiği görünümü
 - [ ] Durum

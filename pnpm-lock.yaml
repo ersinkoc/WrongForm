@@ -447,6 +447,9 @@ importers:
 
   packages/builder-react:
     dependencies:
+      '@oxog/codeshine':
+        specifier: 1.1.1
+        version: 1.1.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@oxog/dragkit':
         specifier: file:../../tooling/vendor/oxog-dragkit-1.0.3.tgz
         version: file:tooling/vendor/oxog-dragkit-1.0.3.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1245,6 +1248,18 @@ packages:
     hasBin: true
     peerDependencies:
       typescript: '>=5.0.0'
+
+  '@oxog/codeshine@1.1.1':
+    resolution: {integrity: sha512-zLdJPAcdxBZQy1G7WiyJasjFpbDkzLaCXeuq8jy78uCB0z1ElNyUlOQCLOOWooJK1zWihoAofh10Gze6oJwwBQ==}
+    engines: {node: '>=18.0.0'}
+    peerDependencies:
+      react: '>=17.0.0'
+      react-dom: '>=17.0.0'
+    peerDependenciesMeta:
+      react:
+        optional: true
+      react-dom:
+        optional: true
 
   '@oxog/config@2.0.0':
     resolution: {integrity: sha512-zo/f6Kkf/scolp5lT3MCfkxh9pjtPWyWCL3n7PKyK5WFH51ZpTGgRrETtBbLcDEz4C4xckSVrXV5puN1/A1RFg==}
@@ -3857,6 +3872,11 @@ snapshots:
   '@oxog/codeguardian@file:tooling/vendor/oxog-codeguardian-1.0.2.tgz(typescript@6.0.3)':
     dependencies:
       typescript: 6.0.3
+
+  '@oxog/codeshine@1.1.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    optionalDependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@oxog/config@2.0.0': {}
 

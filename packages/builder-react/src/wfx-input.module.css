@@ -1,0 +1,66 @@
+.editor {
+  position: relative;
+  min-inline-size: 0;
+  --wfx-font: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.editor .input,
+.ink pre {
+  box-sizing: border-box;
+  font: var(--wf-font-size-base)/var(--wf-line-height) var(--wfx-font);
+  font-variant-ligatures: none;
+  letter-spacing: normal;
+  tab-size: 2;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.editor .input {
+  position: relative;
+  display: block;
+  text-align: start;
+  caret-color: var(--wf-color-text);
+}
+
+.ink {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--wf-radius);
+  background-color: var(--wf-color-surface);
+  color: var(--wf-color-text);
+  pointer-events: none;
+}
+
+.ink pre {
+  margin: 0;
+  border: 1px solid transparent;
+  padding: var(--wf-space-2) var(--wf-space-3);
+  transform: translate(calc(-1 * var(--wfx-scroll-x, 0px)), calc(-1 * var(--wfx-scroll-y, 0px)));
+}
+
+.ink code { font: inherit; }
+.ink [data-wfx-token='keyword'],
+.ink [data-wfx-token='function'],
+.ink [data-wfx-token='meta'],
+.ink [data-wfx-token='constant'] { color: var(--wf-color-focus); }
+.ink [data-wfx-token='string'],
+.ink [data-wfx-token='number'] { color: var(--wf-color-success); }
+.ink [data-wfx-token='operator'],
+.ink [data-wfx-token='punctuation'] { color: var(--wf-color-muted); }
+
+@media (forced-colors: none) {
+  .editor:has([data-wfx-highlight]) .input {
+    background-color: transparent;
+    color: transparent;
+  }
+  .editor:has([data-wfx-highlight]) .input::selection {
+    background: color-mix(in srgb, var(--wf-color-focus) 24%, transparent);
+    color: transparent;
+  }
+}
+
+@media (forced-colors: active) {
+  .ink { display: none; }
+}

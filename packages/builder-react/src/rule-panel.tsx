@@ -1,9 +1,10 @@
 import { comparisonOperators, emptyOperators, equalityOperators, membershipOperators, paletteLabel, printVisualRule, readRuleConstant, readVisualRule, ruleSyntaxIssue } from '@wrongform/builder-core'
 import type { Node, RuleError, RuleField, RuleSetting, VisualRule } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
-import { Accordion, Button, Field, Input, Select, Tabs, Textarea } from '@wrongform/ui'
+import { Accordion, Button, Field, Input, Select, Tabs } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
 import { useState } from 'react'
+import { WfxInput } from './wfx-input.js'
 
 interface FieldLogicProps {
   readonly logic: Node['logic']
@@ -113,8 +114,7 @@ function RuleExpression({ source, visual, apply, label, t }: {
   }}>
     <Field label={t('builder.ruleExpression')} error={feedback}
       description={visual ? undefined : t('builder.ruleRequiresExpression')}>
-      {control => <Textarea {...control} rows={4} value={value} spellCheck={false} autoCorrect="off" autoCapitalize="off"
-        className="font-mono!" onChange={event => {
+      {control => <WfxInput {...control} value={value} highlight={issue?.code !== 'expr.too_long'} onChange={event => {
           setValue(event.currentTarget.value)
           setError(null)
         }} />}

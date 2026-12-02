@@ -3,23 +3,36 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
     "./styles.css": "./dist/index.css"
   },
-  "sideEffects": ["*.css"],
+  "sideEffects": [
+    "*.css"
+  ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --platform browser --dts --clean --loader .css=local-css",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },
   "dependencies": {
+    "@oxog/codeshine": "1.1.1",
     "@oxog/dragkit": "file:../../tooling/vendor/oxog-dragkit-1.0.3.tgz",
     "@wrongform/builder-core": "workspace:*",
     "@wrongform/renderer": "workspace:*",
     "@wrongform/ui": "workspace:*"
   },
-  "peerDependencies": { "react": "^19.3.1" },
-  "devDependencies": { "@types/react": "19.3.3", "react": "19.3.1" }
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "react": "19.3.1"
+  }
 }
