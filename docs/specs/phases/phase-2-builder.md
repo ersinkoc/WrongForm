@@ -1817,7 +1817,7 @@ interface AiProviderDef {
 
 ### P2-T18 — Form listesi ve workspace gezinmesi
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T14d, P2-T17, P2-T18a, P2-T18b, P2-T18c, P2-T18d, P2-T18e, P2-T18f, P2-T18g, P2-T18h, P2-T18i, P2-T18j
+- Bağımlılık: P2-T03, P2-T14d, P2-T17, P2-T18a, P2-T18b, P2-T18c, P2-T18d, P2-T18e, P2-T18f, P2-T18g, P2-T18h, P2-T18i, P2-T18j, P2-T18k
 - Referans: `07 §4.4`
 - Dosyalar: `apps/admin/src/pages/forms/{list,create-dialog}.tsx`
 - İş: workspace ağacı, form kartları/listesi (durum, son düzenleme, versiyon), arama, filtre, oluşturma (boş, şablon, JSON içe aktarma, AI), çoğaltma, arşivleme.
@@ -1912,6 +1912,15 @@ interface AiProviderDef {
 - İş: 1.000 kayıtlı tenant üzerinde sayfalı liste, arama ve çalışma alanı sorgusunu ölç.
 - Kabul kriterleri: Gerçek PostgreSQL ve HTTP'de sayfa gecikmesi < 300 ms. Sayfalar aynı yetki ve sorgu filtrelerini korur.
 - Doğrulama: 1.000 etkin form ve gerçek PostgreSQL ile 21 HTTP sayfası ölçüldü. En yavaş sayfa 59,3 ms sürdü. Erişim, filtreler ve tekrarsız cursor sırası geçti. `pnpm verify --maxWorkers=2` ile 1.650 test ve SDK API denetimi geçti.
+
+### P2-T18k — Form kütüphanesinin geniş ve dar yerleşimini düzelt
+- [x] Durum
+- Bağımlılık: P2-T18h, P2-T18i
+- Referans: `07 §4.4`, ADR 0285
+- Dosyalar: Yönetim kütüphanesi, çalışma alanı seçicisi ve Chromium senaryosu
+- İş: Çalışma alanı kontrollerini tek grid alanında tut. Geniş ekranda ağacı, dar ekranda seçiciyi göster. Dar tabloda tarihi form kimliğiyle birlikte yerleştir.
+- Kabul kriterleri: 1.440 pikselde sonuç tablosu ağacın yanındaki ana alanı doldurur. 390 pikselde tek çalışma alanı kontrolü görünür ve tablo taşmaz.
+- Doğrulama: Üretim PostgreSQL ve Chromium senaryosu masaüstü ve 390 piksel mobil yerleşimi doğruladı. `pnpm verify --maxWorkers=2` ile 1.661 test ve SDK API denetimi geçti. Canlı yerel önizlemede iki form Chrome 158 ile açıldı.
 
 ### P2-T19 — Çıkış kapısı E2E senaryosu
 - [ ] Durum

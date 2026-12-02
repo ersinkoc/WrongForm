@@ -85,6 +85,9 @@ export default function FormList() {
               <div className="grid min-w-0 gap-1">
                 <Link className="w-fit break-words font-semibold" href={formDetailsPath(form.id)}>{form.title}</Link>
                 <span className="text-xs text-(--wf-color-muted)">{form.slug}</span>
+                <time dateTime={form.updatedAt} className={styles.mobileUpdated} title={time.format(new Date(form.updatedAt))}>
+                  {date.format(new Date(form.updatedAt))}
+                </time>
                 <EditorLink form={form} />
               </div>
             </div> },

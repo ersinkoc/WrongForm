@@ -281,7 +281,7 @@ Liste satırları ayrıca `currentVersion: number | null` taşır. Numara kaydı
 
 Çalışma alanı seçenekleri, kullanıcının form oluşturabileceği etkin çalışma alanlarını kimliğe göre sayfalar. Tenant genelinde veya alan kapsamındaki `forms:create` izni geçerlidir. Kimlik ve görünen ad dışında alan ayrıntısı sunulmaz. Kapsamı olmayan istek 403 döner. Oluşturma sırasında izin yeniden doğrulanır.
 
-Okunabilir çalışma alanları aynı tenant ve `forms:read` kapsamıyla kimliğe göre sayfalanır. Ebeveyn yalnız aynı erişim kapsamında etkinse `parentId` taşır. Bir alan seçildiğinde liste o alanın formlarını arama ve durum koşullarıyla birlikte getirir. Bkz. [ADR 0272](../adr/0272-form-library-workspaces.md).
+Okunabilir çalışma alanları aynı tenant ve `forms:read` kapsamıyla kimliğe göre sayfalanır. Ebeveyn yalnız aynı erişim kapsamında etkinse `parentId` taşır. Bir alan seçildiğinde liste o alanın formlarını arama ve durum koşullarıyla birlikte getirir. Bkz. [ADR 0272](../adr/0272-form-library-workspaces.md). Yönetim kütüphanesi geniş ekranda çalışma alanı ağacını sonuçların yanında, dar ekranda seçiciyi üstte gösterir. Dar tablonun düzenleme tarihi form adı altında yer alır. Bkz. [ADR 0285](../adr/0285-form-library-responsive-layout.md).
 
 1.000 etkin formu bulunan tenant için gerçek HTTP ve PostgreSQL kabul testi, ısınma isteğinden sonra her liste ve okunabilir çalışma alanı sayfasının 300 ms altında tamamlanmasını bekler. Cursor sayfaları aynı izin ve etkin sorgu filtreleriyle okunur. Bkz. [ADR 0277](../adr/0277-form-library-http-budget.md).
 
