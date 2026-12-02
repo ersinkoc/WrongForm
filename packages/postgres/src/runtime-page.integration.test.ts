@@ -69,8 +69,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const runtime = await loadRuntimeSpa(fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)), assets)
       let emailed: URL | undefined
+      let mailReady = false
       const delivery = {
-        ready: async () => true,
+        ready: async () => mailReady,
         notify: { async send({ data }: { data: unknown }) {
           emailed = new URL(v.object({ url: v.string() }).parse(data).url)
           return { providerId: 'fixture' }
@@ -97,7 +98,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         const errors: string[] = []
         const attempts: { version: string | undefined; cookie: string | undefined }[] = []
         page.on('pageerror', failure => errors.push(failure.message))
-        page.on('console', message => { if (message.type() === 'error' && !message.text().includes('409')) errors.push(message.text()) })
+        page.on('console', message => { if (message.type() === 'error' && !message.text().includes('409') && !message.text().includes('503')) errors.push(message.text()) })
         await page.route('**/api/public/v1/sessions', async route => {
           const headers = await route.request().allHeaders()
           attempts.push({ version: headers['x-wf-form-version'], cookie: headers.cookie })
@@ -128,7 +129,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           [tenantId, saved.bootstrap.session.id],
         )
         const draftSaved = page.getByRole('status').filter({ hasText: 'Draft saved' })
-        const next = page.getByRole('button', { name: 'Continue' })
+        const next = page.getByRole('button', { name: 'Continue', exact: true })
         const back = page.getByRole('button', { name: 'Back', exact: true })
         if (mode === 'wizard') {
           await browserExpect(page.locator('[aria-current="step"]')).toHaveText('Request details')
@@ -185,7 +186,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           await page.getByRole('button', { name: 'Back to form' }).click()
           await browserExpect(page.getByRole('heading', { name: 'Delivery details' })).toBeVisible()
           await browserExpect(draftSaved).toBeVisible()
+          await page.getByRole('textbox', { name: 'Delivery notes' }).fill('Final delivery instruction')
+          await page.getByRole('button', { name: 'Continue later' }).click()
+          const dialog = page.getByRole('dialog', { name: 'Continue later' })
+          const email = dialog.getByLabel('Email address')
+          await email.fill('preview@example.test')
+          const send = dialog.getByRole('button', { name: 'Send link' })
+          await send.click()
+          await browserExpect(dialog.getByRole('alert')).toHaveText('Email is unavailable right now. Your draft is still saved.')
+          await browserExpect(email).toHaveValue('preview@example.test')
+          expect(await storedDraft()).toEqual([expect.objectContaining({ current_page_id: end,
+            values: expect.objectContaining({ notes: 'Final delivery instruction', delivery: 'pickup' }) })])
+          expect(emailed).toBeUndefined()
+          mailReady = true
+          await send.click()
+          await browserExpect(dialog.getByRole('status')).toHaveText('The resume link was sent to your email address.')
+          const done = dialog.getByRole('button', { name: 'Done' })
+          await browserExpect(done).toBeFocused()
+          await done.press('Enter')
         } else {
+          await browserExpect(page.getByRole('button', { name: 'Continue later' })).toHaveCount(0)
           await browserExpect(draftSaved).toHaveCount(0)
           expect(await storedDraft()).toEqual([])
         }
@@ -214,11 +234,6 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         expect(attempts).toEqual([{ version: older, cookie: undefined }, { version: older, cookie: undefined }, { version: newer, cookie: undefined }])
         if (mode === 'wizard') {
           const api = origin + '/api/public/v1/sessions'
-          const scoped = api + '/' + saved.bootstrap.session.id
-          const headers = { Authorization: 'Bearer ' + saved.sessionToken }
-          const draft = { pageId: end, values: { request: 'Standing desk', delivery: 'pickup' } }
-          expect((await page.request.put(scoped + '/draft', { headers, data: draft })).status()).toBe(204)
-          expect((await page.request.post(scoped + '/resume-link', { headers, data: { email: 'preview@example.test' } })).status()).toBe(204)
           const resumeUrl = origin + (emailed ?? expect.unreachable('Expected an emailed resume address')).pathname
           const head = await page.request.head(resumeUrl)
           expect(head.status()).toBe(200)
@@ -235,6 +250,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             await resumed.getByRole('button', { name: 'Continue form' }).click()
             await browserExpect(resumed.getByRole('heading', { name: 'Delivery details' })).toBeVisible()
             await browserExpect(resumed.getByRole('radio', { name: 'Office pickup' })).toBeChecked()
+            await browserExpect(resumed.getByRole('textbox', { name: 'Delivery notes' })).toHaveValue('Final delivery instruction')
             expect(exchanges).toEqual([200])
             expect(resumed.url()).toBe(origin + '/r')
             await resumed.getByRole('button', { name: 'Back', exact: true }).click()

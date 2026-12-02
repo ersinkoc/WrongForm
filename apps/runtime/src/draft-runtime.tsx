@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createDraftAutosave } from './draft-autosave.js'
 import type { DraftStatus } from './draft-autosave.js'
 import type { PublishedForm } from './published-form.js'
+import { ResumeLater } from './resume-later.js'
 
 const draftValues = v.record(v.json<JsonValue>())
 
@@ -15,7 +16,7 @@ export interface DraftSession {
   readonly hasSavedDraft: boolean
 }
 
-export function DraftStatusBar({ form: { engine, t }, session }: { readonly form: PublishedForm; readonly session: DraftSession }) {
+export function DraftStatusBar({ form: { engine, schema, t }, session }: { readonly form: PublishedForm; readonly session: DraftSession }) {
   const { id, token, hasSavedDraft } = session
   const writer = useRef<ReturnType<typeof createDraftAutosave> | undefined>(undefined)
   const [status, setStatus] = useState<DraftStatus | null>(hasSavedDraft ? 'saved' : null)
@@ -54,8 +55,16 @@ export function DraftStatusBar({ form: { engine, t }, session }: { readonly form
     }
   }, [engine, id, token])
 
+  function saveBeforeSending(): Promise<boolean> {
+    const autosave = writer.current
+    if (!autosave) return Promise.resolve(false)
+    autosave.markDirty()
+    return autosave.flush()
+  }
+
   return <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
     <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{status && t('draft.' + status)}</p>
     {status === 'failed' && <Button variant="ghost" onClick={() => { void writer.current?.flush() }}>{t('draft.retry')}</Button>}
+    {schema.settings.saveAndResume.emailLink && <ResumeLater session={session} t={t} save={saveBeforeSending} />}
   </div>
 }
