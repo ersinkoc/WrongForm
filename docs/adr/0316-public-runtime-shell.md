@@ -14,4 +14,4 @@ React başlangıcı bir belge için tek istek üretir. Adres tarayıcının konu
 
 ## Sonuçlar
 
-Başlangıç ile modül haritası aynı sürüme dayanır. Varsayılan dağıtım runtime dosyalarını admin dosyalarıyla birlikte taşır.
+Başlangıç ile modül haritası aynı sürüme dayanır. Varsayılan dağıtım runtime dosyalarını admin dosyalarıyla birlikte taşır. Ortak favicon runtime derlemesinde özetli bir dosya olarak sunulur.

@@ -64,7 +64,7 @@ interface RuntimeBootstrap {
 - Otomatik kayıt; çevrimdışıyken değişiklikler bellekte tutulur ve bağlantı gelince gönderilir; sayfa kapatılırken `navigator.sendBeacon` ile son draft.
 - Hata yönetimi: sunucu doğrulama hataları alanlara eşlenir; ilk hatalı alana focus ve ekran okuyucuya özet duyurusu (`aria-live`).
 - Erişilebilirlik ve performans hedefleri: `00 §6`.
-- Yüklenen eklenti bundle'ları yalnızca bootstrap'taki liste; bilinmeyen tip için "bu alan şu anda gösterilemiyor" yer tutucusu ve form gönderimi engellenir.
+- Yüklenen eklenti bundle'ları yalnızca bootstrap'taki liste; bilinmeyen tip için "bu alan şu anda gösterilemiyor" yer tutucusu ve form gönderimi engellenir. Uygun olmayan başka paket sürümü yüklenmez. Bkz. [ADR 0318](../../adr/0318-unavailable-published-fields.md).
 
 ### 2.4 Kötüye kullanım koruması (`antiabuse` eklentisi)
 
@@ -456,9 +456,24 @@ interface ThemeTokens {
 
 ### P3-T03b2 — Dinamik sayfa akışı ve özet
 - [ ] Durum
-- Bağımlılık: P3-T03b1
+- Bağımlılık: P3-T03b2a, P3-T03b2b
 - Referans: §2.3, `00 §6`
 - İş: İleri/geri, doğrulama ve odak, özet, eksik alan tipi için yer tutucu.
+
+### P3-T03b2a — Eksik yayın katkısı ve alan yer tutucusu
+- [x] Durum
+- Bağımlılık: P3-T03b1
+- Referans: §2.3, ADR 0318
+- Dosyalar: Renderer motoru ve runtime görünümü, Chromium testi
+- İş: Kurulu olmayan eklenti sürümündeki alanları yerinde bildir, geçerli diğer alanları koru.
+- Kabul kriterleri: Eski kilitli sürüm için güncel bundle yüklenmez. Başlık, alan adları ve yer tutucuları açılır.
+- Doğrulama: Eski 0.14.0 kilidi ve doğrulanmış favicon dahil iki PostgreSQL/Chromium testi, 1.702 genel test ve SDK API raporu geçti.
+
+### P3-T03b2b — Sayfa gezinmesi, doğrulama ve özet
+- [ ] Durum
+- Bağımlılık: P3-T03b2a
+- Referans: §2.3, `00 §6`
+- İş: Wizard ileri/geri, odak, doğrulama, dinamik sayfa ve yanıt özeti.
 
 ### P3-T03c — Doldurma deneyimi ve performans
 - [ ] Durum

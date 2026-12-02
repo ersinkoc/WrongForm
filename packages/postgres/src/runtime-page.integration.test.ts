@@ -26,8 +26,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens one browser sess
     const fieldPlugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
     await pool.query(`
       INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
-      VALUES ($1,$3,$4,1,$5::jsonb,'fixture',$6::jsonb,0,'test'), ($2,$3,$4,2,$5::jsonb,'fixture',$6::jsonb,0,'test')
-    `, [older, newer, tenantId, formId, schema, { [fieldPlugin.id]: fieldPlugin.version }])
+      VALUES ($1,$3,$4,1,$5::jsonb,'fixture',$6::jsonb,0,'test'), ($2,$3,$4,2,$5::jsonb,'fixture',$7::jsonb,0,'test')
+    `, [older, newer, tenantId, formId, schema, { [fieldPlugin.id]: fieldPlugin.version }, { [fieldPlugin.id]: '0.14.0' }])
     await pool.query(`
       UPDATE core.access_links SET prefill = '{"team":"Operations"}', locked_keys = ARRAY['team']
       WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'
@@ -82,6 +82,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens one browser sess
         const nonce = /<script type="importmap" nonce="([^"]+)"/u.exec(html)?.[1]
         expect(nonce).toBeTruthy()
         expect(document?.headers()['content-security-policy']).toContain(`'nonce-${nonce}'`)
+        const icon = /rel="icon"[^>]+href="([^"]+)"/u.exec(html)?.[1] ?? expect.unreachable('Missing runtime favicon')
+        expect(icon).toMatch(/^\/_runtime\/assets\/favicon-.+\.png$/u)
+        const iconResponse = await page.request.get(origin + icon)
+        expect(iconResponse.status()).toBe(200)
+        expect(iconResponse.headers()['content-type']).toBe('image/png')
         await browserExpect(page.getByRole('heading', { name: 'Realtime form' })).toBeVisible()
         const requestField = page.getByRole('textbox', { name: 'Request' })
         await requestField.fill('Standing desk')
@@ -106,6 +111,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens one browser sess
         expect(await sessions()).toEqual([{ form_version_id: older }])
         await page.getByRole('button', { name: 'Open again' }).click()
         await browserExpect(page.getByRole('heading', { name: 'Realtime form' })).toBeVisible()
+        await browserExpect(page.getByText('This field is currently unavailable.')).toHaveCount(2)
+        await browserExpect(page.getByText('Some fields could not be loaded.')).toBeVisible()
+        await browserExpect(page.getByRole('textbox')).toHaveCount(0)
+        expect(await page.locator('script[type="importmap"]').textContent()).not.toContain('@wrongform/plugin-core-fields/runtime')
         expect(await sessions()).toEqual(expect.arrayContaining([{ form_version_id: older }, { form_version_id: newer }]))
         expect(attempts).toEqual([{ version: older, cookie: undefined }, { version: older, cookie: undefined }, { version: newer, cookie: undefined }])
         expect(errors).toEqual([])
