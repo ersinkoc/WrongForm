@@ -57,7 +57,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps files and upload
       expect(await tx.query('SELECT id FROM core.uploads WHERE id = $1', [uploadId])).toEqual([])
       expect(await tx.query('UPDATE core.uploads SET offset_bytes = 12 WHERE id = $1 RETURNING id', [uploadId])).toEqual([])
     })
-    await expect(database.withTenant(tenantId, tx => tx.query("UPDATE core.files SET status = 'clean' WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])))
+    await expect(database.withTenant(tenantId, tx => tx.query("UPDATE core.files SET owner_id = 'other-owner' WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])))
       .rejects.toMatchObject({ code: '42501' })
     await expect(database.withTenant(tenantId, tx => tx.query('DELETE FROM core.uploads WHERE tenant_id = $1 AND id = $2', [tenantId, uploadId])))
       .rejects.toMatchObject({ code: '42501' })

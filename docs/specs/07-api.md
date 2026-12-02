@@ -352,6 +352,8 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 
 Tus dosya uzunluğunu `Upload-Length`, parça konumunu `Upload-Offset` başlığıyla taşır. Oluşturma `Upload-Metadata` içindeki `fieldKey`, `name` ve isteğe bağlı `mime`, `size`, `path` değerlerini kullanır. İkili parça tipi `application/offset+octet-stream` olur. Bkz. [ADR 0339](../adr/0339-tus-request-contract.md).
 
+Aktarım konumu başarılı `HEAD` ve `PATCH` yanıtlarının `Upload-Offset` başlığındadır. `HEAD` ayrıca uzunluğu döndürür. Geçerli konumdan farklı istek için `409`, bilinen ama süresi dolan ya da iptal edilen aktarım için `410`, oturuma ait olmayan aktarım için `404` kullanılır. Yanıtlar önbelleğe alınmaz. Bkz. [ADR 0340](../adr/0340-respondent-tus-transfer.md).
+
 Uzak doğrulama, oturumun yayınında alan yoluna bağlı bir kuralı ve sabitlenen eklenti sürümünü ister. Bağlanmamış kural `404`, geçersiz parametre `422`, erişilemeyen katkı `503` döndürür. Erişim sınırı IP başına 240/dk ve oturum başına 60/dk. Yanıt saklanmaz. Bkz. [ADR 0328](../adr/0328-respondent-remote-validator-api.md).
 
 Eklenti seçenekleri alan yolundaki `optionsSource` kimliğiyle eşleşmelidir. Bilinmeyen bağ `404`, geçersiz parametre `422`, erişilemeyen katkı `503` döndürür. Uzak doğrulama ile ortak hız sınırı uygulanır. Bkz. [ADR 0329](../adr/0329-respondent-data-source-api.md).

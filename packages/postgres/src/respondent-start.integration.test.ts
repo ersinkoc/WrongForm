@@ -99,7 +99,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps prefill from ses
         (id, tenant_id, form_id, form_version_id, link_id, token_hash, now_anchor, initial_values, locale, expires_at)
       VALUES ($1,$2,$3,$4,$5,$6,statement_timestamp(),$7::jsonb,'en',statement_timestamp() + INTERVAL '1 day')
     `, [sessionId, tenantId, formId, versionId, 'lnk_public_' + formId, 'd'.repeat(64), initial]))
-    await expect(runCoreMigrations(pool)).resolves.toMatchObject({ applied: [migration, '0031_respondent_verifications.sql', '0032_respondent_locale.sql', '0033_respondent_retention.sql', '0034_upload_storage.sql'] })
+    await expect(runCoreMigrations(pool)).resolves.toMatchObject({ applied: [migration, '0031_respondent_verifications.sql', '0032_respondent_locale.sql', '0033_respondent_retention.sql', '0034_upload_storage.sql', '0035_upload_termination.sql'] })
     await expect(database.withTenant(tenantId, tx => tx.query(
       'SELECT initial_values, link_context, verification_failures FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenantId, sessionId],
     ))).resolves.toEqual([{ initial_values: initial, link_context: { prefill: initial, url: {} }, verification_failures: 0 }])

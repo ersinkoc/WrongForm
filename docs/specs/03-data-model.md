@@ -409,6 +409,8 @@ core.webhook_deliveries (
 
 Dosya ve yükleme tabloları tenant RLS ile korunur. Yükleme sahipliği tek bir oturum veya yönetim kullanıcısıyla başlar. İlk oturum ve depolama anahtarı dosyanın değişmez kapsamını taşır. Bkz. [ADR 0331](../adr/0331-private-upload-records.md).
 
+Geçici aktarım nesnesinde `uploads.id`, yayımlanabilir özel dosya nesnesinde `files.id` kullanılır. Geçici nesne anahtarı aynı tenant ve tarih yolundan türetilir. Dolduran iptali `files.status` alanında kayıtlıdır ve fiziksel yaşam döngüsünden ayrıdır. Bkz. [ADR 0340](../adr/0340-respondent-tus-transfer.md).
+
 ## 7. Belgeler (Faz 4)
 
 ```sql

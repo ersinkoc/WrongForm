@@ -28,8 +28,13 @@ function respondentDigest(id: string, authorization: string | null) {
   return digestOpaqueToken(token)
 }
 
-export async function withRespondentSession<Result>(database: DatabasePools, id: string, authorization: string | null, now: Date,
-  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>): Promise<Result> {
+interface RespondentSessionProof {
+  readonly id: string
+  readonly tenantId: string
+  readonly digest: string
+}
+
+export async function locateRespondentSession(database: DatabasePools, id: string, authorization: string | null, now: Date): Promise<RespondentSessionProof> {
   const digest = respondentDigest(id, authorization)
   const [identity] = await database.withPlatform('tenancy', tx => tx.query(`
     SELECT s.tenant_id FROM core.respondent_sessions s
@@ -37,8 +42,18 @@ export async function withRespondentSession<Result>(database: DatabasePools, id:
     WHERE s.id = $1 AND s.token_hash = $2 AND s.expires_at > $3
   `, [id, digest, now]))
   if (!identity) return unavailableRespondentSession()
-  const tenantId = v.string().parse(identity.tenant_id)
-  return withStoredRespondent(database, { id, tenantId }, { kind: 'session', digest }, now, run)
+  return { id, tenantId: v.string().parse(identity.tenant_id), digest }
+}
+
+export function withLocatedRespondentSession<Result>(database: DatabasePools, proof: RespondentSessionProof, now: Date,
+  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>): Promise<Result> {
+  return withStoredRespondent(database, proof, { kind: 'session', digest: proof.digest }, now, run)
+}
+
+export async function withRespondentSession<Result>(database: DatabasePools, id: string, authorization: string | null, now: Date,
+  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>): Promise<Result> {
+  const proof = await locateRespondentSession(database, id, authorization, now)
+  return withLocatedRespondentSession(database, proof, now, run)
 }
 
 const resumeIdentitySchema = v.strictObject({ id: respondentSessionIdSchema, tenantId: v.string(), formId: formIdSchema })

@@ -727,10 +727,11 @@ interface ThemeTokens {
 - Doğrulama: 20 hedef başlık ve HTTP testi, 1.761 genel test, mimari denetim ve SDK API raporu geçti.
 
 ### P3-T05b2b2 — Oturuma bağlı aktarım kayıtları ve yazma
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05a, P3-T05b1, P3-T05b2b1
-- Referans: §2.6, `03 §6`, `07 §4.5`
-- İş: Yayın alanına izin, oturum ve tenant kapsamı, Kota, konum kilidi, gönderim süresi ve aktarım iptali.
+- Referans: §2.6, `03 §6`, `07 §4.5`, ADR 0340
+- İş: Yayın alanına izin, oturum ve tenant kapsamı, kota, konum kilidi, gönderim süresi ve aktarım iptali.
+- Doğrulama: 16 hedef PostgreSQL, taşıma, depolama ve migration testi, 1.761 genel test ve SDK API raporu geçti.
 
 ### P3-T05b2b3 — Tamamlama ve kurulumda kullanılabilirlik
 - [ ] Durum

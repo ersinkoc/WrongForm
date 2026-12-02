@@ -101,6 +101,7 @@ const coreFiles = [
   '0032_respondent_locale.sql',
   '0033_respondent_retention.sql',
   '0034_upload_storage.sql',
+  '0035_upload_termination.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

@@ -18,7 +18,7 @@ const fieldPathSchema = v.array(v.union([dataKeySchema, v.number().int().min(0).
     'Expected a field path.')
 
 export class TusProtocolError extends Error {
-  constructor(readonly status: 400 | 412 | 413 | 415, readonly code: `upload.${string}`, message: string) {
+  constructor(readonly status: 400 | 408 | 412 | 413 | 415, readonly code: `upload.${string}`, message: string) {
     super(message)
     this.name = 'TusProtocolError'
   }

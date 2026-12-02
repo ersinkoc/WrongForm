@@ -5,7 +5,7 @@ import type { FileHandle } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import type { StorageDriver } from '@wrongform/kernel'
 
-const storageKey = /^t\/[A-Za-z0-9_-]+\/[0-9]{4}\/(0[1-9]|1[0-2])\/fil_[0-9A-HJKMNP-TV-Z]{26}$/u
+const storageKey = /^t\/[A-Za-z0-9_-]+\/[0-9]{4}\/(0[1-9]|1[0-2])\/(?:fil|upl)_[0-9A-HJKMNP-TV-Z]{26}$/u
 const noFollow = constants.O_NOFOLLOW ?? 0
 const createExclusive = constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | noFollow
 
