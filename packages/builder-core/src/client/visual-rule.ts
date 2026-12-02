@@ -90,15 +90,26 @@ function staticChoiceOptions(props: FieldNode['props']): readonly Option[] | und
   if (keys.size === options.length && !keys.has('')) return options
 }
 
-export type RuleSetting = 'visible' | 'required'
+export type RuleSetting = 'visible' | 'required' | 'enabled' | 'readonly'
 export type RuleError = 'cycle' | 'invalid'
+
+export function readRuleConstant(value: boolean | string | undefined): boolean | undefined {
+  if (typeof value !== 'string') return value
+  const parsed = parseExpression(value)
+  if (parsed.success && parsed.data.kind === 'literal' && typeof parsed.data.value === 'boolean') return parsed.data.value
+}
+
+export function ruleStorageValue(setting: RuleSetting, value: string | boolean): string | boolean {
+  return typeof value === 'boolean' && (setting === 'visible' || setting === 'enabled') ? String(value) : value
+}
 
 export function validateFieldRule(
   schema: FormSchema, target: NodeId, setting: RuleSetting, value: string | boolean, registry: EngineRegistry,
 ): RuleError | null {
   const node = schema.nodes[target]
   if (!node) return 'invalid'
-  const result = analyzeForm({ ...schema, nodes: { ...schema.nodes, [target]: { ...node, logic: { ...node.logic, [setting]: value } } } }, registry)
+  const logic = { ...node.logic, [setting]: ruleStorageValue(setting, value) }
+  const result = analyzeForm({ ...schema, nodes: { ...schema.nodes, [target]: { ...node, logic } } }, registry)
   if (result.success) return null
   return result.error.some(issue => issue.code === 'expr.cycle') ? 'cycle' : 'invalid'
 }

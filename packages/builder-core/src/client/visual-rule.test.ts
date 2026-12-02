@@ -3,7 +3,8 @@ import type { EngineFieldDefinition } from '@wrongform/engine'
 import { emptySchema } from '@wrongform/schema'
 import type { FormSchema, NodeType } from '@wrongform/schema'
 import { expect, test } from 'vitest'
-import { printVisualRule, readVisualRule, ruleFields, validateFieldRule } from './visual-rule.js'
+import { apply } from '../ops/apply.js'
+import { printVisualRule, readRuleConstant, readVisualRule, ruleFields, ruleStorageValue, validateFieldRule } from './visual-rule.js'
 import type { VisualRule } from './visual-rule.js'
 
 test.each<VisualRule>([
@@ -50,6 +51,17 @@ test('offers fields in the root scope and rejects circular visibility and incomp
   expect(validateFieldRule(schema, 'nd_02', 'visible', 'contact == "Ada"', registry)).toBeNull()
   expect(validateFieldRule(schema, 'nd_02', 'visible', 'isEmpty(contact)', registry)).toBeNull()
   expect(validateFieldRule(schema, 'nd_02', 'required', 'isFilled(contact)', registry)).toBeNull()
+  expect(validateFieldRule(schema, 'nd_02', 'enabled', 'contact == "Ada"', registry)).toBeNull()
+  expect(validateFieldRule(schema, 'nd_02', 'enabled', 'details == "Ada"', registry)).toBe('cycle')
+  expect(validateFieldRule(schema, 'nd_02', 'readonly', 'contact > 3', registry)).toBe('invalid')
+  expect(validateFieldRule(schema, 'nd_02', 'readonly', 'contact == "Ada"', registry)).toBeNull()
+  expect(apply(schema, { kind: 'node.set', nodeId: 'nd_02', path: ['logic', 'visible'], value: ruleStorageValue('visible', false) }))
+    .toMatchObject({ success: true, data: { schema: { nodes: { nd_02: { logic: { visible: 'false' } } } } } })
+  expect(ruleStorageValue('enabled', true)).toBe('true')
+  expect(ruleStorageValue('required', false)).toBe(false)
+  expect(ruleStorageValue('readonly', true)).toBe(true)
+  expect(readRuleConstant(' ( false ) ')).toBe(false)
+  expect(readRuleConstant('contact == "Ada"')).toBeUndefined()
 })
 
 test('offers stored static options only for closed single-choice references', () => {

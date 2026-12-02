@@ -1,4 +1,4 @@
-import { comparisonOperators, emptyOperators, equalityOperators, membershipOperators, paletteLabel, printVisualRule, readVisualRule } from '@wrongform/builder-core'
+import { comparisonOperators, emptyOperators, equalityOperators, membershipOperators, paletteLabel, printVisualRule, readRuleConstant, readVisualRule } from '@wrongform/builder-core'
 import type { Node, RuleError, RuleField, RuleSetting, VisualRule } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Accordion, Button, Field, Input, Select, Textarea } from '@wrongform/ui'
@@ -10,7 +10,7 @@ interface FieldLogicProps {
   readonly fields: readonly RuleField[]
   readonly emptyChecks: readonly (typeof emptyOperators)[number][]
   readonly locale: string
-  readonly apply: (setting: RuleSetting, value: boolean | string) => RuleError | null
+  readonly apply: (setting: RuleSetting, value: boolean | string, label: string) => RuleError | null
   readonly t: FormViewProps['t']
 }
 
@@ -19,6 +19,10 @@ const rulePanels = [
     inactive: 'builder.showNever', applyLabel: 'builder.applyVisibility', defaultValue: true },
   { setting: 'required', title: 'builder.requirement', modeLabel: 'builder.requireField', active: 'builder.showAlways',
     inactive: 'builder.requireOptional', applyLabel: 'builder.applyRequirement', defaultValue: false },
+  { setting: 'enabled', title: 'builder.availability', modeLabel: 'builder.enableField', active: 'builder.showAlways',
+    inactive: 'builder.disableField', applyLabel: 'builder.applyAvailability', defaultValue: true },
+  { setting: 'readonly', title: 'builder.fieldReadOnly', modeLabel: 'builder.lockField', active: 'builder.showAlways',
+    inactive: 'builder.keepEditable', applyLabel: 'builder.applyReadOnly', defaultValue: false },
 ] as const
 
 interface RulePanelProps extends Omit<FieldLogicProps, 'logic' | 'apply'> {
@@ -58,7 +62,7 @@ export function FieldLogic({ logic, fields, emptyChecks, locale, apply, t }: Fie
       <Accordion.Header><Accordion.Trigger>{t(panel.title)}</Accordion.Trigger></Accordion.Header>
       <Accordion.Content>
         <RulePanel panel={panel} current={logic?.[panel.setting]} fields={fields} emptyChecks={emptyChecks} locale={locale} t={t}
-          apply={value => apply(panel.setting, value)} />
+          apply={value => apply(panel.setting, value, t(panel.applyLabel))} />
       </Accordion.Content>
     </Accordion.Item>)}
   </Accordion.Root>
@@ -66,8 +70,9 @@ export function FieldLogic({ logic, fields, emptyChecks, locale, apply, t }: Fie
 
 function RulePanel(props: RulePanelProps) {
   const { current, fields, emptyChecks, t } = props
-  const rule = typeof current === 'string' ? readVisualRule(current) : undefined
-  if (typeof current === 'string') {
+  const constant = readRuleConstant(current)
+  const rule = typeof current === 'string' && constant === undefined ? readVisualRule(current) : undefined
+  if (typeof current === 'string' && constant === undefined) {
     const field = fields.find(item => item.node.key === rule?.field)
     const supported = field && rule && ('value' in rule
       ? typeof rule.value === (field.type === 'list' ? 'string' : field.type) && comparisons(field).some(item => item === rule.operator)
@@ -79,12 +84,16 @@ function RulePanel(props: RulePanelProps) {
       </div>
     }
   }
-  return <RuleForm key={String(current)} {...props} rule={rule} />
+  return <RuleForm key={String(current)} {...props} rule={rule} constant={constant} />
 }
 
-function RuleForm({ panel, current, fields, emptyChecks, locale, apply, t, rule }: RulePanelProps & { readonly rule: VisualRule | undefined }) {
-  const previous = rule ? printVisualRule(rule) : typeof current === 'boolean' ? current : panel.defaultValue
-  const initialMode = rule ? 'when' : previous ? 'always' : 'off'
+function RuleForm({ panel, fields, emptyChecks, locale, apply, t, rule, constant }: RulePanelProps & {
+  readonly rule: VisualRule | undefined
+  readonly constant: boolean | undefined
+}) {
+  const priorMode = constant ?? panel.defaultValue
+  const previous = rule ? printVisualRule(rule) : priorMode
+  const initialMode = rule ? 'when' : priorMode ? 'always' : 'off'
   const [mode, setMode] = useState(initialMode)
   const [reference, setReference] = useState(rule?.field ?? '')
   const [operator, setOperator] = useState(rule?.operator ?? '==')
