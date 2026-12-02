@@ -16,7 +16,7 @@ type CreationScope =
   | {
     readonly actorId: string
     readonly operation: 'role.create' | 'workspace.create' | 'workspace_grant.create' | 'apikey.create' | 'invitation.create'
-      | 'form.create' | 'form.duplicate' | 'form.publish' | 'form.comment.create'
+      | 'form.create' | 'form.duplicate' | 'form.publish' | 'form.restore' | 'form.comment.create'
     readonly tenantId: string
   }
 

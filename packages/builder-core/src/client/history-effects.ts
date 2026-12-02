@@ -4,7 +4,7 @@ import { listChanges, listIds } from '../ops/positions.js'
 import type { Op, ParentRef } from '../ops/types.js'
 
 export interface Write {
-  readonly entity: 'node' | 'page' | 'form' | 'variable'
+  readonly entity: 'node' | 'page' | 'form' | 'variable' | 'snapshot'
   readonly id: string
   readonly path: readonly string[]
 }
@@ -45,6 +45,7 @@ export function operationWrites(schema: FormSchema, op: Op, includeParents: bool
     case 'page.unset': return [page(op.pageId, op.path)]
     case 'form.set':
     case 'form.unset': return [{ entity: 'form', id: '', path: op.path }]
+    case 'form.restore': return [{ entity: 'snapshot', id: '', path: [] }]
     case 'form.locale.add': return [{ entity: 'form', id: '', path: ['settings', 'locales'] }]
     case 'variable.upsert': return [variable(op.variable.name)]
     case 'variable.delete': return [variable(op.name)]
@@ -52,6 +53,7 @@ export function operationWrites(schema: FormSchema, op: Op, includeParents: bool
 }
 
 export function overlaps({ entity, id, path }: Write, other: Write): boolean {
+  if (entity === 'snapshot' || other.entity === 'snapshot') return true
   return entity === other.entity && id === other.id && (path.length <= other.path.length
     ? path.every((key, index) => key === other.path[index])
     : other.path.every((key, index) => key === path[index]))

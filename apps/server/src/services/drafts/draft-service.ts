@@ -1,12 +1,14 @@
 import { isDeepStrictEqual } from 'node:util'
-import { apply, transactionSchema, transformTx } from '@wrongform/builder-core'
-import type { NodeRegistry, Op, OpEnvelope, RevisionedOp, Transaction } from '@wrongform/builder-core'
-import { WfError } from '@wrongform/kernel'
+import { v } from '@oxog/vld'
+import { apply, formRestoreResultSchema, planFormRestore, transactionSchema, transformTx } from '@wrongform/builder-core'
+import type { FormRestoreInput, NodeRegistry, Op, OpEnvelope, RevisionedOp, Transaction } from '@wrongform/builder-core'
+import { migrateSchema, newId, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { draftEnvelopeSchema, revisionSchema } from '../../api/schemas/drafts.js'
 import type { DraftReceipt, DraftRequest } from '../../api/schemas/drafts.js'
-import { withFormScope } from '../forms/form-access.js'
+import { requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
+import { replayCreation } from '../tenancy/creation-requests.js'
 import { loadDraft, publicHistory, readDraftHistory, restoreBase, resync } from './draft-history.js'
 import { draftReceiptIdentity, replayDraftReceipt, writeDraftReceipt } from './draft-receipts.js'
 import { draftNodeRegistry } from './draft-registry.js'
@@ -14,6 +16,7 @@ import { draftNodeRegistry } from './draft-registry.js'
 type DraftKernel = Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'registries' | 'enabledTenantPlugins'>
 type Draft = Awaited<ReturnType<typeof loadDraft>>
 type CommitRow = RevisionedOp & { readonly inverse: readonly Op[] }
+const publishedSnapshot = v.strictObject({ version: v.number().int().positive(), schema: v.unknown() })
 
 function prepareCommit(initial: Draft, txId: string, ops: readonly OpEnvelope[], registry: NodeRegistry) {
   const rows: CommitRow[] = []
@@ -82,11 +85,42 @@ export function createDraftService(kernel: DraftKernel) {
         return { rev, items: publicHistory(history) }
       })
     },
+    restoreVersion(formId: string, input: FormRestoreInput, idempotencyKey: string | null) {
+      return withScope(async (tx, scope) => {
+        const draft = await loadDraft(tx, scope, formId, true)
+        requireFormPermission(scope, 'forms:read', draft.workspaceId)
+        return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.restore' }, idempotencyKey,
+          [formId, input.versionId, input.expectedDraftRev], formRestoreResultSchema, async () => {
+            if (draft.rev !== input.expectedDraftRev) throw new WfError('conflict.stale', 'The form draft has changed')
+            const [row] = await tx.query(`SELECT version, schema FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2 AND id = $3`,
+              [scope.tenantId, formId, input.versionId])
+            if (!row) throw new WfError('form_versions.not_found', 'The published version was not found')
+            const version = publishedSnapshot.parse(row)
+            const migrated = migrateSchema(version.schema)
+            if (!migrated.success) throw new WfError('db.invalid_form_schema', 'The published form schema is invalid')
+            const op = planFormRestore(draft.schema, migrated.data)
+            if (!op) return { rev: draft.rev, restored: false }
+            const transaction: Transaction = { txId: newId('tx'), baseRev: draft.rev, source: 'system', mode: 'compensation',
+              label: `Restored version ${version.version}`, ops: [{ opId: newId('op'), op }] }
+            const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
+            const registry = draftNodeRegistry(kernel.registries, enabled)
+            const approved = await beforeApply(kernel, scope, formId, draft, structuredClone(transaction.ops), enabled)
+            if (!isDeepStrictEqual(approved, transaction.ops)) throw new WfError('hook.invalid_result', 'A hook changed the version restore')
+            const commit = prepareCommit(draft, transaction.txId, approved, registry)
+            await writeCommit(tx, scope, formId, transaction, commit)
+            await tx.emit('form.version_restored', { versionId: input.versionId, draftRev: commit.rev }, { subject: { type: 'form', id: formId } })
+            return { rev: commit.rev, restored: true }
+          })
+      })
+    },
     submitTransaction(formId: string, request: DraftRequest, idempotencyKey: string | null = null): Promise<DraftReceipt> {
       const { baseRev, tx: body } = request
       const validated = transactionSchema.safeParse({ ...body, baseRev })
       if (!validated.success) throw new WfError('validation.failed', 'The transaction failed validation', { issues: validated.error.issues })
       const input = validated.data
+      if (input.ops.some(({ op }) => op.kind === 'form.restore')) {
+        throw new WfError('validation.form_restore_route', 'The version restore route is required for this operation')
+      }
       const identity = draftReceiptIdentity(request, idempotencyKey)
       return withScope(async (tx, scope) => {
         const draft = await loadDraft(tx, scope, formId, true)

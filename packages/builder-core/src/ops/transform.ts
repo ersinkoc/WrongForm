@@ -73,6 +73,7 @@ function project(step: AppliedStep, target: FormSchema, positions: Positions,
 }
 
 export function transform(base: FormSchema, op: Op, against: Op, registry?: NodeRegistry): Result<Op | null, OpError> {
+  if (op.kind === 'form.restore' || against.kind === 'form.restore') return Err({ code: 'revision_changed' })
   const original = apply(base, op, registry)
   if (!original.success) return original
   const remote = apply(base, against, registry)
@@ -144,6 +145,7 @@ function rebaseBatch(base: FormSchema, baseRev: number, pending: readonly Transa
   if (!head.success) return head
   const { schema: confirmed, revision, observed } = head.data
   const finalized = new Set(settled)
+  const restored = remote.some(({ op }) => op.kind === 'form.restore')
   const queue: Transaction[] = []
   const rejectedTxs: RejectedOperation[] = []
   let positions = head.data.positions
@@ -161,7 +163,7 @@ function rebaseBatch(base: FormSchema, baseRev: number, pending: readonly Transa
       leftOnly(positions, local.data.steps, schema, acknowledged)
       continue
     }
-    if (tx.mode === 'compensation' && tx.baseRev !== revision) {
+    if ((restored || tx.mode === 'compensation') && tx.baseRev !== revision) {
       rejectedTxs.push(rejected(tx.txId, tx.ops[0]!.opId, { code: 'revision_changed' }))
       leftOnly(positions, local.data.steps, schema, false)
       continue

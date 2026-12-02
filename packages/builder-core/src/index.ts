@@ -1,6 +1,6 @@
 export { apply, nodeDropPosition, nodePosition, sectionGroupPosition, siblingDropTarget } from './ops/apply.js'
 export type { NodeDropTarget } from './ops/apply.js'
-export { diff } from './diff.js'
+export { diff, planFormRestore } from './diff.js'
 export { formVersionDiffSchema } from '@wrongform/schema'
 export { rebase, transform, transformTx } from './ops/transform.js'
 export type { RebasedQueue, RejectedOperation, ResyncRequired, RevisionedOp, TransformedTransaction } from './ops/transform.js'
@@ -19,8 +19,8 @@ export {
   draftResponseSchema, formIdSchema, revisionQuerySchema, revisionSchema,
 } from './client/draft-protocol.js'
 export type { DraftCheckIssue, DraftCheckResult, DraftReceipt, DraftRequest } from './client/draft-protocol.js'
-export { formPublicationSchema, formVersionDetailSchema, formVersionSummary, formVersionsSchema, publishFormSchema } from './client/publication-protocol.js'
-export type { FormPublicationInput, FormPublicationResponse } from './client/publication-protocol.js'
+export { formPublicationSchema, formRestoreResultSchema, restoreFormSchema, formVersionDetailSchema, formVersionSummary, formVersionsSchema, publishFormSchema } from './client/publication-protocol.js'
+export type { FormPublicationInput, FormPublicationResponse, FormRestoreInput } from './client/publication-protocol.js'
 export { createHttpBuilderTransport } from './client/transport-http.js'
 export type { HttpBuilderTransportOptions } from './client/transport-http.js'
 export { createWebSocketBuilderTransport } from './client/transport-ws.js'

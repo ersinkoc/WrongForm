@@ -2,6 +2,7 @@ import { Err, Ok } from '@oxog/vld'
 import type { Result } from '@oxog/vld'
 import { formSettingsSchema, hasLocale, nodeSchema, pageSchema, printSettingsSchema, submitSettingsSchema } from '@wrongform/schema'
 import type { ContainerNode, FormSchema, Node, NodeId, Page } from '@wrongform/schema'
+import { planFormRestore } from '../diff.js'
 import { editProperty, undoFormProperty, undoNodeProperty, undoPageProperty } from './inverse.js'
 import { opSchema } from './schemas.js'
 import type { AppliedOp, NodeRegistry, Op, OpError, ParentRef } from './types.js'
@@ -216,6 +217,16 @@ function run(schema: FormSchema, op: Op, registry: NodeRegistry): ApplyResult {
     case 'page.unset': return editPage(schema, op)
     case 'form.set':
     case 'form.unset': return editForm(schema, op)
+    case 'form.restore': {
+      const nodes = { ...schema.nodes }
+      for (const [id, node] of Object.entries(op.nodes) as [NodeId, Node | null][]) {
+        if (node) nodes[id] = node
+        else delete nodes[id]
+      }
+      const restored = { ...schema, ...op.form, nodes, pages: op.pages ?? schema.pages }
+      const inverse = planFormRestore(restored, schema)
+      return inverse ? applied(restored, inverse) : applied(schema)
+    }
     case 'form.locale.add': {
       const { locales } = schema.settings
       return hasLocale(locales, op.locale) ? applied(schema)

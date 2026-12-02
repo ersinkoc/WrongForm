@@ -259,7 +259,7 @@ interface BuilderStore {
 - `plugin_lock`: açıkça belirtilen eklentiler ile alan, doğrulayıcı ve ifade katkılarının etkin sürümlerini, kurulum bağımlılıklarıyla beraber içerir. Açık sürüm aralıkları kurulu sürümle karşılaştırılır. Bkz. [ADR 0168](../../adr/0168-atomic-form-publication.md).
 - Diff (`builder-core/src/diff.ts`): node id'sine göre eklenen/silinen/değişen (değişen yollar listesiyle)/taşınan; sayfalar ve ayarlar için de. UI: versiyon seçici, değişiklik listesi, iki önizlemeyi yan yana gösterme.
 - Yayımlanmış iki sürümün kayıtlı şeması alan, sayfa ve ayar listelerinde karşılaştırılır. Kardeşler arasına eklenen veya kaldırılan alan, diğer kardeşlerin sırasını kendiliğinden taşıma olarak işaretlemez. Bkz. [ADR 0201](../../adr/0201-compare-published-forms.md).
-- Geri yükleme: seçilen versiyonun şemasını mevcut draft'a getiren op'lar diff'ten üretilir ve tek transaction olarak (`source: 'system'`, `label: "v3'e geri dönüldü"`) uygulanır.
+- Geri yükleme seçilen sürüm ile taslağın farkını `form.restore` olarak atomik uygular. Bir op değişen node’ları, sayfaları ve kök ayarlarını taşıyabilir. Beklenen revizyon ve ters fark saklanır. Bkz. [ADR 0261](../../adr/0261-atomic-version-restore.md).
 
 ### 2.11 AI gateway iskeleti
 
@@ -1418,7 +1418,7 @@ interface AiProviderDef {
 
 ### P2-T13 — Yayın, versiyonlar, diff, geri yükleme
 - [ ] Durum
-- Bağımlılık: P2-T03, P2-T09, P2-T13a, P2-T13b, P2-T13c, P2-T13d, P2-T13e, P2-T13f
+- Bağımlılık: P2-T03, P2-T09, P2-T13a, P2-T13b, P2-T13c, P2-T13d, P2-T13e, P2-T13f, P2-T13g, P2-T13h
 - Referans: §2.10
 - Dosyalar: `apps/server/src/services/forms/publish.ts`, `packages/builder-core/src/diff.ts`, `packages/builder-react/src/versions/*`
 - İş: yayın denetim paneli (hata/uyarıya tıklayınca ilgili node seçilir), yayın API'si, versiyon listesi, diff görünümü, geri yükleme.
@@ -1477,6 +1477,23 @@ interface AiProviderDef {
 - İş: Aynı dialogda iki kayıtlı sürümü salt okunur göster ve sayfaları bağımsız seç. Dinamik modülleri mevcut doğrulanmış kaynaktan yükle.
 - Kabul kriterleri: Salt okunur oturum iki farklı yayımlanmış içeriği görür. Geniş ekranda yan yana, 390 pikselde alt alta görünür. Önizleme mevcut taslak veya yayın verisini değiştirmez.
 - Doğrulama: İki Chromium/PostgreSQL koşusu salt okunur oturumu, ikinci sayfanın bağımsız seçimini, geniş ekranda yan yana dizilimi ve 390 pikselde yığılmayı sınadı. Yazma isteği oluşmadı ve taslak revizyonu aynı kaldı. `pnpm verify --maxWorkers=2` 1.619 testle geçti ve SDK API raporu temiz kaldı.
+
+### P2-T13g — Yayımlanmış sürümden atomik taslak geri yükleme
+- [x] Durum
+- Bağımlılık: P2-T13b, P2-T13e, P2-T13f
+- Referans: §2.1, §2.10, `07 §4.4`, ADR 0261
+- Dosyalar: builder-core fark ve op uygulaması, taslak servisi, form restore rotası, kernel olayı ve testler
+- İş: Seçilen sürümden tersinir fark üret. Beklenen revizyon, kayıtlı sürüm ve tenant kapsamını doğrula. Taslağa bir atomik op yaz.
+- Kabul kriterleri: Diff uygulaması seçilen şemayı ve ters op önceki taslağı birebir üretir. Eşzamanlı düzenleme korunur. Aynı anahtar bir işlem yazar. Güncel yayın ve eski sürümler korunur.
+- Doğrulama: Dört Node ve Chromium testi 100 tersinir şema çiftini ve eşzamanlı işlem engelini sınadı. PostgreSQL aynı idempotency anahtarının tek op ve olay yazdığını, yayımlanmış iki şemanın ve güncel yayın işaretçisinin korunduğunu doğruladı. `pnpm verify --maxWorkers=2` 1.623 testle, SDK API raporu temiz geçti.
+
+### P2-T13h — Sürüm geçmişinden geri yükleme eylemi
+- [ ] Durum
+- Bağımlılık: P2-T13g, P2-T13f
+- Referans: §2.10, ADR 0261
+- Dosyalar: sürüm geçmişi, taslak geri yükleme dialogu, SDK ve Chromium senaryosu
+- İş: Düzenleme yetkili kullanıcıya sürüm geçmişinden güvenli geri yükleme sun. Yayımlama ve taslak durumlarını açıkça göster.
+- Kabul kriterleri: Seçilen sürüm ve beklenen revizyon gösterilir. Çakışma durumunda taslak korunur. Başarıda düzenleyici geri yüklenen taslağı gösterir.
 
 ### P2-T14 — Bloklar ve şablonlar
 - [ ] Durum

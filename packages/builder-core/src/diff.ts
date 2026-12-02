@@ -1,4 +1,5 @@
-import type { FormSchema, FormSchemaDiff, NodeId, PageId } from '@wrongform/schema'
+import type { FormSchema, FormSchemaDiff, Node, NodeId, PageId } from '@wrongform/schema'
+import type { Op } from './ops/types.js'
 
 type Path = (string | number)[]
 type ContainerId = NodeId | PageId
@@ -105,4 +106,19 @@ export function diff(before: FormSchema, after: FormSchema): FormSchemaDiff {
     })
   }
   return { nodes, pages, settings: changedPaths(before, after, ['nodes', 'pages']) }
+}
+
+export function planFormRestore(before: FormSchema, after: FormSchema): Extract<Op, { kind: 'form.restore' }> | undefined {
+  const nodes: Record<NodeId, Node | null> = {}
+  for (const id of unionKeys(Object.keys(before.nodes) as NodeId[], Object.keys(after.nodes) as NodeId[])) {
+    const previous = before.nodes[id]
+    const next = after.nodes[id]
+    if (changedPaths(previous, next, []).length) nodes[id] = next ?? null
+  }
+  const pages = changedPaths(before.pages, after.pages, []).length ? after.pages : undefined
+  const { schemaVersion, settings, variables, print, submit, plugins } = after
+  const form = { schemaVersion, settings, variables, print, submit, plugins }
+  const rootChanged = changedPaths(before, after, ['nodes', 'pages']).length > 0
+  if (!Object.keys(nodes).length && !pages && !rootChanged) return
+  return { kind: 'form.restore', nodes, ...(pages && { pages }), ...(rootChanged && { form }) }
 }

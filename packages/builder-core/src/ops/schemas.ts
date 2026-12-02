@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { dataKeySchema, exprSchema, localeSchema, nodeIdSchema, nodeSchema, nodeTypeSchema, pageIdSchema, pageSchema } from '@wrongform/schema'
+import { dataKeySchema, exprSchema, formSchema, localeSchema, nodeIdSchema, nodeSchema, nodeTypeSchema, pageIdSchema, pageSchema } from '@wrongform/schema'
 
 const index = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const identifier = v.string().min(1)
@@ -25,7 +25,11 @@ export const pagePathSchema = v.union([
 ])
 export const formPathSchema = v.tuple([v.enum(['settings', 'print', 'submit'])], segment)
 
+const restoreSettings = formSchema.omit('nodes', 'pages')
+
 export const opSchema = v.json(v.discriminatedUnion('kind', [
+  v.strictObject({ kind: v.literal('form.restore'), nodes: v.record(nodeIdSchema, nodeSchema.nullable()),
+    pages: v.array(pageSchema).min(1).exactOptional(), form: restoreSettings.exactOptional() }),
   v.strictObject({ kind: v.literal('node.insert'), parent: parentRefSchema, index, node: nodeSchema, descendants: v.array(nodeSchema) }),
   v.strictObject({ kind: v.literal('node.delete'), nodeId: nodeIdSchema }),
   v.strictObject({ kind: v.literal('node.move'), nodeId: nodeIdSchema, parent: parentRefSchema, index }),

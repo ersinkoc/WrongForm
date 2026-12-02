@@ -246,7 +246,7 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `POST /api/v1/forms/:id/publish` | `forms:publish` | `{ notes?, expectedDraftRev? }` → yeni FormVersion |
 | `GET /api/v1/forms/:id/versions`, `/versions/:vid` | `forms:read` | Sayfalı sürüm özeti ve değişmez sürüm ayrıntısı |
 | `GET /api/v1/forms/:id/versions/:a/diff/:b` | `forms:read` | İki yayımlanmış sürümün alan, sayfa ve ayar farkları |
-| `POST /api/v1/forms/:id/restore` | `forms:edit` | `{ versionId }` → draft'a op'lar olarak geri yükler |
+| `POST /api/v1/forms/:id/restore` | `forms:read` ve `forms:edit` | `{ versionId, expectedDraftRev }` → `{ rev, restored }` |
 | `POST /api/v1/forms/:id/duplicate` | Kaynakta `forms:read`, hedefte `forms:create` | `{ title, workspaceId }` ile kayıtlı taslaktan yeni form |
 | `GET/POST /api/v1/forms/:id/comments`, `PATCH /api/v1/forms/:id/comments/:cid` | `forms:read` / `forms:comment` | Yorum dizileri ve çözüm durumu |
 | `GET/POST/PATCH/DELETE /api/v1/blocks` | `blocks:manage` | |
@@ -258,6 +258,8 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 Okuma yetkili `GET /api/v1/forms/:id/comments/counts`, `{ total, nodes }` döndürür. Yalnız açık kök yorumlar sayılır. `nodes` alan kimliklerine göre sayı taşır. Gövde ve yazar bilgisi bu yanıta girmez. Bkz. [ADR 0258](../adr/0258-builder-comment-panel.md).
 
 Yanıtlar `{ id, parentId, anchor, anchorUnavailable, authorId, authorName, body, resolvedAt, createdAt }` biçimindedir. `PATCH` kök için `{ resolved: boolean }` alır. Zaten aynı durumdaysa mevcut kayıt döner. Bağlamı kaldırılmış yorumlar listede görünür. Oluşturma ve çözüm değişiklikleri `form.comment_changed` outbox olayında yalnız yorum kimliğini taşır.
+
+Geri yükleme yetkili sürümün farkını tek taslak işlemi olarak yazar. `expectedDraftRev` güncel değilse `409 conflict.stale` döner. İstek `Idempotency-Key` destekler. Aynı şemaya dönüş `restored: false` üretir. Mevcut yayın değişmez. Bkz. [ADR 0261](../adr/0261-atomic-version-restore.md).
 
 Yönetim sürüm karşılaştırması iki yetkili sürüm ayrıntısından salt okunur önizleme oluşturur. Sağ ve sol görünüm kendi kayıtlı şemasını ve sayfa seçimini kullanır. Bkz. [ADR 0259](../adr/0259-readonly-version-previews.md).
 
