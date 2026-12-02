@@ -348,9 +348,9 @@ export function analyzeForm(schema: FormSchema, registry: EngineRegistry): Resul
       for (const item of row.values()) valueDependencies.push(...item.cells ?? [])
       const itemContext = new Map([...context, ['item', rowBinding(row)], ['index', { type: 'number' }]])
       if (repeat) itemContext.set('parent', rowBinding(repeat.row))
-      for (const key of ['itemLabel', 'addLabel']) {
+      for (const [key, scope] of [['itemLabel', itemContext], ['addLabel', context]] as const) {
         const text = textSchema.safeParse(node.props[key])
-        if (text.success) addText(text.data, [...path, 'props', key], itemContext)
+        if (text.success) addText(text.data, [...path, 'props', key], scope)
       }
     }
     if (node.kind === 'field' || node.kind === 'repeat' || node.logic?.value !== undefined) {

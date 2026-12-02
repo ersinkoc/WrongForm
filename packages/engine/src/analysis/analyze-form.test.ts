@@ -82,6 +82,19 @@ test('repeat, variable and remote dependencies bind to the correct scope', () =>
   expect(analysis.order.indexOf('nd_03.value')).toBeLessThan(analysis.order.indexOf('nd_05.value'))
 })
 
+test('allows row variables in the row caption and uses the containing scope for the add button', () => {
+  const rows = ['nd_01', 'nd_02'] as const
+  const formWithCaption = (addLabel: string) => form([
+    field('nd_01', 'total'),
+    repeat('nd_02', 'items', ['nd_03'], { itemLabel: { en: 'Item {{ $index + 1 }}' }, addLabel: { en: addLabel } }),
+    field('nd_03', 'price'),
+  ], [...rows])
+  expect(analyzeForm(formWithCaption('Add item {{ total }}'), registry).success).toBe(true)
+  expect(analyzeForm(formWithCaption('Add item {{ $index }}'), registry).error).toContainEqual(
+    expect.objectContaining({ code: 'expr.unknown_ref', path: ['nodes', 'nd_02', 'props', 'addLabel', 'en', 1] }),
+  )
+})
+
 test('resolves registered field kind and version for each individual node', () => {
   const first = field('nd_01', 'a', undefined, 'test/date')
   const schema = form([

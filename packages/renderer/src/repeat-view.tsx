@@ -48,6 +48,7 @@ export function RepeatView({ node, state, parent, count, title, description, opt
   return <fieldset className={styles.group} disabled={mode !== 'design' && !state.enabled}>
     {title && <legend>{title}</legend>}
     {description && <p>{description}</p>}
+    {mode === 'design' && !node.children.length && <p className={styles.emptySection}>{t('form.emptyRepeat')}</p>}
     {props?.display === 'table' && mode !== 'design'
       ? <Table label={title || t('form.repeatGroup')} rows={rows} columns={columns} getRowKey={row => row.index} />
       : rows.map(row => <fieldset className={styles.repeatItem} key={row.index}>
@@ -58,5 +59,6 @@ export function RepeatView({ node, state, parent, count, title, description, opt
     {edit && count < props.max && <Button className={styles.repeatAction} variant="secondary" onClick={() => engine.addRepeatItem(parent)}>
       <AddIcon width={16} height={16} />{(props.addLabel && engine.interpolate(props.addLabel, parent.slice(0, -1))) || t('form.repeatAdd')}
     </Button>}
+    {mode === 'design' && options.design?.renderContainerEnd?.(node)}
   </fieldset>
 }

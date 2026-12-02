@@ -142,7 +142,7 @@ export function DesignCanvas({ nodes, label, edit, resize, multiplePages, ...vie
         }}
         commit={span => resize(node.id, span)} t={view.t} />
       : undefined,
-    renderSectionEnd: node => <ContainerDropZone id={sectionDropId(node.id)}
+    renderContainerEnd: node => <ContainerDropZone id={sectionDropId(node.id)}
       label={view.t('builder.dropInSection', { section: label(node) })} accept={source => accepts({ container: { node: node.id } }, source)} />,
     renderFrame: (node, frame) => ids.has(node.id)
       ? <NodeDragCard id={node.id} container={'children' in node} withHandle={ids.size > 1 || multiplePages}

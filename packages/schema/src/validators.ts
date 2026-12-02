@@ -205,10 +205,10 @@ export const nodeSchema = v.discriminatedUnion('kind', [fieldNodeSchema, section
 export const repeatPropsSchema = v.strictObject({
   min: nonnegativeInt.max(500).default(0),
   max: nonnegativeInt.max(500).default(50),
-  count: exprSchema.optional(),
-  itemLabel: textSchema.optional(),
-  addLabel: textSchema.optional(),
-  display: v.enum(['cards', 'table']),
+  count: exprSchema.meta({ 'x-wrongform-ui': 'expression' }).optional(),
+  itemLabel: textSchema.meta({ 'x-wrongform-ui': 'localized-text' }).optional(),
+  addLabel: textSchema.meta({ 'x-wrongform-ui': 'localized-text' }).optional(),
+  display: v.enum(['cards', 'table']).default('cards'),
 }).refine(props => props.min <= props.max, 'Repeat minimum exceeds its maximum.')
 
 export const optionSchema = v.strictObject({

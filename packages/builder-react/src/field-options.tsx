@@ -6,7 +6,8 @@ import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, Checkbox, CloseIcon, Combobox, Field, formattingLocale, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
 import { useId, useMemo, useRef, useState } from 'react'
-import { WfxInput } from './wfx-input.js'
+import { WfxField } from './wfx-field.js'
+import type { WfxReferenceProps } from './wfx-field.js'
 
 type Translate = FormViewProps['t']
 type PropertyValue = string | number | boolean | string[] | Option[] | Text
@@ -191,15 +192,13 @@ function TimeZoneOption({ field, value, locale, change, t }: {
   }</Field>
 }
 
-function PropertyControl({ field, value, locale, change, countries, t }: {
+function PropertyControl({ field, value, locale, change, countries, references, highlightReference, count, t }: WfxReferenceProps & {
   readonly field: BuilderProperty
   readonly value: Edit
-  readonly locale: string
   readonly change: (value: Edit) => void
   readonly countries: readonly ChoiceOption[]
-  readonly t: Translate
+  readonly count: boolean
 }) {
-  const expressionInput = useRef<HTMLTextAreaElement>(null)
   if (field.kind === 'currency-list' || field.kind === 'phone-country-list') {
     const selected = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
     return field.kind === 'currency-list'
@@ -226,11 +225,9 @@ function PropertyControl({ field, value, locale, change, countries, t }: {
   if (field.kind === 'choices') {
     return <ChoicesControl field={field} options={choiceListSchema.safeParse(value).data ?? []} locale={locale} change={change} t={t} />
   }
-  if (field.kind === 'expression') return <Field label={optionLabel(field, t)} required={field.required}
-    description={t('builder.expressionOptionHelp')}>{control =>
-      <WfxInput {...control} ref={expressionInput} rows={2} value={String(value)} highlight={String(value).length <= 2_000}
-        onChange={event => change(event.currentTarget.value)} />
-    }</Field>
+  if (field.kind === 'expression') return <WfxField label={optionLabel(field, t)} required={field.required} rows={2}
+    allowEmpty={!field.required} description={t(count ? 'builder.repeatCountHelp' : 'builder.expressionOptionHelp')}
+    locale={locale} t={t} value={String(value)} change={change} references={references} highlightReference={highlightReference} />
   if (field.kind === 'enumList') {
     const items = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
     return <EnumListControl field={field} value={items} change={change} t={t} />
@@ -267,15 +264,13 @@ function sameValue(previous: unknown, value: PropertyValue) {
   return typeof value === 'object' ? JSON.stringify(value) === JSON.stringify(previous) : previous === value
 }
 
-export function FieldOptions({ node, properties, definition, locale, fieldData, checkExpressions, save, t }: {
+export function FieldOptions({ node, properties, definition, locale, fieldData, references, highlightReference, checkExpressions, save, t }: WfxReferenceProps & {
   readonly node: Node
   readonly properties: readonly BuilderProperty[]
   readonly definition: NodeDefinition
-  readonly locale: string
   readonly fieldData: FieldData | undefined
   readonly checkExpressions: (props: Node['props']) => string | undefined
   readonly save: (ops: readonly Op[], label: string) => void
-  readonly t: Translate
 }) {
   const [values, setValues] = useState<Readonly<Record<string, Edit>>>({})
   const [error, setError] = useState<string | null>(null)
@@ -324,6 +319,7 @@ export function FieldOptions({ node, properties, definition, locale, fieldData, 
     setError(null)
   }}>
     {properties.map(field => <PropertyControl key={field.name} field={field} locale={locale} countries={countries} t={t}
+      count={node.kind === 'repeat' && field.name === 'count'} references={references} highlightReference={highlightReference}
       value={Object.hasOwn(values, field.name) ? values[field.name]! : initialValue(field, node.props)}
       change={value => {
         setError(null)

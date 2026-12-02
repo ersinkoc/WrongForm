@@ -1,11 +1,11 @@
 import { newId, nodeTypeSchema, resolveText } from '@wrongform/schema'
-import type { FieldNode, NodeType, Page, SectionNode, Text } from '@wrongform/schema'
+import type { FieldNode, NodeId, NodeType, Page, RepeatNode, SectionNode, Text } from '@wrongform/schema'
 import { catalogProperties } from './catalog-properties.js'
 import type { BuilderProperty } from './catalog-properties.js'
 
 export interface BuilderField {
   readonly id: NodeType
-  readonly kind?: 'field' | 'section'
+  readonly kind?: 'field' | 'section' | 'repeat'
   readonly version: number
   readonly category?: string
   readonly icon?: string
@@ -22,7 +22,7 @@ export function parseBuilderField(entry: Omit<BuilderField, 'id' | 'properties' 
   readonly pii?: boolean | undefined
 }): BuilderField | undefined {
   const type = nodeTypeSchema.safeParse(entry.id)
-  if (!type.success || entry.kind !== undefined && entry.kind !== 'field' && entry.kind !== 'section') return
+  if (!type.success || entry.kind !== undefined && entry.kind !== 'field' && entry.kind !== 'section' && entry.kind !== 'repeat') return
   const properties = catalogProperties(entry.propsSchema)
   return { id: type.data, version: entry.version, label: entry.label, defaultProps: entry.defaultProps,
     ...(entry.kind && { kind: entry.kind }),
@@ -41,18 +41,26 @@ function nodeDefaults(field: BuilderField, locale: string) {
   }
 }
 
+function answerKey(type: NodeType, id: NodeId) {
+  const name = type.split('/').at(-1)?.replace(/[^a-z0-9_]+/giu, '_').toLowerCase() || 'field'
+  return `f_${name.slice(0, 20)}_${id.slice(-12).toLowerCase()}`
+}
+
 export function newBuilderField(field: BuilderField, locale: string): FieldNode {
   const defaults = nodeDefaults(field, locale)
-  const name = field.id.split('/').at(-1)?.replace(/[^a-z0-9_]+/giu, '_').toLowerCase() || 'field'
   return {
     ...defaults, kind: 'field',
-    key: `f_${name.slice(0, 20)}_${defaults.id.slice(-12).toLowerCase()}`,
+    key: answerKey(field.id, defaults.id),
     ...(field.pii && { sensitive: true }),
   }
 }
 
-export function newBuilderNode(field: BuilderField, locale: string): FieldNode | SectionNode {
-  return field.kind === 'section' ? { ...nodeDefaults(field, locale), kind: 'section', children: [] } : newBuilderField(field, locale)
+export function newBuilderNode(field: BuilderField, locale: string): FieldNode | SectionNode | RepeatNode {
+  if (field.kind !== 'section' && field.kind !== 'repeat') return newBuilderField(field, locale)
+  const defaults = nodeDefaults(field, locale)
+  return field.kind === 'repeat'
+    ? { ...defaults, kind: 'repeat', key: answerKey(field.id, defaults.id), children: [] }
+    : { ...defaults, kind: 'section', children: [] }
 }
 
 export function newBuilderPage(): Page {

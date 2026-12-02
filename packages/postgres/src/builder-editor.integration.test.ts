@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.24.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.25.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.1.0', trust: 'core' } as const
 
@@ -162,7 +162,7 @@ async function checkSectionWorkspace(page: Page, canvas: Locator, draft: Locator
 
   const undoDesign = page.getByRole('button', { name: 'Undo', exact: true })
   for (const rev of [4n, 5n, 6n]) {
-    await undoDesign.press('Enter')
+    await undoDesign.click()
     await expect.poll(async () => (await sectionDraft()).rev).toBe(beforeDrag + rev)
   }
   expect((await sectionDraft()).schema.pages[0]?.children).toEqual([contactId, originalId])
@@ -209,7 +209,7 @@ async function checkSectionWorkspace(page: Page, canvas: Locator, draft: Locator
   await outlineHandle.press('Alt+ArrowUp')
   expect((await sectionDraft()).rev).toBe(beforeDrag + 11n)
   for (const rev of [12n, 13n]) {
-    await undoDesign.press('Enter')
+    await undoDesign.click()
     await expect.poll(async () => (await sectionDraft()).rev).toBe(beforeDrag + rev)
   }
   const liftFromOutline = async () => {
@@ -227,7 +227,7 @@ async function checkSectionWorkspace(page: Page, canvas: Locator, draft: Locator
   await browserExpect(outlineHandle).toBeFocused()
   expect((await sectionDraft()).schema.pages[0]?.children).toEqual([originalId, contactId])
   for (const rev of [15n, 16n]) {
-    await undoDesign.press('Enter')
+    await undoDesign.click()
     await expect.poll(async () => (await sectionDraft()).rev).toBe(beforeDrag + rev)
   }
   await browserExpect(outlineChildren.getByRole('button', { name: 'Contact name', exact: true })).toHaveCount(0)
@@ -357,9 +357,118 @@ async function checkLayoutHistory(page: Page, canvas: Locator, remote: ReturnTyp
   expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
 }
 
+async function checkRepeatingGroup(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  const fieldLabel = page.getByRole('textbox', { name: 'Field label', exact: true })
+  await page.getByRole('button', { name: 'Add Number', exact: true }).press('Enter')
+  await fieldLabel.fill('Participant count')
+  await fieldLabel.press('Tab')
+  await page.getByRole('button', { name: 'Add Repeating group', exact: true }).press('Enter')
+  await browserExpect(canvas.getByText('Add the fields to show in each row.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+  await fieldLabel.fill('Participant name')
+  const groupCard = canvas.getByRole('button', { name: 'Select Repeating group', exact: true })
+  await groupCard.click()
+  await browserExpect(saved).toBeVisible()
+  const withName = await savedEditorDraft(remote)
+  const repeat = Object.values(withName.schema.nodes).find(node => node.kind === 'repeat')
+    ?? expect.unreachable('Expected the repeat')
+  const [nameId] = repeat.children
+  expect(nameId && withName.schema.nodes[nameId]).toMatchObject({
+    kind: 'field', label: { en: 'Participant name' },
+  })
+  expect(repeat).toMatchObject({ type: 'core-fields/repeat', key: expect.stringMatching(/^f_repeat_/u), props: { min: 0, max: 50, display: 'cards' } })
+  const countField = Object.values(withName.schema.nodes).find(node => node.label?.en === 'Participant count')
+  if (countField?.kind !== 'field') expect.unreachable('Expected the root count field')
+
+  const drop = canvas.locator(`[data-container-drop="section:${repeat.id}"]`)
+  await drop.scrollIntoViewIfNeeded()
+  const longText = page.getByRole('button', { name: 'Drag Long text to the form', exact: true })
+  await longText.scrollIntoViewIfNeeded()
+  const from = await center(longText)
+  const destination = await center(drop)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(destination.x, destination.y, { steps: 12 })
+  await browserExpect(drop).toHaveAttribute('data-drop-over', 'true')
+  await page.mouse.up()
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(withName.rev + 1n)
+  const original = await savedEditorDraft(remote)
+  expect(original.schema.nodes[repeat.id]).toMatchObject({ children: [nameId, expect.any(String)] })
+  await groupCard.click()
+  const designOptions = page.getByRole('tab', { name: 'Field options', exact: true })
+  await designOptions.press('Enter')
+  const minimum = page.getByRole('spinbutton', { name: 'Minimum', exact: true })
+  const maximum = page.getByRole('spinbutton', { name: 'Maximum', exact: true })
+  const apply = page.getByRole('button', { name: 'Apply options', exact: true })
+  await minimum.fill('3')
+  await maximum.fill('2')
+  await apply.press('Enter')
+  await browserExpect(page.getByRole('alert').filter({ hasText: 'Repeat minimum exceeds its maximum.' })).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(original.rev)
+  await minimum.fill('1')
+  await page.getByRole('combobox', { name: 'Row layout', exact: true }).press('Enter')
+  await page.getByRole('option', { name: 'Table', exact: true }).press('Enter')
+  await page.getByRole('textbox', { name: 'Row label', exact: true }).fill('Participant {{ $index + 1 }}')
+  await page.getByRole('textbox', { name: 'Add button label', exact: true }).fill('Add participant')
+  await apply.press('Enter')
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(original.rev + 1n)
+  expect((await savedEditorDraft(remote)).schema.nodes[repeat.id]?.props).toMatchObject({
+    min: 1, max: 2, display: 'table', itemLabel: { en: 'Participant {{ $index + 1 }}' }, addLabel: { en: 'Add participant' },
+  })
+
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  const table = preview.getByRole('table', { name: 'Repeating group', exact: true })
+  const first = table.getByRole('row', { name: /^Participant 1/u })
+  const second = table.getByRole('row', { name: /^Participant 2/u })
+  const add = preview.getByRole('button', { name: 'Add participant', exact: true })
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  await browserExpect(first).toBeVisible()
+  await browserExpect(second).toHaveCount(0)
+  await first.getByRole('textbox', { name: 'Participant name', exact: true }).fill('Ada')
+  await add.click()
+  await browserExpect(add).toHaveCount(0)
+  await second.getByRole('textbox', { name: 'Participant name', exact: true }).fill('Bea')
+  await second.getByRole('button', { name: 'Remove Participant 2', exact: true }).press('Enter')
+  await browserExpect(add).toBeVisible()
+  await browserExpect(first.getByRole('textbox', { name: 'Participant name', exact: true })).toHaveValue('Ada')
+  await browserExpect(first.getByRole('button', { name: 'Remove Participant 1', exact: true })).toHaveCount(0)
+
+  await page.getByRole('tab', { name: 'Design', exact: true }).click()
+  await groupCard.click()
+  await designOptions.press('Enter')
+  const count = page.getByRole('textbox', { name: 'Number of rows', exact: true })
+  await count.fill("'wrong type'")
+  await apply.press('Enter')
+  await browserExpect(page.getByRole('alert').filter({ hasText: 'Number of rows' })).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(original.rev + 1n)
+  await count.clear()
+  await count.press('Control+Space')
+  await page.getByRole('menuitem', { name: /Participant count/u }).press('Enter')
+  await browserExpect(count).toHaveValue(countField.key)
+  await apply.press('Enter')
+  await expect.poll(async () => (await savedEditorDraft(remote)).rev).toBe(original.rev + 2n)
+  const check = await remote.checkDraft(AbortSignal.timeout(10_000))
+  expect(check).toMatchObject({ success: true, data: { valid: true } })
+
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  const participants = preview.getByRole('spinbutton', { name: 'Participant count', exact: true })
+  await participants.fill('2')
+  const name = second.getByRole('textbox', { name: 'Participant name', exact: true })
+  await name.fill('Restore this answer')
+  await participants.fill('1')
+  await browserExpect(second).toHaveCount(0)
+  await participants.fill('2')
+  await browserExpect(name).toHaveValue('Restore this answer')
+  await browserExpect(add).toHaveCount(0)
+  await browserExpect(preview.getByRole('button', { name: /^Remove Participant/u })).toHaveCount(0)
+  expect((await savedEditorDraft(remote)).rev).toBe(original.rev + 2n)
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
+  ['production', 'repeats'], ['vite', 'repeats'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -450,6 +559,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'layout history') {
             await checkLayoutHistory(page, canvas, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'repeats') {
+            await checkRepeatingGroup(page, canvas, draft, remote)
             expect(errors).toEqual([])
             return
           }
@@ -654,9 +768,10 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           await innerGroup.getByRole('button', { name: 'Remove condition 2', exact: true }).press('Enter')
           await browserExpect(innerGroup).toHaveCount(0)
           await browserExpect(secondCondition.getByRole('button', { name: 'Invert condition', exact: true })).toHaveAttribute('aria-pressed', 'true')
-          await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+          const undoCompound = page.getByRole('button', { name: 'Undo', exact: true })
+          await undoCompound.click()
           await expect.poll(revision).toBe(beforeCompoundRule + 3n)
-          await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+          await undoCompound.click()
           await expect.poll(revision).toBe(beforeCompoundRule + 4n)
           const beforeConditionalRequired = await revision()
           await canvas.getByRole('button', { name: 'Select Long text', exact: true }).click()

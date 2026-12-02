@@ -1,5 +1,5 @@
 export { matchSafePattern, standardFunctions } from '@wrongform/engine'
-export { currencyFractionDigits, moneySchema, optionSchema, resolveText, sectionPropsSchema, textSchema } from '@wrongform/schema'
+export { currencyFractionDigits, moneySchema, optionSchema, repeatPropsSchema, resolveText, sectionPropsSchema, textSchema } from '@wrongform/schema'
 export type { Money } from '@wrongform/schema'
 export * from './runtime.js'
 export * from './builder.js'

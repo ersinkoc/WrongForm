@@ -16,13 +16,14 @@ export interface WfxReferenceProps {
   readonly t: FormViewProps['t']
 }
 
-export function WfxField({ value, label, description, error, rows = 4, allowEmpty, actions, change, locale, references, highlightReference, t }: WfxReferenceProps & {
+export function WfxField({ value, label, description, error, rows = 4, allowEmpty, required = false, actions, change, locale, references, highlightReference, t }: WfxReferenceProps & {
   readonly value: string
   readonly label: string
   readonly description?: string | undefined
   readonly error?: string | undefined
   readonly rows?: number
   readonly allowEmpty?: boolean
+  readonly required?: boolean
   readonly actions?: ReactNode
   readonly change: (value: string) => void
 }) {
@@ -64,7 +65,7 @@ export function WfxField({ value, label, description, error, rows = 4, allowEmpt
   }
 
   return <div className="grid min-w-0 gap-2">
-    <Field label={label} error={feedback} description={description}>
+    <Field label={label} error={feedback} description={description} required={required}>
       {control => <WfxInput {...control} ref={input} value={value} rows={rows} highlight={issue?.code !== 'expr.too_long'}
         aria-keyshortcuts="Control+Space" onChange={event => change(event.currentTarget.value)} onKeyDown={event => {
           if (event.code !== 'Space' || !event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return

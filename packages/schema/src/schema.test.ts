@@ -53,6 +53,8 @@ test('contribution schemas support value objects, repeat limits and choice sourc
   expect(valueSchema.safeParse([null]).success).toBe(false)
   expect(repeatPropsSchema.safeParse({ min: 2, max: 1, display: 'table' }).success).toBe(false)
   expect(repeatPropsSchema.safeParse({ min: 1, max: 10, display: 'cards' }).success).toBe(true)
+  expect(repeatPropsSchema.parse({})).toEqual({ min: 0, max: 50, display: 'cards' })
+  expect(repeatPropsSchema.safeParse({ min: 0, max: 501 }).success).toBe(false)
   expect(choicePropsSchema.safeParse({
     optionsSource: { kind: 'dataset', datasetKey: 'cities', valueColumn: 'id', labelColumn: 'name' },
   }).success).toBe(true)

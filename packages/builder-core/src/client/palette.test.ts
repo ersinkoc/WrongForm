@@ -36,6 +36,18 @@ test('makes independent empty section nodes with catalog presentation settings',
   expect(first.props).not.toBe(second.props)
 })
 
+test('creates a repeat with a unique scoped answer key and editable catalog defaults', () => {
+  const entry = { id: 'core-fields/repeat', kind: 'repeat', version: 1, label: { en: 'Repeating group', tr: 'Tekrarlanan grup' },
+    defaultProps: { min: 0, max: 50, display: 'cards' } }
+  const repeat = parseBuilderField(entry) ?? expect.unreachable('Expected the repeat contribution')
+  const first = newBuilderNode(repeat, 'tr')
+  const second = newBuilderNode(repeat, 'en')
+  expect(first).toMatchObject({ kind: 'repeat', key: expect.stringMatching(/^f_repeat_/u), children: [],
+    label: { tr: 'Tekrarlanan grup' }, props: entry.defaultProps })
+  expect(second).toMatchObject({ kind: 'repeat', key: expect.stringMatching(/^f_repeat_/u), children: [] })
+  expect('key' in first && 'key' in second && first.key !== second.key).toBe(true)
+})
+
 test('describes supported catalog options and skips unsupported or unsafe properties', () => {
   const field = parseBuilderField({
     id: 'core-fields/number', version: 1, label: { en: 'Number' }, defaultProps: {},

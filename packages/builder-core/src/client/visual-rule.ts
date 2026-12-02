@@ -174,8 +174,9 @@ export function validateFieldRule(
 
 export function invalidFieldExpression(schema: FormSchema, target: NodeId, props: FieldNode['props'], registry: EngineRegistry): string | undefined {
   const node = schema.nodes[target]
-  if (node?.kind !== 'field') return
-  const changed = Object.keys(registry.fields.get(node.type)?.expressions ?? {}).filter(key => props[key] !== node.props[key])
+  if (node?.kind !== 'field' && node?.kind !== 'repeat') return
+  const options = node.kind === 'repeat' ? ['count', 'itemLabel', 'addLabel'] : Object.keys(registry.fields.get(node.type)?.expressions ?? {})
+  const changed = options.filter(key => props[key] !== node.props[key])
   if (!changed.length) return
   const analysis = analyzeForm({ ...schema, nodes: { ...schema.nodes, [target]: { ...node, props } } }, registry)
   if (analysis.success) return

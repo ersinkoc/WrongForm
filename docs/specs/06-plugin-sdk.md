@@ -150,6 +150,8 @@ interface BlockDef { name: string; label: Text; category: string; fragment: Bloc
 
 Paylaşılan tanım yardımcıları vld şemalarının props, değer ve parametre çıktı tiplerini taşır. `kind: 'field'` kaydı değer şemasını gerektirir. İfade fonksiyonu imzası ve alan doğrulama bağlamı engine'in public tiplerinden gelir. Veri kaynağı ve uzak validator çağrıları tenant, dil ve iptal sinyali alır.
 
+İstemci girişi `kind: 'repeat'` katkıları için `repeatPropsSchema` sunar. Motor satır sayısını, satır içi kapsamı ve toplama yolunu yönetir.
+
 ## 4. Contribution registry'leri
 
 | Registry | Entry | Kayıt | Tanım |

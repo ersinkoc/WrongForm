@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import { DraggableField } from './canvas.js'
 import { FieldOptions } from './field-options.js'
 import { Outline } from './outline.js'
+import type { WfxReferenceProps } from './wfx-field.js'
 import styles from './builder.module.css'
 
 type Translate = FormViewProps['t']
@@ -131,17 +132,15 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, properties, definition, logic, fieldData, checkExpressions, save, t }: {
+export function Inspector({ node, label, locale, properties, definition, logic, fieldData, references, highlightReference, checkExpressions, save, t }: WfxReferenceProps & {
   readonly node: Node | undefined
   readonly label: string
-  readonly locale: string
   readonly properties: readonly BuilderProperty[] | undefined
   readonly definition: NodeDefinition | undefined
   readonly logic: ReactNode
   readonly fieldData: FieldData | undefined
   readonly checkExpressions: (props: Node['props']) => string | undefined
   readonly save: (ops: readonly Op[], label: string) => void
-  readonly t: Translate
 }) {
   if (!node) return <div className={styles.inspectorEmpty}>
     <span className={styles.fieldIcon}><FileIcon width={19} height={19} /></span>
@@ -168,6 +167,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   </div>
   const options = properties?.length && definition
     ? <FieldOptions node={node} properties={properties} definition={definition} locale={locale} fieldData={fieldData}
+      references={references} highlightReference={highlightReference}
       checkExpressions={checkExpressions} save={save} t={t} />
     : null
   return options || logic ? <Tabs.Root key={node.id} defaultValue="general">

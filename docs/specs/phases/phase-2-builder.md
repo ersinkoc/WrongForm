@@ -723,7 +723,7 @@ interface AiProviderDef {
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum
-- Bağımlılık: P2-T07a, P2-T07b1
+- Bağımlılık: P2-T07a, P2-T07b1, P2-T07b2
 - Referans: `04 §6.1, §7`
 - Dosyalar: `plugins/core-fields/src/types/{section,repeat,file,image,signature,drawing,address,hidden,computed}.tsx`, `plugins/core-display/*`, `plugins/core-validators/*`
 - İş: section, repeat (kart/tablo, ekle/sil/sırala), medya tiplerinin tasarım modu ve salt okunur görünümü (gerçek yükleme Faz 3), imza ve çizim tuvali (yerel önizleme), adres (ülke formatı registry'den), hidden, computed; display tipleri; validator'lar: `min-length`, `max-length`, `min`, `max`, `pattern` (regex güvenliği), `email-domain`, `expr` (ifade tabanlı), `unique-in-repeat`, `date-range`, `file-type`, `file-size`.
@@ -737,6 +737,15 @@ interface AiProviderDef {
 - İş: Bölümü paletten ekle, çerçeveyi ve açılır görünümü ayarlardan düzenle. Seçili bölüm bağlamında paletten eklenen alanları bölüme yerleştir.
 - Kabul kriterleri: Başlık, açıklama ve çocuk alanlar önizlemede görünür. Açılır bölüm klavyeyle kapanır ve doğrulama hatasında açılır. Düzenleyicide ekleme, çoğaltma ve geri alma bölüm ağacını korur. Kayıt yolunda ek bölüm anahtarı bulunmaz.
 - Doğrulama: SDK API raporu, 15 hedef test, eklenti conformance, dört Chromium senaryosu ve `pnpm verify --maxWorkers=2` ile 1.531 test geçti. Üretim ve Vite PostgreSQL senaryoları iki çocuk alan eklemeyi, bölümü çoğaltıp geri almayı, yeniden yüklemeyi, önizlemede klavye ve 390 piksel görünümü sınadı. Renderer testi kapalı bölümün hatada açıldığını ve alan cevabının kendi yolunda kaldığını doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07b2 — Tekrarlanan grubu kur ve ayarla
+- [x] Durum
+- Bağımlılık: P2-T07b1, P2-T08, P2-T09a
+- Referans: `04 §6.1, §7`, `06 §3.1`, ADR 0150 ve ADR 0229
+- Dosyalar: core-fields repeat, schema ve SDK, palet ve tuval yerleşimi, renderer repeat, çeviriler ve tarayıcı senaryosu
+- İş: Paletten tekrarlanan grup ekle. Alanları örnek satırın içine yerleştir. Satır sınırlarını, kart veya tabloyu, etiketleri ve dinamik satır sayısını ayarla.
+- Kabul kriterleri: Grup ve çocukları yayın denetiminden geçer. Geçersiz sınır veya ifade taslak revizyonu üretmez. Önizleme ekleme ve silmeyi sınırlar. Dinamik sayıyı azaltıp geri artırmak yazılan satır yanıtını korur.
+- Doğrulama: SDK API raporu, core-fields conformance, `pnpm verify --maxWorkers=2` ile 1.545 test ve üretim/Vite kipinde sekiz Chromium/PostgreSQL koşusu geçti. Tarayıcı denetimi palet tıklamasını ve sürüklemeyi, sınır hatası, satır etiketleri, sayısal başvuru, yayın denetimi ve gizli satır yanıtının geri gelmesini sınadı. Eski geri alma testi düğmenin etkinleşmesini bekleyecek şekilde düzeltildi. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [x] Durum

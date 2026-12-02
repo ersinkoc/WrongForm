@@ -1,4 +1,4 @@
-import type { Node, NodeId, SectionNode } from '@wrongform/schema'
+import type { ContainerNode, Node, NodeId } from '@wrongform/schema'
 import { Badge, FileIcon, IconButton, UsersIcon } from '@wrongform/ui'
 import type { ReactNode } from 'react'
 import type { FormViewProps } from '../form-view.js'
@@ -13,7 +13,7 @@ export interface FormDesignOptions {
   readonly renderHandles?: (node: Node) => ReactNode
   readonly layoutFor?: (node: Node) => Node['layout'] | undefined
   readonly renderFrame?: (node: Node, frame: (moveHandle?: ReactNode) => ReactNode) => ReactNode
-  readonly renderSectionEnd?: (section: SectionNode) => ReactNode
+  readonly renderContainerEnd?: (node: ContainerNode) => ReactNode
   readonly onSelect?: (nodeId: NodeId, mode: 'replace' | 'add' | 'toggle') => void
 }
 

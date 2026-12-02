@@ -277,8 +277,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }
 
   function addFromPalette(field: BuilderField) {
-    const group = selected?.kind === 'section' ? selected : selected && pageNodes.find(({ node }) =>
-      node.kind === 'section' && node.children.includes(selected.id))?.node
+    const group = selected && ('children' in selected ? selected : pageNodes.find(({ node }) =>
+      'children' in node && node.children.includes(selected.id))?.node)
     add(field, field.kind === 'section' || !group ? undefined : { container: { node: group.id } })
   }
 
@@ -372,6 +372,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     }} />
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}
     properties={properties} definition={definition} logic={logic} fieldData={engineRegistry.fieldData}
+    references={() => ruleReferences(store.getSnapshot().schema, selected?.id, engineRegistry)} highlightReference={setReferencedField}
     checkExpressions={props => selected ? invalidFieldExpression(store.getSnapshot().schema, selected.id, props, engineRegistry) : undefined}
     save={save} t={t} />
   const actions = (compact: boolean) => <FieldActions enabled={edit && Boolean(selected)} act={actOnField} t={t}

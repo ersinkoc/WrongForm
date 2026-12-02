@@ -198,6 +198,8 @@ Repeat içindeki ifadeler `$item.<key>` ile aynı öğenin değerlerine, `$index
 
 `count` ile dinamik alan üretimi: `child_count` sayısı değiştiğinde öğe sayısı ayarlanır. Azalmada fazla öğeler silinmez, "gizli" işaretlenir (kullanıcı geri artırırsa veri geri gelir); gönderimde atılır.
 
+Paletten eklenen grup 0–50 satır ve kart görünümüyle başlar. Düzenleyicide içerik bir örnek satırda seçilir ve yerleştirilir. Alan seçenekleri sınırları, görünümü, satır ve ekleme etiketlerini, varsa satır sayısı ifadesini birlikte doğrular. Satır etiketi kendi satır kapsamını, ekleme etiketi grubun dış kapsamını kullanır. Bkz. [ADR 0229](../adr/0229-configure-repeating-groups.md).
+
 ### 6.2 Seçenekli alanlar
 
 ```ts
