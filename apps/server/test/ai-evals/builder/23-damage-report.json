@@ -1,0 +1,27 @@
+{
+  "id": "23-damage-report",
+  "locale": "tr",
+  "mode": "single",
+  "prompt": "Hasar kaydı oluştur. Hasar var (damaged) onay kutusu ekle. damaged true ise Hasar açıklaması (damage_note) uzun metin alanını göster.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Hasar kaydı",
+        "fields": [
+          {
+            "key": "damaged",
+            "type": "checkbox",
+            "label": "Hasar var"
+          },
+          {
+            "key": "damage_note",
+            "type": "textarea",
+            "label": "Hasar açıklaması",
+            "visible": "damaged == true"
+          }
+        ]
+      }
+    ]
+  }
+}

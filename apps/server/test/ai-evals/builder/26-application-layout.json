@@ -1,0 +1,35 @@
+{
+  "id": "26-application-layout",
+  "locale": "tr",
+  "mode": "single",
+  "prompt": "Başvuru sayfası oluştur. Ad (first_name) ve Soyad (last_name) iki kısa metin alanı yan yana altışar kolon olsun. E-posta (email) e-posta türünde tam satır ve zorunlu olsun.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Başvuru",
+        "fields": [
+          {
+            "key": "first_name",
+            "type": "text",
+            "label": "Ad",
+            "span": 6
+          },
+          {
+            "key": "last_name",
+            "type": "text",
+            "label": "Soyad",
+            "span": 6
+          },
+          {
+            "key": "email",
+            "type": "email",
+            "label": "E-posta",
+            "span": 12,
+            "required": true
+          }
+        ]
+      }
+    ]
+  }
+}

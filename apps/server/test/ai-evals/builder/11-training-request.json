@@ -1,0 +1,38 @@
+{
+  "id": "11-training-request",
+  "locale": "en",
+  "mode": "wizard",
+  "prompt": "Build a wizard with Course then Requester. Course has required Course name (course_name) and Number of seats (seats) as a number. Requester has required Work email (work_email) as email.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Course",
+        "fields": [
+          {
+            "key": "course_name",
+            "type": "text",
+            "label": "Course name",
+            "required": true
+          },
+          {
+            "key": "seats",
+            "type": "number",
+            "label": "Number of seats"
+          }
+        ]
+      },
+      {
+        "title": "Requester",
+        "fields": [
+          {
+            "key": "work_email",
+            "type": "email",
+            "label": "Work email",
+            "required": true
+          }
+        ]
+      }
+    ]
+  }
+}

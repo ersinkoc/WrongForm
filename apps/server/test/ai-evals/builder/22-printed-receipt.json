@@ -1,0 +1,22 @@
+{
+  "id": "22-printed-receipt",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Print details with short text Reference (reference). Turn on the QR code in the printed form settings.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Print details",
+        "fields": [
+          {
+            "key": "reference",
+            "type": "text",
+            "label": "Reference"
+          }
+        ]
+      }
+    ],
+    "showQr": true
+  }
+}

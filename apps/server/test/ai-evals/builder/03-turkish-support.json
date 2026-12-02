@@ -1,0 +1,28 @@
+{
+  "id": "03-turkish-support",
+  "locale": "tr",
+  "mode": "single",
+  "prompt": "Destek talebi başlıklı bir sayfa oluştur. Konu (subject) kısa metin ve Açıklama (details) uzun metin olsun. İkisi de zorunlu.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Destek talebi",
+        "fields": [
+          {
+            "key": "subject",
+            "type": "text",
+            "label": "Konu",
+            "required": true
+          },
+          {
+            "key": "details",
+            "type": "textarea",
+            "label": "Açıklama",
+            "required": true
+          }
+        ]
+      }
+    ]
+  }
+}

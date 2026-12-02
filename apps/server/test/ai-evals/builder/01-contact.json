@@ -1,0 +1,28 @@
+{
+  "id": "01-contact",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build a contact form on a page titled Contact. Add required short text Full name (full_name) and required email Email (email).",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Contact",
+        "fields": [
+          {
+            "key": "full_name",
+            "type": "text",
+            "label": "Full name",
+            "required": true
+          },
+          {
+            "key": "email",
+            "type": "email",
+            "label": "Email",
+            "required": true
+          }
+        ]
+      }
+    ]
+  }
+}

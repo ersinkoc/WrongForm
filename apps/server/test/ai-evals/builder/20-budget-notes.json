@@ -1,0 +1,28 @@
+{
+  "id": "20-budget-notes",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Budget. Ask for numeric Estimated cost (cost). Show long text Justification (justification) only if cost is at least 5000. Make its required rule the same condition.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Budget",
+        "fields": [
+          {
+            "key": "cost",
+            "type": "number",
+            "label": "Estimated cost"
+          },
+          {
+            "key": "justification",
+            "type": "textarea",
+            "label": "Justification",
+            "visible": "cost >= 5000",
+            "required": "cost >= 5000"
+          }
+        ]
+      }
+    ]
+  }
+}

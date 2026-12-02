@@ -1,0 +1,32 @@
+{
+  "id": "18-meeting",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Meeting request. Collect required date Requested date (requested_date), numeric Attendees (attendees), and long text Agenda (agenda).",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Meeting request",
+        "fields": [
+          {
+            "key": "requested_date",
+            "type": "date",
+            "label": "Requested date",
+            "required": true
+          },
+          {
+            "key": "attendees",
+            "type": "number",
+            "label": "Attendees"
+          },
+          {
+            "key": "agenda",
+            "type": "textarea",
+            "label": "Agenda"
+          }
+        ]
+      }
+    ]
+  }
+}

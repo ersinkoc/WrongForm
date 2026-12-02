@@ -1,0 +1,31 @@
+{
+  "id": "25-delivery",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Delivery. Use radio Method (delivery_method) with collection and courier. Show short text Tracking number (tracking_number) only if delivery_method equals courier.",
+  "scriptedRetry": "exhausted",
+  "expected": {
+    "pages": [
+      {
+        "title": "Delivery",
+        "fields": [
+          {
+            "key": "delivery_method",
+            "type": "radio",
+            "label": "Method",
+            "options": [
+              "collection",
+              "courier"
+            ]
+          },
+          {
+            "key": "tracking_number",
+            "type": "text",
+            "label": "Tracking number",
+            "visible": "delivery_method == 'courier'"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "12-inventory-slot",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Inventory. Put short text Asset ID (asset_id) and numeric Quantity (quantity) beside each other at six columns each.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Inventory",
+        "fields": [
+          {
+            "key": "asset_id",
+            "type": "text",
+            "label": "Asset ID",
+            "span": 6
+          },
+          {
+            "key": "quantity",
+            "type": "number",
+            "label": "Quantity",
+            "span": 6
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "19-support-channel",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Support intake. Add radio Channel (channel) with chat and email. Show format-checked email Reply address (reply_address) only when channel equals email.",
+  "scriptedRetry": "first",
+  "expected": {
+    "pages": [
+      {
+        "title": "Support intake",
+        "fields": [
+          {
+            "key": "channel",
+            "type": "radio",
+            "label": "Channel",
+            "options": [
+              "chat",
+              "email"
+            ]
+          },
+          {
+            "key": "reply_address",
+            "type": "email",
+            "label": "Reply address",
+            "visible": "channel == 'email'"
+          }
+        ]
+      }
+    ]
+  }
+}

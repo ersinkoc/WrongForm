@@ -1,0 +1,27 @@
+{
+  "id": "06-manager-approval",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Purchase request. Collect numeric Total (total). Show long text Approval note (approval_note) when total exceeds 1000.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Purchase request",
+        "fields": [
+          {
+            "key": "total",
+            "type": "number",
+            "label": "Total"
+          },
+          {
+            "key": "approval_note",
+            "type": "textarea",
+            "label": "Approval note",
+            "visible": "total > 1000"
+          }
+        ]
+      }
+    ]
+  }
+}

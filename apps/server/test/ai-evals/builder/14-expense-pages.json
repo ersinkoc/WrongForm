@@ -1,0 +1,36 @@
+{
+  "id": "14-expense-pages",
+  "locale": "tr",
+  "mode": "wizard",
+  "prompt": "Masraf talebi için iki sayfa oluştur. Talep sayfasında Tutar (amount) sayı, Tarih (expense_date) tarih olsun. Onay sayfasında Açıklama (note) uzun metin olsun.",
+  "scriptedRetry": "second",
+  "expected": {
+    "pages": [
+      {
+        "title": "Talep",
+        "fields": [
+          {
+            "key": "amount",
+            "type": "number",
+            "label": "Tutar"
+          },
+          {
+            "key": "expense_date",
+            "type": "date",
+            "label": "Tarih"
+          }
+        ]
+      },
+      {
+        "title": "Onay",
+        "fields": [
+          {
+            "key": "note",
+            "type": "textarea",
+            "label": "Açıklama"
+          }
+        ]
+      }
+    ]
+  }
+}

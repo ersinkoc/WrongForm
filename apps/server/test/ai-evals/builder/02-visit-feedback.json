@@ -1,0 +1,30 @@
+{
+  "id": "02-visit-feedback",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Visit feedback. Ask for Rating (visit_rating), a 1 to 5 star rating, and optional long text Comments (comments).",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Visit feedback",
+        "fields": [
+          {
+            "key": "visit_rating",
+            "type": "rating",
+            "label": "Rating",
+            "props": {
+              "max": 5
+            }
+          },
+          {
+            "key": "comments",
+            "type": "textarea",
+            "label": "Comments",
+            "required": false
+          }
+        ]
+      }
+    ]
+  }
+}

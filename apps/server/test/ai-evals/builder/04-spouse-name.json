@@ -1,0 +1,31 @@
+{
+  "id": "04-spouse-name",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Family details. Use radio Marital status (marital_status) with values single and married. Ask for short text Spouse name (spouse_name) only when marital_status equals married.",
+  "scriptedRetry": "first",
+  "expected": {
+    "pages": [
+      {
+        "title": "Family details",
+        "fields": [
+          {
+            "key": "marital_status",
+            "type": "radio",
+            "label": "Marital status",
+            "options": [
+              "single",
+              "married"
+            ]
+          },
+          {
+            "key": "spouse_name",
+            "type": "text",
+            "label": "Spouse name",
+            "visible": "marital_status == 'married'"
+          }
+        ]
+      }
+    ]
+  }
+}

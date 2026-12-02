@@ -1,0 +1,33 @@
+{
+  "id": "24-new-hire",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Onboarding with a section titled Employment details. In the section add required short text Job title (job_title), date Start date (start_date), and short text Manager (manager).",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Onboarding",
+        "fields": [
+          {
+            "key": "job_title",
+            "type": "text",
+            "label": "Job title",
+            "required": true
+          },
+          {
+            "key": "start_date",
+            "type": "date",
+            "label": "Start date"
+          },
+          {
+            "key": "manager",
+            "type": "text",
+            "label": "Manager"
+          }
+        ],
+        "section": "Employment details"
+      }
+    ]
+  }
+}

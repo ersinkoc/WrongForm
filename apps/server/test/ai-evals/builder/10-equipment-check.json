@@ -1,0 +1,41 @@
+{
+  "id": "10-equipment-check",
+  "locale": "en",
+  "mode": "wizard",
+  "prompt": "Build a three-page wizard. Equipment has short Equipment ID (equipment_id). Inspection has Date (inspection_date) as a date. Notes has long Notes (notes).",
+  "scriptedRetry": "first",
+  "expected": {
+    "pages": [
+      {
+        "title": "Equipment",
+        "fields": [
+          {
+            "key": "equipment_id",
+            "type": "text",
+            "label": "Equipment ID"
+          }
+        ]
+      },
+      {
+        "title": "Inspection",
+        "fields": [
+          {
+            "key": "inspection_date",
+            "type": "date",
+            "label": "Date"
+          }
+        ]
+      },
+      {
+        "title": "Notes",
+        "fields": [
+          {
+            "key": "notes",
+            "type": "textarea",
+            "label": "Notes"
+          }
+        ]
+      }
+    ]
+  }
+}

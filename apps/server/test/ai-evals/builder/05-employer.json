@@ -1,0 +1,27 @@
+{
+  "id": "05-employer",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Employment. Add a checkbox Currently employed (employed). Show short text Employer name (employer) only when employed equals true.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Employment",
+        "fields": [
+          {
+            "key": "employed",
+            "type": "checkbox",
+            "label": "Currently employed"
+          },
+          {
+            "key": "employer",
+            "type": "text",
+            "label": "Employer name",
+            "visible": "employed == true"
+          }
+        ]
+      }
+    ]
+  }
+}

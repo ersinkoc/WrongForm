@@ -1,0 +1,28 @@
+{
+  "id": "17-consent",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Consent with a required checkbox I agree (consent) and required date Signed on (signed_on).",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Consent",
+        "fields": [
+          {
+            "key": "consent",
+            "type": "checkbox",
+            "label": "I agree",
+            "required": true
+          },
+          {
+            "key": "signed_on",
+            "type": "date",
+            "label": "Signed on",
+            "required": true
+          }
+        ]
+      }
+    ]
+  }
+}

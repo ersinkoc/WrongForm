@@ -1,0 +1,27 @@
+{
+  "id": "13-contact-group",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Inquiry. Create a section titled Contact information that contains short text Name (name) and an email Reply email (reply_email).",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Inquiry",
+        "fields": [
+          {
+            "key": "name",
+            "type": "text",
+            "label": "Name"
+          },
+          {
+            "key": "reply_email",
+            "type": "email",
+            "label": "Reply email"
+          }
+        ],
+        "section": "Contact information"
+      }
+    ]
+  }
+}

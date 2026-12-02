@@ -1,0 +1,27 @@
+{
+  "id": "08-remote-work",
+  "locale": "tr",
+  "mode": "single",
+  "prompt": "Uzaktan çalışma başlıklı sayfada Uzaktan çalışılacak (remote) onay kutusu olsun. Yalnız remote true ise çalışma yeri için Konum (location) kısa metnini göster.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Uzaktan çalışma",
+        "fields": [
+          {
+            "key": "remote",
+            "type": "checkbox",
+            "label": "Uzaktan çalışılacak"
+          },
+          {
+            "key": "location",
+            "type": "text",
+            "label": "Konum",
+            "visible": "remote == true"
+          }
+        ]
+      }
+    ]
+  }
+}

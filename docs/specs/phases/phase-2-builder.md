@@ -1846,7 +1846,7 @@ interface AiProviderDef {
 - [ ] Durum
 - Bağımlılık: P2-T16, P2-T13, P2-T17a, P2-T17b, P2-T17c, P2-T17d, P2-T17e, P2-T17f, P2-T17g
 - Referans: §2.12
-- Dosyalar: `packages/builder-core/src/ai/{context,tool-schema,temp-ids}.ts`, `apps/server/src/services/ai/builder-loop.ts`, `packages/builder-react/src/ai/{generate-dialog,command-k,chat-panel,ghost-review}.tsx`
+- Dosyalar: `packages/builder-core/src/ai/{context,tool-schema,temp-ids}.ts`, `apps/server/src/services/ai/builder-loop.ts`, `apps/admin/src/pages/forms/ai-generation.tsx`, `packages/builder-react/src/ai/{edit-command,chat,ghost-review,draft-review}.tsx`
 - İş: `describeForm`, tip kataloğu bağlamı, `propose_changes` aracı, geçici id eşleme, doğrulama döngüsü, SSE uçları, sıfırdan üretim, Cmd+K, sohbet, hayalet inceleme ve op bazında kabul.
 - Kabul kriterleri: 30 komutluk eval seti (`apps/server/test/ai-evals/builder/*.json`: istek + beklenen özellikler, ör. "evliyse eş adı sorulsun" → `spouse_name` alanı + doğru `visible` ifadesi). Referans modelde ilk denemede geçerli çıktı oranı ≥ %80, 3 deneme içinde ≥ %95; sonuçlar CI artefaktı olarak raporlanır (CI'yı kırmaz, eşik altı uyarı).
 
@@ -1984,9 +1984,24 @@ interface AiProviderDef {
 
 ### P2-T17g — Builder AI eval raporu
 - [ ] Durum
+- Bağımlılık: P2-T17d, P2-T17e, P2-T17f, P2-T17g1, P2-T17g2
+- Referans: §2.12, P2-T17 kabul kriterleri, ADR 0299
+- İş: 30 komutun çıktı beklentilerini ve ilk ile en çok üç denemedeki başarı oranlarını raporla.
+
+### P2-T17g1 — Otuz istem ve tekrarlanabilir değerlendirme
+- [x] Durum
 - Bağımlılık: P2-T17d, P2-T17e, P2-T17f
-- Referans: §2.12, P2-T17 kabul kriterleri
-- İş: 30 komutun çıktı beklentilerini ve 1. ile 3. deneme başarı oranlarını raporla.
+- Referans: §2.12, ADR 0299
+- Dosyalar: `apps/server/test/ai-evals/builder/*.json`, sunucu değerlendirme yardımcıları ve testleri
+- İş: 30 sentetik istemi form yapısı ve kural beklentileriyle denetle. Programlanmış sonuçlar gerçek öneri doğrulama döngüsünden geçsin.
+- Kabul kriterleri: Başarılı öneri, düzeltme, son denemede ret ve anlamsal uyuşmazlık raporda ayırt edilir.
+- Doğrulama: Otuz programlanmış komut gerçek doğrulama döngüsünden geçti. İlk deneme ve en çok üç deneme sayıları, beklenen ret ve yanlış etiket karşılaştırıldı. `pnpm verify --maxWorkers=2` ile 1.698 test ve SDK API denetimi geçti.
+
+### P2-T17g2 — Referans sağlayıcı ölçümü ve CI artefaktı
+- [ ] Durum
+- Bağımlılık: P2-T17g1
+- Referans: §2.12, `07 §4.8`, ADR 0299
+- İş: Yapılandırılmış test kuruluşundan referans sağlayıcıyı ölç ve JSON raporunu CI artefaktına al. Eksik yapılandırma veya eşik sonuçları uyarı olarak görünür.
 
 ### P2-T18 — Form listesi ve workspace gezinmesi
 - [ ] Durum

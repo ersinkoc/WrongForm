@@ -1,0 +1,30 @@
+{
+  "id": "27-customer-sentiment",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Service review. Include 1–10 numeric rating Score (score) and long text Improve (improve) visible only when score is less than 6.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Service review",
+        "fields": [
+          {
+            "key": "score",
+            "type": "rating",
+            "label": "Score",
+            "props": {
+              "max": 10
+            }
+          },
+          {
+            "key": "improve",
+            "type": "textarea",
+            "label": "Improve",
+            "visible": "score < 6"
+          }
+        ]
+      }
+    ]
+  }
+}

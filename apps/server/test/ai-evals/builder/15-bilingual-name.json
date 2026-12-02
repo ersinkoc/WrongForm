@@ -1,0 +1,28 @@
+{
+  "id": "15-bilingual-name",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Contact using English by default and add Turkish. Add short text person_name with Full name in English and Ad soyad in Turkish.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Contact",
+        "fields": [
+          {
+            "key": "person_name",
+            "type": "text",
+            "label": {
+              "en": "Full name",
+              "tr": "Ad soyad"
+            }
+          }
+        ]
+      }
+    ],
+    "locales": [
+      "en",
+      "tr"
+    ]
+  }
+}

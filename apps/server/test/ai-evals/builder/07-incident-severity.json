@@ -1,0 +1,32 @@
+{
+  "id": "07-incident-severity",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Incident report. Include radio Severity (severity) with low, medium and high values. Show long text Response plan (response_plan) only for high severity.",
+  "scriptedRetry": "second",
+  "expected": {
+    "pages": [
+      {
+        "title": "Incident report",
+        "fields": [
+          {
+            "key": "severity",
+            "type": "radio",
+            "label": "Severity",
+            "options": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          {
+            "key": "response_plan",
+            "type": "textarea",
+            "label": "Response plan",
+            "visible": "severity == 'high'"
+          }
+        ]
+      }
+    ]
+  }
+}

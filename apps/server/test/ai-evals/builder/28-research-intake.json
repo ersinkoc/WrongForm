@@ -1,0 +1,42 @@
+{
+  "id": "28-research-intake",
+  "locale": "en",
+  "mode": "wizard",
+  "prompt": "Build a two-page wizard. Profile has optional text Team (team). Survey has required radio Area (area) with research and operations and long text Explanation (explanation).",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Profile",
+        "fields": [
+          {
+            "key": "team",
+            "type": "text",
+            "label": "Team",
+            "required": false
+          }
+        ]
+      },
+      {
+        "title": "Survey",
+        "fields": [
+          {
+            "key": "area",
+            "type": "radio",
+            "label": "Area",
+            "options": [
+              "research",
+              "operations"
+            ],
+            "required": true
+          },
+          {
+            "key": "explanation",
+            "type": "textarea",
+            "label": "Explanation"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "16-bilingual-notes",
+  "locale": "tr",
+  "mode": "single",
+  "prompt": "Türkçe varsayılan dilde Geri bildirim formu oluştur ve İngilizceyi ekle. notes uzun metin alanı Türkçede Notlar, İngilizcede Notes olsun.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Geri bildirim",
+        "fields": [
+          {
+            "key": "notes",
+            "type": "textarea",
+            "label": {
+              "tr": "Notlar",
+              "en": "Notes"
+            }
+          }
+        ]
+      }
+    ],
+    "locales": [
+      "tr",
+      "en"
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "29-space-booking",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Booking. Add numeric Guests (guests) and a checkbox Equipment needed (equipment). Show long text Equipment list (equipment_list) when equipment equals true and guests is greater than 1.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Booking",
+        "fields": [
+          {
+            "key": "guests",
+            "type": "number",
+            "label": "Guests"
+          },
+          {
+            "key": "equipment",
+            "type": "checkbox",
+            "label": "Equipment needed"
+          },
+          {
+            "key": "equipment_list",
+            "type": "textarea",
+            "label": "Equipment list",
+            "visible": "equipment == true and guests > 1"
+          }
+        ]
+      }
+    ]
+  }
+}

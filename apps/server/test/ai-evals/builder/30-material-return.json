@@ -1,0 +1,46 @@
+{
+  "id": "30-material-return",
+  "locale": "en",
+  "mode": "wizard",
+  "prompt": "Build a three-page return wizard. Item has required short text Serial number (serial). Condition has radio Condition (condition) with intact and damaged choices. Return has date Return date (return_date).",
+  "scriptedRetry": "mismatch",
+  "expected": {
+    "pages": [
+      {
+        "title": "Item",
+        "fields": [
+          {
+            "key": "serial",
+            "type": "text",
+            "label": "Serial number",
+            "required": true
+          }
+        ]
+      },
+      {
+        "title": "Condition",
+        "fields": [
+          {
+            "key": "condition",
+            "type": "radio",
+            "label": "Condition",
+            "options": [
+              "intact",
+              "damaged"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Return",
+        "fields": [
+          {
+            "key": "return_date",
+            "type": "date",
+            "label": "Return date"
+          }
+        ]
+      }
+    ]
+  }
+}

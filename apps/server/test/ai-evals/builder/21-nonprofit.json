@@ -1,0 +1,34 @@
+{
+  "id": "21-nonprofit",
+  "locale": "en",
+  "mode": "single",
+  "prompt": "Build Volunteer signup with required short text Name (volunteer_name), required email Contact (contact), and optional checkbox Send updates (updates).",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Volunteer signup",
+        "fields": [
+          {
+            "key": "volunteer_name",
+            "type": "text",
+            "label": "Name",
+            "required": true
+          },
+          {
+            "key": "contact",
+            "type": "email",
+            "label": "Contact",
+            "required": true
+          },
+          {
+            "key": "updates",
+            "type": "checkbox",
+            "label": "Send updates",
+            "required": false
+          }
+        ]
+      }
+    ]
+  }
+}

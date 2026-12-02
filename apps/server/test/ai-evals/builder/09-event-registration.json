@@ -1,0 +1,36 @@
+{
+  "id": "09-event-registration",
+  "locale": "en",
+  "mode": "wizard",
+  "prompt": "Build a two-page wizard. Participant contains required Name (name). Attendance contains radio Attendance (attendance) with onsite and online values.",
+  "scriptedRetry": "none",
+  "expected": {
+    "pages": [
+      {
+        "title": "Participant",
+        "fields": [
+          {
+            "key": "name",
+            "type": "text",
+            "label": "Name",
+            "required": true
+          }
+        ]
+      },
+      {
+        "title": "Attendance",
+        "fields": [
+          {
+            "key": "attendance",
+            "type": "radio",
+            "label": "Attendance",
+            "options": [
+              "onsite",
+              "online"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
