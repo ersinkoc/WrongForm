@@ -1,12 +1,12 @@
 import { v } from '@oxog/vld'
-import { dataKeySchema, formSchema, localeSchema, pluginIdSchema } from '@wrongform/kernel'
+import { dataKeySchema, formSchema, localeSchema, pageIdSchema, pluginIdSchema } from '@wrongform/kernel'
 import { accessLinkLocatorSchema, validLinkText } from './access-links.js'
 import { formIdSchema } from './forms.js'
 
 const date = v.iso.datetime({ offset: true })
 export const respondentSessionIdSchema = v.string().regex(/^rs_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const initialValues = v.record(v.json<unknown>())
-export const respondentDraftSchema = v.strictObject({ values: initialValues, pageId: v.string().nullable() })
+export const respondentDraftSchema = v.strictObject({ values: initialValues, pageId: pageIdSchema.nullable() })
 export const respondentVerifiedSchema = v.object({ email: v.string().exactOptional(), phone: v.string().exactOptional() })
 export type RespondentDraft = v.infer<typeof respondentDraftSchema>
 export type RespondentVerified = v.infer<typeof respondentVerifiedSchema>

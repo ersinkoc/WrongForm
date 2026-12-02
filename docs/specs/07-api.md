@@ -355,6 +355,8 @@ Anonim başlangıç `201` ile yeni oturum kanıtı ve sürüme bağlı bootstrap
 
 Mevcut oturum `Authorization: Bearer rs_…` ile açılır. Yol kimliği kanıtla aynı olmalıdır. Hatalı veya süresi bitmiş kanıt `401`, artık kapalı bağlantı `410` döner. İlk yayın sürümü, bağlam ve varsa mevcut taslak korunur. Bkz. [ADR 0313](../adr/0313-read-respondent-session.md).
 
+Taslak kaydı aynı oturum kanıtı ve yayımlanan formun devam ayarını ister. Yalnız geçerli sayfa ve düzenlenebilir alanlar kaydedilir. İlk kilitli değerler korunur. Başarılı kayıt `204` döner. Bkz. [ADR 0314](../adr/0314-save-respondent-draft.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 | Metot ve yol | İzin |

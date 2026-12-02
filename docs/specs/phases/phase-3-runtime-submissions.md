@@ -53,7 +53,7 @@ interface RuntimeBootstrap {
 
 `runtime.bootstrap` hook'u tema token'larını ve UI mesajlarını değiştirebilir. Oturum ve yayın verisi sabit kalır. Bkz. [ADR 0312](../../adr/0312-public-session-bootstrap.md). Oturum süresi: `saveAndResume.ttlDays` veya (kapalıysa) 24 saat hareketsizlik.
 
-**Draft ve devam:** `PUT /sessions/:id/draft` (istemci 2 sn debounce, sayfa geçişinde hemen). "E-postama devam linki gönder" → `resume_token` üretilir, e-postayla `/r/:resumeToken` gönderilir. `/r/:token` aynı oturumu yeni bir `sessionToken` ile açar (eski token geçersiz olur).
+**Draft ve devam:** Devam ayarı etkin formlarda `PUT /sessions/:id/draft` (istemci 2 sn debounce, sayfa geçişinde hemen). "E-postama devam linki gönder" → `resume_token` üretilir, e-postayla `/r/:resumeToken` gönderilir. `/r/:token` aynı oturumu yeni bir `sessionToken` ile açar (eski token geçersiz olur).
 
 **OTP doğrulama:** `verify/:channel/start` → 6 haneli kod, 10 dk geçerli, oturum başına 5 deneme, kanal başına 3 gönderim/saat; başarıda `respondent_sessions.verified` güncellenir ve şemadaki ilgili alan salt okunur hale gelir (değer doğrulanan değere kilitlenir).
 
@@ -381,7 +381,7 @@ interface ThemeTokens {
 - Doğrulama: Beş PostgreSQL/HTTP testi, gerçek PostgreSQL hız limiti ve hook veto geri alımı, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T02c — Oturumu ve taslağı tekrar aç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02c1, P3-T02c2
 - Referans: §2.2, `07 §4.5`
 - İş: Oturum kanıtıyla mevcut bootstrap ve sayfa/değer kaydı. Süresi bitmiş oturum işlem almaz.
@@ -396,10 +396,13 @@ interface ThemeTokens {
 - Doğrulama: Dört PostgreSQL/HTTP testi, eski yayın ve taslak, bağımsız bearer ve süre yenilemesi, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T02c2 — Sayfa ve değerleri taslağa kaydet
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02c1
-- Referans: §2.2, §2.3, `07 §4.5`
+- Referans: §2.2, §2.3, `07 §4.5`, ADR 0314
+- Dosyalar: Respondent taslak rotası, PostgreSQL/HTTP testi
 - İş: Yetkili oturumun yayın şeması ve kilitleriyle birlikte taslak yazımı.
+- Kabul kriterleri: Taslak aynı kanıtla tekrar açılır. Kilitli veya hesaplanan değer değişmez. Geçersiz sayfa ve devam kapalı form reddedilir.
+- Doğrulama: Beş PostgreSQL/HTTP testi, aynı oturumda sayfa ve değer güncellemesi, kilit ve hesaplanan alan denetimi, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T02d — E-postayla devam
 - [ ] Durum
