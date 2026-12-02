@@ -365,14 +365,20 @@ core.files (
   name text NOT NULL, mime text NOT NULL, size bigint NOT NULL, sha256 text,
   status text NOT NULL CHECK (status IN ('uploading','quarantined','clean','rejected','deleted')),
   owner_type text NOT NULL,            -- respondent_session|submission|theme|template|document|export|gdpr|ai
-  owner_id text NOT NULL, scan jsonb, meta jsonb NOT NULL DEFAULT '{}',   -- {width,height,pages}
-  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz
+  owner_id text NOT NULL, respondent_session_id text,  -- ilk dolduran oturumu
+  scan jsonb, meta jsonb NOT NULL DEFAULT '{}',         -- {width,height,pages}
+  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz,
+  UNIQUE (tenant_id, id), UNIQUE (tenant_id, id, respondent_session_id),
+  UNIQUE (adapter, storage_key),
+  FOREIGN KEY (tenant_id, respondent_session_id) REFERENCES core.respondent_sessions (tenant_id, id)
 )
 core.uploads (                         -- tus oturumları
-  id text PK, tenant_id text NOT NULL, file_id text NOT NULL REFERENCES core.files,
+  id text PK, tenant_id text NOT NULL, file_id text NOT NULL UNIQUE,
   length bigint NOT NULL, offset_bytes bigint NOT NULL DEFAULT 0,
   owner_session_id text, owner_user_id text, metadata jsonb NOT NULL,
-  expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+  expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id, file_id) REFERENCES core.files (tenant_id, id),
+  FOREIGN KEY (tenant_id, file_id, owner_session_id) REFERENCES core.files (tenant_id, id, respondent_session_id)
 )
 core.datasets (
   id text PK, tenant_id text NOT NULL, key text NOT NULL, name text NOT NULL,
@@ -400,6 +406,8 @@ core.webhook_deliveries (
   created_at timestamptz NOT NULL DEFAULT now()
 )
 ```
+
+Dosya ve yükleme tabloları tenant RLS ile korunur. Yükleme sahipliği tek bir oturum veya yönetim kullanıcısıyla başlar. İlk oturum ve depolama anahtarı dosyanın değişmez kapsamını taşır. Bkz. [ADR 0331](../adr/0331-private-upload-records.md).
 
 ## 7. Belgeler (Faz 4)
 

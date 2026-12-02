@@ -1,0 +1,74 @@
+import { sql } from 'drizzle-orm'
+import { bigint, check, foreignKey, index, text, unique } from 'drizzle-orm/pg-core'
+import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+import { tenants } from './identity.js'
+import { respondentSessions } from './respondent.js'
+
+export const files = core.table('files', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  adapter: text('adapter').notNull(),
+  storageKey: text('storage_key').notNull(),
+  name: text('name').notNull(),
+  mime: text('mime').notNull(),
+  size: bigint('size', { mode: 'bigint' }).notNull(),
+  sha256: text('sha256'),
+  status: text('status', { enum: ['uploading', 'quarantined', 'clean', 'rejected', 'deleted'] }).notNull(),
+  ownerType: text('owner_type', { enum: ['respondent_session', 'submission', 'theme', 'template', 'document', 'export', 'gdpr', 'ai'] }).notNull(),
+  ownerId: text('owner_id').notNull(),
+  respondentSessionId: text('respondent_session_id'),
+  scan: jsonObject('scan'),
+  meta: jsonObject('meta').notNull().default({}),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  expiresAt: timestamptz('expires_at'),
+}, table => [
+  check('files_id_check', sql`${table.id} ~ '^fil_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('files_adapter_check', sql`${table.adapter} <> ''`),
+  check('files_name_check', sql`${table.name} <> ''`),
+  check('files_mime_check', sql`${table.mime} <> ''`),
+  check('files_size_check', sql`${table.size} >= 0`),
+  check('files_sha256_check', sql`${table.sha256} ~ '^[0-9a-f]{64}$'`),
+  check('files_status_check', sql`${table.status} IN ('uploading','quarantined','clean','rejected','deleted')`),
+  check('files_owner_type_check', sql`${table.ownerType} IN ('respondent_session','submission','theme','template','document','export','gdpr','ai')`),
+  check('files_owner_id_check', sql`${table.ownerId} <> ''`),
+  check('files_scan_check', sql`jsonb_typeof(${table.scan}) = 'object'`),
+  check('files_meta_check', sql`jsonb_typeof(${table.meta}) = 'object'`),
+  check('files_storage_key_check', sql`${table.storageKey} ~ '^t/[^/]+/[0-9]{4}/(0[1-9]|1[0-2])/fil_[0-9A-HJKMNP-TV-Z]{26}$'
+    AND split_part(${table.storageKey}, '/', 2) = ${table.tenantId} AND split_part(${table.storageKey}, '/', 5) = ${table.id}`),
+  check('files_respondent_owner_check', sql`${table.ownerType} <> 'respondent_session'
+    OR (${table.respondentSessionId} IS NOT NULL AND ${table.ownerId} = ${table.respondentSessionId})`),
+  unique('files_tenant_id_id_key').on(table.tenantId, table.id),
+  unique('files_tenant_id_id_respondent_session_id_key').on(table.tenantId, table.id, table.respondentSessionId),
+  unique('files_adapter_storage_key_key').on(table.adapter, table.storageKey),
+  foreignKey({ name: 'files_respondent_session_fkey', columns: [table.tenantId, table.respondentSessionId],
+    foreignColumns: [respondentSessions.tenantId, respondentSessions.id] }),
+  index('files_owner_idx').on(table.tenantId, table.ownerType, table.ownerId),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const uploads = core.table('uploads', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  fileId: text('file_id').notNull(),
+  length: bigint('length', { mode: 'number' }).notNull(),
+  offsetBytes: bigint('offset_bytes', { mode: 'number' }).notNull().default(0),
+  ownerSessionId: text('owner_session_id'),
+  ownerUserId: text('owner_user_id'),
+  metadata: jsonObject('metadata').notNull(),
+  expiresAt: timestamptz('expires_at').notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+}, table => [
+  check('uploads_id_check', sql`${table.id} ~ '^upl_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('uploads_length_check', sql`${table.length} BETWEEN 0 AND 2147483648`),
+  check('uploads_offset_bytes_check', sql`${table.offsetBytes} BETWEEN 0 AND ${table.length}`),
+  check('uploads_owner_user_id_check', sql`${table.ownerUserId} ~ '^usr_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('uploads_metadata_check', sql`jsonb_typeof(${table.metadata}) = 'object'`),
+  check('uploads_owner_check', sql`(${table.ownerSessionId} IS NOT NULL) <> (${table.ownerUserId} IS NOT NULL)`),
+  unique('uploads_file_id_key').on(table.fileId),
+  foreignKey({ name: 'uploads_file_fkey', columns: [table.tenantId, table.fileId], foreignColumns: [files.tenantId, files.id] }),
+  foreignKey({ name: 'uploads_file_session_fkey', columns: [table.tenantId, table.fileId, table.ownerSessionId],
+    foreignColumns: [files.tenantId, files.id, files.respondentSessionId] }),
+  index('uploads_owner_session_idx').on(table.tenantId, table.ownerSessionId),
+  index('uploads_expiry_idx').on(table.expiresAt, table.tenantId, table.id),
+  tenantPolicy(table.tenantId),
+]).enableRLS()

@@ -18,8 +18,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 41 THEN
-    RAISE EXCEPTION 'The core migrations must create 41 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 43 THEN
+    RAISE EXCEPTION 'The core migrations must create 43 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.access_links', 'DELETE') OR
      has_column_privilege('wrongform_app', 'core.access_links', 'token_hash', 'UPDATE') THEN

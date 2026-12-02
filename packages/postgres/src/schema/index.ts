@@ -5,6 +5,7 @@ import * as identity from './identity.js'
 import * as plugins from './plugins.js'
 import * as operations from './operations.js'
 import * as respondent from './respondent.js'
+import * as storage from './uploads.js'
 
 export * from './access-links.js'
 export * from './ai.js'
@@ -13,7 +14,8 @@ export * from './identity.js'
 export * from './plugins.js'
 export * from './operations.js'
 export * from './respondent.js'
+export * from './uploads.js'
 
 export const phaseOneTables = { ...identity, ...plugins, ...operations }
 export const phaseTwoTables = { ...builder, ...ai }
-export const phaseThreeTables = { ...accessLinks, ...respondent }
+export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage }

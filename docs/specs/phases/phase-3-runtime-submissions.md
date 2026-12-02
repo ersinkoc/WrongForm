@@ -119,7 +119,7 @@ interface StorageDriver {
 interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stream: ReadableStream<Uint8Array>, cfg: unknown): Promise<{ clean: boolean; signature?: string }> }
 ```
 
-- Anahtar düzeni: `t/<tenantId>/<yyyy>/<mm>/<fileId>`.
+- Anahtar düzeni: `t/<tenantId>/<yyyy>/<mm>/<fileId>`. Dosya ve aktarım kayıtları tenant ve ilk dolduran oturumunu taşıyan yabancı anahtarlarla ilişkilendirilir. Bkz. [ADR 0331](../../adr/0331-private-upload-records.md).
 - **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`.
 - `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
 - Temizlik işi: süresi dolan `uploads` ve sahipsiz `files` (oturum süresi + 24 sa).
@@ -650,11 +650,26 @@ interface ThemeTokens {
 
 ### P3-T05 — Dosya yükleme ve depolama
 - [ ] Durum
-- Bağımlılık: P3-T02
+- Bağımlılık: P3-T05a, P3-T05b
 - Referans: §2.6, `03 §6` (files, uploads)
 - Dosyalar: `apps/server/src/services/files/{tus,sniff,exif-strip,signed-url,cleanup}.ts`, `plugins/storage-local`, `plugins/storage-s3`, `plugins/storage-azure`, `plugins/core-fields` (file/image/signature/drawing runtime yükleme)
 - İş: tus sunucusu, MIME sniffing, EXIF temizliği, depolama sürücüleri, imzalı URL'ler, temizlik işi, form içi görsel ve çizim arka planı için yetkilendirilmiş özel dosya seçimi ve çözümleme; istemcide `@oxog/filekit` ile yükleme UI'ı (ilerleme, iptal, yeniden deneme, istemci tarafı resim sıkıştırma `maxDimension`).
 - Kabul kriterleri: 1 GB dosya kesintiyle yarıda kalıp devam ettirilebilir; uzantısı `.jpg` olan bir PDF reddedilir; EXIF GPS etiketi içeren JPEG temizlenmiş olarak saklanır (test fixture'ı).
+
+### P3-T05a — Dosya ve aktarım kayıtları
+- [x] Durum
+- Bağımlılık: P3-T02
+- Referans: §2.6, `03 §6`, ADR 0331
+- Dosyalar: Dosya/yükleme migration'ı, Drizzle modeli ve PostgreSQL testi
+- İş: Tenant, dosya, sahiplik ve yükleme konumu kısıtlarını yaz.
+- Kabul kriterleri: Yabancı tenant ve dolduran oturumu reddedilir. App rolü diğer tenant'ı göremez. Anahtar, maksimum uzunluk ve aktarım konumu doğrulanır.
+- Doğrulama: 13 hedef PostgreSQL, migration ve Drizzle testi, 43 tablo için RLS denetimi, 1.713 genel test ve SDK API raporu geçti.
+
+### P3-T05b — Yükleme protokolü, depolama ve doldurma arayüzü
+- [ ] Durum
+- Bağımlılık: P3-T05a
+- Referans: §2.6, `06 §4`, `07 §4.5`
+- İş: Depolama sürücüleri, tus akışı, içerik denetimi, imzalanmış dosya URL'leri ve doldurma yükleme istemcisi.
 
 ### P3-T06 — `antivirus-clamav`
 - [ ] Durum
