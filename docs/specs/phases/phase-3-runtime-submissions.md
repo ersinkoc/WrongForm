@@ -24,7 +24,7 @@ Oturum motoruna verilen `$link.prefill` ve `$link.url` bağlamları güvenilir l
 | `GET https://<custom-domain>/:formSlug` | `tenant_domains.hostname` (doğrulanmış) → tenant → yukarıdaki gibi |
 | `GET /l/:token` | `sha256(token)` → `access_links.token_hash` |
 
-Link kontrolleri: `status = 'active'`, `opens_at ≤ now < closes_at`, `max_submissions` dolmamış, formun `current_version_id`'si var ve form `published`. Başarısızsa runtime, formun `limits.closedMessage`'ını veya genel bir kapalı sayfası gösterir (HTTP 410/404).
+Link kontrolleri: `status = 'active'`, `opens_at ≤ now < closes_at`, `max_submissions` dolmamış, formun `current_version_id`'si var ve form `published`. Bağlantı bilinmiyorsa, tenant etkin değilse veya form arşivlenmişse 404 döner. Bilinen bağlantı kapalı gerekçesiyle 410 döner. Bu durumda runtime yalnız yayınlanmış şemanın `limits.closedMessage` metnini veya genel kapalı sayfayı kullanır. Erişim sayacı gönderim transaction'ında koşullu artırılır. Bkz. [ADR 0303](../../adr/0303-resolve-and-claim-access-link.md).
 
 ### 2.2 Respondent oturumu
 
@@ -259,10 +259,13 @@ interface ThemeTokens {
 - Doğrulama: Önceki 27 migration üzerinde kayıtlı iki tenant yükseltildi. Yeni kayıt, adres değişimi, çapraz tenant sınırı, token özeti ve tek kullanım kısıtları gerçek PostgreSQL'de sınandı. 12 hedef test, 1.701 genel test, SDK API raporu ve Drizzle şema eşlemesi geçti.
 
 ### P3-T01b — Anonim çözümleme ve tek kullanım
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T01a
-- Referans: §2.1, `03 §6`, ADR 0302
+- Referans: §2.1, `03 §6`, ADR 0302, ADR 0303
+- Dosyalar: `apps/server/src/services/links/access-link.ts`, paylaşım kimliği şemaları, PostgreSQL testleri
 - İş: Tenant veya token özetiyle bağlantıyı bul. Yayın, açılış, son kullanma, iptal ve limit durumlarını ayır. Son kullanım hakkını transaction içinde atomik ayır.
+- Kabul kriterleri: Kapalı durumlar ve zaman sınırları gerçek PostgreSQL’den çözülür. Paralel çağrılarda yalnız bir son kullanım hakkı kazanılır. Transaction geri alınınca sayaç eski değerine döner.
+- Doğrulama: Dört PostgreSQL testi açık ve kapalı durumları, iki zaman sınırını, gizli link verisini, askıya alma, paralel tek kullanım ve rollback davranışını sınadı. `pnpm verify --maxWorkers=2` ile 1.701 test ve SDK API raporu geçti.
 
 ### P3-T01c — Yönetim API'si ve toplu bağlantılar
 - [ ] Durum

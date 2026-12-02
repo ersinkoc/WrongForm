@@ -1,7 +1,8 @@
 import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { newId, runCoreMigrations } from '@wrongform/kernel'
+import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { claimAccessLinkUse, createAccessToken, resolveAccessLink } from '@wrongform/server'
 import type { DatabasePool } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -93,5 +94,104 @@ postgresTest('keeps link kinds, token digests and form ownership valid in Postgr
       [tenantId, id]))).rejects.toMatchObject({ code: '42501' })
     await expect(pool.query('SELECT slug, token_hash, max_submissions, used_count FROM core.access_links WHERE tenant_id = $1 AND id = $2',
       [tenantId, id])).resolves.toEqual([{ slug: null, token_hash: digest, max_submissions: 1, used_count: 0 }])
+  })
+})
+
+
+async function publishLinkFixture(pool: DatabasePool, tenantId: string, formId: string) {
+  const versionId = newId('fv')
+  const base = emptySchema('en')
+  const schema = { ...base, settings: { ...base.settings, limits: { ...base.settings.limits,
+    closedMessage: { en: 'Please try again tomorrow.' } } } }
+  await pool.query(`
+    INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+    VALUES ($1, $2, $3, 1, $4::jsonb, 'fixture', '{}', 0, 'test')
+  `, [versionId, tenantId, formId, schema])
+  await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2",
+    [tenantId, formId, versionId])
+  return { schema, versionId }
+}
+
+const instant = new Date('2026-03-01T10:00:00.000Z')
+const publicLocator = { tenantSlug: 'realtime-test', slug: 'realtime-form' }
+
+postgresTest('resolves public and private links from published tenant data and explains closed states', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 127))
+    const { otherForm } = await otherTenantForm(pool, tenantId, formId)
+    const id = 'lnk_public_' + formId
+    const lookup = (locator: unknown = publicLocator, now = instant) => resolveAccessLink(database, locator, now)
+    await expect(lookup({ ...publicLocator, tenantSlug: 'unknown-tenant' })).resolves.toEqual({ kind: 'not_found' })
+    await expect(lookup({ token: 'bad-token' })).resolves.toEqual({ kind: 'not_found' })
+    await expect(lookup()).resolves.toEqual({ kind: 'closed', reason: 'form_closed' })
+
+    const published = await publishLinkFixture(pool, tenantId, formId)
+    await expect(lookup()).resolves.toMatchObject({ kind: 'open', link: { id, tenantId, formId, kind: 'public' },
+      form: { id: formId, ...published, version: 1 } })
+    await expect(lookup({ ...publicLocator, tenantSlug: 'other-links' })).resolves.toEqual({ kind: 'closed', reason: 'form_closed' })
+    expect(otherForm).not.toBe(formId)
+
+    const access = createAccessToken()
+    const privateId = newId('lnk')
+    await pool.query(`
+      INSERT INTO core.access_links (id, tenant_id, form_id, kind, token_hash, prefill, locked_keys, recipient, created_by)
+      VALUES ($1, $2, $3, 'personal', $4, '{"name":"Taylor"}', ARRAY['name'], '{"email":"person@example.test"}', 'test')
+    `, [privateId, tenantId, formId, access.tokenHash])
+    await expect(lookup({ token: access.token })).resolves.toMatchObject({ kind: 'open', link: {
+      id: privateId, tenantId, formId, kind: 'personal', prefill: { name: 'Taylor' }, lockedKeys: ['name'],
+    } })
+    const privateLink = await lookup({ token: access.token })
+    expect(JSON.stringify(privateLink)).not.toContain('person@example.test')
+    expect(JSON.stringify(privateLink)).not.toContain(access.tokenHash)
+    expect(await lookup({ token: access.token, ...publicLocator })).toEqual({ kind: 'not_found' })
+
+    const updateStatus = (status: 'active' | 'paused' | 'revoked') =>
+      pool.query('UPDATE core.access_links SET status = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, id, status])
+    for (const reason of ['paused', 'revoked'] as const) {
+      await updateStatus(reason)
+      await expect(lookup()).resolves.toEqual({ kind: 'closed', reason, locale: 'en', message: { en: 'Please try again tomorrow.' } })
+    }
+    await updateStatus('active')
+    const opening = new Date(instant.getTime() + 1_000)
+    const closing = new Date(instant.getTime() + 2_000)
+    await pool.query('UPDATE core.access_links SET opens_at = $3, closes_at = $4 WHERE tenant_id = $1 AND id = $2',
+      [tenantId, id, opening, closing])
+    await expect(lookup()).resolves.toMatchObject({ kind: 'closed', reason: 'not_open' })
+    await expect(lookup(publicLocator, opening)).resolves.toMatchObject({ kind: 'open' })
+    await expect(lookup(publicLocator, closing)).resolves.toMatchObject({ kind: 'closed', reason: 'expired' })
+    expect(await pool.query('SELECT used_count FROM core.access_links WHERE tenant_id = $1 AND id = $2',
+      [tenantId, id])).toEqual([{ used_count: 0 }])
+    await pool.query("UPDATE core.tenants SET status = 'suspended' WHERE id = $1", [tenantId])
+    await expect(lookup(publicLocator, opening)).resolves.toEqual({ kind: 'not_found' })
+    await expect(lookup({ token: access.token }, opening)).resolves.toEqual({ kind: 'not_found' })
+  })
+})
+
+postgresTest('claims the single remaining use atomically and restores it when the surrounding transaction rolls back', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 127))
+    const { other } = await otherTenantForm(pool, tenantId, formId)
+    await publishLinkFixture(pool, tenantId, formId)
+    const access = createAccessToken()
+    const linkId = newId('lnk')
+    await pool.query(`
+      INSERT INTO core.access_links (id, tenant_id, form_id, kind, token_hash, max_submissions, created_by)
+      VALUES ($1, $2, $3, 'single_use', $4, 1, 'test')
+    `, [linkId, tenantId, formId, access.tokenHash])
+    const use = (tenant: string) => database.withTenant(tenant, tx => claimAccessLinkUse(tx, tenant, linkId, instant))
+    await expect(use(other)).resolves.toBeUndefined()
+    await expect(database.withTenant(tenantId, async tx => {
+      expect(await claimAccessLinkUse(tx, tenantId, linkId, instant)).toBe(1)
+      throw new Error('test submission rolled back')
+    })).rejects.toThrow('test submission rolled back')
+    await expect(resolveAccessLink(database, { token: access.token }, instant)).resolves.toMatchObject({ kind: 'open' })
+    const outcomes = await Promise.all([use(tenantId), use(tenantId)])
+    expect(outcomes.filter(count => count === 1)).toHaveLength(1)
+    expect(outcomes.filter(count => count === undefined)).toHaveLength(1)
+    await expect(resolveAccessLink(database, { token: access.token }, instant))
+      .resolves.toMatchObject({ kind: 'closed', reason: 'limit_reached' })
+    await expect(use(tenantId)).resolves.toBeUndefined()
   })
 })
