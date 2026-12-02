@@ -1,7 +1,7 @@
 import { Err, Ok, v } from '@oxog/vld'
 import type { Result } from '@oxog/vld'
 import { blockFragmentSchema, dataKeySchema, instantiateFragment, nodeIdSchema, resolveText } from '@wrongform/schema'
-import type { BlockFragment, FormSchema, KeyRename, Locale, NodeId, Variable } from '@wrongform/schema'
+import type { BlockFragment, DataKey, FormSchema, KeyRename, Locale, NodeId, Variable } from '@wrongform/schema'
 import { collectNodes, nodePosition } from '../ops/apply.js'
 import { parentRefSchema } from '../ops/schemas.js'
 import type { NodeRegistry, Op, OpError, ParentRef } from '../ops/types.js'
@@ -27,6 +27,8 @@ interface PasteLink {
   readonly blockId: string
   readonly version: number
   readonly instanceId: string
+  readonly preferredNodeIds?: ReadonlyMap<NodeId, NodeId>
+  readonly preferredKeys?: ReadonlyMap<NodeId, DataKey>
 }
 
 function ancestors(schema: FormSchema, id: NodeId): NodeId[] {
@@ -135,6 +137,8 @@ export function planClipboardPaste(schema: FormSchema, raw: ClipboardPayload, ta
   }
   const validated = instantiateFragment(fragment, {
     existingKeys, rootScopes, existingNodeIds: Object.values(schema.nodes).map(node => node.id),
+    ...(link?.preferredNodeIds && { preferredNodeIds: link.preferredNodeIds }),
+    ...(link?.preferredKeys && { preferredKeys: link.preferredKeys }),
   })
   if (!validated.success) return Err({ code: 'invalid_structure', issues: validated.error, path: validated.error[0]?.path ?? [] })
   const { fragment: copy, nodeIds, keyRenames } = validated.data
@@ -143,14 +147,17 @@ export function planClipboardPaste(schema: FormSchema, raw: ClipboardPayload, ta
   if (!names) return Err({ code: 'invalid_value', path: ['fragment', 'variables'] })
 
   const bindings = new Map<NodeId | undefined, Map<string, string>>()
-  for (const root of fragment.rootIds) {
-    const repeat = rootScopes.get(root)
+  function bindKeys(roots: readonly NodeId[], repeat: NodeId | undefined) {
     const keys = bindings.get(repeat) ?? new Map<string, string>()
-    for (const node of nodesInScope(fragment.nodes, [root])) {
+    for (const node of nodesInScope(fragment.nodes, roots)) {
       const copied = copy.nodes[nodeIds.get(node.id)!]
       if ('key' in node && copied && 'key' in copied) keys.set(node.key, copied.key)
     }
     bindings.set(repeat, keys)
+  }
+  for (const root of fragment.rootIds) bindKeys([root], rootScopes.get(root))
+  if (link?.preferredKeys?.size) {
+    for (const node of Object.values(fragment.nodes)) if (node.kind === 'repeat') bindKeys(node.children, node.id)
   }
 
   let inaccessible = false
@@ -162,6 +169,7 @@ export function planClipboardPaste(schema: FormSchema, raw: ClipboardPayload, ta
       if (context && !scopeId) return undefined
       const key = bindings.get(scopeId)?.get(name)
       if (!key) return undefined
+      if (context && scopeId && fragment.nodes[scopeId]?.kind === 'repeat') return { context, name: key }
       if (!into.repeat) return { name: key }
       if (depth === 0 && !listItem) return { context: 'item', name: key }
       if (depth === 1) return { context: 'parent', name: key }

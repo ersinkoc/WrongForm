@@ -1557,11 +1557,13 @@ interface AiProviderDef {
 - Doğrulama: 30 hedef Node ve Chromium testi yerel kuyruk, uzak yarış, kabul ve geri almayı sınadı. Gerçek HTTP ve PostgreSQL eşzamanlı yazarı, replay, hook veto ve değiştirmeyi doğruladı. `pnpm verify --maxWorkers=2` 1.633 testle ve SDK API raporu temiz geçti.
 
 ### P2-T14c2b — Bağlı örnekte sürüm geçişini planla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T14c2a
-- Referans: `04 §11`
+- Referans: `04 §11`, ADR 0269
+- Dosyalar: şema fragment kapsama eşlemesi, builder-core güncelleme planı, Node ve Chromium kabul testleri
 - İş: Bloğun yeni fragment'ını bağlı örneğe uygula. Eşleşen kaynak kimlikleriyle yerel alan kimliklerini ve anahtarları koru. Etkilenmemesi gereken form alanlarını ve ifadeleri denetle.
 - Kabul kriterleri: Güncellenmiş sürümün alanları görünür. Bağlantısı kaldırılan veya bağımsız alanlara op yazılmaz. Geçersiz yerleşim veya yeni ifade hatası onayı durdurur.
+- Doğrulama: 44 hedef Node ve Chromium testi korunan kimlik, çakışma, repeat içi WFX, çevredeki alan sırası, ayrılmış örnek, ters işlem ve kesin revizyon projeksiyonunu sınadı. `pnpm verify --maxWorkers=2` 1.639 testle, SDK API raporu ve motor boyutu denetimi temiz geçti.
 
 ### P2-T14c2c — Kaynak sürümünü ve güncellemeyi düzenleyiciye bağla
 - [ ] Durum

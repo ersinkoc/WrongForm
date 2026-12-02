@@ -404,6 +404,8 @@ Seçimden oluşturulan blok, alt ağaçtaki yerel node kimliklerini ve kullanıl
 
 Bir node üzerinden blok bağlantısını ayırma, aynı tenant blok ve örnek kimliğine sahip bağlı node’lara `detached: true` yazar. Ayrılan tanımlar, veri anahtarları, yerleşim ve kaynak sürümü korunur. Eski, örnek kimliği bulunmayan `blockRef` seçili node üzerinden ayrılır. Bkz. [ADR 0267](../adr/0267-detach-linked-block.md).
 
+Bağlı örnek yeni sürüme geçtiğinde kalan kaynak kimlikleri formdaki node kimliğini ve veri anahtarını kullanır. Kardeş kökler güncellenirken çevredeki alanların sırası korunur. Başka ebeveyne dağılmış veya bağımsız alt alanlarla birleşmiş örnek güncellenmeden önce açık çakışma gösterir. Plan form kopyasında yeni ifade hatasını denetler. Bkz. [ADR 0269](../adr/0269-update-linked-block.md).
+
 ### 11.1 Form şablonları
 
 Sistem şablonu iki dilde ad, sayfa ve alan metinleri içeren geçerli bir `FormSchema` sağlar. Galeri kategori ve varsayılan dil bilgisini gösterir. Şablon bir kez taslağa kopyalanır ve sonraki düzenlemeler bağımsızdır. Genel veri başvurusu ve memnuniyet şablonları yalnız çekirdek alan tiplerini kullanır. Bkz. [ADR 0265](../adr/0265-system-template-gallery.md).

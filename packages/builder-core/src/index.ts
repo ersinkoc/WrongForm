@@ -17,6 +17,8 @@ export type { ClipboardPayload } from './client/clipboard.js'
 export { packBlockSelection, planBlockInsertion } from './client/block-insertion.js'
 export type { BlockCatalogEntry } from './client/block-insertion.js'
 export { linkedBlockNodes, planBlockDetach } from './client/block-instance.js'
+export { planBlockUpdate } from './client/block-update.js'
+export type { BlockUpdateError } from './client/block-update.js'
 export {
   draftCheckIssueSchema, draftCheckResultSchema, draftEnvelopeSchema, draftHistorySchema, draftReceiptSchema, draftRequestSchema,
   draftResponseSchema, formIdSchema, revisionQuerySchema, revisionSchema,

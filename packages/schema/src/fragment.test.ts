@@ -59,6 +59,20 @@ test('suffixing long data keys leaves the resulting key within 64 characters', (
   expect(result.data?.keyRenames[0]?.to).toBe(`${'a'.repeat(62)}_2`)
 })
 
+test('reserves the attached field identity and key before allocating new fields', () => {
+  const fragment = { rootIds: ['nd_01', 'nd_02'], nodes: {
+    nd_01: field('nd_01', 'contact'), nd_02: field('nd_02', 'person'),
+  } } satisfies BlockFragment
+  const result = instantiateFragment(fragment, { existingKeys: ['contact'], preferredNodeIds: new Map([['nd_01', 'nd_08']]),
+    preferredKeys: new Map([['nd_01', 'person']]) })
+  expect(result.data?.fragment.nodes.nd_08).toMatchObject({ key: 'person' })
+  expect(result.data?.keyRenames).toMatchObject([{ nodeId: 'nd_08', from: 'contact', to: 'person' }, { from: 'person', to: 'person_2' }])
+  expect(instantiateFragment(fragment, { existingNodeIds: ['nd_08'], preferredNodeIds: new Map([['nd_01', 'nd_08']]) }))
+    .toMatchObject({ success: false, error: [{ code: 'schema.invalid', path: ['nodes', 'nd_01', 'id'] }] })
+  expect(instantiateFragment(fragment, { existingKeys: ['person'], preferredKeys: new Map([['nd_01', 'person']]) }))
+    .toMatchObject({ success: false, error: [{ code: 'key.duplicate', path: ['nodes', 'nd_01', 'key'] }] })
+})
+
 test('a broken fragment returns path-specific schema issues', () => {
   expect(instantiateFragment({ rootIds: ['nd_01'], nodes: {} })).toMatchObject({
     success: false, error: [{ code: 'schema.invalid', path: ['rootIds', 0] }],

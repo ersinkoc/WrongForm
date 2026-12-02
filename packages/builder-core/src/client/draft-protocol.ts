@@ -10,12 +10,13 @@ export const revisionQuerySchema: v.Schema<string, unknown, unknown> = v.string(
 export const formIdSchema = v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const draftIdentifierSchema = v.string().max(128).regex(/^[A-Za-z0-9_-][A-Za-z0-9_.:~-]*$/u)
 export const MAX_DRAFT_LABEL_LENGTH = 200
+export const MAX_DRAFT_OPS = 128
 export const draftEnvelopeSchema = v.strictObject({ opId: draftIdentifierSchema, op: opSchema })
 export const draftRequestSchema = v.strictObject({
   baseRev: revisionSchema,
   tx: v.strictObject({
     txId: draftIdentifierSchema, source: v.enum(['user', 'ai', 'mcp', 'import']),
-    label: v.string().max(MAX_DRAFT_LABEL_LENGTH).exactOptional(), mode: transactionModeSchema, ops: v.array(draftEnvelopeSchema).min(1).max(128),
+    label: v.string().max(MAX_DRAFT_LABEL_LENGTH).exactOptional(), mode: transactionModeSchema, ops: v.array(draftEnvelopeSchema).min(1).max(MAX_DRAFT_OPS),
   }),
 })
 export type DraftRequest = v.infer<typeof draftRequestSchema>
