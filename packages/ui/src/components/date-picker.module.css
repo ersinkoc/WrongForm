@@ -2,6 +2,7 @@
 .dateField > button:first-child { flex: 1; min-inline-size: 0; }
 .dateField svg { flex: none; }
 .popover { inline-size: min(20rem, var(--radix-popover-content-available-width)); }
+.rangeStatus { margin: 0 0 var(--wf-space-2); color: var(--wf-color-muted); font-size: var(--wf-font-size-small); }
 .header { display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; gap: .25rem; text-align: center; }
 .month { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) 4.5rem; gap: .3rem; min-inline-size: 0; }
 .month strong { overflow-wrap: anywhere; }
@@ -27,4 +28,8 @@
 .day[aria-disabled='true'] { opacity: .48; cursor: not-allowed; }
 .day:not([aria-disabled='true']):hover { background: color-mix(in srgb, var(--wf-color-primary) 12%, var(--wf-color-surface)); }
 .days td[aria-selected='true'] .day { background: var(--wf-color-primary); color: var(--wf-color-primary-contrast); }
+.days td[data-in-range] .day {
+  background: color-mix(in srgb, var(--wf-color-primary) 20%, var(--wf-color-surface));
+  color: var(--wf-color-text);
+}
 .day:focus-visible { outline: 2px solid var(--wf-color-focus); outline-offset: 1px; }

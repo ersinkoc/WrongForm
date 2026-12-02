@@ -490,7 +490,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -630,6 +630,15 @@ interface AiProviderDef {
 - İş: Ülke kodlu telefon numarasını mobil telefon klavyesiyle al. Boşluk ve yaygın ayırıcıları normalleştir, sonuçta `+` ve en çok 15 rakam sakla. Alanın hassas varsayılanını katalogdan uygula.
 - Kabul kriterleri: Biçimli telefon yazarken korunur, odağı bırakınca standart hale gelir. Ülke kodu olmayan veya biçimi hatalı numara geçersizdir. Yeni alanın hassas işareti PostgreSQL taslağına yazılır. Önizleme revizyon yazmaz.
 - Doğrulama: Eklenti conformance, üç hedef test ve `pnpm verify --maxWorkers=2` ile 1.493 test geçti. Üretim ve Vite Chromium koşuları mobil telefon denetimini, ülke kodu açıklamasını, odak dışındaki normalizasyonu ve PostgreSQL hassas alan varsayılanını doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a16 — Tek takvimle tarih aralığı
+- [x] Durum
+- Bağımlılık: P2-T07a10, P2-T07a15, P2-T09a
+- Referans: `04 §6.2, §7`, `06 §3.1, §8`, ADR 0210
+- Dosyalar: ortak tarih şeması ve DateRangePicker, core-fields aralık tanımı ve arayüzü, yönetim çevirileri, plugin sürümü ve testler
+- İş: Radix takviminde başlangıç ve bitişi seç. Aralığı seçme sırasında duyur, tamamlanan günleri işaretle ve yalnız tamamlanmış aralığı dışa ver. Yönetimden en az ve en çok geçen gün sayısını düzenle.
+- Kabul kriterleri: Yarım seçim Escape ile iptal edilir. Klavyeyle iki tarih seçilir ve odak düğmeye döner. Ters sırada seçilen iki gün kronolojik yazılır. Eşit tarihler sıfır gün, farklı tarihler UTC takvim günü farkıdır. Sınırların iki ucu geçerlidir ve tarayıcı ile sunucu aynı kuralları uygular.
+- Doğrulama: Eklenti conformance, beş hedef test ve `pnpm verify --maxWorkers=2` ile 1.494 test geçti. Üretim ve Vite Chromium koşuları iki gün arasındaki seçimi, Escape ile iptali, odak dönüşünü, alt sınır hatasını ve PostgreSQL ayarlarını doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

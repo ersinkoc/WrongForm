@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.15.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.16.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -1290,6 +1290,57 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(date).toBeFocused()
           await browserExpect(date).toHaveText('Choose a date')
           expect(await revision()).toBe(beforeDate + 1n)
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Date range', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const beforeRange = await revision()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          await page.getByRole('spinbutton', { name: 'Minimum days', exact: true }).fill('2')
+          await page.getByRole('spinbutton', { name: 'Maximum days', exact: true }).fill('3')
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await expect.poll(revision).toBe(beforeRange + 1n)
+          const [rangeDefinition] = await pool.query(`
+            SELECT n.value->'props' AS props
+            FROM core.forms f CROSS JOIN LATERAL jsonb_each(f.draft_schema->'nodes') n
+            WHERE f.tenant_id = $1 AND f.id = $2 AND n.value->>'type' = 'core-fields/daterange'
+          `, [tenantId, formId])
+          expect(rangeDefinition?.props).toEqual({ minDays: 2, maxDays: 3 })
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          const dateRange = page.getByRole('button', { name: 'Date range', exact: true })
+          await dateRange.press('Space')
+          const rangeCalendar = page.getByRole('dialog', { name: 'Choose a date range', exact: true })
+          const startRangeDay = rangeCalendar.getByRole('button', { name: 'Thursday, February 15, 2024', exact: true })
+          const middleRangeDay = rangeCalendar.getByRole('button', { name: 'Friday, February 16, 2024', exact: true })
+          const endRangeDay = rangeCalendar.getByRole('button', { name: 'Saturday, February 17, 2024', exact: true })
+          await browserExpect(startRangeDay).toBeFocused()
+          await startRangeDay.press('Space')
+          await browserExpect(rangeCalendar.getByRole('status')).toHaveText('Choose the end date.')
+          await startRangeDay.press('Escape')
+          await browserExpect(dateRange).toBeFocused()
+          await browserExpect(dateRange).toHaveText('Choose a date range')
+          await dateRange.press('Space')
+          await startRangeDay.press('ArrowRight')
+          await middleRangeDay.press('ArrowRight')
+          await browserExpect(endRangeDay).toBeFocused()
+          await endRangeDay.press('Space')
+          await endRangeDay.press('ArrowLeft')
+          await middleRangeDay.press('ArrowLeft')
+          await startRangeDay.press('Enter')
+          await browserExpect(dateRange).toBeFocused()
+          await browserExpect(dateRange).toHaveText(/Feb 15.*17, 2024/u)
+          await browserExpect(dateRange).not.toHaveAttribute('aria-invalid', 'true')
+          await dateRange.press('Space')
+          await browserExpect(rangeCalendar.getByRole('gridcell').filter({
+            has: page.getByRole('button', { name: 'Friday, February 16, 2024', exact: true }),
+          })).toHaveAttribute('aria-selected', 'true')
+          await startRangeDay.press('Space')
+          await startRangeDay.press('ArrowRight')
+          await middleRangeDay.press('Enter')
+          await browserExpect(dateRange).toHaveAttribute('aria-invalid', 'true')
+          await page.getByRole('button', { name: 'Clear date range', exact: true }).click()
+          await browserExpect(dateRange).toBeFocused()
+          await browserExpect(dateRange).toHaveText('Choose a date range')
+          expect(await revision()).toBe(beforeRange + 1n)
           await page.clock.setFixedTime(new Date())
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
           await page.getByRole('button', { name: 'Add Email address', exact: true }).press('Enter')

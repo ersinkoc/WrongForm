@@ -1,6 +1,6 @@
 import { defineRuntime } from '@wrongform/plugin-sdk/client'
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
-import { Button, DatePicker, Input, Switch, Textarea } from '@wrongform/ui'
+import { Button, DatePicker, DateRangePicker, Input, Switch, Textarea } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { NumberControl } from './number-control.js'
 import { CheckboxesControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
@@ -8,6 +8,7 @@ import { ConsentControl } from './consent-control.js'
 import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
 import type { DateProps } from './types/date.js'
+import type { DateRangeProps, DateRangeValue } from './types/daterange.js'
 import type { EmailProps } from './types/email.js'
 import type { PhoneProps } from './types/phone.js'
 import type { ShortTextProps } from './types/text.js'
@@ -59,15 +60,29 @@ function TimeInput(field: FieldRendererProps<TimeProps, string>) {
   return <Input {...control} type="time" min={min} max={max} step={stepMinutes * 60} lang={field.locale} />
 }
 
+function calendarNavigation(t: FieldRendererProps<DateProps, string>['t']) {
+  return { previousMonth: t('form.previousMonth'), nextMonth: t('form.nextMonth'), year: t('form.dateYear') }
+}
+
 function DateInput(field: FieldRendererProps<DateProps, string>) {
   const { t, ids, state } = field
   const editable = field.mode === 'fill' && state.enabled && !state.readonly
   return <DatePicker value={field.value} locale={field.locale} disableWeekends={field.props.disableWeekends} clearable={!state.required}
     {...(field.placeholder !== undefined && { placeholder: field.placeholder })}
-    label={{ calendar: t('form.chooseDate'), previousMonth: t('form.previousMonth'), nextMonth: t('form.nextMonth'),
-      year: t('form.dateYear'), clear: t('form.clearDate') }}
+    label={{ ...calendarNavigation(t), calendar: t('form.chooseDate'), clear: t('form.clearDate') }}
     triggerProps={{ ...field.control, id: ids.input, 'aria-labelledby': ids.label, disabled: !editable }}
     onValueChange={date => { if (editable) field.onChange(date) }} onClose={() => { if (editable) field.onBlur() }} />
+}
+
+function DateRangeInput(field: FieldRendererProps<DateRangeProps, DateRangeValue>) {
+  const { t, ids, state } = field
+  const editable = field.mode === 'fill' && state.enabled && !state.readonly
+  return <DateRangePicker value={field.value} locale={field.locale} clearable
+    {...(field.placeholder !== undefined && { placeholder: field.placeholder })}
+    label={{ ...calendarNavigation(t), calendar: t('form.chooseDateRange'), clear: t('form.clearDateRange'),
+      chooseStart: t('form.chooseStartDate'), chooseEnd: t('form.chooseEndDate') }}
+    triggerProps={{ ...field.control, id: ids.input, 'aria-labelledby': ids.label, disabled: !editable }}
+    onValueChange={range => { if (editable) field.onChange(range) }} onClose={() => { if (editable) field.onBlur() }} />
 }
 
 function UrlInput(field: FieldRendererProps<UrlProps, string>) {
@@ -126,6 +141,7 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('scale', ScaleControl)
   ctx.fields.registerRenderer('time', TimeInput)
   ctx.fields.registerRenderer('date', DateInput)
+  ctx.fields.registerRenderer('daterange', DateRangeInput)
   ctx.fields.registerRenderer('url', UrlInput)
   ctx.fields.registerRenderer('email', EmailInput)
   ctx.fields.registerRenderer('phone', PhoneInput)

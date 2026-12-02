@@ -35,6 +35,17 @@ export interface DatePickerProps {
   readonly triggerProps: Omit<ComponentPropsWithRef<typeof Popover.Trigger>, 'asChild' | 'children' | 'ref'>
 }
 
+export interface CalendarDateRange {
+  readonly start: string
+  readonly end: string
+}
+
+export interface DateRangePickerProps extends Pick<DatePickerProps, 'locale' | 'placeholder' | 'clearable' | 'onClose' | 'triggerProps'> {
+  readonly value: CalendarDateRange | null
+  readonly label: DatePickerLabels & { readonly chooseStart: string; readonly chooseEnd: string }
+  readonly onValueChange: (value: CalendarDateRange | null) => void
+}
+
 export function DatePicker({ value, locale, label, placeholder, disableWeekends = false, clearable, onValueChange, onClose, triggerProps }: DatePickerProps) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -72,8 +83,59 @@ export function DatePicker({ value, locale, label, placeholder, disableWeekends 
   </div>
 }
 
-function Calendar({ value, locale, label, disableWeekends, cursor, select }: {
+export function DateRangePicker({ value, locale, label, placeholder, clearable, onValueChange, onClose, triggerProps }: DateRangePickerProps) {
+  const [open, setOpen] = useState(false)
+  const [start, setStart] = useState<string | null>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const cursor = useRef<HTMLButtonElement>(null)
+  const caption = useId()
+  const { className, 'aria-describedby': description, ...control } = triggerProps
+  const formatLocale = formattingLocale(locale)
+  const from = value ? kairos.utc(value.start) : undefined
+  const until = value ? kairos.utc(value.end) : undefined
+  const formatted = value && value.start <= value.end && from?.isValid() && until?.isValid()
+    ? new Intl.DateTimeFormat(formatLocale, { ...localeOptions, dateStyle: 'medium' }).formatRange(from.toDate(), until.toDate())
+    : undefined
+
+  function changeOpen(next: boolean) {
+    setOpen(next)
+    setStart(null)
+    if (!next) onClose?.()
+  }
+
+  function select(date: string) {
+    if (!start) { setStart(date); return }
+    onValueChange(date < start ? { start: date, end: start } : { start, end: date })
+    changeOpen(false)
+  }
+
+  return <div className={styles.dateField}>
+    <Popover.Root open={open} onOpenChange={changeOpen}>
+      <Popover.Trigger {...control} ref={trigger} className={cx(choices.selectTrigger, className)}
+        data-placeholder={formatted ? undefined : ''} aria-describedby={formatted ? [description, caption].filter(Boolean).join(' ') : description}>
+        <span id={caption}>{formatted ?? placeholder ?? label.calendar}</span><CalendarIcon width={18} height={18} />
+      </Popover.Trigger>
+      <Popover.Content align="start" className={styles.popover} aria-label={label.calendar} onOpenAutoFocus={event => {
+        event.preventDefault()
+        cursor.current?.focus()
+      }}>
+        <p role="status" className={styles.rangeStatus}>{start ? label.chooseEnd : label.chooseStart}</p>
+        <Calendar value={start ?? (formatted ? value?.start ?? null : null)}
+          through={start || !formatted ? null : value?.end ?? null} locale={formatLocale} label={label}
+          disableWeekends={false} cursor={cursor} select={select} />
+      </Popover.Content>
+    </Popover.Root>
+    {clearable && value && !control.disabled && <IconButton label={label.clear} onClick={() => {
+      onValueChange(null)
+      onClose?.()
+      trigger.current?.focus()
+    }}><CloseIcon width={16} height={16} /></IconButton>}
+  </div>
+}
+
+function Calendar({ value, through, locale, label, disableWeekends, cursor, select }: {
   readonly value: string | null
+  readonly through?: string | null
   readonly locale: string
   readonly label: DatePickerLabels
   readonly disableWeekends: boolean
@@ -146,12 +208,13 @@ function Calendar({ value, locale, label, disableWeekends, cursor, select }: {
       </div>
       <IconButton label={label.nextMonth} disabled={next.year() > 9999} onClick={() => navigate(next)}><ChevronEndIcon width={16} height={16} /></IconButton>
     </div>
-    <table className={styles.days} role="grid" aria-label={gridLabel}>
+    <table className={styles.days} role="grid" aria-label={gridLabel} aria-multiselectable={through !== undefined || undefined}>
       <thead><tr>{weeks[0]?.map(day => <th scope="col" key={day.day()}>{weekdayLabel.format(day.toDate())}</th>)}</tr></thead>
       <tbody>{weeks.map(week => <tr key={week[0]?.format(iso)}>{week.map(day => {
         const key = day.format(iso)
         const unavailable = day.year() < 1 || day.year() > 9999 || disableWeekends && (day.day() === 0 || day.day() === 6)
-        return <td key={key} aria-selected={value === key}>
+        const between = value !== null && through != null && value < key && key < through
+        return <td key={key} aria-selected={value === key || through === key || between} data-in-range={between || undefined}>
           <button type="button" className={styles.day} data-adjacent={day.month() !== month.month() || undefined}
             aria-label={dayLabel.format(day.toDate())} aria-current={key === today ? 'date' : undefined}
             aria-disabled={unavailable || undefined} tabIndex={key === focused ? 0 : -1} ref={key === focused ? cursor : undefined}
