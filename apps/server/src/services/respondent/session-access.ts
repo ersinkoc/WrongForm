@@ -6,6 +6,7 @@ import { formIdSchema } from '../../api/schemas/forms.js'
 import { respondentBootstrapSchema, respondentDraftSchema, respondentLinkContextSchema, respondentSessionIdSchema, respondentVerifiedSchema } from '../../api/schemas/respondent.js'
 import { respondentExpiration } from './session-start.js'
 import type { PreparedRespondent } from './session-start.js'
+import { verifiedFieldValues } from './verification-fields.js'
 
 const rowSchema = v.strictObject({
   id: respondentSessionIdSchema, tenantId: v.string(), formId: formIdSchema, versionId: v.string(), title: v.string(),
@@ -88,11 +89,12 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
       UPDATE core.respondent_sessions SET last_seen_at = GREATEST(last_seen_at, $3), expires_at = $4
       WHERE tenant_id = $1 AND id = $2
     `, [tenantId, id, now, expiresAt])
+    const verifiedValues = verifiedFieldValues(schema.data, row.verified)
     return run(tx, {
       link: { id: row.linkId, tenantId, kind: row.kind },
       form: { id: row.formId, title: row.title, versionId: row.versionId, version: row.version, schema: schema.data, pluginLock: row.pluginLock },
-      session: { id, locale: row.locale, nowAnchor: row.nowAnchor, expiresAt, initialValues: row.initialValues,
-        linkContext: row.linkContext, lockedKeys: row.lockedKeys },
+      session: { id, locale: row.locale, nowAnchor: row.nowAnchor, expiresAt, initialValues: { ...row.initialValues, ...verifiedValues },
+        linkContext: row.linkContext, lockedKeys: [...new Set([...row.lockedKeys, ...Object.keys(verifiedValues)])] },
       verified: row.verified,
     })
   })

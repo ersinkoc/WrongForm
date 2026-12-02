@@ -73,3 +73,16 @@ test('renders a localized resume link without disclosing any form answers', asyn
     html: '<p>Kaydettiğiniz yanıtlara dönmek için bağlantıyı açın.</p><p><a href="https://forms.example.test/r/sample">Forma devam et</a></p>',
   })
 })
+
+test('renders a localized contact code including its leading zero', async () => {
+  vi.clearAllMocks()
+  const config = { url: 'smtp://mail.example.test', from: 'sender@example.test' }
+  await expect(smtpChannel.send({
+    template: 'form-verification-code', locale: 'tr-TR', data: { code: '042802' }, to: 'recipient@example.test',
+  }, config, { tenantId: null, signal: new AbortController().signal })).rejects.toThrow()
+  expect(failure.send).toHaveBeenCalledExactlyOnceWith({
+    from: config.from, to: 'recipient@example.test', subject: 'Form doğrulama kodunuz',
+    text: 'Formdaki iletişim adresinizi doğrulamak için bu kodu kullanın.\n\n042802',
+    html: '<p>Formdaki iletişim adresinizi doğrulamak için bu kodu kullanın.</p><p><strong>042802</strong></p>',
+  })
+})

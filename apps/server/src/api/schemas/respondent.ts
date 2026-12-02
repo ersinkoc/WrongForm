@@ -41,3 +41,11 @@ export type RespondentBootstrap = v.infer<typeof respondentBootstrapSchema>
 
 export const requestRespondentResumeSchema = v.strictObject({ email: v.email().trim().max(254) })
 export const redeemRespondentResumeSchema = v.strictObject({ token: opaqueTokenSchema })
+
+export const verificationChannelSchema = v.enum(['email', 'phone'])
+export type VerificationChannel = v.infer<typeof verificationChannelSchema>
+export const startVerificationSchema = v.strictObject({ value: v.string().trim().min(1).max(254) })
+export const checkVerificationSchema = v.strictObject({ code: v.string().regex(/^[0-9]{6}$/u) })
+export const confirmedVerificationSchema = v.strictObject({
+  fieldKey: dataKeySchema, value: v.string(), verified: respondentVerifiedSchema,
+})

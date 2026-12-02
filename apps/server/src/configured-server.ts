@@ -30,6 +30,8 @@ import { createRespondentDraftRoute } from './services/respondent/session-draft-
 import { createRespondentReadRoute } from './services/respondent/session-read-route.js'
 import { createRespondentResumeRoutes } from './services/respondent/session-resume-routes.js'
 import { createRespondentStartRoute } from './services/respondent/session-routes.js'
+import { createRespondentVerificationRoutes } from './services/respondent/session-verification-routes.js'
+import type { VerificationDelivery } from './services/respondent/session-verification-routes.js'
 import { createAiPriceRoutes } from './services/ai/price-routes.js'
 import { createBuilderAiRoutes } from './services/ai/builder-routes.js'
 import { createTenantAi } from './services/ai/tenant-ai.js'
@@ -81,6 +83,7 @@ export interface ConfiguredServerOptions {
   readonly corePackages?: ReadonlyMap<string, string>
   readonly platformPluginConfig?: Readonly<Record<string, unknown>>
   readonly platformNotify?: NonNullable<WrongformKernelOptions['platformNotify']>
+  readonly respondentPhoneVerification?: VerificationDelivery
   readonly platformNotificationChannel?: NonNullable<WrongformKernelOptions['platformNotificationChannel']>
   readonly development?: boolean
   readonly http?: {
@@ -209,6 +212,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createRespondentReadRoute({ database, kernel }),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl,
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
+          ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, delivery: {
+            ...(platformNotify && { email: { notify: platformNotify, ready: platformNotificationsAvailable } }),
+            ...(options.respondentPhoneVerification && { phone: options.respondentPhoneVerification }),
+          } }),
           createRespondentDraftRoute({ database, requests: kernel.requests }), ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),
           createTotpStatusRoute(kernel, sessions),
           createAuthProvidersRoute(kernel, () => hookLogger.warn({}, 'Sign-in email availability check failed')),

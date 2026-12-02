@@ -15,7 +15,8 @@ import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 const execute = promisify(execFile)
-const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.3.0', trust: 'core' } as const
+const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.4.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
 const mailList = v.object({ messages: v.array(v.object({
   ID: v.string(), Subject: v.string(), To: v.array(v.object({ Address: v.string() })),
 })) })
@@ -38,11 +39,13 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
     await vi.waitFor(() => docker(['exec', id, '/mailpit', 'readyz']), { timeout: 8_000, interval: 150 })
     const smtpAddress = await docker(['port', id, '1025/tcp'])
     const mailbox = 'http://' + await docker(['port', id, '8025/tcp'])
-    const plugins = [smtp, magicInstallation]
+    const plugins = [smtp, magicInstallation, fields]
     await installAuthPlugins(directory, [magicInstallation])
     await symlink(fileURLToPath(new URL('../../../plugins/notify-smtp/', import.meta.url)), join(directory, 'node_modules', smtp.package), 'junction')
+    await symlink(fileURLToPath(new URL('../../../plugins/core-fields/', import.meta.url)), join(directory, 'node_modules', fields.package), 'junction')
     await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
       [smtp.id]: { package: smtp.package, version: smtp.version, trust: smtp.trust, permissions: [] },
+      [fields.id]: { package: fields.package, version: fields.version, trust: fields.trust, permissions: [] },
       [magicInstallation.id]: { package: magicInstallation.package, version: magicInstallation.version,
         trust: magicInstallation.trust, permissions: ['identity:magic-links', 'jobs', 'notify:send'] },
     } }))
@@ -94,16 +97,19 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
         const session = await createIdentitySessions(database, { masterKey }).issue(identifier.parse(row).id, { mfaSatisfied: true })
         const headers = { cookie: sessionCookies(session).map(cookie => cookie.split(';', 1)[0]).join('; '), 'x-wf-csrf': session.csrfToken }
         expect((await post('/api/platform/v1/plans', { id: 'demo', name: 'Demo', limits }, headers)).status).toBe(201)
-        const deliveredLink = (owner: string, subject: string, pathPrefix: string) => vi.waitFor(async () => {
+        const delivered = (owner: string, subject: string) => vi.waitFor(async () => {
           const list = mailList.parse(await (await fetch(mailbox + '/api/v1/messages')).json())
           const found = list.messages.find(mail => mail.Subject === subject && mail.To.some(entry => entry.Address === owner))
           if (!found) throw new Error('Waiting for the expected email')
-          const email = message.parse(await (await fetch(mailbox + '/api/v1/message/' + encodeURIComponent(found.ID))).json())
+          return message.parse(await (await fetch(mailbox + '/api/v1/message/' + encodeURIComponent(found.ID))).json())
+        }, { timeout: 12_000, interval: 100 })
+        const deliveredLink = async (owner: string, subject: string, pathPrefix: string) => {
+          const email = await delivered(owner, subject)
           const link = email.Text.split(/\r?\n/u).find(line => line.startsWith(base + pathPrefix))
           if (!link) throw new Error('The email does not contain the expected link')
           expect(email.HTML).toContain(`href="${link}"`)
           return link
-        }, { timeout: 12_000, interval: 100 })
+        }
 
         const browser = await chromium.launch()
         async function verifyDelivery(phase: 'before' | 'after') {
@@ -112,6 +118,8 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
           const created = await post('/api/platform/v1/tenants', { name: 'SMTP Demo', slug, planId: 'demo', ownerEmail: owner }, headers)
           expect(created.status).toBe(201)
           const { id: tenantId } = identifier.parse(await created.json())
+          await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true) ON CONFLICT (tenant_id, plugin_id) DO NOTHING',
+            [tenantId, fields.id])
           const page = await browser.newPage({ locale: 'en-US' })
           try {
             await page.goto(await deliveredLink(owner, 'Your WrongForm invitation', '/admin/invitations/accept#'))
@@ -130,7 +138,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
             const options = v.object({ items: v.array(identifier) }).parse(await (await page.request.get(base + '/api/v1/forms/workspace-options')).json())
             const workspace = options.items[0] ?? expect.unreachable('Missing tenant workspace')
             const formResponse = await page.request.post(base + '/api/v1/forms', {
-              headers: { 'X-WF-CSRF': csrf }, data: { title: 'Equipment request', workspaceId: workspace.id },
+              headers: { 'X-WF-CSRF': csrf }, data: { title: 'Equipment request', workspaceId: workspace.id, from: { templateId: 'tpl_system_leave-request_en' } },
             })
             expect(formResponse.status()).toBe(201)
             const form = identifier.extend({ draftRev: v.number() }).parse(await formResponse.json())
@@ -147,6 +155,8 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
               data: { baseRev: form.draftRev, tx: { txId: 'smtp-resume', source: 'user', ops: [
                 { opId: 'smtp-resume-0', op: { kind: 'form.set', path: ['settings', 'saveAndResume'],
                   value: { enabled: true, emailLink: true, ttlDays: 2 } } },
+                { opId: 'smtp-resume-1', op: { kind: 'form.set', path: ['settings', 'verification'],
+                  value: { email: { nodeKey: 'employee_email', requiredBeforeSubmit: true } } } },
               ] } },
             })
             expect(updated.status()).toBe(200)
@@ -166,7 +176,16 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
             const resumeUrl = await deliveredLink(recipient, 'Your link to continue the form', '/r/')
             const resumed = await post(api + '/resume', { token: new URL(resumeUrl).pathname.split('/').at(-1) }, {})
             expect(resumed.status).toBe(200)
-            expect(await resumed.json()).toMatchObject({ bootstrap: { session: respondent.bootstrap.session, draft } })
+            const resumedSession = v.object({ sessionToken: v.string(), bootstrap: v.unknown() }).parse(await resumed.json())
+            expect(resumedSession.bootstrap).toMatchObject({ session: respondent.bootstrap.session, draft })
+            const currentBearer = { Authorization: 'Bearer ' + resumedSession.sessionToken }
+            expect((await post(sessionPath + '/verify/email/start', { value: recipient }, currentBearer)).status).toBe(204)
+            const verification = await delivered(recipient, 'Your form verification code')
+            const code = verification.Text.split(/\r?\n/u).find(line => /^[0-9]{6}$/u.test(line))
+            expect(verification.HTML).toContain(`<strong>${code}</strong>`)
+            const confirmed = await post(sessionPath + '/verify/email/check', { code }, currentBearer)
+            expect(confirmed.status).toBe(200)
+            expect(await confirmed.json()).toEqual({ fieldKey: 'employee_email', value: recipient, verified: { email: recipient } })
           } finally { await page.close() }
         }
         try {

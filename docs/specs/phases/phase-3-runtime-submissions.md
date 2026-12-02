@@ -445,10 +445,13 @@ interface ThemeTokens {
 - Doğrulama: 13 hedef PostgreSQL, yükseltme ve şema testi, 41 tablolu RLS denetimi, 1.709 genel test ve SDK API raporu geçti.
 
 ### P3-T02e2 — Kod gönderimi, doğrulama ve alan kilidi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02e1
 - Referans: §2.2, `07 §4.5`, ADR 0323
+- Dosyalar: Respondent doğrulama API ve alan kilidi, mevcut bildirim kanalı, PostgreSQL/HTTP testi
 - İş: Kanal kapsamlı teslimat, süre ve deneme denetimi. Doğrulanan değer ile taslağı yeniden aç.
+- Kabul kriterleri: Yalnız yetkili oturum için kod gönderilir. Beş yanlış deneme ve kanal kotası çalışır. Teslim hatasında üretim kapanır. Eşzamanlı doğru kod yalnız bir kez kabul edilir. Taslak doğrulanmış alanı değiştiremez.
+- Doğrulama: 10 hedef HTTP, SMTP ve PostgreSQL testi, kurulum ve dağıtım ayarlarında Mailpit teslimi, 1.710 genel test ve SDK API raporu geçti.
 
 ### P3-T02e3 — Formda doğrulama
 - [ ] Durum

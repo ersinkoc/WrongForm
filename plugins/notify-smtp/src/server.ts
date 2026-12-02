@@ -17,6 +17,7 @@ const linkSchema = v.string().refine(value => {
   const url = URL.parse(value)
   return url !== null && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
 }, 'Expected a public link.')
+const verificationCode = v.strictObject({ code: v.string().regex(/^[0-9]{6}$/u) })
 const linkMessage = v.strictObject({ url: linkSchema })
 const invitation = v.strictObject({ url: linkSchema, tenantName: v.string().min(1) })
 const formLink = v.strictObject({ url: linkSchema, formTitle: v.string().min(1) })
@@ -44,6 +45,15 @@ function render(message: NotifyMessage<string>) {
       turkish ? 'Giriş yap' : 'Sign in',
       url,
     )
+  }
+  if (message.template === 'form-verification-code') {
+    const { code } = verificationCode.parse(message.data)
+    const intro = turkish ? 'Formdaki iletişim adresinizi doğrulamak için bu kodu kullanın.' : 'Use this code to verify the contact address in your form.'
+    return {
+      subject: turkish ? 'Form doğrulama kodunuz' : 'Your form verification code',
+      text: `${intro}\n\n${code}`,
+      html: `<p>${escapeHtml(intro)}</p><p><strong>${code}</strong></p>`,
+    }
   }
   if (message.template === 'form-resume') {
     const { url } = linkMessage.parse(message.data)

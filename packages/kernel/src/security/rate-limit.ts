@@ -12,6 +12,7 @@ const ruleSchema = v.strictObject({
     'api', 'login', 'login-ip', 'magic', 'magic-ip', 'mfa', 'mfa-ip', 'invitation-ip',
     'respondent-start-ip', 'respondent-start-link', 'respondent-resume-mail-ip', 'respondent-resume-mail-session',
     'respondent-resume-mail-recipient', 'respondent-resume-redeem-ip',
+    'respondent-verify-start-ip', 'respondent-verify-check-ip', 'respondent-verify-channel',
   ]),
   subject: v.string().min(1),
   limit: positiveInt,

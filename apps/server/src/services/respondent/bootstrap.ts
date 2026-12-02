@@ -6,6 +6,7 @@ import type { RespondentDraft, RespondentVerified } from '../../api/schemas/resp
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { pluginBundleUrl } from '../../http/import-map.js'
 import type { PreparedRespondent } from './session-start.js'
+import { verifiedFieldValues } from './verification-fields.js'
 
 export async function respondentPresentation(database: DatabasePools, tenantId: string, formId: string) {
   const [row] = await database.withTenant(tenantId, tx => tx.query(`
@@ -40,7 +41,8 @@ export async function createRespondentBootstrap({ link, form, session }: Prepare
   const { id, title, versionId, version, schema } = form
   const bootstrap = respondentBootstrapSchema.parse({
     session: { id: session.id, timezone, locale: session.locale, nowAnchor: session.nowAnchor.toISOString(), expiresAt: session.expiresAt.toISOString() },
-    form: { id, versionId, version, title, schema }, registry: { plugins }, theme, messages: {}, verified, ...(draft && { draft }),
+    form: { id, versionId, version, title, schema }, registry: { plugins }, theme, messages: {}, verified,
+    ...(draft && { draft: { ...draft, values: { ...draft.values, ...verifiedFieldValues(schema, verified) } } }),
     initialValues: session.initialValues, linkContext: session.linkContext, lockedKeys: session.lockedKeys,
   })
   const { payload } = await hooks.run('runtime.bootstrap', {
