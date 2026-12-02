@@ -104,6 +104,8 @@ interface RuntimeBootstrap {
 
 İçerik türü özel depolamadaki tamamlanmış bayt aralıklarından saptanır. Tanınan bir uzantı, desteklenen içerik imzası ve varsa genel olmayan MIME beyanı birbiriyle uyumlu olmalıdır. Türü bilinmeyen ve tanınan bir türü taklit etmeyen ekler özel `application/octet-stream` olarak kalır. Görsel alanı yalnız tanınan raster türlerini kabul eder. Ofis türü saptaması ZIP merkez dizinindeki giriş adlarıyla sınırlıdır. Bkz. [ADR 0337](../../adr/0337-private-upload-media-identification.md).
 
+JPEG, PNG ve WebP metaverisi sıkıştırılmış görüntü verisi yeniden kodlanmadan temizlenir. Kapsayıcı yapısı ve uzunluğu denetlenir. Çıktı boyutu ilk aralık geçişinde hesaplanır ve ikinci geçiş akışla yazılır. Bkz. [ADR 0338](../../adr/0338-image-metadata-stream-normalization.md).
+
 ```ts
 interface StorageAdapterDef {
   name: string                               // 'local', 's3', 'azure'
@@ -703,10 +705,12 @@ interface ThemeTokens {
 - Doğrulama: 18 hedef tür testi, 1.738 genel test, mimari denetim ve SDK API raporu geçti.
 
 ### P3-T05b2a2 — Görsel metaverisini temizleme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05b2a1
-- Referans: §2.6
-- İş: JPEG, PNG ve WebP metaveri temizliği ve bozuk kapsayıcı reddi. GPS etiketli örnek kabul testidir.
+- Referans: §2.6, ADR 0338
+- Dosyalar: `apps/server/src/services/files/exif-strip.ts`, `exif-strip.test.ts`
+- Kabul kriterleri: GPS etiketli JPEG ve taramalar arasındaki metaveri temizlenir. PNG/WebP metaverisi çıkarılır. Sıkıştırılmış görüntü parçaları korunur. Kesik ve uzunluğu tutarsız kapsayıcı reddedilir.
+- Doğrulama: 26 hedef tür ve metaveri testi, 1.746 genel test, mimari denetim ve SDK API raporu geçti.
 
 ### P3-T05b2b — Tus aktarımı ve dosya durumları
 - [ ] Durum
