@@ -13,6 +13,8 @@ import type { StaticFile } from './static-web-files.js'
 
 const importMapMarker = '<!-- wrongform:import-map -->'
 const prefix = '/_runtime/assets/'
+const initialImports = new Set(['react', 'react/jsx-runtime', 'react-dom/client', '@oxog/vld', '@wrongform/ui',
+  '@wrongform/ui/icons', '@wrongform/plugin-sdk/client'])
 type OpenLink = Extract<AccessLinkResolution, { kind: 'open' }>
 
 export interface RuntimeSpa {
@@ -32,14 +34,25 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
     }
     const files = new Map<string, StaticFile>()
     await readStaticFiles(root, files)
-    const renderDocument = async ({ cspNonce }: HttpRequest, tenantId: string, form: OpenLink['form'], locale: string, heading: string) => {
+    const renderDocument = async ({ cspNonce }: HttpRequest, tenantId: string, form: OpenLink['form'], locale: string, heading: string, showHeading: boolean) => {
       const map = await plugins.importMap(tenantId, { entry: 'runtime', pluginVersions: form.pluginLock })
       const json = JSON.stringify(map).replaceAll('<', '\\u003c')
       const title = await html`<title>${heading}</title>`
+      const loading = locale.toLowerCase().split('-')[0] === 'tr' ? 'Form açılıyor…' : 'Opening form…'
+      const shell = showHeading ? await html`<header id="wf-runtime-heading" class="wf-respondent-title wf-respondent-form">
+<h1>${heading}</h1><div id="wf-runtime-language"></div></header>
+<div id="wf-root"><p class="wf-opening-status" role="status">${loading}</p></div>` : undefined
+      const preloads = await Promise.all(Object.entries(map.imports).flatMap(([specifier, url]) => {
+        const integrity = map.integrity[url]
+        if (!integrity || !(initialImports.has(specifier) || specifier.startsWith('@wrongform/plugin-') && specifier.endsWith('/runtime'))) return []
+        return [html`<link rel="modulepreload" href="${url}" integrity="${integrity}">`]
+      }))
       const metadata = await html`<meta name="wrongform-version" content="${form.versionId}">
-<style nonce="${cspNonce}">body{margin:0;background:var(--wf-color-background,#f6f8fc);color:var(--wf-color-text,#17233c);font:var(--wf-font-size-base,1rem)/var(--wf-line-height,1.5) var(--wf-font-family,system-ui,sans-serif)}</style>`
-      const document = head.replace('lang="en"', `lang="${locale}" dir="${localeDirection(locale)}"`).replace('<title>WrongForm</title>', String(title))
-        + String(metadata) + `<script type="importmap" nonce="${cspNonce}">${json}</script>` + body
+<style nonce="${cspNonce}">body{margin:0;background:var(--wf-color-background,#f6f8fc);color:var(--wf-color-text,#17233c);font:var(--wf-font-size-base,1rem)/var(--wf-line-height,1.5) var(--wf-font-family,system-ui,sans-serif)}
+.wf-respondent-title{max-inline-size:var(--wf-respondent-max-width,46rem);margin-inline:auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:.75rem;padding:2rem 1rem 0}.wf-respondent-title h1{margin:0;min-inline-size:0;flex:1 1 13rem;font-size:1.875rem;font-weight:600;line-height:1.2;letter-spacing:-.025em;overflow-wrap:anywhere}#wf-runtime-language:empty{display:none}.wf-opening-status{max-inline-size:46rem;margin-inline:auto;padding-inline:1rem}
+@media (min-width:640px){.wf-respondent-title{padding:3rem 2rem 0}.wf-respondent-title h1{font-size:2.25rem}.wf-opening-status{padding-inline:2rem}}</style>`
+      const document = head.replace('lang="en"', `lang="${locale}" dir="${localeDirection(locale)}"`).replace('<title>WrongForm</title>', () => String(title))
+        + String(metadata) + `<script type="importmap" nonce="${cspNonce}">${json}</script>` + preloads.join('') + (shell ? body.replace('<div id="wf-root"></div>', () => String(shell)) : body)
       return new Response(document, { headers: {
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
       } })
@@ -62,13 +75,13 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         const { locales, defaultLocale } = form.schema.settings
         const locale = selectRuntimeLocale({ locales, defaultLocale, requested: new URL(event.request.url).searchParams.get('lang'),
           acceptLanguage: event.request.headers.get('accept-language') })
-        return renderDocument(event, link.tenantId, form, locale, form.title)
+        return renderDocument(event, link.tenantId, form, locale, form.title, true)
       },
       renderResume(event, { form, link, session }) {
         const { locales, defaultLocale } = form.schema.settings
         const locale = selectRuntimeLocale({ locales, defaultLocale, requested: session.locale, acceptLanguage: null })
         const heading = locale.toLowerCase().split('-')[0] === 'tr' ? 'Formunuza devam edin' : 'Continue your form'
-        return renderDocument(event, link.tenantId, form, locale, heading)
+        return renderDocument(event, link.tenantId, form, locale, heading, false)
       },
     }
   } catch (error) {

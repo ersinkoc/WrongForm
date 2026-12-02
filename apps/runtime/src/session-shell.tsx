@@ -108,10 +108,13 @@ export function OpeningForm() {
 
 export function SessionShell({ started }: { readonly started: Promise<RuntimeState> }) {
   const result = use(started)
-  if (result.kind === 'error') return <main className="mx-auto grid max-w-2xl gap-3 p-6">
-    <h1 className="m-0 text-2xl font-semibold">{result.message}</h1>
-    {result.retry !== false && <Button className="justify-self-start" onClick={() => window.location.reload()}>{messages().retry}</Button>}
-  </main>
+  if (result.kind === 'error') {
+    const Heading = document.getElementById('wf-runtime-heading') ? 'h2' : 'h1'
+    return <main className="mx-auto grid max-w-2xl gap-3 p-6">
+      <Heading className="m-0 text-2xl font-semibold">{result.message}</Heading>
+      {result.retry !== false && <Button className="justify-self-start" onClick={() => window.location.reload()}>{messages().retry}</Button>}
+    </main>
+  }
   return <OpenedRespondent startup={result} />
 }
 

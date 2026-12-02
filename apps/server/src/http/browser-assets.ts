@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { v } from '@oxog/vld'
 import { bundleIntegritySchema, WfError } from '@wrongform/kernel'
 import type { SharedModule } from './import-map.js'
-import { javascriptResponse } from './javascript-response.js'
+import { javascriptResponse, prepareJavaScript } from './javascript-response.js'
 import type { HttpRoute } from './route.js'
 
 const fileName = v.string().regex(/^[a-zA-Z0-9_-]+\.js$/)
@@ -41,7 +41,7 @@ export async function loadBrowserAssets(directory: string): Promise<BrowserAsset
       if (`sha256-${createHash('sha256').update(bytes).digest('base64')}` !== integrity) {
         throw new Error(`Browser asset integrity mismatch for ${file}`)
       }
-      return [file, { bytes, url: prefix + file, integrity }] as const
+      return [file, { asset: prepareJavaScript(bytes), url: prefix + file, integrity }] as const
     })))
     const modules = Object.fromEntries(Object.entries(manifest.entries).map(([specifier, file]) => {
       const asset = files.get(file)
@@ -59,7 +59,7 @@ export async function loadBrowserAssets(directory: string): Promise<BrowserAsset
         if (!asset || url.pathname !== asset.url || url.search) {
           throw new WfError('http.module.not_found', 'The requested browser module was not found')
         }
-        return javascriptResponse(asset.bytes)
+        return javascriptResponse(request, asset.asset)
       },
     }
     return {

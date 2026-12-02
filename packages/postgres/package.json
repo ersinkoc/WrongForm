@@ -26,6 +26,8 @@
     "@wrongform/builder-core": "workspace:*",
     "@wrongform/kernel": "workspace:*",
     "@wrongform/server": "workspace:*",
-    "@wrongform/testing": "workspace:*"
+    "@wrongform/testing": "workspace:*",
+    "axe-core": "4.14.1",
+    "lighthouse": "13.6.0"
   }
 }

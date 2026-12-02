@@ -26,3 +26,7 @@
 :root[data-wf-form-align="start"] .wf-respondent-form {
   margin-inline-start: 0;
 }
+
+#wf-runtime-heading + #wf-root > main {
+  padding-block-start: 1.25rem;
+}

@@ -54,7 +54,7 @@ Public slug ve token adresleri yönetim oturumu istemez. Bilinmeyen bağlantı 4
 
 `/_plugins` yalnız doğrulanmış `runtime.js`, `builder.js` ve `print.js` paket dosyalarına GET ve HEAD ile hizmet verir. Bilinmeyen kimlik, sürüm, giriş veya özet 404 döner. Import map ve doldurma bootstrap'ı `v` sorgusunda doğrulanan SHA-256 özetini taşır. Üretimde özetli adres değişmez, eski özetsiz adres yeniden doğrulanır. Geliştirme yanıtları önbelleğe alınmaz. Tenant'a özel giriş seçimi belge oluşturulurken yapılır. Bkz. [ADR 0322](../adr/0322-browser-plugin-content-address.md).
 
-`/_modules` GET ve HEAD için açılışta doğrulanan ortak JavaScript dosyalarını sunar. Manifest özeti veya dosya bilinmiyorsa 404 döner.
+`/_modules` GET ve HEAD için açılışta doğrulanan ortak JavaScript dosyalarını sunar. Manifest özeti veya dosya bilinmiyorsa 404 döner. Statik JavaScript ve CSS, tarayıcının kabul ettiği Brotli, gzip veya kimlik temsiliyle döner. `Vary: Accept-Encoding` ve temsil ETag'i uygulanır. Bkz. [ADR 0335](../adr/0335-runtime-asset-delivery.md).
 
 `/admin` aynı origin'deki `/admin/` yoluna 308 ile yönlendirir. `/admin/` ve `/admin/index.html` yönetim SPA'sını açar. `Accept: text/html` taşıyan uzantısız derin bağlantılar aynı shell'i alır. `/admin/assets/` altındaki istekler statik dosya ister. Bilinmeyen dosya 404 döner. HTML yanıtı önbelleğe alınmaz ve import map'i yalnız doğrulanmış yönetim oturumunun etkin tenant'ından `builder` girişleriyle genişler. Düzenleyici belgesi aynı kuralla `runtime` girişlerini de alır.
 

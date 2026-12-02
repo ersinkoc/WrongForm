@@ -59,7 +59,7 @@ interface RuntimeBootstrap {
 
 ### 2.3 Runtime uygulaması (`apps/runtime`)
 
-- Sunucu, form URL'sine minimal bir HTML döner: CSP nonce'lu, import map'li, kritik CSS'li, `<div id="wf-root">`. Uygulama bundle'ı oturumu başlatır, bootstrap'ı alır, eklenti `runtime` entry'lerini yükler, `createFormEngine` ile engine'i kurar, renderer'ı `mode: 'fill'` ile çizer.
+- Sunucu, form URL'sine minimal bir HTML döner: CSP nonce'lu, import map'li, kritik CSS'li, `<div id="wf-root">`. Uygulama bundle'ı oturumu başlatır, bootstrap'ı alır, eklenti `runtime` entry'lerini yükler, `createFormEngine` ile engine'i kurar, renderer'ı `mode: 'fill'` ile çizer. Belge açılış girişlerini önceden yükletir ve statik kod sıkıştırılır. Bkz. [ADR 0335](../../adr/0335-runtime-asset-delivery.md). Açık formun başlığı ilk belgeyle görünür ve doldurma boyunca korunur. Bkz. [ADR 0336](../../adr/0336-runtime-form-heading.md).
 - Wizard: Form motoru sonraki adımı ve gerçek geri dönüş geçmişini belirler. İlerleme görünür sayfaları gösterir (`bar`, `steps`, `none`). Doğrulama hatasında odak ilk hatalı kontrole gider. Son adım isteğe bağlı olarak geçerli ziyaret sırasını salt okunur özetler. Gönderim P3-T07 ile açılır. Bkz. [ADR 0319](../../adr/0319-respondent-wizard.md).
 - Etkin taslaklar son düzenlemeden 2 sn sonra ve sayfa değişiminde hemen kaydedilir. Çevrimdışı değişiklikleri sekme belleğinde kalır ve bağlantı dönünce sırayla kaydedilir. Gizlenme ve kapanışta sığan bekleyen taslak bearer başlıklı `fetch(keepalive)` ile kaydedilmeye çalışılır. Bkz. [ADR 0321](../../adr/0321-respondent-autosave.md).
 - İletişim doğrulaması etkinse ilgili alanın yanından kod istenir ve girilir. Aynı alan doğrulanan değerle kilitlenir.
@@ -477,7 +477,7 @@ interface ThemeTokens {
 - Doğrulama: Gerçek PostgreSQL ve pg-boss ile iki grup, işlemde kilitli satır, etkinleştirme ve kapatma. 27 hedef test, 1.711 genel test ve SDK API raporu geçti.
 
 ### P3-T03 — `apps/runtime`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02, P3-T03a, P3-T03b, P3-T03c
 - Referans: §2.3, `00 §6`
 - Dosyalar: `apps/runtime/src/*`, `apps/server/src/http/runtime-html.ts`
@@ -533,7 +533,7 @@ interface ThemeTokens {
 - Doğrulama: Dokuz motor ve PostgreSQL/Chromium testi, 1.702 genel test ve SDK API raporu geçti.
 
 ### P3-T03c — Doldurma deneyimi ve performans
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T02, P3-T03c1, P3-T03c2, P3-T03c3, P3-T03c4
 - Referans: §2.3, `00 §6`
 - İş: Otomatik kayıt, çevrimdışı tampon, devam, dil, tema, hata/odak, doğrulama ve veri kaynakları. Erişilebilirlik ve yükleme hedefleri.
@@ -557,7 +557,7 @@ interface ThemeTokens {
 - Doğrulama: Altı hedef PostgreSQL/Chromium ve kayıt testi, 1.709 genel test ve SDK API raporu geçti.
 
 ### P3-T03c3 — Dil, tema, istemci katkıları ve kalite hedefleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T03c3a, P3-T03c3b, P3-T03c3c, P3-T03c3d
 - Referans: §2.3, `00 §6`
 - İş: Dil, tema, hata/odak, uzak doğrulama ve veri kaynakları. Erişilebilirlik ve yükleme hedefleri.
@@ -629,10 +629,13 @@ interface ThemeTokens {
 - Doğrulama: Dokuz hedef Chromium, PostgreSQL, API ve engine testi, 1.715 genel test ve SDK API raporu geçti.
 
 ### P3-T03c3d — Runtime erişilebilirliği ve yükleme ölçümü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T03c3c
-- Referans: §2.3, `00 §6`
-- İş: Klavye, axe ve 50 alanlı 4G performans doğrulaması.
+- Referans: §2.3, `00 §6`, ADR 0334
+- Dosyalar: Runtime üretim kalite testi, CI ve geliştirici araç ayarları
+- İş: Klavye, axe, uygulama JS bütçesi ve 50 alanlı 4G Lighthouse ölçümü.
+- Kabul kriterleri: 390 pikselde adımlar yalnız klavyeyle dolup özet açılır. Axe ihlali oluşmaz. Üç simülasyonun ortanca LCP değeri 2.000 ms ve JS gzip boyutu 120.000 bayt altındadır.
+- Doğrulama: Üretim Chromium adımları ve özetinde sıfır axe ihlali. 50 alanda Slow 4G LCP ortancası 761 ms, runtime JS 53.286 bayt gzip. Sekiz hedef HTTP ve tarayıcı testi, 1.716 genel test ve SDK API raporu geçti.
 
 ### P3-T03c4 — Editörde doldurma ayarları
 - [x] Durum

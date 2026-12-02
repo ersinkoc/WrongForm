@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { v } from '@oxog/vld'
 import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createPublishedRendererEngine, createRuntimeRegistry, FormView } from '@wrongform/renderer'
@@ -126,11 +127,12 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
       </>
     } }),
   }
+  const headingControl = document.getElementById('wf-runtime-language')
   return <main className="wf-respondent-form grid gap-5 px-4 py-8 sm:px-8 sm:py-12">
-    <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+    {headingControl ? createPortal(languageControl, headingControl) : <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <h1 className="m-0 min-w-0 flex-1 basis-52 text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl">{title}</h1>
       {languageControl}
-    </header>
+    </header>}
     {form.hasUnavailableFields && <p role="status" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-sm">
       {form.t('form.missingParts')}
     </p>}

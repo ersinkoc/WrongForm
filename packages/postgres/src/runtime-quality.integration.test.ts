@@ -1,0 +1,145 @@
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { gzipSync } from 'node:zlib'
+import { v } from '@oxog/vld'
+import { chromium, expect as browserExpect } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createPluginAssets, createRespondentStartRoute, createRuntimeLinkRoutes, loadBrowserAssets, loadRuntimeSpa, startServer } from '@wrongform/server'
+import axe from 'axe-core'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const run = promisify(execFile)
+const databaseTests = process.env.WRONGFORM_DATABASE_TESTS === '1'
+const runtimeDirectory = fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url))
+const plugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
+const fixtureUrl = '/f/realtime-test/realtime-form'
+
+async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, check: (url: string, directory: string) => Promise<void>) {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 174)
+    const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
+    const versionId = newId('fv')
+    const base = emptySchema('en')
+    const fields = Array.from({ length: fieldCount }, (_, index) => ({
+      id: newId('nd'), key: 'answer_' + (index + 1), kind: 'field', type: 'core-fields/text', typeVersion: 1,
+      props: {}, layout: { span: 12 }, label: { en: `Answer ${index + 1}` }, logic: { required: true },
+    }))
+    const page = (name: string, nodes: typeof fields) => ({ id: newId('pg'), title: { en: name }, children: nodes.map(node => node.id) })
+    const pages = mode === 'wizard' ? [page('Request details', fields.slice(0, 3)), page('Delivery', fields.slice(3))] : [page('Request details', fields)]
+    const schema = { ...base, pages, nodes: Object.fromEntries(fields.map(node => [node.id, node])), settings: { ...base.settings, mode,
+      ...(mode === 'wizard' && { wizard: { progress: 'steps', allowBack: true, validateOnNext: true, summaryPage: true } }),
+    } }
+    await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,1,$4::jsonb,'fixture',$5::jsonb,0,'test')`, [versionId, tenantId, formId, schema, { [plugin.id]: plugin.version }])
+    await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-runtime-quality-'))
+    try {
+      await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
+      await symlink(fileURLToPath(new URL('../../../plugins/core-fields/', import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction')
+      await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
+        [plugin.id]: { package: plugin.package, version: plugin.version, trust: plugin.trust, permissions: [] },
+      } }))
+      const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [plugin],
+        corePackages: new Map([[plugin.id, plugin.package]]), hookLogger: { warn() {}, error() {} } })
+      try {
+        await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, plugin.id])
+        const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
+        const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
+        const runtime = await loadRuntimeSpa(runtimeDirectory, assets)
+        const app = createHttpApp({
+          version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
+          routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
+            createRespondentStartRoute({ database, kernel })],
+        })
+        const server = await startServer({ kernel, mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, async closeInfrastructure() {} })
+        try {
+          const port = server.address?.port ?? expect.unreachable('Missing runtime listener')
+          await check(`http://127.0.0.1:${port}${fixtureUrl}`, directory)
+        } finally { await server.stop() }
+      } finally { await kernel.stop() }
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+}
+
+async function auditAccessibility(page: Page) {
+  const failures = await page.evaluate(async () => {
+    const browser = globalThis as typeof globalThis & { axe?: { run: typeof axe.run } }
+    if (!browser.axe) throw new Error('Missing accessibility auditor')
+    const { violations } = await browser.axe.run({ runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
+    return violations.map(violation => ({ id: violation.id, nodes: violation.nodes.map(node => node.target) }))
+  })
+  expect(failures).toEqual([])
+}
+
+test.runIf(databaseTests)('fills and reviews two production form steps by keyboard without WCAG violations', async () => {
+  await withPublishedForm('wizard', 6, async url => {
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'en-US', bypassCSP: true })
+      const document = await page.goto(url)
+      expect(await document?.text()).toContain('<h1>Realtime form</h1>')
+      await browserExpect(page.getByRole('heading', { level: 1, name: 'Realtime form' })).toHaveCount(1)
+      const answer = (number: number) => page.getByRole('textbox', { name: `Answer ${number}` })
+      await browserExpect(answer(1)).toBeVisible()
+      await page.addScriptTag({ content: axe.source })
+      await auditAccessibility(page)
+      async function enterAnswer(number: number) {
+        await page.keyboard.press('Tab')
+        await browserExpect(answer(number)).toBeFocused()
+        await page.keyboard.type(`Value ${number}`)
+      }
+      for (const number of [1, 2, 3]) await enterAnswer(number)
+      await page.keyboard.press('Tab')
+      await browserExpect(page.getByRole('button', { name: 'Continue', exact: true })).toBeFocused()
+      await page.keyboard.press('Enter')
+      await browserExpect(page.getByRole('heading', { name: 'Delivery', exact: true })).toBeVisible()
+      for (const number of [4, 5, 6]) await enterAnswer(number)
+      await page.keyboard.press('Tab')
+      await browserExpect(page.getByRole('button', { name: 'Back', exact: true })).toBeFocused()
+      await page.keyboard.press('Tab')
+      await browserExpect(page.getByRole('button', { name: 'Review answers', exact: true })).toBeFocused()
+      await page.keyboard.press('Enter')
+      await browserExpect(page.getByRole('heading', { name: 'Review your answers', exact: true })).toBeFocused()
+      for (const number of [1, 2, 3, 4, 5, 6]) {
+        await browserExpect(answer(number)).toHaveValue(`Value ${number}`)
+        await browserExpect(answer(number)).not.toBeEditable()
+      }
+      await auditAccessibility(page)
+    } finally { await browser.close() }
+  })
+}, 35_000)
+
+test.runIf(databaseTests && process.env.WRONGFORM_LIGHTHOUSE === '1')('keeps the production runtime inside its Lighthouse and gzip budgets', async () => {
+  const assets = join(runtimeDirectory, 'assets')
+  const bundles = (await readdir(assets)).filter(name => name.endsWith('.js'))
+  const transferSizes = await Promise.all(bundles.map(async name => gzipSync(await readFile(join(assets, name))).length))
+  const gzipBytes = transferSizes.reduce((sum, size) => sum + size, 0)
+  expect(gzipBytes).toBeGreaterThan(0)
+  expect(gzipBytes).toBeLessThan(120_000)
+  await withPublishedForm('single', 50, async (url, directory) => {
+    const samples = []
+    for (let index = 0; index < 3; index++) {
+      const report = join(directory, `lighthouse-${index}.json`)
+      await run('pnpm', ['exec', 'lighthouse', url, '--quiet', '--only-audits=largest-contentful-paint', '--form-factor=mobile',
+        '--throttling-method=simulate', '--output=json', `--output-path=${report}`, '--chrome-flags=--headless --no-sandbox'], {
+        cwd: fileURLToPath(new URL('../', import.meta.url)), env: { ...process.env, CHROME_PATH: chromium.executablePath() }, timeout: 35_000,
+      })
+      const result = v.object({ audits: v.object({ 'largest-contentful-paint': v.object({ numericValue: v.number() }) }) })
+        .parse(JSON.parse(await readFile(report, 'utf8')))
+      samples.push(result.audits['largest-contentful-paint'].numericValue)
+    }
+    samples.sort((left, right) => left - right)
+    const median = samples[1] ?? expect.unreachable('Missing Lighthouse sample')
+    process.stdout.write(JSON.stringify({ runtimeGzipBytes: gzipBytes, lighthouseLcpMs: samples, median }) + '\n')
+    expect(median, `Slow 4G LCP samples: ${samples.join(', ')} ms`).toBeLessThan(2_000)
+  })
+}, 120_000)

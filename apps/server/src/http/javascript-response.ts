@@ -1,8 +1,12 @@
-export function javascriptResponse(bytes: Uint8Array<ArrayBuffer>, cacheControl = 'public, max-age=31536000, immutable'): Response {
-  return new Response(bytes, { headers: {
-    'Content-Type': 'text/javascript; charset=utf-8',
-    'Content-Length': String(bytes.byteLength),
-    'X-Content-Type-Options': 'nosniff',
-    'Cache-Control': cacheControl,
-  } })
+import { prepareStaticFile, serveStaticFile } from './static-web-files.js'
+import type { StaticFile } from './static-web-files.js'
+
+export function prepareJavaScript(bytes: Uint8Array<ArrayBuffer>): StaticFile {
+  return prepareStaticFile(bytes, 'text/javascript; charset=utf-8')
+}
+
+export function javascriptResponse(request: Request, file: StaticFile, cacheControl = 'public, max-age=31536000, immutable'): Response {
+  const response = serveStaticFile(request, file, cacheControl)
+  response.headers.set('X-Content-Type-Options', 'nosniff')
+  return response
 }

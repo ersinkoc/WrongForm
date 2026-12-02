@@ -48,6 +48,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: docker compose -f docker-compose.dev.yml up -d --wait postgres
       - run: pnpm test:db --maxWorkers=2
+      - run: pnpm test:runtime-lighthouse
 
   deployment:
     name: Docker Compose deployment

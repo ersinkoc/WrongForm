@@ -173,7 +173,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 | `@node-saml/node-saml` | `auth-saml` | SAML |
 | `@aws-sdk/client-s3` (sadece S3 istemcisi) | `storage-s3` | S3 uyumlu depolama |
 | `@azure/storage-blob` | `storage-azure` | Azure |
-| Geliştirme: `typescript`, `tsup`, `vite`, `vitest`, `fast-check`, `@playwright/test`, `axe-core`, `eslint`, `turbo`, `@changesets/cli`, `@cyclonedx/cyclonedx-npm` | — | Sadece dev |
+| Geliştirme: `typescript`, `tsup`, `vite`, `vitest`, `fast-check`, `@playwright/test`, `axe-core`, `lighthouse`, `eslint`, `turbo`, `@changesets/cli`, `@cyclonedx/cyclonedx-npm` | — | Sadece dev |
 
 ## 9. Test
 

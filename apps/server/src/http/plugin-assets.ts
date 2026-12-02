@@ -3,7 +3,7 @@ import { clientPluginEntryNames, WfError } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { createImportMapBuilder, pluginBundlePath, pluginBundleUrl } from './import-map.js'
 import type { ClientImportMap, ImportMapSelection, SharedModule } from './import-map.js'
-import { javascriptResponse } from './javascript-response.js'
+import { javascriptResponse, prepareJavaScript } from './javascript-response.js'
 import type { HttpRoute } from './route.js'
 
 export interface PluginAssetsOptions {
@@ -24,6 +24,7 @@ function bundleNotFound() {
 
 export function createPluginAssets({ kernel, development = false, sharedModules = {}, sharedIntegrity }: PluginAssetsOptions): PluginAssets {
   const createImportMap = createImportMapBuilder(sharedModules, sharedIntegrity)
+  const prepared = new Map<string, ReturnType<typeof prepareJavaScript>>()
   const route: HttpRoute = {
     method: 'get',
     path: '/_plugins/{pluginId}/{version}/{file}',
@@ -42,7 +43,13 @@ export function createPluginAssets({ kernel, development = false, sharedModules 
         throw bundleNotFound()
       }
       const cacheControl = development ? 'no-store' : url.search ? undefined : 'no-cache'
-      return javascriptResponse(bundle.bytes, cacheControl)
+      let asset = prepared.get(bundle.integrity)
+      if (!asset) {
+        asset = prepareJavaScript(bundle.bytes)
+        if (prepared.size >= 24) prepared.delete(prepared.keys().next().value ?? '')
+        prepared.set(bundle.integrity, asset)
+      }
+      return javascriptResponse(request, asset, cacheControl)
     },
   }
   return {

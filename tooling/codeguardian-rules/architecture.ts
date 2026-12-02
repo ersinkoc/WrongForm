@@ -90,6 +90,7 @@ function importViolation(root: string, file: string, specifier: string, typeOnly
     if (dependency === 'react-dom' && ['packages/renderer', 'packages/builder-react'].includes(workspace)) return
     if (dependency === 'axe-core' && workspace === 'packages/renderer') return
   }
+  if (dependency === 'axe-core' && file === 'packages/postgres/src/runtime-quality.integration.test.ts') return
   const engineE2E = file.startsWith('packages/engine/test/') && file.endsWith('.e2e.ts')
   if (engineE2E && ['@playwright/test', 'fast-check', 'vite'].includes(dependency)) return
 

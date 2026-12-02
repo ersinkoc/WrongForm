@@ -74,7 +74,7 @@ Konumlandırma: anket aracı değil, kurumsal e-form, belge ve süreç dijitalle
 
 | Alan | Hedef |
 | --- | --- |
-| Runtime ilk yükleme | 50 alanlı form, 4G profilinde LCP < 2.0 sn; runtime JS (eklentiler hariç) < 120 KB gzip |
+| Runtime ilk yükleme | 50 alanlı form, Lighthouse mobil Slow 4G profilinde üç gezinmenin ortanca LCP değeri < 2,0 sn; runtime dağıtım JS toplamı < 120.000 bayt gzip |
 | Engine | 500 node'luk formda tek alan değişiminde yeniden değerlendirme < 5 ms (orta seviye dizüstü) |
 | Submission | P95 kabul süresi < 300 ms (dosyasız, 100 alan) |
 | PDF | Otomatik A4 çıktı, 5 sayfa, P95 < 3 sn (sıcak Chromium havuzu) |
