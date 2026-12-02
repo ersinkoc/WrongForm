@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, repeatedFields, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, repeatedFields, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, siblingDropTarget, textSchema, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, BuilderValidator, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -425,6 +425,20 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     }} />
   const checkPrintLabel = (node: NodeId, locale: string, value: string) =>
     validPrintLabel(store.getSnapshot().schema, node, locale, value, engineRegistry)
+  const checkPropertyTranslation = (id: NodeId, property: string, locale: string, value: string) => {
+    const current = store.getSnapshot().schema
+    const node = current.nodes[id]
+    const definition = node && registry(node.type, node.typeVersion)
+    if (!node || !definition) return false
+    const translated = textSchema.safeParse(node.props[property]).data
+    if (!translated) return false
+    const text = { ...translated }
+    if (value) text[locale] = value
+    else delete text[locale]
+    const props = { ...node.props, [property]: text }
+    return definition.propsSchema.safeParse(props).success
+      && !('error' in planNodeProperties(current, id, props, definition, engineRegistry))
+  }
   const inspector = () => <Inspector node={selected} label={selected ? label(selected) : ''} locale={localeOfForm}
     properties={properties} definition={definition} logic={logic} validation={validation} fieldData={engineRegistry.fieldData}
     fieldType={selected?.kind === 'field' && <FieldTypeSettings field={selected} fields={fields} locale={locale} t={t}
@@ -525,7 +539,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                   <LayersIcon width={17} height={17} />{t('builder.groupFields')}
                 </Button>}
                 {edit && <FormLanguages settings={schema.settings} checkPrintLabel={checkPrintLabel} save={save} t={t}
-                  scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes }} />}
+                  scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes, fields, checkProperty: checkPropertyTranslation }} />}
                 <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
                   nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
               </div>

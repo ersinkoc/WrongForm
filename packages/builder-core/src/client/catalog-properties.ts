@@ -49,12 +49,21 @@ const cropRatioMetadata = v.object({
   properties: v.object({ aspect: v.object({ type: v.literal('number') }) }),
   title: v.string().optional(), description: v.string().optional(),
 })
+const fileReferenceMetadata = v.object({
+  type: v.literal('object'), 'x-wrongform-ui': v.literal('file-reference'),
+  properties: v.object({
+    fileId: v.object({ type: v.literal('string') }), name: v.object({ type: v.literal('string') }),
+    mime: v.object({ type: v.literal('string') }), size: v.object({ type: v.literal('integer') }),
+  }),
+  title: v.string().optional(), description: v.string().optional(),
+})
+
 export const cropRatioSchema = v.strictObject({ aspect: v.number().min(0.1).max(10).optional() })
 
 export interface BuilderProperty {
   readonly name: string
   readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices' | 'localizedText'
-    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list' | 'crop-ratio' | 'color' | 'address-country' | 'address-country-list' | 'calendar-date' | 'validation-predicate'
+    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list' | 'crop-ratio' | 'color' | 'address-country' | 'address-country-list' | 'calendar-date' | 'validation-predicate' | 'file-reference'
   readonly required: boolean
   readonly title?: string
   readonly description?: string
@@ -109,6 +118,13 @@ export function catalogProperties(schema: unknown): readonly BuilderProperty[] {
     if (crop.success) {
       const { title, description } = crop.data
       return [{ name, kind: 'crop-ratio', required: required.has(name),
+        ...(title !== undefined && { title }), ...(description !== undefined && { description }),
+      }]
+    }
+    const file = fileReferenceMetadata.safeParse(value)
+    if (file.success) {
+      const { title, description } = file.data
+      return [{ name, kind: 'file-reference', required: required.has(name),
         ...(title !== undefined && { title }), ...(description !== undefined && { description }),
       }]
     }

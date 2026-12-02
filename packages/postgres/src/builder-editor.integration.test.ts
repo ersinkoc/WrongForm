@@ -4,9 +4,10 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
-import { builderClipboardType, createHttpBuilderTransport, parseRealtimeServerFrame } from '@wrongform/builder-core'
+import { builderClipboardType, createHttpBuilderTransport, parseBuilderField, parseRealtimeServerFrame, textSchema } from '@wrongform/builder-core'
 import { newId, runCoreMigrations } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { createServer as createViteServer } from 'vite'
@@ -16,7 +17,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.32.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.3.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.5.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
@@ -474,6 +475,94 @@ async function checkRepeatingGroup(page: Page, canvas: Locator, saved: Locator, 
   await browserExpect(preview.getByRole('button', { name: /^Remove Participant/u })).toHaveCount(0)
   await browserExpect(preview.getByRole('button', { name: /^Move Participant/u })).toHaveCount(0)
   expect((await savedEditorDraft(remote)).rev).toBe(original.rev + 2n)
+}
+
+async function checkInspectorCoverage(page: Page, canvas: Locator, saved: Locator, formId: string,
+  remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  const metadata = await page.request.get(new URL(`/api/v1/forms/${formId}`, page.url()).href)
+  expect(metadata.status()).toBe(200)
+  const { workspaceId } = v.object({ workspaceId: v.string() }).parse(await metadata.json())
+  const response = await page.request.get(new URL(`/api/v1/registry?workspaceId=${encodeURIComponent(workspaceId)}`, page.url()).href)
+  expect(response.status()).toBe(200)
+  const { fields } = v.object({ fields: v.array(v.object({
+    id: v.string(), version: v.number(), kind: v.string(), label: textSchema,
+    defaultProps: v.record(v.unknown()), propsSchema: v.record(v.unknown()),
+  })) }).parse(await response.json())
+  const core = fields.filter(field => field.id.startsWith('core-fields/') || field.id.startsWith('core-display/'))
+  expect(core.length).toBeGreaterThanOrEqual(33)
+  for (const field of core) {
+    const parsed = parseBuilderField(field)
+    expect(parsed, field.id).toBeTruthy()
+    const keys = Object.keys(v.record(v.unknown()).safeParse(field.propsSchema.properties).data ?? {}).toSorted()
+    expect(parsed?.properties?.map(property => property.name).toSorted() ?? [], field.id).toEqual(keys)
+  }
+
+  await page.getByRole('button', { name: 'Add Scale', exact: true }).press('Enter')
+  const options = page.getByRole('tab', { name: 'Field options', exact: true })
+  const apply = page.getByRole('button', { name: 'Apply options', exact: true })
+  await options.click()
+  const low = page.getByRole('textbox', { name: 'Low end label', exact: true })
+  const high = page.getByRole('textbox', { name: 'High end label', exact: true })
+  await low.fill('Unlikely')
+  await high.fill('Very likely')
+  await apply.click()
+  await browserExpect(saved).toBeVisible()
+  const scale = Object.values((await savedEditorDraft(remote)).schema.nodes).find(node => node.type === 'core-fields/scale')
+    ?? expect.unreachable('Expected the Scale field')
+  expect(scale.props).toMatchObject({ minLabel: { en: 'Unlikely' }, maxLabel: { en: 'Very likely' } })
+  await page.getByRole('button', { name: 'Form languages', exact: true }).click()
+  const languages = page.getByRole('dialog', { name: 'Form languages', exact: true })
+  await languages.getByRole('combobox', { name: 'Language to add' }).press('Enter')
+  await page.getByRole('option', { name: 'Türkçe', exact: true }).press('Enter')
+  await languages.getByRole('button', { name: 'Add language', exact: true }).click()
+  await languages.getByRole('tab', { name: 'Translations', exact: true }).press('Enter')
+  await languages.getByRole('button', { name: /Scale Low end label/u }).press('Enter')
+  await browserExpect(languages.getByRole('textbox', { name: 'English', exact: true })).toHaveValue('Unlikely')
+  const translated = languages.getByRole('textbox', { name: 'Türkçe', exact: true })
+  await translated.fill('Düşük olasılık')
+  await languages.getByRole('button', { name: 'Save translation', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[scale.id]?.props.minLabel)
+    .toEqual({ en: 'Unlikely', tr: 'Düşük olasılık' })
+  await page.keyboard.press('Escape')
+  await browserExpect(languages).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  await browserExpect(preview.getByText('Unlikely', { exact: true })).toBeVisible()
+  await browserExpect(preview.getByText('Very likely', { exact: true })).toBeVisible()
+  await preview.getByRole('combobox', { name: 'Form language', exact: true }).press('Enter')
+  await page.getByRole('option', { name: 'Türkçe', exact: true }).press('Enter')
+  await browserExpect(preview.getByText('Düşük olasılık', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Design', exact: true }).click()
+  await canvas.getByRole('button', { name: 'Select Scale', exact: true }).click()
+  await options.click()
+  await low.clear()
+  await browserExpect(low).toHaveValue('')
+  await apply.click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[scale.id]?.props.minLabel).toEqual({ tr: 'Düşük olasılık' })
+
+  await page.getByRole('button', { name: 'Add Drawing', exact: true }).press('Enter')
+  await options.click()
+  await browserExpect(saved).toBeVisible()
+  const before = await savedEditorDraft(remote)
+  const drawing = Object.values(before.schema.nodes).find(node => node.type === 'core-fields/drawing') ?? expect.unreachable()
+  const background = page.getByRole('group', { name: 'Background image', exact: true })
+  await background.getByRole('textbox', { name: 'File reference ID', exact: true }).fill('fil_floor_plan')
+  await apply.click()
+  await browserExpect(page.getByText('Enter a valid value for Background image.', { exact: true })).toBeVisible()
+  expect((await savedEditorDraft(remote)).rev).toBe(before.rev)
+  const file = { fileId: 'fil_floor_plan', name: 'floor-plan.png', mime: 'image/png', size: 125 }
+  await background.getByRole('textbox', { name: 'File name', exact: true }).fill(file.name)
+  await background.getByRole('textbox', { name: 'Media type', exact: true }).fill(file.mime)
+  await background.getByRole('textbox', { name: 'Size in bytes', exact: true }).fill(String(file.size))
+  await apply.click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[drawing.id]?.props.background).toEqual(file)
+  await background.getByRole('button', { name: 'Clear background', exact: true }).press('Enter')
+  await apply.click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[drawing.id]?.props.background).toBeUndefined()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[drawing.id]?.props.background).toEqual(file)
+  expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
 }
 
 async function checkFormContent(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
@@ -1797,6 +1886,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
   ['production', 'repeats'], ['vite', 'repeats'],
+  ['production', 'inspector coverage'], ['vite', 'inspector coverage'],
   ['production', 'content blocks'], ['vite', 'content blocks'],
   ['production', 'validation rules'], ['vite', 'validation rules'],
   ['production', 'repeat uniqueness'], ['vite', 'repeat uniqueness'],
@@ -1925,6 +2015,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'repeats') {
             await checkRepeatingGroup(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'inspector coverage') {
+            await checkInspectorCoverage(page, canvas, draft, formId, remote)
             expect(errors).toEqual([])
             return
           }

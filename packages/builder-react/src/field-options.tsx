@@ -1,7 +1,7 @@
 import { choiceListSchema, cropRatioSchema, paletteLabel, textSchema } from '@wrongform/builder-core'
 import type { BuilderProperty, Node, NodeDefinition, Op, Option, Text } from '@wrongform/builder-core'
-import { addressMetadata, phoneMetadata } from '@wrongform/plugin-sdk/client'
-import type { FieldData } from '@wrongform/plugin-sdk/client'
+import { addressMetadata, fileRefSchema, phoneMetadata } from '@wrongform/plugin-sdk/client'
+import type { FieldData, FileRef } from '@wrongform/plugin-sdk/client'
 import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, Checkbox, CloseIcon, Combobox, Field, formattingLocale, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
@@ -10,7 +10,7 @@ import { WfxField } from './wfx-field.js'
 import type { WfxReferenceProps } from './wfx-field.js'
 
 type Translate = FormViewProps['t']
-type PropertyValue = string | number | boolean | string[] | Option[] | Text | { aspect?: number | undefined }
+type PropertyValue = string | number | boolean | string[] | Option[] | Text | FileRef | { aspect?: number | undefined }
 export type Edit = string | boolean | string[] | Option[] | Text
 
 export function optionLabel(field: BuilderProperty, t: Translate) {
@@ -33,6 +33,10 @@ export function initialValue(field: BuilderProperty, props: Node['props']): Edit
     const crop = cropRatioSchema.safeParse(value).data
     return crop ? crop.aspect !== undefined ? String(crop.aspect) : 'original' : ''
   }
+  if (field.kind === 'file-reference') {
+    const file = fileRefSchema.safeParse(value).data
+    return file ? { ...file, size: String(file.size) } : ''
+  }
   if (field.kind === 'localizedText') return textSchema.safeParse(value).data ?? {}
   if (field.kind === 'enumList' || field.kind === 'currency-list' || field.kind === 'phone-country-list' || field.kind === 'address-country-list') {
     return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
@@ -53,7 +57,16 @@ export function readOption(field: BuilderProperty, input: Edit): PropertyValue |
     const color = typeof input === 'string' ? input.trim().toLowerCase() : ''
     return hexColor.test(color) ? color : undefined
   }
-  if (field.kind === 'localizedText') return textSchema.safeParse(input).data
+  if (field.kind === 'file-reference') {
+    const file = fileReferenceEdit(input)
+    if (!/^[A-Za-z0-9_-]{1,128}$/u.test(file.fileId) || !file.name.trim() || !file.mime.trim() || !/^[0-9]+$/u.test(file.size)) return
+    const size = Number(file.size)
+    return Number.isSafeInteger(size) ? fileRefSchema.safeParse({ ...file, size }).data : undefined
+  }
+  if (field.kind === 'localizedText') {
+    const text = textSchema.safeParse(input).data
+    return text && !field.required ? Object.fromEntries(Object.entries(text).filter(([, value]) => value !== '')) : text
+  }
   if (field.kind === 'choices') {
     const options = choiceListSchema.safeParse(input).data
     return options && options.length >= (field.minItems ?? 0) ? options : undefined
@@ -73,6 +86,38 @@ export function readOption(field: BuilderProperty, input: Edit): PropertyValue |
   if (!input.trim()) return undefined
   const value = Number(input)
   return Number.isFinite(value) && (field.kind !== 'integer' || Number.isInteger(value)) ? value : undefined
+}
+
+const fileReferenceFields = ['fileId', 'name', 'mime', 'size'] as const
+
+function fileReferenceEdit(value: Edit): Record<typeof fileReferenceFields[number], string> {
+  const fields: Readonly<Record<string, unknown>> = typeof value === 'object' && !Array.isArray(value) ? value : {}
+  const get = (name: string) => {
+    const input = fields[name]
+    return typeof input === 'string' ? input : ''
+  }
+  return { fileId: get('fileId'), name: get('name'), mime: get('mime'), size: get('size') }
+}
+
+function FileReferenceControl({ field, value, change, t }: {
+  readonly field: BuilderProperty
+  readonly value: Edit
+  readonly change: (value: Edit) => void
+  readonly t: Translate
+}) {
+  const reference = fileReferenceEdit(value)
+  return <fieldset className="min-w-0 rounded-xl border border-(--wf-color-border) px-3 pb-3">
+    <legend className="px-1 text-sm font-medium">{optionLabel(field, t)}</legend>
+    <div className="grid min-w-0 gap-3">
+      {fileReferenceFields.map(name => <Field key={name} label={t(`builder.fileReference.${name}`)}>{control =>
+        <Input {...control} value={reference[name]} {...(name === 'size' && { inputMode: 'numeric' })}
+          onChange={event => change({ ...reference, [name]: event.currentTarget.value })} />
+      }</Field>)}
+      {value !== '' && !field.required && <Button variant="ghost" className="justify-self-start" onClick={() => change('')}>
+        <TrashIcon width={16} height={16} />{t('builder.fileReference.clear')}
+      </Button>}
+    </div>
+  </fieldset>
 }
 
 function ChoicesControl({ field, options, locale, change, t }: {
@@ -269,6 +314,7 @@ export function PropertyControl({ field, value, locale, change, countries, refer
         value={hexColor.test(color) ? color : '#17223a'} onChange={event => change(event.currentTarget.value)} />
     </div>}</Field>
   }
+  if (field.kind === 'file-reference') return <FileReferenceControl field={field} value={value} change={change} t={t} />
   if (field.kind === 'localizedText') {
     const text = textSchema.safeParse(value).data ?? {}
     return <Field label={optionLabel(field, t)} required={field.required} {...(field.description && { description: field.description })}>

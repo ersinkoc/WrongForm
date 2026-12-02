@@ -3,7 +3,7 @@ import { defineFieldType } from '@wrongform/plugin-sdk/client'
 import { numericValue } from './numeric-value.js'
 
 const integer = v.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER)
-const label = v.record(v.string().min(1).max(200))
+const label = v.record(v.string().min(1).max(200)).meta({ 'x-wrongform-ui': 'localized-text' })
 const propsSchema = v.strictObject({
   min: integer.default(0), max: integer.default(10), minLabel: label.exactOptional(), maxLabel: label.exactOptional(),
 }).refine(({ min, max }) => min <= max, 'Minimum must be at most maximum.')

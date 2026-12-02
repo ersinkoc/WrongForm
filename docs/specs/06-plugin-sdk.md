@@ -478,6 +478,8 @@ Inspector verilmezse builder, `propsSchema`'dan otomatik bir props formu üretir
 
 SDK istemci girişi, çekirdek seçeneklerin ortak Vld sözleşmesini `optionSchema` olarak dışa açar. Builder bu seçenek biçimini tanıdığında görünen etiketleri varsayılan dilde düzenler ve mevcut değerler ile diğer dil etiketlerini korur.
 
+Inspector dosya referansı için `fileRefSchema.meta({ 'x-wrongform-ui': 'file-reference' })` işaretini tanır. Kontrol ortak dosya referansı biçimindeki opak kimlik, ad, MIME ve bayt boyutunu düzenler. Bkz. [ADR 0254](../adr/0254-core-inspector-coverage.md).
+
 Renderer'ın alan durumu engine'in public `NodeState` tipini kullanır. Yükleme cephesi `upload(file, { signal?, onProgress? })` ile bir şema dosya referansı döner. İstemci girişinde paylaşılan tanım yardımcıları da bulunur. `retainLocalPreview` seçeneği yerel küçük resim için bir kopya ister. `UploadApi.localPreview?(fileId)` yerel oturumdaki dosyanın Blob'unu verir. `discardLocalPreview?(fileId)` önizleme kopyasını kaldırır. Bu isteğe bağlı yöntemler dosya kimliğinden ağ adresi üretmez. Bkz. [ADR 0245](../adr/0245-image-field.md).
 
 Display bileşeni `localAsset?(fileId)` ile host tarafından verilmiş yerel Blob kopyasını okuyabilir. Görsel bloklarını desteklemek için renderer `UploadApi.localPreview` kaynağını kullanır. Eklenti dosya kimliğinden URL üretmez. Bkz. [ADR 0253](../adr/0253-display-image.md).

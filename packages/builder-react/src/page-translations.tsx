@@ -1,13 +1,16 @@
-import type { FormSchema, NodeId, Op, PageId, Text } from '@wrongform/builder-core'
+import { textSchema } from '@wrongform/builder-core'
+import type { BuilderField, FormSchema, NodeId, Op, PageId, Text } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Badge, Button, Field, Select, Switch, Textarea } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import type { OutlineEntry } from './outline.js'
+import { optionLabel } from './field-options.js'
 import { languageName } from './language-name.js'
 
 type Translate = FormViewProps['t']
 type Source = { kind: 'page'; id: PageId; field: 'title' | 'description' }
   | { kind: 'node'; id: NodeId; field: 'label' | 'placeholder' | 'description' | 'help' | 'printLabel' }
+  | { kind: 'property'; id: NodeId; field: string }
 
 export type CheckPrintLabel = (node: NodeId, locale: string, value: string) => boolean
 
@@ -24,14 +27,16 @@ export interface TranslationPage {
   readonly page: FormSchema['pages'][number]
   readonly position: number
   readonly nodes: readonly OutlineEntry[]
+  readonly fields: readonly BuilderField[]
+  readonly checkProperty: (node: NodeId, property: string, locale: string, value: string) => boolean
 }
 
-function entries({ page, position, nodes }: TranslationPage, base: string, target: string, t: Translate): Entry[] {
+function entries({ page, position, nodes, fields: catalog }: TranslationPage, base: string, target: string, t: Translate): Entry[] {
   const result: Entry[] = []
   function add(owner: string, label: string, source: Source, text: Text | undefined) {
     const original = text?.[base]
     if (original?.trim()) result.push({
-      id: `${source.id}/${source.field}`, owner, label, source, original, translated: text?.[target],
+      id: `${source.kind}/${source.id}/${source.field}`, owner, label, source, original, translated: text?.[target],
     })
   }
   const pageName = page.title?.[base] || t('builder.page', { number: position })
@@ -49,6 +54,11 @@ function entries({ page, position, nodes }: TranslationPage, base: string, targe
     for (const [field, text, label] of fields) add(owner, t(label), { kind: 'node', id: node.id, field }, text)
     if (node.print?.label) add(owner, t('builder.printLabel'), { kind: 'node', id: node.id, field: 'printLabel' },
       { ...node.print.label, [base]: node.print.label[base] || owner })
+    const properties = catalog.find(field => field.id === node.type && field.version === node.typeVersion)?.properties ?? []
+    for (const property of properties) {
+      if (property.kind !== 'localizedText') continue
+      add(owner, optionLabel(property, t), { kind: 'property', id: node.id, field: property.name }, textSchema.safeParse(node.props[property.name]).data)
+    }
   }
   return result
 }
@@ -58,6 +68,9 @@ function editTranslation({ source }: Entry, locale: string, value: string): Op {
     return value ? { kind: 'page.set', pageId: source.id, path: [source.field, locale], value }
       : { kind: 'page.unset', pageId: source.id, path: [source.field, locale] }
   }
+  if (source.kind === 'property') return value
+    ? { kind: 'node.set', nodeId: source.id, path: ['props', source.field, locale], value }
+    : { kind: 'node.unset', nodeId: source.id, path: ['props', source.field, locale] }
   if (source.field === 'printLabel') return value
     ? { kind: 'node.set', nodeId: source.id, path: ['print', 'label', locale], value }
     : { kind: 'node.unset', nodeId: source.id, path: ['print', 'label', locale] }
@@ -110,6 +123,9 @@ export function PageTranslations({ settings, scope, checkPrintLabel, save, t }: 
       <TranslationEditor key={`${language}/${selected.id}`} entry={selected} base={defaultLocale} language={language} t={t}
         apply={value => {
           if (selected.source.field === 'printLabel' && !checkPrintLabel(selected.source.id, language, value)) return t('builder.invalidPrintLabel')
+          if (selected.source.kind === 'property' && !scope.checkProperty(selected.source.id, selected.source.field, language, value)) {
+            return t('builder.invalidOption', { field: selected.label })
+          }
           save(editTranslation(selected, language, value))
           if (missingOnly && value) requestAnimationFrame(() => {
             const next = list.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')

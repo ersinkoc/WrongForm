@@ -1091,12 +1091,13 @@ interface AiProviderDef {
 - Doğrulama: 10 hedef test, üretim ve Vite kipinde altı Chromium/PostgreSQL koşusu ve `pnpm verify --maxWorkers=2` ile 1.541 test geçti. On alanlı senaryoda beş geri alma ilk şemayı geri getirdi. İki yineleme bölüm ve genişliğini aynı kimliklerle geri getirdi ve yeniden yüklemede korudu. 390 piksel görünümde araç çubuğundan gruplama taşma olmadan çalıştı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
-- [ ] Durum
-- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g, P2-T09h, P2-T09i, P2-T09j
+- [x] Durum
+- Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g, P2-T09h, P2-T09i, P2-T09j, P2-T09k
 - Referans: §2.6, `06 §8`
 - Dosyalar: `packages/builder-react/src/inspector/*`, `auto-props-form.tsx`, `translation-mode.tsx`
 - İş: sekmeler, i18n metin editörü, key düzenleme (yayınlanmış key uyarısı), tip değiştirme (`node.changeType` + `migrateProps` veya uyumlu props eşlemesi), propsSchema'dan otomatik form (vld şema yürüyücüsü), validator listesi editörü, çeviri modu ve eksik çeviri listesi.
 - Kabul kriterleri: Her çekirdek tipin tüm props'u inspector'dan düzenlenebilir (otomatik test: propsSchema alanları ↔ inspector kontrolleri).
+- Doğrulama: Gerçek PostgreSQL katalog denetimi her çekirdek prop için inspector kontrolü olduğunu doğruladı. Önceki alt görevler dil düzeni, veri anahtarı, tip değişimi, doğrulama ve baskı ayarlarını kapsadı.
 
 ### P2-T09a — Temel alan seçeneklerini düzenle
 - [x] Durum
@@ -1188,13 +1189,23 @@ interface AiProviderDef {
 - Kabul kriterleri: Yeni satır canvas yerleşimini değiştirir. Baskı seçenekleri bir kayıtta geri alınabilir. Baskı etiketi için hatalı WFX kaydı engeller ve dil bazında güncelleme diğer dilleri korur. Alan verisi seçenekleri sadece cevap alanında görünür. Kimlik mobilde taşmadan okunur.
 - Doğrulama: İki üretim/Vite Chromium koşusu gerçek canvas satırını, baskı ayarının tek adımda geri alınıp yinelenmesini, bozuk ifadelerin reddini, diğer dildeki etiketin korunmasını ve mobil veri seçeneklerini sınadı. `pnpm verify --maxWorkers=2` ana çalıştırmasında 1.587 test, SDK API denetimi ve 84 PostgreSQL testi geçti. Yerel imajın demo editörü HTTP 200 döndürdü. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
+### P2-T09k — Çekirdek alan seçeneklerinin tam katalog kapsaması
+- [x] Durum
+- Bağımlılık: P2-T07a11, P2-T07b11, P2-T09a, P2-T09d
+- Referans: §2.6, `04 §7`, `06 §8`, ADR 0254
+- Dosyalar: çekirdek alan metadata, builder-core katalog özellikleri, inspector dosya referansı, çeviriler ve PostgreSQL senaryosu
+- İş: Çizim artalanı ve puan ölçeğinin uç metinlerini düzenlenebilir yap. Katalogdaki yerelleştirilmiş seçenekleri çeviri panelinde göster ve doğrula. Etkin gerçek katalog için her şema alanının inspector kontrolünü doğrula.
+- Kabul kriterleri: Her çekirdek props anahtarı bir kontrol üretir. Uç metinleri önizlemede görünür ve diğer dil korunur. Dosya referansı kaydedilir ve tek işlemde kaldırılabilir. Hatalı değer yeni revizyon üretmez.
+- Doğrulama: Üretim ve Vite PostgreSQL senaryoları etkin çekirdek katalogdaki tüm props anahtarlarını inspector desenlerine eşledi. Ölçeğin yerel metni önizlemede göründü ve ilk dili temizlemek ikinci dili korudu. Artalan referansı eksik alanla kaydolmadı, tam değer kaldırılıp geri alındı. `pnpm verify --maxWorkers=2` ile 1.609, `pnpm test:db --maxWorkers=2` ile 102 test ve core-fields conformance geçti. Yerel denetim Strkit için geçici yayın yaşı istisnasıyla çalıştı.
+
 ### P2-T10 — Kural editörü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T09, P2-T10a, P2-T10b, P2-T10c, P2-T10d, P2-T10e, P2-T10f, P2-T10g, P2-T10h, P2-T10i, P2-T10j, P2-T10k, P2-T10l, P2-T10m, P2-T10n
 - Referans: §2.7, `05`
 - Dosyalar: `packages/builder-react/src/logic/{rule-editor,visual,expression-input,autocomplete,ast-visual}.tsx`
 - İş: görsel ↔ ifade modu, otomatik tamamlama, satır içi tanılama, referans vurgulama, canvas mantık rozetleri ve bağımlılık vurgusu.
 - Kabul kriterleri: Görsel alt kümedeki 500 rastgele AST için görsel → kaynak → görsel round-trip birebir.
+- Doğrulama: 500 deterministik görsel koşul ağacı Node ve Chromium’da WFX kaynağına dönüştürülüp aynı ağaç olarak ayrıştırıldı. Alt görevlerin gerçek düzenleyici senaryoları iki düzenleme kipini, hata yerini, alan vurgusunu ve sayfa yönlendirmesini kapsadı.
 
 ### P2-T10a — Alan görünürlüğü için görsel koşul
 - [x] Durum
