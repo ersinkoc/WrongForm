@@ -28,6 +28,8 @@ Build (`wrongform-plugin build`, `tooling/create-wrongform-plugin` içinde) şun
 
 Paket ESM olmalı ve `package.json` sürümü kaynak manifestteki sürümle eşleşmelidir. `build` yalnız bildirilen girişleri hedefler. Sunucu girişi Node.js ve istemci girişleri tarayıcı için derlenir. Paylaşılan istemci modülleri harici kalır. Node.js, sunucu bundle'ının npm bağımlılıklarını eklenti paketinden çözer. Eklenti girişleri paket dizininde bulunmalı ve her giriş tek bir JavaScript çıktısı üretmelidir. `plugin.json` yeni bundle'ların yayınından sonra yazılır ve `entries` altında istemci girişlerini listeler.
 
+`build` tarayıcı girişlerini üretim çözümleme koşullarıyla küçültür. `build --development` ve dosya izleyen `dev` komutu okunabilir geliştirme çıktısı üretir. Manifest özeti üretilen çıkışa aittir. Bkz. [ADR 0220](../adr/0220-minified-browser-plugin-builds.md).
+
 Yazma kilidi alındığında dağıtım artefaktları aynı `dist` dizininde geçici dosyalar olarak hazırlanır. Hazırlık tamamlanınca bundle'lar ve son olarak manifest kendi adlarına taşınır. Bu sırada `dist` altında yalnız dosya olayları oluşur.
 
 `wrongform-plugin check` kaynak manifest, dağıtım manifesti ve bundle SHA-256 değerlerini eşleştirir. Ardından dağıtım girişlerini gerçek conformance denetiminde çalıştırır.

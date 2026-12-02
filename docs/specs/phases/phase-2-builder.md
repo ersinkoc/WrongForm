@@ -698,7 +698,7 @@ interface AiProviderDef {
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum
-- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T08al, P2-T08am, P2-T08an, P2-T08ao, P2-T08ap, P2-T07a
+- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T08al, P2-T08am, P2-T08an, P2-T08ao, P2-T08ap, P2-T08aq, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
@@ -855,6 +855,15 @@ interface AiProviderDef {
 - İş: Masaüstü panellerini doğal üst çubuk yüksekliğine göre sabitle. Palet ve ayarların kendi kaydırmasını ver. Ana hattan seçilen kartı tuvalde göster.
 - Kabul kriterleri: Uzun bir sayfada kaydırırken palet ve ayarlar ekranda kalır. Panel kaydırması tuvali değiştirmez. Ana hat seçimi alanı üst çubuğa takılmadan görünür yapar. Mobil dialoglar açılır ve odağı geri verir.
 - Doğrulama: Üretim ve Vite Chromium koşuları iki panelin konumunu, bağımsız kaydırmayı, ana hat odağını ve 390 px dialoglarını sınadı. `pnpm verify --maxWorkers=2` 1.465 testle geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08aq — Tarayıcı eklenti paketlerini yayın için küçült
+- [x] Durum
+- Bağımlılık: P2-T08aa, P2-T08ac, P2-T07a21
+- Referans: `06 §1`, `01 §7`, ADR 0220
+- Dosyalar: wrongform-plugin derleme komutu ve izleyicisi, paket doğrulama testleri, düzenleyici düzenli menü odağı ve SDK spec'i
+- İş: Üretim bağımlılık koşullarıyla istemci girişlerini küçült. Dosya izleyicisine geliştirme çıktısı ver. Alan eklentisinin aktarım boyutunu ölç.
+- Kabul kriterleri: Yayımlanan istemci çıktısı küçülür. Geliştirme çıktısında geliştirme kodu kalır. Sunucu girişinin baytları korunur. İki kipte manifest denetimi ve gerçek form düzenleyicisi çalışır.
+- Doğrulama: Altı komut ve paket testi, iki kipte eklenti conformance, iki üretim paketi ve bir geliştirme paketi Chromium senaryosu geçti. Referans menüsünde alan vurgusu Radix odağını izler. `pnpm verify --maxWorkers=2` ile 1.513 test geçti. Canlı imajda biçimli metni içeren runtime 1.647.842 bayttan 462.430 bayta, gzip ile 351.939 bayttan 152.002 bayta indi. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum

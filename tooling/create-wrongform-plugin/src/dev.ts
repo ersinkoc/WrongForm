@@ -11,7 +11,7 @@ function sourceChange(path: string | null): boolean {
 
 function runBuild(cliFile: string, directory: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cliFile, 'build', '--directory', directory], { stdio: 'inherit' })
+    const child = spawn(process.execPath, [cliFile, 'build', '--development', '--directory', directory], { stdio: 'inherit' })
     child.once('error', reject)
     child.once('exit', (code, signal) => {
       if (code === 0) resolve()

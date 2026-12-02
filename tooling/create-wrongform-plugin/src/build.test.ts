@@ -71,7 +71,7 @@ test('compiles four ESM bundles, hashes them and runs conformance against the ar
       const bytes = await readFile(join(dist, `${entry}.js`))
       expect(integrity).toBe(`sha256-${createHash('sha256').update(bytes).digest('base64')}`)
     }
-    expect(await readFile(join(dist, 'runtime.js'), 'utf8')).toContain('from "react/jsx-runtime"')
+    expect(await readFile(join(dist, 'runtime.js'), 'utf8')).toMatch(/from\s*"react\/jsx-runtime"/u)
     expect(await readFile(join(dist, 'server.js'), 'utf8')).toContain('from "@oxog/vld"')
     const server: unknown = await import(/* @vite-ignore */ pathToFileURL(join(dist, 'server.js')).href)
     expect(server).toHaveProperty('configSchema')
@@ -86,6 +86,32 @@ test('compiles four ESM bundles, hashes them and runs conformance against the ar
     expect(await checkPluginPackage(directory)).toEqual([])
     await writeFile(join(dist, 'runtime.js'), 'export default () => {}')
     await expect(checkPluginPackage(directory)).rejects.toMatchObject({ code: 'plugin.integrity_mismatch' })
+  })
+})
+
+test('minifies production browser code while keeping the development and server outputs usable', async () => {
+  await withPackage(async directory => {
+    await writeFile(join(directory, 'runtime.tsx'), `
+import { defineRuntime } from '@wrongform/plugin-sdk/client'
+const buildLabel = process.env.NODE_ENV === 'production' ? 'Release sample' : 'Development sample'
+export default defineRuntime(ctx => ctx.fields.registerRenderer('sample', () => <input aria-label={buildLabel} />))
+`)
+    const dist = join(directory, 'dist')
+    const release = await buildPluginPackage(directory)
+    const published = await readFile(join(dist, 'runtime.js'), 'utf8')
+    const server = await readFile(join(dist, 'server.js'))
+    expect(published).toContain('Release sample')
+    expect(published).not.toContain('Development sample')
+    expect(await checkPluginPackage(directory)).toEqual([])
+
+    const development = await buildPluginPackage(directory, { development: true })
+    const readable = await readFile(join(dist, 'runtime.js'), 'utf8')
+    expect(readable).toContain('Development sample')
+    expect(readable.length).toBeGreaterThan(published.length)
+    expect(development.integrity.runtime).not.toBe(release.integrity.runtime)
+    expect(development.integrity.server).toBe(release.integrity.server)
+    expect(await readFile(join(dist, 'server.js'))).toEqual(server)
+    expect(await checkPluginPackage(directory)).toEqual([])
   })
 })
 

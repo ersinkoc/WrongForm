@@ -39,7 +39,6 @@ export function WfxReferenceMenu({ open, references, locale, onOpenChange, onCho
             const nodeId = reference.kind === 'field' ? reference.nodeId : undefined
             return <DropdownMenu.Item key={reference.name} textValue={name || reference.name}
               onFocus={() => onHighlight(nodeId)} onBlur={() => onHighlight(undefined)}
-              onPointerEnter={() => onHighlight(nodeId)} onPointerLeave={() => onHighlight(undefined)}
               onSelect={() => onChoose(reference)}>
               <span className="grid min-w-0 [overflow-wrap:anywhere]">
                 {name && <span>{name}</span>}

@@ -52,8 +52,9 @@ app.command('new')
 app.command('build')
   .describe('Build plugin bundles and distribution manifest')
   .option('--directory <path>', 'Plugin package directory', { default: process.cwd() })
+  .option('--development', 'Build readable browser modules for development')
   .action(async ({ options }) => {
-    const manifest = await buildPluginPackage(pathOption.parse(options.directory))
+    const manifest = await buildPluginPackage(pathOption.parse(options.directory), { development: options.development === true })
     process.stdout.write(`Built ${manifest.id} ${manifest.version}\n`)
   })
 

@@ -16,7 +16,7 @@ const external = [
 ]
 const manifestFile = 'plugin.json'
 
-async function compileBundle(directory: string, entry: PluginEntry, source: string, config: boolean): Promise<Uint8Array> {
+async function compileBundle(directory: string, entry: PluginEntry, source: string, config: boolean, development: boolean): Promise<Uint8Array> {
   const file = await packageFile(directory, source)
   const wrapper = config && entry === 'server' ? [
     `export { default } from ${JSON.stringify(file)}`,
@@ -28,7 +28,12 @@ async function compileBundle(directory: string, entry: PluginEntry, source: stri
     absWorkingDir: directory, outfile, bundle: true, format: 'esm', target: 'es2023',
     platform: entry === 'server' ? 'node' : 'browser', jsx: 'automatic', external,
     write: false, logLevel: 'silent',
-    ...(entry === 'server' ? { packages: 'external' } : {}),
+    ...(entry === 'server' ? { packages: 'external' } : {
+      minify: !development,
+      legalComments: 'eof',
+      conditions: [development ? 'development' : 'production', 'module'],
+      define: { 'process.env.NODE_ENV': JSON.stringify(development ? 'development' : 'production') },
+    }),
     ...(wrapper === undefined ? { entryPoints: [file] } : { stdin: { contents: wrapper, resolveDir: directory } }),
   })
   const [output] = result.outputFiles
@@ -45,12 +50,12 @@ async function requireDistDirectory(directory: string, create: boolean): Promise
   return dist
 }
 
-export async function buildPluginPackage(projectDirectory: string): Promise<PluginManifest> {
+export async function buildPluginPackage(projectDirectory: string, { development = false }: { readonly development?: boolean } = {}): Promise<PluginManifest> {
   const directory = await realpath(projectDirectory)
   const { manifest, entries } = await loadSourcePlugin(directory)
   const bundles = await Promise.all(pluginEntryNames.flatMap(name => {
     const source = entries[name]
-    return source === undefined ? [] : [compileBundle(directory, name, source, manifest.config !== undefined)
+    return source === undefined ? [] : [compileBundle(directory, name, source, manifest.config !== undefined, development)
       .then(contents => ({ name, contents }))]
   }))
   const integrity = Object.fromEntries(bundles.map(({ name, contents }) => [name, bundleIntegrity(contents)]))
