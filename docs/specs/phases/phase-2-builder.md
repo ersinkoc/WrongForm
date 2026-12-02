@@ -2123,7 +2123,7 @@ interface AiProviderDef {
 - Doğrulama: Üretim PostgreSQL ve Chromium senaryosu masaüstü ve 390 piksel mobil yerleşimi doğruladı. `pnpm verify --maxWorkers=2` ile 1.661 test ve SDK API denetimi geçti. Canlı yerel önizlemede iki form Chrome 158 ile açıldı.
 
 ### P2-T19 — Çıkış kapısı E2E senaryosu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T17, P2-T15, P2-T19a, P2-T19b
 - Referans: §4, ADR 0300
 - İş: İki kullanıcı ve programlanmış AI sağlayıcısıyla aynı formu ekle, taşı, sil, aynı alan etiketini eşzamanlı değiştir ve AI onayı sırasında silinen hedefi denetle. İki editör ve sunucu taslağı yakınsayınca formu yayımla.
@@ -2139,14 +2139,15 @@ interface AiProviderDef {
 - Doğrulama: Kısa Chromium/PostgreSQL koşusu iki farklı kullanıcı, iki aynı-revizyon etiketi, taşıma, onay sırasında silme, tek kabul edilen AI işlemi ve yayını geçti. `pnpm verify --maxWorkers=2` ile 1.701 test ve SDK API denetimi geçti.
 
 ### P2-T19b — On tam süreli yakınsama koşusu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T19a
 - Referans: §4, ADR 0300
 - İş: `pnpm test:collab-ai` ile iki dakikalık on yeni veritabanı ve tarayıcı koşusunu sırayla çalıştır.
+- Doğrulama: `pnpm test:collab-ai` on ardışık tam koşuyu 1.222,93 saniyede tamamladı. Her koşuda iki farklı oturum aynı kayıtlı taslağa ulaştı, AI çakışması doğru çözüldü ve sürüm yayımlandı. Araç çubuğu yerleşimi değiştikten sonra kısa senaryo yeniden geçti.
 
 ## 4. Çıkış kapısı
 
-- [ ] P2-T19 senaryosu yeşil (iki editör + AI, çakışmasız yakınsama).
+- [x] P2-T19 senaryosu yeşil. On tam koşuda iki editör, AI onayı ve yayın doğrulandı.
 - [x] P2-T02 yakınsama simülasyonu yeşil.
 - [x] Bir form yayınlanıyor, versiyonlanıyor, diff'leniyor, eski versiyona geri dönülüyor. Üretim ve Vite üzerinde dört PostgreSQL/Chromium koşusu geçti.
 - [x] Tüm `core-fields`, `core-display`, `core-validators` tipleri conformance'tan geçiyor. Üç etkin paketin `pnpm check` koşusu geçti.
