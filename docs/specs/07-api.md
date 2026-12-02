@@ -47,12 +47,12 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 | `/a/:actionToken` | E-postadan onay/red sayfası (GET onay ekranı gösterir, işlem POST ile) | 6 |
 | `/v/:verifyCode` | Belge doğrulama sayfası | 4 |
 | `/embed.js` | Web component yükleyici | 3 |
-| `/_plugins/:id/:version/:entry.js` | Eklenti istemci bundle'ları (immutable) | 1 |
+| `/_plugins/:id/:version/:entry.js?v=:sha256` | Özet adresli eklenti istemci bundle'ları | 1 |
 | `/_modules/:digest/:file` | Ortak tarayıcı modülleri ve parçaları (immutable) | 1 |
 
 Public slug ve token adresleri yönetim oturumu istemez. Bilinmeyen bağlantı 404, bilinen kapalı bağlantı 410, açık bağlantı 200 HTML döner. `GET` ve `HEAD` bağlantı hakkını tüketmez. Kapalı form mesajı yalnız yayımlanmış şemadan alınır. Belgeler önbelleğe alınmaz ve indekslenmez. Bkz. [ADR 0306](../adr/0306-public-link-documents.md). Açık form kurulu runtime dağıtımını `/_runtime/assets/` altından yükler. Nonce'lu import map yayın kilidine bağlıdır. Bkz. [ADR 0316](../adr/0316-public-runtime-shell.md).
 
-`/_plugins` yalnız doğrulanmış `runtime.js`, `builder.js` ve `print.js` paket dosyalarına GET ve HEAD ile hizmet verir. Bilinmeyen kimlik, sürüm veya giriş 404 döner. Bozulmuş bir paket dosyası sunulmaz. Geliştirme modunda import map, yeniden yüklenen girişin SHA-256 özetini `v` sorgu parametresine ekler ve bu yanıtlar önbelleğe alınmaz. Tenant'a özel giriş seçimi sunucuda sayfa oluşturulurken yapılır.
+`/_plugins` yalnız doğrulanmış `runtime.js`, `builder.js` ve `print.js` paket dosyalarına GET ve HEAD ile hizmet verir. Bilinmeyen kimlik, sürüm, giriş veya özet 404 döner. Import map ve doldurma bootstrap'ı `v` sorgusunda doğrulanan SHA-256 özetini taşır. Üretimde özetli adres değişmez, eski özetsiz adres yeniden doğrulanır. Geliştirme yanıtları önbelleğe alınmaz. Tenant'a özel giriş seçimi belge oluşturulurken yapılır. Bkz. [ADR 0322](../adr/0322-browser-plugin-content-address.md).
 
 `/_modules` GET ve HEAD için açılışta doğrulanan ortak JavaScript dosyalarını sunar. Manifest özeti veya dosya bilinmiyorsa 404 döner.
 
