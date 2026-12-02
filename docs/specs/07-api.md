@@ -41,7 +41,7 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 | `/f/:tenantSlug/:formSlug` | Public form (public link) | 3 |
 | `https://<custom-domain>/:formSlug` | Custom domain üzerinden public form | 3 |
 | `/l/:token` | Token'lı link (tek kullanımlık, kişiye özel, süreli) | 3 |
-| `/r/:resumeToken` | Kaldığın yerden devam | 3 |
+| `/r/:resumeToken` | Devam bağlantısını onayla ve kaldığın yerden devam et | 3 |
 | `/e/:editToken` | Gönderim sonrası düzenleme | 3 |
 | `/s/:trackingToken` | Dolduran için durum takip sayfası | 6 |
 | `/a/:actionToken` | E-postadan onay/red sayfası (GET onay ekranı gösterir, işlem POST ile) | 6 |
@@ -336,7 +336,8 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `POST /api/public/v1/sessions` | — | `{ link: { slug, tenantSlug } \| { token }, locale?, prefill? , pow?: PowSolution }` → `{ sessionToken, bootstrap }` |
 | `GET /api/public/v1/sessions/:id` | session | Bootstrap'ı yeniden al (resume) |
 | `PUT /api/public/v1/sessions/:id/draft` | session | `{ values, pageId }` (otomatik kayıt, 2 sn debounce) |
-| `POST /api/public/v1/sessions/:id/resume-link` | session | `{ email }` → devam linki e-postası |
+| `POST /api/public/v1/sessions/:id/resume-link` | session | `{ email }` → devam bağlantısı e-postası (204) |
+| `POST /api/public/v1/sessions/resume` | tek kullanımlık kanıt | `{ token }` → `{ sessionToken, bootstrap }` (200) |
 | `POST /api/public/v1/sessions/:id/verify/:channel/start` | session | OTP gönder (`email` \| `phone`) |
 | `POST /api/public/v1/sessions/:id/verify/:channel/check` | session | `{ code }` |
 | `POST /api/public/v1/sessions/:id/remote-validate` | session | `{ validatorId, path, params }` |
@@ -356,6 +357,8 @@ Anonim başlangıç `201` ile yeni oturum kanıtı ve sürüme bağlı bootstrap
 Mevcut oturum `Authorization: Bearer rs_…` ile açılır. Yol kimliği kanıtla aynı olmalıdır. Hatalı veya süresi bitmiş kanıt `401`, artık kapalı bağlantı `410` döner. İlk yayın sürümü, bağlam ve varsa mevcut taslak korunur. Bkz. [ADR 0313](../adr/0313-read-respondent-session.md).
 
 Taslak kaydı aynı oturum kanıtı ve yayımlanan formun devam ayarını ister. Yalnız geçerli sayfa ve düzenlenebilir alanlar kaydedilir. İlk kilitli değerler korunur. Başarılı kayıt `204` döner. Bkz. [ADR 0314](../adr/0314-save-respondent-draft.md).
+
+Devam bağlantısı kaydedilmiş taslağı olan, e-posta devamı etkin oturuma gönderilir. Kurulumun yayın adresi kullanılır. Gönderimler IP, oturum ve alıcı başına sınırlıdır. Yeni bağlantı öncekinin yerini alır. Onay isteği geçerli kanıtı tek işlemde tüketir, oturum bearer kanıtını yeniler ve ilk yayındaki taslağı açar. Bkz. [ADR 0320](../adr/0320-respondent-email-resume.md).
 
 ### 4.6 Submission'lar (Faz 3)
 

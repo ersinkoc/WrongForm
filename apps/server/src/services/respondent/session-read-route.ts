@@ -1,9 +1,9 @@
 import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
-import { respondentBootstrapSchema, respondentDraftSchema, respondentSessionIdSchema } from '../../api/schemas/respondent.js'
+import { respondentBootstrapSchema, respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
-import { withRespondentSession } from './session-access.js'
+import { readSavedRespondentDraft, withRespondentSession } from './session-access.js'
 
 export function createRespondentReadRoute({ database, kernel, development = false }: {
   readonly database: DatabasePools
@@ -20,13 +20,9 @@ export function createRespondentReadRoute({ database, kernel, development = fals
     async handler({ request, params, requestId }) {
       const sessionId = respondentSessionIdSchema.parse(params.id)
       const { now } = kernel.requests.require()
-      const { respondent, draft } = await withRespondentSession(database, sessionId, request.headers.get('authorization'), now, async (tx, respondent) => {
-        const [saved] = await tx.query(`
-          SELECT values, current_page_id AS "pageId" FROM core.respondent_drafts
-          WHERE tenant_id = $1 AND session_id = $2 AND expires_at > $3
-        `, [respondent.link.tenantId, sessionId, now])
-        return { respondent, draft: saved ? respondentDraftSchema.parse(saved) : undefined }
-      })
+      const { respondent, draft } = await withRespondentSession(database, sessionId, request.headers.get('authorization'), now, async (tx, respondent) => ({
+        respondent, draft: await readSavedRespondentDraft(tx, respondent.link.tenantId, sessionId, now),
+      }))
       const { tenantId } = respondent.link
       const [presentation, bundles] = await Promise.all([
         respondentPresentation(database, tenantId, respondent.form.id), kernel.listClientBundles(tenantId),

@@ -17,7 +17,7 @@ const linkSchema = v.string().refine(value => {
   const url = URL.parse(value)
   return url !== null && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
 }, 'Expected a public link.')
-const magicLink = v.strictObject({ url: linkSchema })
+const linkMessage = v.strictObject({ url: linkSchema })
 const invitation = v.strictObject({ url: linkSchema, tenantName: v.string().min(1) })
 const formLink = v.strictObject({ url: linkSchema, formTitle: v.string().min(1) })
 
@@ -37,11 +37,20 @@ function emailContent(subject: string, intro: string, action: string, url: strin
 function render(message: NotifyMessage<string>) {
   const turkish = message.locale.toLowerCase().split('-')[0] === 'tr'
   if (message.template === 'magic-link') {
-    const { url } = magicLink.parse(message.data)
+    const { url } = linkMessage.parse(message.data)
     return emailContent(
       turkish ? 'WrongForm giriş bağlantısı' : 'Your WrongForm sign-in link',
       turkish ? 'WrongForm hesabınıza giriş yapın.' : 'Sign in to your WrongForm account.',
       turkish ? 'Giriş yap' : 'Sign in',
+      url,
+    )
+  }
+  if (message.template === 'form-resume') {
+    const { url } = linkMessage.parse(message.data)
+    return emailContent(
+      turkish ? 'Forma devam bağlantınız' : 'Your link to continue the form',
+      turkish ? 'Kaydettiğiniz yanıtlara dönmek için bağlantıyı açın.' : 'Open the link to return to your saved answers.',
+      turkish ? 'Forma devam et' : 'Continue the form',
       url,
     )
   }

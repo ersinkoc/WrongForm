@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { dataKeySchema, formSchema, localeSchema, pageIdSchema, pluginIdSchema } from '@wrongform/kernel'
+import { dataKeySchema, formSchema, localeSchema, opaqueTokenSchema, pageIdSchema, pluginIdSchema } from '@wrongform/kernel'
 import { accessLinkLocatorSchema, validLinkText } from './access-links.js'
 import { formIdSchema } from './forms.js'
 
@@ -38,3 +38,6 @@ export const respondentBootstrapSchema = runtimePresentationSchema.extend({
 })
 export const startedRespondentSchema = v.strictObject({ sessionToken: v.string(), bootstrap: respondentBootstrapSchema })
 export type RespondentBootstrap = v.infer<typeof respondentBootstrapSchema>
+
+export const requestRespondentResumeSchema = v.strictObject({ email: v.email().trim().max(254) })
+export const redeemRespondentResumeSchema = v.strictObject({ token: opaqueTokenSchema })

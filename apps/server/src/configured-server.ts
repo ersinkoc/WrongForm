@@ -27,6 +27,7 @@ import { createFormLinkRoutes } from './services/links/link-routes.js'
 import { createRuntimeLinkRoutes } from './services/links/runtime-link-routes.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentReadRoute } from './services/respondent/session-read-route.js'
+import { createRespondentResumeRoutes } from './services/respondent/session-resume-routes.js'
 import { createRespondentStartRoute } from './services/respondent/session-routes.js'
 import { createAiPriceRoutes } from './services/ai/price-routes.js'
 import { createBuilderAiRoutes } from './services/ai/builder-routes.js'
@@ -204,6 +205,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           createRespondentStartRoute({ database, kernel, development: options.development === true }),
           createRespondentReadRoute({ database, kernel, development: options.development === true }),
+          ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl, development: options.development === true,
+            ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
           createRespondentDraftRoute({ database, requests: kernel.requests }), ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),
           createTotpStatusRoute(kernel, sessions),
           createAuthProvidersRoute(kernel, () => hookLogger.warn({}, 'Sign-in email availability check failed')),

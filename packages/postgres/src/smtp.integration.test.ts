@@ -15,7 +15,7 @@ import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 const execute = promisify(execFile)
-const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.2.0', trust: 'core' } as const
+const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.3.0', trust: 'core' } as const
 const mailList = v.object({ messages: v.array(v.object({
   ID: v.string(), Subject: v.string(), To: v.array(v.object({ Address: v.string() })),
 })) })
@@ -29,7 +29,7 @@ async function docker(args: string[]) {
   return stdout.trim()
 }
 
-dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sign-in links before and after restart with %s settings', async source => {
+dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-in and respondent links before and after restart with %s settings', async source => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-smtp-'))
   let container: string | undefined
   try {
@@ -133,7 +133,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sig
               headers: { 'X-WF-CSRF': csrf }, data: { title: 'Equipment request', workspaceId: workspace.id },
             })
             expect(formResponse.status()).toBe(201)
-            const form = identifier.parse(await formResponse.json())
+            const form = identifier.extend({ draftRev: v.number() }).parse(await formResponse.json())
             const recipient = `respondent-${phase}@example.test`
             const assigned = await page.request.post(base + '/api/v1/forms/' + form.id + '/links/bulk', {
               headers: { 'X-WF-CSRF': csrf, 'Idempotency-Key': 'mailpit-form-link' },
@@ -142,6 +142,31 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations and sig
             expect(assigned.status()).toBe(201)
             const url = await deliveredLink(recipient, 'Your form link', '/l/')
             expect(await assigned.json()).toMatchObject({ items: [{ url, delivery: 'sent' }] })
+            const updated = await page.request.post(base + '/api/v1/forms/' + form.id + '/ops', {
+              headers: { 'X-WF-CSRF': csrf, 'Idempotency-Key': 'mailpit-resume-settings' },
+              data: { baseRev: form.draftRev, tx: { txId: 'smtp-resume', source: 'user', ops: [
+                { opId: 'smtp-resume-0', op: { kind: 'form.set', path: ['settings', 'saveAndResume'],
+                  value: { enabled: true, emailLink: true, ttlDays: 2 } } },
+              ] } },
+            })
+            expect(updated.status()).toBe(200)
+            const { rev } = v.object({ rev: v.number() }).parse(await updated.json())
+            expect((await page.request.post(base + '/api/v1/forms/' + form.id + '/publish', {
+              headers: { 'X-WF-CSRF': csrf, 'Idempotency-Key': 'mailpit-resume-publication' }, data: { expectedDraftRev: rev },
+            })).status()).toBe(201)
+            const api = '/api/public/v1/sessions'
+            const started = await post(api, { link: { token: new URL(url).pathname.split('/').at(-1) } }, {})
+            expect(started.status).toBe(201)
+            const respondent = v.object({ sessionToken: v.string(), bootstrap: v.object({ session: identifier }) }).parse(await started.json())
+            const draft = { pageId: null, values: {} }
+            const bearer = { Authorization: 'Bearer ' + respondent.sessionToken }
+            const sessionPath = api + '/' + respondent.bootstrap.session.id
+            expect((await fetch(base + sessionPath + '/draft', { method: 'PUT', headers: { ...bearer, 'Content-Type': 'application/json' }, body: JSON.stringify(draft) })).status).toBe(204)
+            expect((await post(sessionPath + '/resume-link', { email: recipient }, bearer)).status).toBe(204)
+            const resumeUrl = await deliveredLink(recipient, 'Your link to continue the form', '/r/')
+            const resumed = await post(api + '/resume', { token: new URL(resumeUrl).pathname.split('/').at(-1) }, {})
+            expect(resumed.status).toBe(200)
+            expect(await resumed.json()).toMatchObject({ bootstrap: { session: respondent.bootstrap.session, draft } })
           } finally { await page.close() }
         }
         try {

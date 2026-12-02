@@ -53,7 +53,7 @@ interface RuntimeBootstrap {
 
 `runtime.bootstrap` hook'u tema token'larını ve UI mesajlarını değiştirebilir. Oturum ve yayın verisi sabit kalır. Bkz. [ADR 0312](../../adr/0312-public-session-bootstrap.md). Oturum süresi: `saveAndResume.ttlDays` veya (kapalıysa) 24 saat hareketsizlik.
 
-**Draft ve devam:** Devam ayarı etkin formlarda `PUT /sessions/:id/draft` (istemci 2 sn debounce, sayfa geçişinde hemen). "E-postama devam linki gönder" → `resume_token` üretilir, e-postayla `/r/:resumeToken` gönderilir. `/r/:token` aynı oturumu yeni bir `sessionToken` ile açar (eski token geçersiz olur).
+**Draft ve devam:** Devam ayarı etkin formlarda `PUT /sessions/:id/draft` (istemci 2 sn debounce, sayfa geçişinde hemen). E-posta devam bağlantısı hem taslak hem e-posta seçeneği etkinken ve kaydedilmiş taslak varken gönderilir. Sunucu kurulum adresinde `/r/:resumeToken` oluşturur. Bağlantı açıldığında onay ekranı görülür. Açık onay isteği aynı taslağın kilitli yayın sürümünü döndürür ve oturum kanıtını atomik yeniler. Bağlantının açılması ya da önizlenmesi tek başına durumu değiştirmez. Bkz. [ADR 0320](../../adr/0320-respondent-email-resume.md).
 
 **OTP doğrulama:** `verify/:channel/start` → 6 haneli kod, 10 dk geçerli, oturum başına 5 deneme, kanal başına 3 gönderim/saat; başarıda `respondent_sessions.verified` güncellenir ve şemadaki ilgili alan salt okunur hale gelir (değer doğrulanan değere kilitlenir).
 
@@ -406,9 +406,26 @@ interface ThemeTokens {
 
 ### P3-T02d — E-postayla devam
 - [ ] Durum
-- Bağımlılık: P3-T02c
-- Referans: §2.2, `07 §4.5`
+- Bağımlılık: P3-T02d1, P3-T02d2
+- Referans: §2.2, `07 §4.5`, ADR 0320
 - İş: Devam adresi ve aynı taslağın yeni oturum kanıtıyla açılması.
+
+### P3-T02d1 — Devam bağlantısı ve atomik kanıt değişimi
+- [x] Durum
+- Bağımlılık: P3-T02c
+- Referans: §2.2, `07 §4.5`, ADR 0320
+- Dosyalar: Respondent API ve oturum erişimi, SMTP şablonu, PostgreSQL/HTTP testi
+- İş: Hız sınırlı e-posta gönderimi, tek kullanımlık devam kanıtı, ilk yayıma ve taslağa bağlı bootstrap.
+- Kabul kriterleri: Yalnız etkin devam ayarı ve kaydedilmiş taslakla gönderilir. Yeni bağlantı öncekinin yerini alır. Eşzamanlı kullanımlardan biri başarılı olur. Oturum kanıtı yenilenir, ilk yayın ve taslak korunur.
+- Doğrulama: Yedi PostgreSQL ve e-posta şablonu testi, iki gerçek Mailpit yapılandırma testi, 1.703 genel test ve SDK API raporu geçti.
+
+### P3-T02d2 — Devam bağlantısı belgesi ve onay
+- [ ] Durum
+- Bağımlılık: P3-T02d1, P3-T03b
+- Referans: §2.2, §2.3, `07 §3 ve §4.5`, ADR 0320
+- Dosyalar: Runtime HTML ve React açılışı, SDK, PostgreSQL/Chromium testi
+- İş: Bağlantı önizleme ve açık onay, mevcut taslak adımından doldurmaya devam.
+- Kabul kriterleri: GET ve HEAD kanıtı tüketmez. Açık onay ilk yayın ve taslağın geçerli adımını açar. Süresi bitmiş bağlantı anlaşılır hata gösterir.
 
 ### P3-T02e — Dolduran doğrulama kodu
 - [ ] Durum

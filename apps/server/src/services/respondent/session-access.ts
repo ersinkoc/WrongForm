@@ -3,7 +3,7 @@ import { digestOpaqueToken, migrateSchema, opaqueTokenSchema, WfError } from '@w
 import type { DatabasePools, SqlExecutor } from '@wrongform/kernel'
 import { accessLinkKindSchema } from '../../api/schemas/access-links.js'
 import { formIdSchema } from '../../api/schemas/forms.js'
-import { respondentBootstrapSchema, respondentLinkContextSchema, respondentSessionIdSchema, respondentVerifiedSchema } from '../../api/schemas/respondent.js'
+import { respondentBootstrapSchema, respondentDraftSchema, respondentLinkContextSchema, respondentSessionIdSchema, respondentVerifiedSchema } from '../../api/schemas/respondent.js'
 import { respondentExpiration } from './session-start.js'
 import type { PreparedRespondent } from './session-start.js'
 
@@ -14,16 +14,16 @@ const rowSchema = v.strictObject({
   locale: v.string(), nowAnchor: v.date(), expiresAt: v.date(), initialValues: respondentBootstrapSchema.shape.initialValues,
   lockedKeys: respondentBootstrapSchema.shape.lockedKeys, linkContext: respondentLinkContextSchema, verified: respondentVerifiedSchema,
 })
-type StoredRespondent = PreparedRespondent & { readonly verified: v.infer<typeof respondentVerifiedSchema> }
+export type StoredRespondent = PreparedRespondent & { readonly verified: v.infer<typeof respondentVerifiedSchema> }
 
-function unauthorized(): never {
+export function unavailableRespondentSession(): never {
   throw new WfError('auth.unauthenticated', 'The form session is not available')
 }
 
 function respondentDigest(id: string, authorization: string | null) {
   const token = /^Bearer ([!-~]+)$/iu.exec(authorization ?? '')?.[1]
   const [prefix, secret, extra] = token?.split('.') ?? []
-  if (!token || prefix !== id || extra !== undefined || !opaqueTokenSchema.safeParse(secret).success) return unauthorized()
+  if (!token || prefix !== id || extra !== undefined || !opaqueTokenSchema.safeParse(secret).success) return unavailableRespondentSession()
   return digestOpaqueToken(token)
 }
 
@@ -35,8 +35,31 @@ export async function withRespondentSession<Result>(database: DatabasePools, id:
     JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
     WHERE s.id = $1 AND s.token_hash = $2 AND s.expires_at > $3
   `, [id, digest, now]))
-  if (!identity) return unauthorized()
+  if (!identity) return unavailableRespondentSession()
   const tenantId = v.string().parse(identity.tenant_id)
+  return withStoredRespondent(database, { id, tenantId }, { kind: 'session', digest }, now, run)
+}
+
+const resumeIdentitySchema = v.strictObject({ id: respondentSessionIdSchema, tenantId: v.string(), formId: formIdSchema })
+type ResumeIdentity = v.infer<typeof resumeIdentitySchema>
+
+export async function locateRespondentResume(database: DatabasePools, digest: string, now: Date): Promise<ResumeIdentity | undefined> {
+  const [identity] = await database.withPlatform('tenancy', tx => tx.query(`
+    SELECT s.id, s.tenant_id AS "tenantId", s.form_id AS "formId" FROM core.respondent_sessions s
+    JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
+    WHERE s.resume_token_hash = $1 AND s.expires_at > $2
+  `, [digest, now]))
+  return identity && resumeIdentitySchema.parse(identity)
+}
+
+export function withRespondentResume<Result>(database: DatabasePools, identity: ResumeIdentity, digest: string, now: Date,
+  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>): Promise<Result> {
+  return withStoredRespondent(database, identity, { kind: 'resume', digest }, now, run)
+}
+
+function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }: Pick<ResumeIdentity, 'id' | 'tenantId'>,
+  proof: { readonly kind: 'session' | 'resume'; readonly digest: string }, now: Date,
+  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>): Promise<Result> {
   return database.withTenant(tenantId, async tx => {
     const [found] = await tx.query(`
       SELECT s.id, s.tenant_id AS "tenantId", s.form_id AS "formId", f.title, v.id AS "versionId", v.version, v.schema,
@@ -50,17 +73,18 @@ export async function withRespondentSession<Result>(database: DatabasePools, id:
       JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
       JOIN core.form_versions v ON v.tenant_id = s.tenant_id AND v.form_id = s.form_id AND v.id = s.form_version_id
       JOIN core.access_links l ON l.tenant_id = s.tenant_id AND l.form_id = s.form_id AND l.id = s.link_id
-      WHERE s.tenant_id = $1 AND s.id = $2 AND s.token_hash = $3 AND s.expires_at > $4
+      WHERE s.tenant_id = $1 AND s.id = $2 AND s.expires_at > $4
+        AND CASE WHEN $5::boolean THEN s.resume_token_hash = $3 ELSE s.token_hash = $3 END
       FOR UPDATE OF s
-    `, [tenantId, id, digest, now])
-    if (!found) return unauthorized()
+    `, [tenantId, id, proof.digest, now, proof.kind === 'resume'])
+    if (!found) return unavailableRespondentSession()
     const row = rowSchema.parse(found)
     if (!row.activeLink) throw new WfError('link.closed', 'The form is not accepting responses from this link')
     const schema = migrateSchema(row.schema)
     if (!schema.success) throw new WfError('db.invalid_form_schema', 'The published form schema is invalid')
     const renewed = respondentExpiration(now)
     const expiresAt = !schema.data.settings.saveAndResume.enabled && renewed > row.expiresAt ? renewed : row.expiresAt
-    await tx.query(`
+    if (proof.kind === 'session') await tx.query(`
       UPDATE core.respondent_sessions SET last_seen_at = GREATEST(last_seen_at, $3), expires_at = $4
       WHERE tenant_id = $1 AND id = $2
     `, [tenantId, id, now, expiresAt])
@@ -72,4 +96,12 @@ export async function withRespondentSession<Result>(database: DatabasePools, id:
       verified: row.verified,
     })
   })
+}
+
+export async function readSavedRespondentDraft(tx: SqlExecutor, tenantId: string, id: string, now: Date) {
+  const [saved] = await tx.query(`
+    SELECT values, current_page_id AS "pageId" FROM core.respondent_drafts
+    WHERE tenant_id = $1 AND session_id = $2 AND expires_at > $3
+  `, [tenantId, id, now])
+  return saved ? respondentDraftSchema.parse(saved) : undefined
 }

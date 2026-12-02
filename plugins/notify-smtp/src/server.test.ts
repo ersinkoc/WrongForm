@@ -58,3 +58,18 @@ test('renders a localized personal form link with an escaped title', async () =>
     html: '<p>Talep &amp; &lt;ek&gt; formunu bu bağlantıdan doldurabilirsiniz.</p><p><a href="https://forms.example.test/l/example">Formu aç</a></p>',
   })
 })
+
+test('renders a localized resume link without disclosing any form answers', async () => {
+  vi.clearAllMocks()
+  const url = 'https://forms.example.test/r/sample'
+  const config = { url: 'smtp://mail.example.test', from: 'sender@example.test' }
+  await expect(smtpChannel.send({
+    template: 'form-resume', locale: 'tr-TR', data: { url }, to: 'recipient@example.test',
+  }, config, { tenantId: null, signal: new AbortController().signal })).rejects.toThrow()
+
+  expect(failure.send).toHaveBeenCalledExactlyOnceWith({
+    from: config.from, to: 'recipient@example.test', subject: 'Forma devam bağlantınız',
+    text: `Kaydettiğiniz yanıtlara dönmek için bağlantıyı açın.\n\n${url}`,
+    html: '<p>Kaydettiğiniz yanıtlara dönmek için bağlantıyı açın.</p><p><a href="https://forms.example.test/r/sample">Forma devam et</a></p>',
+  })
+})
