@@ -80,7 +80,7 @@ Doldurma CSS’i, dinamik çekirdek alan bileşenlerinin Tailwind sınıfların�
 - **Proof-of-work:** `GET /api/public/v1/pow/challenge` → `{ challenge, difficulty, expiresAt, sig }`; `challenge` 16 bayt rastgele, `sig = HMAC(masterKey-derived, challenge|difficulty|expiresAt)`. İstemci Web Worker'da `sha256(challenge + nonce)` öncü sıfır bit sayısı ≥ difficulty olan nonce'u bulur. Zorluk: `low` 16 bit (~0,1 sn), `high` 20 bit (~1-2 sn). Çözüm tek kullanımlıktır. Kullanılan challenge `ctx.kv.setIfAbsent` ile 10 dakika işaretlenir. İmza tenant, link ve yayın sürümüne bağlanır. Bkz. [ADR 0351](../../adr/0351-single-use-form-proof.md).
 - **Honeypot:** runtime görünmez bir alan ekler (`aria-hidden`, `tabindex=-1`); doluysa gönderim sessizce "başarılı" görünür ama kaydedilmez (`submission.rejected_spam` metrik).
 - **Minimum doldurma süresi:** `now - now_anchor < minFillSeconds` ise aynı sessiz ret.
-- **Hız limitleri:** IP başına oturum başlatma 30/10 dk, link başına 600/10 dk; submit IP başına 20/10 dk. Aşımda 429.
+- **Hız limitleri:** Challenge ve oturum başlatma ayrı sayaçlarda IP başına 30/10 dk ve link başına 600/10 dk; submit IP başına 20/10 dk. Aşımda 429.
 - **Sağlayıcı adaptörleri (opsiyonel):** Turnstile/hCaptcha `session.beforeStart` hook'u ile ayrı eklentiler olarak yazılabilir (Faz 8 kapsamında değil, topluluk).
 
 ### 2.5 Submit hattı
@@ -678,10 +678,11 @@ interface ThemeTokens {
 - Doğrulama: Altı hedef test, 1.772 genel test ve SDK API raporu geçti. Gerçek PostgreSQL eşzamanlı yazımda yalnız bir kayıt üretir.
 
 ### P3-T04a2 — İmzalı challenge ve oturum doğrulaması
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T04a1
 - Referans: §2.4, `07 §4.5`, ADR 0351
 - Kabul kriterleri: İmza link, tenant, sürüm, süre ve zorluğu kapsar. Doğru nonce tek oturum açar. Süresi bitmiş veya başka yayına ait kanıt reddedilir.
+- Doğrulama: Altı hedef test, 1.774 genel test, eklenti uygunluk denetimi ve SDK API raporu geçti. Gerçek HTTP ve PostgreSQL akışında aynı kanıt iki eşzamanlı istekten yalnız bir oturum üretti.
 
 ### P3-T04a3 — Tarayıcı Web Worker çözücüsü
 - [ ] Durum

@@ -10,7 +10,7 @@ const positiveInt = v.number().int().positive().max(MAX_POSTGRES_INT)
 const ruleSchema = v.strictObject({
   namespace: v.enum([
     'api', 'login', 'login-ip', 'magic', 'magic-ip', 'mfa', 'mfa-ip', 'invitation-ip',
-    'respondent-start-ip', 'respondent-start-link', 'respondent-resume-mail-ip', 'respondent-resume-mail-session',
+    'respondent-start-ip', 'respondent-start-link', 'respondent-proof-ip', 'respondent-proof-link', 'respondent-resume-mail-ip', 'respondent-resume-mail-session',
     'respondent-resume-mail-recipient', 'respondent-resume-redeem-ip',
     'respondent-verify-start-ip', 'respondent-verify-check-ip', 'respondent-verify-channel',
     'respondent-remote-ip', 'respondent-remote-session', 'respondent-upload-ip', 'respondent-upload-session',

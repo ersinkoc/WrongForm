@@ -13,6 +13,12 @@
       "trust": "core",
       "permissions": ["secrets", "network:api.openai.com", "network:openrouter.ai", "network:api.deepseek.com", "network:api.z.ai"]
     },
+    "antiabuse": {
+      "package": "@wrongform/plugin-antiabuse",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["storage:own"]
+    },
     "audit": {
       "package": "@wrongform/plugin-audit",
       "version": "0.1.0",

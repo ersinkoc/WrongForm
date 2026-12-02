@@ -16,11 +16,16 @@ export const respondentLinkContextSchema = v.strictObject({ prefill: initialValu
 export type RespondentLinkContext = v.infer<typeof respondentLinkContextSchema>
 
 const urlValue = v.string().max(4_096).refine(validLinkText, 'Invalid URL value.')
+export const respondentProofChallengeSchema = v.strictObject({
+  challenge: v.string().regex(/^[A-Za-z0-9_-]{22}$/u), difficulty: v.union([v.literal(16), v.literal(20)]),
+  expiresAt: date, sig: v.string().regex(/^[A-Za-z0-9_-]{43}$/u),
+})
+const respondentProof = respondentProofChallengeSchema.extend({ nonce: v.number().int().min(0).max(0xffff_ffff) })
 export const startRespondentSchema = v.strictObject({
   link: accessLinkLocatorSchema,
   locale: localeSchema.exactOptional(),
   prefill: v.record(dataKeySchema, urlValue).exactOptional(),
-  pow: v.record(v.json<unknown>()).exactOptional(),
+  pow: respondentProof.exactOptional(),
 })
 
 const runtimeBundle = v.strictObject({

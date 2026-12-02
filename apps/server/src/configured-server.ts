@@ -1,10 +1,11 @@
+import { hkdfSync } from 'node:crypto'
 import {
   createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createRateLimiter, createWrongformKernel,
   EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, SecretKeyRing, SecretStore, WfError,
 } from '@wrongform/kernel'
 import { createAuditRoute } from './api/audit.js'
 import type {
-  DatabasePool, DatabasePools, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
+  DatabasePool, DatabasePools, FormProofFactory, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
   TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
 } from '@wrongform/kernel'
 import { loadAdminSpa } from './http/admin-spa.js'
@@ -33,6 +34,7 @@ import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createFormLinkRoutes } from './services/links/link-routes.js'
 import { createRuntimeLinkRoutes } from './services/links/runtime-link-routes.js'
+import { createRespondentProofRoute } from './services/respondent/pow-routes.js'
 import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
 import { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
@@ -149,6 +151,15 @@ function configuredUploadStorage(kernel: WrongformKernel, config: WrongformConfi
   return { name, driver: { ...driver, append: driver.append.bind(driver) } }
 }
 
+function configuredFormProof(kernel: WrongformKernel, config: WrongformConfig, masterKey: Uint8Array) {
+  if (!config.plugins.some(plugin => plugin.id === 'antiabuse' && plugin.trust === 'core')
+    || kernel.plugins.status('antiabuse')?.state !== 'ready') return
+  const provider = kernel.services.use('antiabuse.proof')
+  if (typeof provider !== 'function') throw new WfError('plugin.unavailable', 'The form proof provider is unavailable')
+  const key = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.form-proof.v1', 32))
+  return (provider as FormProofFactory)(key)
+}
+
 export async function startConfiguredServer(options: ConfiguredServerOptions, signal?: AbortSignal) {
   const { installationPool, database, queue, subscribe, closeInfrastructure, hookLogger, http } = options
   let startedKernel: WrongformKernel | undefined
@@ -232,6 +243,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         database, requests: kernel.requests, storage, completion: kernel,
         ...(stagingCleanup && { stagingCleanup: (tenantId: string, id: string) => stagingCleanup(tenantId, id).catch(reportStagingCleanupFailure) }),
       }) : []
+      const proof = configuredFormProof(kernel, config, masterKey)
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
       const app = createHttpApp({
@@ -242,7 +254,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         routes: [shared.route, assets.route, ...(runtime ? [runtime.route] : []),
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
-          createRespondentStartRoute({ database, kernel }), ...uploadRoutes,
+          createRespondentStartRoute({ database, kernel, ...(proof && { proof }) }), ...uploadRoutes,
+          ...(proof ? [createRespondentProofRoute({ database, requests: kernel.requests, proof })] : []),
           ...(storage ? [
             ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
             ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),

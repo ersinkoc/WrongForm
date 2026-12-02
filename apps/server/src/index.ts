@@ -57,6 +57,7 @@ export { createAuditRoute } from './api/audit.js'
 
 export type { RespondentLinkContext } from './api/schemas/respondent.js'
 export { startRespondentSession } from './services/respondent/session-start.js'
+export { createRespondentProofRoute } from './services/respondent/pow-routes.js'
 export { createRespondentStartRoute } from './services/respondent/session-routes.js'
 export { createRespondentLocaleRoute, createRespondentReadRoute } from './services/respondent/session-read-route.js'
 export { createRespondentRemoteValidatorRoute } from './services/respondent/session-remote-validator-route.js'

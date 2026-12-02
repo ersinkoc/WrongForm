@@ -9,6 +9,7 @@
     "@wrongform/cli": "workspace:*",
     "@wrongform/plugin-ai-anthropic": "workspace:*",
     "@wrongform/plugin-ai-openai": "workspace:*",
+    "@wrongform/plugin-antiabuse": "workspace:*",
     "@wrongform/plugin-audit": "workspace:*",
     "@wrongform/plugin-auth-magic-link": "workspace:*",
     "@wrongform/plugin-auth-password": "workspace:*",

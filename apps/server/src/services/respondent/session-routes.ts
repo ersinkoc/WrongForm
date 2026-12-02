@@ -1,6 +1,5 @@
-import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
-import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, FormProofFactory, WrongformKernel } from '@wrongform/kernel'
 import { startedRespondentSchema, startRespondentSchema } from '../../api/schemas/respondent.js'
 import type { RespondentBootstrap } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -8,6 +7,7 @@ import type { HttpRoute } from '../../http/route.js'
 import { identifyAccessLink, resolveIdentifiedAccessLink } from '../links/access-link.js'
 import type { AccessLinkResolution } from '../links/access-link.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
+import { expectedRespondentVersion } from './pow-routes.js'
 import { startRespondentSession } from './session-start.js'
 import type { RespondentStart } from './session-start.js'
 
@@ -19,22 +19,24 @@ function unavailable(result: Exclude<AccessLinkResolution | RespondentStart, { k
   throw new WfError('link.not_found', 'The link was not found')
 }
 
-export function createRespondentStartRoute({ database, kernel }: {
+export function createRespondentStartRoute({ database, kernel, proof }: {
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
+  readonly proof?: ReturnType<FormProofFactory>
 }): HttpRoute {
   return jsonBodyRoute({
     path: '/api/public/v1/sessions', method: 'post', operationId: 'startRespondentSession', summary: 'Start a form session',
     body: startRespondentSchema, maxBodyBytes: 65_536,
-    parameters: [{ in: 'header', name: 'X-WF-Form-Version', required: false, schema: v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u) }],
+    parameters: [expectedRespondentVersion],
     rateLimit: ({ clientIp }) => ({ namespace: 'respondent-start-ip', subject: clientIp ?? 'unavailable', limit: 30, windowMs }),
     responses: {
       201: { description: 'First credential and published form bootstrap', schema: startedRespondentSchema },
       404: { description: 'Unknown form link' }, 409: { description: 'Publication changed' },
-      410: { description: 'Closed form link' }, 429: { description: 'Too many requests' },
+      410: { description: 'Closed form link' }, 422: { description: 'Proof required or no longer valid' }, 429: { description: 'Too many requests' },
     },
   }, async (event, input) => {
-    const { now } = kernel.requests.require()
+    const requestContext = kernel.requests.require()
+    const { now } = requestContext
     const location = await identifyAccessLink(database, input.link)
     if (!location) return unavailable({ kind: 'not_found' })
     const { tenantId, linkId } = location
@@ -43,14 +45,20 @@ export function createRespondentStartRoute({ database, kernel }: {
     if (open.kind !== 'open') return unavailable(open)
     const expected = event.request.headers.get('x-wf-form-version')
     if (expected !== null && open.form.versionId !== expected) return unavailable({ kind: 'version_changed' })
-    if (open.form.schema.settings.antiAbuse.pow !== 'off') {
-      throw new WfError('plugin.unavailable', 'Form proof-of-work is unavailable')
-    }
     const userAgent = event.request.headers.get('user-agent')?.slice(0, 512)
     await kernel.hooks.run('session.beforeStart', {
       link: { id: linkId, formId: open.form.id, kind: open.link.kind },
       request: { ip: event.clientIp ?? 'unavailable', ...(userAgent && { userAgent }) },
     }, { tenantId, requestId: event.requestId })
+    const level = open.form.schema.settings.antiAbuse.pow
+    if (level !== 'off') {
+      if (!proof) throw new WfError('plugin.unavailable', 'Form proof-of-work is unavailable')
+      if (!input.pow) throw new WfError('validation.pow_required', 'A proof challenge is required for this form')
+      const solution = input.pow
+      const verified = await kernel.requests.run({ ...requestContext, tenantId },
+        () => proof.verify({ tenantId, linkId, versionId: open.form.versionId, level }, solution, now))
+      if (!verified) throw new WfError('validation.pow_invalid', 'The proof has expired, is invalid or was already used')
+    }
     const [presentation, bundles] = await Promise.all([
       respondentPresentation(database, tenantId, open.form.id), kernel.listClientBundles(tenantId),
     ])

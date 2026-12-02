@@ -49,8 +49,28 @@ interface ServerEvent {
 }
 declare function readServerEvents(response: Response): AsyncIterable<ServerEvent>;
 
+interface FormProofChallenge {
+    readonly challenge: string;
+    readonly difficulty: 16 | 20;
+    readonly expiresAt: string;
+    readonly sig: string;
+}
+interface FormProofSolution extends FormProofChallenge {
+    readonly nonce: number;
+}
+interface FormProofScope {
+    readonly tenantId: string;
+    readonly linkId: string;
+    readonly versionId: string;
+    readonly level: 'low' | 'high';
+}
+type FormProofFactory = (key: Uint8Array) => {
+    issue(scope: FormProofScope, now: Date): Promise<FormProofChallenge>;
+    verify(scope: FormProofScope, solution: FormProofSolution, now: Date): Promise<boolean>;
+};
+
 export { HookName, VldSchema, definePlugin, readServerEvents };
-export type { PluginConfigScope, PluginContribution, PluginEntry, PluginManifest, PluginPermission, PluginSecretDefinition, PluginTrust, ServerEvent };
+export type { FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, PluginConfigScope, PluginContribution, PluginEntry, PluginManifest, PluginPermission, PluginSecretDefinition, PluginTrust, ServerEvent };
 ```
 
 ## `@wrongform/plugin-sdk/client`

@@ -336,7 +336,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | --- | --- | --- |
 | `GET/POST /api/v1/forms/:id/links`, `PATCH/DELETE /api/v1/forms/:id/links/:lid` | Formun çalışma alanında `links:manage` | Liste, ilk token adresi, güncel ETag ile güncelleme ve iptal |
 | `POST /api/v1/forms/:id/links/bulk` | `links:manage` | Kişiye özel toplu link (CSV/JSON alıcı listesi) |
-| `POST /api/public/v1/sessions` | — | `{ link: { slug, tenantSlug } \| { token }, locale?, prefill? , pow?: PowSolution }` → `{ sessionToken, bootstrap }` |
+| `POST /api/public/v1/sessions` | — | `{ link: { slug, tenantSlug } \| { token }, locale?, prefill?, pow?: PowSolution }` → `{ sessionToken, bootstrap }` |
 | `GET /api/public/v1/sessions/:id` | session | Bootstrap'ı yeniden al (resume) |
 | `PATCH /api/public/v1/sessions/:id/locale` | session | `{ locale }` → aynı yayının ve taslağın seçilen dilde bootstrap'ı (200) |
 | `PUT /api/public/v1/sessions/:id/draft` | session | `{ values, pageId }` (otomatik kayıt, 2 sn debounce) |
@@ -354,7 +354,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `POST /api/public/v1/sessions/:id/submit` | session | `{ values, visitedPages, honeypot?, clientDurationMs }` → `{ submissionId, number, confirmation, editToken?, pdfUrl? }` |
 | `GET /api/public/v1/edit/:editToken` | token | Düzenleme bootstrap'ı |
 | `PUT /api/public/v1/edit/:editToken` | token | Düzenlenmiş değerler |
-| `GET /api/public/v1/pow/challenge` | — | Proof-of-work sorusu |
+| `GET /api/public/v1/pow/challenge` | `?tenantSlug&slug` veya link bearer kanıtı | Koruması etkin güncel yayın için `{ challenge, difficulty, expiresAt, sig }`. Oturum başlangıcı `pow` içinde aynı alanları ve `nonce` değerini alır. Geçersiz veya kullanılmış kanıt `422` döner. |
 
 Tus dosya uzunluğunu `Upload-Length`, parça konumunu `Upload-Offset` başlığıyla taşır. Oluşturma `Upload-Metadata` içindeki `fieldKey`, `name` ve isteğe bağlı `mime`, `size`, `path` değerlerini kullanır. İkili parça tipi `application/offset+octet-stream` olur. Bkz. [ADR 0339](../adr/0339-tus-request-contract.md).
 
