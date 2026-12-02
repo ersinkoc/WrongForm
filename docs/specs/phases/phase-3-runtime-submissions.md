@@ -307,10 +307,13 @@ interface ThemeTokens {
 - İş: Alıcıları yükle ve oluşturulan kişisel bağlantıları indir.
 
 ### P3-T01e — Public adresler ve erişim durumları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T01b
-- Referans: §2.1, `07 §3`
+- Referans: §2.1, `07 §3`, `04 §8`, ADR 0306
+- Dosyalar: `apps/server/src/http/runtime-html.ts`, public bağlantı ve dil çözümleme servisleri, PostgreSQL/HTTP testi
 - İş: Public slug ve token adreslerini anonime aç. Kapalı form mesajı ve hatalı bağlantı durumlarını sun. Respondent kabuğu P3-T03 ile bağlanır.
+- Kabul kriterleri: Anonim tarayıcıya 200/404/410 HTML döner. Dil ve yayınlanmış kapanış mesajı uygulanır. GET ve HEAD kullanım hakkını tüketmez.
+- Doğrulama: Beş PostgreSQL/HTTP testi, CSP nonce ve kaçış, dil seçimi, 1.701 genel test ve SDK API raporu geçti.
 
 ### P3-T02 — Respondent oturumları, draft, devam, OTP
 - [ ] Durum

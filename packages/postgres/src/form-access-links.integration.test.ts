@@ -150,7 +150,7 @@ postgresTest('resolves public and private links from published tenant data and e
       pool.query('UPDATE core.access_links SET status = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, id, status])
     for (const reason of ['paused', 'revoked'] as const) {
       await updateStatus(reason)
-      await expect(lookup()).resolves.toEqual({ kind: 'closed', reason, locale: 'en', message: { en: 'Please try again tomorrow.' } })
+      await expect(lookup()).resolves.toEqual({ kind: 'closed', reason, locale: 'en', locales: ['en'], message: { en: 'Please try again tomorrow.' } })
     }
     await updateStatus('active')
     const opening = new Date(instant.getTime() + 1_000)

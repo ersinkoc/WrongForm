@@ -23,7 +23,7 @@ const rowSchema = identity.extend({
 export type AccessLinkClosedReason = v.infer<typeof closedReason>
 export type AccessLinkResolution =
   | { readonly kind: 'not_found' }
-  | { readonly kind: 'closed'; readonly reason: AccessLinkClosedReason; readonly locale?: string; readonly message?: Text }
+  | { readonly kind: 'closed'; readonly reason: AccessLinkClosedReason; readonly locale?: string; readonly locales?: readonly string[]; readonly message?: Text }
   | {
     readonly kind: 'open'
     readonly link: {
@@ -105,7 +105,8 @@ export async function resolveAccessLink(database: DatabasePools, input: unknown,
   const schema = row.versionId === null ? undefined : publishedSchema(row.schema)
   if (row.availability !== 'open') return {
     kind: 'closed', reason: row.availability,
-    ...(schema?.settings.limits.closedMessage && { locale: schema.settings.defaultLocale, message: schema.settings.limits.closedMessage }),
+    ...(schema && { locale: schema.settings.defaultLocale, locales: schema.settings.locales }),
+    ...(schema?.settings.limits.closedMessage && { message: schema.settings.limits.closedMessage }),
   }
   if (!schema || !row.versionId || row.version === null || !row.pluginLock) {
     throw new WfError('db.invalid_form_schema', 'The published version is incomplete')
