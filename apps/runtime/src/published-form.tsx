@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { v } from '@oxog/vld'
 import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
@@ -10,6 +10,7 @@ import { DataSourceOptions } from './data-source-options.js'
 import { captureDraft } from './draft-snapshot.js'
 import { DraftStatusBar } from './draft-runtime.js'
 import type { DraftSession } from './draft-runtime.js'
+import { createRespondentUploads } from './respondent-uploads.js'
 import { createRuntimeTranslation } from './runtime-messages.js'
 import { FieldVerification } from './field-verification.js'
 import { RemoteFieldValidation } from './remote-field-validation.js'
@@ -96,10 +97,6 @@ export function applyVerifiedField(form: PublishedForm, result: RespondentVerifi
   }, registry)
 }
 
-const uploads: FormViewProps['uploads'] = {
-  async upload() { throw new Error('File upload is unavailable') },
-}
-
 export function PublishedFields({ form, title, languageControl, session, onVerified }: {
   readonly form: PublishedForm
   readonly title: string
@@ -108,10 +105,11 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   readonly onVerified: (result: RespondentVerification) => void
 }) {
   const verification = form.schema.settings.verification
+  const attachments = useMemo(() => createRespondentUploads(session.token), [session.token])
   const respondent = createRespondentClient()
   const dataSource: FormViewProps['dataSource'] = (id, params, path) => respondent.readOptions(session.id, session.token, id, path, params)
   const view: Omit<FormViewProps, 'mode'> = {
-    schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads, dataSource,
+    schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads: attachments.uploads, uploadsForField: attachments.forField, dataSource,
     ...(!form.hasUnavailableFields && (form.remoteValidators.size > 0 || form.hasOptionSources || verification) && { renderFieldEnd({ node, value, path, inputId }) {
       const email = path.length === 1 && verification?.email?.nodeKey === node.key
       const phone = path.length === 1 && verification?.phone?.nodeKey === node.key

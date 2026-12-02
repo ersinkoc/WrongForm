@@ -11,5 +11,11 @@ allowBuilds:
   "@oxog/kairos": false
   esbuild: true
 
+minimumReleaseAgeExclude:
+  - "@oxog/filekit@1.2.3"
+
 overrides:
   "@oxog/pigment": "1.1.0"
+
+patchedDependencies:
+  '@oxog/filekit@1.2.3': patches/@oxog__filekit@1.2.3.patch

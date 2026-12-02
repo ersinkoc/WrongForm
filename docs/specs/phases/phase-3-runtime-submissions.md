@@ -745,9 +745,23 @@ interface ThemeTokens {
 
 ### P3-T05b2c — Doldurma ekranında FileKit aktarımı
 - [ ] Durum
-- Bağımlılık: P3-T05b2b
+- Bağımlılık: P3-T05b2c1, P3-T05b2c2
 - Referans: §2.6
 - İş: Doğrudan yükleme, ilerleme, iptal, devam ve yapılandırılmış resim sıkıştırması.
+
+### P3-T05b2c1 — FileKit tus taşıyıcısı
+- [x] Durum
+- Bağımlılık: P3-T05b2b1
+- Referans: §2.6, ADR 0343
+- Dosyalar: Yerel `FileKit` kaynak paketi, `apps/runtime/src/respondent-uploads.ts`, alan bağlamı, bağımlılık yaması ve kilidi
+- Kabul kriterleri: Kaybolan PATCH yanıtından sonra sunucu ofsetiyle devam eder. Başka origin'e bearer gitmez. Oluşturma, ilerleme, iptal ve yeniden deneme doğrulanır.
+- Doğrulama: FileKit 474 test ve ESM/CJS paket denetiminden geçti. WrongForm’da iki taşıyıcı entegrasyon testi, 1.763 genel test, SDK API raporu ve dondurulmuş kurulum geçti.
+
+### P3-T05b2c2 — Doldurma alanında görsel ve dosya yükleme
+- [ ] Durum
+- Bağımlılık: P3-T05b2b, P3-T05b2c1
+- Referans: §2.6, `04 §4.1`
+- İş: Klavye ve sürükle-bırak seçimi, FileKit ilerleme, yeniden deneme, iptal, özel dosya referansı ve yapılandırılmış görsel sıkıştırması.
 
 ### P3-T05b2d — İmzalı erişim ve editörde özel dosya seçimi
 - [ ] Durum

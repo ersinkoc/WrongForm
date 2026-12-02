@@ -1,0 +1,493 @@
+diff --git a/dist/tus.cjs b/dist/tus.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac298f1d67b8d65d075994a0c23f903c6b2eaf60
+--- /dev/null
++++ b/dist/tus.cjs
+@@ -0,0 +1,191 @@
++"use strict";
++Object.defineProperty(exports, "__esModule", { value: true });
++exports.TusRequestError = void 0;
++exports.uploadTusFile = uploadTusFile;
++exports.terminateTusUpload = terminateTusUpload;
++const tusVersion = '1.0.0';
++const defaultChunkSize = 5 * 1024 ** 2;
++const defaultRetryDelays = [0, 500, 1500, 3500];
++class TusRequestError extends Error {
++    constructor(method, response) {
++        super(`Tus ${method} failed with status ${response.status}`);
++        this.method = method;
++        this.response = response;
++        this.name = 'TusRequestError';
++        this.status = response.status;
++    }
++}
++exports.TusRequestError = TusRequestError;
++function endpointUrl(input) {
++    const url = new URL(input, globalThis.location?.href);
++    if ((url.protocol !== 'https:' && url.protocol !== 'http:') ||
++        url.username ||
++        url.password ||
++        url.hash) {
++        throw new TypeError('Invalid tus endpoint');
++    }
++    return url;
++}
++function resourceUrl(endpoint, input) {
++    const url = new URL(input, endpoint);
++    if (url.origin !== endpoint.origin || url.username || url.password || url.hash) {
++        throw new TypeError('Tus resource must stay within the configured upload origin');
++    }
++    return url;
++}
++function encodeMetadata(entries) {
++    return Object.entries(entries)
++        .map(([name, value]) => {
++        if (!/^[!-~]+$/.test(name) || name.includes(','))
++            throw new TypeError('Invalid tus metadata key');
++        if (value === '')
++            return name;
++        let binary = '';
++        for (const byte of new TextEncoder().encode(value))
++            binary += String.fromCharCode(byte);
++        return `${name} ${btoa(binary)}`;
++    })
++        .join(',');
++}
++async function send(options, url, init, statuses) {
++    options.signal?.throwIfAborted();
++    const supplied = typeof options.headers === 'function' ? await options.headers() : options.headers;
++    const headers = new Headers(supplied);
++    new Headers(init.headers).forEach((value, key) => headers.set(key, value));
++    headers.set('Tus-Resumable', tusVersion);
++    const request = options.request ?? fetch;
++    const response = await request(url, {
++        ...init,
++        headers,
++        signal: options.signal ?? null,
++        redirect: 'error',
++    });
++    if (!statuses.includes(response.status))
++        throw new TusRequestError(init.method, response);
++    if (response.headers.get('Tus-Resumable') !== tusVersion)
++        throw new Error('Invalid Tus-Resumable response header');
++    return response;
++}
++function readSize(response, header) {
++    const value = response.headers.get(header);
++    if (value === null || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
++        throw new Error(`Invalid ${header} response header`);
++    }
++    return Number(value);
++}
++async function inspect(url, length, options) {
++    const response = await send(options, url, { method: 'HEAD', cache: 'no-store' }, [200, 204]);
++    const offset = readSize(response, 'Upload-Offset');
++    if (readSize(response, 'Upload-Length') !== length || offset > length) {
++        throw new Error('Tus upload does not match the selected file length');
++    }
++    return { offset, response };
++}
++function retryable(error) {
++    if (error instanceof TusRequestError)
++        return [408, 409, 425, 429].includes(error.status) || error.status >= 500;
++    return error instanceof TypeError;
++}
++function wait(milliseconds, signal) {
++    signal?.throwIfAborted();
++    if (milliseconds === 0)
++        return Promise.resolve();
++    return new Promise((resolve, reject) => {
++        const timer = setTimeout(() => {
++            signal?.removeEventListener('abort', aborted);
++            resolve();
++        }, milliseconds);
++        function aborted() {
++            clearTimeout(timer);
++            const reason = signal?.reason;
++            reject(reason instanceof Error ? reason : new DOMException('Tus upload was aborted', 'AbortError'));
++        }
++        signal?.addEventListener('abort', aborted, { once: true });
++    });
++}
++async function retry(delays, signal, run) {
++    for (let attempt = 0;; attempt += 1) {
++        try {
++            return await run(attempt !== 0);
++        }
++        catch (error) {
++            if (signal?.aborted || !retryable(error))
++                throw error;
++            const delay = delays[attempt];
++            if (delay === undefined)
++                throw error;
++            await wait(delay, signal);
++        }
++    }
++}
++async function createResource(file, endpoint, options) {
++    const metadata = encodeMetadata(options.metadata ?? {});
++    const response = await send(options, endpoint, {
++        method: 'POST',
++        headers: {
++            'Upload-Length': String(file.size),
++            ...(metadata !== '' && { 'Upload-Metadata': metadata }),
++        },
++    }, [201]);
++    const location = response.headers.get('Location');
++    if (!location)
++        throw new Error('Missing tus Location response header');
++    return { url: resourceUrl(endpoint, location), offset: 0, response };
++}
++async function appendPart(file, url, offset, chunkSize, options, delays) {
++    return retry(delays, options.signal, async (recovery) => {
++        if (recovery) {
++            const state = await inspect(url, file.size, options);
++            if (state.offset > offset)
++                return state;
++            offset = state.offset;
++        }
++        const limit = Math.min(file.size, offset + chunkSize);
++        const response = await send(options, url, {
++            method: 'PATCH',
++            headers: {
++                'Content-Type': 'application/offset+octet-stream',
++                'Upload-Offset': String(offset),
++            },
++            body: file.slice(offset, limit),
++        }, [204]);
++        const next = readSize(response, 'Upload-Offset');
++        if (next <= offset || next > limit)
++            throw new Error('Unexpected Upload-Offset after tus PATCH');
++        return { offset: next, response };
++    });
++}
++/** Upload a Blob with tus 1.0. Preserve onUploadUrl to retry with the server's offset. */
++async function uploadTusFile(file, options) {
++    const endpoint = endpointUrl(options.endpoint);
++    const chunkSize = options.chunkSize ?? defaultChunkSize;
++    const delays = options.retryDelays ?? defaultRetryDelays;
++    if (!Number.isSafeInteger(chunkSize) || chunkSize <= 0)
++        throw new TypeError('Invalid tus chunk size');
++    if (delays.some((delay) => !Number.isFinite(delay) || delay < 0 || delay > 2147483647)) {
++        throw new TypeError('Invalid tus retry delay');
++    }
++    let url;
++    let state;
++    if (options.resumeUrl !== undefined) {
++        url = resourceUrl(endpoint, options.resumeUrl);
++        state = await retry(delays, options.signal, () => inspect(url, file.size, options));
++    }
++    else {
++        const created = await createResource(file, endpoint, options);
++        url = created.url;
++        state = created;
++    }
++    options.onUploadUrl?.(url.href);
++    options.onProgress?.({ uploaded: state.offset, total: file.size });
++    while (state.offset < file.size) {
++        state = await appendPart(file, url, state.offset, chunkSize, options, delays);
++        options.onProgress?.({ uploaded: state.offset, total: file.size });
++    }
++    return { url: url.href, response: state.response };
++}
++/** Cancel a server-side tus resource. Aborting uploadTusFile alone leaves it resumable. */
++async function terminateTusUpload(location, options) {
++    const url = resourceUrl(endpointUrl(options.endpoint), location);
++    await send(options, url, { method: 'DELETE' }, [204]);
++}
+diff --git a/dist/tus.d.cts b/dist/tus.d.cts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2fd7b8da9b9e84ec3bf6d12f67d89056b9165801
+--- /dev/null
++++ b/dist/tus.d.cts
+@@ -0,0 +1,31 @@
++export interface TusConnectionOptions {
++    endpoint: string | URL;
++    headers?: HeadersInit | (() => HeadersInit | Promise<HeadersInit>);
++    signal?: AbortSignal;
++    request?: typeof fetch;
++}
++export interface TusUploadOptions extends TusConnectionOptions {
++    metadata?: Readonly<Record<string, string>>;
++    resumeUrl?: string | URL;
++    chunkSize?: number;
++    retryDelays?: readonly number[];
++    onUploadUrl?: (url: string) => void;
++    onProgress?: (progress: {
++        uploaded: number;
++        total: number;
++    }) => void;
++}
++export interface TusUploadResult {
++    url: string;
++    response: Response;
++}
++export declare class TusRequestError extends Error {
++    readonly method: string;
++    readonly response: Response;
++    readonly status: number;
++    constructor(method: string, response: Response);
++}
++/** Upload a Blob with tus 1.0. Preserve onUploadUrl to retry with the server's offset. */
++export declare function uploadTusFile(file: Blob, options: TusUploadOptions): Promise<TusUploadResult>;
++/** Cancel a server-side tus resource. Aborting uploadTusFile alone leaves it resumable. */
++export declare function terminateTusUpload(location: string | URL, options: TusConnectionOptions): Promise<void>;
+diff --git a/dist/tus.d.ts b/dist/tus.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2fd7b8da9b9e84ec3bf6d12f67d89056b9165801
+--- /dev/null
++++ b/dist/tus.d.ts
+@@ -0,0 +1,31 @@
++export interface TusConnectionOptions {
++    endpoint: string | URL;
++    headers?: HeadersInit | (() => HeadersInit | Promise<HeadersInit>);
++    signal?: AbortSignal;
++    request?: typeof fetch;
++}
++export interface TusUploadOptions extends TusConnectionOptions {
++    metadata?: Readonly<Record<string, string>>;
++    resumeUrl?: string | URL;
++    chunkSize?: number;
++    retryDelays?: readonly number[];
++    onUploadUrl?: (url: string) => void;
++    onProgress?: (progress: {
++        uploaded: number;
++        total: number;
++    }) => void;
++}
++export interface TusUploadResult {
++    url: string;
++    response: Response;
++}
++export declare class TusRequestError extends Error {
++    readonly method: string;
++    readonly response: Response;
++    readonly status: number;
++    constructor(method: string, response: Response);
++}
++/** Upload a Blob with tus 1.0. Preserve onUploadUrl to retry with the server's offset. */
++export declare function uploadTusFile(file: Blob, options: TusUploadOptions): Promise<TusUploadResult>;
++/** Cancel a server-side tus resource. Aborting uploadTusFile alone leaves it resumable. */
++export declare function terminateTusUpload(location: string | URL, options: TusConnectionOptions): Promise<void>;
+diff --git a/dist/tus.js b/dist/tus.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..8c876935c0e3245c77433e16802ed0c4d6b78d9c
+--- /dev/null
++++ b/dist/tus.js
+@@ -0,0 +1,185 @@
++const tusVersion = '1.0.0';
++const defaultChunkSize = 5 * 1024 ** 2;
++const defaultRetryDelays = [0, 500, 1500, 3500];
++export class TusRequestError extends Error {
++    constructor(method, response) {
++        super(`Tus ${method} failed with status ${response.status}`);
++        this.method = method;
++        this.response = response;
++        this.name = 'TusRequestError';
++        this.status = response.status;
++    }
++}
++function endpointUrl(input) {
++    const url = new URL(input, globalThis.location?.href);
++    if ((url.protocol !== 'https:' && url.protocol !== 'http:') ||
++        url.username ||
++        url.password ||
++        url.hash) {
++        throw new TypeError('Invalid tus endpoint');
++    }
++    return url;
++}
++function resourceUrl(endpoint, input) {
++    const url = new URL(input, endpoint);
++    if (url.origin !== endpoint.origin || url.username || url.password || url.hash) {
++        throw new TypeError('Tus resource must stay within the configured upload origin');
++    }
++    return url;
++}
++function encodeMetadata(entries) {
++    return Object.entries(entries)
++        .map(([name, value]) => {
++        if (!/^[!-~]+$/.test(name) || name.includes(','))
++            throw new TypeError('Invalid tus metadata key');
++        if (value === '')
++            return name;
++        let binary = '';
++        for (const byte of new TextEncoder().encode(value))
++            binary += String.fromCharCode(byte);
++        return `${name} ${btoa(binary)}`;
++    })
++        .join(',');
++}
++async function send(options, url, init, statuses) {
++    options.signal?.throwIfAborted();
++    const supplied = typeof options.headers === 'function' ? await options.headers() : options.headers;
++    const headers = new Headers(supplied);
++    new Headers(init.headers).forEach((value, key) => headers.set(key, value));
++    headers.set('Tus-Resumable', tusVersion);
++    const request = options.request ?? fetch;
++    const response = await request(url, {
++        ...init,
++        headers,
++        signal: options.signal ?? null,
++        redirect: 'error',
++    });
++    if (!statuses.includes(response.status))
++        throw new TusRequestError(init.method, response);
++    if (response.headers.get('Tus-Resumable') !== tusVersion)
++        throw new Error('Invalid Tus-Resumable response header');
++    return response;
++}
++function readSize(response, header) {
++    const value = response.headers.get(header);
++    if (value === null || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
++        throw new Error(`Invalid ${header} response header`);
++    }
++    return Number(value);
++}
++async function inspect(url, length, options) {
++    const response = await send(options, url, { method: 'HEAD', cache: 'no-store' }, [200, 204]);
++    const offset = readSize(response, 'Upload-Offset');
++    if (readSize(response, 'Upload-Length') !== length || offset > length) {
++        throw new Error('Tus upload does not match the selected file length');
++    }
++    return { offset, response };
++}
++function retryable(error) {
++    if (error instanceof TusRequestError)
++        return [408, 409, 425, 429].includes(error.status) || error.status >= 500;
++    return error instanceof TypeError;
++}
++function wait(milliseconds, signal) {
++    signal?.throwIfAborted();
++    if (milliseconds === 0)
++        return Promise.resolve();
++    return new Promise((resolve, reject) => {
++        const timer = setTimeout(() => {
++            signal?.removeEventListener('abort', aborted);
++            resolve();
++        }, milliseconds);
++        function aborted() {
++            clearTimeout(timer);
++            const reason = signal?.reason;
++            reject(reason instanceof Error ? reason : new DOMException('Tus upload was aborted', 'AbortError'));
++        }
++        signal?.addEventListener('abort', aborted, { once: true });
++    });
++}
++async function retry(delays, signal, run) {
++    for (let attempt = 0;; attempt += 1) {
++        try {
++            return await run(attempt !== 0);
++        }
++        catch (error) {
++            if (signal?.aborted || !retryable(error))
++                throw error;
++            const delay = delays[attempt];
++            if (delay === undefined)
++                throw error;
++            await wait(delay, signal);
++        }
++    }
++}
++async function createResource(file, endpoint, options) {
++    const metadata = encodeMetadata(options.metadata ?? {});
++    const response = await send(options, endpoint, {
++        method: 'POST',
++        headers: {
++            'Upload-Length': String(file.size),
++            ...(metadata !== '' && { 'Upload-Metadata': metadata }),
++        },
++    }, [201]);
++    const location = response.headers.get('Location');
++    if (!location)
++        throw new Error('Missing tus Location response header');
++    return { url: resourceUrl(endpoint, location), offset: 0, response };
++}
++async function appendPart(file, url, offset, chunkSize, options, delays) {
++    return retry(delays, options.signal, async (recovery) => {
++        if (recovery) {
++            const state = await inspect(url, file.size, options);
++            if (state.offset > offset)
++                return state;
++            offset = state.offset;
++        }
++        const limit = Math.min(file.size, offset + chunkSize);
++        const response = await send(options, url, {
++            method: 'PATCH',
++            headers: {
++                'Content-Type': 'application/offset+octet-stream',
++                'Upload-Offset': String(offset),
++            },
++            body: file.slice(offset, limit),
++        }, [204]);
++        const next = readSize(response, 'Upload-Offset');
++        if (next <= offset || next > limit)
++            throw new Error('Unexpected Upload-Offset after tus PATCH');
++        return { offset: next, response };
++    });
++}
++/** Upload a Blob with tus 1.0. Preserve onUploadUrl to retry with the server's offset. */
++export async function uploadTusFile(file, options) {
++    const endpoint = endpointUrl(options.endpoint);
++    const chunkSize = options.chunkSize ?? defaultChunkSize;
++    const delays = options.retryDelays ?? defaultRetryDelays;
++    if (!Number.isSafeInteger(chunkSize) || chunkSize <= 0)
++        throw new TypeError('Invalid tus chunk size');
++    if (delays.some((delay) => !Number.isFinite(delay) || delay < 0 || delay > 2147483647)) {
++        throw new TypeError('Invalid tus retry delay');
++    }
++    let url;
++    let state;
++    if (options.resumeUrl !== undefined) {
++        url = resourceUrl(endpoint, options.resumeUrl);
++        state = await retry(delays, options.signal, () => inspect(url, file.size, options));
++    }
++    else {
++        const created = await createResource(file, endpoint, options);
++        url = created.url;
++        state = created;
++    }
++    options.onUploadUrl?.(url.href);
++    options.onProgress?.({ uploaded: state.offset, total: file.size });
++    while (state.offset < file.size) {
++        state = await appendPart(file, url, state.offset, chunkSize, options, delays);
++        options.onProgress?.({ uploaded: state.offset, total: file.size });
++    }
++    return { url: url.href, response: state.response };
++}
++/** Cancel a server-side tus resource. Aborting uploadTusFile alone leaves it resumable. */
++export async function terminateTusUpload(location, options) {
++    const url = resourceUrl(endpointUrl(options.endpoint), location);
++    await send(options, url, { method: 'DELETE' }, [204]);
++}
+diff --git a/package.json b/package.json
+index aadefe5ee9cbd8cab13cbf5641805c7a30f2d44d..cf16c088f292d8dc0a3d1b6dc15af673fa860251 100644
+--- a/package.json
++++ b/package.json
+@@ -48,12 +48,25 @@
+         "default": "./dist/react.cjs"
+       }
+     },
+-    "./package.json": "./package.json"
++    "./package.json": "./package.json",
++    "./tus": {
++      "import": {
++        "types": "./dist/tus.d.ts",
++        "default": "./dist/tus.js"
++      },
++      "require": {
++        "types": "./dist/tus.d.cts",
++        "default": "./dist/tus.cjs"
++      }
++    }
+   },
+   "typesVersions": {
+     "*": {
+       "react": [
+         "./dist/react.d.ts"
++      ],
++      "tus": [
++        "./dist/tus.d.ts"
+       ]
+     }
+   },

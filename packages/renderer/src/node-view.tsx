@@ -110,6 +110,7 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
   }
   const writable = mode === 'fill' && state.enabled && !state.readonly
   const path = [...row, node.key]
+  const scopedUploads = options.uploadsForField?.(path) ?? uploads
   const errors = state.issues.map(issue => typeof issue.message === 'string'
     ? t(issue.message, issue.params) : engine.interpolate(issue.message, row))
   const label = title || text(field.label) || node.key
@@ -119,7 +120,7 @@ function NodeView({ node, state, ...scope }: Scope & { readonly node: Node; read
     <FieldShell label={label} {...(description && { description })} {...(help && { help })} errors={errors} required={state.required}>
       {({ ids, ...control }) => <>
         {field.render({
-          node, state, value: state.value, mode, locale, t, ids, control, uploads, ...(placeholder && { placeholder }),
+          node, state, value: state.value, mode, locale, t, ids, control, uploads: scopedUploads, ...(placeholder && { placeholder }),
           dataSource: (id, params) => dataSource(id, params, path),
           onChange(value) { if (writable) engine.setValue(path, value) },
           onBlur() { if (writable) engine.validate({ path }) },
