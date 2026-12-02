@@ -1,10 +1,11 @@
 import type { FieldRendererProps, FileRef } from '@wrongform/plugin-sdk/client'
 import { Button, Dialog, Slider, SliderThumb } from '@wrongform/ui'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { FileAttachments } from './file-control.js'
 import { cropWindow, encodeImage, fitImageDimensions } from './image-processing.js'
 import type { CropPosition, CropWindow } from './image-processing.js'
+import { LocalImagePreview } from './local-image-preview.js'
 import { imageFormats } from './types/image.js'
 import type { ImageProps } from './types/image.js'
 
@@ -59,32 +60,11 @@ export function ImageControl(view: ImageControlProps) {
     <FileAttachments {...view} props={{ maxFiles: props.maxFiles, maxSizeMb: props.maxSizeMb, accept: imageFormats }}
       labels={labels} prepare={prepare} renderThumbnail={file => {
         const blob = uploads.localPreview?.(file.fileId)
-        return blob && <Thumbnail key={file.fileId} blob={blob} label={t('form.imagePreview', { name: file.name })} />
+        return blob && <LocalImagePreview blob={blob} label={t('form.imagePreview', { name: file.name })}
+          width={96} height={96} className="size-12 shrink-0 rounded-lg bg-(--wf-color-background)" />
       }} />
     {request && <CropDialog key={request.name} request={request} t={t} />}
   </>
-}
-
-function Thumbnail({ blob, label }: { readonly blob: Blob; readonly label: string }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    let active = true
-    void createImageBitmap(blob).then(bitmap => {
-      const surface = canvas.current
-      if (active && surface) {
-        const { width, height } = fitImageDimensions(bitmap, 96)
-        const context = surface.getContext('2d')
-        context?.clearRect(0, 0, 96, 96)
-        context?.drawImage(bitmap, (96 - width) / 2, (96 - height) / 2, width, height)
-        surface.dataset.previewWidth = String(bitmap.width)
-        surface.dataset.previewHeight = String(bitmap.height)
-      }
-      bitmap.close()
-    }).catch(() => undefined)
-    return () => { active = false }
-  }, [blob])
-  return <canvas ref={canvas} width={96} height={96} role="img" aria-label={label}
-    className="size-12 shrink-0 rounded-lg bg-(--wf-color-background)" />
 }
 
 const centered = { zoom: 1, horizontal: 50, vertical: 50 } as const

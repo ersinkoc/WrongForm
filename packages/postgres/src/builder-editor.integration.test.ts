@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.28.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.29.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.2.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.2.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
@@ -1267,6 +1267,112 @@ async function checkNodeSettings(page: Page, canvas: Locator, saved: Locator, re
   expect(await remote.checkDraft(AbortSignal.timeout(10_000))).toMatchObject({ success: true, data: { valid: true } })
 }
 
+async function checkSignatureField(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {
+  page.setDefaultTimeout(7500)
+  await page.getByRole('button', { name: 'Add Signature', exact: true }).press('Enter')
+  await browserExpect(saved).toBeVisible()
+  const initial = await savedEditorDraft(remote)
+  const field = Object.values(initial.schema.nodes).find(node => node.type === 'core-fields/signature') ?? expect.unreachable()
+  expect(field).toMatchObject({ sensitive: true, props: { penColor: '#17223a', requireDrawn: false } })
+  const options = page.getByRole('tab', { name: 'Field options', exact: true })
+  const apply = page.getByRole('button', { name: 'Apply options', exact: true })
+  await options.click()
+  await page.getByRole('textbox', { name: 'Pen color', exact: true }).fill('#144d9a')
+  await apply.click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[field.id]?.props.penColor).toBe('#144d9a')
+  await page.getByRole('button', { name: 'Add page', exact: true }).click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.pages.length).toBe(2)
+  const previewTab = page.getByRole('tab', { name: 'Preview', exact: true })
+  const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
+  const continueButton = preview.getByRole('button', { name: 'Continue', exact: true })
+  await previewTab.click()
+  await preview.getByRole('button', { name: 'Test form flow', exact: true }).click()
+  const changes: string[] = []
+  function record(request: { method(): string }) { if (!['GET', 'HEAD'].includes(request.method())) changes.push(request.method()) }
+  page.on('request', record)
+  const open = preview.getByRole('button', { name: 'Add signature', exact: true })
+  const replace = preview.getByRole('button', { name: 'Replace signature', exact: true })
+  const add = page.getByRole('dialog', { name: 'Add signature', exact: true })
+  const edit = page.getByRole('dialog', { name: 'Replace signature', exact: true })
+  const name = add.getByRole('textbox', { name: 'Full name', exact: true })
+  const erased = preview.getByRole('button', { name: 'Remove signature', exact: true })
+  const thumbnail = preview.getByRole('img', { name: 'Saved signature', exact: true })
+  const image = async () => thumbnail.evaluate(element => {
+    const view = element.ownerDocument.defaultView
+    if (!view || !(element instanceof view.HTMLCanvasElement)) throw new Error('Expected the saved signature canvas')
+    return element.toDataURL()
+  })
+
+  await open.press('Enter')
+  const submit = add.getByRole('button', { name: 'Save signature', exact: true })
+  await browserExpect(submit).toBeDisabled()
+  await add.getByRole('tab', { name: 'Type name', exact: true }).press('Enter')
+  await name.fill('Taylor Test')
+  await add.getByRole('tab', { name: 'Draw', exact: true }).press('Enter')
+  await add.getByRole('tab', { name: 'Type name', exact: true }).press('Enter')
+  await browserExpect(name).toHaveValue('Taylor Test')
+  await submit.click()
+  await browserExpect(add).toHaveCount(0)
+  await browserExpect(thumbnail).toHaveAttribute('data-preview-width', '720')
+  const typed = await image()
+  await continueButton.click()
+  await browserExpect(thumbnail).toHaveCount(0)
+  await preview.getByRole('button', { name: 'Back one page', exact: true }).click()
+  await browserExpect(thumbnail).toHaveAttribute('data-preview-width', '720')
+  expect(await image()).toBe(typed)
+
+  await replace.click()
+  const keyboardPad = edit.getByRole('img', { name: 'Signature drawing area', exact: true })
+  await keyboardPad.press('Space')
+  await keyboardPad.press('ArrowRight')
+  await keyboardPad.press('ArrowDown')
+  await keyboardPad.press('Space')
+  const saveDrawing = edit.getByRole('button', { name: 'Save signature', exact: true })
+  await browserExpect(saveDrawing).toBeEnabled()
+  await edit.getByRole('button', { name: 'Undo stroke', exact: true }).press('Enter')
+  await browserExpect(saveDrawing).toBeDisabled()
+  const pointer = await center(keyboardPad)
+  await page.mouse.move(pointer.x - 25, pointer.y - 20)
+  await page.mouse.down()
+  await page.mouse.move(pointer.x + 20, pointer.y + 10, { steps: 4 })
+  await page.mouse.up()
+  await browserExpect(saveDrawing).toBeEnabled()
+  await edit.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await browserExpect(replace).toBeFocused()
+  expect(await image()).toBe(typed)
+  await erased.click()
+  await browserExpect(thumbnail).toHaveCount(0)
+  expect(changes).toEqual([])
+  page.off('request', record)
+
+  await page.getByRole('tab', { name: 'Design', exact: true }).click()
+  await page.getByRole('button', { name: 'Page 1', exact: true }).click()
+  await canvas.getByRole('button', { name: 'Select Signature', exact: true }).click()
+  await options.click()
+  await page.getByRole('switch', { name: 'Require drawing', exact: true }).press('Space')
+  await apply.click()
+  await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[field.id]?.props.requireDrawn).toBe(true)
+  const drafted = await savedEditorDraft(remote)
+  await previewTab.click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open.click()
+  await browserExpect(add.getByRole('tab', { name: 'Type name', exact: true })).toHaveCount(0)
+  const bounds = await add.boundingBox()
+  expect(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390).toBe(true)
+  const touchPad = await center(add.getByRole('img', { name: 'Signature drawing area', exact: true }))
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touchPad.x - 16, y: touchPad.y - 14 }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touchPad.x + 12, y: touchPad.y + 9 }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } finally { await cdp.detach() }
+  await browserExpect(submit).toBeEnabled()
+  await submit.click()
+  await browserExpect(thumbnail).toHaveAttribute('data-preview-width', '720')
+  expect(await image()).not.toBe(typed)
+  expect((await savedEditorDraft(remote)).rev).toBe(drafted.rev)
+}
+
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'workspace'], ['vite', 'workspace'], ['production', 'sections'], ['vite', 'sections'],
   ['production', 'layout history'], ['vite', 'layout history'],
@@ -1281,6 +1387,7 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
   ['production', 'field key'], ['vite', 'field key'],
   ['production', 'field type'], ['vite', 'field type'],
   ['production', 'node settings'], ['vite', 'node settings'],
+  ['production', 'signature field'], ['vite', 'signature field'],
 ] as const)
 
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
@@ -1368,7 +1475,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
             })
           } catch (error) {
             const state = await page.locator('body').innerText({ timeout: 3000 })
-            throw new Error([String(error), new URL(page.url()).pathname, state, ...errors, ...startupFailures].join('\n'))
+            throw new Error([new URL(page.url()).pathname, state, ...errors, ...startupFailures].join('\n'), { cause: error })
           }
           await formRow.getByRole('link', { name: 'Open editor', exact: true }).press('Enter')
           const canvas = page.getByRole('region', { name: 'Form canvas' })
@@ -1444,6 +1551,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'node settings') {
             await checkNodeSettings(page, canvas, draft, remote)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'signature field') {
+            await checkSignatureField(page, canvas, draft, remote)
             expect(errors).toEqual([])
             return
           }

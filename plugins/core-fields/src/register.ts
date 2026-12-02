@@ -20,6 +20,7 @@ import { richTextField } from './types/richtext.js'
 import { sectionField } from './types/section.js'
 import { scaleField } from './types/scale.js'
 import { selectField } from './types/select.js'
+import { signatureField } from './types/signature.js'
 import { textField } from './types/text.js'
 import { textareaField } from './types/textarea.js'
 import { timeField } from './types/time.js'
@@ -49,6 +50,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(emailField)
   fields.register(fileField)
   fields.register(imageField)
+  fields.register(signatureField)
   fields.register(phoneField)
   fields.register(toggleField)
   fields.register(checkboxField)

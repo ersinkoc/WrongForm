@@ -13,6 +13,7 @@ import { MoneyControl } from './money-control.js'
 import { RegionalPhoneControl } from './regional-phone-control.js'
 import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
+import { SignatureControl } from './signature-control.js'
 import { dateBounds } from './types/date.js'
 import type { DateProps } from './types/date.js'
 import type { DateRangeProps, DateRangeValue } from './types/daterange.js'
@@ -181,6 +182,7 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('email', EmailInput)
   ctx.fields.registerRenderer('file', FileControl)
   ctx.fields.registerRenderer('image', ImageControl)
+  ctx.fields.registerRenderer('signature', SignatureControl)
   ctx.fields.registerRenderer('phone', PhoneInput)
   ctx.fields.registerRenderer('toggle', ToggleInput)
   ctx.fields.registerRenderer('checkbox', ConsentControl)

@@ -41,11 +41,17 @@ export function initialValue(field: BuilderProperty, props: Node['props']): Edit
   return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 }
 
+const hexColor = /^#[0-9a-f]{6}$/u
+
 export function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefined {
   if (field.kind === 'string-list') return typeof input === 'string' ? input.split(',').map(value => value.trim()).filter(Boolean) : undefined
   if (field.kind === 'crop-ratio') {
     if (!input || typeof input !== 'string') return
     return cropRatioSchema.safeParse(input === 'original' ? {} : { aspect: Number(input) }).data
+  }
+  if (field.kind === 'color') {
+    const color = typeof input === 'string' ? input.trim().toLowerCase() : ''
+    return hexColor.test(color) ? color : undefined
   }
   if (field.kind === 'localizedText') return textSchema.safeParse(input).data
   if (field.kind === 'choices') {
@@ -252,6 +258,15 @@ export function PropertyControl({ field, value, locale, change, countries, refer
   }
   if (field.kind === 'timezone') return <TimeZoneOption field={field} value={String(value)} locale={locale} change={change} t={t} />
   if (field.kind === 'crop-ratio') return <CropRatioOption field={field} value={String(value)} change={change} t={t} />
+  if (field.kind === 'color') {
+    const color = String(value).trim().toLowerCase()
+    return <Field label={optionLabel(field, t)} required={field.required}>{control => <div className="flex min-w-0 items-center gap-2">
+      <Input {...control} className="min-w-0 flex-1" value={String(value)} placeholder="#17223a" maxLength={7}
+        spellCheck={false} onChange={event => change(event.currentTarget.value)} />
+      <Input type="color" aria-label={t('builder.pickColor')} className="w-12! shrink-0 cursor-pointer p-1!"
+        value={hexColor.test(color) ? color : '#17223a'} onChange={event => change(event.currentTarget.value)} />
+    </div>}</Field>
+  }
   if (field.kind === 'localizedText') {
     const text = textSchema.safeParse(value).data ?? {}
     return <Field label={optionLabel(field, t)} required={field.required} {...(field.description && { description: field.description })}>

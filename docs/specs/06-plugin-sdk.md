@@ -434,7 +434,7 @@ Alan tanımının `expressions` haritası hangi prop'ların WFX kaynağı taşı
 
 Eklenti `Text` alanını `@wrongform/plugin-sdk/client` içindeki `textSchema` ile doğrulayabilir. JSON Schema'da `x-wrongform-ui: localized-text` ile işaretlenen metin haritası yerleşik inspector'da form dilinde düzenlenir. Düzenleme diğer dil kayıtlarını korur.
 
-`x-wrongform-ui: currency-list` işaretli metin dizisi, yerleşik inspector'da arama ve kaldırma denetimleriyle düzenlenir. `x-wrongform-ui: decimal` işaretli metin, ondalık klavye açar ve kesinliği korumak için sunucuya metin olarak gönderilir. `x-wrongform-ui: crop-ratio` işaretli, `{ aspect?: number }` nesnesi kırpma ve oran seçimini gösterir.
+`x-wrongform-ui: currency-list` işaretli metin dizisi, yerleşik inspector'da arama ve kaldırma denetimleriyle düzenlenir. `x-wrongform-ui: decimal` işaretli metin, ondalık klavye açar ve kesinliği korumak için sunucuya metin olarak gönderilir. `x-wrongform-ui: crop-ratio` işaretli, `{ aspect?: number }` nesnesi kırpma ve oran seçimini gösterir. `x-wrongform-ui: color` işaretli altı basamaklı hex metni renk seçiciyle düzenlenir.
 
 ```ts
 // runtime.tsx

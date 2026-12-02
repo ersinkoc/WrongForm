@@ -286,6 +286,8 @@ Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt 
 
 `core-fields/image` PNG, JPEG ve WebP `FileRef[]` değerleri alır. `maxDimension` en uzun kenarı piksel cinsinden sınırlar, öntanımlı 2048 ve en yüksek 8192'dir. Boş `crop` nesnesi fotoğraf oranını koruyarak kırpma sunar. `crop.aspect` genişlik/yükseklik oranını sabitler. `crop` eksikse kırpma kapalıdır. Tarayıcı seçilen alanı kırpar ve gerekirse boyutu küçültür. Görsel sınırları cevap şemasında dosya türü, adet ve bayt büyüklüğüyle doğrulanır. Bkz. [ADR 0245](../adr/0245-image-field.md).
 
+`core-fields/signature` imza görünümünü PNG `FileRef` olarak saklar. Alan taslağa hassas olarak eklenir. `penColor` altı basamaklı RGB hex rengidir. `requireDrawn` öntanımlı kapalıdır. Bu seçeneğin açılması klavyeyle ad yazma seçeneğini gizler. Kaydetme işlemi başlamadan önce yazı ve çizim yalnız düzenleme yüzeyinde kalır. Bkz. [ADR 0246](../adr/0246-signature-field.md).
+
 Hesaplanan alanın görünümü saklanan değeri değiştirmez. Gizli görünüm, formun yerleşimine eklenmez ve hesaplama diğer alanlara açık kalır. Bkz. [ADR 0237](../adr/0237-computed-field.md).
 
 `core-fields/file` dosya sayısını, dosya başına MiB sınırını ve uzantı veya MIME kabul listesini denetler. Tasarım önizlemesi geçici dosya metadata'sıyla seçim ve kaldırmayı destekler. Bkz. [ADR 0238](../adr/0238-file-field-preview.md).
