@@ -1,6 +1,6 @@
 {
   "name": "@wrongform/plugin-core-fields",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -12,11 +12,15 @@
     "lint": "eslint src wrongform.plugin.ts"
   },
   "dependencies": {
+    "@lexical/link": "0.53.0",
+    "@lexical/list": "0.53.0",
+    "@lexical/react": "0.53.0",
     "@oxog/kairos": "1.2.0",
     "@oxog/strkit": "1.1.1",
     "@oxog/vld": "3.3.3",
     "@wrongform/plugin-sdk": "workspace:*",
     "@wrongform/ui": "workspace:*",
+    "lexical": "0.53.0",
     "react": "19.3.1",
     "temporal-polyfill": "1.0.9"
   },

@@ -1,6 +1,7 @@
 import { cx } from '@oxog/classix'
 import * as RadixAccordion from '@radix-ui/react-accordion'
 import * as RadixTabs from '@radix-ui/react-tabs'
+import * as RadixToolbar from '@radix-ui/react-toolbar'
 import type { ComponentPropsWithRef } from 'react'
 import styles from './navigation.module.css'
 
@@ -43,6 +44,7 @@ function AccordionContent({ className, ...props }: ComponentPropsWithRef<typeof 
 }
 
 export const Tabs = { Root: TabsRoot, List: TabsList, Trigger: TabsTrigger, Content: TabsContent } as const
+export const Toolbar = { Root: RadixToolbar.Root, Button: RadixToolbar.Button } as const
 
 export const Accordion = {
   Root: AccordionRoot, Item: AccordionItem, Header: AccordionHeader, Trigger: AccordionTrigger, Content: AccordionContent,

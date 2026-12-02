@@ -5,6 +5,7 @@ export default defineBuilder(ctx => {
   registerCoreFields(ctx)
   ctx.palette.add({ type: 'core-fields/text', group: 'basic', keywords: ['name', 'metin', 'isim'] })
   ctx.palette.add({ type: 'core-fields/textarea', group: 'basic', keywords: ['notes', 'description', 'not', 'açıklama'] })
+  ctx.palette.add({ type: 'core-fields/richtext', group: 'basic', keywords: ['formatted', 'lists', 'links', 'biçim', 'liste', 'bağlantı'] })
   ctx.palette.add({ type: 'core-fields/number', group: 'basic', keywords: ['number', 'quantity', 'sayı', 'miktar'] })
   ctx.palette.add({ type: 'core-fields/money', group: 'basic', keywords: ['currency', 'price', 'budget', 'para birimi', 'fiyat', 'bütçe'] })
   ctx.palette.add({ type: 'core-fields/rating', group: 'choice', keywords: ['rate', 'stars', 'derecelendirme'] })

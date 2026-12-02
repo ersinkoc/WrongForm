@@ -1,7 +1,7 @@
 import { defineRuntime } from '@wrongform/plugin-sdk/client'
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
-import { Button, DatePicker, DateRangePicker, Input, Switch, Textarea } from '@wrongform/ui'
-import { useRef, useState } from 'react'
+import { Button, DatePicker, DateRangePicker, Input, Skeleton, Switch, Textarea } from '@wrongform/ui'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { NumberControl } from './number-control.js'
 import { CheckboxesControl, MatrixControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
 import { ConsentControl } from './consent-control.js'
@@ -14,11 +14,18 @@ import type { DateProps } from './types/date.js'
 import type { DateRangeProps, DateRangeValue } from './types/daterange.js'
 import type { EmailProps } from './types/email.js'
 import type { PhoneProps } from './types/phone.js'
+import type { RichDoc, RichTextProps } from './types/richtext.js'
 import type { ShortTextProps } from './types/text.js'
 import type { LongTextProps } from './types/textarea.js'
 import type { TimeProps } from './types/time.js'
 import type { ToggleProps } from './types/toggle.js'
 import type { UrlProps } from './types/url.js'
+
+const RichTextControl = lazy(() => import('./rich-text-control.js').then(module => ({ default: module.RichTextControl })))
+
+function RichTextInput(field: FieldRendererProps<RichTextProps, RichDoc>) {
+  return <Suspense fallback={<Skeleton style={{ minBlockSize: '7rem' }} />}><RichTextControl {...field} /></Suspense>
+}
 
 function useTextControl<Props>(field: FieldRendererProps<Props, string>) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -144,6 +151,7 @@ export default defineRuntime(ctx => {
   registerCoreFields(ctx)
   ctx.fields.registerRenderer('text', ShortText)
   ctx.fields.registerRenderer('textarea', LongText)
+  ctx.fields.registerRenderer('richtext', RichTextInput)
   ctx.fields.registerRenderer('number', NumberControl)
   ctx.fields.registerRenderer('money', MoneyControl)
   ctx.fields.registerRenderer('rating', RatingControl)

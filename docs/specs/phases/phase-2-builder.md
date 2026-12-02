@@ -493,7 +493,7 @@ interface AiProviderDef {
 
 ### P2-T07a — `core-fields`: temel, seçim, tarih tipleri
 - [ ] Durum
-- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16, P2-T07a17, P2-T07a18, P2-T07a19, P2-T07a20
+- Bağımlılık: P2-T06, P2-T07a1, P2-T07a2, P2-T07a3, P2-T07a4, P2-T07a5, P2-T07a6, P2-T07a7, P2-T07a8, P2-T07a9, P2-T07a10, P2-T07a11, P2-T07a12, P2-T07a13, P2-T07a14, P2-T07a15, P2-T07a16, P2-T07a17, P2-T07a18, P2-T07a19, P2-T07a20, P2-T07a21
 - Referans: `04 §6.2, §7`, `06 §3.1, §8`
 - Dosyalar: `plugins/core-fields/src/types/{text,textarea,richtext,number,money,email,phone,url,select,multiselect,radio,checkboxes,checkbox,toggle,rating,scale,matrix,date,time,datetime,daterange}.ts(x)`
 - İş: her tip için shared tanım (propsSchema, defaultProps, valueSchema, exprType, normalize, isEmpty, validate, export, ai), runtime renderer, gerekiyorsa özel inspector. Telefon için E.164 normalizasyonu (ülke metadatası `locales.registerPhoneMeta` ile; `locale-en` varsayılanları).
@@ -678,6 +678,15 @@ interface AiProviderDef {
 - İş: Radix takvimi ve saat girişini birleştir. İstenen saat diliminde atlanan ve yinelenen duvar saatlerini göster. Kaydedilen yanıtı UTC olarak taşı.
 - Kabul kriterleri: Saat dilimi ayarı aranarak seçilir. Eksik tarih veya saat yanıt sayılmaz. Var olmayan yerel zaman reddedilir. Yinelenen saat için iki UTC karşılığı seçilebilir. Ekrandaki zaman kayıtlı anda kullanılan saat dilimiyle eşleşir.
 - Doğrulama: Dondurulmuş kurulum, eklenti conformance, beş hedef test ve `pnpm verify --maxWorkers=2` ile 1.509 test geçti. Üretim ve Vite Chromium koşuları saat dilimi aramasını, New York'ta atlanan ve yinelenen saatleri, seçilen UTC farkını ve PostgreSQL ayarını doğruladı. Küresel Temporal bulunmayan Node 24 koşusunda da yinelenen saatin ikinci karşılığı doğrulandı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T07a21 — Biçimli metin alanı
+- [x] Durum
+- Bağımlılık: P2-T07a1, P2-T07a20, P2-T09a
+- Referans: `02 §8`, `04 §7, §9`, `06 §3.1, §8`, ADR 0218
+- Dosyalar: core-fields biçimli belge şeması ve Lexical React düzenleyici, Radix araç çubuğu, çeviriler, plugin sürümü ve testler
+- İş: Paragraf, kalın, eğik, düz liste ve web bağlantısı düzenle. İzin verilen biçimleri ve uzunluğu alan ayarlarına bağla.
+- Kabul kriterleri: Biçimleme ve bağlantı klavyeyle kullanılabilir. Kayıt HTML içermeyen ortak şemayı izler. İzin dışı biçimler ve fazla uzun metin motor tarafından reddedilir. Salt okunur görünüm izinli biçimi korur. Dışa aktarım düz metindir.
+- Doğrulama: Dondurulmuş kurulum, üç hedef test, eklenti conformance ve `pnpm verify --maxWorkers=2` ile 1.512 test geçti. Chromium klavye odağıyla biçimlemeyi, bağlantıyı, numaralı listeyi ve salt okunur belgeyi doğruladı. Gerçek üretim ve Vite düzenleyici koşuları biçim seçeneğinin PostgreSQL'de saklandığını ve önizlemede uygulandığını doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T07b — `core-fields`: yapısal, medya, hesaplanan; `core-display`; `core-validators`
 - [ ] Durum

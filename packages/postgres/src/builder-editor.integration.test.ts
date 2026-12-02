@@ -16,7 +16,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.20.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.21.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -1549,6 +1549,20 @@ editorTest('opens, edits and reloads a real form in the %s workspace builder', a
           await browserExpect(zonedTime.getByText('Time zone America/New_York (UTC-05:00)', { exact: true })).toBeVisible()
           expect(await revision()).toBe(beforeZonedTime + 1n)
           await page.clock.setFixedTime(new Date())
+          await page.getByRole('tab', { name: 'Design', exact: true }).click()
+          await page.getByRole('button', { name: 'Add Rich text', exact: true }).press('Enter')
+          await browserExpect(draft).toBeVisible()
+          const beforeFormatting = await revision()
+          await page.getByRole('tab', { name: 'Field options', exact: true }).click()
+          const formatting = page.getByRole('group', { name: 'Formatting tools', exact: true })
+          await formatting.getByRole('checkbox', { name: 'Italic', exact: true }).click()
+          await page.getByRole('button', { name: 'Apply options', exact: true }).click()
+          await expect.poll(revision).toBe(beforeFormatting + 1n)
+          await page.getByRole('tab', { name: 'Preview', exact: true }).click()
+          await browserExpect(page.getByRole('textbox', { name: 'Rich text', exact: true })).toBeVisible()
+          const formattingBar = page.getByRole('toolbar', { name: 'Formatting', exact: true })
+          await browserExpect(formattingBar.getByRole('button', { name: 'Bold', exact: true })).toBeVisible()
+          await browserExpect(formattingBar.getByRole('button', { name: 'Italic', exact: true })).toHaveCount(0)
           await page.getByRole('tab', { name: 'Design', exact: true }).click()
           await page.getByRole('button', { name: 'Add Email address', exact: true }).press('Enter')
           await browserExpect(draft).toBeVisible()

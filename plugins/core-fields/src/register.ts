@@ -12,6 +12,7 @@ import { numberField } from './types/number.js'
 import { phoneField } from './types/phone.js'
 import { radioField } from './types/radio.js'
 import { ratingField } from './types/rating.js'
+import { richTextField } from './types/richtext.js'
 import { scaleField } from './types/scale.js'
 import { selectField } from './types/select.js'
 import { textField } from './types/text.js'
@@ -23,6 +24,7 @@ import { urlField } from './types/url.js'
 export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 'fields'>) {
   fields.register(textField)
   fields.register(textareaField)
+  fields.register(richTextField)
   fields.register(numberField)
   fields.register(moneyField)
   fields.register(ratingField)

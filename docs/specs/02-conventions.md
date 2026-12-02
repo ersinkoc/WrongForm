@@ -156,6 +156,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 | `jsdom` | `packages/testing` | Eklenti bileşenlerini DOM ile mount etme. ADR 0052. |
 | `@radix-ui/*` | `packages/ui` | Karar D11 |
 | `temporal-polyfill` | `core-fields` tarih-saat dönüşümü | Sabit veya katılımcı IANA diliminde atlanan ve yinelenen duvar saatlerini belirler. Bkz. ADR 0217. |
+| `lexical`, `@lexical/react`, `@lexical/list`, `@lexical/link` | `core-fields` biçimli metin denetimi | Tarayıcı düzenleme, IME, seçim, liste ve bağlantı davranışı. Bkz. ADR 0218. |
 | `tailwindcss`, `@tailwindcss/vite` | `apps/admin` derlemesi | Yönetim arayüzü yerleşim yardımcıları. Bkz. ADR 0145. |
 | `hono` | `apps/server` HTTP katmanı | Web Standard Request/Response, WebSocket, tip güvenli router. Alternatif `@oxog/spark` Faz 1 spike'ında değerlendirilir (P1-T01) |
 | `ws` | `apps/server` Node HTTP yükseltmesi | Sunucu tarafında RFC 6455, mesaj boyutu sınırı ve mevcut HTTP dinleyicisinin paylaşılması. ADR 0153. |
