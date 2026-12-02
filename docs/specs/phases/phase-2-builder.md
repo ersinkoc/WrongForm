@@ -462,6 +462,8 @@ interface AiProviderDef {
 - Dosyalar: `packages/builder-core/src/client/{store,history,history-effects,draft-protocol}.ts`, `packages/builder-core/src/ops/{schemas,transform,positions}.ts`, `apps/server/src/services/drafts/draft-service.ts`
 - İş: Statekeeper komut geçmişi ve uzak değişikliklerden sonra undo/redo.
 - Kabul kriterleri: Undo sonrası uzak değişiklik korunur. Undo gönderilirken araya giren uzak yazı korunur. Kısmi geri alma bildirilir.
+- Tarayıcı kabulü, ardışık geri almalar arasında sunucu yanıtı işlenene ve Geri al yeniden etkinleşene kadar bekler. PostgreSQL revizyonu ve tarayıcı geçmişi ayrı gözlenir. Üç Vite/Chromium koşusu, 125 PostgreSQL testi ve `pnpm verify --maxWorkers=2` ile 1.672 test geçti.
+
 
 ### P2-T05d — WebSocket taşıma
 - [x] Durum
