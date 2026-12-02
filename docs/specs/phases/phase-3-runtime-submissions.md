@@ -55,7 +55,7 @@ interface RuntimeBootstrap {
 
 **Draft ve devam:** Devam ayarı etkin formlarda `PUT /sessions/:id/draft` (istemci 2 sn debounce, sayfa geçişinde hemen). E-posta devam bağlantısı hem taslak hem e-posta seçeneği etkinken ve kaydedilmiş taslak varken gönderilir. Sunucu kurulum adresinde `/r/:resumeToken` oluşturur. Bağlantı açıldığında onay ekranı görülür. Açık onay isteği aynı taslağın kilitli yayın sürümünü döndürür ve oturum kanıtını atomik yeniler. Bağlantının açılması ya da önizlenmesi tek başına durumu değiştirmez. Bkz. [ADR 0320](../../adr/0320-respondent-email-resume.md).
 
-**OTP doğrulama:** `verify/:channel/start` → 6 haneli kod, 10 dk geçerli, oturum başına 5 deneme, kanal başına 3 gönderim/saat; başarıda `respondent_sessions.verified` güncellenir ve şemadaki ilgili alan salt okunur hale gelir (değer doğrulanan değere kilitlenir).
+**OTP doğrulama:** `verify/:channel/start` yayımlanan alana ait adresi alır ve hazır kanaldan 6 haneli kod gönderir. Kod en çok 10 dk ve oturumun kalan süresi kadar geçerlidir. Oturumda iki kanal ve yeniden gönderimler toplamında en çok 5 hatalı kod denenebilir. Bir oturumda aynı kanal için saatte 3 gönderim yapılır. Başarıda doğrulanan değer oturuma eklenir ve form alanı bu değere kilitlenir. Bkz. [ADR 0323](../../adr/0323-respondent-verification.md).
 
 ### 2.3 Runtime uygulaması (`apps/runtime`)
 
@@ -431,9 +431,30 @@ interface ThemeTokens {
 
 ### P3-T02e — Dolduran doğrulama kodu
 - [ ] Durum
-- Bağımlılık: P3-T02c
-- Referans: §2.2, `07 §4.5`
+- Bağımlılık: P3-T02e1, P3-T02e2, P3-T02e3
+- Referans: §2.2, `07 §4.5`, ADR 0323
 - İş: OTP gönderim/deneme sınırı, doğrulanan değer ve alan kilidi.
+
+### P3-T02e1 — İzole doğrulama durumu
+- [x] Durum
+- Bağımlılık: P3-T02c
+- Referans: §2.2, `03 §6`, ADR 0323
+- Dosyalar: `0031_respondent_verifications.sql`, Drizzle modeli, RLS ve yükseltme testi
+- İş: Oturum sayacı ve şifreli alıcı, özet, süre taşıyan kanal kaydı.
+- Kabul kriterleri: Başka tenant kaydı okuyamaz veya bağlayamaz. Süre, kanal ve deneme sınırı veritabanında geçerlidir. Önceki sürümde açılmış oturum korunur.
+- Doğrulama: 13 hedef PostgreSQL, yükseltme ve şema testi, 41 tablolu RLS denetimi, 1.709 genel test ve SDK API raporu geçti.
+
+### P3-T02e2 — Kod gönderimi, doğrulama ve alan kilidi
+- [ ] Durum
+- Bağımlılık: P3-T02e1
+- Referans: §2.2, `07 §4.5`, ADR 0323
+- İş: Kanal kapsamlı teslimat, süre ve deneme denetimi. Doğrulanan değer ile taslağı yeniden aç.
+
+### P3-T02e3 — Formda doğrulama
+- [ ] Durum
+- Bağımlılık: P3-T02e2, P3-T03c1
+- Referans: §2.2, §2.3, `07 §4.5`, ADR 0323
+- İş: Yayımlanmış doğrulama alanında kod iste, doğrula ve salt okunur değeri göster.
 
 ### P3-T02f — Dolduran oturumu temizliği
 - [ ] Durum

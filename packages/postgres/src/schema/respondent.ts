@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, text, unique } from 'drizzle-orm/pg-core'
+import { check, foreignKey, index, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
 import { accessLinks } from './access-links.js'
 import { formVersions } from './builder.js'
-import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+import { bytea, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 
 export const respondentSessions = core.table('respondent_sessions', {
   id: text('id').primaryKey(),
@@ -23,11 +23,13 @@ export const respondentSessions = core.table('respondent_sessions', {
   startedAt: timestamptz('started_at').notNull().defaultNow(),
   lastSeenAt: timestamptz('last_seen_at').notNull().defaultNow(),
   linkContext: jsonObject('link_context').notNull().default({ prefill: {}, url: {} }),
+  verificationFailures: integer('verification_failures').notNull().default(0),
 }, table => [
   check('respondent_sessions_id_check', sql`${table.id} ~ '^rs_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('respondent_sessions_token_hash_check', sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
   check('respondent_sessions_initial_values_check', sql`jsonb_typeof(${table.initialValues}) = 'object'`),
   check('respondent_sessions_resume_token_hash_check', sql`${table.resumeTokenHash} ~ '^[0-9a-f]{64}$'`),
+  check('respondent_sessions_verification_failures_check', sql`${table.verificationFailures} BETWEEN 0 AND 5`),
   check('respondent_sessions_verified_check', sql`jsonb_typeof(${table.verified}) = 'object'`),
   check('respondent_sessions_ip_hash_check', sql`${table.ipHash} ~ '^[0-9a-f]{64}$'`),
   check('respondent_sessions_ua_hash_check', sql`${table.uaHash} ~ '^[0-9a-f]{64}$'`),
@@ -57,6 +59,31 @@ export const respondentDrafts = core.table('respondent_drafts', {
   check('respondent_drafts_values_check', sql`jsonb_typeof(${table.values}) = 'object'`),
   check('respondent_drafts_current_page_id_check', sql`${table.currentPageId} ~ '^pg_[0-9A-HJKMNP-TV-Z]{1,26}$'`),
   foreignKey({ name: 'respondent_drafts_session_fkey', columns: [table.tenantId, table.sessionId],
+    foreignColumns: [respondentSessions.tenantId, respondentSessions.id] }),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const respondentVerifications = core.table('respondent_verifications', {
+  tenantId: text('tenant_id').notNull(),
+  sessionId: text('session_id').notNull(),
+  channel: text('channel', { enum: ['email', 'phone'] }).notNull(),
+  nonce: text('nonce').notNull(),
+  codeHash: text('code_hash').notNull(),
+  recipientCiphertext: bytea('recipient_ciphertext').notNull(),
+  keyVersion: integer('key_version').notNull(),
+  issuedAt: timestamptz('issued_at').notNull(),
+  expiresAt: timestamptz('expires_at').notNull(),
+  closedAt: timestamptz('closed_at'),
+}, table => [
+  primaryKey({ name: 'respondent_verifications_pkey', columns: [table.tenantId, table.sessionId, table.channel] }),
+  check('respondent_verifications_channel_check', sql`${table.channel} IN ('email', 'phone')`),
+  check('respondent_verifications_nonce_check', sql`${table.nonce} ~ '^[A-Za-z0-9_-]{43}$'`),
+  check('respondent_verifications_code_hash_check', sql`${table.codeHash} ~ '^[0-9a-f]{64}$'`),
+  check('respondent_verifications_recipient_ciphertext_check', sql`octet_length(${table.recipientCiphertext}) >= 30`),
+  check('respondent_verifications_key_version_check', sql`${table.keyVersion} > 0`),
+  check('respondent_verifications_times_check', sql`${table.expiresAt} > ${table.issuedAt} AND ${table.expiresAt} <= ${table.issuedAt} + interval '10 minutes'
+    AND (${table.closedAt} IS NULL OR ${table.closedAt} >= ${table.issuedAt})`),
+  foreignKey({ name: 'respondent_verifications_session_fkey', columns: [table.tenantId, table.sessionId],
     foreignColumns: [respondentSessions.tenantId, respondentSessions.id] }),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

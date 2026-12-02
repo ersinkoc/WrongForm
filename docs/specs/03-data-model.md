@@ -317,6 +317,7 @@ core.respondent_sessions (
   initial_values jsonb NOT NULL DEFAULT '{}', locked_keys text[] NOT NULL DEFAULT '{}',
   link_context jsonb NOT NULL DEFAULT '{"prefill":{},"url":{}}',
   resume_token_hash text UNIQUE, verified jsonb NOT NULL DEFAULT '{}',
+  verification_failures int NOT NULL DEFAULT 0 CHECK (verification_failures BETWEEN 0 AND 5),
   ip_hash text, ua_hash text, locale text NOT NULL, expires_at timestamptz NOT NULL,
   started_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, id),
@@ -327,6 +328,13 @@ core.respondent_drafts (
   session_id text PK, tenant_id text NOT NULL,
   values jsonb NOT NULL, current_page_id text, updated_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL,
+  FOREIGN KEY (tenant_id, session_id) REFERENCES core.respondent_sessions (tenant_id, id)
+)
+core.respondent_verifications (
+  tenant_id text NOT NULL, session_id text NOT NULL, channel text NOT NULL,
+  nonce text NOT NULL, code_hash text NOT NULL, recipient_ciphertext bytea NOT NULL, key_version int NOT NULL,
+  issued_at timestamptz NOT NULL, expires_at timestamptz NOT NULL, closed_at timestamptz,
+  PRIMARY KEY (tenant_id, session_id, channel),
   FOREIGN KEY (tenant_id, session_id) REFERENCES core.respondent_sessions (tenant_id, id)
 )
 core.submissions (

@@ -18,8 +18,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 40 THEN
-    RAISE EXCEPTION 'The core migrations must create 40 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 41 THEN
+    RAISE EXCEPTION 'The core migrations must create 41 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.access_links', 'DELETE') OR
      has_column_privilege('wrongform_app', 'core.access_links', 'token_hash', 'UPDATE') THEN
@@ -27,6 +27,8 @@ BEGIN
   END IF;
   IF has_table_privilege('wrongform_app', 'core.respondent_sessions', 'DELETE') OR
      has_table_privilege('wrongform_app', 'core.respondent_drafts', 'DELETE') OR
+     has_table_privilege('wrongform_app', 'core.respondent_verifications', 'DELETE') OR
+     has_column_privilege('wrongform_app', 'core.respondent_verifications', 'tenant_id', 'UPDATE') OR
      has_column_privilege('wrongform_app', 'core.respondent_sessions', 'initial_values', 'UPDATE') OR
      has_column_privilege('wrongform_app', 'core.respondent_sessions', 'link_context', 'UPDATE') THEN
     RAISE EXCEPTION 'Tenant connection can delete respondent records or rewrite their initial values';

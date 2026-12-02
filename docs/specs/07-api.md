@@ -338,8 +338,8 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `PUT /api/public/v1/sessions/:id/draft` | session | `{ values, pageId }` (otomatik kayıt, 2 sn debounce) |
 | `POST /api/public/v1/sessions/:id/resume-link` | session | `{ email }` → devam bağlantısı e-postası (204) |
 | `POST /api/public/v1/sessions/resume` | tek kullanımlık kanıt | `{ token }` → `{ sessionToken, bootstrap }` (200) |
-| `POST /api/public/v1/sessions/:id/verify/:channel/start` | session | OTP gönder (`email` \| `phone`) |
-| `POST /api/public/v1/sessions/:id/verify/:channel/check` | session | `{ code }` |
+| `POST /api/public/v1/sessions/:id/verify/:channel/start` | session | `{ value }` → e-posta veya telefon doğrulama kodu (204) |
+| `POST /api/public/v1/sessions/:id/verify/:channel/check` | session | `{ code }` → doğrulanmış değer ve alan kilidi (200) |
 | `POST /api/public/v1/sessions/:id/remote-validate` | session | `{ validatorId, path, params }` |
 | `GET /api/public/v1/sessions/:id/data-sources/:sourceId` | session | `?params=` → `Option[]` |
 | `POST /api/public/v1/uploads` | session | tus `Creation` (aynı zamanda `PATCH/HEAD /uploads/:id`) |
