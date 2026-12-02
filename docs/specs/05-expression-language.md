@@ -292,6 +292,7 @@ Mantık grafiği için analiz, yapısal denetim geçerse ifade sorunlarıyla ber
 - Node'a `validations: [{ id: 'locale-tr/mernis', params: { tckn: { "$expr": "tckn" }, birthYear: { "$expr": "year(birth_date)" } } }]` ile bağlanır.
 - İstemci, parametre değerleri değiştiğinde (300 ms debounce) `POST /api/public/v1/sessions/:id/remote-validate` çağırır; sonuç `$remote.<id>` olarak duruma yazılır: `{ status: 'pending' | 'done' | 'error', valid: boolean | null, data: record | null }`.
 - Engine `$remote` değerini sadece **okur**; ifadelerde kullanılabilir (`$remote.mernis.valid == true`).
+- Uzak doğrulama rotası istenen yol ve kuralı oturumun yayınına bağlar. Yayımlanan sabitler korunur ve tarayıcıdaki geçici sonuç gönderim kanıtı sayılmaz. Bkz. [ADR 0328](../adr/0328-respondent-remote-validator-api.md).
 - Gönderimde sunucu tüm uzak validator'ları yeniden çalıştırır (önbellek: aynı parametre hash'i için oturum boyunca 10 dk).
 
 `getRemoteRequest` alanın etkin değerini ve çözülmüş parametreleri verir. Asenkron çağıran, aynı isteği `setRemote` ile geri verir. Uyuşmayan sonuç uygulanmaz. Değer veya parametre değişince önceki sonuç temizlenir. `$remote` en yakın satırda geçerli sonuçları kısa validator adıyla sunar. Aynı satırda bir ad birden çok alanda kullanılıyorsa alan kendi sonucunu görür. Diğer ifadelerde belirsiz kısa ad `null` olur. Aktif bir uzak kuralın sonucu bekliyorsa veya başarısızsa gönderim hata döndürür.

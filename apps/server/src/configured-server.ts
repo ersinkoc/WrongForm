@@ -28,6 +28,7 @@ import { createRuntimeLinkRoutes } from './services/links/runtime-link-routes.js
 import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentLocaleRoute, createRespondentReadRoute } from './services/respondent/session-read-route.js'
+import { createRespondentRemoteValidatorRoute } from './services/respondent/session-remote-validator-route.js'
 import { startRespondentRetentionWorker } from './services/respondent/session-retention.js'
 import { createRespondentResumeRoutes } from './services/respondent/session-resume-routes.js'
 import { createRespondentStartRoute } from './services/respondent/session-routes.js'
@@ -212,6 +213,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           createRespondentStartRoute({ database, kernel }),
           createRespondentReadRoute({ database, kernel }), createRespondentLocaleRoute({ database, kernel }),
+          createRespondentRemoteValidatorRoute({ database, kernel }),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl,
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, delivery: {

@@ -1,31 +1,20 @@
 import { v } from '@oxog/vld'
 import type { DraftCheckIssue } from '@wrongform/builder-core'
-import { migrateSchema, newId, pluginIdSchema, satisfiesVersionRange, versionSchema, WfError } from '@wrongform/kernel'
+import { migrateSchema, newId, satisfiesVersionRange, WfError } from '@wrongform/kernel'
 import type { formSchema, OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formPublicationSchema } from '../../api/schemas/form-publication.js'
 import type { FormPublicationInput } from '../../api/schemas/form-publication.js'
 import { inspectDraftSchema } from '../builder-catalog/draft-check.js'
 import { canonicalJsonHash } from '../canonical-json.js'
+import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import type { FormScope } from './form-access.js'
 import { loadForm } from './form-records.js'
 
 type Schema = v.infer<typeof formSchema>
 type PublishKernel = Pick<WrongformKernel, 'hooks' | 'registries'>
-const installationRow = v.strictObject({ id: pluginIdSchema, version: versionSchema, dependsOn: v.array(pluginIdSchema) })
-
-async function effectiveInstallations(tx: SqlExecutor, tenantId: string) {
-  const rows = await tx.query(`
-    SELECT c.id, c.version, c.depends_on AS "dependsOn"
-    FROM core.effective_tenant_plugins($1) e JOIN core.tenant_plugin_catalog c ON c.id = e.plugin_id
-  `, [tenantId])
-  return new Map<string, v.infer<typeof installationRow>>(rows.map(raw => {
-    const row = installationRow.parse(raw)
-    return [row.id, row]
-  }))
-}
 
 function resolvePluginLock(schema: Schema, required: ReadonlySet<string>,
-  installations: Awaited<ReturnType<typeof effectiveInstallations>>, issues: DraftCheckIssue[]) {
+  installations: Awaited<ReturnType<typeof effectivePluginInstallations>>, issues: DraftCheckIssue[]) {
   const lock = new Map<string, string>()
   const visited = new Set<string>()
   const pending = [...required]
@@ -78,7 +67,7 @@ export async function publishForm(tx: OutboxTransaction, scope: FormScope, kerne
   }
   const [row] = await tx.query('SELECT draft_schema FROM core.forms WHERE tenant_id = $1 AND id = $2', [scope.tenantId, form.id])
   const schema = storedSchema(row?.draft_schema)
-  const installations = await effectiveInstallations(tx, scope.tenantId)
+  const installations = await effectivePluginInstallations(tx, scope.tenantId)
   const enabled = new Set(installations.keys())
   const { issues, dependencies } = inspectDraftSchema(schema, kernel.registries, enabled)
   const pluginLock = resolvePluginLock(schema, dependencies, installations, issues)

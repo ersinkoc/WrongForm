@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { dataKeySchema, formSchema, localeSchema, opaqueTokenSchema, pageIdSchema, pluginIdSchema } from '@wrongform/kernel'
+import { dataKeySchema, formSchema, localeSchema, nodeTypeSchema, opaqueTokenSchema, pageIdSchema, pluginIdSchema } from '@wrongform/kernel'
 import { accessLinkLocatorSchema, validLinkText } from './access-links.js'
 import { formIdSchema } from './forms.js'
 
@@ -49,4 +49,14 @@ export const startVerificationSchema = v.strictObject({ value: v.string().trim()
 export const checkVerificationSchema = v.strictObject({ code: v.string().regex(/^[0-9]{6}$/u) })
 export const confirmedVerificationSchema = v.strictObject({
   fieldKey: dataKeySchema, value: v.string(), verified: respondentVerifiedSchema,
+})
+
+const respondentFieldPath = v.array(v.union([dataKeySchema, v.number().int().min(0).max(499)])).min(1).max(7)
+  .refine(path => path.length % 2 === 1 && path.every((part, index) => typeof part === (index % 2 === 0 ? 'string' : 'number')),
+    'Expected a field key path with optional repeat indexes.')
+export const respondentRemoteValidationSchema = v.strictObject({
+  validatorId: nodeTypeSchema, path: respondentFieldPath, params: v.record(v.json<unknown>()),
+})
+export const completedRemoteValidationSchema = v.strictObject({
+  status: v.literal('done'), valid: v.boolean(), data: v.record(v.json<unknown>()).nullable(), messageKey: v.string().exactOptional(),
 })
