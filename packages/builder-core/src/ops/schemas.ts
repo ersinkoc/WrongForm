@@ -28,26 +28,30 @@ export const formPathSchema = v.tuple([v.enum(['settings', 'print', 'submit'])],
 
 const restoreSettings = formSchema.omit('nodes', 'pages')
 
+export const editableOpShapes = {
+  nodeInsert: v.strictObject({ kind: v.literal('node.insert'), parent: parentRefSchema, index, node: nodeSchema, descendants: v.array(nodeSchema) }),
+  nodeDelete: v.strictObject({ kind: v.literal('node.delete'), nodeId: nodeIdSchema }),
+  nodeMove: v.strictObject({ kind: v.literal('node.move'), nodeId: nodeIdSchema, parent: parentRefSchema, index }),
+  nodeSet: v.strictObject({ kind: v.literal('node.set'), nodeId: nodeIdSchema, path: nodePathSchema, value: json }),
+  nodeUnset: v.strictObject({ kind: v.literal('node.unset'), nodeId: nodeIdSchema, path: nodePathSchema }),
+  nodeChangeType: v.strictObject({ kind: v.literal('node.changeType'), nodeId: nodeIdSchema, type: nodeTypeSchema,
+    typeVersion: v.number().int().positive(), props: v.record(json) }),
+  pageInsert: v.strictObject({ kind: v.literal('page.insert'), index, page: pageSchema, nodes: v.array(nodeSchema).exactOptional() }),
+  pageDelete: v.strictObject({ kind: v.literal('page.delete'), pageId: pageIdSchema }),
+  pageMove: v.strictObject({ kind: v.literal('page.move'), pageId: pageIdSchema, index }),
+  pageSet: v.strictObject({ kind: v.literal('page.set'), pageId: pageIdSchema, path: pagePathSchema, value: json }),
+  pageUnset: v.strictObject({ kind: v.literal('page.unset'), pageId: pageIdSchema, path: pagePathSchema }),
+  formSet: v.strictObject({ kind: v.literal('form.set'), path: formPathSchema, value: json }),
+  formUnset: v.strictObject({ kind: v.literal('form.unset'), path: formPathSchema }),
+  formLocaleAdd: v.strictObject({ kind: v.literal('form.locale.add'), locale: localeSchema }),
+  variableUpsert: v.strictObject({ kind: v.literal('variable.upsert'), variable: v.strictObject({ name: dataKeySchema, value: exprSchema }), index: index.exactOptional() }),
+  variableDelete: v.strictObject({ kind: v.literal('variable.delete'), name: dataKeySchema }),
+}
+
 export const opSchema = v.json(v.discriminatedUnion('kind', [
   v.strictObject({ kind: v.literal('form.restore'), nodes: v.record(nodeIdSchema, nodeSchema.nullable()),
     pages: v.array(pageSchema).min(1).exactOptional(), form: restoreSettings.exactOptional() }),
-  v.strictObject({ kind: v.literal('node.insert'), parent: parentRefSchema, index, node: nodeSchema, descendants: v.array(nodeSchema) }),
-  v.strictObject({ kind: v.literal('node.delete'), nodeId: nodeIdSchema }),
-  v.strictObject({ kind: v.literal('node.move'), nodeId: nodeIdSchema, parent: parentRefSchema, index }),
-  v.strictObject({ kind: v.literal('node.set'), nodeId: nodeIdSchema, path: nodePathSchema, value: json }),
-  v.strictObject({ kind: v.literal('node.unset'), nodeId: nodeIdSchema, path: nodePathSchema }),
-  v.strictObject({ kind: v.literal('node.changeType'), nodeId: nodeIdSchema, type: nodeTypeSchema,
-    typeVersion: v.number().int().positive(), props: v.record(json) }),
-  v.strictObject({ kind: v.literal('page.insert'), index, page: pageSchema, nodes: v.array(nodeSchema).exactOptional() }),
-  v.strictObject({ kind: v.literal('page.delete'), pageId: pageIdSchema }),
-  v.strictObject({ kind: v.literal('page.move'), pageId: pageIdSchema, index }),
-  v.strictObject({ kind: v.literal('page.set'), pageId: pageIdSchema, path: pagePathSchema, value: json }),
-  v.strictObject({ kind: v.literal('page.unset'), pageId: pageIdSchema, path: pagePathSchema }),
-  v.strictObject({ kind: v.literal('form.set'), path: formPathSchema, value: json }),
-  v.strictObject({ kind: v.literal('form.unset'), path: formPathSchema }),
-  v.strictObject({ kind: v.literal('form.locale.add'), locale: localeSchema }),
-  v.strictObject({ kind: v.literal('variable.upsert'), variable: v.strictObject({ name: dataKeySchema, value: exprSchema }), index: index.exactOptional() }),
-  v.strictObject({ kind: v.literal('variable.delete'), name: dataKeySchema }),
+  ...Object.values(editableOpShapes),
 ]))
 
 export const opEnvelopeSchema = v.strictObject({ opId: identifier, op: opSchema })

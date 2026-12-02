@@ -315,7 +315,7 @@ interface AiProviderDef {
 - Tip kataloğu: tenant'ta etkin her alan tipinin `fullName`, `ai.description`, `ai.propsHint` ve `describeSchema(propsSchema)` çıktısı; fonksiyon listesi ve imzaları; validator listesi.
 - Seçim bağlamı (Cmd+K): sadece seçili alt ağaç + ebeveyn zinciri + referans verilen alanlar tam ayrıntıyla, gerisi sadece başlık satırlarıyla. Bağımlılıklar kural motorunun çözdüğü WFX kapsamından gelir. Bağımlı alanın ebeveynleri, kullanılan form değişkenleri ve dolaylı bağımlılıklar da ayrıntılıdır. Form şeması ve etkin tip kataloğu dışında yanıtlar, bağlantı anahtarları, örnek cevaplar ve kuruluş ayarları istem bağlamına alınmaz.
 
-**Araç (tool):** `propose_changes` — giriş şeması `{ summary: string, ops: Op[] }`; `Op` vld şemasından `toJSONSchema` ile üretilir. Yeni node id'lerini AI yazmaz; `node.insert` için `node.id` yerine geçici `"$new:<etiket>"` kullanır, istemci/servis gerçek id'leri atar ve aynı transaction'daki referansları eşler.
+**Araç (tool):** `propose_changes` — `{ summary: string, ops: Op[] }`. JSON Schema, normal düzenleme işlemlerinin VLD şekillerinden üretilir. Yeni düğüm ve sayfalar için tek işlem grubunda benzersiz `"$new:<etiket>"` kullanılır. Etiket küçük harfle başlar ve en çok 40 küçük harf, rakam ya da alt çizgi içerir. Sunucu aynı gruptaki yapısal başvuruları doğru türdeki gerçek kimliğe çözer. Metin, veri anahtarı ve WFX kaynakları aynen kalır. Bilinmeyen, yinelenen veya yanlış türde başvuru öneriyi reddeder. Yayın geçmişi için ayrılan `form.restore` bu araçta yoktur. Bkz. [ADR 0288](../../adr/0288-ai-proposal-identifiers.md).
 
 **Doğrulama döngüsü** (`ai-gateway/builder-loop.ts`, en fazla 3 deneme):
 1. Tool çıktısını vld ile ayrıştır → başarısızsa `toRetryMessage(result, { input })` ile modele geri ver.
@@ -1841,10 +1841,14 @@ interface AiProviderDef {
 
 
 ### P2-T17b — Öneri aracı ve geçici kimlikler
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P2-T17a
-- Referans: §2.12, ADR 0134
+- Referans: §2.12, ADR 0134, ADR 0288
+- Dosyalar: builder-core ortak işlem şekilleri, AI araç şeması, kimlik çözümleme ve testler
 - İş: Op şemasından araç şemasını üret. İşlemde yeni düğüm ve sayfa kimliklerini ve yapısal başvuruları denetleyip çöz.
+- Kabul kriterleri: Araç JSON Schema'sı gerçek Op seçeneklerini ve geçici kimlikleri gösterir. Yeni bölüm, çocuk ve sayfa kimlikleri normal Op'a eşlenir. Bozuk şekil veya kimlik öneri üretmez. Metin ve WFX aynen korunur.
+- Doğrulama: Node ve Chromium üç senaryoda gerçek Op dallarını, geçici kimlikleri, yinelenen ve eksik başvuruları ve korunmuş WFX kaynaklarını sınadı. Tekrarlayan JSON Schema parçalarıyla araç şeması 14.748 bayta indi. Derlenmiş yönetim JavaScript’i araç şemasını içermedi. `pnpm verify --maxWorkers=2` ile 1.672 test ve SDK API denetimi geçti.
+
 
 ### P2-T17c — Öneri doğrulaması ve SSE
 - [ ] Durum
