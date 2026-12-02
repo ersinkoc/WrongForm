@@ -4,6 +4,8 @@ import type { FormViewProps } from '@wrongform/renderer'
 
 const runtimeMessages = {
   en: {
+    'language.label': 'Form language',
+    'language.failed': 'The language could not be changed. Try again.',
     'form.unsupportedField': 'This field is currently unavailable.',
     'form.missingParts': 'Some fields could not be loaded.',
     'wizard.progress': 'Form progress',
@@ -54,6 +56,8 @@ const runtimeMessages = {
     'verify.failed': 'Verification could not be completed. Try again.',
   },
   tr: {
+    'language.label': 'Form dili',
+    'language.failed': 'Dil değiştirilemedi. Tekrar deneyin.',
     'form.unsupportedField': 'Bu alan şu anda gösterilemiyor.',
     'form.missingParts': 'Bazı alanlar yüklenemedi.',
     'wizard.progress': 'Form ilerlemesi',

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import {
-  createHttpApp, createPluginAssets, createRespondentDraftRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentVerificationRoutes,
+  createHttpApp, createPluginAssets, createRespondentDraftRoute, createRespondentLocaleRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentVerificationRoutes,
   createRuntimeLinkRoutes, createRuntimeResumeRoutes, loadBrowserAssets, loadRuntimeSpa, startServer,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -28,7 +28,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     const date = field('needed_on', 'Needed on', 'date')
     const delivery = { ...field('delivery', 'Delivery method', 'radio'), logic: { required: true },
       props: { options: [{ value: 'pickup', label: { en: 'Office pickup' } }] } }
-    const notes = field('notes', 'Delivery notes')
+    const notes = { ...field('notes', 'Delivery notes'), label: { en: 'Delivery notes', ar: 'ملاحظات التسليم' } }
     const contact = field('contact', 'Contact email', 'email')
     const skipped = field('skipped', 'Skipped answer')
     const hidden = field('hidden', 'Hidden answer')
@@ -39,10 +39,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         next: [{ when: 'request == "Standing desk"', goto: end }] },
       { id: newId('pg'), title: { en: 'Alternate request' }, children: [skipped.id] },
       { id: newId('pg'), title: { en: 'Hidden details' }, visible: 'false', children: [hidden.id] },
-      { id: end, title: { en: 'Delivery details' }, children: [teamField.id, date.id, delivery.id, notes.id, contact.id] },
+      { id: end, title: { en: 'Delivery details', ar: 'تفاصيل التسليم' }, children: [teamField.id, date.id, delivery.id, notes.id, contact.id] },
     ] : base.pages.map(page => ({ ...page, children: fields.map(node => node.id) }))
     const schema = { ...base, nodes: Object.fromEntries(fields.map(node => [node.id, node])), pages,
       settings: { ...base.settings, mode, ...(mode === 'wizard' && {
+        locales: ['en', 'tr', 'ar'],
         saveAndResume: { enabled: true, emailLink: true, ttlDays: 2 },
         verification: { email: { nodeKey: contact.key, requiredBeforeSubmit: true } },
         wizard: { progress: 'steps', allowBack: true, validateOnNext: true, summaryPage: true },
@@ -86,11 +87,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const runtime = await loadRuntimeSpa(fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)), assets)
       let emailed: URL | undefined
+      let emailLocale: string | undefined
       let code: string | undefined
       let mailReady = false
       const delivery = {
         ready: async () => mailReady,
-        notify: { async send({ data }: { data: unknown }) {
+        notify: { async send({ data, locale }: { data: unknown; locale?: string }) {
+          emailLocale = locale
           emailed = new URL(v.object({ url: v.string() }).parse(data).url)
           return { providerId: 'fixture' }
         } },
@@ -100,7 +103,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: Buffer.alloc(32, 128) }),
         routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, runtime }), createRespondentStartRoute({ database, kernel }),
-          createRespondentDraftRoute({ database, requests: kernel.requests }),
+          createRespondentDraftRoute({ database, requests: kernel.requests }), createRespondentLocaleRoute({ database, kernel }),
           ...createRespondentResumeRoutes({ database, kernel, delivery, publicUrl: 'http://127.0.0.1' }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, masterKey,
             secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]),
@@ -237,25 +240,63 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           await browserExpect(contactEmail).toHaveValue('verified@example.test')
           await browserExpect(contactEmail).not.toBeEditable()
           await browserExpect(page.getByRole('textbox', { name: 'Delivery notes' })).toHaveValue('Leave at reception')
-          await page.getByRole('textbox', { name: 'Delivery notes' }).fill('Final delivery instruction')
-          await page.getByRole('button', { name: 'Continue later' }).click()
-          const dialog = page.getByRole('dialog', { name: 'Continue later' })
-          const email = dialog.getByLabel('Email address')
+          const selectLanguage = async (label: string, option: string) => {
+            await page.getByRole('combobox', { name: label }).press('Enter')
+            await page.getByRole('option', { name: option }).click()
+          }
+          await page.route('**/sessions/*/locale', route => route.fulfill({ status: 503 }), { times: 1 })
+          await selectLanguage('Form language', 'Türkçe')
+          await browserExpect(page.getByRole('alert')).toHaveText('The language could not be changed. Try again.')
+          await browserExpect(page.locator('html')).toHaveAttribute('lang', 'en')
+          let allowTranslation = () => {}
+          const waitToTranslate = new Promise<void>(resolve => { allowTranslation = resolve })
+          let translationStarted = () => {}
+          const translating = new Promise<void>(resolve => { translationStarted = resolve })
+          await page.route('**/sessions/*/locale', async route => {
+            translationStarted()
+            await waitToTranslate
+            await route.continue()
+          }, { times: 1 })
+          await selectLanguage('Form language', 'العربية')
+          await translating
+          try {
+            await browserExpect(page.getByRole('combobox', { name: 'Form language' })).toHaveAttribute('aria-busy', 'true')
+            await page.getByRole('textbox', { name: 'Delivery notes' }).fill('Final delivery instruction')
+          } finally { allowTranslation() }
+          await browserExpect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+          await browserExpect(page.locator('html')).toHaveAttribute('lang', 'ar')
+          await browserExpect(page.getByRole('heading', { name: 'تفاصيل التسليم' })).toBeVisible()
+          await browserExpect(page.getByRole('textbox', { name: 'ملاحظات التسليم' })).toHaveValue('Final delivery instruction')
+          await browserExpect(contactEmail).toHaveValue('verified@example.test')
+          await browserExpect(contactEmail).not.toBeEditable()
+          await browserExpect(page.getByRole('radio', { name: 'Office pickup' })).toBeChecked()
+          expect(await page.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
+          await selectLanguage('Form language', 'Türkçe')
+          await browserExpect(page.locator('html')).toHaveAttribute('dir', 'ltr')
+          await browserExpect(page.locator('html')).toHaveAttribute('lang', 'tr')
+          await browserExpect(page.getByRole('combobox', { name: 'Form dili' })).toHaveText('Türkçe')
+          await browserExpect(page.getByRole('heading', { name: 'Delivery details' })).toBeVisible()
+          await browserExpect(page.getByRole('textbox', { name: 'Delivery notes' })).toHaveValue('Final delivery instruction')
+          await page.getByRole('button', { name: 'Daha sonra devam et' }).click()
+          const dialog = page.getByRole('dialog', { name: 'Daha sonra devam edin' })
+          const email = dialog.getByLabel('E-posta adresi')
           await email.fill('preview@example.test')
-          const send = dialog.getByRole('button', { name: 'Send link' })
+          const send = dialog.getByRole('button', { name: 'Bağlantıyı gönder' })
           await send.click()
-          await browserExpect(dialog.getByRole('alert')).toHaveText('Email is unavailable right now. Your draft is still saved.')
+          await browserExpect(dialog.getByRole('alert')).toHaveText('E-posta şu anda gönderilemiyor. Taslağınız kaydedildi.')
           await browserExpect(email).toHaveValue('preview@example.test')
           expect(await storedDraft()).toEqual([expect.objectContaining({ current_page_id: end,
             values: expect.objectContaining({ notes: 'Final delivery instruction', delivery: 'pickup' }) })])
           expect(emailed).toBeUndefined()
           mailReady = true
           await send.click()
-          await browserExpect(dialog.getByRole('status')).toHaveText('The resume link was sent to your email address.')
-          const done = dialog.getByRole('button', { name: 'Done' })
+          await browserExpect(dialog.getByRole('status')).toHaveText('Devam bağlantısı e-posta adresinize gönderildi.')
+          expect(emailLocale).toBe('tr')
+          const done = dialog.getByRole('button', { name: 'Tamam' })
           await browserExpect(done).toBeFocused()
           await done.press('Enter')
         } else {
+          await browserExpect(page.getByRole('combobox', { name: 'Form language' })).toHaveCount(0)
           await browserExpect(page.getByRole('button', { name: 'Continue later' })).toHaveCount(0)
           await browserExpect(page.getByRole('button', { name: 'Verify email' })).toHaveCount(0)
           await browserExpect(draftSaved).toHaveCount(0)
@@ -296,10 +337,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             resumed.on('pageerror', failure => errors.push(failure.message))
             resumed.on('response', response => { if (response.url() === api + '/resume') exchanges.push(response.status()) })
             expect((await resumed.goto(resumeUrl))?.status()).toBe(200)
-            await browserExpect(resumed.getByRole('heading', { name: 'Continue your form' })).toBeVisible()
+            await browserExpect(resumed.getByRole('heading', { name: 'Formunuza devam edin' })).toBeVisible()
             await browserExpect(resumed.getByRole('textbox')).toHaveCount(0)
             expect(exchanges).toEqual([])
-            await resumed.getByRole('button', { name: 'Continue form' }).click()
+            await resumed.getByRole('button', { name: 'Forma devam et' }).click()
             await browserExpect(resumed.getByRole('heading', { name: 'Delivery details' })).toBeVisible()
             await browserExpect(resumed.getByRole('radio', { name: 'Office pickup' })).toBeChecked()
             await browserExpect(resumed.getByRole('textbox', { name: 'Delivery notes' })).toHaveValue('Final delivery instruction')
@@ -307,7 +348,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             await browserExpect(resumed.getByRole('textbox', { name: 'Contact email' })).not.toBeEditable()
             expect(exchanges).toEqual([200])
             expect(resumed.url()).toBe(origin + '/r')
-            await resumed.getByRole('button', { name: 'Back', exact: true }).click()
+            await browserExpect(resumed.locator('html')).toHaveAttribute('lang', 'tr')
+            await resumed.getByRole('button', { name: 'Geri', exact: true }).click()
             await browserExpect(resumed.getByRole('textbox', { name: 'Request' })).toHaveValue('Standing desk')
             expect((await resumed.goto(resumeUrl))?.status()).toBe(404)
             await browserExpect(resumed.getByRole('heading', { name: 'Devam bağlantısı açılamadı' })).toBeVisible()
@@ -317,4 +359,4 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       } finally { await browser.close(); await server.stop() }
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
-}, 30_000)
+}, 45_000)

@@ -6,6 +6,7 @@ import { formIdSchema } from './forms.js'
 const date = v.iso.datetime({ offset: true })
 export const respondentSessionIdSchema = v.string().regex(/^rs_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const initialValues = v.record(v.json<unknown>())
+export const respondentLocaleSchema = v.strictObject({ locale: localeSchema.max(255) })
 export const respondentDraftSchema = v.strictObject({ values: initialValues, pageId: pageIdSchema.nullable() })
 export const respondentVerifiedSchema = v.object({ email: v.string().exactOptional(), phone: v.string().exactOptional() })
 export type RespondentDraft = v.infer<typeof respondentDraftSchema>

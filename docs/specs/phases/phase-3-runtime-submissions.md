@@ -63,6 +63,7 @@ interface RuntimeBootstrap {
 - Wizard: Form motoru sonraki adımı ve gerçek geri dönüş geçmişini belirler. İlerleme görünür sayfaları gösterir (`bar`, `steps`, `none`). Doğrulama hatasında odak ilk hatalı kontrole gider. Son adım isteğe bağlı olarak geçerli ziyaret sırasını salt okunur özetler. Gönderim P3-T07 ile açılır. Bkz. [ADR 0319](../../adr/0319-respondent-wizard.md).
 - Etkin taslaklar son düzenlemeden 2 sn sonra ve sayfa değişiminde hemen kaydedilir. Çevrimdışı değişiklikleri sekme belleğinde kalır ve bağlantı dönünce sırayla kaydedilir. Gizlenme ve kapanışta sığan bekleyen taslak bearer başlıklı `fetch(keepalive)` ile kaydedilmeye çalışılır. Bkz. [ADR 0321](../../adr/0321-respondent-autosave.md).
 - İletişim doğrulaması etkinse ilgili alanın yanından kod istenir ve girilir. Aynı alan doğrulanan değerle kilitlenir.
+- Birden çok yayın dili varsa dolduran aynı formda dili seçer. Oturumda saklanan seçimden sonra yanıtlar ve erişilebilen adım korunur. HTML kökü ve Radix kontrolleri yazı yönünü taşır. Bkz. [ADR 0327](../../adr/0327-respondent-language.md).
 - E-posta devamı etkinse dolduran son yanıtlarını kaydedip bağlantıyı aynı sayfadan isteyebilir. Gönderim durumu pencerede duyurulur.
 - Yayın tema token'ları belge kökünden alan ve pencerelere geçer. Form paleti tenant markasını tamamlar, sistemin açık/koyu tercihi korunur. Bkz. [ADR 0326](../../adr/0326-runtime-theme-tokens.md).
 - Hata yönetimi: sunucu doğrulama hataları alanlara eşlenir; ilk hatalı alana focus ve ekran okuyucuya özet duyurusu (`aria-live`).
@@ -566,10 +567,13 @@ interface ThemeTokens {
 - Doğrulama: İki Chromium/PostgreSQL senaryosu, 1.710 genel test ve SDK API raporu geçti.
 
 ### P3-T03c3b — Doldurma dili ve sağdan sola yön
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T03c1, P3-T03c3a
-- Referans: §2.3, `04 §8`, `00 §6`
+- Referans: §2.3, `02 §6`, `04 §8`, `07 §4.5`, ADR 0327
+- Dosyalar: Runtime dil seçimi, respondent API, SDK ve Chromium testi
 - İş: Geçerli oturum ve yanıtları koruyarak yayın dilini seç. Yönü ve yerel kontrolleri güncelle.
+- Kabul kriterleri: Yalnız yayındaki diller seçilebilir. Yanıt beklerken girilen veri, doğrulanmış alanlar ve adım korunur. Belge yönü, taslak ve devam akışında seçilen dil kullanılır.
+- Doğrulama: 13 hedef Chromium, HTTP ve PostgreSQL testi, 1.712 genel test, SDK API raporu ve Compose Chromium SMTP smoke geçti.
 
 ### P3-T03c3c — Uzak doğrulama, seçenekler ve hata odağı
 - [ ] Durum

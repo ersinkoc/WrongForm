@@ -1,7 +1,7 @@
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { WfError } from '@wrongform/kernel'
+import { localeDirection, WfError } from '@wrongform/kernel'
 import { html } from 'hono/html'
 import type { AccessLinkResolution } from '../services/links/access-link.js'
 import { selectRuntimeLocale } from '../services/links/runtime-locale.js'
@@ -38,7 +38,7 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
       const title = await html`<title>${heading}</title>`
       const metadata = await html`<meta name="wrongform-version" content="${form.versionId}">
 <style nonce="${cspNonce}">body{margin:0;background:var(--wf-color-background,#f6f8fc);color:var(--wf-color-text,#17233c);font:var(--wf-font-size-base,1rem)/var(--wf-line-height,1.5) var(--wf-font-family,system-ui,sans-serif)}</style>`
-      const document = head.replace('lang="en"', `lang="${locale}"`).replace('<title>WrongForm</title>', String(title))
+      const document = head.replace('lang="en"', `lang="${locale}" dir="${localeDirection(locale)}"`).replace('<title>WrongForm</title>', String(title))
         + String(metadata) + `<script type="importmap" nonce="${cspNonce}">${json}</script>` + body
       return new Response(document, { headers: {
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',

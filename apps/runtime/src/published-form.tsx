@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { v } from '@oxog/vld'
 import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createPublishedRendererEngine, createRuntimeRegistry, FormView } from '@wrongform/renderer'
@@ -56,6 +57,18 @@ export async function loadPublishedForm(bootstrap: RespondentBootstrap) {
 
 export type PublishedForm = ReturnType<typeof createPublishedForm>
 
+export function applyPublishedLocale(form: PublishedForm, bootstrap: RespondentBootstrap): PublishedForm {
+  const draft = captureDraft(form.engine)
+  const { bootstrap: current } = form
+  const verified = { ...current.verified, ...bootstrap.verified }
+  const initialValues = { ...current.initialValues, ...bootstrap.initialValues }
+  const lockedKeys = [...new Set([...current.lockedKeys, ...bootstrap.lockedKeys])]
+  const lockedValues = Object.fromEntries(Object.entries(initialValues).filter(([key]) => lockedKeys.includes(key)))
+  return createPublishedForm({ ...bootstrap, verified, initialValues, lockedKeys,
+    draft: { ...draft, values: { ...draft.values, ...lockedValues } },
+  }, form.registry)
+}
+
 export function applyVerifiedField(form: PublishedForm, result: RespondentVerification): PublishedForm {
   const { bootstrap, registry, schema } = form
   const draft = captureDraft(form.engine)
@@ -79,9 +92,10 @@ const uploads: FormViewProps['uploads'] = {
 }
 const dataSource: FormViewProps['dataSource'] = async () => { throw new Error('The data source is unavailable') }
 
-export function PublishedFields({ form, title, session, onVerified }: {
+export function PublishedFields({ form, title, languageControl, session, onVerified }: {
   readonly form: PublishedForm
   readonly title: string
+  readonly languageControl: ReactNode
   readonly session: DraftSession
   readonly onVerified: (result: RespondentVerification) => void
 }) {
@@ -99,7 +113,10 @@ export function PublishedFields({ form, title, session, onVerified }: {
     } }),
   }
   return <main className="wf-respondent-form grid gap-5 px-4 py-8 sm:px-8 sm:py-12">
-    <h1 className="m-0 min-w-0 text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl">{title}</h1>
+    <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+      <h1 className="m-0 min-w-0 flex-1 basis-52 text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl">{title}</h1>
+      {languageControl}
+    </header>
     {form.hasUnavailableFields && <p role="status" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-sm">
       {form.t('form.missingParts')}
     </p>}

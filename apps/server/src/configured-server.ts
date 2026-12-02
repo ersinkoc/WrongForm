@@ -27,7 +27,7 @@ import { createFormLinkRoutes } from './services/links/link-routes.js'
 import { createRuntimeLinkRoutes } from './services/links/runtime-link-routes.js'
 import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
-import { createRespondentReadRoute } from './services/respondent/session-read-route.js'
+import { createRespondentLocaleRoute, createRespondentReadRoute } from './services/respondent/session-read-route.js'
 import { createRespondentResumeRoutes } from './services/respondent/session-resume-routes.js'
 import { createRespondentStartRoute } from './services/respondent/session-routes.js'
 import { createRespondentVerificationRoutes } from './services/respondent/session-verification-routes.js'
@@ -209,7 +209,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           createRespondentStartRoute({ database, kernel }),
-          createRespondentReadRoute({ database, kernel }),
+          createRespondentReadRoute({ database, kernel }), createRespondentLocaleRoute({ database, kernel }),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl,
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, delivery: {

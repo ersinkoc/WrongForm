@@ -335,6 +335,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `POST /api/v1/forms/:id/links/bulk` | `links:manage` | Kişiye özel toplu link (CSV/JSON alıcı listesi) |
 | `POST /api/public/v1/sessions` | — | `{ link: { slug, tenantSlug } \| { token }, locale?, prefill? , pow?: PowSolution }` → `{ sessionToken, bootstrap }` |
 | `GET /api/public/v1/sessions/:id` | session | Bootstrap'ı yeniden al (resume) |
+| `PATCH /api/public/v1/sessions/:id/locale` | session | `{ locale }` → aynı yayının ve taslağın seçilen dilde bootstrap'ı (200) |
 | `PUT /api/public/v1/sessions/:id/draft` | session | `{ values, pageId }` (otomatik kayıt, 2 sn debounce) |
 | `POST /api/public/v1/sessions/:id/resume-link` | session | `{ email }` → devam bağlantısı e-postası (204) |
 | `POST /api/public/v1/sessions/resume` | tek kullanımlık kanıt | `{ token }` → `{ sessionToken, bootstrap }` (200) |
@@ -347,6 +348,8 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `GET /api/public/v1/edit/:editToken` | token | Düzenleme bootstrap'ı |
 | `PUT /api/public/v1/edit/:editToken` | token | Düzenlenmiş değerler |
 | `GET /api/public/v1/pow/challenge` | — | Proof-of-work sorusu |
+
+Dil değişikliği geçerli bearer ve oturuma bağlı yayındaki bir dil etiketi gerektirir. Eşleşmeyen dil `422 validation.respondent_locale` döndürür. Bkz. [ADR 0327](../adr/0327-respondent-language.md).
 
 Yönetim link listesi varsayılan public bağlantı ve ardından en yeni tokenlı bağlantılarla başlar. Public adres listede kopyalanabilir. Tokenlı adres yalnız ilk başarılı oluşturma yanıtında verilir. `Idempotency-Key` tekrarında aynı kayıt ve boş adres döner. `PATCH` ve `DELETE` güncel satır ETag'ini ister. Public bağlantı duraklatılabilir. İptal edilen tokenlı bağlantı yeniden açılamaz. Bkz. [ADR 0304](../adr/0304-form-link-management.md).
 

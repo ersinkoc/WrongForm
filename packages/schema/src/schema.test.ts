@@ -3,7 +3,7 @@ import { expect, expectTypeOf, test } from 'vitest'
 import { exampleSchema } from './fixtures/example.js'
 import {
   addressSchema, blockFragmentSchema, choicePropsSchema, emptySchema, fileRefSchema,
-  formSchema, formValuesSchema, localeSchema, migrateSchema, moneySchema, nodeIdSchema, nodeSchema, pageSchema,
+  formSchema, formValuesSchema, localeDirection, localeSchema, migrateSchema, moneySchema, nodeIdSchema, nodeSchema, pageSchema,
   repeatPropsSchema, valueSchema,
 } from './index.js'
 import type { BlockFragment, FormSchema, Node, Page, Value } from './index.js'
@@ -67,4 +67,10 @@ test('language tags and schema identifier constraints accept standardized withou
   expect(localeSchema.safeParse('en_US').success).toBe(false)
   expect(nodeIdSchema.safeParse('pg_01').success).toBe(false)
   expect(nodeIdSchema.toJSONSchema()).toMatchObject({ type: 'string', pattern: '^nd_[0-9A-HJKMNP-TV-Z]{1,26}$' })
+})
+
+
+test('derives paragraph direction from the language script and supports private tags', () => {
+  expect(['ar', 'he', 'az-Arab', 'fa-AF'].map(localeDirection)).toEqual(['rtl', 'rtl', 'rtl', 'rtl'])
+  expect(['tr', 'ar-Latn', 'x-private', 'i-default'].map(localeDirection)).toEqual(['ltr', 'ltr', 'ltr', 'ltr'])
 })

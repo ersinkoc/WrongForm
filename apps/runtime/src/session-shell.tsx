@@ -1,8 +1,8 @@
-import { createRespondentClient, WrongformApiError } from '@wrongform/sdk'
+import { createRespondentClient, localeDirection, WrongformApiError } from '@wrongform/sdk'
 import type { RespondentLocator } from '@wrongform/sdk'
-import { Button } from '@wrongform/ui'
-import { Suspense, use, useLayoutEffect, useState } from 'react'
-import { applyVerifiedField, loadPublishedForm, PublishedFields } from './published-form.js'
+import { Button, DirectionProvider, Select } from '@wrongform/ui'
+import { Suspense, use, useLayoutEffect, useRef, useState } from 'react'
+import { applyPublishedLocale, applyVerifiedField, loadPublishedForm, PublishedFields } from './published-form.js'
 import type { PublishedForm } from './published-form.js'
 import { installRuntimeTheme } from './runtime-theme.js'
 
@@ -115,12 +115,50 @@ export function SessionShell({ started }: { readonly started: Promise<RuntimeSta
   return <OpenedRespondent startup={result} />
 }
 
+function languageName(locale: string): string {
+  try { return new Intl.DisplayNames(locale, { type: 'language' }).of(locale) ?? locale } catch { return locale }
+}
+
 function OpenedRespondent({ startup }: { readonly startup: Extract<RuntimeState, { kind: 'ready' }> }) {
   const [form, setForm] = useState(startup.form)
-  const theme = form.bootstrap.theme
-  useLayoutEffect(() => installRuntimeTheme(theme), [theme])
+  const [changing, setChanging] = useState(false)
+  const [languageError, setLanguageError] = useState(false)
+  const pending = useRef(false)
   const { sessionToken, bootstrap } = startup.started
-  return <PublishedFields form={form} title={bootstrap.form.title}
-    session={{ id: bootstrap.session.id, token: sessionToken, hasSavedDraft: bootstrap.draft !== undefined }}
-    onVerified={proof => { setForm(previous => applyVerifiedField(previous, proof)) }} />
+  const direction = localeDirection(form.locale)
+  useLayoutEffect(() => installRuntimeTheme(form.bootstrap.theme), [form.bootstrap.theme])
+  useLayoutEffect(() => {
+    document.documentElement.lang = form.locale
+    document.documentElement.dir = direction
+  }, [form.locale, direction])
+
+  async function changeLanguage(locale: string) {
+    if (pending.current || form.locale === locale) return
+    pending.current = true
+    setChanging(true)
+    setLanguageError(false)
+    try {
+      const changed = await createRespondentClient().setLocale(bootstrap.session.id, sessionToken, locale)
+      if (changed.session.id !== bootstrap.session.id || changed.form.versionId !== bootstrap.form.versionId || changed.session.locale !== locale) {
+        throw new Error('The form language response differs from the current session')
+      }
+      setForm(previous => applyPublishedLocale(previous, changed))
+    } catch { setLanguageError(true) } finally {
+      pending.current = false
+      setChanging(false)
+    }
+  }
+
+  const locales = form.schema.settings.locales
+  const languageControl = locales.length > 1 && <div className="min-w-0 max-w-full sm:max-w-52">
+    <Select value={form.locale} options={locales.map(locale => ({ value: locale, label: languageName(locale) }))}
+      triggerProps={{ 'aria-label': form.t('language.label'), 'aria-busy': changing, 'aria-disabled': changing,
+        className: 'w-fit max-w-full' }} onValueChange={locale => { void changeLanguage(locale) }} />
+    {languageError && <p role="alert" className="mt-2 mb-0 text-sm text-(--wf-color-danger)">{form.t('language.failed')}</p>}
+  </div>
+  return <DirectionProvider dir={direction}>
+    <PublishedFields form={form} title={bootstrap.form.title} languageControl={languageControl}
+      session={{ id: bootstrap.session.id, token: sessionToken, hasSavedDraft: bootstrap.draft !== undefined }}
+      onVerified={proof => { setForm(previous => applyVerifiedField(previous, proof)) }} />
+  </DirectionProvider>
 }

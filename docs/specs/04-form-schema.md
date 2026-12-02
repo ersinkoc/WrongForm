@@ -343,6 +343,7 @@ Telefon alanının ilk sürümü ülke kodu içeren uluslararası gösterimi kab
 - Form metinleri her `Text` içinde dil başına tutulur.
 - `defaultLocale` metni yoksa node yayınlanamaz; diğer dillerde eksik metin varsa `defaultLocale` metni gösterilir ve builder "eksik çeviri" uyarısı verir.
 - Dil seçimi (runtime): URL `?lang=` → link'in dili → tarayıcı `Accept-Language` ile `locales` eşleşmesi → `defaultLocale`.
+- Birden çok yayın dili olduğunda dolduran aynı oturumda diller arasında geçer. Seçim oturumda saklanır. Yanıtlar korunur ve bulunulan adım yeni dilde hâlâ erişilebiliyorsa açık kalır. Bkz. [ADR 0327](../adr/0327-respondent-language.md).
 - Seçenek `value`'ları dilden bağımsızdır; sadece `label` çevrilir.
 
 ## 9. Değer modeli

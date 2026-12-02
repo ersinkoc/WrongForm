@@ -29,6 +29,7 @@ export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, 
 export type { BuilderCatalogField, BuilderCatalogValidator, BulkFormLink, FormLink, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
 export { bulkLinkRecipientsSchema } from './schemas.js'
 export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
+export { localeDirection } from '@wrongform/schema'
 
 export function readFormJson(source: string): FormSchema | undefined {
   let raw: unknown
@@ -161,6 +162,10 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     },
     async read(id: string, token: string, signal?: AbortSignal) {
       return respondentBootstrap.parse(await (await send(session(id), 'GET', undefined, signal, bearer(token))).json())
+    },
+    async setLocale(id: string, token: string, locale: string, signal?: AbortSignal) {
+      const result = await send(session(id) + '/locale', 'PATCH', { locale }, signal, bearer(token))
+      return respondentBootstrap.parse(await result.json())
     },
     async saveDraft(id: string, token: string, draft: RespondentDraft, signal?: AbortSignal,
       { keepalive = false }: { readonly keepalive?: boolean } = {}) {

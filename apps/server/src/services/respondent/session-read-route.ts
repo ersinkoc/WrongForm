@@ -1,35 +1,69 @@
+import { WfError } from '@wrongform/kernel'
 import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
-import { respondentBootstrapSchema, respondentSessionIdSchema } from '../../api/schemas/respondent.js'
-import { jsonResponse } from '../../http/json.js'
+import { respondentBootstrapSchema, respondentLocaleSchema, respondentSessionIdSchema } from '../../api/schemas/respondent.js'
+import type { RespondentDraft } from '../../api/schemas/respondent.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
 import { readSavedRespondentDraft, withRespondentSession } from './session-access.js'
+import type { StoredRespondent } from './session-access.js'
 
-export function createRespondentReadRoute({ database, kernel }: {
+interface RespondentReadDependencies {
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'requests'>
-}): HttpRoute {
+}
+
+const sessionPath = '/api/public/v1/sessions/{id}'
+const idParameter = { in: 'path', name: 'id', required: true, schema: respondentSessionIdSchema } as const
+const responses = {
+  200: { description: 'Pinned form, settings and saved draft', schema: respondentBootstrapSchema },
+  401: { description: 'Missing, expired or invalid form session credential' }, 410: { description: 'Closed form link' },
+}
+
+async function bootstrapResponse({ database, kernel }: RespondentReadDependencies, requestId: string, respondent: StoredRespondent, draft?: RespondentDraft) {
+  const { tenantId } = respondent.link
+  const [presentation, bundles] = await Promise.all([
+    respondentPresentation(database, tenantId, respondent.form.id), kernel.listClientBundles(tenantId),
+  ])
+  const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
+  const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, hooks: kernel.hooks,
+    verified: respondent.verified, ...(draft && { draft }) })
+  return jsonResponse(bootstrap, 200, { 'Cache-Control': 'no-store' })
+}
+
+export function createRespondentReadRoute({ database, kernel }: RespondentReadDependencies): HttpRoute {
   return {
-    path: '/api/public/v1/sessions/{id}', method: 'get', operationId: 'readRespondentSession', summary: 'Reopen a form session',
-    parameters: [{ in: 'path', name: 'id', required: true, schema: respondentSessionIdSchema }],
-    responses: {
-      200: { description: 'Pinned form, settings and saved draft', schema: respondentBootstrapSchema },
-      401: { description: 'Missing, expired or invalid form session credential' }, 410: { description: 'Closed form link' },
-    },
+    path: sessionPath, method: 'get', operationId: 'readRespondentSession', summary: 'Reopen a form session',
+    parameters: [idParameter], responses,
     async handler({ request, params, requestId }) {
       const sessionId = respondentSessionIdSchema.parse(params.id)
       const { now } = kernel.requests.require()
       const { respondent, draft } = await withRespondentSession(database, sessionId, request.headers.get('authorization'), now, async (tx, respondent) => ({
         respondent, draft: await readSavedRespondentDraft(tx, respondent.link.tenantId, sessionId, now),
       }))
-      const { tenantId } = respondent.link
-      const [presentation, bundles] = await Promise.all([
-        respondentPresentation(database, tenantId, respondent.form.id), kernel.listClientBundles(tenantId),
-      ])
-      const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
-      const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, hooks: kernel.hooks,
-        verified: respondent.verified, ...(draft && { draft }) })
-      return jsonResponse(bootstrap, 200, { 'Cache-Control': 'no-store' })
+      return bootstrapResponse({ database, kernel }, requestId, respondent, draft)
     },
   }
+}
+
+export function createRespondentLocaleRoute({ database, kernel }: RespondentReadDependencies): HttpRoute {
+  return jsonBodyRoute({
+    path: '/api/public/v1/sessions/{id}/locale', method: 'patch', operationId: 'setRespondentLocale', summary: 'Select a published form language',
+    parameters: [idParameter], body: respondentLocaleSchema, maxBodyBytes: 2_048,
+    responses: { ...responses, 422: { description: 'Language is outside the pinned publication' } },
+  }, async ({ request, params, requestId }, input) => {
+    const id = respondentSessionIdSchema.parse(params.id)
+    const { now } = kernel.requests.require()
+    const { respondent, draft } = await withRespondentSession(database, id, request.headers.get('authorization'), now, async (tx, current) => {
+      const requested = input.locale.toLowerCase()
+      const locale = current.form.schema.settings.locales.find(candidate => candidate.toLowerCase() === requested)
+      if (!locale) throw new WfError('validation.respondent_locale', 'The language is not part of this published form')
+      const { tenantId } = current.link
+      if (locale !== current.session.locale) await tx.query(
+        'UPDATE core.respondent_sessions SET locale = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, id, locale],
+      )
+      return { respondent: { ...current, session: { ...current.session, locale } }, draft: await readSavedRespondentDraft(tx, tenantId, id, now) }
+    })
+    return bootstrapResponse({ database, kernel }, requestId, respondent, draft)
+  })
 }
