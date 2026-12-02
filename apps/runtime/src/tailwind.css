@@ -17,3 +17,12 @@
 .wf-wizard-progress::-webkit-progress-bar { background: transparent; }
 .wf-wizard-progress::-webkit-progress-value { background: currentColor; }
 .wf-wizard-progress::-moz-progress-bar { background: currentColor; }
+
+.wf-respondent-form {
+  margin-inline: auto;
+  max-inline-size: var(--wf-respondent-max-width, 46rem);
+}
+
+:root[data-wf-form-align="start"] .wf-respondent-form {
+  margin-inline-start: 0;
+}

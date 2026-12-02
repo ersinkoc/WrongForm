@@ -81,7 +81,7 @@ export function Wizard({ view, hasUnavailableFields }: { readonly view: WizardVi
 
   return <>
     {!summary && <Progress view={view} pages={pages} current={current} />}
-    <div className="grid min-w-0 gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
+    <div className="grid min-w-0 gap-4 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
       {summary ? <div className="grid gap-5">
         <h2 ref={summaryHeading} tabIndex={-1} className="m-0 text-xl font-semibold">{t('wizard.summary')}</h2>
         <WizardPage {...view} mode="readonly" pageIds={history} />

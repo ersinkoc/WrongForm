@@ -1,9 +1,10 @@
 import { createRespondentClient, WrongformApiError } from '@wrongform/sdk'
 import type { RespondentLocator } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
-import { Suspense, use, useState } from 'react'
+import { Suspense, use, useLayoutEffect, useState } from 'react'
 import { applyVerifiedField, loadPublishedForm, PublishedFields } from './published-form.js'
 import type { PublishedForm } from './published-form.js'
+import { installRuntimeTheme } from './runtime-theme.js'
 
 type Started = Awaited<ReturnType<ReturnType<typeof createRespondentClient>['start']>>
 type RuntimeState = { kind: 'ready'; started: Started; form: PublishedForm } | { kind: 'error'; message: string; retry?: boolean }
@@ -116,6 +117,8 @@ export function SessionShell({ started }: { readonly started: Promise<RuntimeSta
 
 function OpenedRespondent({ startup }: { readonly startup: Extract<RuntimeState, { kind: 'ready' }> }) {
   const [form, setForm] = useState(startup.form)
+  const theme = form.bootstrap.theme
+  useLayoutEffect(() => installRuntimeTheme(theme), [theme])
   const { sessionToken, bootstrap } = startup.started
   return <PublishedFields form={form} title={bootstrap.form.title}
     session={{ id: bootstrap.session.id, token: sessionToken, hasSavedDraft: bootstrap.draft !== undefined }}

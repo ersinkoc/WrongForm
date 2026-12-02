@@ -98,13 +98,13 @@ export function PublishedFields({ form, title, session, onVerified }: {
         verified={form.bootstrap.verified[channel] !== undefined} session={session} t={form.t} onVerified={onVerified} />
     } }),
   }
-  return <main className="mx-auto grid max-w-[46rem] gap-5 px-4 py-8 sm:px-8 sm:py-12">
+  return <main className="wf-respondent-form grid gap-5 px-4 py-8 sm:px-8 sm:py-12">
     <h1 className="m-0 min-w-0 text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl">{title}</h1>
     {form.hasUnavailableFields && <p role="status" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-sm">
       {form.t('form.missingParts')}
     </p>}
     {form.schema.settings.mode === 'wizard' ? <Wizard view={view} hasUnavailableFields={form.hasUnavailableFields} /> :
-      <div className="min-w-0 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:p-7">
+      <div className="min-w-0 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:p-7">
         <FormView mode="fill" {...view} />
       </div>}
     {form.schema.settings.saveAndResume.enabled && !form.hasUnavailableFields && <DraftStatusBar form={form} session={session} />}

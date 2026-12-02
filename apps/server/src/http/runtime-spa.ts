@@ -37,7 +37,7 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
       const json = JSON.stringify(map).replaceAll('<', '\\u003c')
       const title = await html`<title>${heading}</title>`
       const metadata = await html`<meta name="wrongform-version" content="${form.versionId}">
-<style nonce="${cspNonce}">body{margin:0;background:#f6f8fc;color:#17233c;font-family:system-ui,sans-serif}</style>`
+<style nonce="${cspNonce}">body{margin:0;background:var(--wf-color-background,#f6f8fc);color:var(--wf-color-text,#17233c);font:var(--wf-font-size-base,1rem)/var(--wf-line-height,1.5) var(--wf-font-family,system-ui,sans-serif)}</style>`
       const document = head.replace('lang="en"', `lang="${locale}"`).replace('<title>WrongForm</title>', String(title))
         + String(metadata) + `<script type="importmap" nonce="${cspNonce}">${json}</script>` + body
       return new Response(document, { headers: {

@@ -56,6 +56,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       UPDATE core.access_links SET prefill = '{"team":"Operations"}', locked_keys = ARRAY['team']
       WHERE tenant_id = $1 AND form_id = $2 AND kind = 'public'
     `, [tenantId, formId])
+    const themeId = newId('thm')
+    await pool.query("UPDATE core.tenants SET settings = $2::jsonb WHERE id = $1", [tenantId, {
+      branding: { primary: '#184d49', primaryContrast: '#ffffff' },
+    }])
+    const tokens = mode === 'wizard' ? {
+      mode: 'system', colors: { dark: { primary: '#8fe0bc', primaryContrast: '#182334', background: '#182334' } },
+      font: { family: 'system', baseSize: 17 }, radius: 'lg', density: 'compact',
+    } : {
+      colors: { background: '#e7f2ef', surface: '#eaf8f2' },
+      font: { family: 'serif', baseSize: 17 }, layout: { maxWidth: 680, align: 'left' },
+      customCss: ':root { --untrusted-theme-marker: unsafe }',
+    }
+    await pool.query('INSERT INTO core.themes (id, tenant_id, name, tokens) VALUES ($1,$2,$3,$4::jsonb)', [themeId, tenantId, 'Runtime test', tokens])
+    await pool.query('UPDATE core.forms SET theme_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, themeId])
     const publish = (version: string) => pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, version])
     await publish(older)
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-runtime-fields-'))
@@ -100,7 +114,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       const origin = 'http://127.0.0.1:' + (server.address?.port ?? expect.unreachable('Missing runtime listener'))
       const browser = await chromium.launch()
       try {
-        const context = await browser.newContext({ locale: 'en-US', viewport: { width: 390, height: 844 } })
+        const context = await browser.newContext({ locale: 'en-US', colorScheme: mode === 'wizard' ? 'dark' : 'light', viewport: { width: 390, height: 844 } })
         await context.addCookies(cookie.split('; ').map(pair => {
           const separator = pair.indexOf('=')
           return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: origin }
@@ -132,6 +146,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         expect(iconResponse.status()).toBe(200)
         expect(iconResponse.headers()['content-type']).toBe('image/png')
         await browserExpect(page.getByRole('heading', { name: 'Realtime form' })).toBeVisible()
+        await browserExpect(page.locator('html')).toHaveAttribute('data-wf-theme', 'system')
+        expect(await page.locator('body').evaluate(node => node.ownerDocument.defaultView?.getComputedStyle(node).backgroundColor))
+          .toBe(mode === 'wizard' ? 'rgb(24, 35, 52)' : 'rgb(231, 242, 239)')
+        expect(await page.locator('html').evaluate(node => node.ownerDocument.defaultView?.getComputedStyle(node).getPropertyValue('--wf-color-primary').trim()))
+          .toBe(mode === 'wizard' ? '#8fe0bc' : '#184d49')
+        expect(await page.locator('html').evaluate(node => node.ownerDocument.defaultView?.getComputedStyle(node).getPropertyValue('--untrusted-theme-marker'))).toBe('')
+        if (mode === 'single') expect(await page.locator('main').evaluate(node => node.ownerDocument.defaultView?.getComputedStyle(node).maxInlineSize)).toBe('680px')
+
         const saved = v.object({ sessionToken: v.string(), bootstrap: v.object({ session: v.object({ id: v.string() }) }) })
           .parse(await (await firstSession).json())
         const requestField = page.getByRole('textbox', { name: 'Request' })

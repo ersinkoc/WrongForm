@@ -64,6 +64,7 @@ interface RuntimeBootstrap {
 - Etkin taslaklar son düzenlemeden 2 sn sonra ve sayfa değişiminde hemen kaydedilir. Çevrimdışı değişiklikleri sekme belleğinde kalır ve bağlantı dönünce sırayla kaydedilir. Gizlenme ve kapanışta sığan bekleyen taslak bearer başlıklı `fetch(keepalive)` ile kaydedilmeye çalışılır. Bkz. [ADR 0321](../../adr/0321-respondent-autosave.md).
 - İletişim doğrulaması etkinse ilgili alanın yanından kod istenir ve girilir. Aynı alan doğrulanan değerle kilitlenir.
 - E-posta devamı etkinse dolduran son yanıtlarını kaydedip bağlantıyı aynı sayfadan isteyebilir. Gönderim durumu pencerede duyurulur.
+- Yayın tema token'ları belge kökünden alan ve pencerelere geçer. Form paleti tenant markasını tamamlar, sistemin açık/koyu tercihi korunur. Bkz. [ADR 0326](../../adr/0326-runtime-theme-tokens.md).
 - Hata yönetimi: sunucu doğrulama hataları alanlara eşlenir; ilk hatalı alana focus ve ekran okuyucuya özet duyurusu (`aria-live`).
 - Erişilebilirlik ve performans hedefleri: `00 §6`.
 - Yüklenen eklenti bundle'ları yalnızca bootstrap'taki liste; bilinmeyen tip için "bu alan şu anda gösterilemiyor" yer tutucusu ve form gönderimi engellenir. Uygun olmayan başka paket sürümü yüklenmez. Bkz. [ADR 0318](../../adr/0318-unavailable-published-fields.md).
@@ -551,9 +552,36 @@ interface ThemeTokens {
 
 ### P3-T03c3 — Dil, tema, istemci katkıları ve kalite hedefleri
 - [ ] Durum
-- Bağımlılık: P3-T03c1, P3-T02
+- Bağımlılık: P3-T03c3a, P3-T03c3b, P3-T03c3c, P3-T03c3d
 - Referans: §2.3, `00 §6`
 - İş: Dil, tema, hata/odak, uzak doğrulama ve veri kaynakları. Erişilebilirlik ve yükleme hedefleri.
+
+### P3-T03c3a — Runtime tema token'ları
+- [x] Durum
+- Bağımlılık: P3-T03b
+- Referans: §2.3, §2.12, `02 §7`, ADR 0326
+- Dosyalar: Runtime teması, belge kabuğu ve Chromium testi
+- İş: Tenant markası ve form temasındaki UI token'larını belge kökünde uygula.
+- Kabul kriterleri: Eski tek palet ve açık/koyu paletler çalışır. Kök token'ları dialog ve alanlarda paylaşılır. Geçersiz veri CSS olarak çalıştırılmaz.
+- Doğrulama: İki Chromium/PostgreSQL senaryosu, 1.710 genel test ve SDK API raporu geçti.
+
+### P3-T03c3b — Doldurma dili ve sağdan sola yön
+- [ ] Durum
+- Bağımlılık: P3-T03c1, P3-T03c3a
+- Referans: §2.3, `04 §8`, `00 §6`
+- İş: Geçerli oturum ve yanıtları koruyarak yayın dilini seç. Yönü ve yerel kontrolleri güncelle.
+
+### P3-T03c3c — Uzak doğrulama, seçenekler ve hata odağı
+- [ ] Durum
+- Bağımlılık: P3-T02e, P3-T03c3b
+- Referans: §2.3, `05 §9`, `07 §4.5`
+- İş: Yayın katkılarına bağlı uzak validator ve seçenek API'leri, alan hataları ve duyuru.
+
+### P3-T03c3d — Runtime erişilebilirliği ve yükleme ölçümü
+- [ ] Durum
+- Bağımlılık: P3-T03c3c
+- Referans: §2.3, `00 §6`
+- İş: Klavye, axe ve 50 alanlı 4G performans doğrulaması.
 
 ### P3-T03c4 — Editörde doldurma ayarları
 - [x] Durum
