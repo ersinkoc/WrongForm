@@ -248,10 +248,14 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `GET /api/v1/forms/:id/versions/:a/diff/:b` | `forms:read` | İki yayımlanmış sürümün alan, sayfa ve ayar farkları |
 | `POST /api/v1/forms/:id/restore` | `forms:edit` | `{ versionId }` → draft'a op'lar olarak geri yükler |
 | `POST /api/v1/forms/:id/duplicate` | Kaynakta `forms:read`, hedefte `forms:create` | `{ title, workspaceId }` ile kayıtlı taslaktan yeni form |
-| `GET/POST /api/v1/forms/:id/comments`, `PATCH /comments/:cid` | `forms:read` / `forms:comment` | |
+| `GET/POST /api/v1/forms/:id/comments`, `PATCH /api/v1/forms/:id/comments/:cid` | `forms:read` / `forms:comment` | Yorum dizileri ve çözüm durumu |
 | `GET/POST/PATCH/DELETE /api/v1/blocks` | `blocks:manage` | |
 | `GET /api/v1/templates` | `forms:read` | Sistem + tenant şablonları |
 | `GET /api/v1/registry` | `forms:read` | Tenant'ta etkin alan tipleri, validator'lar, fonksiyonlar, bloklar (builder açılışında) |
+
+`GET /api/v1/forms/:id/comments` ilgili formun kök yorumlarını sayfalar. `parentId` verilirse yalnız o kökün yanıtları döner. `POST` `{ body, anchor?: { nodeId } | { pageId } | null }` veya `{ body, parentId }` alır. Metin kırpıldıktan sonra 1–8.000 karakterdir. Form erişimi ve `forms:comment` yetkisi birlikte denetlenir. Kökün bağlamı canlı taslakta bulunmalıdır. Yanıt kökün kayıtlı bağlamını alır. Oluşturma `Idempotency-Key` destekler.
+
+Yanıtlar `{ id, parentId, anchor, anchorUnavailable, authorId, authorName, body, resolvedAt, createdAt }` biçimindedir. `PATCH` kök için `{ resolved: boolean }` alır. Zaten aynı durumdaysa mevcut kayıt döner. Bağlamı kaldırılmış yorumlar listede görünür. Oluşturma ve çözüm değişiklikleri `form.comment_changed` outbox olayında yalnız yorum kimliğini taşır.
 
 Form meta verisi `{ id, workspaceId, slug, title, status, draftRev, currentVersionId, themeId, createdBy, createdAt, updatedAt }` biçimindedir. Liste yalnız okunabilir etkin çalışma alanlarındaki silinmemiş formları, kimliğe göre sayfalayarak döndürür. Belirli bir çalışma alanı filtresi açıkça yetkilendirilir. `q` başlık ve slug içinde büyük/küçük harften bağımsız düz metin arar. Aynı tenant içinde yetersiz çalışma alanı yetkisi 403, form bulunamadığında 404 döner.
 

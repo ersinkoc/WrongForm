@@ -62,6 +62,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'form.created': form,
   'form.deleted': form,
   'form.published': v.strictObject({ versionId: nonEmpty, version: versionSchema, draftRev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }),
+  'form.comment_changed': v.strictObject({ commentId: nonEmpty }),
 }
 
 export class EventCatalog {

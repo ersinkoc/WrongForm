@@ -1,0 +1,74 @@
+import { v } from '@oxog/vld'
+import { newId, WfError } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor } from '@wrongform/kernel'
+import type { FormSchema } from '@wrongform/builder-core'
+import { formCommentSchema } from '@wrongform/builder-core'
+import type { createFormCommentSchema } from '@wrongform/builder-core'
+import type { FormScope } from '../forms/form-access.js'
+
+const record = formCommentSchema.omit('anchorUnavailable').extend({ createdAt: v.date(), resolvedAt: v.date().nullable() })
+const columns = `c.id, c.parent_id AS "parentId", c.anchor, c.author_id AS "authorId", a.name AS "authorName",
+  c.body, c.created_at AS "createdAt", c.resolved_at AS "resolvedAt"`
+const author = 'LEFT JOIN core.tenant_member_directory a ON a.tenant_id = c.tenant_id AND a.user_id = c.author_id'
+const scopeFilter = "c.tenant_id = $1 AND c.subject_type = 'form' AND c.subject_id = $2"
+type Anchor = v.infer<typeof formCommentSchema>['anchor']
+
+function anchorExists(schema: FormSchema, anchor: Anchor): boolean {
+  if (!anchor) return true
+  return 'nodeId' in anchor ? Object.hasOwn(schema.nodes, anchor.nodeId) : schema.pages.some(page => page.id === anchor.pageId)
+}
+
+function readComment(row: unknown, schema: FormSchema) {
+  const { createdAt, resolvedAt, ...comment } = record.parse(row)
+  return formCommentSchema.parse({ ...comment, createdAt: createdAt.toISOString(), resolvedAt: resolvedAt?.toISOString() ?? null,
+    anchorUnavailable: !anchorExists(schema, comment.anchor) })
+}
+
+async function getComment(tx: SqlExecutor, tenantId: string, formId: string, id: string, schema: FormSchema, rootOnly = false) {
+  const [row] = await tx.query(`
+    SELECT ${columns} FROM core.comments c ${author}
+    WHERE ${scopeFilter} AND c.id = $3 AND ($4::boolean = false OR c.parent_id IS NULL)
+  `, [tenantId, formId, id, rootOnly])
+  if (!row) throw new WfError('comments.not_found', 'The comment was not found')
+  return readComment(row, schema)
+}
+
+export async function listComments(tx: SqlExecutor, tenantId: string, formId: string, schema: FormSchema,
+  parentId: string | null, after: string | null, limit: number) {
+  if (parentId) await getComment(tx, tenantId, formId, parentId, schema, true)
+  const rows = await tx.query(`
+    SELECT ${columns} FROM core.comments c ${author}
+    WHERE ${scopeFilter} AND c.parent_id IS NOT DISTINCT FROM $3::text AND ($4::text IS NULL OR c.id > $4)
+    ORDER BY c.id LIMIT $5
+  `, [tenantId, formId, parentId, after, limit + 1])
+  return rows.map(row => readComment(row, schema))
+}
+
+async function commentChanged(tx: OutboxTransaction, formId: string, commentId: string) {
+  await tx.emit('form.comment_changed', { commentId }, { subject: { type: 'form', id: formId } })
+}
+
+export async function createComment(tx: OutboxTransaction, scope: FormScope, formId: string, schema: FormSchema,
+  input: v.infer<typeof createFormCommentSchema>) {
+  const parentId = 'parentId' in input ? input.parentId : null
+  const anchor = 'parentId' in input
+    ? (await getComment(tx, scope.tenantId, formId, input.parentId, schema, true)).anchor : input.anchor ?? null
+  if (!parentId && !anchorExists(schema, anchor)) throw new WfError('validation.comment_anchor', 'The comment anchor was not found in the draft')
+  const id = newId('cmt')
+  await tx.query(`
+    INSERT INTO core.comments (id, tenant_id, subject_type, subject_id, anchor, parent_id, body, author_id)
+    VALUES ($1, $2, 'form', $3, $4::jsonb, $5, $6, $7)
+  `, [id, scope.tenantId, formId, anchor, parentId, input.body, scope.actor.id])
+  await commentChanged(tx, formId, id)
+  return getComment(tx, scope.tenantId, formId, id, schema)
+}
+
+export async function resolveComment(tx: OutboxTransaction, tenantId: string, formId: string, id: string, schema: FormSchema, resolved: boolean) {
+  const [updated] = await tx.query(`
+    UPDATE core.comments c SET resolved_at = CASE WHEN $4::boolean THEN statement_timestamp() ELSE NULL END
+    WHERE ${scopeFilter} AND c.id = $3 AND c.parent_id IS NULL AND (c.resolved_at IS NOT NULL) IS DISTINCT FROM $4::boolean
+    RETURNING c.id
+  `, [tenantId, formId, id, resolved])
+  if (updated) await commentChanged(tx, formId, id)
+  return getComment(tx, tenantId, formId, id, schema, true)
+}

@@ -1,4 +1,5 @@
 import { Err, Ok, v } from '@oxog/vld'
+import { commentIdSchema } from './comment-protocol.js'
 import type { Result } from '@oxog/vld'
 import { nodeIdSchema, pageIdSchema } from '@wrongform/schema'
 import {
@@ -44,7 +45,7 @@ const serverMessages = v.discriminatedUnion('t', [
   v.strictObject({ t: v.literal('ack'), formId: formIdSchema, txId: draftIdentifierSchema, receipt: draftReceiptSchema }),
   v.strictObject({ t: v.literal('reject'), formId: formIdSchema, txId: draftIdentifierSchema, code: errorCode }),
   v.strictObject({ t: v.literal('presence'), formId: formIdSchema, members }),
-  v.strictObject({ t: v.literal('comment'), formId: formIdSchema, commentId: v.string().regex(/^cmt_[0-9A-HJKMNP-TV-Z]{26}$/u) }),
+  v.strictObject({ t: v.literal('comment'), formId: formIdSchema, commentId: commentIdSchema }),
   v.strictObject({ t: v.literal('resync'), formId: formIdSchema }),
   v.strictObject({ t: v.literal('error'), code: errorCode, formId: formIdSchema.exactOptional() }),
   v.strictObject({ t: v.literal('pong') }),

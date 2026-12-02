@@ -1458,11 +1458,20 @@ interface AiProviderDef {
 
 ### P2-T15 — Node yorumları
 - [ ] Durum
-- Bağımlılık: P2-T04
+- Bağımlılık: P2-T04, P2-T15a
 - Referans: `03 §5` (comments), `07 §4.4`
 - Dosyalar: `apps/server/src/services/comments/*`, `packages/builder-react/src/comments/*`
 - İş: node'a/sayfaya yorum, yanıt, çözme, canvas rozeti, yorum paneli, realtime yayın, bahsetme (`@kullanıcı` → uygulama içi bildirim Faz 6'da; bu fazda sadece metin).
 - Kabul kriterleri: Silinen node'un yorumları "bağlamı silindi" olarak listede kalır.
+
+### P2-T15a — Form yorumları ve çözüm API'si
+- [x] Durum
+- Bağımlılık: P2-T04, P2-T03
+- Referans: `03 §5`, `07 §4.4`, ADR 0255
+- Dosyalar: yorum HTTP şemaları, `apps/server/src/services/comments`, core yorum sorgu dizini ve outbox olayı, PostgreSQL testi
+- İş: Çalışma alanı yetkili yorum okuma, yazma, yanıtlama ve çözümü ekle. Arşivlenmiş bağlamı taslağa göre belirle.
+- Kabul kriterleri: Yorum satırları çalışma alanı ve tenant sınırını aşmaz. Silinen alanın yorumu kalır. Yanıtlar aynı form ve köke aittir. Aynı işlem anahtarı tek yorum kaydı ve olay üretir. Başarılı akış taslak revizyonunu değiştirmez.
+- Doğrulama: Form yorumları ve migration için dokuz hedef test, iki kipte 12 protokol testi ve `pnpm verify --maxWorkers=2` ile 1.605 test geçti. PostgreSQL testi çalışma alanı ve tenant sınırını, tek işlem anahtarını, yanıtı, çözümü, sayfalamayı, silinmiş bağlamı ve taslak revizyonunu doğruladı. Yerel denetim Strkit için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T16 — AI gateway ve sağlayıcılar
 - [ ] Durum

@@ -52,3 +52,6 @@ export type { AvailableValidator, BuilderValidator } from './client/validators.j
 export { choiceListSchema, cropRatioSchema } from './client/catalog-properties.js'
 export { hasLocale, localeSchema, textSchema } from '@wrongform/schema'
 export type { FieldNode, FormSchema, Node, NodeId, Option, PageId, Text, ValidationRef } from '@wrongform/schema'
+
+export { commentIdSchema, createFormCommentSchema, formCommentPageSchema, formCommentSchema, updateFormCommentSchema } from './client/comment-protocol.js'
+export type { FormComment, FormCommentPage } from './client/comment-protocol.js'

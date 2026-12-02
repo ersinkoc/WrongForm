@@ -1,0 +1,20 @@
+import { v } from '@oxog/vld'
+import { nodeIdSchema, pageIdSchema } from '@wrongform/schema'
+
+export const commentIdSchema = v.string().regex(/^cmt_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const anchor = v.union([v.strictObject({ nodeId: nodeIdSchema }), v.strictObject({ pageId: pageIdSchema })]).nullable()
+const body = v.string().trim().min(1).max(8_000).refine(text => !text.includes('\0'), 'A comment cannot contain a null character.')
+const timestamp = v.iso.datetime({ offset: true })
+export const formCommentSchema = v.strictObject({
+  id: commentIdSchema, parentId: commentIdSchema.nullable(), anchor, anchorUnavailable: v.boolean(),
+  authorId: v.string(), authorName: v.string().nullable(), body, createdAt: timestamp, resolvedAt: timestamp.nullable(),
+})
+export const formCommentPageSchema = v.strictObject({ items: v.array(formCommentSchema), nextCursor: v.string().nullable() })
+export const createFormCommentSchema = v.union([
+  v.strictObject({ body, parentId: commentIdSchema }),
+  v.strictObject({ body, anchor: anchor.exactOptional() }),
+])
+export const updateFormCommentSchema = v.strictObject({ resolved: v.boolean() })
+
+export type FormComment = v.infer<typeof formCommentSchema>
+export type FormCommentPage = v.infer<typeof formCommentPageSchema>

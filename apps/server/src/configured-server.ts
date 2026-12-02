@@ -19,6 +19,7 @@ import { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-r
 import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createDraftService } from './services/drafts/draft-service.js'
 import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
+import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createFormPublicationRoutes } from './services/forms/publication-routes.js'
 import { createAuthProvidersRoute } from './services/identity/auth-providers.js'
@@ -196,7 +197,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantSettingsRoutes({ kernel }), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel),
-          ...createFormRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel), ...createFormPublicationRoutes(kernel)],
+          ...createFormRoutes(kernel), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel), ...createFormPublicationRoutes(kernel)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })
       const realtime = options.realtime && createDraftGateway({

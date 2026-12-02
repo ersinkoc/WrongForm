@@ -278,6 +278,8 @@ core.comments (
 )
 ```
 
+Form yorumları `(tenant_id, subject_id, parent_id, id)` sırasıyla sayfalanır. Yanıt aynı tenant, form ve kök yorumla eşleşir. Bağlamın taslaktan kaldırılması yorum satırını değiştirmez. Bkz. [ADR 0255](../adr/0255-form-comment-threads.md).
+
 Form sürümleri tenant RLS ile okunur ve eklenir. Uygulama rolü bir sürümü yerinde güncelleyemez veya silemez.
 
 ## 6. Doldurma ve submission'lar (Faz 3)
