@@ -1,15 +1,15 @@
 import { Textarea } from '@wrongform/ui'
 import { lazy, Suspense, useCallback, useRef } from 'react'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, RefObject } from 'react'
 import styles from './wfx-input.module.css'
 
 const Highlight = lazy(() => import('./wfx-highlight.js').catch(() => ({ default: () => null })))
 
-export function WfxInput({ highlight, value, ...control }: Omit<ComponentProps<typeof Textarea>, 'className' | 'ref' | 'onScroll'> & {
+export function WfxInput({ highlight, value, ref: input, ...control }: Omit<ComponentProps<typeof Textarea>, 'className' | 'ref' | 'onScroll'> & {
   readonly highlight: boolean
   readonly value: string
+  readonly ref: RefObject<HTMLTextAreaElement | null>
 }) {
-  const input = useRef<HTMLTextAreaElement>(null)
   const ink = useRef<HTMLDivElement>(null)
   const syncScroll = useCallback(() => {
     const control = input.current
@@ -17,7 +17,7 @@ export function WfxInput({ highlight, value, ...control }: Omit<ComponentProps<t
     if (!control || !layer) return
     layer.style.setProperty('--wfx-scroll-x', `${control.scrollLeft}px`)
     layer.style.setProperty('--wfx-scroll-y', `${control.scrollTop}px`)
-  }, [])
+  }, [input])
 
   return <div dir="ltr" className={styles.editor}>
     {highlight && <div ref={ink} aria-hidden="true" data-wfx-ink className={styles.ink}>

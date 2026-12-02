@@ -31,6 +31,8 @@ export type { PresenceMember, RealtimeClientMessage, RealtimeFrameError, Realtim
 export { newBuilderField, newBuilderPage, paletteLabel, parseBuilderField } from './client/palette.js'
 export { comparisonOperators, emptyOperators, equalityOperators, membershipOperators, printVisualRule, readRuleConstant, readVisualRule, ruleFields, ruleStorageValue, ruleSyntaxIssue, validateFieldRule } from './client/visual-rule.js'
 export type { RuleError, RuleField, RuleSetting, VisualRule } from './client/visual-rule.js'
+export { ruleReferences } from './client/rule-references.js'
+export type { RuleReference } from './client/rule-references.js'
 export type { BuilderField } from './client/palette.js'
 export type { BuilderProperty } from './client/catalog-properties.js'
 export { choiceListSchema } from './client/catalog-properties.js'

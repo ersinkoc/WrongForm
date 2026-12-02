@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, newBuilderField, newBuilderPage, paletteLabel, readBuilderClipboard, ruleFields, ruleStorageValue, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, newBuilderField, newBuilderPage, paletteLabel, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, FormSchema, Node, NodeId, NodeRegistry, Op, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -317,6 +317,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const definition = selected && registry(selected.type, selected.typeVersion)
   const references = useMemo(() => selected && ruleFields(schema, selected.id, engineRegistry), [schema, selected, engineRegistry])
   const logic = selected && references && <FieldLogic logic={selected.logic} fields={references} locale={localeOfForm}
+    references={() => ruleReferences(store.getSnapshot().schema, selected.id, engineRegistry)}
     emptyChecks={emptyOperators.filter(operator => engineRegistry.functions.has(operator))} t={t}
     apply={(setting, value, description) => {
       const current = store.getSnapshot().schema
