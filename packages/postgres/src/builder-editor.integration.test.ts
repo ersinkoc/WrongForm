@@ -349,6 +349,24 @@ async function checkLayoutHistory(page: Page, canvas: Locator, remote: ReturnTyp
   await redo.click()
   expect(await track(rev + 4n)).toEqual(resized)
   await browserExpect(group).toBeVisible()
+  await page.addInitScript(() => {
+    // The width can change before the browser delivers the media query event.
+    interface MediaQuery {
+      addEventListener(type: string, ...args: unknown[]): void
+    }
+    const browser = globalThis as unknown as { matchMedia(query: string): MediaQuery }
+    const match = browser.matchMedia.bind(browser)
+    browser.matchMedia = query => {
+      const media = match(query)
+      if (query === '(max-width: 62rem)') {
+        const listen = media.addEventListener.bind(media)
+        media.addEventListener = (type, ...args) => {
+          if (type !== 'change') listen(type, ...args)
+        }
+      }
+      return media
+    }
+  })
   await page.reload()
   await browserExpect(group).toBeVisible()
   expect((await current()).schema).toEqual(resized)

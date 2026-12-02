@@ -221,7 +221,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       event.preventDefault()
       if (!event.repeat) {
         setOutline(false)
-        if (compact) showDrawer('palette')
+        if (compactMode()) showDrawer('palette')
         else requestAnimationFrame(() => toolsRef.current?.querySelector<HTMLInputElement>('[data-field-search]')?.focus())
       }
       return
@@ -285,12 +285,12 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
 
   function pick(id: NodeId, selectionMode: SelectionMode = 'replace') {
     store.select([id], selectionMode)
-    if (edit && compact && selectionMode === 'replace') showDrawer('inspector')
+    if (edit && compactMode() && selectionMode === 'replace') showDrawer('inspector')
   }
 
   function pickFromOutline(id: NodeId, selectionMode: SelectionMode) {
     pick(id, selectionMode)
-    if (!compact) canvasRef.current?.querySelector(`[data-node-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' })
+    if (!compactMode()) canvasRef.current?.querySelector(`[data-node-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' })
   }
 
   function save(ops: readonly Op[], description: string) {
@@ -551,7 +551,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     if (node.kind === 'field') {
       locate(node.id)
       setMode('design')
-      if (!engine && compact && edit) showDrawer('inspector')
+      if (!engine && compactMode() && edit) showDrawer('inspector')
       requestAnimationFrame(() => { focusField(node.id) })
     }
   }

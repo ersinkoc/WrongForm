@@ -1158,6 +1158,15 @@ interface AiProviderDef {
 - Kabul kriterleri: 1.440 ve 1.120 pikselde kayıt durumu görünüm sekmeleriyle örtüşmez. 390 pikselde üç sekme aynı satırdadır ve yayın eylemi araç çubuğuna sığar.
 - Doğrulama: Düzeltme öncesi üretim ve Vite kaydın sekmelerle 39 piksel örtüştüğünü gösterdi. Düzeltme sonrası iki geometri ve sohbet, iki komut ve bir kısa eşzamanlı düzenleme/yayın koşusu geçti. `pnpm verify --maxWorkers=2` ile 1.701 test ve SDK API denetimi geçti.
 
+### P2-T08ba — Dar ekrana geçişte ilk alan seçimi
+- [x] Durum
+- Bağımlılık: P2-T08az
+- Referans: §2.6, `07 §3`, ADR 0315
+- Dosyalar: Builder alan/palet eylemleri ve Chromium layout history testi
+- İş: Geçerli genişliği kullanıcı eylemi anında oku.
+- Kabul kriterleri: Genişten dara geçişte media query olayı teslim edilmese de ilk alan seçimi ayar dialog'unu açar. Mobil gruplama ve odak çalışır.
+- Doğrulama: Vite ve üretim senaryolarında bildirim gecikmesinde hata yeniden üretildi. Düzeltmeden sonra beş Chromium senaryosu, 1.702 genel test ve SDK API raporu geçti.
+
 ### P2-T09 — Inspector ve çeviri modu
 - [x] Durum
 - Bağımlılık: P2-T08, P2-T09a, P2-T09b, P2-T09c, P2-T09d, P2-T09e, P2-T09f, P2-T09g, P2-T09h, P2-T09i, P2-T09j, P2-T09k
