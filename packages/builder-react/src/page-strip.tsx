@@ -3,7 +3,7 @@ import type { FormSchema, PageId } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button, FileIcon, GripIcon, IconButton } from '@wrongform/ui'
 import type { ReactNode } from 'react'
-import { isPageTabDrag, pageTabDragId } from './canvas.js'
+import { isNodeDrag, isPageTabDrag, pageTabDragId } from './canvas.js'
 import styles from './builder.module.css'
 
 export function PageStrip({ pages, selected, locale, defaultLocale = locale, choose, sortable = false, actions, t }: {
@@ -46,7 +46,7 @@ function SortablePage({ id, current, label, instructions, children }: {
 }) {
   const { setNodeRef, isDragging, isOver, listeners } = useSortable({ id: pageTabDragId(id), handle: '[data-page-drag-handle]' })
   const currentDrag = useDragKitContext().activeDraggableId
-  const fieldTarget = !current && currentDrag?.startsWith('nd_')
+  const fieldTarget = !current && isNodeDrag(currentDrag)
   const target = isOver && !isDragging && (isPageTabDrag(currentDrag) || fieldTarget)
   return <div ref={setNodeRef} className={styles.pageItem} data-sortable-page data-dragging={isDragging || undefined}
     data-page-drop-target={target || undefined}>

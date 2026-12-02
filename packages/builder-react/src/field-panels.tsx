@@ -1,5 +1,5 @@
 import { paletteLabel } from '@wrongform/builder-core'
-import type { BuilderField, BuilderProperty, Node, NodeDefinition, NodeId, Op } from '@wrongform/builder-core'
+import type { BuilderField, BuilderProperty, FormSchema, Node, NodeDefinition, NodeId, Op } from '@wrongform/builder-core'
 import type { FieldData } from '@wrongform/plugin-sdk/client'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Accordion, AddIcon, Button, CalendarIcon, CheckIcon, ClockIcon, DropdownMenu, Field, FileIcon, GridIcon, IconButton, Input, LayersIcon, MailIcon, MoreIcon, NumberIcon, PhoneIcon, SearchIcon, Select, StarIcon, Switch, Tabs, Textarea, TextIcon, ToggleIcon, TrashIcon } from '@wrongform/ui'
@@ -7,10 +7,10 @@ import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { DraggableField } from './canvas.js'
 import { FieldOptions } from './field-options.js'
+import { Outline } from './outline.js'
 import styles from './builder.module.css'
 
 type Translate = FormViewProps['t']
-export interface OutlineEntry { readonly node: Node; readonly depth: number }
 export type FieldAction = 'duplicate' | 'remove'
 const kindIcons = { calendar: CalendarIcon, check: CheckIcon, clock: ClockIcon, grid: GridIcon, mail: MailIcon, number: NumberIcon,
   phone: PhoneIcon, star: StarIcon, text: TextIcon, toggle: ToggleIcon, layers: LayersIcon } as const
@@ -72,10 +72,11 @@ function FieldPalette({ fields, locale, add, drag, t }: {
   </div>
 }
 
-export function Tools({ fields, locale, pageNodes, selected, label, add, pick, edit, drag = false, outline, onOutline, t }: {
+export function Tools({ fields, locale, schema, page, selected, label, add, pick, edit, drag = false, outline, onOutline, t }: {
   readonly fields: readonly BuilderField[]
   readonly locale: string
-  readonly pageNodes: readonly OutlineEntry[]
+  readonly schema: FormSchema
+  readonly page: FormSchema['pages'][number] | undefined
   readonly selected: ReadonlySet<NodeId>
   readonly label: (node: Node) => string
   readonly add: (field: BuilderField) => void
@@ -93,12 +94,7 @@ export function Tools({ fields, locale, pageNodes, selected, label, add, pick, e
     </Tabs.List>
     {edit && <Tabs.Content value="fields" className={styles.toolPanel}><FieldPalette fields={fields} locale={locale} add={add} drag={drag} t={t} /></Tabs.Content>}
     <Tabs.Content value="outline" className={styles.toolPanel}>
-      {pageNodes.length ? <ul className={styles.items}>{pageNodes.map(({ node, depth }) => <li key={node.id}>
-        <button type="button" className={styles.outlineItem} style={{ paddingInlineStart: `${.55 + Math.min(depth, 4) * .75}rem` }}
-          aria-pressed={selected.has(node.id)} onClick={() => pick(node.id)}>
-          {node.kind === 'section' ? <LayersIcon width={16} height={16} /> : <FileIcon width={16} height={16} />}{label(node)}
-        </button>
-      </li>)}</ul> : <p className={styles.hint}>{t('builder.emptyOutline')}</p>}
+      <Outline schema={schema} page={page} selected={selected} label={label} pick={pick} drag={drag} t={t} />
     </Tabs.Content>
   </Tabs.Root>
 }

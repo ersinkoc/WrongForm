@@ -1,4 +1,4 @@
-import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createBuilderStore, emptyOperators, invalidFieldExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planPageFlow, readBuilderClipboard, ruleFields, ruleReferences, ruleStorageValue, siblingDropTarget, validateFieldRule, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { BuilderDraft, BuilderField, FormSchema, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
@@ -7,10 +7,11 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, 
 import { CanvasDragProvider, CanvasPaper, DesignCanvas } from './canvas.js'
 import { DraftCheck } from './draft-check.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
-import type { FieldAction, OutlineEntry } from './field-panels.js'
+import type { FieldAction } from './field-panels.js'
 import type { FieldSpan } from './field-resize.js'
 import { FormLanguages } from './form-languages.js'
 import { languageName } from './language-name.js'
+import type { OutlineEntry } from './outline.js'
 import { PageSettings } from './page-settings.js'
 import { PageStrip } from './page-strip.js'
 import { PreviewFlow } from './preview-flow.js'
@@ -137,12 +138,24 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     return () => { window.removeEventListener('beforeunload', warn) }
   }, [pending.length])
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.altKey || event.isComposing || !(event.target instanceof Element)
+    if (event.defaultPrevented || event.isComposing || !(event.target instanceof Element)
       || event.target.closest(`${textControls}, [role="menu"], [role="listbox"], [data-dragging]`)) return
     const modal = event.target.closest('[role="dialog"]')
     if (modal && modal !== dialogContent.current) return
     const key = event.key.toLowerCase()
     const command = event.metaKey || event.ctrlKey
+    if (event.altKey) {
+      const card = event.target.closest<HTMLElement>('[data-node-id], [data-outline-node]')
+      const focused = card?.dataset.nodeId ?? card?.dataset.outlineNode
+      if (!command && !event.shiftKey && selected && selected.id === focused && (key === 'arrowup' || key === 'arrowdown')) {
+        event.preventDefault()
+        if (!event.repeat) {
+          const target = siblingDropTarget(store.getSnapshot().schema, selected.id, key === 'arrowup' ? -1 : 1)
+          if (target) move(selected.id, target)
+        }
+      }
+      return
+    }
     if (key === '/' && !modal && !command && !event.shiftKey) {
       event.preventDefault()
       if (!event.repeat) {
@@ -283,7 +296,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     save([{ kind: 'node.set', nodeId: id, path: ['layout', 'span'], value: span }], t('builder.resizeField', { field: label(node) }))
   }
 
-  function move(nodeId: NodeId, target: NodeDropTarget) {
+  function move(nodeId: NodeId, target: NodeDropTarget, focusOutline = false) {
     if (!edit || !page) return
     const current = store.getSnapshot().schema
     const node = current.nodes[nodeId]
@@ -293,10 +306,16 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     const previousParent = 'page' in from.parent ? from.parent.page : from.parent.node
     const nextParent = 'page' in position.parent ? position.parent.page : position.parent.node
     save([{ kind: 'node.move', nodeId, ...position }], t('builder.moveField', { field: label(node) }))
-    if (previousParent !== nextParent) {
+    if (previousParent !== nextParent || focusOutline) {
       if ('page' in position.parent && position.parent.page !== page.id) setPage(position.parent.page)
       store.select([nodeId])
-      requestAnimationFrame(() => { focusField(nodeId) })
+      requestAnimationFrame(() => {
+        const handle = focusOutline && toolsRef.current?.querySelector<HTMLButtonElement>(
+          `[data-outline-node="${CSS.escape(nodeId)}"] [data-drag-handle]`,
+        )
+        if (handle) handle.focus()
+        else focusField(nodeId)
+      })
     }
   }
 
@@ -313,7 +332,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     )?.focus({ preventScroll: true }))
   }
 
-  const tools = (drag = false) => <Tools fields={fields} locale={locale} pageNodes={pageNodes} selected={selectedIds}
+  const tools = (drag = false) => <Tools fields={fields} locale={locale} schema={schema} page={page} selected={selectedIds}
     label={label} add={addFromPalette} pick={pickFromOutline} edit={edit} drag={drag} outline={outline} onOutline={setOutline} t={t} />
   const properties = selected && fields.find(field => field.id === selected.type && field.version === selected.typeVersion)?.properties
   const definition = selected && registry(selected.type, selected.typeVersion)

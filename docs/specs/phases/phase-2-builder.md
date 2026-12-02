@@ -179,6 +179,7 @@ interface BuilderStore {
 - **Sürükle-bırak (`@oxog/dragkit`):** paletten canvas'a ekleme, sıralama, container içine/dışına, sayfa şeridine bırakarak sayfalar arası taşıma, outline ağacında taşıma, klavye ile taşıma (`Space` al, ok tuşları, `Space` bırak). Her bırakma tek bir transaction.
 - **Sayfa içi sıralama:** Tuvalde kartlar, taşıma düğmesiyle işaretçi veya klavye kullanılarak sıralanır. Hedef kart vurgulanır. Bırakma tek `node.move` işlemi oluşturur. Escape iptal eder. Taşıma düğmesi düzenleme yetkisi ve en az iki kart veya sayfa olduğunda gösterilir. Bkz. [ADR 0163](../../adr/0163-sort-form-fields-in-canvas.md).
 - **Bölüm hedefleri:** Bölümün sonu ayrı bir bırakma hedefidir. Bölüm içi kartlar tuvalde sıraya girer ve sayfa köküne veya diğer sayfaya taşınabilir. Kartın kimliği korunur ve ebeveyn değişiminde odak taşınan karta döner. Bkz. [ADR 0226](../../adr/0226-drag-fields-through-sections.md).
+- **Anahat:** İç içe listeler formun sayfa ve bölüm yapısını gösterir. Masaüstünde alan, tutamacından başka satıra, bölüm sonuna veya sayfa sonuna taşınabilir. Klavyedeki hedef ve geri alma davranışı tuvali izler. Tek seçili alan `Alt+↑/↓` ile kendi ebeveyni içinde sıralanabilir. Bkz. [ADR 0227](../../adr/0227-move-fields-from-outline.md).
 - **Paletten alan bırakma:** Masaüstü palet tutamacı alanı boş tuvale, mevcut kartın önüne veya bölümün sonuna bırakır. Her bırakma tek `node.insert` işlemi üretir. Palet düğmesi masaüstü ve mobilde seçili bölüme, seçili alanın doğrudan bölümüne veya sayfanın sonuna ekler. Bkz. [ADR 0167](../../adr/0167-add-fields-by-dropping-on-canvas.md), [ADR 0225](../../adr/0225-form-sections.md) ve [ADR 0226](../../adr/0226-drag-fields-through-sections.md).
 - **Sayfa ayarları:** Tasarımda etkin sayfanın başlığı ve açıklaması Radix dialog üzerinden formun varsayılan dilinde düzenlenir. Değişen metinler tek işlemde kaydedilir. Boş metnin başka çevirileri varsa varsayılan dilde boş metin saklanır. Tek dilde boş metin şemadan kaldırılır. Başlık şeritte, başlık ve açıklama renderer'da görünür. Bkz. [ADR 0174](../../adr/0174-editor-page-settings.md).
 - **Sayfa sıralama:** Düzenleyici sayfa sırasını şeritte işaretçi veya klavyeyle değiştirir. Bırakma tek `page.move` işlemidir. Etkin sayfanın kimliği ve içeriği korunur. Bkz. [ADR 0176](../../adr/0176-editor-page-order.md).
@@ -738,7 +739,7 @@ interface AiProviderDef {
 
 ### P2-T08 — Builder iskeleti, palet, outline, canvas DnD
 - [ ] Durum
-- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T08al, P2-T08am, P2-T08an, P2-T08ao, P2-T08ap, P2-T08aq, P2-T08ar, P2-T07a
+- Bağımlılık: P2-T08a, P2-T08ab, P2-T08ac, P2-T08ad, P2-T08ae, P2-T08af, P2-T08ag, P2-T08ah, P2-T08ai, P2-T08aj, P2-T08ak, P2-T08al, P2-T08am, P2-T08an, P2-T08ao, P2-T08ap, P2-T08aq, P2-T08ar, P2-T08as, P2-T07a
 - Referans: §2.6
 - Dosyalar: `packages/builder-react/src/{builder,toolbar,palette,outline,page-strip,canvas,dnd/*,shortcuts}.tsx`, `apps/admin/src/pages/forms/builder.tsx`
 - İş: üç panelli yerleşim, palet (gruplu, aranabilir, eklenti `palette.add`), outline ağacı, sayfa şeridi, dragkit entegrasyonu (tüm bırakma senaryoları + klavye), span yeniden boyutlandırma, çoklu seçim, kısayollar, presence göstergeleri.
@@ -913,6 +914,15 @@ interface AiProviderDef {
 - İş: Palet öğesini ve mevcut kartı hedef bölümün içine bırak. Bölüm içindeki kartı yeniden sırala veya sayfa köküne taşı.
 - Kabul kriterleri: İşaretçi ve klavye hedefi gösterir. Bırakma tek işlem üretir. Bölüm değişiminde alan kimliği ve odağı korunur. İptal, geçersiz hedef ve döngü revizyon üretmez. Tek adımda geri alma önceki yerleşimi geri getirir.
 - Doğrulama: Altı yerleşim testi, üretim ve Vite kipinde dört Chromium/PostgreSQL koşusu ve `pnpm verify --maxWorkers=2` ile 1.537 test geçti. Tarayıcı senaryosu paletten bölüme eklemeyi, kartın iki yönlü ebeveyn değişimini, klavyeyle sıralamayı, iptali, odak dönüşünü ve adım adım geri almayı doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+
+### P2-T08as — Anahattan alan taşıma
+- [x] Durum
+- Bağımlılık: P2-T08al, P2-T08ap, P2-T08ar
+- Referans: §2.6, ADR 0227
+- Dosyalar: builder-core kardeş sıralama hesabı, builder-react anahattı ve ortak DragKit hedefleri, stiller, çeviriler ve Chromium senaryosu
+- İş: Anahat içinde bölümlere veya sayfa köküne alan taşı. Tuval ve anahatta seçili tek alanı kısayolla sırala.
+- Kabul kriterleri: Anahat semantik olarak bölüm ağacını gösterir. İşaretçi ve klavye aynı yerleşim hesabını kullanır. Alan kimliği, seçim ve odak korunur. Başarılı hareket bir revizyon, kenar ve iptal sıfır revizyon üretir. Tuval, anahat ve kayıtlı şema geri alma sonrasında aynı sırayı gösterir.
+- Doğrulama: Sekiz yerleşim testi, üretim ve Vite kipinde dört Chromium/PostgreSQL koşusu ve `pnpm verify --maxWorkers=2` ile 1.539 test geçti. Anahatta bölüm içine işaretçiyle, sayfa köküne klavyeyle taşıma, kısayolla sıralama, kenar ve iptal, odak ve geri alma doğrulandı. Tuvalde Alt ile sıralama alan genişliğini değiştirmedi. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
 ### P2-T09 — Inspector ve çeviri modu
 - [ ] Durum

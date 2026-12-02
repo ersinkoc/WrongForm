@@ -155,6 +155,11 @@
   transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
 }
 .outlineItem { grid-template-columns: auto minmax(0, 1fr); min-block-size: 2.65rem; }
+.outlineRow { display: flex; align-items: center; gap: .15rem; min-inline-size: 0; }
+.outlineRow .outlineItem { min-inline-size: 0; }
+.outlineBranch { display: grid; min-inline-size: 0; gap: .35rem; }
+.outlineBranch > [data-container-drop]:not([data-drop-active]) { block-size: 0; min-block-size: 0; padding-block: 0; border-block-width: 0; margin-block-end: -.35rem; }
+[data-outline-indent] { margin-inline-start: .6rem; padding-inline-start: .45rem; border-inline-start: 1px solid var(--editor-line); }
 .paletteItem:hover, .outlineItem:hover, .outlineItem[aria-pressed='true'] {
   background: var(--editor-accent);
   border-color: color-mix(in srgb, var(--wf-color-primary) 38%, transparent);

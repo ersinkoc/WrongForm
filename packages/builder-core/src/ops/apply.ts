@@ -52,6 +52,14 @@ export function nodePosition(schema: FormSchema, nodeId: NodeId): { readonly par
 
 export type NodeDropTarget = { readonly anchor: NodeId } | { readonly container: ParentRef }
 
+export function siblingDropTarget(schema: FormSchema, id: NodeId, direction: -1 | 1): NodeDropTarget | undefined {
+  const parent = findParent(schema, id)
+  if (!parent) return
+  const siblings = childrenOf(parent)
+  const anchor = siblings[siblings.indexOf(id) + direction]
+  return anchor === undefined ? undefined : { anchor }
+}
+
 export function nodeDropPosition(
   schema: FormSchema, target: NodeDropTarget, moving?: NodeId,
 ): { readonly parent: ParentRef; readonly index: number } | undefined {

@@ -1,7 +1,7 @@
 import { emptySchema } from '@wrongform/schema'
 import type { FormSchema, Node } from '@wrongform/schema'
 import { expect, test } from 'vitest'
-import { apply, nodeDropPosition } from './apply.js'
+import { apply, nodeDropPosition, siblingDropTarget } from './apply.js'
 
 const field = (id: Node['id'], key: string): Node => ({
   id, kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 }, key,
@@ -42,4 +42,12 @@ test('rejects a stale source, the dragged card, and its own section subtree', ()
   expect(nodeDropPosition(base, { anchor: 'nd_03' }, 'nd_03')).toBeUndefined()
   expect(nodeDropPosition(base, { anchor: 'nd_05' }, 'nd_02')).toBeUndefined()
   expect(nodeDropPosition(base, { container: { node: 'nd_04' } }, 'nd_02')).toBeUndefined()
+})
+
+test('finds an adjacent sibling without leaving the selected node’s parent', () => {
+  expect(siblingDropTarget(base, 'nd_01', 1)).toEqual({ anchor: 'nd_02' })
+  expect(siblingDropTarget(base, 'nd_04', -1)).toEqual({ anchor: 'nd_03' })
+  expect(siblingDropTarget(base, 'nd_03', -1)).toBeUndefined()
+  expect(siblingDropTarget(base, 'nd_05', 1)).toBeUndefined()
+  expect(siblingDropTarget(base, 'nd_99', 1)).toBeUndefined()
 })

@@ -1,4 +1,4 @@
-export { apply, nodeDropPosition, nodePosition } from './ops/apply.js'
+export { apply, nodeDropPosition, nodePosition, siblingDropTarget } from './ops/apply.js'
 export type { NodeDropTarget } from './ops/apply.js'
 export { diff } from './diff.js'
 export { formVersionDiffSchema } from '@wrongform/schema'

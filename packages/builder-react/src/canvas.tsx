@@ -1,6 +1,6 @@
 import { DragProvider, useDragKitContext, useDraggable, useDroppable } from '@oxog/dragkit/react'
 import { nodeDropPosition } from '@wrongform/builder-core'
-import type { BuilderField, Node, NodeDropTarget, NodeId, PageId } from '@wrongform/builder-core'
+import type { BuilderField, FormSchema, Node, NodeDropTarget, NodeId, PageId } from '@wrongform/builder-core'
 import { FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import { GripIcon, IconButton } from '@wrongform/ui'
@@ -21,12 +21,28 @@ interface CanvasProps extends FormViewProps {
 
 const palettePrefix = 'palette:'
 const pageTabPrefix = 'page-tab:'
+const outlinePrefix = 'outline:'
 const fieldDragId = (id: string) => palettePrefix + id
 const pageDropId = (id: PageId) => `canvas:${id}`
 const pageEndDropId = (id: PageId) => `canvas-end:${id}`
 const sectionDropId = (id: NodeId) => `section:${id}`
+export const outlineDropId = (id: NodeId | PageId) => outlinePrefix + id
+export const outlineSectionDropId = (id: NodeId) => `outline-section:${id}`
 export const pageTabDragId = (id: PageId) => pageTabPrefix + id
 export const isPageTabDrag = (id: string | null) => id?.startsWith(pageTabPrefix) ?? false
+const isNodeId = (id: string): id is NodeId => id.startsWith('nd_')
+function nodeDragId(id: string): NodeId | undefined {
+  const key = id.startsWith(outlinePrefix) ? id.slice(outlinePrefix.length) : id
+  if (isNodeId(key)) return key
+}
+export const isNodeDrag = (id: string | null) => id !== null && nodeDragId(id) !== undefined
+
+export function acceptsNodeDrop(schema: FormSchema, target: NodeDropTarget, source: string, allowPalette = false): boolean {
+  if (allowPalette && source.startsWith(palettePrefix)) return true
+  const id = nodeDragId(source)
+  const moving = id === undefined ? undefined : schema.nodes[id]
+  return moving !== undefined && nodeDropPosition(schema, target, moving.id) !== undefined
+}
 
 export function CanvasDragProvider({ page, pages, nodes, fields, add, move, movePage, children }: {
   readonly page: PageId | undefined
@@ -34,7 +50,7 @@ export function CanvasDragProvider({ page, pages, nodes, fields, add, move, move
   readonly nodes: readonly Node[]
   readonly fields: readonly BuilderField[]
   readonly add: (field: BuilderField, target: NodeDropTarget) => void
-  readonly move: (id: NodeId, target: NodeDropTarget) => void
+  readonly move: (id: NodeId, target: NodeDropTarget, focusOutline?: boolean) => void
   readonly movePage: (id: string, target: string) => void
   readonly children: ReactNode
 }) {
@@ -47,19 +63,21 @@ export function CanvasDragProvider({ page, pages, nodes, fields, add, move, move
       }
       return
     }
-    const anchor = nodes.find(node => node.id === droppable.id)
-    const section = nodes.find(node => node.kind === 'section' && sectionDropId(node.id) === droppable.id)
+    const anchor = nodes.find(node => node.id === nodeDragId(droppable.id))
+    const section = nodes.find(node => 'children' in node &&
+      [sectionDropId(node.id), outlineSectionDropId(node.id)].includes(droppable.id))
     const pageTarget = pages.find(id => page !== id && pageTabDragId(id) === droppable.id)
+    const currentPage = [pageDropId(page), pageEndDropId(page), outlineDropId(page)].includes(droppable.id)
     const target: NodeDropTarget | undefined = anchor ? { anchor: anchor.id } : section ? { container: { node: section.id } }
-      : droppable.id === pageDropId(page) || droppable.id === pageEndDropId(page) ? { container: { page } }
+      : currentPage ? { container: { page } }
         : pageTarget ? { container: { page: pageTarget } } : undefined
     if (!target) return
     if (draggable.id.startsWith(palettePrefix)) {
       const field = fields.find(item => fieldDragId(item.id) === draggable.id)
       if (field && !pageTarget) add(field, target)
     } else {
-      const source = nodes.find(node => node.id === draggable.id)
-      if (source) move(source.id, target)
+      const source = nodes.find(node => node.id === nodeDragId(draggable.id))
+      if (source) move(source.id, target, droppable.id.startsWith(outlinePrefix) || droppable.id.startsWith('outline-section:'))
     }
   }}>
     {children}
@@ -85,8 +103,10 @@ function PageDropZone({ pageId, roots, label, children }: {
   const { setNodeRef, isOver } = useDroppable({ id: pageDropId(pageId), accept: source => source.id.startsWith(palettePrefix) })
   return <div ref={setNodeRef} className={styles.paper} data-page-drop-active={isOver || undefined}>
     {children}
-    {!!roots.length && <ContainerDropZone id={pageEndDropId(pageId)} label={label}
-      accept={source => source.startsWith('nd_') && !roots.some(id => id === source)} />}
+    {!!roots.length && <ContainerDropZone id={pageEndDropId(pageId)} label={label} accept={source => {
+      const id = nodeDragId(source)
+      return id !== undefined && !roots.includes(id)
+    }} />}
   </div>
 }
 
@@ -106,13 +126,10 @@ export function DraggableField({ id, label, instructions, children }: {
 }
 
 export function DesignCanvas({ nodes, label, edit, resize, multiplePages, ...view }: CanvasProps) {
-  const ids = useMemo(() => new Map<string, NodeId>(nodes.map(({ id }) => [id, id])), [nodes])
+  const ids = useMemo(() => new Set(nodes.map(({ id }) => id)), [nodes])
   const [draft, setDraft] = useState<{ readonly id: NodeId; readonly span: FieldSpan } | null>(null)
   if (!edit || !ids.size) return <FormView {...view} />
-  const accepts = (target: NodeDropTarget, source: string) => {
-    const moving = ids.get(source)
-    return source.startsWith(palettePrefix) || moving !== undefined && nodeDropPosition(view.schema, target, moving) !== undefined
-  }
+  const accepts = (target: NodeDropTarget, source: string) => acceptsNodeDrop(view.schema, target, source, true)
   const selected = view.design?.selected
   return <FormView {...view} design={{
     ...view.design,
@@ -128,14 +145,14 @@ export function DesignCanvas({ nodes, label, edit, resize, multiplePages, ...vie
     renderSectionEnd: node => <ContainerDropZone id={sectionDropId(node.id)}
       label={view.t('builder.dropInSection', { section: label(node) })} accept={source => accepts({ container: { node: node.id } }, source)} />,
     renderFrame: (node, frame) => ids.has(node.id)
-      ? <SortableCard id={node.id} container={'children' in node} withHandle={ids.size > 1 || multiplePages}
+      ? <NodeDragCard id={node.id} container={'children' in node} withHandle={ids.size > 1 || multiplePages}
         label={view.t('builder.moveField', { field: label(node) })} accept={source => accepts({ anchor: node.id }, source)}
         instructions={view.t('builder.moveInstructions')} frame={frame} />
       : frame(),
   }} />
 }
 
-function ContainerDropZone({ id, label, accept }: { readonly id: string; readonly label: string; readonly accept: (id: string) => boolean }) {
+export function ContainerDropZone({ id, label, accept }: { readonly id: string; readonly label: string; readonly accept: (id: string) => boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id, accept: source => accept(source.id) })
   const source = useDragKitContext().activeDraggableId
   const active = source !== null && accept(source)
@@ -145,9 +162,9 @@ function ContainerDropZone({ id, label, accept }: { readonly id: string; readonl
   </div>
 }
 
-function SortableCard({ id, container, withHandle, label, accept, instructions, frame }: {
-  readonly id: NodeId
-  readonly container: boolean
+export function NodeDragCard({ id, container = false, withHandle, label, accept, instructions, frame }: {
+  readonly id: string
+  readonly container?: boolean
   readonly withHandle: boolean
   readonly label: string
   readonly accept: (id: string) => boolean

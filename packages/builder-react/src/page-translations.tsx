@@ -2,7 +2,7 @@ import type { FormSchema, NodeId, Op, PageId, Text } from '@wrongform/builder-co
 import type { FormViewProps } from '@wrongform/renderer'
 import { Badge, Button, Field, Select, Switch, Textarea } from '@wrongform/ui'
 import { useRef, useState } from 'react'
-import type { OutlineEntry } from './field-panels.js'
+import type { OutlineEntry } from './outline.js'
 import { languageName } from './language-name.js'
 
 type Translate = FormViewProps['t']

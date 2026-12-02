@@ -90,6 +90,7 @@ export function FieldResize({ label, span, preview, commit, t }: {
         }
         return
       }
+      if (event.altKey) return
       const dir = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1
       const next = keyboardSpan(event.key, span, dir)
       if (next === undefined) return
