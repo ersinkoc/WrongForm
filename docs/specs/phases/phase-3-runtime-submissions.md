@@ -1927,11 +1927,61 @@ interface ThemeTokens {
 
 ### P3-T18 — `locale-en` ve `locale-tr`
 - [ ] Durum
-- Bağımlılık: P3-T16
+- Bağımlılık: P3-T18a1, P3-T18a2, P3-T18b1, P3-T18b2, P3-T18c, P3-T18d, P3-T18e
 - Referans: §2.17, `06 §11, §12`
 - Dosyalar: `plugins/locale-en/*`, `plugins/locale-tr/*`
 - İş: §2.17'deki tüm içerik; il/ilçe verisi paket içinde JSON; KVKK blok metinleri (avukat incelemesi gerektiği notuyla, şablon niteliğinde).
 - Kabul kriterleri: Conformance; TCKN/VKN için bilinen geçerli/geçersiz örnek setleri; adres alanı TR seçilince il → ilçe zinciri çalışır.
+
+### P3-T18a1 — İngilizce adres ve ABD eyalet seçenekleri
+- [x] Durum
+- Bağımlılık: P3-T16
+- Referans: §2.17, `06 §11`, ADR 0417
+- Dosyalar: `plugins/locale-en` adres katkıları, mesajlar ve statik veri kaynağı, genel adres biçiminin çözümü
+- Kabul kriterleri: ABD biçimi USPS koduyla adres saklar. Statik eyalet kaynağı kararlı kod ve etiket döndürür. İngilizce katkılar sunucu ve runtime girişlerinde uyumludur.
+- Doğrulama: Dört hedefli test ve eklenti conformance başarılı. `pnpm verify --maxWorkers=2` 1986 başarılı, 221 isteğe bağlı test atlandı.
+
+### P3-T18a2 — Varsayılan telefon kataloğu
+- [ ] Durum
+- Bağımlılık: P3-T18a1
+- Referans: §2.17, `06 §11`
+- Dosyalar: `plugins/locale-en` telefon metadatası ve conformance
+- Kabul kriterleri: Ulusal numara biçimleri kaynaklarıyla paketlenir. Yerel eklenti kendi ülkesinin varsayılanını geçersiz kılabilir.
+
+### P3-T18b1 — Türk kimlik, vergi ve IBAN biçimleri
+- [ ] Durum
+- Bağımlılık: P3-T16
+- Referans: §2.17, `06 §12`
+- Dosyalar: `plugins/locale-tr` çekirdek alan ve doğrulama katkıları
+- Kabul kriterleri: TCKN ve VKN yerel biçim ve kontrol basamağıyla doğrulanır. TR IBAN ülke biçimine uyar. WFX fonksiyonları tarayıcı ve sunucuda aynı sonucu verir.
+
+### P3-T18b2 — Türk adresi, telefon ve il/ilçe verisi
+- [ ] Durum
+- Bağımlılık: P3-T18b1
+- Referans: §2.17, `06 §11`
+- Dosyalar: Türkçe adres/telefon katkıları, il/ilçe veri kaynağı ve kaynak kaydı
+- Kabul kriterleri: İl/ilçe verisi paket içinde ve kararlı kodlardadır. İlçe sorgusu yalnız seçilen ile ait seçenekleri verir.
+
+### P3-T18c — KVKK aydınlatma ve açık rıza blokları
+- [ ] Durum
+- Bağımlılık: P3-T18b1
+- Referans: §2.17, `06 §12`
+- Dosyalar: ayrı KVKK blok şablonları ve conformance
+- Kabul kriterleri: Aydınlatma ve rıza bağımsızdır. İkisi de kuruluşa uyarlanacak ayrı şablonlar olarak işaretlenir.
+
+### P3-T18d — Adres denetiminde bağlı seçenekler
+- [ ] Durum
+- Bağımlılık: P3-T18a1, P3-T18b2
+- Referans: §2.17, `06 §11`, `07 §4.5`
+- Dosyalar: adres alanı, yayımlanmış seçenek erişimi, Chromium ve sunucu doğrulaması
+- Kabul kriterleri: ABD eyalet seçimi ve TR il → ilçe ilişkisi yayımlanmış formda çalışır. Ülke veya il değiştiğinde artık geçerli olmayan seçim temizlenir.
+
+### P3-T18e — İsteğe bağlı uzak kimlik doğrulaması
+- [ ] Durum
+- Bağımlılık: P3-T18b1
+- Referans: §2.17, `06 §12`
+- Dosyalar: yetkili MERNİS/KPS seçenekleri ve insan onayı gerektiren ADR
+- Kabul kriterleri: Varsayılan yerel doğrulamadır. Uzak hizmet yalnız yetkili kurulum bağlantısı tanımlanınca kullanılabilir.
 
 ### P3-T19 — `@wrongform/sdk` ve public API tamamlama
 - [ ] Durum

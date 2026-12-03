@@ -32,7 +32,12 @@ export function editAddress(address: Address | null, country: string, key: strin
 export function availableAddresses(props: AddressProps, data: FieldData | undefined) {
   const formats = addressMetadata(data)
   const allowed = props.country ? [props.country] : props.countries.length ? props.countries : Object.keys(formats)
-  return [...new Set(allowed)].flatMap(country => formats[country] ? [formats[country]] : [])
+  const fallback = formats.ZZ
+  return [...new Set(allowed)].flatMap(country => {
+    if (country === 'ZZ') return []
+    const format = formats[country]
+    return format ? [format] : fallback ? [{ ...fallback, country }] : []
+  })
 }
 
 function normalizeAddress(raw: unknown, props: AddressProps, data: FieldData | undefined) {

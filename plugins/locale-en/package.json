@@ -14,6 +14,7 @@
     "lint": "eslint src wrongform.plugin.ts"
   },
   "dependencies": {
+    "@oxog/vld": "3.3.3",
     "@wrongform/plugin-sdk": "workspace:*"
   },
   "devDependencies": {

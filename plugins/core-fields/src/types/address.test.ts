@@ -30,3 +30,15 @@ test('keeps only declared components and leaves a country-only response empty', 
     .toEqual(filled)
   expect(editAddress(filled, 'US', 'city', 'New York')).toEqual({ country: 'US', city: 'New York', line1: '' })
 })
+
+test('uses the general format for an explicitly configured country without listing the fallback as a country', () => {
+  const fallback = {
+    country: 'ZZ', pluginId: 'locale-en', printTemplate: '{line1}\n{city}',
+    fields: [{ key: 'line1', label: { en: 'Street address' }, required: true }],
+  }
+  const custom = { locales: { address: { ...data.locales.address, ZZ: fallback } } }
+  const germany = addressField.propsSchema.parse({ country: 'DE' })
+  expect(availableAddresses(germany, custom)).toEqual([{ ...fallback, country: 'DE' }])
+  expect(addressField.pluginDependencies?.(germany, custom)).toEqual(['locale-en'])
+  expect(availableAddresses(addressField.propsSchema.parse({}), custom).map(entry => entry.country)).toEqual(['TR'])
+})

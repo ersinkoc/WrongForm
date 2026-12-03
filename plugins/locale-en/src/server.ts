@@ -1,8 +1,8 @@
 import { defineServer } from '@wrongform/plugin-sdk'
-import { registerAddresses } from './addresses.js'
-import { registerPhones } from './phones.js'
+import { registerEnglishLocales } from './locales.js'
+import { usStates } from './us-states.js'
 
 export default defineServer(ctx => {
-  registerPhones(ctx.locales)
-  registerAddresses(ctx.locales)
+  registerEnglishLocales(ctx.locales)
+  ctx.dataSources.register(usStates)
 })

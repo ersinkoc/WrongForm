@@ -389,7 +389,7 @@ export function FieldOptions({ node, properties, definition, locale, fieldData, 
       phone: needsPhone ? Object.values(phoneMetadata(fieldData)).map(({ country, callingCode }) => ({
         value: country, label: `${names.of(country) ?? country} ${callingCode} · ${country}`,
       })) : [],
-      address: needsAddress ? Object.values(addressMetadata(fieldData)).map(({ country }) => ({
+      address: needsAddress ? Object.values(addressMetadata(fieldData)).filter(item => item.country !== 'ZZ').map(({ country }) => ({
         value: country, label: names.of(country) ?? country,
       })) : [],
     }

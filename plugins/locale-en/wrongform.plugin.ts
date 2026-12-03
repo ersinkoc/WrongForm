@@ -9,6 +9,6 @@ export default definePlugin({
   author: 'WrongForm',
   license: 'MIT',
   trust: 'core',
-  contributes: ['locales'],
+  contributes: ['locales', 'dataSources'],
   entries: { server: './src/server.ts', runtime: './src/runtime.ts' },
 })
