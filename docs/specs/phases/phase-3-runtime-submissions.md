@@ -98,7 +98,7 @@ Doldurma CSS’i, dinamik çekirdek alan bileşenlerinin Tailwind sınıfların�
 8. `submission.beforeSave` kancası veto edebilir, etiket ve ek metadata verebilir. Cevap değişiklikleri doğrulamadan önce uygulanır.
 9. `form_submission_counters` ile `number`, `submissions` insert (`meta`: dil, süre, ülke (IP'den, opsiyonel GeoIP eklentisi), cihaz sınıfı, UTM), `respondent_email` (doğrulanmış veya şemada ilk `core-fields/email` alanı).
 10. Doğrulanan oturum dosyalarının sahipliği `respondent_session` → `submission` olarak güncellenir. İlk oturum ilişkisi saklanır ve geçici dosya süresi kaldırılır.
-11. `submission.created` event'i; draft silinir.
+11. `submission.created` outbox olayı kaydedilir. Aynı işlemde yalnız kaydedilen yanıtın ilk dolduran oturumuna ait ham taslak kaldırılır. Bu oturuma geç gelen otomatik kayıt taslağı yeniden oluşturamaz. Bkz. [ADR 0360](../../adr/0360-completed-submission-draft-removal.md).
 12. Yanıt: `submit.rules` ve `confirmation` doğrulanmış cevaplarla ve `$submission.number` bağlamıyla değerlendirilir. Güvenli olmayan yönlendirme metin onayına döner. `editWindowHours > 0` ise `editToken` eklenir. Bkz. [ADR 0367](../../adr/0367-published-submission-confirmation.md).
 
 ### 2.6 Dosyalar
@@ -1121,7 +1121,7 @@ interface ThemeTokens {
 - Kabul kriterleri: Mobil ve masaüstü dolduran, hatayı alanın yanında görür ve geçerli yanıtla onay ekranına ulaşır. İlk başarılı yanıtta numara, onay ve yapılandırılmış düzenleme token'ı alınabilir.
 
 ### P3-T07e — Kaydedilen yanıtın taslağı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T07c
 - Referans: §2.5, ADR 0360
 - Kabul kriterleri: Onaylanan kapsamda yalnız başarılı yanıtın oturum taslağı aynı işlemde kaldırılır. Başarısız gönderimin taslağı erişilebilir kalır.

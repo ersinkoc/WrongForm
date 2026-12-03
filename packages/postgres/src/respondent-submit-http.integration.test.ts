@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createRespondentSubmitRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
+import { createHttpApp, createRespondentDraftRoute, createRespondentSubmitRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -29,7 +29,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const ids = Array.from({ length: count }, () => newId('nd'))
   const schema = {
     ...base,
-    settings: { ...base.settings, locales: ['en', 'tr'] },
+    settings: { ...base.settings, locales: ['en', 'tr'], saveAndResume: { ...base.settings.saveAndResume, enabled: true } },
     pages: base.pages.map(page => ({ ...page, children: ids })),
     nodes: Object.fromEntries(ids.map((id, index) => [id, {
       id, kind: 'field', type: pluginId + '/text', key: 'answer_' + index, typeVersion: 1, props: {},
@@ -66,7 +66,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const app = createHttpApp({
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate() { throw new Error('Public forms do not use a management session') } },
-    rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [route],
+    rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [route, createRespondentDraftRoute({ database, requests: kernel.requests })],
   })
   const first = await begin()
   const send = (body: object, key?: string, token: string | null = first.token) =>
@@ -75,7 +75,12 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
         ...(key && { 'Idempotency-Key': key }) },
       body: JSON.stringify(body),
     }), '192.0.2.41')
-  return { send, kernel, tenantId, formId, first, location, rejectedSpam }
+  const saveDraft = (respondent: Awaited<ReturnType<typeof begin>>, answer: string) =>
+    app.fetch(new Request(new URL('/api/public/v1/sessions/' + respondent.session.id + '/draft', publicUrl), {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + respondent.token },
+      body: JSON.stringify({ values: { answer_0: answer }, pageId: null }),
+    }))
+  return { send, saveDraft, begin, kernel, tenantId, formId, first, location, rejectedSpam }
 }
 
 runInPostgres('replays the accepted HTTP receipt after the link reaches its limit, without another event or edit secret in storage', async () => {
@@ -160,5 +165,30 @@ runInPostgres('releases the session lock during validation and refuses a changed
       await request?.catch(() => undefined)
       await kernel.stop()
     }
+  })
+})
+
+runInPostgres('removes only the committed response draft and refuses late autosaves of that draft', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { send, saveDraft, begin, kernel, first, tenantId } = await fixture(pool, 1, null)
+    try {
+      const other = await begin()
+      expect((await saveDraft(first, 'old answer')).status).toBe(204)
+      expect((await saveDraft(other, 'separate draft')).status).toBe(204)
+      const answer = requestBody({ answer_0: 'submitted' }, [])
+      const discarded = await send({ ...answer, honeypot: 'filled' }, 'discarded-draft')
+      expect(discarded.status).toBe(200)
+      expect(await pool.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1', [tenantId])).toHaveLength(2)
+      const accepted = await send(answer, 'retire-current-draft')
+      expect(accepted.status).toBe(200)
+      expect(await pool.query('SELECT session_id, values FROM core.respondent_drafts WHERE tenant_id = $1', [tenantId]))
+        .toEqual([{ session_id: other.session.id, values: { answer_0: 'separate draft' } }])
+      const late = await saveDraft(first, 'late old answer')
+      expect(late.status).toBe(409)
+      expect(await late.json()).toMatchObject({ code: 'conflict.respondent_submitted' })
+      expect((await send(answer, 'retire-current-draft')).status).toBe(200)
+      expect(await pool.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1', [tenantId]))
+        .toEqual([{ session_id: other.session.id }])
+    } finally { await kernel.stop() }
   })
 })

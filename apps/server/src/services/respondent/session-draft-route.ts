@@ -27,6 +27,7 @@ export function createRespondentDraftRoute({ database, requests }: {
     body: respondentDraftSchema, maxBodyBytes: 1_048_576,
     responses: {
       204: { description: 'Draft saved' }, 401: { description: 'Missing, expired or invalid form session credential' },
+      409: { description: 'The current form session was already submitted' },
       410: { description: 'Closed form link' }, 422: { description: 'Drafts are disabled or page is unknown' },
     },
   }, async ({ request, params }, input) => {
@@ -38,6 +39,10 @@ export function createRespondentDraftRoute({ database, requests }: {
       if (input.pageId !== null && !schema.pages.some(page => page.id === input.pageId)) {
         throw new WfError('validation.draft_page', 'The draft page is not part of this published form')
       }
+      const [submitted] = await tx.query(`
+        SELECT id FROM core.submissions WHERE tenant_id = $1 AND form_id = $2 AND session_id = $3 LIMIT 1
+      `, [respondent.link.tenantId, respondent.form.id, id])
+      if (submitted) throw new WfError('conflict.respondent_submitted', 'The form session was already submitted')
       const values = editedDraftValues(respondent, input.values)
       await tx.query(`
         INSERT INTO core.respondent_drafts AS draft (session_id, tenant_id, values, current_page_id, updated_at, expires_at)

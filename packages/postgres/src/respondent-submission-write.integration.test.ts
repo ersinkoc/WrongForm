@@ -55,6 +55,9 @@ runInPostgres('commits only one response per verified address and binds the acce
     const attachment = await addFile(first.session.id)
     const wrongPath = await addFile(third.session.id, ['different_field'])
     const validThird = await addFile(third.session.id)
+    await pool.query(`
+      INSERT INTO core.respondent_drafts (session_id,tenant_id,values,expires_at) VALUES ($1,$2,'{"answer":"old"}',$3)
+    `, [third.session.id, tenantId, third.session.expiresAt])
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
       const hooks = new HookPipeline(() => new Set(['fixture-policy']), { warn() {}, error() {} })
@@ -81,6 +84,8 @@ runInPostgres('commits only one response per verified address and binds the acce
         .toEqual([{ owner_type: 'respondent_session', owner_id: third.session.id }])
       expect(await pool.query("SELECT id FROM core.outbox WHERE type = 'submission.created'")).toEqual([])
       expect(await pool.query('SELECT id FROM core.submission_events')).toEqual([])
+      expect(await pool.query('SELECT values FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenantId, third.session.id]))
+        .toEqual([{ values: { answer: 'old' } }])
 
       const successes = await Promise.allSettled([save(first, { attachment: [attachment] }), save(second, {})])
       expect(successes.filter(result => result.status === 'fulfilled')).toHaveLength(1)
@@ -100,6 +105,8 @@ runInPostgres('commits only one response per verified address and binds the acce
       expect(await pool.query("SELECT payload->'subject'->>'id' AS id FROM core.outbox WHERE type = 'submission.created'")).toEqual([{ id: row?.id }])
       const thirdSaved = await save(third, { attachment: [validThird] })
       expect(thirdSaved.number).toBe(2)
+      expect(await pool.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenantId, third.session.id]))
+        .toEqual([])
       expect(await pool.query('SELECT owner_type, owner_id, expires_at FROM core.files WHERE id = $1', [validThird.fileId]))
         .toEqual([{ owner_type: 'submission', owner_id: thirdSaved.id, expires_at: null }])
       expect(await pool.query("SELECT tags, meta->'extra' AS extra FROM core.submissions WHERE id = $1", [thirdSaved.id]))
