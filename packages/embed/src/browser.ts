@@ -106,10 +106,10 @@ class WrongformFormElement extends HTMLElement {
       this.#layout.append(open, dialog)
       open.addEventListener('click', () => {
         if (!frame.hasAttribute('src')) frame.src = url.href
+        open.focus()
         dialog?.showModal()
       }, { signal })
       close.addEventListener('click', () => dialog?.close(), { signal })
-      dialog.addEventListener('close', () => open.focus(), { signal })
     }
 
     const seenSubmissions = new Set<string>()

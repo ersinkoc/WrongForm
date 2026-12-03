@@ -252,7 +252,7 @@ interface ThemeTokens {
 - Gömülü görünüm yayımlanmış genel form için `wf-embed=1` ve kaynak origin'i taşıyan `wf-parent` parametreleriyle açılır.
 - Form ayarı `settings.embed.allowedOrigins` (boşsa herhangi bir HTTP(S) origin) → gömülü runtime yanıtında `Content-Security-Policy: frame-ancestors`. Kurulum, yönetim, doğrudan form ve özel bağlantılar kendi çerçeve politikasını kullanır.
 - Gömülü formda `submitted` olayında host sayfaya `CustomEvent('wf:submitted', { detail: { submissionId, number } })`.
-- Web component aynı genel form oturumunu satır içi, ortalanmış diyalog veya alt köşedeki panelde açar. `title` çerçeve başlığını, `label` açma düğmesini belirler. Dialog kapatıldığında odak açma düğmesine döner. `prefill-<key>` mevcut runtime ön doldurma politikasıyla işlenir.
+- Web component aynı genel form oturumunu satır içi, ortalanmış diyalog veya alt köşedeki panelde açar. `title` çerçeve başlığını, `label` açma düğmesini belirler. Açma düğmesi `showModal()` çağrısından önce odaklanır. Tarayıcı kapatma adımında odağı bu düğmeye döndürür ve sonradan alınan odağa dokunulmaz. [HTML dialog kapatma adımları](https://html.spec.whatwg.org/multipage/interactive-elements.html#close-the-dialog). `prefill-<key>` mevcut runtime ön doldurma politikasıyla işlenir.
 - Mesaj alıcısı, gönderen pencereyi ve kesin origin'i [HTML mesajlaşma standardına](https://html.spec.whatwg.org/multipage/web-messaging.html#posting-messages) göre doğrular. `wf:page` sadece sayfa kimliğini gönderir. `wf:resize` belge yüksekliğini taşır. Sunucu kimlik ya da yanıt değerlerini iletiye eklemez.
 
 ### 2.15 Dataset'ler ve veri kaynakları

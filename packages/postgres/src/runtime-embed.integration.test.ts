@@ -163,6 +163,19 @@ test('loads the external component and checks frame identity for every embed mod
       await browserExpect(dialog).toHaveCount(0)
       await browserExpect(open).toBeFocused()
     }
+    const popup = page.locator('wrongform-form[mode="popup"]')
+    const slider = page.locator('wrongform-form[mode="slider"]').getByRole('button', { name: 'Open slider' })
+    await popup.getByRole('button', { name: 'Open popup' }).press('Enter')
+    await popup.evaluate(async widget => {
+      const dialog = widget.shadowRoot?.querySelector('dialog')
+      const sliderOpen = widget.ownerDocument.querySelector('wrongform-form[mode="slider"]')?.shadowRoot?.querySelector('button')
+      if (!dialog?.open || !sliderOpen) throw new Error('Missing embed controls')
+      const closed = new Promise<void>(resolve => dialog.addEventListener('close', () => resolve(), { once: true }))
+      dialog.close()
+      sliderOpen.focus()
+      await closed
+    })
+    await browserExpect(slider).toBeFocused()
     expect(await page.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
   } finally { await browser.close() }
 }, 25_000)
