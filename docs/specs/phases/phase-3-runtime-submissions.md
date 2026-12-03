@@ -1978,9 +1978,9 @@ interface ThemeTokens {
 - Kabul kriterleri: ABD eyalet seçimi ve TR il → ilçe ilişkisi yayımlanmış formda çalışır. Ülke veya il değiştiğinde artık geçerli olmayan seçim temizlenir.
 
 ### P3-T18e — İsteğe bağlı uzak kimlik doğrulaması
-- [ ] Durum
+- [?] Durum
 - Bağımlılık: P3-T18b1
-- Referans: §2.17, `06 §12`
+- Referans: §2.17, `06 §12`, ADR 0420
 - Dosyalar: yetkili MERNİS/KPS seçenekleri ve insan onayı gerektiren ADR
 - Kabul kriterleri: Varsayılan yerel doğrulamadır. Uzak hizmet yalnız yetkili kurulum bağlantısı tanımlanınca kullanılabilir.
 
