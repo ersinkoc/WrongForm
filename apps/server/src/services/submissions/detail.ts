@@ -9,6 +9,8 @@ import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
+import { etagHeader } from '../tenancy/record-revision.js'
+import { submissionTag } from './metadata.js'
 import { setSubmissionQueryTimeout } from './query-compiler.js'
 import { serializeSubmissionSummary, submissionSummaryColumns, submissionSummaryRow } from './submission-record.js'
 
@@ -41,7 +43,7 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
   return {
     path: '/api/v1/submissions/{id}', method: 'get', operationId: 'getSubmission', summary: 'Read a response and its original publication',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, ...paging],
-    responses: { 200: { description: 'Response, files and event page', schema: submissionDetailSchema } },
+    responses: { 200: { description: 'Response, files and event page', schema: submissionDetailSchema, headers: etagHeader } },
     async handler({ request, params }) {
       const id = submissionIdSchema.parse(params.id)
       const collection = `submission-events/${id}`
@@ -75,7 +77,7 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
           events: events.items, nextEventCursor: events.nextCursor,
         }
       })
-      return jsonResponse(submissionDetailSchema.parse(response), 200, { 'Cache-Control': 'no-store' })
+      return jsonResponse(submissionDetailSchema.parse(response), 200, { 'Cache-Control': 'no-store', ETag: submissionTag(response) })
     },
   }
 }

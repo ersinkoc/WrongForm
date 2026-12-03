@@ -451,7 +451,7 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/submissions/:id` | `submissions:read` — değerler, meta, dosyalar, olaylar, belgeler |
 | `GET /api/v1/submissions/:id/notifications` | `submissions:read` — alındı e-postası ve ekip teslim özeti |
 | `GET/PATCH /api/v1/tenant/notifications/smtp` | `plugins:manage` — form e-postalarının SMTP ayarı |
-| `PATCH /api/v1/submissions/:id` | `submissions:edit` — `{ values? , status?, assigneeId?, tags? }` |
+| `PATCH /api/v1/submissions/:id` | `submissions:edit` ve `If-Match` — `{ status?, assigneeId?, tags? }`, yanıt değerleri P3-T09 kapsamında |
 | `POST /api/v1/submissions/:id/notes` | `submissions:comment` |
 | `POST /api/v1/submissions/:id/request-changes` | `submissions:edit` — doldurana düzeltme linki |
 | `POST /api/v1/submissions/bulk` | `submissions:edit` — `{ ids \| filter, action, params }` |
@@ -497,6 +497,8 @@ Program oluşturma `{ name, cron, timeZone, format, query, recipientIds, enabled
 Gelen kutusunun Dışa aktar penceresinde Programlar sekmesi, geçerli filtreyle yeni program oluşturur. Günlük, haftalık veya gelişmiş tekrar denetimi tarih ve saat dilimini alır. Aynı panelde alıcı arama, programı düzenleme, durdurma ve sonraki çalışma zamanı bulunur. Seçili yanıtlarla açılan pencere anlık çıktıyı sunar. Bkz. [ADR 0447](../adr/0447-inbox-schedule-controls.md).
 
 Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, metadata, ek durumları ve zaman çizelgesiyle döner. `limit` ve `cursor` olay sayfasına uygulanır. Sonraki olay sayfası `nextEventCursor` ile alınır. Dosya bağlantısı mevcut imzalı bağlantı ucundan istenir. Bkz. [ADR 0373](../adr/0373-submission-detail-snapshot.md).
+
+Yanıt ayrıntısı `ETag` döndürür. Tekil metadata PATCH güncel `If-Match` ile `{ id, status, assigneeId, tags, updatedAt }` ve yeni `ETag` döndürür. Atama için `null` atamayı kaldırır. `tags` alanı benzersiz etiketlerin tamamını taşır. Değişiklik olmadan aynı revizyon döner. Bkz. [ADR 0448](../adr/0448-single-response-metadata.md).
 
 Bildirim özeti `{ receipt, team }` döner. `receipt` tek teslim durumu veya `null`, `team` durum başına `{ status, count }` dizisidir. Durumlar `queued`, `retry_wait`, `sent`, `skipped`, `dead` ve önceki teslimler için `finished` olabilir. Bkz. [ADR 0388](../adr/0388-submission-notification-summary.md).
 

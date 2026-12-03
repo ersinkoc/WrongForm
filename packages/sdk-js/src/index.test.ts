@@ -484,3 +484,29 @@ test('creates, reads and pauses an export schedule with the active tenant and re
   expect(headers[4]?.get('x-wf-csrf')).toBe('csrf-fixture')
   for (const [, request] of fetch.mock.calls) expect(request?.signal).toBe(signal)
 })
+
+test('loads the response revision and uses it to update metadata in the active tenant', async () => {
+  const id = newId('sub')
+  const formId = newId('frm')
+  const versionId = newId('fv')
+  const when = '2026-03-16T12:15:00Z'
+  const etag = '"' + 'a'.repeat(64) + '"'
+  const next = '"' + 'b'.repeat(64) + '"'
+  const detail = { id, formId, versionId, version: 1, number: 2, status: 'new', createdAt: when, updatedAt: when,
+    assigneeId: null, tags: [], respondentEmail: null, meta: {}, values: { title: 'Request' }, files: [], events: [],
+    nextEventCursor: null, publication: { id: versionId, version: 1, schema: emptySchema('en'), pluginLock: {} } }
+  const metadata = { id, status: 'in_review', assigneeId: null, tags: ['Review'], updatedAt: when }
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json(detail, { headers: { etag } }))
+    .mockResolvedValueOnce(Response.json(metadata, { headers: { etag: next } }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf-fixture' })
+  await expect(client.submissionRevision(id)).resolves.toEqual({ value: detail, etag })
+  const patch = { status: 'in_review', tags: ['Review'] }
+  await expect(client.updateSubmissionMetadata(id, patch, etag)).resolves.toEqual({ value: metadata, etag: next })
+  const [url, options] = fetch.mock.calls[1] ?? []
+  expect(url).toBe(`/api/v1/submissions/${id}`)
+  expect(options).toMatchObject({ method: 'PATCH', body: JSON.stringify(patch) })
+  const headers = new Headers(options?.headers)
+  expect(headers.get('if-match')).toBe(etag)
+  expect(headers.get('x-wf-tenant')).toBe('tnt_fixture')
+  expect(headers.get('x-wf-csrf')).toBe('csrf-fixture')
+})

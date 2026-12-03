@@ -1313,11 +1313,19 @@ interface ThemeTokens {
 
 ### P3-T09 — Admin düzenlemesi, düzeltme isteği, respondent düzenleme
 - [ ] Durum
-- Bağımlılık: P3-T08
+- Bağımlılık: P3-T08, P3-T09a1
 - Referans: §2.8
 - Dosyalar: `apps/server/src/services/submissions/{edit,request-changes}.ts`, `apps/runtime/src/edit-mode.tsx`
 - İş: düzenleme uçları, değişiklik olayları, düzeltme isteği akışı ve e-postası, `/e/:token` runtime modu, düzenleme penceresi.
 - Kabul kriterleri: Düzeltme isteğinde sadece istenen alanlar düzenlenebilir; değişiklik geçmişi doğru.
+
+### P3-T09a1 — Tekil yanıt metadata düzenlemesi ve revizyonu
+- [x] Durum
+- Bağımlılık: P3-T08c2, P3-T08d2
+- Referans: §2.8, `07 §4.6`, ADR 0448
+- Dosyalar: yanıt ayrıntısı, tekil güncelleme, toplu işlemin ortak kuralları, JS SDK ve PostgreSQL senaryosu
+- Kabul kriterleri: Güncel revizyonla durum, atanan kişi ve etiketler tek işlemde düzenlenir. Eski revizyon ve başka çalışma alanının yanıtı reddedilir. Zaman çizelgesi değişen ayarları mevcut olay biçimleriyle gösterir.
+- Doğrulama: Gerçek PostgreSQL tek istekte üç değişikliği ve olaylarını, aynı revizyonla yarışan iki istekten birinin reddedilmesini ve çalışma alanı kapsamını doğruladı. Yanıt değerleri ve toplu eylemler senaryoda korundu. 32 hedefli test geçti, isteğe bağlı bir ölçek testi atlandı. `pnpm verify --maxWorkers=2` 2046 başarılı, 228 isteğe bağlı test atlandı.
 
 ### P3-T10 — Export'lar
 - [ ] Durum

@@ -71,6 +71,17 @@ export type NotificationDeliveryStatus = v.infer<typeof notificationDeliveryStat
 export type SubmissionNotifications = v.infer<typeof submissionNotificationsSchema>
 
 export const submissionAssigneeIdSchema = v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const submissionTagSchema = v.string().trim().min(1).max(64).refine(tag => !tag.includes('\0'), 'Invalid tag.')
+export const submissionTagsSchema = v.array(submissionTagSchema).max(32)
+const submissionMetadataPatch = v.strictObject({
+  status: v.string().min(1).max(64).exactOptional(), assigneeId: submissionAssigneeIdSchema.nullable().exactOptional(),
+  tags: submissionTagsSchema.refine(items => new Set(items).size === items.length, 'Choose distinct tags.').exactOptional(),
+})
+export const patchSubmissionMetadataSchema: v.Schema<v.infer<typeof submissionMetadataPatch>, unknown, unknown> = submissionMetadataPatch
+  .refine(input => Object.keys(input).length > 0, 'Choose at least one response setting.')
+export const submissionMetadataSchema = submissionSummarySchema.pick({ id: true, status: true, assigneeId: true, tags: true, updatedAt: true })
+export type PatchSubmissionMetadata = v.infer<typeof patchSubmissionMetadataSchema>
+export type SubmissionMetadata = v.infer<typeof submissionMetadataSchema>
 export const submissionAssigneeSchema = v.strictObject({ id: submissionAssigneeIdSchema, name: v.string() })
 export const submissionAssigneesPageSchema = v.strictObject({ items: v.array(submissionAssigneeSchema), nextCursor: v.string().nullable() })
 export const submissionBulkResultSchema = v.strictObject({ matched: v.number().int().nonnegative(), updated: v.number().int().nonnegative() })

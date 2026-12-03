@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createInboxActionRoutes, createSessionAuthenticator, createSubmissionAssigneesRoute, createSubmissionBulkRoute } from '@wrongform/server'
+import { createHttpApp, createInboxActionRoutes, createSessionAuthenticator, createSubmissionAssigneesRoute, createSubmissionBulkRoute, createSubmissionDetailRoute, createSubmissionMetadataRoute, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -71,7 +71,8 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: [createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel)],
+        routes: [createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), createSubmissionDetailRoute(kernel),
+          createSubmissionMetadataRoute(kernel), ...createInboxActionRoutes(kernel)],
       })
       const send = (input: object) => app.fetch(new Request('https://forms.example.test/api/v1/submissions/bulk', {
         method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
@@ -141,6 +142,43 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
       await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, plugin])
       expect(await (await listActions()).json()).toEqual({ items: [] })
       expect((await perform(ids.slice(0, 1))).status).toBe(404)
+
+      const item = `https://forms.example.test/api/v1/submissions/${ids[0]}`
+      const details = () => app.fetch(new Request(item, { headers: { cookie } }))
+      function patch(body: object, tag: string, session = { cookie, csrfToken }) {
+        return app.fetch(new Request(item, { method: 'PATCH', headers: { 'content-type': 'application/json', 'if-match': tag,
+          cookie: session.cookie, 'x-wf-csrf': session.csrfToken }, body: JSON.stringify(body) }))
+      }
+      const originalTag = (await details()).headers.get('etag') ?? expect.unreachable('Expected a response revision')
+      expect((await patch({ tags: ['Review', 'Review'] }, originalTag)).status).toBe(422)
+      expect((await patch({ status: 'new', tags: ['Review'], assigneeId: beren }, originalTag)).status).toBe(422)
+      expect((await details()).headers.get('etag')).toBe(originalTag)
+      const updatedMetadata = { status: 'new', assigneeId: null, tags: ['Review'] }
+      const saved = await patch(updatedMetadata, originalTag)
+      expect(saved.status).toBe(200)
+      expect(await saved.json()).toMatchObject({ id: ids[0], ...updatedMetadata, updatedAt: expect.any(String) })
+      const savedTag = saved.headers.get('etag') ?? expect.unreachable('Expected an updated response revision')
+      expect(savedTag).not.toBe(originalTag)
+      expect((await patch({ tags: ['Stale'] }, originalTag)).status).toBe(409)
+      expect((await patch(updatedMetadata, savedTag)).headers.get('etag')).toBe(savedTag)
+      const detail = await details()
+      expect(detail.headers.get('etag')).toBe(savedTag)
+      expect(await detail.json()).toMatchObject({ ...updatedMetadata, values: { answer: 'First' }, events: expect.arrayContaining([
+        expect.objectContaining({ type: 'status_changed', data: { from: 'in_review', to: 'new' } }),
+        expect.objectContaining({ type: 'assigned', data: { assigneeId: null } }),
+        expect.objectContaining({ type: 'tagged', data: expect.objectContaining({ added: ['Review'] }) }),
+      ]) })
+      await pool.query(`UPDATE core.workspace_grants SET permissions = ARRAY['submissions:read','submissions:edit']
+        WHERE tenant_id = $1 AND workspace_id = $2 AND principal_id = $3`, [tenantId, sibling, beren])
+      const other = await sessions.issue(beren, { mfaSatisfied: false })
+      await sessions.switchTenant(other, tenantId)
+      const scoped = { cookie: sessionCookies(other).map(value => value.split(';', 1)[0]).join('; '), csrfToken: other.csrfToken }
+      expect((await patch({ tags: ['Unrelated'] }, savedTag, scoped)).status).toBe(404)
+      const competing = await Promise.all([patch({ tags: ['First editor'] }, savedTag), patch({ tags: ['Second editor'] }, savedTag)])
+      expect(competing.map(response => response.status).sort()).toEqual([200, 409])
+      expect(await pool.query("SELECT count(*)::int AS count FROM core.outbox WHERE tenant_id = $1 AND type LIKE 'submission.%'", [tenantId]))
+        .toEqual([{ count: 10 }])
+
 
     } finally { await kernel.stop() }
   })
