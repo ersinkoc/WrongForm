@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { performance } from 'node:perf_hooks'
+import process from 'node:process'
+import { pathToFileURL, URL } from 'node:url'
 
 // Run from the production image root. Resolving the CLI link locates its packaged workspace dependencies.
 const directory = process.cwd()
@@ -63,7 +65,7 @@ async function run(pool, root) {
     const started = performance.now()
     const output = await renderResponseExport(database, kernel, storage, {
       tenantId, workspaceId, formId, versionId, format: 'xlsx', storageKey, latestNumber: rows, locale: 'en',
-      query: { columns: ['number', 'status', 'createdAt', 'values.title'] }, signal: AbortSignal.timeout(180_000),
+      query: { columns: ['number', 'status', 'createdAt', 'values.title'] }, signal: globalThis.AbortSignal.timeout(180_000),
     })
     const peakRssBytes = process.resourceUsage().maxRSS * 1024
     process.stdout.write(JSON.stringify({ rows: output.rowCount, bytes: output.size, peakRssBytes,
