@@ -412,6 +412,8 @@ Yanıt listesi `filter`, `sort` ve `columns` sorgu parametrelerinde JSON alır. 
 
 Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, metadata, ek durumları ve zaman çizelgesiyle döner. `limit` ve `cursor` olay sayfasına uygulanır. Sonraki olay sayfası `nextEventCursor` ile alınır. Dosya bağlantısı mevcut imzalı bağlantı ucundan istenir. Bkz. [ADR 0373](../adr/0373-submission-detail-snapshot.md).
 
+Toplu işlem `formId`, `ids` veya `filter`, `action` ve `params` taşır. Durum, atama ve etiket güncellemeleri en çok 200 eşleşen yanıta tek işlemde uygulanır. Sonuç `matched` ve `updated` sayılarını döner. Bkz. [ADR 0377](../adr/0377-submission-bulk-metadata.md).
+
 Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel `If-Match` ile değişen alanları gönderir. Yanıt listesinde `view` görünümün sorgusunu kullanır. İstekle gönderilen `filter`, `sort` veya `columns` aynı ayarın görünüm değerini değiştirir. Bkz. [ADR 0376](../adr/0376-inbox-saved-views.md).
 
 ### 4.7 Belgeler (Faz 4)

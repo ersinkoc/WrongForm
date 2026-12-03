@@ -38,6 +38,7 @@ export { registerTenantInvitationDelivery } from './services/tenancy/invitation-
 export { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.js'
 export { createFormCommentRoutes } from './services/comments/comment-routes.js'
 export { createFormRoutes } from './services/forms/form-routes.js'
+export { createSubmissionBulkRoute } from './services/submissions/bulk.js'
 export { createSubmissionDetailRoute } from './services/submissions/detail.js'
 export { createSubmissionListRoute } from './services/submissions/list.js'
 export { createSavedViewRoutes } from './services/submissions/saved-views.js'

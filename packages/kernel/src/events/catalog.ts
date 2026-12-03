@@ -78,6 +78,9 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
     formId: nonEmpty, versionId: nonEmpty, number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     values: v.record(jsonData), meta: v.record(jsonData),
   }),
+  'submission.status_changed': v.strictObject({ from: nonEmpty, to: nonEmpty }),
+  'submission.assigned': v.strictObject({ assigneeId: nonEmpty.nullable() }),
+  'submission.tagged': v.strictObject({ added: v.array(nonEmpty), removed: v.array(nonEmpty) }),
 }
 
 export class EventCatalog {

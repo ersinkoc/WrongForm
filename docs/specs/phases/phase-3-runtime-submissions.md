@@ -1212,10 +1212,12 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL testinde kişisel kapsam, ortak görünüm yetkisi, idempotency, güncel revizyon ve sorguya bağlı imleç doğrulandı.
 
 ### P3-T08d2 — Durum, etiket ve atama işlemleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08c
-- Referans: §2.7, `03 §6`, `07 §4.6`
+- Referans: §2.7, `03 §6`, `07 §4.6`, ADR 0377
+- Dosyalar: `apps/server/src/services/submissions/bulk.ts`, olay kataloğu, çekirdek migration, PostgreSQL testleri
 - Kabul kriterleri: Seçilen gönderilerin geçerli durumu, etiketi ve ataması tenant ve çalışma alanı yetkileriyle aynı işlemde değiştirilir. Zaman çizelgesi yazılır.
+- Doğrulama: Gerçek PostgreSQL üzerinde kapsam dışı seçim, geçersiz durum, tekrar, etiket bütçesi, yetkili atama ve işlemin geri alınması doğrulandı.
 
 ### P3-T08d3 — Gelen kutusu eklenti eylemleri
 - [ ] Durum
@@ -1224,9 +1226,9 @@ interface ThemeTokens {
 - Kabul kriterleri: Eklenti eylemleri SDK registry’sinden, beyan edilen kapsam ve izinle çalışır.
 
 ### P3-T08d4 — Görünüm ve yanıt silme davranışı
-- [ ] Durum
+- [?] Durum
 - Bağımlılık: P3-T08d1, P3-T08d2
-- Referans: §2.7, `07 §4.6`
+- Referans: §2.7, `07 §4.6`, ADR 0378
 - Kabul kriterleri: Açıkça seçilen kayıt için onaylanmış silme davranışı ve denetim izi doğrulanır.
 
 ### P3-T08e — Gelen kutusu arayüzü ve yeni yanıt bildirimi
