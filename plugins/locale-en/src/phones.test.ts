@@ -36,3 +36,23 @@ test('distinguishes overlapping country codes while preserving the original NANP
   expect(matches(records.get('CA'), '4165550146')).toBe(true)
   expect(matches(records.get('US'), '2025550146')).toBe(true)
 })
+
+test('registers the published international numbering regions with valid national examples', () => {
+  const regions = plans()
+  expect(regions.size).toBe(245)
+  for (const [region, plan] of regions) {
+    if (plan.callingCode === '+1' || region === 'TR') continue
+    const sample = plan.example.replace(/[^0-9]/gu, '')
+    expect(plan.callingCode + sample, region).toMatch(/^\+[1-9][0-9]{1,14}$/u)
+    expect(matchSafePattern(sample, `^(?:${plan.nationalPattern})$`), region).toEqual({ matched: true })
+    expect(matchSafePattern('1', `^(?:${plan.nationalPattern})$`).matched, region).toBe(false)
+  }
+  expect(regions.get('GB')).toMatchObject({ callingCode: '+44', nationalPrefix: '0' })
+  expect(regions.get('IT')).toMatchObject({ callingCode: '+39' })
+  expect(regions.get('DE')).toMatchObject({ callingCode: '+49', nationalPrefix: '0' })
+  expect(regions.get('JP')).toMatchObject({ callingCode: '+81', nationalPrefix: '0' })
+  expect(regions.get('AU')).toMatchObject({ callingCode: '+61', nationalPrefix: '0' })
+  expect(regions.get('BR')).toMatchObject({ callingCode: '+55', nationalPrefix: '0' })
+  expect(regions.get('XK')).toMatchObject({ callingCode: '+383' })
+  expect(regions.get('001')).toBeUndefined()
+})

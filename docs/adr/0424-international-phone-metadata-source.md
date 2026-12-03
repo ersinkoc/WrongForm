@@ -1,6 +1,6 @@
 # ADR 0424 — Uluslararası telefon kataloğunun kaynağı
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 
@@ -8,8 +8,8 @@ Varsayılan katalogda NANP dışında da güncel ülke çağrı kodu, ulusal bi�
 
 ## Karar
 
-Google libphonenumber'ın sabitlenmiş bir sürümünden yalnız coğrafi numara metadatası çalışma zamanında ağ kullanmayan küçük bir paket tablosuna dönüştürülür. Kaynak sürümü, Apache-2.0 lisans metni ve atıf paketle taşınır. WrongForm MIT lisansını korur. Kayıtlar güvenli eşleyicinin desteklediği biçime dönüştürülür. Ulusal biçim sınırları örneklerle ve ITU’nun güncel çağrı kodlarıyla sınanır. [libphonenumber veri kaynağı](https://github.com/google/libphonenumber/blob/master/resources/PhoneNumberMetadata.xml), [Apache-2.0 lisansı](https://github.com/google/libphonenumber/blob/master/LICENSE).
+Google libphonenumber v9.0.44 sürümünden coğrafi numara metadatası, çalışma zamanında ağ kullanmayan paket tablosuna dönüştürülür. Ülke kodu, çağrı kodu, genel ulusal desen, sayısal trunk öneki ve yayımlanmış örnek alınır. Mevcut +1 bölgeleri ve Türkiye varsayılanı korunur. Kaynak sürümü, Apache-2.0 lisans metni ve atıf paketle taşınır. WrongForm MIT lisansını korur. Kayıtlar güvenli eşleyicinin desteklediği biçime dönüştürülür. Ulusal biçim sınırları örneklerle ve ITU’nun güncel çağrı kodlarıyla sınanır. [libphonenumber veri kaynağı](https://github.com/google/libphonenumber/blob/v9.0.44/resources/PhoneNumberMetadata.xml), [Apache-2.0 lisansı](https://github.com/google/libphonenumber/blob/v9.0.44/LICENSE).
 
 ## Sonuçlar
 
-Üçüncü taraf metadatasını paketleme kararı `AGENTS.md` §6 uyarınca insan onayı gerektirir. Yerel eklentiler kendi ülke biçimlerini geçersiz kılabilir.
+Üçüncü taraf telefon verisini paketleme kararı 3 Aralık 2026'da onaylandı. Yerel eklentiler kendi ülke biçimlerini geçersiz kılabilir.

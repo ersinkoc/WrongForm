@@ -5,7 +5,9 @@
   "type": "module",
   "license": "MIT",
   "files": [
-    "dist"
+    "dist",
+    "LICENSE-libphonenumber",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "scripts": {
     "build": "wrongform-plugin build",

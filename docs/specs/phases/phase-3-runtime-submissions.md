@@ -279,7 +279,7 @@ interface ThemeTokens {
 
 ### 2.17 Ülke paketleri (bu fazda)
 
-- `locale-en`: Faz 2’deki Kanada, ABD ve Türkiye başlangıç kayıtlarını genişleten varsayılan telefon metadatası (ülke kodu listesi, örnek numaralar — telefon metadatası tek dosyada, `locale-*` paketleri kendi ülkesininkini ezer), genel adres formatı, `en` mesajları, ABD adres formatı ve eyalet listesi veri kaynağı.
+- `locale-en`: Faz 2’deki Kanada, ABD ve Türkiye başlangıç kayıtlarını genişleten varsayılan telefon metadatası (ülke kodu listesi, örnek numaralar — telefon metadatası paket içinde, `locale-*` paketleri kendi ülkesininkini ezer), genel adres formatı, `en` mesajları, ABD adres formatı ve eyalet listesi veri kaynağı. Varsayılan uluslararası planlar libphonenumber v9.0.44 kaynak sürümü ve Apache-2.0 atfıyla paketlenir. [ADR 0424](../../adr/0424-international-phone-metadata-source.md).
 - `locale-tr`: `tckn` (11 hane, checksum), `vkn` (10 hane, checksum), `tr-iban` validator'ı (mod 97 + TR uzunluğu), `tr.isValidTckn`, `tr.isValidVkn` fonksiyonları, il/ilçe veri kaynakları (paketle gelen statik veri), TR adres formatı, telefon metadatası, KVKK açık rıza ve aydınlatma blokları, `tr` mesajları, opsiyonel MERNİS uzak validator'ı (config ile kapalı varsayılan).
 
 ## 3. Görevler
@@ -2265,7 +2265,7 @@ interface ThemeTokens {
 - Doğrulama: Dört hedefli test ve eklenti conformance başarılı. `pnpm verify --maxWorkers=2` 1986 başarılı, 221 isteğe bağlı test atlandı.
 
 ### P3-T18a2 — Varsayılan telefon kataloğu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T18a2a, P3-T18a2b
 - Referans: §2.17, `06 §11`
 - Kabul kriterleri: Ulusal numara biçimleri kaynaklarıyla paketlenir. Yerel eklenti kendi ülkesinin varsayılanını geçersiz kılabilir.
@@ -2279,11 +2279,12 @@ interface ThemeTokens {
 - Doğrulama: 25 bölge ve örnek numara, çapraz bölge ve eski biçim için iki hedef test geçti. Conformance ve `pnpm verify --maxWorkers=2` (2001 başarılı, 221 isteğe bağlı test atlandı) yeşil.
 
 ### P3-T18a2b — Uluslararası numara biçimleri
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P3-T18a2a
 - Referans: §2.17, `06 §11`, ADR 0424
 - Dosyalar: `plugins/locale-en` telefon kataloğu ve kaynak kaydı
 - Kabul kriterleri: `+1` dışındaki coğrafi numaralandırma bölgeleri doğrulanmış çağrı kodu, ulusal biçim ve örnekle katalogda yer alır.
+- Doğrulama: Katalog 245 bölgeyi kapsıyor. Tüm yeni bölgelerin paket örnekleri ortak sınırlı eşleyicide doğrulandı. Eklenti uygunluğu ve paket lisans içeriği kontrol edildi. Canlı 390 piksel demoda beş ülke listelendi ve Japonya örneği uluslararası biçimde kaydedildi. Axe ihlali ve yatay taşma görülmedi. `pnpm verify --maxWorkers=2` ile 2061 test geçti.
 
 ### P3-T18b1 — Türk kimlik, vergi ve IBAN biçimleri
 - [x] Durum
