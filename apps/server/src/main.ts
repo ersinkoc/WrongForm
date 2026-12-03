@@ -14,6 +14,7 @@ interface WorkerOptions {
   readonly startRespondentRetention?: () => Promise<Stop>
   readonly startUploadStagingCleanup?: () => Promise<Stop>
   readonly startOrphanUploadCleanup?: () => Promise<Stop>
+  readonly startWebhookDelivery?: () => Promise<Stop>
   readonly rateLimitCleanup?: {
     readonly limiter: Pick<RateLimiter, 'prune'>
     readonly reportFailure: () => void
@@ -65,6 +66,9 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       signal?.throwIfAborted()
       const startOrphanUploadCleanup = options.worker.startOrphanUploadCleanup
       if (startOrphanUploadCleanup) cleanup.push(await startOrphanUploadCleanup())
+      signal?.throwIfAborted()
+      const startWebhookDelivery = options.worker.startWebhookDelivery
+      if (startWebhookDelivery) cleanup.push(await startWebhookDelivery())
       signal?.throwIfAborted()
     }
     if (options.mode === 'worker') return { address: null, stop }

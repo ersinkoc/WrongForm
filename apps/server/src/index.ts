@@ -78,6 +78,7 @@ export type { VerificationDelivery } from './services/respondent/session-verific
 export { createTenantWebhookRoutes } from './services/webhooks/settings.js'
 export { createThemeRoutes } from './services/themes/settings.js'
 export { registerWebhookPlanning } from './services/webhooks/planning.js'
+export { WebhookDeliveries } from './services/webhooks/delivery.js'
 export { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
 export { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 export { createRespondentMediaRoute } from './services/files/respondent-media-route.js'

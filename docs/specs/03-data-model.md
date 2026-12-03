@@ -429,9 +429,17 @@ core.webhook_deliveries (
   id text PK, tenant_id text NOT NULL, webhook_id text NOT NULL,
   event_id text NOT NULL, event_type text NOT NULL, form_id text,
   target_hash text NOT NULL, payload text NOT NULL, status text NOT NULL DEFAULT 'pending',
-  created_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now(), attempt_count int NOT NULL DEFAULT 0,
+  prepared_payload text, next_attempt_at timestamptz DEFAULT now(), enqueued_at timestamptz,
   UNIQUE (tenant_id, webhook_id, event_id),
+  UNIQUE (tenant_id, id),
   FOREIGN KEY (tenant_id, webhook_id) REFERENCES core.webhooks (tenant_id, id)
+)
+core.webhook_delivery_attempts (
+  tenant_id text NOT NULL, delivery_id text NOT NULL, attempt int NOT NULL,
+  outcome text NOT NULL, status_code int, elapsed_ms int NOT NULL, started_at timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, delivery_id, attempt),
+  FOREIGN KEY (tenant_id, delivery_id) REFERENCES core.webhook_deliveries (tenant_id, id)
 )
 ```
 
@@ -440,6 +448,8 @@ Dosya ve yükleme tabloları tenant RLS ile korunur. Yükleme sahipliği tek bir
 Webhook endpoint sırrı tenant sır deposunda `webhooks` sahibi ve endpoint kimliğiyle şifreli tutulur. Endpoint durumu `active`, `paused`, `disabled` veya `archived` olabilir. Arşivden çıkarma endpoint'i `paused` durumuna döndürür. Webhook kayıtları tenant RLS korumasındadır. Bkz. [ADR 0396](../adr/0396-webhook-endpoint-settings.md).
 
 İzinli olay başına, etkin ve eşleşen endpoint için tek teslim kaydı oluşturulur. İmzalanacak JSON metni ve hedef URL özeti planlama sırasında sabitlenir. Teslim kaydı sır taşımaz. Bkz. [ADR 0397](../adr/0397-webhook-event-projection.md).
+
+Teslim geçmişi, `core.webhook_delivery_attempts` içinde tenant, teslim ve deneme numarasıyla tekilleşir. HTTP durumu, süre ve sınırlı hata türü tutulur. Teslim satırı deneme sayısını, ilk kullanılan gövdeyi, sıradaki deneme zamanını ve son kuyruk zamanını taşır. Bkz. [ADR 0401](../adr/0401-webhook-delivery-attempts.md).
 
 Geçici aktarım nesnesinde `uploads.id`, yayımlanabilir özel dosya nesnesinde `files.id` kullanılır. Geçici nesne anahtarı aynı tenant ve tarih yolundan türetilir. Dolduran iptali `files.status` alanında kayıtlıdır ve fiziksel yaşam döngüsünden ayrıdır. Bkz. [ADR 0340](../adr/0340-respondent-tus-transfer.md).
 

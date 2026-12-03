@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, foreignKey, index, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, check, foreignKey, index, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
 import { core, tenantPolicy, timestamptz } from './common.js'
 import { tenants } from './identity.js'
 
@@ -39,6 +39,10 @@ export const webhookDeliveries = core.table('webhook_deliveries', {
   payload: text('payload').notNull(),
   status: text('status').notNull().default('pending'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
+  attemptCount: integer('attempt_count').notNull().default(0),
+  preparedPayload: text('prepared_payload'),
+  nextAttemptAt: timestamptz('next_attempt_at').defaultNow(),
+  enqueuedAt: timestamptz('enqueued_at'),
 }, table => [
   check('webhook_deliveries_id_check', sql`${table.id} ~ '^dlv_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('webhook_deliveries_event_id_check', sql`${table.eventId} ~ '^evt_[0-9A-HJKMNP-TV-Z]{26}$'`),
@@ -47,9 +51,38 @@ export const webhookDeliveries = core.table('webhook_deliveries', {
   check('webhook_deliveries_target_hash_check', sql`${table.targetHash} ~ '^[0-9a-f]{64}$'`),
   check('webhook_deliveries_payload_check', sql`octet_length(${table.payload}) <= 1048576 AND jsonb_typeof(${table.payload}::jsonb) = 'object'`),
   check('webhook_deliveries_status_check', sql`${table.status} IN ('pending', 'succeeded', 'failed', 'dead', 'cancelled')`),
+  check('webhook_deliveries_attempt_count_check', sql`${table.attemptCount} BETWEEN 0 AND 10`),
+  check('webhook_deliveries_prepared_payload_check', sql`octet_length(${table.preparedPayload}) <= 1048576 AND jsonb_typeof(${table.preparedPayload}::jsonb) = 'object'`),
+  check('webhook_delivery_retry_state', sql`(${table.status} IN ('pending', 'failed')) = (${table.nextAttemptAt} IS NOT NULL)`),
   unique('webhook_deliveries_tenant_id_webhook_id_event_id_key').on(table.tenantId, table.webhookId, table.eventId),
+  unique('webhook_deliveries_tenant_id_id_key').on(table.tenantId, table.id),
   foreignKey({ name: 'webhook_deliveries_endpoint_fkey', columns: [table.tenantId, table.webhookId],
     foreignColumns: [webhooks.tenantId, webhooks.id] }),
   index('webhook_deliveries_pending_idx').on(table.tenantId, table.createdAt, table.id).where(sql`${table.status} = 'pending'`),
+  index('webhook_deliveries_due_idx').on(table.nextAttemptAt, table.id).where(sql`${table.status} IN ('pending', 'failed')`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const webhookDeliveryAttempts = core.table('webhook_delivery_attempts', {
+  tenantId: text('tenant_id').notNull(),
+  deliveryId: text('delivery_id').notNull(),
+  attempt: integer('attempt').notNull(),
+  outcome: text('outcome').notNull(),
+  statusCode: integer('status_code'),
+  elapsedMs: integer('elapsed_ms').notNull(),
+  startedAt: timestamptz('started_at').notNull(),
+}, table => [
+  primaryKey({ columns: [table.tenantId, table.deliveryId, table.attempt] }),
+  foreignKey({ name: 'webhook_attempts_delivery_fkey', columns: [table.tenantId, table.deliveryId],
+    foreignColumns: [webhookDeliveries.tenantId, webhookDeliveries.id] }),
+  check('webhook_delivery_attempts_attempt_check', sql`${table.attempt} BETWEEN 1 AND 10`),
+  check('webhook_delivery_attempts_outcome_check', sql`${table.outcome} IN ('succeeded', 'http_error', 'network_error', 'secret_unavailable')`),
+  check('webhook_delivery_attempts_status_code_check', sql`${table.statusCode} BETWEEN 100 AND 599`),
+  check('webhook_delivery_attempts_elapsed_ms_check', sql`${table.elapsedMs} >= 0`),
+  check('webhook_attempts_outcome_status', sql`
+    (${table.outcome} = 'succeeded' AND ${table.statusCode} IS NOT NULL AND ${table.statusCode} BETWEEN 200 AND 299)
+    OR (${table.outcome} = 'http_error' AND ${table.statusCode} IS NOT NULL AND ${table.statusCode} NOT BETWEEN 200 AND 299)
+    OR (${table.outcome} IN ('network_error', 'secret_unavailable') AND ${table.statusCode} IS NULL)
+  `),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

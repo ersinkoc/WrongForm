@@ -1496,11 +1496,12 @@ interface ThemeTokens {
 - Doğrulama: Bilinen UTF-8 imza örneği, iptal ve çekirdek/tenant yetki sınırı sınandı. Eklenti paketi ve SDK API raporu doğrulandı.
 
 ### P3-T12b3b — Teslim kayıtlarının worker ile işlenmesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T12b3a
-- Referans: §2.11, `06 §6.2`, `07 §5`
+- Referans: §2.11, `06 §6.2`, `07 §5`, ADR 0401
 - Dosyalar: teslim worker'ı ve PostgreSQL deneme kayıtları
 - Kabul kriterleri: İşlem hedefin güncel aboneliğini doğrular. Bir deneme tek işleyici tarafından alınır. Yanıt durumu, süre ve sıradaki deneme zamanı saklanır. Art arda on başarısız deneme teslimi bitirir.
+- Doğrulama: PostgreSQL ve pg-boss ile eşzamanlı çalışma, kayıp kuyruğun yeniden alınması, 503 sonrası aynı gövdeyle 204, değişen hedefin iptali ve onuncu hata sınandı.
 
 ### P3-T12b3c — Teslim geçmişi, tekrar ve otomatik durdurma
 - [ ] Durum

@@ -91,6 +91,7 @@ import { createTenantWorkspaceRoutes } from './services/tenancy/workspace-routes
 import { createTenantWebhookRoutes } from './services/webhooks/settings.js'
 import { createThemeRoutes } from './services/themes/settings.js'
 import { registerWebhookPlanning } from './services/webhooks/planning.js'
+import { startWebhookDeliveryWorker, WebhookDeliveries } from './services/webhooks/delivery.js'
 import { createHttpTelemetry } from './telemetry/http-telemetry.js'
 import type { HttpTelemetry } from './telemetry/http-telemetry.js'
 
@@ -283,6 +284,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries, queue, subscribe,
         report: stage => hookLogger.error({ stage }, 'Event worker operation failed') },
       reportJobFailure: stage => hookLogger.error({ stage }, 'Plugin job failed'),
+      startWebhookDelivery: () => startWebhookDeliveryWorker(new WebhookDeliveries(database, kernel, queue), queue, subscribe,
+        stage => hookLogger.error({ stage }, 'Webhook worker operation failed')),
       startDraftHistory: () => startDraftHistoryWorker(database, queue, config.maintenance?.pruneDraftHistory === true),
       startRespondentRetention: () => startRespondentRetentionWorker(database, queue, config.maintenance?.pruneRespondentRecords === true),
       startUploadStagingCleanup: () => startUploadStagingCleanupWorker(database, queue, storage, reportStagingCleanupFailure),

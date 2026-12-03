@@ -75,6 +75,9 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'webhook.created': v.strictObject({ status: v.literal('paused') }),
   'webhook.updated': v.strictObject({ status: v.enum(['active', 'paused', 'disabled']) }),
   'webhook.archived': v.strictObject({ status: v.literal('archived') }),
+  'webhook.delivery_failed': v.strictObject({
+    deliveryId: nonEmpty, attempt: v.number().int().min(1).max(10), status: v.number().int().min(100).max(599).nullable(),
+  }),
   'link.created': accessLink,
   'link.revoked': accessLink,
   'file.uploaded': file,

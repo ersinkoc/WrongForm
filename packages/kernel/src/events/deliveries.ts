@@ -7,8 +7,8 @@ import { eventEnvelopeSchema } from './catalog.js'
 import { EventAttemptFailed, EventSubscriptionChanged } from './processor.js'
 import type { EventConsumption, EventProcessor } from './processor.js'
 
-const RETRY_DELAYS = [5, 30, 120, 600, 3_600, 21_600, 21_600, 21_600, 21_600] as const
-const attemptSchema = v.number().int().min(1).max(RETRY_DELAYS.length + 1)
+export const eventRetryDelaysSeconds = Object.freeze([5, 30, 120, 600, 3_600, 21_600, 21_600, 21_600, 21_600])
+const attemptSchema = v.number().int().min(1).max(eventRetryDelaysSeconds.length + 1)
 const generationSchema = v.number().int().min(0).max(2_147_483_647)
 const deliveryJob = v.union([
   v.strictObject({ event: eventEnvelopeSchema, generation: generationSchema, attempt: attemptSchema }),
@@ -74,7 +74,7 @@ export class EventDeliveries {
         if (error instanceof EventSubscriptionChanged) {
           result = 'inactive'
         } else if (error instanceof EventAttemptFailed) {
-          const seconds = RETRY_DELAYS[attempt - 1]
+          const seconds = eventRetryDelaysSeconds[attempt - 1]
           status = seconds === undefined ? 'dead' : 'retry_wait'
           nextAttempt = seconds === undefined ? null : new Date(this.now().getTime() + seconds * 1_000).toISOString()
           result = status
