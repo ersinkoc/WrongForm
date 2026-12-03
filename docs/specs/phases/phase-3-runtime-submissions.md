@@ -1269,10 +1269,11 @@ interface ThemeTokens {
 - Doğrulama: Canlı önizlemede filtre ve paylaşılan görünümü yeniden açma 1440 ve 390 pikselde çalışır. Filtre diyaloğunda Axe ihlali bulunmadı.
 
 ### P3-T08e2b — Seçili yanıtlar için yerleşik işlemler
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08e2a, P3-T08d2
-- Referans: §2.7, ADR 0377
-- Kabul kriterleri: Görünen yanıtlar seçilir. Durum, etiket ve atama yetkili kullanıcı için toplu olarak değişir.
+- Referans: §2.7, `07 §4.6`, ADR 0377 ve 0382
+- Kabul kriterleri: Geçerli sayfada yanıtlar seçilir. Durum, etiket ve atama yetkili kullanıcı için toplu olarak değişir. Atanabilir etkin üyeler ada göre bulunur. Filtre ve sayfa değiştiğinde seçim sıfırlanır.
+- Doğrulama: PostgreSQL atama kapsamını ve atomik güncellemeyi, Chromium arama ve hata sonrası tekrar denemeyi doğruladı. 1440 ve 390 pikselde seçim, etiket değişimi ve klavye odağı sınandı. Toplu işlem diyaloğunda Axe ihlali bulunmadı.
 
 ### P3-T08e2c — Eklenti eylemleri, kaldırma ve yeni yanıt bildirimi
 - [ ] Durum

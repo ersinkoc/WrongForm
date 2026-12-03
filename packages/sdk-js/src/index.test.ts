@@ -311,6 +311,25 @@ test('reads tenant-scoped inbox pages with JSON filters and a separate event cur
   }
 })
 
+test('looks up eligible assignees and writes the selected response metadata with tenant and CSRF headers', async () => {
+  const formId = newId('frm')
+  const assigneeId = newId('usr')
+  const directory = { items: [{ id: assigneeId, name: 'Ada Review' }], nextCursor: null }
+  const result = { matched: 1, updated: 1 }
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json(directory)).mockResolvedValueOnce(Response.json(result))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf-fixture' })
+  const signal = new AbortController().signal
+  await expect(client.submissionAssignees(formId, 'Ada Review', 'members-page', signal)).resolves.toEqual(directory)
+  const update = { formId, ids: [newId('sub')], action: 'assign', params: { assigneeId } } as const
+  await expect(client.updateSubmissions(update, signal)).resolves.toEqual(result)
+  const [lookup, mutation] = fetch.mock.calls
+  expect(lookup?.[0]).toBe(`/api/v1/forms/${formId}/submissions/assignees?q=Ada+Review&cursor=members-page`)
+  expect(mutation).toEqual(['/api/v1/submissions/bulk', expect.objectContaining({ method: 'POST', body: JSON.stringify(update), signal })])
+  for (const [, request] of fetch.mock.calls) expect(new Headers(request?.headers).get('x-wf-tenant')).toBe('tnt_fixture')
+  expect(new Headers(mutation?.[1]?.headers).get('x-wf-csrf')).toBe('csrf-fixture')
+})
+
 test('uses tenant scope for an attachment grant and omits credentials when opening the signed file', async () => {
   const file = newId('fil')
   const url = 'https://storage.example.test/private/file'

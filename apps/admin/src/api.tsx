@@ -84,6 +84,7 @@ function errorKey(error: unknown): Message {
     case 'conflict.plugin_not_pending': return 'error.pluginNotPending'
     case 'job.not_found': return 'error.deliveryGone'
     case 'validation.plugin_config': return 'error.pluginConfig'
+    case 'validation.submission_bulk': return 'inbox.bulkRejected'
     case 'conflict.last_owner': return 'error.lastOwner'
     case 'conflict.role_in_use': return 'error.roleInUse'
     case 'conflict.workspace_in_use': return 'error.workspaceInUse'

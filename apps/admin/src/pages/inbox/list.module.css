@@ -33,6 +33,22 @@
   background: color-mix(in srgb, var(--wf-color-primary) 3%, var(--wf-color-surface));
 }
 
+.bulkBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .3rem .6rem;
+  border: 1px solid transparent;
+  border-radius: var(--wf-radius);
+}
+
+.bulkBar[data-selected="true"] {
+  border-color: color-mix(in srgb, var(--wf-color-primary) 20%, var(--wf-color-border));
+  background: color-mix(in srgb, var(--wf-color-primary) 5%, var(--wf-color-surface));
+}
+
 .newStatus.newStatus {
   background: color-mix(in srgb, var(--wf-color-primary) 9%, var(--wf-color-surface));
   color: var(--wf-color-primary);

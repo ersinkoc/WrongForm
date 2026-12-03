@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createInboxActionRoutes, createSessionAuthenticator, createSubmissionBulkRoute } from '@wrongform/server'
+import { createHttpApp, createInboxActionRoutes, createSessionAuthenticator, createSubmissionAssigneesRoute, createSubmissionBulkRoute } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -8,6 +8,9 @@ import { withTestDatabase } from './test-database.js'
 const runInPostgres = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
 const masterKey = Buffer.alloc(32, 215)
 const user = v.object({ user_id: v.string() })
+const assigneesPage = v.strictObject({
+  items: v.array(v.strictObject({ id: v.string(), name: v.string() })), nextCursor: v.string().nullable(),
+})
 
 runInPostgres('applies scoped bulk metadata changes atomically and emits each timeline event once', async () => {
   await withTestDatabase(async ({ pool }) => {
@@ -26,6 +29,30 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
     `, [...ids, tenantId, formId, versionId])
     const [membership] = await pool.query('SELECT user_id FROM core.memberships WHERE tenant_id = $1 AND role_id = $2', [tenantId, roleId])
     const assigneeId = user.parse(membership).user_id
+    const root = v.object({ id: v.string() }).parse((await pool.query('SELECT id FROM core.workspaces WHERE tenant_id = $1', [tenantId]))[0]).id
+    const child = newId('ws')
+    const sibling = newId('ws')
+    await pool.query(`
+      INSERT INTO core.workspaces (id, tenant_id, parent_id, name) VALUES ($1,$3,$4,'Intake'), ($2,$3,NULL,'Support')
+    `, [child, sibling, tenantId, root])
+    await pool.query('UPDATE core.forms SET workspace_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, child])
+    const scopedRole = newId('rol')
+    await pool.query("INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES ($1,$2,'scoped','Scoped', '{}')", [scopedRole, tenantId])
+    const ada = newId('usr')
+    const beren = newId('usr')
+    const cecil = newId('usr')
+    for (const [memberId, name, workspace, userStatus] of [
+      [ada, 'Ada Review', root, 'active'],
+      [beren, 'Beren Review', sibling, 'active'],
+      [cecil, 'Cecil Review', root, 'disabled'],
+    ] as const) {
+      await pool.query("INSERT INTO core.users (id,email,name,status) VALUES ($1,$2,$3,$4)", [memberId, `${memberId}@example.test`, name, userStatus])
+      await pool.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')", [newId('mem'), tenantId, memberId, scopedRole])
+      await pool.query(`
+        INSERT INTO core.workspace_grants (id,tenant_id,workspace_id,principal_type,principal_id,permissions)
+        VALUES ($1,$2,$3,'user',$4, ARRAY['submissions:read'])
+      `, [newId('grt'), tenantId, workspace, memberId])
+    }
     const plugin = 'inbox-fixture'
     await pool.query("INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status) VALUES ($1,'1.0.0','core','{}','installed')", [plugin])
     await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, plugin])
@@ -44,7 +71,7 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: [createSubmissionBulkRoute(kernel), ...createInboxActionRoutes(kernel)],
+        routes: [createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel)],
       })
       const send = (input: object) => app.fetch(new Request('https://forms.example.test/api/v1/submissions/bulk', {
         method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
@@ -52,6 +79,9 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
       }))
       const actionPath = `https://forms.example.test/api/v1/forms/${formId}/inbox-actions`
       const listActions = () => app.fetch(new Request(actionPath, { headers: { cookie } }))
+      const listAssignees = (query: string) => app.fetch(new Request(
+        `https://forms.example.test/api/v1/forms/${formId}/submissions/assignees${query}`, { headers: { cookie } },
+      ))
       const perform = (selection: readonly string[]) => app.fetch(new Request(actionPath + '/' + plugin + '/review', {
         method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
         body: JSON.stringify({ ids: selection, mode: 'single', params: { note: 'Review' } }),
@@ -61,7 +91,19 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
       await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
       expect(await (await listActions()).json()).toEqual({ items: [] })
       expect((await perform(ids.slice(0, 1))).status).toBe(403)
+      expect((await listAssignees('?q=review')).status).toBe(403)
       await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','submissions:edit'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      expect(await (await listAssignees('?q=REVIEW')).json()).toEqual({ items: [{ id: ada, name: 'Ada Review' }], nextCursor: null })
+      const first = assigneesPage.parse(await (await listAssignees('?limit=1')).json())
+      expect(first.items).toHaveLength(1)
+      const cursor = first.nextCursor ?? expect.unreachable('Expected an assignee cursor')
+      expect((await listAssignees(`?q=review&cursor=${cursor}`)).status).toBe(422)
+      const second = assigneesPage.parse(await (await listAssignees(`?limit=1&cursor=${cursor}`)).json())
+      expect(second.nextCursor).toBeNull()
+      expect([...first.items, ...second.items]).toEqual(expect.arrayContaining([{ id: ada, name: 'Ada Review' }, { id: assigneeId, name: 'Editor' }]))
+      for (const memberId of [beren, cecil]) {
+        expect((await send({ ids, action: 'assign', params: { assigneeId: memberId } })).status).toBe(422)
+      }
       expect((await send({ ...status, ids: [ids[0], newId('sub')] })).status).toBe(404)
       expect(await pool.query('SELECT DISTINCT status FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([{ status: 'new' }])
       expect((await send({ ...status, params: { status: 'unavailable' } })).status).toBe(422)
@@ -72,11 +114,11 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
       expect(await (await send(status)).json()).toEqual({ matched: 2, updated: 0 })
       const filter = { field: 'status', op: 'eq', value: 'in_review' }
       expect(await (await send({ filter, action: 'addTags', params: { tags: ['Urgent'] } })).json()).toEqual({ matched: 2, updated: 2 })
-      expect(await (await send({ ids: [ids[0]], action: 'assign', params: { assigneeId } })).json()).toEqual({ matched: 1, updated: 1 })
+      expect(await (await send({ ids: [ids[0]], action: 'assign', params: { assigneeId: ada } })).json()).toEqual({ matched: 1, updated: 1 })
       expect(await (await send({ ids: [ids[0]], action: 'removeTags', params: { tags: ['Urgent'] } })).json()).toEqual({ matched: 1, updated: 1 })
       const stored = await pool.query('SELECT status, tags, assignee_id, "values" FROM core.submissions WHERE tenant_id = $1 ORDER BY number', [tenantId])
       expect(stored).toEqual([
-        { status: 'in_review', tags: [], assignee_id: assigneeId, values: { answer: 'First' } },
+        { status: 'in_review', tags: [], assignee_id: ada, values: { answer: 'First' } },
         { status: 'in_review', tags: ['Urgent'], assignee_id: null, values: { answer: 'Second' } },
       ])
       const latestId = ids.toSorted().at(-1) ?? expect.unreachable('Expected a response')

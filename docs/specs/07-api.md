@@ -397,6 +397,7 @@ Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.1
 | `POST /api/v1/submissions/:id/notes` | `submissions:comment` |
 | `POST /api/v1/submissions/:id/request-changes` | `submissions:edit` — doldurana düzeltme linki |
 | `POST /api/v1/submissions/bulk` | `submissions:edit` — `{ ids \| filter, action, params }` |
+| `GET /api/v1/forms/:id/submissions/assignees` | `submissions:edit` — etkin ve atanabilir üyeler |
 | `GET /api/v1/forms/:id/inbox-actions` | `submissions:read` — etkin ve izinli eylemler |
 | `POST /api/v1/forms/:id/inbox-actions/:pluginId/:actionName` | `submissions:read` ve eylemin izni — `{ ids, mode, params }` |
 | `DELETE /api/v1/submissions/:id` | `submissions:delete` |
@@ -416,6 +417,8 @@ Yanıt listesi `filter`, `sort` ve `columns` sorgu parametrelerinde JSON alır. 
 Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, metadata, ek durumları ve zaman çizelgesiyle döner. `limit` ve `cursor` olay sayfasına uygulanır. Sonraki olay sayfası `nextEventCursor` ile alınır. Dosya bağlantısı mevcut imzalı bağlantı ucundan istenir. Bkz. [ADR 0373](../adr/0373-submission-detail-snapshot.md).
 
 Toplu işlem `formId`, `ids` veya `filter`, `action` ve `params` taşır. Durum, atama ve etiket güncellemeleri en çok 200 eşleşen yanıta tek işlemde uygulanır. Sonuç `matched` ve `updated` sayılarını döner. Bkz. [ADR 0377](../adr/0377-submission-bulk-metadata.md).
+
+Atanabilir üyeler uç noktası, formun çalışma alanında yanıt okuyabilen etkin üyelerin `id` ve `name` alanlarını listeler. İsteğe bağlı `q` ada göre arar, `limit` ve `cursor` sayfalar. Liste ile atama aynı uygunluk koşulunu kullanır. Bkz. [ADR 0382](../adr/0382-inbox-assignee-picker.md).
 
 Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel `If-Match` ile değişen alanları gönderir. Yanıt listesinde `view` görünümün sorgusunu kullanır. İstekle gönderilen `filter`, `sort` veya `columns` aynı ayarın görünüm değerini değiştirir. Bkz. [ADR 0376](../adr/0376-inbox-saved-views.md).
 

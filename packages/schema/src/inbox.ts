@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import { queryFieldSchema, querySchema } from './query.js'
+import type { Cond } from './query.js'
 import { formSchema, formSettingsSchema, pluginIdSchema, textSchema } from './validators.js'
 
 const formIdSchema = v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -55,6 +56,21 @@ export type SubmissionsPage = v.infer<typeof submissionsPageSchema>
 export type SubmissionDetail = v.infer<typeof submissionDetailSchema>
 export type SubmissionEvent = v.infer<typeof submissionEventSchema>
 export type SubmissionAttachment = v.infer<typeof submissionAttachmentSchema>
+
+export const submissionAssigneeIdSchema = v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const submissionAssigneeSchema = v.strictObject({ id: submissionAssigneeIdSchema, name: v.string() })
+export const submissionAssigneesPageSchema = v.strictObject({ items: v.array(submissionAssigneeSchema), nextCursor: v.string().nullable() })
+export const submissionBulkResultSchema = v.strictObject({ matched: v.number().int().nonnegative(), updated: v.number().int().nonnegative() })
+export type SubmissionAssignee = v.infer<typeof submissionAssigneeSchema>
+export type SubmissionBulkResult = v.infer<typeof submissionBulkResultSchema>
+export type SubmissionBulkAction =
+  | { readonly action: 'setStatus'; readonly params: { readonly status: string } }
+  | { readonly action: 'assign'; readonly params: { readonly assigneeId: string | null } }
+  | { readonly action: 'addTags' | 'removeTags'; readonly params: { readonly tags: readonly string[] } }
+export type SubmissionBulkUpdate = { readonly formId: string } & SubmissionBulkAction & (
+  | { readonly ids: readonly string[]; readonly filter?: never }
+  | { readonly filter: Cond; readonly ids?: never }
+)
 
 export const savedViewIdSchema = v.string().regex(/^svw_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const savedViewVisibilitySchema = v.enum(['personal', 'shared'])

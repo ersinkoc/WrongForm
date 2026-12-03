@@ -4,7 +4,7 @@ import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInp
 import { checkStructural, formVersionDiffSchema, migrateSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
-import type { CreateSavedView, PatchSavedView } from '@wrongform/schema/inbox'
+import type { CreateSavedView, PatchSavedView, SubmissionBulkUpdate } from '@wrongform/schema/inbox'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
@@ -37,6 +37,7 @@ export { localeDirection } from '@wrongform/schema'
 export type { Query, QueryField, Cond } from '@wrongform/schema/query'
 export type {
   CreateSavedView, PatchSavedView, SavedView, SavedViewVisibility, QueryKind, SubmissionAttachment, SubmissionDetail, SubmissionEvent, SubmissionListItem, SubmissionQueryField, SubmissionSummary, SubmissionsPage,
+  SubmissionAssignee, SubmissionBulkAction, SubmissionBulkResult, SubmissionBulkUpdate,
 } from '@wrongform/schema/inbox'
 
 export async function parseSubmissionFilter(input: unknown) {
@@ -377,6 +378,18 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async savedViews(formId: string, cursor?: string | null, signal?: AbortSignal) {
       const { savedViewsPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(savedViews(formId), cursor), 'GET', undefined, signal), savedViewsPageSchema)
+    },
+    async submissionAssignees(formId: string, search: string, cursor?: string | null, signal?: AbortSignal) {
+      const query = new URLSearchParams()
+      if (search) query.set('q', search)
+      if (cursor) query.set('cursor', cursor)
+      const path = `${resource('/forms', formId)}/submissions/assignees${query.size ? '?' + query : ''}`
+      const { submissionAssigneesPageSchema } = await import('@wrongform/schema/inbox')
+      return json(send(path, 'GET', undefined, signal), submissionAssigneesPageSchema)
+    },
+    async updateSubmissions(input: SubmissionBulkUpdate, signal?: AbortSignal) {
+      const { submissionBulkResultSchema } = await import('@wrongform/schema/inbox')
+      return create('/submissions/bulk', submissionBulkResultSchema, input, undefined, signal)
     },
     async savedView(formId: string, id: string, signal?: AbortSignal) {
       const { savedViewSchema } = await import('@wrongform/schema/inbox')

@@ -35,6 +35,7 @@ import { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './s
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createSubmissionBulkRoute } from './services/submissions/bulk.js'
+import { createSubmissionAssigneesRoute } from './services/submissions/assignees.js'
 import { createSubmissionDetailRoute } from './services/submissions/detail.js'
 import { createInboxActionRoutes } from './services/submissions/inbox-actions.js'
 import { createSubmissionListRoute } from './services/submissions/list.js'
@@ -317,7 +318,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantSettingsRoutes({ kernel }), ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel),
-          ...createFormRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionBulkRoute(kernel), ...createInboxActionRoutes(kernel), ...createSavedViewRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,
+          ...createFormRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel),
+          createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel),
+          ...createSavedViewRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,
             platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }), ...createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),
           ...createFormPublicationRoutes(kernel), ...createBlockRoutes(kernel), ...createTemplateRoutes(kernel)],
       })

@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { conditionSchema } from '@wrongform/builder-core/query'
-import { can, newId, readTenantPermissions, WfError } from '@wrongform/kernel'
+import { conditionSchema, submissionAssigneeIdSchema, submissionBulkResultSchema as result } from '@wrongform/builder-core/query'
+import { newId, WfError } from '@wrongform/kernel'
 import type { OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionBatchLimit as batchLimit, submissionIdsSchema, submissionIdSchema } from '../../api/schemas/submissions.js'
@@ -9,6 +9,7 @@ import type { HttpRoute } from '../../http/route.js'
 import { withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
+import { eligibleSubmissionAssignees } from './assignees.js'
 import { currentSubmissionQueryCatalog } from './query-catalog.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
 
@@ -22,11 +23,10 @@ const bulkShape = v.strictObject({
 const bulk: v.Schema<v.infer<typeof bulkShape>, unknown, unknown> = bulkShape
   .refine(input => (input.ids === undefined) !== (input.filter === undefined), 'Choose response IDs or a filter.')
 const status = v.strictObject({ status: v.string().min(1).max(64) })
-const assignment = v.strictObject({ assigneeId: v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u).nullable() })
+const assignment = v.strictObject({ assigneeId: submissionAssigneeIdSchema.nullable() })
 const tags = v.array(v.string().trim().min(1).max(64).refine(tag => !tag.includes('\0'), 'Invalid tag.')).max(32)
 const tagParams = v.strictObject({ tags: tags.min(1) })
 const metadata = v.strictObject({ id: submissionIdSchema, status: v.string(), assigneeId: v.string().nullable(), tags: v.array(v.string()) })
-const result = v.strictObject({ matched: v.number().int().nonnegative(), updated: v.number().int().nonnegative() })
 
 type Input = v.infer<typeof bulk>
 type Metadata = v.infer<typeof metadata>
@@ -50,8 +50,8 @@ async function changeFor(tx: SqlExecutor, scope: FormScope, workspaceId: string,
     case 'assign': {
       const { assigneeId } = assignment.parse(input.params)
       if (assigneeId !== null) {
-        const permissions = await readTenantPermissions(tx, assigneeId, scope.tenantId)
-        if (!permissions || !can(permissions, 'submissions:read', { workspaceId })) return invalid('Choose a workspace member who can read responses')
+        const [eligible] = await eligibleSubmissionAssignees(tx, scope.tenantId, workspaceId, { limit: 1, userId: assigneeId })
+        if (!eligible) return invalid('Choose a workspace member who can read responses')
       }
       return item => item.assigneeId === assigneeId ? undefined : { type: 'assigned', data: { assigneeId } }
     }
