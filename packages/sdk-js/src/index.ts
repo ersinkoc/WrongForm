@@ -17,6 +17,8 @@ import type { FormLink, FormRestoreInput, ModelPriceInput, TenantAiSelection } f
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant, WrongformFieldIssue } from './schemas.js'
 import { formThemeOptions, scopedThemeCss, themePage, themeRecord } from './themes.js'
 import type { ThemeInput, ThemeUpdate } from './themes.js'
+import { issuedWebhook, webhookPage, webhookSettings } from './webhook-settings.js'
+import type { WebhookInput, WebhookUpdate } from './webhook-settings.js'
 
 interface BlockWrite {
   readonly name: string
@@ -27,6 +29,9 @@ interface BlockWrite {
 export type { RespondentBootstrap, RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, RespondentSubmissionReceipt, RespondentVerification, VerificationChannel } from './respondent-schemas.js'
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantSmtpSettings } from './schemas.js'
+export { webhookEventTypes } from '@wrongform/schema'
+export type { WebhookEventType } from '@wrongform/schema'
+export type { WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
 export { modelPriceInputSchema, tenantAiSelectionSchema } from './schemas.js'
@@ -153,7 +158,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const csrf = method !== 'GET' && !respondent ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
-    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|files|registry|ai|themes)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|files|registry|ai|themes|webhooks)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const response = await request(respondent || path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
@@ -516,6 +521,15 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     platformDeliveries: (cursor?: string | null, signal?: AbortSignal) => json(send(jobsPage('dead', cursor), 'GET', undefined, signal), platformDeliveriesSchema),
     async retryPlatformDelivery(id: string) { await send(`${resource(platformJobs, id)}/retry`, 'POST') },
     members: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/members', cursor), 'GET', undefined, signal), managementPages.members),
+    webhooks: (archived: boolean, cursor?: string | null, signal?: AbortSignal) => {
+      const query = new URLSearchParams({ ...(archived && { archived: 'true' }), ...(cursor && { cursor }) })
+      return json(send(query.size ? `/webhooks?${query}` : '/webhooks', 'GET', undefined, signal), webhookPage)
+    },
+    webhook: (id: string, signal?: AbortSignal) => revision(send(resource('/webhooks', id), 'GET', undefined, signal), webhookSettings),
+    createWebhook: (input: WebhookInput, key: string) =>
+      revision(send('/webhooks', 'POST', input, undefined, { headers: { 'Idempotency-Key': key } }), issuedWebhook),
+    updateWebhook: (id: string, input: WebhookUpdate, etag: string) => update(resource('/webhooks', id), webhookSettings, input, etag),
+    archiveWebhook: (id: string, etag: string) => remove(resource('/webhooks', id), etag),
     member: (id: string, signal?: AbortSignal) => revision(send(resource('/members', id), 'GET', undefined, signal), member),
     inviteMember: (input: { email: string; roleId: string }, key?: string) => create('/members', invitationSchema, input, key),
     updateMember: (id: string, input: { roleId: string }, etag: string) => update(resource('/members', id), member, input, etag),

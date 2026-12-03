@@ -1528,10 +1528,25 @@ interface ThemeTokens {
 
 ### P3-T12c — Webhook yönetim ekranı
 - [ ] Durum
-- Bağımlılık: P3-T12b
+- Bağımlılık: P3-T12c1, P3-T12c2
 - Referans: §2.11, `07 §5`
 - Dosyalar: `apps/admin/src/pages/settings/webhooks/*`, SDK istemci yöntemleri ve admin çevirileri
 - Kabul kriterleri: Yetkili kullanıcı endpoint ayarlarını, teslim listesini, hata durumunu ve yeniden gönderimi klavyeyle yönetir.
+
+### P3-T12c1 — Webhook uç noktalarını düzenle
+- [x] Durum
+- Bağımlılık: P3-T12b
+- Referans: §2.11, `07 §5.1`, ADR 0396
+- Dosyalar: kuruluş ayarında endpoint listesi ve düzenleyici, SDK istemcisi, çeviriler
+- Kabul kriterleri: Etkin ve arşivli endpoint'ler listelenir. Klavyeyle HTTPS hedefi, olaylar ve form kapsamı seçilir. Oluşturma anahtarını kopyaladıktan sonra etkinleştirme yapılabilir. Revizyon çakışması ekrandan yeniden okunur.
+- Doğrulama: Chromium, form ve olay seçimini, anahtarı gösterme ve kapatmayı, etkinleştirme ile revizyon yenilemeyi sınadı. Canlı yerel örnek 390 ve 1440 pikselde axe ihlalsiz çalıştı.
+
+### P3-T12c2 — Teslim geçmişi, denemeler ve yeniden gönderme ekranı
+- [ ] Durum
+- Bağımlılık: P3-T12c1
+- Referans: §2.11, `07 §5.1`, ADR 0403
+- Dosyalar: teslim listesi, deneme ayrıntısı, tekrar onayı ve tarayıcı doğrulaması
+- Kabul kriterleri: Durum ve yanıt kodu küçük ekranda okunur. Bitmiş teslimi tekrar kuyruğa alma, klavyeyle onaylanır. Sır ve ham gövde görüntülenmez.
 
 ### P3-T12d — Özel ağda yetkili webhook hedefleri
 - [?] Durum

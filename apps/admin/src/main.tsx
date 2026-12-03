@@ -1,7 +1,7 @@
 import { I18nProvider } from '@oxog/i18n-react'
 import { WrongformApiError } from '@wrongform/sdk'
 import type { AccountProfile } from '@wrongform/sdk'
-import { BuildingIcon, Button, FileIcon, FolderIcon, GridIcon, LayersIcon, MailIcon, NumberIcon, PulseIcon, setStyleNonce, ShieldIcon, UsersIcon } from '@wrongform/ui'
+import { BuildingIcon, Button, FileIcon, FolderIcon, GridIcon, LayersIcon, MailIcon, NumberIcon, PulseIcon, setStyleNonce, ShieldIcon, ToggleIcon, UsersIcon } from '@wrongform/ui'
 import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
 import type { ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -12,7 +12,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { afterLogin, formBuilderPattern, formDetailsPattern, formInboxPattern, formsPath, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, themesPath, useRoute } from './router.js'
+import { afterLogin, formBuilderPattern, formDetailsPattern, formInboxPattern, formsPath, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, themesPath, useRoute, webhooksPath } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
 import { WorkspaceEntry } from './pages/auth/workspace-entry.js'
@@ -28,6 +28,7 @@ const Invitation = lazy(() => import('./pages/auth/invitation.js'))
 const Security = lazy(() => import('./pages/auth/totp.js'))
 const Organization = lazy(() => import('./pages/settings/organization.js'))
 const OrganizationAi = lazy(() => import('./pages/settings/ai.js'))
+const Webhooks = lazy(() => import('./pages/settings/webhooks/index.js'))
 const Notifications = lazy(() => import('./pages/settings/notifications.js'))
 const Themes = lazy(() => import('./pages/settings/themes/index.js'))
 const Plugins = lazy(() => import('./pages/settings/plugins.js'))
@@ -60,6 +61,7 @@ const pages: readonly ProtectedPage[] = [
   { path: '/admin/settings/notifications', label: 'navigation.notifications', component: Notifications, group: 'organization', icon: MailIcon, permission: 'plugins:manage' },
   { path: themesPath, label: 'navigation.themes', component: Themes, group: 'organization', icon: LayersIcon, permission: 'themes:manage' },
   { path: '/admin/settings/ai', label: 'navigation.ai', component: OrganizationAi, group: 'organization', icon: PulseIcon, permission: 'tenant:read' },
+  { path: webhooksPath, label: 'navigation.webhooks', component: Webhooks, group: 'organization', icon: ToggleIcon, permission: 'webhooks:manage' },
   { path: '/admin/settings/members', label: 'navigation.members', component: Members, group: 'organization', icon: UsersIcon, permission: 'members:manage' },
   { path: '/admin/settings/roles', label: 'navigation.roles', component: Roles, group: 'organization', icon: ShieldIcon, permission: 'roles:manage' },
   { path: '/admin/settings/workspaces', label: 'navigation.workspaces', component: Workspaces, group: 'organization', icon: FolderIcon, permission: 'workspaces:manage' },

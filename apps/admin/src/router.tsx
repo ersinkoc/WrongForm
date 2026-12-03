@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { ComponentPropsWithRef } from 'react'
 
 export const homePath = '/admin/'
+export const webhooksPath = '/admin/settings/webhooks'
 export const formsPath = '/admin/forms'
 export const themesPath = '/admin/settings/themes'
 export const formDetailsPattern = `${formsPath}/:formId`
