@@ -1,0 +1,85 @@
+import { sql } from 'drizzle-orm'
+import { bigint, check, foreignKey, index, integer, text, unique } from 'drizzle-orm/pg-core'
+import { accessLinks } from './access-links.js'
+import { forms, formVersions } from './builder.js'
+import { bytea, citext, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+import { respondentSessions } from './respondent.js'
+
+export const submissions = core.table('submissions', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  formId: text('form_id').notNull(),
+  formVersionId: text('form_version_id').notNull(),
+  number: bigint('number', { mode: 'number' }).notNull(),
+  linkId: text('link_id'),
+  sessionId: text('session_id'),
+  status: text('status').notNull().default('new'),
+  values: jsonObject('values').notNull(),
+  encryptedValues: bytea('encrypted_values'),
+  keyVersion: integer('key_version'),
+  meta: jsonObject('meta').notNull(),
+  respondentEmail: citext('respondent_email'),
+  tags: text('tags').array().notNull().default(sql`'{}'`),
+  assigneeId: text('assignee_id'),
+  editTokenHash: text('edit_token_hash'),
+  editTokenExpiresAt: timestamptz('edit_token_expires_at'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+  deletedAt: timestamptz('deleted_at'),
+  anonymizedAt: timestamptz('anonymized_at'),
+}, table => [
+  check('submissions_id_check', sql`${table.id} ~ '^sub_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('submissions_number_check', sql`${table.number} BETWEEN 1 AND 9007199254740991`),
+  check('submissions_status_check', sql`${table.status} <> ''`),
+  check('submissions_values_check', sql`jsonb_typeof(${table.values}) = 'object'`),
+  check('submissions_meta_check', sql`jsonb_typeof(${table.meta}) = 'object'`),
+  check('submissions_edit_token_hash_check', sql`${table.editTokenHash} ~ '^[0-9a-f]{64}$'`),
+  check('submissions_edit_token_check', sql`(${table.editTokenHash} IS NULL) = (${table.editTokenExpiresAt} IS NULL)`),
+  check('submissions_encryption_check', sql`(${table.encryptedValues} IS NULL) = (${table.keyVersion} IS NULL)
+    AND (${table.keyVersion} IS NULL OR ${table.keyVersion} > 0)`),
+  unique('submissions_form_id_number_key').on(table.formId, table.number),
+  unique('submissions_tenant_id_id_key').on(table.tenantId, table.id),
+  unique('submissions_edit_token_hash_key').on(table.editTokenHash),
+  foreignKey({ name: 'submissions_version_fkey', columns: [table.tenantId, table.formId, table.formVersionId],
+    foreignColumns: [formVersions.tenantId, formVersions.formId, formVersions.id] }),
+  foreignKey({ name: 'submissions_link_fkey', columns: [table.tenantId, table.formId, table.linkId],
+    foreignColumns: [accessLinks.tenantId, accessLinks.formId, accessLinks.id] }),
+  foreignKey({ name: 'submissions_session_fkey', columns: [table.tenantId, table.sessionId],
+    foreignColumns: [respondentSessions.tenantId, respondentSessions.id] }),
+  index('submissions_form_created_idx').on(table.tenantId, table.formId, table.createdAt.desc()),
+  index('submissions_form_status_idx').on(table.tenantId, table.formId, table.status),
+  index('submissions_email_idx').on(table.tenantId, table.respondentEmail),
+  index('submissions_values_idx').using('gin', table.values.op('jsonb_path_ops')),
+  index('submissions_tags_idx').using('gin', table.tags),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const formSubmissionCounters = core.table('form_submission_counters', {
+  formId: text('form_id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  lastNumber: bigint('last_number', { mode: 'number' }).notNull(),
+}, table => [
+  check('form_submission_counters_last_number_check', sql`${table.lastNumber} BETWEEN 1 AND 9007199254740991`),
+  foreignKey({ name: 'form_submission_counters_form_fkey', columns: [table.tenantId, table.formId],
+    foreignColumns: [forms.tenantId, forms.id] }),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const submissionEvents = core.table('submission_events', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  submissionId: text('submission_id').notNull(),
+  type: text('type').notNull(),
+  actor: jsonObject('actor').notNull(),
+  data: jsonObject('data').notNull().default({}),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+}, table => [
+  check('submission_events_id_check', sql`${table.id} ~ '^evt_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('submission_events_type_check', sql`${table.type} <> ''`),
+  check('submission_events_actor_check', sql`jsonb_typeof(${table.actor}) = 'object'`),
+  check('submission_events_data_check', sql`jsonb_typeof(${table.data}) = 'object'`),
+  foreignKey({ name: 'submission_events_submission_fkey', columns: [table.tenantId, table.submissionId],
+    foreignColumns: [submissions.tenantId, submissions.id] }),
+  index('submission_events_timeline_idx').on(table.tenantId, table.submissionId, table.createdAt, table.id),
+  tenantPolicy(table.tenantId),
+]).enableRLS()

@@ -1018,11 +1018,43 @@ interface ThemeTokens {
 
 ### P3-T07 — Submit hattı
 - [ ] Durum
-- Bağımlılık: P3-T03, P3-T05
+- Bağımlılık: P3-T07a, P3-T07b, P3-T07c, P3-T07d, P3-T07e
 - Referans: §2.5, `05 §9.6, §10`
 - Dosyalar: `apps/server/src/services/submissions/submit.ts`, migration (submissions, form_submission_counters, submission_events)
 - İş: §2.5'in 12 adımı, uzak validator'ları sunucuda yeniden çalıştırma, sayfa ulaşılabilirliğinin sunucuda yeniden hesaplanması, limitler (kilitlerle), confirmation değerlendirme, edit token.
 - Kabul kriterleri: **Güvenlik testleri:** istemcinin gizli alana yazdığı değer saklanmaz; ulaşılamayan sayfanın alanı saklanmaz; başka oturumun dosya id'si reddedilir; `onePer: 'verifiedEmail'` eş zamanlı iki gönderimde birini reddeder. P95 < 300 ms (100 alan, dosyasız).
+
+### P3-T07a — Yanıt ve olay kayıtları
+- [x] Durum
+- Bağımlılık: P3-T03, P3-T05
+- Referans: §2.5, `03 §6`, ADR 0361
+- Dosyalar: `0041_submissions.sql`, Drizzle şeması ve PostgreSQL testleri
+- Kabul kriterleri: Yanıt yayın sürümüne bağlanır. Sıra numarası formda benzersizdir. Olaylar yanıtla aynı tenant kapsamındadır. Uygulama rolü başka tenant'ın kayıtlarını göremez.
+- Doğrulama: 14 hedef PostgreSQL, Drizzle ve migration testi, 47 çekirdek tablonun RLS denetimi ve SDK API raporu geçti. Eşzamanlı dört yazma ardışık ve benzersiz numara aldı.
+
+### P3-T07b — Sunucuda yanıt ayrıştırma ve doğrulama
+- [ ] Durum
+- Bağımlılık: P3-T07a
+- Referans: §2.4, §2.5, `05 §9.6, §10`
+- Kabul kriterleri: Sunucu görünür, etkin ve ulaşılabilir değerleri aynı yayın motoruyla çıkarır. Uzak validator ve kancalar yeniden uygulanır. Honeypot ve minimum süre sessizce ret verir.
+
+### P3-T07c — Atomik gönderim, limit ve dosya bağlama
+- [ ] Durum
+- Bağımlılık: P3-T07b
+- Referans: §2.5, `07 §4.5`
+- Kabul kriterleri: Sıra, `onePer`, limit, dosya sahibi, kalıcı yanıt ve olay aynı işlemde güncellenir. Paralel aynı doğrulanmış e-posta sınırı korunur. Başka oturumun dosyası reddedilir. Dosyasız 100 alan ölçümü P95 < 300 ms.
+
+### P3-T07d — Formu gönderme ve onay ekranı
+- [ ] Durum
+- Bağımlılık: P3-T07c
+- Referans: §2.5, `07 §4.5`
+- Kabul kriterleri: Mobil ve masaüstü dolduran, hatayı alanın yanında görür ve geçerli yanıtla onay ekranına ulaşır. İlk başarılı yanıtta numara, onay ve yapılandırılmış düzenleme token'ı alınabilir.
+
+### P3-T07e — Kaydedilen yanıtın taslağı
+- [ ] Durum
+- Bağımlılık: P3-T07c
+- Referans: §2.5, ADR 0360
+- Kabul kriterleri: Onaylanan kapsamda yalnız başarılı yanıtın oturum taslağı aynı işlemde kaldırılır. Başarısız gönderimin taslağı erişilebilir kalır.
 
 ### P3-T08 — Gelen kutusu
 - [ ] Durum

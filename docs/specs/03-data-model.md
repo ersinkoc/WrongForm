@@ -348,14 +348,23 @@ core.submissions (
   edit_token_hash text, edit_token_expires_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz, anonymized_at timestamptz,
-  UNIQUE (form_id, number)
+  UNIQUE (form_id, number), UNIQUE (tenant_id, id), UNIQUE (edit_token_hash),
+  FOREIGN KEY (tenant_id, form_id, form_version_id) REFERENCES core.form_versions (tenant_id, form_id, id),
+  FOREIGN KEY (tenant_id, form_id, link_id) REFERENCES core.access_links (tenant_id, form_id, id),
+  FOREIGN KEY (tenant_id, session_id) REFERENCES core.respondent_sessions (tenant_id, id)
 )
-core.form_submission_counters ( form_id text PK, tenant_id text NOT NULL, last_number bigint NOT NULL )
+core.form_submission_counters (
+  form_id text PK, tenant_id text NOT NULL, last_number bigint NOT NULL,
+  FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
+)
 core.submission_events (
-  id text PK, tenant_id text NOT NULL, submission_id text NOT NULL REFERENCES core.submissions,
+  id text PK, tenant_id text NOT NULL, submission_id text NOT NULL,
   type text NOT NULL,                  -- created|edited|status_changed|assigned|tagged|note|document_generated|...
-  actor jsonb NOT NULL, data jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now()
+  actor jsonb NOT NULL, data jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id, submission_id) REFERENCES core.submissions (tenant_id, id)
 )
+-- Sıra numaraları 1 ile Number.MAX_SAFE_INTEGER arasındadır.
+-- Uygulama rolü üç tabloyu okuyup ekler ve yalnız sayaç numarasını günceller.
 core.saved_views (
   id text PK, tenant_id text NOT NULL, form_id text NOT NULL, owner_id text,  -- NULL = paylaşılan
   name text NOT NULL, query jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
