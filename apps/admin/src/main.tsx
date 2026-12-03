@@ -35,6 +35,7 @@ const Domains = lazy(() => import('./pages/settings/domains/index.js'))
 const Datasets = lazy(() => import('./pages/settings/datasets/index.js'))
 const Plugins = lazy(() => import('./pages/settings/plugins.js'))
 const Audit = lazy(() => import('./pages/settings/audit.js'))
+const Privacy = lazy(() => import('./pages/settings/privacy/index.js'))
 const Members = lazy(() => import('./pages/settings/members.js'))
 const Roles = lazy(() => import('./pages/settings/roles.js'))
 const Workspaces = lazy(() => import('./pages/settings/workspaces.js'))
@@ -71,6 +72,7 @@ const pages: readonly ProtectedPage[] = [
   { path: '/admin/settings/workspaces', label: 'navigation.workspaces', component: Workspaces, group: 'organization', icon: FolderIcon, permission: 'workspaces:manage' },
   { path: '/admin/settings/api-keys', label: 'navigation.apiKeys', component: ApiKeys, group: 'organization', icon: NumberIcon, permission: 'apikeys:manage' },
   { path: '/admin/settings/plugins', label: 'navigation.plugins', component: Plugins, group: 'organization', icon: LayersIcon, permission: 'plugins:read' },
+  { path: '/admin/settings/privacy', label: 'navigation.privacy', component: Privacy, group: 'organization', icon: ShieldIcon, permission: 'gdpr:manage' },
   { path: '/admin/settings/audit', label: 'navigation.audit', component: Audit, group: 'organization', icon: FileIcon, permission: 'audit:read' },
   { path: platformHomePath, label: 'navigation.home', group: 'platform', icon: GridIcon },
   { path: '/admin/platform/tenants', label: 'navigation.platform', component: PlatformTenants, group: 'platform', icon: BuildingIcon },

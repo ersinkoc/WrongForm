@@ -496,6 +496,8 @@ Kişisel veri talep kaydı `id`, `kind`, `status`, `createdAt` ve `completedAt` 
 
 Tamamlanan erişim paketinin indirme adresi API ile aynı origin’de ve yalnız ilgili talebin rotasındadır. Her indirme güncel kuruluş yetkisini, özel dosya ilişkisini, imzayı ve tamamlanmadan başlayan yedi günlük erişim penceresini denetler. Geçersiz veya süresi bitmiş paket `404` döner. İndirme ve bağlantı yanıtları özel ve önbelleksizdir. Bkz. [ADR 0465](../adr/0465-authorized-privacy-download.md).
 
+Kuruluş panelindeki `/admin/settings/privacy` sayfası kuruluş kapsamındaki `gdpr:manage` yetkisiyle açılır. Erişim ve silme talepleri kaydedilebilir. Geçmiş, e-posta adresini göstermeden talep türünü, zamanını, referansını ve durumunu listeler. Erişim işlemi buradan başlatılır ve tamamlandığında ZIP indirilebilir. Silme talebi inceleme kaydı olarak görünür. Bkz. [ADR 0466](../adr/0466-organization-privacy-ui.md).
+
 Düzeltme isteği, yanıtın gönderim sırasında doğrulanan e-postasıyla sınırlıdır. Not 1–2.000 karakterdir. Alan listesi 1–200 farklı yayımlanmış düzenlenebilir üst düzey anahtar ya da tüm alanları ifade eden `null` değerini alır. Teslim kuyruklanır. Adres ve düzenleme kanıtı yanıtta bulunmaz. Aynı anahtar ve gövde tek istek oluşturur. Geçerli alıcı yoksa `409 conflict.correction_recipient` döner.
 
 Kuruluş panelinde veri setleri `/admin/settings/datasets` yolunda görünür. Oluşturma, kolon ve satır kimliği tanımlamayı içerir. İlk yüklemeden sonra ad düzenlenebilir. Arşiv ve geri açma güncel revizyonu kullanır. Satırlar sekmesi etkin sürümü gösterir, CSV ve JSON dosyasını kip seçimiyle yükler ve başarıda sayfayı yeniler. [ADR 0416](../adr/0416-dataset-management-ui.md).

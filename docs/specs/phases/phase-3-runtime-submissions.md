@@ -2391,10 +2391,12 @@ interface ThemeTokens {
 - Doğrulama: 90 birim ve üç PostgreSQL testi geçti. Yetki iptali, kuruluş sınırı, süre, imza ve bayt aralığı sınandı. Canlı Docker önizlemesi oturumlu istekle örnek ZIP’i `200` olarak verdi ve oturumsuz isteği `401` ile karşıladı. `pnpm verify --maxWorkers=2` 2079 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T17d — Kuruluş gizlilik ekranından kayıt ve çıktı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T17c
-- Referans: §2.16, `07 §4.6`
-- Kabul kriterleri: Yetkili, gizlilik ekranından talep kaydeder, durumunu izler ve erişim paketini indirir. Mobil tarayıcı ve izin senaryoları doğrulanır.
+- Referans: §2.16, `07 §4.6`, ADR 0466
+- Dosyalar: kuruluş ayarları gizlilik sayfası, yetkili gezinme, TR/EN metinler ve Chromium
+- Kabul kriterleri: Yetkili, gizlilik ekranından talep kaydeder, durumunu izler ve erişim paketini indirir. Sayfalı geçmiş e-posta adresini göstermez. Hata, biten süre ve boş geçmiş kullanıcıya açıklanır. Mobil tarayıcı ve izin senaryoları doğrulanır.
+- Doğrulama: İki Chromium ve 31 SDK testi geçti. 390 piksel canlı Docker ekranından talep kaydı, kuyruğun tamamlanması ve gerçek ZIP indirme çalıştı. Dialog ve sayfa WCAG denetimleri geçti, yatay taşma oluşmadı. Yetkisiz oturumda sayfa açılmadı. `pnpm verify --maxWorkers=2` 2081 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T17e — Onaylı anonimleştirmeyi uygula
 - [ ] Durum
