@@ -42,3 +42,24 @@ test('uses the general format for an explicitly configured country without listi
   expect(addressField.pluginDependencies?.(germany, custom)).toEqual(['locale-en'])
   expect(availableAddresses(addressField.propsSchema.parse({}), custom).map(entry => entry.country)).toEqual(['TR'])
 })
+
+test('validates structured addresses with the same pinned choices and preserves legacy text', () => {
+  const structured = localeFieldData([{ pluginId: 'locale-tr', contribution: { country: 'TR', printTemplate: '{city} / {region}', fields: [
+    { key: 'region', label: { tr: 'İl' }, required: true, choices: { kind: 'list', options: [
+      { value: '06', label: { tr: 'Ankara' } }, { value: '34', label: { tr: 'İstanbul' } },
+    ] } },
+    { key: 'city', label: { tr: 'İlçe' }, required: true, choices: { kind: 'dependent', parent: 'region', byValue: {
+      '06': [{ value: '06-cankaya', label: { tr: 'Çankaya' } }], '34': [{ value: '34-kadikoy', label: { tr: 'Kadıköy' } }],
+    } } },
+  ] } }])
+  const validate = (value: { region: string; city: string }, useAddressOptions?: true) => addressField.validate?.(
+    { country: 'TR', line1: 'Örnek Sokak', ...value }, { countries: [], ...(useAddressOptions && { useAddressOptions }) },
+    { locale: 'tr', now: '2026-01-01T00:00:00Z', path: [], expressionProps: {}, fieldData: structured },
+  )
+  expect(validate({ region: '34', city: '34-kadikoy' }, true)).toEqual([])
+  expect(validate({ region: '34', city: '06-cankaya' }, true)).toMatchObject([{ code: 'core-fields.address_option', path: ['city'] }])
+  expect(validate({ region: '70', city: '34-kadikoy' }, true)).toMatchObject([
+    { code: 'core-fields.address_option', path: ['region'] }, { code: 'core-fields.address_option', path: ['city'] },
+  ])
+  expect(validate({ region: 'İstanbul', city: 'Kadıköy' })).toEqual([])
+})

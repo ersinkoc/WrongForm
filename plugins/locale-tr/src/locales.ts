@@ -1,4 +1,5 @@
 import type { AddressFormatDef, LocaleRegistry, PhoneMetaDef } from '@wrongform/plugin-sdk/client'
+import { districtsByProvince, provinceOptions } from './province-options.js'
 
 const address: AddressFormatDef = {
   country: 'TR',
@@ -6,8 +7,9 @@ const address: AddressFormatDef = {
     { key: 'neighborhood', label: { en: 'Neighborhood or village', tr: 'Mahalle veya köy' }, required: true },
     { key: 'line1', label: { en: 'Street address', tr: 'Cadde, sokak ve bina no' }, required: true },
     { key: 'line2', label: { en: 'Apartment or floor', tr: 'Daire, kat veya ek adres' }, required: false },
-    { key: 'region', label: { en: 'Province', tr: 'İl' }, required: true, dataSource: 'locale-tr/provinces' },
-    { key: 'city', label: { en: 'District', tr: 'İlçe' }, required: true, dataSource: 'locale-tr/districts' },
+    { key: 'region', label: { en: 'Province', tr: 'İl' }, required: true, dataSource: 'locale-tr/provinces', choices: { kind: 'list', options: provinceOptions } },
+    { key: 'city', label: { en: 'District', tr: 'İlçe' }, required: true, dataSource: 'locale-tr/districts',
+      choices: { kind: 'dependent', parent: 'region', byValue: districtsByProvince } },
     { key: 'postalCode', label: { en: 'Postal code', tr: 'Posta kodu' }, required: true, pattern: '^[0-9]{5}$' },
   ],
   printTemplate: '{neighborhood}\n{line1}\n{line2}\n{postalCode} {city} / {region}',

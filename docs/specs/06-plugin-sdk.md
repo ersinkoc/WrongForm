@@ -607,9 +607,12 @@ Varsayılan `db: 'memory'` her kernel örneğine ayrı tenant config ve KV sakla
 ## 11. Yerelleştirme katkıları
 
 ```ts
+type AddressChoices =
+  | { kind: 'list'; options: readonly Option[] }
+  | { kind: 'dependent'; parent: string; byValue: Readonly<Record<string, readonly Option[]>> }
 interface AddressFormatDef {
   country: string                           // ISO 3166-1 alpha-2
-  fields: Array<{ key: 'line1' | 'line2' | 'city' | 'region' | 'postalCode' | string; label: Text; required: boolean; dataSource?: string; pattern?: string }>
+  fields: Array<{ key: 'line1' | 'line2' | 'city' | 'region' | 'postalCode' | string; label: Text; required: boolean; dataSource?: string; pattern?: string; choices?: AddressChoices }>
   printTemplate: string                     // '{line1}\n{line2}\n{postalCode} {city}/{region}'
 }
 interface PhoneMetaDef { country: string; callingCode: string; nationalPattern: string; example: string; nationalPrefix?: string }
@@ -618,6 +621,8 @@ interface PhoneMetaDef { country: string; callingCode: string; nationalPattern: 
 Alan normalizasyonu, alan doğrulaması ve React renderer host'un etkin kayıtlardan hazırladığı `fieldData` bağlamını alabilir. Motor bu kaydı WFX'e açmaz. `fieldData.locales` SDK'nın çözümlediği telefon ve adres metadatasını taşır. `addressMetadata(fieldData)` etkin ülke biçimlerini ve katkı eklentisinin kimliğini verir. Bakanlık, belediye veya dağıtım veri kaynakları katkının ayrı sağlayıcısından gelir. Bir ülke için önce etkin `locale-<ülke>` katkısı, sonra `locale-en`, sonra alfabetik eklenti kimliği seçilir. Bkz. [ADR 0223](../adr/0223-field-locale-metadata.md).
 
 `locale-tr/provinces` iki basamaklı il kodlarını, `locale-tr/districts` ise `province` parametresine ait sabit ilçe kodlarını döndürür. İlçe değerinde il kodu bulunduğundan aynı ilçe adı farklı illerde ayrı seçenektir. Kaynaklar paket içindeki JSON’dan çalışır. `locale-tr`, Türkiye adres biçimi ve `+90` telefon planıyla varsayılan İngilizce kayıtların önüne geçer. Bkz. [ADR 0419](../adr/0419-turkish-address-phone-catalog.md).
+
+Çevrimdışı, sürümü kilitli seçenekler `choices` ile adres biçimine eklenebilir. Bağlı seçenek, aynı biçimde kendisinden önce tanımlı bir düz listeye ve geçerli ebeveyn seçenek kodlarına başvurur. Sağlayıcı, bu listeleri varsa ayrı veri kaynağı katkısıyla ortak veriden üretir. Bkz. [ADR 0422](../adr/0422-pinned-address-options.md).
 
 Alan tanımı `pluginDependencies(props, fieldData)` ile kullandığı etkin katkıların eklenti kimliklerini bildirir. Yayın bu kimlikleri sürüm kilidine ekler. `check` alan yoluna bağlı bir kod ve isteğe bağlı mesaj döndürebilir.
 

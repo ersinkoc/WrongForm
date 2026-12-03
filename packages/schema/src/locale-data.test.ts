@@ -36,3 +36,19 @@ test('loads one valid address format per active country without affecting phone 
   expect(phoneMetadata(resolved)).toEqual({})
   expect(addressMetadata({ locales: { phone: {} } })).toEqual({})
 })
+
+test('loads bounded address choices and rejects unknown or forward parent bindings', () => {
+  const region = { key: 'region', required: true, label: { en: 'Province' }, choices: { kind: 'list', options: [
+    { value: '06', label: { tr: 'Ankara' } }, { value: '34', label: { tr: 'İstanbul' } },
+  ] } }
+  const city = { key: 'city', required: true, label: { en: 'District' }, choices: { kind: 'dependent', parent: 'region', byValue: {
+    '06': [{ value: '06-cankaya', label: { tr: 'Çankaya' } }], '34': [{ value: '34-kadikoy', label: { tr: 'Kadıköy' } }],
+  } } }
+  const resolve = (fields: unknown[]) => addressMetadata(localeFieldData([{ pluginId: 'locale-tr', contribution: {
+    country: 'TR', printTemplate: '{city}, {region}', fields,
+  } }]))
+  expect(resolve([region, city]).TR?.fields[1]?.choices).toEqual(city.choices)
+  expect(resolve([city, region]).TR).toBeUndefined()
+  expect(resolve([region, { ...city, choices: { ...city.choices, byValue: { '99': city.choices.byValue['34'] } } }]).TR).toBeUndefined()
+  expect(resolve([{ ...region, choices: { ...region.choices, options: [region.choices.options[0], region.choices.options[0]] } }, city]).TR).toBeUndefined()
+})

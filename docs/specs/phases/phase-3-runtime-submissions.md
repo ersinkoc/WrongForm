@@ -1974,10 +1974,24 @@ interface ThemeTokens {
 
 ### P3-T18d — Adres denetiminde bağlı seçenekler
 - [ ] Durum
-- Bağımlılık: P3-T18a1, P3-T18b2
-- Referans: §2.17, `06 §11`, `07 §4.5`
-- Dosyalar: adres alanı, yayımlanmış seçenek erişimi, Chromium ve sunucu doğrulaması
+- Bağımlılık: P3-T18d1, P3-T18d2
+- Referans: §2.17, `06 §11`, `07 §4.5`, ADR 0422
 - Kabul kriterleri: ABD eyalet seçimi ve TR il → ilçe ilişkisi yayımlanmış formda çalışır. Ülke veya il değiştiğinde artık geçerli olmayan seçim temizlenir.
+
+### P3-T18d1 — Kilitli adres seçenekleri ve ortak alan doğrulaması
+- [x] Durum
+- Bağımlılık: P3-T18a1, P3-T18b2
+- Referans: `04 §4`, `06 §11`, ADR 0422
+- Dosyalar: locale metadata şeması ve SDK, ülke kaynakları, adres alanı doğrulaması
+- Kabul kriterleri: Kararlı seçenekler sunucu ve tarayıcı tarafından sürümü kilitli aynı ülke katkısından okunur. Yanlış ilçe-il ilişkisi doğru bileşen yolunda reddedilir, mevcut serbest metin adresleri davranışlarını korur.
+- Doğrulama: Dört dosyada 11 hedef test, iki ülke eklentisinin conformance denetimi ve SDK API raporu geçti. `pnpm verify --maxWorkers=2` 1999 başarılı, 221 isteğe bağlı test atlandı.
+
+### P3-T18d2 — Düzenleyici, mobil adres denetimi ve gönderim
+- [ ] Durum
+- Bağımlılık: P3-T18d1
+- Referans: `04 §4`, `06 §11`, `07 §4.5`, ADR 0422
+- Dosyalar: adres denetimi, düzenleyici ayarı ve tarayıcı testi, PostgreSQL gönderim denemesi
+- Kabul kriterleri: Yeni adres alanlarında seçenekler önerilir, düzenleyici eski alanlarda elle etkinleştirmeyi destekler. Klavyeyle il ve ilçe seçilir. İl değişince ilçe, ülke değişince önceki ülke bilgileri temizlenir. Gönderimde kod, ekranda etiket görünür.
 
 ### P3-T18e — İsteğe bağlı uzak kimlik doğrulaması
 - [?] Durum

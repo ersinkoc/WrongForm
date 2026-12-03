@@ -1,11 +1,12 @@
 import { v } from '@oxog/vld'
 import { addressMetadata, addressSchema, defineFieldType, matchSafePattern, resolveText } from '@wrongform/plugin-sdk/client'
-import type { Address, FieldData } from '@wrongform/plugin-sdk/client'
+import type { Address, AddressChoices, FieldData } from '@wrongform/plugin-sdk/client'
 
 const countryCode = v.string().regex(/^[A-Z]{2}$/u)
 const propsSchema = v.strictObject({
   country: countryCode.meta({ 'x-wrongform-ui': 'address-country' }).exactOptional(),
   countries: v.array(countryCode).meta({ 'x-wrongform-ui': 'address-country-list' }).default([]),
+  useAddressOptions: v.boolean().exactOptional(),
 })
 const parts = ['line1', 'line2', 'city', 'region', 'postalCode'] as const
 type AddressPart = typeof parts[number]
@@ -19,6 +20,12 @@ export function addressPart(address: Address | null, key: string): string {
   if (corePart(key)) return address?.[key] ?? ''
   const extra = address?.extra
   return extra && Object.hasOwn(extra, key) ? extra[key] ?? '' : ''
+}
+
+export function addressChoices(choices: AddressChoices, address: Address | null) {
+  if (choices.kind === 'list') return choices.options
+  const parent = addressPart(address, choices.parent)
+  return Object.hasOwn(choices.byValue, parent) ? choices.byValue[parent] ?? [] : []
 }
 
 export function editAddress(address: Address | null, country: string, key: string, value: string): Address {
@@ -81,12 +88,17 @@ export const addressField = defineFieldType<AddressProps, Address>({
       message: { en: 'Choose an allowed address country.', tr: 'İzin verilen bir adres ülkesi seç.' } }]
     return format.fields.flatMap(part => {
       const answer = addressPart(value, part.key).trim()
+      const invalidOption = Boolean(answer && props.useAddressOptions && part.choices
+        && !addressChoices(part.choices, value).some(option => option.value === answer))
       const invalid = answer ? part.pattern !== undefined && !matchSafePattern(answer, part.pattern).matched : part.required
-      if (!invalid) return []
+      if (!invalid && !invalidOption) return []
       const en = resolveText(part.label, 'en', 'tr') || part.key
       const tr = resolveText(part.label, 'tr', 'en') || part.key
-      return [{ code: 'core-fields.address_component', path: corePart(part.key) ? [part.key] : ['extra', part.key],
-        message: { en: `Enter a valid value for ${en}.`, tr: `${tr} için geçerli bir değer gir.` } }]
+      const path = corePart(part.key) ? [part.key] : ['extra', part.key]
+      return invalidOption ? [{ code: 'core-fields.address_option', path,
+        message: { en: `Choose an available option for ${en}.`, tr: `${tr} için listeden geçerli bir seçenek seç.` } }]
+        : [{ code: 'core-fields.address_component', path,
+          message: { en: `Enter a valid value for ${en}.`, tr: `${tr} için geçerli bir değer gir.` } }]
     })
   },
   ai: { description: 'Postal address with regional fields from enabled country formats. Can use a fixed country or a list of allowed countries.' },
