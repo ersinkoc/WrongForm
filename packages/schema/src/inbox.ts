@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { queryFieldSchema, querySchema } from './query.js'
+import { queryFieldSchema, querySchema, querySelectionShape } from './query.js'
 import type { Cond } from './query.js'
 import { latestSubmissionNumberSchema } from './response-notice.js'
 import { formSchema, formSettingsSchema, pluginIdSchema, textSchema } from './validators.js'
@@ -124,12 +124,13 @@ export type SavedViewVisibility = v.infer<typeof savedViewVisibilitySchema>
 export const exportIdSchema = v.string().regex(/^exp_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const exportFormats = ['csv', 'json', 'xlsx', 'zip'] as const
 export const exportFormatSchema = v.enum(exportFormats)
-export const exportQuerySchema = querySchema.omit({ sort: true }).extend({
-  ids: submissionIdsSchema.exactOptional(),
+const exportOptions = {
   repeat: v.enum(['rows', 'tables']).exactOptional(),
   bom: v.boolean().exactOptional(),
   includeFiles: v.boolean().exactOptional(),
-})
+}
+export const scheduledExportQuerySchema = v.strictObject({ ...querySelectionShape, ...exportOptions })
+export const exportQuerySchema = querySchema.omit({ sort: true }).extend({ ids: submissionIdsSchema.exactOptional(), ...exportOptions })
 export const responseExportRequestSchema = exportQuerySchema.extend({ format: exportFormatSchema })
   .refine(({ format, includeFiles }) => includeFiles !== true || format === 'zip', 'Choose ZIP to include attachments.')
   .refine(({ format, repeat }) => repeat !== 'tables' || format === 'xlsx' || format === 'zip', 'Choose XLSX or ZIP to get separate repeat tables.')
@@ -150,3 +151,32 @@ export type ResponseExportRequest = v.infer<typeof responseExportRequestSchema>
 export type ResponseExport = v.infer<typeof responseExportSchema>
 export type ResponseExportsPage = v.infer<typeof responseExportsPageSchema>
 export type ExportFormat = v.infer<typeof exportFormatSchema>
+
+export const exportScheduleIdSchema = v.string().regex(/^esc_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const scheduleName = v.string().trim().min(1).max(120).refine(value => !value.includes('\0'), 'Invalid schedule name.')
+const scheduleCron = v.string().trim().max(120).regex(/^[\w*?,/#L-]+(?:[ \t]+[\w*?,/#L-]+){4}$/u)
+const scheduleZone = v.string().trim().max(80).regex(/^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)*$/u)
+const scheduleRecipients = v.array(submissionAssigneeIdSchema).min(1).max(20)
+  .refine(ids => new Set(ids).size === ids.length, 'Choose distinct recipients.')
+const exportScheduleFields = {
+  name: scheduleName, cron: scheduleCron, timeZone: scheduleZone, format: exportFormatSchema,
+  query: scheduledExportQuerySchema, recipientIds: scheduleRecipients,
+}
+export const createExportScheduleSchema = v.strictObject({ ...exportScheduleFields, enabled: v.boolean().exactOptional() })
+const exportSchedulePatch = v.strictObject({
+  name: scheduleName.exactOptional(), cron: scheduleCron.exactOptional(), timeZone: scheduleZone.exactOptional(),
+  format: exportFormatSchema.exactOptional(), query: scheduledExportQuerySchema.exactOptional(),
+  recipientIds: scheduleRecipients.exactOptional(), enabled: v.boolean().exactOptional(),
+})
+export const patchExportScheduleSchema: v.Schema<v.infer<typeof exportSchedulePatch>, unknown, unknown> = exportSchedulePatch
+  .refine(input => Object.keys(input).length > 0, 'Choose at least one schedule setting.')
+export const exportScheduleSchema = v.strictObject({
+  ...exportScheduleFields, id: exportScheduleIdSchema, formId: formIdSchema, enabled: v.boolean(), nextAt: v.iso.datetime().nullable(),
+  lastRunAt: v.iso.datetime().nullable(), lastQueuedCount: v.number().int().min(0).max(20).nullable(), lastFailureCode: v.string().nullable(),
+  revision: v.number().int().positive().max(Number.MAX_SAFE_INTEGER), createdAt: v.iso.datetime(), updatedAt: v.iso.datetime(),
+})
+export const exportSchedulesPageSchema = v.strictObject({ items: v.array(exportScheduleSchema), nextCursor: v.string().nullable() })
+export type CreateExportSchedule = v.infer<typeof createExportScheduleSchema>
+export type PatchExportSchedule = v.infer<typeof patchExportScheduleSchema>
+export type ExportSchedule = v.infer<typeof exportScheduleSchema>
+export type ExportSchedulesPage = v.infer<typeof exportSchedulesPageSchema>

@@ -1548,10 +1548,24 @@ interface ThemeTokens {
 
 ### P3-T10c3a3 — Program ayarları ve yönetim ekranı
 - [ ] Durum
-- Bağımlılık: P3-T10c3a2
+- Bağımlılık: P3-T10c3a3a, P3-T10c3a3b
 - Referans: §2.9, `07 §4.6`, ADR 0443
-- Dosyalar: HTTP, JS SDK, yönetim kontrolleri ve tarayıcı senaryosu
 - Kabul kriterleri: Kullanıcı alıcı ve zaman seçerek programı oluşturur, değiştirir, durdurur ve sonraki çalışmayı görür.
+
+### P3-T10c3a3a — Program ayarları ve alıcı dizini API'si
+- [x] Durum
+- Bağımlılık: P3-T10c3a2
+- Referans: §2.9, `07 §4.6`, ADR 0446
+- Dosyalar: ortak şemalar, HTTP, JS SDK, gerçek PostgreSQL ve SDK testleri
+- Kabul kriterleri: Sahip oturumu programı listeler, oluşturur, günceller ve durdurur. İstemci uygun alıcıları arayabilir. Eski revizyon ve başka kimliğin isteği reddedilir.
+- Doğrulama: PostgreSQL sahip ve alıcı kapsamını, idempotency, güncel revizyonla durdurup başlatmayı ve denetim olaylarını sınadı. Çalışan örnekte Türkçe istemci haftalık program oluşturdu. 28 hedefli test geçti. `pnpm verify --maxWorkers=2` 2043 başarılı, 228 isteğe bağlı test atlandı.
+
+### P3-T10c3a3b — Gelen kutusundan program yönetimi
+- [ ] Durum
+- Bağımlılık: P3-T10c3a3a
+- Referans: §2.9, `07 §4.6`, ADR 0443
+- Dosyalar: yönetim kontrolleri, çeviriler ve tarayıcı senaryosu
+- Kabul kriterleri: Gelen kutusu gün ve saat seçimini, yetkili alıcı listesini, sonraki çalışmayı ve durdurup yeniden başlatmayı sunar.
 
 ### P3-T10c3b — Süresi dolan özel çıktı nesnesinin temizliği
 - [?] Durum

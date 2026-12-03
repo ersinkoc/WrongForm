@@ -448,3 +448,39 @@ test('creates and downloads a response export within the configured tenant origi
   expect(headers.get('x-wf-tenant')).toBe('tnt_fixture')
   expect(fetch).toHaveBeenCalledTimes(6)
 })
+
+test('creates, reads and pauses an export schedule with the active tenant and revision', async () => {
+  const formId = newId('frm')
+  const id = newId('esc')
+  const user = newId('usr')
+  const when = '2026-03-16T12:15:00Z'
+  const input = { name: 'Daily results', cron: '30 9 * * *', timeZone: 'Europe/Tallinn',
+    format: 'xlsx' as const, query: { columns: ['number' as const] }, recipientIds: [user] }
+  const record = { ...input, id, formId, enabled: true, nextAt: when, lastRunAt: null, lastFailureCode: null,
+    lastQueuedCount: null, revision: 1, createdAt: when, updatedAt: when }
+  const paused = { ...record, enabled: false, nextAt: null, revision: 2 }
+  const directory = { items: [{ id: user, name: 'Ada Review' }], nextCursor: null }
+  const etag = '"' + 'a'.repeat(64) + '"'
+  const updatedTag = '"' + 'b'.repeat(64) + '"'
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json(directory))
+    .mockResolvedValueOnce(Response.json(record, { status: 201, headers: { etag } }))
+    .mockResolvedValueOnce(Response.json({ items: [record], nextCursor: null }))
+    .mockResolvedValueOnce(Response.json(record, { headers: { etag } }))
+    .mockResolvedValueOnce(Response.json(paused, { headers: { etag: updatedTag } }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf-fixture' })
+  const signal = new AbortController().signal
+  const collection = `/api/v1/forms/${formId}/export-schedules`
+  await expect(client.exportScheduleRecipients(formId, 'Ada Review', 'recipient-page', signal)).resolves.toEqual(directory)
+  await expect(client.createExportSchedule(formId, input, 'schedule-fixture', signal)).resolves.toEqual({ value: record, etag })
+  await expect(client.exportSchedules(formId, 'schedule-page', signal)).resolves.toEqual({ items: [record], nextCursor: null })
+  await expect(client.exportSchedule(formId, id, signal)).resolves.toEqual({ value: record, etag })
+  await expect(client.updateExportSchedule(formId, id, { enabled: false }, etag, signal)).resolves.toEqual({ value: paused, etag: updatedTag })
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    `${collection}/recipients?q=Ada+Review&cursor=recipient-page`, collection, `${collection}?cursor=schedule-page`, `${collection}/${id}`, `${collection}/${id}`,
+  ])
+  const headers = fetch.mock.calls.map(([, request]) => new Headers(request?.headers))
+  expect(headers[1]?.get('idempotency-key')).toBe('schedule-fixture')
+  expect(headers[4]?.get('if-match')).toBe(etag)
+  expect(headers[4]?.get('x-wf-csrf')).toBe('csrf-fixture')
+  for (const [, request] of fetch.mock.calls) expect(request?.signal).toBe(signal)
+})

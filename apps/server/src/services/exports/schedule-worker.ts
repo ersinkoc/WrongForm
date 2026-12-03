@@ -1,13 +1,12 @@
 import { v } from '@oxog/vld'
-import { responseExportRequestSchema } from '@wrongform/builder-core/query'
+import { exportScheduleIdSchema, responseExportRequestSchema, submissionAssigneeIdSchema } from '@wrongform/builder-core/query'
 import { tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { CronScheduleClock, DatabasePools, PluginJobQueue, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
 import { enqueueResponseExport, planResponseExport } from './export-request.js'
 import { requireExportJobAccess } from './job-access.js'
 
-const scheduleId = v.string().regex(/^esc_[0-9A-HJKMNP-TV-Z]{26}$/u)
-const userId = v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u)
-const due = v.strictObject({ tenantId: tenantIdSchema, id: scheduleId, nextAt: v.date() })
+const userId = submissionAssigneeIdSchema
+const due = v.strictObject({ tenantId: tenantIdSchema, id: exportScheduleIdSchema, nextAt: v.date() })
 const storedSchedule = v.strictObject({
   formId: v.string(), createdBy: userId, cron: v.string(), timeZone: v.string(), format: v.string(), query: v.record(v.unknown()),
   recipientIds: v.array(userId).min(1).max(20),

@@ -9,7 +9,7 @@ import type { HttpRoute } from '../../http/route.js'
 import { withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
-import { eligibleSubmissionAssignees } from './assignees.js'
+import { eligibleSubmissionMembers } from './assignees.js'
 import { currentSubmissionQueryCatalog } from './query-catalog.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
 
@@ -50,7 +50,7 @@ async function changeFor(tx: SqlExecutor, scope: FormScope, workspaceId: string,
     case 'assign': {
       const { assigneeId } = assignment.parse(input.params)
       if (assigneeId !== null) {
-        const [eligible] = await eligibleSubmissionAssignees(tx, scope.tenantId, workspaceId, { limit: 1, userId: assigneeId })
+        const [eligible] = await eligibleSubmissionMembers(tx, scope.tenantId, workspaceId, { limit: 1, userIds: [assigneeId], permissions: ['submissions:read'] })
         if (!eligible) return invalid('Choose a workspace member who can read responses')
       }
       return item => item.assigneeId === assigneeId ? undefined : { type: 'assigned', data: { assigneeId } }

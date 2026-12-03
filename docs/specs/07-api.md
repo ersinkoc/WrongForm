@@ -467,6 +467,9 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/exports/:id` | Aynı izinler — kendi işinin durumu |
 | `GET /api/v1/exports/:id/url` | Aynı izinler — hazır dosya için beş dakikalık `{ url, expiresAt }` |
 | `GET /api/v1/exports/:id/download` | Aynı izinler ve `exp`, `sig` — özel dosya gövdesi, tek `bytes` aralığı |
+| `GET/POST /api/v1/forms/:id/export-schedules` | `submissions:read` ve `submissions:export` ile kullanıcı oturumu, sahibin programları |
+| `GET/PATCH /api/v1/forms/:id/export-schedules/:scheduleId` | Aynı izinler ve program sahibi. PATCH için `If-Match` |
+| `GET /api/v1/forms/:id/export-schedules/recipients` | Aynı izinler ve kullanıcı oturumu, etkin ve iki izne de sahip üyeler |
 | `GET /api/v1/files/:id/url` | Formun çalışma alanında `submissions:read` — gönderi ekine beş dakikalık `{ url, expiresAt }`, isteğe bağlı `?disposition=inline` |
 | `GET/HEAD /files/:id?exp&sig` | İmzalı adres — güncel `clean` dosya, `GET` için tek `bytes` aralığı |
 | `POST /api/v1/gdpr-requests` | `gdpr:manage` — `{ kind, email }` |
@@ -488,6 +491,8 @@ Yanıt listesi `latestNumber` ile okuma başlangıcındaki son form sıra numara
 Dışa aktarma isteği `{ id, status: 'queued' }` döndürür. `Idempotency-Key` ile tekrar istek aynı kimliği verir. `ids` ve `filter` birlikte kullanılabilir, yanıt her iki seçimi de karşılar. `repeat: 'tables'` ZIP ve XLSX için, `includeFiles` ZIP için geçerlidir. Durum sonucu `{ id, formId, format, status, processedCount, rowCount, failureCode, createdAt, completedAt, expiresAt }` alanlarını taşır. Liste aynı durum nesnelerini ve `nextCursor`, `formats` alanlarını döndürür. Kullanılabilir biçimler etkin depoya, biçim eklentisine ve form yayınına bağlıdır. Dosya adresi aynı origin'e aittir ve indirmede isteyen kimliği, güncel form izinleri, imza ve dosya süresi denetlenir. Bkz. [ADR 0440](../adr/0440-response-export-api.md).
 
 Gelen kutusundaki Dışa aktar denetimi geçerli filtreyi veya seçili yanıtları ve isteğe bağlı görünen kolonları taşır. Dialog etkin biçimleri, iş geçmişini, işlenen yanıt sayısını ve hazır dosya bağlantısını sunar. `/admin/forms/:id/submissions?export=:exportId` formun ilgili işini açar. Bkz. [ADR 0441](../adr/0441-inbox-export-controls.md). Hazır iş, gelen kutusunda açık oturuma bildirilir. Etkin e-posta kanalı bulunan isteyen kullanıcının hesap adresine aynı iş bağlantısı iletilir. Bkz. [ADR 0442](../adr/0442-export-ready-notices.md).
+
+Program oluşturma `{ name, cron, timeZone, format, query, recipientIds, enabled }` alır. `enabled` belirtilmezse program etkin başlar. `query` manuel export ile aynı sorgu seçeneklerini kabul eder. Sabit yanıt kimlikleri bu sorguda kullanılamaz. Alıcı dizini `q`, `cursor` ve `limit` ile `{ id, name }` kayıtlarını sayfalar. Etkin program `nextAt` verir. Program sonucu ayrıca `id`, `formId`, `lastRunAt`, `lastQueuedCount`, `lastFailureCode`, `revision`, `createdAt` ve `updatedAt` alanlarını taşır. Oluşturma `Idempotency-Key` ile tekrar edilebilir. Kayıt GET, POST ve PATCH yanıtları `ETag` döndürür. PATCH en az bir ayar alır. Programı durdurmak `nextAt` değerini kaldırır, geçmişi korur. Etkinleştirme ve zaman ayarı değişikliği bir sonraki çalışmayı hesaplar. Bkz. [ADR 0446](../adr/0446-export-schedule-api.md).
 
 Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, metadata, ek durumları ve zaman çizelgesiyle döner. `limit` ve `cursor` olay sayfasına uygulanır. Sonraki olay sayfası `nextEventCursor` ile alınır. Dosya bağlantısı mevcut imzalı bağlantı ucundan istenir. Bkz. [ADR 0373](../adr/0373-submission-detail-snapshot.md).
 

@@ -109,6 +109,7 @@ export { prepareExportSelection } from './services/exports/response-selection.js
 export { renderResponseExport } from './services/exports/render-output.js'
 export { createExportScheduleDispatcher } from './services/exports/schedule-worker.js'
 export { registerResponseExportNotice } from './services/exports/ready-notice.js'
+export { createExportScheduleRoutes } from './services/exports/schedule-routes.js'
 export { createResponseExportRoutes } from './services/exports/export-routes.js'
 export { createResponseExportJob } from './services/exports/response-job.js'
 export { registerResponseExportRequests, startResponseExportWorker } from './services/exports/response-worker.js'

@@ -96,9 +96,6 @@ const sort: v.Schema<{ field: QueryField; dir: 'asc' | 'desc' }[], unknown, unkn
 const columns: v.Schema<QueryField[], unknown, unknown> = v.array(field).max(500)
   .refine(items => new Set(items).size === items.length, 'Expected distinct column fields.')
 
-export const querySchema = v.strictObject({
-  filter: conditionSchema.exactOptional(),
-  sort: sort.exactOptional(),
-  columns: columns.exactOptional(),
-})
+export const querySelectionShape = { filter: conditionSchema.exactOptional(), columns: columns.exactOptional() }
+export const querySchema = v.strictObject({ ...querySelectionShape, sort: sort.exactOptional() })
 export type Query = v.infer<typeof querySchema>

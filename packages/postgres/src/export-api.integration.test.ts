@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { createApiKeyToken, createIdentitySessions, createWrongformKernel, emptySchema, eventEnvelopeSchema, EventProcessor, newId, runCoreMigrations, WfError } from '@wrongform/kernel'
 import {
-  createFileAccessRoutes, createFormEmailRenderer, createHttpApp, createLocalStorage, createResponseExportJob, createResponseExportRoutes, createTenantAuthenticator, registerResponseExportNotice, sessionCookies,
+  createExportScheduleRoutes, createFileAccessRoutes, createFormEmailRenderer, createHttpApp, createLocalStorage, createResponseExportJob, createResponseExportRoutes, createTenantAuthenticator, registerResponseExportNotice, sessionCookies,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
+import { PostgresJobQueue } from './pg-boss.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -16,7 +17,7 @@ const fileLink = v.object({ url: v.string(), expiresAt: v.string() })
 const everyExportPermission = ['submissions:read', 'submissions:export']
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads only an authenticated requester’s current, signed export', { timeout: 20_000 }, async () => {
-  await withTestDatabase(async ({ pool }) => {
+  await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 63)
     const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
@@ -55,7 +56,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, publicUrl: origin, authenticate: createTenantAuthenticator({ database, sessions,
           resolvePermissions: authorization.resolvePermissions }) },
-        routes: [...createResponseExportRoutes(options), ...createFileAccessRoutes(options)] })
+        routes: [...createResponseExportRoutes(options), ...createFileAccessRoutes(options),
+          ...createExportScheduleRoutes({ kernel, clock: new PostgresJobQueue(url, () => {}), storageAvailable: true })] })
       const job = createResponseExportJob({ database, kernel, storage, progress: true, report: () => expect.unreachable('Export cleanup failure') })
       const headers = { origin, cookie, 'x-wf-csrf': csrfToken }
       const request = (path: string, scope: Record<string, string> = headers, body?: object, key?: string) => app.fetch(new Request(new URL(path, origin), {
@@ -150,6 +152,45 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
         VALUES ($1,$2,'Exporter',$3,$4,$5::text[],$6)`, [apiId, tenantId, api.prefix, api.digest, everyExportPermission, owner])
       const apiHeaders = { authorization: `Bearer ${api.token}` }
       expect((await request(status, apiHeaders)).status).toBe(404)
+      const schedules = `/api/v1/forms/${formId}/export-schedules`
+      expect((await request(schedules, apiHeaders)).status).toBe(403)
+      expect(await (await request(schedules + '/recipients?q=edit')).json()).toEqual({ items: [{ id: owner, name: 'Editor' }], nextCursor: null })
+      const scheduleInput = { name: 'Daily report', cron: '30 9 * * *', timeZone: 'Europe/Tallinn',
+        format: 'csv', query: { columns: ['number'] }, recipientIds: [owner] }
+      for (const invalid of [{ cron: '@daily' }, { timeZone: 'Wrong/Zone' }, { recipientIds: [owner, owner] },
+        { recipientIds: [newId('usr')] }, { query: { ids: [id] } }]) {
+        expect((await request(schedules, headers, { ...scheduleInput, ...invalid })).status).toBe(422)
+      }
+      const createdSchedule = await request(schedules, headers, scheduleInput, 'daily-fixture')
+      expect(createdSchedule.status).toBe(201)
+      const schedule = accepted.parse(await createdSchedule.json())
+      const schedulePath = `${schedules}/${schedule.id}`
+      expect(await (await request(schedules, headers, scheduleInput, 'daily-fixture')).json()).toMatchObject(schedule)
+      expect(await (await request(schedules)).json()).toMatchObject({ items: [schedule], nextCursor: null })
+      const fetchedSchedule = await request(schedulePath)
+      const tag = fetchedSchedule.headers.get('etag') ?? expect.unreachable('Missing schedule revision')
+      expect(await fetchedSchedule.json()).toMatchObject({ ...scheduleInput, enabled: true, nextAt: expect.any(String), revision: 1 })
+      const patchSchedule = (input: object, etag: string) => app.fetch(new Request(new URL(schedulePath, origin), {
+        method: 'PATCH', headers: { ...headers, 'content-type': 'application/json', 'if-match': etag }, body: JSON.stringify(input),
+      }))
+      const peer = newId('usr')
+      await pool.query("INSERT INTO core.users (id,email,name) VALUES ($1,'peer@example.test','Peer')", [peer])
+      await pool.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')",
+        [newId('mem'), tenantId, peer, roleId])
+      const peerSession = await sessions.issue(peer, { mfaSatisfied: false })
+      await sessions.switchTenant(peerSession, tenantId)
+      const peerHeaders = { cookie: sessionCookies(peerSession).map(value => value.split(';', 1)[0]).join('; ') }
+      expect((await request(schedulePath, peerHeaders)).status).toBe(404)
+      expect(await (await request(schedules, peerHeaders)).json()).toEqual({ items: [], nextCursor: null })
+      const paused = await patchSchedule({ enabled: false }, tag)
+      expect(paused.status).toBe(200)
+      expect(await paused.json()).toMatchObject({ enabled: false, nextAt: null, revision: 2 })
+      expect((await patchSchedule({ enabled: true }, tag)).status).toBe(409)
+      const resumed = await patchSchedule({ enabled: true, name: 'Morning report' }, paused.headers.get('etag') ?? '')
+      expect(resumed.status).toBe(200)
+      expect(await resumed.json()).toMatchObject({ name: 'Morning report', enabled: true, nextAt: expect.any(String), revision: 3 })
+      expect(await pool.query(`SELECT type FROM core.outbox WHERE tenant_id = $1 AND payload#>>'{subject,id}' = $2 ORDER BY occurred_at,id`,
+        [tenantId, schedule.id])).toEqual([{ type: 'export.schedule_created' }, { type: 'export.schedule_updated' }, { type: 'export.schedule_updated' }])
       const apiCreated = await request(collection, apiHeaders, input, 'api-export-fixture')
       expect(apiCreated.status).toBe(202)
       const own = accepted.parse(await apiCreated.json())
@@ -170,6 +211,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       const otherSession = await sessions.issue(owner, { mfaSatisfied: false })
       await sessions.switchTenant(otherSession, other)
       const switched = { cookie: sessionCookies(otherSession).map(value => value.split(';', 1)[0]).join('; ') }
+      expect((await request(schedulePath, switched)).status).toBe(404)
       expect((await request(status, switched)).status).toBe(404)
       expect((await request(link.url, switched)).status).toBe(404)
     } finally { await realKernel.stop(); await rm(root, { recursive: true, force: true }) }

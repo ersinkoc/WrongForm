@@ -4,7 +4,7 @@ import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInp
 import { checkStructural, formVersionDiffSchema, migrateSchema, responseNoticeSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
-import type { CreateSavedView, InboxActionDescriptor, InboxActionInput, PatchSavedView, ResponseExportRequest, SubmissionBulkUpdate } from '@wrongform/schema/inbox'
+import type { CreateExportSchedule, CreateSavedView, InboxActionDescriptor, InboxActionInput, PatchExportSchedule, PatchSavedView, ResponseExportRequest, SubmissionBulkUpdate } from '@wrongform/schema/inbox'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
@@ -59,6 +59,7 @@ export type {
   SubmissionAssignee, SubmissionBulkAction, SubmissionBulkResult, SubmissionBulkUpdate,
   InboxActionDescriptor, InboxActionInput, InboxActionMode, InboxActionResult,
   NotificationDeliveryStatus, SubmissionNotifications, ExportFormat, ResponseExport, ResponseExportRequest, ResponseExportsPage,
+  CreateExportSchedule, PatchExportSchedule, ExportSchedule, ExportSchedulesPage,
 } from '@wrongform/schema/inbox'
 
 export async function parseSubmissionFilter(input: unknown) {
@@ -346,6 +347,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     openPrivateFile(send(resource(path, fileId) + '/url', 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
   const savedViews = (formId: string) => `${resource('/forms', formId)}/views`
   const formExports = (formId: string) => `${resource('/forms', formId)}/exports`
+  const formExportSchedules = (formId: string) => `${resource('/forms', formId)}/export-schedules`
   async function responseExportLink(id: string, signal?: AbortSignal) {
     const path = resource('/exports', id)
     const { responseExportLinkSchema } = await import('@wrongform/schema/inbox')
@@ -478,6 +480,30 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async downloadResponseExport(id: string, signal?: AbortSignal) {
       const { url } = await responseExportLink(id, signal)
       return send(url.slice('/api/v1'.length), 'GET', undefined, signal, { headers: { Accept: 'application/octet-stream' } })
+    },
+    async exportSchedules(formId: string, cursor?: string | null, signal?: AbortSignal) {
+      const { exportSchedulesPageSchema } = await import('@wrongform/schema/inbox')
+      return json(send(withCursor(formExportSchedules(formId), cursor), 'GET', undefined, signal), exportSchedulesPageSchema)
+    },
+    async exportSchedule(formId: string, id: string, signal?: AbortSignal) {
+      const { exportScheduleSchema } = await import('@wrongform/schema/inbox')
+      return revision(send(resource(formExportSchedules(formId), id), 'GET', undefined, signal), exportScheduleSchema)
+    },
+    async createExportSchedule(formId: string, input: CreateExportSchedule, key: string, signal?: AbortSignal) {
+      const { exportScheduleSchema } = await import('@wrongform/schema/inbox')
+      return revision(send(formExportSchedules(formId), 'POST', input, signal, { headers: { 'Idempotency-Key': key } }), exportScheduleSchema)
+    },
+    async updateExportSchedule(formId: string, id: string, input: PatchExportSchedule, etag: string, signal?: AbortSignal) {
+      const { exportScheduleSchema } = await import('@wrongform/schema/inbox')
+      return update(resource(formExportSchedules(formId), id), exportScheduleSchema, input, etag, signal)
+    },
+    async exportScheduleRecipients(formId: string, search: string, cursor?: string | null, signal?: AbortSignal) {
+      const query = new URLSearchParams()
+      if (search) query.set('q', search)
+      if (cursor) query.set('cursor', cursor)
+      const path = `${formExportSchedules(formId)}/recipients${query.size ? '?' + query : ''}`
+      const { submissionAssigneesPageSchema } = await import('@wrongform/schema/inbox')
+      return json(send(path, 'GET', undefined, signal), submissionAssigneesPageSchema)
     },
     async savedViews(formId: string, cursor?: string | null, signal?: AbortSignal) {
       const { savedViewsPageSchema } = await import('@wrongform/schema/inbox')

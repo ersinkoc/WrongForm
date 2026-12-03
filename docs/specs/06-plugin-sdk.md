@@ -334,6 +334,8 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `file.uploaded` / `file.scan_requested` / `file.accepted` / `file.rejected` | file | `{ ownerType, ownerId, mime, size }` | 3 |
 | `core.export_requested` | export | `{}` | 3 |
 | `export.completed` | export | `{ fileId, rowCount }` | 3 |
+| `export.schedule_created` | export_schedule | `{ enabled }` | 3 |
+| `export.schedule_updated` | export_schedule | `{ enabled }` | 3 |
 | `export.schedule_fired` | export_schedule | `{ queuedCount, failureCode }` | 3 |
 | `webhook.delivery_failed` | webhook | `{ deliveryId, attempt, status }` | 3 |
 | `webhook.redelivery_requested` | webhook | `{ deliveryId, replayOf }` | 3 |
