@@ -406,6 +406,8 @@ Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.1
 | `GET/POST/PATCH/DELETE /api/v1/webhooks`, `GET /webhooks/:id/deliveries`, `POST /deliveries/:id/redeliver` | `webhooks:manage` |
 | `GET/POST/PATCH/DELETE /api/v1/datasets`, `PUT /datasets/:id/rows` (CSV veya JSON) | `datasets:manage` |
 
+Yanıt listesi `filter`, `sort` ve `columns` sorgu parametrelerinde JSON alır. Özet, seçilen kolonların sınırlı önizleme değerleri, son kullanılan yayın alan kataloğu ve `nextCursor` ile döner. İmleç, form ve geçerli filtre ve sıralama bağlamındaki son yanıtı işaret eder. Bkz. [ADR 0372](../adr/0372-submission-inbox-pages.md).
+
 ### 4.7 Belgeler (Faz 4)
 
 | Metot ve yol | İzin |

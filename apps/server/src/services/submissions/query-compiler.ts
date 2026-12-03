@@ -91,7 +91,7 @@ function compileLeaf(condition: Leaf, column: Expression, bind: Bind): string {
       if (!supportedText(key) || (typeof item === 'string' && !supportedText(item))) return invalidQuery(field, op)
       return item
     })
-    const json = bind(encoded) + '::jsonb'
+    const json = bind(encoded) + '::text::jsonb'
     return kind === 'tags' ? `ARRAY(SELECT jsonb_array_elements_text(${json}))` : json
   }
 
@@ -155,12 +155,13 @@ export function compileSubmissionQuery(input: Query, catalog: ReadonlyMap<QueryF
   }
   for (const field of input.columns ?? []) lookup(field, 'columns')
   const where = input.filter ? condition(input.filter) : 'TRUE'
-  const sort = (input.sort?.length ? input.sort : [{ field: 'createdAt', dir: 'desc' }] as const).map(({ field, dir }) => {
+  const orderKeys = (input.sort?.length ? input.sort : [{ field: 'createdAt', dir: 'desc' }] as const).map(({ field, dir }) => {
     const { sql, kind } = column(field, 'sort')
     if (!scalarKind(kind)) return invalidQuery(field, 'sort')
-    return `${sql} ${dir === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`
+    return { field, sql, dir }
   })
-  return { where, orderBy: [...sort, 's.id DESC'].join(', '), parameters, columns: input.columns }
+  const orderBy = [...orderKeys.map(({ sql, dir }) => `${sql} ${dir === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`), 's.id DESC'].join(', ')
+  return { where, orderBy, orderKeys, parameters, columns: input.columns }
 }
 
 export async function setSubmissionQueryTimeout(tx: SqlExecutor): Promise<void> {

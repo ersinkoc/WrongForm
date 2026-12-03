@@ -1,14 +1,15 @@
 import { nodesInScope } from '@wrongform/builder-core'
 import type { EngineFieldDefinition, ExprType } from '@wrongform/engine'
-import type { FormSchema } from '@wrongform/builder-core'
+import type { FormSchema, Text } from '@wrongform/builder-core'
 import type { QueryField } from '@wrongform/builder-core/query'
 
-export type QueryKind = 'number' | 'text' | 'email' | 'boolean' | 'date' | 'timestamp' | 'tags' | 'textList' | 'json'
+export const queryKinds = ['number', 'text', 'email', 'boolean', 'date', 'timestamp', 'tags', 'textList', 'json'] as const
+export type QueryKind = (typeof queryKinds)[number]
 
 export type SubmissionQueryField =
   | { readonly storage: 'column'; readonly kind: QueryKind; readonly sql: string }
-  | { readonly storage: 'value'; readonly kind: QueryKind; readonly key: string }
-  | { readonly storage: 'repeat'; readonly kind: 'number'; readonly key: string }
+  | { readonly storage: 'value'; readonly kind: QueryKind; readonly key: string; readonly label: Text }
+  | { readonly storage: 'repeat'; readonly kind: 'number'; readonly key: string; readonly label: Text }
 
 const builtIn = {
   number: { storage: 'column', kind: 'number', sql: 's.number' },
@@ -44,17 +45,18 @@ function queryKind(type: ExprType): QueryKind {
   }
 }
 
-export function submissionQueryFields(schema: FormSchema,
+export function submissionQueryFields(schema: FormSchema | undefined,
   definitions: ReadonlyMap<string, EngineFieldDefinition>): ReadonlyMap<QueryField, SubmissionQueryField> {
   const fields = new Map<QueryField, SubmissionQueryField>(Object.entries(builtIn) as
     [keyof typeof builtIn, SubmissionQueryField][])
+  if (!schema) return fields
   for (const node of nodesInScope(schema.nodes, schema.pages.flatMap(page => page.children))) {
-    if (node.kind === 'repeat') fields.set(`values.${node.key}.$count`, { storage: 'repeat', kind: 'number', key: node.key })
+    if (node.kind === 'repeat') fields.set(`values.${node.key}.$count`, { storage: 'repeat', kind: 'number', key: node.key, label: node.label ?? { [schema.settings.defaultLocale]: node.key } })
     if (node.kind !== 'field') continue
     const definition = definitions.get(node.type)
     const expression = definition?.version === undefined || definition.version === node.typeVersion ? definition?.exprType : undefined
     const type = typeof expression === 'function' ? expression(node.props) : expression
-    fields.set(`values.${node.key}`, { storage: 'value', kind: queryKind(type ?? 'unknown'), key: node.key })
+    fields.set(`values.${node.key}`, { storage: 'value', kind: queryKind(type ?? 'unknown'), key: node.key, label: node.label ?? { [schema.settings.defaultLocale]: node.key } })
   }
   return fields
 }

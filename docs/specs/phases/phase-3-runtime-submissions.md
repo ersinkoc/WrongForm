@@ -1169,9 +1169,29 @@ interface ThemeTokens {
 
 ### P3-T08c — Yanıt listesi ve yayın sürümü ayrıntısı
 - [ ] Durum
-- Bağımlılık: P3-T08b
+- Bağımlılık: P3-T08c1, P3-T08c2, P3-T08c3
 - Referans: §2.7, `07 §4.6`
 - Kabul kriterleri: Yetkili çalışma alanında sayfalama, özet, sabit yayın, zaman çizelgesi ve özel dosya durumu dönülür. 1M kayıt ölçümü hedefi karşılar.
+
+### P3-T08c1 — Yanıt listesinin HTTP ucu
+- [x] Durum
+- Bağımlılık: P3-T08b
+- Referans: §2.7, `07 §4.6`, ADR 0372
+- Dosyalar: `apps/server/src/api/schemas/submissions.ts`, `apps/server/src/services/submissions/{list,query-compiler,query-fields}.ts`, yapılandırılmış sunucu ve PostgreSQL testleri
+- Kabul kriterleri: Yetkili çalışma alanı, geçerli filtre, seçimli kolon önizlemesi ve kararlı sayfalama gerçek HTTP ve PostgreSQL ile doğrulanır.
+- Doğrulama: Gerçek PostgreSQL ve HTTP testleri tenant ve çalışma alanı kapsamını, bütçeli hücreleri, varsayılan ve özel sıralama imleçlerini doğruladı.
+
+### P3-T08c2 — Gönderildiği yayına bağlı yanıt ayrıntısı
+- [ ] Durum
+- Bağımlılık: P3-T08c1
+- Referans: §2.7, `07 §4.6`, `03 §6`
+- Kabul kriterleri: Yanıt değerleri, gönderildiği yayın ve ek durumları gösterilir. Zaman çizelgesi ayrı sayfalarla ilerler. İzin yanlış çalışma alanına erişimi engeller.
+
+### P3-T08c3 — Bir milyon yanıtla gelen kutusu performansı
+- [ ] Durum
+- Bağımlılık: P3-T08c1
+- Referans: §2.7, `03 §11`
+- Kabul kriterleri: İndeksli filtre ve kararlı sıralı sayfalama bir milyon yanıtla P95 < 500 ms çalışır.
 
 ### P3-T08d — Kayıtlı görünümler ve toplu işlemler
 - [ ] Durum
