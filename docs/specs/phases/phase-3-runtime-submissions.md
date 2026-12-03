@@ -273,8 +273,8 @@ interface ThemeTokens {
 
 - **Talep:** Kuruluş kapsamındaki `gdpr:manage` yetkisi `export` veya `erase` talebi açar. E-posta, tenant kapsamlı HMAC özeti ve şifreli içerik olarak saklanır. Talep kimliği ve türü denetim olayına yazılır. Eşleşme, kuruluşun tüm formlarında `respondent_email` ve yanıtın özgün yayınındaki `core-fields/email` alanları üzerinden yapılır. Bkz. [ADR 0461](../../adr/0461-privacy-request-intake.md). [Eşleştirme sınırları](../../adr/0462-privacy-publication-matching.md).
 - `export`: Eşleşen yanıtların JSON ve dosyaları özel ZIP olarak hazırlanır. Kuruluş yetkilileri tamamlanmadan başlayarak yedi gün içinde en fazla beş dakikalık indirme bağlantısı alabilir. İndirme güncel yetkiyi yeniden denetler. Bkz. [ADR 0465](../../adr/0465-authorized-privacy-download.md).
-- `erase`: eşleşen submission'lar **anonimleştirilir** (tüm alan değerleri `null`, dosyalar silinir, `respondent_email` NULL, `anonymized_at`) — istatistik için satır kalır; `submission.anonymized` event'i. Audit kaydı.
-- **Retention işi** (`core.retention.run`, günlük): `settings.retention` tanımlı formlarda süresi dolan submission'lara `anonymize` veya `delete` uygular; silmede dosyalar ve belgeler de silinir.
+- **Anonimleştirme önerisi:** Açıkça işleme alınan `erase` talebi, eşleşen kayıtlı yanıtların değerlerini, iletişim kopyalarını ve özel eklerini kaldırır. İstatistik satırı ve kişisel içerik taşımayan denetim izi saklanır. Karar için [ADR 0471](../../adr/0471-respondent-anonymization.md) onay bekler.
+- **Saklama önerisi** (`core.retention.run`, günlük): Yayımlanmış `settings.retention` kuralı olan formlarda süresi dolan yanıtlara açıkça seçilen `anonymize` veya `delete` uygulanır. Kalıcı silme yanıta ait ek ve belgeleri kapsar. Karar için [ADR 0472](../../adr/0472-response-retention-policy.md) onay bekler.
 - **Dolduran temizliği** (`core.respondents.retention`, UTC 04.00): `maintenance.pruneRespondentRecords` açıksa kendi ve oturum bitiş zamanları üzerinden en az 720 saat geçen taslak ve doğrulama kayıtlarını siler. Gönderilmiş yanıtlar ve oturumlar korunur. Bkz. [ADR 0324](../../adr/0324-expired-respondent-drafts.md).
 
 ### 2.17 Ülke paketleri (bu fazda)
@@ -2398,16 +2398,23 @@ interface ThemeTokens {
 - Kabul kriterleri: Yetkili, gizlilik ekranından talep kaydeder, durumunu izler ve erişim paketini indirir. Sayfalı geçmiş e-posta adresini göstermez. Hata, biten süre ve boş geçmiş kullanıcıya açıklanır. Mobil tarayıcı ve izin senaryoları doğrulanır.
 - Doğrulama: İki Chromium ve 31 SDK testi geçti. 390 piksel canlı Docker ekranından talep kaydı, kuyruğun tamamlanması ve gerçek ZIP indirme çalıştı. Dialog ve sayfa WCAG denetimleri geçti, yatay taşma oluşmadı. Yetkisiz oturumda sayfa açılmadı. `pnpm verify --maxWorkers=2` 2081 başarılı, 236 isteğe bağlı test atlandı.
 
+### P3-T17e0 — Veri kaldırma kararlarının kapsamını belirle
+- [x] Durum
+- Bağımlılık: P3-T05, P3-T09c, P3-T17b
+- Referans: §2.16, `03 §6, §10`, `04 §4`, ADR 0471 ve ADR 0472
+- Kabul kriterleri: İnsan onayına sunulan iki karar veri kapsamını, güncel yetkiyi, tekrar davranışını ve korunacak denetim izini tanımlar.
+- Doğrulama: Yanıt, oturum, doğrulama, düzeltme, not, dosya ve arşiv sahipliği sözleşmeleri incelendi. İki karar kendi ADR kaydında önerildi. `pnpm verify --maxWorkers=2` 2082 başarılı, 236 isteğe bağlı test atlandı.
+
 ### P3-T17e — Onaylı anonimleştirmeyi uygula
-- [ ] Durum
-- Bağımlılık: P3-T08, P3-T17b
-- Referans: §2.16, `03 §10`
+- [?] Durum
+- Bağımlılık: P3-T08, P3-T17b, P3-T17e0
+- Referans: §2.16, `03 §6, §10`, ADR 0471
 - Kabul kriterleri: Yetkili anonimleştirmeden sonra e-posta ve kişi değerleri aramada görünmez. Kapsamdaki özel dosyalar kaldırılır ve tanımlı denetim kaydı korunur.
 
 ### P3-T17f — Onaylı saklama sürelerini uygula
-- [ ] Durum
-- Bağımlılık: P3-T17e
-- Referans: §2.16, `04 §9`
+- [?] Durum
+- Bağımlılık: P3-T17e, P3-T17e0
+- Referans: §2.16, `04 §4`, ADR 0472
 - Kabul kriterleri: Etkin kural yalnız süresi dolan yanıtları seçer. İş yeniden denenebilir ve kuruluş sınırında kalır. Uygulanan kural ve sonuç denetimde görünür.
 
 ### P3-T18 — `locale-en` ve `locale-tr`
