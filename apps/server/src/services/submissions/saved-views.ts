@@ -3,7 +3,7 @@ import {
   createSavedViewSchema as createView, patchSavedViewSchema as patchView, savedViewIdSchema, savedViewSchema as record,
   savedViewsPageSchema as viewsPage, savedViewVisibilitySchema as visibility,
 } from '@wrongform/builder-core/query'
-import { newId, WfError } from '@wrongform/kernel'
+import { appendAudit, newId, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -139,5 +139,25 @@ export function createSavedViewRoutes(kernel: SavedViewKernel): readonly HttpRou
       return readRecord(stored)
     })
     return jsonResponse(updated, 200, { ...noStore, ETag: viewTag(updated) })
-  })]
+  }), {
+    path: itemPath, method: 'delete', operationId: 'deleteSavedView', summary: 'Delete a saved response view',
+    authentication: 'required', parameters: [formId, viewId, ifMatch],
+    responses: { 204: { description: 'Saved view deleted' } },
+    async handler({ request, params }) {
+      const id = formIdSchema.parse(params.id)
+      const view = savedViewIdSchema.parse(params.viewId)
+      await withScope(async (tx, scope) => {
+        await setSubmissionQueryTimeout(tx)
+        const form = await loadForm(tx, scope, id, 'submissions:read')
+        const current = await readSavedView(tx, scope, id, view, true)
+        if (current.visibility === 'shared') requireFormPermission(scope, 'submissions:edit', form.workspaceId)
+        checkRevision(request, viewTag(current))
+        await tx.query(`DELETE FROM core.saved_views WHERE ${viewScope} AND id = $4`, [scope.tenantId, id, actorOwner(scope), view])
+        const event = await tx.emit('saved_view.deleted', { formId: id, visibility: current.visibility }, { subject: { type: 'saved_view', id: view } })
+        await appendAudit(tx, { tenantId: scope.tenantId, actor: event.actor, subject: event.subject, action: event.type,
+          data: {}, occurredAt: event.occurredAt, sourceEventId: event.id })
+      })
+      return new Response(null, { status: 204, headers: noStore })
+    },
+  }]
 }

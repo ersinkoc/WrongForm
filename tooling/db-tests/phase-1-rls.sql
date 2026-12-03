@@ -23,9 +23,13 @@ BEGIN
   END IF;
   IF has_table_privilege('wrongform_app', 'core.submission_events', 'UPDATE,DELETE') OR
      has_table_privilege('wrongform_app', 'core.submissions', 'UPDATE,DELETE') OR
+     has_column_privilege('wrongform_app', 'core.submissions', 'tenant_id', 'UPDATE') OR
+     NOT has_column_privilege('wrongform_app', 'core.submissions', 'deleted_at', 'UPDATE') OR
+     NOT has_table_privilege('wrongform_app', 'core.saved_views', 'DELETE') OR
+     has_column_privilege('wrongform_app', 'core.saved_views', 'tenant_id', 'UPDATE') OR
      has_column_privilege('wrongform_app', 'core.form_submission_counters', 'tenant_id', 'UPDATE') OR
      NOT has_column_privilege('wrongform_app', 'core.form_submission_counters', 'last_number', 'UPDATE') THEN
-    RAISE EXCEPTION 'Tenant connection should append submissions and only advance its counters';
+    RAISE EXCEPTION 'Tenant connection may hide responses and remove saved views within tenant scope';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.gdpr_requests', 'DELETE') OR
      has_column_privilege('wrongform_app', 'core.gdpr_requests', 'subject_email_hash', 'UPDATE') OR

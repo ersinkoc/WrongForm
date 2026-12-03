@@ -387,6 +387,27 @@ test('saves and revises a response view with the supplied idempotency key and ET
   expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get('if-match')).toBe('"first"')
 })
 
+test('removes a saved view and hides a response with tenant scope and the selected revisions', async () => {
+  const formId = newId('frm')
+  const viewId = newId('svw')
+  const submissionId = newId('sub')
+  const signal = new AbortController().signal
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf-fixture' })
+  await client.deleteSavedView(formId, viewId, '"view-revision"', signal)
+  await client.hideSubmission(submissionId, '"response-revision"', signal)
+  expect(fetch.mock.calls.map(([url, init]) => [url, init?.method, new Headers(init?.headers).get('if-match')])).toEqual([
+    ['/api/v1/forms/' + formId + '/views/' + viewId, 'DELETE', '"view-revision"'],
+    ['/api/v1/submissions/' + submissionId, 'DELETE', '"response-revision"'],
+  ])
+  for (const [, request] of fetch.mock.calls) {
+    expect(request?.signal).toBe(signal)
+    const headers = new Headers(request?.headers)
+    expect(headers.get('x-wf-tenant')).toBe('tnt_fixture')
+    expect(headers.get('x-wf-csrf')).toBe('csrf-fixture')
+  }
+})
+
 test('scopes an API key to the tenant origin and keeps other authentication models separate', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({}))
   const csrfToken = vi.fn(() => 'session-csrf')

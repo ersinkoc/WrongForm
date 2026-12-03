@@ -1,6 +1,6 @@
 # ADR 0378 — Kayıtlı görünüm ve yanıt kaldırma
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 

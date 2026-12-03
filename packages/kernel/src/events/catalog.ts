@@ -102,6 +102,8 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
     formId: nonEmpty, versionId: nonEmpty, number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     values: v.record(jsonData), meta: v.record(jsonData),
   }),
+  'submission.deleted': v.strictObject({ formId: nonEmpty }),
+  'saved_view.deleted': v.strictObject({ formId: nonEmpty, visibility: v.enum(['personal', 'shared']) }),
   'submission.status_changed': v.strictObject({ from: nonEmpty, to: nonEmpty }),
   'submission.updated': v.strictObject({ by: v.enum(['admin', 'respondent']), changedKeys: v.array(nonEmpty).min(1) }),
   'submission.assigned': v.strictObject({ assigneeId: nonEmpty.nullable() }),

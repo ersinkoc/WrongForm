@@ -80,6 +80,7 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
         const [file] = await tx.query(`
           SELECT f.adapter, f.storage_key AS "storageKey", f.name, f.mime FROM core.files f
           JOIN core.respondent_sessions s ON s.tenant_id = f.tenant_id AND s.id = f.respondent_session_id
+          JOIN core.submissions r ON r.tenant_id = f.tenant_id AND r.id = f.owner_id AND r.form_id = s.form_id AND r.deleted_at IS NULL
           JOIN core.forms a ON a.tenant_id = s.tenant_id AND a.id = s.form_id AND a.deleted_at IS NULL
           JOIN core.workspaces w ON w.tenant_id = a.tenant_id AND w.id = a.workspace_id AND w.archived_at IS NULL
           WHERE f.tenant_id = $1 AND f.id = $2 AND f.adapter = ANY($3::text[]) AND f.status = 'clean' AND f.sha256 IS NOT NULL

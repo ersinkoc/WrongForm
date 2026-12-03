@@ -359,8 +359,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     return revision(send(path, 'PATCH', input, signal, { headers: { 'If-Match': etag } }), schema)
   }
 
-  async function remove(path: string, etag?: string) {
-    await send(path, 'DELETE', undefined, undefined, etag ? { headers: { 'If-Match': etag } } : undefined)
+  async function remove(path: string, etag?: string, signal?: AbortSignal) {
+    await send(path, 'DELETE', undefined, signal, etag ? { headers: { 'If-Match': etag } } : undefined)
   }
 
   const resource = (collection: string, id: string) => `${collection}/${encodeURIComponent(id)}`
@@ -573,6 +573,12 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async updateSavedView(formId: string, id: string, input: PatchSavedView, etag: string, signal?: AbortSignal) {
       const { savedViewSchema } = await import('@wrongform/schema/inbox')
       return update(resource(savedViews(formId), id), savedViewSchema, input, etag, signal)
+    },
+    deleteSavedView(formId: string, id: string, etag: string, signal?: AbortSignal) {
+      return remove(resource(savedViews(formId), id), etag, signal)
+    },
+    hideSubmission(id: string, etag: string, signal?: AbortSignal) {
+      return remove(resource('/submissions', id), etag, signal)
     },
     async submission(id: string, eventsCursor?: string | null, signal?: AbortSignal): Promise<SubmissionDetail> {
       const { submissionDetailSchema } = await import('@wrongform/schema/inbox')

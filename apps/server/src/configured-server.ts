@@ -46,6 +46,7 @@ import { createSubmissionAssigneesRoute } from './services/submissions/assignees
 import { createResponseNoticeReader } from './services/submissions/response-notices.js'
 import { createSubmissionDetailRoute } from './services/submissions/detail.js'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from './services/submissions/edit.js'
+import { createSubmissionRemovalRoute } from './services/submissions/removal.js'
 import { createSubmissionNoteRoute } from './services/submissions/notes.js'
 import { createPrivacyDownloadRoutes } from './services/gdpr/download-routes.js'
 import { createPrivacyRequestRoutes } from './services/gdpr/request-routes.js'
@@ -409,7 +410,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel),
           ...createFormRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
-          createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
+          createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),
           ...(secrets ? [...createPrivacyRequestRoutes(kernel, masterKey, secrets),
             ...createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl })] : []),

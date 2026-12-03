@@ -456,8 +456,13 @@ test.runIf(databaseEnabled)('issues scoped links to clean attachments and serves
     await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
       VALUES ($1,$2,$3,'role',$4,ARRAY['submissions:read'])`, [grantId, tenantId, unrelatedWorkspace, roleId])
     expect((await asAdmin()).status).toBe(404)
+    const submissionId = newId('sub')
+    await pool.query(`
+      INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, session_id, number, "values", meta)
+      SELECT $3, tenant_id, id, current_version_id, $4, 1, '{}', '{}' FROM core.forms WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, formId, submissionId, sessionId])
     await pool.query(`UPDATE core.files SET owner_type = 'submission', owner_id = $3 WHERE tenant_id = $1 AND id = $2`,
-      [tenantId, fileId, newId('sub')])
+      [tenantId, fileId, submissionId])
     expect((await asAdmin()).status).toBe(404)
     await pool.query(`UPDATE core.workspace_grants SET workspace_id = (SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $3)
       WHERE tenant_id = $1 AND id = $2`, [tenantId, grantId, formId])
@@ -467,6 +472,11 @@ test.runIf(databaseEnabled)('issues scoped links to clean attachments and serves
     const download = await read(adminProof.url)
     expect(download.headers.get('Content-Disposition')).toMatch(/^attachment;/u)
     await download.arrayBuffer()
+    await pool.query('UPDATE core.submissions SET deleted_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
+    expect((await asAdmin()).status).toBe(404)
+    const issuedBeforeRemoval = await read(adminProof.url)
+    expect(issuedBeforeRemoval.status).toBe(200)
+    expect(Buffer.from(await issuedBeforeRemoval.arrayBuffer())).toEqual(original)
     expect((await issue(token, sessionId)).status).toBe(404)
     await pool.query("UPDATE core.files SET status = 'quarantined' WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
     expect((await read(proof.url)).status).toBe(404)

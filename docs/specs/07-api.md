@@ -466,10 +466,10 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/forms/:id/submissions/assignees` | `submissions:edit` — etkin ve atanabilir üyeler |
 | `GET /api/v1/forms/:id/inbox-actions` | `submissions:read` — etkin ve izinli eylemler |
 | `POST /api/v1/forms/:id/inbox-actions/:pluginId/:actionName` | `submissions:read` ve eylemin izni — `{ ids, mode, params }` |
-| `DELETE /api/v1/submissions/:id` | `submissions:delete` |
+| `DELETE /api/v1/submissions/:id` | Çalışma alanında `submissions:delete` ve güncel `If-Match` — yanıtı gizler, `204` |
 | `GET /api/v1/forms/:id/views`, `GET /api/v1/forms/:id/views/:viewId` | `submissions:read` — kişisel ve paylaşılan görünümler |
 | `POST /api/v1/forms/:id/views`, `PATCH /api/v1/forms/:id/views/:viewId` | Kişisel görünüm için `submissions:read`, paylaşılan görünüm için `submissions:edit` |
-| `DELETE /api/v1/forms/:id/views/:viewId` | P3-T08d4 |
+| `DELETE /api/v1/forms/:id/views/:viewId` | `submissions:read` ve güncel `If-Match` — kişisel görünümün sahibi veya paylaşılan görünüm için `submissions:edit`, `204` |
 | `POST /api/v1/forms/:id/exports` | `submissions:read` ve `submissions:export` — `{ format, filter?, columns?, ids?, repeat?, bom?, includeFiles? }`, `202` |
 | `GET /api/v1/forms/:id/exports` | Aynı izinler — isteyen kimliğin iş geçmişi, etkin biçimler, `cursor`, `limit` |
 | `GET /api/v1/exports/:id` | Aynı izinler — kendi işinin durumu |

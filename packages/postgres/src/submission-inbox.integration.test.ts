@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute } from '@wrongform/server'
+import { createHttpApp, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute, createSubmissionRemovalRoute } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -26,7 +26,7 @@ async function withInbox(run: (fixture: Awaited<ReturnType<typeof inboxFixture>>
 
 async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
   await runCoreMigrations(pool)
-  const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(pool, masterKey)
+  const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
   const base = emptySchema('en')
   const rank = newId('nd')
   const note = newId('nd')
@@ -62,7 +62,7 @@ async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
   const app = createHttpApp({
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-    routes: [createSubmissionListRoute({ ...kernel, isCurrentPlugin: id => id === plugin }), createSubmissionDetailRoute(kernel)],
+    routes: [createSubmissionListRoute({ ...kernel, isCurrentPlugin: id => id === plugin }), createSubmissionDetailRoute(kernel), createSubmissionRemovalRoute(kernel)],
   })
   function list(query: Readonly<Record<string, string>> = {}, authorizedCookie: string | null = cookie, form = formId) {
     const url = new URL('/api/v1/forms/' + form + '/submissions', baseUrl)
@@ -74,12 +74,17 @@ async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
     for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
     return app.fetch(new Request(url, { headers: { cookie } }))
   }
+  function remove(id: string, etag?: string, csrf = csrfToken) {
+    return app.fetch(new Request(new URL('/api/v1/submissions/' + id, baseUrl), {
+      method: 'DELETE', headers: { cookie, 'x-wf-csrf': csrf, ...(etag && { 'If-Match': etag }) },
+    }))
+  }
   const grant = () => pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
-  const grantWorkspace = () => pool.query(`
+  const grantWorkspace = (permissions = ['submissions:read'], form = formId) => pool.query(`
     INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
-    SELECT 'inbox-fixture', tenant_id, workspace_id, 'role', $3, ARRAY['submissions:read']
+    SELECT 'inbox-fixture', tenant_id, workspace_id, 'role', $3, $4::text[]
     FROM core.forms WHERE tenant_id = $1 AND id = $2
-  `, [tenantId, formId, roleId])
+  `, [tenantId, form, roleId, permissions])
   async function anotherForm(tenant: string, slug: string) {
     const workspace = newId('ws')
     const form = newId('frm')
@@ -90,7 +95,7 @@ async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
     `, [form, tenant, workspace, slug, base])
     return form
   }
-  return { pool, database, tenantId, kernel, formId, versionId, grant, grantWorkspace, anotherForm, list, detail, response }
+  return { pool, database, tenantId, kernel, formId, versionId, grant, grantWorkspace, anotherForm, list, detail, remove, response }
 }
 
 runInPostgres('lists only authorized live forms, with current publication fields and bounded preview cells', async () => {
@@ -210,6 +215,52 @@ runInPostgres('reads the original publication with owned attachment states and s
     expect((await detail(other, { cursor: payload.nextEventCursor })).status).toBe(422)
     await pool.query("UPDATE core.submissions SET deleted_at = now() WHERE tenant_id = $1 AND id = $2", [tenantId, original])
     expect((await detail(original)).status).toBe(404)
+  })
+})
+
+runInPostgres('hides one selected response and preserves its data and audit history', async () => {
+  await withInbox(async ({ detail, list, remove, grant, grantWorkspace, anotherForm, pool, tenantId, formId, response }) => {
+    const selected = await response(1, { rank: 7, note: 'Retained answer' })
+    const retained = await response(2, { rank: 3 })
+    const firstEvent = newId('evt')
+    await pool.query(`
+      INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor)
+      VALUES ($1,$2,$3,'created','{"type":"respondent"}')
+    `, [firstEvent, tenantId, selected])
+    await grant()
+    const first = await detail(selected)
+    const etag = first.headers.get('etag') ?? expect.unreachable('Expected response revision')
+    expect((await remove(selected, etag)).status).toBe(403)
+    await grantWorkspace(['submissions:delete'], await anotherForm(tenantId, 'second-workspace'))
+    expect((await remove(selected, etag)).status).toBe(404)
+    await pool.query(`UPDATE core.workspace_grants SET workspace_id = (SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2)
+      WHERE tenant_id = $1`, [tenantId, formId])
+    expect((await remove(selected, etag, 'invalid')).status).toBe(403)
+    expect((await remove(selected)).status).toBe(422)
+    await pool.query('UPDATE core.submissions SET updated_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, selected])
+    expect((await remove(selected, etag)).status).toBe(409)
+    const latest = (await detail(selected)).headers.get('etag') ?? expect.unreachable('Expected updated response revision')
+    await pool.query("ALTER TABLE core.outbox ADD CONSTRAINT fixture_submission_delete_failure CHECK (type <> 'submission.deleted')")
+    expect((await remove(selected, latest)).status).toBe(500)
+    expect((await detail(selected)).status).toBe(200)
+    await pool.query('ALTER TABLE core.outbox DROP CONSTRAINT fixture_submission_delete_failure')
+    const results = await Promise.all([remove(selected, latest), remove(selected, latest)])
+    expect(results.map(result => result.status).sort()).toEqual([204, 404])
+    expect((await detail(selected)).status).toBe(404)
+    expect(inboxPage.parse(await (await list()).json()).items.map(item => item.id)).toEqual([retained])
+    expect(await pool.query(`
+      SELECT "values", deleted_at IS NOT NULL AS hidden, revision::int FROM core.submissions WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, selected])).toEqual([{ values: { rank: 7, note: 'Retained answer' }, hidden: true, revision: 3 }])
+    expect(await pool.query(`
+      SELECT type, data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 ORDER BY created_at, id
+    `, [tenantId, selected])).toEqual([{ type: 'created', data: {} }, { type: 'deleted', data: {} }])
+    expect(await pool.query(`
+      SELECT payload->'subject'->>'id' AS id, payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.deleted'
+    `, [tenantId])).toEqual([{ id: selected, data: { formId } }])
+    expect(await pool.query(`
+      SELECT subject_id AS id, data, source_event_id IS NOT NULL AS linked
+      FROM core.audit_log WHERE tenant_id = $1 AND action = 'submission.deleted'
+    `, [tenantId])).toEqual([{ id: selected, data: {}, linked: true }])
   })
 })
 

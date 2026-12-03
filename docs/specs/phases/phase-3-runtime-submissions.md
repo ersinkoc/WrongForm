@@ -169,7 +169,9 @@ Filtre şekli ortak vld sözleşmesiyle doğrulanır. En çok sekiz mantık düz
 
 Derleyici yayımlanmış şemanın üst düzey alanlarını ve tiplerini kullanır. JSON anahtarları ve karşılaştırma değerleri ayrı parametrelerdir. Metin aramasında `ILIKE` jokerleri gerçek karakter olarak eşleşir. Etiket ve metin listelerinde `contains` tam öğe eşleşmesidir. Eksik değer, JSON null ve boş metin, dizi veya nesne boştur. Eksik repeat sayısı sıfırdır. Eşitlik ve değilleme boş alanlarda da belirgindir. Sıralama skaler alanlara uygulanır. Varsayılan sıra `createdAt desc` ve eşitlik halinde `id desc` olur. Özel sıralamalarda null son sıradadır ve son eşitlik yine `id desc` ile çözülür. Okuma işlemi `SET LOCAL statement_timeout = '2s'` uygular. Bkz. [ADR 0371](../../adr/0371-publication-scoped-submission-query.md).
 
-**Arayüz:** sanal tablo (`@oxog/scrollex`), kolon seçimi (tiplerin `export.columns`'undan), filtre oluşturucu (alan tipine göre operatörler), kayıtlı görünümler (kişisel/paylaşılan), satır seçimi + toplu işlemler (durum, etiket, atama, sil, export, eklenti `inboxActions`), detay çekmecesi: değerler (renderer `readonly` modu, formun **gönderildiği versiyonu** ile), dosyalar (önizleme), meta, olay zaman çizelgesi, notlar, belgeler (Faz 4), workflow (Faz 6). Yeni submission'lar realtime `tenant` kanalından gelir ("3 yeni" çubuğu).
+**Arayüz:** sanal tablo (`@oxog/scrollex`), kolon seçimi (tiplerin `export.columns`'undan), filtre oluşturucu (alan tipine göre operatörler), kayıtlı görünümler (kişisel/paylaşılan), satır seçimi + toplu işlemler (durum, etiket, atama, export, eklenti `inboxActions`), detay çekmecesi: değerler (renderer `readonly` modu, formun **gönderildiği versiyonu** ile), dosyalar (önizleme), meta, olay zaman çizelgesi, notlar, belgeler (Faz 4), workflow (Faz 6). Yeni submission'lar realtime `tenant` kanalından gelir ("3 yeni" çubuğu).
+
+Kullanıcı güncel revizyonla seçtiği görünümü silebilir veya seçtiği yanıtı gelen kutusundan gizleyebilir. Kişisel görünüm için sahiplik, paylaşılan görünüm için düzenleme izni, yanıt için çalışma alanında kaldırma izni doğrulanır. Kaldırılan yanıtın değerleri, ekleri ve zaman çizelgesi saklanır. Gelen kutusu, yeni dışa aktarma seçimleri ve yeni imzalı ek bağlantıları bu yanıtı dışarıda bırakır. Her kaldırma denetim olayını değişiklikle aynı işlemde yazar. Bkz. [ADR 0378](../../adr/0378-inbox-removal.md).
 
 ```ts
 interface InboxActionDef {
@@ -1209,7 +1211,7 @@ interface ThemeTokens {
 - Doğrulama: Bir milyon PostgreSQL yanıtında ilk sayfa P95 24,00 ms, devam sayfası P95 24,96 ms. Sorgu planı birleşik durum indeksini kullandı.
 
 ### P3-T08d — Kayıtlı görünümler ve toplu işlemler
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08d1, P3-T08d2, P3-T08d3, P3-T08d4
 - Referans: §2.7, `07 §4.6`
 - Kabul kriterleri: Kişisel ve paylaşılan görünümler, durum, etiket, atama ve eklenti eylemleri izin kapsamıyla çalışır.
@@ -1239,10 +1241,11 @@ interface ThemeTokens {
 - Doğrulama: Bağlam, parametre ve eklenti kapatma testleri ile gerçek PostgreSQL üzerinde çalışma alanı kapsamı, tekli seçim ve izinler geçti.
 
 ### P3-T08d4 — Görünüm ve yanıt silme davranışı
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P3-T08d1, P3-T08d2
 - Referans: §2.7, `07 §4.6`, ADR 0378
 - Kabul kriterleri: Açıkça seçilen kayıt için onaylanmış silme davranışı ve denetim izi doğrulanır.
+- Doğrulama: Gerçek PostgreSQL üzerinde sahiplik, çalışma alanı, eski revizyon, eşzamanlı istek, denetim ve hata halinde geri alma sınandı. Gizli yanıt etkin listede görünmedi ve yeni dosya bağlantısı alamadı.
 
 ### P3-T08e — Gelen kutusu arayüzü ve yeni yanıt bildirimi
 - [ ] Durum

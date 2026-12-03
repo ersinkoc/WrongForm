@@ -334,6 +334,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `submission.note_added` | submission | `{ noteId }` | 3 |
 | `submission.assigned` / `submission.tagged` | submission | `{ assigneeId }` / `{ added, removed }` | 3 |
 | `submission.deleted` / `submission.anonymized` | submission | `{ formId }` | 3 |
+| `saved_view.deleted` | saved_view | `{ formId, visibility }` | 3 |
 | `file.uploaded` / `file.scan_requested` / `file.accepted` / `file.rejected` | file | `{ ownerType, ownerId, mime, size }` | 3 |
 | `core.export_requested` | export | `{}` | 3 |
 | `export.completed` | export | `{ fileId, rowCount }` | 3 |

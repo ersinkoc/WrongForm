@@ -47,7 +47,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps saved views priv
         routes: [...createSavedViewRoutes(kernel), createSubmissionListRoute(kernel)],
       })
       const base = `https://forms.example.test/api/v1/forms/${formId}`
-      function request(path: string, method: 'GET' | 'POST' | 'PATCH' = 'GET', body?: object, headers?: Readonly<Record<string, string>>,
+      function request(path: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE' = 'GET', body?: object, headers?: Readonly<Record<string, string>>,
         actor = { cookie, csrfToken }) {
         const input = new Headers(headers)
         input.set('cookie', actor.cookie)
@@ -95,6 +95,34 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps saved views priv
       const override = JSON.stringify({ field: 'status', op: 'eq', value: 'closed' })
       const revised = await request('/submissions?' + new URLSearchParams({ view: published.id, filter: override }), 'GET', undefined, undefined, other)
       expect(submissions.parse(await revised.json()).items).toEqual([{ number: 2 }])
+      const personalPath = '/views/' + personal.id
+      const sharedPath = '/views/' + published.id
+      const latestPersonal = { 'if-match': updated.headers.get('etag') ?? '' }
+      const latestShared = { 'if-match': revisedView.headers.get('etag') ?? '' }
+      expect((await request(personalPath, 'DELETE', undefined, latestPersonal, other)).status).toBe(404)
+      expect((await request(sharedPath, 'DELETE', undefined, latestShared, other)).status).toBe(403)
+      expect((await request(personalPath, 'DELETE', undefined, { 'if-match': etag })).status).toBe(409)
+      await pool.query("ALTER TABLE core.outbox ADD CONSTRAINT fixture_view_delete_failure CHECK (type <> 'saved_view.deleted')")
+      expect((await request(sharedPath, 'DELETE', undefined, latestShared)).status).toBe(500)
+      expect((await request(sharedPath)).status).toBe(200)
+      await pool.query('ALTER TABLE core.outbox DROP CONSTRAINT fixture_view_delete_failure')
+      const removed = await Promise.all([request(personalPath, 'DELETE', undefined, latestPersonal), request(personalPath, 'DELETE', undefined, latestPersonal)])
+      expect(removed.map(result => result.status).sort()).toEqual([204, 404])
+      expect((await request(sharedPath, 'DELETE', undefined, latestShared)).status).toBe(204)
+      expect((await request('/submissions?view=' + published.id)).status).toBe(404)
+      expect(collection.parse(await (await request('/views')).json()).items).toEqual([])
+      expect(await pool.query('SELECT id FROM core.saved_views WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])).toEqual([])
+      expect(await pool.query(`
+        SELECT payload->'subject'->>'id' AS id, payload->'data' AS data
+        FROM core.outbox WHERE tenant_id = $1 AND type = 'saved_view.deleted' ORDER BY payload->'data'->>'visibility'
+      `, [tenantId])).toEqual([
+        { id: personal.id, data: { formId, visibility: 'personal' } },
+        { id: published.id, data: { formId, visibility: 'shared' } },
+      ])
+      expect(await pool.query(`
+        SELECT subject_id AS id, data, source_event_id IS NOT NULL AS linked
+        FROM core.audit_log WHERE tenant_id = $1 AND action = 'saved_view.deleted' ORDER BY seq
+      `, [tenantId])).toEqual([{ id: personal.id, data: {}, linked: true }, { id: published.id, data: {}, linked: true }])
     } finally { await kernel.stop() }
   })
 }, 20_000)

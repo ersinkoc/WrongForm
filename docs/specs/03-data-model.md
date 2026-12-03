@@ -367,12 +367,13 @@ core.form_submission_counters (
 )
 core.submission_events (
   id text PK, tenant_id text NOT NULL, submission_id text NOT NULL,
-  type text NOT NULL,                  -- created|edited|status_changed|assigned|tagged|note|document_generated|...
+  type text NOT NULL,                  -- created|edited|status_changed|assigned|tagged|note|deleted|document_generated|...
   actor jsonb NOT NULL, data jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (tenant_id, submission_id) REFERENCES core.submissions (tenant_id, id)
 )
 -- Sıra numaraları 1 ile Number.MAX_SAFE_INTEGER arasındadır.
--- Uygulama rolü üç tabloyu okuyup ekler ve yalnız sayaç numarasını günceller.
+-- Uygulama rolü üç tabloyu okuyup ekleyebilir. Sayaç numarası, yanıt değerleri ve izinli yanıt üstverileri ayrı sütun yetkileriyle güncellenir.
+-- Yanıt kaldırma deleted_at ve updated_at alanlarını günceller, revizyonu artırır ve deleted olayını aynı işlemde yazar.
 core.submission_correction_requests (
   id text PK, tenant_id text NOT NULL, submission_id text NOT NULL,
   note text NOT NULL, field_keys text[], -- null: yayımdaki düzenlenebilir alanlar
@@ -388,6 +389,7 @@ core.saved_views (
   FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
 )
 -- Kişisel görünüm sahibinin aktör kimliğini saklar. Paylaşılan görünüm owner_id NULL taşır.
+-- Seçilen görünümün kaydı uygulama izinleri ve RLS kapsamında kaldırılır, outbox olayı ve denetim kaydı aynı işlemde yazılır.
 core.files (
   id text PK, tenant_id text NOT NULL, adapter text NOT NULL, storage_key text NOT NULL,
   name text NOT NULL, mime text NOT NULL, size bigint NOT NULL, sha256 text,
