@@ -571,7 +571,7 @@ import plugin from '../wrongform.plugin'
 runConformance(plugin)                      // vitest describe bloğu üretir
 ```
 
-Test kiti kaynak manifesti dağıtım biçimine dönüştürür ve kernel'in vld doğrulamasını kullanır. Girişler proje dizinine göre yüklenir. Testler setup fonksiyonlarını doğrudan da verebilir. Kayıt bağlamında izin proxy'si gerçek kernel ile ortaktır. Sunucu, runtime, builder ve print kayıtları ortamlarıyla birlikte tutulur. Onaylı HTTP rotası yalnız kaydedilir ve test kiti sunucu açmaz.
+Test kiti kaynak manifesti dağıtım biçimine dönüştürür ve kernel'in vld doğrulamasını kullanır. Girişler proje dizinine göre yüklenir. Testler setup fonksiyonlarını doğrudan da verebilir. Kayıt bağlamında izin proxy'si gerçek kernel ile ortaktır. Sunucu, runtime, builder ve print kayıtları ortamlarıyla birlikte tutulur. Uyumluluk denetimi onaylı HTTP rotasını kaydeder. HTTP sağlayıcısı testleri ayrıca `createLocalHttpFixture` ile otomatik kapanan, yerel bir test sunucusu açabilir. Eklenti bu test kitini geliştirme bağımlılığı olarak tanımlar ve yalnız test dosyalarından içe aktarır.
 
 Uyumluluk kontrolleri:
 

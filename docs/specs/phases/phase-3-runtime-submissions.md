@@ -218,7 +218,7 @@ interface NotifyMessage { template: string; locale: string; data: Record<string,
 - Şablonlar: `apps/server/src/services/notify/templates/<name>.<locale>.{subject,html,txt}` (çekirdek) + eklenti şablonları; değişken yerleştirme basit `{{ }}` (HTML kaçışlı). Tenant marka renkleri ve logosu.
 - Tenant SMTP ayarı (`notify-smtp` tenant config) form e-postalarında platform varsayılanını ezer. Tenant platformun SMTP uç noktasını veya kurulumun ayrıca tanımladığı uç noktaları seçer. Bkz. [ADR 0389](../../adr/0389-tenant-smtp-routing.md).
 - Form bildirimleri `04-form-schema.md §4`'teki `settings.notifications` ile tanımlanır: dolduran kişiye alındı e-postası (yanıtların kopyası opsiyonel, PDF eki Faz 4), ekibe yeni submission e-postası (kullanıcılar, roller veya e-posta adresleri).
-- SMS: `notify-sms-twilio`, `notify-sms-netgsm` (OTP ve bildirim).
+- SMS kanalları: `notify-sms-twilio/sms`, `notify-sms-netgsm/sms`. Form doğrulaması `form-verification-code` şablonunu, hazırlanmış SMS `sms-notification` şablonunu ve `data.text` değerini kullanır. Sağlayıcı kabulü operatör tesliminden ayrı tutulur. Kurulumda SMS sağlayıcısı seçilmediyse telefon doğrulama gönderimi kullanılamaz. Bkz. [ADR 0391](../../adr/0391-sms-notification-channels.md).
 
 ### 2.11 Webhook'lar (`webhooks` eklentisi)
 
@@ -1398,9 +1398,31 @@ interface ThemeTokens {
 
 ### P3-T11d — SMS kanalları
 - [ ] Durum
-- Bağımlılık: P3-T11b
-- Referans: §2.10, `06 §9`
+- Bağımlılık: P3-T11d1, P3-T11d2, P3-T11d3
+- Referans: §2.10, `06 §9`, ADR 0391
 - Kabul kriterleri: Twilio ve Netgsm kanalları sahte HTTP sunucusuyla doğrulanır. Sağlayıcı ayarları ve teslim hataları kayıt altına alınır.
+
+### P3-T11d1 — Twilio SMS kanalı
+- [x] Durum
+- Bağımlılık: P3-T11b
+- Referans: §2.10, `06 §9`, ADR 0391
+- Dosyalar: `plugins/notify-sms-twilio/*`, eklenti test kiti ve mimari denetimi, workspace kilit dosyası
+- Kabul kriterleri: OTP ve düz metin SMS, Twilio Messages API sözleşmesiyle sahte HTTP sunucusunda doğrulanır. Yanıt geçerli mesaj kimliği taşımalıdır. Hata kaydında telefon, kod, mesaj ve kimlik bilgileri yer almaz.
+- Doğrulama: Yerel HTTP sunucusu OTP ve bildirim gövdesini, Basic kimlik doğrulamayı ve iki sağlayıcı hatasını sınadı. Eklenti uyumluluk denetimi ve `pnpm verify` geçti.
+
+### P3-T11d2 — Netgsm SMS kanalı
+- [ ] Durum
+- Bağımlılık: P3-T11b
+- Referans: §2.10, `06 §9`, ADR 0391
+- Dosyalar: `plugins/notify-sms-netgsm/*`, workspace kilit dosyası
+- Kabul kriterleri: Netgsm v3 token, OTP ve bildirim istekleri sahte HTTP sunucusunda doğrulanır. Token yenilemesi eşzamanlı çağrılarda tekilleştirilir. Yalnız geçerli sağlayıcı kabulü başarılı sayılır.
+
+### P3-T11d3 — Kurulumdan form SMS doğrulaması
+- [ ] Durum
+- Bağımlılık: P3-T11d1, P3-T11d2
+- Referans: §2.10, `06 §9`, `07 §4.5`, ADR 0391
+- Dosyalar: `packages/kernel/src/config/*`, kanal bileşimi, `apps/server/src/configured-server.ts`, dağıtım ve doğrulama entegrasyon testleri
+- Kabul kriterleri: Operatör kurulumda SMS kanalı seçebilir. Formun telefon doğrulama kodu bu kanala gider. E-posta ve SMS aynı kurulumda bağımsız çalışır. İstek sonrasında kod doğrulaması ve teslim reddi gerçek PostgreSQL ile sınanır.
 
 ### P3-T12 — Webhook'lar
 - [ ] Durum
