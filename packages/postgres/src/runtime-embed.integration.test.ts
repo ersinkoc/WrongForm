@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { emptySchema, newId, RequestContextStore, runCoreMigrations } from '@wrongform/kernel'
-import { createAccessToken, createHttpApp, createRuntimeLinkRoutes, loadRuntimeSpa } from '@wrongform/server'
+import { createAccessToken, createHttpApp, createRuntimeLinkRoutes, loadEmbedScript, loadRuntimeSpa } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -87,4 +87,82 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('frames only the publis
       expect(csp(closed)).toContain("frame-ancestors 'none'")
     } finally { await rm(dir, { recursive: true, force: true }) }
   })
+}, 25_000)
+
+test('loads the external component and checks frame identity for every embed mode', async () => {
+  const script = await loadEmbedScript(new URL('../../../apps/server/dist/embed-browser.js', import.meta.url))
+  const app = createHttpApp({
+    version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+    routes: [script],
+  })
+  const assetUrl = origin + '/embed.js'
+  const first = await app.fetch(new Request(assetUrl))
+  expect(first.headers.get('content-type')).toBe('text/javascript; charset=utf-8')
+  const etag = first.headers.get('etag') ?? expect.unreachable('Missing embed ETag')
+  expect((await app.fetch(new Request(assetUrl, { headers: { 'If-None-Match': etag } }))).status).toBe(304)
+  expect(await (await app.fetch(new Request(assetUrl, { method: 'HEAD' }))).text()).toBe('')
+  const receipt = { type: 'wf:submitted', submissionId: 'sub_01ARZ3NDEKTSV4RRFFQ69G5FAV', number: 42 }
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    await page.route(assetUrl, async route => {
+      const response = await app.fetch(new Request(route.request().url()))
+      await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() })
+    })
+    await page.route(origin + formPath + '**', route => route.fulfill({
+      contentType: 'text/html', body: '<!doctype html><title>Fixture form</title><h1>Equipment request</h1>',
+    }))
+    await page.route(permitted + '/**', route => route.fulfill({ contentType: 'text/html', body: `
+      <!doctype html><title>Host site</title><meta name="viewport" content="width=device-width, initial-scale=1">
+      <script src="${assetUrl}" async></script>
+      <script>document.addEventListener('wf:submitted', event => {
+        document.body.dataset.receipt = JSON.stringify(event.detail)
+        document.body.dataset.receiptCount = String(Number(document.body.dataset.receiptCount ?? 0) + 1)
+      })</script>
+      ${['inline', 'popup', 'slider'].map(mode => `<wrongform-form mode="${mode}" title="Equipment request"
+        label="Open ${mode}" src="${origin}${formPath}" lang="en" prefill-department="Design"></wrongform-form>`).join('')}
+    ` }))
+    await page.goto(permitted)
+    const inline = page.locator('wrongform-form[mode="inline"]')
+    const inlineFrame = inline.frameLocator('iframe')
+    await browserExpect(inlineFrame.getByRole('heading', { name: 'Equipment request' })).toBeVisible()
+    const src = await inline.locator('iframe').getAttribute('src')
+    const url = new URL(src ?? expect.unreachable('Missing frame source'))
+    expect(url.searchParams.get('wf-parent')).toBe(permitted)
+    expect(url.searchParams.get('department')).toBe('Design')
+    expect(url.searchParams.get('lang')).toBe('en')
+    await page.locator('body').evaluate((node, { receipt, origin }) => {
+      const view = node.ownerDocument.defaultView
+      if (view) view.dispatchEvent(new MessageEvent('message', { source: view, origin, data: receipt }))
+    }, { receipt, origin })
+    await browserExpect(page.locator('body')).not.toHaveAttribute('data-receipt')
+
+    await inlineFrame.getByRole('heading').evaluate((node, target) => node.ownerDocument.defaultView?.parent.postMessage({ type: 'wf:resize', height: 440 }, target), permitted)
+    await browserExpect(inline.locator('iframe')).toHaveCSS('height', '440px')
+    await inlineFrame.getByRole('heading').evaluate((node, { target, payload }) => {
+      const host = node.ownerDocument.defaultView?.parent
+      host?.postMessage({ ...payload, values: { fixture: 'private' } }, target)
+      host?.postMessage(payload, target)
+      host?.postMessage(payload, target)
+    }, { target: permitted, payload: receipt })
+    const { submissionId, number } = receipt
+    await browserExpect(page.locator('body')).toHaveAttribute('data-receipt', JSON.stringify({ submissionId, number }))
+    await browserExpect(page.locator('body')).toHaveAttribute('data-receipt-count', '1')
+
+    for (const mode of ['popup', 'slider']) {
+      const widget = page.locator(`wrongform-form[mode="${mode}"]`)
+      const open = widget.getByRole('button', { name: 'Open ' + mode })
+      await open.focus()
+      await page.keyboard.press('Enter')
+      const dialog = widget.getByRole('dialog', { name: 'Equipment request' })
+      await browserExpect(dialog).toBeVisible()
+      const frameHeading = dialog.frameLocator('iframe').getByRole('heading', { name: 'Equipment request' })
+      await browserExpect(frameHeading).toBeVisible()
+      if (mode === 'popup') await dialog.getByRole('button', { name: 'Close' }).click()
+      else await frameHeading.evaluate((node, target) => node.ownerDocument.defaultView?.parent.postMessage({ type: 'wf:close' }, target), permitted)
+      await browserExpect(dialog).toHaveCount(0)
+      await browserExpect(open).toBeFocused()
+    }
+    expect(await page.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
+  } finally { await browser.close() }
 }, 25_000)

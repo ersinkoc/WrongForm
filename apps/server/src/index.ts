@@ -96,3 +96,5 @@ export { startOrphanUploadCleanupWorker } from './services/files/upload-retentio
 
 export { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
 export { createSubmissionWriter } from './services/submissions/submission-write.js'
+
+export { loadEmbedScript } from './http/embed-js.js'

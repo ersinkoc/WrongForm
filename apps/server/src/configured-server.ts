@@ -43,6 +43,7 @@ import { createSubmissionListRoute } from './services/submissions/list.js'
 import { createSavedViewRoutes } from './services/submissions/saved-views.js'
 import { createFormLinkRoutes } from './services/links/link-routes.js'
 import { createRuntimeLinkRoutes } from './services/links/runtime-link-routes.js'
+import { loadEmbedScript } from './http/embed-js.js'
 import { createRespondentProofRoute } from './services/respondent/pow-routes.js'
 import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
 import { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
@@ -305,6 +306,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const assets = createPluginAssets({ kernel, development: options.development ?? false, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const adminSpa = await loadAdminSpa(httpOptions.adminDirectory, assets)
       const runtime = httpOptions.runtimeDirectory && await loadRuntimeSpa(httpOptions.runtimeDirectory, assets)
+      const runtimeRoutes = runtime ? [runtime.route, await loadEmbedScript()] : []
       const smtpSetup = installationSmtp && {
         toSecret: installationSmtp.toSecret,
         provider: () => kernel.plugins.status(smtpPluginId)?.state === 'ready'
@@ -325,7 +327,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         ...(telemetry && { telemetry }),
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
           authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
-        routes: [shared.route, assets.route, ...(runtime ? [runtime.route] : []),
+        routes: [shared.route, assets.route, ...runtimeRoutes,
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
           createRespondentStartRoute({ database, kernel, ...(proof && { proof }) }), ...uploadRoutes,

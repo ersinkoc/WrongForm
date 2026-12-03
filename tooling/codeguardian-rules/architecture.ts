@@ -113,6 +113,7 @@ function importViolation(root: string, file: string, specifier: string, typeOnly
     if (name === 'server' && !allows(['@wrongform/kernel', '@wrongform/builder-core', '@wrongform/engine'], dependency)) {
       return 'The server uses public kernel, builder-core and engine APIs and loads plugins dynamically.'
     }
+    if (name === 'runtime' && specifier === '@wrongform/embed' && typeOnly) return
     if ((name === 'admin' || name === 'runtime') && !allows(ADMIN_RUNTIME_IMPORTS, dependency)) {
       return `Dependency ${dependency} is outside the ${name} import boundary.`
     }

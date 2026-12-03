@@ -1,0 +1,19 @@
+{
+  "name": "@wrongform/embed",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    ".": { "types": "./dist/protocol.d.ts", "import": "./dist/protocol.js" },
+    "./browser.js": "./dist/browser.global.js"
+  },
+  "scripts": {
+    "build": "tsup src/protocol.ts --format esm --platform browser --dts --clean && tsup --config tsup.browser.config.ts",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@oxog/vld": "3.3.3"
+  }
+}

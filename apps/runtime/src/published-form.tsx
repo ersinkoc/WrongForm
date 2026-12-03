@@ -13,6 +13,7 @@ import { DraftStatusBar } from './draft-runtime.js'
 import type { DraftSession } from './draft-runtime.js'
 import { createRespondentUploads } from './respondent-uploads.js'
 import { createRuntimeTranslation } from './runtime-messages.js'
+import { useEmbeddedFormEvents } from './embed-events.js'
 import { FieldVerification } from './field-verification.js'
 import { focusFirstInvalid } from './focus-field.js'
 import { useFormSubmission } from './form-submission.js'
@@ -115,6 +116,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   useLayoutEffect(() => { if (focus > 0) focusFirstInvalid(panel.current) }, [focus])
   const pending = submission.state.kind === 'pending'
   const accepted = submission.state.kind === 'accepted' ? submission.state.receipt : undefined
+  useEmbeddedFormEvents(form.engine, accepted)
   const label = form.schema.submit.buttonLabel && form.engine.interpolate(form.schema.submit.buttonLabel).trim()
   const submitLabel = pending ? form.t('submit.sending') : submission.state.kind === 'failed' && submission.state.message === 'submit.failed'
     ? form.t('submit.retry') : label || form.t('submit.send')

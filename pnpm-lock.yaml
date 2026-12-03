@@ -370,6 +370,9 @@ importers:
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
+      '@wrongform/embed':
+        specifier: workspace:*
+        version: link:../../packages/embed
       '@wrongform/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -447,6 +450,9 @@ importers:
       '@wrongform/browser-assets':
         specifier: workspace:*
         version: link:../../tooling/browser-assets
+      '@wrongform/embed':
+        specifier: workspace:*
+        version: link:../../packages/embed
       fast-check:
         specifier: 4.11.0
         version: 4.11.0
@@ -572,6 +578,12 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+
+  packages/embed:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
 
   packages/engine:
     dependencies:

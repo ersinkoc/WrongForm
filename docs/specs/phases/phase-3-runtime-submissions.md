@@ -252,6 +252,8 @@ interface ThemeTokens {
 - Gömülü görünüm yayımlanmış genel form için `wf-embed=1` ve kaynak origin'i taşıyan `wf-parent` parametreleriyle açılır.
 - Form ayarı `settings.embed.allowedOrigins` (boşsa herhangi bir HTTP(S) origin) → gömülü runtime yanıtında `Content-Security-Policy: frame-ancestors`. Kurulum, yönetim, doğrudan form ve özel bağlantılar kendi çerçeve politikasını kullanır.
 - Gömülü formda `submitted` olayında host sayfaya `CustomEvent('wf:submitted', { detail: { submissionId, number } })`.
+- Web component aynı genel form oturumunu satır içi, ortalanmış diyalog veya alt köşedeki panelde açar. `title` çerçeve başlığını, `label` açma düğmesini belirler. Dialog kapatıldığında odak açma düğmesine döner. `prefill-<key>` mevcut runtime ön doldurma politikasıyla işlenir.
+- Mesaj alıcısı, gönderen pencereyi ve kesin origin'i [HTML mesajlaşma standardına](https://html.spec.whatwg.org/multipage/web-messaging.html#posting-messages) göre doğrular. `wf:page` sadece sayfa kimliğini gönderir. `wf:resize` belge yüksekliğini taşır. Sunucu kimlik ya da yanıt değerlerini iletiye eklemez.
 
 ### 2.15 Dataset'ler ve veri kaynakları
 
@@ -1726,11 +1728,12 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL ve Chromium, yalnız izinli origin içinde yayımlanmış belgeyi açtı. Normal, kapalı, token'lı ve admin yollarında çerçeve reddi korunur.
 
 ### P3-T15b — Web component ve runtime mesajları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T15a
 - Referans: §2.14, ADR 0407
 - Dosyalar: `packages/embed/*`, `apps/server/src/http/embed-js.ts`, runtime embed mesajları
 - Kabul kriterleri: Inline, popup ve slider sunumları klavye ve mobilde açılır. Yanıt olayı yalnız bağlı formdan alınır. Dil ve izinli ön doldurma parametreleri aktarılır.
+- Doğrulama: Chromium, üç modu, odak dönüşünü, kaynak pencere doğrulamasını ve yinelenen yanıt olayını sınadı. Ayrı yerel origin'deki canlı demo 390 ve 1440 pikselde axe ihlali vermedi. Mobil form gerçek yanıtı kaydedip host sayfaya sıra numarasını iletti.
 
 ### P3-T15c — Gömme ayarları ve kopyalanabilir kod
 - [ ] Durum
