@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createFileAccessRoutes, createFormMediaRoutes, createHttpApp, createLocalStorage, createRespondentMediaRoute, createSessionAuthenticator, identifyAccessLink, startRespondentSession } from '@wrongform/server'
+import { createFileAccessRoutes, createFormMediaRoutes, createHttpApp, createLocalStorage, createRespondentMediaRoute, createSessionAuthenticator, createThemeMediaRoutes, createThemeRoutes, identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -17,6 +17,69 @@ taggedPng.writeUInt32BE(metadata.length - 4, 33)
 taggedPng.writeUInt32BE(crc32(metadata), 37 + metadata.length)
 
 const databaseEnabled = process.env.WRONGFORM_DATABASE_TESTS === '1'
+test.runIf(databaseEnabled)('keeps uploaded theme images private and attaches only clean images owned by that theme', { timeout: 20_000 }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wrongform-theme-media-'))
+  try { await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 132)
+    const { database, tenantId, cookie, csrfToken, roleId } = await seedRealtimeForm(pool, masterKey)
+    const [theme, other] = [newId('thm'), newId('thm')]
+    await pool.query("INSERT INTO core.themes (id,tenant_id,name,tokens) VALUES ($1,$3,'Theme','{}'),($2,$3,'Other','{}')", [theme, other, tenantId])
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} },
+      enabledPluginIds: () => new Set(['media-fixture']) })
+    try {
+      kernel.hooks.on({ id: 'media-fixture', trust: 'core' }, 'file.beforeAccept', input => {
+        expect(input.owner.type).toBe('theme')
+        expect(input.owner.id).toBe(theme)
+        expect(input.file.size).toBe(fixedPng.length)
+        return { action: input.file.name === 'scan.png' ? 'quarantine' : 'accept' }
+      })
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing tenant authorization')
+      const authenticate = createSessionAuthenticator({ sessions: createIdentitySessions(database, { masterKey }), resolvePermissions })
+      const storage = { name: 'local', driver: createLocalStorage(root) }
+      const context = { database, kernel, storage, masterKey, publicUrl: origin }
+      const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate },
+        routes: [...createThemeRoutes(kernel), ...createThemeMediaRoutes(context), ...createFileAccessRoutes(context)] })
+      const settings = `${origin}/api/v1/themes/${theme}`
+      const base = settings + '/media'
+      const get = (url: string) => app.fetch(new Request(url, { headers: { Cookie: cookie } }))
+      const upload = (name: string, key: string) => app.fetch(new Request(base, { method: 'POST',
+        headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'image/png',
+          'X-WF-Filename': encodeURIComponent(name), 'Idempotency-Key': key }, body: new Uint8Array(taggedPng) }))
+      const patch = (url: string, etag: string, input: object) => app.fetch(new Request(url, { method: 'PATCH',
+        headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json', 'If-Match': etag }, body: JSON.stringify(input) }))
+      const etag = (response: Response) => response.headers.get('etag') ?? expect.unreachable('Missing theme revision')
+      expect((await upload('logo.png', 'logo')).status).toBe(403)
+      await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'themes:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const result = await upload('logo.png', 'logo')
+      expect(result.status).toBe(201)
+      const uploaded = await result.json() as { file: { fileId: string; size: number }; status: string }
+      expect(uploaded).toMatchObject({ file: { name: 'logo.png', size: fixedPng.length }, status: 'clean' })
+      expect(await (await upload('logo.png', 'logo')).json()).toEqual(uploaded)
+      const pending = await (await upload('scan.png', 'scan')).json() as { file: { fileId: string }; status: string }
+      expect(pending.status).toBe('quarantined')
+      expect(await (await get(base)).json()).toEqual({ items: [uploaded.file], nextCursor: null })
+      const preview = await get(`${base}/${uploaded.file.fileId}/url`)
+      const { url } = await preview.json() as { url: string }
+      const download = await app.fetch(new Request(url))
+      expect(download.status).toBe(200)
+      expect(Buffer.from(await download.arrayBuffer())).toEqual(fixedPng)
+      const otherSettings = `${origin}/api/v1/themes/${other}`
+      expect((await get(`${otherSettings}/media/${uploaded.file.fileId}/url`)).status).toBe(404)
+      expect((await patch(otherSettings, etag(await get(otherSettings)), { logoFileId: uploaded.file.fileId })).status).toBe(422)
+      const current = etag(await get(settings))
+      expect((await patch(settings, current, { logoFileId: pending.file.fileId })).status).toBe(422)
+      const tokens = { layout: { background: { kind: 'image', value: uploaded.file.fileId } } }
+      const assigned = await patch(settings, current, { logoFileId: uploaded.file.fileId, tokens })
+      expect(assigned.status).toBe(200)
+      expect(await assigned.json()).toMatchObject({ logoFileId: uploaded.file.fileId, tokens })
+      expect(await pool.query('SELECT owner_type, owner_id FROM core.files WHERE tenant_id = $1 AND id = $2', [tenantId, uploaded.file.fileId]))
+        .toEqual([{ owner_type: 'theme', owner_id: theme }])
+    } finally { await kernel.stop() }
+  }) } finally { await rm(root, { force: true, recursive: true }) }
+})
+
 test.runIf(databaseEnabled)('sanitizes authored media and limits listing and preview to the form workspace', { timeout: 20_000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'wrongform-form-media-'))
   try { await withTestDatabase(async ({ pool }) => {

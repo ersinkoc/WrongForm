@@ -47,7 +47,7 @@ test('previews theme changes and saves only CSS that passes validation', async (
     if (init?.method === 'POST' && url.pathname === themePath) {
       expect(new Headers(init.headers).get('idempotency-key')).toBeTruthy()
       expect(new Headers(init.headers).get('x-wf-tenant')).toBe('tenant')
-      created = { ...JSON.parse(String(init.body)), id: 'thm_fixture', archivedAt: null, updatedAt: timestamp, createdAt: timestamp }
+      created = { ...JSON.parse(String(init.body)), id: 'thm_fixture', logoFileId: null, archivedAt: null, updatedAt: timestamp, createdAt: timestamp }
       return Response.json(created, { status: 201, headers })
     }
     expect(url.pathname).toBe(themePath + '/thm_fixture')

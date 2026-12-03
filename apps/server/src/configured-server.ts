@@ -90,6 +90,7 @@ import { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.j
 import { createTenantWorkspaceRoutes } from './services/tenancy/workspace-routes.js'
 import { createTenantWebhookRoutes } from './services/webhooks/settings.js'
 import { createThemeRoutes } from './services/themes/settings.js'
+import { createThemeMediaRoutes } from './services/themes/media.js'
 import { registerWebhookPlanning } from './services/webhooks/planning.js'
 import { startWebhookDeliveryWorker, WebhookDeliveries } from './services/webhooks/delivery.js'
 import { createWebhookDeliveryRoutes } from './services/webhooks/history.js'
@@ -331,6 +332,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(storage ? [
             ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
             ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
+            ...createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
             createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ] : []),
           createRespondentReadRoute({ database, kernel }), createRespondentLocaleRoute({ database, kernel }),

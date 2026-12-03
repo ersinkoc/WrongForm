@@ -1617,10 +1617,25 @@ interface ThemeTokens {
 
 ### P3-T13b2b2 — Logo ve arka plan dosyaları
 - [ ] Durum
-- Bağımlılık: P3-T13b2b1
+- Bağımlılık: P3-T13b2b2a, P3-T13b2b2b
 - Referans: §2.12, `03 §5`, ADR 0400
 - Dosyalar: tema görseli yükleme, doğrulama ve imzalı runtime erişimi
 - Kabul kriterleri: Tema için doğrulanan özel görseller atanabilir. Doldurana yalnız formun etkin tema görsellerinin kısa ömürlü bağlantısı verilir.
+
+### P3-T13b2b2a — Özel tema görseli yükleme ve ilişkilendirme
+- [x] Durum
+- Bağımlılık: P3-T13b2b1
+- Referans: §2.12, `07 §4.5.1`, ADR 0405
+- Dosyalar: paylaşılan görsel doğrulaması, tema medya rotaları, tema yaması ve PostgreSQL testleri
+- Kabul kriterleri: PNG, JPEG ve WebP yüklemeleri özel depoya yazılır. Tema sahibi, aynı tenant ve tema kapsamındaki doğrulanmış görseli logo veya arka plan olarak seçebilir.
+- Doğrulama: PostgreSQL yerel depolama, metadata temizliği, idempotent yükleme, karantina, imzalı önizleme ve tema sahipliği senaryolarını sınadı. Mevcut form medyası testleri geçti.
+
+### P3-T13b2b2b — Doldurma belgesinde güvenli tema görselleri
+- [ ] Durum
+- Bağımlılık: P3-T13b2b2a
+- Referans: §2.12, `07 §4.5`, ADR 0405
+- Dosyalar: tema bootstrap sunumu, dolduran medya yetkisi ve tarayıcı çizimi
+- Kabul kriterleri: Dolduran oturumu, formun atanmış temasındaki logo ve arka planı gösterir. Başka tema veya ilişkisiz dosyaya erişim yoktur. Tema değişince eski görsel güncellenir.
 
 ### P3-T13c — Tema editörü ve canlı önizleme
 - [ ] Durum

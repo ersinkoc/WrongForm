@@ -5,7 +5,7 @@ const date = v.iso.datetime({ offset: true })
 const choice = v.strictObject({ id: v.string(), name: v.string() })
 const summary = choice.extend({ archivedAt: date.nullable(), updatedAt: date })
 export const themeRecord = summary.extend({
-  tokens: v.record(v.json<unknown>()), customCss: v.string().nullable(), createdAt: date,
+  tokens: v.record(v.json<unknown>()), customCss: v.string().nullable(), logoFileId: v.string().nullable(), createdAt: date,
 })
 export const themePage = v.strictObject({ items: v.array(summary), nextCursor: v.string().nullable() })
 export const formThemeOptions = v.strictObject({
@@ -24,4 +24,4 @@ export interface ThemeInput {
   readonly customCss: string | null
 }
 
-export type ThemeUpdate = Partial<ThemeInput> & { readonly archived?: false }
+export type ThemeUpdate = Partial<ThemeInput> & { readonly archived?: false; readonly logoFileId?: string | null }

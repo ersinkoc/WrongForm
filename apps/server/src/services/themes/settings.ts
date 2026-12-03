@@ -17,7 +17,7 @@ const path = '/api/v1/themes'
 const detail = `${path}/{id}` as const
 const noStore = { 'Cache-Control': 'no-store' }
 const summaryColumns = 'id, name, archived_at AS "archivedAt", updated_at AS "updatedAt"'
-const columns = `${summaryColumns}, tokens, custom_css AS "customCss", created_at AS "createdAt"`
+const columns = `${summaryColumns}, tokens, custom_css AS "customCss", logo_file_id AS "logoFileId", created_at AS "createdAt"`
 const idParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: themeIdSchema }
 const archiveFilter: HttpParameter = { in: 'query', name: 'archived', required: false, schema: v.enum(['true', 'false']) }
 const recordResponse = { 200: { description: 'Organization theme', schema: themeSchema, headers: etagHeader } }
@@ -59,12 +59,25 @@ async function loadTheme(tx: SqlExecutor, tenantId: string, id: string, lock = f
 async function updateTheme(tx: OutboxTransaction, tenantId: string, theme: Theme, archived: boolean) {
   const [row] = await tx.query(`
     UPDATE core.themes SET name = $3, tokens = $4::jsonb, custom_css = $5, revision = revision + 1,
-      updated_at = clock_timestamp(), archived_at = CASE WHEN $6 THEN clock_timestamp() ELSE NULL END
+      updated_at = clock_timestamp(), archived_at = CASE WHEN $6 THEN clock_timestamp() ELSE NULL END, logo_file_id = $7
     WHERE tenant_id = $1 AND id = $2 RETURNING ${columns}, ${revisionColumn}
-  `, [tenantId, theme.id, theme.name, theme.tokens, theme.customCss, archived])
+  `, [tenantId, theme.id, theme.name, theme.tokens, theme.customCss, archived, theme.logoFileId])
   const updated = versioned('theme', row, readTheme)
   await tx.emit(archived ? 'theme.archived' : 'theme.updated', {}, { subject: { type: 'theme', id: theme.id } })
   return updated
+}
+
+async function checkThemeMedia(tx: SqlExecutor, tenantId: string, themeId: string, input: v.infer<typeof patchThemeSchema>) {
+  const background = input.tokens?.layout?.background
+  const images = [...new Set([input.logoFileId, background?.kind === 'image' ? background.value : undefined]
+    .filter((id): id is string => typeof id === 'string'))]
+  if (!images.length) return
+  const rows = await tx.query(`
+    SELECT id FROM core.files WHERE tenant_id = $1 AND owner_type = 'theme' AND owner_id = $2 AND id = ANY($3::text[])
+      AND status = 'clean' AND sha256 IS NOT NULL AND mime IN ('image/png','image/jpeg','image/webp')
+    ORDER BY id FOR SHARE
+  `, [tenantId, themeId, images])
+  if (rows.length !== images.length) throw new WfError('validation.theme_media', 'Choose clean images uploaded to this theme')
 }
 
 export function createThemeRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events'>): readonly HttpRoute[] {
@@ -89,6 +102,7 @@ export function createThemeRoutes(kernel: Pick<WrongformKernel, 'requests' | 'ev
   }, async ({ request }, input) => {
     const theme = await mutate(async (tx, { tenantId, actor }) => {
       const { name, tokens } = input
+      if (tokens.layout?.background?.kind === 'image') throw new WfError('validation.theme_media', 'Save the theme before attaching an image')
       const customCss = editableCss(input.customCss)
       return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'theme.create' }, request.headers.get('idempotency-key'),
         [name, JSON.stringify(tokens), customCss], themeSchema, async () => {
@@ -128,7 +142,9 @@ export function createThemeRoutes(kernel: Pick<WrongformKernel, 'requests' | 'ev
       }
       const { name = current.body.name, tokens = current.body.tokens } = input
       const customCss = input.customCss === undefined ? current.body.customCss : editableCss(input.customCss)
-      return updateTheme(tx, tenantId, { ...current.body, name, tokens, customCss }, false)
+      const logoFileId = input.logoFileId === undefined ? current.body.logoFileId : input.logoFileId
+      await checkThemeMedia(tx, tenantId, id, input)
+      return updateTheme(tx, tenantId, { ...current.body, name, tokens, customCss, logoFileId }, false)
     })
     return jsonResponse(next.body, 200, { ...noStore, ETag: next.etag })
   }), {

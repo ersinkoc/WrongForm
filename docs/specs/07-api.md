@@ -401,10 +401,15 @@ Telefon başlangıcı için kurulumun SMS kanalı gerekir. Sağlayıcı isteği 
 | `PATCH /api/v1/themes/{id}` | `themes:manage` — güncel `If-Match` ile ad, token, CSS veya `archived: false` |
 | `DELETE /api/v1/themes/{id}` | `themes:manage` — güncel `If-Match` ile geri alınabilir arşivleme |
 | `POST /api/v1/themes/validate-css` | `themes:manage` — `{ css }` alır ve doğrulanmış `{ css }` döndürür |
+| `POST /api/v1/themes/{id}/media` | `themes:manage` — `X-WF-Filename` ve PNG, JPEG veya WebP içeriğiyle özel görsel yükler |
+| `GET /api/v1/themes/{id}/media` | `themes:manage` — temiz tema görsellerini sayfalar |
+| `GET /api/v1/themes/{id}/media/{fileId}/url` | `themes:manage` — temiz tema görseline kısa ömürlü önizleme bağlantısı |
 | `GET /api/v1/forms/{id}/theme-options` | Form için `forms:edit` — etkin tema seçenekleri, sayfalama ve mevcut `selected` kayıt |
 | `PATCH /api/v1/forms/{id}` | Form için `forms:edit` — `themeId` ile etkin tema seçimi veya `null` ile kuruluş varsayılanı |
 
 Tema kaydında `customCss` düzenlenebilir kaynak metnidir. Geçersiz CSS `422 validation.theme_css` ve güvenli konum bilgisi döndürür. Yeni yazımlar açık/koyu paleti, yazı tipi, yoğunluk, köşe yarıçapı ve renkli arka planla yerleşimi doğrular. Eski kayıtlar okunabilir. Bkz. [ADR 0400](../adr/0400-theme-record-management.md).
+
+Özel tema görselleri en fazla 8 MiB yüklenebilir. Mevcut tema `logoFileId` veya `tokens.layout.background: { kind: 'image', value: fileId }` ile kendisine ait temiz görseli seçer. Logo için `null`, arka plan için görselsiz yerleşim seçimi kaldırır. Bkz. [ADR 0405](../adr/0405-private-theme-media.md).
 
 ### 4.6 Submission'lar (Faz 3)
 

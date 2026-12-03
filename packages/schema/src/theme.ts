@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 
 const color = v.string().regex(/^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i)
+export const themeImageIdSchema = v.string().regex(/^fil_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const palette = v.strictObject({
   primary: color.exactOptional(),
   primaryContrast: color.exactOptional(),
@@ -29,7 +30,10 @@ export const themeTokensSchema = v.strictObject({
   layout: v.strictObject({
     maxWidth: v.number().int().min(320).max(1440).exactOptional(),
     align: v.enum(['center', 'left']).exactOptional(),
-    background: v.strictObject({ kind: v.literal('color'), value: color }).exactOptional(),
+    background: v.union([
+      v.strictObject({ kind: v.literal('color'), value: color }),
+      v.strictObject({ kind: v.literal('image'), value: themeImageIdSchema }),
+    ]).exactOptional(),
   }).exactOptional(),
 })
 

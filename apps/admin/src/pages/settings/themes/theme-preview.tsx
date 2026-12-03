@@ -44,7 +44,7 @@ export function ThemePreview({ tokens, scheme, onScheme, css }: {
   const { layout, colors, ...options } = tokens
   const light = {
     ...colors?.light,
-    ...(layout?.background && { background: layout.background.value }),
+    ...(layout?.background?.kind === 'color' && { background: layout.background.value }),
   }
   const appearance = themeAttributes({ ...options, colors: { ...colors, light }, mode: scheme })
 

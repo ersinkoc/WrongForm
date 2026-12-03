@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { themeTokensSchema } from '@wrongform/kernel'
+import { themeImageIdSchema, themeTokensSchema } from '@wrongform/kernel'
 
 export const themeIdSchema = v.string().min(1).max(128)
 const themeName = v.string().trim().min(1).max(120)
@@ -12,12 +12,13 @@ export const createThemeSchema = v.strictObject({
 export const patchThemeSchema = v.strictObject({
   name: themeName.exactOptional(), tokens: themeTokensSchema.exactOptional(),
   customCss: css.nullable().exactOptional(), archived: v.literal(false).exactOptional(),
+  logoFileId: themeImageIdSchema.nullable().exactOptional(),
 })
 export const themeSummarySchema = v.strictObject({
   id: themeIdSchema, name: v.string(), archivedAt: date.nullable(), updatedAt: date,
 })
 export const themeSchema = themeSummarySchema.extend({
-  tokens: v.record(v.json<unknown>()), customCss: v.string().nullable(), createdAt: date,
+  tokens: v.record(v.json<unknown>()), customCss: v.string().nullable(), logoFileId: v.string().nullable(), createdAt: date,
 })
 export const themesPageSchema = v.strictObject({ items: v.array(themeSummarySchema), nextCursor: v.string().nullable() })
 export const formThemeOptionSchema = themeSummarySchema.pick({ id: true, name: true })
