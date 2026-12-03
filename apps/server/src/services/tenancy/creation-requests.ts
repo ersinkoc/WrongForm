@@ -15,7 +15,7 @@ type CreationScope =
   | { readonly actorId: string; readonly operation: 'plan.create' | 'tenant.create' | 'owner.invitation.resend'; readonly tenantId?: never }
   | {
     readonly actorId: string
-    readonly operation: 'role.create' | 'workspace.create' | 'workspace_grant.create' | 'apikey.create' | 'invitation.create'
+    readonly operation: 'gdpr.request.create' | 'role.create' | 'workspace.create' | 'workspace_grant.create' | 'apikey.create' | 'invitation.create'
       | 'submission.create' | 'submission.correction.create' | 'submission.note.create' | 'submission.view.create' | 'export.create' | 'export.schedule.create' | 'form.create' | 'form.media.upload' | 'form.duplicate' | 'form.publish' | 'form.restore' | 'form.comment.create' | 'block.create' | 'form.link.create' | 'form.link.bulk'
       | 'webhook.create' | 'webhook.redeliver' | 'theme.create' | 'theme.media.upload' | 'domain.create' | 'dataset.create' | 'dataset.import'
     readonly tenantId: string

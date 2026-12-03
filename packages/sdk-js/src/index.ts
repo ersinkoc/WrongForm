@@ -2,7 +2,8 @@ import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { checkStructural, formVersionDiffSchema, migrateSchema, responseNoticeSchema } from '@wrongform/schema'
-import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
+import { privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
+import type { BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
 import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
@@ -55,6 +56,7 @@ export type { FormThemeOptions, ThemeInput, ThemeRecord, ThemeSummary, ThemeUpda
 export type { DomainRecord, DomainDetail, DomainVerificationMethod } from './domains.js'
 export type { DatasetColumn, DatasetCreate, DatasetImportFormat, DatasetImportMode, DatasetRecord, DatasetRow, DatasetRowsPage, DatasetUpdate } from './datasets.js'
 
+export type { CreatePrivacyRequest, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 export type { Query, QueryField, Cond } from '@wrongform/schema/query'
 export type {
   CreateSavedView, PatchSavedView, SavedView, SavedViewVisibility, QueryKind, SubmissionAttachment, SubmissionDetail, SubmissionEvent, SubmissionListItem, SubmissionQueryField, SubmissionSummary, SubmissionsPage,
@@ -593,6 +595,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async updateSubmission(id: string, input: PatchSubmission, etag: string, signal?: AbortSignal): Promise<Revision<SubmissionMetadata>> {
       const { submissionMetadataSchema } = await import('@wrongform/schema/inbox')
       return update(resource('/submissions', id), submissionMetadataSchema, input, etag, signal)
+    },
+    async privacyRequests(cursor?: string | null, signal?: AbortSignal): Promise<PrivacyRequestPage> {
+      const path = '/gdpr-requests' + (cursor ? '?' + new URLSearchParams({ cursor }) : '')
+      return json(send(path, 'GET', undefined, signal), privacyRequestPageSchema)
+    },
+    async createPrivacyRequest(input: CreatePrivacyRequest, key: string, signal?: AbortSignal): Promise<PrivacyRequest> {
+      return create('/gdpr-requests', privacyRequestSchema, input, key, signal)
     },
     async requestSubmissionCorrection(id: string, input: CreateSubmissionCorrection, etag: string, key: string,
       signal?: AbortSignal): Promise<SubmissionCorrectionReceipt> {

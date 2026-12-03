@@ -7,6 +7,7 @@ import * as responseExports from './exports.js'
 import * as identity from './identity.js'
 import * as plugins from './plugins.js'
 import * as operations from './operations.js'
+import * as privacy from './privacy.js'
 import * as respondent from './respondent.js'
 import * as storage from './uploads.js'
 import * as submissions from './submissions.js'
@@ -21,6 +22,7 @@ export * from './exports.js'
 export * from './identity.js'
 export * from './plugins.js'
 export * from './operations.js'
+export * from './privacy.js'
 export * from './respondent.js'
 export * from './uploads.js'
 export * from './submissions.js'
@@ -28,4 +30,4 @@ export * from './webhooks.js'
 
 export const phaseOneTables = { ...identity, ...plugins, ...operations }
 export const phaseTwoTables = { ...builder, ...ai }
-export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks, ...domains, ...datasets, ...responseExports }
+export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks, ...domains, ...datasets, ...responseExports, ...privacy }

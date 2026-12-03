@@ -480,13 +480,16 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/forms/:id/export-schedules/recipients` | Aynı izinler ve kullanıcı oturumu, etkin ve iki izne de sahip üyeler |
 | `GET /api/v1/files/:id/url` | Formun çalışma alanında `submissions:read` — gönderi ekine beş dakikalık `{ url, expiresAt }`, isteğe bağlı `?disposition=inline` |
 | `GET/HEAD /files/:id?exp&sig` | İmzalı adres — güncel `clean` dosya, `GET` için tek `bytes` aralığı |
-| `POST /api/v1/gdpr-requests` | `gdpr:manage` — `{ kind, email }` |
+| `GET /api/v1/gdpr-requests` | Kuruluş `gdpr:manage` — `?cursor&limit`, talep kayıtları |
+| `POST /api/v1/gdpr-requests` | Kuruluş `gdpr:manage` — `{ kind, email }`, `Idempotency-Key` ile `201` talep kaydı |
 | `GET/POST/PATCH/DELETE /api/v1/webhooks`, endpoint altındaki teslim geçmişi ve yeniden gönderme | `webhooks:manage` |
 | `GET /api/v1/datasets` ve `GET /api/v1/datasets/{id}` | `datasets:manage` — listede `cursor`, `limit`, `archived` |
 | `POST /api/v1/datasets` | `datasets:manage` — `{ key, name, columns, rowKeyColumn }` |
 | `PATCH/DELETE /api/v1/datasets/{id}` | `datasets:manage` — `If-Match` ile değiştir, arşivle veya `archived: false` ile geri aç |
 | `GET /api/v1/datasets/{id}/rows` | `datasets:manage` — etkin sürümün `{ version, items, nextCursor }` sayfası |
 | `PUT /api/v1/datasets/{id}/rows?mode=replace\|upsert` | `datasets:manage` — `If-Match` ile CSV veya JSON etkin satır sürümünü güncelle |
+
+Kişisel veri talep kaydı `id`, `kind`, `status`, `createdAt` ve `completedAt` taşır. İlk durum `recorded` değeridir. E-posta ve şifreli değer yönetim yanıtı veya olay yüküne girmez. Aynı idempotency anahtarı aynı normalleştirilmiş adres ve tür için aynı kaydı döndürür.
 
 Düzeltme isteği, yanıtın gönderim sırasında doğrulanan e-postasıyla sınırlıdır. Not 1–2.000 karakterdir. Alan listesi 1–200 farklı yayımlanmış düzenlenebilir üst düzey anahtar ya da tüm alanları ifade eden `null` değerini alır. Teslim kuyruklanır. Adres ve düzenleme kanıtı yanıtta bulunmaz. Aynı anahtar ve gövde tek istek oluşturur. Geçerli alıcı yoksa `409 conflict.correction_recipient` döner.
 

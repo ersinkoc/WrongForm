@@ -18,14 +18,18 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 59 THEN
-    RAISE EXCEPTION 'The core migrations must create 59 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 60 THEN
+    RAISE EXCEPTION 'The core migrations must create 60 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.submission_events', 'UPDATE,DELETE') OR
      has_table_privilege('wrongform_app', 'core.submissions', 'UPDATE,DELETE') OR
      has_column_privilege('wrongform_app', 'core.form_submission_counters', 'tenant_id', 'UPDATE') OR
      NOT has_column_privilege('wrongform_app', 'core.form_submission_counters', 'last_number', 'UPDATE') THEN
     RAISE EXCEPTION 'Tenant connection should append submissions and only advance its counters';
+  END IF;
+  IF has_table_privilege('wrongform_app', 'core.gdpr_requests', 'UPDATE,DELETE') OR
+     NOT has_table_privilege('wrongform_app', 'core.gdpr_requests', 'INSERT') THEN
+    RAISE EXCEPTION 'Tenant connection may record privacy requests for controlled processing';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.submission_correction_requests', 'DELETE') OR
      has_column_privilege('wrongform_app', 'core.submission_correction_requests', 'note', 'UPDATE') OR

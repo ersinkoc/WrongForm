@@ -639,8 +639,9 @@ core.audit_log (                       -- Faz 1 (hash zinciri Faz 7)
 )  -- UPDATE/DELETE/TRUNCATE trigger ile yasak (append-only)
 core.gdpr_requests (                   -- Faz 3
   id text PK, tenant_id text NOT NULL, kind text NOT NULL CHECK (kind IN ('export','erase')),
-  subject_email_hash text NOT NULL, status text NOT NULL, result_file_id text,
-  requested_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
+  subject_email_hash text NOT NULL, -- adres core.secrets içindeki talep kaydında şifreli
+  status text NOT NULL DEFAULT 'recorded', result_file_id text,
+  requested_by text NOT NULL, requested_by_kind text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
 )
 core.encryption_keys (                 -- Faz 7
   tenant_id text NOT NULL, version int NOT NULL, wrapped_dek bytea NOT NULL,

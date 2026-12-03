@@ -271,7 +271,7 @@ interface ThemeTokens {
 
 ### 2.16 GDPR/KVKK ve retention
 
-- **Talep:** `gdpr_requests` (`export` | `erase`), e-posta ile eşleşme: `respondent_email` + şemalarda `core-fields/email` tipli alanların değerleri (JSONB sorgusu), tüm formlarda.
+- **Talep:** Kuruluş kapsamındaki `gdpr:manage` yetkisi `export` veya `erase` talebi açar. E-posta, tenant kapsamlı HMAC özeti ve şifreli içerik olarak saklanır. Talep kimliği ve türü denetim olayına yazılır. Eşleşme, kuruluşun tüm formlarında `respondent_email` ve yanıtın özgün yayınındaki `core-fields/email` alanları üzerinden yapılır. Bkz. [ADR 0461](../../adr/0461-privacy-request-intake.md).
 - `export`: eşleşen submission'ların JSON + dosyaları ZIP, 7 gün indirme linki.
 - `erase`: eşleşen submission'lar **anonimleştirilir** (tüm alan değerleri `null`, dosyalar silinir, `respondent_email` NULL, `anonymized_at`) — istatistik için satır kalır; `submission.anonymized` event'i. Audit kaydı.
 - **Retention işi** (`core.retention.run`, günlük): `settings.retention` tanımlı formlarda süresi dolan submission'lara `anonymize` veya `delete` uygular; silmede dosyalar ve belgeler de silinir.
@@ -2325,11 +2325,48 @@ interface ThemeTokens {
 
 ### P3-T17 — GDPR talepleri ve retention
 - [ ] Durum
-- Bağımlılık: P3-T08
+- Bağımlılık: P3-T08, P3-T17a, P3-T17b, P3-T17c, P3-T17d, P3-T17e, P3-T17f
 - Referans: §2.16
-- Dosyalar: `apps/server/src/services/gdpr/*`, `services/retention/*`, `apps/admin/src/pages/settings/privacy/*`
 - İş: talep oluşturma ve işleme, export ZIP, anonimleştirme, retention işi.
 - Kabul kriterleri: Anonimleştirme sonrası e-posta ile arama sonuç döndürmez; dosyalar depolamadan silinmiştir.
+
+### P3-T17a — Kuruluşun kişisel veri taleplerini kaydet
+- [x] Durum
+- Bağımlılık: P3-T08c2
+- Referans: §2.16, `03 §10`, `06 §6`, `07 §4.6`, ADR 0461
+- Dosyalar: tenant RLS migration, GDPR talep uçları, JS SDK, olay kataloğu ve PostgreSQL senaryosu
+- Kabul kriterleri: Kuruluş yetkilisi talep açar ve sayfalı kayıtları görür. Aynı işlem anahtarı tek kayıt bırakır. Farklı kuruluşun kayıtları alınamaz. E-posta özeti tenantla sınırlıdır ve açık adres olay ile API yanıtında bulunmaz.
+- Doğrulama: Üç PostgreSQL senaryosu ve dokuz çekirdek testi geçti. 60 tablonun zorunlu tenant RLS denetimi geçti. Paketlenmiş Docker önizlemesinde SDK aynı örnek isteği iki kez gönderdi, sayfalı geçmiş tek kayıt döndürdü ve adres yanıtta bulunmadı. `pnpm verify --maxWorkers=2` 2077 başarılı, 234 isteğe bağlı test atlandı.
+
+### P3-T17b — Özgün yayındaki veri sahiplerini eşleştir
+- [ ] Durum
+- Bağımlılık: P3-T17a
+- Referans: §2.16, `04 §2`, ADR 0461
+- Kabul kriterleri: E-posta, `respondent_email` ve özgün yayındaki e-posta alanlarından eşleşir. Tekrarlayan alanlar desteklenir. Başka kuruluşun yanıtı ve serbest metindeki adres eşleşmez. Sonuç sınırlı bellekle sayfalanır.
+
+### P3-T17c — Veri erişim talebinin özel ZIP dosyasını oluştur
+- [ ] Durum
+- Bağımlılık: P3-T17b, P3-T10
+- Referans: §2.16, `07 §4.6`
+- Kabul kriterleri: İş yalnız eşleşen yanıtları ve erişilebilir temiz dosyalarını ZIP yapar. Yetkilinin bağlantısı en geç yedi gün içinde kapanır. Hatalı veya yinelenen iş tutarlı sonuç verir.
+
+### P3-T17d — Kuruluş gizlilik ekranından kayıt ve çıktı
+- [ ] Durum
+- Bağımlılık: P3-T17c
+- Referans: §2.16, `07 §4.6`
+- Kabul kriterleri: Yetkili, gizlilik ekranından talep kaydeder, durumunu izler ve erişim paketini indirir. Mobil tarayıcı ve izin senaryoları doğrulanır.
+
+### P3-T17e — Onaylı anonimleştirmeyi uygula
+- [ ] Durum
+- Bağımlılık: P3-T08, P3-T17b
+- Referans: §2.16, `03 §10`
+- Kabul kriterleri: Yetkili anonimleştirmeden sonra e-posta ve kişi değerleri aramada görünmez. Kapsamdaki özel dosyalar kaldırılır ve tanımlı denetim kaydı korunur.
+
+### P3-T17f — Onaylı saklama sürelerini uygula
+- [ ] Durum
+- Bağımlılık: P3-T17e
+- Referans: §2.16, `04 §9`
+- Kabul kriterleri: Etkin kural yalnız süresi dolan yanıtları seçer. İş yeniden denenebilir ve kuruluş sınırında kalır. Uygulanan kural ve sonuç denetimde görünür.
 
 ### P3-T18 — `locale-en` ve `locale-tr`
 - [ ] Durum
