@@ -1500,11 +1500,12 @@ interface ThemeTokens {
 - Doğrulama: Gerçek PostgreSQL ve HTTP isteği tekrar, sayfalı geçmiş, CSV bayt aralığı, OpenAPI ikili karşılık, ayrı API anahtarı ve oturum yetkileri, kuruluş ayrımı, imza ve dosya süresini sınadı. Ortak şema ve SDK hedefli testleri geçti. Docker önizlemesinde pg-boss ile üretilen XLSX imzalı uçtan 1,7 saniyede alındı. `pnpm verify --maxWorkers=2` 2036 başarılı, 227 isteğe bağlı test atlandı.
 
 ### P3-T10c2c2 — Gelen kutusu dışa aktarma denetimleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c2c1
-- Referans: §2.9, `07 §4.6`
+- Referans: §2.9, `07 §4.6`, ADR 0441
 - Dosyalar: `apps/admin/src/pages/inbox/*`, arayüz çevirileri ve tarayıcı senaryosu
 - Kabul kriterleri: Kullanıcı filtre veya seçili yanıtlarla biçim seçer, ilerlemeyi görür ve hazır çıktıyı indirir. Dosya geçmişinde uygun olmayan çıktının durumu görünür.
+- Doğrulama: Chromium seçili yanıt, biçim, ekler ve kolon seçenekleriyle iş oluşturdu. İşlenen yanıt ve hazır satır gösterildi, güncel indirme istendi ve dialog kapanınca odak geri döndü. İki gelen kutusu regresyonu geçti. Docker önizlemesinde çıktı tarayıcıdan indirildi ve iş bağlantısı 390 piksel mobil ekranda yeniden açıldı. Axe ihlali ve tarayıcı hatası görülmedi. `pnpm verify --maxWorkers=2` 2037 başarılı, 227 isteğe bağlı test atlandı.
 
 ### P3-T10c2c3 — Hazır çıktının bildirilmesi
 - [ ] Durum

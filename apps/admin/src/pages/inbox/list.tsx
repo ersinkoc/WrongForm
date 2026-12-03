@@ -6,9 +6,10 @@ import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useRe
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { formDetailsPath, formInboxPattern, formsPath, Link, matchPath, useRoute } from '../../router.js'
+import { formDetailsPath, formInboxPattern, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { BulkActions } from './bulk.js'
 import { SubmissionDrawer } from './detail.js'
+import { ResponseExports } from './exports.js'
 import { FilterDialog } from './filter.js'
 import { NewResponses, useResponseNotices } from './live-responses.js'
 import { PluginActions } from './plugin-actions.js'
@@ -24,13 +25,25 @@ const fieldLabels = {
 } as const satisfies Record<string, Message>
 
 export default function FormInbox() {
-  const { pathname } = useRoute()
+  const { pathname, searchParams } = useRoute()
   const tenant = useActiveTenantId()
   const id = matchPath(formInboxPattern, pathname)?.formId ?? ''
-  return <Inbox key={`${tenant}/${id}`} id={id} />
+  const candidate = searchParams.get('export')
+  const selectedExport = candidate && /^exp_[0-9A-HJKMNP-TV-Z]{26}$/u.test(candidate) ? candidate : undefined
+  function closeExport() {
+    if (!selectedExport) return
+    const query = new URLSearchParams(searchParams)
+    query.delete('export')
+    navigate(pathname + (query.size ? '?' + query : ''), true)
+  }
+  return <Inbox key={`${tenant}/${id}`} id={id} selectedExport={selectedExport} closeExport={closeExport} />
 }
 
-function Inbox({ id }: { readonly id: string }) {
+function Inbox({ id, selectedExport, closeExport }: {
+  readonly id: string
+  readonly selectedExport: string | undefined
+  readonly closeExport: () => void
+}) {
   const { t, locale } = useMessages()
   const client = useApi()
   const label = useFieldLabel()
@@ -51,6 +64,7 @@ function Inbox({ id }: { readonly id: string }) {
   const head = useResponseNotices(id, baseline !== undefined)
   const newResponses = baseline === undefined ? 0 : Math.max(0, head - baseline)
   const canShare = useWorkspacePermission('submissions:edit', catalog?.form.workspaceId)
+  const canExport = useWorkspacePermission('submissions:export', catalog?.form.workspaceId)
   const selection = useAction()
   const loadViews = useCallback((signal: AbortSignal) =>
     collectPages((cursor, pageSignal) => client.savedViews(id, cursor, pageSignal), signal), [client, id])
@@ -133,7 +147,11 @@ function Inbox({ id }: { readonly id: string }) {
           ? <Link className="truncate" href={formDetailsPath(id)}>{catalog.form.title}</Link>
           : <span className="truncate">{catalog.form.title}</span>)}
       </div>
-      <div ref={heading} tabIndex={-1} className={styles.heading}><PageHeading>{t('inbox.title')}</PageHeading></div>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <div ref={heading} tabIndex={-1} className={styles.heading}><PageHeading>{t('inbox.title')}</PageHeading></div>
+        {catalog && canExport && <ResponseExports key={selectedExport ?? 'response-exports'} formId={id} columns={columns}
+          {...(filter && { filter })} {...(selectedExport && { selectedExport })} onClose={closeExport} />}
+      </div>
     </header>
     <div className={`${styles.surface} grid min-w-0 gap-4 p-4 sm:p-5`}>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -249,7 +267,8 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
   const [state, reload] = useResource(load)
   const page = state.kind === 'ready' ? state.value : undefined
   const canEdit = useWorkspacePermission('submissions:edit', page?.form.workspaceId)
-  const canSelect = canEdit || pluginActions.length > 0
+  const canExport = useWorkspacePermission('submissions:export', page?.form.workspaceId)
+  const canSelect = canEdit || canExport || pluginActions.length > 0
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set())
   const [applied, setApplied] = useState<SubmissionBulkResult>()
   const [pluginMessage, setPluginMessage] = useState('')
@@ -331,6 +350,7 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
         </label>
         {selectedIds.length > 0 && <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium" role="status">{t('inbox.selectedCount', { count: selectedIds.length })}</span>
+          {canExport && <ResponseExports formId={id} ids={selectedIds} columns={columns} {...(query.filter && { filter: query.filter })} />}
           {canEdit && <BulkActions form={state.value.form} ids={selectedIds} onRestoreFocus={onRestoreFocus} onApplied={result => {
             setApplied(result)
             setChecked(new Set())
