@@ -30,3 +30,5 @@ await client.updateSubmissions({
 ```
 
 `WrongformApiError`, HTTP durumunu, hata kodunu ve varsa sunucunun istek kimliğini verir. `paginate` ilk sayfadan başlar ve sunucudan gelen cursor ile sonraki sayfaları okur. Sonraki sayfa gerekmiyorsa döngüden çık.
+
+Kurulumun HTTP sözleşmesinden TypeScript tipleri üretmek için [OpenAPI kılavuzuna](./openapi.md) bak.

@@ -35,6 +35,8 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 
 `@wrongform/sdk` içindeki `createWrongformClient({ baseUrl, apiKey })` sunucu entegrasyonları için kurulum adresi ve tenant anahtarı alır. Anahtar tenant API’sine bearer başlığıyla gider. Platform ve respondent çağrıları kendi kimlik modelini kullanır. `paginate` cursor döndüren liste metotlarından kayıtları sırayla üretir. `forms` ve `submissions` sorgularında sayfa boyutu `limit` ile ayarlanabilir. Bkz. [ADR 0425](../adr/0425-sdk-tenant-connection.md).
 
+`pnpm sdk:types <openapi.json> <output.d.ts>` kurulumdan alınan OpenAPI 3.1 JSON belgesini TypeScript deklarasyonuna dönüştürür. `OpenApiOperations` işlem kimliğine, `OpenApiPaths` yol ve metoda, `OpenApiComponents` bileşen adına göre erişim sağlar. Parametre, içerik, başlık ve durum adları HTTP sözleşmesindeki biçimlerini taşır. Şemalardaki yerel JSON Pointer referansları çözülür. Dış şema referansı, eksik hedef ve tekrarlanan işlem kimliği üretimi hata ile durdurur. Bkz. [ADR 0427](../adr/0427-openapi-typescript-client-types.md).
+
 ## 3. Tarayıcı (HTML) yolları
 
 | Yol | Ne | Faz |

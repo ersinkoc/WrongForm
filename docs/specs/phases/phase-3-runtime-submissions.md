@@ -2030,7 +2030,7 @@ interface ThemeTokens {
 - Doğrulama: Gerçek PostgreSQL ve tenant API anahtarıyla HTTP entegrasyonu geçti. `pnpm verify --maxWorkers=2` 2004 başarılı, 222 isteğe bağlı test atlandı.
 
 ### P3-T19b — OpenAPI şema üretimi ve API dokümantasyonu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T19b1, P3-T19b2
 - Referans: `07 §2`, `§4`, `§5`
 - Dosyalar: OpenAPI tip üretici ve `apps/docs/content/api/`
@@ -2045,11 +2045,12 @@ interface ThemeTokens {
 - Doğrulama: Canlı OpenAPI’de 309 referans çözüldü. 92 referans kendi JSON birleşimine, 7 demet `prefixItems` ve `items` biçimine bağlandı. `pnpm verify --maxWorkers=2` 2005 başarılı, 222 isteğe bağlı test atlandı.
 
 ### P3-T19b2 — TypeScript üreticisi ve entegrasyon kılavuzu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T19b1
-- Referans: `07 §2`, `§4`, `§5`
+- Referans: `07 §2`, `§4`, `§5`, ADR 0427
 - Dosyalar: `tooling/sdk-api/`, `apps/docs/content/api/`
 - Kabul kriterleri: Aynı OpenAPI girdisinden deterministik TypeScript çıkar. Canlı form, yanıt ve webhook sözleşmeleri derlenir ve belgelenir.
+- Doğrulama: Canlı OpenAPI’deki 189 işlemden üretilen 365.593 bayt deklarasyon, nesne anahtarları ters çevrilince aynı kaldı. Kılavuzdaki örnekler strict TypeScript ile derlendi. İmzalı aynı örnek olay iki kez 204 döndürdü ve bir iş kaydı oluşturdu. `pnpm verify --maxWorkers=2` 2007 başarılı, 222 isteğe bağlı test atlandı.
 
 ### P3-T20 — Çıkış kapısı E2E senaryosu
 - [ ] Durum
