@@ -10,7 +10,7 @@ import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-const installation = { id: 'exports-core', package: '@wrongform/plugin-exports-core', version: '0.1.0', trust: 'core' } as const
+const installation = { id: 'exports-core', package: '@wrongform/plugin-exports-core', version: '0.2.0', trust: 'core' } as const
 const sample = 'Approved uploaded content'
 const digest = createHash('sha256').update(sample).digest('hex')
 

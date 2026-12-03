@@ -1,5 +1,7 @@
+import { v } from '@oxog/vld'
 import type { ExportDeflate, ExportFormatDef, ExportWriteInput } from '@wrongform/plugin-sdk'
 import { csvChunks } from './csv.js'
+import { jsonChunks } from './json.js'
 import { writeZip } from './zip-writer.js'
 import type { ZipEntry } from './zip-writer.js'
 
@@ -11,14 +13,18 @@ function attachmentName(value: string): string {
   return name || 'file'
 }
 
-async function* entries(input: ExportWriteInput, table: AsyncIterable<Uint8Array>): AsyncGenerator<ZipEntry> {
-  yield { name: 'responses.csv', body: table }
+const optionsSchema = v.strictObject({ bom: v.boolean().optional(), tableFormat: v.enum(['csv', 'json']).exactOptional() }).optional()
+
+async function* entries(input: ExportWriteInput): AsyncGenerator<ZipEntry> {
+  const { tableFormat = 'csv', ...csvOptions } = optionsSchema.parse(input.options) ?? {}
+  const chunks = tableFormat === 'json' ? jsonChunks : csvChunks
+  yield { name: `responses.${tableFormat}`, body: chunks({ ...input, options: csvOptions }) }
   if (input.tables) {
     let index = 0
     for await (const table of input.tables) {
       index++
-      const body = csvChunks({ ...table, ...(input.locale ? { locale: input.locale } : {}), options: input.options })
-      yield { name: `tables/${index}-${attachmentName(table.name)}.csv`, body }
+      const body = chunks({ ...table, ...(input.locale ? { locale: input.locale } : {}), options: csvOptions })
+      yield { name: `tables/${index}-${attachmentName(table.name)}.${tableFormat}`, body }
     }
   }
   if (!input.files) return
@@ -36,7 +42,7 @@ export function createZipFormat(deflateRaw: ExportDeflate): ExportFormatDef {
     mime: 'application/zip',
     extension: 'zip',
     async write(input, out) {
-      await writeZip(entries(input, csvChunks(input)), out, deflateRaw)
+      await writeZip(entries(input), out, deflateRaw)
     },
   }
 }

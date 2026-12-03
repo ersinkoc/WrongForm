@@ -102,6 +102,22 @@ test('streams CSV and attachments with 64-bit descriptors and a compact director
   ])
 }))
 
+test('streams JSON tables and keeps the original attachment bytes', () => withArchive(async ({ zip }) => {
+  const nested = { name: 'Çağrı', entries: [{ kind: 'email', value: 'sample@example.test' }] }
+  const bytes = await collect(out => zip.write({
+    columns: [{ key: 'values', label: { en: 'Answers' } }],
+    rows: (async function* () { yield { values: nested } })(),
+    tables: repeatTables(),
+    files: (async function* () { yield { filename: 'notes.txt', body: stream(encoder.encode('private file')) } })(),
+    locale: 'tr', options: { tableFormat: 'json' },
+  }, out))
+  const files = await readArchive(bytes)
+  expect(files.map(({ name }) => name)).toEqual(['responses.json', 'tables/1-Deneyim_Görev.json', 'attachments/1-notes.txt'])
+  expect(JSON.parse(files[0]?.text ?? '')).toEqual({ columns: [{ key: 'values', label: 'Answers' }], rows: [{ values: nested }] })
+  expect(JSON.parse(files[1]?.text ?? '')).toEqual({ columns: [{ key: 'role', label: 'Görev' }], rows: [{ role: 'Geliştirici' }] })
+  expect(files[2]?.text).toBe('private file')
+}))
+
 test('writes a ZIP64 end record when the entry count reaches the 16-bit sentinel', { timeout: 20_000 }, () => withArchive(async ({ deflateRaw }) => {
   const fileCount = 0xffff
   async function* empty(): AsyncGenerator<Uint8Array> {}

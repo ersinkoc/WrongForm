@@ -2348,9 +2348,29 @@ interface ThemeTokens {
 
 ### P3-T17c — Veri erişim talebinin özel ZIP dosyasını oluştur
 - [ ] Durum
-- Bağımlılık: P3-T17b, P3-T10
+- Bağımlılık: P3-T17c1, P3-T17c2, P3-T17c3
 - Referans: §2.16, `07 §4.6`
 - Kabul kriterleri: İş yalnız eşleşen yanıtları ve erişilebilir temiz dosyalarını ZIP yapar. Yetkilinin bağlantısı en geç yedi gün içinde kapanır. Hatalı veya yinelenen iş tutarlı sonuç verir.
+
+### P3-T17c1 — ZIP içindeki tablolar için JSON seçeneği
+- [x] Durum
+- Bağımlılık: P3-T10
+- Referans: §2.9, §2.16, ADR 0463
+- Dosyalar: exports-core ZIP ve JSON yazıcıları, eklenti paketi ve testleri
+- Kabul kriterleri: `tableFormat: 'json'` ile ana tablo ve devam tabloları JSON olarak yazılır. Temiz ekler aynı ZIP akışına eklenir. Varsayılan CSV ve BOM davranışı korunur.
+- Doğrulama: 16 eklenti testi JSON, CSV, ek baytları ve ZIP64 dizinini sınadı. İki PostgreSQL senaryosu paketlenmiş 0.2.0 eklentisi ile mevcut ek dışa aktarma ve kişisel veri eşleştirme akışını doğruladı. `pnpm verify --maxWorkers=2` 2078 başarılı, 235 isteğe bağlı test atlandı.
+
+### P3-T17c2 — Erişim ZIP işini özel depoda hazırla
+- [ ] Durum
+- Bağımlılık: P3-T17b, P3-T17c1
+- Referans: §2.16, `03 §10`, `07 §4.6`
+- Kabul kriterleri: Yetkili bir erişim kaydını işleme alır. İş özgün yanıtların verisini ve doğrulanmış ekleri özel ZIP yapar. Eşzamanlı veya yeniden denenen iş tek tamamlanmış dosya üretir. İstek ve tamamlanma denetimi özel veri içermez.
+
+### P3-T17c3 — Yetkiliye süreli özel indirme alanı aç
+- [ ] Durum
+- Bağımlılık: P3-T17c2
+- Referans: §2.16, `07 §4.6`
+- Kabul kriterleri: Aynı kuruluşun etkin yetkilisi tamamlanan ZIP dosyasını indirebilir. İmza, erişim yetkisi ve yedi günlük süre her indirmede doğrulanır.
 
 ### P3-T17d — Kuruluş gizlilik ekranından kayıt ve çıktı
 - [ ] Durum

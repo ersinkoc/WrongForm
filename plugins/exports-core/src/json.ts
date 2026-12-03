@@ -12,13 +12,16 @@ async function* chunks(input: ExportWriteInput, columns: ReturnType<typeof prepa
   yield ']}\n'
 }
 
+export function jsonChunks(input: ExportWriteInput): AsyncIterable<Uint8Array> {
+  return encodeText(chunks(input, prepareColumns(input.columns, input.locale)))
+}
+
 export const json: ExportFormatDef = {
   name: 'json',
   label: { en: 'JSON', tr: 'JSON' },
   mime: 'application/json',
   extension: 'json',
   async write(input, out) {
-    const columns = prepareColumns(input.columns, input.locale)
-    await writeBytes(out, encodeText(chunks(input, columns)))
+    await writeBytes(out, jsonChunks(input))
   },
 }
