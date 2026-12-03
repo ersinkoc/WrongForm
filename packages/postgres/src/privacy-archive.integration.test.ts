@@ -1,0 +1,111 @@
+import { createHash, createHmac, hkdfSync } from 'node:crypto'
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { inflateRawSync } from 'node:zlib'
+import { createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createLocalStorage, renderPrivacyExport } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const installation = { id: 'exports-core', package: '@wrongform/plugin-exports-core', version: '0.2.0', trust: 'core' } as const
+const sample = 'Matching response attachment'
+const digest = createHash('sha256').update(sample).digest('hex')
+
+function entries(bytes: Buffer) {
+  const end = bytes.length - 22
+  expect(bytes.readUInt32LE(end)).toBe(0x06054b50)
+  const count = bytes.readUInt16LE(end + 10)
+  let offset = bytes.readUInt32LE(end + 16)
+  const contents = new Map<string, string>()
+  for (let index = 0; index < count; index++) {
+    expect(bytes.readUInt32LE(offset)).toBe(0x02014b50)
+    const nameSize = bytes.readUInt16LE(offset + 28)
+    const local = bytes.readUInt32LE(offset + 42)
+    const name = bytes.toString('utf8', offset + 46, offset + 46 + nameSize)
+    const start = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28)
+    const stored = bytes.subarray(start, start + bytes.readUInt32LE(offset + 20))
+    contents.set(name, (bytes.readUInt16LE(offset + 10) === 8 ? inflateRawSync(stored) : stored).toString('utf8'))
+    offset += 46 + nameSize + bytes.readUInt16LE(offset + 30) + bytes.readUInt16LE(offset + 32)
+  }
+  return contents
+}
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('produces private JSON and verified attachments for only the matching responses', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 131)
+    const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-privacy-archive-'))
+    try {
+      const packages = join(directory, 'node_modules', '@wrongform')
+      await mkdir(packages, { recursive: true })
+      await symlink(fileURLToPath(new URL('../../../plugins/exports-core/', import.meta.url)), join(packages, 'plugin-exports-core'), 'junction')
+      await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
+        [installation.id]: { package: installation.package, version: installation.version, trust: installation.trust, permissions: [] },
+      } }))
+      const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [installation],
+        secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]),
+        corePackages: new Map([[installation.id, installation.package]]), hookLogger: { warn() {}, error() {} } })
+      try {
+        await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'exports-core',true)", [tenantId])
+        const version = newId('fv')
+        const node = newId('nd')
+        const schema = emptySchema('tr')
+        const publication = { ...schema, pages: schema.pages.map(page => ({ ...page, children: [node] })), nodes: {
+          [node]: { id: node, key: 'contact', type: 'core-fields/email', kind: 'field', typeVersion: 1, props: {}, layout: { span: 12 } },
+        } }
+        await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+          VALUES ($1,$2,$3,1,$4::jsonb,'old','{}',0,'fixture')`, [version, tenantId, formId, publication])
+        const id = newId('sub')
+        const unrelated = newId('sub')
+        const email = 'subject@example.test'
+        const values = { contact: email, free_text: 'Preserved answer', nested: { amount: 12, flags: [true, false] } }
+        await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta)
+          VALUES ($1,$3,$4,$5,1,$6::jsonb,'{}'), ($2,$3,$4,$5,2,'{"contact":"other@example.test"}','{}')`,
+        [id, unrelated, tenantId, formId, version, values])
+
+        const storage = { name: 'local', driver: createLocalStorage(join(directory, 'files')) }
+        const bytes = new TextEncoder().encode(sample)
+        async function put(key: string, value: Uint8Array) {
+          return storage.driver.put(key, new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(value); controller.close() } }),
+            { size: value.byteLength, mime: 'text/plain' })
+        }
+        const approved = newId('fil')
+        const rejected = newId('fil')
+        const unrelatedFile = newId('fil')
+        const keyFor = (fileId: string) => `t/${tenantId}/2026/12/${fileId}`
+        for (const [fileId, owner, status] of [[approved, id, 'clean'], [rejected, id, 'rejected'], [unrelatedFile, unrelated, 'clean']] as const) {
+          await put(keyFor(fileId), bytes)
+          await pool.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
+            VALUES ($1,$2,'local',$3,'notes.txt','text/plain',$4,$5,$6,'submission',$7)`,
+          [fileId, tenantId, keyFor(fileId), bytes.byteLength, digest, status, owner])
+        }
+        const requestId = newId('gdr')
+        const subject = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.gdpr-subject.v1', 32))
+        const hash = createHmac('sha256', subject).update(JSON.stringify([tenantId, email])).digest('hex')
+        await pool.query(`INSERT INTO core.gdpr_requests (id,tenant_id,kind,subject_email_hash,requested_by,requested_by_kind)
+          VALUES ($1,$2,'export',$3,'test','user')`, [requestId, tenantId, hash])
+        const secrets = kernel.secrets ?? expect.unreachable('Expected the tenant secret store')
+        await secrets.put({ tenantId, owner: 'core-gdpr', name: requestId }, email)
+        const storageKey = keyFor(newId('fil'))
+        const result = await renderPrivacyExport({ database, kernel, masterKey, secrets, storage, tenantId, requestId, storageKey,
+          signal: new AbortController().signal })
+        const raw = Buffer.from(await new Response(await storage.driver.get(storageKey)).arrayBuffer())
+        expect(result).toEqual({ mime: 'application/zip', size: raw.byteLength, sha256: createHash('sha256').update(raw).digest('hex'), rowCount: 1 })
+        const files = entries(raw)
+        expect([...files.keys()]).toEqual(['responses.json', `attachments/1-${approved}-notes.txt`])
+        expect(files.get(`attachments/1-${approved}-notes.txt`)).toBe(sample)
+        expect(JSON.parse(files.get('responses.json') ?? '')).toMatchObject({ rows: [expect.objectContaining({ id, formId, versionId: version, values })] })
+
+        await put(keyFor(approved), new TextEncoder().encode('X'.repeat(bytes.byteLength)))
+        const failedKey = keyFor(newId('fil'))
+        await expect(renderPrivacyExport({ database, kernel, masterKey, secrets, storage, tenantId, requestId, storageKey: failedKey,
+          signal: new AbortController().signal })).rejects.toThrow('Stored export attachment does not match the confirmed file')
+        expect(await storage.driver.head(failedKey)).toBeNull()
+      } finally { await kernel.stop() }
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+}, 25_000)

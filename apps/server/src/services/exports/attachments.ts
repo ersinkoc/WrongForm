@@ -19,7 +19,7 @@ const record = v.strictObject({ adapter: v.string(), storageKey: v.string(), nam
   size: v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), sha256: v.string().regex(/^[0-9a-f]{64}$/u) })
 const fileBatchSize = 1_000
 
-function verifyAttachment(body: ReadableStream<Uint8Array>, file: v.infer<typeof record>, signal?: AbortSignal) {
+export function verifyAttachment(body: ReadableStream<Uint8Array>, file: Pick<v.infer<typeof record>, 'size' | 'sha256'>, signal?: AbortSignal) {
   const digest = createHash('sha256')
   let length = 0
   function mismatch(): never { throw new Error('Stored export attachment does not match the confirmed file') }
