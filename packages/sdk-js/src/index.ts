@@ -15,6 +15,8 @@ import { bulkFormLinksSchema, formLinkIssuedSchema, formLinkPageSchema, formLink
 import { aiConnectionSchema, modelPricesSchema, tenantAiSettingsSchema } from './schemas.js'
 import type { FormLink, FormRestoreInput, ModelPriceInput, TenantAiSelection } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant, WrongformFieldIssue } from './schemas.js'
+import { formThemeOptions, scopedThemeCss, themePage, themeRecord } from './themes.js'
+import type { ThemeInput, ThemeUpdate } from './themes.js'
 
 interface BlockWrite {
   readonly name: string
@@ -36,6 +38,9 @@ export { bulkLinkRecipientsSchema } from './schemas.js'
 export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
 export { localeDirection } from '@wrongform/schema'
 export { verifyWebhook } from './webhooks.js'
+export { themeTokensSchema } from '@wrongform/schema'
+export type { ThemeTokens } from '@wrongform/schema'
+export type { FormThemeOptions, ThemeInput, ThemeRecord, ThemeSummary, ThemeUpdate } from './themes.js'
 
 export type { Query, QueryField, Cond } from '@wrongform/schema/query'
 export type {
@@ -137,7 +142,7 @@ export function csrfFromCookie(cookies: string): string | undefined {
 }
 
 function withCursor(path: string, cursor?: string | null) {
-  return cursor ? `${path}?${new URLSearchParams({ cursor })}` : path
+  return cursor ? `${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams({ cursor })}` : path
 }
 
 export function createWrongformRequest(options: WrongformClientOptions = {}) {
@@ -148,7 +153,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const csrf = method !== 'GET' && !respondent ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
-    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|files|registry|ai)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|files|registry|ai|themes)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const response = await request(respondent || path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
@@ -455,6 +460,17 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
         formVersionDiffSchema),
     renameForm: (id: string, title: string, etag: string) => update(resource('/forms', id), formMetadata, { title }, etag),
     archiveForm: (id: string, etag: string) => remove(resource('/forms', id), etag),
+    formThemeOptions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor(`${resource('/forms', id)}/theme-options`, cursor), 'GET', undefined, signal), formThemeOptions),
+    assignFormTheme: (id: string, themeId: string | null, etag: string) => update(resource('/forms', id), formMetadata, { themeId }, etag),
+    themes: (archived: boolean, cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor(archived ? '/themes?archived=true' : '/themes', cursor), 'GET', undefined, signal), themePage),
+    theme: (id: string, signal?: AbortSignal) => revision(send(resource('/themes', id), 'GET', undefined, signal), themeRecord),
+    createTheme: (input: ThemeInput, key: string) =>
+      revision(send('/themes', 'POST', input, undefined, { headers: { 'Idempotency-Key': key } }), themeRecord),
+    updateTheme: (id: string, input: ThemeUpdate, etag: string) => update(resource('/themes', id), themeRecord, input, etag),
+    archiveTheme: (id: string, etag: string) => remove(resource('/themes', id), etag),
+    validateThemeCss: (css: string, signal?: AbortSignal) => json(send('/themes/validate-css', 'POST', { css }, signal), scopedThemeCss),
     plugins: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/plugins', cursor), 'GET', undefined, signal), pluginsSchema),
     plugin: (id: string, signal?: AbortSignal) => revision(send(resource('/plugins', id), 'GET', undefined, signal), pluginSchema),
     updatePlugin: (id: string, input: TenantPluginPatch, etag: string) => update(resource('/plugins', id), pluginSchema, input, etag),

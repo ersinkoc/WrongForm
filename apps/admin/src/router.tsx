@@ -3,6 +3,7 @@ import type { ComponentPropsWithRef } from 'react'
 
 export const homePath = '/admin/'
 export const formsPath = '/admin/forms'
+export const themesPath = '/admin/settings/themes'
 export const formDetailsPattern = `${formsPath}/:formId`
 export const formInboxPattern = `${formDetailsPattern}/submissions`
 export const formBuilderPattern = `${formDetailsPattern}/builder`

@@ -10,6 +10,7 @@ import { formBuilderPath, formDetailsPath, formDetailsPattern, formInboxPath, fo
 import { CreateFormDialog } from './create-dialog.js'
 import { FormShareDialog } from './share-dialog.js'
 import { FormStatusBadge } from './status.js'
+import { FormThemePicker } from './theme-picker.js'
 import { FormVersions } from './versions.js'
 
 export default function FormDetails() {
@@ -92,6 +93,7 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
           setSaved(false)
           setEditing(true)
         }}>{t('forms.rename')}</Button>}
+        {canEdit && <FormThemePicker record={record} onChange={setRecord} reload={reload} />}
         {canArchive && <FormArchive record={record} reload={reload} />}
       </div>}
       {canEdit && editing && <form className="grid gap-3" aria-busy={busy} onSubmit={event => {

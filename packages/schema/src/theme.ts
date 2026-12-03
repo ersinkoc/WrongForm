@@ -24,7 +24,8 @@ export const themeOptionsSchema = v.strictObject({
 })
 
 export type ThemeOptions = v.infer<typeof themeOptionsSchema>
-export const themeTokensSchema = themeOptionsSchema.extend({
+export const themeTokensSchema = v.strictObject({
+  ...themeOptionsSchema.shape,
   layout: v.strictObject({
     maxWidth: v.number().int().min(320).max(1440).exactOptional(),
     align: v.enum(['center', 'left']).exactOptional(),

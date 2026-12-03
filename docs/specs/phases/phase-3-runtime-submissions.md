@@ -1615,11 +1615,13 @@ interface ThemeTokens {
 - Kabul kriterleri: Tema alanları klavyeyle düzenlenir. Canlı önizleme, kontrast ve özel CSS doğrulamasını gösterir.
 
 ### P3-T13c1 — Tema editörü, kontrast ve form seçimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T13b2b1
 - Referans: §2.12, `07 §4.5.1`
 - Dosyalar: tema ayar ekranı, form ayrıntısındaki tema seçimi, SDK ve tarayıcı testleri
 - Kabul kriterleri: Palet, yazı ve yerleşim değişiklikleri önizlemede görünür. Kontrast uyarısı ve doğrulanmış CSS ile tema kaydedilebilir ve formda seçilebilir.
+- Doğrulama: Chromium, klavye sekmelerini, açık/koyu örneği, kontrast uyarısını, geçersiz CSS engelini ve form atamasını sınadı. Canlı preview 390 ve 1440 pikselde axe ihlali olmadan temayı yayımdaki forma uyguladı.
+- Tasarım: Düzenleyici renk, yerleşim ve CSS sekmelerini kullanır. Önizleme açık ve koyu paleti gösterebilir. Metin/arka plan ve düğme çifti için [WCAG 2.2 §1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum) 4,5:1 eşiği uyarı olarak gösterilir. CSS önizlemesi kaydetme işlemi yapmadan doğrulama rotasından alınır.
 
 ### P3-T13c2 — Tema görsellerini düzenle ve önizle
 - [ ] Durum

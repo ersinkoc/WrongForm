@@ -12,7 +12,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { afterLogin, formBuilderPattern, formDetailsPattern, formInboxPattern, formsPath, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, useRoute } from './router.js'
+import { afterLogin, formBuilderPattern, formDetailsPattern, formInboxPattern, formsPath, homePath, Link, loginPath, matchPath, navigate, platformHomePath, setupPath, themesPath, useRoute } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
 import { WorkspaceEntry } from './pages/auth/workspace-entry.js'
@@ -29,6 +29,7 @@ const Security = lazy(() => import('./pages/auth/totp.js'))
 const Organization = lazy(() => import('./pages/settings/organization.js'))
 const OrganizationAi = lazy(() => import('./pages/settings/ai.js'))
 const Notifications = lazy(() => import('./pages/settings/notifications.js'))
+const Themes = lazy(() => import('./pages/settings/themes/index.js'))
 const Plugins = lazy(() => import('./pages/settings/plugins.js'))
 const Audit = lazy(() => import('./pages/settings/audit.js'))
 const Members = lazy(() => import('./pages/settings/members.js'))
@@ -57,6 +58,7 @@ const pages: readonly ProtectedPage[] = [
   { path: formBuilderPattern, label: 'navigation.forms', icon: FileIcon, component: FormBuilder, permission: 'forms:read', allowWorkspace: true, navigation: false, fullscreen: true },
   { path: '/admin/settings/general', label: 'navigation.general', component: Organization, group: 'organization', icon: BuildingIcon, permission: 'tenant:read' },
   { path: '/admin/settings/notifications', label: 'navigation.notifications', component: Notifications, group: 'organization', icon: MailIcon, permission: 'plugins:manage' },
+  { path: themesPath, label: 'navigation.themes', component: Themes, group: 'organization', icon: LayersIcon, permission: 'themes:manage' },
   { path: '/admin/settings/ai', label: 'navigation.ai', component: OrganizationAi, group: 'organization', icon: PulseIcon, permission: 'tenant:read' },
   { path: '/admin/settings/members', label: 'navigation.members', component: Members, group: 'organization', icon: UsersIcon, permission: 'members:manage' },
   { path: '/admin/settings/roles', label: 'navigation.roles', component: Roles, group: 'organization', icon: ShieldIcon, permission: 'roles:manage' },
