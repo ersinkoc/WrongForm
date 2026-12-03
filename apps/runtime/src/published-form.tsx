@@ -171,7 +171,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
         <div aria-busy={pending} className="grid min-w-0 gap-5 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
           <div ref={panel} tabIndex={-1} inert={pending}><FormView mode="fill" {...view} /></div>
           {!form.hasUnavailableFields && <div className="flex justify-end border-t border-(--wf-color-border) pt-4">
-            <Button disabled={pending} onClick={() => { void sendSinglePage() }}>{submitLabel}</Button>
+            <Button className="w-full sm:w-auto" disabled={pending} onClick={() => { void sendSinglePage() }}>{submitLabel}</Button>
           </div>}
         </div>}
       {form.schema.settings.saveAndResume.enabled && !form.hasUnavailableFields && <DraftStatusBar form={form} session={session} />}

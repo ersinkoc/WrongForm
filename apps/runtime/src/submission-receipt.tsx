@@ -1,5 +1,6 @@
 import type { FormViewProps } from '@wrongform/renderer'
 import type { RespondentSubmissionReceipt } from '@wrongform/sdk'
+import { CheckIcon } from '@wrongform/ui/icons'
 import { useLayoutEffect, useRef } from 'react'
 
 const receiptLink = 'inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium underline underline-offset-4 text-(--wf-color-primary) focus-visible:outline-2 focus-visible:outline-offset-2'
@@ -25,18 +26,23 @@ export function SubmissionReceipt({ receipt, t }: {
   }, [confirmation])
 
   return <section aria-labelledby="wf-receipt-heading"
-    className="grid gap-5 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-5 shadow-sm sm:gap-7 sm:p-8">
-    <div className="grid gap-2.5">
-      <h2 id="wf-receipt-heading" ref={heading} tabIndex={-1}
-        className="m-0 text-2xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-3xl">
-        {confirmation.kind === 'message' ? confirmation.title || t('submit.received') : t('submit.received')}
-      </h2>
-      {confirmation.kind === 'message' && confirmation.body && <p className="m-0 max-w-prose leading-relaxed whitespace-pre-wrap wrap-anywhere text-(--wf-color-muted)">
-        {confirmation.body}
-      </p>}
+    className="overflow-hidden rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border)/35 bg-(--wf-color-surface) shadow-sm">
+    <div className="grid gap-5 bg-linear-to-br from-(--wf-color-success)/6 to-transparent p-5 sm:gap-6 sm:p-8">
+      <span className="grid size-12 place-items-center rounded-2xl bg-(--wf-color-success)/12 text-(--wf-color-success)">
+        <CheckIcon className="size-6" />
+      </span>
+      <div className="grid gap-2.5">
+        <h2 id="wf-receipt-heading" ref={heading} tabIndex={-1}
+          className="m-0 text-2xl leading-tight font-semibold tracking-tight wrap-anywhere outline-none sm:text-3xl">
+          {confirmation.kind === 'message' ? confirmation.title || t('submit.received') : t('submit.received')}
+        </h2>
+        {confirmation.kind === 'message' && confirmation.body && <p className="m-0 max-w-prose leading-relaxed whitespace-pre-wrap wrap-anywhere text-(--wf-color-muted)">
+          {confirmation.body}
+        </p>}
+      </div>
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--wf-color-border) pt-4">
-      <p className="m-0 text-sm font-medium text-(--wf-color-muted)">{t('submit.number', { number: receipt.number })}</p>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--wf-color-border)/25 px-5 py-3.5 sm:px-8">
+      <p className="m-0 text-sm font-medium tabular-nums text-(--wf-color-muted)">{t('submit.number', { number: receipt.number })}</p>
       {confirmation.kind === 'redirect' && <a className={receiptLink} href={confirmation.url}>{t('wizard.next')}</a>}
       {pdfUrl && <a className={receiptLink} href={pdfUrl}>{t('submit.pdf')}</a>}
     </div>

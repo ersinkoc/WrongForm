@@ -10,7 +10,7 @@ Dolduran tek sayfayı veya sihirbaz özetini bitirdiğinde aynı ekranda gönder
 
 Gönderim, tek sayfa sonunda ve sihirbazın son adımında veya özetinde gösterilir. Etkin honeypot klavye ve yardımcı teknoloji akışının dışında kalır. İstek beklerken ikinci gönderim engellenir. Aynı cevapla bağlantı hatası sonrası aynı anahtar ve gövde yeniden kullanılır. Cevap değişirse yeni anahtar oluşturulur.
 
-Alan hatası renderer üzerinden kontrole bağlanır. Sihirbaz gerekirse düzeltme için ilgili adımı açar. Odak ilk hatalı kontrole, başarılı yanıtta onay başlığına taşınır. Metin onayı düz yazıyla gösterilir, yönlendirme SDK tarafından doğrulanmış adrese gider.
+Alan hatası renderer üzerinden kontrole bağlanır. Sihirbaz gerekirse düzeltme için ilgili adımı açar. Odak ilk hatalı kontrole, başarılı yanıtta onay başlığına taşınır. Metin onayı düz yazıyla gösterilir, yönlendirme SDK tarafından doğrulanmış adrese gider. Onay kartında tema renkleri, durum işareti ve okunur yanıt numarası yer alır. Tek sayfalı formun mobil gönderim düğmesi kullanılabilir alanı doldurur.
 
 ## Sonuçlar
 
