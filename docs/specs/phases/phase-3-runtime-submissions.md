@@ -1318,7 +1318,7 @@ interface ThemeTokens {
 - Kabul kriterleri: 500.000 satırlık export sabit bellekle (< 200 MB RSS) tamamlanır; üretilen XLSX Excel, LibreOffice ve Google Sheets'te açılır (LibreOffice headless ile CI doğrulaması); CSV formül enjeksiyonu testi.
 
 ### P3-T11 — Bildirimler
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T11a, P3-T11b, P3-T11c, P3-T11d
 - Referans: §2.10
 - Dosyalar: `apps/server/src/services/notify/*`, `plugins/notify-smtp` (tam), `plugins/notify-sms-twilio`, `plugins/notify-sms-netgsm`
@@ -1397,7 +1397,7 @@ interface ThemeTokens {
 - Doğrulama: Chromium, klavye seçimini, parolanın kaydetme sonrası temizlenmesini ve revizyon çakışmasını sınadı. Canlı ekran 390 ve 1440 pikselde doğrulandı. Demo kuruluşu platform ayarına alınıp tekrar kendi Mailpit gönderenine geçirildi. Axe ihlali bulunmadı.
 
 ### P3-T11d — SMS kanalları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T11d1, P3-T11d2, P3-T11d3
 - Referans: §2.10, `06 §9`, ADR 0391
 - Kabul kriterleri: Twilio ve Netgsm kanalları sahte HTTP sunucusuyla doğrulanır. Sağlayıcı ayarları ve teslim hataları kayıt altına alınır.
@@ -1419,11 +1419,12 @@ interface ThemeTokens {
 - Doğrulama: Yerel sunucu eşzamanlı token kullanımını, ayrı OTP ve bildirim uçlarını, reddedilen token yenilemesini ve yalnız güvenli hata alanlarının yazıldığını doğruladı.
 
 ### P3-T11d3 — Kurulumdan form SMS doğrulaması
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T11d1, P3-T11d2
 - Referans: §2.10, `06 §9`, `07 §4.5`, ADR 0391
 - Dosyalar: `packages/kernel/src/config/*`, kanal bileşimi, `apps/server/src/configured-server.ts`, dağıtım ve doğrulama entegrasyon testleri
 - Kabul kriterleri: Operatör kurulumda SMS kanalı seçebilir. Formun telefon doğrulama kodu bu kanala gider. E-posta ve SMS aynı kurulumda bağımsız çalışır. İstek sonrasında kod doğrulaması ve teslim reddi gerçek PostgreSQL ile sınanır.
+- Doğrulama: Kurulum ve dağıtım SMTP senaryolarında PostgreSQL, telefon sağlayıcısı reddi, sonraki geçerli kod ve e-posta teslimini sınadı. Temiz Docker kurulumunda iki SMS eklentisinin izinleri doğrulandı. Tarayıcıyla ilk giriş 78 saniyede tamamlandı ve yeniden başlatma sonrası giriş başarılı oldu.
 
 ### P3-T12 — Webhook'lar
 - [ ] Durum

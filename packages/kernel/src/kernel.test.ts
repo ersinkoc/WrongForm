@@ -183,6 +183,32 @@ test('keeps the injected platform notification facade authoritative', async () =
   }
 })
 
+test('selects a core SMS channel independently of platform email', async () => {
+  const smsFixture = notificationFixture.replace("name: 'email'", "name: 'sms'")
+    .replace('recipientSchema: v.email()', 'recipientSchema: v.string().startsWith("+")')
+  const { options, trace } = await bootFixture([
+    { id: 'email-fixture', trust: 'core', contributes: ['notifyChannels'], code: notificationFixture },
+    { id: 'sms-fixture', trust: 'core', contributes: ['notifyChannels'], code: smsFixture },
+  ])
+  const emailSelection = { name: 'email-fixture/email', config: { from: 'mail@example.test' } }
+  const smsSelection = { name: 'sms-fixture/sms', config: { from: 'sms@example.test' } }
+  const kernel = await createWrongformKernel({ ...options, platformNotificationChannel: emailSelection, platformSmsChannel: smsSelection })
+  try {
+    const email = kernel.platformNotify ?? expect.unreachable('Missing email selection')
+    const sms = kernel.platformSms ?? expect.unreachable('Missing SMS selection')
+    await expect(sms.ready()).resolves.toBe(true)
+    await expect(email.send({ to: 'recipient@example.test', template: 'invite', data: {} })).resolves.toEqual({ providerId: 'fixture' })
+    const code = { to: '+15005550006', template: 'form-verification-code', locale: 'tr', data: { code: '042802' } }
+    await expect(email.send({ ...code, channel: smsSelection.name })).rejects.toMatchObject({ code: 'plugin.unavailable' })
+    await expect(sms.notify.send(code)).resolves.toEqual({ providerId: 'fixture' })
+    const sent = (await readFile(trace, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as unknown)
+    expect(sent).toMatchObject([
+      { message: { to: 'recipient@example.test', template: 'invite' }, config: emailSelection.config },
+      { message: code, config: smsSelection.config },
+    ])
+  } finally { await kernel.stop() }
+})
+
 test.each([
   ['platform provider', 'platform', 'notify-fixture/email', { from: 'sender@example.test' }, 'plugin.unavailable'],
   ['missing contribution', 'core', 'notify-fixture/missing', { from: 'sender@example.test' }, 'plugin.unavailable'],

@@ -495,6 +495,12 @@ importers:
       '@wrongform/plugin-locale-en':
         specifier: workspace:*
         version: link:../plugins/locale-en
+      '@wrongform/plugin-notify-sms-netgsm':
+        specifier: workspace:*
+        version: link:../plugins/notify-sms-netgsm
+      '@wrongform/plugin-notify-sms-twilio':
+        specifier: workspace:*
+        version: link:../plugins/notify-sms-twilio
       '@wrongform/plugin-notify-smtp':
         specifier: workspace:*
         version: link:../plugins/notify-smtp

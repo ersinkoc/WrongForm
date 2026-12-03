@@ -103,6 +103,7 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly clamAvScans?: ReadonlyMap<string, ClamAvScan>
   readonly platformNotify?: NotifyFacade
   readonly platformNotificationChannel?: PlatformNotificationChannel
+  readonly platformSmsChannel?: PlatformNotificationChannel
   readonly platformPluginConfig?: Readonly<Record<string, unknown>>
   readonly development?: boolean
 }
@@ -122,6 +123,7 @@ export interface WrongformKernel {
   readonly configurations: PluginConfigurations
   enabledTenantPlugins(tenantId: string, tx: SqlExecutor): ReadonlySet<string> | Promise<ReadonlySet<string>>
   readonly platformNotify?: NotifyFacade
+  readonly platformSms?: { readonly notify: NotifyFacade; ready(): Promise<boolean> }
   platformNotificationsAvailable(): Promise<boolean>
   isCurrentPlugin?(pluginId: string, candidate: string | null): boolean
   listClientBundles(tenantId: string): Promise<readonly ClientPluginBundle[]>
@@ -165,12 +167,13 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   const configurations = new PluginConfigurations(options.platformPluginConfig, options.database)
   const kv = options.database ? new PluginKv(options.database) : undefined
   const passwords = options.database ? createPasswordVerifier(options.database) : undefined
-  const selection = options.platformNotify ? undefined : options.platformNotificationChannel
-  const channel = selection && createPlatformNotify(selection, () => {
+  const configureChannel = (selection: PlatformNotificationChannel | undefined) => selection && createPlatformNotify(selection, () => {
     const provider = registries.notifyChannels.get(selection.name)
     return provider && plugins.status(provider.pluginId)?.state === 'ready' && plan.installations.some(({ manifest }) =>
       manifest.id === provider.pluginId && manifest.trust === 'core') ? provider : undefined
   })
+  const channel = configureChannel(options.platformNotify ? undefined : options.platformNotificationChannel)
+  const smsChannel = configureChannel(options.platformSmsChannel)
   const platformNotify = options.platformNotify ?? channel?.notify
   const plugins: PluginHost = new PluginHost(registries, services, options.development, {
     hooks, events, jobs, requests, configurations, ...(options.logWriter ? { logWriter: options.logWriter } : {}),
@@ -184,6 +187,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
   await plugins.start(plan.installations, plan.failures)
   try {
     channel?.validate()
+    smsChannel?.validate()
     if (recorded && pluginInstallations) {
       await pluginInstallations.recordStartup(plan, recorded.byId, id => plugins.status(id))
     }
@@ -200,6 +204,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     ...(migrations ? { migrations } : {}),
     ...(pluginInstallations ? { pluginInstallations } : {}),
     ...(platformNotify ? { platformNotify } : {}),
+    ...(smsChannel && { platformSms: { notify: smsChannel.notify, ready: smsChannel.available } }),
     enabledTenantPlugins: (tenantId, tx) => options.enabledPluginIds?.(tenantId) ?? readEnabledTenantPlugins(tx, tenantId),
     platformNotificationsAvailable: channel?.available ?? (async () => platformNotify !== undefined),
     isCurrentPlugin(pluginId, candidate) {

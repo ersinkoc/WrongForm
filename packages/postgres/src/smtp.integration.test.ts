@@ -1,17 +1,18 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect, type APIRequestContext } from '@playwright/test'
-import { createIdentitySessions, loadWrongformConfig } from '@wrongform/kernel'
+import { createIdentitySessions, loadWrongformConfig, newId } from '@wrongform/kernel'
 import { sessionCookies, startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { identityDatabase, installAuthPlugins, magicInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
+import { writeNotificationFixture } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const execute = promisify(execFile)
@@ -26,6 +27,8 @@ const limits = { members: 4, forms: null, submissionsPerMonth: null, storageByte
 const dbTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
 const authenticatedRelay = 'smtps://fixture.example.test:465'
 const smtpPath = '/api/v1/tenant/notifications/smtp'
+const smsTrace = v.object({ message: v.object({ to: v.string(), locale: v.string(), template: v.literal('form-verification-code'),
+  data: v.object({ code: v.string().regex(/^[0-9]{6}$/u) }) }), tenantId: v.literal(null), config: v.object({ sender: v.string() }) })
 
 async function verifyTenantSettings(request: APIRequestContext, base: string, csrf: string, localRelay: string) {
   const url = base + smtpPath
@@ -67,7 +70,7 @@ async function docker(args: string[]) {
   return stdout.trim()
 }
 
-dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-in and respondent links before and after restart with %s settings', async source => {
+dbTest.each(['deployment', 'setup'] as const)('delivers SMTP and configured phone verification before and after restart with %s settings', async source => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-smtp-'))
   let container: string | undefined
   try {
@@ -76,7 +79,6 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
     await vi.waitFor(() => docker(['exec', id, '/mailpit', 'readyz']), { timeout: 8_000, interval: 150 })
     const smtpAddress = await docker(['port', id, '1025/tcp'])
     const mailbox = 'http://' + await docker(['port', id, '8025/tcp'])
-    const plugins = [smtp, magicInstallation, fields]
     await installAuthPlugins(directory, [magicInstallation])
     await symlink(fileURLToPath(new URL('../../../plugins/notify-smtp/', import.meta.url)), join(directory, 'node_modules', smtp.package), 'junction')
     await symlink(fileURLToPath(new URL('../../../plugins/core-fields/', import.meta.url)), join(directory, 'node_modules', fields.package), 'junction')
@@ -86,6 +88,10 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
       [magicInstallation.id]: { package: magicInstallation.package, version: magicInstallation.version,
         trust: magicInstallation.trust, permissions: ['identity:magic-links', 'jobs', 'notify:send'] },
     } }))
+    const { installation: sms, trace } = await writeNotificationFixture(directory, 'sms')
+    const plugins = [smtp, magicInstallation, fields, sms]
+    const smsSettings = { channel: sms.id + '/sms', config: { sender: 'WRONGFORM' } }
+    const deliveredSms = async () => smsTrace.parse(JSON.parse((await readFile(trace, 'utf8')).trim().split('\n').at(-1) ?? 'null'))
 
     await withTestDatabase(async ({ pool, url }) => {
       const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy', 'plugins'])
@@ -98,7 +104,9 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
         storage: { default: 'local' }, plugins, security: { tenantSmtpRelays: [authenticatedRelay] },
         ...(deployment && { smtp: { from: smtpSettings.from } }),
       })}\nexport default config\n`)
-      const config = await loadWrongformConfig({ directory, env: deployment ? { WRONGFORM_SMTP_URL: smtpSettings.url } : {} })
+      const config = await loadWrongformConfig({ directory, env: {
+        WRONGFORM_SMS: JSON.stringify(smsSettings), ...(deployment && { WRONGFORM_SMTP_URL: smtpSettings.url }),
+      } })
       function start(mode: 'api' | 'worker', port = 0) {
         const queue = new PostgresJobQueue(url, () => {})
         return startConfiguredServer({
@@ -191,13 +199,20 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
             expect(assigned.status()).toBe(201)
             const url = await deliveredLink(recipient, 'Your form link', '/l/')
             expect(await assigned.json()).toMatchObject({ items: [{ url, delivery: 'sent' }] })
+            const formDraft = v.object({ schema: v.object({ pages: v.array(identifier) }) }).parse(
+              await (await page.request.get(base + '/api/v1/forms/' + form.id + '/draft')).json())
+            const firstPage = formDraft.schema.pages[0] ?? expect.unreachable('Missing draft page')
             const updated = await page.request.post(base + '/api/v1/forms/' + form.id + '/ops', {
               headers: { 'X-WF-CSRF': csrf, 'Idempotency-Key': 'mailpit-resume-settings' },
               data: { baseRev: form.draftRev, tx: { txId: 'smtp-resume', source: 'user', ops: [
                 { opId: 'smtp-resume-0', op: { kind: 'form.set', path: ['settings', 'saveAndResume'],
                   value: { enabled: true, emailLink: true, ttlDays: 2 } } },
                 { opId: 'smtp-resume-1', op: { kind: 'form.set', path: ['settings', 'verification'],
-                  value: { email: { nodeKey: 'employee_email', requiredBeforeSubmit: true } } } },
+                  value: { email: { nodeKey: 'employee_email', requiredBeforeSubmit: true },
+                    phone: { nodeKey: 'fixture_phone', requiredBeforeSubmit: true } } } },
+                { opId: 'smtp-resume-2', op: { kind: 'node.insert', parent: { page: firstPage.id }, descendants: [], index: 0,
+                  node: { id: newId('nd'), key: 'fixture_phone', kind: 'field', type: 'core-fields/phone', typeVersion: 1,
+                    props: {}, label: { en: 'Phone' }, layout: { span: 12 } } } },
               ] } },
             })
             expect(updated.status()).toBe(200)
@@ -228,6 +243,18 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
             const confirmed = await post(sessionPath + '/verify/email/check', { code }, currentBearer)
             expect(confirmed.status).toBe(200)
             expect(await confirmed.json()).toEqual({ fieldKey: 'employee_email', value: recipient, verified: { email: recipient } })
+            const rejected = await post(sessionPath + '/verify/phone/start', { value: '+12025550147' }, currentBearer)
+            expect(rejected.status).toBe(503)
+            expect(await rejected.text()).not.toContain('Private provider rejection')
+            const discarded = await deliveredSms()
+            expect((await post(sessionPath + '/verify/phone/check', { code: discarded.message.data.code }, currentBearer)).status).toBe(422)
+            const phone = '+12025550146'
+            expect((await post(sessionPath + '/verify/phone/start', { value: phone }, currentBearer)).status).toBe(204)
+            const smsResult = await deliveredSms()
+            expect(smsResult).toMatchObject({ tenantId: null, config: smsSettings.config, message: { to: phone } })
+            const phoneCheck = await post(sessionPath + '/verify/phone/check', { code: smsResult.message.data.code }, currentBearer)
+            expect(phoneCheck.status).toBe(200)
+            expect(await phoneCheck.json()).toEqual({ fieldKey: 'fixture_phone', value: phone, verified: { email: recipient, phone } })
           } finally { await page.close() }
         }
         try {

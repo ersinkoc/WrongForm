@@ -30,6 +30,7 @@ const environmentFields = Object.entries({
   ANTIVIRUS_PORT: ['antivirus.port', 'integer'],
   SMTP_URL: ['smtp.url', 'string'],
   SMTP_FROM: ['smtp.from', 'string'],
+  SMS: ['sms', 'json'],
   SECURITY_SESSION_TTL_HOURS: ['security.sessionTtlHours', 'integer'],
   SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS: ['security.mfaRequiredForPlatformAdmins', 'boolean'],
   SECURITY_TRUSTED_PROXIES: ['security.trustedProxies', 'json'],
@@ -89,5 +90,7 @@ export interface ConfigSources {
 export async function loadWrongformConfig({ directory, file, env = processEnv }: ConfigSources): Promise<WrongformConfig> {
   const path = file === undefined ? join(resolve(directory), 'wrongform.config.ts') : resolve(file)
   const fromFile = await readConfigFile(path, file === undefined)
-  return parseWrongformConfig(mergeConfigs([fromFile, readEnvironment(env)]))
+  const environment = readEnvironment(env)
+  const merged = mergeConfigs([fromFile, environment])
+  return parseWrongformConfig({ ...merged, ...(Object.hasOwn(environment, 'sms') && { sms: environment.sms }) })
 }

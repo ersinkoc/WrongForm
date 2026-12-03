@@ -20,20 +20,25 @@ async function mergeLock(directory: string, plugins: Record<string, unknown>) {
   await writeFile(file, JSON.stringify({ version: 1, plugins: { ...existing.plugins, ...plugins } }))
 }
 
-export async function writeNotificationFixture(directory: string, kind: 'email' | 'smtp' = 'email') {
-  const id = kind === 'smtp' ? 'notify-smtp' : 'notify-fixture'
-  const installation = { id, package: '@fixture/notification', version: '1.0.0', trust: 'core' } as const
-  const trace = join(directory, 'notifications.jsonl')
+export async function writeNotificationFixture(directory: string, kind: 'email' | 'smtp' | 'sms' = 'email') {
+  const sms = kind === 'sms'
+  const id = kind === 'smtp' ? 'notify-smtp' : sms ? 'sms-fixture' : 'notify-fixture'
+  const installation = { id, package: sms ? '@fixture/sms-notification' : '@fixture/notification', version: '1.0.0', trust: 'core' } as const
+  const trace = join(directory, sms ? 'sms-notifications.jsonl' : 'notifications.jsonl')
   const root = join(directory, 'node_modules', installation.package)
   const dist = join(root, 'dist')
   const settings = kind === 'smtp'
     ? "url: v.string().refine(value => ['smtp:', 'smtps:'].includes(URL.parse(value)?.protocol))," : ''
+  const schemas = sms
+    ? 'configSchema: v.strictObject({ sender: v.string() }), recipientSchema: v.string().regex(/^\\+[1-9][0-9]{1,14}$/u)'
+    : `configSchema: v.strictObject({ ${settings} from: v.email() }), recipientSchema: v.email()`
   const code = `import { appendFile } from 'node:fs/promises';
     import { v } from ${JSON.stringify(import.meta.resolve('@oxog/vld'))};
     export default ctx => ctx.notifyChannels.register({
-      name: 'email', configSchema: v.strictObject({ ${settings} from: v.email() }), recipientSchema: v.email(),
+      name: '${sms ? 'sms' : 'email'}', ${schemas},
       async send(message, config, { tenantId }) {
         await appendFile(${JSON.stringify(trace)}, JSON.stringify({ message, config, tenantId }) + '\\n');
+        ${sms ? "if (message.to === '+12025550147') throw new Error('Private provider rejection: ' + message.to)" : ''}
         return { providerId: 'fixture' };
       },
     });`

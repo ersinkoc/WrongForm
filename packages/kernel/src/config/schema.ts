@@ -76,6 +76,10 @@ export const wrongformConfigSchema = v.strictObject({
     url: endpoint(['smtp:', 'smtps:']),
     from: v.string().refine(value => value.trim().length > 0 && !['\r', '\n', '\0'].some(character => value.includes(character)), 'Expected an SMTP sender.'),
   }).exactOptional(),
+  sms: v.strictObject({
+    channel: v.string().regex(/^[a-z][a-z0-9-]{1,39}\/sms$/u),
+    config: v.record(v.unknown()),
+  }).exactOptional(),
   security,
   maintenance: v.strictObject({
     pruneDraftHistory: v.boolean().default(false), pruneRespondentRecords: v.boolean().default(false),

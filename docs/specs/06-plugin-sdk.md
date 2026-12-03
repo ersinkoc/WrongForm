@@ -558,6 +558,8 @@ Sunucu bileşimi bir çekirdek eklentisinin `notifyChannels` katkısını `platf
 
 Sunucuya SMTP ayarı verildiğinde varsayılan seçim `notify-smtp/email` katkısıdır. Eklenti SMTP bağlantısını ve `magic-link`, `invite` ve `form-link` metinlerini yönetir.
 
+Çekirdek `platformSmsChannel` seçimini aynı kanal sözleşmesiyle çözer ve platforma `platformSms` cephesini verir. Form telefon doğrulaması bu cepheyi kullanır. Eklentilerin `ctx.notify` cephesi platform e-posta seçimiyle çalışmayı sürdürür. Bkz. [ADR 0391](../adr/0391-sms-notification-channels.md).
+
 `NotifyMessage.content` isteğe bağlı, hazırlanmış `{ subject, text, html }` e-posta içeriği taşır. Sunucu yerleşik form bildirimlerini bu alanla iletir ve `template` adını teslim bağlamında korur. SMTP `form-receipt` ve `form-team` içeriklerini bu alandan aktarır. Bkz. [ADR 0385](../adr/0385-form-email-templates.md).
 
 Ayar kurulumdan sonra kaydedilecekse sunucu bileşimi sabit `config` yerine eşzamansız `resolveConfig` okuyucusu verir. Kernel açılışta katkının hazır olduğunu doğrular. Kullanılabilirlik denetimi ve her teslim güncel ayarı okuyup şemayla doğrular. Okuyucu `undefined` dönerse e-posta teslimi kullanılamaz.

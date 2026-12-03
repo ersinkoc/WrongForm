@@ -79,6 +79,18 @@
       "trust": "core",
       "permissions": []
     },
+    "notify-sms-netgsm": {
+      "package": "@wrongform/plugin-notify-sms-netgsm",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["network:ext-api.netgsm.com.tr"]
+    },
+    "notify-sms-twilio": {
+      "package": "@wrongform/plugin-notify-sms-twilio",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["network:api.twilio.com"]
+    },
     "notify-smtp": {
       "package": "@wrongform/plugin-notify-smtp",
       "version": "0.4.0",

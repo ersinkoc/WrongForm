@@ -215,6 +215,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       ? { name: smtpChannelName, config: config.smtp }
       : installationSmtp && { name: smtpChannelName, resolveConfig: installationSmtp.resolveConfig }
     const notificationChannel = options.platformNotificationChannel ?? (smtpChannel && { ...smtpChannel, ...(signal && { signal }) })
+    const smsChannel = !options.respondentPhoneVerification && config.sms
+      ? { name: config.sms.channel, config: config.sms.config, ...(signal && { signal }) } : undefined
     const kernel = await createWrongformKernel({
       directory: options.directory, plugins: config.plugins, installationPool, database, jobQueue: queue, secretKeys, hookLogger,
       localStorageFactories: new Map([['storage-local', createLocalStorage]]),
@@ -226,10 +228,13 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       ...(options.platformPluginConfig && { platformPluginConfig: options.platformPluginConfig }),
       ...(options.platformNotify && { platformNotify: options.platformNotify }),
       ...(notificationChannel && { platformNotificationChannel: notificationChannel }),
+      ...(smsChannel && { platformSmsChannel: smsChannel }),
       ...(options.development !== undefined && { development: options.development }),
     })
     startedKernel = kernel
     const { platformNotify, platformNotificationsAvailable } = kernel
+    const phoneDelivery = options.respondentPhoneVerification ?? kernel.platformSms
+    if (smsChannel) options.logWriter?.info({ channel: smsChannel.name }, 'Form SMS channel configured')
     const { outbox, consumers, local } = kernel.events
     if (!outbox || !kernel.authorization || !kernel.migrations) {
       throw new WfError('server.infrastructure_unavailable', 'The configured kernel has incomplete infrastructure')
@@ -326,7 +331,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, delivery: {
             ...(platformNotify && { email: { notify: platformNotify, ready: platformNotificationsAvailable } }),
-            ...(options.respondentPhoneVerification && { phone: options.respondentPhoneVerification }),
+            ...(phoneDelivery && { phone: phoneDelivery }),
           } }),
           createRespondentDraftRoute({ database, requests: kernel.requests }), ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),
           createTotpStatusRoute(kernel, sessions),

@@ -86,6 +86,7 @@ interface WrongformConfig {
   }
   antivirus?: { host: string; port: number }
   smtp?: { url: string; from: string }     // notify-smtp platform varsayılanı
+  sms?: { channel: string; config: Record<string, unknown> } // onaylı eklenti/sms katkısı
   security: { sessionTtlHours: number; mfaRequiredForPlatformAdmins: boolean; trustedProxies: string[]; tenantSmtpRelays: string[] }
   maintenance?: { pruneDraftHistory: boolean; pruneRespondentRecords: boolean }
   telemetry?: { otlpEndpoint?: string }
@@ -111,6 +112,7 @@ Ortam değişkenleri dosyadaki eşleşen alanları geçersiz kılar. Verilmeyen 
 | `STORAGE_AZURE_CONTAINER`, `STORAGE_AZURE_CONNECTION_STRING` | `storage.azure.container`, `storage.azure.connectionString` | Metin |
 | `ANTIVIRUS_HOST`, `ANTIVIRUS_PORT` | `antivirus.host`, `antivirus.port` | Metin, tam sayı. Varsayılan port 3310 |
 | `SMTP_URL`, `SMTP_FROM` | `smtp.url`, `smtp.from` | Metin |
+| `SMS` | `sms` | JSON nesnesi |
 | `SECURITY_SESSION_TTL_HOURS`, `SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS`, `SECURITY_TRUSTED_PROXIES` | `security.sessionTtlHours`, `security.mfaRequiredForPlatformAdmins`, `security.trustedProxies` | Tam sayı, boolean, JSON dizisi |
 | `SECURITY_TENANT_SMTP_RELAYS` | `security.tenantSmtpRelays` | JSON dizisi |
 | `MAINTENANCE_PRUNE_DRAFT_HISTORY` | `maintenance.pruneDraftHistory` | Boolean, varsayılan kapalı |
@@ -122,6 +124,8 @@ EnvGuard metin, tam sayı, boolean ve JSON girdilerini okur. Eşleşmeyen ortam 
 `storage.default` yeni dosya yazımını seçer. Kurulumda yapılandırılmış diğer sürücüler mevcut dosyaları açar. S3 ve Azure için seçili eklenti ve ayarlar zorunludur. Bkz. [ADR 0355](../../adr/0355-installation-file-storage-selection.md).
 
 `antivirus.host` özel ClamAV hizmetine tarama yapılmasını etkinleştirir. Bkz. [ADR 0359](../../adr/0359-optional-clamav-installation.md).
+
+`sms.channel` kurulumdaki onaylı çekirdek kanalının tam adıdır. `sms.config` seçili kanalın şemasıyla açılışta doğrulanır. `WRONGFORM_SMS`, dosyadaki SMS seçimini sağlayıcı ayarlarıyla birlikte değiştirir. Dağıtım Twilio ve Netgsm eklentilerini içerir. Telefon doğrulaması, kurulum operatörü bir kanalı ve sağlayıcı hesabını tanımladığında etkinleşir. Bkz. [ADR 0391](../../adr/0391-sms-notification-channels.md).
 
 `telemetry.otlpEndpoint` kurulum operatörünün verdiği OTLP/HTTP taban adresidir. URL kimlik bilgisi, sorgu ve fragment içeremez. `/v1/traces` veya `/v1/metrics` ile biten tam adresler aynı tabanı paylaşır.
 

@@ -45,6 +45,18 @@ test('supports an environment-only installation', async () => {
   })
 })
 
+test('replaces the full SMS selection when an environment switches providers', async () => {
+  const file = join(directory, 'configuration.json')
+  const previous = { channel: 'notify-sms-twilio/sms', config: { apiKeySecret: 'fixture-key', from: '+15005550006' } }
+  const next = { channel: 'notify-sms-netgsm/sms', config: { username: 'fixture-user', password: 'fixture-secret', sender: 'WRONGFORM' } }
+  await writeFile(file, JSON.stringify({ ...config, sms: previous }))
+  expect((await loadWrongformConfig({ directory, file, env: {} })).sms).toEqual(previous)
+  expect((await loadWrongformConfig({ directory, file, env: { WRONGFORM_SMS: JSON.stringify(next) } })).sms).toEqual(next)
+  await expect(loadWrongformConfig({ directory, file, env: { WRONGFORM_SMS: '{}' } })).rejects.toMatchObject({
+    code: 'validation.wrongform_config', details: { paths: expect.arrayContaining([['sms', 'channel']]) },
+  })
+})
+
 test('requires a boolean opt-in for draft history retention', async () => {
   expect((await loadWrongformConfig({ directory, env: minimumEnv })).maintenance).toBeUndefined()
   const enable = { ...minimumEnv, WRONGFORM_MAINTENANCE_PRUNE_DRAFT_HISTORY: 'true' }

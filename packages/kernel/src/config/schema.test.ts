@@ -49,6 +49,8 @@ test.each([
   [{ security: { tenantSmtpRelays: ['https://relay.example.test'] } }, ['security', 'tenantSmtpRelays', 0]],
   [{ storage: { default: ' ' } }, ['storage', 'default']],
   [{ smtp: { url: 'smtp://example.test', from: 'invalid\nvalue' } }, ['smtp', 'from']],
+  [{ sms: { channel: 'notify-smtp/email', config: {} } }, ['sms', 'channel']],
+  [{ sms: { channel: 'unknown/sms', config: 'fixture-secret' } }, ['sms', 'config']],
   [{ telemetry: { otlpEndpoint: 'not-an-absolute-url' } }, ['telemetry', 'otlpEndpoint']],
   [{ telemetry: { otlpEndpoint: 'https://user:secret@collector.example.test' } }, ['telemetry', 'otlpEndpoint']],
   [{ telemetry: { otlpEndpoint: 'https://collector.example.test/?token=secret' } }, ['telemetry', 'otlpEndpoint']],

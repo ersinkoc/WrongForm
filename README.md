@@ -101,6 +101,8 @@ node tooling/wrongform-cli/dist/cli.js serve \
 
 Varsayılan birleşik mod yönetim arayüzünü `http://127.0.0.1:3000/admin/` adresinde açar. Dağıtım ayarını `--mode=api` veya `--mode=worker` ile geçersiz kılabilirsiniz.
 
+Formlarda telefon doğrulaması için dağıtım dosyasına `sms` nesnesini ekleyin veya aynı nesneyi `WRONGFORM_SMS` ile JSON olarak verin. `channel` değeri `notify-sms-twilio/sms` veya `notify-sms-netgsm/sms` olabilir. `config` alanı Twilio için `accountSid`, `apiKeySid`, `apiKeySecret`, `from`; Netgsm için `username`, `password`, `sender` ve isteğe bağlı `enterpriseOtp` değerlerini alır. Kimlik bilgilerini korumalı dağıtım dosyasında veya sır enjeksiyonu ile verin. Netgsm doğrulama kodları Türkiye cep numaralarına gönderilir.
+
 Compose dışında tarayıcı kurulumunu açmak için `--setup-key-file <yol>` seçeneğini kullanın. Dosya, 32 rastgele baytın dolgusuz Base64URL karşılığını içermeli ve yalnız kurulum operatörü ile uygulama tarafından okunabilmelidir.
 
 ## Şartnameler

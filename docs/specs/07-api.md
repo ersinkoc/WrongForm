@@ -387,6 +387,8 @@ Devam bağlantısı kaydedilmiş taslağı olan, e-posta devamı etkin oturuma g
 
 Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.164 biçiminde telefon alır. İlgili kanal hazırsa başlangıç `204` döner. Başarılı kontrol `{ fieldKey, value, verified }` döndürür ve sonraki taslak yazmaları bu alanı korur. Aynı alan yeniden doğrulanamaz. Beş hatalı kod hakkı oturum boyunca ortaktır. Oturumda hak kalmadığında `429 respondent.verification_attempts_exhausted` döner. Bkz. [ADR 0323](../adr/0323-respondent-verification.md).
 
+Telefon başlangıcı için kurulumun SMS kanalı gerekir. Sağlayıcı isteği kabul ettiğinde `204` döner. Sağlayıcı isteği reddederse başlangıç `503` döner ve o denemenin kodu kapatılır. Kullanıcı tamamlanmamış doğrulamayı mevcut gönderim kotası içinde yeniden başlatabilir. Bkz. [ADR 0391](../adr/0391-sms-notification-channels.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 | Metot ve yol | İzin |

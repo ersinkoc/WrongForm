@@ -98,7 +98,7 @@ export function createRespondentVerificationRoutes({ database, requests, secretK
     summary: 'Send a form contact verification code', parameters, body: startVerificationSchema, maxBodyBytes: 2_048,
     rateLimit: ({ clientIp }) => ({ namespace: 'respondent-verify-start-ip', subject: clientIp ?? 'unavailable', limit: 30, windowMs }),
     responses: {
-      204: { description: 'Code delivered to the configured channel' }, 401: { description: 'Invalid form session' },
+      204: { description: 'Verification code accepted for delivery' }, 401: { description: 'Invalid form session' },
       409: { description: 'Already verified' }, 410: { description: 'Closed form link' },
       422: { description: 'Invalid destination or unconfigured field' }, 429: { description: 'Too many requests' },
       503: { description: 'The delivery channel is unavailable' },
