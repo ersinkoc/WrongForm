@@ -44,6 +44,20 @@ test('escapes invitation data in the HTML email while preserving the plaintext l
   })
 })
 
+test('escapes an endpoint name in the owner pause notice', async () => {
+  vi.clearAllMocks()
+  const url = 'https://forms.example.test/admin/settings/webhooks?endpoint=fixture'
+  const config = { url: 'smtp://mail.example.test', from: 'sender@example.test' }
+  await expect(smtpChannel.send({
+    template: 'webhook-disabled', locale: 'tr-TR', data: { url, name: '<Finance>' }, to: 'recipient@example.test',
+  }, config, { tenantId: null, signal: new AbortController().signal })).rejects.toThrow()
+  expect(failure.send).toHaveBeenCalledExactlyOnceWith({
+    from: config.from, to: 'recipient@example.test', subject: 'Bir webhook durduruldu',
+    text: `“<Finance>” uç noktası art arda on teslim tamamlanamadığı için durduruldu.\n\n${url}`,
+    html: `<p>“&lt;Finance&gt;” uç noktası art arda on teslim tamamlanamadığı için durduruldu.</p><p><a href="${url}">Webhook ayarları</a></p>`,
+  })
+})
+
 test('renders a localized personal form link with an escaped title', async () => {
   vi.clearAllMocks()
   const url = 'https://forms.example.test/l/example'

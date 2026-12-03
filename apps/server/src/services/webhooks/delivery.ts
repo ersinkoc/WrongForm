@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { eventEnvelopeSchema, eventRetryDelaysSeconds, startOutboxWorker, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SubscribeOutbox, TransactionalJobQueue, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
 import { webhookEventSchema, webhookIdSchema } from '../../api/schemas/webhooks.js'
+import { recordWebhookEndpointResult } from './disable.js'
 import { webhookTargetHash } from './target.js'
 
 const queueName = 'core.webhooks.deliver'
@@ -148,6 +149,7 @@ export class WebhookDeliveries {
       if (result.outcome !== 'succeeded') {
         await tx.emit('webhook.delivery_failed', { deliveryId, attempt, status: result.statusCode }, { subject: { type: 'webhook', id: plan.webhookId } })
       }
+      if (status !== 'failed') await recordWebhookEndpointResult(tx, tenantId, plan.webhookId, status)
       signal.throwIfAborted()
       return status
     })

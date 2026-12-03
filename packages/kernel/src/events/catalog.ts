@@ -79,6 +79,8 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
     deliveryId: nonEmpty, attempt: v.number().int().min(1).max(10), status: v.number().int().min(100).max(599).nullable(),
   }),
   'webhook.redelivery_requested': v.strictObject({ deliveryId: nonEmpty, replayOf: nonEmpty }),
+  'webhook.disabled': v.strictObject({ failureStreak: v.literal(10) }),
+  'core.webhook_owner_notice_requested': v.strictObject({ userId: nonEmpty }),
   'link.created': accessLink,
   'link.revoked': accessLink,
   'file.uploaded': file,

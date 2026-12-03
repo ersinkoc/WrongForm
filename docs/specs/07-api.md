@@ -550,6 +550,8 @@ Worker her denemede etkin endpoint, form kapsamı ve planlanan URL'yi yeniden do
 
 Yeniden gönderim ayrı teslim kimliği ve `replayOf` bağı alır. Endpoint aynı URL'de ve etkin olmalıdır. Önceki olay kimliği ve gönderimde kullanılmış gövde korunur. Geçmişte deneme durumu, süre ve zaman yer alır. Bkz. [ADR 0403](../adr/0403-webhook-delivery-history.md).
 
+On ardışık nihai `dead` teslim endpoint'i `disabled` durumuna geçirir. Başarılı teslim, hedef URL değişikliği veya yönetici tarafından yeniden etkinleştirme seriyi sıfırlar. Kuruluşun etkin sistem sahiplerine kurulum e-posta kanalıyla bildirim kuyruğa alınır. Bkz. [ADR 0404](../adr/0404-webhook-automatic-pausing.md).
+
 ## 6. İzin kataloğu
 
 `forms:read|create|edit|publish|delete|comment`, `blocks:manage`, `links:manage`, `submissions:read|read_sensitive|edit|comment|delete|export`, `documents:read|generate|manage`, `workflows:manage`, `datasets:manage`, `webhooks:manage`, `themes:manage`, `domains:manage`, `members:manage`, `roles:manage`, `workspaces:manage`, `apikeys:manage`, `plugins:read|manage`, `tenant:read|manage`, `audit:read`, `ai:use`, `analytics:read|manage`, `gdpr:manage`.

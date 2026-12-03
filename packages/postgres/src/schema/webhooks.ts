@@ -14,6 +14,7 @@ export const webhooks = core.table('webhooks', {
   revision: bigint('revision', { mode: 'number' }).notNull().default(1),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+  deadStreak: integer('dead_streak').notNull().default(0),
 }, table => [
   check('webhooks_id_check', sql`${table.id} ~ '^whk_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('webhooks_name_check', sql`char_length(btrim(${table.name})) BETWEEN 1 AND 120`),
@@ -22,6 +23,7 @@ export const webhooks = core.table('webhooks', {
   check('webhooks_form_ids_check', sql`${table.formIds} IS NULL OR cardinality(${table.formIds}) BETWEEN 1 AND 100`),
   check('webhooks_status_check', sql`${table.status} IN ('active', 'paused', 'disabled', 'archived')`),
   check('webhooks_revision_check', sql`${table.revision} BETWEEN 1 AND 9007199254740991`),
+  check('webhooks_dead_streak_check', sql`${table.deadStreak} BETWEEN 0 AND 10`),
   unique('webhooks_tenant_id_id_key').on(table.tenantId, table.id),
   index('webhooks_visible_idx').on(table.tenantId, table.id).where(sql`${table.status} <> 'archived'`),
   index('webhooks_archived_idx').on(table.tenantId, table.id).where(sql`${table.status} = 'archived'`),

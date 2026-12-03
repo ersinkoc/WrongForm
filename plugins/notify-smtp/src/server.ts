@@ -21,6 +21,7 @@ const verificationCode = v.strictObject({ code: v.string().regex(/^[0-9]{6}$/u) 
 const linkMessage = v.strictObject({ url: linkSchema })
 const invitation = v.strictObject({ url: linkSchema, tenantName: v.string().min(1) })
 const formLink = v.strictObject({ url: linkSchema, formTitle: v.string().min(1) })
+const disabledWebhook = v.strictObject({ url: linkSchema, name: v.string().min(1).max(120) })
 const preparedEmail = v.strictObject({
   subject: v.string().min(1).max(512).refine(value => !/[\r\n\0]/u.test(value), 'Expected a single-line subject.'),
   text: v.string().min(1).max(131_072),
@@ -87,6 +88,16 @@ function render(message: NotifyMessage<string>) {
       turkish ? 'Form bağlantınız' : 'Your form link',
       turkish ? `${formTitle} formunu bu bağlantıdan doldurabilirsiniz.` : `Use this link to fill in ${formTitle}.`,
       turkish ? 'Formu aç' : 'Open form',
+      url,
+    )
+  }
+  if (message.template === 'webhook-disabled') {
+    const { url, name } = disabledWebhook.parse(message.data)
+    return emailContent(
+      turkish ? 'Bir webhook durduruldu' : 'A webhook was paused',
+      turkish ? `“${name}” uç noktası art arda on teslim tamamlanamadığı için durduruldu.`
+        : `The “${name}” endpoint was paused after ten consecutive deliveries failed.`,
+      turkish ? 'Webhook ayarları' : 'Open webhook settings',
       url,
     )
   }

@@ -52,7 +52,8 @@ async function updateEndpoint(tx: OutboxTransaction, tenantId: string, endpoint:
   const { id, name, url, events, formIds, status } = endpoint
   const [row] = await tx.query(`
     UPDATE core.webhooks SET name = $3, url = $4, events = $5, form_ids = $6, status = $7, revision = revision + 1,
-      updated_at = clock_timestamp()
+      updated_at = clock_timestamp(),
+      dead_streak = CASE WHEN ($7 = 'active' AND status <> 'active') OR url <> $4 THEN 0 ELSE dead_streak END
     WHERE tenant_id = $1 AND id = $2 RETURNING ${columns}, ${revisionColumn}
   `, [tenantId, id, name, url, events, formIds, status])
   await tx.emit(status === 'archived' ? 'webhook.archived' : 'webhook.updated', { status }, { subject: { type: 'webhook', id } })

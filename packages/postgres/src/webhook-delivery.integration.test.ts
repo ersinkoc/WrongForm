@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { createWrongformKernel, EventProcessor, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { registerWebhookPlanning, WebhookDeliveries } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { registerWebhookOwnerNotices, registerWebhookPlanning, WebhookDeliveries } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
@@ -15,7 +15,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries one webhook at
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 33)
-    const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
+    const { database, tenantId, formId, roleId } = await seedRealtimeForm(pool, masterKey)
+    await pool.query("UPDATE core.roles SET key = 'owner', is_system = true WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
     const hook = { id: 'delivery-fixture', trust: 'core' } as const
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [],
       secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]),
@@ -34,6 +35,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries one webhook at
         [webhookId, tenantId, testUrl, formId])
       await secrets.put({ tenantId, owner: 'webhooks', name: webhookId }, secret)
       const planning = registerWebhookPlanning(consumers)
+      const email = vi.fn(async () => ({}))
+      const notices = registerWebhookOwnerNotices({ consumers, publicUrl: 'https://forms.example.test', notify: { send: email } })
       const processor = new EventProcessor(outbox, consumers)
       let now = Date.now() + 1_000
       const clock = () => new Date(now)
@@ -65,6 +68,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries one webhook at
         return row?.data ?? expect.unreachable('Expected scoped job')
       }
       const planned = await plan()
+      await pool.query('UPDATE core.webhooks SET dead_streak = 3 WHERE tenant_id = $1 AND id = $2', [tenantId, webhookId])
       const firstDispatch = await Promise.all([deliveries.enqueueDue(), deliveries.enqueueDue()])
       expect(firstDispatch.reduce((count, result) => count + result, 0)).toBe(1)
       now += 119_999
@@ -80,6 +84,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries one webhook at
       now++
       expect(await deliveries.enqueueDue()).toBe(1)
       expect(await deliveries.handle(await work(planned.deliveryId, 2))).toBe('succeeded')
+      expect(await pool.query('SELECT status, dead_streak FROM core.webhooks WHERE tenant_id = $1 AND id = $2',
+        [tenantId, webhookId])).toEqual([{ status: 'active', dead_streak: 0 }])
       expect(calls.map(call => call.body)).toEqual([calls[0]?.body, calls[0]?.body])
       expect(Number(calls[1]?.timestamp) - Number(calls[0]?.timestamp)).toBe(5)
       expect(invocations).toBe(1)
@@ -100,7 +106,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries one webhook at
       expect(await deliveries.handle(await work(outdated.deliveryId, 1))).toBe('cancelled')
       expect(calls).toHaveLength(2)
 
-      await pool.query('UPDATE core.webhooks SET url = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, webhookId, testUrl])
+      await pool.query('UPDATE core.webhooks SET url = $3, dead_streak = 9 WHERE tenant_id = $1 AND id = $2', [tenantId, webhookId, testUrl])
       rejectEveryAttempt = true
       const unsuccessful = await plan()
       const delays = [5, 30, 120, 600, 3_600, 21_600, 21_600, 21_600, 21_600]
@@ -114,6 +120,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('retries one webhook at
       expect(await pool.query('SELECT attempt_count, next_attempt_at FROM core.webhook_deliveries WHERE tenant_id = $1 AND id = $2',
         [tenantId, unsuccessful.deliveryId])).toEqual([{ attempt_count: 10, next_attempt_at: null }])
       expect(invocations).toBe(2)
+      expect(await pool.query('SELECT status, dead_streak, revision::int FROM core.webhooks WHERE tenant_id = $1 AND id = $2',
+        [tenantId, webhookId])).toEqual([{ status: 'disabled', dead_streak: 10, revision: 2 }])
+      const [disabled] = await pool.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'webhook.disabled'", [tenantId])
+      expect(await processor.consume(notices.plan.id, disabled?.payload)).toBe('consumed')
+      const [notice] = await pool.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.webhook_owner_notice_requested'", [tenantId])
+      expect(JSON.stringify(notice)).not.toContain('editor@example.test')
+      expect(await processor.consume(notices.send.id, notice?.payload)).toBe('consumed')
+      expect(await processor.consume(notices.send.id, notice?.payload)).toBe('duplicate')
+      expect(email).toHaveBeenCalledExactlyOnceWith({ to: 'editor@example.test', locale: 'en', template: 'webhook-disabled',
+        data: { name: 'Fixture', url: `https://forms.example.test/admin/settings/webhooks?endpoint=${webhookId}` } })
     } finally { await queue.close(); await kernel.stop() }
   })
 }, 25_000)

@@ -1443,7 +1443,7 @@ interface ThemeTokens {
 - Doğrulama: Node ve Chromium, aynı UTF-8 test gövdesini doğruladı. Yanlış anahtar, değiştirilmiş gövde, tekrarlanan başlıklar ve 300 saniye sınırı sınandı.
 
 ### P3-T12b — Eklenti aboneliği ve güvenli teslim
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T12b1, P3-T12b2, P3-T12b3
 - Referans: §2.11, `07 §5`, `06 §6.2`
 - Dosyalar: `plugins/webhooks/*`, gereken SDK ve sunucu bileşimi, teslim entegrasyon testleri
@@ -1481,7 +1481,7 @@ interface ThemeTokens {
 - Doğrulama: İki PostgreSQL testi etkin tenant ve form kapsamını, olay tekilleştirmesini, dosya ilişkisini ve gövde alanlarını sınadı.
 
 ### P3-T12b3 — Kuyruk, tekrar ve teslim geçmişi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T12b3a, P3-T12b3b, P3-T12b3c
 - Referans: §2.11, `06 §6.2`, `07 §5`
 - Dosyalar: webhook eklentisi, iş ve olay dağıtımı, PostgreSQL entegrasyonu
@@ -1504,7 +1504,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL ve pg-boss ile eşzamanlı çalışma, kayıp kuyruğun yeniden alınması, 503 sonrası aynı gövdeyle 204, değişen hedefin iptali ve onuncu hata sınandı.
 
 ### P3-T12b3c — Teslim geçmişi, tekrar ve otomatik durdurma
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T12b3c1, P3-T12b3c2
 - Referans: §2.11, `07 §5`
 - Dosyalar: teslim geçmişi ve yeniden gönderme rotaları, endpoint durumu, owner bildirimi
@@ -1519,11 +1519,12 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL testinde teslim ve deneme biçimleri, başka tenant kontrolü, eşzamanlı idempotent tekrar, işlenmekte olan teslim ve hedef değişikliği sınandı.
 
 ### P3-T12b3c2 — Tekrarlanan kalıcı hatalarda uç noktayı durdur
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T12b3c1
-- Referans: §2.11, `07 §5.1`
+- Referans: §2.11, `07 §5.1`, ADR 0404
 - Dosyalar: kalıcı hata serisi, otomatik durdurma olayı, kuruluş sahibi bildirimi
 - Kabul kriterleri: Art arda on nihai başarısızlık endpoint'i durdurur. Başarılı teslim seriyi sıfırlar. Sahibe kurulumun bildirim kanalı üzerinden bir durdurma bildirimi gider.
+- Doğrulama: PostgreSQL art arda hata sayacını, başarılı teslimle sıfırlamayı ve sahibi için tek iş üretmeyi sınadı. SMTP eklentisi yerelleştirilmiş bildirimi oluşturdu.
 
 ### P3-T12c — Webhook yönetim ekranı
 - [ ] Durum

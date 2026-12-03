@@ -423,6 +423,7 @@ core.webhooks (
   id text PK, tenant_id text NOT NULL, name text NOT NULL, url text NOT NULL,
   events text[] NOT NULL, form_ids text[],  -- NULL = tüm formlar
   status text NOT NULL DEFAULT 'paused', revision bigint NOT NULL DEFAULT 1,
+  dead_streak int NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
 )
 core.webhook_deliveries (

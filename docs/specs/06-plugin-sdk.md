@@ -338,6 +338,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `export.completed` | export | `{ fileId, rowCount }` | 3 |
 | `webhook.delivery_failed` | webhook | `{ deliveryId, attempt, status }` | 3 |
 | `webhook.redelivery_requested` | webhook | `{ deliveryId, replayOf }` | 3 |
+| `webhook.disabled` | webhook | `{ failureStreak: 10 }` | 3 |
 | `theme.created` / `theme.updated` / `theme.archived` | theme | `{}` | 3 |
 | `document.generated` | document | `{ submissionId, templateId, fileId, sha256 }` | 4 |
 | `ai.job.completed` / `ai.job.failed` | ai_job | `{ feature, usage }` | 5 |

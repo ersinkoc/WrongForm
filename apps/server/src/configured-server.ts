@@ -93,6 +93,7 @@ import { createThemeRoutes } from './services/themes/settings.js'
 import { registerWebhookPlanning } from './services/webhooks/planning.js'
 import { startWebhookDeliveryWorker, WebhookDeliveries } from './services/webhooks/delivery.js'
 import { createWebhookDeliveryRoutes } from './services/webhooks/history.js'
+import { registerWebhookOwnerNotices } from './services/webhooks/disable.js'
 import { createHttpTelemetry } from './telemetry/http-telemetry.js'
 import type { HttpTelemetry } from './telemetry/http-telemetry.js'
 
@@ -263,6 +264,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
     registerWebhookPlanning(consumers)
+    registerWebhookOwnerNotices({ consumers, publicUrl: config.publicUrl, ...(platformNotify && { notify: platformNotify }) })
     signal?.throwIfAborted()
     await queue.start()
     signal?.throwIfAborted()
