@@ -216,7 +216,7 @@ interface NotifyMessage { template: string; locale: string; data: Record<string,
 ```
 
 - Şablonlar: `apps/server/src/services/notify/templates/<name>.<locale>.{subject,html,txt}` (çekirdek) + eklenti şablonları; değişken yerleştirme basit `{{ }}` (HTML kaçışlı). Tenant marka renkleri ve logosu.
-- Tenant SMTP ayarı (`notify-smtp` tenant config) platform varsayılanını ezer.
+- Tenant SMTP ayarı (`notify-smtp` tenant config) form e-postalarında platform varsayılanını ezer. Tenant platformun SMTP uç noktasını veya kurulumun ayrıca tanımladığı uç noktaları seçer. Bkz. [ADR 0389](../../adr/0389-tenant-smtp-routing.md).
 - Form bildirimleri `04-form-schema.md §4`'teki `settings.notifications` ile tanımlanır: dolduran kişiye alındı e-postası (yanıtların kopyası opsiyonel, PDF eki Faz 4), ekibe yeni submission e-postası (kullanıcılar, roller veya e-posta adresleri).
 - SMS: `notify-sms-twilio`, `notify-sms-netgsm` (OTP ve bildirim).
 
@@ -1348,7 +1348,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL eski yayın, doğrulanmış alıcı, hassas yanıt ve tekrar tüketim koşullarını sınadı. Canlı demo formu yanıtı yerel Mailpit'e Türkçe ve markalı alındı e-postası gönderdi.
 
 ### P3-T11b2 — Ekip alıcıları ve bağımsız teslimler
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T11b2a, P3-T11b2b
 - Referans: §2.10, `04 §4`, `06 §6`, ADR 0387
 - Kabul kriterleri: Kullanıcı, rol ve adres seçenekleri etkin tenant kapsamında çözülür. Tek alıcı hatası başarılı teslimi tekrar göndermez. Teslim kaydı yetkili kullanıcıya görünür.
@@ -1361,15 +1361,16 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL tekilleştirme, yetki iptali ve bağımsız yeniden denemeyi sınadı. Canlı demo gönderimi iki yerel Mailpit adresine birer Türkçe bildirim üretti. Açık adreslere yanıt değerleri eklenmedi.
 
 ### P3-T11b2b — Yanıtın bildirim teslim durumları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T11b2a
-- Referans: §2.10, ADR 0387
+- Referans: §2.10, `07 §4.6`, ADR 0387 ve 0388
 - Kabul kriterleri: Yetkili kullanıcı yanıt ayrıntısından alındı ve ekip e-postalarının teslim durumunu görebilir.
+- Doğrulama: PostgreSQL erişim kapsamını, sıradaki ve sonuçlanan teslimleri doğruladı. Gerçek Mailpit kayıtları 390 ve 1440 pikselde yanıt çekmecesinden okundu ve yenilendi. Axe ihlali bulunmadı.
 
 ### P3-T11b3 — Tenant SMTP sağlayıcısı
 - [ ] Durum
 - Bağımlılık: P3-T11b1
-- Referans: §2.10, `06 §9`
+- Referans: §2.10, `06 §9`, ADR 0389
 - Kabul kriterleri: Tenant SMTP ayarı kendi tenantının form bildirimlerinde platform ayarını ezer. Bağlantı bilgisi ve sırlar ayrılır.
 
 ### P3-T11c — Form ve tenant bildirim ayarları

@@ -59,6 +59,14 @@ export type SubmissionDetail = v.infer<typeof submissionDetailSchema>
 export type SubmissionEvent = v.infer<typeof submissionEventSchema>
 export type SubmissionAttachment = v.infer<typeof submissionAttachmentSchema>
 
+export const notificationDeliveryStatusSchema = v.enum(['queued', 'retry_wait', 'sent', 'skipped', 'dead', 'finished'])
+export const submissionNotificationsSchema = v.strictObject({
+  receipt: notificationDeliveryStatusSchema.nullable(),
+  team: v.array(v.strictObject({ status: notificationDeliveryStatusSchema, count: v.number().int().positive() })),
+})
+export type NotificationDeliveryStatus = v.infer<typeof notificationDeliveryStatusSchema>
+export type SubmissionNotifications = v.infer<typeof submissionNotificationsSchema>
+
 export const submissionAssigneeIdSchema = v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const submissionAssigneeSchema = v.strictObject({ id: submissionAssigneeIdSchema, name: v.string() })
 export const submissionAssigneesPageSchema = v.strictObject({ items: v.array(submissionAssigneeSchema), nextCursor: v.string().nullable() })

@@ -75,6 +75,7 @@ test('requires ciphertext for team email requests and recognizes terminal delive
     .toThrow(expect.objectContaining({ code: 'event.invalid_payload' }))
   const completed = { deliveryId, outcome: 'sent' }
   expect(catalog.parse('core.notify_team_completed', completed)).toEqual({ version: 1, data: completed })
+  expect(catalog.parse('core.notify_receipt_completed', { outcome: 'skipped' })).toEqual({ version: 1, data: { outcome: 'skipped' } })
 })
 
 test('validates names and versions and retains earlier schemas until the plugin is unloaded', () => {

@@ -39,6 +39,7 @@ export type {
   CreateSavedView, PatchSavedView, SavedView, SavedViewVisibility, QueryKind, SubmissionAttachment, SubmissionDetail, SubmissionEvent, SubmissionListItem, SubmissionQueryField, SubmissionSummary, SubmissionsPage,
   SubmissionAssignee, SubmissionBulkAction, SubmissionBulkResult, SubmissionBulkUpdate,
   InboxActionDescriptor, InboxActionInput, InboxActionMode, InboxActionResult,
+  NotificationDeliveryStatus, SubmissionNotifications,
 } from '@wrongform/schema/inbox'
 
 export async function parseSubmissionFilter(input: unknown) {
@@ -423,6 +424,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async submission(id: string, eventsCursor?: string | null, signal?: AbortSignal) {
       const { submissionDetailSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(resource('/submissions', id), eventsCursor), 'GET', undefined, signal), submissionDetailSchema)
+    },
+    async submissionNotifications(id: string, signal?: AbortSignal) {
+      const { submissionNotificationsSchema } = await import('@wrongform/schema/inbox')
+      return json(send(resource('/submissions', id) + '/notifications', 'GET', undefined, signal), submissionNotificationsSchema)
     },
     submissionAttachmentLink(fileId: string, signal?: AbortSignal) {
       return json(send(`${resource('/files', fileId)}/url`, 'GET', undefined, signal), privateFileLinkSchema)

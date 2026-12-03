@@ -1,7 +1,8 @@
-import { createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import type { WrongformKernelOptions } from '@wrongform/kernel'
 import {
-  createFormEmailRenderer, createSubmissionWriter, identifyAccessLink, registerTeamNotificationDelivery, startRespondentSession,
+  createFormEmailRenderer, createHttpApp, createSessionAuthenticator, createSubmissionNotificationsRoute, createSubmissionWriter,
+  identifyAccessLink, registerTeamNotificationDelivery, startRespondentSession,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -12,7 +13,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('deduplicates team reci
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 72)
     const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
-    const { database, tenantId, formId, roleId } = await seedRealtimeForm(pool, masterKey)
+    const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(pool, masterKey)
     const [existing] = await pool.query('SELECT user_id FROM core.memberships WHERE tenant_id = $1 AND role_id = $2', [tenantId, roleId])
     const userId = existing?.user_id
     if (typeof userId !== 'string') expect.unreachable('Expected the editor membership')
@@ -48,6 +49,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('deduplicates team reci
         return { providerId: 'fixture' }
       }) }
       const { outbox, consumers } = kernel.events
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+      const sessions = createIdentitySessions(database, { masterKey })
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: [createSubmissionNotificationsRoute(kernel)],
+      })
+      const summary = (submission: string) => app.fetch(new Request(
+        `https://forms.example.test/api/v1/submissions/${submission}/notifications`, { headers: { cookie } },
+      ))
       const { plan, deliver } = registerTeamNotificationDelivery({
         consumers, secretKeys, render: await createFormEmailRenderer(), notify, publicUrl: 'https://forms.example.test',
       })
@@ -76,6 +87,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('deduplicates team reci
       const events = await deliveryEvents(first.id)
       expect(events).toHaveLength(2)
       expect(JSON.stringify(events)).not.toContain('@example.test')
+      expect(await (await summary(first.id)).json()).toEqual({ receipt: null, team: [{ status: 'queued', count: 2 }] })
       const attempts = await Promise.allSettled(events.map(event => processor.consume(deliver.id, event.payload)))
       const [retry] = events.filter((_event, index) => attempts[index]?.status === 'rejected')
       expect(attempts.filter(attempt => attempt.status === 'fulfilled')).toHaveLength(1)
@@ -88,16 +100,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('deduplicates team reci
       expect(guestCalls).toHaveLength(2)
       expect(guestCalls[0]?.content?.text).not.toContain('Yalnız ekip üyesine göster')
       expect(guestCalls[1]?.content?.text).toContain(`https://forms.example.test/admin/forms/${formId}/submissions`)
+      expect(await (await summary(first.id)).json()).toEqual({ receipt: null, team: [{ status: 'sent', count: 2 }] })
+      expect((await summary(newId('sub'))).status).toBe(404)
 
       const second = await submit()
       expect(await processor.consume(plan.id, second.event)).toBe('consumed')
       await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'submissions:read') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
       for (const event of await deliveryEvents(second.id)) expect(await processor.consume(deliver.id, event.payload)).toBe('consumed')
+      expect((await summary(second.id)).status).toBe(403)
       expect(notify.send.mock.calls.filter(([message]) => message.to === 'editor@example.test')).toHaveLength(1)
       expect(await pool.query(`
         SELECT payload->'data'->>'outcome' AS outcome FROM core.outbox
         WHERE tenant_id = $1 AND type = 'core.notify_team_completed' AND payload->'subject'->>'id' = $2 ORDER BY outcome
       `, [tenantId, second.id])).toEqual([{ outcome: 'sent' }, { outcome: 'skipped' }])
+      await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:read') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      expect(await (await summary(second.id)).json()).toEqual({ receipt: null, team: [{ status: 'sent', count: 1 }, { status: 'skipped', count: 1 }] })
     } finally { await kernel.stop() }
   })
 }, 25_000)

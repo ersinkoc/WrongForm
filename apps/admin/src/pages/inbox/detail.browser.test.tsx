@@ -129,3 +129,43 @@ test('runs a single-response plugin action inside the drawer and reloads the det
     vi.unstubAllGlobals()
   }
 })
+
+test('opens the notification summary and refreshes team delivery statuses', async () => {
+  const notices = vi.fn()
+  const fetch = vi.fn<typeof globalThis.fetch>(async path => {
+    if (String(path).endsWith('/notifications')) {
+      notices()
+      return Response.json({ receipt: 'sent', team: [{ status: notices.mock.calls.length === 1 ? 'retry_wait' : 'sent', count: 2 }] })
+    }
+    return Response.json({ ...record, meta, values: { title: 'Replace team laptop' }, nextEventCursor: null, files: [], events: [],
+      publication: { id: versionId, version: 1, pluginLock: {}, schema: {
+        ...snapshot, settings: { ...snapshot.settings, notifications: {
+          respondentReceipt: { enabled: true, includeAnswers: false, includePdf: false },
+          team: { recipients: [{ email: 'team@example.test' }], includeAnswers: false },
+        } },
+      } },
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
+      <TestInbox />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Response 2', exact: true })
+    await drawer.getByRole('tab', { name: 'Notifications', exact: true }).click()
+    const team = drawer.getByRole('list', { name: 'Team emails', exact: true })
+    await expect.element(team.getByText('Retry scheduled', { exact: true })).toBeVisible()
+    await drawer.getByRole('button', { name: 'Refresh delivery status', exact: true }).click()
+    await expect.element(team.getByText('Sent', { exact: true })).toBeVisible()
+    expect(notices).toHaveBeenCalledTimes(2)
+    expect(fetch.mock.calls[1]?.[0]).toBe('/api/v1/submissions/' + id + '/notifications')
+  } finally {
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})

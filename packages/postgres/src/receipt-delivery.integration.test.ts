@@ -1,7 +1,8 @@
-import { createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { WrongformKernelOptions } from '@wrongform/kernel'
 import {
-  createFormEmailRenderer, createSubmissionWriter, identifyAccessLink, registerSubmissionReceiptDelivery, startRespondentSession,
+  createFormEmailRenderer, createHttpApp, createSessionAuthenticator, createSubmissionNotificationsRoute, createSubmissionWriter,
+  identifyAccessLink, registerSubmissionReceiptDelivery, startRespondentSession,
 } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -11,7 +12,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 71)
-    const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
+    const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(pool, masterKey)
+    await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'submissions:read') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
     await pool.query("UPDATE core.tenants SET name = 'Yıldız & Oğlu', settings = $2::jsonb WHERE id = $1", [tenantId, {
       locale: 'tr', branding: { primary: '#3224cc' },
     }])
@@ -41,6 +43,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
       const { consumers, outbox } = kernel.events
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+      const sessions = createIdentitySessions(database, { masterKey })
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: [createSubmissionNotificationsRoute(kernel)],
+      })
+      const notifications = (id: string) => app.fetch(new Request(
+        `https://forms.example.test/api/v1/submissions/${id}/notifications`, { headers: { cookie } },
+      ))
       const notify = { send: vi.fn<NonNullable<WrongformKernelOptions['platformNotify']>['send']>(async () => ({ providerId: 'fixture' })) }
       const consumer = registerSubmissionReceiptDelivery({ consumers, notify, render: await createFormEmailRenderer() })
       const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
@@ -63,7 +75,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
         const [event] = await pool.query(`
           SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.created' AND payload->'subject'->>'id' = $2
         `, [tenantId, id])
-        return event?.payload ?? expect.unreachable('Expected the committed submission event')
+        return { id, event: event?.payload ?? expect.unreachable('Expected the committed submission event') }
       }
 
       const firstVersion = await publish(1, true)
@@ -71,10 +83,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
       const secondEvent = await submit(firstVersion, 'alternate@example.test', 'verified@example.test')
       const secondVersion = await publish(2, false)
       const disabledEvent = await submit(secondVersion, 'disabled@example.test')
-      expect(await processor.consume(consumer.id, firstEvent)).toBe('consumed')
-      expect(await processor.consume(consumer.id, firstEvent)).toBe('duplicate')
-      expect(await processor.consume(consumer.id, secondEvent)).toBe('consumed')
-      expect(await processor.consume(consumer.id, disabledEvent)).toBe('consumed')
+      expect(await (await notifications(firstEvent.id)).json()).toEqual({ receipt: 'queued', team: [] })
+      expect(await processor.consume(consumer.id, firstEvent.event)).toBe('consumed')
+      expect(await processor.consume(consumer.id, firstEvent.event)).toBe('duplicate')
+      expect(await processor.consume(consumer.id, secondEvent.event)).toBe('consumed')
+      expect(await processor.consume(consumer.id, disabledEvent.event)).toBe('consumed')
+      expect(await (await notifications(firstEvent.id)).json()).toEqual({ receipt: 'sent', team: [] })
+      expect(await (await notifications(secondEvent.id)).json()).toEqual({ receipt: 'sent', team: [] })
+      expect(await (await notifications(disabledEvent.id)).json()).toEqual({ receipt: null, team: [] })
       expect(notify.send).toHaveBeenCalledTimes(2)
       const first = notify.send.mock.calls[0]?.[0]
       const second = notify.send.mock.calls[1]?.[0]

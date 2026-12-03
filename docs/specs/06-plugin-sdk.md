@@ -329,6 +329,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `submission.created` | submission | `{ formId, versionId, number, values, meta }` | 3 |
 | `core.notify_team_requested` | submission | `{ deliveryId, ciphertext, keyVersion }` (çekirdek kuyruk) | 3 |
 | `core.notify_team_completed` | submission | `{ deliveryId, outcome }` (gönderildi veya atlandı) | 3 |
+| `core.notify_receipt_completed` | submission | `{ outcome }` (gönderildi veya atlandı) | 3 |
 | `submission.updated` | submission | `{ changedKeys, by: 'respondent' \| 'admin' }` | 3 |
 | `submission.status_changed` | submission | `{ from, to }` | 3 |
 | `submission.assigned` / `submission.tagged` | submission | `{ assigneeId }` / `{ added, removed }` | 3 |

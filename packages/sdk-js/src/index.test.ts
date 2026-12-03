@@ -294,17 +294,21 @@ test('reads tenant-scoped inbox pages with JSON filters and a separate event cur
     items: [{ ...summary, meta: { locale: 'en', country: null, device: null, source: 'web' }, cells: {}, truncatedColumns: [] }] }
   const detail = { ...summary, meta: { source: 'web' }, values: { title: 'Request' }, files: [], events: [],
     nextEventCursor: null, publication: { id: versionId, version: 1, schema: emptySchema('en'), pluginLock: {} } }
-  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json(listing)).mockResolvedValueOnce(Response.json(detail))
+  const notifications = { receipt: 'sent', team: [{ status: 'retry_wait', count: 1 }] }
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json(listing))
+    .mockResolvedValueOnce(Response.json(detail)).mockResolvedValueOnce(Response.json(notifications))
   const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture' })
   const filter = { field: 'status', op: 'eq', value: 'new' } as const
   const signal = new AbortController().signal
   await expect(client.submissions(formId, { filter, columns: ['status'] }, 'list-page', signal)).resolves.toEqual(listing)
   await expect(client.submission(id, 'event-page', signal)).resolves.toEqual(detail)
-  const [listCall, detailCall] = fetch.mock.calls
+  await expect(client.submissionNotifications(id, signal)).resolves.toEqual(notifications)
+  const [listCall, detailCall, notificationsCall] = fetch.mock.calls
   const url = new URL(String(listCall?.[0]), 'https://forms.example.test')
   expect(url.pathname).toBe('/api/v1/forms/' + formId + '/submissions')
   expect(Object.fromEntries(url.searchParams)).toEqual({ filter: JSON.stringify(filter), columns: '["status"]', cursor: 'list-page' })
   expect(detailCall?.[0]).toBe('/api/v1/submissions/' + id + '?cursor=event-page')
+  expect(notificationsCall?.[0]).toBe('/api/v1/submissions/' + id + '/notifications')
   for (const [, request] of fetch.mock.calls) {
     expect(request?.signal).toBe(signal)
     expect(new Headers(request?.headers).get('x-wf-tenant')).toBe('tnt_fixture')

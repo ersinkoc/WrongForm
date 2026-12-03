@@ -30,7 +30,10 @@ export function registerSubmissionReceiptDelivery({ consumers, notify, render }:
     if (!receipt?.enabled) return
     const recipient = receipt.emailKey === undefined ? stored.respondentEmail : emailFieldValue(schema, values, receipt.emailKey)
     const address = email.safeParse(recipient).data
-    if (!address) return
+    if (!address) {
+      await transaction.emit('core.notify_receipt_completed', { outcome: 'skipped' }, { subject: event.subject })
+      return
+    }
     if (stored.tenantStatus !== 'active') throw new WfError('tenant.suspended', 'The tenant is suspended')
     if (!notify) throw new WfError('plugin.unavailable', 'Form receipt delivery is not configured')
 
@@ -40,5 +43,6 @@ export function registerSubmissionReceiptDelivery({ consumers, notify, render }:
     const content = render({ template: 'form-receipt', formTitle: stored.formTitle, number: stored.number, locale, brand, answers })
     signal.throwIfAborted()
     await notify.send({ template: 'form-receipt', locale, to: address, data: {}, content })
+    await transaction.emit('core.notify_receipt_completed', { outcome: 'sent' }, { subject: event.subject })
   })
 }

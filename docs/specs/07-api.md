@@ -393,6 +393,7 @@ Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.1
 | --- | --- |
 | `GET /api/v1/forms/:id/submissions` | `submissions:read` — `?filter&sort&cursor&view` |
 | `GET /api/v1/submissions/:id` | `submissions:read` — değerler, meta, dosyalar, olaylar, belgeler |
+| `GET /api/v1/submissions/:id/notifications` | `submissions:read` — alındı e-postası ve ekip teslim özeti |
 | `PATCH /api/v1/submissions/:id` | `submissions:edit` — `{ values? , status?, assigneeId?, tags? }` |
 | `POST /api/v1/submissions/:id/notes` | `submissions:comment` |
 | `POST /api/v1/submissions/:id/request-changes` | `submissions:edit` — doldurana düzeltme linki |
@@ -417,6 +418,8 @@ Yanıt listesi `filter`, `sort` ve `columns` sorgu parametrelerinde JSON alır. 
 Yanıt listesi `latestNumber` ile okuma başlangıcındaki son form sıra numarasını bildirir ve bu noktaya kadar olan yanıtları kapsar. Yetkili oturum `/api/v1/realtime` üzerinde `{ t: 'watchResponses', formId }` gönderebilir. Sunucu aynı form için `{ t: 'responsesChanged', formId, latestNumber }` ile başlangıç ve güncel sıra numarasını iletir. Her bağlantı aynı anda bir formun yanıtlarını izler. Bkz. [ADR 0383](../adr/0383-inbox-live-responses.md).
 
 Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, metadata, ek durumları ve zaman çizelgesiyle döner. `limit` ve `cursor` olay sayfasına uygulanır. Sonraki olay sayfası `nextEventCursor` ile alınır. Dosya bağlantısı mevcut imzalı bağlantı ucundan istenir. Bkz. [ADR 0373](../adr/0373-submission-detail-snapshot.md).
+
+Bildirim özeti `{ receipt, team }` döner. `receipt` tek teslim durumu veya `null`, `team` durum başına `{ status, count }` dizisidir. Durumlar `queued`, `retry_wait`, `sent`, `skipped`, `dead` ve önceki teslimler için `finished` olabilir. Bkz. [ADR 0388](../adr/0388-submission-notification-summary.md).
 
 Toplu işlem `formId`, `ids` veya `filter`, `action` ve `params` taşır. Durum, atama ve etiket güncellemeleri en çok 200 eşleşen yanıta tek işlemde uygulanır. Sonuç `matched` ve `updated` sayılarını döner. Bkz. [ADR 0377](../adr/0377-submission-bulk-metadata.md).
 

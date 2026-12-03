@@ -86,13 +86,13 @@ interface WrongformConfig {
   }
   antivirus?: { host: string; port: number }
   smtp?: { url: string; from: string }     // notify-smtp platform varsayılanı
-  security: { sessionTtlHours: number; mfaRequiredForPlatformAdmins: boolean; trustedProxies: string[] }
+  security: { sessionTtlHours: number; mfaRequiredForPlatformAdmins: boolean; trustedProxies: string[]; tenantSmtpRelays: string[] }
   maintenance?: { pruneDraftHistory: boolean; pruneRespondentRecords: boolean }
   telemetry?: { otlpEndpoint?: string }
 }
 ```
 
-Zorunlu başlangıç ayarları `publicUrl`, `database.url`, `masterKey` ve `storage.default` alanlarıdır. `database.poolSize` varsayılanı 10, `mode` varsayılanı `all`, `plugins` varsayılanı boş listedir. `security` varsayılanları 12 saat, platform admin MFA açık ve boş trusted proxy listesidir. Proxy girdileri IP adresi veya CIDR aralığıdır.
+Zorunlu başlangıç ayarları `publicUrl`, `database.url`, `masterKey` ve `storage.default` alanlarıdır. `database.poolSize` varsayılanı 10, `mode` varsayılanı `all`, `plugins` varsayılanı boş listedir. `security` varsayılanları 12 saat, platform admin MFA açık ve boş proxy ile tenant SMTP uç noktası listeleridir. Proxy girdileri IP adresi veya CIDR aralığıdır. Tenant SMTP uç noktaları kimlik bilgisi içermeyen SMTP URL'leridir. Bkz. [ADR 0389](../../adr/0389-tenant-smtp-routing.md).
 
 Public URL ve telemetri HTTP veya HTTPS, veritabanı URL'leri Postgres, SMTP URL'si SMTP veya SMTPS protokolü kullanır. `masterKey`, dolgu karakteriyle birlikte 32 baytın kanonik Base64 biçimidir. Doğrulama hatası yapılandırma yollarını taşır ve ayar değerlerini hata çıktısından çıkarır.
 
@@ -112,6 +112,7 @@ Ortam değişkenleri dosyadaki eşleşen alanları geçersiz kılar. Verilmeyen 
 | `ANTIVIRUS_HOST`, `ANTIVIRUS_PORT` | `antivirus.host`, `antivirus.port` | Metin, tam sayı. Varsayılan port 3310 |
 | `SMTP_URL`, `SMTP_FROM` | `smtp.url`, `smtp.from` | Metin |
 | `SECURITY_SESSION_TTL_HOURS`, `SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS`, `SECURITY_TRUSTED_PROXIES` | `security.sessionTtlHours`, `security.mfaRequiredForPlatformAdmins`, `security.trustedProxies` | Tam sayı, boolean, JSON dizisi |
+| `SECURITY_TENANT_SMTP_RELAYS` | `security.tenantSmtpRelays` | JSON dizisi |
 | `MAINTENANCE_PRUNE_DRAFT_HISTORY` | `maintenance.pruneDraftHistory` | Boolean, varsayılan kapalı |
 | `MAINTENANCE_PRUNE_RESPONDENT_RECORDS` | `maintenance.pruneRespondentRecords` | Boolean, varsayılan kapalı |
 | `TELEMETRY_OTLP_ENDPOINT` | `telemetry.otlpEndpoint` | Metin |

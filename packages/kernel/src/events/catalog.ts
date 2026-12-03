@@ -86,6 +86,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
     deliveryId: notificationId, ciphertext: v.string().max(4096).regex(/^[A-Za-z0-9_-]+$/u), keyVersion: versionSchema,
   }),
   'core.notify_team_completed': v.strictObject({ deliveryId: notificationId, outcome: v.enum(['sent', 'skipped']) }),
+  'core.notify_receipt_completed': v.strictObject({ outcome: v.enum(['sent', 'skipped']) }),
 }
 
 export class EventCatalog {

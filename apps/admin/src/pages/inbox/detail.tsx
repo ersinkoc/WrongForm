@@ -8,6 +8,7 @@ import { RequestError, useAction, useApi, useResource, useWorkspacePermission } 
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { loadPublicationModules } from '../forms/builder-modules.js'
+import { DeliverySummary } from './delivery-summary.js'
 import styles from './detail.module.css'
 import { PluginActions } from './plugin-actions.js'
 
@@ -69,15 +70,19 @@ function SubmissionContent({ id }: { readonly id: string }) {
     <RequestError error={resource.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
   </div>
   const detail = resource.value
+  const notifications = detail.publication.schema.settings.notifications
+  const showNotifications = notifications?.respondentReceipt?.enabled === true || (notifications?.team?.recipients.length ?? 0) > 0
   return <Tabs.Root defaultValue="answers" className="min-w-0 px-5 pb-5 sm:px-7">
     <Tabs.List aria-label={t('inbox.detailTabs')}>
       <Tabs.Trigger value="answers">{t('inbox.answers')}</Tabs.Trigger>
       <Tabs.Trigger value="files">{t('inbox.files')}</Tabs.Trigger>
       <Tabs.Trigger value="events">{t('inbox.timeline')}</Tabs.Trigger>
+      {showNotifications && <Tabs.Trigger value="notifications">{t('inbox.notifications')}</Tabs.Trigger>}
     </Tabs.List>
     <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
     <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
     <Tabs.Content value="events"><Timeline detail={detail} /></Tabs.Content>
+    {showNotifications && <Tabs.Content value="notifications"><DeliverySummary id={id} /></Tabs.Content>}
   </Tabs.Root>
 }
 

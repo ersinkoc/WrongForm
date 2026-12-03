@@ -54,6 +54,8 @@ export const outbox = core.table('outbox', {
   dispatchedAt: timestamptz('dispatched_at'),
 }, table => [
   index('outbox_pending_occurred_idx').on(table.occurredAt).where(sql`${table.dispatchedAt} IS NULL`),
+  index('outbox_submission_notification_idx').on(table.tenantId, sql`(${table.payload}->'subject'->>'id')`, table.type)
+    .where(sql`${table.type} IN ('submission.created', 'core.notify_team_requested', 'core.notify_team_completed', 'core.notify_receipt_completed')`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 
