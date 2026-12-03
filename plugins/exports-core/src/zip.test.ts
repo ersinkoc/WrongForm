@@ -1,0 +1,150 @@
+import { expect, test, vi } from 'vitest'
+import type { ExportDeflate, ExportFormatDef } from '@wrongform/plugin-sdk'
+import { createTestKernel } from '@wrongform/testing'
+import manifest from '../wrongform.plugin.js'
+import setupExports from './server.js'
+import { writeZip } from './zip-writer.js'
+import type { ZipEntry } from './zip-writer.js'
+
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+const stream = (...chunks: Uint8Array[]) => new ReadableStream<Uint8Array>({ start(controller) {
+  for (const chunk of chunks) controller.enqueue(chunk)
+  controller.close()
+} })
+
+async function collect(write: (output: WritableStream<Uint8Array>) => Promise<void>): Promise<Uint8Array<ArrayBuffer>> {
+  const chunks: Uint8Array[] = []
+  await write(new WritableStream({ write(chunk) { chunks.push(chunk) } }))
+  return Uint8Array.from(chunks.flatMap(chunk => [...chunk]))
+}
+
+async function readArchive(bytes: Uint8Array<ArrayBuffer>) {
+  const view = new DataView(bytes.buffer)
+  const size16 = (offset: number) => view.getUint16(offset, true)
+  const size32 = (offset: number) => view.getUint32(offset, true)
+  const size64 = (offset: number) => Number(view.getBigUint64(offset, true))
+  expect(size32(bytes.length - 22)).toBe(0x06054b50)
+  expect(size32(bytes.length - 42)).toBe(0x07064b50)
+  const directoryEnd = size64(bytes.length - 34)
+  expect(size32(directoryEnd)).toBe(0x06064b50)
+  const count = size64(directoryEnd + 32)
+  let header = size64(directoryEnd + 48)
+  const files = []
+  for (let index = 0; index < count; index++) {
+    expect(size32(header)).toBe(0x02014b50)
+    const nameSize = size16(header + 28)
+    const nameStart = header + 46
+    const extra = nameStart + nameSize
+    const name = decoder.decode(bytes.subarray(nameStart, extra))
+    expect(size16(extra)).toBe(1)
+    const originalSize = size64(extra + 4)
+    const compressedSize = size64(extra + 12)
+    const local = size64(extra + 20)
+    const start = local + 30 + size16(local + 26) + size16(local + 28)
+    expect(size32(local)).toBe(0x04034b50)
+    expect(size32(start + compressedSize)).toBe(0x08074b50)
+    const compressed = bytes.slice(start, start + compressedSize)
+    const text = size16(header + 10) === 8
+      ? await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()
+      : decoder.decode(compressed)
+    expect(encoder.encode(text).byteLength).toBe(originalSize)
+    const crc = size32(header + 16)
+    expect(size32(start + compressedSize + 4)).toBe(crc)
+    files.push({ name, text, crc })
+    header = extra + size16(header + 30) + size16(header + 32)
+  }
+  expect(header).toBe(directoryEnd)
+  return files
+}
+
+async function withArchive(verify: (zip: ExportFormatDef, deflateRaw: ExportDeflate) => Promise<void>): Promise<void> {
+  let deflateRaw: ExportDeflate | undefined
+  const kernel = await createTestKernel({ plugins: [{ manifest, options: { entries: { server(context) {
+    deflateRaw = context.exports.deflateRaw
+    return setupExports(context)
+  } } } }] })
+  try {
+    const format = kernel.registries.exports.get('exports-core/zip') ?? expect.unreachable('Missing archive format')
+    await verify(format, deflateRaw ?? expect.unreachable('Missing Deflate transform'))
+  } finally { await kernel.stop() }
+}
+
+test('streams the CSV and attachments with ZIP64 sizes, UTF-8 filenames and matching CRC', () => withArchive(async zip => {
+  const bytes = await collect(out => zip.write({
+    columns: [{ key: 'name', label: { en: 'Name', tr: 'Ad' } }],
+    locale: 'tr',
+    rows: (async function* () { yield { name: 'Çağrı' } })(),
+    files: (async function* () {
+      yield { filename: 'Örnek.txt', body: stream(encoder.encode('1234'), encoder.encode('56789')) }
+      yield { filename: 'Part/notes.txt', body: stream() }
+    })(),
+  }, out))
+  const files = await readArchive(bytes)
+  expect(files).toEqual([
+    { name: 'responses.csv', text: 'Ad\r\nÇağrı\r\n', crc: expect.any(Number) },
+    { name: 'attachments/1-Örnek.txt', text: '123456789', crc: 0xcbf43926 },
+    { name: 'attachments/2-Part_notes.txt', text: '', crc: 0 },
+  ])
+}))
+
+async function* contents(): AsyncGenerator<Uint8Array> {
+  yield encoder.encode('fixture')
+}
+
+test.each(['a\\b.txt', 'repeated.txt'])('aborts on an invalid or repeated entry name %s', name => withArchive(async (_, deflateRaw) => {
+  async function* entries(): AsyncGenerator<ZipEntry> {
+    yield { name: 'repeated.txt', body: contents() }
+    yield { name, body: contents() }
+  }
+  const aborted = vi.fn()
+  const target = new WritableStream<Uint8Array>({ abort: aborted })
+  await expect(writeZip(entries(), target, deflateRaw)).rejects.toThrow('ZIP entry')
+  expect(aborted).toHaveBeenCalledOnce()
+  expect(target.locked).toBe(false)
+}))
+
+test('propagates output failure and releases the active input stream', () => withArchive(async (_, deflateRaw) => {
+  const failure = new Error('fixture archive output failed')
+  const disposed = vi.fn()
+  let pulled = 0
+  let sample = 1
+  async function* body(): AsyncGenerator<Uint8Array> {
+    try {
+      for (let index = 0; index < 100; index++) {
+        const bytes = new Uint8Array(64 * 1024)
+        for (let byte = 0; byte < bytes.length; byte++) {
+          sample = Math.imul(sample, 1664525) + 1013904223
+          bytes[byte] = sample >>> 24
+        }
+        pulled++
+        yield bytes
+      }
+    } finally { disposed() }
+  }
+  async function* entries(): AsyncGenerator<ZipEntry> {
+    yield { name: 'report.txt', body: body() }
+  }
+  let writes = 0
+  const target = new WritableStream<Uint8Array>({ write() { if (++writes === 2) throw failure } })
+  await expect(writeZip(entries(), target, deflateRaw)).rejects.toBe(failure)
+  await expect.poll(() => disposed.mock.calls.length).toBe(1)
+  expect(pulled).toBeLessThan(100)
+  expect(target.locked).toBe(false)
+}))
+
+test('aborts the archive with the original input error', () => withArchive(async (_, deflateRaw) => {
+  const failure = new Error('fixture archive input failed')
+  async function* body(): AsyncGenerator<Uint8Array> {
+    yield encoder.encode('before failure')
+    throw failure
+  }
+  async function* entries(): AsyncGenerator<ZipEntry> {
+    yield { name: 'report.txt', body: body() }
+  }
+  const aborted = vi.fn()
+  const target = new WritableStream<Uint8Array>({ abort: aborted })
+  await expect(writeZip(entries(), target, deflateRaw)).rejects.toBe(failure)
+  expect(aborted).toHaveBeenCalledWith(failure)
+  expect(target.locked).toBe(false)
+}))

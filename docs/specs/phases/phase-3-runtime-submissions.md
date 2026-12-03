@@ -199,7 +199,7 @@ interface ExportFormatDef {
 - Kolonlar: sabit meta kolonları + her alan tipinin `export.columns` (ör. adres → 5 kolon, matrix → satır başına kolon); repeat'ler için iki seçenek: "her öğe ayrı satır" veya "ayrı sayfa/ayrı dosya" (XLSX'te ayrı sayfa, CSV'de ayrı dosya + ZIP).
 - CSV: RFC 4180 ve UTF-8, isteğe bağlı `options.bom`. Boşluklardan sonraki ilk karakter `=`, `+`, `-` veya `@` ise metin hücresinin başına `'` eklenir. Sayı değerleri sayı olarak yazılır.
 - JSON: `{ columns: [{ key, label }], rows: [...] }`. Satır yalnız seçilen anahtarları içerir ve eksik değer `null` taşır. Başlıklar seçilen dil, birincil dil, İngilizce ve kolon anahtarı sırasıyla çözülür. Bkz. [ADR 0428](../../adr/0428-streamed-export-formats.md).
-- XLSX: kendi minimal OOXML yazıcımız, paylaşılan metinler, tarih ve sayı biçimleri, birden çok sayfa. ZIP kapsayıcı kayıtları kendi yazıcımızdan, Deflate akışı Node `CompressionStream('deflate-raw')` üzerinden gelir. Bkz. [ADR 0429](../../adr/0429-streamed-zip-archive.md).
+- XLSX: kendi minimal OOXML yazıcımız, paylaşılan metinler, tarih ve sayı biçimleri, birden çok sayfa. ZIP kapsayıcı kayıtları kendi yazıcımızdan, Deflate akışı `ctx.exports.deflateRaw` cephesinden gelir. Bkz. [ADR 0429](../../adr/0429-streamed-zip-archive.md).
 - Akış (streaming): satırlar 1.000'lik sayfalarla okunur; bellek kullanımı satır sayısından bağımsız.
 - Büyük export'lar iş olarak çalışır, sonuç `files` (`owner_type = 'export'`, 7 gün), hazır olunca uygulama içi bildirim + e-posta. `export.row` hook'u.
 - Zamanlanmış export: `exports.schedule = { cron, recipients, format, query }`.
@@ -1337,11 +1337,12 @@ interface ThemeTokens {
 - Kabul kriterleri: Arşiv ve çalışma sayfaları artımlı yazılır. 500.000 satır 200 MB RSS bütçesinde tamamlanır. XLSX LibreOffice'te açılır.
 
 ### P3-T10b1 — ZIP kapsayıcı ve dosya akışı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10a
 - Referans: §2.9, ADR 0429
-- Dosyalar: `plugins/exports-core/src/{zip,zip-writer}.ts` ve arşiv uygunluk testleri
+- Dosyalar: `plugins/exports-core/src/{zip,zip-writer}.ts`, SDK ve çekirdek sıkıştırma cephesi, arşiv uygunluk testleri
 - Kabul kriterleri: Ana CSV ve verilen dosyalar ZIP64 arşivine sırayla akıtılır. CRC, UTF-8 adları, boş dosyalar ve kesinti doğrulanır. Arşiv Python ZIP okuyucusu ve Info-ZIP ile açılır.
+- Doğrulama: Her iki araç 500.000 satırı, UTF-8 adlı eki ve boş eki doğruladı. Paketlenmiş eklenti 165,8 MB tepe RSS kullandı. Başarısız hedef, kaynağın kalan bölümlerini okumadan kapattı. 11 hedefli test, eklenti uygunluğu, SDK API raporu ve `pnpm verify --maxWorkers=2` (2018 başarılı, 222 atlandı) geçti.
 
 ### P3-T10b2 — Çok sayfalı XLSX ve repeat tabloları
 - [ ] Durum

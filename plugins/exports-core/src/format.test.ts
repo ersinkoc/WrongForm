@@ -22,7 +22,7 @@ function output() {
   return { stream, text: () => new TextDecoder('utf-8', { ignoreBOM: true }).decode(Uint8Array.from(chunks.flatMap(chunk => [...chunk]))) }
 }
 
-test('registers both formats in the enabled tenant catalog', async () => {
+test('registers table and archive formats in the enabled tenant catalog', async () => {
   const kernel = await createTestKernel({
     plugins: [{ manifest, options: { entries: { server } } }],
     enabledPluginIds: tenant => new Set(tenant === 'enabled' ? ['exports-core'] : []),
@@ -30,7 +30,7 @@ test('registers both formats in the enabled tenant catalog', async () => {
   try {
     const formats = await kernel.registries.exports.forTenant('enabled')
     expect(formats.map(({ fullName, extension }) => [fullName, extension])).toEqual([
-      ['exports-core/csv', 'csv'], ['exports-core/json', 'json'],
+      ['exports-core/csv', 'csv'], ['exports-core/json', 'json'], ['exports-core/zip', 'zip'],
     ])
     expect(await kernel.registries.exports.forTenant('another-tenant')).toEqual([])
   } finally { await kernel.stop() }

@@ -45,6 +45,8 @@ export interface ExportFile {
   readonly body: ReadableStream<Uint8Array>
 }
 
+export type ExportDeflate = (source: AsyncIterable<Uint8Array>) => AsyncIterable<Uint8Array>
+
 export interface ExportWriteInput {
   readonly columns: readonly ExportColumn[]
   readonly rows: AsyncIterable<ExportRow>

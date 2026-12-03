@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import type { EventData, ExportFormatDef, ExportWriteInput } from '@wrongform/plugin-sdk'
-import { cellValue, prepareColumns, writeText } from './table.js'
+import { cellValue, encodeText, prepareColumns, writeBytes } from './table.js'
 
 const optionsSchema = v.strictObject({ bom: v.boolean().optional() }).optional()
 const formulaPrefix = /^[=+\-@]/u
@@ -19,14 +19,18 @@ async function* lines(input: ExportWriteInput, columns: ReturnType<typeof prepar
   }
 }
 
+export function csvChunks(input: ExportWriteInput): AsyncIterable<Uint8Array> {
+  const options = optionsSchema.parse(input.options)
+  const columns = prepareColumns(input.columns, input.locale)
+  return encodeText(lines(input, columns, options?.bom ?? false))
+}
+
 export const csv: ExportFormatDef = {
   name: 'csv',
   label: { en: 'CSV', tr: 'CSV' },
   mime: 'text/csv',
   extension: 'csv',
   async write(input, out) {
-    const options = optionsSchema.parse(input.options)
-    const columns = prepareColumns(input.columns, input.locale)
-    await writeText(out, lines(input, columns, options?.bom ?? false))
+    await writeBytes(out, csvChunks(input))
   },
 }

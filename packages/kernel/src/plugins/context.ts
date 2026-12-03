@@ -1,5 +1,5 @@
 import type {
-  AiProviderDef, AuthProviderDef, ClamAvScan, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
+  AiProviderDef, AuthProviderDef, ClamAvScan, ExportDeflate, ExportFormatDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
   PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, PluginWebhookTransport, StorageDriver, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { InboxActionDef, ServerContext as PluginServerContext } from '@wrongform/plugin-sdk'
@@ -17,13 +17,14 @@ import type { SecretStore } from '../security/secrets.js'
 import { createWebhookTransport } from '../security/webhook-transport.js'
 import type { ServiceRegistry } from '../services/registry.js'
 import type { PluginConfigurations } from './config.js'
+import { deflateExport } from './export-deflate.js'
 import { bindInboxAction } from './inbox-actions.js'
 import { createPluginHttpRoute } from './http-routes.js'
 import type { PluginKvStorage } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
-const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders', 'inboxActions'] as const
+const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders', 'inboxActions', 'exports'] as const
 type StandardRegistryName = Exclude<RegistryName, (typeof specializedOrClientOnly)[number]>
 const nonstandard: ReadonlySet<RegistryName> = new Set(specializedOrClientOnly)
 
@@ -38,6 +39,7 @@ interface RegistryFacade {
 interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, RegistryFacade>>> {
   readonly plugin: Readonly<Pick<PluginManifest, 'id' | 'version'>>
   readonly antivirus?: RegistryFacade & { readonly scanClamAv?: ClamAvScan }
+  readonly exports?: { register(definition: ExportFormatDef): void; readonly deflateRaw: ExportDeflate }
   readonly storage?: RegistryFacade & { readonly createLocal?: LocalStorageFactory }
   readonly log: PluginLogger
   readonly services: {
@@ -372,6 +374,13 @@ export function createServerContext(
       },
     }) }),
     ...contributions,
+    ...(manifest.contributes.includes('exports') ? { exports: Object.freeze({
+      register(definition: ExportFormatDef) { register('exports', definition) },
+      deflateRaw(source: AsyncIterable<Uint8Array>) {
+        requireActive()
+        return deflateExport(source)
+      },
+    }) } : {}),
     ...(passwords ? { passwords } : {}),
     ...(totp ? { totp } : {}),
     ...(magicLinks ? { magicLinks } : {}),
