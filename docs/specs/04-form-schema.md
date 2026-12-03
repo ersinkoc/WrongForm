@@ -77,7 +77,7 @@ interface FormSettings {
   retention?: { afterDays: number; action: 'anonymize' | 'delete' }
   themeId?: string
   analytics: { enabled: boolean }
-  embed?: { allowedOrigins: string[] }   // boş/yok: her origin'e gömülebilir
+  embed?: { allowedOrigins: string[] }   // boş/yok: herhangi bir HTTP(S) origin
   ai?: FormAiSettings                    // Faz 5: phases/phase-5-ai.md §2.4.f
   notifications?: {
     respondentReceipt?: { enabled: boolean; emailKey?: DataKey; includeAnswers: boolean; includePdf: boolean }   // includePdf Faz 4

@@ -1,11 +1,12 @@
 import { WrongformApiError } from '@wrongform/sdk'
 import type { FormLink, FormMetadata } from '@wrongform/sdk'
-import { Badge, Button, CloseIcon, Dialog, IconButton } from '@wrongform/ui'
+import { Badge, Button, CloseIcon, Dialog, IconButton, Tabs } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
-import { RequestError, useAction, useApi, useResource } from '../../api.js'
+import { RequestError, useAction, useApi, useResource, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
-import { formDetailsPath, navigate, useRoute } from '../../router.js'
+import { formBuilderPath, formDetailsPath, navigate, useRoute } from '../../router.js'
 import { BulkLinksDialog } from './bulk-links-dialog.js'
+import { FormEmbedCode } from './embed-code.js'
 import { LinkAddress } from './link-address.js'
 import { linkKindMessage, LinkSettings, RevokeLink } from './link-settings.js'
 
@@ -50,6 +51,8 @@ function LinkList({ form, initial, refresh }: { readonly form: FormMetadata; rea
   const { busy, error, run } = useAction()
   const defaultLink = list.items.find(link => link.kind === 'public')
   const others = list.items.filter(link => link.kind !== 'public')
+  const canEdit = useWorkspacePermission('forms:edit', form.workspaceId)
+  const embedUrl = form.status === 'published' && defaultLink?.status === 'active' ? defaultLink.publicUrl : null
   function addLinks(updates: readonly FormLink[]) {
     setList(previous => {
       const byId = new Map(updates.map(item => [item.id, item]))
@@ -61,7 +64,7 @@ function LinkList({ form, initial, refresh }: { readonly form: FormMetadata; rea
   }
   const onChange = (link: FormLink) => addLinks([link])
   const actions = { formId: form.id, onChange, refresh }
-  return <div className="grid min-w-0 gap-5">
+  const links = <div className="grid min-w-0 gap-5">
     {defaultLink && <section aria-label={t('share.public')} className="grid min-w-0 gap-4 rounded-xl border border-(--wf-color-border) bg-(--wf-color-background) p-4">
       <LinkOverview link={defaultLink} />
       {form.status !== 'published' && <p className="m-0 text-sm text-(--wf-color-muted)">{t(form.status === 'draft' ? 'share.publishFirst' : 'share.formClosed')}</p>}
@@ -94,6 +97,17 @@ function LinkList({ form, initial, refresh }: { readonly form: FormMetadata; rea
       }}>{t('share.more')}</Button>}
     </section>
   </div>
+  if (!embedUrl) return links
+  return <Tabs.Root defaultValue="links">
+    <Tabs.List aria-label={t('share.title')} className="mb-4">
+      <Tabs.Trigger value="links">{t('embed.links')}</Tabs.Trigger>
+      <Tabs.Trigger value="embed">{t('embed.tab')}</Tabs.Trigger>
+    </Tabs.List>
+    <Tabs.Content value="links">{links}</Tabs.Content>
+    <Tabs.Content value="embed">
+      <FormEmbedCode url={embedUrl} title={form.title} editorHref={canEdit ? formBuilderPath(form.id) : undefined} />
+    </Tabs.Content>
+  </Tabs.Root>
 }
 
 function LinkOverview({ link }: { readonly link: FormLink }) {

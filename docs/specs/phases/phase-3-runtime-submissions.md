@@ -1734,7 +1734,7 @@ interface ThemeTokens {
 - Kabul kriterleri: Yönetici doğrulama kaydını kopyalar ve alan adının durumunu görür. Yerel Caddy denemesi doğrulanmış hostu açar. Nginx ve Traefik örnekleri belgelenir.
 
 ### P3-T15 — Embed
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T15a, P3-T15b, P3-T15c
 - Referans: §2.14
 - Dosyalar: `packages/embed/*`, `apps/server/src/http/embed-js.ts`
@@ -1758,11 +1758,13 @@ interface ThemeTokens {
 - Doğrulama: Chromium, üç modu, odak dönüşünü, kaynak pencere doğrulamasını ve yinelenen yanıt olayını sınadı. Ayrı yerel origin'deki canlı demo 390 ve 1440 pikselde axe ihlali vermedi. Mobil form gerçek yanıtı kaydedip host sayfaya sıra numarasını iletti.
 
 ### P3-T15c — Gömme ayarları ve kopyalanabilir kod
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T15b
 - Referans: §2.14
 - Dosyalar: form düzenleme ve paylaşım arayüzü, kullanım dokümanı
 - Kabul kriterleri: Form düzenleyicisi izinli kaynakları tanımlar, yönetici yayımlanmış forma ait kodu kopyalar ve host sayfada doğrular.
+- Doğrulama: Canlı düzenleyicide izin kaydedilip yayımlandı. Paylaş panelinden kod kopyalandı ve yalnız izin verilen ayrı yerel kökende açıldı. 390 ve 1440 pikselde axe ihlali görülmedi.
+- Tasarım: Yanıt ayarları HTTP(S) kaynaklarını satır başına kabul eder, normalleştirir ve en fazla 16 farklı kaynak kaydeder. Paylaş paneli, açık genel bağlantı için üç görünümün yapıştırılabilir HTML kodunu üretir. İzinler taslağa yazılır ve sonraki yayımla uygulamaya geçer. [Kullanım kılavuzu](../../../apps/docs/content/form-embedding.md).
 
 ### P3-T16 — Dataset'ler ve veri kaynağı uçları
 - [ ] Durum
