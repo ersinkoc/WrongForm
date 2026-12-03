@@ -5,6 +5,11 @@ import { eventTypeSchema } from '../events/catalog.js'
 import { createSafeFetch } from './safe-fetch.js'
 
 const maximumBodyBytes = 1_048_576
+export const webhookEndpointSchema = v.string().trim().max(2048).refine(endpoint => {
+  const url = URL.parse(endpoint)
+  return url !== null && url.protocol === 'https:' && !url.username && !url.password &&
+    url.href.length <= 2048 && !url.href.includes('#')
+}, 'Expected an HTTPS endpoint without credentials or a fragment')
 const deliverySchema = v.strictObject({
   webhookId: v.string().regex(/^whk_[0-9A-HJKMNP-TV-Z]{26}$/u),
   deliveryId: v.string().regex(/^dlv_[0-9A-HJKMNP-TV-Z]{26}$/u),
@@ -17,10 +22,11 @@ const deliverySchema = v.strictObject({
 export function createWebhookTransport(options?: Parameters<typeof createSafeFetch>[1]): PluginWebhookTransport {
   return {
     async post(endpoint, delivery, signal) {
-      const url = typeof endpoint === 'string' && endpoint.length <= 2048 ? URL.parse(endpoint) : null
-      if (!url || url.protocol !== 'https:' || url.username || url.password || url.href.includes('#')) {
+      const target = webhookEndpointSchema.safeParse(endpoint)
+      if (!target.success) {
         throw new WfError('validation.webhook_endpoint', 'Expected an HTTPS endpoint without credentials or a fragment')
       }
+      const url = new URL(target.data)
       const checked = deliverySchema.safeParse(delivery)
       if (!checked.success || Buffer.byteLength(checked.data.body, 'utf8') > maximumBodyBytes) {
         throw new WfError('validation.webhook_delivery', 'Invalid webhook delivery request')

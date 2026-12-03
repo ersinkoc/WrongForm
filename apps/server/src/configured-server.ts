@@ -88,6 +88,7 @@ import { createPlatformTenancyRoutes } from './services/tenancy/platform-routes.
 import { createTenantRoleRoutes } from './services/tenancy/role-routes.js'
 import { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.js'
 import { createTenantWorkspaceRoutes } from './services/tenancy/workspace-routes.js'
+import { createTenantWebhookRoutes } from './services/webhooks/settings.js'
 import { createHttpTelemetry } from './telemetry/http-telemetry.js'
 import type { HttpTelemetry } from './telemetry/http-telemetry.js'
 
@@ -346,7 +347,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantSettingsRoutes({ kernel }), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
-          ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel),
+          ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), ...createTenantWebhookRoutes(kernel), createAuditRoute(kernel),
           ...createFormRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionNotificationsRoute(kernel),
           createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel),
           ...createSavedViewRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,

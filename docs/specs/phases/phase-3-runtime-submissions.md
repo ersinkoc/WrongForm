@@ -1459,10 +1459,25 @@ interface ThemeTokens {
 
 ### P3-T12b2 — Webhook uç noktası ve olay kaydı
 - [ ] Durum
-- Bağımlılık: P3-T12b1
+- Bağımlılık: P3-T12b2a, P3-T12b2b
 - Referans: §2.11, `07 §5`, `03 §6`
 - Dosyalar: webhook tabloları, eklenti kapsamı ve yönetim API'si
 - Kabul kriterleri: Tenant endpoint ve form aboneliğini yönetir. İmza anahtarı şifreli saklanır. Olay projeksiyonu, dış teslim verilerini izinli olay alanlarıyla sınırlar.
+
+### P3-T12b2a — Webhook uç noktası ayarları
+- [x] Durum
+- Bağımlılık: P3-T12b1
+- Referans: §2.11, `07 §5`, `03 §6`, ADR 0396
+- Dosyalar: çekirdek webhook tablosu, webhook yönetim rotaları ve PostgreSQL testleri
+- Kabul kriterleri: Yetkili kullanıcı tenant endpoint'i oluşturur, listeler, düzenler, arşivler ve geri açar. İmza sırrı şifreli saklanır. Tekrar isteği aynı sonucu verir. Başka tenant'ın formu eklenemez.
+- Doğrulama: PostgreSQL, eşzamanlı oluşturma tekrarını, şifreli sır saklamayı, tenant izolasyonunu, eski revizyonu ve arşivden geri açmayı sınadı. SQL migration ve Drizzle tanımı doğrulandı.
+
+### P3-T12b2b — Dış olay projeksiyonu
+- [ ] Durum
+- Bağımlılık: P3-T12b2a
+- Referans: §2.11, `07 §5`, ADR 0396
+- Dosyalar: izinli webhook olay kataloğu, form eşlemesi ve eklenti aboneliği
+- Kabul kriterleri: Olaylar yalnız etkin ve eşleşen endpoint'lere kaydedilir. Yanıt değerleri ve dolduran meta verileri dış gövdeye girmez.
 
 ### P3-T12b3 — Kuyruk, tekrar ve teslim geçmişi
 - [ ] Durum

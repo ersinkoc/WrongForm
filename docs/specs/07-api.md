@@ -512,6 +512,18 @@ WF-Signature: v1=<hex(HMAC-SHA256(secret, `${timestamp}.${rawBody}`))>
 
 Alıcı 10 sn içinde 2xx dönmelidir. Retry politikası event'lerle aynıdır (`06-plugin-sdk.md §6.2`). `@wrongform/sdk` içindeki `verifyWebhook(rawBody, headers, secret)` eşzamansız boolean döndürür. Ham gövde UTF-8 metin veya bayt olarak verilir. Doğrulama, başlıktaki Unix saniyesinden itibaren her iki yönde en fazla beş dakikalık saat farkını kabul eder. Başarılı doğrulama sonrasında alıcı olay türünü ve tekilleştirme için kullanacağı olay kimliğini imzalanan JSON gövdesinden okur. Bkz. [ADR 0392](../adr/0392-webhook-signature-verification.md).
 
+### 5.1 Webhook uç noktaları
+
+| Metot ve yol | Davranış |
+| --- | --- |
+| `GET /api/v1/webhooks` | `webhooks:manage` — `limit`, `cursor` ve isteğe bağlı `archived=true` ile liste |
+| `POST /api/v1/webhooks` | `webhooks:manage` — `{ name, url, events, formIds }` ile duraklatılmış endpoint oluşturur. `201 { webhook, secret }` ve `ETag` döner. |
+| `GET /api/v1/webhooks/{id}` | `webhooks:manage` — sır içermeyen endpoint ve `ETag` |
+| `PATCH /api/v1/webhooks/{id}` | `webhooks:manage` — güncel `If-Match` ile ad, URL, olaylar, formlar ve etkinlik durumunu günceller. |
+| `DELETE /api/v1/webhooks/{id}` | `webhooks:manage` — güncel `If-Match` ile endpoint'i geri alınabilir biçimde arşivler. |
+
+`formIds: null` tenant formlarının tamamını seçer. Yeni endpoint'in anahtarı yalnız oluşturma sonucunda ve aynı idempotent isteğin tekrarında döner. Arşivden geri açmak için `status: 'paused'` gönderilir. Etkinleştirme ayrı bir `status: 'active'` değişikliğidir. Bkz. [ADR 0396](../adr/0396-webhook-endpoint-settings.md).
+
 ## 6. İzin kataloğu
 
 `forms:read|create|edit|publish|delete|comment`, `blocks:manage`, `links:manage`, `submissions:read|read_sensitive|edit|comment|delete|export`, `documents:read|generate|manage`, `workflows:manage`, `datasets:manage`, `webhooks:manage`, `themes:manage`, `domains:manage`, `members:manage`, `roles:manage`, `workspaces:manage`, `apikeys:manage`, `plugins:read|manage`, `tenant:read|manage`, `audit:read`, `ai:use`, `analytics:read|manage`, `gdpr:manage`.

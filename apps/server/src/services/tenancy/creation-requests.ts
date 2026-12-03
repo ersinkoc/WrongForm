@@ -17,6 +17,7 @@ type CreationScope =
     readonly actorId: string
     readonly operation: 'role.create' | 'workspace.create' | 'workspace_grant.create' | 'apikey.create' | 'invitation.create'
       | 'submission.create' | 'submission.view.create' | 'form.create' | 'form.media.upload' | 'form.duplicate' | 'form.publish' | 'form.restore' | 'form.comment.create' | 'block.create' | 'form.link.create' | 'form.link.bulk'
+      | 'webhook.create'
     readonly tenantId: string
   }
 
