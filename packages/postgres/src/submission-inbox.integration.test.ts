@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createSubmissionListRoute } from '@wrongform/server'
+import { createHttpApp, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -60,12 +60,17 @@ async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
   const app = createHttpApp({
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-    routes: [createSubmissionListRoute({ ...kernel, isCurrentPlugin: id => id === plugin })],
+    routes: [createSubmissionListRoute({ ...kernel, isCurrentPlugin: id => id === plugin }), createSubmissionDetailRoute(kernel)],
   })
   function list(query: Readonly<Record<string, string>> = {}, authorizedCookie: string | null = cookie, form = formId) {
     const url = new URL('/api/v1/forms/' + form + '/submissions', baseUrl)
     for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
     return app.fetch(new Request(url, { headers: authorizedCookie ? { cookie: authorizedCookie } : {} }))
+  }
+  function detail(id: string, query: Readonly<Record<string, string>> = {}) {
+    const url = new URL('/api/v1/submissions/' + id, baseUrl)
+    for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
+    return app.fetch(new Request(url, { headers: { cookie } }))
   }
   const grant = () => pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
   const grantWorkspace = () => pool.query(`
@@ -83,7 +88,7 @@ async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
     `, [form, tenant, workspace, slug, base])
     return form
   }
-  return { pool, tenantId, kernel, formId, grant, grantWorkspace, anotherForm, list, response }
+  return { pool, tenantId, kernel, formId, versionId, grant, grantWorkspace, anotherForm, list, detail, response }
 }
 
 runInPostgres('lists only authorized live forms, with current publication fields and bounded preview cells', async () => {
@@ -107,7 +112,7 @@ runInPostgres('lists only authorized live forms, with current publication fields
     expect(page.items).toEqual([
       { id: large, number: 2, cells: { 'values.rank': 5 }, truncatedColumns: ['values.note'] },
       { id: first, number: 1, cells: { 'values.rank': 2, 'values.note': 'Example' }, truncatedColumns: [] },
-    ])
+    ].toSorted((left, right) => right.id.localeCompare(left.id)))
     await pool.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1', [tenantId])
     expect((await list()).status).toBe(404)
   })
@@ -133,16 +138,74 @@ runInPostgres('walks tied, numeric and missing sort keys and scopes the cursor t
       if (count === 0 && cursor) expect((await list({ cursor, limit: '1' })).status).toBe(422)
     }
     expect(cursor).toBeNull()
-    expect(ordered).toEqual([second, first, third, fourth])
+    expect(ordered).toEqual([[first, second].sort().reverse(), third, fourth].flat())
+    const defaultOrder = [first, second, third, fourth].sort().reverse()
     const recent = inboxPage.parse(await (await list({ limit: '2' })).json())
-    expect(recent.items.map(item => item.id)).toEqual([fourth, third])
+    expect(recent.items.map(item => item.id)).toEqual(defaultOrder.slice(0, 2))
     const previous = inboxPage.parse(await (await list({ limit: '2', cursor: recent.nextCursor ?? '' })).json())
-    expect(previous.items.map(item => item.id)).toEqual([second, first])
+    expect(previous.items.map(item => item.id)).toEqual(defaultOrder.slice(2))
     expect(previous.nextCursor).toBeNull()
     expect((await list({ filter: '{"field":"values.absent","op":"isEmpty"}' })).status).toBe(422)
     expect((await list({ filter: 'invalid' })).status).toBe(422)
     const result = await list({ filter: JSON.stringify({ field: 'tags', op: 'eq', value: [] }) })
     expect(result.status).toBe(200)
     expect(inboxPage.parse(await result.json()).items).toHaveLength(4)
+  })
+})
+
+
+runInPostgres('reads the original publication with owned attachment states and scoped timeline pages', async () => {
+  await withInbox(async ({ detail, grantWorkspace, pool, tenantId, formId, response, versionId }) => {
+    const original = await response(1, { rank: 7, note: 'Original version' })
+    const other = await response(2, { rank: 3 })
+    const current = newId('fv')
+    await pool.query(`
+      INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      VALUES ($1,$2,$3,2,$4::jsonb,'current','{}',0,'fixture')
+    `, [current, tenantId, formId, emptySchema('en')])
+    await pool.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, current])
+
+    const rejected = newId('fil')
+    const clean = newId('fil')
+    await pool.query(`
+      INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
+      VALUES ($1,$2,'local',concat('t/', $2::text, '/2026/03/', $1::text),'Review.pdf','application/pdf',4000,$6,'rejected','submission',$3),
+             ($4,$2,'local',concat('t/', $2::text, '/2026/03/', $4::text),'Other.pdf','application/pdf',2000,$6,'clean','submission',$5)
+    `, [rejected, tenantId, original, clean, other, 'a'.repeat(64)])
+
+    const created = newId('evt')
+    const scanned = newId('evt')
+    const tagged = newId('evt')
+    await pool.query(`
+      INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, data, created_at)
+      VALUES ($1,$2,$3,'created','{"type":"respondent"}','{}','2026-03-16T12:15:00Z'),
+             ($4,$2,$3,'file_rejected','{"type":"system"}',$5::jsonb,'2026-03-16T12:15:00Z'),
+             ($6,$2,$3,'tagged','{"type":"system"}','{"tags":["review"]}','2026-03-16T12:15:01Z')
+    `, [created, tenantId, original, scanned, { fileId: rejected }, tagged])
+    expect((await detail(original)).status).toBe(403)
+    await grantWorkspace()
+    const first = await detail(original, { limit: '1' })
+    expect(first.status).toBe(200)
+    expect(first.headers.get('cache-control')).toBe('no-store')
+    const payload = v.object({
+      nextEventCursor: v.string(),
+      publication: v.object({ schema: v.object({ nodes: v.record(v.unknown()) }) }).passthrough(),
+    }).passthrough().parse(await first.json())
+    expect(payload).toMatchObject({
+      id: original, versionId, version: 1, values: { rank: 7, note: 'Original version' },
+      publication: { id: versionId, version: 1, pluginLock: { [plugin]: '1.0.0' } },
+      files: [{ fileId: rejected, name: 'Review.pdf', mime: 'application/pdf', size: 4000, status: 'rejected' }],
+      events: [{ id: tagged, type: 'tagged' }],
+    })
+    expect(Object.values(payload.publication.schema.nodes)).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'rank' })]))
+    expect(JSON.stringify(payload)).not.toContain(`t/${tenantId}/2026/03/${rejected}`)
+    const next = await detail(original, { cursor: payload.nextEventCursor, limit: '2' })
+    expect(next.status).toBe(200)
+    const older = [{ id: scanned, type: 'file_rejected', data: { fileId: rejected } }, { id: created, type: 'created' }]
+      .toSorted((left, right) => right.id.localeCompare(left.id))
+    expect(await next.json()).toMatchObject({ events: older, nextEventCursor: null })
+    expect((await detail(other, { cursor: payload.nextEventCursor })).status).toBe(422)
+    await pool.query("UPDATE core.submissions SET deleted_at = now() WHERE tenant_id = $1 AND id = $2", [tenantId, original])
+    expect((await detail(original)).status).toBe(404)
   })
 })

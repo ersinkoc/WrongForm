@@ -408,6 +408,8 @@ Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.1
 
 Yanıt listesi `filter`, `sort` ve `columns` sorgu parametrelerinde JSON alır. Özet, seçilen kolonların sınırlı önizleme değerleri, son kullanılan yayın alan kataloğu ve `nextCursor` ile döner. İmleç, form ve geçerli filtre ve sıralama bağlamındaki son yanıtı işaret eder. Bkz. [ADR 0372](../adr/0372-submission-inbox-pages.md).
 
+Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, metadata, ek durumları ve zaman çizelgesiyle döner. `limit` ve `cursor` olay sayfasına uygulanır. Sonraki olay sayfası `nextEventCursor` ile alınır. Dosya bağlantısı mevcut imzalı bağlantı ucundan istenir. Bkz. [ADR 0373](../adr/0373-submission-detail-snapshot.md).
+
 ### 4.7 Belgeler (Faz 4)
 
 | Metot ve yol | İzin |

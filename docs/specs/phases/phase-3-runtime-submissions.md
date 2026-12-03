@@ -1182,10 +1182,12 @@ interface ThemeTokens {
 - Doğrulama: Gerçek PostgreSQL ve HTTP testleri tenant ve çalışma alanı kapsamını, bütçeli hücreleri, varsayılan ve özel sıralama imleçlerini doğruladı.
 
 ### P3-T08c2 — Gönderildiği yayına bağlı yanıt ayrıntısı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08c1
-- Referans: §2.7, `07 §4.6`, `03 §6`
+- Referans: §2.7, `07 §4.6`, `03 §6`, ADR 0373
+- Dosyalar: `apps/server/src/api/schemas/submissions.ts`, `apps/server/src/services/submissions/{detail,submission-record,list}.ts`, yapılandırılmış sunucu ve PostgreSQL testleri
 - Kabul kriterleri: Yanıt değerleri, gönderildiği yayın ve ek durumları gösterilir. Zaman çizelgesi ayrı sayfalarla ilerler. İzin yanlış çalışma alanına erişimi engeller.
+- Doğrulama: Gerçek PostgreSQL üzerinde önceki yayın, dosya sahipliği, reddedilen ek, olay imleci ve erişim kapsamı doğrulandı.
 
 ### P3-T08c3 — Bir milyon yanıtla gelen kutusu performansı
 - [ ] Durum

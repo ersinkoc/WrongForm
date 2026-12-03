@@ -4,7 +4,7 @@ import type { Query, QueryField } from '@wrongform/builder-core/query'
 import { migrateSchema, pluginIdSchema, versionSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, SqlParameter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
-import { submissionIdSchema, submissionListItemSchema, submissionSummarySchema, submissionsPageSchema } from '../../api/schemas/submissions.js'
+import { submissionIdSchema, submissionListItemSchema, submissionsPageSchema } from '../../api/schemas/submissions.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { enabledFields, engineFields } from '../builder-catalog/contributions.js'
@@ -16,6 +16,7 @@ import { page, pagination, paging } from '../tenancy/pagination.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
 import { submissionQueryFields } from './query-fields.js'
 import type { SubmissionQueryField } from './query-fields.js'
+import { serializeSubmissionSummary, submissionSummaryColumns, submissionSummaryRow } from './submission-record.js'
 
 type InboxKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
 type QueryCatalog = ReadonlyMap<QueryField, SubmissionQueryField>
@@ -28,9 +29,7 @@ const queryParameters: readonly HttpParameter[] = [
   { in: 'query', name: 'columns', required: false, schema: v.string().max(8_192) },
 ]
 const edition = v.strictObject({ schema: v.unknown(), pluginLock: v.record(pluginIdSchema, versionSchema) })
-const row = submissionSummarySchema.extend({
-  createdAt: v.date(), updatedAt: v.date(), preview: v.record(v.string(), v.unknown()),
-})
+const row = submissionSummaryRow.extend({ preview: v.record(v.string(), v.unknown()) })
 const versionJoin = `
   FROM core.submissions s
   JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id`
@@ -41,13 +40,6 @@ const formScope = `
     JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
     WHERE f.tenant_id = $1 AND f.id = $2 AND f.workspace_id = $3 AND f.deleted_at IS NULL
   )`
-export const submissionSummaryColumns = `
-  s.id, s.form_id AS "formId", s.form_version_id AS "versionId", fv.version,
-  s.number::float8 AS number, s.status, s.created_at AS "createdAt", s.updated_at AS "updatedAt",
-  s.assignee_id AS "assigneeId", s.tags, s.respondent_email AS "respondentEmail",
-  jsonb_build_object('locale', s.meta->>'locale', 'country', s.meta->>'country',
-    'device', s.meta->>'device', 'source', s.meta->>'source') AS meta`
-
 function requestQuery(search: URLSearchParams): Query {
   const values: Record<string, unknown> = {}
   for (const key of ['filter', 'sort', 'columns']) {
@@ -141,8 +133,8 @@ async function readPage(tx: SqlExecutor, scope: { tenantId: string; formId: stri
     ORDER BY ${compiled.orderBy} LIMIT ${bind(view.limit + 1)}
   `, parameters)
   return rows.map(raw => {
-    const { createdAt, updatedAt, preview, ...summary } = row.parse(raw)
-    return submissionListItemSchema.parse({ ...summary, ...preview, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() })
+    const { preview, ...summary } = row.parse(raw)
+    return submissionListItemSchema.parse({ ...serializeSubmissionSummary(summary), ...preview })
   })
 }
 
