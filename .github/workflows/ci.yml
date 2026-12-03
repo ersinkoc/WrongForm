@@ -23,6 +23,8 @@ jobs:
       - run: pnpm build
       - run: pnpm sdk:api:check
       - run: pnpm size:engine
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-calc
+      - run: pnpm test:exports
 
   isomorphic:
     name: Isomorphic engine

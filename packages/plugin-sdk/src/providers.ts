@@ -36,6 +36,7 @@ export type ClamAvScan = ScannerDef<{ readonly host: string; readonly port: numb
 export interface ExportColumn {
   readonly key: string
   readonly label: Text
+  readonly format?: 'date' | 'datetime'
 }
 
 export type ExportRow = Readonly<Record<string, EventData>>
@@ -45,12 +46,19 @@ export interface ExportFile {
   readonly body: ReadableStream<Uint8Array>
 }
 
+export interface ExportTable {
+  readonly name: string
+  readonly columns: readonly ExportColumn[]
+  readonly rows: AsyncIterable<ExportRow>
+}
+
 export type ExportDeflate = (source: AsyncIterable<Uint8Array>) => AsyncIterable<Uint8Array>
 
 export interface ExportWriteInput {
   readonly columns: readonly ExportColumn[]
   readonly rows: AsyncIterable<ExportRow>
   readonly files?: AsyncIterable<ExportFile>
+  readonly tables?: AsyncIterable<ExportTable>
   readonly locale?: string
   readonly options?: unknown
 }

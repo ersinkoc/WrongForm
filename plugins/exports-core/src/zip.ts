@@ -11,11 +11,19 @@ function attachmentName(value: string): string {
   return name || 'file'
 }
 
-async function* entries(table: AsyncIterable<Uint8Array>, files: ExportWriteInput['files']): AsyncGenerator<ZipEntry> {
+async function* entries(input: ExportWriteInput, table: AsyncIterable<Uint8Array>): AsyncGenerator<ZipEntry> {
   yield { name: 'responses.csv', body: table }
-  if (!files) return
+  if (input.tables) {
+    let index = 0
+    for await (const table of input.tables) {
+      index++
+      const body = csvChunks({ ...table, ...(input.locale ? { locale: input.locale } : {}), options: input.options })
+      yield { name: `tables/${index}-${attachmentName(table.name)}.csv`, body }
+    }
+  }
+  if (!input.files) return
   let index = 0
-  for await (const file of files) {
+  for await (const file of input.files) {
     index++
     yield { name: `attachments/${index}-${attachmentName(file.filename)}`, body: file.body }
   }
@@ -28,7 +36,7 @@ export function createZipFormat(deflateRaw: ExportDeflate): ExportFormatDef {
     mime: 'application/zip',
     extension: 'zip',
     async write(input, out) {
-      await writeZip(entries(csvChunks(input), input.files), out, deflateRaw)
+      await writeZip(entries(input, csvChunks(input)), out, deflateRaw)
     },
   }
 }

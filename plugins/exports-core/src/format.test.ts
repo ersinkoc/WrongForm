@@ -30,7 +30,7 @@ test('registers table and archive formats in the enabled tenant catalog', async 
   try {
     const formats = await kernel.registries.exports.forTenant('enabled')
     expect(formats.map(({ fullName, extension }) => [fullName, extension])).toEqual([
-      ['exports-core/csv', 'csv'], ['exports-core/json', 'json'], ['exports-core/zip', 'zip'],
+      ['exports-core/csv', 'csv'], ['exports-core/json', 'json'], ['exports-core/zip', 'zip'], ['exports-core/xlsx', 'xlsx'],
     ])
     expect(await kernel.registries.exports.forTenant('another-tenant')).toEqual([])
   } finally { await kernel.stop() }

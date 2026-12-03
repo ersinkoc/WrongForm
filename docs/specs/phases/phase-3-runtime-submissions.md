@@ -200,7 +200,8 @@ interface ExportFormatDef {
 - CSV: RFC 4180 ve UTF-8, isteğe bağlı `options.bom`. Boşluklardan sonraki ilk karakter `=`, `+`, `-` veya `@` ise metin hücresinin başına `'` eklenir. Sayı değerleri sayı olarak yazılır.
 - JSON: `{ columns: [{ key, label }], rows: [...] }`. Satır yalnız seçilen anahtarları içerir ve eksik değer `null` taşır. Başlıklar seçilen dil, birincil dil, İngilizce ve kolon anahtarı sırasıyla çözülür. Bkz. [ADR 0428](../../adr/0428-streamed-export-formats.md).
 - XLSX: kendi minimal OOXML yazıcımız, paylaşılan metinler, tarih ve sayı biçimleri, birden çok sayfa. ZIP kapsayıcı kayıtları kendi yazıcımızdan, Deflate akışı `ctx.exports.deflateRaw` cephesinden gelir. Küçük merkez dizin klasik alan genişliğini kullanır. Bkz. [ADR 0429](../../adr/0429-streamed-zip-archive.md), [ADR 0430](../../adr/0430-compact-zip-directory.md).
-- Akış (streaming): satırlar 1.000'lik sayfalarla okunur; bellek kullanımı satır sayısından bağımsız.
+- XLSX sayfası isteğe bağlı `date` ve `datetime` kolon biçimlerini uygular. Tarih-saat UTC olarak kaydedilir. Sayılar ve onay değerleri tipli hücrelerdir. Excel'in sayı kesinliğini aşan değerler metin olarak korunur. Paylaşılan metin sözlüğü sınırlıdır. Ek tablolar, XLSX içinde ek sayfalara ve CSV arşivinde `tables/` dosyalarına yazılır. Bkz. [ADR 0431](../../adr/0431-streamed-xlsx-tables.md).
+- Akış (streaming): satırlar 1.000'lik sayfalarla okunur. Bellek kullanımı satır sayısından bağımsızdır.
 - Büyük export'lar iş olarak çalışır, sonuç `files` (`owner_type = 'export'`, 7 gün), hazır olunca uygulama içi bildirim + e-posta. `export.row` hook'u.
 - Zamanlanmış export: `exports.schedule = { cron, recipients, format, query }`.
 
@@ -1330,7 +1331,7 @@ interface ThemeTokens {
 - Doğrulama: Altı hedefli test, eklenti uygunluğu ve SDK API raporu geçti. 500.000 satır dosyaya yazılırken CSV 134,0 MB ve JSON 134,4 MB tepe RSS kullandı. Bağımsız CSV ve JSON okuyucuları bütün satırları okudu. `pnpm verify --maxWorkers=2` 2013 başarılı, 222 isteğe bağlı test atlandı.
 
 ### P3-T10b — Akışlı XLSX ve ZIP yazıcıları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10b1, P3-T10b2
 - Referans: §2.9
 - Dosyalar: `plugins/exports-core/src/{xlsx,zip,xlsx-writer/*,zip-writer}.ts`
@@ -1345,7 +1346,7 @@ interface ThemeTokens {
 - Doğrulama: Her iki araç 500.000 satırı, UTF-8 adlı eki ve boş eki doğruladı. Paketlenmiş eklenti 165,8 MB tepe RSS kullandı. Başarısız hedef, kaynağın kalan bölümlerini okumadan kapattı. 11 hedefli test, eklenti uygunluğu, SDK API raporu ve `pnpm verify --maxWorkers=2` (2018 başarılı, 222 atlandı) geçti.
 
 ### P3-T10b2 — Çok sayfalı XLSX ve repeat tabloları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10b2a, P3-T10b2b
 - Referans: §2.9
 - Dosyalar: `plugins/exports-core/src/{xlsx,xlsx-writer/*}.ts`, SDK sayfa sözleşmesi ve LibreOffice doğrulaması
@@ -1360,11 +1361,12 @@ interface ThemeTokens {
 - Doğrulama: LibreOffice 7.4 güncel yazıcının paketinden `Çağrı` ve `17` hücrelerini okudu. Python 65.535 dosyalı arşivi ve Info-ZIP 500.000 satırlık CSV arşivini doğruladı. `pnpm verify --maxWorkers=2` 2019 başarılı, 222 isteğe bağlı test atlandı.
 
 ### P3-T10b2b — Akışlı çalışma kitabı ve repeat çıktıları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10b2a
-- Referans: §2.9 ve ADR 0430
+- Referans: §2.9, ADR 0430 ve 0431
 - Dosyalar: `plugins/exports-core/src/{xlsx,zip,xlsx-writer/*}.ts`, SDK ve LibreOffice doğrulaması
 - Kabul kriterleri: Sıralı sayfalar, yerelleştirilmiş başlıklar, tarih, sayı ve metin türleri korunur. Repeat tabloları XLSX sayfası ve ZIP içindeki CSV olarak çıkar. 500.000 satır 200 MB RSS bütçesinde yazılır.
+- Doğrulama: Paketlenmiş XLSX yazıcısı iki sayfayı ve 500.000 satırı 166,5 MB tepe RSS ile üretti. Bağımsız ZIP ve XML okuyucuları son satırı doğruladı. `pnpm test:exports` LibreOffice ile Türkçe başlıkları, gerçek UTC tarih-saat değerini ve repeat sayfasını sınadı. `pnpm verify --maxWorkers=2` 2022 başarılı, 223 isteğe bağlı test atlandı.
 
 ### P3-T10c — Yetkili dışa aktarma işleri ve arayüzü
 - [ ] Durum
