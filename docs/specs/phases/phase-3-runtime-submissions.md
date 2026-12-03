@@ -2031,10 +2031,25 @@ interface ThemeTokens {
 
 ### P3-T19b — OpenAPI şema üretimi ve API dokümantasyonu
 - [ ] Durum
-- Bağımlılık: P3-T19a
+- Bağımlılık: P3-T19b1, P3-T19b2
 - Referans: `07 §2`, `§4`, `§5`
 - Dosyalar: OpenAPI tip üretici ve `apps/docs/content/api/`
 - Kabul kriterleri: Canlı OpenAPI sözleşmesinden aynı girdiye her çalıştırmada aynı TypeScript tipleri üretilir. Form, yanıt ve webhook örnekleri belgelenir.
+
+### P3-T19b1 — Gömülü JSON şemalarında özyineleme ve demetler
+- [x] Durum
+- Bağımlılık: P3-T19a
+- Referans: `07 §2`, ADR 0426
+- Dosyalar: `apps/server/src/openapi.ts`, `apps/server/src/openapi.test.ts`
+- Kabul kriterleri: Kök ve iç içe `v.json()` referansları kendi birleşimine çözülür. `$defs` konumları ve `$id` kapsamı korunur. JSON Pointer özel karakterli rota, medya türü ve özellik adlarını doğru çözer. Kaydedilmiş görünümün aralık filtresi, 2020-12 demet şeması taşır.
+- Doğrulama: Canlı OpenAPI’de 309 referans çözüldü. 92 referans kendi JSON birleşimine, 7 demet `prefixItems` ve `items` biçimine bağlandı. `pnpm verify --maxWorkers=2` 2005 başarılı, 222 isteğe bağlı test atlandı.
+
+### P3-T19b2 — TypeScript üreticisi ve entegrasyon kılavuzu
+- [ ] Durum
+- Bağımlılık: P3-T19b1
+- Referans: `07 §2`, `§4`, `§5`
+- Dosyalar: `tooling/sdk-api/`, `apps/docs/content/api/`
+- Kabul kriterleri: Aynı OpenAPI girdisinden deterministik TypeScript çıkar. Canlı form, yanıt ve webhook sözleşmeleri derlenir ve belgelenir.
 
 ### P3-T20 — Çıkış kapısı E2E senaryosu
 - [ ] Durum
@@ -2091,3 +2106,5 @@ interface ThemeTokens {
 - [x] Runtime performans ve erişilebilirlik hedefleri (`00 §6`) CI'da ölçülüyor ve sağlanıyor. Yerel doğrulamada 50 alanda LCP ortancası 758 ms, runtime JS 63.537 bayt gzip.
 - [x] EICAR ve MIME sahteciliği testleri yeşil. Yerel ClamAV 1.4.7 ve gerçek PostgreSQL ile 14 yükleme testi geçti.
 - [x] RLS testi 56 tabloyla yeniden koşuyor. Alan adı, veri seti ve arama kaydı izolasyonu gerçek PostgreSQL’de doğrulandı.
+
+Yerel PostgreSQL taramasında 210 test geçti ve 7 isteğe bağlı senaryo atlandı. Ayrı koşuda 1 GiB kesintili aktarım tamamlandı. Bir milyon yanıtta P95 ilk sayfa 48,01 ms ve devam sayfası 46,72 ms, 100.000 satırın veri seti aramasında P95 27,97 ms ölçüldü.
