@@ -18,14 +18,20 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 56 THEN
-    RAISE EXCEPTION 'The core migrations must create 56 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 57 THEN
+    RAISE EXCEPTION 'The core migrations must create 57 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.submission_events', 'UPDATE,DELETE') OR
      has_table_privilege('wrongform_app', 'core.submissions', 'UPDATE,DELETE') OR
      has_column_privilege('wrongform_app', 'core.form_submission_counters', 'tenant_id', 'UPDATE') OR
      NOT has_column_privilege('wrongform_app', 'core.form_submission_counters', 'last_number', 'UPDATE') THEN
     RAISE EXCEPTION 'Tenant connection should append submissions and only advance its counters';
+  END IF;
+  IF has_table_privilege('wrongform_app', 'core.exports', 'DELETE') OR
+     has_column_privilege('wrongform_app', 'core.exports', 'query', 'UPDATE') OR
+     has_column_privilege('wrongform_app', 'core.exports', 'requested_by', 'UPDATE') OR
+     NOT has_column_privilege('wrongform_app', 'core.exports', 'status', 'UPDATE') THEN
+    RAISE EXCEPTION 'Tenant connection should only update export execution columns';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.form_version_media', 'UPDATE,DELETE') OR
      NOT has_table_privilege('wrongform_app', 'core.form_version_media', 'SELECT') OR
@@ -82,6 +88,10 @@ DECLARE
   suffix text;
   tenant text;
   dataset text;
+  form text;
+  publication text;
+  export_id text;
+  output_file text;
 BEGIN
   FOREACH suffix IN ARRAY ARRAY['a', 'b'] LOOP
     tenant := 'tnt_' || suffix;
@@ -103,6 +113,20 @@ BEGIN
     INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status)
       VALUES ('mem_' || suffix, tenant, 'usr_' || suffix, 'rol_' || suffix, 'active');
     INSERT INTO core.workspaces (id, tenant_id, name) VALUES ('ws_' || suffix, tenant, 'Workspace');
+    form := 'frm_' || repeat(upper(suffix), 26);
+    publication := 'fv_' || repeat(upper(suffix), 26);
+    export_id := 'exp_' || repeat(upper(suffix), 26);
+    output_file := 'fil_' || repeat(upper(suffix), 26);
+    INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+      VALUES (form, tenant, 'ws_' || suffix, 'Form fixture', 'export-fixture', 'published', '{}', 'usr_' || suffix);
+    INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES (publication, tenant, form, 1, '{}', 'fixture', '{}', 0, 'usr_' || suffix);
+    INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, status, owner_type, owner_id)
+      VALUES (output_file, tenant, 'local', 't/' || tenant || '/2026/12/' || output_file,
+        'fixture.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 1, 'clean', 'export', export_id);
+    INSERT INTO core.exports (id, tenant_id, form_id, form_version_id, format, locale, query, latest_number, requested_by, requested_by_kind)
+      VALUES (export_id, tenant, form, publication, 'exports-core/xlsx', 'en', '{}', 1, 'usr_' || suffix, 'user');
+
     INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
       VALUES ('grant_' || suffix, tenant, 'ws_' || suffix, 'role', 'rol_' || suffix, '{}');
     INSERT INTO core.api_keys (id, tenant_id, name, prefix, token_hash, scopes, created_by)
@@ -164,7 +188,7 @@ BEGIN
     ('tenant_plugins', 'tenant_id'), ('secrets', 'tenant_id'), ('outbox', 'tenant_id'),
     ('audit_seq', 'tenant_key'), ('audit_log', 'tenant_id'), ('event_consumptions', 'tenant_id'), ('event_deliveries', 'tenant_id'),
     ('tenant_creation_requests', 'tenant_id'), ('tenant_domains', 'tenant_id'), ('datasets', 'tenant_id'),
-    ('dataset_versions', 'tenant_id'), ('dataset_rows', 'tenant_id'), ('dataset_search', 'tenant_id')
+    ('dataset_versions', 'tenant_id'), ('dataset_rows', 'tenant_id'), ('dataset_search', 'tenant_id'), ('exports', 'tenant_id')
   ) AS tenant_tables(table_name, scope_column) LOOP
     EXECUTE format('SELECT count(*) FROM core.%I', scoped.table_name) INTO visible;
     IF visible <> 0 THEN RAISE EXCEPTION 'Rows visible without tenant in %', scoped.table_name; END IF;
@@ -213,6 +237,38 @@ BEGIN
     RAISE EXCEPTION 'Cross-tenant event consumption succeeded';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  BEGIN
+    INSERT INTO core.exports (id, tenant_id, form_id, form_version_id, format, locale, query, latest_number, requested_by, requested_by_kind)
+      VALUES ('exp_' || repeat('C', 26), 'tnt_b', 'frm_' || repeat('B', 26), 'fv_' || repeat('B', 26),
+        'exports-core/xlsx', 'en', '{}', 1, 'usr_b', 'user');
+    RAISE EXCEPTION 'Cross-tenant export insert succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO core.exports (id, tenant_id, form_id, form_version_id, format, locale, query, latest_number, requested_by, requested_by_kind)
+      VALUES ('exp_' || repeat('C', 26), 'tnt_a', 'frm_' || repeat('A', 26), 'fv_' || repeat('B', 26),
+        'exports-core/xlsx', 'en', '{}', 1, 'usr_a', 'user');
+    RAISE EXCEPTION 'Cross-tenant export publication reference succeeded';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  UPDATE core.exports SET status = 'running', attempt_id = 'fixture-attempt', processed_count = 1
+    WHERE tenant_id = 'tnt_a' AND id = 'exp_' || repeat('A', 26);
+  IF NOT FOUND THEN RAISE EXCEPTION 'Tenant role could not claim its export'; END IF;
+  BEGIN
+    UPDATE core.exports SET status = 'ready', attempt_id = NULL, row_count = 1, completed_at = now()
+      WHERE tenant_id = 'tnt_a' AND id = 'exp_' || repeat('A', 26);
+    RAISE EXCEPTION 'Export became ready without its output file';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE core.exports SET status = 'ready', attempt_id = NULL, row_count = 1, completed_at = now(), file_id = 'fil_' || repeat('B', 26)
+      WHERE tenant_id = 'tnt_a' AND id = 'exp_' || repeat('A', 26);
+    RAISE EXCEPTION 'Cross-tenant export file reference succeeded';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  UPDATE core.exports SET status = 'ready', attempt_id = NULL, row_count = 1, completed_at = now(), file_id = 'fil_' || repeat('A', 26)
+    WHERE tenant_id = 'tnt_a' AND id = 'exp_' || repeat('A', 26);
+  IF NOT FOUND THEN RAISE EXCEPTION 'Tenant role could not finish its export'; END IF;
   BEGIN
     UPDATE core.event_deliveries SET generation = 1 WHERE id = 'job_a';
     RAISE EXCEPTION 'Tenant role changed a delivery generation';

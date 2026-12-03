@@ -204,7 +204,7 @@ interface ExportFormatDef {
 - XLSX: kendi minimal OOXML yazıcımız, paylaşılan metinler, tarih ve sayı biçimleri, birden çok sayfa. ZIP kapsayıcı kayıtları kendi yazıcımızdan, Deflate akışı `ctx.exports.deflateRaw` cephesinden gelir. Küçük merkez dizin klasik alan genişliğini kullanır. Bkz. [ADR 0429](../../adr/0429-streamed-zip-archive.md), [ADR 0430](../../adr/0430-compact-zip-directory.md).
 - XLSX sayfası isteğe bağlı `date` ve `datetime` kolon biçimlerini uygular. Tarih-saat UTC olarak kaydedilir. Sayılar ve onay değerleri tipli hücrelerdir. Excel'in sayı kesinliğini aşan değerler metin olarak korunur. Paylaşılan metin sözlüğü sınırlıdır. Ek tablolar, XLSX içinde ek sayfalara ve CSV arşivinde `tables/` dosyalarına yazılır. Bkz. [ADR 0431](../../adr/0431-streamed-xlsx-tables.md).
 - Repeat satırları kendi yayınındaki anahtar ve 1 tabanlı öğe yolu ile eşlenir. `rows` kipinde her öğe kendi satırına gider. `tables` kipinde her repeat kendi tablosunda yanıt kimliği ve sıra bilgisiyle yazılır. Bkz. [ADR 0434](../../adr/0434-repeat-export-projections.md).
-- Akış (streaming): satırlar 1.000'lik sayfalarla okunur. Bellek kullanımı satır sayısından bağımsızdır.
+- Akış (streaming): satırlar 1.000’lik sayfalarla artan yanıt numarasından okunur. Repeat tabloları bir salt okunur tenant anlık görüntüsünü paylaşır. Bellek kullanımı satır sayısından bağımsızdır. Bkz. [ADR 0436](../../adr/0436-export-read-snapshot.md).
 - Büyük export'lar iş olarak çalışır, sonuç `files` (`owner_type = 'export'`, 7 gün), hazır olunca uygulama içi bildirim + e-posta. `export.row` hook'u.
 - Zamanlanmış export: `exports.schedule = { cron, recipients, format, query }`.
 
@@ -1422,18 +1422,33 @@ interface ThemeTokens {
 - Kabul kriterleri: Yetkili iş sayfalı okur, özel dosyaya yazar, ilerlemeyi ve hazır durumu kullanıcıya gösterir. Gerçek yetki, izolasyon ve tekrar koşulları sınanır.
 
 ### P3-T10c2a — Tenant kapsamlı export kayıtları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c1
 - Referans: §2.9, `03 §2, §6`, ADR 0435
 - Dosyalar: çekirdek migration, eş Drizzle şeması ve PostgreSQL RLS doğrulaması
 - Kabul kriterleri: Export iş kaydı form yayınını ve özel dosyayı tenant kapsamında bağlar. Durumla ilgisiz alanlar birlikte kaydedilemez. İki kuruluşun export kayıtları uygulama rolünde birbirine kapalıdır.
+- Doğrulama: 57 tablolu gerçek PostgreSQL izolasyon testi, yayın ve dosya referanslarıyla durum geçişini sınadı. On migration ve şema testi geçti. `pnpm verify --maxWorkers=2` 2029 başarılı, 223 isteğe bağlı test atlandı.
 
 ### P3-T10c2b — Yanıt seçimi ve özel çıktı işi
 - [ ] Durum
-- Bağımlılık: P3-T10c2a, P3-T08e1a
+- Bağımlılık: P3-T10c2b1, P3-T10c2b2
 - Referans: §2.9, `06 §6`, `07 §4.6`
 - Dosyalar: `apps/server/src/services/exports/*`, iş kaydı ve PostgreSQL senaryoları
 - Kabul kriterleri: İş, güncel yetkiyle seçilen yanıtları 1.000 satırlık sayfalarda okur. Export eklentisi çıktı dosyasını özel depoya taşır. Eşzamanlı ve tekrarlanan iş aynı yetkili sonuçla kapanır.
+
+### P3-T10c2b1 — Sabit okuma anında yanıt sayfalama
+- [ ] Durum
+- Bağımlılık: P3-T10c2a, P3-T08e1a
+- Referans: §2.9, `03 §2`, ADR 0436
+- Dosyalar: çekirdek tenant okuma seçeneği, export yanıt okuyucusu ve gerçek PostgreSQL testi
+- Kabul kriterleri: Sayfalar artan yanıt numarasıyla ilerler. Üst sınır, güncel form kapsamı ve seçili filtre uygulanır. Repeat tabloları aynı okuma anındaki eşleşmeleri kullanır. Eski yayın değerleri ve hassas alan sınırı korunur.
+
+### P3-T10c2b2 — Dosya yazımı ve tekrar güvenli export işi
+- [ ] Durum
+- Bağımlılık: P3-T10c2b1
+- Referans: §2.9, `06 §6`, `07 §4.6`
+- Dosyalar: export servisleri, iş birleştirme ve PostgreSQL iş senaryoları
+- Kabul kriterleri: Güncel yetkiyle başlayan iş, seçilen biçimi özel dosyada tamamlar. İşin ilerlemesi görünür, hata önceki başarıyı ezmez, güncel yetkisi kaldırılan sonuç açılmaz.
 
 ### P3-T10c2c — Export uçları, bildirim ve gelen kutusu denetimleri
 - [ ] Durum
@@ -2234,6 +2249,6 @@ interface ThemeTokens {
 - [x] P3-T07 güvenlik testleri yeşil (istemciye güvenilmiyor).
 - [x] Runtime performans ve erişilebilirlik hedefleri (`00 §6`) CI'da ölçülüyor ve sağlanıyor. Yerel doğrulamada 50 alanda LCP ortancası 758 ms, runtime JS 63.537 bayt gzip.
 - [x] EICAR ve MIME sahteciliği testleri yeşil. Yerel ClamAV 1.4.7 ve gerçek PostgreSQL ile 14 yükleme testi geçti.
-- [x] RLS testi 56 tabloyla yeniden koşuyor. Alan adı, veri seti ve arama kaydı izolasyonu gerçek PostgreSQL’de doğrulandı.
+- [x] RLS testi 57 tabloyla yeniden koşuyor. Alan adı, veri seti, arama ve export iş kaydı izolasyonu gerçek PostgreSQL’de doğrulandı.
 
 Yerel PostgreSQL taramasında 210 test geçti ve 7 isteğe bağlı senaryo atlandı. Ayrı koşuda 1 GiB kesintili aktarım tamamlandı. Bir milyon yanıtta P95 ilk sayfa 48,01 ms ve devam sayfası 46,72 ms, 100.000 satırın veri seti aramasında P95 27,97 ms ölçüldü.

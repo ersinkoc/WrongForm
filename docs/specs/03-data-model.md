@@ -38,6 +38,8 @@ CREATE POLICY tenant_isolation ON core.<t>
 
 `withTenant(tenantId, fn)` her transaction başında `SELECT set_config('app.tenant_id', $1, true)` çalıştırır. NULL ve boş ayar hiçbir tenant satırını görünür yapmaz. `tenants.id` ile `audit_seq.tenant_key` aynı politikayı kendi anahtarları üzerinden uygular. Platform sırrı, event'i, audit satırı ve boş audit sıra anahtarı yalnız platform rolüne görünür. Migration testi her `tenant_id` kolonlu tabloda politikayı doğrular (P1-T09a).
 
+Export okuması, `withTenant` içinde isteğe bağlı salt okunur `REPEATABLE READ` anlık görüntüsünü açar. İzolasyon seviyesi tenant kapsamını kuran ilk sorgudan önce seçilir. Varsayılan tenant işlemleri mevcut transaction kipini kullanır. Bkz. [ADR 0436](../adr/0436-export-read-snapshot.md).
+
 Tenant içi rol ve workspace referansları `(tenant_id, id)` çiftine bağlanır. Bu kısıt üyelik rolü, workspace üstü ve workspace yetki kaydına uygulanır.
 
 ## 3. Platform ve kimlik (Faz 1)
