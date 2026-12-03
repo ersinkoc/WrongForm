@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import type { FormIssue } from '@wrongform/engine'
 import { resolveText, WfError } from '@wrongform/kernel'
-import type { DatabasePools, FormSubmissionGuard, WrongformKernel } from '@wrongform/kernel'
+import type { Actor, DatabasePools, FormSubmissionGuard, WrongformKernel } from '@wrongform/kernel'
 import { maxRespondentSubmissionBytes, rawRespondentValuesSchema } from '../../api/schemas/respondent.js'
 import type { RespondentSubmission } from '../../api/schemas/respondent.js'
 import type { DatasetRevision } from '../datasets/respondent-options.js'
@@ -50,18 +50,15 @@ function requiredVerificationIssues({ form, verified }: StoredRespondent): FormI
   })
 }
 
-export function createSubmissionValidation(kernel: Pick<WrongformKernel, 'hooks' | 'registries' | 'requests'>,
-  guard?: FormSubmissionGuard, database?: Pick<DatabasePools, 'withTenant'>) {
-  const resolveContributions = createSubmissionContributionResolver(kernel, database)
+type ValidationKernel = Pick<WrongformKernel, 'hooks' | 'registries' | 'requests'>
+
+export function createSubmissionValidation(kernel: ValidationKernel, guard?: FormSubmissionGuard, database?: Pick<DatabasePools, 'withTenant'>) {
+  const validate = createSubmissionValueValidation(kernel, database)
   return async (input: RespondentSubmission, respondent: StoredRespondent, timezone: string, enabled: ReadonlySet<string>, signal: AbortSignal,
     datasetRevisions: readonly DatasetRevision[] = []) => {
-    const { link, form, session, verified } = respondent
-    const { schema } = form
-    const { locale, nowAnchor, id } = session
-    const { tenantId } = link
-    const current = kernel.requests.require()
-    const elapsedMs = Math.max(0, current.now.getTime() - nowAnchor.getTime())
-    const { honeypot, minFillSeconds } = schema.settings.antiAbuse
+    const { form, session } = respondent
+    const elapsedMs = Math.max(0, kernel.requests.require().now.getTime() - session.nowAnchor.getTime())
+    const { honeypot, minFillSeconds } = form.schema.settings.antiAbuse
     if (signal.aborted) return unavailableContribution()
     if (honeypot || minFillSeconds > 0) {
       if (!guard) return unavailableContribution()
@@ -69,15 +66,28 @@ export function createSubmissionValidation(kernel: Pick<WrongformKernel, 'hooks'
       if (decision === 'reject') return { kind: 'discarded' } as const
       if (decision !== 'allow') return unavailableContribution()
     }
+    return validate(input.values, respondent, timezone, enabled, signal, datasetRevisions, { kind: 'respondent', id: session.id })
+  }
+}
 
-    const actor = { kind: 'respondent', id } as const
+export function createSubmissionValueValidation(kernel: ValidationKernel, database?: Pick<DatabasePools, 'withTenant'>) {
+  const resolveContributions = createSubmissionContributionResolver(kernel, database)
+  return async (source: Readonly<Record<string, unknown>>, respondent: StoredRespondent, timezone: string,
+    enabled: ReadonlySet<string>, signal: AbortSignal, datasetRevisions: readonly DatasetRevision[], actor: Actor) => {
+    const { link, form, session, verified } = respondent
+    const { schema } = form
+    const { locale, nowAnchor, id } = session
+    const { tenantId } = link
+    const current = kernel.requests.require()
+    const elapsedMs = Math.max(0, current.now.getTime() - nowAnchor.getTime())
+    if (signal.aborted) return unavailableContribution()
     const invocation = { tenantId, requestId: current.requestId }
     const hookSession = { id, locale, verified, nowAnchor: nowAnchor.toISOString(), elapsedMs }
     return kernel.requests.run({ ...current, tenantId, locale, actor }, async () => {
-      const prepared = await kernel.hooks.run('submission.beforeValidate', { schema, session: hookSession, values: input.values }, invocation)
-      const values = prepared.values === input.values ? input.values : changedValues(prepared.values)
+      const prepared = await kernel.hooks.run('submission.beforeValidate', { schema, session: hookSession, values: source }, invocation)
+      const values = prepared.values === source ? source : changedValues(prepared.values)
       const engine = createSubmissionEngine(respondent, kernel.registries, enabled, timezone, values)
-      const restoreContributions = await resolveContributions(engine, respondent, enabled, signal, datasetRevisions)
+      const restoreContributions = await resolveContributions(engine, respondent, enabled, signal, datasetRevisions, actor)
       const projected = engine.collectSubmission()
       const required = requiredVerificationIssues(respondent)
       if (!projected.success) return rejectIssues([...projected.error, ...required], locale, schema.settings.defaultLocale)

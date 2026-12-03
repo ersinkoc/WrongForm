@@ -2,7 +2,7 @@ import { createCache } from '@oxog/cachekeeper'
 import type { ValuePath } from '@wrongform/engine'
 import type { SubmissionFormEngine } from '@wrongform/engine/submission'
 import { WfError } from '@wrongform/kernel'
-import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
+import type { Actor, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { dataSourceDefinition } from '../builder-catalog/contributions.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { submittedDatasetOptions } from '../datasets/respondent-options.js'
@@ -35,11 +35,11 @@ export function createSubmissionContributionResolver({ registries, requests }: P
     strategy: 'lru', maxSize: 256, ttl: 600_000, checkInterval: 0,
   })
   return async (engine: ContributionEngine, { link, form, session }: ScopedRespondent, enabled: ReadonlySet<string>, parent: AbortSignal,
-    datasetRevisions: readonly DatasetRevision[] = []) => {
+    datasetRevisions: readonly DatasetRevision[] = [], actorOverride?: Actor) => {
     const { tenantId } = link
     const { locale, id } = session
     const context = { tenantId, locale }
-    const actor = { kind: 'respondent', id } as const
+    const actor = actorOverride ?? { kind: 'respondent', id } as const
     const signal = AbortSignal.any([parent, AbortSignal.timeout(contributionDeadlineMs)])
     const applied: RestoreSubmissionContributions[] = []
     function apply(result: RestoreSubmissionContributions) {

@@ -4,7 +4,9 @@ import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInp
 import { checkStructural, formVersionDiffSchema, migrateSchema, responseNoticeSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
-import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule, PatchSavedView, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionMetadata, SubmissionNoteReceipt } from '@wrongform/schema/inbox'
+import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
+  PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionMetadata,
+  SubmissionNoteReceipt } from '@wrongform/schema/inbox'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
@@ -59,7 +61,7 @@ export type {
   SubmissionAssignee, SubmissionBulkAction, SubmissionBulkResult, SubmissionBulkUpdate,
   InboxActionDescriptor, InboxActionInput, InboxActionMode, InboxActionResult,
   NotificationDeliveryStatus, SubmissionNotifications, ExportFormat, ResponseExport, ResponseExportRequest, ResponseExportsPage,
-  CreateExportSchedule, PatchExportSchedule, ExportSchedule, ExportSchedulesPage, PatchSubmissionMetadata, SubmissionMetadata, CreateSubmissionNote, SubmissionNoteReceipt,
+  CreateExportSchedule, PatchExportSchedule, ExportSchedule, ExportSchedulesPage, PatchSubmission, PatchSubmissionMetadata, SubmissionMetadata, CreateSubmissionNote, SubmissionNoteReceipt,
 } from '@wrongform/schema/inbox'
 
 export async function parseSubmissionFilter(input: unknown) {
@@ -550,6 +552,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       return revision(send(resource('/submissions', id), 'GET', undefined, signal), submissionDetailSchema)
     },
     async updateSubmissionMetadata(id: string, input: PatchSubmissionMetadata, etag: string, signal?: AbortSignal): Promise<Revision<SubmissionMetadata>> {
+      const { submissionMetadataSchema } = await import('@wrongform/schema/inbox')
+      return update(resource('/submissions', id), submissionMetadataSchema, input, etag, signal)
+    },
+    async updateSubmission(id: string, input: PatchSubmission, etag: string, signal?: AbortSignal): Promise<Revision<SubmissionMetadata>> {
       const { submissionMetadataSchema } = await import('@wrongform/schema/inbox')
       return update(resource('/submissions', id), submissionMetadataSchema, input, etag, signal)
     },

@@ -1,0 +1,83 @@
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionMetadataRoute,
+  identifyAccessLink, startRespondentSession } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const runInPostgres = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
+const plugin = 'edit-fixture'
+const base = emptySchema('en')
+
+function schemaFor(title: string, extra: boolean) {
+  const field = (key: string) => ({ id: newId('nd'), key, kind: 'field', type: `${plugin}/text`, typeVersion: 1, props: {}, layout: { span: 12 } })
+  const nodes = [{ ...field(title), logic: { required: true } }, { ...field('secret'), sensitive: true },
+    { ...field('hidden'), logic: { visible: 'false' } }, { ...field('disabled'), logic: { enabled: 'false' } }, field('locked')]
+  if (extra) nodes.push(field('current_only'))
+  return { ...base, pages: base.pages.map(page => ({ ...page, children: nodes.map(node => node.id) })),
+    nodes: Object.fromEntries(nodes.map(node => [node.id, node])) }
+}
+
+runInPostgres('revalidates edited values against their original publication and masks sensitive timeline values', { timeout: 20_000 }, async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 84)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    const oldVersion = newId('fv')
+    const currentVersion = newId('fv')
+    await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      VALUES ($3,$1,$2,1,$5::jsonb,'old',$7::jsonb,0,'fixture'), ($4,$1,$2,2,$6::jsonb,'current',$7::jsonb,0,'fixture')`,
+    [tenantId, formId, oldVersion, currentVersion, schemaFor('original', false), schemaFor('renamed', true), { [plugin]: '0.1.0' }])
+    await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, oldVersion])
+    const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' }) ?? expect.unreachable('Expected fixture link')
+    const started = await startRespondentSession({ database, location, expectedVersionId: oldVersion, now: new Date('2026-03-16T12:15:00Z'),
+      requestedLocale: 'en', acceptLanguage: null })
+    if (started.kind !== 'started') return expect.unreachable('Expected a started fixture')
+    await pool.query(`UPDATE core.respondent_sessions SET locked_keys = ARRAY['locked'], initial_values = '{"locked":"Original lock"}'
+      WHERE tenant_id = $1 AND id = $2`, [tenantId, started.session.id])
+    await pool.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, currentVersion])
+    const id = newId('sub')
+    await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,session_id,link_id,"values",meta)
+      VALUES ($1,$2,$3,$4,1,$5,$6,'{"original":"Before","secret":"private before","locked":"Original lock"}','{"locale":"en"}')`,
+    [id, tenantId, formId, oldVersion, started.session.id, started.link.id])
+    await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','submissions:edit'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+    await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status,candidate_digest)
+      VALUES ($1,'0.1.0','core','{}','installed','edit-fixture')`, [plugin])
+    await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, plugin])
+    const realKernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    const kernel = { ...realKernel, isCurrentPlugin: (id: string, candidate: string | null) => id === plugin && candidate === 'edit-fixture' }
+    try {
+      const text = { name: 'text', kind: 'field', version: 1, exprType: 'string', propsSchema: v.strictObject({}),
+        valueSchema: () => v.string().nullable(), normalize: (value: unknown) => typeof value === 'string' ? value.trim() : value }
+      kernel.registries.fields.registerForReload(plugin, text)
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+      const sessions = createIdentitySessions(database, { masterKey })
+      const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: [createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database)] })
+      const path = `https://forms.example.test/api/v1/submissions/${id}`
+      const read = () => app.fetch(new Request(path, { headers: { cookie } }))
+      const patch = (tag: string, values: object, status = 'in_review') => app.fetch(new Request(path, {
+        method: 'PATCH', headers: { 'content-type': 'application/json', 'if-match': tag, cookie, 'x-wf-csrf': csrfToken },
+        body: JSON.stringify({ values, status }),
+      }))
+      const tag = (await read()).headers.get('etag') ?? expect.unreachable('Missing fixture revision')
+      expect((await patch(tag, { original: null })).status).toBe(422)
+      expect(await (await read()).json()).toMatchObject({ status: 'new', values: { original: 'Before' } })
+      const update = await patch(tag, { original: '  After  ', secret: 'private after', locked: 'client overwrite', hidden: 'client hidden',
+        disabled: 'client disabled', renamed: 'client current', current_only: 'client current' })
+      expect(update.status).toBe(200)
+      expect((await patch(tag, { original: 'Stale' })).status).toBe(409)
+      expect(await (await read()).json()).toMatchObject({ status: 'in_review', versionId: oldVersion,
+        values: { original: 'After', secret: 'private after', locked: 'Original lock' } })
+      const [stored] = await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, id])
+      expect(stored?.values).toEqual({ original: 'After', secret: 'private after', locked: 'Original lock' })
+      const events = await pool.query("SELECT data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 AND type = 'edited'", [tenantId, id])
+      expect(events).toEqual([{ data: { changes: [{ key: 'original', from: 'Before', to: 'After' },
+        { key: 'secret', from: '[REDACTED]', to: '[REDACTED]' }] } }])
+      expect(await pool.query("SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.updated'", [tenantId]))
+        .toEqual([{ data: { by: 'admin', changedKeys: ['original', 'secret'] } }])
+    } finally { await realKernel.stop() }
+  })
+})

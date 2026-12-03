@@ -9,7 +9,7 @@ import type { HttpRoute } from '../../http/route.js'
 import { withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
-import { submissionMetadataColumns, submissionMetadataRow, validateSubmissionAssignee, validateSubmissionStatus, writeSubmissionMetadata } from './metadata.js'
+import { submissionMetadataColumns, submissionMetadataRow, validateSubmissionAssignee, validateSubmissionStatus, writeSubmissionChanges } from './metadata.js'
 import type { Metadata, MetadataChange } from './metadata.js'
 import { currentSubmissionQueryCatalog } from './query-catalog.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
@@ -93,7 +93,7 @@ export function createSubmissionBulkRoute(kernel: BulkKernel): HttpRoute {
       for (const row of matching) {
         const next = change(row)
         if (!next) continue
-        await writeSubmissionMetadata(tx, scope, form.id, row, [next])
+        await writeSubmissionChanges(tx, scope, form.id, row, [next])
         updated++
       }
       return { matched: matching.length, updated }

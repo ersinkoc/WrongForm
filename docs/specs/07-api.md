@@ -451,7 +451,7 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/submissions/:id` | `submissions:read` — değerler, meta, dosyalar, olaylar, belgeler |
 | `GET /api/v1/submissions/:id/notifications` | `submissions:read` — alındı e-postası ve ekip teslim özeti |
 | `GET/PATCH /api/v1/tenant/notifications/smtp` | `plugins:manage` — form e-postalarının SMTP ayarı |
-| `PATCH /api/v1/submissions/:id` | `submissions:edit` ve `If-Match` — `{ status?, assigneeId?, tags? }`, yanıt değerleri P3-T09 kapsamında |
+| `PATCH /api/v1/submissions/:id` | `submissions:edit` ve `If-Match` — `{ values?, status?, assigneeId?, tags? }` |
 | `POST /api/v1/submissions/:id/notes` | `submissions:comment` — `{ text }`, `Idempotency-Key`, `201 { id, createdAt }` |
 | `POST /api/v1/submissions/:id/request-changes` | `submissions:edit` — doldurana düzeltme linki |
 | `POST /api/v1/submissions/bulk` | `submissions:edit` — `{ ids \| filter, action, params }` |
@@ -501,6 +501,8 @@ Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, m
 Yanıt ayrıntısı satırın kalıcı revizyonuna bağlı `ETag` döndürür. Bkz. [ADR 0451](../adr/0451-response-revision-counter.md). Tekil metadata PATCH güncel `If-Match` ile `{ id, status, assigneeId, tags, updatedAt }` ve yeni `ETag` döndürür. Atama için `null` atamayı kaldırır. `tags` alanı benzersiz etiketlerin tamamını taşır. Değişiklik olmadan aynı revizyon döner. Bkz. [ADR 0448](../adr/0448-single-response-metadata.md).
 
 Gelen kutusunun yanıt ayrıntısındaki Yanıt ayarları sekmesi çalışma alanında düzenleme izni olan kullanıcıya açılır. Durum, atama ve etiketler aynı kayıtta değiştirilebilir. Başarılı kayıt listeyi ve işlem geçmişini yeniler. Bkz. [ADR 0449](../adr/0449-response-metadata-controls.md).
+
+PATCH içindeki `values` üst düzey form alanlarını mevcut yanıtla birleştirir. Sunucu gönderinin yayın sürümüne göre doğrular. Başarıda metadata ve güncel `ETag` döner. Alan değişiklikleri geçmişe yazılır. Hassas alanların önceki ve sonraki değerleri maskelenir. Bkz. [ADR 0453](../adr/0453-admin-response-value-edit.md).
 
 Yanıt notu düz metin kabul eder. Başındaki ve sonundaki boşluklar temizlendikten sonra metin 1 ile 4.000 karakter arasındadır. Yorum izni olan ekip üyesi Geçmiş sekmesinden not ekler. Not, yetkili yanıt okuyucularının zaman çizelgesinde gösterilir. Bkz. [ADR 0452](../adr/0452-response-notes.md).
 

@@ -2,33 +2,19 @@ import { newId, WfError } from '@wrongform/kernel'
 import type { DatabasePools, FormSubmissionGuard, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { maxRespondentSubmissionBytes, respondentSessionIdSchema, respondentSubmissionReceiptSchema, respondentSubmissionSchema,
   storedSubmissionReceiptSchema } from '../../api/schemas/respondent.js'
-import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
-import { publishedDatasetRevisions } from '../datasets/respondent-options.js'
 import { locateRespondentSession, withLocatedRespondentSession } from '../respondent/session-access.js'
-import type { StoredRespondent } from '../respondent/session-access.js'
 import { idempotencyKey, readTenantCreationResult, replayCreation } from '../tenancy/creation-requests.js'
 import { discardedSubmissionConfirmation, resolveSubmissionConfirmation } from './submission-confirmation.js'
 import { createSubmissionEditToken } from './submission-edit-token.js'
-import { pinnedSubmissionPlugins } from './submission-engine.js'
+import { publishedValidationScope } from './submission-scope.js'
 import { createSubmissionValidation } from './submission-validation.js'
 import { createSubmissionWriter } from './submission-write.js'
 
 type SubmissionKernel = Pick<WrongformKernel, 'events' | 'hooks' | 'isCurrentPlugin' | 'registries' | 'requests'>
 
-async function validationScope(tx: SqlExecutor, respondent: StoredRespondent, kernel: SubmissionKernel) {
-  const [tenant] = await tx.query('SELECT settings FROM core.tenants WHERE id = $1 AND status = $2', [respondent.link.tenantId, 'active'])
-  if (!tenant) throw new WfError('link.closed', 'The form is not accepting responses')
-  const { timezone } = storedTenantSettings.parse(tenant.settings)
-  const enabled = await pinnedSubmissionPlugins(tx, respondent, kernel)
-  const { verified, session, form } = respondent
-  const datasets = await publishedDatasetRevisions(tx, respondent.link.tenantId, form.schema)
-  const stamp = canonicalJsonHash({ datasets, timezone, verified, locale: session.locale, nowAnchor: session.nowAnchor,
-    lock: form.pluginLock, versionId: form.versionId, title: form.title, values: session.initialValues, lockedKeys: session.lockedKeys, context: session.linkContext })
-  return { respondent, timezone, enabled, stamp, datasets }
-}
 
 function deviceClass(agent: string | null): 'desktop' | 'tablet' | 'mobile' | undefined {
   if (!agent) return
@@ -80,7 +66,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
       const prior = await priorReceipt(tx)
       if (prior) return { prior } as const
       if (linkAtLimit) return closedLink()
-      return validationScope(tx, respondent, kernel)
+      return publishedValidationScope(tx, respondent, kernel)
     }, key !== null)
     if ('prior' in prepared) return receiptResponse(prepared.prior)
 
@@ -96,7 +82,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
       const prior = await priorReceipt(tx)
       if (prior) return prior
       if (linkAtLimit) return closedLink()
-      const current = await validationScope(tx, respondent, kernel)
+      const current = await publishedValidationScope(tx, respondent, kernel)
       if (current.stamp !== prepared.stamp) throw new WfError('conflict.submission_stale', 'The form session changed while validating')
       return replayCreation(tx, scope, key, replayInput, storedSubmissionReceiptSchema, async () => {
         const saved = await write(tx, respondent, { values: result.values, elapsedMs: result.elapsedMs, now: commitTime, ...(device && { device }) })

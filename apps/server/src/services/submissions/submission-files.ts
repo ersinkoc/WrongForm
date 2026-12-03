@@ -85,3 +85,13 @@ export async function attachSubmissionFiles(tx: SqlExecutor, tenantId: string, s
   const assigned = await tx.query('SELECT file_id FROM core.attach_submitted_files($1,$2,$3,$4::text[])', [tenantId, submissionId, sessionId, files])
   if (assigned.length !== files.length) throw new WfError('conflict.submission_file', 'The attachment changed before the response could be saved')
 }
+
+export function validateEditedSubmissionFiles(respondent: StoredRespondent, original: Readonly<Record<string, unknown>>,
+  values: Readonly<Record<string, unknown>>) {
+  const previous = references(respondent, original)
+  for (const [id, { ref, path }] of references(respondent, values)) {
+    const record = previous.get(id)
+    if (!record || record.ref.name !== ref.name || record.ref.mime !== ref.mime || record.ref.size !== ref.size ||
+        record.path.length !== path.length || !path.every((part, index) => record.path[index] === part)) return invalidFile(path)
+  }
+}

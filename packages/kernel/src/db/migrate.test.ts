@@ -128,6 +128,7 @@ const coreFiles = [
   '0059_response_exports.sql',
   '0060_export_schedules.sql',
   '0061_submission_revisions.sql',
+  '0062_submission_value_updates.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

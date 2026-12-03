@@ -182,7 +182,7 @@ interface InboxActionDef {
 
 ### 2.8 Düzenleme
 
-- **Admin düzenlemesi:** `PATCH /submissions/:id { values }` → engine ile tam doğrulama (gönderildiği versiyonla), değişen anahtarlar `submission_events` (`edited`, `{ changes: [{ key, from, to }] }`, sensitive alanlarda değerler maskeli) + `submission.updated`.
+- **Admin düzenlemesi:** `PATCH /submissions/:id { values }` → engine ile tam doğrulama (gönderildiği versiyonla), değişen anahtarlar `submission_events` (`edited`, `{ changes: [{ key, from, to }] }`, sensitive alanlarda değerler maskeli) + `submission.updated`. Bkz. [ADR 0453](../../adr/0453-admin-response-value-edit.md).
 - **Düzeltme isteği:** admin not ve alan listesiyle istek açar → dolduran kişiye e-posta + `/e/:editToken` (7 gün) → kişi düzenler (sadece istenen alanlar düzenlenebilir veya tümü, seçime göre) → `submission.updated` (`by: 'respondent'`).
 - **Gönderim sonrası düzenleme penceresi:** `submit.editWindowHours`.
 
@@ -1314,7 +1314,7 @@ interface ThemeTokens {
 
 ### P3-T09 — Admin düzenlemesi, düzeltme isteği, respondent düzenleme
 - [ ] Durum
-- Bağımlılık: P3-T08, P3-T09a1, P3-T09a1b, P3-T09a2a, P3-T09d
+- Bağımlılık: P3-T08, P3-T09a1, P3-T09a1b, P3-T09a2a, P3-T09a2b, P3-T09d
 - Referans: §2.8
 - Dosyalar: `apps/server/src/services/submissions/{edit,request-changes}.ts`, `apps/runtime/src/edit-mode.tsx`
 - İş: düzenleme uçları, değişiklik olayları, düzeltme isteği akışı ve e-postası, `/e/:token` runtime modu, düzenleme penceresi.
@@ -1343,6 +1343,14 @@ interface ThemeTokens {
 - Dosyalar: çekirdek migration, eş Drizzle şeması, ayrıntı ve metadata HTTP uçları ve gerçek PostgreSQL testi
 - Kabul kriterleri: Zaman bilgisi değişmese de yeni değer yazımı revizyonu ilerletir. Eski revizyonla metadata yazımı reddedilir. Önceki yanıtlar okunur ve no-op işlem yeni revizyon oluşturmaz.
 - Doğrulama: PostgreSQL eski zaman bilgisiyle güncellenen değerin yeni ETag ürettiğini ve eski revizyonun reddedildiğini doğruladı. Migration, Drizzle eşliği, 58 tablonun kuruluş izolasyonu ve 14 hedefli test geçti. `pnpm verify --maxWorkers=2` 2047 başarılı, 228 isteğe bağlı test atlandı.
+
+### P3-T09a2b — Yönetim yanıt düzenleme API'si
+- [x] Durum
+- Bağımlılık: P3-T09a2a, P3-T07c2b
+- Referans: §2.8, `07 §4.6`, `06 §6`, ADR 0453
+- Dosyalar: yanıt değerleri ve geçmiş, gönderim motoru, HTTP, JS SDK, migration ve PostgreSQL senaryosu
+- Kabul kriterleri: Yönetim istemcisi gönderildiği yayınla değerleri doğrular ve geçerli revizyonla kaydeder. Hassas değişiklikler maskelenir. Gizli ve pasif alanlar, eski revizyon ve dosya referansı sınanır.
+- Doğrulama: 39 hedefli SDK, motor ve PostgreSQL testi geçti. PostgreSQL özgün yayın ve kilidi, doğrulama hatasında tek işlemin korunmasını ve maskeli geçmişi gösterdi. 58 tabloyla izolasyon testi geçti. Canlı demoda geçersiz ilçe reddedildi, geçerli adres düzeltmesi göründü ve eski revizyon yeniden kullanılamadı. `pnpm verify --maxWorkers=2` yeşil.
 
 ### P3-T09d — Yanıt geçmişine ekip notu ekleme
 - [x] Durum

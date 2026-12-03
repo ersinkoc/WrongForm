@@ -103,6 +103,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
     values: v.record(jsonData), meta: v.record(jsonData),
   }),
   'submission.status_changed': v.strictObject({ from: nonEmpty, to: nonEmpty }),
+  'submission.updated': v.strictObject({ by: v.enum(['admin', 'respondent']), changedKeys: v.array(nonEmpty).min(1) }),
   'submission.assigned': v.strictObject({ assigneeId: nonEmpty.nullable() }),
   'submission.note_added': v.strictObject({ noteId: nonEmpty }),
   'submission.tagged': v.strictObject({ added: v.array(nonEmpty), removed: v.array(nonEmpty) }),

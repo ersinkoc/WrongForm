@@ -5,6 +5,7 @@ import type { OutboxTransaction, SqlExecutor } from '@wrongform/kernel'
 import type { FormScope } from '../forms/form-access.js'
 import { recordTag } from '../tenancy/record-revision.js'
 import { eligibleSubmissionMembers } from './assignees.js'
+import type { SubmissionValueChange } from './value-changes.js'
 
 export const submissionMetadataColumns = 's.id, s.status, s.assignee_id AS "assigneeId", s.tags'
 export const submissionMetadataRow = submissionMetadataSchema.omit({ updatedAt: true })
@@ -32,7 +33,13 @@ export function submissionTag({ id, revision }: { readonly id: string; readonly 
   return recordTag(['submission', id, revision])
 }
 
-export async function writeSubmissionMetadata(tx: OutboxTransaction, scope: FormScope, formId: string, row: Metadata, changes: readonly MetadataChange[]) {
+export interface SubmissionValueEdit {
+  readonly values: Readonly<Record<string, unknown>>
+  readonly changes: readonly SubmissionValueChange[]
+}
+
+export async function writeSubmissionChanges(tx: OutboxTransaction, scope: FormScope, formId: string, row: Metadata,
+  changes: readonly MetadataChange[], edit?: SubmissionValueEdit) {
   let { status, assigneeId, tags } = row
   for (const change of changes) {
     switch (change.type) {
@@ -43,17 +50,26 @@ export async function writeSubmissionMetadata(tx: OutboxTransaction, scope: Form
   }
   const [updated] = await tx.query(`
     UPDATE core.submissions SET status = $4, assignee_id = $5, tags = $6::text[], updated_at = clock_timestamp()
+      ${edit ? ', "values" = $7::text::jsonb' : ''}
     WHERE tenant_id = $1 AND form_id = $2 AND id = $3 AND deleted_at IS NULL RETURNING updated_at, revision::text AS revision
-  `, [scope.tenantId, formId, row.id, status, assigneeId, tags])
+  `, [scope.tenantId, formId, row.id, status, assigneeId, tags, ...(edit ? [JSON.stringify(edit.values)] : [])])
   if (!updated) throw new WfError('submissions.not_found', 'The response was not found')
   const updatedAt = v.date().parse(updated.updated_at)
   const actor = { type: scope.actor.kind, id: scope.actor.id }
-  for (const { type, data } of changes) {
+  async function writeTimeline(type: string, data: Readonly<Record<string, unknown>>) {
     await tx.query(`
       INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, data, created_at)
       VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7)
     `, [newId('evt'), scope.tenantId, row.id, type, actor, data, updatedAt])
-    await tx.emit('submission.' + type, data, { subject: { type: 'submission', id: row.id } })
+  }
+  const subject = { type: 'submission', id: row.id }
+  for (const { type, data } of changes) {
+    await writeTimeline(type, data)
+    await tx.emit('submission.' + type, data, { subject })
+  }
+  if (edit) {
+    await writeTimeline('edited', { changes: edit.changes })
+    await tx.emit('submission.updated', { by: 'admin', changedKeys: edit.changes.map(change => change.key) }, { subject })
   }
   return { id: row.id, status, assigneeId, tags, updatedAt: updatedAt.toISOString(), revision: submissionRevisionSchema.parse(updated.revision) }
 }

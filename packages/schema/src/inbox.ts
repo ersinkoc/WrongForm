@@ -79,10 +79,15 @@ export type SubmissionNotifications = v.infer<typeof submissionNotificationsSche
 export const submissionAssigneeIdSchema = v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const submissionTagSchema = v.string().trim().min(1).max(64).refine(tag => !tag.includes('\0'), 'Invalid tag.')
 export const submissionTagsSchema = v.array(submissionTagSchema).max(32)
-const submissionMetadataPatch = v.strictObject({
+const metadataPatchFields = {
   status: v.string().min(1).max(64).exactOptional(), assigneeId: submissionAssigneeIdSchema.nullable().exactOptional(),
   tags: submissionTagsSchema.refine(items => new Set(items).size === items.length, 'Choose distinct tags.').exactOptional(),
-})
+}
+const submissionMetadataPatch = v.strictObject(metadataPatchFields)
+const submissionPatch = v.strictObject({ ...metadataPatchFields, values: v.record(v.json<unknown>()).exactOptional() })
+export const patchSubmissionSchema: v.Schema<v.infer<typeof submissionPatch>, unknown, unknown> = submissionPatch
+  .refine(input => Object.keys(input).length > 0, 'Choose at least one response change.')
+export type PatchSubmission = v.infer<typeof patchSubmissionSchema>
 export const patchSubmissionMetadataSchema: v.Schema<v.infer<typeof submissionMetadataPatch>, unknown, unknown> = submissionMetadataPatch
   .refine(input => Object.keys(input).length > 0, 'Choose at least one response setting.')
 export const submissionMetadataSchema = submissionSummarySchema.pick({ id: true, status: true, assigneeId: true, tags: true, updatedAt: true })

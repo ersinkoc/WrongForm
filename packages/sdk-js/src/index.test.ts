@@ -527,3 +527,18 @@ test('adds a note to the current tenant’s response with a stable idempotency k
   expect(headers.get('x-wf-tenant')).toBe('tnt_fixture')
   expect(headers.get('x-wf-csrf')).toBe('csrf-fixture')
 })
+
+test('submits edited values and metadata with the original response revision', async () => {
+  const id = newId('sub')
+  const metadata = { id, status: 'new', tags: [], assigneeId: null, updatedAt: '2026-03-16T12:15:00Z' }
+  const etag = '"' + 'a'.repeat(64) + '"'
+  const updatedTag = '"' + 'b'.repeat(64) + '"'
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json(metadata, { headers: { etag: updatedTag } }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf-fixture' })
+  const input = { values: { original: 'Corrected', clear: null }, tags: ['Reviewed'] }
+  await expect(client.updateSubmission(id, input, etag)).resolves.toEqual({ value: metadata, etag: updatedTag })
+  const [url, options] = fetch.mock.calls[0] ?? []
+  expect(url).toBe(`/api/v1/submissions/${id}`)
+  expect(options).toMatchObject({ method: 'PATCH', body: JSON.stringify(input) })
+  expect(new Headers(options?.headers).get('if-match')).toBe(etag)
+})
