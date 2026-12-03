@@ -107,6 +107,7 @@ export { searchDatasetRows } from './services/datasets/search.js'
 
 export { prepareExportSelection } from './services/exports/response-selection.js'
 export { renderResponseExport } from './services/exports/render-output.js'
+export { createExportScheduleDispatcher } from './services/exports/schedule-worker.js'
 export { registerResponseExportNotice } from './services/exports/ready-notice.js'
 export { createResponseExportRoutes } from './services/exports/export-routes.js'
 export { createResponseExportJob } from './services/exports/response-job.js'

@@ -1,7 +1,7 @@
 import type { SqlExecutor } from '../db/pools.js'
 
 export interface CronScheduleClock {
-  nextCronOccurrence(cron: string, timeZone: string, from: Date): Date
+  nextCronOccurrence(cron: string, timeZone: string, from: Date): Date | undefined
 }
 
 export type JobPayload = Readonly<Record<string, unknown>>

@@ -95,7 +95,7 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
       }
       const { ids, repeat, bom, includeFiles } = record.query
       const output = await kernel.requests.run({ ...scope, permissions: access.permissions }, () => renderResponseExport(database, kernel, storage, {
-        ...record, tenantId, workspaceId: access.workspaceId, signal, storageKey, onPage,
+        ...record, tenantId, workspaceId: access.form.workspaceId, signal, storageKey, onPage,
         ...(ids && { ids }), ...(repeat && { repeat }), ...(bom !== undefined && { bom }), ...(includeFiles !== undefined && { includeFiles }),
       }))
       signal.throwIfAborted()
@@ -105,13 +105,13 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
           WHERE tenant_id = $1 AND id = $2 AND status = 'running' AND attempt_id = $3 FOR UPDATE`, [tenantId, exportId, fileId])
         if (!current) return false
         const latest = await requireExportJobAccess(database, tx, { ...scope, now: completedAt }, record.formId)
-        if (latest.workspaceId !== access.workspaceId) throw new WfError('auth.forbidden', 'The form workspace has changed')
+        if (latest.form.workspaceId !== access.form.workspaceId) throw new WfError('auth.forbidden', 'The form workspace has changed')
         signal.throwIfAborted()
         const expiresAt = new Date(completedAt.getTime() + exportRetention)
         await tx.query(`
           INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id,created_at,expires_at)
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'clean','export',$9,$10,$11)
-        `, [fileId, tenantId, storage.name, storageKey, `${latest.slug}-${completedAt.toISOString().slice(0, 10)}.${output.extension}`, output.mime, output.size,
+        `, [fileId, tenantId, storage.name, storageKey, `${latest.form.slug}-${completedAt.toISOString().slice(0, 10)}.${output.extension}`, output.mime, output.size,
           output.sha256, exportId, completedAt, expiresAt])
         await tx.query(`
           UPDATE core.exports SET status = 'ready', attempt_id = NULL, file_id = $3, row_count = $4, processed_count = $5,

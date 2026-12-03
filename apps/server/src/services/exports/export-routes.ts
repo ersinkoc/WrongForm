@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import {
   exportFormats, exportIdSchema, responseExportAcceptedSchema, responseExportLinkSchema, responseExportRequestSchema, responseExportSchema, responseExportsPageSchema,
 } from '@wrongform/builder-core/query'
-import { newId, WfError } from '@wrongform/kernel'
+import { WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -18,11 +18,9 @@ import { requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
-import { readLatestSubmissionNumber } from '../submissions/response-notices.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
-import { resolveExportFormat } from './render-output.js'
-import { prepareExportSelection } from './response-selection.js'
+import { enqueueResponseExport, planResponseExport } from './export-request.js'
 
 const formPath = '/api/v1/forms/{id}/exports'
 const jobPath = '/api/v1/exports/{id}'
@@ -104,22 +102,8 @@ export function createResponseExportRoutes({ kernel, storage, masterKey, publicU
       const form = await authorizedForm(tx, scope, formId)
       return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'export.create' }, request.headers.get('idempotency-key'),
         [formId, canonicalJsonHash({ format, query })], responseExportAcceptedSchema, async () => {
-          if (!storage) throw new WfError('plugin.unavailable', 'Private export storage is unavailable')
-          const versionId = form.currentVersionId
-          if (!versionId) throw new WfError('conflict.form_not_published', 'Publish the form before exporting responses')
-          const installations = await effectivePluginInstallations(tx, tenantId)
-          resolveExportFormat(kernel, installations, format)
-          const presence = { tenantId, formId, workspaceId: form.workspaceId }
-          const latestNumber = await readLatestSubmissionNumber(tx, presence)
-          await prepareExportSelection(tx, kernel, { ...presence, versionId, latestNumber, locale, query, installations,
-            ...(query.repeat && { repeat: query.repeat }) })
-          const id = newId('exp')
-          await tx.query(`
-            INSERT INTO core.exports (id,tenant_id,form_id,form_version_id,format,locale,query,latest_number,requested_by,requested_by_kind,created_at,updated_at)
-            VALUES ($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8,$9,$10,$11,$11)
-          `, [id, tenantId, formId, versionId, format, locale, JSON.stringify(query), latestNumber, actor.id, actor.kind, now])
-          await tx.emit('core.export_requested', {}, { subject: { type: 'export', id } })
-          return { id, status: 'queued' as const }
+          const plan = await planResponseExport(tx, kernel, tenantId, form, locale, format, query, storage !== undefined)
+          return enqueueResponseExport(tx, plan, { actor, locale, now })
         })
     })
     return jsonResponse(result, 202, { ...privateFileHeaders, Location: jobAddress(result.id) })

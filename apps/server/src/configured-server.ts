@@ -3,11 +3,11 @@ import {
   createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createRateLimiter, createWrongformKernel,
   EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, SecretKeyRing, SecretStore, WfError,
 } from '@wrongform/kernel'
-import { createAuditRoute } from './api/audit.js'
 import type {
-  ClamAvScan, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
+  ClamAvScan, CronScheduleClock, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
   TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
 } from '@wrongform/kernel'
+import { createAuditRoute } from './api/audit.js'
 import { loadAdminSpa } from './http/admin-spa.js'
 import { loadRuntimeSpa } from './http/runtime-spa.js'
 import { createHttpApp } from './http/app.js'
@@ -25,6 +25,7 @@ import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFileAccessRoutes } from './services/files/file-access-routes.js'
 import { registerResponseExportNotice } from './services/exports/ready-notice.js'
 import { createResponseExportRoutes } from './services/exports/export-routes.js'
+import { createExportScheduleDispatcher, startExportScheduleWorker } from './services/exports/schedule-worker.js'
 import { createResponseExportJob } from './services/exports/response-job.js'
 import { registerResponseExportRequests, startResponseExportWorker } from './services/exports/response-worker.js'
 import { registerFileScan } from './services/files/file-scan.js'
@@ -109,7 +110,7 @@ import { registerWebhookOwnerNotices } from './services/webhooks/disable.js'
 import { createHttpTelemetry } from './telemetry/http-telemetry.js'
 import type { HttpTelemetry } from './telemetry/http-telemetry.js'
 
-interface ConfiguredQueue extends PluginJobQueue, TransactionalJobQueue, WorkerJobQueue, InspectableJobQueue {
+interface ConfiguredQueue extends CronScheduleClock, PluginJobQueue, TransactionalJobQueue, WorkerJobQueue, InspectableJobQueue {
   start(): Promise<void>
 }
 
@@ -301,6 +302,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries, queue, subscribe,
         report: stage => hookLogger.error({ stage }, 'Event worker operation failed') },
       reportJobFailure: stage => hookLogger.error({ stage }, 'Plugin job failed'),
+      startExportSchedules: () => startExportScheduleWorker(queue, createExportScheduleDispatcher({
+        database, kernel, clock: queue, storageAvailable: storage !== undefined,
+        report: () => hookLogger.error({}, 'Export schedule transaction failed'),
+      }), database),
       startResponseExport: () => startResponseExportWorker(queue, createResponseExportJob({ database, kernel, storage,
         progress: config.database.poolSize > 1, report: stage => hookLogger.warn({ stage }, 'Export cleanup failed') }),
       stage => hookLogger.error({ stage }, 'Export worker operation failed')),

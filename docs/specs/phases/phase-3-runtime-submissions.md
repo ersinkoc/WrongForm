@@ -1530,11 +1530,12 @@ interface ThemeTokens {
 - Doğrulama: 58 tablolu PostgreSQL testi program kapsamını, başka kuruluşa form bağlanmasını, alıcı tekilliğini ve durdurma koşulunu sınadı. On iki şema, migration ve saat testi geçti. pg-boss Tallinn yaz saati geçişini veritabanı bağlantısı olmadan hesapladı. `pnpm verify --maxWorkers=2` 2042 başarılı, 227 isteğe bağlı test atlandı.
 
 ### P3-T10c3a2 — Programı güncel yetkiyle çalıştır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c3a1
 - Referans: §2.9, `06 §6`, ADR 0443
 - Dosyalar: export servisleri, çekirdek worker, kuyruk ve PostgreSQL senaryosu
 - Kabul kriterleri: Süresi gelen program tek işlemde bir sonraki zamanına taşınır. Güncel izinleri olan alıcılar kendilerine ait işler alır. Eşzamanlı çalışma ve geçici kesinti sınanır.
+- Doğrulama: İki gerçek PostgreSQL worker denemesi aynı geçmiş zamanı bir kez ilerletti. İki yetkili alıcı, kendi dili ve kimliğiyle iş aldı. Yetkisi eksik alıcı ile sonraki çalışmada yetkisi kaldırılan program sahibi için iş yazılmadı. Manuel export ve ayrı API/worker açılışı regresyonları geçti. `pnpm verify --maxWorkers=2` 2042 başarılı, 228 isteğe bağlı test atlandı.
 
 ### P3-T10c3a3 — Program ayarları ve yönetim ekranı
 - [ ] Durum
