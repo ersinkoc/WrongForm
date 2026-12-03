@@ -2056,16 +2056,17 @@ interface ThemeTokens {
 - Doğrulama: Canlı OpenAPI listesi ve gerçek PostgreSQL askıya alma senaryosu geçti. `pnpm verify --maxWorkers=2` 2002 başarılı, 221 isteğe bağlı test atlandı.
 
 ### P3-T24 — Lighthouse için temiz üretim derlemesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T03c3d
 - Referans: `00 §6`, ADR 0334
 - Dosyalar: Lighthouse komutu ve Faz 3 çıkış ölçümü
 - Kabul kriterleri: Lighthouse komutu runtime paketini yeniden derler. Önceki önbellek çıktıları gzip bütçesine katılmaz. Gzip ve Slow 4G eşikleri korunur.
+- Doğrulama: Eski JS dosyası eklenerek yeniden üretilen hata temiz derlemeyle giderildi. 50 alanlı formda runtime JS 63.537 bayt gzip, üç koşunun ortanca LCP değeri 758 ms. Temiz dağıtım smoke testi ve 2002 genel test geçti.
 
 ## 4. Çıkış kapısı
 
 - [ ] P3-T20 senaryosu yeşil.
 - [x] P3-T07 güvenlik testleri yeşil (istemciye güvenilmiyor).
-- [ ] Runtime performans ve erişilebilirlik hedefleri (`00 §6`) CI'da ölçülüyor ve sağlanıyor.
+- [x] Runtime performans ve erişilebilirlik hedefleri (`00 §6`) CI'da ölçülüyor ve sağlanıyor. Yerel doğrulamada 50 alanda LCP ortancası 758 ms, runtime JS 63.537 bayt gzip.
 - [x] EICAR ve MIME sahteciliği testleri yeşil. Yerel ClamAV 1.4.7 ve gerçek PostgreSQL ile 14 yükleme testi geçti.
 - [x] RLS testi 56 tabloyla yeniden koşuyor. Alan adı, veri seti ve arama kaydı izolasyonu gerçek PostgreSQL’de doğrulandı.

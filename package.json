@@ -25,7 +25,7 @@
     "lint": "eslint eslint.config.mjs tooling && turbo run lint",
     "test": "vitest run --coverage --tagsFilter '!(engine-timing || renderer-timing)'",
     "test:engine-timing": "vitest run --tagsFilter engine-timing --maxWorkers=1 packages/engine/src/analysis/analyze-form.test.ts packages/engine/src/runtime/form-engine.test.ts",
-    "test:runtime-lighthouse": "WRONGFORM_DATABASE_TESTS=1 WRONGFORM_LIGHTHOUSE=1 vitest run --project node --maxWorkers=1 packages/postgres/src/runtime-quality.integration.test.ts -t Lighthouse",
+    "test:runtime-lighthouse": "pnpm --filter @wrongform/runtime build && WRONGFORM_DATABASE_TESTS=1 WRONGFORM_LIGHTHOUSE=1 vitest run --project node --maxWorkers=1 packages/postgres/src/runtime-quality.integration.test.ts -t Lighthouse",
     "test:renderer-timing": "vitest run --project chromium --tagsFilter renderer-timing --maxWorkers=1 packages/renderer/src/form-view.browser.test.tsx",
     "test:isomorphic": "turbo run build --filter=@wrongform/schema && playwright test --config playwright.isomorphic.config.ts",
     "eval:builder": "turbo run build --filter=@wrongform/server && WRONGFORM_AI_EVAL_ARTIFACT=1 vitest run --project node apps/server/test/ai-evals/artifact.test.ts --maxWorkers=1",
