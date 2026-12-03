@@ -1,4 +1,4 @@
-import type { ChangeSet, FormEngine, FormState, NodeState, ValuePath } from '@wrongform/engine'
+import type { ChangeSet, FormEngine, FormIssue, FormState, NodeState, ValuePath } from '@wrongform/engine'
 import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
 import type { FieldNode, FormSchema, PageId } from '@wrongform/schema'
 import { useMemo, useSyncExternalStore } from 'react'
@@ -11,6 +11,7 @@ import styles from './renderer.module.css'
 export type LoadFormMedia = (fileId: string, signal: AbortSignal) => Promise<Blob>
 
 export interface FormViewProps extends Pick<FieldRendererProps<unknown, unknown>, 'mode' | 'locale' | 't' | 'uploads'> {
+  readonly submissionIssues?: readonly FormIssue[]
   readonly loadMedia?: LoadFormMedia
   readonly uploadsForField?: (path: ValuePath) => FieldRendererProps<unknown, unknown>['uploads']
   readonly dataSource: (id: string, params: Record<string, unknown>, path: ValuePath) => ReturnType<FieldRendererProps<unknown, unknown>['dataSource']>

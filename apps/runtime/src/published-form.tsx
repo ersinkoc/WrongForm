@@ -1,10 +1,11 @@
-import { useCallback, useMemo, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { v } from '@oxog/vld'
 import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createPublishedRendererEngine, createRuntimeRegistry, FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import { createRespondentClient } from '@wrongform/sdk'
+import { Button } from '@wrongform/ui'
 import type { FormSchema, RespondentBootstrap, RespondentVerification } from '@wrongform/sdk'
 import { DataSourceOptions } from './data-source-options.js'
 import { captureDraft } from './draft-snapshot.js'
@@ -13,6 +14,9 @@ import type { DraftSession } from './draft-runtime.js'
 import { createRespondentUploads } from './respondent-uploads.js'
 import { createRuntimeTranslation } from './runtime-messages.js'
 import { FieldVerification } from './field-verification.js'
+import { focusFirstInvalid } from './focus-field.js'
+import { useFormSubmission } from './form-submission.js'
+import { SubmissionReceipt } from './submission-receipt.js'
 import { RemoteFieldValidation } from './remote-field-validation.js'
 import { Wizard } from './wizard.js'
 
@@ -53,7 +57,7 @@ function createPublishedForm(bootstrap: RespondentBootstrap, registry: Published
   })
   const initialPage = schema.pages.find(page => page.id === bootstrap.draft?.pageId)?.id
   const { engine, hasUnavailableFields } = createPublishedRendererEngine(schema, { ...engineRegistry, remoteValidators }, {
-    now: nowAnchor, timezone, locale, form: { id: bootstrap.form.id, version: bootstrap.form.version, locale },
+    now: nowAnchor, timezone, locale, form: { id: bootstrap.form.id, version: bootstrap.form.version, locale, title: bootstrap.form.title },
     link: bootstrap.linkContext, session: { id, verified: { email: bootstrap.verified.email ?? null, phone: bootstrap.verified.phone ?? null } },
   }, bootstrap.draft?.values ?? bootstrap.initialValues, initialPage)
   if (!engine) throw new Error('The published form dependencies are unavailable')
@@ -104,6 +108,21 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   readonly session: DraftSession
   readonly onVerified: (result: RespondentVerification) => void
 }) {
+  const submission = useFormSubmission(form, session)
+  const panel = useRef<HTMLDivElement>(null)
+  const [focus, setFocus] = useState(0)
+  useLayoutEffect(() => { if (focus > 0) focusFirstInvalid(panel.current) }, [focus])
+  const pending = submission.state.kind === 'pending'
+  const accepted = submission.state.kind === 'accepted' ? submission.state.receipt : undefined
+  const label = form.schema.submit.buttonLabel && form.engine.interpolate(form.schema.submit.buttonLabel).trim()
+  const submitLabel = pending ? form.t('submit.sending') : submission.state.kind === 'failed' && submission.state.message === 'submit.failed'
+    ? form.t('submit.retry') : label || form.t('submit.send')
+
+  async function sendSinglePage() {
+    const path = await submission.send()
+    if (path) setFocus(previous => previous + 1)
+  }
+
   const verification = form.schema.settings.verification
   const attachments = useMemo(() => createRespondentUploads({ id: session.id, token: session.token }), [session.id, session.token])
   const respondent = useMemo(() => createRespondentClient(), [])
@@ -113,6 +132,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   const dataSource: FormViewProps['dataSource'] = (id, params, path) => respondent.readOptions(session.id, session.token, id, path, params)
   const view: Omit<FormViewProps, 'mode'> = {
     schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads: attachments.uploads, uploadsForField: attachments.forField, dataSource, loadMedia,
+    ...(submission.state.kind === 'issues' && { submissionIssues: submission.state.issues }),
     ...(!form.hasUnavailableFields && (form.remoteValidators.size > 0 || form.hasOptionSources || verification) && { renderFieldEnd({ node, value, path, inputId }) {
       const email = path.length === 1 && verification?.email?.nodeKey === node.key
       const phone = path.length === 1 && verification?.phone?.nodeKey === node.key
@@ -130,17 +150,31 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   }
   const headingControl = document.getElementById('wf-runtime-language')
   return <main className="wf-respondent-form grid gap-5 px-4 py-8 sm:px-8 sm:py-12">
-    {headingControl ? createPortal(languageControl, headingControl) : <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+    {headingControl ? createPortal(accepted ? null : languageControl, headingControl) : <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <h1 className="m-0 min-w-0 flex-1 basis-52 text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl">{title}</h1>
-      {languageControl}
+      {!accepted && languageControl}
     </header>}
-    {form.hasUnavailableFields && <p role="status" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-sm">
-      {form.t('form.missingParts')}
-    </p>}
-    {form.schema.settings.mode === 'wizard' ? <Wizard view={view} hasUnavailableFields={form.hasUnavailableFields} /> :
-      <div className="min-w-0 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:p-7">
-        <FormView mode="fill" {...view} />
-      </div>}
-    {form.schema.settings.saveAndResume.enabled && !form.hasUnavailableFields && <DraftStatusBar form={form} session={session} />}
+    {accepted ? <SubmissionReceipt receipt={accepted} t={form.t} /> : <>
+      {form.schema.settings.antiAbuse.honeypot && <input ref={submission.honeypot} name="website" type="text" tabIndex={-1}
+        aria-hidden="true" autoComplete="off" className="pointer-events-none absolute size-px overflow-hidden opacity-0" />}
+      {form.hasUnavailableFields && <p role="status" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-sm">
+        {form.t('form.missingParts')}
+      </p>}
+      {submission.state.kind === 'failed' && <p role="alert" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) px-4 py-3 text-sm text-(--wf-color-danger)">
+        {form.t(submission.state.message)}
+      </p>}
+      {submission.state.kind === 'issues' && <p role="alert" className="m-0 text-sm font-medium text-(--wf-color-danger)">
+        {form.t('submit.invalid')}
+      </p>}
+      {form.schema.settings.mode === 'wizard' ? <Wizard view={view} hasUnavailableFields={form.hasUnavailableFields}
+        pending={pending} submitLabel={submitLabel} onSubmit={submission.send} /> :
+        <div aria-busy={pending} className="grid min-w-0 gap-5 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
+          <div ref={panel} tabIndex={-1} inert={pending}><FormView mode="fill" {...view} /></div>
+          {!form.hasUnavailableFields && <div className="flex justify-end border-t border-(--wf-color-border) pt-4">
+            <Button disabled={pending} onClick={() => { void sendSinglePage() }}>{submitLabel}</Button>
+          </div>}
+        </div>}
+      {form.schema.settings.saveAndResume.enabled && !form.hasUnavailableFields && <DraftStatusBar form={form} session={session} />}
+    </>}
   </main>
 }

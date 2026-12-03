@@ -9,7 +9,7 @@ import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createLocalStorage, createPluginAssets, createRespondentStartRoute, createRespondentUploadRoutes, createRuntimeLinkRoutes, loadBrowserAssets, loadRuntimeSpa, startServer } from '@wrongform/server'
+import { createHttpApp, createLocalStorage, createPluginAssets, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentUploadRoutes, createRuntimeLinkRoutes, loadBrowserAssets, loadRuntimeSpa, startServer } from '@wrongform/server'
 import axe from 'axe-core'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -21,7 +21,7 @@ const runtimeDirectory = fileURLToPath(new URL('../../../apps/runtime/dist/', im
 const plugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
 const fixtureUrl = '/f/realtime-test/realtime-form'
 
-async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, check: (url: string, directory: string) => Promise<void>, media?: 'attachment' | 'signature') {
+async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, check: (url: string, directory: string) => Promise<void>, media?: 'attachment' | 'signature', validateFirstAnswer = false) {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 174)
@@ -56,6 +56,8 @@ async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, 
       const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [plugin],
         corePackages: new Map([[plugin.id, plugin.package]]), hookLogger: { warn() {}, error() {} } })
       try {
+        if (validateFirstAnswer) kernel.hooks.on({ id: plugin.id, trust: 'core' }, 'submission.validate', input =>
+          input.values.answer_1 === 'Change this' ? { issues: [{ code: 'fixture.correct_first', path: ['answer_1'], message: 'Enter the revised answer.' }] } : undefined)
         await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, plugin.id])
         const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
         const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
@@ -64,7 +66,9 @@ async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, 
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
           routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
-            createRespondentStartRoute({ database, kernel }), ...(media ? createRespondentUploadRoutes({
+            createRespondentStartRoute({ database, kernel }),
+            createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl: new URL('http://127.0.0.1'), guard: () => 'allow' }),
+            ...(media ? createRespondentUploadRoutes({
               database, requests: kernel.requests, completion: kernel, storage: { name: 'local', driver: createLocalStorage(join(directory, 'files')) },
             }) : [])],
         })
@@ -244,3 +248,61 @@ test.runIf(databaseTests && process.env.WRONGFORM_LIGHTHOUSE === '1')('keeps the
     expect(median, `Slow 4G LCP samples: ${samples.join(', ')} ms`).toBeLessThan(2_000)
   })
 }, 120_000)
+
+test.runIf(databaseTests).each(['single', 'wizard'] as const)('submits the %s form, focuses server issues and retries the same saved receipt', async mode => {
+  await withPublishedForm(mode, mode === 'single' ? 1 : 4, async url => {
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({ viewport: mode === 'single' ? { width: 1440, height: 900 } : { width: 390, height: 844 },
+        locale: 'en-US', bypassCSP: true })
+      const keys: string[] = []
+      const requestBodies: string[] = []
+      await page.route('**/api/public/v1/sessions/*/submit', async route => {
+        const headers = await route.request().allHeaders()
+        keys.push(headers['idempotency-key'] ?? '')
+        requestBodies.push(route.request().postData() ?? '')
+        const response = await route.fetch()
+        if (keys.length === 2) {
+          expect(response.status()).toBe(200)
+          await route.abort()
+        } else await route.fulfill({ response })
+      })
+      await page.goto(url)
+      const answer = (index: number) => page.getByRole('textbox', { name: 'Answer ' + index })
+      const submit = () => page.getByRole('button', { name: 'Send response', exact: true })
+      const review = () => page.getByRole('button', { name: 'Review answers', exact: true })
+      const advance = () => page.getByRole('button', { name: 'Continue', exact: true })
+      await answer(1).fill('Change this')
+      if (mode === 'wizard') {
+        await answer(2).fill('Two')
+        await answer(3).fill('Three')
+        await advance().press('Enter')
+        await answer(4).fill('Four')
+        await review().press('Enter')
+      }
+      await browserExpect(submit()).toBeVisible({ timeout: 3_000 })
+      await submit().press('Enter')
+      await browserExpect(answer(1)).toBeFocused()
+      await browserExpect(answer(1)).toHaveAttribute('aria-invalid', 'true')
+      await browserExpect(page.getByText('Enter the revised answer.')).toBeVisible()
+      await answer(1).fill('Corrected')
+      if (mode === 'wizard') {
+        await advance().press('Enter')
+        await review().press('Enter')
+      }
+      await submit().press('Enter')
+      await browserExpect(page.getByText('The response could not be sent. Your answers are still here.')).toBeVisible()
+      await page.getByRole('button', { name: 'Try again', exact: true }).press('Enter')
+      const confirmation = page.getByRole('heading', { name: 'Thank you', exact: true })
+      await browserExpect(confirmation).toBeFocused()
+      await browserExpect(page.getByText('Response number 1')).toBeVisible()
+      expect(keys).toHaveLength(3)
+      expect(keys[0]).not.toBe(keys[1])
+      expect(keys[1]).toBeTruthy()
+      expect(keys[2]).toBe(keys[1])
+      expect(requestBodies[2]).toBe(requestBodies[1])
+      await page.addScriptTag({ content: axe.source })
+      await auditAccessibility(page)
+    } finally { await browser.close() }
+  }, undefined, true)
+}, 35_000)

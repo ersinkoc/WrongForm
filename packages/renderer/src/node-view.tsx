@@ -123,8 +123,13 @@ function NodeView({ node, state, media, ...scope }: Scope & {
   const availableUploads = media ? { ...scopedUploads,
     localPreview: (id: string) => id === media.id ? media.blob : scopedUploads.localPreview?.(id),
   } : scopedUploads
-  const errors = state.issues.map(issue => typeof issue.message === 'string'
+  const issues = mode === 'fill' && options.submissionIssues
+    ? [...state.issues, ...options.submissionIssues.filter(issue =>
+      issue.path.length >= path.length && path.every((part, index) => issue.path[index] === part))]
+    : state.issues
+  const messages = issues.map(issue => typeof issue.message === 'string'
     ? t(issue.message, issue.params) : engine.interpolate(issue.message, row))
+  const errors = options.submissionIssues && messages.length > 1 ? [...new Set(messages)] : messages
   const label = title || text(field.label) || node.key
   const help = text(node.help)
   const placeholder = text(node.placeholder)
@@ -149,6 +154,10 @@ function sectionHasIssues(ids: readonly NodeId[], scope: Scope): boolean {
     const state = scope.snapshot.nodes.get(nodeInstance(id, scope.row))
     if (!node || !state?.visible || !state.enabled) return false
     if (state.issues.length) return true
+    if (node.kind === 'field' && scope.options.submissionIssues?.some(issue => {
+      const path = [...scope.row, node.key]
+      return issue.path.length >= path.length && path.every((part, index) => issue.path[index] === part)
+    })) return true
     if (node.kind === 'section') return sectionHasIssues(node.children, scope)
     if (node.kind === 'repeat' && Array.isArray(state.value)) {
       return state.value.some((_, index) => sectionHasIssues(node.children, { ...scope, row: [...scope.row, node.key, index] }))

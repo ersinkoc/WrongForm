@@ -1,0 +1,44 @@
+import type { FormViewProps } from '@wrongform/renderer'
+import type { RespondentSubmissionReceipt } from '@wrongform/sdk'
+import { useLayoutEffect, useRef } from 'react'
+
+const receiptLink = 'inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium underline underline-offset-4 text-(--wf-color-primary) focus-visible:outline-2 focus-visible:outline-offset-2'
+
+function downloadAddress(input: string | undefined) {
+  if (!input) return
+  try {
+    const url = new URL(input, document.baseURI)
+    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) return url.href
+  } catch { return }
+}
+
+export function SubmissionReceipt({ receipt, t }: {
+  readonly receipt: RespondentSubmissionReceipt
+  readonly t: FormViewProps['t']
+}) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const { confirmation } = receipt
+  const pdfUrl = confirmation.kind === 'message' && confirmation.showPdfDownload ? downloadAddress(receipt.pdfUrl) : undefined
+  useLayoutEffect(() => {
+    heading.current?.focus()
+    if (confirmation.kind === 'redirect') window.location.assign(confirmation.url)
+  }, [confirmation])
+
+  return <section aria-labelledby="wf-receipt-heading"
+    className="grid gap-5 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-5 shadow-sm sm:gap-7 sm:p-8">
+    <div className="grid gap-2.5">
+      <h2 id="wf-receipt-heading" ref={heading} tabIndex={-1}
+        className="m-0 text-2xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-3xl">
+        {confirmation.kind === 'message' ? confirmation.title || t('submit.received') : t('submit.received')}
+      </h2>
+      {confirmation.kind === 'message' && confirmation.body && <p className="m-0 max-w-prose leading-relaxed whitespace-pre-wrap wrap-anywhere text-(--wf-color-muted)">
+        {confirmation.body}
+      </p>}
+    </div>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--wf-color-border) pt-4">
+      <p className="m-0 text-sm font-medium text-(--wf-color-muted)">{t('submit.number', { number: receipt.number })}</p>
+      {confirmation.kind === 'redirect' && <a className={receiptLink} href={confirmation.url}>{t('wizard.next')}</a>}
+      {pdfUrl && <a className={receiptLink} href={pdfUrl}>{t('submit.pdf')}</a>}
+    </div>
+  </section>
+}

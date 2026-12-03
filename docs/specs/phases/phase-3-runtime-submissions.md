@@ -67,7 +67,8 @@ interface RuntimeBootstrap {
 - E-posta devamı etkinse dolduran son yanıtlarını kaydedip bağlantıyı aynı sayfadan isteyebilir. Gönderim durumu pencerede duyurulur.
 - Yayın tema token'ları belge kökünden alan ve pencerelere geçer. Form paleti tenant markasını tamamlar, sistemin açık/koyu tercihi korunur. Bkz. [ADR 0326](../../adr/0326-runtime-theme-tokens.md).
 - Açık alanın uzak doğrulama isteği güncel değer ve parametreye bağlıdır. Bekleme ve hata aynı alanda gösterilir. Bkz. [ADR 0330](../../adr/0330-runtime-remote-validation.md).
-- Hata yönetimi: sunucu doğrulama hataları alanlara eşlenir; ilk hatalı alana focus ve ekran okuyucuya özet duyurusu (`aria-live`).
+- Tek sayfalı form, sihirbazın son adımı veya isteğe bağlı özeti gönderim düğmesini gösterir. Düğme açık yayın etiketini kullanır. Aynı cevaplarla bağlantı hatasından sonra aynı gönderim anahtarı ve gövdesi gönderilir.
+- Hata yönetimi: sunucu alan hatası ilgili alanda gösterilir ve odak ilk hatalı kontrole taşınır. Önceki adım hatasında cevap düzenleme açılır. Başarıda otomatik taslak kaydı kapanır ve onay başlığına odaklanılır. Bkz. [ADR 0369](../../adr/0369-runtime-submit-and-receipt.md).
 - Proof-of-work etkin yayında açılış belgesi zorluğu bildirir. Runtime challenge alır, nonce aramasını Web Worker’a taşır ve kanıtla oturum açar. Süreli çalışma ve otomatik tek tekrar denemesi kullanılır. Bkz. [ADR 0351](../../adr/0351-single-use-form-proof.md).
 - Erişilebilirlik ve performans hedefleri: `00 §6`.
 - Yüklenen eklenti bundle'ları yalnızca bootstrap'taki liste; bilinmeyen tip için "bu alan şu anda gösterilemiyor" yer tutucusu ve form gönderimi engellenir. Uygun olmayan başka paket sürümü yüklenmez. Bkz. [ADR 0318](../../adr/0318-unavailable-published-fields.md).
@@ -1030,7 +1031,7 @@ interface ThemeTokens {
 - Kabul kriterleri: Karantinadaki dosya gönderiye atanmışsa tarama reddi, dosya durumuyla birlikte gönderiye `file_rejected` olayı yazar.
 
 ### P3-T07 — Submit hattı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T07a, P3-T07b, P3-T07c, P3-T07d, P3-T07e
 - Referans: §2.5, `05 §9.6, §10`
 - Dosyalar: `apps/server/src/services/submissions/submit.ts`, migration (submissions, form_submission_counters, submission_events)
@@ -1115,7 +1116,7 @@ interface ThemeTokens {
 - Doğrulama: Gerçek PostgreSQL üzerinde eşzamanlı makbuz, kapanan link, oturum değişimi ve hız sınırı geçti. 12 örnekte dosyasız 100 alan P95 yaklaşık 62 ms.
 
 ### P3-T07d — Formu gönderme ve onay ekranı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T07d1, P3-T07d2
 - Referans: §2.3, §2.5, `07 §4.5`
 - Kabul kriterleri: Tek sayfa ve sihirbaz formu gönderilir. Sunucu alan hataları sürülen kontrole bağlanır. Onay veya güvenli yönlendirme uygulanır.
@@ -1128,11 +1129,12 @@ interface ThemeTokens {
 - Kabul kriterleri: SDK doğru bearer, JSON ve idempotency başlığıyla gönderir. Onay biçimi doğrulanır. HTTP hata kodu, istek kimliği ve alan yolu korunur.
 
 ### P3-T07d2 — Erişilebilir doldurma sonu ve onay görünümü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T07d1
-- Referans: §2.3, §2.5, `00 §6`, ADR 0367
+- Referans: §2.3, §2.5, `00 §6`, ADR 0367, ADR 0369
 - Dosyalar: `apps/runtime/src/`, renderer alan hatası yüzeyi, üretim tarayıcı testi
 - Kabul kriterleri: Tek sayfa ve sihirbaz formu klavyeyle gönderilir. Hatanın ilgili kontrolünde düzenleme devam eder. Başarılı onay ve bağlantı tekrarında sıra tekrar oluşmaz. Mobil ve masaüstü tarayıcı kontrolü geçer.
+- Doğrulama: Üretim Chromium testlerinde 390 ve 1440 pikselde alan odağı, kaybolan makbuzun tekrarı ve onay ekranı geçti. Axe ihlali bulunmadı. 12 PostgreSQL ve tarayıcı testi ile 1.836 genel test geçti.
 
 ### P3-T07e — Kaydedilen yanıtın taslağı
 - [x] Durum
@@ -1247,7 +1249,7 @@ interface ThemeTokens {
 ## 4. Çıkış kapısı
 
 - [ ] P3-T20 senaryosu yeşil.
-- [ ] P3-T07 güvenlik testleri yeşil (istemciye güvenilmiyor).
+- [x] P3-T07 güvenlik testleri yeşil (istemciye güvenilmiyor).
 - [ ] Runtime performans ve erişilebilirlik hedefleri (`00 §6`) CI'da ölçülüyor ve sağlanıyor.
 - [ ] EICAR ve MIME sahteciliği testleri yeşil.
 - [ ] RLS testi yeni tablolarla yeniden koşuyor ve yeşil.

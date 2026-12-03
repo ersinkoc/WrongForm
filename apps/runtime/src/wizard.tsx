@@ -2,21 +2,22 @@ import { FormView, useEngineSnapshot } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button } from '@wrongform/ui'
 import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { focusFirstInvalid } from './focus-field.js'
 
 type WizardView = Omit<FormViewProps, 'mode' | 'pageId' | 'pageIds'>
 const WizardPage = memo(FormView)
-const focusable = 'input:not([type="hidden"]):enabled, button:enabled, select:enabled, textarea:enabled, [contenteditable="true"], [tabindex]:not([aria-disabled="true"])'
+type PageId = WizardView['schema']['pages'][number]['id']
+type IssuePath = NonNullable<FormViewProps['submissionIssues']>[number]['path']
 
-function focusFirstInvalid(panel: HTMLElement | null): void {
-  if (!panel) return
-  for (const invalid of panel.querySelectorAll<HTMLElement>('[aria-invalid="true"]')) {
-    const target = invalid.matches(focusable) ? invalid : invalid.querySelector<HTMLElement>(focusable)
-    if (target?.getClientRects().length) {
-      target.focus()
-      return
-    }
-  }
-  panel.focus()
+function issuePage({ schema }: WizardView, path: IssuePath): PageId | undefined {
+  const key = path[0]
+  if (typeof key !== 'string') return
+  const contains = (children: WizardView['schema']['pages'][number]['children']): boolean => children.some(id => {
+    const node = schema.nodes[id]
+    if (!node) return false
+    return ('key' in node && node.key === key) || ('children' in node && contains(node.children))
+  })
+  return schema.pages.find(page => page.id === key || contains(page.children))?.id
 }
 
 function Progress({ view, current, pages }: {
@@ -43,7 +44,13 @@ function Progress({ view, current, pages }: {
   </ol>
 }
 
-export function Wizard({ view, hasUnavailableFields }: { readonly view: WizardView; readonly hasUnavailableFields: boolean }) {
+export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSubmit }: {
+  readonly view: WizardView
+  readonly hasUnavailableFields: boolean
+  readonly pending: boolean
+  readonly submitLabel: string
+  readonly onSubmit: () => Promise<IssuePath | undefined>
+}) {
   const { engine, schema, t } = view
   const snapshot = useEngineSnapshot(engine)
   const { current, previous, next, history } = engine.getNavigation()
@@ -51,6 +58,8 @@ export function Wizard({ view, hasUnavailableFields }: { readonly view: WizardVi
   const panel = useRef<HTMLDivElement>(null)
   const summaryHeading = useRef<HTMLHeadingElement>(null)
   const [summary, setSummary] = useState(false)
+  const [repair, setRepair] = useState<PageId>()
+  const displayed = repair ?? current
   const [invalid, setInvalid] = useState(false)
   const [focus, setFocus] = useState<{ target: 'panel' | 'invalid' | 'summary' }>()
   useLayoutEffect(() => {
@@ -60,10 +69,22 @@ export function Wizard({ view, hasUnavailableFields }: { readonly view: WizardVi
   }, [focus])
   const canReview = schema.settings.wizard?.summaryPage && !hasUnavailableFields
   const showInvalid = !summary && invalid && [...snapshot.nodes.values()].some(node => node.issues.length > 0)
-  const showBack = schema.settings.wizard?.allowBack !== false && (summary || previous !== null)
-  const showNext = !summary && current && next !== null && (next !== '$submit' || canReview)
+  const showBack = repair === undefined && schema.settings.wizard?.allowBack !== false && (summary || previous !== null)
+  const showNext = !summary && displayed && (repair !== undefined || (next !== null && (next !== '$submit' || canReview)))
+  const showSubmit = !hasUnavailableFields && (summary || (repair === undefined && displayed && next === '$submit' && !canReview))
 
   function advance() {
+    if (repair) {
+      if (engine.validate({ page: repair }).length) {
+        setInvalid(true)
+        setFocus({ target: 'invalid' })
+      } else {
+        setRepair(undefined)
+        setInvalid(false)
+        setFocus({ target: 'panel' })
+      }
+      return
+    }
     const target = engine.nextPage()
     if (target === current) {
       setInvalid(true)
@@ -79,6 +100,18 @@ export function Wizard({ view, hasUnavailableFields }: { readonly view: WizardVi
     } else setFocus({ target: 'panel' })
   }
 
+  async function send() {
+    const path = await onSubmit()
+    if (!path) return
+    setSummary(false)
+    const page = issuePage(view, path)
+    if (page && snapshot.pages.get(page)?.visible && page !== engine.getNavigation().current) {
+      engine.enterPage(page)
+      if (engine.getNavigation().current !== page) setRepair(page)
+    }
+    setFocus({ target: 'invalid' })
+  }
+
   function goBack() {
     if (summary) setSummary(false)
     else engine.previousPage()
@@ -87,23 +120,26 @@ export function Wizard({ view, hasUnavailableFields }: { readonly view: WizardVi
   }
 
   return <>
-    {!summary && <Progress view={view} pages={pages} current={current} />}
-    <div className="grid min-w-0 gap-4 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
-      {summary ? <div className="grid gap-5">
+    {!summary && <Progress view={view} pages={pages} current={displayed} />}
+    <div aria-busy={pending} className="grid min-w-0 gap-4 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
+      {summary ? <div inert={pending} className="grid gap-5">
         <h2 ref={summaryHeading} tabIndex={-1} className="m-0 text-xl font-semibold">{t('wizard.summary')}</h2>
         <WizardPage {...view} mode="readonly" pageIds={history} />
-      </div> : <div ref={panel} tabIndex={-1}>
-        {current ? <WizardPage {...view} mode="fill" pageId={current} /> : <p role="status">{t('wizard.empty')}</p>}
+      </div> : <div ref={panel} tabIndex={-1} inert={pending}>
+        {displayed ? <WizardPage {...view} mode="fill" pageId={displayed} /> : <p role="status">{t('wizard.empty')}</p>}
       </div>}
       {showInvalid && <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{t('wizard.invalid')}</p>}
       {!summary && current && next === null && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{t('wizard.stalled')}</p>}
-      {(showBack || showNext) &&
+      {(showBack || showNext || showSubmit) &&
         <div className="flex flex-wrap items-center gap-2 border-t border-(--wf-color-border) pt-4">
-          {showBack && <Button variant="secondary" onMouseDown={event => { event.preventDefault() }} onClick={goBack}>
+          {showBack && <Button variant="secondary" disabled={pending} onMouseDown={event => { event.preventDefault() }} onClick={goBack}>
             {t(summary ? 'wizard.return' : 'wizard.back')}
           </Button>}
-          {showNext && <Button className="ms-auto" onMouseDown={event => { event.preventDefault() }} onClick={advance}>
-            {t(next === '$submit' ? 'wizard.answers' : 'wizard.next')}
+          {showNext && <Button className="ms-auto" disabled={pending} onMouseDown={event => { event.preventDefault() }} onClick={advance}>
+            {t(!repair && next === '$submit' ? 'wizard.answers' : 'wizard.next')}
+          </Button>}
+          {showSubmit && <Button className="ms-auto" disabled={pending} onClick={() => { void send() }}>
+            {submitLabel}
           </Button>}
         </div>}
     </div>
