@@ -69,7 +69,7 @@ async function readMedia(request: Request) {
 }
 
 async function storeMedia(tx: OutboxTransaction, scope: FormScope, kernel: MediaKernel, storage: UploadStorage,
-  workspaceId: string, input: Awaited<ReturnType<typeof readMedia>>) {
+  workspaceId: string, input: Awaited<ReturnType<typeof readMedia>>, scanFiles: boolean) {
   const { tenantId, now } = scope
   const { name, mime, size } = input
   const fileId = newId('fil')
@@ -79,18 +79,20 @@ async function storeMedia(tx: OutboxTransaction, scope: FormScope, kernel: Media
     file: { id: fileId, name, mime, size }, owner: { type: ownerType, id: workspaceId }, sniffedMime: mime,
   }, scope)
   if (review.action === 'reject') throw new WfError('validation.upload_rejected', 'The image could not be accepted')
-  const status = review.action === 'quarantine' ? 'quarantined' : 'clean'
+  const scan = scanFiles && review.action !== 'quarantine' ? { state: 'pending' } : null
+  const status = review.action === 'quarantine' || scan ? 'quarantined' : 'clean'
   const month = now.toISOString().slice(0, 7).replace('-', '/')
   const storageKey = `t/${tenantId}/${month}/${fileId}`
   const sha256 = await storeCanonicalFile(storage.driver, { storageKey, size, mime }, input.stream())
   try {
     await tx.query(`
-      INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id, media_workspace_id)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'form_media',$10,$10)
-    `, [fileId, tenantId, storage.name, storageKey, name, mime, size, sha256, status, workspaceId])
+      INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id, media_workspace_id, scan)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'form_media',$10,$10,$11::jsonb)
+    `, [fileId, tenantId, storage.name, storageKey, name, mime, size, sha256, status, workspaceId, scan])
     const data = { ownerType, ownerId: workspaceId, mime, size }
     const eventScope = { subject: { type: 'file', id: fileId } }
     await tx.emit('file.uploaded', data, eventScope)
+    if (scan) await tx.emit('file.scan_requested', data, eventScope)
     if (status === 'clean') await tx.emit('file.accepted', data, eventScope)
   } catch (error) {
     await storage.driver.delete(storageKey).catch(() => {})
@@ -99,11 +101,12 @@ async function storeMedia(tx: OutboxTransaction, scope: FormScope, kernel: Media
   return uploadedMedia.parse({ file, status })
 }
 
-export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl }: {
+export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl, scanFiles = false }: {
   readonly kernel: MediaKernel
   readonly storage: UploadStorageSelection
   readonly masterKey: Uint8Array
   readonly publicUrl: string
+  readonly scanFiles?: boolean
 }): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   const links = createPrivateFileLinks(storage, masterKey, publicUrl)
@@ -134,7 +137,7 @@ export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl }:
         const { workspaceId } = await loadForm(tx, scope, formId, 'forms:edit', true)
         return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.media.upload' },
           request.headers.get('idempotency-key'), [formId, workspaceId, input.name, input.mime, input.requestHash], uploadedMedia,
-          () => storeMedia(tx, scope, kernel, storage, workspaceId, input))
+          () => storeMedia(tx, scope, kernel, storage, workspaceId, input, scanFiles))
       })
       return jsonResponse(result, 201, privateFileHeaders)
     },

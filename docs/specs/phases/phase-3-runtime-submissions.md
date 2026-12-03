@@ -143,6 +143,7 @@ interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stre
 - `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
 - Temizlik: Kalıcı kopyası onaylanan aktarımın geçici nesnesi kaldırılır. Ayrı ve varsayılan kapalı sahipsiz dosya işi, hem yükleme hem ilk oturum için 24 saat eşiği uygular. Bkz. [ADR 0342](../../adr/0342-private-upload-retention.md).
 - `antivirus-clamav`: clamd `INSTREAM` protokolünün kendi implementasyonu (TCP), 30 sn zaman aşımı; tarayıcı erişilemezse dosya `quarantined` kalır ve iş yeniden denenir. Bkz. [ADR 0356](../../adr/0356-clamav-instream-transport.md).
+- Tarama için ayrılan kayıt `scan.state=pending` işaretiyle özel kalır. Çekirdek tüketici dosyanın kayıtlı deposundan akış, boyut ve SHA-256 doğrular. Sonuç ve dosya olayı aynı işlemde saklanır. Bkz. [ADR 0357](../../adr/0357-file-scan-outbox.md).
 
 ### 2.7 Gelen kutusu (inbox)
 
@@ -980,10 +981,12 @@ interface ThemeTokens {
 - Doğrulama: 15 hedef test, 1.803 genel test, SDK API raporu ve eklenti uygunluğu geçti. Gerçek TCP eşinde çerçeve, parçalı yanıt, erken `OK`, bozuk metin ve toplam zaman aşımı sınandı.
 
 ### P3-T06b — Karantina ve dosya tarama işi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T06a
-- Referans: §2.6, `03 §6`, `06 §5–§7`
+- Referans: §2.6, `03 §6`, `06 §5–§7`, ADR 0357
+- Dosyalar: `apps/server/src/services/files/*`, olay kataloğu, `0040_file_scan.sql`, PostgreSQL dosya testleri
 - Kabul kriterleri: Yalnız oluşturulurken taramaya ayrılan dosya doğru depodan taranır. Başarısız taramada karantina korunur. Temiz veya zararlı sonuç ve olay aynı işlemde kaydedilir. Karantinadan çıkarma, dosyada tarama işareti gerektirir.
+- Doğrulama: 11 gerçek dosya PostgreSQL testi, 10 migration ve oturum testi, tenant RLS denetimi ve 1.803 genel test geçti. Tarayıcı kesintisi, değişmiş bayt, tekrar deneme, özel erişim ve taramada reddedilen yeni imza sınandı.
 
 ### P3-T06c — Opsiyonel kurulum ve gerçek ClamAV doğrulaması
 - [ ] Durum

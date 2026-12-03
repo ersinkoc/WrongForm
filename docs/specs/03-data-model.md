@@ -367,7 +367,8 @@ core.files (
   owner_type text NOT NULL,            -- respondent_session|submission|theme|template|document|export|gdpr|ai|form_media
   owner_id text NOT NULL, respondent_session_id text,  -- ilk dolduran oturumu
   media_workspace_id text,            -- form_media sahibinin çalışma alanı
-  scan jsonb, meta jsonb NOT NULL DEFAULT '{}',         -- {width,height,pages}
+  scan jsonb,                           -- {state:'pending'|'clean'|'rejected', checkedAt?, signature?}
+  meta jsonb NOT NULL DEFAULT '{}',     -- {width,height,pages}
   created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz,
   UNIQUE (tenant_id, id), UNIQUE (tenant_id, id, respondent_session_id),
   UNIQUE (adapter, storage_key),

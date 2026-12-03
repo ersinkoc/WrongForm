@@ -67,14 +67,15 @@ const resourceFailures = {
   ...versionFailure,
 }
 
-export function createRespondentUploadRoutes({ database, requests, storage, completion, stagingCleanup }: {
+export function createRespondentUploadRoutes({ database, requests, storage, completion, stagingCleanup, scanFiles = false }: {
   readonly database: DatabasePools
   readonly requests: RequestContextStore
   readonly storage: UploadStorageSelection
   readonly completion?: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>
+  readonly scanFiles?: boolean
   readonly stagingCleanup?: (tenantId: string, uploadId: string) => Promise<void>
 }): readonly HttpRoute[] {
-  const finalize = completion && createUploadFinalizer(completion)
+  const finalize = completion && createUploadFinalizer(completion, scanFiles)
   async function cleanupAfterCommit(tenantId: string, result: UploadCompletion) {
     if (result.record.status === 'clean' || result.record.status === 'quarantined') {
       await stagingCleanup?.(tenantId, result.record.id).catch(() => {})

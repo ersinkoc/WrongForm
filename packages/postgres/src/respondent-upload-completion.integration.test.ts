@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, type DatabasePool, type DatabasePools } from '@wrongform/kernel'
-import { createFileAccessRoutes, createFormMediaRoutes, createHttpApp, createLocalStorage, createRespondentMediaRoute, createRespondentUploadRoutes, createSessionAuthenticator, createUploadStagingCleanup, identifyAccessLink, startRespondentSession, startServer, startOrphanUploadCleanupWorker, startUploadStagingCleanupWorker, type HttpApp } from '@wrongform/server'
+import { createIdentitySessions, createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations, type DatabasePool, type DatabasePools, type WrongformKernel } from '@wrongform/kernel'
+import { createFileAccessRoutes, createFormMediaRoutes, createHttpApp, createLocalStorage, createRespondentMediaRoute, createRespondentUploadRoutes, createSessionAuthenticator, createUploadStagingCleanup, identifyAccessLink, registerFileScan, startRespondentSession, startServer, startOrphanUploadCleanupWorker, startUploadStagingCleanupWorker, type HttpApp } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
@@ -40,6 +40,7 @@ interface FixtureStorage {
 
 interface UploadFixture {
   readonly app: HttpApp
+  readonly kernel: WrongformKernel
   readonly pool: DatabasePool
   readonly database: DatabasePools
   readonly databaseUrl: string
@@ -58,7 +59,8 @@ interface UploadFixture {
   readonly formId: string
 }
 
-async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFixture) => Promise<void>, cleanupStaging = false) {
+async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFixture) => Promise<void>,
+  { cleanupStaging = false, scanFiles = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'wrongform-completed-upload-'))
   try { await withTestDatabase(async ({ pool, url: databaseUrl }) => {
     await runCoreMigrations(pool)
@@ -103,15 +105,15 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate }, rateLimiter: { consume: async () => ({ allowed: true, limit: 600, remaining: 600, resetAfterMs: 60_000 }) },
         routes: [
-          ...createRespondentUploadRoutes({ database, requests: kernel.requests, storage, completion: kernel,
+          ...createRespondentUploadRoutes({ database, requests: kernel.requests, storage, completion: kernel, scanFiles,
             ...(cleanupStaging && { stagingCleanup: createUploadStagingCleanup(database, storage) }),
           }),
           ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: origin }),
-          ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: origin }),
+          ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: origin, scanFiles }),
           createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: origin }),
         ],
       })
-      await use({ app: createApp(storage), createApp, pool, database, databaseUrl, storage, storageRoot: root, tenantId, token: respondent.token, sessionId: respondent.sessionId,
+      await use({ app: createApp(storage), kernel, createApp, pool, database, databaseUrl, storage, storageRoot: root, tenantId, token: respondent.token, sessionId: respondent.sessionId,
         otherToken: stranger.token, otherSessionId: stranger.sessionId, issue, cookie, csrfToken, roleId, formId })
     } finally { await kernel.stop() }
   }) } finally { await rm(root, { recursive: true, force: true }) }
@@ -150,6 +152,112 @@ test.runIf(databaseEnabled)('pins the sanitized private bytes and outbox to the 
       WHERE tenant_id = $1 AND type LIKE 'file.%' GROUP BY type ORDER BY type`, [tenantId])
     expect(audit).toEqual([{ type: 'file.accepted', count: 1 }, { type: 'file.rejected', count: 2 }, { type: 'file.uploaded', count: 4 }])
   }))
+
+test.runIf(databaseEnabled)('keeps scan failures private and commits terminal file results exactly once', { timeout: 20_000 }, () =>
+  withUploadFixture(true, async ({ app, kernel, pool, storage, tenantId, token, sessionId, formId, cookie, csrfToken }) => {
+    let unavailable = true
+    registerFileScan({ consumers: kernel.events.consumers, storage, async scan(stream) {
+      const bytes = Buffer.from(await new Response(stream).arrayBuffer())
+      if (unavailable) throw new Error('fixture scanner unavailable')
+      return bytes.toString('utf8') === 'detect' ? { clean: false, signature: 'Fixture-Detected' } : { clean: true }
+    } })
+    const processor = new EventProcessor(kernel.events.outbox ?? expect.unreachable('Missing outbox'), kernel.events.consumers)
+    async function upload(name: string, text: string) {
+      const response = await app.fetch(createRequest(token, 'attachment', name, 'application/octet-stream', Buffer.from(text)))
+      expect(response.status).toBe(201)
+      expect(response.headers.get('X-WF-File-Status')).toBe('quarantined')
+      return response.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing upload ID')
+    }
+    const result = async (id: string) => (await pool.query(
+      'SELECT status, scan, storage_key FROM core.files WHERE tenant_id = $1 AND id = $2', [tenantId, id]))[0]
+    const events = (id: string, type: string) => pool.query(`
+      SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = $2 AND payload->'subject'->>'id' = $3
+    `, [tenantId, type, id])
+    async function processScan(id: string) {
+      const [event] = await events(id, 'file.scan_requested')
+      return processor.consume('core.scan-file', event?.payload ?? expect.unreachable('Missing scan request'))
+    }
+    const issue = (fileId: string) => app.fetch(new Request(
+      `${origin}/api/public/v1/sessions/${sessionId}/attachments/${fileId}/url`, { headers: { Authorization: 'Bearer ' + token } }))
+
+    const rejected = await upload('fixture.bin', 'detect')
+    expect((await issue(rejected)).status).toBe(404)
+    await expect(processScan(rejected)).rejects.toThrow('fixture scanner unavailable')
+    expect(await result(rejected)).toMatchObject({ status: 'quarantined', scan: { state: 'pending' } })
+    unavailable = false
+    await expect(processScan(rejected)).resolves.toBe('consumed')
+    await expect(processScan(rejected)).resolves.toBe('duplicate')
+    expect(await result(rejected)).toMatchObject({ status: 'rejected', scan: { state: 'rejected', signature: 'Fixture-Detected' } })
+    expect(await events(rejected, 'file.rejected')).toHaveLength(1)
+    expect((await issue(rejected)).status).toBe(404)
+
+    const accepted = await upload('clean.bin', 'clean!')
+    const file = await result(accepted)
+    const key = typeof file?.storage_key === 'string' ? file.storage_key : expect.unreachable('Missing canonical key')
+    const write = (value: string) => storage.driver.put(key, new Response(value).body ?? expect.unreachable(), {
+      size: value.length, mime: 'application/octet-stream',
+    })
+    await write('wrong!')
+    await expect(processScan(accepted)).rejects.toThrow('Stored file did not match its verified content')
+    expect(await result(accepted)).toMatchObject({ status: 'quarantined', scan: { state: 'pending' } })
+    await write('clean!')
+    await expect(processScan(accepted)).resolves.toBe('consumed')
+    expect(await result(accepted)).toMatchObject({ status: 'clean', scan: { state: 'clean' } })
+    expect(await events(accepted, 'file.accepted')).toHaveLength(1)
+    expect((await issue(accepted)).status).toBe(200)
+
+    const byPolicy = await app.fetch(createRequest(token, 'photo', 'pending.png', 'image/png', png))
+    expect(byPolicy.status).toBe(201)
+    const held = byPolicy.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing quarantined file')
+    expect(await result(held)).toMatchObject({ status: 'quarantined', scan: null })
+    expect(await events(held, 'file.scan_requested')).toHaveLength(0)
+    expect((await issue(held)).status).toBe(404)
+
+    const media = await app.fetch(new Request(`${origin}/api/v1/forms/${formId}/media`, {
+      method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'image/png',
+        'Content-Length': String(original.length), 'X-WF-Filename': 'fixture.png' }, body: new Uint8Array(original),
+    }))
+    expect(media.status).toBe(201)
+    const mediaState = v.object({ status: v.string(), file: v.object({ fileId: v.string() }) }).parse(await media.json())
+    expect(mediaState.status).toBe('quarantined')
+    await expect(processScan(mediaState.file.fileId)).resolves.toBe('consumed')
+    expect(await result(mediaState.file.fileId)).toMatchObject({ status: 'clean', scan: { state: 'clean' } })
+  }, { scanFiles: true }))
+
+test.runIf(databaseEnabled)('preserves the previous capture until the replacement passes scanning', { timeout: 20_000 }, () =>
+  withUploadFixture(false, async ({ app, kernel, pool, storage, tenantId, token }) => {
+    let clean = true
+    registerFileScan({ consumers: kernel.events.consumers, storage, async scan(stream) {
+      await new Response(stream).arrayBuffer()
+      return { clean }
+    } })
+    const processor = new EventProcessor(kernel.events.outbox ?? expect.unreachable('Missing outbox'), kernel.events.consumers)
+    async function capture(name: string, previous?: string) {
+      const response = await app.fetch(createRequest(token, 'sign', name, 'image/png', png, previous))
+      expect(response.status).toBe(201)
+      expect(response.headers.get('X-WF-File-Status')).toBe('quarantined')
+      const id = response.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing capture')
+      const [queued] = await pool.query(`
+        SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'file.scan_requested' AND payload->'subject'->>'id' = $2
+      `, [tenantId, id])
+      return { id, scan: () => processor.consume('core.scan-file', queued?.payload ?? expect.unreachable('Missing scan request')) }
+    }
+    const status = async (id: string) => (await pool.query('SELECT status FROM core.files WHERE tenant_id = $1 AND id = $2', [tenantId, id]))[0]?.status
+    const original = await capture('saved.png')
+    await original.scan()
+    expect(await status(original.id)).toBe('clean')
+    const rejected = await capture('rejected.png', original.id)
+    expect(await status(original.id)).toBe('clean')
+    clean = false
+    await rejected.scan()
+    expect(await status(rejected.id)).toBe('rejected')
+    expect(await status(original.id)).toBe('clean')
+    const replacement = await capture('replacement.png', original.id)
+    clean = true
+    await replacement.scan()
+    expect(await status(replacement.id)).toBe('clean')
+    expect(await status(original.id)).toBe('deleted')
+  }, { scanFiles: true }))
 
 test.runIf(databaseEnabled)('finishes and reads files on their original driver after changing the default', { timeout: 20_000 }, () =>
   withUploadFixture(false, async ({ app, createApp, pool, storage, storageRoot, tenantId, token, sessionId }) => {
@@ -196,7 +304,7 @@ test.runIf(databaseEnabled)('finishes and reads files on their original driver a
       expect(await other.driver.head(older.storage_key)).toBeNull()
       expect(await other.driver.head(newer.storage_key)).toEqual({ size: 3 })
     }
-  }, true))
+  }, { cleanupStaging: true }))
 
 test.runIf(databaseEnabled)('retains the editor and published media on their original driver', { timeout: 20_000 }, () =>
   withUploadFixture(false, async ({ app, createApp, pool, storage, storageRoot, tenantId, cookie, csrfToken, formId, token, sessionId }) => {
@@ -383,7 +491,7 @@ test.runIf(databaseEnabled)('removes the duplicate after the canonical upload tr
     const cleanup = createUploadStagingCleanup(database, storage)
     await cleanup(tenantId, record.id)
     expect((await storedUpload(pool, tenantId, id)).staged_deleted_at).toEqual(record.staged_deleted_at)
-  }, true))
+  }, { cleanupStaging: true }))
 
 test.runIf(databaseEnabled)('retains the original until the verified canonical object is present and the queue retries', { timeout: 30_000 }, () =>
   withUploadFixture(false, async ({ app, pool, database, databaseUrl, storage, tenantId, token }) => {

@@ -70,6 +70,7 @@ export { createRespondentDraftRoute } from './services/respondent/session-draft-
 export { createRespondentMediaRoute } from './services/files/respondent-media-route.js'
 export { createFormMediaRoutes } from './services/files/form-media-routes.js'
 export { createFileAccessRoutes } from './services/files/file-access-routes.js'
+export { registerFileScan } from './services/files/file-scan.js'
 export { createRespondentUploadRoutes } from './services/files/upload-routes.js'
 export { createLocalStorage } from './services/files/local-driver.js'
 export { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'

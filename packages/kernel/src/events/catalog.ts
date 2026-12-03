@@ -71,6 +71,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'link.created': accessLink,
   'link.revoked': accessLink,
   'file.uploaded': file,
+  'file.scan_requested': file,
   'file.accepted': file,
   'file.rejected': file,
 }

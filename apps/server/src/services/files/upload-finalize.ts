@@ -49,7 +49,7 @@ function emptyBody(): ReadableStream<Uint8Array> {
   return new ReadableStream({ start(controller) { controller.close() } })
 }
 
-export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>): UploadFinalizer {
+export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>, scanFiles: boolean): UploadFinalizer {
   const { outbox } = kernel.events
   if (!outbox) throw new WfError('server.infrastructure_unavailable', 'Upload completion requires the event outbox')
   return async (tx, respondent, storage, record) => {
@@ -64,6 +64,7 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
     let completed: UploadRecord
     let issue: UploadCompletion['issue']
     let sha256: string | null = null
+    let scan: { readonly state: 'pending' } | null = null
     try {
       const source = uploadSource(storage, record)
       const path = uploadFieldPathSchema.parse(record.metadata.path)
@@ -79,7 +80,8 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
         issue = 'validation.upload_rejected'
         completed = { ...record, mime, size, status: 'rejected' }
       } else {
-        completed = { ...record, mime, size, status: review.action === 'quarantine' ? 'quarantined' : 'clean' }
+        if (scanFiles && review.action !== 'quarantine') scan = { state: 'pending' }
+        completed = { ...record, mime, size, status: review.action === 'quarantine' || scan ? 'quarantined' : 'clean' }
         const body = sanitized?.stream() ?? (size === 0 ? emptyBody() : await storage.driver.get(uploadStagingKey(record)))
         sha256 = await storeCanonicalFile(storage.driver, completed, body)
       }
@@ -89,17 +91,18 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
       completed = { ...record, status: 'rejected' }
     }
     const [saved] = await tx.query(`
-      UPDATE core.files SET mime = $4, size = $5, sha256 = $6, status = $7
+      UPDATE core.files SET mime = $4, size = $5, sha256 = $6, status = $7, scan = $8::jsonb
       WHERE tenant_id = $1 AND id = $2 AND owner_type = 'respondent_session' AND owner_id = $3 AND status = 'uploading' RETURNING id
-    `, [tenantId, record.fileId, ownerId, completed.mime, completed.size, sha256, completed.status])
+    `, [tenantId, record.fileId, ownerId, completed.mime, completed.size, sha256, completed.status, scan])
     if (!saved) throw new WfError('conflict.upload_complete', 'The upload state has changed')
-    if (completed.status === 'clean' || completed.status === 'quarantined') {
+    if (!scan && (completed.status === 'clean' || completed.status === 'quarantined')) {
       const previous = record.metadata.replaceFileId
       if (previous !== undefined) await removeRespondentAttachment(tx, respondent, respondentFileIdSchema.parse(previous))
     }
     const eventData = { ownerType, ownerId, mime: completed.mime, size: completed.size }
     const eventScope = { subject: { type: 'file', id: record.fileId } }
     await events.emit('file.uploaded', eventData, eventScope)
+    if (scan) await events.emit('file.scan_requested', eventData, eventScope)
     if (completed.status === 'clean') await events.emit('file.accepted', eventData, eventScope)
     if (completed.status === 'rejected') await events.emit('file.rejected', eventData, eventScope)
     return { record: completed, ...(issue !== undefined && { issue }) }
