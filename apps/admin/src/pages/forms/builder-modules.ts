@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createRuntimeRegistry } from '@wrongform/renderer'
+import type { SubmissionEditContext } from '@wrongform/sdk'
 import { formBuilderPath, formsPath } from '../../router.js'
 
 const importMap = v.object({ imports: v.record(v.string()) })
@@ -46,10 +47,23 @@ async function loadRuntimeModules(signal: AbortSignal, pathname?: string, plugin
     const module = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : pathname ? url : specifier
     return [{ pluginId, specifier: module }]
   })
+  return registerRuntime(signal, entries)
+}
+
+async function registerRuntime(signal: AbortSignal, entries: readonly { readonly pluginId: string; readonly specifier: string }[]) {
   const loaded = await Promise.all(entries.map(async ({ pluginId, specifier }) => {
     const module: unknown = await import(/* @vite-ignore */ specifier)
     return { pluginId, setup: runtimeModule.parse(module).default }
   }))
   signal.throwIfAborted()
   return createRuntimeRegistry(loaded)
+}
+
+export function loadSubmissionRuntime(signal: AbortSignal, plugins: SubmissionEditContext['plugins']) {
+  const entries = plugins.map(plugin => {
+    if (!runtimeUrl.test(plugin.runtimeUrl)) throw new Error('Invalid published runtime module')
+    const specifier = import.meta.env.DEV ? `/admin/__editor-runtime${plugin.runtimeUrl}` : plugin.runtimeUrl
+    return { pluginId: plugin.id, specifier }
+  })
+  return registerRuntime(signal, entries)
 }

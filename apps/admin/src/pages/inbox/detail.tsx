@@ -13,6 +13,7 @@ import styles from './detail.module.css'
 import { PluginActions } from './plugin-actions.js'
 import { ResponseMetadata } from './response-metadata.js'
 import { ResponseNote } from './response-note.js'
+import { ResponseValues } from './response-values.js'
 
 type MetadataStatuses = SubmissionsPage['form']['statuses']
 
@@ -65,19 +66,23 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
     </header>
     {message && <p className="mx-5 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm sm:mx-7" role="status">{message}</p>}
     <SubmissionContent key={revision} id={item.id} editableStatuses={editableStatuses} canComment={canComment}
-      onNoteAdded={() => setMessage(t('inbox.teamNoteAdded'))} onMetadataSaved={() => {
+      onNoteAdded={() => setMessage(t('inbox.teamNoteAdded'))} onValuesSaved={() => {
+        setMessage(t('inbox.responseValuesSaved'))
+        onActionApplied?.()
+      }} onMetadataSaved={() => {
         setMessage(t('inbox.responseMetadataSaved'))
         onActionApplied?.()
       }} />
   </>
 }
 
-function SubmissionContent({ id, editableStatuses, canComment, onNoteAdded, onMetadataSaved }: {
+function SubmissionContent({ id, editableStatuses, canComment, onNoteAdded, onMetadataSaved, onValuesSaved }: {
   readonly id: string
   readonly editableStatuses: MetadataStatuses | undefined
   readonly canComment: boolean
   readonly onNoteAdded: () => void
   readonly onMetadataSaved: () => void
+  readonly onValuesSaved: () => void
 }) {
   const { t } = useMessages()
   const client = useApi()
@@ -96,6 +101,7 @@ function SubmissionContent({ id, editableStatuses, canComment, onNoteAdded, onMe
       <Tabs.Trigger value="answers">{t('inbox.answers')}</Tabs.Trigger>
       <Tabs.Trigger value="files">{t('inbox.files')}</Tabs.Trigger>
       <Tabs.Trigger value="events">{t('inbox.timeline')}</Tabs.Trigger>
+      {editableStatuses && <Tabs.Trigger value="edit-values">{t('inbox.editResponseValues')}</Tabs.Trigger>}
       {editableStatuses && <Tabs.Trigger value="metadata">{t('inbox.responseMetadata')}</Tabs.Trigger>}
       {showNotifications && <Tabs.Trigger value="notifications">{t('inbox.notifications')}</Tabs.Trigger>}
     </Tabs.List>
@@ -105,6 +111,11 @@ function SubmissionContent({ id, editableStatuses, canComment, onNoteAdded, onMe
       {canComment && <ResponseNote id={id} onAdded={() => { onNoteAdded(); reload() }} />}
       <Timeline detail={detail} />
     </Tabs.Content>
+    {editableStatuses && <Tabs.Content value="edit-values"><ResponseValues id={id} onSaved={() => {
+      setTab('answers')
+      onValuesSaved()
+      reload()
+    }} /></Tabs.Content>}
     {editableStatuses && <Tabs.Content value="metadata"><ResponseMetadata id={id} statuses={editableStatuses} onSaved={() => {
       onMetadataSaved()
       reload()

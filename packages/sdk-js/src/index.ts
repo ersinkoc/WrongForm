@@ -5,7 +5,7 @@ import { checkStructural, formVersionDiffSchema, migrateSchema, responseNoticeSc
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
 import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
-  PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionMetadata,
+  PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
   SubmissionNoteReceipt } from '@wrongform/schema/inbox'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
@@ -61,7 +61,7 @@ export type {
   SubmissionAssignee, SubmissionBulkAction, SubmissionBulkResult, SubmissionBulkUpdate,
   InboxActionDescriptor, InboxActionInput, InboxActionMode, InboxActionResult,
   NotificationDeliveryStatus, SubmissionNotifications, ExportFormat, ResponseExport, ResponseExportRequest, ResponseExportsPage,
-  CreateExportSchedule, PatchExportSchedule, ExportSchedule, ExportSchedulesPage, PatchSubmission, PatchSubmissionMetadata, SubmissionMetadata, CreateSubmissionNote, SubmissionNoteReceipt,
+  CreateExportSchedule, PatchExportSchedule, ExportSchedule, ExportSchedulesPage, PatchSubmission, PatchSubmissionMetadata, SubmissionMetadata, CreateSubmissionNote, SubmissionNoteReceipt, SubmissionEditContext,
 } from '@wrongform/schema/inbox'
 
 export async function parseSubmissionFilter(input: unknown) {
@@ -550,6 +550,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async submissionRevision(id: string, signal?: AbortSignal): Promise<Revision<SubmissionDetail>> {
       const { submissionDetailSchema } = await import('@wrongform/schema/inbox')
       return revision(send(resource('/submissions', id), 'GET', undefined, signal), submissionDetailSchema)
+    },
+    async submissionEditContext(id: string, signal?: AbortSignal): Promise<Revision<SubmissionEditContext>> {
+      const { submissionEditContextSchema } = await import('@wrongform/schema/inbox')
+      return revision(send(resource('/submissions', id) + '/edit-context', 'GET', undefined, signal), submissionEditContextSchema)
     },
     async updateSubmissionMetadata(id: string, input: PatchSubmissionMetadata, etag: string, signal?: AbortSignal): Promise<Revision<SubmissionMetadata>> {
       const { submissionMetadataSchema } = await import('@wrongform/schema/inbox')

@@ -1314,7 +1314,7 @@ interface ThemeTokens {
 
 ### P3-T09 — Admin düzenlemesi, düzeltme isteği, respondent düzenleme
 - [ ] Durum
-- Bağımlılık: P3-T08, P3-T09a1, P3-T09a1b, P3-T09a2a, P3-T09a2b, P3-T09d
+- Bağımlılık: P3-T08, P3-T09a1, P3-T09a1b, P3-T09a2a, P3-T09a2b, P3-T09a2c, P3-T09a2d, P3-T09d
 - Referans: §2.8
 - Dosyalar: `apps/server/src/services/submissions/{edit,request-changes}.ts`, `apps/runtime/src/edit-mode.tsx`
 - İş: düzenleme uçları, değişiklik olayları, düzeltme isteği akışı ve e-postası, `/e/:token` runtime modu, düzenleme penceresi.
@@ -1351,6 +1351,20 @@ interface ThemeTokens {
 - Dosyalar: yanıt değerleri ve geçmiş, gönderim motoru, HTTP, JS SDK, migration ve PostgreSQL senaryosu
 - Kabul kriterleri: Yönetim istemcisi gönderildiği yayınla değerleri doğrular ve geçerli revizyonla kaydeder. Hassas değişiklikler maskelenir. Gizli ve pasif alanlar, eski revizyon ve dosya referansı sınanır.
 - Doğrulama: 39 hedefli SDK, motor ve PostgreSQL testi geçti. PostgreSQL özgün yayın ve kilidi, doğrulama hatasında tek işlemin korunmasını ve maskeli geçmişi gösterdi. 58 tabloyla izolasyon testi geçti. Canlı demoda geçersiz ilçe reddedildi, geçerli adres düzeltmesi göründü ve eski revizyon yeniden kullanılamadı. `pnpm verify --maxWorkers=2` yeşil.
+
+### P3-T09a2c — Çekmecede yayın alanlarını düzenle
+- [x] Durum
+- Bağımlılık: P3-T09a2b, P3-T09a1b
+- Referans: §2.8, `07 §4.6`, ADR 0454
+- Dosyalar: düzenleme bağlamı HTTP ucu, JS SDK, yönetim çekmecesi, renderer ve tarayıcı senaryosu
+- Kabul kriterleri: Yönetim kullanıcısı özgün yayın alanlarını aynı renderer ile düzenler. Kilitli ve ek alanları korunur. Başarılı kayıt yanıtı yeniler ve alan hatası ilgili denetimde görünür.
+- Doğrulama: Altı Chromium testi alan yüklemeyi, kilitleri, alan hatasında odağı ve kaydetmeyi doğruladı. Gerçek PostgreSQL testi düzenleme bağlamında özgün yayını ve revizyonu doğruladı. Canlı Türkçe demoda 390 piksel genişlikte adres değişikliği yanıt ve geçmişte görüldü. Axe ihlali ve yatay taşma görülmedi. `pnpm verify --maxWorkers=2` ile 2054 test geçti, 229 isteğe bağlı test atlandı.
+
+### P3-T09a2d — Düzenleme sırasında dinamik seçenekler
+- [ ] Durum
+- Bağımlılık: P3-T09a2c, P3-T16d3
+- Referans: §2.8, §2.15, ADR 0454
+- Kabul kriterleri: Dinamik seçenek alanı, yanıtın özgün yayını ve güncel yetkisiyle aranabilir. Seçim ve kayıt aynı veri bağlamıyla doğrulanır.
 
 ### P3-T09d — Yanıt geçmişine ekip notu ekleme
 - [x] Durum

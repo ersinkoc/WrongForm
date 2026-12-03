@@ -1,0 +1,113 @@
+import { createPublishedRendererEngine, FormView, useEngineSnapshot } from '@wrongform/renderer'
+import type { FormViewProps } from '@wrongform/renderer'
+import { WrongformApiError } from '@wrongform/sdk'
+import type { FormSchema, Revision, SubmissionEditContext } from '@wrongform/sdk'
+import { Button, Skeleton } from '@wrongform/ui'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { RequestError, useAction, useApi, useResource } from '../../api.js'
+import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
+import type { Message } from '../../i18n.js'
+import { loadSubmissionRuntime } from '../forms/builder-modules.js'
+
+const immutableTypes = new Set(['core-fields/file', 'core-fields/image', 'core-fields/signature', 'core-fields/drawing'])
+const uploads: FormViewProps['uploads'] = { async upload() { throw new Error('Submitted attachments are read only') } }
+const dataSource: FormViewProps['dataSource'] = async () => []
+type EditorRuntime = Awaited<ReturnType<typeof loadSubmissionRuntime>>
+
+function editorSchema({ form, lockedKeys }: SubmissionEditContext): FormSchema {
+  const locked = new Set(lockedKeys)
+  const nodes = Object.fromEntries(Object.entries(form.schema.nodes).map(([id, node]) => {
+    const source = node.props.optionsSource
+    const dynamic = typeof source === 'object' && source !== null && 'kind' in source && (source.kind === 'dataset' || source.kind === 'dataSource')
+    const readonly = 'key' in node && (locked.has(node.key) || immutableTypes.has(node.type) || dynamic)
+    return [id, readonly ? { ...node, logic: { ...node.logic, readonly: true } } : node]
+  }))
+  return { ...form.schema, nodes }
+}
+
+export function ResponseValues({ id, onSaved }: { readonly id: string; readonly onSaved: () => void }) {
+  const { t } = useMessages()
+  const client = useApi()
+  const read = useCallback(async (signal: AbortSignal) => {
+    const record = await client.submissionEditContext(id, signal)
+    return { record, runtime: await loadSubmissionRuntime(signal, record.value.plugins) }
+  }, [client, id])
+  const [resource, reload] = useResource(read)
+  if (resource.kind === 'loading') return <div role="status" aria-label={t('app.loading')}><Skeleton className="h-28 rounded-2xl" /></div>
+  if (resource.kind === 'error') return <div className="grid justify-items-start gap-2">
+    <RequestError error={resource.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
+  </div>
+  const { record, runtime } = resource.value
+  return <PublishedEdit key={record.etag} id={id} record={record} runtime={runtime} onSaved={onSaved} onReload={reload} />
+}
+
+function PublishedEdit({ id, record, runtime, onSaved, onReload }: { readonly id: string; readonly record: Revision<SubmissionEditContext>;
+  readonly runtime: EditorRuntime; readonly onSaved: () => void; readonly onReload: () => void }) {
+  const { t } = useMessages()
+  const context = record.value
+  const schema = useMemo(() => editorSchema(context), [context])
+  const { locale, timezone, nowAnchor } = context.session
+  const renderer = useMemo(() => createPublishedRendererEngine(schema, runtime.engineRegistry, {
+    now: nowAnchor, timezone, locale, form: { id: context.form.id, version: context.form.version, locale, title: context.form.title },
+    link: context.linkContext, session: { id: context.session.id, verified: { email: context.verified.email ?? null, phone: context.verified.phone ?? null } },
+  }, context.values), [context, locale, nowAnchor, runtime, schema, timezone])
+  if (!renderer.engine || renderer.hasUnavailableFields) return <div className="grid justify-items-start gap-2">
+    <p className="m-0 text-sm text-(--wf-color-muted)" role="status">{t('inbox.responseFieldsUnavailable')}</p>
+    <Button variant="secondary" onClick={onReload}>{t('app.retry')}</Button>
+  </div>
+  return <ValuesForm id={id} record={record} runtime={runtime} schema={schema} engine={renderer.engine} onSaved={onSaved} onReload={onReload} />
+}
+
+function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload }: {
+  readonly id: string
+  readonly record: Revision<SubmissionEditContext>
+  readonly runtime: EditorRuntime
+  readonly schema: FormSchema
+  readonly engine: FormViewProps['engine']
+  readonly onSaved: () => void
+  readonly onReload: () => void
+}) {
+  const { t } = useMessages()
+  const client = useApi()
+  const action = useAction()
+  const form = useRef<HTMLFormElement>(null)
+  const original = useRef(engine.getState().values)
+  const current = useEngineSnapshot(engine).values
+  const { locale } = record.value.session
+  const messages = useMemo(() => createAdminI18n(languageOf(locale)), [locale])
+  const translate: FormViewProps['t'] = (key, parameters) => {
+    const values = Object.fromEntries(Object.entries(parameters ?? {}).flatMap(([name, value]) =>
+      typeof value === 'string' || typeof value === 'number' ? [[name, value] as const] : []))
+    return runtime.messages.get(locale)?.get(key) ?? messages.t(key as Message, values)
+  }
+  const values = Object.fromEntries([...new Set([...Object.keys(original.current), ...Object.keys(current)])].flatMap(key => {
+    const value = current[key] ?? null
+    return JSON.stringify(original.current[key] ?? null) === JSON.stringify(value) ? [] : [[key, value] as const]
+  }))
+  const changed = Object.keys(values).length > 0
+  const error = action.error instanceof WrongformApiError ? action.error : undefined
+  const issues = error?.issues
+  const stale = error?.code === 'conflict.stale'
+  useEffect(() => {
+    if (issues?.length) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }, [issues])
+
+  return <form ref={form} noValidate aria-busy={action.busy} className="grid min-w-0 gap-4" onSubmit={event => {
+    event.preventDefault()
+    if (!changed || stale) return
+    void action.run(async () => {
+      await client.updateSubmission(id, { values }, record.etag)
+      onSaved()
+    })
+  }}>
+    <fieldset disabled={action.busy} className="m-0 min-w-0 border-0 p-0">
+      <FormView mode="fill" schema={schema} engine={engine} registry={runtime.fieldRegistry} pageIds={schema.pages.map(page => page.id)}
+        uploads={uploads} dataSource={dataSource} locale={locale} t={translate} {...(issues?.length && { submissionIssues: issues })} />
+    </fieldset>
+    {stale ? <p className="m-0 text-sm text-(--wf-color-danger)" role="alert">{t('inbox.responseStale')}</p> : <RequestError error={action.error} />}
+    <div className="flex flex-wrap justify-end gap-2">
+      {stale && <Button variant="secondary" disabled={action.busy} onClick={onReload}>{t('inbox.reloadResponse')}</Button>}
+      <Button type="submit" disabled={action.busy || !changed || stale}>{t('settings.save')}</Button>
+    </div>
+  </form>
+}

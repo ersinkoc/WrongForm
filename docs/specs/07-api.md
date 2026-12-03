@@ -449,6 +449,7 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | --- | --- |
 | `GET /api/v1/forms/:id/submissions` | `submissions:read` — `?filter&sort&cursor&view` |
 | `GET /api/v1/submissions/:id` | `submissions:read` — değerler, meta, dosyalar, olaylar, belgeler |
+| `GET /api/v1/submissions/:id/edit-context` | `submissions:read` ve `submissions:edit` — özgün yayın, değerler, kilitler, runtime paketleri ve `ETag` |
 | `GET /api/v1/submissions/:id/notifications` | `submissions:read` — alındı e-postası ve ekip teslim özeti |
 | `GET/PATCH /api/v1/tenant/notifications/smtp` | `plugins:manage` — form e-postalarının SMTP ayarı |
 | `PATCH /api/v1/submissions/:id` | `submissions:edit` ve `If-Match` — `{ values?, status?, assigneeId?, tags? }` |
@@ -505,6 +506,8 @@ Gelen kutusunun yanıt ayrıntısındaki Yanıt ayarları sekmesi çalışma ala
 PATCH içindeki `values` üst düzey form alanlarını mevcut yanıtla birleştirir. Sunucu gönderinin yayın sürümüne göre doğrular. Başarıda metadata ve güncel `ETag` döner. Alan değişiklikleri geçmişe yazılır. Hassas alanların önceki ve sonraki değerleri maskelenir. Bkz. [ADR 0453](../adr/0453-admin-response-value-edit.md).
 
 Yanıt notu düz metin kabul eder. Başındaki ve sonundaki boşluklar temizlendikten sonra metin 1 ile 4.000 karakter arasındadır. Yorum izni olan ekip üyesi Geçmiş sekmesinden not ekler. Not, yetkili yanıt okuyucularının zaman çizelgesinde gösterilir. Bkz. [ADR 0452](../adr/0452-response-notes.md).
+
+Düzenleme bağlamı `{ form, values, session, lockedKeys, linkContext, verified, plugins }` ve `ETag` döndürür. `form` özgün yayını, `session` zaman ve dil bağlamını taşır. Yönetim çekmecesi bu bağlamla yayın bileşenlerini açar ve sunucunun alan hatalarını gösterir. Bkz. [ADR 0454](../adr/0454-response-value-editor.md).
 
 Bildirim özeti `{ receipt, team }` döner. `receipt` tek teslim durumu veya `null`, `team` durum başına `{ status, count }` dizisidir. Durumlar `queued`, `retry_wait`, `sent`, `skipped`, `dead` ve önceki teslimler için `finished` olabilir. Bkz. [ADR 0388](../adr/0388-submission-notification-summary.md).
 

@@ -88,6 +88,21 @@ const submissionPatch = v.strictObject({ ...metadataPatchFields, values: v.recor
 export const patchSubmissionSchema: v.Schema<v.infer<typeof submissionPatch>, unknown, unknown> = submissionPatch
   .refine(input => Object.keys(input).length > 0, 'Choose at least one response change.')
 export type PatchSubmission = v.infer<typeof patchSubmissionSchema>
+export const submissionEditPluginSchema = v.strictObject({
+  id: pluginIdSchema, version: v.string(),
+  runtimeUrl: v.string().regex(/^\/_plugins\/[a-z][a-z0-9-]{1,39}\/[A-Za-z0-9.+-]+\/runtime\.js(?:\?v=[A-Za-z0-9_-]{43})?$/u),
+  integrity: v.string(),
+})
+type EditContextValue = null | string | number | boolean | readonly EditContextValue[] | { readonly [key: string]: EditContextValue }
+export const submissionEditContextSchema = v.strictObject({
+  form: v.strictObject({ id: formIdSchema, versionId: versionIdSchema, version: v.number().int().positive(), title: v.string(), schema: formSchema }),
+  session: v.strictObject({ id: v.string(), nowAnchor: v.iso.datetime(), locale: v.string(), timezone: v.string() }),
+  values: v.record(v.json<unknown>()), lockedKeys: v.array(v.string()),
+  linkContext: v.strictObject({ prefill: v.record(v.json<EditContextValue>()), url: v.record(v.string()) }),
+  verified: v.strictObject({ email: v.string().exactOptional(), phone: v.string().exactOptional() }),
+  plugins: v.array(submissionEditPluginSchema),
+})
+export type SubmissionEditContext = v.infer<typeof submissionEditContextSchema>
 export const patchSubmissionMetadataSchema: v.Schema<v.infer<typeof submissionMetadataPatch>, unknown, unknown> = submissionMetadataPatch
   .refine(input => Object.keys(input).length > 0, 'Choose at least one response setting.')
 export const submissionMetadataSchema = submissionSummarySchema.pick({ id: true, status: true, assigneeId: true, tags: true, updatedAt: true })

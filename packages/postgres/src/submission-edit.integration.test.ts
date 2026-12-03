@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionMetadataRoute,
+import { createHttpApp, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionEditContextRoute, createSubmissionMetadataRoute,
   identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -55,7 +55,7 @@ runInPostgres('revalidates edited values against their original publication and 
       const sessions = createIdentitySessions(database, { masterKey })
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: [createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database)] })
+        routes: [createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database), createSubmissionEditContextRoute(kernel)] })
       const path = `https://forms.example.test/api/v1/submissions/${id}`
       const read = () => app.fetch(new Request(path, { headers: { cookie } }))
       const patch = (tag: string, values: object, status = 'in_review') => app.fetch(new Request(path, {
@@ -63,6 +63,11 @@ runInPostgres('revalidates edited values against their original publication and 
         body: JSON.stringify({ values, status }),
       }))
       const tag = (await read()).headers.get('etag') ?? expect.unreachable('Missing fixture revision')
+      const context = await app.fetch(new Request(path + '/edit-context', { headers: { cookie } }))
+      expect(context.status).toBe(200)
+      expect(context.headers.get('etag')).toBe(tag)
+      expect(await context.json()).toMatchObject({ form: { id: formId, versionId: oldVersion }, lockedKeys: ['locked'],
+        session: { locale: 'en', nowAnchor: '2026-03-16T12:15:00.000Z' }, values: { original: 'Before' } })
       expect((await patch(tag, { original: null })).status).toBe(422)
       expect(await (await read()).json()).toMatchObject({ status: 'new', values: { original: 'Before' } })
       const update = await patch(tag, { original: '  After  ', secret: 'private after', locked: 'client overwrite', hidden: 'client hidden',

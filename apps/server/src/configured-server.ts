@@ -44,7 +44,7 @@ import { createSubmissionBulkRoute } from './services/submissions/bulk.js'
 import { createSubmissionAssigneesRoute } from './services/submissions/assignees.js'
 import { createResponseNoticeReader } from './services/submissions/response-notices.js'
 import { createSubmissionDetailRoute } from './services/submissions/detail.js'
-import { createSubmissionMetadataRoute } from './services/submissions/edit.js'
+import { createSubmissionEditContextRoute, createSubmissionMetadataRoute } from './services/submissions/edit.js'
 import { createSubmissionNoteRoute } from './services/submissions/notes.js'
 import { createInboxActionRoutes } from './services/submissions/inbox-actions.js'
 import { createSubmissionListRoute } from './services/submissions/list.js'
@@ -390,7 +390,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel),
           ...createFormRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
-          createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
+          createSubmissionEditContextRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
           createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel),
           ...createSavedViewRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,
             platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }), ...createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),
