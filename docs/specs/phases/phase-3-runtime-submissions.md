@@ -203,6 +203,7 @@ interface ExportFormatDef {
 - JSON: `{ columns: [{ key, label }], rows: [...] }`. Satır yalnız seçilen anahtarları içerir ve eksik değer `null` taşır. Başlıklar seçilen dil, birincil dil, İngilizce ve kolon anahtarı sırasıyla çözülür. Bkz. [ADR 0428](../../adr/0428-streamed-export-formats.md).
 - XLSX: kendi minimal OOXML yazıcımız, paylaşılan metinler, tarih ve sayı biçimleri, birden çok sayfa. ZIP kapsayıcı kayıtları kendi yazıcımızdan, Deflate akışı `ctx.exports.deflateRaw` cephesinden gelir. Küçük merkez dizin klasik alan genişliğini kullanır. Bkz. [ADR 0429](../../adr/0429-streamed-zip-archive.md), [ADR 0430](../../adr/0430-compact-zip-directory.md).
 - XLSX sayfası isteğe bağlı `date` ve `datetime` kolon biçimlerini uygular. Tarih-saat UTC olarak kaydedilir. Sayılar ve onay değerleri tipli hücrelerdir. Excel'in sayı kesinliğini aşan değerler metin olarak korunur. Paylaşılan metin sözlüğü sınırlıdır. Ek tablolar, XLSX içinde ek sayfalara ve CSV arşivinde `tables/` dosyalarına yazılır. Bkz. [ADR 0431](../../adr/0431-streamed-xlsx-tables.md).
+- ZIP ekleri yalnız seçilen yanıtın uygun alanlarından, temiz ve özeti doğrulanmış özel dosya olarak okunur. `export.row` ana ve ek tabloya yazılacak hücreleri görür. Bkz. [ADR 0439](../../adr/0439-export-attachments-and-rows.md).
 - Repeat satırları kendi yayınındaki anahtar ve 1 tabanlı öğe yolu ile eşlenir. `rows` kipinde her öğe kendi satırına gider. `tables` kipinde her repeat kendi tablosunda yanıt kimliği ve sıra bilgisiyle yazılır. Bkz. [ADR 0434](../../adr/0434-repeat-export-projections.md).
 - Akış (streaming): satırlar 1.000’lik sayfalarla artan yanıt numarasından okunur. Repeat tabloları bir salt okunur tenant anlık görüntüsünü paylaşır. Bellek kullanımı satır sayısından bağımsızdır. Bkz. [ADR 0436](../../adr/0436-export-read-snapshot.md).
 - Biçim eklentisi aynı tenant için etkin olmalıdır. Çıktı özel geçici dosyada tamamlanır, uzunluğu ölçülür ve veritabanı okuması kapandıktan sonra SHA-256 hesabıyla özel depoya akar. Bkz. [ADR 0437](../../adr/0437-private-export-staging.md).
@@ -1431,7 +1432,7 @@ interface ThemeTokens {
 - Doğrulama: 57 tablolu gerçek PostgreSQL izolasyon testi, yayın ve dosya referanslarıyla durum geçişini sınadı. On migration ve şema testi geçti. `pnpm verify --maxWorkers=2` 2029 başarılı, 223 isteğe bağlı test atlandı.
 
 ### P3-T10c2b — Yanıt seçimi ve özel çıktı işi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c2b1, P3-T10c2b2
 - Referans: §2.9, `06 §6`, `07 §4.6`
 - Dosyalar: `apps/server/src/services/exports/*`, iş kaydı ve PostgreSQL senaryoları
@@ -1446,7 +1447,7 @@ interface ThemeTokens {
 - Doğrulama: Gerçek PostgreSQL’de 1.001 eşleşme iki sayfada okundu. İlk sayfadan sonraki durum değişikliği aynı okuma anını etkilemedi. Sonraki işlem yeni durumu gördü. Seçili kimlik, eski yayın, repeat tablosu ve hassas filtre sınandı. Üç gelen kutusu regresyonu geçti. `pnpm verify --maxWorkers=2` 2030 başarılı, 224 isteğe bağlı test atlandı.
 
 ### P3-T10c2b2 — Dosya yazımı ve tekrar güvenli export işi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c2b2a, P3-T10c2b2b
 - Referans: §2.9, `06 §6`, `07 §4.6`
 - Dosyalar: export servisleri, iş birleştirme ve PostgreSQL iş senaryoları
@@ -1461,7 +1462,7 @@ interface ThemeTokens {
 - Doğrulama: Üç özel hazırlık testi boyut, SHA-256, hata ve iptali sınadı. Gerçek PostgreSQL ve yerel depo senaryosu, eklentiyi tenant kapsamından seçti ve özel dosya aktarımının okuma işlemi kapandıktan sonra başladığını doğruladı. `pnpm verify --maxWorkers=2` 2033 başarılı, 224 isteğe bağlı test atlandı.
 
 ### P3-T10c2b2b — Kuyruk, dosya eki ve durum birleştirme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c2b2b1, P3-T10c2b2b2
 - Referans: §2.9, `06 §5, §6`, `07 §4.6`
 - Dosyalar: export servisleri, iş yapılandırması, çekirdek biçim dağıtımı ve PostgreSQL senaryoları
@@ -1476,11 +1477,12 @@ interface ThemeTokens {
 - Doğrulama: Gerçek PostgreSQL ve pg-boss, çift teslim, 1.000 kaynak yanıt ilerlemesi, yetki iptali, tek kalıcı dosya ve tekrar hakkı biten işin hata kuyruğunu sınadı. Ayrı API ve worker açılış testi geçti. `pnpm verify --maxWorkers=2` 2033 başarılı, 225 isteğe bağlı test atlandı.
 
 ### P3-T10c2b2b2 — Arşiv ekleri, satır hook'u ve biçim dağıtımı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c2b2b1
-- Referans: §2.9, `06 §5`, `07 §4.6`
+- Referans: §2.9, `06 §5`, `07 §4.6`, ADR 0439
 - Dosyalar: export servisleri, `exports-core` dağıtımı ve PostgreSQL senaryoları
 - Kabul kriterleri: ZIP etkin, temiz ve hassas olmayan yanıt eklerini alır. `export.row` yalnız dışa aktarılacak kolon ve hücreleri görür. Çekirdek biçim dağıtımı kurulumla gelir.
+- Doğrulama: Paketlenmiş ZIP, PostgreSQL ve yerel özel depo üzerinde uygun tek eki aldı. Hassas, karantinadaki, farklı yanıta ait ve bozuk ekler sınandı. Etkin hook sadece seçilen sayısal kolonu aldı ve yanlış hücre sayısında özgün satır yazıldı. Gerçek demo kurulumu ve iş tekrar testi geçti. Üretim dağıtımında eklenti paketi ve manifest doğrulandı. `pnpm verify --maxWorkers=2` 2033 başarılı, 226 isteğe bağlı test atlandı.
 
 ### P3-T10c2c — Export uçları, bildirim ve gelen kutusu denetimleri
 - [ ] Durum

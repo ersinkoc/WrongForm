@@ -45,6 +45,8 @@ export class HookPipeline {
     this.#handlers.set(name, registered.sort((left, right) => left.priority - right.priority))
   }
 
+  has(name: HookName): boolean { return this.#handlers.has(name) }
+
   unregisterPlugin(pluginId: string): void {
     for (const [name, group] of this.#handlers) {
       const remaining = group.filter(registration => registration.owner.id !== pluginId)

@@ -73,6 +73,12 @@
       "trust": "core",
       "permissions": []
     },
+    "exports-core": {
+      "package": "@wrongform/plugin-exports-core",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "locale-en": {
       "package": "@wrongform/plugin-locale-en",
       "version": "0.2.0",

@@ -224,6 +224,8 @@ ctx.hooks.on('submission.beforeSave', async (input, h) => {
 - `ctx.hooks.on` setup sırasında ilgili `hooks:<ad>` bildirimi ve kurulum onayı gerektirir. Eklenti başarısız olduğunda, durduğunda veya yenilendiğinde kendi kayıtları kaldırılır.
 - `form.ops.beforeApply` girdisindeki `form`, `{ id, workspaceId, draftRev, schema }` taşır. `ops` listesi `{ opId, op }` zarfları içerir. Hook, mevcut kimlikler ve sıra korunarak op gövdelerini güncelleyebilir. Sunucu dönüşü doğrular ve geçersiz sonuç yazımı geri alır.
 
+`export.row` girdisi çıktı kolonu ve ona karşılık gelen JSON hücreleriyle sınırlıdır. `form` nesnesinde `id`, `workspaceId` ve `versionId` bulunur. Ana ve ek tablolardaki hücre dönüşü kolon sayısını korur. Bkz. [ADR 0439](../adr/0439-export-attachments-and-rows.md).
+
 ### 5.2 Katalog
 
 | Hook | Girdi → Çıktı | failMode | Faz |

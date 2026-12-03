@@ -10,6 +10,7 @@ import { projectedFields } from './submission-fields.js'
 type FileReference = v.infer<typeof fileRefSchema>
 const fileRow = fileRefSchema.extend({ path: uploadFieldPathSchema })
 const uploadTypes = new Set(['core-fields/file', 'core-fields/image', 'core-fields/signature', 'core-fields/drawing'])
+export function isSubmissionFileField(type: string): boolean { return uploadTypes.has(type) }
 
 function invalidFile(path: ValuePath): never {
   const code = 'validation.submission_file'
@@ -31,7 +32,7 @@ function includesFileReference(value: unknown): boolean {
 function references(respondent: StoredRespondent, values: Readonly<Record<string, unknown>>) {
   const files = new Map<string, { readonly ref: FileReference; readonly path: ValuePath }>()
   for (const { node, path, value } of projectedFields(respondent.form.schema, values)) {
-    if (!uploadTypes.has(node.type)) {
+    if (!isSubmissionFileField(node.type)) {
       if (includesFileReference(value)) return invalidFile(path)
       continue
     }

@@ -19,6 +19,7 @@
     "@wrongform/plugin-core-fields": "workspace:*",
     "@wrongform/plugin-core-functions": "workspace:*",
     "@wrongform/plugin-core-validators": "workspace:*",
+    "@wrongform/plugin-exports-core": "workspace:*",
     "@wrongform/plugin-locale-en": "workspace:*",
     "@wrongform/plugin-locale-tr": "workspace:*",
     "@wrongform/plugin-notify-sms-netgsm": "workspace:*",

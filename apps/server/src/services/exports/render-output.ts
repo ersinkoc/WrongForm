@@ -1,16 +1,20 @@
 import { WfError } from '@wrongform/kernel'
-import type { DatabasePools, ExportRow, SqlExecutor, StorageDriver, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, ExportRow, WrongformKernel } from '@wrongform/kernel'
 import { storeCanonicalFile } from '../files/canonical-file.js'
+import type { UploadStorageSelection } from '../files/upload-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { prepareExportSelection } from './response-selection.js'
+import { applyExportRowHook } from './row-hook.js'
 import { stageExport } from './staging.js'
 
-type ExportKernel = Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
+type FormatKernel = Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
+type ExportKernel = FormatKernel & Partial<Pick<WrongformKernel, 'hooks' | 'requests'>>
+type Installations = Awaited<ReturnType<typeof effectivePluginInstallations>>
 type SelectionInput = Parameters<typeof prepareExportSelection>[2]
 
-export async function resolveExportFormat(tx: SqlExecutor, kernel: ExportKernel, tenantId: string, name: string) {
+export function resolveExportFormat(kernel: FormatKernel, installations: Installations, name: string) {
   const formats = 'exports-core'
-  const installation = (await effectivePluginInstallations(tx, tenantId)).get(formats)
+  const installation = installations.get(formats)
   const format = kernel.registries.exports.get(`${formats}/${name}`)
   if (!format || !installation || !kernel.isCurrentPlugin?.(formats, installation.candidate)) {
     throw new WfError('plugin.unavailable', 'The export format is unavailable')
@@ -23,31 +27,44 @@ interface ExportRenderInput extends SelectionInput {
   readonly storageKey: string
   readonly signal: AbortSignal
   readonly bom?: boolean
+  readonly includeFiles?: boolean
 }
 
-export function renderResponseExport(database: Pick<DatabasePools, 'withTenant'>, kernel: ExportKernel, driver: StorageDriver, input: ExportRenderInput) {
+export function renderResponseExport(database: Pick<DatabasePools, 'withTenant'>, kernel: ExportKernel, storage: UploadStorageSelection, input: ExportRenderInput) {
   const { signal, tenantId, storageKey, locale } = input
+  if (input.includeFiles && input.format !== 'zip') throw new WfError('validation.export_files', 'Choose ZIP to include attachments')
   return stageExport(signal, out => database.withTenant(tenantId, async tx => {
-    const format = await resolveExportFormat(tx, kernel, tenantId, input.format)
+    const installations = await effectivePluginInstallations(tx, tenantId)
+    const format = resolveExportFormat(kernel, installations, input.format)
     let processedCount = 0
-    const selection = await prepareExportSelection(tx, kernel, { ...input, async onPage(count) {
-      signal.throwIfAborted()
-      processedCount = count
-      await input.onPage?.(count)
-    } })
+    const selection = await prepareExportSelection(tx, kernel, {
+      ...input, installations, ...(input.includeFiles && { attachmentStorage: storage }),
+      async onPage(count) {
+        signal.throwIfAborted()
+        processedCount = count
+        await input.onPage?.(count)
+      },
+    })
+    const hooks = kernel.hooks
+    const requestId = kernel.requests?.current()?.requestId
+    const output = hooks?.has('export.row') ? applyExportRowHook(selection, hooks,
+      new Set([...installations].flatMap(([id, entry]) => kernel.isCurrentPlugin?.(id, entry.candidate) ? [id] : [])),
+      { ...input, ...(requestId && { requestId }) }) : selection
     let rowCount = 0
     async function* countRows(): AsyncGenerator<ExportRow> {
-      for await (const row of selection.rows) {
+      for await (const row of output.rows) {
         signal.throwIfAborted()
         rowCount++
         yield row
       }
     }
-    await format.write({ ...selection, rows: countRows(), locale, options: { bom: input.bom === true } }, out)
+    await format.write({
+      ...output, ...(selection.files && { files: selection.files }), rows: countRows(), locale, options: { bom: input.bom === true },
+    }, out)
     return { rowCount, processedCount, mime: format.mime, extension: format.extension }
   }, { snapshot: true }), async ({ body, size, result }) => {
-    const sha256 = await storeCanonicalFile(driver, { storageKey, size, mime: result.mime }, body)
-    if ((await driver.head(storageKey))?.size !== size) throw new Error('The complete export is unavailable in private storage')
+    const sha256 = await storeCanonicalFile(storage.driver, { storageKey, size, mime: result.mime }, body)
+    if ((await storage.driver.head(storageKey))?.size !== size) throw new Error('The complete export is unavailable in private storage')
     signal.throwIfAborted()
     return { ...result, size, sha256 }
   })

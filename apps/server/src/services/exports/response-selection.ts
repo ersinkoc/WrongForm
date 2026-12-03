@@ -1,13 +1,15 @@
 import { v } from '@oxog/vld'
 import type { Cond, QueryField } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
-import type { SqlExecutor, SqlParameter, WrongformKernel } from '@wrongform/kernel'
+import type { ExportFile, SqlExecutor, SqlParameter, WrongformKernel } from '@wrongform/kernel'
 import { engineFields } from '../builder-catalog/contributions.js'
+import type { UploadStorageSelection } from '../files/upload-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { readSubmissionPublication } from '../submissions/query-catalog.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from '../submissions/query-compiler.js'
 import { submissionQueryFields } from '../submissions/query-fields.js'
 import { serializeSubmissionSummary, submissionSummaryColumns, submissionSummaryRow } from '../submissions/submission-record.js'
+import { exportAttachments } from './attachments.js'
 import { compileExportPublication } from './projection.js'
 import { createExportTables } from './repeat.js'
 import type { ExportTables } from './repeat.js'
@@ -22,6 +24,8 @@ interface SelectionInput {
   readonly ids?: readonly string[]
   readonly query: { readonly filter?: Cond; readonly columns?: readonly QueryField[] }
   readonly repeat?: 'rows' | 'tables'
+  readonly attachmentStorage?: UploadStorageSelection
+  readonly installations?: Awaited<ReturnType<typeof effectivePluginInstallations>>
   readonly signal?: AbortSignal
   readonly onPage?: (read: number) => void | Promise<void>
 }
@@ -29,8 +33,9 @@ interface SelectionInput {
 type SelectionKernel = Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
 const submissionRow = submissionSummaryRow.extend({ values: v.record(v.string(), v.unknown()) })
 const pageSize = 1000
+interface PreparedExport extends ExportTables { readonly files?: AsyncIterable<ExportFile> }
 
-export async function prepareExportSelection(tx: SqlExecutor, kernel: SelectionKernel, input: SelectionInput): Promise<ExportTables> {
+export async function prepareExportSelection(tx: SqlExecutor, kernel: SelectionKernel, input: SelectionInput): Promise<PreparedExport> {
   const { tenantId, formId, workspaceId, versionId, latestNumber, locale, ids, query, repeat } = input
   await setSubmissionQueryTimeout(tx)
   const [form] = await tx.query(`
@@ -41,7 +46,7 @@ export async function prepareExportSelection(tx: SqlExecutor, kernel: SelectionK
   `, [tenantId, formId, workspaceId])
   if (!form) throw new WfError('forms.not_found', 'The form was not found')
 
-  const installations = await effectivePluginInstallations(tx, tenantId)
+  const installations = input.installations ?? await effectivePluginInstallations(tx, tenantId)
   const current = await readSubmissionPublication(tx, kernel, tenantId, formId, versionId, installations)
   const publication = compileExportPublication(current.schema, current.fields, locale)
   const allowedFields = new Set([...publication.fields.values()].map(({ node }) => node.key))
@@ -57,7 +62,7 @@ export async function prepareExportSelection(tx: SqlExecutor, kernel: SelectionK
   async function* read(onPage?: SelectionInput['onPage']) {
     let last = 0
     let count = 0
-    let previous = { id: versionId, publication }
+    let previous = { id: versionId, publication, schema: current.schema }
     for (;;) {
       input.signal?.throwIfAborted()
       const page = await tx.query(`
@@ -72,13 +77,13 @@ export async function prepareExportSelection(tx: SqlExecutor, kernel: SelectionK
         const { values, ...summary } = submissionRow.parse(raw)
         last = summary.number
         if (summary.versionId !== previous.id) {
-          if (summary.versionId === versionId) previous = { id: versionId, publication }
+          if (summary.versionId === versionId) previous = { id: versionId, publication, schema: current.schema }
           else {
             const old = await readSubmissionPublication(tx, kernel, tenantId, formId, summary.versionId, installations)
-            previous = { id: summary.versionId, publication: compileExportPublication(old.schema, old.fields, locale) }
+            previous = { id: summary.versionId, publication: compileExportPublication(old.schema, old.fields, locale), schema: old.schema }
           }
         }
-        yield { values, summary: serializeSubmissionSummary(summary), publication: previous.publication }
+        yield { values, summary: serializeSubmissionSummary(summary), publication: previous.publication, schema: previous.schema }
       }
       count += page.length
       if (page.length > 0) await onPage?.(count)
@@ -86,5 +91,8 @@ export async function prepareExportSelection(tx: SqlExecutor, kernel: SelectionK
     }
   }
   const options = { ...(query.columns && { columns: query.columns }), ...(repeat && { repeat }) }
-  return createExportTables(publication, read, options, () => read(input.onPage))
+  const output = createExportTables(publication, read, options, () => read(input.onPage))
+  return input.attachmentStorage
+    ? { ...output, files: exportAttachments(tx, tenantId, input.attachmentStorage, publication, read(), input.signal) }
+    : output
 }

@@ -501,6 +501,9 @@ importers:
       '@wrongform/plugin-core-validators':
         specifier: workspace:*
         version: link:../plugins/core-validators
+      '@wrongform/plugin-exports-core':
+        specifier: workspace:*
+        version: link:../plugins/exports-core
       '@wrongform/plugin-locale-en':
         specifier: workspace:*
         version: link:../plugins/locale-en

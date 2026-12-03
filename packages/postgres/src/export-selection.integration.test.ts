@@ -100,12 +100,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports repeatable res
       })
       const options = { ...input, latestNumber: 1, format: 'csv', signal: new AbortController().signal,
         storageKey: `t/${tenantId}/2026/12/${newId('fil')}` }
-      await expect(renderResponseExport(measuredDatabase, kernel, driver, options)).rejects.toMatchObject({ code: 'plugin.unavailable' })
+      await expect(renderResponseExport(measuredDatabase, kernel, { name: 'local', driver }, options)).rejects.toMatchObject({ code: 'plugin.unavailable' })
       await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
         VALUES ('exports-core', '0.1.0', 'core', '{}', 'installed', 'fixture-writer')`)
       await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'exports-core',true)", [tenantId])
       const csv = '1,Title 1\r\n'
-      await expect(renderResponseExport(measuredDatabase, kernel, driver, options)).resolves.toEqual({
+      await expect(renderResponseExport(measuredDatabase, kernel, { name: 'local', driver }, options)).resolves.toEqual({
         size: Buffer.byteLength(csv), sha256: createHash('sha256').update(csv).digest('hex'), rowCount: 1, processedCount: 1, mime: 'text/csv', extension: 'csv',
       })
       expect(await new Response(await driver.get(options.storageKey)).text()).toBe(csv)

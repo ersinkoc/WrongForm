@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { newId, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
-import type { UploadStorage } from '../files/upload-records.js'
+import type { UploadStorageSelection } from '../files/upload-records.js'
 import type { FormScope } from '../forms/form-access.js'
 import { exportFormatSchema, exportJobPayload, exportQuerySchema } from './export-query.js'
 import type { ExportJobPayload } from './export-query.js'
@@ -12,7 +12,7 @@ type JobKernel = Pick<WrongformKernel, 'events' | 'registries' | 'isCurrentPlugi
 interface ExportJobOptions {
   readonly database: DatabasePools
   readonly kernel: JobKernel
-  readonly storage: UploadStorage | undefined
+  readonly storage: UploadStorageSelection | undefined
   readonly progress: boolean
   readonly now?: () => Date
   readonly report: (stage: 'cleanup') => void
@@ -30,7 +30,7 @@ function finalFailure(error: unknown): string | undefined {
   const { code } = error
   switch (code) {
     case 'auth.forbidden': case 'tenant.suspended': case 'tenant.not_found': case 'forms.not_found':
-    case 'plugin.unavailable': case 'validation.export_columns': case 'validation.submission_query':
+    case 'plugin.unavailable': case 'validation.export_files': case 'validation.export_columns': case 'validation.submission_query':
       return code
   }
 }
@@ -93,10 +93,10 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
         `, [tenantId, exportId, fileId, count]))
         if (!current.length) throw new WfError('export.stale_attempt', 'A different execution owns this export')
       }
-      const { ids, repeat, bom } = record.query
-      const output = await kernel.requests.run({ ...scope, permissions: access.permissions }, () => renderResponseExport(database, kernel, storage.driver, {
+      const { ids, repeat, bom, includeFiles } = record.query
+      const output = await kernel.requests.run({ ...scope, permissions: access.permissions }, () => renderResponseExport(database, kernel, storage, {
         ...record, tenantId, workspaceId: access.workspaceId, signal, storageKey, onPage,
-        ...(ids && { ids }), ...(repeat && { repeat }), ...(bom !== undefined && { bom }),
+        ...(ids && { ids }), ...(repeat && { repeat }), ...(bom !== undefined && { bom }), ...(includeFiles !== undefined && { includeFiles }),
       }))
       signal.throwIfAborted()
       const completedAt = now()
