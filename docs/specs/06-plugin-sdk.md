@@ -531,6 +531,7 @@ Engine'in salt okunur `standardFunctions` kataloğu hem `@wrongform/plugin-sdk` 
 | `jobs` | İş tanımlamak |
 | `secrets` | Manifest'te tanımlı sırları okumak |
 | `audit:capture` | Çekirdek olaylarının denetim kaydını açmak (sadece doğrulanmış ve onaylı `trust: core`) |
+| `webhooks:deliver` | Genel HTTPS webhook taşıması (yalnız `webhooks` çekirdek eklentisi) |
 | `tenants:iterate` | Tenant bağlamı dışında çalışıp tenant'lar arasında gezinmek (sadece `trust: core`) |
 
 Host izinlerinde küçük harfli DNS adları ve başta tek `*.` kabul edilir. Hook adları ve event desenleri noktayla ayrılan bileşenlerden oluşur. Event desenlerinde `*` tam bir bileşen olarak kullanılabilir. İzin bildirimindeki bir kayıt yetki onayı yerine geçmez.
@@ -540,6 +541,8 @@ Platform admin eklentiyi kurarken izin listesini görür ve onaylar. Sürüm gü
 Kernel, yetkili bir işlem için eklentinin bildirimi ile kurulum kaydındaki onayı birlikte arar.
 
 `ctx.net.fetch` yalnız manifestte bildirilen ve kurulumda onaylanan host'lara HTTP veya HTTPS gönderir. Yıldızlı kapsam ana alanı kapsamaz. DNS sonuçlarının tamamı genel adres olmalıdır. Bağlantı seçilen IP'ye kurulur ve HTTP Host ile TLS adı URL'den korunur. Her yönlendirmede izin ve DNS yeniden kontrol edilir.
+
+`ctx.webhookTransport.post(endpoint, delivery, signal)` tenant bağlamı ister. Yalnız `webhooks` çekirdek eklentisi ve onaylı `webhooks:deliver` izni ile açılır. Belirli bir HTTPS hedefine en fazla 1 MiB JSON gövde ve protokol başlıklarını iletir. Yönlendirme reddedilir. Yanıttan HTTP durumu ve geçen süre döner. Bkz. [ADR 0393](../adr/0393-public-webhook-transport.md).
 
 Yönlendirme varsayılan olarak en çok beş kez izlenir. `manual` ara cevabı döndürür, `error` yönlendirmeyi reddeder. Origin değiştiğinde çağıranın başlıkları aktarılmaz. GET'e dönüşen istek gövdesi atılır. Tekrar okunamayan gövdeyle yönlendirme reddedilir. Yanıt en çok 10 MiB olarak okunur ve varsayılan 10 saniyelik zaman sınırı DNS, yönlendirmeler ve okunmayı kapsar. Sıkıştırma istenmez ve sınır taşınan gövde baytlarına uygulanır.
 

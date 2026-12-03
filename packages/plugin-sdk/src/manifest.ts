@@ -15,7 +15,7 @@ export type PluginPermission =
   | `hooks:${HookName}` | `events:subscribe:${string}` | `network:${string}`
   | 'storage:own' | 'forms:read' | 'submissions:read' | 'submissions:write'
   | 'files:read' | 'files:write' | 'documents:generate' | 'notify:send' | 'ai:invoke'
-  | 'http:routes' | 'jobs' | 'secrets' | 'tenants:iterate' | 'audit:capture'
+  | 'http:routes' | 'jobs' | 'secrets' | 'tenants:iterate' | 'audit:capture' | 'webhooks:deliver'
   | 'identity:passwords' | 'identity:totp' | 'identity:magic-links'
 
 export interface PluginSecretDefinition {

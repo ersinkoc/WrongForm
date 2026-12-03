@@ -94,6 +94,19 @@ export interface PluginNetContext {
   fetch(url: string, init?: RequestInit & { readonly timeoutMs?: number; readonly stream?: boolean }): Promise<Response>
 }
 
+export interface WebhookPost {
+  readonly webhookId: string
+  readonly deliveryId: string
+  readonly eventType: string
+  readonly timestamp: string
+  readonly signature: string
+  readonly body: string
+}
+
+export interface PluginWebhookTransport {
+  post(endpoint: string, delivery: WebhookPost, signal?: AbortSignal): Promise<{ readonly status: number; readonly elapsedMs: number }>
+}
+
 export type SqlValue = EventData | Date | Uint8Array | bigint
 export type SqlRow = Readonly<Record<string, unknown>>
 export type SqlTag = (parts: TemplateStringsArray, ...values: readonly SqlValue[]) => Promise<readonly SqlRow[]>

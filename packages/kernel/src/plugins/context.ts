@@ -1,6 +1,6 @@
 import type {
   AiProviderDef, AuthProviderDef, ClamAvScan, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
-  PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, StorageDriver, TotpProvider,
+  PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, PluginWebhookTransport, StorageDriver, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { InboxActionDef, ServerContext as PluginServerContext } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
@@ -14,6 +14,7 @@ import type { RegistryCatalog, RegistryName } from '../registry/catalog.js'
 import type { Contribution, Registry } from '../registry/registry.js'
 import { createSafeFetch } from '../security/safe-fetch.js'
 import type { SecretStore } from '../security/secrets.js'
+import { createWebhookTransport } from '../security/webhook-transport.js'
 import type { ServiceRegistry } from '../services/registry.js'
 import type { PluginConfigurations } from './config.js'
 import { bindInboxAction } from './inbox-actions.js'
@@ -62,6 +63,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly audit?: PluginAuditContext
   readonly http?: PluginHttpContext
   readonly net?: PluginNetContext
+  readonly webhookTransport?: PluginWebhookTransport
   readonly jobs?: PluginJobContext
   readonly secrets?: PluginSecretContext
   readonly config?: PluginConfigContext
@@ -334,6 +336,7 @@ export function createServerContext(
   const approvedHosts = manifest.permissions.filter((permission: string) => permission.startsWith('network:') && allows(permission))
     .map((permission: string) => permission.slice('network:'.length))
   const safeFetch = approvedHosts.length === 0 ? undefined : createSafeFetch(approvedHosts)
+  const webhookTransport = id === 'webhooks' && requests && allows('webhooks:deliver') && createWebhookTransport()
   const target: ServerContext = {
     log: createPluginLogger(options.logWriter, requests, id, requireActive),
     ...(safeFetch && { net: Object.freeze<PluginNetContext>({
@@ -342,6 +345,15 @@ export function createServerContext(
         const response = await safeFetch(url, init)
         requireActive()
         return response
+      },
+    }) }),
+    ...(webhookTransport && { webhookTransport: Object.freeze<PluginWebhookTransport>({
+      async post(endpoint, delivery, signal) {
+        requireActive()
+        if (!requests.current()?.tenantId) throw new WfError('plugin.permission_denied', 'Webhook delivery requires a tenant scope')
+        const result = await webhookTransport.post(endpoint, delivery, signal)
+        requireActive()
+        return result
       },
     }) }),
     ...contributions,

@@ -222,7 +222,7 @@ interface NotifyMessage { template: string; locale: string; data: Record<string,
 
 ### 2.11 Webhook'lar (`webhooks` eklentisi)
 
-Tenant webhook'ları `submission.*`, `file.*`, `form.published` (+ Faz 4/6 event'leri) için. Teslim formatı `07 §5`. Teslimat log'u, yeniden gönderme, 10 ardışık `dead` sonrası webhook otomatik `disabled` + owner'a e-posta. `webhook.beforeDeliver` hook'u. Hedef URL'ler `safeFetch` ile (özel ağlara teslim yasak; self-hosted kurulumda platform admin `security.webhookAllowPrivate` ile açabilir).
+Tenant webhook'ları `submission.*`, `file.*`, `form.published` (+ Faz 4/6 event'leri) için. Teslim formatı `07 §5`. Teslimat log'u, yeniden gönderme, 10 ardışık `dead` sonrası webhook otomatik `disabled` + owner'a e-posta. `webhook.beforeDeliver` hook'u. Çekirdek taşıma cephesi HTTPS ve genel IP adresleri kullanır. Özel ağ istisnasının tasarımı insan onayı gerektirir. Bkz. [ADR 0393](../../adr/0393-public-webhook-transport.md) ve [ADR 0394](../../adr/0394-private-webhook-origins.md).
 
 ### 2.12 Temalar
 
@@ -1428,7 +1428,7 @@ interface ThemeTokens {
 
 ### P3-T12 — Webhook'lar
 - [ ] Durum
-- Bağımlılık: P3-T12a, P3-T12b, P3-T12c
+- Bağımlılık: P3-T12a, P3-T12b, P3-T12c, P3-T12d
 - Referans: §2.11, `07 §5`
 - Dosyalar: `plugins/webhooks/*`, `apps/admin/src/pages/settings/webhooks/*`, `packages/sdk-js/src/webhooks.ts`
 - İş: webhook CRUD, abonelik, imza, teslim ve retry, log ve yeniden gönderme UI'ı, otomatik devre dışı bırakma, SDK doğrulama yardımcısı.
@@ -1444,10 +1444,32 @@ interface ThemeTokens {
 
 ### P3-T12b — Eklenti aboneliği ve güvenli teslim
 - [ ] Durum
-- Bağımlılık: P3-T12a
+- Bağımlılık: P3-T12b1, P3-T12b2, P3-T12b3
 - Referans: §2.11, `07 §5`, `06 §6.2`
 - Dosyalar: `plugins/webhooks/*`, gereken SDK ve sunucu bileşimi, teslim entegrasyon testleri
 - Kabul kriterleri: Tenant kapsamlı endpoint ve abonelik yönetimi, kuyruk teslimi, güvenli hedef kontrolü, imza, deneme geçmişi ve yeniden gönderme çalışır.
+
+### P3-T12b1 — Genel HTTPS webhook taşıması
+- [x] Durum
+- Bağımlılık: P3-T12a
+- Referans: §2.11, `06 §9`, `07 §5`, ADR 0393
+- Dosyalar: çekirdek webhook taşıması, `packages/plugin-sdk/src/*`, yetki ve güvenli ağ testleri
+- Kabul kriterleri: Yalnız onaylı çekirdek webhook eklentisi sabit POST gönderim biçimi kullanabilir. DNS sonucu yalnız genel adreslerden oluşur, seçilen IP bağlantıya sabitlenir ve yönlendirme takip edilmez.
+- Doğrulama: Yetki ve tenant bağlamı, bağlantı IP'si, JSON başlıkları, gövde sınırı ve yanıt akışının kapanması sınandı. Özel DNS yanıtlarda bağlantı açılmadı. 307 yönlendirmesi izlenmedi.
+
+### P3-T12b2 — Webhook uç noktası ve olay kaydı
+- [ ] Durum
+- Bağımlılık: P3-T12b1
+- Referans: §2.11, `07 §5`, `03 §6`
+- Dosyalar: webhook tabloları, eklenti kapsamı ve yönetim API'si
+- Kabul kriterleri: Tenant endpoint ve form aboneliğini yönetir. İmza anahtarı şifreli saklanır. Olay projeksiyonu, dış teslim verilerini izinli olay alanlarıyla sınırlar.
+
+### P3-T12b3 — Kuyruk, tekrar ve teslim geçmişi
+- [ ] Durum
+- Bağımlılık: P3-T12b2
+- Referans: §2.11, `06 §6.2`, `07 §5`
+- Dosyalar: webhook eklentisi, iş ve olay dağıtımı, PostgreSQL entegrasyonu
+- Kabul kriterleri: 500 alan teslim yeniden denenir, durum ve denemeler kaydedilir. Tekrar isteği ayrı izlenir. Art arda on nihai hata endpoint'i durdurur ve sahibini bilgilendirir.
 
 ### P3-T12c — Webhook yönetim ekranı
 - [ ] Durum
@@ -1455,6 +1477,12 @@ interface ThemeTokens {
 - Referans: §2.11, `07 §5`
 - Dosyalar: `apps/admin/src/pages/settings/webhooks/*`, SDK istemci yöntemleri ve admin çevirileri
 - Kabul kriterleri: Yetkili kullanıcı endpoint ayarlarını, teslim listesini, hata durumunu ve yeniden gönderimi klavyeyle yönetir.
+
+### P3-T12d — Özel ağda yetkili webhook hedefleri
+- [?] Durum
+- Bağımlılık: P3-T12b1
+- Referans: §2.11, ADR 0394
+- Kabul kriterleri: İzin verilirse kurulum operatörü yalnız belirli HTTPS origin ve IP çiftlerine özel ağ teslimini açabilir.
 
 ### P3-T13 — Temalar
 - [ ] Durum

@@ -195,3 +195,37 @@ test('binds inbox actions to supplied parameters and the active plugin context',
   revoke()
   await expect(action.execute(['sub_example'], { owner: 'Example' })).rejects.toMatchObject({ code: 'plugin.permission_denied' })
 })
+
+test('exposes webhook transport only to the approved core webhook plugin in a tenant scope', async () => {
+  const requests = new RequestContextStore()
+  const registries = createRegistryCatalog(() => new Set())
+  const services = new ServiceRegistry()
+  const webhook = parsePluginManifest({ ...manifest, id: 'webhooks', trust: 'core', permissions: ['webhooks:deliver'] })
+  const approvedPermissions = new Set(['webhooks:deliver'])
+  const authorized = createServerContext(webhook, registries, services, { requests, approvedPermissions })
+  const transport = authorized.context.webhookTransport ?? expect.unreachable('Missing webhook transport')
+  const input = {
+    webhookId: 'whk_' + '1'.repeat(26), deliveryId: 'dlv_' + '2'.repeat(26),
+    timestamp: '1773663300', signature: 'v1=' + 'a'.repeat(64), eventType: 'form.published', body: '{}',
+  }
+  for (const [source, approvals] of [
+    [{ ...webhook, trust: 'platform' as const }, approvedPermissions],
+    [{ ...webhook, id: 'different-core' }, approvedPermissions],
+    [webhook, new Set<string>()],
+  ] as const) {
+    const { context } = createServerContext(source, registries, services, { requests, approvedPermissions: approvals })
+    expect(() => context.webhookTransport).toThrow(denied)
+  }
+  await expect(transport.post('https://receiver.example.test', input)).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  const scope = {
+    tenantId: 'tenant', requestId: 'job', actor: { kind: 'system' as const }, locale: 'en', now: new Date(),
+    permissions: { tenant: new Set<string>(), workspaces: new Map() },
+  }
+  await expect(requests.run(scope, () => transport.post('http://receiver.example.test', input))).rejects.toMatchObject({
+    code: 'validation.webhook_endpoint',
+  })
+  authorized.revoke()
+  await expect(requests.run(scope, () => transport.post('https://receiver.example.test', input))).rejects.toMatchObject({
+    code: 'plugin.permission_denied',
+  })
+})
