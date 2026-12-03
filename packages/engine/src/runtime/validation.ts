@@ -85,12 +85,16 @@ function paramsFor(field: ValidationField, rule: ValidationRef, index: number): 
   ]))
 }
 
+export function emptyField(field: ValidationField): boolean {
+  return field.definition?.isEmpty?.(field.value, field.props) ?? isEmpty(field.value)
+}
+
 export function validateField(field: ValidationField, registry: EngineRegistry): ValidatedField {
   if (!field.visible || !field.enabled) return { issues: [] }
   const issues: FormIssue[] = []
   const { path, definition } = field
   try {
-    const empty = definition?.isEmpty?.(field.value, field.props) ?? isEmpty(field.value)
+    const empty = emptyField(field)
     if (empty && field.required) return { issues: [issue('core.required', path)] }
     let value: unknown = field.value
     if (!empty) {

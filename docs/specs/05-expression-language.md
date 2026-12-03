@@ -293,7 +293,7 @@ Mantık grafiği için analiz, yapısal denetim geçerse ifade sorunlarıyla ber
 - İstemci, parametre değerleri değiştiğinde (300 ms debounce) `POST /api/public/v1/sessions/:id/remote-validate` çağırır; sonuç `$remote.<id>` olarak duruma yazılır: `{ status: 'pending' | 'done' | 'error', valid: boolean | null, data: record | null }`. Bkz. [ADR 0330](../adr/0330-runtime-remote-validation.md).
 - Engine `$remote` değerini sadece **okur**; ifadelerde kullanılabilir (`$remote.mernis.valid == true`).
 - Uzak doğrulama rotası istenen yol ve kuralı oturumun yayınına bağlar. Yayımlanan sabitler korunur ve tarayıcıdaki geçici sonuç gönderim kanıtı sayılmaz. Bkz. [ADR 0328](../adr/0328-respondent-remote-validator-api.md).
-- Gönderimde sunucu tüm uzak validator'ları yeniden çalıştırır (önbellek: aynı parametre hash'i için oturum boyunca 10 dk).
+- Gönderimde motor, güncel rotası üzerindeki ilk dolu, görünür ve etkin alanın bekleyen katkı isteğini seçer. Aynı alanın seçenek kaynağı kuraldan önce karşılanır. Sunucu sonucu uygular ve motor rotasını tekrar hesaplar. Tamamlanmış, parametreleri ve değeri hâlâ eşleşen doğrulama yeniden istenmez. Bkz. [ADR 0363](../adr/0363-submit-contribution-replay.md).
 
 `getRemoteRequest` alanın etkin değerini ve çözülmüş parametreleri verir. Asenkron çağıran, aynı isteği `setRemote` ile geri verir. Uyuşmayan sonuç uygulanmaz. Değer veya parametre değişince önceki sonuç temizlenir. `$remote` en yakın satırda geçerli sonuçları kısa validator adıyla sunar. Aynı satırda bir ad birden çok alanda kullanılıyorsa alan kendi sonucunu görür. Diğer ifadelerde belirsiz kısa ad `null` olur. Aktif bir uzak kuralın sonucu bekliyorsa veya başarısızsa gönderim hata döndürür. Yayımlanan özel doğrulama mesajı geçersiz sonuca uygulanır. Bekleme ve bağlantı hatası ortak durum mesajlarını kullanır.
 
@@ -346,5 +346,7 @@ interface NodeState {
   value: unknown; options?: Option[]; issues: Issue[]
 }
 ```
+
+Sunucu gönderimini başlatan `@wrongform/engine/submission` girişi, `createSubmissionFormEngine` üzerinden aynı motoru gönderim modunda açar ve `getPendingSubmissionContribution()` işlevini ekler. Tarayıcı ana girişi ağ isteği seçimini taşımaz.
 
 Engine'in tarayıcı paketi < 25 KB gzip olmalıdır. CI, `pnpm build` sonrasında `pnpm size:engine` ile küçültülmüş ESM'i ölçer. Standart kütüphane bu pakete dahildir. Paylaşılan schema ve vld modülleri ile alan tipi eklentileri ayrı yüklenir.

@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
-import { analyzeForm, createFormEngine } from '@wrongform/engine'
+import { analyzeForm } from '@wrongform/engine'
 import type { EngineRegistry, EngineValidator, ExprFunctionDef } from '@wrongform/engine'
+import { createSubmissionFormEngine } from '@wrongform/engine/submission'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields } from '../builder-catalog/contributions.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
@@ -59,8 +60,8 @@ export function createSubmissionEngine({ form, session, verified }: StoredRespon
   const locked = Object.fromEntries(session.lockedKeys.map(key => [
     key, Object.hasOwn(session.initialValues, key) ? session.initialValues[key] ?? null : null,
   ]))
-  return createFormEngine({
-    schema, registry, analysis: analysis.data, mode: 'submission',
+  return createSubmissionFormEngine({
+    schema, registry, analysis: analysis.data,
     initialValues: { ...values, ...locked },
     context: {
       now: session.nowAnchor.toISOString(), timezone, locale: session.locale,

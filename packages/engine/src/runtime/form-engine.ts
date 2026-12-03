@@ -98,6 +98,10 @@ export interface FormEngine {
 }
 
 export function createFormEngine(input: FormEngineInput): FormEngine {
+  return setupFormEngine(input).engine
+}
+
+export function setupFormEngine(input: FormEngineInput) {
   const cells = new FormCells(input)
   const navigation = new Navigation(input.schema, input.analysis, page => cells.isPageVisible(page),
     (expression, budget) => cells.evaluate(expression, undefined, undefined, budget))
@@ -148,7 +152,7 @@ export function createFormEngine(input: FormEngineInput): FormEngine {
     for (const id of changes.nodes) issues.delete(id)
     return publish(changes)
   }
-  return {
+  const engine: FormEngine = {
     getState() {
       const state = cells.getState()
       return {
@@ -203,4 +207,5 @@ export function createFormEngine(input: FormEngineInput): FormEngine {
       return () => { listeners.delete(listener) }
     },
   }
+  return { engine, cells, navigation }
 }

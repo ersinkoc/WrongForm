@@ -6,6 +6,7 @@ import { analyzeForm } from '../analysis/analyze-form.js'
 import type { EngineFieldDefinition } from '../analysis/analyze-form.js'
 import { exampleSchema } from '../fixtures/example.js'
 import { standardFunctions } from '../stdlib/index.js'
+import { createSubmissionFormEngine } from '../submission.js'
 import { createFormEngine } from './form-engine.js'
 import type { FormEngineInput } from './form-engine.js'
 import type { FieldValidationContext } from './validation.js'
@@ -21,12 +22,16 @@ const fields = new Map<string, EngineFieldDefinition>([
   ['test/file', { exprType: 'file', valueSchema: () => fileRefSchema }],
 ])
 
-function engine(schema: FormSchema, overrides?: Partial<FormEngineInput>) {
+function engineInput(schema: FormSchema, overrides?: Partial<FormEngineInput>): FormEngineInput {
   const registry = overrides?.registry ?? { fields, functions }
   const analysis = analyzeForm(schema, registry)
   if (!analysis.success) throw new Error(JSON.stringify(analysis.error))
-  return createFormEngine({ schema, analysis: analysis.data, registry,
-    context: { now: '2026-11-29T22:30:00Z', timezone: 'Europe/Istanbul', locale: 'tr' }, ...overrides })
+  return { schema, analysis: analysis.data, registry,
+    context: { now: '2026-11-29T22:30:00Z', timezone: 'Europe/Istanbul', locale: 'tr' }, ...overrides }
+}
+
+function engine(schema: FormSchema, overrides?: Partial<FormEngineInput>) {
+  return createFormEngine(engineInput(schema, overrides))
 }
 
 function node(id: Node['id'], key: string, logic: Node['logic'] = {}): FieldNode {
@@ -190,4 +195,68 @@ test('text interpolation uses the repeat row, fallback locale and injected print
   expect(formEngine.interpolate({ tr: 'Ad {{ $index + 1 }} {{ $item.name }}' }, ['children', 1])).toBe('Ad 2 Ada')
   expect(formEngine.interpolate({ en: '{{ $page }} / {{ $pages }} {{ $submission.number }} {{ [1, 2] }} {{ )) }}' }))
     .toBe('3 / 4 WF-21 [1,2] ')
+})
+
+test('resolves pending options before the current field validator and recomputes the reachable route', () => {
+  const rule = { id: 'fixture/check', params: { answer: { $expr: 'choice' } } } as const
+  const schema = form([
+    { ...node('nd_01', 'choice'), type: 'core-fields/radio', validations: [rule],
+      props: { optionsSource: { kind: 'dataSource', id: 'fixture/options', params: { region: '"east"' } } } },
+    { ...node('nd_02', 'hidden', { visible: 'false' }), validations: [{ id: 'fixture/check' }] },
+    { ...node('nd_03', 'disabled', { enabled: 'false' }), validations: [{ id: 'fixture/check' }] },
+    { ...node('nd_04', 'optional'), validations: [{ id: 'fixture/check' }] },
+    { ...node('nd_05', 'branch'), validations: [{ id: 'fixture/check' }] },
+    { ...node('nd_06', 'conditional'), validations: [{ id: 'fixture/check', when: 'false' }] },
+    { id: 'nd_07', kind: 'repeat', key: 'rows', type: 'core-fields/repeat', typeVersion: 1,
+      layout: { span: 12 }, props: { min: 0, max: 2, count: '1' }, children: ['nd_08'] },
+    { ...node('nd_08', 'accepted'), validations: [{ id: 'fixture/check', params: { answer: { $expr: '$item.accepted' } } }] },
+  ], [
+    { id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04'],
+      next: [{ when: '$remote.check.valid == true', goto: 'pg_03' }] },
+    { id: 'pg_02', children: ['nd_05'], next: [{ when: 'true', goto: '$submit' }] },
+    { id: 'pg_03', children: ['nd_06', 'nd_07'] },
+  ])
+  const runner = createSubmissionFormEngine(engineInput(schema, {
+    registry: { fields, functions, remoteValidators: new Set(['fixture/check']) },
+    initialValues: { choice: 'ankara', hidden: 'hidden', disabled: 'disabled', branch: 'old route', conditional: 'no rule',
+      rows: [{ accepted: 'first' }, { accepted: 'ignored' }] },
+  }))
+  const pending = runner.getPendingSubmissionContribution()
+  expect(pending).toEqual({ kind: 'options', path: ['choice'],
+    request: { kind: 'dataSource', id: 'fixture/options', params: { region: 'east' } } })
+  if (pending?.kind !== 'options' || pending.request.kind !== 'dataSource') throw new Error('Expected data source request')
+  runner.setOptions(pending.path, { ...pending.request, options: [{ value: 'ankara', label: { en: 'Ankara' } }] })
+
+  const check = runner.getPendingSubmissionContribution()
+  expect(check).toEqual({ kind: 'remote',
+    request: { path: ['choice'], validatorId: 'fixture/check', value: 'ankara', params: { answer: 'ankara' } } })
+  if (check?.kind !== 'remote') throw new Error('Expected validation request')
+  runner.setRemote(check.request.validatorId, check.request.path, { status: 'done', valid: true, data: null }, check.request)
+
+  const row = runner.getPendingSubmissionContribution()
+  expect(row).toEqual({ kind: 'remote',
+    request: { path: ['rows', 0, 'accepted'], validatorId: 'fixture/check', value: 'first', params: { answer: 'first' } } })
+  if (row?.kind !== 'remote') throw new Error('Expected row validation request')
+  runner.setRemote(row.request.validatorId, row.request.path, { status: 'done', valid: true, data: null }, row.request)
+  expect(runner.getPendingSubmissionContribution()).toBeUndefined()
+  expect(runner.collectSubmission().data).toEqual({ choice: 'ankara', optional: null, conditional: 'no rule', rows: [{ accepted: 'first' }] })
+})
+
+test('requests remote validation again only when a resolved parameter or answer changes', () => {
+  const schema = form([
+    node('nd_01', 'region'),
+    { ...node('nd_02', 'answer'), validations: [{ id: 'fixture/check', params: { region: { $expr: 'region' } } }] },
+  ], [{ id: 'pg_01', children: ['nd_01', 'nd_02'] }])
+  const runner = createSubmissionFormEngine(engineInput(schema, { registry: { fields, functions, remoteValidators: new Set(['fixture/check']) },
+    initialValues: { region: 'east', answer: 'done' } }))
+  const first = runner.getPendingSubmissionContribution()
+  if (first?.kind !== 'remote') throw new Error('Expected validation request')
+  runner.setRemote(first.request.validatorId, first.request.path, { status: 'error', valid: null, data: null }, first.request)
+  expect(runner.getPendingSubmissionContribution()).toBeUndefined()
+  expect(runner.collectSubmission().error).toContainEqual({ path: ['answer'], code: 'core.remote_error', message: 'core.remote_error' })
+  runner.setValue(['region'], 'west')
+  runner.setRemote(first.request.validatorId, first.request.path, { status: 'done', valid: true, data: null }, first.request)
+  expect(runner.getPendingSubmissionContribution()).toEqual({ kind: 'remote', request: {
+    path: ['answer'], validatorId: 'fixture/check', value: 'done', params: { region: 'west' },
+  } })
 })

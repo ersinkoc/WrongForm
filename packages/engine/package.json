@@ -8,10 +8,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./submission": {
+      "types": "./dist/submission.d.ts",
+      "import": "./dist/submission.js"
     }
   },
   "scripts": {
-    "build": "tsup src/index.ts --format esm --platform browser --minify --dts --clean",
+    "build": "tsup src/index.ts --format esm --platform browser --minify --dts --clean && tsup src/submission.ts --format esm --platform browser --minify --dts",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src test",
     "test": "vitest run --root ../.. packages/engine"
