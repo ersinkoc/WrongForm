@@ -1411,11 +1411,12 @@ interface ThemeTokens {
 - Doğrulama: Yerel HTTP sunucusu OTP ve bildirim gövdesini, Basic kimlik doğrulamayı ve iki sağlayıcı hatasını sınadı. Eklenti uyumluluk denetimi ve `pnpm verify` geçti.
 
 ### P3-T11d2 — Netgsm SMS kanalı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T11b
 - Referans: §2.10, `06 §9`, ADR 0391
 - Dosyalar: `plugins/notify-sms-netgsm/*`, workspace kilit dosyası
 - Kabul kriterleri: Netgsm v3 token, OTP ve bildirim istekleri sahte HTTP sunucusunda doğrulanır. Token yenilemesi eşzamanlı çağrılarda tekilleştirilir. Yalnız geçerli sağlayıcı kabulü başarılı sayılır.
+- Doğrulama: Yerel sunucu eşzamanlı token kullanımını, ayrı OTP ve bildirim uçlarını, reddedilen token yenilemesini ve yalnız güvenli hata alanlarının yazıldığını doğruladı.
 
 ### P3-T11d3 — Kurulumdan form SMS doğrulaması
 - [ ] Durum
