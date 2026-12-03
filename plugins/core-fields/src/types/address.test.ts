@@ -1,3 +1,4 @@
+import type { FieldNode } from '@wrongform/plugin-sdk/client'
 import { localeFieldData } from '@wrongform/plugin-sdk/client'
 import { expect, test } from 'vitest'
 import { addressField, addressPart, availableAddresses, editAddress } from './address.js'
@@ -62,4 +63,20 @@ test('validates structured addresses with the same pinned choices and preserves 
     { code: 'core-fields.address_option', path: ['region'] }, { code: 'core-fields.address_option', path: ['city'] },
   ])
   expect(validate({ region: 'İstanbul', city: 'Kadıköy' })).toEqual([])
+})
+
+
+test('exports every address component without changing stored region codes or legacy text', () => {
+  const node: FieldNode = { id: 'nd_address', kind: 'field', type: 'core-fields/address', typeVersion: 1, key: 'postal',
+    layout: { span: 12 }, props, label: { en: 'Office', tr: 'Ofis' } }
+  const columns = addressField.export?.columns(node, props)
+  expect(columns?.map(({ suffix }) => suffix)).toEqual(['line1', 'line2', 'city', 'region', 'postalCode', 'country', 'extra'])
+  expect(columns?.find(column => column.suffix === 'region')?.label.tr).toBe('Ofis · İl/bölge')
+  expect(addressField.export?.cells({ country: 'TR', line1: 'Örnek Sokak', city: '34-kadikoy', region: '34',
+    postalCode: '34710', extra: { neighborhood: 'Örnek Mahalle' } }, props, 'tr')).toEqual([
+    'Örnek Sokak', null, '34-kadikoy', '34', '34710', 'TR', '{"neighborhood":"Örnek Mahalle"}',
+  ])
+  expect(addressField.export?.cells({ country: 'TR', line1: 'Örnek Sokak', city: 'Kadıköy', region: 'İstanbul' }, props, 'tr'))
+    .toEqual(['Örnek Sokak', null, 'Kadıköy', 'İstanbul', null, 'TR', null])
+  expect(addressField.export?.cells(undefined, props, 'tr')).toEqual(Array.from({ length: 7 }, () => null))
 })

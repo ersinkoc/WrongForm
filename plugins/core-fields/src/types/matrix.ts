@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { defineFieldType } from '@wrongform/plugin-sdk/client'
 import type { Option } from '@wrongform/plugin-sdk/client'
 import { staticChoiceList } from './choice.js'
+import { exportComponentLabel } from './export-label.js'
 
 const rows: Option[] = [
   { value: 'row-1', label: { en: 'Row 1', tr: 'Satır 1' } },
@@ -35,8 +36,13 @@ export const matrixField = defineFieldType<MatrixProps, MatrixValue>({
   normalize: raw => rawMatrix.safeParse(raw).data ?? null,
   isEmpty: value => !value || !Object.keys(value).length,
   export: {
-    columns: node => [{ suffix: '', label: node.label ?? { en: node.key } }],
-    cells: value => [value ? JSON.stringify(value) : null],
+    columns: (node, props) => props.rows.map(({ value, label }) => ({
+      suffix: `row.${value}`, label: exportComponentLabel(node, label, value),
+    })),
+    cells: (value, props) => props.rows.map(({ value: key }) => {
+      const answer = value && Object.hasOwn(value, key) ? value[key] : undefined
+      return Array.isArray(answer) ? JSON.stringify(answer) : answer ?? null
+    }),
   },
   ai: { description: 'Answer several rows using the same options.', propsHint: 'Give rows and columns stable keys and distinct labels.' },
 })

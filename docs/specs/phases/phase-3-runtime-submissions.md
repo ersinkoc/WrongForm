@@ -196,7 +196,9 @@ interface ExportFormatDef {
 }
 ```
 
-- Kolonlar: sabit meta kolonları + her alan tipinin `export.columns` (ör. adres → 5 kolon, matrix → satır başına kolon); repeat'ler için iki seçenek: "her öğe ayrı satır" veya "ayrı sayfa/ayrı dosya" (XLSX'te ayrı sayfa, CSV'de ayrı dosya + ZIP).
+- Kolonlar: sabit meta kolonları + her alan tipinin `export.columns` (adres bileşenleri ayrı kolon, seçim matrisi satır başına kolon); repeat'ler için iki seçenek: "her öğe ayrı satır" veya "ayrı sayfa/ayrı dosya" (XLSX'te ayrı sayfa, CSV'de ayrı dosya + ZIP).
+- Adres kolonları sokak, ek adres satırı, ilçe/şehir, il/bölge, posta kodu, ülke ve ek bileşenleri taşır. Matris kolonları yayın şemasındaki satır sırasını kullanır. Bkz. [ADR 0432](../../adr/0432-address-matrix-export-columns.md).
+- Kolon planı seçilen yayındaki alan kimliklerini kullanır. Eski cevap, kendi yayınındaki aynı düğüm kimliğinin alan anahtarından okunur. Hassas değerler tablo planına girmez. Bkz. [ADR 0433](../../adr/0433-published-export-columns.md).
 - CSV: RFC 4180 ve UTF-8, isteğe bağlı `options.bom`. Boşluklardan sonraki ilk karakter `=`, `+`, `-` veya `@` ise metin hücresinin başına `'` eklenir. Sayı değerleri sayı olarak yazılır.
 - JSON: `{ columns: [{ key, label }], rows: [...] }`. Satır yalnız seçilen anahtarları içerir ve eksik değer `null` taşır. Başlıklar seçilen dil, birincil dil, İngilizce ve kolon anahtarı sırasıyla çözülür. Bkz. [ADR 0428](../../adr/0428-streamed-export-formats.md).
 - XLSX: kendi minimal OOXML yazıcımız, paylaşılan metinler, tarih ve sayı biçimleri, birden çok sayfa. ZIP kapsayıcı kayıtları kendi yazıcımızdan, Deflate akışı `ctx.exports.deflateRaw` cephesinden gelir. Küçük merkez dizin klasik alan genişliğini kullanır. Bkz. [ADR 0429](../../adr/0429-streamed-zip-archive.md), [ADR 0430](../../adr/0430-compact-zip-directory.md).
@@ -1370,10 +1372,57 @@ interface ThemeTokens {
 
 ### P3-T10c — Yetkili dışa aktarma işleri ve arayüzü
 - [ ] Durum
-- Bağımlılık: P3-T08, P3-T10b
+- Bağımlılık: P3-T10c1, P3-T10c2, P3-T10c3
 - Referans: §2.9, `07 §4.6`
 - Dosyalar: `apps/server/src/services/exports/*`, HTTP ve yönetim kontrolleri
 - Kabul kriterleri: Yetkili kullanıcı seçili kapsamı ve kolonları dışa aktarır. Repeat stratejisi, özel dosya bağlantısı, ilerleme, teslim bildirimi ve zamanlama gerçek PostgreSQL ile sınanır.
+
+### P3-T10c1 — Form şemasından dışa aktarma tablosu
+- [ ] Durum
+- Bağımlılık: P3-T10c1a, P3-T10c1b
+- Referans: §2.9, `06 §7`
+- Kabul kriterleri: Yayımlanmış şemadan kararlı kolonlar çıkar. Alan eklentilerinin katkıları, tarih biçimleri ve repeat tablo stratejileri korunur.
+
+### P3-T10c1a — Adres ve seçim matrisi dışa aktarma katkıları
+- [x] Durum
+- Bağımlılık: P3-T10b
+- Referans: §2.9, `06 §7`, ADR 0432
+- Dosyalar: `plugins/core-fields/src/types/{address,matrix}.ts` ve alan testleri
+- Kabul kriterleri: Adresin temel bileşenleri, ülke ve ek alanlar kararlı kolonlara gider. Matrisin her yapılandırılmış satırı ayrı kolon olur. Boş, çok seçimli, yerelleştirilmiş ve eski değerler sınanır.
+- Doğrulama: Yedi hedefli test, paket uygunluğu ve paketlenmiş sunucu katkıları geçti. `pnpm verify --maxWorkers=2` 2024 başarılı, 223 isteğe bağlı test atlandı.
+
+### P3-T10c1b — Sürüm uyumlu kolon ve repeat eşlemesi
+- [ ] Durum
+- Bağımlılık: P3-T10c1b1, P3-T10c1b2
+- Referans: §2.9, `04 §5`, `06 §7`
+- Dosyalar: `apps/server/src/services/exports/*`
+- Kabul kriterleri: Sabit meta ve alan kolonları seçilebilir. Eski cevaplar kendi form sürümlerinden okunur. Repeat öğeleri üst yanıtla ilişkilendirilerek aynı satır grubuna veya ayrı tabloya gider.
+
+### P3-T10c1b1 — Yayın sürümünden seçili kolonları doldur
+- [ ] Durum
+- Bağımlılık: P3-T10c1a, P3-T08e1a
+- Referans: §2.9, `04 §5`, `06 §7`, ADR 0433
+- Dosyalar: `apps/server/src/services/exports/projection.ts` ve yayın eşleme testleri
+- Kabul kriterleri: Seçili meta ve alan anahtarları kararlı sırada genişletilir. Eski cevap yeniden adlandırılmış alanla düğüm kimliğinden eşleşir. Yerine eklenen alan başka düğümün değerini almaz. Hassas ve bilinmeyen kolonlar seçilemez.
+
+### P3-T10c1b2 — Repeat öğelerinden satır ve ek tablo üret
+- [ ] Durum
+- Bağımlılık: P3-T10c1b1
+- Referans: §2.9, `04 §5`
+- Dosyalar: `apps/server/src/services/exports/*`, repeat çıktı testleri
+- Kabul kriterleri: Yanıt kimliği ve öğe sırası korunur. Repeat öğeleri ana satır grubu veya ayrı tablo olarak yazılır. Boş, kardeş ve iç içe repeat alanları sınanır.
+
+### P3-T10c2 — Export işi, HTTP ve yönetim kontrolleri
+- [ ] Durum
+- Bağımlılık: P3-T08, P3-T10c1
+- Referans: §2.9, `03`, `07 §4.6`
+- Kabul kriterleri: Yetkili iş sayfalı okur, özel dosyaya yazar, ilerlemeyi ve hazır durumu kullanıcıya gösterir. Gerçek yetki, izolasyon ve tekrar koşulları sınanır.
+
+### P3-T10c3 — Zamanlanmış export ve çıktı yaşam döngüsü
+- [ ] Durum
+- Bağımlılık: P3-T10c2
+- Referans: §2.9, `06 §6`
+- Kabul kriterleri: Zamanlanmış export kayıtlı sorgu ve güncel yetkiyle çalışır. İndirme süresi ve onaylı saklama politikası uygulanır.
 
 ### P3-T11 — Bildirimler
 - [x] Durum

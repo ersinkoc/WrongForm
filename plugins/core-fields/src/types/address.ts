@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import { addressMetadata, addressSchema, defineFieldType, matchSafePattern, resolveText } from '@wrongform/plugin-sdk/client'
 import type { Address, AddressChoices, FieldData } from '@wrongform/plugin-sdk/client'
+import { exportComponentLabel } from './export-label.js'
 
 const countryCode = v.string().regex(/^[A-Z]{2}$/u)
 const propsSchema = v.strictObject({
@@ -9,6 +10,15 @@ const propsSchema = v.strictObject({
   useAddressOptions: v.boolean().exactOptional(),
 })
 const parts = ['line1', 'line2', 'city', 'region', 'postalCode'] as const
+const exportParts = [
+  { key: 'line1', label: { en: 'Street address', tr: 'Sokak adresi' } },
+  { key: 'line2', label: { en: 'Address line 2', tr: 'Ek adres satırı' } },
+  { key: 'city', label: { en: 'City or district', tr: 'İlçe/şehir' } },
+  { key: 'region', label: { en: 'State or region', tr: 'İl/bölge' } },
+  { key: 'postalCode', label: { en: 'Postal code', tr: 'Posta kodu' } },
+  { key: 'country', label: { en: 'Country', tr: 'Ülke' } },
+  { key: 'extra', label: { en: 'Additional address components', tr: 'Ek adres bileşenleri' } },
+] as const
 type AddressPart = typeof parts[number]
 export type AddressProps = v.infer<typeof propsSchema>
 
@@ -100,6 +110,14 @@ export const addressField = defineFieldType<AddressProps, Address>({
         : [{ code: 'core-fields.address_component', path,
           message: { en: `Enter a valid value for ${en}.`, tr: `${tr} için geçerli bir değer gir.` } }]
     })
+  },
+  export: {
+    columns: node => exportParts.map(({ key, label }) => ({ suffix: key, label: exportComponentLabel(node, label, key) })),
+    cells: address => exportParts.map(({ key }) => {
+      const value = address?.[key]
+      if (typeof value === 'string') return value || null
+      return value && Object.keys(value).length > 0 ? JSON.stringify(value) : null
+    }),
   },
   ai: { description: 'Postal address with regional fields from enabled country formats. Can use a fixed country or a list of allowed countries.' },
 })
