@@ -67,6 +67,14 @@ test('wizard validates on advance, records the real branch and builds a plain-te
     .toBe('Bekar 2026-11-30 <b>\n')
 })
 
+test('exposes the current submission route without visiting skipped pages', () => {
+  const form = engine(exampleSchema, { initialValues: { marital_status: 'single' } })
+  expect(form.getSubmissionPages()).toEqual(['pg_01', 'pg_03'])
+  form.setValue(['child_count'], 1)
+  expect(form.getSubmissionPages()).toEqual(['pg_01', 'pg_02', 'pg_03'])
+  expect(form.getNavigation().history).toEqual(['pg_01'])
+})
+
 test('restores a saved wizard step only along the current draft route', () => {
   const values = { marital_status: 'single', kvkk_consent: true }
   const restored = engine(exampleSchema, { initialValues: values, initialPage: 'pg_03' })

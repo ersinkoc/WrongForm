@@ -1428,10 +1428,12 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL iki eşzamanlı isteğin tek kayıt ve teslim işi ürettiğini, özgün yayın alanlarını, doğrulanmış alıcıyı ve çalışma alanı sınırını sınadı. 59 tablodaki zorunlu tenant RLS ile düzeltme tablosunun sütun izinleri doğrulandı. `pnpm verify --maxWorkers=2` 2068 başarılı, 232 isteğe bağlı test atlandı.
 
 ### P3-T09c2 — İstenen alanları süreli bağlantıyla düzelt
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T09c1
 - Referans: §2.8, `07 §4.5`, ADR 0460
-- Kabul kriterleri: Düzeltme adresi, özgün yayındaki izinli alanları ve notu gösterir. Özgün rotada atlanan alan gösterilmez. İzin dışında değişiklik ve tamamlanmış ya da süresi dolan istek reddedilir. Başarılı kayıt isteği atomik tamamlar.
+- Dosyalar: süreli düzenleme uçları, yayımlanmış rota görünümü, runtime ve entegrasyon senaryoları
+- Kabul kriterleri: Düzeltme adresi, özgün yayındaki izinli alanları ve notu gösterir. Özgün yayının güncel değerlerle hesapladığı rotada atlanan alan gösterilmez. İzin dışında değişiklik ve tamamlanmış ya da süresi dolan istek reddedilir. Başarılı kayıt isteği atomik tamamlar.
+- Doğrulama: 19 odaklı motor ve PostgreSQL testi, üç Chromium testi, ayrı iki kesin PostgreSQL yeniden testi geçti. 390 piksel Docker önizlemesinde sentezlenmiş kapsamlı istek Ankara seçimini kaydetti, ülkeyi korudu ve dolduran aktörüyle tek kayıtta kapandı. Axe ihlali ve yatay taşma görülmedi. `pnpm verify --maxWorkers=2` 2071 başarılı, 232 isteğe bağlı test atlandı.
 
 ### P3-T09c3 — Düzeltme e-postasını teslim et
 - [ ] Durum

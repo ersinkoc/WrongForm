@@ -549,6 +549,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             const [saved] = await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, editId])
             expect(saved?.values).toMatchObject({ notes: 'Updated instructions', contact: 'verified@example.test' })
             expect(await editor.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
+            const correctionToken = createOpaqueToken()
+            const correctionId = newId('cor')
+            await pool.query(`UPDATE core.submissions SET respondent_email = 'verified@example.test', verified_email_hash = $3
+              WHERE tenant_id = $1 AND id = $2`, [tenantId, editId, 'a'.repeat(64)])
+            await pool.query(`INSERT INTO core.submission_correction_requests
+              (id, tenant_id, submission_id, note, field_keys, token_digest, created_at, expires_at)
+              VALUES ($1,$2,$3,'Teslimat notunu güncelleyin.',ARRAY['notes'],$4,now(),now() + interval '7 days')`,
+            [correctionId, tenantId, editId, digestOpaqueToken(correctionToken)])
+            await editor.goto(origin + '/e/' + correctionToken)
+            await browserExpect(editor.getByText('Teslimat notunu güncelleyin.', { exact: true })).toBeVisible()
+            await browserExpect(editor.getByRole('textbox', { name: 'Request' })).not.toBeEditable()
+            await browserExpect(editor.getByRole('textbox', { name: 'Skipped answer' })).toHaveCount(0)
+            await field.fill('Corrected instructions')
+            await editor.getByRole('button', { name: 'Değişiklikleri kaydet' }).click()
+            await browserExpect(editor.getByRole('heading', { name: 'Düzeltme kaydedildi.' })).toBeVisible()
+            const [completed] = await pool.query(`SELECT completed_at FROM core.submission_correction_requests WHERE tenant_id = $1 AND id = $2`,
+            [tenantId, correctionId])
+            expect(completed?.completed_at).toBeInstanceOf(Date)
+            expect((await editor.goto(origin + '/e/' + correctionToken))?.status()).toBe(404)
           } finally { await editor.close() }
         }
         expect(errors).toEqual([])

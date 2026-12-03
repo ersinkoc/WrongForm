@@ -22,7 +22,8 @@ export async function beginResponseEdit(token: string) {
     const { value, etag } = await client.readEdit(token)
     const { form, session, lockedKeys, linkContext, verified } = value
     const runtime = await registerPublishedRuntime(value.plugins)
-    const schema = responseEditorSchema(form.schema, lockedKeys)
+    const allowed = value.correction && new Set(value.correction.fieldKeys)
+    const schema = responseEditorSchema(form.schema, lockedKeys, allowed)
     const { locale, timezone, nowAnchor } = session
     const remoteValidators = new Set(value.remoteValidators)
     const view = createPublishedRendererEngine(schema, { ...runtime.engineRegistry, remoteValidators }, {
@@ -30,7 +31,7 @@ export async function beginResponseEdit(token: string) {
       link: linkContext, session: { id: session.id, verified: { email: verified.email ?? null, phone: verified.phone ?? null } },
     }, value.values)
     if (!view.engine || view.hasUnavailableFields) return { kind: 'unavailable' } as const
-    return { kind: 'ready', view: { engine: view.engine, schema, runtime, value, etag, remoteValidators,
+    return { kind: 'ready', view: { engine: view.engine, schema, runtime, value, etag, remoteValidators, allowed,
       t: createRuntimeTranslation(locale, runtime.messages, {}) } } as const
   } catch (error) {
     return { kind: error instanceof WrongformApiError && error.status === 401 ? 'expired' : 'unavailable' } as const
@@ -64,7 +65,7 @@ function EditPage({ token, request, t, reload }: { readonly token: string; reado
 }
 
 function EditFields({ token, view, reload }: { readonly token: string; readonly view: Edited; readonly reload: () => void }) {
-  const { engine, schema, runtime, t, value, remoteValidators } = view
+  const { engine, schema, runtime, t, value, remoteValidators, allowed } = view
   const { locale, timezone } = value.session
   const panel = useRef<HTMLFormElement>(null)
   const active = useRef<AbortController | null>(null)
@@ -76,17 +77,21 @@ function EditFields({ token, view, reload }: { readonly token: string; readonly 
     const key = JSON.stringify(path)
     setQueries(previous => (previous.get(key) ?? '') === query ? previous : new Map(previous).set(key, query))
   }, [])
+  const payload = useCallback((values: typeof current) => {
+    if (!allowed) return values
+    return Object.fromEntries(Object.entries(changedResponseValues(original, values)).filter(([key]) => allowed.has(key)))
+  }, [allowed, original])
   const loadOptions = useCallback<LoadFieldOptions>((path, request, signal) =>
-    client.editOptions(token, { path, q: request.kind === 'dataset' ? request.q : '', values: engine.getState().values }, etag, signal),
-  [token, etag, engine])
+    client.editOptions(token, { path, q: request.kind === 'dataset' ? request.q : '', values: payload(engine.getState().values) }, etag, signal),
+  [token, etag, engine, payload])
   const loadRemote = useCallback<LoadRemoteField>(({ validatorId, path }, signal) =>
-    client.validateEditField(token, { validatorId, path, values: engine.getState().values }, etag, signal), [token, etag, engine])
+    client.validateEditField(token, { validatorId, path, values: payload(engine.getState().values) }, etag, signal), [token, etag, engine, payload])
   const dataSource: FormViewProps['dataSource'] = (_source, _params, path) =>
-    client.editOptions(token, { path, q: '', values: engine.getState().values }, etag)
+    client.editOptions(token, { path, q: '', values: payload(engine.getState().values) }, etag)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [failure, setFailure] = useState<WrongformApiError | Error | null>(null)
-  const changes = changedResponseValues(original, current)
+  const changes = allowed ? payload(current) : changedResponseValues(original, current)
   const dirty = Object.keys(changes).length > 0
   const issue = failure instanceof WrongformApiError ? failure : undefined
   const stale = issue?.code === 'conflict.stale'
@@ -119,6 +124,15 @@ function EditFields({ token, view, reload }: { readonly token: string; readonly 
     }
   }
 
+  if (saved && value.correction) return <DirectionProvider dir={direction}>
+    <main className={shellClass}>
+      <section className={cardClass} role="status">
+        <h1 className="m-0 text-2xl font-semibold">{t('edit.correctionSaved')}</h1>
+        <p className="m-0 text-(--wf-color-muted)">{value.form.title}</p>
+      </section>
+    </main>
+  </DirectionProvider>
+
   return <DirectionProvider dir={direction}>
     <main className={shellClass} lang={locale} dir={direction}>
       <header className="grid gap-1">
@@ -129,12 +143,16 @@ function EditFields({ token, view, reload }: { readonly token: string; readonly 
         event.preventDefault()
         void save()
       }}>
+        {value.correction && <section aria-labelledby="wf-edit-correction-note" className="grid gap-1 rounded-xl border border-(--wf-color-border) bg-(--wf-color-background) px-4 py-3">
+          <h2 id="wf-edit-correction-note" className="m-0 text-sm font-semibold">{t('edit.correctionNote')}</h2>
+          <p className="m-0 text-sm wrap-anywhere whitespace-pre-wrap">{value.correction.note}</p>
+        </section>}
         <p className="m-0 text-sm text-(--wf-color-muted)">{t('edit.expires', { date: expires })}</p>
         <fieldset disabled={busy || expired} className="m-0 min-w-0 border-0 p-0">
-          <FormView mode="fill" schema={schema} engine={engine} registry={runtime.fieldRegistry} pageIds={schema.pages.map(page => page.id)}
+          <FormView mode="fill" schema={schema} engine={engine} registry={runtime.fieldRegistry} pageIds={engine.getSubmissionPages()}
             uploads={uploads} dataSource={dataSource} searchDatasetOptions={searchDatasetOptions} locale={locale} t={t}
             renderFieldEnd={({ node, path }) => {
-              if (value.lockedKeys.some(key => key === path[0])) return null
+              if (value.lockedKeys.some(key => key === path[0]) || (allowed && (typeof path[0] !== 'string' || !allowed.has(path[0])))) return null
               const remoteRules = new Set((node.validations ?? []).map(rule => rule.id).filter(id => remoteValidators.has(id)))
               return <>
                 {engine.getOptionsRequest(path) && <DataSourceOptions engine={engine} path={path} loadOptions={loadOptions}

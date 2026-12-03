@@ -147,3 +147,46 @@ test('validates editing values with their revision and ignores an older answer a
     ])
   } finally { finishOld(); root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
+
+test('shows the request note, locks other answers and keeps skipped steps out of the editor', async () => {
+  mockPublishedRuntime()
+  const outside = 'nd_' + '2'.repeat(26)
+  const skipped = 'nd_' + '3'.repeat(26)
+  const start = 'pg_' + '1'.repeat(26)
+  const middle = 'pg_' + '2'.repeat(26)
+  const end = 'pg_' + '3'.repeat(26)
+  const fieldNode = schema.nodes[id]
+  const publication = {
+    ...schema, settings: { ...schema.settings, mode: 'wizard' },
+    pages: [{ id: start, children: [id], next: [{ when: 'true', goto: end }] },
+      { id: middle, children: [skipped] }, { id: end, children: [outside] }],
+    nodes: { [id]: fieldNode, [outside]: { ...fieldNode, id: outside, key: 'outside', label: { en: 'Reference' } },
+      [skipped]: { ...fieldNode, id: skipped, key: 'skipped', label: { en: 'Skipped answer' } } },
+  }
+  const writes: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+    if (init?.method === 'GET') return Response.json({ ...context, form: { ...context.form, schema: publication },
+      values: { title: 'Before', outside: 'Keep', skipped: 'Excluded' },
+      correction: { note: 'Please update the title.', fieldKeys: ['title'] } }, { headers: { etag: etag('a') } })
+    writes.push(JSON.parse(String(init?.body)))
+    return Response.json({ updatedAt: when }, { headers: { etag: etag('b') } })
+  }))
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const token = 'a'.repeat(43)
+  try {
+    const started = beginResponseEdit(token)
+    flushSync(() => root.render(<ResponseEditShell token={token} started={started} />))
+    await expect.element(page.getByText('Please update the title.', { exact: true })).toBeVisible()
+    const reference = page.getByRole('textbox', { name: 'Reference' })
+    await expect.element(reference).toHaveValue('Keep')
+    await expect.element(reference).toHaveAttribute('readonly')
+    await expect.element(page.getByRole('textbox', { name: 'Skipped answer' })).not.toBeInTheDocument()
+    await page.getByRole('textbox', { name: 'Request title' }).fill('After')
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await expect.element(page.getByRole('heading', { name: 'Correction saved.' })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Save changes', exact: true })).not.toBeInTheDocument()
+    expect(writes).toEqual([{ values: { title: 'After' } }])
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})

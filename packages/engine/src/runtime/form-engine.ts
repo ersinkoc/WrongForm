@@ -88,6 +88,7 @@ export interface FormEngine {
     readonly previous: PageId | null
     readonly history: readonly PageId[]
   }
+  getSubmissionPages(): readonly PageId[]
   enterPage(page: PageId): void
   nextPage(): PageId | '$submit'
   previousPage(): PageId | null
@@ -172,6 +173,7 @@ export function setupFormEngine(input: FormEngineInput) {
     getRemoteRequest: (validator, path) => cells.getRemoteRequest(validator, path),
     setRemote: (validator, path, result, request) => edit(cells.setRemote(validator, path, result, request)),
     getNavigation: () => navigation.getProgress(),
+    getSubmissionPages: () => [...navigation.replay().pages],
     enterPage(page) {
       const before = navigation.current()
       if (navigation.enter(page, validateCurrent)) notifyNavigation(before)

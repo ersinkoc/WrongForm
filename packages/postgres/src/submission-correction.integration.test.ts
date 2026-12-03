@@ -1,6 +1,7 @@
+import { createHmac, hkdfSync } from 'node:crypto'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createSubmissionCorrectionRoute, createSubmissionDetailRoute } from '@wrongform/server'
+import { createIdentitySessions, createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createRespondentEditRoutes, createSessionAuthenticator, createSubmissionCorrectionRoute, createSubmissionDetailRoute } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -15,30 +16,41 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates one private co
       id: newId('nd'), key, kind: 'field', type: `core-fields/${type}`, typeVersion: 1, props: {}, layout: { span: 12 }, logic: { readonly },
     })
     const schema = (key: string) => {
-      const fields = [field(key, 'text'), field('proof', 'file'), field('reference', 'text', true)]
+      const fields = [field(key, 'text'), field('outside', 'text'), field('proof', 'file'),
+        field('reference', 'text', true), { ...field('dependent', 'text'), logic: { value: 'outside' } }]
       return { ...base, pages: base.pages.map(page => ({ ...page, children: fields.map(node => node.id) })),
         nodes: Object.fromEntries(fields.map(node => [node.id, node])) }
     }
     const original = newId('fv')
     const current = newId('fv')
     await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
-      VALUES ($3,$1,$2,1,$5::jsonb,'original','{}',0,'test'), ($4,$1,$2,2,$6::jsonb,'new','{}',0,'test')`,
-    [tenantId, formId, original, current, schema('original'), schema('new_field')])
+      VALUES ($3,$1,$2,1,$5::jsonb,'original',$7::jsonb,0,'test'), ($4,$1,$2,2,$6::jsonb,'new',$7::jsonb,0,'test')`,
+    [tenantId, formId, original, current, schema('original'), schema('new_field'), { 'core-fields': '1.0.0' }])
     await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, current])
+    const receiptToken = createOpaqueToken()
     const id = newId('sub')
     const unverified = newId('sub')
-    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta, respondent_email, verified_email_hash)
-      VALUES ($1,$3,$4,$5,1,'{"original":"Before"}','{}','verified@example.test',$6),
-        ($2,$3,$4,$5,2,'{"original":"Unknown"}','{}','unverified@example.test',NULL)`,
-    [id, unverified, tenantId, formId, original, 'a'.repeat(64)])
+    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta, respondent_email, verified_email_hash, edit_token_hash, edit_token_expires_at)
+      VALUES ($1,$3,$4,$5,1,'{"original":"Before","outside":"Keep","dependent":"Keep"}','{}','verified@example.test',$6,$7,now() + interval '1 hour'),
+        ($2,$3,$4,$5,2,'{"original":"Unknown"}','{}','unverified@example.test',NULL,NULL,NULL)`,
+    [id, unverified, tenantId, formId, original, 'a'.repeat(64), digestOpaqueToken(receiptToken)])
     await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
-    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status)
+      VALUES ('core-fields','1.0.0','core','{}','installed')`)
+    await pool.query("INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,'core-fields',true)", [tenantId])
+    const realKernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    const kernel = { ...realKernel, isCurrentPlugin: (plugin: string) => plugin === 'core-fields' }
+    const text = { name: 'text', kind: 'field', version: 1, propsSchema: v.strictObject({}), valueSchema: () => v.string().nullable(), exprType: 'string' }
+    kernel.registries.fields.registerForReload('core-fields', text)
+    const attachment = { ...text, name: 'file', exprType: 'file' }
+    kernel.registries.fields.registerForReload('core-fields', attachment)
     try {
       const sessions = createIdentitySessions(database, { masterKey })
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: [createSubmissionDetailRoute(kernel), createSubmissionCorrectionRoute(kernel, masterKey)] })
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
+        routes: [createSubmissionDetailRoute(kernel), createSubmissionCorrectionRoute(kernel, masterKey), ...createRespondentEditRoutes(database, kernel)] })
       const url = (target: string) => `https://forms.example.test/api/v1/submissions/${target}`
       const revision = async (target: string) => (await app.fetch(new Request(url(target), { headers: { cookie } }))).headers.get('etag')
         ?? expect.unreachable('Expected response revision')
@@ -80,6 +92,61 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates one private co
       expect(await pool.query(`SELECT data, actor FROM core.submission_events WHERE tenant_id = $1 AND type = 'correction_requested'`, [tenantId]))
         .toEqual([{ data: { correctionId: receipt.id }, actor: { type: 'user', id: userId } }])
       expect(await database.withTenant(newId('tnt'), tx => tx.query('SELECT id FROM core.submission_correction_requests'))).toEqual([])
+
+      const tokenKey = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.submission-correction.v1', 32))
+      const proof = (correctionId: string) => createHmac('sha256', tokenKey).update(JSON.stringify([tenantId, id, correctionId])).digest('base64url')
+      const token = proof(receipt.id)
+      const publicEdit = 'https://forms.example.test/api/public/v1/edit/'
+      expect((await app.fetch(new Request(publicEdit + createOpaqueToken()))).status).toBe(401)
+      const opened = await app.fetch(new Request(publicEdit + token))
+      expect(opened.status).toBe(200)
+      expect(opened.headers.get('etag')).toBe(tag)
+      expect(await opened.json()).toMatchObject({ form: { versionId: original },
+        correction: { note: input.note, fieldKeys: ['original'] }, expiresAt: receipt.expiresAt })
+      const sendEdit = (values: object, url = '', method = 'PUT') => app.fetch(new Request(publicEdit + token + url, {
+        method, headers: { 'content-type': 'application/json', 'if-match': tag }, body: JSON.stringify(values),
+      }))
+      const outside = await sendEdit({ values: { outside: 'Overwrite this' } })
+      expect(outside.status).toBe(422)
+      expect(await outside.json()).toMatchObject({ code: 'validation.correction_scope' })
+      expect((await sendEdit({ path: ['outside'], q: '', values: {} }, '/options', 'POST')).status).toBe(422)
+      expect((await sendEdit({ path: ['outside'], validatorId: 'core-fields/remote', values: {} }, '/remote-validate', 'POST')).status).toBe(422)
+      expect((await sendEdit({ values: { original: 'Before' } })).status).toBe(422)
+      const [unused] = await pool.query('SELECT completed_at FROM core.submission_correction_requests WHERE tenant_id = $1 AND id = $2', [tenantId, receipt.id])
+      expect(unused?.completed_at).toBeNull()
+      const saves = await Promise.all(['One', 'Two'].map(original => sendEdit({ values: { original } })))
+      expect(saves.filter(response => response.status === 200)).toHaveLength(1)
+      expect([401, 409]).toContain(saves.find(response => response.status !== 200)?.status)
+      const [saved] = await pool.query(`SELECT s."values", c.completed_at FROM core.submissions s JOIN core.submission_correction_requests c
+        ON c.tenant_id = s.tenant_id AND c.submission_id = s.id WHERE s.tenant_id = $1 AND s.id = $2 AND c.id = $3`,
+      [tenantId, id, receipt.id])
+      expect(saved).toMatchObject({ values: { original: expect.stringMatching(/^(One|Two)$/u), outside: 'Keep' }, completed_at: expect.any(Date) })
+      expect((await app.fetch(new Request(publicEdit + token))).status).toBe(401)
+      expect((await app.fetch(new Request(publicEdit + receiptToken))).status).toBe(200)
+      expect(await pool.query(`SELECT type, actor->>'type' AS actor FROM core.submission_events WHERE tenant_id = $1 AND type IN ('edited','correction_completed') ORDER BY type`, [tenantId]))
+        .toEqual([{ type: 'correction_completed', actor: 'respondent' }, { type: 'edited', actor: 'respondent' }])
+
+      const latest = await revision(id)
+      const ask = async (fieldKeys: string[] | null, key: string) => {
+        const result = await send(id, { note: 'Update the reference', fieldKeys }, key, latest)
+        expect(result.status).toBe(201)
+        return v.object({ id: v.string() }).parse(await result.json()).id
+      }
+      const selected = await ask(['outside'], 'one-field')
+      const all = await ask(null, 'all-fields')
+      const saveOutside = (correctionId: string) => app.fetch(new Request(publicEdit + proof(correctionId), {
+        method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': latest }, body: JSON.stringify({ values: { outside: 'Changed' } }),
+      }))
+      const derived = await saveOutside(selected)
+      expect(derived.status).toBe(422)
+      expect(await derived.json()).toMatchObject({ code: 'validation.correction_scope', issues: [{ path: ['dependent'] }] })
+      expect((await app.fetch(new Request(publicEdit + proof(selected)))).status).toBe(200)
+      expect((await saveOutside(all)).status).toBe(200)
+      const [updated] = await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, id])
+      expect(updated?.values).toMatchObject({ outside: 'Changed', dependent: 'Changed' })
+      await pool.query(`UPDATE core.submission_correction_requests SET created_at = now() - interval '8 days', expires_at = now() - interval '1 day'
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, selected])
+      expect((await app.fetch(new Request(publicEdit + proof(selected)))).status).toBe(401)
     } finally { await kernel.stop() }
   })
-}, 20_000)
+}, 25_000)

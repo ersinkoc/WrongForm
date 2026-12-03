@@ -12,7 +12,7 @@ Düzeltme isteği ayrı tenant kaydıdır. Özgün yanıtın doğrulanmış e-po
 
 Kanıt HMAC ile tenant, yanıt ve istek kimliğinden türetilir. Veritabanı özeti saklar. Teslim olayı yalnız istek kimliği taşır. E-posta mevcut taşıyıcıya verilir ve not editörde gösterilir.
 
-Katılımcı kaydında özgün yayın, doğrulanmış değerler ve ekler korunur. İzin dışındaki doğrudan veya türetilmiş değişiklik reddedilir. Başarılı değişiklik isteği ve yanıtı aynı işlemde günceller. Alındı kanıtı kendi süresiyle çalışır.
+Katılımcı kaydında özgün yayın, doğrulanmış değerler ve ekler korunur. Alan seçilen isteklerde kapsam dışındaki doğrudan ve türetilmiş değişiklikler reddedilir. Tüm alanları kapsayan istekte türetilmiş değerler yayın kurallarıyla güncellenir. Başarılı değişiklik isteği ve yanıtı aynı işlemde günceller ve geçmişe istek kimliğini yazar. Başarılı kayıttan sonra aynı istek kapanır. Alındı kanıtı kendi süresiyle çalışır.
 
 ## Sonuçlar
 
