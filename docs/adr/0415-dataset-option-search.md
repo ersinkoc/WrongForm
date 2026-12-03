@@ -14,6 +14,8 @@ Arama etkin ve arşivlenmemiş sürümde, etikette büyük küçük harften bağ
 
 Respondent ucu `POST` gövdesinde yayımlanmış alan yolunu ve filtre için aday yanıtları alır. Tenant, kaynak ve kolon kimlikleri oturum ve yayımdan çözülür. Yalnız görünür ve etkin bir yayın alanı seçenek isteyebilir. Değer kolonu metin, tarih veya sayı, etiket kolonu metin olmalıdır. Halen filtreye uyan seçimler önceliklidir. Yanıt yalnız değer ve etiket çiftlerini taşır ve 256 KiB ile sınırlıdır.
 
+Gönderim yalnız seçilen değerleri ve aynı satır filtresini çözer. Değer veya etiket boşsa satır seçenek olarak kullanılmaz. Gönderim iki aşamada kaynağın sürüm, arşiv ve revizyon kimliğini karşılaştırır. Yazım tamamlanana kadar güncel metadata paylaşımlı kilitle korunur.
+
 ## Sonuçlar
 
 Metin dizini yükleme sırasında ek depolama ve yazım kullanır. Tarihsel sürümler ve dizinleri korunur. Arama etiket önekiyle çalışır. `filter` ve gönderim denetimi engine’in aynı ifadelerini kullanır.

@@ -35,6 +35,7 @@ function fixture() {
 function engine(...pending: SubmissionContributionRequest[]) {
   return {
     getPendingSubmissionContribution: () => pending.shift(),
+    prepareDatasetOptions: () => undefined,
     setOptions: vi.fn(),
     setRemote: vi.fn(),
   }

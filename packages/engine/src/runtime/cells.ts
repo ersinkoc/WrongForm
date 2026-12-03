@@ -467,10 +467,11 @@ export class FormCells {
     if (source?.kind !== 'dataset' || this.#getCell(`${id}.visible`, row) !== true
       || this.#getCell(`${id}.enabled`, row) !== true) return
     const value = this.#getCell(`${id}.value`, row)
-    const selected = (isExprList(value) ? value : [value]).filter(item => typeof item === 'string')
+    const entries = isExprList(value) ? value : value === null ? [] : [value]
+    const selected = entries.filter(item => typeof item === 'string')
     const budget = new EvaluationBudget()
     return {
-      source: { ...source }, selected,
+      source: { ...source }, selected, validSelection: entries.length === selected.length,
       project: rows => {
         const options = this.#projectDatasetOptions(source, rows.map(jsonValue).filter(isExprRecord), plan, row, budget)
         return budget.exhausted ? null : options

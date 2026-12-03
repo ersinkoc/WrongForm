@@ -1850,10 +1850,25 @@ interface ThemeTokens {
 
 ### P3-T16c3 — Runtime seçenek araması ve gönderim denetimi
 - [ ] Durum
-- Bağımlılık: P3-T16c2
+- Bağımlılık: P3-T16c3a, P3-T16c3b
 - Referans: §2.15, `04 §5`, `05 §4`
 - Dosyalar: runtime alanı, gönderim seçenek denetimi ve Chromium testi
 - Kabul kriterleri: Dolduran seçenek arar ve seçer. Gönderim güncel sürümde yalnız filtreye uyan değerleri kabul eder. Yazım sırasında sürüm değişirse doğrulama yenilenir veya gönderim güvenli biçimde reddedilir.
+
+### P3-T16c3a — Gönderimde dataset sürümü ve seçim denetimi
+- [x] Durum
+- Bağımlılık: P3-T16c2
+- Referans: §2.15, `07 §4.5`, ADR 0415
+- Dosyalar: gönderim seçenek çözümü, dataset sürüm kilidi ve PostgreSQL testi
+- Kabul kriterleri: Yalnız etkin sürümde filtreye uyan seçimler kaydedilir. Boş, silinmiş veya başka bir filtreye ait seçenekler geçerli seçim yerine kullanılamaz. Doğrulamadan sonra etkin sürüm değişirse `409` döner.
+- Doğrulama: PostgreSQL HTTP testi güncel sayısal seçimi kaydetti, geçersiz türü ve başka filtreye ait seçimi reddetti. Doğrulama sonrasında sürüm değiştiğinde 409 döndü ve yeni yanıt yazılmadı.
+
+### P3-T16c3b — Form alanından dataset araması
+- [ ] Durum
+- Bağımlılık: P3-T16c3a
+- Referans: §2.15, `04 §5`, `06 §4`, `07 §4.5`
+- Dosyalar: core-fields, runtime, JS SDK ve Chromium
+- Kabul kriterleri: Statik seçim davranışı korunur. Dolduran alan içinden arar, sonucu klavye veya dokunmayla seçer ve yayımlanmış formu gönderir. Son arama, eski isteğin geç dönen sonucundan etkilenmez.
 
 ### P3-T16d — Dataset yönetimi ve form düzenleyicide seçim
 - [ ] Durum

@@ -2,9 +2,11 @@ import { createCache } from '@oxog/cachekeeper'
 import type { ValuePath } from '@wrongform/engine'
 import type { SubmissionFormEngine } from '@wrongform/engine/submission'
 import { WfError } from '@wrongform/kernel'
-import type { WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { dataSourceDefinition } from '../builder-catalog/contributions.js'
 import { canonicalJsonHash } from '../canonical-json.js'
+import { submittedDatasetOptions } from '../datasets/respondent-options.js'
+import type { DatasetRevision } from '../datasets/respondent-options.js'
 import { executeDataSource, executeRemoteValidator, remoteValidatorDefinition } from '../respondent/contribution-executors.js'
 import { unavailableContribution } from '../respondent/published-contributions.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
@@ -15,7 +17,7 @@ type ScopedRespondent = {
   readonly session: Pick<StoredRespondent['session'], 'id' | 'locale'>
 }
 type ContributionTarget = Pick<SubmissionFormEngine, 'setOptions' | 'setRemote'>
-type ContributionEngine = ContributionTarget & Pick<SubmissionFormEngine, 'getPendingSubmissionContribution'>
+type ContributionEngine = ContributionTarget & Pick<SubmissionFormEngine, 'getPendingSubmissionContribution' | 'prepareDatasetOptions'>
 export type RestoreSubmissionContributions = (target: ContributionTarget) => void
 
 const maxContributionSteps = 128
@@ -27,11 +29,13 @@ function invalidParams(kind: 'source' | 'remote', path: ValuePath): never {
   throw new WfError(code, message, { issues: [{ code, message, path }] })
 }
 
-export function createSubmissionContributionResolver({ registries, requests }: Pick<WrongformKernel, 'registries' | 'requests'>) {
+export function createSubmissionContributionResolver({ registries, requests }: Pick<WrongformKernel, 'registries' | 'requests'>,
+  database?: Pick<DatabasePools, 'withTenant'>) {
   const validated = createCache<Awaited<ReturnType<typeof executeRemoteValidator>>>({
     strategy: 'lru', maxSize: 256, ttl: 600_000, checkInterval: 0,
   })
-  return async (engine: ContributionEngine, { link, form, session }: ScopedRespondent, enabled: ReadonlySet<string>, parent: AbortSignal) => {
+  return async (engine: ContributionEngine, { link, form, session }: ScopedRespondent, enabled: ReadonlySet<string>, parent: AbortSignal,
+    datasetRevisions: readonly DatasetRevision[] = []) => {
     const { tenantId } = link
     const { locale, id } = session
     const context = { tenantId, locale }
@@ -50,7 +54,20 @@ export function createSubmissionContributionResolver({ registries, requests }: P
         if (step === maxContributionSteps) return unavailableContribution()
         if (next.kind === 'options') {
           const { path, request } = next
-          if (request.kind !== 'dataSource') return unavailableContribution()
+          if (request.kind === 'dataset') {
+            const projection = engine.prepareDatasetOptions(path)
+            if (!database || !projection) return unavailableContribution()
+            const expected = datasetRevisions.find(record => record.key === request.key) ?? null
+            const code = 'validation.dataset_option'
+            const message = 'Choose an available option for this field'
+            const rejected = () => new WfError(code, message, { issues: [{ code, message: code, path }] })
+            if (!projection.validSelection) throw rejected()
+            const options = await database.withTenant(tenantId, tx => submittedDatasetOptions(tx, tenantId, projection, expected, signal))
+              .catch((error: unknown) => { throw error instanceof WfError && error.code === 'respondent.source.not_found' ? rejected() : error })
+            if (new Set(projection.selected).size !== options.length) throw rejected()
+            apply(target => { target.setOptions(path, { ...request, options }) })
+            continue
+          }
           const source = dataSourceDefinition(registries.dataSources.get(request.id))
           if (!source || !enabled.has(source.pluginId) || !Object.hasOwn(form.pluginLock, source.pluginId)) return unavailableContribution()
           const params = source.paramsSchema.safeParse(request.params)

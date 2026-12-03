@@ -1,13 +1,18 @@
 import { v } from '@oxog/vld'
 import type { DatasetProjection } from '@wrongform/engine/submission'
-import { WfError } from '@wrongform/kernel'
+import { choicePropsSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { datasetSchema } from '../../api/schemas/datasets.js'
 import type { respondentOptionsSchema } from '../../api/schemas/respondent.js'
 import { unavailableContribution } from '../respondent/published-contributions.js'
+import type { StoredRespondent } from '../respondent/session-access.js'
 import { readSelectedDatasetRows, searchDatasetRows } from './search.js'
 
-const sourceSchema = v.object({ datasetId: datasetSchema.shape.id, version: datasetSchema.shape.activeVersion, columns: datasetSchema.shape.columns })
+const revisionSchema = v.object({ key: datasetSchema.shape.key, datasetId: datasetSchema.shape.id,
+  version: datasetSchema.shape.activeVersion, revision: v.string(), archived: v.boolean() })
+const sourceSchema = revisionSchema.extend({ columns: datasetSchema.shape.columns })
+const revisionColumns = 'key, id AS "datasetId", active_version AS version, revision::text, archived_at IS NOT NULL AS archived'
+export type DatasetRevision = v.infer<typeof revisionSchema>
 const batchSize = 250
 const maxOptions = 1_000
 const maxResultBytes = 256 * 1024
@@ -19,13 +24,30 @@ export function unknownDatasetSource(): never {
   throw new WfError('respondent.source.not_found', 'The form data source was not found')
 }
 
-async function activeSource(tx: SqlExecutor, tenantId: string, { source }: DatasetProjection) {
+export async function publishedDatasetRevisions(tx: SqlExecutor, tenantId: string, schema: StoredRespondent['form']['schema']) {
+  const keys = new Set<string>()
+  for (const node of Object.values(schema.nodes)) {
+    if (node.kind !== 'field' || node.props.optionsSource === undefined) continue
+    const source = choicePropsSchema.safeParse({ optionsSource: node.props.optionsSource }).data?.optionsSource
+    if (source?.kind === 'dataset') keys.add(source.datasetKey)
+  }
+  if (!keys.size) return []
+  const rows = await tx.query(`SELECT ${revisionColumns} FROM core.datasets
+    WHERE tenant_id = $1 AND key = ANY($2::text[]) ORDER BY id FOR SHARE`, [tenantId, [...keys]])
+  return rows.map(row => revisionSchema.parse(row))
+}
+
+async function activeSource(tx: SqlExecutor, tenantId: string, { source }: DatasetProjection, expected?: DatasetRevision | null) {
   const [record] = await tx.query(`
-    SELECT id AS "datasetId", active_version AS version, columns FROM core.datasets
-    WHERE tenant_id = $1 AND key = $2 AND archived_at IS NULL FOR SHARE
+    SELECT ${revisionColumns}, columns FROM core.datasets WHERE tenant_id = $1 AND key = $2 FOR SHARE
   `, [tenantId, source.datasetKey])
-  if (!record) return unknownDatasetSource()
-  const { datasetId, version, columns } = sourceSchema.parse(record)
+  const current = record && sourceSchema.parse(record)
+  if (expected !== undefined && (expected?.datasetId !== current?.datasetId || expected?.version !== current?.version
+    || expected?.revision !== current?.revision || expected?.archived !== current?.archived)) {
+    throw new WfError('conflict.submission_stale', 'The form data source changed while validating')
+  }
+  if (!current || current.archived) return unknownDatasetSource()
+  const { datasetId, version, columns } = current
   const value = columns.find(column => column.key === source.valueColumn)
   if (!value || value.type === 'boolean' || !columns.some(column => column.key === source.labelColumn && column.type === 'string')) {
     return unknownDatasetSource()
@@ -51,16 +73,34 @@ async function* projectRows(read: (after: string | null) => Promise<readonly Row
     const rows = await read(after)
     const options = project(rows.map(row => row.data))
     if (signal.aborted || options === null) return unavailableContribution()
-    yield* options
+    yield* options.filter(option => option.value.trim() && Object.values(option.label).some(label => label.trim()))
     const last = rows.at(-1)
     if (!last || rows.length < batchSize) return
     after = last.rowKey
   }
 }
 
+async function findSelected(tx: SqlExecutor, tenantId: string, source: Awaited<ReturnType<typeof activeSource>>,
+  projection: DatasetProjection, signal: AbortSignal) {
+  const selected = selectedValues(projection.selected, source.type)
+  const chosen = new Map<string, Option>()
+  if (!selected.length) return chosen
+  for await (const option of projectRows(after => readSelectedDatasetRows(tx, tenantId, source, selected, after, batchSize), projection, signal)) {
+    if (!chosen.has(option.value)) chosen.set(option.value, option)
+    if (chosen.size === selected.length) break
+  }
+  return chosen
+}
+
+export async function submittedDatasetOptions(tx: SqlExecutor, tenantId: string, projection: DatasetProjection,
+  expected: DatasetRevision | null, signal: AbortSignal) {
+  const source = await activeSource(tx, tenantId, projection, expected)
+  return [...(await findSelected(tx, tenantId, source, projection, signal)).values()]
+}
+
 export async function respondentDatasetOptions(tx: SqlExecutor, tenantId: string, projection: DatasetProjection, q: string, signal: AbortSignal) {
   const source = await activeSource(tx, tenantId, projection)
-  const selected = selectedValues(projection.selected, source.type)
+  const selected = await findSelected(tx, tenantId, source, projection, signal)
   const chosen = new Map<string, Option>()
   let bytes = 2
 
@@ -74,12 +114,7 @@ export async function respondentDatasetOptions(tx: SqlExecutor, tenantId: string
     return true
   }
 
-  if (selected.length > 0) {
-    for await (const option of projectRows(after => readSelectedDatasetRows(tx, tenantId, source, selected, after, batchSize), projection, signal)) {
-      include(option)
-      if (chosen.size === selected.length) break
-    }
-  }
+  for (const option of selected.values()) if (!include(option)) break
   if (chosen.size < maxOptions) {
     for await (const option of projectRows(after => searchDatasetRows(tx, tenantId, projection.source, { q, after, limit: batchSize }), projection, signal)) {
       if (!include(option) || chosen.size === maxOptions) break

@@ -35,6 +35,7 @@ export type DatasetSource = Extract<NonNullable<ChoiceProps['optionsSource']>, {
 export interface DatasetProjection {
   readonly source: Readonly<DatasetSource>
   readonly selected: readonly string[]
+  readonly validSelection: boolean
   project(rows: readonly Readonly<Record<string, unknown>>[]): readonly Option[] | null
 }
 

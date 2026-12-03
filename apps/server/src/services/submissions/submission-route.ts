@@ -6,6 +6,7 @@ import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
+import { publishedDatasetRevisions } from '../datasets/respondent-options.js'
 import { locateRespondentSession, withLocatedRespondentSession } from '../respondent/session-access.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
 import { idempotencyKey, readTenantCreationResult, replayCreation } from '../tenancy/creation-requests.js'
@@ -23,9 +24,10 @@ async function validationScope(tx: SqlExecutor, respondent: StoredRespondent, ke
   const { timezone } = storedTenantSettings.parse(tenant.settings)
   const enabled = await pinnedSubmissionPlugins(tx, respondent, kernel)
   const { verified, session, form } = respondent
-  const stamp = canonicalJsonHash({ timezone, verified, locale: session.locale, nowAnchor: session.nowAnchor,
+  const datasets = await publishedDatasetRevisions(tx, respondent.link.tenantId, form.schema)
+  const stamp = canonicalJsonHash({ datasets, timezone, verified, locale: session.locale, nowAnchor: session.nowAnchor,
     lock: form.pluginLock, versionId: form.versionId, title: form.title, values: session.initialValues, lockedKeys: session.lockedKeys, context: session.linkContext })
-  return { respondent, timezone, enabled, stamp }
+  return { respondent, timezone, enabled, stamp, datasets }
 }
 
 function deviceClass(agent: string | null): 'desktop' | 'tablet' | 'mobile' | undefined {
@@ -47,7 +49,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   readonly guard?: FormSubmissionGuard
   readonly rejectedSpam?: () => void
 }): HttpRoute {
-  const validate = createSubmissionValidation(kernel, guard)
+  const validate = createSubmissionValidation(kernel, guard, database)
   const write = createSubmissionWriter(kernel, masterKey)
   const editTokenFor = createSubmissionEditToken(masterKey)
   return jsonBodyRoute({
@@ -82,7 +84,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     }, key !== null)
     if ('prior' in prepared) return receiptResponse(prepared.prior)
 
-    const result = await validate(input, prepared.respondent, prepared.timezone, prepared.enabled, request.signal)
+    const result = await validate(input, prepared.respondent, prepared.timezone, prepared.enabled, request.signal, prepared.datasets)
     if (result.kind === 'discarded') {
       rejectedSpam?.()
       return jsonResponse({ submissionId: newId('sub'), number: 1, confirmation: discardedSubmissionConfirmation(prepared.respondent) }, 200, noStore)

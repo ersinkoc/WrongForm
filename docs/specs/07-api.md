@@ -378,6 +378,8 @@ Eklenti seçenekleri alan yolundaki `optionsSource` kimliğiyle eşleşmelidir. 
 
 Dataset araması görünür ve etkin yayın alanının seçtiği etkin tenant veri setini kullanır. `q` en çok 100 karakterlik etiket önekidir ve `values` formun aday değerleridir. Dolduranın kilitli değerleri oturumdan alınır. `filter` aynı engine kurallarını kullanır. Güncel filtreye uyan seçimler arama sonuçlarının önünde döner. Sonuçta yalnız değer ve yerelleştirilmiş etiket bulunur. Yanıt 1.000 seçenek ve 256 KiB ile sınırlıdır. Hız limiti eklenti seçenekleriyle ortaktır. Yanıt saklanmaz. Bkz. [ADR 0415](../adr/0415-dataset-option-search.md).
 
+Gönderimde dataset seçimi, güncel etkin sürüm ve sunucunun yeniden hesapladığı `filter` ile denetlenir. Geçersiz seçim kendi alanında `422 validation.dataset_option` döndürür. Veri seti doğrulama sırasında değişirse işlem `409 conflict.submission_stale` döndürür. Bkz. [ADR 0415](../adr/0415-dataset-option-search.md).
+
 Dil değişikliği geçerli bearer ve oturuma bağlı yayındaki bir dil etiketi gerektirir. Eşleşmeyen dil `422 validation.respondent_locale` döndürür. Bkz. [ADR 0327](../adr/0327-respondent-language.md).
 
 Yönetim link listesi varsayılan public bağlantı ve ardından en yeni tokenlı bağlantılarla başlar. Public adres listede kopyalanabilir. Tokenlı adres yalnız ilk başarılı oluşturma yanıtında verilir. `Idempotency-Key` tekrarında aynı kayıt ve boş adres döner. `PATCH` ve `DELETE` güncel satır ETag'ini ister. Public bağlantı duraklatılabilir. İptal edilen tokenlı bağlantı yeniden açılamaz. Bkz. [ADR 0304](../adr/0304-form-link-management.md).
