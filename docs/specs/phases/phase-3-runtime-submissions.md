@@ -1413,7 +1413,7 @@ interface ThemeTokens {
 - Doğrulama: Beş PostgreSQL senaryosu özgün yayını, özel alan adı sınırını, istemci parametrelerinin reddini ve kayıtta yeni kontrolü doğruladı. Gerçek 390 piksel tarayıcı çok adımlı yayına ait hatayı gösterdi ve düzeltilen yanıtı kaydetti. Chromium geciken isteğin iptalini ve yeniden denemeyi sınadı. Çalışan Docker önizlemesinde seçenekli yanıt tekrar düzenlendi ve yatay taşma ile Axe ihlali görülmedi. `pnpm verify --maxWorkers=2` 2066 başarılı, 231 isteğe bağlı test atlandı.
 
 ### P3-T09c — Düzeltme isteği ve kapsamlı katılımcı düzenlemesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T09c1, P3-T09c2, P3-T09c3, P3-T09c4
 - Referans: §2.8, `07 §4.5, §4.6`, ADR 0460
 - Kabul kriterleri: Düzenleme izni olan kişi özgün yanıtın doğrulanmış alıcısına not ve alan seçimiyle düzeltme bağlantısı yollar. İstek kendi alan sınırları ve süresiyle kaydedilir. Geçmişte dolduran aktörü yer alır.
@@ -1444,10 +1444,12 @@ interface ThemeTokens {
 - Doğrulama: Dört PostgreSQL/SMTP senaryosu yeniden denemeyi, kapalı isteği, SMTP ayarını ve mevcut alındıyı sınadı. 390 piksel Docker ve Mailpit akışında doğrulanan adrese gönderilen düzeltme açıldı, yanıt kaydedildi ve kanıt kapandı. Axe ihlali ve yatay taşma görülmedi. `pnpm verify --maxWorkers=2` 2073 başarılı, 233 isteğe bağlı test atlandı.
 
 ### P3-T09c4 — Gelen kutusundan düzeltme iste
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T09c3
-- Referans: §2.7, §2.8, ADR 0460
-- Kabul kriterleri: Yönetici yanıt ayrıntısından not ve alanları seçebilir. Doğrulanmış iletişim yoksa hedef değiştirilmeden sebep gösterilir. Mobilde kuruluştan oluşturma, örnek posta kutusundan açma ve yanıtı düzeltme denenir.
+- Referans: §2.7, §2.8, `07 §4.6`, ADR 0460
+- Dosyalar: yanıt ayrıntısı, Radix düzeltme iletişim kutusu, yönetim bağlamı, çeviriler ve tarayıcı senaryoları
+- Kabul kriterleri: Yönetici yanıt ayrıntısından not ve alanları seçebilir. Doğrulanmış iletişim yoksa hedef değiştirilmeden sebep gösterilir. Oluşturma ve tamamlama geçmişte yerelleştirilmiş olarak görünür. Mobilde kuruluştan oluşturma, örnek posta kutusundan açma ve yanıtı düzeltme denenir.
+- Doğrulama: Üç PostgreSQL ve yedi Chromium senaryosu geçti. 390 piksel Docker önizlemesinde yönetici yalnız talep başlığını seçti, Mailpit bağlantısından dolduran yanıtı düzeltti ve referans korundu. Başarıdan sonra odak düğmeye döndü. Yönetim ve katılımcı ekranlarında Axe ihlali ve yatay taşma görülmedi. `pnpm verify --maxWorkers=2` 2075 başarılı, 233 isteğe bağlı test atlandı.
 
 ### P3-T09d — Yanıt geçmişine ekip notu ekleme
 - [x] Durum

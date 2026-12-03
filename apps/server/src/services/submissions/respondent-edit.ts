@@ -14,7 +14,7 @@ import { publishedRemoteValidators } from '../respondent/bootstrap.js'
 import { executeRemoteValidator, remoteValidatorDefinition } from '../respondent/contribution-executors.js'
 import { respondentContributionIpLimit, respondentContributionSessionLimit, unavailableContribution } from '../respondent/published-contributions.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
-import { correctionFieldKeys } from './corrections.js'
+import { correctionFields } from './corrections.js'
 import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './edit-options.js'
 import { buildSubmissionEditContext, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import { submissionMetadataColumns, submissionTag, versionedSubmissionMetadataRow, writeSubmissionChanges } from './metadata.js'
@@ -119,8 +119,8 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     if (revision) checkRevision(revision, etag)
     const record = await readSubmissionEditScope(tx, proof.tenantId, formId, proof.id, kernel)
     if (!correction) return { record, expiresAt, etag, correction: undefined }
-    const published = correctionFieldKeys(record)
-    const allowed = correction.selected === null ? published : new Set(correction.selected.filter(key => published.has(key)))
+    const published = correctionFields(record)
+    const allowed = new Set(correction.selected?.filter(key => published.has(key)) ?? published.keys())
     return { record, expiresAt, etag, correction: { note: correction.note, allowed, limited: correction.selected !== null } }
   }
   async function read({ params, customDomain }: HttpRequest) {

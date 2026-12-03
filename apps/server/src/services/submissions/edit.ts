@@ -10,6 +10,7 @@ import type { HttpRoute } from '../../http/route.js'
 import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
+import { correctionFields } from './corrections.js'
 import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './edit-options.js'
 import { buildSubmissionEditContext, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import {
@@ -104,7 +105,10 @@ export function createSubmissionEditContextRoute(kernel: Pick<WrongformKernel, '
         return { record: await readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel), current }
       })
       const body = await buildSubmissionEditContext(record, kernel)
-      return jsonResponse(body, 200, { 'Cache-Control': 'no-store', ETag: submissionTag(current) })
+      const fields = [...correctionFields(record)].map(([key, label]) => ({ key, label }))
+      const correction = { verifiedRecipient: record.verifiedRecipient, fields }
+      return jsonResponse(submissionEditContextSchema.parse({ ...body, correction }), 200,
+        { 'Cache-Control': 'no-store', ETag: submissionTag(current) })
     },
   }
 }

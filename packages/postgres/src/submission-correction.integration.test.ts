@@ -1,7 +1,7 @@
 import { createHmac, hkdfSync } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createRespondentEditRoutes, createSessionAuthenticator, createSubmissionCorrectionRoute, createSubmissionDetailRoute } from '@wrongform/server'
+import { createHttpApp, createRespondentEditRoutes, createSessionAuthenticator, createSubmissionCorrectionRoute, createSubmissionDetailRoute, createSubmissionEditContextRoute } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -50,7 +50,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates one private co
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
-        routes: [createSubmissionDetailRoute(kernel), createSubmissionCorrectionRoute(kernel, masterKey), ...createRespondentEditRoutes(database, kernel)] })
+        routes: [createSubmissionDetailRoute(kernel), createSubmissionEditContextRoute(kernel), createSubmissionCorrectionRoute(kernel, masterKey), ...createRespondentEditRoutes(database, kernel)] })
       const url = (target: string) => `https://forms.example.test/api/v1/submissions/${target}`
       const revision = async (target: string) => (await app.fetch(new Request(url(target), { headers: { cookie } }))).headers.get('etag')
         ?? expect.unreachable('Expected response revision')
@@ -74,6 +74,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates one private co
       for (const key of ['new_field', 'proof', 'reference']) {
         expect((await send(id, { ...input, fieldKeys: [key] }, key)).status).toBe(422)
       }
+      const managerContext = (target: string) => app.fetch(new Request(url(target) + '/edit-context', { headers: { cookie } }))
+      const verifiedContext = await managerContext(id)
+      expect(verifiedContext.headers.get('etag')).toBe(tag)
+      expect(await verifiedContext.json()).toMatchObject({ correction: { verifiedRecipient: true, fields: [
+        { key: 'original', label: { tr: 'original' } }, { key: 'outside', label: { tr: 'outside' } },
+      ] } })
+      expect(await (await managerContext(unverified)).json()).toMatchObject({ correction: { verifiedRecipient: false } })
       const missing = await send(unverified, input, 'unverified', await revision(unverified))
       expect(missing.status).toBe(409)
       expect(await missing.json()).toMatchObject({ code: 'conflict.correction_recipient' })

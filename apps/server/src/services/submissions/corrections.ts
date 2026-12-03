@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import { nodesInScope } from '@wrongform/builder-core'
+import type { Text } from '@wrongform/builder-core'
 import { createSubmissionCorrectionSchema, submissionCorrectionReceiptSchema } from '@wrongform/builder-core/query'
 import { digestOpaqueToken, newId, WfError } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
@@ -22,17 +23,17 @@ const correctionWindowMs = 7 * 86_400_000
 const original = v.strictObject({ formId: formIdSchema, revision: v.string(), recipient: v.string().nullable() })
 const email = v.email()
 
-export function correctionFieldKeys({ respondent }: EditScope) {
+export function correctionFields({ respondent }: EditScope) {
   const { schema } = respondent.form
   const locked = new Set(respondent.session.lockedKeys)
-  const keys = new Set<string>()
+  const fields = new Map<string, Text>()
   for (const node of nodesInScope(schema.nodes, schema.pages.flatMap(page => page.children))) {
     if (node.kind !== 'field' && node.kind !== 'repeat') continue
     if (locked.has(node.key) || node.logic?.readonly === true || node.logic?.readonly === 'true' || node.logic?.value !== undefined
       || isSubmissionFileField(node.type)) continue
-    keys.add(node.key)
+    fields.set(node.key, node.label ?? { [schema.settings.defaultLocale]: node.key })
   }
-  return keys
+  return fields
 }
 
 export function createSubmissionCorrectionRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'isCurrentPlugin'>,
@@ -71,7 +72,7 @@ export function createSubmissionCorrectionRoute(kernel: Pick<WrongformKernel, 'e
           checkRevision(request, submissionTag({ id: submissionId, revision }))
           if (!email.safeParse(recipient).success) throw new WfError('conflict.correction_recipient', 'This response has no verified email address')
           const record = await readSubmissionEditScope(tx, tenantId, formId, submissionId, kernel)
-          const keys = correctionFieldKeys(record)
+          const keys = correctionFields(record)
           if (keys.size === 0 || input.fieldKeys?.some(field => !keys.has(field))) {
             throw new WfError('validation.correction_fields', 'Choose editable fields from the original publication')
           }

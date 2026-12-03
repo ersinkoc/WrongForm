@@ -270,3 +270,65 @@ test('adds a team note from the active history tab and displays the saved text',
     expect(new Headers(options?.headers).get('idempotency-key')).toBeTruthy()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
+
+test.each([false, true])('requests a correction only with a verified recipient (%s)', async verifiedRecipient => {
+  const edits: { body: unknown; etag: string | null; key: string | null }[] = []
+  const etag = '"' + 'a'.repeat(64) + '"'
+  const staged = vi.fn()
+  const fetch = vi.fn<typeof globalThis.fetch>(async (path, options) => {
+    if (String(path).endsWith('/edit-context')) return Response.json({
+      form: { id: formId, title: 'Requests', version: 1, versionId, schema: snapshot },
+      session: { id: 'response-session', nowAnchor: at, locale: 'en', timezone: 'UTC' },
+      values: { title: 'Replace team laptop' }, lockedKeys: [], linkContext: { prefill: {}, url: {} }, verified: {}, plugins: [],
+      correction: { verifiedRecipient, fields: [{ key: 'title', label: { en: 'Original request' } }] },
+    }, { headers: { etag } })
+    if (String(path).endsWith('/request-changes')) {
+      const headers = new Headers(options?.headers)
+      edits.push({ body: JSON.parse(String(options?.body)), etag: headers.get('if-match'), key: headers.get('idempotency-key') })
+      if (edits.length === 1) return Response.json({ code: 'http.unavailable' }, { status: 503 })
+      return Response.json({ id: 'cor_' + '1'.repeat(26), createdAt: at, expiresAt: '2026-03-23T12:15:00Z' }, { status: 201 })
+    }
+    return Response.json({ ...record, meta, values: { title: 'Replace team laptop' }, nextEventCursor: null,
+      publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} }, files: [], events: edits.length === 2 ? [{
+        id: 'evt_' + '1'.repeat(26), type: 'correction_requested', actor: { type: 'user' }, data: {}, createdAt: at,
+      }] : [] })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
+      <TestInbox statuses={[]} onSaved={staged} />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response', exact: true }).click()
+    const drawer = page.getByRole('dialog', { name: 'Response 2', exact: true })
+    const trigger = drawer.getByRole('button', { name: 'Request changes', exact: true })
+    await trigger.click()
+    const dialog = page.getByRole('dialog', { name: 'Request changes', exact: true })
+    const send = dialog.getByRole('button', { name: 'Send request', exact: true })
+    if (!verifiedRecipient) {
+      await expect.element(dialog.getByText('The respondent did not verify an email address.', { exact: true })).toBeVisible()
+      await expect.element(send).not.toBeInTheDocument()
+      expect(edits).toEqual([])
+      return
+    }
+    const note = dialog.getByRole('textbox', { name: 'What should they change?', exact: true })
+    await note.fill('Please update the request title.')
+    await dialog.getByRole('radio', { name: 'Selected fields', exact: true }).click()
+    await expect.element(send).toBeDisabled()
+    await dialog.getByRole('checkbox', { name: 'Original request', exact: true }).click()
+    await send.click()
+    await expect.element(dialog.getByRole('alert')).toBeVisible()
+    await expect.element(note).toHaveValue('Please update the request title.')
+    await send.click()
+    await expect.element(drawer.getByText('Correction request queued.', { exact: true })).toBeVisible()
+    await expect.element(trigger).toHaveFocus()
+    expect(staged).toHaveBeenCalledOnce()
+    expect(edits).toHaveLength(2)
+    expect(edits[0]).toMatchObject({ body: { note: 'Please update the request title.', fieldKeys: ['title'] }, etag, key: expect.any(String) })
+    expect(edits[1]).toEqual(edits[0])
+    await drawer.getByRole('tab', { name: 'History', exact: true }).click()
+    await expect.element(drawer.getByText('Correction requested', { exact: true })).toBeVisible()
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})

@@ -102,7 +102,10 @@ const submissionEditContextFields = {
   verified: v.strictObject({ email: v.string().exactOptional(), phone: v.string().exactOptional() }),
   plugins: v.array(submissionEditPluginSchema),
 }
-export const submissionEditContextSchema = v.strictObject(submissionEditContextFields)
+export const submissionEditContextSchema = v.strictObject({
+  ...submissionEditContextFields,
+  correction: v.strictObject({ verifiedRecipient: v.boolean(), fields: v.array(v.strictObject({ key: dataKeySchema, label: textSchema })) }).exactOptional(),
+})
 export type SubmissionEditContext = v.infer<typeof submissionEditContextSchema>
 export const submissionCorrectionIdSchema = v.string().regex(/^cor_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const correctionFieldKeys = v.array(dataKeySchema).min(1).max(200)

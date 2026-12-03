@@ -11,6 +11,7 @@ import { loadPublicationModules } from '../forms/builder-modules.js'
 import { DeliverySummary } from './delivery-summary.js'
 import styles from './detail.module.css'
 import { PluginActions } from './plugin-actions.js'
+import { ResponseCorrection } from './response-correction.js'
 import { ResponseMetadata } from './response-metadata.js'
 import { ResponseNote } from './response-note.js'
 import { ResponseValues } from './response-values.js'
@@ -61,6 +62,11 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
           setRevision(current => current + 1)
           onActionApplied?.()
         }} />
+        {editableStatuses && <ResponseCorrection id={item.id} onQueued={() => {
+          setMessage(t('inbox.correctionQueued'))
+          setRevision(current => current + 1)
+          onActionApplied?.()
+        }} />}
         <Dialog.Close asChild><Button variant="secondary">{t('inbox.close')}</Button></Dialog.Close>
       </div>
     </header>
@@ -224,7 +230,8 @@ function Attachments({ files }: { readonly files: readonly SubmissionAttachment[
 }
 
 const eventLabels = { created: 'inbox.eventCreated', file_rejected: 'inbox.fileRejected', edited: 'inbox.eventEdited',
-  tagged: 'inbox.eventTagged', status_changed: 'inbox.eventStatus', note: 'inbox.eventNote', assigned: 'inbox.eventAssigned' } as const
+  tagged: 'inbox.eventTagged', status_changed: 'inbox.eventStatus', note: 'inbox.eventNote', assigned: 'inbox.eventAssigned',
+  correction_requested: 'inbox.eventCorrectionRequested', correction_completed: 'inbox.eventCorrectionCompleted' } as const
 
 function Timeline({ detail }: { readonly detail: SubmissionDetail }) {
   const { t, locale } = useMessages()

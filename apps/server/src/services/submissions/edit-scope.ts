@@ -17,7 +17,7 @@ const storedEdit = v.strictObject({
   values: rawRespondentValuesSchema, title: v.string(), versionId: v.string(), version: v.number().int().positive(), schema: v.unknown(),
   pluginLock: v.record(v.string()), sessionId: v.string(), linkId: v.string(), kind: accessLinkKindSchema, locale: v.string().nullable(),
   nowAnchor: v.date(), expiresAt: v.date(), initialValues: rawRespondentValuesSchema, lockedKeys: v.array(v.string()),
-  linkContext: respondentLinkContextSchema, verified: respondentVerifiedSchema,
+  linkContext: respondentLinkContextSchema, verified: respondentVerifiedSchema, verifiedRecipient: v.boolean(),
 })
 
 export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string, formId: string, id: string, kernel: Pick<WrongformKernel, 'isCurrentPlugin'>) {
@@ -27,7 +27,8 @@ export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string,
       COALESCE(rs.locale, s.meta->>'locale') AS locale, COALESCE(rs.now_anchor, s.created_at) AS "nowAnchor",
       COALESCE(rs.expires_at, s.created_at) AS "expiresAt", COALESCE(rs.initial_values, '{}'::jsonb) AS "initialValues",
       COALESCE(rs.locked_keys, '{}'::text[]) AS "lockedKeys", COALESCE(rs.link_context, '{"prefill":{},"url":{}}'::jsonb) AS "linkContext",
-      COALESCE(rs.verified, '{}'::jsonb) AS verified
+      COALESCE(rs.verified, '{}'::jsonb) AS verified,
+      s.verified_email_hash IS NOT NULL AND s.respondent_email IS NOT NULL AS "verifiedRecipient"
     FROM core.submissions s JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
     JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
     LEFT JOIN core.respondent_sessions rs ON rs.tenant_id = s.tenant_id AND rs.form_id = s.form_id AND rs.id = s.session_id
@@ -48,7 +49,7 @@ export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string,
       initialValues: { ...row.initialValues, ...verifiedValues }, lockedKeys: [...new Set([...row.lockedKeys, ...Object.keys(verifiedValues)])] },
     verified: row.verified,
   }
-  return { ...await publishedValidationScope(tx, respondent, kernel), originalValues: row.values }
+  return { ...await publishedValidationScope(tx, respondent, kernel), originalValues: row.values, verifiedRecipient: row.verifiedRecipient }
 }
 
 export type EditScope = Awaited<ReturnType<typeof readSubmissionEditScope>>
