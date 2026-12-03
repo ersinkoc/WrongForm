@@ -25,6 +25,8 @@ import type { FieldAction } from './field-panels.js'
 import type { FieldSpan } from './field-resize.js'
 import { FieldTypeSettings } from './field-type.js'
 import { FormLanguages } from './form-languages.js'
+import { NotificationSettings, notificationSettingsOperations } from './notification-settings.js'
+import type { NotificationDirectoryLoader } from './notification-settings.js'
 import { RespondentSettings, respondentSettingsOperations } from './respondent-settings.js'
 import { languageName } from './language-name.js'
 import { LogicGraphView } from './logic-graph/graph-view.js'
@@ -52,6 +54,7 @@ export interface BuilderProps {
   readonly validators?: readonly BuilderValidator[]
   readonly blockLibrary?: BlockLibraryConnection
   readonly media?: BuilderMediaLibrary
+  readonly loadNotificationDirectory?: NotificationDirectoryLoader
   readonly scenarioScope?: string
   readonly canEdit: boolean
   readonly requestAiEdit?: RequestAiEdit
@@ -109,7 +112,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -680,6 +683,13 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                   if (ops.length) save(ops, t('builder.responseSettings'))
                   return true
                 }} />}
+                {edit && <NotificationSettings schema={schema} label={label} t={t} locale={locale}
+                  {...(loadNotificationDirectory && { loadDirectory: loadNotificationDirectory })} save={(previous, next) => {
+                    const ops = notificationSettingsOperations(store.getSnapshot().schema, previous, next)
+                    if (!ops) return false
+                    if (ops.length) save(ops, t('builder.notifications'))
+                    return true
+                  }} />}
                 {edit && <FormLanguages settings={schema.settings} checkPrintLabel={checkPrintLabel} save={save} t={t}
                   scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes, fields, checkProperty: checkPropertyTranslation }} />}
                 <Button ref={commentButton} variant="secondary" aria-label={t('builder.comments')}

@@ -99,6 +99,8 @@ interface SubmitSettings {
 
 Alındı e-postası ayarı gönderinin bağlı olduğu yayından okunur. Belirtilen `emailKey` üst düzey e-posta alanını seçer. Alan belirtilmezse saklanan dolduran adresi kullanılır. Yanıtların düz metin kopyası, seçilen adres oturumda doğrulandığında eklenir. Hassas alanlar, bileşik değerler ve dosyalar kopyaya eklenmez. Bkz. [ADR 0386](../adr/0386-respondent-receipt-delivery.md).
 
+Form editöründeki bildirim ayarları taslağa kaydedilir ve sonraki yayında etkinleşir. Yeni formlarda alındı e-postası kapalı, ekip alıcıları boştur. Alıcı listesi açık adresleri ve editörün yönetim izinleriyle okuyabildiği üyeleri ve rolleri içerir. Alıcı listesi boş olduğunda ekip e-postası kuyruğa alınmaz. Eski taslaklardaki PDF eki tercihi bu ekrandan değişmez. Bkz. [ADR 0390](../adr/0390-builder-email-notifications.md).
+
 ## 5. Sayfalar ve gezinme
 
 ```ts

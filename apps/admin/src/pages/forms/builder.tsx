@@ -5,7 +5,7 @@ import { Button } from '@wrongform/ui'
 import { useCallback, useMemo, useState } from 'react'
 import '@wrongform/builder-react/styles.css'
 import '@wrongform/renderer/styles.css'
-import { RequestError, useActiveTenantId, useApi, useCurrentUserId, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
+import { collectPages, RequestError, useActiveTenantId, useApi, useCurrentUserId, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPattern, formDetailsPath, formSharePath, matchPath, useRoute } from '../../router.js'
@@ -72,6 +72,20 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   const canManageLinks = useWorkspacePermission('links:manage', workspaceId)
   const tenantPermissions = useTenantPermissions()
   const canSaveBlocks = tenantPermissions.includes('blocks:manage')
+  const canListMembers = tenantPermissions.includes('members:manage')
+  const canListRoles = tenantPermissions.includes('roles:manage')
+  const loadNotificationDirectory = useCallback<NonNullable<BuilderProps['loadNotificationDirectory']>>(async signal => {
+    const [members, roles] = await Promise.all([
+      canListMembers ? collectPages(client.members, signal) : [],
+      canListRoles ? collectPages(client.roles, signal) : [],
+    ])
+    return {
+      members: members.filter(member => member.status === 'active').map(member => ({
+        value: member.userId, label: `${member.name} · ${member.email}`,
+      })),
+      roles: roles.map(role => ({ value: role.key, label: role.name })),
+    }
+  }, [client, canListMembers, canListRoles])
   const requestAiEdit = useCallback<NonNullable<BuilderProps['requestAiEdit']>>(
     (input, signal) => client.proposeFormAiEdit(id, input, signal), [client, id],
   )
@@ -97,6 +111,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
     engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} canComment={canComment} locale={locale}
     blockLibrary={{ load: loadBlocks, ...(canSaveBlocks && { create: client.createBlock, updateVersion: client.updateBlockVersion }) }}
     media={media} scenarioScope={scenarioScope}
+    {...(canEdit && (canListMembers || canListRoles) && { loadNotificationDirectory })}
     {...(canEdit && tenantPermissions.includes('ai:use') && { requestAiEdit })}
     {...(canRead && tenantPermissions.includes('ai:use') && { requestAiChat })}
     {...(tenantPermissions.includes('tenant:read') && { aiSettingsHref: '/admin/settings/ai' })}

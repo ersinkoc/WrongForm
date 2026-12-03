@@ -1376,9 +1376,24 @@ interface ThemeTokens {
 
 ### P3-T11c — Form ve tenant bildirim ayarları
 - [ ] Durum
-- Bağımlılık: P3-T11b
-- Referans: §2.10, `04 §4`
+- Bağımlılık: P3-T11c1, P3-T11c2
+- Referans: §2.10, `04 §4`, `07 §4.6`
 - Kabul kriterleri: Formun bildirimleri ve izinli tenant SMTP ayarları klavyeyle düzenlenir. İlk kez açıldığında gönderim seçili değildir.
+
+### P3-T11c1 — Form editöründe e-posta bildirimleri
+- [x] Durum
+- Bağımlılık: P3-T11b
+- Referans: §2.10, `04 §4`, ADR 0390
+- Dosyalar: `packages/builder-react/src/*`, `apps/admin/src/pages/forms/builder.tsx`, admin çevirileri
+- Kabul kriterleri: Alındı e-postası ve ekip alıcıları form taslağında klavyeyle düzenlenir. Yeni formlarda gönderim kapalıdır. Yetkili kullanıcı üye ve rol seçebilir. Açık adresler tekilleştirilir. Yayımlanmış form, taslak yeniden yayımlandığında güncellenir.
+- Doğrulama: Chromium, yeni taslağı, alıcı tekilleştirmesini ve eşzamanlı değişikliği sınadı. Canlı editör 390 ve 1440 pikselde güncel ayarları gösterdi. Tarayıcıdan yayımlanan demo, bir alındı ve bir ekip e-postasını Mailpit'e iletti. Axe ihlali bulunmadı.
+
+### P3-T11c2 — Kuruluş SMTP ayar ekranı
+- [ ] Durum
+- Bağımlılık: P3-T11b
+- Referans: §2.10, `07 §4.6`, ADR 0389
+- Dosyalar: `apps/admin/src/pages/settings/*`, admin ayar gezintisi ve çevirileri, `packages/sdk-js/src/*`
+- Kabul kriterleri: `plugins:manage` yetkili kullanıcı platform veya kuruluş SMTP ayarını klavyeyle seçer. Parola arayüze geri dönmez. Eski revizyonla kaydetme güncel ayarın üzerine yazmaz.
 
 ### P3-T11d — SMS kanalları
 - [ ] Durum
