@@ -337,6 +337,10 @@ export function createServerContext(
     .map((permission: string) => permission.slice('network:'.length))
   const safeFetch = approvedHosts.length === 0 ? undefined : createSafeFetch(approvedHosts)
   const webhookTransport = id === 'webhooks' && requests && allows('webhooks:deliver') && createWebhookTransport()
+  function requireWebhookTenant(): void {
+    requireActive()
+    if (!requests?.current()?.tenantId) throw new WfError('plugin.permission_denied', 'Webhook delivery requires a tenant scope')
+  }
   const target: ServerContext = {
     log: createPluginLogger(options.logWriter, requests, id, requireActive),
     ...(safeFetch && { net: Object.freeze<PluginNetContext>({
@@ -348,11 +352,22 @@ export function createServerContext(
       },
     }) }),
     ...(webhookTransport && { webhookTransport: Object.freeze<PluginWebhookTransport>({
+      registerSender(send) {
+        requireSetup()
+        if (typeof send !== 'function') throw new WfError('plugin.invalid_service', 'Expected a webhook sender')
+        services.registerWebhookSender(async (delivery, signal) => {
+          requireWebhookTenant()
+          signal.throwIfAborted()
+          const result = await send(delivery, signal)
+          requireWebhookTenant()
+          signal.throwIfAborted()
+          return result
+        })
+      },
       async post(endpoint, delivery, signal) {
-        requireActive()
-        if (!requests.current()?.tenantId) throw new WfError('plugin.permission_denied', 'Webhook delivery requires a tenant scope')
+        requireWebhookTenant()
         const result = await webhookTransport.post(endpoint, delivery, signal)
-        requireActive()
+        requireWebhookTenant()
         return result
       },
     }) }),

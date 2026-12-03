@@ -1482,10 +1482,32 @@ interface ThemeTokens {
 
 ### P3-T12b3 — Kuyruk, tekrar ve teslim geçmişi
 - [ ] Durum
-- Bağımlılık: P3-T12b2
+- Bağımlılık: P3-T12b3a, P3-T12b3b, P3-T12b3c
 - Referans: §2.11, `06 §6.2`, `07 §5`
 - Dosyalar: webhook eklentisi, iş ve olay dağıtımı, PostgreSQL entegrasyonu
 - Kabul kriterleri: 500 alan teslim yeniden denenir, durum ve denemeler kaydedilir. Tekrar isteği ayrı izlenir. Art arda on nihai hata endpoint'i durdurur ve sahibini bilgilendirir.
+
+### P3-T12b3a — Çekirdek webhook eklentisinden imzalı gönderim
+- [x] Durum
+- Bağımlılık: P3-T12b2
+- Referans: §2.11, `06 §9`, `07 §5`, ADR 0399
+- Dosyalar: `plugins/webhooks/*`, SDK taşıma cephesi, çekirdek servis kaydı ve kurulum paketi
+- Kabul kriterleri: Onaylı webhook eklentisi çekirdek worker için imzalayıcı kaydeder. UTF-8 gövde aynen gönderilir. Başka eklenti gönderici servisine erişemez.
+- Doğrulama: Bilinen UTF-8 imza örneği, iptal ve çekirdek/tenant yetki sınırı sınandı. Eklenti paketi ve SDK API raporu doğrulandı.
+
+### P3-T12b3b — Teslim kayıtlarının worker ile işlenmesi
+- [ ] Durum
+- Bağımlılık: P3-T12b3a
+- Referans: §2.11, `06 §6.2`, `07 §5`
+- Dosyalar: teslim worker'ı ve PostgreSQL deneme kayıtları
+- Kabul kriterleri: İşlem hedefin güncel aboneliğini doğrular. Bir deneme tek işleyici tarafından alınır. Yanıt durumu, süre ve sıradaki deneme zamanı saklanır. Art arda on başarısız deneme teslimi bitirir.
+
+### P3-T12b3c — Teslim geçmişi, tekrar ve otomatik durdurma
+- [ ] Durum
+- Bağımlılık: P3-T12b3b
+- Referans: §2.11, `07 §5`
+- Dosyalar: teslim geçmişi ve yeniden gönderme rotaları, endpoint durumu, owner bildirimi
+- Kabul kriterleri: Geçmiş denemeler tenant kapsamında listelenir. Yeniden gönderim ayrı kayıttır. Üst üste on başarısız teslim endpoint'i durdurur ve sahibi bilgilendirilir.
 
 ### P3-T12c — Webhook yönetim ekranı
 - [ ] Durum

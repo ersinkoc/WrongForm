@@ -208,6 +208,14 @@ test('exposes webhook transport only to the approved core webhook plugin in a te
     webhookId: 'whk_' + '1'.repeat(26), deliveryId: 'dlv_' + '2'.repeat(26),
     timestamp: '1773663300', signature: 'v1=' + 'a'.repeat(64), eventType: 'form.published', body: '{}',
   }
+  const send = vi.fn(async () => ({ status: 202, elapsedMs: 4 }))
+  transport.registerSender(send)
+  const invoke = services.webhookSender ?? expect.unreachable('Sender registration was missing')
+  const request = { ...input, endpoint: 'https://receiver.example.test', secret: 'fixture' }
+  const signal = new AbortController().signal
+  expect(() => transport.registerSender(send)).toThrow(expect.objectContaining({ code: 'plugin.duplicate_service' }))
+  authorized.seal()
+  expect(() => transport.registerSender(send)).toThrow(expect.objectContaining({ code: 'plugin.registration_closed' }))
   for (const [source, approvals] of [
     [{ ...webhook, trust: 'platform' as const }, approvedPermissions],
     [{ ...webhook, id: 'different-core' }, approvedPermissions],
@@ -215,7 +223,10 @@ test('exposes webhook transport only to the approved core webhook plugin in a te
   ] as const) {
     const { context } = createServerContext(source, registries, services, { requests, approvedPermissions: approvals })
     expect(() => context.webhookTransport).toThrow(denied)
+    expect(() => context.services.use('webhooks.sender')).toThrow(expect.objectContaining({ code: 'plugin.service_not_found' }))
   }
+  await expect(invoke(request, signal)).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  expect(send).not.toHaveBeenCalled()
   await expect(transport.post('https://receiver.example.test', input)).rejects.toMatchObject({ code: 'plugin.permission_denied' })
   const scope = {
     tenantId: 'tenant', requestId: 'job', actor: { kind: 'system' as const }, locale: 'en', now: new Date(),
@@ -224,7 +235,12 @@ test('exposes webhook transport only to the approved core webhook plugin in a te
   await expect(requests.run(scope, () => transport.post('http://receiver.example.test', input))).rejects.toMatchObject({
     code: 'validation.webhook_endpoint',
   })
+  await expect(requests.run(scope, () => invoke(request, signal))).resolves.toEqual({ status: 202, elapsedMs: 4 })
+  expect(send).toHaveBeenCalledExactlyOnceWith(request, signal)
   authorized.revoke()
+  services.unregisterPlugin(webhook.id)
+  expect(services.webhookSender).toBeUndefined()
+  await expect(requests.run(scope, () => invoke(request, signal))).rejects.toMatchObject({ code: 'plugin.permission_denied' })
   await expect(requests.run(scope, () => transport.post('https://receiver.example.test', input))).rejects.toMatchObject({
     code: 'plugin.permission_denied',
   })

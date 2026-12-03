@@ -103,8 +103,21 @@ export interface WebhookPost {
   readonly body: string
 }
 
+export interface WebhookSend extends Omit<WebhookPost, 'signature'> {
+  readonly endpoint: string
+  readonly secret: string
+}
+
+export interface WebhookPostResult {
+  readonly status: number
+  readonly elapsedMs: number
+}
+
+export type PluginWebhookSender = (delivery: WebhookSend, signal: AbortSignal) => Promise<WebhookPostResult>
+
 export interface PluginWebhookTransport {
-  post(endpoint: string, delivery: WebhookPost, signal?: AbortSignal): Promise<{ readonly status: number; readonly elapsedMs: number }>
+  registerSender(send: PluginWebhookSender): void
+  post(endpoint: string, delivery: WebhookPost, signal?: AbortSignal): Promise<WebhookPostResult>
 }
 
 export type SqlValue = EventData | Date | Uint8Array | bigint

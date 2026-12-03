@@ -19,7 +19,7 @@ const deliverySchema = v.strictObject({
   body: v.string().min(1).max(maximumBodyBytes),
 })
 
-export function createWebhookTransport(options?: Parameters<typeof createSafeFetch>[1]): PluginWebhookTransport {
+export function createWebhookTransport(options?: Parameters<typeof createSafeFetch>[1]): Pick<PluginWebhookTransport, 'post'> {
   return {
     async post(endpoint, delivery, signal) {
       const target = webhookEndpointSchema.safeParse(endpoint)

@@ -1,3 +1,4 @@
+import type { PluginWebhookSender } from '@wrongform/plugin-sdk'
 import { WfError } from '../errors.js'
 
 interface Service {
@@ -7,6 +8,16 @@ interface Service {
 
 export class ServiceRegistry {
   readonly #services = new Map<string, Service>()
+  #webhookSender: PluginWebhookSender | undefined
+
+  registerWebhookSender(sender: PluginWebhookSender): void {
+    if (this.#webhookSender) throw new WfError('plugin.duplicate_service', 'Webhook sender is already registered')
+    this.#webhookSender = sender
+  }
+
+  get webhookSender(): PluginWebhookSender | undefined {
+    return this.#webhookSender
+  }
 
   provide(pluginId: string, name: string, implementation: unknown): void {
     if (this.#services.has(name)) {
@@ -22,6 +33,7 @@ export class ServiceRegistry {
   }
 
   unregisterPlugin(pluginId: string): void {
+    if (pluginId === 'webhooks') this.#webhookSender = undefined
     for (const [name, service] of this.#services) {
       if (service.pluginId === pluginId) this.#services.delete(name)
     }

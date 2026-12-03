@@ -544,6 +544,8 @@ Kernel, yetkili bir işlem için eklentinin bildirimi ile kurulum kaydındaki on
 
 `ctx.webhookTransport.post(endpoint, delivery, signal)` tenant bağlamı ister. Yalnız `webhooks` çekirdek eklentisi ve onaylı `webhooks:deliver` izni ile açılır. Belirli bir HTTPS hedefine en fazla 1 MiB JSON gövde ve protokol başlıklarını iletir. Yönlendirme reddedilir. Yanıttan HTTP durumu ve geçen süre döner. Bkz. [ADR 0393](../adr/0393-public-webhook-transport.md).
 
+`ctx.webhookTransport.registerSender(send)` aynı yetkiyle yalnız eklenti kurulumu sırasında kullanılabilir. Kayıt çekirdek worker'a özeldir. Worker göndericiye tenant bağlamında endpoint URL'si, imza sırrı, Unix saniyesi ve değişmez UTF-8 gövdeyi verir. Eklenti, `07 §5` imzasını hesaplayarak `post` ile iletir. Bkz. [ADR 0399](../adr/0399-webhook-sender-plugin.md).
+
 Yönlendirme varsayılan olarak en çok beş kez izlenir. `manual` ara cevabı döndürür, `error` yönlendirmeyi reddeder. Origin değiştiğinde çağıranın başlıkları aktarılmaz. GET'e dönüşen istek gövdesi atılır. Tekrar okunamayan gövdeyle yönlendirme reddedilir. Yanıt en çok 10 MiB olarak okunur ve varsayılan 10 saniyelik zaman sınırı DNS, yönlendirmeler ve okunmayı kapsar. Sıkıştırma istenmez ve sınır taşınan gövde baytlarına uygulanır.
 
 `stream: true` ile yanıt başlıkları geldikten sonra gövde akış olarak okunabilir. Akış aynı toplam bayt sınırını ve zaman aşımını uygular. İstek sinyali, zaman aşımı veya okuyucunun iptali kaynak gövdeyi kapatır. Akış hataları aynı ağ hata kodlarıyla döner. Varsayılan olarak yanıt gövdesi döndürülmeden önce sınır içinde tamamlanır. Bkz. [ADR 0274](../adr/0274-bounded-plugin-response-streams.md).

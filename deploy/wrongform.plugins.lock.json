@@ -114,6 +114,12 @@
       "version": "0.1.0",
       "trust": "core",
       "permissions": []
+    },
+    "webhooks": {
+      "package": "@wrongform/plugin-webhooks",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["webhooks:deliver"]
     }
   }
 }

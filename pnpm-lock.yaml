@@ -513,6 +513,9 @@ importers:
       '@wrongform/plugin-storage-s3':
         specifier: workspace:*
         version: link:../plugins/storage-s3
+      '@wrongform/plugin-webhooks':
+        specifier: workspace:*
+        version: link:../plugins/webhooks
 
   packages/builder-core:
     dependencies:
@@ -1142,6 +1145,16 @@ importers:
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
+
+  plugins/webhooks:
+    dependencies:
       '@wrongform/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
