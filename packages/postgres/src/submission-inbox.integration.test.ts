@@ -10,6 +10,7 @@ const masterKey = Buffer.alloc(32, 211)
 const baseUrl = 'https://forms.example.test'
 const plugin = 'inbox-fixture'
 const inboxPage = v.object({
+  form: v.object({ id: v.string(), title: v.string() }),
   items: v.array(v.object({ id: v.string(), number: v.number(), cells: v.record(v.unknown()), truncatedColumns: v.array(v.string()) })),
   fields: v.array(v.object({ field: v.string(), kind: v.string(), label: v.unknown().optional() })),
   nextCursor: v.string().nullable(),
@@ -92,7 +93,7 @@ async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
 }
 
 runInPostgres('lists only authorized live forms, with current publication fields and bounded preview cells', async () => {
-  await withInbox(async ({ list, grantWorkspace, anotherForm, pool, tenantId, response }) => {
+  await withInbox(async ({ list, grantWorkspace, anotherForm, pool, tenantId, formId, response }) => {
     const first = await response(1, { rank: 2, note: 'Example' })
     const large = await response(2, { rank: 5, note: 'x'.repeat(2_200) })
     await response(3, { rank: 8, note: 'Later' }, 'reviewing')
@@ -108,6 +109,7 @@ runInPostgres('lists only authorized live forms, with current publication fields
     expect(result.status).toBe(200)
     expect(result.headers.get('cache-control')).toBe('no-store')
     const page = inboxPage.parse(await result.json())
+    expect(page.form).toEqual({ id: formId, title: 'Realtime form' })
     expect(page.fields).toContainEqual({ field: 'values.rank', kind: 'number', label: { en: 'Rating' } })
     expect(page.items).toEqual([
       { id: large, number: 2, cells: { 'values.rank': 5 }, truncatedColumns: ['values.note'] },

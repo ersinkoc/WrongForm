@@ -1205,9 +1205,29 @@ interface ThemeTokens {
 
 ### P3-T08e — Gelen kutusu arayüzü ve yeni yanıt bildirimi
 - [ ] Durum
-- Bağımlılık: P3-T08d
+- Bağımlılık: P3-T08e1a, P3-T08e1b, P3-T08e2
 - Referans: §2.7, `00 §6`
 - Kabul kriterleri: Sanal tablo, filtre oluşturucu, kolon ve görünüm seçimi, detay çekmecesi ile yeni yanıt bildirimi mobil ve masaüstü tarayıcıda çalışır.
+
+### P3-T08e1a — Gelen kutusu okuma sözleşmesi ve SDK
+- [x] Durum
+- Bağımlılık: P3-T08c2
+- Referans: §2.7, `07 §4.6`, ADR 0375
+- Dosyalar: `packages/schema/src/inbox.ts`, `packages/sdk-js/src/index.ts`, sunucu liste sözleşmesi ve testleri
+- Kabul kriterleri: SDK form yanıtlarını, geçmiş sayfasını ve imzalı ek bağlantısını tenant kapsamıyla okur. Liste ve ayrıntı sunucu ile aynı şemaları kullanır.
+- Doğrulama: SDK ve PostgreSQL testleri ortak yanıt biçimini, tenant başlığını ve imzalı dosya okumasını kapsar.
+
+### P3-T08e1b — Yanıt tablosu ve detay çekmecesi
+- [ ] Durum
+- Bağımlılık: P3-T08e1a
+- Referans: §2.7, `00 §6`, ADR 0375
+- Kabul kriterleri: Formdan Yanıtlar sayfasına gidilir. Liste, yanıt değerleri, ekler ve geçmiş mobil ve masaüstünde klavyeyle okunabilir.
+
+### P3-T08e2 — Filtre oluşturucu, görünümler ve toplu eylemler
+- [ ] Durum
+- Bağımlılık: P3-T08e1b, P3-T08d
+- Referans: §2.7, `00 §6`
+- Kabul kriterleri: Alan tipine uygun filtreler, kayıtlı görünümler, seçili yanıt eylemleri ve canlı yeni yanıt bildirimi aynı ekrandan çalışır.
 
 ### P3-T09 — Admin düzenlemesi, düzeltme isteği, respondent düzenleme
 - [ ] Durum

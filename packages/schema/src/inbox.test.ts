@@ -1,0 +1,26 @@
+import { expect, test } from 'vitest'
+import { emptySchema } from './empty-schema.js'
+import { newId } from './ids.js'
+import { submissionDetailSchema, submissionsPageSchema } from './inbox.js'
+
+const formId = newId('frm')
+const versionId = newId('fv')
+const id = newId('sub')
+const at = '2026-03-16T12:15:00Z'
+const summary = { id, formId, versionId, version: 1, number: 2, status: 'new', createdAt: at, updatedAt: at,
+  assigneeId: null, tags: [], respondentEmail: null }
+const schema = emptySchema('tr')
+
+test('validates inbox columns, publication and paginated event data', () => {
+  const listed = {
+    form: { id: formId, title: 'Talepler' }, fields: [{ field: 'status', kind: 'text' }], nextCursor: null,
+    items: [{ ...summary, meta: { locale: 'tr', country: null, source: 'web', device: null }, cells: {}, truncatedColumns: [] }],
+  }
+  expect(submissionsPageSchema.parse(listed)).toEqual(listed)
+  const detail = { ...summary, values: { title: 'Yeni talep' }, meta: { source: 'web' },
+    publication: { id: versionId, version: 1, schema, pluginLock: {} },
+    events: [{ id: newId('evt'), type: 'created', actor: { type: 'system' }, data: {}, createdAt: at }], nextEventCursor: null,
+    files: [{ fileId: newId('fil'), name: 'Report.pdf', mime: 'application/pdf', status: 'quarantined', size: 56 }] }
+  expect(submissionDetailSchema.parse(detail)).toEqual(detail)
+  expect(submissionDetailSchema.safeParse({ ...detail, files: [{ ...detail.files[0], status: 'uploading' }] }).success).toBe(false)
+})

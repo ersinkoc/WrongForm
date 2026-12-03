@@ -282,3 +282,45 @@ test('keeps the path and label of server issues on a rejected form response', as
   await expect(client.submit('rs_fixture', 'fixture-proof', { values: {}, visitedPages: [], clientDurationMs: 100 }, 'same-attempt'))
     .rejects.toMatchObject({ status: 422, code: 'validation.failed', requestId: 'req_fixture', issues })
 })
+
+test('reads tenant-scoped inbox pages with JSON filters and a separate event cursor', async () => {
+  const formId = newId('frm')
+  const id = newId('sub')
+  const versionId = newId('fv')
+  const when = '2026-03-16T12:15:00Z'
+  const summary = { id, formId, versionId, version: 1, number: 2, status: 'new', createdAt: when, updatedAt: when,
+    assigneeId: null, tags: [], respondentEmail: null }
+  const listing = { form: { id: formId, title: 'Requests' }, fields: [{ field: 'status', kind: 'text' }], nextCursor: null,
+    items: [{ ...summary, meta: { locale: 'en', country: null, device: null, source: 'web' }, cells: {}, truncatedColumns: [] }] }
+  const detail = { ...summary, meta: { source: 'web' }, values: { title: 'Request' }, files: [], events: [],
+    nextEventCursor: null, publication: { id: versionId, version: 1, schema: emptySchema('en'), pluginLock: {} } }
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json(listing)).mockResolvedValueOnce(Response.json(detail))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture' })
+  const filter = { field: 'status', op: 'eq', value: 'new' } as const
+  const signal = new AbortController().signal
+  await expect(client.submissions(formId, { filter, columns: ['status'] }, 'list-page', signal)).resolves.toEqual(listing)
+  await expect(client.submission(id, 'event-page', signal)).resolves.toEqual(detail)
+  const [listCall, detailCall] = fetch.mock.calls
+  const url = new URL(String(listCall?.[0]), 'https://forms.example.test')
+  expect(url.pathname).toBe('/api/v1/forms/' + formId + '/submissions')
+  expect(Object.fromEntries(url.searchParams)).toEqual({ filter: JSON.stringify(filter), columns: '["status"]', cursor: 'list-page' })
+  expect(detailCall?.[0]).toBe('/api/v1/submissions/' + id + '?cursor=event-page')
+  for (const [, request] of fetch.mock.calls) {
+    expect(request?.signal).toBe(signal)
+    expect(new Headers(request?.headers).get('x-wf-tenant')).toBe('tnt_fixture')
+  }
+})
+
+test('uses tenant scope for an attachment grant and omits credentials when opening the signed file', async () => {
+  const file = newId('fil')
+  const url = 'https://storage.example.test/private/file'
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ url, expiresAt: '2026-03-16T12:15:00Z' }))
+    .mockResolvedValueOnce(new Response('file contents', { headers: { 'Content-Type': 'text/plain' } }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture' })
+  const signal = new AbortController().signal
+  expect(await (await client.submissionAttachment(file, signal)).text()).toBe('file contents')
+  expect(fetch.mock.calls[0]?.[0]).toBe('/api/v1/files/' + file + '/url?disposition=inline')
+  expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('x-wf-tenant')).toBe('tnt_fixture')
+  expect(fetch.mock.calls[1]).toEqual([url, { credentials: 'omit', cache: 'no-store', redirect: 'error', signal }])
+})

@@ -158,7 +158,7 @@ export function createSubmissionListRoute(kernel: InboxKernel): HttpRoute {
         const fields = [...catalog].map(([field, column]) => ({
           field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }),
         }))
-        return { ...page(collection, rows, limit), fields }
+        return { ...page(collection, rows, limit), fields, form: { id: form.id, title: form.title } }
       })
       return jsonResponse(submissionsPageSchema.parse(result), 200, { 'Cache-Control': 'no-store' })
     },

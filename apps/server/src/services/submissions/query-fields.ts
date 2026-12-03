@@ -1,10 +1,9 @@
 import { nodesInScope } from '@wrongform/builder-core'
 import type { EngineFieldDefinition, ExprType } from '@wrongform/engine'
 import type { FormSchema, Text } from '@wrongform/builder-core'
-import type { QueryField } from '@wrongform/builder-core/query'
+import type { QueryField, QueryKind } from '@wrongform/builder-core/query'
 
-export const queryKinds = ['number', 'text', 'email', 'boolean', 'date', 'timestamp', 'tags', 'textList', 'json'] as const
-export type QueryKind = (typeof queryKinds)[number]
+export type { QueryKind }
 
 export type SubmissionQueryField =
   | { readonly storage: 'column'; readonly kind: QueryKind; readonly sql: string }

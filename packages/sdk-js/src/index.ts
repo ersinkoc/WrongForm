@@ -3,6 +3,7 @@ import { completedRespondentValidation, respondentBootstrap, respondentOptions, 
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { checkStructural, formVersionDiffSchema, migrateSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
+import type { Query } from '@wrongform/schema/query'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
@@ -31,6 +32,11 @@ export type { BuilderCatalogField, BuilderCatalogValidator, BulkFormLink, FormLi
 export { bulkLinkRecipientsSchema } from './schemas.js'
 export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
 export { localeDirection } from '@wrongform/schema'
+
+export type { Query, QueryField, Cond } from '@wrongform/schema/query'
+export type {
+  QueryKind, SubmissionAttachment, SubmissionDetail, SubmissionEvent, SubmissionListItem, SubmissionQueryField, SubmissionSummary, SubmissionsPage,
+} from '@wrongform/schema/inbox'
 
 export function readFormJson(source: string): FormSchema | undefined {
   let raw: unknown
@@ -120,7 +126,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const csrf = method !== 'GET' && !respondent ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
-    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|registry|ai)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|files|registry|ai)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const response = await request(respondent || path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
@@ -348,6 +354,24 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       formMediaUploadSchema),
     previewFormMedia(formId: string, fileId: string, signal?: AbortSignal) {
       const path = `${formMedia(formId)}/${encodeURIComponent(fileId)}/url`
+      return openPrivateFile(send(path, 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
+    },
+    async submissions(formId: string, view: Query = {}, cursor?: string | null, signal?: AbortSignal) {
+      const query = new URLSearchParams()
+      if (view.filter) query.set('filter', JSON.stringify(view.filter))
+      if (view.sort) query.set('sort', JSON.stringify(view.sort))
+      if (view.columns) query.set('columns', JSON.stringify(view.columns))
+      if (cursor) query.set('cursor', cursor)
+      const path = `${resource('/forms', formId)}/submissions${query.size ? '?' + query : ''}`
+      const { submissionsPageSchema } = await import('@wrongform/schema/inbox')
+      return json(send(path, 'GET', undefined, signal), submissionsPageSchema)
+    },
+    async submission(id: string, eventsCursor?: string | null, signal?: AbortSignal) {
+      const { submissionDetailSchema } = await import('@wrongform/schema/inbox')
+      return json(send(withCursor(resource('/submissions', id), eventsCursor), 'GET', undefined, signal), submissionDetailSchema)
+    },
+    submissionAttachment(fileId: string, signal?: AbortSignal) {
+      const path = `${resource('/files', fileId)}/url?disposition=inline`
       return openPrivateFile(send(path, 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
     },
     formVersions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
