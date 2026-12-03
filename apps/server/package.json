@@ -28,6 +28,7 @@
   },
   "devDependencies": {
     "@types/ws": "8.18.2",
-    "@wrongform/browser-assets": "workspace:*"
+    "@wrongform/browser-assets": "workspace:*",
+    "fast-check": "4.11.0"
   }
 }

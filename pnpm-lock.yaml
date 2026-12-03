@@ -447,6 +447,9 @@ importers:
       '@wrongform/browser-assets':
         specifier: workspace:*
         version: link:../../tooling/browser-assets
+      fast-check:
+        specifier: 4.11.0
+        version: 4.11.0
 
   deploy:
     dependencies:

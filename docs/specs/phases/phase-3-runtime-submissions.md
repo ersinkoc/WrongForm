@@ -167,7 +167,7 @@ type QueryField =
 
 Filtre şekli ortak vld sözleşmesiyle doğrulanır. En çok sekiz mantık düzeyi ve 128 koşul kullanılır. Veri yolu üst düzey form anahtarına veya repeat sayısına ayrılır. Değer gereksinimi operatöre göre belirlenir. Bkz. [ADR 0370](../../adr/0370-inbox-query-contract.md).
 
-Derleyici: alan beyaz listesi (şemadan), operatörün alan tipine uygunluğu, tüm değerler parametreli; JSONB erişimi `values->>'key'` ve tipe göre cast; `contains` için `ILIKE` + kaçış. Sorgu başına 2 sn `statement_timeout`.
+Derleyici yayımlanmış şemanın üst düzey alanlarını ve tiplerini kullanır. JSON anahtarları ve karşılaştırma değerleri ayrı parametrelerdir. Metin aramasında `ILIKE` jokerleri gerçek karakter olarak eşleşir. Etiket ve metin listelerinde `contains` tam öğe eşleşmesidir. Eksik değer, JSON null ve boş metin, dizi veya nesne boştur. Eksik repeat sayısı sıfırdır. Eşitlik ve değilleme boş alanlarda da belirgindir. Sıralama skaler alanlara uygulanır. Varsayılan sıra `createdAt desc` ve eşitlik halinde `id desc` olur. Özel sıralamalarda null son sıradadır ve son eşitlik yine `id desc` ile çözülür. Okuma işlemi `SET LOCAL statement_timeout = '2s'` uygular. Bkz. [ADR 0371](../../adr/0371-publication-scoped-submission-query.md).
 
 **Arayüz:** sanal tablo (`@oxog/scrollex`), kolon seçimi (tiplerin `export.columns`'undan), filtre oluşturucu (alan tipine göre operatörler), kayıtlı görünümler (kişisel/paylaşılan), satır seçimi + toplu işlemler (durum, etiket, atama, sil, export, eklenti `inboxActions`), detay çekmecesi: değerler (renderer `readonly` modu, formun **gönderildiği versiyonu** ile), dosyalar (önizleme), meta, olay zaman çizelgesi, notlar, belgeler (Faz 4), workflow (Faz 6). Yeni submission'lar realtime `tenant` kanalından gelir ("3 yeni" çubuğu).
 
@@ -1160,10 +1160,12 @@ interface ThemeTokens {
 - Doğrulama: VLD testleri operatör şekillerini, giriş bütçesini ve referanslı JSON Schema çıktısını kapsar.
 
 ### P3-T08b — Yayına bağlı SQL filtresi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08a
-- Referans: §2.7, ADR 0370
+- Referans: §2.7, ADR 0370, ADR 0371
+- Dosyalar: `apps/server/src/services/submissions/{query-compiler,query-fields}.ts` ve testleri
 - Kabul kriterleri: Şema dışında alan, tipe aykırı operatör ve sütun adı reddedilir. Kullanıcı değerleri ve JSON anahtarları parametrelenir. Arama kaçışları ve 2 sn sorgu bütçesi doğrulanır.
+- Doğrulama: 12 derleyici testi ve gerçek PostgreSQL üzerinde 10 karşılaştırma geçti. Eski JSON, kararlı sıralama ve işlem içi 2 saniyelik bütçe sınandı.
 
 ### P3-T08c — Yanıt listesi ve yayın sürümü ayrıntısı
 - [ ] Durum
