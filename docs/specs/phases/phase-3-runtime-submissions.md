@@ -249,7 +249,8 @@ interface ThemeTokens {
 
 - `<script src="https://<host>/embed.js" async></script>` + `<wrongform-form src="https://<host>/f/acme/izin-talebi" mode="inline|popup|slider" lang="tr" prefill-department="IK"></wrongform-form>`.
 - Web component bir iframe oluşturur; iframe içindeki runtime `postMessage` protokolüyle (`wf:resize`, `wf:submitted`, `wf:page`, `wf:close`) haberleşir; mesajlar kaynak origin'i ile doğrulanır.
-- Form ayarı `settings.embed.allowedOrigins` (boşsa her yer) → runtime yanıtında `Content-Security-Policy: frame-ancestors`.
+- Gömülü görünüm yayımlanmış genel form için `wf-embed=1` ve kaynak origin'i taşıyan `wf-parent` parametreleriyle açılır.
+- Form ayarı `settings.embed.allowedOrigins` (boşsa herhangi bir HTTP(S) origin) → gömülü runtime yanıtında `Content-Security-Policy: frame-ancestors`. Kurulum, yönetim, doğrudan form ve özel bağlantılar kendi çerçeve politikasını kullanır.
 - Gömülü formda `submitted` olayında host sayfaya `CustomEvent('wf:submitted', { detail: { submissionId, number } })`.
 
 ### 2.15 Dataset'ler ve veri kaynakları
@@ -1709,11 +1710,33 @@ interface ThemeTokens {
 
 ### P3-T15 — Embed
 - [ ] Durum
-- Bağımlılık: P3-T03
+- Bağımlılık: P3-T15a, P3-T15b, P3-T15c
 - Referans: §2.14
 - Dosyalar: `packages/embed/*`, `apps/server/src/http/embed-js.ts`
 - İş: web component, iframe, postMessage protokolü, popup/slider modları, `frame-ancestors`.
 - Kabul kriterleri: Farklı origin'deki test sayfasında üç mod çalışır; izinsiz origin'de iframe yüklenmez.
+
+### P3-T15a — Yayımlanmış form için gömülü görünüm
+- [x] Durum
+- Bağımlılık: P3-T03
+- Referans: §2.14, `04 §2`, `07 §2`
+- Dosyalar: genel form sayfası, yanıt CSP politikası, entegrasyon testleri
+- Kabul kriterleri: Yayımlanmış genel form, izin verilen kaynakta açılır. Diğer origin'ler ve korunmuş bağlantılar çerçevelenemez. Geçersiz eski origin kayıtları erişim açmaz.
+- Doğrulama: PostgreSQL ve Chromium, yalnız izinli origin içinde yayımlanmış belgeyi açtı. Normal, kapalı, token'lı ve admin yollarında çerçeve reddi korunur.
+
+### P3-T15b — Web component ve runtime mesajları
+- [ ] Durum
+- Bağımlılık: P3-T15a
+- Referans: §2.14, ADR 0407
+- Dosyalar: `packages/embed/*`, `apps/server/src/http/embed-js.ts`, runtime embed mesajları
+- Kabul kriterleri: Inline, popup ve slider sunumları klavye ve mobilde açılır. Yanıt olayı yalnız bağlı formdan alınır. Dil ve izinli ön doldurma parametreleri aktarılır.
+
+### P3-T15c — Gömme ayarları ve kopyalanabilir kod
+- [ ] Durum
+- Bağımlılık: P3-T15b
+- Referans: §2.14
+- Dosyalar: form düzenleme ve paylaşım arayüzü, kullanım dokümanı
+- Kabul kriterleri: Form düzenleyicisi izinli kaynakları tanımlar, yönetici yayımlanmış forma ait kodu kopyalar ve host sayfada doğrular.
 
 ### P3-T16 — Dataset'ler ve veri kaynağı uçları
 - [ ] Durum

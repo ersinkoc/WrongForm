@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { WfError } from '@wrongform/kernel'
 import type { RateLimitDecision, RequestContext, RequestContextStore } from '@wrongform/kernel'
-import type { HttpRequest } from './route.js'
+import type { HttpRequest, PublishedFramePolicy } from './route.js'
 
 export type HttpIdentity = Pick<RequestContext, 'tenantId' | 'permissions'> & {
   readonly id: string
@@ -46,11 +46,15 @@ export function checkSessionCsrf(request: Request, identity: HttpIdentity): void
 
 export function createResponsePolicy(publicUrl: string | undefined) {
   const hsts = publicUrl !== undefined && new URL(publicUrl).protocol === 'https:'
-  return (response: Response, requestId: string, nonce: string, rateLimit?: RateLimitDecision) => {
+  return (response: Response, requestId: string, nonce: string, rateLimit?: RateLimitDecision, framePolicy?: PublishedFramePolicy) => {
     const headers = new Headers(response.headers)
     headers.set('X-Request-ID', requestId)
     headers.set('X-Content-Type-Options', 'nosniff')
     headers.set('Referrer-Policy', 'no-referrer')
+    const html = headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() === 'text/html'
+    const frameAncestors = response.status === 200 && html
+      ? framePolicy === 'public-web' ? 'http: https:' : framePolicy?.join(' ')
+      : undefined
     headers.append('Content-Security-Policy', [
       "default-src 'self'",
       `script-src 'self' 'nonce-${nonce}'`,
@@ -58,11 +62,11 @@ export function createResponsePolicy(publicUrl: string | undefined) {
       "base-uri 'none'",
       "object-src 'none'",
       "form-action 'self'",
-      "frame-ancestors 'none'",
+      `frame-ancestors ${frameAncestors || "'none'"}`,
     ].join('; '))
     if (hsts) headers.set('Strict-Transport-Security', 'max-age=31536000')
     else headers.delete('Strict-Transport-Security')
-    if (headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() === 'text/html') {
+    if (html) {
       headers.set('Cache-Control', 'no-store')
     }
     if (rateLimit) {

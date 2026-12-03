@@ -4,6 +4,7 @@ import { renderRuntimeLink } from '../../http/runtime-html.js'
 import type { RuntimeSpa } from '../../http/runtime-spa.js'
 import type { HttpParameter, HttpRequest, HttpRoute } from '../../http/route.js'
 import { resolveAccessLink } from './access-link.js'
+import { readPublishedEmbed } from './published-embed.js'
 
 const pathParameter = (name: string): HttpParameter => ({ in: 'path', name, required: true, schema: v.string() })
 const responses = {
@@ -17,10 +18,16 @@ export function createRuntimeLinkRoutes({ database, requests, runtime }: {
 }): readonly HttpRoute[] {
   async function render(event: HttpRequest, locator: unknown) {
     const result = await resolveAccessLink(database, locator, requests.require().now)
-    return runtime && result.kind === 'open' ? runtime.render(event, result) : renderRuntimeLink(event, result)
+    if (!runtime || result.kind !== 'open') return renderRuntimeLink(event, result)
+    const embed = result.link.kind === 'public' && event.setPublishedFramePolicy
+      ? readPublishedEmbed(event.request, result.form.schema.settings.embed?.allowedOrigins)
+      : undefined
+    if (embed) event.setPublishedFramePolicy?.(embed.policy)
+    return runtime.render(event, result, embed?.parent)
   }
   return [{
     path: '/f/{tenantSlug}/{slug}', method: 'get', operationId: 'openPublicFormLink', summary: 'Open a public form link',
+    framePolicy: 'published-form',
     parameters: [pathParameter('tenantSlug'), pathParameter('slug')], responses,
     async handler(event) {
       const { slug, tenantSlug } = event.params

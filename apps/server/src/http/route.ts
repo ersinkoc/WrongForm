@@ -4,12 +4,15 @@ import type { RateLimitRule, RequestContext } from '@wrongform/kernel'
 export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'options' | 'head'
 export type JsonSchemaSource = v.Schema<unknown, unknown, unknown>
 
+export type PublishedFramePolicy = 'public-web' | readonly string[]
+
 export interface HttpRequest {
   readonly request: Request
   readonly requestId: string
   readonly clientIp: string | null
   readonly cspNonce: string
   readonly params: Readonly<Record<string, string>>
+  readonly setPublishedFramePolicy?: (policy: PublishedFramePolicy) => void
   readonly consumeRateLimit: (rule: RateLimitRule) => Promise<void>
 }
 
@@ -36,6 +39,7 @@ export interface HttpRoute {
   readonly authentication?: 'optional' | 'required' | 'platform'
   readonly rateLimit?: (request: HttpRequest, scope: RequestContext) => RateLimitRule | null | Promise<RateLimitRule | null>
   readonly parameters?: readonly HttpParameter[]
+  readonly framePolicy?: 'published-form'
   readonly requestBody?: JsonSchemaSource
   readonly responses: Readonly<Record<number, HttpResponseContract>>
   readonly handler: (event: HttpRequest) => Response | Promise<Response>
