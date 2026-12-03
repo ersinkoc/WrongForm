@@ -1731,10 +1731,25 @@ interface ThemeTokens {
 
 ### P3-T14c — Alan adı ekranı ve ters vekil dağıtımı
 - [ ] Durum
-- Bağımlılık: P3-T14b
+- Bağımlılık: P3-T14c1, P3-T14c2
 - Referans: §2.13
 - Dosyalar: kuruluş ayarı, SDK uçları, Caddy Compose ve kurulum sayfaları
 - Kabul kriterleri: Yönetici doğrulama kaydını kopyalar ve alan adının durumunu görür. Yerel Caddy denemesi doğrulanmış hostu açar. Nginx ve Traefik örnekleri belgelenir.
+
+### P3-T14c1 — Caddy dağıtımı ve TLS denemesi
+- [x] Durum
+- Bağımlılık: P3-T14b
+- Referans: §2.13, ADR 0409
+- Dosyalar: `deploy/caddy/*`, `apps/docs/content/deploy/custom-domains.md`
+- Kabul kriterleri: Caddy Compose kurulumu doğrulanmış hostta formu açar. Doğrulanmamış host sertifika alamaz. Nginx ve Traefik örnekleri asıl Host değerini iletir.
+- Doğrulama: Ayrı yerel Compose kurulumunda Caddy'nin yerel CA zinciriyle yalnız doğrulanmış fixture hostname TLS aldı. Chromium kısa adreste demo formu açtı ve iç izin ucu genel portta 404 kaldı.
+
+### P3-T14c2 — Kuruluş alan adı ayarları
+- [ ] Durum
+- Bağımlılık: P3-T14b
+- Referans: §2.13, `07 §4.5.2`
+- Dosyalar: kuruluş ayarı, SDK uçları ve tarayıcı testi
+- Kabul kriterleri: Yetkili kullanıcı alan adı ekler, TXT veya HTTP kanıtını kopyalar, doğrulama durumunu okur ve kaydı arşivden geri açabilir.
 
 ### P3-T15 — Embed
 - [x] Durum

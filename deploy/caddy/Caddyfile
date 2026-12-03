@@ -1,0 +1,23 @@
+{
+	servers {
+		strict_sni_host on
+	}
+	on_demand_tls {
+		ask http://app:3001/api/internal/tls/allowed
+	}
+}
+
+{$WRONGFORM_CADDY_SITE} {
+	tls {
+		issuer {$WRONGFORM_CADDY_TLS_ISSUER:acme}
+	}
+	reverse_proxy app:3000
+}
+
+https:// {
+	tls {
+		issuer {$WRONGFORM_CADDY_TLS_ISSUER:acme}
+		on_demand
+	}
+	reverse_proxy app:3000
+}
