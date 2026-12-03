@@ -192,13 +192,14 @@ interface InboxActionDef {
 interface ExportFormatDef {
   name: string                               // 'csv' | 'xlsx' | 'json' | 'zip'
   label: Text; mime: string; extension: string
-  write(input: { columns: ExportColumn[]; rows: AsyncIterable<ExportRow>; files?: AsyncIterable<ExportFile> }, out: WritableStream<Uint8Array>): Promise<void>
+  write(input: ExportWriteInput, out: WritableStream<Uint8Array>): Promise<void>
 }
 ```
 
 - Kolonlar: sabit meta kolonları + her alan tipinin `export.columns` (ör. adres → 5 kolon, matrix → satır başına kolon); repeat'ler için iki seçenek: "her öğe ayrı satır" veya "ayrı sayfa/ayrı dosya" (XLSX'te ayrı sayfa, CSV'de ayrı dosya + ZIP).
-- CSV: RFC 4180, UTF-8 BOM opsiyonel, formül enjeksiyonuna karşı `= + - @` ile başlayan hücrelerin başına `'`.
-- XLSX: kendi minimal yazıcımız (OOXML, paylaşılan string'ler, tarih ve sayı biçimleri, birden çok sayfa), ZIP konteyneri Node `zlib.deflateRaw` ile kendi kodumuz.
+- CSV: RFC 4180 ve UTF-8, isteğe bağlı `options.bom`. Boşluklardan sonraki ilk karakter `=`, `+`, `-` veya `@` ise metin hücresinin başına `'` eklenir. Sayı değerleri sayı olarak yazılır.
+- JSON: `{ columns: [{ key, label }], rows: [...] }`. Satır yalnız seçilen anahtarları içerir ve eksik değer `null` taşır. Başlıklar seçilen dil, birincil dil, İngilizce ve kolon anahtarı sırasıyla çözülür. Bkz. [ADR 0428](../../adr/0428-streamed-export-formats.md).
+- XLSX: kendi minimal OOXML yazıcımız, paylaşılan metinler, tarih ve sayı biçimleri, birden çok sayfa. ZIP kapsayıcı kayıtları kendi yazıcımızdan, Deflate akışı Node `CompressionStream('deflate-raw')` üzerinden gelir. Bkz. [ADR 0429](../../adr/0429-streamed-zip-archive.md).
 - Akış (streaming): satırlar 1.000'lik sayfalarla okunur; bellek kullanımı satır sayısından bağımsız.
 - Büyük export'lar iş olarak çalışır, sonuç `files` (`owner_type = 'export'`, 7 gün), hazır olunca uygulama içi bildirim + e-posta. `export.row` hook'u.
 - Zamanlanmış export: `exports.schedule = { cron, recipients, format, query }`.
@@ -1314,11 +1315,47 @@ interface ThemeTokens {
 
 ### P3-T10 — Export'lar
 - [ ] Durum
-- Bağımlılık: P3-T08
+- Bağımlılık: P3-T10a, P3-T10b, P3-T10c
 - Referans: §2.9
 - Dosyalar: `plugins/exports-core/src/{csv,xlsx,json,zip,xlsx-writer/*,zip-writer}.ts`, `apps/server/src/services/exports/*`
 - İş: format registry'si, kolon düzleştirme, repeat stratejileri, akışlı yazım, iş ve bildirim, zamanlanmış export.
 - Kabul kriterleri: 500.000 satırlık export sabit bellekle (< 200 MB RSS) tamamlanır; üretilen XLSX Excel, LibreOffice ve Google Sheets'te açılır (LibreOffice headless ile CI doğrulaması); CSV formül enjeksiyonu testi.
+
+### P3-T10a — CSV ve JSON akışlı çıktı eklentisi
+- [x] Durum
+- Bağımlılık: P3-T08e1a
+- Referans: §2.9, `06 §7`, ADR 0428
+- Dosyalar: `plugins/exports-core`, export SDK ve kayıt türü
+- Kabul kriterleri: Etkin eklentinin CSV ve JSON biçimleri tenant kayıt defterinde bulunur. Sütunlar kararlı sırada, biçimler akışlı yazılır. CSV yerelleştirme, UTF-8 BOM, formül metni ve çift tırnakları işler. JSON tipli değerleri taşır. Çıktı 32.768 UTF-16 kod birimi eşiğinde yazılır ve 500.000 satır 200 MB RSS bütçesinde tamamlanır. Girdi veya hedef hatası çağırana döner ve akış kilidi bırakılır.
+- Doğrulama: Altı hedefli test, eklenti uygunluğu ve SDK API raporu geçti. 500.000 satır dosyaya yazılırken CSV 134,0 MB ve JSON 134,4 MB tepe RSS kullandı. Bağımsız CSV ve JSON okuyucuları bütün satırları okudu. `pnpm verify --maxWorkers=2` 2013 başarılı, 222 isteğe bağlı test atlandı.
+
+### P3-T10b — Akışlı XLSX ve ZIP yazıcıları
+- [ ] Durum
+- Bağımlılık: P3-T10b1, P3-T10b2
+- Referans: §2.9
+- Dosyalar: `plugins/exports-core/src/{xlsx,zip,xlsx-writer/*,zip-writer}.ts`
+- Kabul kriterleri: Arşiv ve çalışma sayfaları artımlı yazılır. 500.000 satır 200 MB RSS bütçesinde tamamlanır. XLSX LibreOffice'te açılır.
+
+### P3-T10b1 — ZIP kapsayıcı ve dosya akışı
+- [ ] Durum
+- Bağımlılık: P3-T10a
+- Referans: §2.9, ADR 0429
+- Dosyalar: `plugins/exports-core/src/{zip,zip-writer}.ts` ve arşiv uygunluk testleri
+- Kabul kriterleri: Ana CSV ve verilen dosyalar ZIP64 arşivine sırayla akıtılır. CRC, UTF-8 adları, boş dosyalar ve kesinti doğrulanır. Arşiv Python ZIP okuyucusu ve Info-ZIP ile açılır.
+
+### P3-T10b2 — Çok sayfalı XLSX ve repeat tabloları
+- [ ] Durum
+- Bağımlılık: P3-T10b1
+- Referans: §2.9
+- Dosyalar: `plugins/exports-core/src/{xlsx,xlsx-writer/*}.ts`, SDK sayfa sözleşmesi ve LibreOffice doğrulaması
+- Kabul kriterleri: Tipli hücreler, tarihler ve repeat tabloları çalışma kitabında açılır. ZIP içindeki repeat CSV'leri ayrı dosyadır. 500.000 satır 200 MB RSS bütçesinde yazılır.
+
+### P3-T10c — Yetkili dışa aktarma işleri ve arayüzü
+- [ ] Durum
+- Bağımlılık: P3-T08, P3-T10b
+- Referans: §2.9, `07 §4.6`
+- Dosyalar: `apps/server/src/services/exports/*`, HTTP ve yönetim kontrolleri
+- Kabul kriterleri: Yetkili kullanıcı seçili kapsamı ve kolonları dışa aktarır. Repeat stratejisi, özel dosya bağlantısı, ilerleme, teslim bildirimi ve zamanlama gerçek PostgreSQL ile sınanır.
 
 ### P3-T11 — Bildirimler
 - [x] Durum

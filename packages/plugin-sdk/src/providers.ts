@@ -45,16 +45,20 @@ export interface ExportFile {
   readonly body: ReadableStream<Uint8Array>
 }
 
+export interface ExportWriteInput {
+  readonly columns: readonly ExportColumn[]
+  readonly rows: AsyncIterable<ExportRow>
+  readonly files?: AsyncIterable<ExportFile>
+  readonly locale?: string
+  readonly options?: unknown
+}
+
 export interface ExportFormatDef {
   readonly name: string
   readonly label: Text
   readonly mime: string
   readonly extension: string
-  write(input: {
-    readonly columns: readonly ExportColumn[]
-    readonly rows: AsyncIterable<ExportRow>
-    readonly files?: AsyncIterable<ExportFile>
-  }, out: WritableStream<Uint8Array>): Promise<void>
+  write(input: ExportWriteInput, out: WritableStream<Uint8Array>): Promise<void>
 }
 
 export interface NotifyContext {

@@ -1074,6 +1074,22 @@ importers:
         specifier: workspace:*
         version: link:../../tooling/create-wrongform-plugin
 
+  plugins/exports-core:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
+      '@wrongform/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
+
   plugins/locale-en:
     dependencies:
       '@oxog/vld':
