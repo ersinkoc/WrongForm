@@ -18,8 +18,8 @@ import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant, W
 import { formThemeOptions, scopedThemeCss, themePage, themeRecord } from './themes.js'
 import type { ThemeInput, ThemeUpdate } from './themes.js'
 import { domainDetail, domainPage, domainRecord } from './domains.js'
-import { datasetPage, datasetRecord } from './datasets.js'
-import type { DatasetCreate, DatasetUpdate } from './datasets.js'
+import { datasetPage, datasetRecord, datasetRowsPage } from './datasets.js'
+import type { DatasetCreate, DatasetImportFormat, DatasetImportMode, DatasetUpdate } from './datasets.js'
 import type { DomainVerificationMethod } from './domains.js'
 import { issuedWebhook, webhookDelivery, webhookDeliveryDetail, webhookDeliveryPage, webhookPage, webhookSettings } from './webhook-settings.js'
 import type { WebhookInput, WebhookUpdate } from './webhook-settings.js'
@@ -51,7 +51,7 @@ export { themeTokensSchema } from '@wrongform/schema'
 export type { ThemeTokens } from '@wrongform/schema'
 export type { FormThemeOptions, ThemeInput, ThemeRecord, ThemeSummary, ThemeUpdate } from './themes.js'
 export type { DomainRecord, DomainDetail, DomainVerificationMethod } from './domains.js'
-export type { DatasetColumn, DatasetCreate, DatasetRecord, DatasetUpdate } from './datasets.js'
+export type { DatasetColumn, DatasetCreate, DatasetImportFormat, DatasetImportMode, DatasetRecord, DatasetRow, DatasetRowsPage, DatasetUpdate } from './datasets.js'
 
 export type { Query, QueryField, Cond } from '@wrongform/schema/query'
 export type {
@@ -494,6 +494,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       revision(send('/datasets', 'POST', input, undefined, { headers: { 'Idempotency-Key': key } }), datasetRecord),
     updateDataset: (id: string, input: DatasetUpdate, etag: string) => update(resource('/datasets', id), datasetRecord, input, etag),
     archiveDataset: (id: string, etag: string) => remove(resource('/datasets', id), etag),
+    datasetRows: (id: string, cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor(resource('/datasets', id) + '/rows', cursor), 'GET', undefined, signal), datasetRowsPage),
+    importDatasetRows: (id: string, input: { readonly file: Blob; readonly format: DatasetImportFormat; readonly mode: DatasetImportMode },
+      etag: string, key: string, signal?: AbortSignal) =>
+      revision(send(resource('/datasets', id) + '/rows?' + new URLSearchParams({ mode: input.mode }), 'PUT', undefined, signal, {
+        body: input.file, headers: { 'Content-Type': input.format === 'csv' ? 'text/csv' : 'application/json', 'If-Match': etag, 'Idempotency-Key': key },
+      }), datasetRecord),
     restoreDataset: (id: string, etag: string) => update(resource('/datasets', id), datasetRecord, { archived: false }, etag),
     domains: (archived: boolean, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(archived ? '/domains?archived=true' : '/domains', cursor), 'GET', undefined, signal), domainPage),

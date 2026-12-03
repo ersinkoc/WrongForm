@@ -470,7 +470,7 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/datasets/{id}/rows` | `datasets:manage` — etkin sürümün `{ version, items, nextCursor }` sayfası |
 | `PUT /api/v1/datasets/{id}/rows?mode=replace\|upsert` | `datasets:manage` — `If-Match` ile CSV veya JSON etkin satır sürümünü güncelle |
 
-Kuruluş panelinde veri setleri `/admin/settings/datasets` yolunda görünür. Oluşturma, kolon ve satır kimliği tanımlamayı içerir. İlk yüklemeden sonra ad düzenlenebilir. Arşiv ve geri açma güncel revizyonu kullanır. [ADR 0416](../adr/0416-dataset-management-ui.md).
+Kuruluş panelinde veri setleri `/admin/settings/datasets` yolunda görünür. Oluşturma, kolon ve satır kimliği tanımlamayı içerir. İlk yüklemeden sonra ad düzenlenebilir. Arşiv ve geri açma güncel revizyonu kullanır. Satırlar sekmesi etkin sürümü gösterir, CSV ve JSON dosyasını kip seçimiyle yükler ve başarıda sayfayı yeniler. [ADR 0416](../adr/0416-dataset-management-ui.md).
 
 Dataset kolonları `{ key, label, type }` biçimindedir. `type` değeri `string`, `number`, `boolean` veya `date` olabilir. Dataset anahtarı oluşturulduktan sonra sabittir. Kolonlar ve satır anahtarı ilk satır sürümü oluşturulana kadar düzenlenebilir. Arşivleme satırları korur. Bkz. [ADR 0411](../adr/0411-dataset-versions.md). Satır yüklemesinin `Content-Type` değeri `text/csv` veya `application/json` olabilir. Gövde en fazla 20 MiB UTF-8 veri taşır. Gövde ve yükleme modu aynı idempotency anahtarıyla tekrar gönderilebilir. Eski etkin sürümün sayfalama imleci `409 conflict.dataset_version` alır. Bkz. [ADR 0414](../adr/0414-atomic-dataset-import.md).
 

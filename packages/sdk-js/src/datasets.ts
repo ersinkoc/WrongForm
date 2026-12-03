@@ -14,3 +14,10 @@ export type DatasetColumn = v.infer<typeof datasetColumn>
 export type DatasetRecord = v.infer<typeof datasetRecord>
 export type DatasetCreate = Pick<DatasetRecord, 'key' | 'name' | 'columns' | 'rowKeyColumn'>
 export type DatasetUpdate = Partial<Omit<DatasetCreate, 'key'>>
+
+const datasetRow = v.strictObject({ rowKey: v.string(), data: v.record(v.union([v.string(), v.number(), v.boolean(), v.null()])) })
+export const datasetRowsPage = v.strictObject({ version: v.number().int().min(0), items: v.array(datasetRow), nextCursor: v.string().nullable() })
+export type DatasetRow = v.infer<typeof datasetRow>
+export type DatasetRowsPage = v.infer<typeof datasetRowsPage>
+export type DatasetImportMode = 'replace' | 'upsert'
+export type DatasetImportFormat = 'csv' | 'json'

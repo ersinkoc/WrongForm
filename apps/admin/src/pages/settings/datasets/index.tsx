@@ -6,6 +6,7 @@ import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
 import { datasetsPath, Link, navigate, useRoute } from '../../../router.js'
 import { DatasetForm } from './dataset-form.js'
+import { DatasetRows } from './dataset-rows.js'
 
 function datasetPath(id: string) { return datasetsPath + '?' + new URLSearchParams({ dataset: id }) }
 
@@ -91,11 +92,21 @@ function Detail({ initial, back }: { readonly initial: Revision<DatasetRecord>; 
       </div>
     </header>
     {archivedAt ? <Card><p className="m-0 text-sm">{t('datasets.archiveDescription')}</p><RequestError error={error} /></Card>
-      : <DatasetForm key={etag} initial={data} busy={busy} error={error} saved={saved} onSave={({ name, columns, rowKeyColumn }) => void run(async () => {
-        setSaved(false)
-        setRecord(await client.updateDataset(id, activeVersion ? { name } : { name, columns, rowKeyColumn }, etag))
-        setSaved(true)
-      })} />}
+      : <Tabs.Root defaultValue="rows" className="min-w-0">
+        <Tabs.List aria-label={t('navigation.datasets')} className="mb-4">
+          <Tabs.Trigger value="rows">{t('datasets.rows')}</Tabs.Trigger>
+          <Tabs.Trigger value="settings">{t('datasets.settings')}</Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="rows"><DatasetRows record={record} onChange={setRecord} /></Tabs.Content>
+        <Tabs.Content value="settings">
+          <DatasetForm key={etag} initial={data} busy={busy} error={error} saved={saved}
+            onSave={({ name, columns, rowKeyColumn }) => void run(async () => {
+              setSaved(false)
+              setRecord(await client.updateDataset(id, activeVersion ? { name } : { name, columns, rowKeyColumn }, etag))
+              setSaved(true)
+            })} />
+        </Tabs.Content>
+      </Tabs.Root>}
     {error && <Button variant="secondary" className="justify-self-start" disabled={busy} onClick={() => void run(async () => {
       setSaved(false)
       setRecord(await client.dataset(id))

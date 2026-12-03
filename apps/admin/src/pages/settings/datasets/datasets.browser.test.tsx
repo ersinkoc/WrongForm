@@ -43,6 +43,7 @@ test('creates typed columns, changes the title, and restores an archived dataset
       const archived = url.searchParams.get('archived') === 'true'
       return Response.json({ items: dataset && Boolean(dataset.archivedAt) === archived ? [dataset] : [], nextCursor: null })
     }
+    if (url.pathname === base + '/' + id + '/rows') return Response.json({ version: 0, items: [], nextCursor: null })
     expect(url.pathname).toBe(base + '/' + id)
     if (!dataset) throw new Error('Expected a dataset')
     if (init?.method !== 'GET') expect(headers.get('If-Match')).toBe(etag)
@@ -71,6 +72,7 @@ test('creates typed columns, changes the title, and restores an archived dataset
     await page.getByRole('option', { name: 'Code' }).click()
     await page.getByRole('button', { name: 'New dataset' }).click()
     await expect.element(page.getByRole('heading', { name: 'Büro Directory' })).toBeVisible()
+    await page.getByRole('tab', { name: 'Settings' }).click()
     await page.getByRole('textbox', { name: 'Dataset name' }).fill('Office Directory')
     await page.getByRole('button', { name: 'Save changes' }).click()
     await expect.element(page.getByRole('heading', { name: 'Office Directory' })).toBeVisible()
@@ -79,6 +81,7 @@ test('creates typed columns, changes the title, and restores an archived dataset
     await page.getByRole('tab', { name: 'Archived' }).click()
     await page.getByText('Office Directory', { exact: true }).click()
     await page.getByRole('button', { name: 'Restore dataset' }).click()
+    await page.getByRole('tab', { name: 'Settings' }).click()
     await expect.element(page.getByRole('textbox', { name: 'Dataset name' })).toHaveValue('Office Directory')
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); history.replaceState(null, '', current) }
 })

@@ -1887,11 +1887,12 @@ interface ThemeTokens {
 - Doğrulama: Chromium, tipli sütun seçimini, ETag güncellemesini ve arşivden geri açmayı sınadı. Canlı Docker uygulaması mobilde yeni veri seti oluşturdu. Beş satırlık veri setinin kilitli sütunları 390 ve 1440 pikselde axe ihlali vermedi.
 
 ### P3-T16d2 — Dosyadan satır yükleme ve göz atma
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T16d1
 - Referans: §2.15, `07 §4.6`, ADR 0416
 - Dosyalar: JS SDK, veri seti detay görünümü ve Chromium
 - Kabul kriterleri: Yönetici CSV veya JSON seçer, tam değiştirme veya upsert modunu görür. Hatalı satır numarasıyla belirtilir. Başarılı yüklemeden sonra etkin sürüm ve satır sayfası yenilenir.
+- Doğrulama: Chromium, aynı dosyanın tekrar anahtarını ve etkin sürümden devam sayfasını sınadı. Canlı Docker uygulaması hatalı satırı reddetti, CSV ile sürüm 1 ve JSON upsert ile sürüm 2 oluşturdu. 390 ve 1440 pikselde axe ihlali görülmedi.
 
 ### P3-T16d3 — Form düzenleyicide veri kaynağı seçimi
 - [ ] Durum
