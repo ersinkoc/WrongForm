@@ -136,3 +136,14 @@ test('reports the cloud config path without echoing connection secrets', async (
   })
   await reading.catch((error: unknown) => expect(JSON.stringify(error)).not.toContain(credential))
 })
+
+test('enables ClamAV only when the installation configures its host', async () => {
+  expect((await loadWrongformConfig({ directory, env: minimumEnv })).antivirus).toBeUndefined()
+  await expect(loadWrongformConfig({ directory, env: { ...minimumEnv, WRONGFORM_ANTIVIRUS_HOST: 'clamav' } }))
+    .resolves.toMatchObject({ antivirus: { host: 'clamav', port: 3310 } })
+  await expect(loadWrongformConfig({ directory, env: {
+    ...minimumEnv, WRONGFORM_ANTIVIRUS_HOST: '127.0.0.1', WRONGFORM_ANTIVIRUS_PORT: '3333',
+  } })).resolves.toMatchObject({ antivirus: { host: '127.0.0.1', port: 3333 } })
+  await expect(loadWrongformConfig({ directory, env: { ...minimumEnv, WRONGFORM_ANTIVIRUS_PORT: '1' } }))
+    .rejects.toMatchObject({ code: 'validation.wrongform_config', details: { paths: [['antivirus', 'host']] } })
+})

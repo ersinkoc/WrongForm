@@ -459,6 +459,9 @@ importers:
       '@wrongform/plugin-antiabuse':
         specifier: workspace:*
         version: link:../plugins/antiabuse
+      '@wrongform/plugin-antivirus-clamav':
+        specifier: workspace:*
+        version: link:../plugins/antivirus-clamav
       '@wrongform/plugin-audit':
         specifier: workspace:*
         version: link:../plugins/audit

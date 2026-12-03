@@ -38,6 +38,14 @@ Yeni dosyalar için isteğe bağlı özel bulut depolaması seçebilirsiniz.
 
 Bucket veya container özel erişimli olmalıdır. Varsayılanı değiştirirken mevcut dosyaların depo ayarlarını koruyun. Bu dosyalar ve devam eden aktarımlar başladıkları depoyu kullanır.
 
+Özel dosya taramasını açmak için Compose'un `scan` profilini seçin.
+
+```sh
+WRONGFORM_ANTIVIRUS_HOST=clamav docker compose -f deploy/docker-compose.yml --profile scan up -d --build --wait
+```
+
+Ayrı bir ClamAV kurulumu için uygulama ve worker ortamında `WRONGFORM_ANTIVIRUS_HOST` ve gerekiyorsa `WRONGFORM_ANTIVIRUS_PORT` verin. TCP bağlantısı kurulumun özel ağında kalır. Dosyalar tarama sonucu gelene kadar karantinada tutulur.
+
 `WRONGFORM_MAINTENANCE_PRUNE_ORPHAN_UPLOADS=1`, en az 24 saat önce hem yüklemesi hem dolduran oturumu dolan ve kalıcı sahipliği bulunmayan dosyalar için 04:30 UTC temizliğini açar. Varsayılan değer kapalıdır.
 
 İsteğe bağlı SMTP alanlarını doldurduğunuzda davetler ve tek kullanımlık giriş bağlantıları e-postayla gönderilir. Mailpit ile yerel deneme için sunucu adresine `smtp://mailpit:1025`, göndericiye `wrongform@example.test` yazın. [Mailpit gelen kutusu](http://localhost:8025/) iletileri gösterir.

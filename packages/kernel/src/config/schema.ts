@@ -63,6 +63,10 @@ export const wrongformConfigSchema = v.strictObject({
     }).exactOptional(),
     azure: v.strictObject({ container: v.string().min(1), connectionString: v.string().min(1) }).exactOptional(),
   }),
+  antivirus: v.strictObject({
+    host: v.string().min(1).max(253).regex(/^[A-Za-z0-9._:-]+$/u),
+    port: v.number().int().min(1).max(65_535).default(3310),
+  }).exactOptional(),
   smtp: v.strictObject({
     url: endpoint(['smtp:', 'smtps:']),
     from: v.string().refine(value => value.trim().length > 0 && !['\r', '\n', '\0'].some(character => value.includes(character)), 'Expected an SMTP sender.'),

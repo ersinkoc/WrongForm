@@ -26,6 +26,8 @@ const environmentFields = Object.entries({
   STORAGE_S3_FORCE_PATH_STYLE: ['storage.s3.forcePathStyle', 'boolean'],
   STORAGE_AZURE_CONTAINER: ['storage.azure.container', 'string'],
   STORAGE_AZURE_CONNECTION_STRING: ['storage.azure.connectionString', 'string'],
+  ANTIVIRUS_HOST: ['antivirus.host', 'string'],
+  ANTIVIRUS_PORT: ['antivirus.port', 'integer'],
   SMTP_URL: ['smtp.url', 'string'],
   SMTP_FROM: ['smtp.from', 'string'],
   SECURITY_SESSION_TTL_HOURS: ['security.sessionTtlHours', 'integer'],

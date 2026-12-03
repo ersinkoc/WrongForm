@@ -966,7 +966,7 @@ interface ThemeTokens {
 
 ### P3-T06 — `antivirus-clamav`
 - [ ] Durum
-- Bağımlılık: P3-T05, P3-T06a, P3-T06b, P3-T06c
+- Bağımlılık: P3-T05, P3-T06a, P3-T06b, P3-T06c, P3-T06d
 - Referans: §2.6
 - Dosyalar: `plugins/antivirus-clamav/*`, `deploy/docker-compose.yml` (opsiyonel clamav servisi)
 - İş: INSTREAM protokolü, `antivirus` registry'si, karantina akışı, `file.beforeAccept` entegrasyonu.
@@ -989,7 +989,7 @@ interface ThemeTokens {
 - Doğrulama: 11 gerçek dosya PostgreSQL testi, 10 migration ve oturum testi, tenant RLS denetimi ve 1.803 genel test geçti. Tarayıcı kesintisi, değişmiş bayt, tekrar deneme, özel erişim ve taramada reddedilen yeni imza sınandı.
 
 ### P3-T06c — Opsiyonel kurulum ve gerçek ClamAV doğrulaması
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T06c1, P3-T06c2
 - Referans: §2.6, `phase-1 §2.2`
 - Kabul kriterleri: Yalıtılmış Compose profilinde temiz dosya açılır ve EICAR reddedilir. Tarayıcı yokken varsayılan yerel davranış korunur.
@@ -1003,10 +1003,18 @@ interface ThemeTokens {
 - Doğrulama: 7 taşıyıcı, 2 Chromium ve 11 PostgreSQL dosya testi, 1.808 genel test ve SDK API raporu geçti. Tarama bildirimi, önceki imza, aynı adresten yeniden deneme ve istemci iptali sınandı.
 
 ### P3-T06c2 — Özel kurulum profili ve gerçek daemon
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T06c1
-- Referans: §2.6, `phase-1 §2.2`
+- Referans: §2.6, `phase-1 §2.2`, ADR 0359
+- Dosyalar: sunucu ve kurulum yapılandırması, `deploy/*`, gerçek daemon PostgreSQL testi
 - Kabul kriterleri: Opsiyonel Compose servisinde temiz içerik taranır ve EICAR reddedilir. Uygulama ağ kesintisinde dosyayı karantinada tutar.
+- Doğrulama: Gerçek ClamAV 1.4.7 ve PostgreSQL iş kuyruğu bağlantı kesintisini, yeniden denemeyi, temiz indirmeyi ve EICAR reddini sınadı. 11 yapılandırma testi, 1.809 genel test, SDK API raporu ve varsayılan Compose tarayıcı kurulumu geçti.
+
+### P3-T06d — Reddedilen ekin gönderi zaman çizelgesi
+- [ ] Durum
+- Bağımlılık: P3-T06b, P3-T07
+- Referans: §2.6, `03 §6`, ADR 0357
+- Kabul kriterleri: Karantinadaki dosya gönderiye atanmışsa tarama reddi, dosya durumuyla birlikte gönderiye `file_rejected` olayı yazar.
 
 ### P3-T07 — Submit hattı
 - [ ] Durum

@@ -5,7 +5,7 @@ import {
 } from '@wrongform/kernel'
 import { createAuditRoute } from './api/audit.js'
 import type {
-  DatabasePool, DatabasePools, FormProofFactory, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
+  ClamAvScan, DatabasePool, DatabasePools, FormProofFactory, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
   TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
 } from '@wrongform/kernel'
 import { loadAdminSpa } from './http/admin-spa.js'
@@ -23,6 +23,7 @@ import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createDraftService } from './services/drafts/draft-service.js'
 import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFileAccessRoutes } from './services/files/file-access-routes.js'
+import { registerFileScan } from './services/files/file-scan.js'
 import { createFormMediaRoutes } from './services/files/form-media-routes.js'
 import { createRespondentMediaRoute } from './services/files/respondent-media-route.js'
 import { createClamAvScan } from './services/files/clamav.js'
@@ -141,6 +142,18 @@ function readiness(database: DatabasePools, kernel: WrongformKernel, config: Wro
   }
 }
 
+function configuredFileScan(kernel: WrongformKernel, config: WrongformConfig) {
+  if (!config.antivirus) return
+  const pluginId = 'antivirus-clamav'
+  const scanner = kernel.registries.antivirus.get(`${pluginId}/clamav`)
+  if (!scanner || kernel.plugins.status(pluginId)?.state !== 'ready'
+    || !config.plugins.some(plugin => plugin.id === pluginId && plugin.trust === 'core')) {
+    throw new WfError('validation.wrongform_antivirus', 'The configured ClamAV plugin is unavailable')
+  }
+  const settings = scanner.configSchema.parse(config.antivirus)
+  return (stream: Parameters<ClamAvScan>[0]) => scanner.scan(stream, settings)
+}
+
 function configuredFormProof(kernel: WrongformKernel, config: WrongformConfig, masterKey: Uint8Array) {
   if (!config.plugins.some(plugin => plugin.id === 'antiabuse' && plugin.trust === 'core')
     || kernel.plugins.status('antiabuse')?.state !== 'ready') return
@@ -207,6 +220,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         || !config.plugins.some(plugin => plugin.id === pluginId && plugin.trust === 'core')) return
       return kernel.registries.storage.get(`${pluginId}/${name}`)
     })
+    const scan = configuredFileScan(kernel, config)
+    if (scan && !storage) throw new WfError('validation.wrongform_antivirus', 'Private file storage is required for ClamAV scanning')
+    registerFileScan({ consumers, ...(storage && { storage }), ...(scan && { scan }) })
     const reportStagingCleanupFailure = () => hookLogger.warn({}, 'Private upload staging cleanup failed')
     const stagingCleanup = storage && createUploadStagingCleanup(database, storage)
     const base = { kernel, closeInfrastructure: close }
@@ -236,7 +252,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const setupRoutes = httpOptions.setupKeyDigest
         ? createSetupRoutes(database, httpOptions.setupKeyDigest, config.publicUrl, smtpSetup) : []
       const uploadRoutes = storage ? createRespondentUploadRoutes({
-        database, requests: kernel.requests, storage, completion: kernel,
+        database, requests: kernel.requests, storage, completion: kernel, scanFiles: scan !== undefined,
         ...(stagingCleanup && { stagingCleanup: (tenantId: string, id: string) => stagingCleanup(tenantId, id).catch(reportStagingCleanupFailure) }),
       }) : []
       const proof = configuredFormProof(kernel, config, masterKey)
@@ -254,7 +270,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(proof ? [createRespondentProofRoute({ database, requests: kernel.requests, proof })] : []),
           ...(storage ? [
             ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
-            ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
+            ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
             createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ] : []),
           createRespondentReadRoute({ database, kernel }), createRespondentLocaleRoute({ database, kernel }),

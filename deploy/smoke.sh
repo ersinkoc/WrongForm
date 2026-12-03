@@ -57,6 +57,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["ai-anthropic", ["network:api.anthropic.com", "secrets"]],
     ["ai-openai", ["network:api.deepseek.com", "network:api.openai.com", "network:api.z.ai", "network:openrouter.ai", "secrets"]],
     ["antiabuse", ["storage:own"]],
+    ["antivirus-clamav", []],
     ["audit", ["audit:capture"]],
     ["auth-magic-link", ["identity:magic-links", "jobs", "notify:send"]],
     ["auth-password", ["identity:passwords"]],

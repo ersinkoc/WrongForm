@@ -19,6 +19,12 @@
       "trust": "core",
       "permissions": ["storage:own"]
     },
+    "antivirus-clamav": {
+      "package": "@wrongform/plugin-antivirus-clamav",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "audit": {
       "package": "@wrongform/plugin-audit",
       "version": "0.1.0",

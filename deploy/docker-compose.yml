@@ -58,6 +58,8 @@ services:
       AWS_ACCESS_KEY_ID:
       AWS_SECRET_ACCESS_KEY:
       AWS_SESSION_TOKEN:
+      WRONGFORM_ANTIVIRUS_HOST:
+      WRONGFORM_ANTIVIRUS_PORT:
       WRONGFORM_MAINTENANCE_PRUNE_DRAFT_HISTORY:
       WRONGFORM_MAINTENANCE_PRUNE_RESPONDENT_RECORDS:
       WRONGFORM_MAINTENANCE_PRUNE_ORPHAN_UPLOADS:
@@ -75,6 +77,24 @@ services:
       timeout: 3s
       retries: 30
 
+  clamav:
+    image: clamav/clamav:1.4.7
+    profiles: ["scan"]
+    environment:
+      CLAMD_CONF_StreamMaxLength: 2048M
+      CLAMD_CONF_MaxFileSize: 2047M
+      CLAMD_CONF_MaxScanSize: 2047M
+      CLAMD_CONF_MaxScanTime: "25000"
+      CLAMD_CONF_AlertExceedsMax: "yes"
+    volumes:
+      - clamav-definitions:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
   mailpit:
     image: axllent/mailpit:v1.34.0
     profiles: ["mail"]
@@ -87,6 +107,7 @@ services:
       retries: 15
 
 volumes:
+  clamav-definitions:
   installation:
   files:
   postgres-data:
