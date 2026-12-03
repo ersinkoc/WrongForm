@@ -351,6 +351,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `POST /api/public/v1/sessions/:id/verify/:channel/check` | session | `{ code }` → doğrulanmış değer ve alan kilidi (200) |
 | `POST /api/public/v1/sessions/:id/remote-validate` | session | `{ validatorId, path, params }` → `{ status: "done", valid, data, messageKey? }` (200) |
 | `POST /api/public/v1/sessions/:id/data-sources/:pluginId/:sourceName` | session | `{ path, params }` → `Option[]` (200) |
+| `POST /api/public/v1/sessions/:id/data-sources/core/dataset` | session | `{ path, q, values }` → `Option[]` (200) |
 | `POST /api/public/v1/uploads`, `HEAD/PATCH/DELETE /api/public/v1/uploads/:id` | session | tus 1.0 oluşturma, konum sorgulama, ekleme ve iptal |
 | `OPTIONS /api/public/v1/uploads` | — | tus sürümü, uzantılar ve azami dosya boyutu |
 | `GET /api/public/v1/sessions/:id/attachments/:fileId/url` | session | Oturumun kendi `clean` eki için `{ url, expiresAt }`. `?disposition=inline` izinli türlerde önizleme ister. |
@@ -374,6 +375,8 @@ Tamamlanan kabul veya karantina durumunda `X-WF-File-Id`, `X-WF-File-Type`, `X-W
 Uzak doğrulama, oturumun yayınında alan yoluna bağlı bir kuralı ve sabitlenen eklenti sürümünü ister. Bağlanmamış kural `404`, geçersiz parametre `422`, erişilemeyen katkı `503` döndürür. Erişim sınırı IP başına 240/dk ve oturum başına 60/dk. Yanıt saklanmaz. Bkz. [ADR 0328](../adr/0328-respondent-remote-validator-api.md).
 
 Eklenti seçenekleri alan yolundaki `optionsSource` kimliğiyle eşleşmelidir. Bilinmeyen bağ `404`, geçersiz parametre `422`, erişilemeyen katkı `503` döndürür. Uzak doğrulama ile ortak hız sınırı uygulanır. Bkz. [ADR 0329](../adr/0329-respondent-data-source-api.md).
+
+Dataset araması görünür ve etkin yayın alanının seçtiği etkin tenant veri setini kullanır. `q` en çok 100 karakterlik etiket önekidir ve `values` formun aday değerleridir. Dolduranın kilitli değerleri oturumdan alınır. `filter` aynı engine kurallarını kullanır. Güncel filtreye uyan seçimler arama sonuçlarının önünde döner. Sonuçta yalnız değer ve yerelleştirilmiş etiket bulunur. Yanıt 1.000 seçenek ve 256 KiB ile sınırlıdır. Hız limiti eklenti seçenekleriyle ortaktır. Yanıt saklanmaz. Bkz. [ADR 0415](../adr/0415-dataset-option-search.md).
 
 Dil değişikliği geçerli bearer ve oturuma bağlı yayındaki bir dil etiketi gerektirir. Eşleşmeyen dil `422 validation.respondent_locale` döndürür. Bkz. [ADR 0327](../adr/0327-respondent-language.md).
 

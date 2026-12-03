@@ -12,6 +12,7 @@ export type OptionsRequest =
 
 export type OptionsSupply =
   | { kind: 'dataset'; key: string; rows: readonly ExprRecord[] }
+  | { kind: 'dataset'; key: string; options: readonly Option[] }
   | { kind: 'dataSource'; id: string; params: ExprRecord; options: readonly Option[] }
 
 export const optionListSchema = v.array(optionSchema)
@@ -29,10 +30,16 @@ export function matchesRequest(request: OptionsRequest, supply: OptionsSupply): 
   return supply.kind === 'dataSource' && request.id === supply.id && sameValue(request.params, supply.params)
 }
 
-type Dataset = Extract<NonNullable<ChoiceProps['optionsSource']>, { kind: 'dataset' }>
+export type DatasetSource = Extract<NonNullable<ChoiceProps['optionsSource']>, { kind: 'dataset' }>
+
+export interface DatasetProjection {
+  readonly source: Readonly<DatasetSource>
+  readonly selected: readonly string[]
+  project(rows: readonly Readonly<Record<string, unknown>>[]): readonly Option[] | null
+}
 
 export function datasetOptions(
-  source: Dataset, rows: readonly ExprRecord[], locale: string, test: (row: ExprRecord) => boolean, budget: EvaluationBudget,
+  source: DatasetSource, rows: readonly ExprRecord[], locale: string, test: (row: ExprRecord) => boolean, budget: EvaluationBudget,
 ): Option[] {
   const options: Option[] = []
   for (const row of rows) {

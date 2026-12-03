@@ -49,6 +49,7 @@ import { createCustomDomainRouter } from './http/custom-domain-router.js'
 import { createRespondentProofRoute } from './services/respondent/pow-routes.js'
 import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
 import { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
+import { createRespondentDatasetRoute } from './services/respondent/session-dataset-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
 import { createRespondentLocaleRoute, createRespondentReadRoute } from './services/respondent/session-read-route.js'
@@ -344,7 +345,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ] : []),
           createRespondentReadRoute({ database, kernel }), createRespondentLocaleRoute({ database, kernel }),
-          createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),
+          createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDatasetRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),
           createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl: new URL(config.publicUrl),
             ...(submissionGuard && { guard: submissionGuard }), ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }) }),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl,

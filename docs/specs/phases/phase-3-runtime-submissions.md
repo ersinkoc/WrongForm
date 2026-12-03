@@ -1841,11 +1841,12 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL göçü eski veriyi işledi. CSV ve upsert arama sonucunu etkin sürümle güncelledi. Tenant izolasyonu, arşiv ve gerçek desen karakterleri sınandı. 100.000 satırda 30 sorgunun P95 değeri 14,49 ms ölçüldü.
 
 ### P3-T16c2 — Yayındaki alan için seçenek ucu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T16c1
 - Referans: §2.15, `05 §4`, `07 §4.5`, ADR 0415
 - Dosyalar: engine seçenek süzme, respondent rota ve entegrasyon testleri
 - Kabul kriterleri: Oturum yalnız yayındaki alanın veri kaynağını kullanır. Filtre `$row` ve aday yanıtlarla değerlendirilir. Yanıta etiket ve değer dışında kolon girmez. Seçim, arama değiştiğinde korunur.
+- Doğrulama: PostgreSQL HTTP testinde gizli alan, kaynak geçersiz kılma, arşiv ve oturum kanıtı sınandı. Geçerli önceki seçim ve sayısal değer korundu. 24 seçici HTTP aramasında, 100.000 satır üzerinde P95 35,31 ms ölçüldü. Geniş arama 1.000 seçenekle sınırlandı.
 
 ### P3-T16c3 — Runtime seçenek araması ve gönderim denetimi
 - [ ] Durum

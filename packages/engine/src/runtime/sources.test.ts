@@ -5,6 +5,7 @@ import { expect, test } from 'vitest'
 import { analyzeForm } from '../analysis/analyze-form.js'
 import type { EngineFieldDefinition, EngineRegistry } from '../analysis/analyze-form.js'
 import { standardFunctions } from '../stdlib/index.js'
+import { createSubmissionFormEngine } from '../submission.js'
 import { createFormEngine } from './form-engine.js'
 import type { FormEngineInput } from './form-engine.js'
 
@@ -20,7 +21,7 @@ function field(id: Node['id'], key: string, props: Node['props'] = {}): Node {
   return { id, key, kind: 'field', type: 'test/text', typeVersion: 1, props, layout: { span: 12 } }
 }
 
-function build(nodes: Node[], overrides?: Partial<FormEngineInput>) {
+function sourceInput(nodes: Node[], overrides?: Partial<FormEngineInput>): FormEngineInput {
   const descendants = new Set(nodes.flatMap(node => node.kind === 'repeat' || node.kind === 'section' ? node.children : []))
   const schema: FormSchema = {
     ...emptySchema('en'), nodes: Object.fromEntries(nodes.map(node => [node.id, node])),
@@ -29,8 +30,12 @@ function build(nodes: Node[], overrides?: Partial<FormEngineInput>) {
   const selected = overrides?.registry ?? registry
   const analysis = analyzeForm(schema, selected)
   if (!analysis.success) throw new Error(JSON.stringify(analysis.error))
-  return createFormEngine({ schema, analysis: analysis.data, registry: selected,
-    context: { now: '2026-11-30T00:00:00Z', timezone: 'UTC', locale: 'en' }, ...overrides })
+  return { schema, analysis: analysis.data, registry: selected,
+    context: { now: '2026-11-30T00:00:00Z', timezone: 'UTC', locale: 'en' }, ...overrides }
+}
+
+function build(nodes: Node[], overrides?: Partial<FormEngineInput>) {
+  return createFormEngine(sourceInput(nodes, overrides))
 }
 
 test('a provider result must match the current params before clearing a missing selection', () => {
@@ -70,6 +75,26 @@ test('dataset rows and option presentation filters use their own scopes', () => 
   expect(engine.getState().values.selected).toEqual(['1', '2'])
   expect(engine.getState().nodes.get('nd_01')?.options).toEqual([{ value: '1', label: { en: 'Tallinn' } }])
   expect(engine.collectSubmission().data?.selected).toEqual(['1', '2'])
+})
+
+test('projects dataset rows with live answers without replacing a stored selection', () => {
+  const source = { kind: 'dataset', datasetKey: 'cities', valueColumn: 'code', labelColumn: 'name', filter: '$row.country == country' }
+  const engine = createSubmissionFormEngine(sourceInput([
+    field('nd_01', 'country'),
+    field('nd_02', 'city', { optionsSource: source }),
+  ], { initialValues: { country: 'TR', city: '6' } }))
+  const projection = engine.prepareDatasetOptions(['city'])
+  expect(projection?.source).toEqual(source)
+  expect(projection?.selected).toEqual(['6'])
+  expect(projection?.project([
+    { code: 34, name: 'İstanbul', country: 'TR', internal: 'x' },
+    { code: 372, name: 'Tallinn', country: 'EE' },
+  ])).toEqual([{ value: '34', label: { en: 'İstanbul' } }])
+  expect(engine.getState().values.city).toBe('6')
+  expect(engine.prepareDatasetOptions(['country'])).toBeUndefined()
+  engine.setOptions(['city'], { kind: 'dataset', key: 'cities', options: [{ value: '6', label: { en: 'Ankara' } }] })
+  expect(engine.getState().nodes.get('nd_02')?.options).toEqual([{ value: '6', label: { en: 'Ankara' } }])
+  expect(engine.getState().values.city).toBe('6')
 })
 
 test('remote results update dependent expressions and cannot be reused for different inputs', () => {

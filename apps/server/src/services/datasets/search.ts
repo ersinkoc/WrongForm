@@ -40,3 +40,17 @@ export async function indexDatasetVersion(tx: SqlExecutor, tenantId: string, dat
     WHERE rows.tenant_id = $1 AND rows.dataset_id = $2 AND rows.version = $3 AND jsonb_typeof(rows.data->cols.key) = 'string'
   `, [tenantId, datasetId, version, textColumns])
 }
+
+export async function readSelectedDatasetRows(tx: SqlExecutor, tenantId: string, source: {
+  readonly datasetId: string
+  readonly version: number
+  readonly valueColumn: string
+}, values: readonly (string | number)[], after: string | null, limit: number) {
+  const rows = await tx.query(`
+    SELECT row_key AS "rowKey", data FROM core.dataset_rows
+    WHERE tenant_id = $1 AND dataset_id = $2 AND version = $3 AND ($4::text IS NULL OR row_key > $4)
+      AND data->($5::text) IN (SELECT value FROM jsonb_array_elements($6::text::jsonb))
+    ORDER BY row_key LIMIT $7
+  `, [tenantId, source.datasetId, source.version, after, source.valueColumn, JSON.stringify(values), limit])
+  return rows.map(row => indexedRow.parse(row))
+}

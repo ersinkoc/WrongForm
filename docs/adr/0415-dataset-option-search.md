@@ -12,7 +12,7 @@ Tenant, dataset, sürüm, kolon ve satır kimlikli `core.dataset_search`, tanım
 
 Arama etkin ve arşivlenmemiş sürümde, etikette büyük küçük harften bağımsız düz metin öneki kullanır. En fazla 100 karakterlik `q` için desen karakterleri metin olarak işlenir. Sadece 1.000 seçenek döner ve filtre hesabı server tarafında kalır.
 
-Respondent ucu `POST` gövdesinde yayımlanmış alan yolunu ve filtre için aday yanıtları alır. Tenant, kaynak ve kolon kimlikleri oturum ve yayımdan çözülür. Yanıt yalnız değer ve etiket çiftlerini taşır.
+Respondent ucu `POST` gövdesinde yayımlanmış alan yolunu ve filtre için aday yanıtları alır. Tenant, kaynak ve kolon kimlikleri oturum ve yayımdan çözülür. Yalnız görünür ve etkin bir yayın alanı seçenek isteyebilir. Değer kolonu metin, tarih veya sayı, etiket kolonu metin olmalıdır. Halen filtreye uyan seçimler önceliklidir. Yanıt yalnız değer ve etiket çiftlerini taşır ve 256 KiB ile sınırlıdır.
 
 ## Sonuçlar
 

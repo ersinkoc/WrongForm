@@ -13,7 +13,7 @@ import type { ChangeSet, FormContext, FormEngineInput, FormState, NodeState, Val
 import { evaluateExpression } from './interpreter.js'
 import type { EvaluationDiagnostic, EvaluationOptions, EvaluationResult, EvaluationScope } from './interpreter.js'
 import { availableSelection, choiceLabel, choiceSettings, datasetOptions, matchesRequest, optionListSchema } from './options.js'
-import type { OptionsRequest, OptionsSupply } from './options.js'
+import type { DatasetProjection, DatasetSource, OptionsRequest, OptionsSupply } from './options.js'
 import type { RemoteEntry, RemoteRequest, RemoteResult } from './remote.js'
 import { repeatCount, repeatLimits } from './repeat.js'
 import { effectiveValue, effectiveVisibility } from './visibility.js'
@@ -446,20 +446,51 @@ export class FormCells {
     return target && this.#optionRequest(target.plan, target.row)
   }
 
+  #projectDatasetOptions(source: DatasetSource, rows: readonly ExprRecord[], plan: NodePlan, row: Row,
+    budget: EvaluationBudget, diagnostics?: EvaluationDiagnostic[]) {
+    const id = plan.node.id
+    const filter = this.#templates.get(`${id}.options.source.filter`)?.cell
+    return datasetOptions(source, rows, this.input.schema.settings.defaultLocale, item => {
+      if (!filter) return true
+      const result = this.evaluate(filter, row, { row: item }, budget, id)
+      diagnostics?.push(...result.diagnostics)
+      return result.value === true
+    }, budget)
+  }
+
+  prepareDatasetOptions(path: ValuePath): DatasetProjection | undefined {
+    const target = this.#locate(path)
+    if (!target) return
+    const { plan, row } = target
+    const { id } = plan.node
+    const source = plan.choice?.optionsSource
+    if (source?.kind !== 'dataset' || this.#getCell(`${id}.visible`, row) !== true
+      || this.#getCell(`${id}.enabled`, row) !== true) return
+    const value = this.#getCell(`${id}.value`, row)
+    const selected = (isExprList(value) ? value : [value]).filter(item => typeof item === 'string')
+    const budget = new EvaluationBudget()
+    return {
+      source: { ...source }, selected,
+      project: rows => {
+        const options = this.#projectDatasetOptions(source, rows.map(jsonValue).filter(isExprRecord), plan, row, budget)
+        return budget.exhausted ? null : options
+      },
+    }
+  }
+
   setOptions(path: ValuePath, supply: OptionsSupply): ChangeSet {
     const target = this.#locate(path)
     if (!target) return EMPTY_CHANGES
     const { row, plan } = target
     const request = this.#optionRequest(plan, row)
     if (!request || !matchesRequest(request, supply)) return EMPTY_CHANGES
-    if (supply.kind === 'dataset') {
+    if ('rows' in supply) {
       const rows = jsonValue(supply.rows)
       if (!isExprList(rows)) return EMPTY_CHANGES
       row.supplies.set(plan.node.id, { kind: 'dataset', key: supply.key, rows: rows.filter(isExprRecord) })
     } else {
       const parsed = optionListSchema.safeParse(supply.options)
       if (!parsed.success) return EMPTY_CHANGES
-      if (request.kind !== 'dataSource') return EMPTY_CHANGES
       row.supplies.set(plan.node.id, { ...request, options: parsed.data })
     }
     this.#reset()
@@ -486,10 +517,9 @@ export class FormCells {
       const request = this.#optionRequest(plan, row)
       const supply = row.supplies.get(id)
       if (!request || !supply || !matchesRequest(request, supply)) return { value: null, diagnostics }
-      if (source?.kind === 'dataset' && supply.kind === 'dataset') {
-        options = datasetOptions(source, supply.rows, this.input.schema.settings.defaultLocale,
-          item => test(`${id}.options.source.filter`, { row: item }), this.#budget)
-      } else if (supply.kind === 'dataSource') {
+      if (source?.kind === 'dataset' && 'rows' in supply) {
+        options = this.#projectDatasetOptions(source, supply.rows, plan, row, this.#budget, diagnostics)
+      } else if ('options' in supply) {
         options = [...supply.options]
       }
     } else {
