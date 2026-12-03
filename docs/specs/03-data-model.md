@@ -209,6 +209,7 @@ Builder kataloğu, `blocks` ve `block_versions` üzerinde tenant kapsamlı okuma
 core.themes (
   id text PK, tenant_id text NOT NULL, name text NOT NULL,
   tokens jsonb NOT NULL, logo_file_id text, custom_css text, created_at timestamptz NOT NULL DEFAULT now(),
+  revision bigint NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz,
   UNIQUE (tenant_id, id)
 )
 core.forms (
@@ -279,6 +280,8 @@ core.comments (
   FOREIGN KEY (tenant_id, parent_id) REFERENCES core.comments (tenant_id, id)
 )
 ```
+
+Tenant tema yönetimi RLS altında çalışır. Kayıt revizyonu koşullu güncellemeyi destekler. `archived_at` temayı yeni seçimden kaldırır ve atanmış formlardaki tema ilişkisi korunur. Bkz. [ADR 0400](../adr/0400-theme-record-management.md).
 
 Form yorumları `(tenant_id, subject_id, parent_id, id)` sırasıyla sayfalanır. Yanıt aynı tenant, form ve kök yorumla eşleşir. Bağlamın taslaktan kaldırılması yorum satırını değiştirmez. Bkz. [ADR 0255](../adr/0255-form-comment-threads.md).
 

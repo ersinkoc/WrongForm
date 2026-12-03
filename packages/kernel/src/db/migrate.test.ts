@@ -116,6 +116,7 @@ const coreFiles = [
   '0047_submission_notification_lookup.sql',
   '0048_webhook_endpoints.sql',
   '0049_webhook_delivery_plans.sql',
+  '0050_theme_management.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

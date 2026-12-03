@@ -337,6 +337,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `file.uploaded` / `file.scan_requested` / `file.accepted` / `file.rejected` | file | `{ ownerType, ownerId, mime, size }` | 3 |
 | `export.completed` | export | `{ fileId, rowCount }` | 3 |
 | `webhook.delivery_failed` | webhook | `{ deliveryId, attempt, status }` | 3 |
+| `theme.created` / `theme.updated` / `theme.archived` | theme | `{}` | 3 |
 | `document.generated` | document | `{ submissionId, templateId, fileId, sha256 }` | 4 |
 | `ai.job.completed` / `ai.job.failed` | ai_job | `{ feature, usage }` | 5 |
 | `workflow.run.started` / `workflow.run.completed` / `workflow.run.failed` | workflow_run | `{ submissionId, outcome }` | 6 |

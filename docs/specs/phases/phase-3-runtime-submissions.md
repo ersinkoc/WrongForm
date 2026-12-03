@@ -1555,10 +1555,25 @@ interface ThemeTokens {
 
 ### P3-T13b2 — Tema CRUD ve forma atama
 - [ ] Durum
-- Bağımlılık: P3-T13b1
+- Bağımlılık: P3-T13b2a, P3-T13b2b
 - Referans: §2.12, `03 §5`
 - Dosyalar: tema yönetim API'si, form atama yolu, gerekli migration ve PostgreSQL testleri
 - Kabul kriterleri: Tenant temasını düzenler ve yalnız kendi formuna atar. Forma tema ataması sonraki form açılışında görünür. Eski form sürümü verisi korunur.
+
+### P3-T13b2a — Kuruluş tema kayıtları
+- [x] Durum
+- Bağımlılık: P3-T13b1
+- Referans: §2.12, `03 §5`, `07 §4.5.1`, ADR 0400
+- Dosyalar: tema yönetim API'si, paylaşılan tema şeması, migration ve PostgreSQL testleri
+- Kabul kriterleri: Yetkili kullanıcı palet, yazı tipi, yerleşim ve CSS ile tema oluşturur, günceller ve arşivden çıkarır. Geçersiz CSS kaydedilmez. Başka kuruluşun temaları erişilemez.
+- Doğrulama: PostgreSQL çağrıları yetki, RLS, CSS önizlemesi, oluşturma tekrarı, eski revizyon ve arşivden dönmeyi sınadı.
+
+### P3-T13b2b — Forma tema seçimi ve tema görselleri
+- [ ] Durum
+- Bağımlılık: P3-T13b2a
+- Referans: §2.12, `03 §5`, ADR 0400
+- Dosyalar: form tema seçimi, güvenli logo ve arka plan erişimi, PostgreSQL testleri
+- Kabul kriterleri: Form düzenleyicisi etkin temaları seçebilir. Arşivlenmiş tema yeni forma atanamaz. Logo ve arka plan kendi tenant'ındaki doğrulanmış görsel kaydından alınır. Var olan form yayınının sürümü korunur.
 
 ### P3-T13c — Tema editörü ve canlı önizleme
 - [ ] Durum

@@ -391,6 +391,19 @@ Atanmış temanın geçerli `custom_css` kaydı bootstrap yanıtında `theme.cus
 
 Telefon başlangıcı için kurulumun SMS kanalı gerekir. Sağlayıcı isteği kabul ettiğinde `204` döner. Sağlayıcı isteği reddederse başlangıç `503` döner ve o denemenin kodu kapatılır. Kullanıcı tamamlanmamış doğrulamayı mevcut gönderim kotası içinde yeniden başlatabilir. Bkz. [ADR 0391](../adr/0391-sms-notification-channels.md).
 
+#### 4.5.1 Kuruluş temaları
+
+| Metot ve yol | Davranış |
+| --- | --- |
+| `GET /api/v1/themes` | `themes:manage` — `limit`, `cursor` ve isteğe bağlı `archived=true` ile liste |
+| `POST /api/v1/themes` | `themes:manage` — `{ name, tokens, customCss }` alır, `201` ve `ETag` döndürür |
+| `GET /api/v1/themes/{id}` | `themes:manage` — düzenlenebilir tema kaydı ve `ETag` |
+| `PATCH /api/v1/themes/{id}` | `themes:manage` — güncel `If-Match` ile ad, token, CSS veya `archived: false` |
+| `DELETE /api/v1/themes/{id}` | `themes:manage` — güncel `If-Match` ile geri alınabilir arşivleme |
+| `POST /api/v1/themes/validate-css` | `themes:manage` — `{ css }` alır ve doğrulanmış `{ css }` döndürür |
+
+Tema kaydında `customCss` düzenlenebilir kaynak metnidir. Geçersiz CSS `422 validation.theme_css` ve güvenli konum bilgisi döndürür. Yeni yazımlar açık/koyu paleti, yazı tipi, yoğunluk, köşe yarıçapı ve renkli arka planla yerleşimi doğrular. Eski kayıtlar okunabilir. Bkz. [ADR 0400](../adr/0400-theme-record-management.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 | Metot ve yol | İzin |

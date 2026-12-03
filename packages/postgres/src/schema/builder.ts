@@ -11,7 +11,16 @@ export const themes = core.table('themes', {
   logoFileId: text('logo_file_id'),
   customCss: text('custom_css'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
-}, table => [unique('themes_tenant_id_id_key').on(table.tenantId, table.id), tenantPolicy(table.tenantId)]).enableRLS()
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+  archivedAt: timestamptz('archived_at'),
+}, table => [
+  unique('themes_tenant_id_id_key').on(table.tenantId, table.id),
+  check('themes_revision_check', sql`${table.revision} BETWEEN 1 AND 9007199254740991`),
+  index('themes_visible_idx').on(table.tenantId, table.id).where(sql`${table.archivedAt} IS NULL`),
+  index('themes_archived_idx').on(table.tenantId, table.id).where(sql`${table.archivedAt} IS NOT NULL`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
 
 export const forms = core.table('forms', {
   id: text('id').primaryKey(),
