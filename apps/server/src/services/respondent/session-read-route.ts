@@ -35,10 +35,10 @@ export function createRespondentReadRoute({ database, kernel }: RespondentReadDe
   return {
     path: sessionPath, method: 'get', operationId: 'readRespondentSession', summary: 'Reopen a form session',
     parameters: [idParameter], responses,
-    async handler({ request, params, requestId }) {
+    async handler({ request, params, requestId, customDomain }) {
       const sessionId = respondentSessionIdSchema.parse(params.id)
       const { now } = kernel.requests.require()
-      const { respondent, draft } = await withRespondentSession(database, sessionId, request.headers.get('authorization'), now, async (tx, respondent) => ({
+      const { respondent, draft } = await withRespondentSession(database, sessionId, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => ({
         respondent, draft: await readSavedRespondentDraft(tx, respondent.link.tenantId, sessionId, now),
       }))
       return bootstrapResponse({ database, kernel }, requestId, respondent, draft)
@@ -51,10 +51,10 @@ export function createRespondentLocaleRoute({ database, kernel }: RespondentRead
     path: '/api/public/v1/sessions/{id}/locale', method: 'patch', operationId: 'setRespondentLocale', summary: 'Select a published form language',
     parameters: [idParameter], body: respondentLocaleSchema, maxBodyBytes: 2_048,
     responses: { ...responses, 422: { description: 'Language is outside the pinned publication' } },
-  }, async ({ request, params, requestId }, input) => {
+  }, async ({ request, params, requestId, customDomain }, input) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const { now } = kernel.requests.require()
-    const { respondent, draft } = await withRespondentSession(database, id, request.headers.get('authorization'), now, async (tx, current) => {
+    const { respondent, draft } = await withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, current) => {
       const requested = input.locale.toLowerCase()
       const locale = current.form.schema.settings.locales.find(candidate => candidate.toLowerCase() === requested)
       if (!locale) throw new WfError('validation.respondent_locale', 'The language is not part of this published form')

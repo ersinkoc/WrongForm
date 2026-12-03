@@ -17,7 +17,7 @@ export function createRuntimeLinkRoutes({ database, requests, runtime }: {
   readonly runtime?: RuntimeSpa
 }): readonly HttpRoute[] {
   async function render(event: HttpRequest, locator: unknown) {
-    const result = await resolveAccessLink(database, locator, requests.require().now)
+    const result = await resolveAccessLink(database, locator, requests.require().now, event.customDomain?.tenantId)
     if (!runtime || result.kind !== 'open') return renderRuntimeLink(event, result)
     const embed = result.link.kind === 'public' && event.setPublishedFramePolicy
       ? readPublishedEmbed(event.request, result.form.schema.settings.embed?.allowedOrigins)

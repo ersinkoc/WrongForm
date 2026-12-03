@@ -1698,7 +1698,7 @@ interface ThemeTokens {
 - Doğrulama: TXT parçaları ve HTTP yanıtı yerel testlerde doğrulandı. PostgreSQL testi, eski kanıtı reddetti, bekleyen kontrolle eşzamanlı arşivlemeyi tamamladı ve yalnız güncel kayda doğrulama olayı yazdı.
 
 ### P3-T14b — Doğrulanmış host ve TLS yetkisi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T14b1, P3-T14b2, P3-T14b3
 - Referans: §2.13, `07 §3`
 - Dosyalar: host çözümlemesi, runtime kısıtları, Caddy ask ucu ve entegrasyon
@@ -1722,11 +1722,12 @@ interface ThemeTokens {
 - Tasarım: Bu adım doğrulanmış host çözümünü ve belgeyi hazırlar. Kurulumdaki canlı yönlendirme, P3-T14b3 oturum ve medya kısıtlarıyla birlikte devreye alınır.
 
 ### P3-T14b3 — Özel hostta form oturumu ve medyası
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T14b2
 - Referans: §2.13, `07 §3`
 - Dosyalar: dolduran API kapsamı, imzalı medya adresleri, gerçek Chromium testi
 - Kabul kriterleri: Doğrulanan hostname'de form ve izinli dosyalar açılır, yanıt kaydedilir. Başka tenant'ın oturumu, formu veya dosyası özel host üzerinden okunamaz.
+- Doğrulama: PostgreSQL ve Chromium, özel hostta yayımdaki formu ve imzalı logoyu açtı, veritabanına yanıt yazdı. Diğer tenant'ın hostunda aynı oturum kanıtı, form açışı ve dosya adresi reddedildi.
 
 ### P3-T14c — Alan adı ekranı ve ters vekil dağıtımı
 - [ ] Durum

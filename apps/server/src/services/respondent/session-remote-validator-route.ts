@@ -36,10 +36,10 @@ export function createRespondentRemoteValidatorRoute({ database, kernel }: {
       404: { description: 'No matching rule in the published form' }, 422: { description: 'Invalid contribution parameters' },
       429: { description: 'Too many requests' }, 503: { description: 'The published validator is unavailable' },
     },
-  }, async ({ request, params, consumeRateLimit }, input) => {
+  }, async ({ request, params, consumeRateLimit, customDomain }, input) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const context = kernel.requests.require()
-    const prepared = await withRespondentSession(database, id, request.headers.get('authorization'), context.now, async (tx, respondent) => {
+    const prepared = await withRespondentSession(database, id, request.headers.get('authorization'), context.now, customDomain?.tenantId, async (tx, respondent) => {
       const field = publishedFieldAtPath(respondent.form.schema, input.path)
       const rule = field?.validations?.find(rule => rule.id === input.validatorId)
       if (!rule) throw new WfError('respondent.rule.not_found', 'The form validation rule was not found')

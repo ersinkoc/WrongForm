@@ -91,7 +91,7 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
         const credential = request.headers.get('authorization')
         const id = respondentSessionIdSchema.safeParse(/^Bearer ([^.]+)\./iu.exec(credential ?? '')?.[1])
         if (!id.success) return unavailableRespondentSession()
-        const proof = await locateRespondentSession(database, id.data, credential, requests.require().now)
+        const proof = await locateRespondentSession(database, id.data, credential, requests.require().now, event.customDomain?.tenantId)
         await event.consumeRateLimit({ namespace: 'respondent-upload-session', subject: id.data, limit: 300, windowMs: 60_000 })
         return await perform(event, proof)
       } catch (error) { return problem(error, event.requestId) }
@@ -186,10 +186,10 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
         204: { description: 'Attachment removed' }, 401: { description: 'Invalid form session' },
         404: { description: 'Attachment does not belong to this session' }, 410: { description: 'Closed form link' },
       },
-      async handler({ request, params }) {
+      async handler({ request, params, customDomain }) {
         const id = respondentSessionIdSchema.parse(params.id)
         const fileId = respondentFileIdSchema.parse(params.fileId)
-        await withRespondentSession(database, id, request.headers.get('authorization'), requests.require().now,
+        await withRespondentSession(database, id, request.headers.get('authorization'), requests.require().now, customDomain?.tenantId,
           (tx, respondent) => removeRespondentAttachment(tx, respondent, fileId))
         return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
       },

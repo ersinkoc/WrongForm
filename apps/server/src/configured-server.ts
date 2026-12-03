@@ -45,6 +45,7 @@ import { createFormLinkRoutes } from './services/links/link-routes.js'
 import { createRuntimeLinkRoutes } from './services/links/runtime-link-routes.js'
 import { loadEmbedScript } from './http/embed-js.js'
 import { createTlsPermissionApp } from './http/tls-permission.js'
+import { createCustomDomainRouter } from './http/custom-domain-router.js'
 import { createRespondentProofRoute } from './services/respondent/pow-routes.js'
 import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
 import { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
@@ -328,6 +329,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
         ...(telemetry && { telemetry }),
         security: { requests: kernel.requests, publicUrl: config.publicUrl, trustedProxies,
+          ...(runtime && config.domainTls && { customDomains: createCustomDomainRouter(database, new URL(config.publicUrl)) }),
           authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }), authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, ...runtimeRoutes,
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }) }),
@@ -375,6 +377,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })
       const realtime = options.realtime && createDraftGateway({
         origin: new URL(config.publicUrl).origin, requests: kernel.requests, drafts: createDraftService(kernel),
+        requireOriginHostname: config.domainTls !== undefined,
         latestSubmissionNumber: createResponseNoticeReader(kernel),
         authenticate: request => authenticate({ request }), displayName: async userId => (await sessions.profile(userId))?.user.name,
         subscribeDrafts: options.realtime.drafts, subscribePresence: options.realtime.presence, secretKeys,

@@ -34,13 +34,14 @@ interface RespondentSessionProof {
   readonly digest: string
 }
 
-export async function locateRespondentSession(database: DatabasePools, id: string, authorization: string | null, now: Date): Promise<RespondentSessionProof> {
+export async function locateRespondentSession(database: DatabasePools, id: string, authorization: string | null, now: Date, tenantScope?: string): Promise<RespondentSessionProof> {
   const digest = respondentDigest(id, authorization)
   const [identity] = await database.withPlatform('tenancy', tx => tx.query(`
     SELECT s.tenant_id FROM core.respondent_sessions s
     JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
     WHERE s.id = $1 AND s.token_hash = $2 AND s.expires_at > $3
-  `, [id, digest, now]))
+      AND ($4::text IS NULL OR s.tenant_id = $4)
+  `, [id, digest, now, tenantScope ?? null]))
   if (!identity) return unavailableRespondentSession()
   return { id, tenantId: v.string().parse(identity.tenant_id), digest }
 }
@@ -50,9 +51,9 @@ export function withLocatedRespondentSession<Result>(database: DatabasePools, pr
   return withStoredRespondent(database, proof, { kind: 'session', digest: proof.digest }, now, run, allowReceiptReplay)
 }
 
-export async function withRespondentSession<Result>(database: DatabasePools, id: string, authorization: string | null, now: Date,
+export async function withRespondentSession<Result>(database: DatabasePools, id: string, authorization: string | null, now: Date, tenantScope: string | undefined,
   run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>): Promise<Result> {
-  const proof = await locateRespondentSession(database, id, authorization, now)
+  const proof = await locateRespondentSession(database, id, authorization, now, tenantScope)
   return withLocatedRespondentSession(database, proof, now, run)
 }
 

@@ -27,7 +27,13 @@ export function createCustomDomainRouter(database: Pick<DatabasePools, 'withPlat
 
     const record = await resolveVerifiedDomain(database, hostname)
     if (!record) return new Response(null, { status: 404, headers: noStore })
-    const customDomain = { ...record, hostname }
+    const customDomain = { tenantId: record.tenantId, origin: new URL('https://' + url.host).origin }
+    if (pathname === '/api/public/v1/sessions' || pathname === '/api/public/v1/pow/challenge' ||
+        /^\/api\/public\/v1\/sessions\/rs_[0-9A-HJKMNP-TV-Z]{26}(?:\/|$)/u.test(pathname) ||
+        /^\/api\/public\/v1\/uploads(?:\/|$)/u.test(pathname) ||
+        (readOnly && /^\/files\/fil_[0-9A-HJKMNP-TV-Z]{26}$/u.test(pathname))) {
+      return { request, customDomain }
+    }
     if (readOnly && (pathname === '/admin' || pathname.startsWith('/admin/'))) {
       return new Response(null, { status: 303, headers: { ...noStore, Location: new URL('/admin/', installation).href } })
     }

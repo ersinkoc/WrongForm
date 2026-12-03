@@ -62,10 +62,10 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
       422: { description: 'The form response failed validation' }, 429: { description: 'Too many requests' },
       503: { description: 'A published form contribution is unavailable' },
     },
-  }, async ({ request, params }, input) => {
+  }, async ({ request, params, customDomain }, input) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const { now } = kernel.requests.require()
-    const proof = await locateRespondentSession(database, id, request.headers.get('authorization'), now)
+    const proof = await locateRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId)
     const key = request.headers.get('idempotency-key')
     const scope = { tenantId: proof.tenantId, actorId: id, operation: 'submission.create' } as const
     const replayInput = key === null ? [] : [canonicalJsonHash(input)]

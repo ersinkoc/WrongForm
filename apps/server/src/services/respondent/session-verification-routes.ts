@@ -103,12 +103,12 @@ export function createRespondentVerificationRoutes({ database, requests, secretK
       422: { description: 'Invalid destination or unconfigured field' }, 429: { description: 'Too many requests' },
       503: { description: 'The delivery channel is unavailable' },
     },
-  }, async ({ request, params, consumeRateLimit }, input) => {
+  }, async ({ request, params, consumeRateLimit, customDomain }, input) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const channel = verificationChannelSchema.parse(params.channel)
     const { now } = requests.require()
     const unavailable = () => new WfError('plugin.unavailable', 'The verification channel is unavailable')
-    const { scope, nonce, channelDelivery, message } = await withRespondentSession(database, id, request.headers.get('authorization'), now, async (tx, respondent) => {
+    const { scope, nonce, channelDelivery, message } = await withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => {
       const field = fieldKey(respondent, channel)
       const scope = scopeOf(respondent, channel)
       const to = validatedDestination(channel, input.value)
@@ -151,11 +151,11 @@ export function createRespondentVerificationRoutes({ database, requests, secretK
       409: { description: 'Already verified' }, 410: { description: 'Closed form link' },
       422: { description: 'Invalid or expired code' }, 429: { description: 'Too many attempts' },
     },
-  }, async ({ request, params }, { code }) => {
+  }, async ({ request, params, customDomain }, { code }) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const channel = verificationChannelSchema.parse(params.channel)
     const { now } = requests.require()
-    const verified = await withRespondentSession(database, id, request.headers.get('authorization'), now, async (tx, respondent) => {
+    const verified = await withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => {
       const field = fieldKey(respondent, channel)
       const scope = scopeOf(respondent, channel)
       await remainingAttempts(tx, scope)

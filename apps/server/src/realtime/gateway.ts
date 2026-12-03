@@ -19,6 +19,7 @@ type Drafts = Pick<ReturnType<typeof createDraftService>, 'getOps' | 'submitTran
 
 interface GatewayOptions {
   readonly origin: string
+  readonly requireOriginHostname?: boolean
   readonly requests: RequestContextStore
   readonly authenticate: (request: Request) => Promise<HttpIdentity | null>
   readonly displayName: (userId: string) => Promise<string | undefined>
@@ -311,6 +312,7 @@ function rejectUpgrade(socket: Duplex, status: string) {
 }
 
 export function createDraftGateway(options: GatewayOptions) {
+  const expectedHostname = options.requireOriginHostname ? new URL(options.origin).hostname : undefined
   return async (server: Server): Promise<() => Promise<void>> => {
     const peers = new Set<DraftConnection>()
     const upgrades = new Map<Duplex, Promise<void>>()
@@ -355,6 +357,9 @@ export function createDraftGateway(options: GatewayOptions) {
 
     async function upgrade(incoming: IncomingMessage, socket: Duplex, head: Buffer) {
       if (incoming.url !== route || incoming.method !== 'GET') return rejectUpgrade(socket, '404 Not Found')
+      if (expectedHostname && URL.parse('https://' + incoming.headers.host)?.hostname !== expectedHostname) {
+        return rejectUpgrade(socket, '404 Not Found')
+      }
       if (incoming.headers.origin !== options.origin) return rejectUpgrade(socket, '403 Forbidden')
       if (peers.size + upgrades.size >= connectionLimit) return rejectUpgrade(socket, '503 Service Unavailable')
       const cookie = incoming.headers.cookie

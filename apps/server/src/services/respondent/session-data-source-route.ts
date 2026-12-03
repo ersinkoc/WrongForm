@@ -31,11 +31,11 @@ export function createRespondentDataSourceRoute({ database, kernel }: {
       404: { description: 'No matching source in the published form' }, 422: { description: 'Invalid contribution parameters' },
       429: { description: 'Too many requests' }, 503: { description: 'The published data source is unavailable' },
     },
-  }, async ({ request, params, consumeRateLimit }, input) => {
+  }, async ({ request, params, consumeRateLimit, customDomain }, input) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const sourceId = nodeTypeSchema.parse(params.pluginId + '/' + params.sourceName)
     const context = kernel.requests.require()
-    const prepared = await withRespondentSession(database, id, request.headers.get('authorization'), context.now, async (tx, respondent) => {
+    const prepared = await withRespondentSession(database, id, request.headers.get('authorization'), context.now, customDomain?.tenantId, async (tx, respondent) => {
       const field = publishedFieldAtPath(respondent.form.schema, input.path)
       const source = field && fieldDataSource(field.props)
       if (source?.id !== sourceId) throw new WfError('respondent.source.not_found', 'The form data source was not found')

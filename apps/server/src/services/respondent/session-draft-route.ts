@@ -30,10 +30,10 @@ export function createRespondentDraftRoute({ database, requests }: {
       409: { description: 'The current form session was already submitted' },
       410: { description: 'Closed form link' }, 422: { description: 'Drafts are disabled or page is unknown' },
     },
-  }, async ({ request, params }, input) => {
+  }, async ({ request, params, customDomain }, input) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const { now } = requests.require()
-    await withRespondentSession(database, id, request.headers.get('authorization'), now, async (tx, respondent) => {
+    await withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => {
       const { schema } = respondent.form
       if (!schema.settings.saveAndResume.enabled) throw new WfError('validation.draft_disabled', 'The published form does not save drafts')
       if (input.pageId !== null && !schema.pages.some(page => page.id === input.pageId)) {

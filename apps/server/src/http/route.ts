@@ -7,9 +7,8 @@ export type JsonSchemaSource = v.Schema<unknown, unknown, unknown>
 export type PublishedFramePolicy = 'public-web' | readonly string[]
 
 export interface CustomDomainScope {
-  readonly hostname: string
+  readonly origin: string
   readonly tenantId: string
-  readonly tenantSlug: string
 }
 
 export interface HttpRequest {

@@ -31,13 +31,13 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
       409: { description: 'No draft has been saved' }, 410: { description: 'Closed form link' }, 422: { description: 'Email continuation is disabled' },
       429: { description: 'Too many requests' }, 503: { description: 'Email delivery is unavailable' },
     },
-  }, async ({ request, params, consumeRateLimit }, { email }) => {
+  }, async ({ request, params, consumeRateLimit, customDomain }, { email }) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const { now } = kernel.requests.require()
     const token = createOpaqueToken()
     const digest = digestOpaqueToken(token)
     const deliveryUnavailable = () => new WfError('plugin.unavailable', 'Resume email delivery is unavailable')
-    const { tenantId, message, notify } = await withRespondentSession(database, id, request.headers.get('authorization'), now, async (tx, respondent) => {
+    const { tenantId, message, notify } = await withRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => {
       const { enabled, emailLink } = respondent.form.schema.settings.saveAndResume
       if (!enabled || !emailLink) throw new WfError('validation.respondent_resume_disabled', 'Email continuation is disabled for this form')
       const { tenantId } = respondent.link

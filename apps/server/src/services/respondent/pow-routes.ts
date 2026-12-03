@@ -29,7 +29,7 @@ export function createRespondentProofRoute({ database, requests, proof }: {
     ],
     rateLimit: ({ clientIp }) => ({ namespace: 'respondent-proof-ip', subject: clientIp ?? 'unavailable', limit: 30, windowMs }),
     responses: { 200: { description: 'Proof challenge', schema: respondentProofChallengeSchema } },
-    async handler({ request, consumeRateLimit }) {
+    async handler({ request, consumeRateLimit, customDomain }) {
       const authorization = request.headers.get('authorization')
       const { searchParams } = new URL(request.url)
       const tenants = searchParams.getAll('tenantSlug')
@@ -39,7 +39,7 @@ export function createRespondentProofRoute({ database, requests, proof }: {
       if (!parsed.success || tenants.length > 1 || slugs.length > 1 || authorization !== null && (tenants.length > 0 || slugs.length > 0)) {
         throw new WfError('validation.pow_link', 'Supply one form link')
       }
-      const location = await identifyAccessLink(database, parsed.data)
+      const location = await identifyAccessLink(database, parsed.data, customDomain?.tenantId)
       if (!location) throw new WfError('link.not_found', 'The link was not found')
       const { tenantId, linkId } = location
       await consumeRateLimit({ namespace: 'respondent-proof-link', subject: linkId, limit: 600, windowMs })

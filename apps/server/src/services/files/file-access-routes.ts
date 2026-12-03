@@ -30,7 +30,7 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
 
   const download: Pick<HttpRoute, 'path' | 'parameters' | 'handler'> = {
     path: '/files/{fileId}', parameters: [fileIdParameter],
-    async handler({ request, params }) {
+    async handler({ request, params, customDomain }) {
       const fileId = respondentFileIdSchema.parse(params.fileId)
       const { searchParams } = new URL(request.url)
       const [expiry, extraExpiry] = searchParams.getAll('exp')
@@ -38,7 +38,7 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
       if (extraExpiry !== undefined || extraSignature !== undefined) return unavailableFile()
       const { now } = kernel.requests.require()
       const grant = links.verify(fileId, expiry ?? null, signature ?? null, now)
-      if (!grant) return unavailableFile()
+      if (!grant || (customDomain && grant.tenantId !== customDomain.tenantId)) return unavailableFile()
       const [row] = await database.withTenant(grant.tenantId, tx => tx.query(`
         SELECT f.adapter, f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256
         FROM core.files f JOIN core.tenants t ON t.id = f.tenant_id AND t.status = 'active'
@@ -54,18 +54,18 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
     path: '/api/public/v1/sessions/{id}/attachments/{fileId}/url', method: 'get', operationId: 'getRespondentAttachmentLink',
     summary: 'Get a link to a clean attachment in the current respondent session',
     parameters: [sessionParameter, fileIdParameter, dispositionParameter], responses: fileLinkResponses,
-    async handler({ request, params }) {
+    async handler({ request, params, customDomain }) {
       const sessionId = respondentSessionIdSchema.parse(params.id)
       const fileId = respondentFileIdSchema.parse(params.fileId)
       const { now } = kernel.requests.require()
-      return withRespondentSession(database, sessionId, request.headers.get('authorization'), now, async (tx, respondent) => {
+      return withRespondentSession(database, sessionId, request.headers.get('authorization'), now, customDomain?.tenantId, async (tx, respondent) => {
         const { tenantId } = respondent.link
         const [file] = await tx.query(`
           SELECT adapter, storage_key AS "storageKey", name, mime FROM core.files
           WHERE tenant_id = $1 AND id = $2 AND adapter = ANY($3::text[]) AND status = 'clean' AND sha256 IS NOT NULL
             AND owner_type = 'respondent_session' AND owner_id = $4 AND respondent_session_id = $4
         `, [tenantId, fileId, adapters, respondent.session.id])
-        return links.issue(tx, file, { tenantId, fileId }, new URL(request.url).searchParams.get('disposition'), now)
+        return links.issue(tx, file, { tenantId, fileId }, new URL(request.url).searchParams.get('disposition'), now, customDomain?.origin)
       })
     },
   }, {

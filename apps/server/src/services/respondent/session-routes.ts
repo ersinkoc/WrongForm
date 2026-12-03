@@ -37,7 +37,7 @@ export function createRespondentStartRoute({ database, kernel, proof }: {
   }, async (event, input) => {
     const requestContext = kernel.requests.require()
     const { now } = requestContext
-    const location = await identifyAccessLink(database, input.link)
+    const location = await identifyAccessLink(database, input.link, event.customDomain?.tenantId)
     if (!location) return unavailable({ kind: 'not_found' })
     const { tenantId, linkId } = location
     await event.consumeRateLimit({ namespace: 'respondent-start-link', subject: linkId, limit: 600, windowMs })

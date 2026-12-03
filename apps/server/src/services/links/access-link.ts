@@ -52,10 +52,11 @@ export interface AccessLinkLocation {
   readonly publicPath: { readonly tenantSlug: string; readonly slug: string } | null
 }
 
-export async function identifyAccessLink(database: DatabasePools, input: unknown): Promise<AccessLinkLocation | undefined> {
+export async function identifyAccessLink(database: DatabasePools, input: unknown, tenantScope?: string): Promise<AccessLinkLocation | undefined> {
   const parsed = accessLinkLocatorSchema.safeParse(input)
   if (!parsed.success) return
   const locator = parsed.data
+  if (tenantScope !== undefined && 'token' in locator) return
   const [row] = await database.withPlatform('tenancy', sql => 'token' in locator
     ? sql.query(`
       SELECT l.tenant_id AS "tenantId", l.id AS "linkId"
@@ -65,8 +66,8 @@ export async function identifyAccessLink(database: DatabasePools, input: unknown
     : sql.query(`
       SELECT l.tenant_id AS "tenantId", l.id AS "linkId"
       FROM core.tenants t JOIN core.access_links l ON l.tenant_id = t.id
-      WHERE t.slug = $1 AND t.status = 'active' AND l.kind = 'public' AND l.slug = $2
-    `, [locator.tenantSlug, locator.slug]))
+      WHERE t.slug = $1 AND t.status = 'active' AND l.kind = 'public' AND l.slug = $2 AND ($3::text IS NULL OR t.id = $3)
+    `, [locator.tenantSlug, locator.slug, tenantScope ?? null]))
   return row ? { ...identity.parse(row), publicPath: 'token' in locator ? null : locator } : undefined
 }
 
@@ -76,8 +77,8 @@ function publishedSchema(value: unknown): FormSchema {
   return parsed.data
 }
 
-export async function resolveAccessLink(database: DatabasePools, input: unknown, now: Date): Promise<AccessLinkResolution> {
-  const location = await identifyAccessLink(database, input)
+export async function resolveAccessLink(database: DatabasePools, input: unknown, now: Date, tenantScope?: string): Promise<AccessLinkResolution> {
+  const location = await identifyAccessLink(database, input, tenantScope)
   if (!location) return { kind: 'not_found' }
   return database.withTenant(location.tenantId, sql => resolveIdentifiedAccessLink(sql, location, now))
 }

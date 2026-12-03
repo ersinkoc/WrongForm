@@ -1,24 +1,37 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { emptySchema, newId, RequestContextStore, runCoreMigrations } from '@wrongform/kernel'
-import { createCustomDomainRouter, createHttpApp, createRuntimeLinkRoutes, loadRuntimeSpa } from '@wrongform/server'
+import { fileURLToPath } from 'node:url'
+import { v } from '@oxog/vld'
+import { chromium, expect as browserExpect } from '@playwright/test'
+import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import {
+  createCustomDomainRouter, createFileAccessRoutes, createHttpApp, createLocalStorage, createPluginAssets,
+  createRespondentMediaRoute, createRespondentReadRoute, createRespondentStartRoute, createRespondentSubmitRoute,
+  createRuntimeLinkRoutes, loadBrowserAssets, loadRuntimeSpa,
+} from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const main = 'https://forms.example.test'
 const custom = 'https://feedback.example.test'
+const otherHost = 'https://foreign.example.test'
+const sessions = '/api/public/v1/sessions'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host only within the organization that registered it', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
-    const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 29))
+    const masterKey = Buffer.alloc(32, 29)
+    const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
     const versionId = newId('fv')
+    const schema = emptySchema('en')
+    const formSchema = { ...schema, settings: { ...schema.settings, antiAbuse: { ...schema.settings.antiAbuse, honeypot: false } } }
     await pool.query(`
       INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($1,$2,$3,1,$4,'fixture','{}',0,'test')
-    `, [versionId, tenantId, formId, emptySchema('en')])
+    `, [versionId, tenantId, formId, formSchema])
     await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
     await pool.query('INSERT INTO core.installation_settings (public_url) VALUES ($1)', [main])
     const domain = newId('dom')
@@ -26,15 +39,45 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
       INSERT INTO core.tenant_domains (id, tenant_id, hostname, verification_token_hash, verified_at)
       VALUES ($1,$2,'feedback.example.test',$3,now())
     `, [domain, tenantId, '0'.repeat(64)])
+    const otherTenant = newId('tnt')
+    await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'other','Other','realtime-test','active')", [otherTenant])
+    await pool.query(`
+      INSERT INTO core.tenant_domains (id, tenant_id, hostname, verification_token_hash, verified_at)
+      VALUES ($1,$2,'foreign.example.test',$3,now())
+    `, [newId('dom'), otherTenant, '0'.repeat(64)])
     const dir = await mkdtemp(join(tmpdir(), 'wrongform-custom-domain-'))
+    const kernel = await createWrongformKernel({ directory: dir, database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
-      await writeFile(join(dir, 'index.html'), '<!doctype html><html lang="en"><head><title>WrongForm</title><!-- wrongform:import-map --></head><body><div id="wf-root"></div></body></html>')
-      const requests = new RequestContextStore()
-      const runtime = await loadRuntimeSpa(dir, { importMap: async () => ({ imports: {}, integrity: {} }) })
+      const storage = { name: 'local', driver: createLocalStorage(join(dir, 'files')) }
+      const themeId = newId('thm')
+      const fileId = newId('fil')
+      const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
+      const storageKey = `t/${tenantId}/2026/12/${fileId}`
+      await storage.driver.put(storageKey, new ReadableStream<Uint8Array>({ start(controller) {
+        controller.enqueue(bytes)
+        controller.close()
+      } }), { size: bytes.length, mime: 'image/png' })
+      await pool.query("INSERT INTO core.themes (id, tenant_id, name, tokens) VALUES ($1,$2,'Theme','{}')", [themeId, tenantId])
+      await pool.query(`
+        INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
+        VALUES ($1,$2,'local',$3,'theme.png','image/png',$4,$5,'clean','theme',$6)
+      `, [fileId, tenantId, storageKey, bytes.length, createHash('sha256').update(bytes).digest('hex'), themeId])
+      await pool.query('UPDATE core.themes SET logo_file_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, themeId, fileId])
+      await pool.query('UPDATE core.forms SET theme_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, themeId])
+
+      const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
+      const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
+      const runtime = await loadRuntimeSpa(fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)), assets)
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-        security: { requests, customDomains: createCustomDomainRouter(database, new URL(main)) },
-        routes: [runtime.route, ...createRuntimeLinkRoutes({ database, requests, runtime })],
+        security: { requests: kernel.requests, customDomains: createCustomDomainRouter(database, new URL(main)) },
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
+        routes: [runtime.route, shared.route, assets.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
+          createRespondentStartRoute({ database, kernel }), createRespondentReadRoute({ database, kernel }),
+          createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl: new URL(main) }),
+          ...createFileAccessRoutes({ database, kernel, masterKey, storage, publicUrl: main }),
+          createRespondentMediaRoute({ database, kernel, masterKey, storage, publicUrl: main }),
+        ],
       })
       const fetchPage = (url: string, headers?: Record<string, string>) => app.fetch(new Request(url, { ...(headers && { headers }) }), '127.0.0.1')
       const alias = await fetchPage(custom + '/realtime-form')
@@ -51,8 +94,49 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
       expect((await fetchPage(main + '/f/realtime-test/realtime-form')).status).toBe(200)
       expect((await fetchPage('http://127.0.0.1:3000/healthz')).status).toBe(200)
 
+      const begin = (target: string) => app.fetch(new Request(target + sessions, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ link: { tenantSlug: 'realtime-test', slug: 'realtime-form' } }),
+      }), '127.0.0.1')
+      expect((await begin(otherHost)).status).toBe(404)
+      const started = await begin(custom)
+      expect(started.status).toBe(201)
+      const session = v.object({ sessionToken: v.string(), bootstrap: v.object({ session: v.object({ id: v.string() }) }) })
+        .parse(await started.json())
+      const header = { Authorization: 'Bearer ' + session.sessionToken }
+      const sessionPath = sessions + '/' + session.bootstrap.session.id
+      expect((await fetchPage(otherHost + sessionPath, header)).status).toBe(401)
+      const grant = await fetchPage(custom + sessionPath + '/media/' + fileId + '/url', header)
+      expect(grant.status).toBe(200)
+      const { url } = v.object({ url: v.string() }).parse(await grant.json())
+      expect(new URL(url).origin).toBe(custom)
+      expect(Buffer.from(await (await fetchPage(url)).arrayBuffer())).toEqual(bytes)
+      expect((await fetchPage(url.replace(custom, otherHost))).status).toBe(404)
+
+      const browser = await chromium.launch()
+      try {
+        const page = await browser.newPage()
+        page.setDefaultTimeout(6_000)
+        await page.route(custom + '/**', async route => {
+          const incoming = route.request()
+          const body = incoming.postDataBuffer()
+          const headers = await incoming.allHeaders()
+          delete headers['accept-encoding']
+          const response = await app.fetch(new Request(incoming.url(), { method: incoming.method(), headers,
+            ...(body && { body: Uint8Array.from(body) }) }), '127.0.0.1')
+          await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
+        })
+        await page.goto(custom + '/realtime-form')
+        await browserExpect(page.locator('[data-wf-theme-image="logo"] canvas')).toHaveAttribute('data-preview-width', '3')
+        const accepted = page.waitForResponse(response => response.url().endsWith('/submit'))
+        await page.getByRole('button', { name: 'Send response' }).click()
+        expect((await accepted).status()).toBe(200)
+        expect(await pool.query('SELECT count(*)::int AS count FROM core.submissions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId]))
+          .toEqual([{ count: 1 }])
+      } finally { await browser.close() }
+
       await pool.query("UPDATE core.tenant_domains SET archived_at = now() WHERE id = $1", [domain])
       expect((await fetchPage(custom + '/realtime-form')).status).toBe(404)
-    } finally { await rm(dir, { recursive: true, force: true }) }
+    } finally { await kernel.stop(); await rm(dir, { recursive: true, force: true }) }
   })
 }, 25_000)
