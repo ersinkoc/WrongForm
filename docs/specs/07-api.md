@@ -459,7 +459,7 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET/PATCH /api/v1/tenant/notifications/smtp` | `plugins:manage` — form e-postalarının SMTP ayarı |
 | `PATCH /api/v1/submissions/:id` | `submissions:edit` ve `If-Match` — `{ values?, status?, assigneeId?, tags? }` |
 | `POST /api/v1/submissions/:id/notes` | `submissions:comment` — `{ text }`, `Idempotency-Key`, `201 { id, createdAt }` |
-| `POST /api/v1/submissions/:id/request-changes` | `submissions:edit` — doldurana düzeltme linki |
+| `POST /api/v1/submissions/:id/request-changes` | `submissions:edit`, `If-Match` ve `Idempotency-Key` — `{ note, fieldKeys: string[] \| null }` → `201 { id, createdAt, expiresAt }` |
 | `POST /api/v1/submissions/bulk` | `submissions:edit` — `{ ids \| filter, action, params }` |
 | `GET /api/v1/forms/:id/submissions/assignees` | `submissions:edit` — etkin ve atanabilir üyeler |
 | `GET /api/v1/forms/:id/inbox-actions` | `submissions:read` — etkin ve izinli eylemler |
@@ -485,6 +485,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `PATCH/DELETE /api/v1/datasets/{id}` | `datasets:manage` — `If-Match` ile değiştir, arşivle veya `archived: false` ile geri aç |
 | `GET /api/v1/datasets/{id}/rows` | `datasets:manage` — etkin sürümün `{ version, items, nextCursor }` sayfası |
 | `PUT /api/v1/datasets/{id}/rows?mode=replace\|upsert` | `datasets:manage` — `If-Match` ile CSV veya JSON etkin satır sürümünü güncelle |
+
+Düzeltme isteği, yanıtın gönderim sırasında doğrulanan e-postasıyla sınırlıdır. Not 1–2.000 karakterdir. Alan listesi 1–200 farklı yayımlanmış düzenlenebilir üst düzey anahtar ya da tüm alanları ifade eden `null` değerini alır. Teslim kuyruklanır. Adres ve düzenleme kanıtı yanıtta bulunmaz. Aynı anahtar ve gövde tek istek oluşturur. Geçerli alıcı yoksa `409 conflict.correction_recipient` döner.
 
 Kuruluş panelinde veri setleri `/admin/settings/datasets` yolunda görünür. Oluşturma, kolon ve satır kimliği tanımlamayı içerir. İlk yüklemeden sonra ad düzenlenebilir. Arşiv ve geri açma güncel revizyonu kullanır. Satırlar sekmesi etkin sürümü gösterir, CSV ve JSON dosyasını kip seçimiyle yükler ve başarıda sayfayı yeniler. [ADR 0416](../adr/0416-dataset-management-ui.md).
 

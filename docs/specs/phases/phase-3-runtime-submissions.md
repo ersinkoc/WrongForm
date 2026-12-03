@@ -183,7 +183,7 @@ interface InboxActionDef {
 ### 2.8 Düzenleme
 
 - **Admin düzenlemesi:** `PATCH /submissions/:id { values }` → engine ile tam doğrulama (gönderildiği versiyonla), değişen anahtarlar `submission_events` (`edited`, `{ changes: [{ key, from, to }] }`, sensitive alanlarda değerler maskeli) + `submission.updated`. Bkz. [ADR 0453](../../adr/0453-admin-response-value-edit.md).
-- **Düzeltme isteği:** admin not ve alan listesiyle istek açar → dolduran kişiye e-posta + `/e/:editToken` (7 gün) → kişi düzenler (sadece istenen alanlar düzenlenebilir veya tümü, seçime göre) → `submission.updated` (`by: 'respondent'`).
+- **Düzeltme isteği:** `submissions:edit` izni olan ekip üyesi özgün yanıta not ve alan listesi ekler. Yalnız gönderim sırasında doğrulanmış e-posta adresine, yedi gün geçerli bir `/e/:editToken` bağlantısı gönderilir. Alan listesi üst düzey veri anahtarlarını kullanır. `null`, formdaki düzenlenebilir alanların tamamını kapsar. Doğrulanmış değerler, erişim bağlantısı kilitleri ve ekler korunur. Başarılı düzeltme isteği aynı işlemde tamamlar ve `submission.updated` olayını dolduran aktörüyle yazar. Bkz. [ADR 0460](../../adr/0460-verified-correction-requests.md).
 - **Gönderim sonrası düzenleme penceresi:** `submit.editWindowHours`.
 
 ### 2.9 Export'lar (`exports-core`)
@@ -1414,9 +1414,36 @@ interface ThemeTokens {
 
 ### P3-T09c — Düzeltme isteği ve kapsamlı katılımcı düzenlemesi
 - [ ] Durum
+- Bağımlılık: P3-T09c1, P3-T09c2, P3-T09c3, P3-T09c4
+- Referans: §2.8, `07 §4.5, §4.6`, ADR 0460
+- Kabul kriterleri: Düzenleme izni olan kişi özgün yanıtın doğrulanmış alıcısına not ve alan seçimiyle düzeltme bağlantısı yollar. İstek kendi alan sınırları ve süresiyle kaydedilir. Geçmişte dolduran aktörü yer alır.
+
+### P3-T09c1 — Düzeltme isteğini ve teslim işini kaydet
+- [x] Durum
 - Bağımlılık: P3-T09b2, P3-T09d
-- Referans: §2.8, `07 §4.6`
-- Kabul kriterleri: Düzenleme izni olan kişi özgün yanıtın alıcısına not ve alan seçimiyle düzeltme bağlantısı yollar. İstek kendi alan sınırları ve süresiyle kaydedilir. Geçmişte dolduran aktörü yer alır.
+- Referans: §2.8, `03 §6`, `06 §6`, `07 §4.6`, ADR 0460
+- Dosyalar: düzeltme isteği migration ve tabloları, yönetim API'si, JS SDK, olay kataloğu, PostgreSQL senaryosu
+- Kabul kriterleri: Yalnız doğru çalışma alanında düzenleme izni bulunan aktör, özgün doğrulanmış adres için yayımdaki geçerli kapsam ve notla güncel revizyondan bir istek açar. Yinelenen oluşturma tek geçmiş olayı ve tek teslim işi bırakır. Kanıt, adres ve not teslim olayına yazılmaz.
+- Kurulu sunucuda oluşturma ucu, düzenleme bağlantısı ve teslim tüketicisi birlikte etkinleşir.
+- Doğrulama: PostgreSQL iki eşzamanlı isteğin tek kayıt ve teslim işi ürettiğini, özgün yayın alanlarını, doğrulanmış alıcıyı ve çalışma alanı sınırını sınadı. 59 tablodaki zorunlu tenant RLS ile düzeltme tablosunun sütun izinleri doğrulandı. `pnpm verify --maxWorkers=2` 2068 başarılı, 232 isteğe bağlı test atlandı.
+
+### P3-T09c2 — İstenen alanları süreli bağlantıyla düzelt
+- [ ] Durum
+- Bağımlılık: P3-T09c1
+- Referans: §2.8, `07 §4.5`, ADR 0460
+- Kabul kriterleri: Düzeltme adresi, özgün yayındaki izinli alanları ve notu gösterir. Özgün rotada atlanan alan gösterilmez. İzin dışında değişiklik ve tamamlanmış ya da süresi dolan istek reddedilir. Başarılı kayıt isteği atomik tamamlar.
+
+### P3-T09c3 — Düzeltme e-postasını teslim et
+- [ ] Durum
+- Bağımlılık: P3-T09c2
+- Referans: §2.8, §2.13, ADR 0460
+- Kabul kriterleri: Mevcut tenant e-posta taşıyıcısı yerelleştirilmiş düzeltme bağlantısını doğrulanmış adrese gönderir. Yeniden denemede aynı bağlantı kullanılır. Kapanmış istekte gönderim yapılmaz. Teslim geçmişine içerik ve kanıt yazılmaz.
+
+### P3-T09c4 — Gelen kutusundan düzeltme iste
+- [ ] Durum
+- Bağımlılık: P3-T09c3
+- Referans: §2.7, §2.8, ADR 0460
+- Kabul kriterleri: Yönetici yanıt ayrıntısından not ve alanları seçebilir. Doğrulanmış iletişim yoksa hedef değiştirilmeden sebep gösterilir. Mobilde kuruluştan oluşturma, örnek posta kutusundan açma ve yanıtı düzeltme denenir.
 
 ### P3-T09d — Yanıt geçmişine ekip notu ekleme
 - [x] Durum

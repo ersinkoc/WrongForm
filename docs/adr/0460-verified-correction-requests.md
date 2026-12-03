@@ -1,0 +1,19 @@
+# ADR 0460 — Doğrulanmış alıcıya düzeltme isteği
+
+Durum: Kabul edildi
+
+## Bağlam
+
+Ekip isteği, özgün yanıtın geri dönüş adresine düzenleme hakkı verir. Alındı penceresi, e-posta teslimi ve ekip tarafından seçilen alanlar ayrı kapsamlara sahiptir.
+
+## Karar
+
+Düzeltme isteği ayrı tenant kaydıdır. Özgün yanıtın doğrulanmış e-postası kullanılır. İstek yedi gün geçerlidir ve not ile düzenlenebilir üst düzey anahtarları saklar. Tüm düzenlenebilir alanlar `null` ile seçilir. Tekrarlanan aynı oluşturma anahtarı aynı isteği döndürür.
+
+Kanıt HMAC ile tenant, yanıt ve istek kimliğinden türetilir. Veritabanı özeti saklar. Teslim olayı yalnız istek kimliği taşır. E-posta mevcut taşıyıcıya verilir ve not editörde gösterilir.
+
+Katılımcı kaydında özgün yayın, doğrulanmış değerler ve ekler korunur. İzin dışındaki doğrudan veya türetilmiş değişiklik reddedilir. Başarılı değişiklik isteği ve yanıtı aynı işlemde günceller. Alındı kanıtı kendi süresiyle çalışır.
+
+## Sonuçlar
+
+Doğrulanmış adres olmayan yanıta düzeltme bağlantısı yollanamaz. Yönetim yanıtı, teslim ve geçmiş olayları alıcı, not veya açık kanıt taşımaz. Düzeltme kaydı ve tamamlanma zamanı saklanır.

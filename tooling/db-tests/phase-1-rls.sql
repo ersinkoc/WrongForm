@@ -18,14 +18,20 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 58 THEN
-    RAISE EXCEPTION 'The core migrations must create 58 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 59 THEN
+    RAISE EXCEPTION 'The core migrations must create 59 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.submission_events', 'UPDATE,DELETE') OR
      has_table_privilege('wrongform_app', 'core.submissions', 'UPDATE,DELETE') OR
      has_column_privilege('wrongform_app', 'core.form_submission_counters', 'tenant_id', 'UPDATE') OR
      NOT has_column_privilege('wrongform_app', 'core.form_submission_counters', 'last_number', 'UPDATE') THEN
     RAISE EXCEPTION 'Tenant connection should append submissions and only advance its counters';
+  END IF;
+  IF has_table_privilege('wrongform_app', 'core.submission_correction_requests', 'DELETE') OR
+     has_column_privilege('wrongform_app', 'core.submission_correction_requests', 'note', 'UPDATE') OR
+     has_column_privilege('wrongform_app', 'core.submission_correction_requests', 'token_digest', 'UPDATE') OR
+     NOT has_column_privilege('wrongform_app', 'core.submission_correction_requests', 'completed_at', 'UPDATE') THEN
+    RAISE EXCEPTION 'Tenant connection may complete a correction without changing its authorization';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.exports', 'DELETE') OR
      has_column_privilege('wrongform_app', 'core.exports', 'query', 'UPDATE') OR

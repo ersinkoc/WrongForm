@@ -1,0 +1,92 @@
+import { v } from '@oxog/vld'
+import { nodesInScope } from '@wrongform/builder-core'
+import { createSubmissionCorrectionSchema, submissionCorrectionReceiptSchema } from '@wrongform/builder-core/query'
+import { digestOpaqueToken, newId, WfError } from '@wrongform/kernel'
+import type { WrongformKernel } from '@wrongform/kernel'
+import { formIdSchema } from '../../api/schemas/forms.js'
+import { submissionIdSchema } from '../../api/schemas/submissions.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import type { HttpRoute } from '../../http/route.js'
+import { canonicalJsonHash } from '../canonical-json.js'
+import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
+import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
+import { checkRevision, ifMatch } from '../tenancy/record-revision.js'
+import { readSubmissionEditScope } from './edit-scope.js'
+import type { EditScope } from './edit-scope.js'
+import { submissionTag } from './metadata.js'
+import { setSubmissionQueryTimeout } from './query-compiler.js'
+import { createSubmissionCorrectionToken } from './submission-edit-token.js'
+import { isSubmissionFileField } from './submission-files.js'
+
+const correctionWindowMs = 7 * 86_400_000
+const original = v.strictObject({ formId: formIdSchema, revision: v.string(), recipient: v.string().nullable() })
+const email = v.email()
+
+export function correctionFieldKeys({ respondent }: EditScope) {
+  const { schema } = respondent.form
+  const locked = new Set(respondent.session.lockedKeys)
+  const keys = new Set<string>()
+  for (const node of nodesInScope(schema.nodes, schema.pages.flatMap(page => page.children))) {
+    if (node.kind !== 'field' && node.kind !== 'repeat') continue
+    if (locked.has(node.key) || node.logic?.readonly === true || node.logic?.readonly === 'true' || node.logic?.value !== undefined
+      || isSubmissionFileField(node.type)) continue
+    keys.add(node.key)
+  }
+  return keys
+}
+
+export function createSubmissionCorrectionRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'isCurrentPlugin'>,
+  masterKey: Uint8Array): HttpRoute {
+  const withScope = withFormScope(kernel)
+  const createToken = createSubmissionCorrectionToken(masterKey)
+  return jsonBodyRoute({
+    path: '/api/v1/submissions/{id}/request-changes', method: 'post', operationId: 'requestSubmissionCorrection',
+    summary: 'Request changes from the original verified respondent', authentication: 'required',
+    parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, ifMatch, { ...idempotencyKey, required: true }],
+    body: createSubmissionCorrectionSchema, maxBodyBytes: 32_768,
+    responses: { 201: { description: 'Correction request queued', schema: submissionCorrectionReceiptSchema },
+      404: { description: 'Response not found in the actor’s workspace' }, 409: { description: 'Stale response or missing verified recipient' },
+      422: { description: 'Invalid note, selected keys or idempotency key' } },
+  }, async ({ request, params }, input) => {
+    const submissionId = submissionIdSchema.parse(params.id)
+    const key = idempotencyKey.schema.safeParse(request.headers.get('idempotency-key'))
+    if (!key.success) throw new WfError('validation.idempotency_key', 'A valid idempotency key is required')
+    const receipt = await withScope(async (tx, scope) => {
+      await setSubmissionQueryTimeout(tx)
+      const { tenantId, actor, now } = scope
+      const workspaces = allowedFormWorkspaces(scope, 'submissions:edit')
+      const [row] = await tx.query(`
+        SELECT s.form_id AS "formId", s.revision::text AS revision,
+          CASE WHEN s.verified_email_hash IS NOT NULL THEN s.respondent_email::text END AS recipient
+        FROM core.submissions s JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
+        JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+        WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+          AND ($3::text[] IS NULL OR w.id = ANY($3))
+        FOR SHARE OF s
+      `, [tenantId, submissionId, workspaces])
+      if (!row) throw new WfError('submissions.not_found', 'The response was not found')
+      const { formId, revision, recipient } = original.parse(row)
+      return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'submission.correction.create' }, key.data,
+        [submissionId, canonicalJsonHash(input)], submissionCorrectionReceiptSchema, async () => {
+          checkRevision(request, submissionTag({ id: submissionId, revision }))
+          if (!email.safeParse(recipient).success) throw new WfError('conflict.correction_recipient', 'This response has no verified email address')
+          const record = await readSubmissionEditScope(tx, tenantId, formId, submissionId, kernel)
+          const keys = correctionFieldKeys(record)
+          if (keys.size === 0 || input.fieldKeys?.some(field => !keys.has(field))) {
+            throw new WfError('validation.correction_fields', 'Choose editable fields from the original publication')
+          }
+          const id = newId('cor')
+          const expiresAt = new Date(now.getTime() + correctionWindowMs)
+          const digest = digestOpaqueToken(createToken(tenantId, submissionId, id))
+          await tx.query(`INSERT INTO core.submission_correction_requests (id, tenant_id, submission_id, note, field_keys, token_digest, created_at, expires_at)
+            VALUES ($1,$2,$3,$4,$5::text[],$6,$7,$8)`, [id, tenantId, submissionId, input.note, input.fieldKeys, digest, now, expiresAt])
+          await tx.query(`INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, data, created_at)
+            VALUES ($1,$2,$3,'correction_requested',$4::jsonb,$5::jsonb,$6)`,
+          [newId('evt'), tenantId, submissionId, { type: actor.kind, id: actor.id }, { correctionId: id }, now])
+          await tx.emit('core.notify_correction_requested', { correctionId: id }, { subject: { type: 'submission', id: submissionId } })
+          return { id, createdAt: now.toISOString(), expiresAt: expiresAt.toISOString() }
+        })
+    })
+    return jsonResponse(receipt, 201, { 'Cache-Control': 'no-store' })
+  })
+}

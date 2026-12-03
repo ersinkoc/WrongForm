@@ -47,6 +47,7 @@ export { createSubmissionAssigneesRoute } from './services/submissions/assignees
 export { createSubmissionDetailRoute } from './services/submissions/detail.js'
 export { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from './services/submissions/edit.js'
 export { createSubmissionNoteRoute } from './services/submissions/notes.js'
+export { createSubmissionCorrectionRoute } from './services/submissions/corrections.js'
 export { createInboxActionRoutes } from './services/submissions/inbox-actions.js'
 export { createSubmissionListRoute } from './services/submissions/list.js'
 export { createSavedViewRoutes } from './services/submissions/saved-views.js'

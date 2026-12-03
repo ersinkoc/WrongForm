@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { emptySchema } from './empty-schema.js'
 import { newId } from './ids.js'
-import { patchSavedViewSchema, responseExportRequestSchema, responseExportsPageSchema, respondentEditContextSchema, savedViewsPageSchema, submissionDetailSchema, submissionsPageSchema } from './inbox.js'
+import { createSubmissionCorrectionSchema, patchSavedViewSchema, responseExportRequestSchema, responseExportsPageSchema, respondentEditContextSchema, savedViewsPageSchema, submissionDetailSchema, submissionsPageSchema } from './inbox.js'
 
 const formId = newId('frm')
 const versionId = newId('fv')
@@ -56,4 +56,16 @@ test('accepts qualified remote validators in a response editing context', () => 
   const extended = { ...context, remoteValidators: ['test-plugin/eligible'] }
   expect(respondentEditContextSchema.parse(extended)).toEqual(extended)
   expect(respondentEditContextSchema.safeParse({ ...context, remoteValidators: ['unqualified'] }).success).toBe(false)
+})
+
+
+test('validates a correction note and accepts distinct published field keys or all fields', () => {
+  expect(createSubmissionCorrectionSchema.parse({ note: '  Check the date  ', fieldKeys: ['start_date'] }))
+    .toEqual({ note: 'Check the date', fieldKeys: ['start_date'] })
+  expect(createSubmissionCorrectionSchema.parse({ note: 'Check the answer', fieldKeys: null }).fieldKeys).toBeNull()
+  for (const candidate of [{ note: ' ', fieldKeys: null }, { note: 'Revise', fieldKeys: [] },
+    { note: 'Revise', fieldKeys: ['key', 'key'] }, { note: 'Revise', fieldKeys: ['group.child'] },
+    { note: 'Revise', fieldKeys: null, recipient: 'different@example.test' }]) {
+    expect(createSubmissionCorrectionSchema.safeParse(candidate).success).toBe(false)
+  }
 })

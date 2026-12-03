@@ -117,3 +117,26 @@ export const savedViews = core.table('saved_views', {
   index('saved_views_form_idx').on(table.tenantId, table.formId, table.id),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
+
+export const submissionCorrectionRequests = core.table('submission_correction_requests', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  submissionId: text('submission_id').notNull(),
+  note: text('note').notNull(),
+  fieldKeys: text('field_keys').array(),
+  tokenDigest: text('token_digest').notNull().unique(),
+  createdAt: timestamptz('created_at').notNull(),
+  expiresAt: timestamptz('expires_at').notNull(),
+  completedAt: timestamptz('completed_at'),
+}, table => [
+  check('submission_correction_requests_id_check', sql`${table.id} ~ '^cor_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('submission_correction_requests_note_check', sql`char_length(btrim(${table.note})) BETWEEN 1 AND 2000`),
+  check('submission_correction_requests_field_keys_check', sql`cardinality(${table.fieldKeys}) BETWEEN 1 AND 200 AND array_position(${table.fieldKeys}, NULL) IS NULL`),
+  check('submission_correction_requests_token_digest_check', sql`${table.tokenDigest} ~ '^[0-9a-f]{64}$'`),
+  check('correction_requests_window_check', sql`${table.expiresAt} > ${table.createdAt} AND
+    (${table.completedAt} IS NULL OR (${table.completedAt} >= ${table.createdAt} AND ${table.completedAt} < ${table.expiresAt}))`),
+  foreignKey({ name: 'correction_requests_submission_fkey', columns: [table.tenantId, table.submissionId],
+    foreignColumns: [submissions.tenantId, submissions.id] }),
+  index('correction_requests_submission_idx').on(table.tenantId, table.submissionId, table.createdAt.desc(), table.id),
+  tenantPolicy(table.tenantId),
+]).enableRLS()

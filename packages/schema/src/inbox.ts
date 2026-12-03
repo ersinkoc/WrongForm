@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { queryFieldSchema, querySchema, querySelectionShape } from './query.js'
 import type { Cond } from './query.js'
 import { latestSubmissionNumberSchema } from './response-notice.js'
-import { formSchema, formSettingsSchema, nodeTypeSchema, pluginIdSchema, textSchema } from './validators.js'
+import { dataKeySchema, formSchema, formSettingsSchema, nodeTypeSchema, pluginIdSchema, textSchema } from './validators.js'
 
 const formIdSchema = v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const versionIdSchema = v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -111,6 +111,18 @@ export const respondentEditSavedSchema = v.strictObject({ updatedAt: v.iso.datet
 export type RespondentEditContext = v.infer<typeof respondentEditContextSchema>
 export const patchSubmissionMetadataSchema: v.Schema<v.infer<typeof submissionMetadataPatch>, unknown, unknown> = submissionMetadataPatch
   .refine(input => Object.keys(input).length > 0, 'Choose at least one response setting.')
+export const submissionCorrectionIdSchema = v.string().regex(/^cor_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const correctionFieldKeys = v.array(dataKeySchema).min(1).max(200)
+  .refine(keys => new Set(keys).size === keys.length, 'Choose distinct correction fields.')
+export const createSubmissionCorrectionSchema = v.strictObject({
+  note: v.string().trim().min(1).max(2_000).refine(note => !note.includes('\0'), 'Invalid correction note.'),
+  fieldKeys: correctionFieldKeys.nullable(),
+})
+export const submissionCorrectionReceiptSchema = v.strictObject({
+  id: submissionCorrectionIdSchema, createdAt: v.iso.datetime(), expiresAt: v.iso.datetime(),
+})
+export type CreateSubmissionCorrection = v.infer<typeof createSubmissionCorrectionSchema>
+export type SubmissionCorrectionReceipt = v.infer<typeof submissionCorrectionReceiptSchema>
 export const submissionMetadataSchema = submissionSummarySchema.pick({ id: true, status: true, assigneeId: true, tags: true, updatedAt: true })
 export type PatchSubmissionMetadata = v.infer<typeof patchSubmissionMetadataSchema>
 export type SubmissionMetadata = v.infer<typeof submissionMetadataSchema>

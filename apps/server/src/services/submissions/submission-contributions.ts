@@ -35,7 +35,7 @@ export function createSubmissionContributionResolver({ registries, requests }: P
     strategy: 'lru', maxSize: 256, ttl: 600_000, checkInterval: 0,
   })
   return async (engine: ContributionEngine, { link, form, session }: ScopedRespondent, enabled: ReadonlySet<string>, parent: AbortSignal,
-    datasetRevisions: readonly DatasetRevision[] = [], actorOverride?: Actor) => {
+    datasetRevisions: readonly DatasetRevision[] = [], actorOverride?: Actor): Promise<RestoreSubmissionContributions> => {
     const { tenantId } = link
     const { locale, id } = session
     const context = { tenantId, locale }

@@ -373,6 +373,14 @@ core.submission_events (
 )
 -- Sıra numaraları 1 ile Number.MAX_SAFE_INTEGER arasındadır.
 -- Uygulama rolü üç tabloyu okuyup ekler ve yalnız sayaç numarasını günceller.
+core.submission_correction_requests (
+  id text PK, tenant_id text NOT NULL, submission_id text NOT NULL,
+  note text NOT NULL, field_keys text[], -- null: yayımdaki düzenlenebilir alanlar
+  token_digest text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL, expires_at timestamptz NOT NULL, completed_at timestamptz,
+  FOREIGN KEY (tenant_id, submission_id) REFERENCES core.submissions (tenant_id, id)
+)
+-- RLS tenantı zorunlu kılar. E-posta özgün doğrulanmış yanıttan okunur ve yeniden saklanmaz.
 core.saved_views (
   id text PK, tenant_id text NOT NULL, form_id text NOT NULL, owner_id text,  -- NULL = paylaşılan
   name text NOT NULL, query jsonb NOT NULL, revision bigint NOT NULL DEFAULT 1,
