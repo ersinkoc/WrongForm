@@ -1,11 +1,17 @@
 import { v } from '@oxog/vld'
+import { submissionEditContextSchema } from '@wrongform/builder-core/query'
 import { migrateSchema, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { Actor, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { accessLinkKindSchema } from '../../api/schemas/access-links.js'
 import { rawRespondentValuesSchema, respondentLinkContextSchema, respondentVerifiedSchema } from '../../api/schemas/respondent.js'
+import { lockedRuntimeBundles } from '../respondent/bootstrap.js'
 import { verifiedFieldValues } from '../respondent/verification-fields.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
+import type { SubmissionValueEdit } from './metadata.js'
+import { validateEditedSubmissionFiles } from './submission-files.js'
 import { publishedValidationScope } from './submission-scope.js'
+import type { createSubmissionValueValidation } from './submission-validation.js'
+import { submissionValueChanges } from './value-changes.js'
 
 const storedEdit = v.strictObject({
   values: rawRespondentValuesSchema, title: v.string(), versionId: v.string(), version: v.number().int().positive(), schema: v.unknown(),
@@ -43,4 +49,24 @@ export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string,
     verified: row.verified,
   }
   return { ...await publishedValidationScope(tx, respondent, kernel), originalValues: row.values }
+}
+
+type EditScope = Awaited<ReturnType<typeof readSubmissionEditScope>>
+
+export async function buildSubmissionEditContext(record: EditScope, kernel: Pick<WrongformKernel, 'listClientBundles'>) {
+  const { form, session, verified, link } = record.respondent
+  const { pluginLock, ...publication } = form
+  const plugins = lockedRuntimeBundles(await kernel.listClientBundles(link.tenantId), pluginLock)
+  return submissionEditContextSchema.parse({ form: publication, values: record.originalValues,
+    session: { id: session.id, nowAnchor: session.nowAnchor.toISOString(), locale: session.locale, timezone: record.timezone },
+    lockedKeys: session.lockedKeys, linkContext: session.linkContext, verified, plugins })
+}
+
+export async function validateSubmissionEdit(validate: ReturnType<typeof createSubmissionValueValidation>,
+  { originalValues, respondent, timezone, enabled, datasets }: EditScope, values: Readonly<Record<string, unknown>>,
+  actor: Actor, signal: AbortSignal): Promise<SubmissionValueEdit | undefined> {
+  const validated = await validate({ ...originalValues, ...values }, respondent, timezone, enabled, signal, datasets, actor)
+  validateEditedSubmissionFiles(respondent, originalValues, validated.values)
+  const changes = submissionValueChanges(respondent.form.schema, originalValues, validated.values)
+  if (changes.length) return { values: validated.values, changes }
 }

@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionEditContextRoute, createSubmissionMetadataRoute,
+import { createIdentitySessions, createOpaqueToken, createRateLimiter, digestOpaqueToken, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createRespondentEditRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionEditContextRoute, createSubmissionMetadataRoute,
   identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -55,7 +55,9 @@ runInPostgres('revalidates edited values against their original publication and 
       const sessions = createIdentitySessions(database, { masterKey })
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: [createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database), createSubmissionEditContextRoute(kernel)] })
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
+        routes: [createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database), createSubmissionEditContextRoute(kernel),
+          ...createRespondentEditRoutes(database, kernel)] })
       const path = `https://forms.example.test/api/v1/submissions/${id}`
       const read = () => app.fetch(new Request(path, { headers: { cookie } }))
       const patch = (tag: string, values: object, status = 'in_review') => app.fetch(new Request(path, {
@@ -83,6 +85,42 @@ runInPostgres('revalidates edited values against their original publication and 
         { key: 'secret', from: '[REDACTED]', to: '[REDACTED]' }] } }])
       expect(await pool.query("SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.updated'", [tenantId]))
         .toEqual([{ data: { by: 'admin', changedKeys: ['original', 'secret'] } }])
+
+      const token = createOpaqueToken()
+      await pool.query(`UPDATE core.submissions SET edit_token_hash = $3, edit_token_expires_at = now() + interval '1 hour'
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, id, digestOpaqueToken(token)])
+      const publicEdit = 'https://forms.example.test/api/public/v1/edit/'
+      const editPath = publicEdit + token
+      expect((await app.fetch(new Request(publicEdit + createOpaqueToken()))).status).toBe(401)
+      expect((await app.fetch(new Request(publicEdit + 'invalid'))).status).toBe(401)
+      const open = await app.fetch(new Request(editPath))
+      expect(open.status).toBe(200)
+      expect(open.headers.get('cache-control')).toBe('no-store')
+      expect(open.headers.get('referrer-policy')).toBe('no-referrer')
+      const editable = await open.json()
+      expect(editable).toMatchObject({ form: { versionId: oldVersion }, values: { original: 'After' }, lockedKeys: ['locked'] })
+      expect(editable).not.toHaveProperty('status')
+      expect(editable).not.toHaveProperty('verified.email')
+      const editTag = open.headers.get('etag') ?? expect.unreachable('Missing edit revision')
+      const save = (body: object, revision = editTag) => app.fetch(new Request(editPath, {
+        method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': revision }, body: JSON.stringify(body),
+      }))
+      expect((await save({ values: { original: null } })).status).toBe(422)
+      expect((await save({ values: { original: 'Before' }, tags: ['unallowed metadata'] })).status).toBe(422)
+      const submitted = await Promise.all(['One', 'Two'].map(original => save({ values: { original, locked: 'Replace lock', secret: 'private respondent' } })))
+      expect(submitted.map(item => item.status).sort()).toEqual([200, 409])
+      expect(await (await read()).json()).toMatchObject({ values: { locked: 'Original lock', secret: 'private respondent' }, status: 'in_review' })
+      expect(await pool.query("SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.updated' AND payload->'data'->>'by' = 'respondent'", [tenantId]))
+        .toEqual([{ data: { by: 'respondent', changedKeys: ['original', 'secret'] } }])
+      const [respondentEvent] = await pool.query(`SELECT actor, data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2
+        AND type = 'edited' AND actor->>'type' = 'respondent'`, [tenantId, id])
+      expect(respondentEvent).toMatchObject({ actor: { type: 'respondent', id: started.session.id }, data: {
+        changes: [expect.objectContaining({ key: 'original' }), { key: 'secret', from: '[REDACTED]', to: '[REDACTED]' }],
+      } })
+      await pool.query(`UPDATE core.submissions SET edit_token_expires_at = now() - interval '1 second'
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, id])
+      expect((await app.fetch(new Request(editPath))).status).toBe(401)
+      expect((await save({ values: { original: 'Expired' } })).status).toBe(401)
     } finally { await realKernel.stop() }
   })
 })

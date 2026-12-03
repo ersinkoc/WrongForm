@@ -38,7 +38,9 @@ export interface SubmissionValueEdit {
   readonly changes: readonly SubmissionValueChange[]
 }
 
-export async function writeSubmissionChanges(tx: OutboxTransaction, scope: FormScope, formId: string, row: Metadata,
+type SubmissionChangeScope = Pick<FormScope, 'tenantId'> & { readonly actor: FormScope['actor'] | { readonly kind: 'respondent'; readonly id: string } }
+
+export async function writeSubmissionChanges(tx: OutboxTransaction, scope: SubmissionChangeScope, formId: string, row: Metadata,
   changes: readonly MetadataChange[], edit?: SubmissionValueEdit) {
   let { status, assigneeId, tags } = row
   for (const change of changes) {
@@ -69,7 +71,7 @@ export async function writeSubmissionChanges(tx: OutboxTransaction, scope: FormS
   }
   if (edit) {
     await writeTimeline('edited', { changes: edit.changes })
-    await tx.emit('submission.updated', { by: 'admin', changedKeys: edit.changes.map(change => change.key) }, { subject })
+    await tx.emit('submission.updated', { by: scope.actor.kind === 'respondent' ? 'respondent' : 'admin', changedKeys: edit.changes.map(change => change.key) }, { subject })
   }
   return { id: row.id, status, assigneeId, tags, updatedAt: updatedAt.toISOString(), revision: submissionRevisionSchema.parse(updated.revision) }
 }

@@ -60,6 +60,7 @@ import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-
 import { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
 import { createRespondentDatasetRoute } from './services/respondent/session-dataset-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
+import { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
 import { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
 import { createRespondentLocaleRoute, createRespondentReadRoute } from './services/respondent/session-read-route.js'
 import { createRespondentRemoteValidatorRoute } from './services/respondent/session-remote-validator-route.js'
@@ -369,6 +370,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDatasetRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),
           createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl: new URL(config.publicUrl),
             ...(submissionGuard && { guard: submissionGuard }), ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }) }),
+          ...createRespondentEditRoutes(database, kernel),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl,
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, delivery: {

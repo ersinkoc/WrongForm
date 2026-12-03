@@ -11,21 +11,18 @@ import { dataSourceDefinition } from '../builder-catalog/contributions.js'
 import { respondentDatasetOptions, unknownDatasetSource } from '../datasets/respondent-options.js'
 import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
-import { lockedRuntimeBundles } from '../respondent/bootstrap.js'
 import { executeDataSource } from '../respondent/contribution-executors.js'
 import { publishedFieldAtPath, unavailableContribution } from '../respondent/published-contributions.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
-import { readSubmissionEditScope } from './edit-scope.js'
+import { buildSubmissionEditContext, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import {
   submissionMetadataColumns, submissionTag, validateSubmissionAssignee, validateSubmissionStatus, versionedSubmissionMetadataRow, writeSubmissionChanges,
 } from './metadata.js'
-import type { MetadataChange, SubmissionValueEdit } from './metadata.js'
+import type { MetadataChange } from './metadata.js'
 import { currentSubmissionQueryCatalog } from './query-catalog.js'
 import { setSubmissionQueryTimeout } from './query-compiler.js'
 import { createSubmissionEngine } from './submission-engine.js'
-import { validateEditedSubmissionFiles } from './submission-files.js'
 import { createSubmissionValueValidation } from './submission-validation.js'
-import { submissionValueChanges } from './value-changes.js'
 
 const currentRow = versionedSubmissionMetadataRow.extend({ formId: formIdSchema, workspaceId: v.string(), versionId: v.string().nullable() })
 const invalid = 'validation.submission_metadata'
@@ -65,14 +62,7 @@ export function createSubmissionMetadataRoute(kernel: Pick<WrongformKernel, 'eve
       checkRevision(request, submissionTag(current))
       return { ...await readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel), actor: scope.actor }
     })
-    let edit: SubmissionValueEdit | undefined
-    if (prepared && values) {
-      const { originalValues, respondent, timezone, enabled, datasets, actor } = prepared
-      const validated = await validate({ ...originalValues, ...values }, respondent, timezone, enabled, request.signal, datasets, actor)
-      validateEditedSubmissionFiles(respondent, originalValues, validated.values)
-      const changed = submissionValueChanges(respondent.form.schema, originalValues, validated.values)
-      if (changed.length) edit = { values: validated.values, changes: changed }
-    }
+    const edit = prepared && values ? await validateSubmissionEdit(validate, prepared, values, prepared.actor, request.signal) : undefined
     const result = await withScope(async (tx, scope) => {
       const { formId, workspaceId, versionId, current } = await loadEditable(tx, scope, id, true)
       checkRevision(request, submissionTag(current))
@@ -112,17 +102,12 @@ export function createSubmissionEditContextRoute(kernel: Pick<WrongformKernel, '
     responses: { 200: { description: 'Original publication and context', schema: submissionEditContextSchema, headers: etagHeader } },
     async handler({ params }) {
       const id = submissionIdSchema.parse(params.id)
-      const { record, tenantId, current } = await withScope(async (tx, scope) => {
+      const { record, current } = await withScope(async (tx, scope) => {
         const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false)
         requireFormPermission(scope, 'submissions:read', workspaceId)
-        return { record: await readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel), tenantId: scope.tenantId, current }
+        return { record: await readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel), current }
       })
-      const { form, session, verified } = record.respondent
-      const { pluginLock, ...publication } = form
-      const plugins = lockedRuntimeBundles(await kernel.listClientBundles(tenantId), pluginLock)
-      const body = submissionEditContextSchema.parse({ form: publication, values: record.originalValues,
-        session: { id: session.id, nowAnchor: session.nowAnchor.toISOString(), locale: session.locale, timezone: record.timezone },
-        lockedKeys: session.lockedKeys, linkContext: session.linkContext, verified, plugins })
+      const body = await buildSubmissionEditContext(record, kernel)
       return jsonResponse(body, 200, { 'Cache-Control': 'no-store', ETag: submissionTag(current) })
     },
   }

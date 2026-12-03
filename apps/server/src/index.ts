@@ -98,6 +98,7 @@ export { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './s
 export { startExpiredExportCleanupWorker } from './services/exports/retention.js'
 export { startOrphanUploadCleanupWorker } from './services/files/upload-retention.js'
 
+export { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
 export { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
 export { createSubmissionWriter } from './services/submissions/submission-write.js'
 

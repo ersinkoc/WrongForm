@@ -103,6 +103,9 @@ export const submissionEditContextSchema = v.strictObject({
   plugins: v.array(submissionEditPluginSchema),
 })
 export type SubmissionEditContext = v.infer<typeof submissionEditContextSchema>
+export const respondentEditContextSchema = submissionEditContextSchema.extend({ expiresAt: v.iso.datetime() })
+export const respondentEditSavedSchema = v.strictObject({ updatedAt: v.iso.datetime() })
+export type RespondentEditContext = v.infer<typeof respondentEditContextSchema>
 export const patchSubmissionMetadataSchema: v.Schema<v.infer<typeof submissionMetadataPatch>, unknown, unknown> = submissionMetadataPatch
   .refine(input => Object.keys(input).length > 0, 'Choose at least one response setting.')
 export const submissionMetadataSchema = submissionSummarySchema.pick({ id: true, status: true, assigneeId: true, tags: true, updatedAt: true })

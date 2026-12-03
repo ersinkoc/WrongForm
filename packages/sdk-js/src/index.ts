@@ -6,7 +6,7 @@ import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
 import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
-  SubmissionNoteReceipt } from '@wrongform/schema/inbox'
+  SubmissionNoteReceipt, RespondentEditContext } from '@wrongform/schema/inbox'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
@@ -61,7 +61,7 @@ export type {
   SubmissionAssignee, SubmissionBulkAction, SubmissionBulkResult, SubmissionBulkUpdate,
   InboxActionDescriptor, InboxActionInput, InboxActionMode, InboxActionResult,
   NotificationDeliveryStatus, SubmissionNotifications, ExportFormat, ResponseExport, ResponseExportRequest, ResponseExportsPage,
-  CreateExportSchedule, PatchExportSchedule, ExportSchedule, ExportSchedulesPage, PatchSubmission, PatchSubmissionMetadata, SubmissionMetadata, CreateSubmissionNote, SubmissionNoteReceipt, SubmissionEditContext,
+  CreateExportSchedule, PatchExportSchedule, ExportSchedule, ExportSchedulesPage, PatchSubmission, PatchSubmissionMetadata, SubmissionMetadata, CreateSubmissionNote, SubmissionNoteReceipt, SubmissionEditContext, RespondentEditContext,
 } from '@wrongform/schema/inbox'
 
 export async function parseSubmissionFilter(input: unknown) {
@@ -231,12 +231,35 @@ export interface StartRespondentInput {
   readonly pow?: RespondentProofChallenge & { readonly nonce: number }
 }
 
+async function json<T>(response: Promise<Response>, schema: v.Schema<T, unknown, unknown>): Promise<T> {
+  const reply = await response
+  const parsed = schema.safeParse(await reply.json().catch(() => null))
+  if (!parsed.success) throw new WrongformApiError(reply.status, 'http.invalid_response')
+  return parsed.data
+}
+
+async function revision<T>(response: Promise<Response>, schema: v.Schema<T, unknown, unknown>): Promise<Revision<T>> {
+  const reply = await response
+  const etag = reply.headers.get('etag')
+  if (!etag) throw new WrongformApiError(reply.status, 'http.invalid_response')
+  return { value: await json(Promise.resolve(reply), schema), etag }
+}
+
 export function createRespondentClient(options: Pick<WrongformClientOptions, 'fetch' | 'baseUrl'> = {}) {
   const send = createWrongformRequest(options)
   const collection = '/api/public/v1/sessions'
   const session = (id: string) => `${collection}/${encodeURIComponent(id)}`
   const bearer = (token: string) => ({ headers: { Authorization: 'Bearer ' + token } })
+  const editing = (token: string) => `/api/public/v1/edit/${encodeURIComponent(token)}`
   return {
+    async readEdit(token: string, signal?: AbortSignal): Promise<Revision<RespondentEditContext>> {
+      const { respondentEditContextSchema } = await import('@wrongform/schema/inbox')
+      return revision(send(editing(token), 'GET', undefined, signal), respondentEditContextSchema)
+    },
+    async saveEdit(token: string, values: Readonly<Record<string, unknown>>, etag: string, signal?: AbortSignal) {
+      const { respondentEditSavedSchema } = await import('@wrongform/schema/inbox')
+      return revision(send(editing(token), 'PUT', { values }, signal, { headers: { 'If-Match': etag } }), respondentEditSavedSchema)
+    },
     async proofChallenge(link: RespondentLocator, formVersion?: string, signal?: AbortSignal) {
       const headers = { ...(formVersion && { 'X-WF-Form-Version': formVersion }),
         ...('token' in link && { Authorization: `Bearer ${link.token}` }) }
@@ -310,20 +333,6 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
 
 export function createWrongformClient(options: WrongformClientOptions = {}) {
   const send = createWrongformRequest(options)
-
-  async function json<T>(response: Promise<Response>, schema: v.Schema<T, unknown, unknown>): Promise<T> {
-    const reply = await response
-    const parsed = schema.safeParse(await reply.json().catch(() => null))
-    if (!parsed.success) throw new WrongformApiError(reply.status, 'http.invalid_response')
-    return parsed.data
-  }
-
-  async function revision<T>(response: Promise<Response>, schema: v.Schema<T, unknown, unknown>): Promise<Revision<T>> {
-    const reply = await response
-    const etag = reply.headers.get('etag')
-    if (!etag) throw new WrongformApiError(reply.status, 'http.invalid_response')
-    return { value: await json(Promise.resolve(reply), schema), etag }
-  }
 
   function create<T>(path: string, schema: v.Schema<T, unknown, unknown>, input: object, key?: string, signal?: AbortSignal) {
     return json(send(path, 'POST', input, signal, key ? { headers: { 'Idempotency-Key': key } } : undefined), schema)

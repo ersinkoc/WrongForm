@@ -1314,7 +1314,7 @@ interface ThemeTokens {
 
 ### P3-T09 — Admin düzenlemesi, düzeltme isteği, respondent düzenleme
 - [ ] Durum
-- Bağımlılık: P3-T08, P3-T09a1, P3-T09a1b, P3-T09a2a, P3-T09a2b, P3-T09a2c, P3-T09a2d, P3-T09d
+- Bağımlılık: P3-T08, P3-T09a1, P3-T09a1b, P3-T09a2a, P3-T09a2b, P3-T09a2c, P3-T09a2d, P3-T09d, P3-T09b1, P3-T09b2, P3-T09c
 - Referans: §2.8
 - Dosyalar: `apps/server/src/services/submissions/{edit,request-changes}.ts`, `apps/runtime/src/edit-mode.tsx`
 - İş: düzenleme uçları, değişiklik olayları, düzeltme isteği akışı ve e-postası, `/e/:token` runtime modu, düzenleme penceresi.
@@ -1367,6 +1367,26 @@ interface ThemeTokens {
 - Dosyalar: seçenek projeksiyonu, yanıt düzenleme ucu, JS SDK, çekmece, ortak renderer ve testler
 - Kabul kriterleri: Dinamik seçenek alanı, yanıtın özgün yayını ve güncel yetkisiyle aranabilir. Seçim ve kayıt aynı veri bağlamıyla doğrulanır. Eski revizyon ve etkin olmayan alan reddedilir. Hareketli sonuçlar önceki aramaları geçersiz kılar.
 - Doğrulama: Beş gerçek PostgreSQL testi özgün yayındaki kaynakları, izin, revizyon ve kaydetmeyi doğruladı. Yedi Chromium testi geçti. 390 piksel canlı Türkçe demoda mevcut Ankara seçimi aramada korundu, İstanbul kaydedildi ve geçmiş yenilendi. Axe ihlali ve yatay taşma görülmedi. `pnpm verify --maxWorkers=2` ile 2057 test geçti, 230 isteğe bağlı test atlandı.
+
+### P3-T09b1 — Gönderim sonrası düzenleme kanıtı ve API
+- [x] Durum
+- Bağımlılık: P3-T09a2b, P3-T09a2c
+- Referans: §2.8, `07 §4.5`, ADR 0457
+- Dosyalar: katılımcı düzenleme uçları, özgün yayın bağlamı, JS SDK ve PostgreSQL senaryosu
+- Kabul kriterleri: Alındı ile verilen kanıt, yalnız kendi yanıtı ve tanımlı süre içinde çalışır. Kayıt güncel revizyonu ve özgün yayını kullanır. Kilitli değerleri ve ekleri korur. Yanıt geçmişinde dolduran aktörü görünür.
+- Doğrulama: Gerçek PostgreSQL kanıt süresini, özgün yayını, kilidi, revizyon yarışını ve maskeli geçmişi sınadı. 30 SDK testi geçti. Paketlenmiş yerel API, normal gönderimde verilen kanıtla oturumsuz düzeltme kabul etti ve eski revizyonu reddetti. `pnpm verify --maxWorkers=2` ile 2062 test geçti.
+
+### P3-T09b2 — Alındı bağlantısı ve düzenleme sayfası
+- [ ] Durum
+- Bağımlılık: P3-T09b1, P3-T09a2d
+- Referans: §2.8, `07 §4.5`, ADR 0457
+- Kabul kriterleri: Düzenleme bağlantısı açık ve süresi geçmemiş alındıdan erişilir. Yayımlanmış düzenleme sayfasında alanlar, yükleme, doğrulama ve başarılı kayıt durumları görülür.
+
+### P3-T09c — Düzeltme isteği ve kapsamlı katılımcı düzenlemesi
+- [ ] Durum
+- Bağımlılık: P3-T09b2, P3-T09d
+- Referans: §2.8, `07 §4.6`
+- Kabul kriterleri: Düzenleme izni olan kişi özgün yanıtın alıcısına not ve alan seçimiyle düzeltme bağlantısı yollar. İstek kendi alan sınırları ve süresiyle kaydedilir. Geçmişte dolduran aktörü yer alır.
 
 ### P3-T09d — Yanıt geçmişine ekip notu ekleme
 - [x] Durum

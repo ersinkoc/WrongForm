@@ -542,3 +542,26 @@ test('submits edited values and metadata with the original response revision', a
   expect(options).toMatchObject({ method: 'PATCH', body: JSON.stringify(input) })
   expect(new Headers(options?.headers).get('if-match')).toBe(etag)
 })
+
+test('uses the public editing link without cookies and saves against the returned revision', async () => {
+  const etag = '"' + 'a'.repeat(64) + '"'
+  const next = '"' + 'b'.repeat(64) + '"'
+  const updatedAt = '2026-03-16T12:15:00Z'
+  const context = {
+    form: { id: newId('frm'), versionId: newId('fv'), version: 1, title: 'Response', schema: emptySchema('en') },
+    session: { id: newId('rs'), nowAnchor: updatedAt, locale: 'en', timezone: 'UTC' },
+    values: { answer: 'Before' }, lockedKeys: [], linkContext: { prefill: {}, url: {} },
+    verified: {}, plugins: [], expiresAt: '2026-03-16T15:15:00Z',
+  }
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json(context, { headers: { etag } }))
+    .mockResolvedValueOnce(Response.json({ updatedAt }, { headers: { etag: next } }))
+  const client = createRespondentClient({ fetch })
+  const token = 'sample+link'
+  const original = await client.readEdit(token)
+  expect(original).toMatchObject({ etag, value: context })
+  await expect(client.saveEdit(token, { answer: 'After' }, original.etag)).resolves.toEqual({ etag: next, value: { updatedAt } })
+  expect(fetch.mock.calls.map(([url, init]) => [url, init?.method, init?.credentials, new Headers(init?.headers).get('if-match')]))
+    .toEqual([['/api/public/v1/edit/sample%2Blink', 'GET', 'omit', null], ['/api/public/v1/edit/sample%2Blink', 'PUT', 'omit', etag]])
+  expect(fetch.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ values: { answer: 'After' } }))
+})
