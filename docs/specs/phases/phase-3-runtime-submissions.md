@@ -1943,10 +1943,24 @@ interface ThemeTokens {
 
 ### P3-T18a2 — Varsayılan telefon kataloğu
 - [ ] Durum
-- Bağımlılık: P3-T18a1
+- Bağımlılık: P3-T18a2a, P3-T18a2b
 - Referans: §2.17, `06 §11`
-- Dosyalar: `plugins/locale-en` telefon metadatası ve conformance
 - Kabul kriterleri: Ulusal numara biçimleri kaynaklarıyla paketlenir. Yerel eklenti kendi ülkesinin varsayılanını geçersiz kılabilir.
+
+### P3-T18a2a — Kuzey Amerika ortak numaralandırma planı
+- [x] Durum
+- Bağımlılık: P3-T18a1
+- Referans: §2.17, `06 §11`, ADR 0423
+- Dosyalar: `plugins/locale-en` telefon metadatası ve conformance
+- Kabul kriterleri: NANP ülkeleri ve bölgeleri kendi yayımlanmış alan kodlarıyla seçilebilir. ABD ve Kanada için mevcut biçim ve eski yanıtlar korunur.
+- Doğrulama: 25 bölge ve örnek numara, çapraz bölge ve eski biçim için iki hedef test geçti. Conformance ve `pnpm verify --maxWorkers=2` (2001 başarılı, 221 isteğe bağlı test atlandı) yeşil.
+
+### P3-T18a2b — Uluslararası numara biçimleri
+- [ ] Durum
+- Bağımlılık: P3-T18a2a
+- Referans: §2.17, `06 §11`
+- Dosyalar: `plugins/locale-en` telefon kataloğu ve kaynak kaydı
+- Kabul kriterleri: `+1` dışındaki coğrafi numaralandırma bölgeleri doğrulanmış çağrı kodu, ulusal biçim ve örnekle katalogda yer alır.
 
 ### P3-T18b1 — Türk kimlik, vergi ve IBAN biçimleri
 - [x] Durum

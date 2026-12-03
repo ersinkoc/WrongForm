@@ -622,6 +622,8 @@ Alan normalizasyonu, alan doğrulaması ve React renderer host'un etkin kayıtla
 
 `locale-tr/provinces` iki basamaklı il kodlarını, `locale-tr/districts` ise `province` parametresine ait sabit ilçe kodlarını döndürür. İlçe değerinde il kodu bulunduğundan aynı ilçe adı farklı illerde ayrı seçenektir. Kaynaklar paket içindeki JSON’dan çalışır. `locale-tr`, Türkiye adres biçimi ve `+90` telefon planıyla varsayılan İngilizce kayıtların önüne geçer. Bkz. [ADR 0419](../adr/0419-turkish-address-phone-catalog.md).
 
+Varsayılan telefon kataloğu ortak `+1` planındaki bölgeleri ulusal alan kodlarıyla ayırır. ABD ve Kanada mevcut on haneli NANP biçimini kullanır. Bkz. [ADR 0423](../adr/0423-nanp-phone-plans.md).
+
 Çevrimdışı, sürümü kilitli seçenekler `choices` ile adres biçimine eklenebilir. Bağlı seçenek, aynı biçimde kendisinden önce tanımlı bir düz listeye ve geçerli ebeveyn seçenek kodlarına başvurur. Sağlayıcı, bu listeleri varsa ayrı veri kaynağı katkısıyla ortak veriden üretir. Bkz. [ADR 0422](../adr/0422-pinned-address-options.md).
 
 Alan tanımı `pluginDependencies(props, fieldData)` ile kullandığı etkin katkıların eklenti kimliklerini bildirir. Yayın bu kimlikleri sürüm kilidine ekler. `check` alan yoluna bağlı bir kod ve isteğe bağlı mesaj döndürebilir.
