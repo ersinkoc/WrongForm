@@ -624,11 +624,13 @@ interface PhoneMetaDef { country: string; callingCode: string; nationalPattern: 
 
 Alan normalizasyonu, alan doğrulaması ve React renderer host'un etkin kayıtlardan hazırladığı `fieldData` bağlamını alabilir. Motor bu kaydı WFX'e açmaz. `fieldData.locales` SDK'nın çözümlediği telefon ve adres metadatasını taşır. `addressMetadata(fieldData)` etkin ülke biçimlerini ve katkı eklentisinin kimliğini verir. Bakanlık, belediye veya dağıtım veri kaynakları katkının ayrı sağlayıcısından gelir. Bir ülke için önce etkin `locale-<ülke>` katkısı, sonra `locale-en`, sonra alfabetik eklenti kimliği seçilir. Bkz. [ADR 0223](../adr/0223-field-locale-metadata.md).
 
+`locale-tr/provinces` iki basamaklı il kodlarını, `locale-tr/districts` ise `province` parametresine ait sabit ilçe kodlarını döndürür. İlçe değerinde il kodu bulunduğundan aynı ilçe adı farklı illerde ayrı seçenektir. Kaynaklar paket içindeki JSON’dan çalışır. `locale-tr`, Türkiye adres biçimi ve `+90` telefon planıyla varsayılan İngilizce kayıtların önüne geçer. Bkz. [ADR 0419](../adr/0419-turkish-address-phone-catalog.md).
+
 Alan tanımı `pluginDependencies(props, fieldData)` ile kullandığı etkin katkıların eklenti kimliklerini bildirir. Yayın bu kimlikleri sürüm kilidine ekler. `check` alan yoluna bağlı bir kod ve isteğe bağlı mesaj döndürebilir.
 
 ## 12. Örnek: `locale-tr` sunucu girişi
 
-`locale-tr/tckn` ve `locale-tr/vkn` kişisel veri işaretli metin alanlarıdır. Çevresindeki boşluk kesilir, baştaki sıfırı olan VKN bir metin olarak korunur. TCKN ilk hanesi sıfır olmayan 11 ASCII rakam ve iki kontrol hanesi, VKN 10 ASCII rakam ve bir kontrol hanesi ister. `tr.isValidTckn` ve `tr.isValidVkn` aynı yerel kontrolleri WFX’e açar. `locale-tr/tr-iban` kuralı Türkiye için 26 karakterli ulusal yapıyı ve MOD97-10 kontrolünü uygular. Bu katkılar ağ erişimi olmadan çalışır. Dağıtım paketi eklentiyi önceden kurar. Yeni organizasyonlarda varsayılan olarak etkinleşir, mevcut organizasyonlar Eklentiler sayfasından etkinleştirebilir. Bkz. [ADR 0418](../adr/0418-turkish-number-validation.md).
+`locale-tr/tckn` ve `locale-tr/vkn` kişisel veri işaretli metin alanlarıdır. Çevresindeki boşluk kesilir, baştaki sıfırı olan VKN bir metin olarak korunur. TCKN ilk hanesi sıfır olmayan 11 ASCII rakam ve iki kontrol hanesi, VKN 10 ASCII rakam ve bir kontrol hanesi ister. `tr.isValidTckn` ve `tr.isValidVkn` aynı yerel kontrolleri WFX’e açar. `locale-tr/tr-iban` kuralı Türkiye için 26 karakterli ulusal yapıyı ve MOD97-10 kontrolünü uygular. Bu katkılar ağ erişimi olmadan çalışır. Yeni dağıtım kurulumunda eklenti kurulum listesine alınır. Mevcut kurulumun açık `plugins` listesine `locale-tr` eklenir. Kurulduğunda yeni organizasyonlarda varsayılan olarak etkinleşir, mevcut organizasyonlar Eklentiler sayfasından etkinleştirebilir. Bkz. [ADR 0418](../adr/0418-turkish-number-validation.md).
 
 ```ts
 import { defineServer } from '@wrongform/plugin-sdk'

@@ -1957,11 +1957,12 @@ interface ThemeTokens {
 - Doğrulama: Dört hedefli biçim ve checksum testi, eklenti conformance, gerçek PostgreSQL organizasyon kurulumu ve `pnpm verify --maxWorkers=2` (1990 başarılı, 221 isteğe bağlı test atlandı) geçti.
 
 ### P3-T18b2 — Türk adresi, telefon ve il/ilçe verisi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T18b1
-- Referans: §2.17, `06 §11`
+- Referans: §2.17, `06 §11`, ADR 0419
 - Dosyalar: Türkçe adres/telefon katkıları, il/ilçe veri kaynağı ve kaynak kaydı
 - Kabul kriterleri: İl/ilçe verisi paket içinde ve kararlı kodlardadır. İlçe sorgusu yalnız seçilen ile ait seçenekleri verir.
+- Doğrulama: 81 il, 973 benzersiz ilçe seçeneği ve 51 merkez kaydı yedi eklenti testiyle sınandı. Eklenti conformance, dağıtım imajı ve `pnpm verify --maxWorkers=2` (1993 başarılı, 221 isteğe bağlı test atlandı) geçti. Canlı demoda TCKN geri bildirimi, başında sıfır olan VKN, WFX koşulu ve başarılı mobil gönderim doğrulandı.
 
 ### P3-T18c — KVKK aydınlatma ve açık rıza blokları
 - [ ] Durum

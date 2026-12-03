@@ -1,4 +1,11 @@
 import { defineServer } from '@wrongform/plugin-sdk'
+import { districts, provinces } from './address-data.js'
 import { registerIdentifiers } from './contributions.js'
+import { registerTurkishLocales } from './locales.js'
 
-export default defineServer(registerIdentifiers)
+export default defineServer(ctx => {
+  registerIdentifiers(ctx)
+  registerTurkishLocales(ctx.locales)
+  ctx.dataSources.register(provinces)
+  ctx.dataSources.register(districts)
+})

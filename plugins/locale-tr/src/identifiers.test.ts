@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import manifest from '../wrongform.plugin.js'
 import { tcknField, vknField, trIbanValidator, tcknFunction, vknFunction } from './contributions.js'
 import { isValidTckn, isValidVkn } from './identifiers.js'
 
@@ -34,6 +35,7 @@ describe('Turkish identifiers', () => {
     expect(vknField.validate?.(generatedVkn, {}, context)).toEqual([])
     expect(tcknField.validate?.('12345098711', {}, context)?.[0]?.code).toBe('locale-tr.tckn')
     expect(vknField.validate?.('0123456780', {}, context)?.[0]?.code).toBe('locale-tr.vkn')
+    expect(manifest.functionsNamespace).toBe('tr')
     expect(tcknFunction.name).toBe('tr.isValidTckn')
     expect(vknFunction.name).toBe('tr.isValidVkn')
     expect(tcknFunction.impl([generatedTckn])).toBe(true)

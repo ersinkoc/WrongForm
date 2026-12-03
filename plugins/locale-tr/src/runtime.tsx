@@ -4,6 +4,7 @@ import type { FieldRendererProps } from '@wrongform/plugin-sdk/client'
 import { Input } from '@wrongform/ui'
 import { registerIdentifiers } from './contributions.js'
 import type { IdentifierProps } from './contributions.js'
+import { registerTurkishLocales } from './locales.js'
 
 function IdentifierInput({ field, length }: { readonly field: FieldRendererProps<IdentifierProps, string>; readonly length: number }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -24,6 +25,7 @@ function IdentifierInput({ field, length }: { readonly field: FieldRendererProps
 
 export default defineRuntime(ctx => {
   registerIdentifiers(ctx)
+  registerTurkishLocales(ctx.locales)
   ctx.fields.registerRenderer('tckn', (field: FieldRendererProps<IdentifierProps, string>) => <IdentifierInput field={field} length={11} />)
   ctx.fields.registerRenderer('vkn', (field: FieldRendererProps<IdentifierProps, string>) => <IdentifierInput field={field} length={10} />)
 })

@@ -1,4 +1,5 @@
 {
   "extends": "../../tooling/tsconfig/browser.json",
+  "compilerOptions": { "resolveJsonModule": true },
   "include": ["src", "wrongform.plugin.ts"]
 }
