@@ -60,7 +60,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('deduplicates team reci
         `https://forms.example.test/api/v1/submissions/${submission}/notifications`, { headers: { cookie } },
       ))
       const { plan, deliver } = registerTeamNotificationDelivery({
-        consumers, secretKeys, render: await createFormEmailRenderer(), notify, publicUrl: 'https://forms.example.test',
+        consumers, secretKeys, render: await createFormEmailRenderer(), publicUrl: 'https://forms.example.test',
+        send: async (_, message) => { await notify.send(message) },
       })
       const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
       const write = createSubmissionWriter(kernel, masterKey)

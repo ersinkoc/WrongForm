@@ -30,6 +30,10 @@ const storageEndpoint = http.refine(value => {
   const url = URL.parse(value)
   return url !== null && !url.username && !url.password && !/[?#]/u.test(url.href)
 }, 'Expected a storage endpoint without credentials, query or fragment.')
+export const tenantSmtpRelaySchema = endpoint(['smtp:', 'smtps:']).max(2048).refine(value => {
+  const url = URL.parse(value)
+  return url !== null && !url.username && !url.password && (url.pathname === '' || url.pathname === '/') && !/[?#]/u.test(url.href)
+}, 'Expected an SMTP relay without credentials, path, query or fragment.')
 const postgres = endpoint(['postgres:', 'postgresql:'])
 const masterKey = v.string().length(44).refine(value => {
   const key = Buffer.from(value, 'base64')
@@ -40,7 +44,8 @@ const security = v.strictObject({
   sessionTtlHours: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).default(12),
   mfaRequiredForPlatformAdmins: v.boolean().default(true),
   trustedProxies: v.array(trustedProxySchema).default(() => []),
-}).default(() => ({ sessionTtlHours: 12, mfaRequiredForPlatformAdmins: true, trustedProxies: [] }))
+  tenantSmtpRelays: v.array(tenantSmtpRelaySchema).default(() => []),
+}).default(() => ({ sessionTtlHours: 12, mfaRequiredForPlatformAdmins: true, trustedProxies: [], tenantSmtpRelays: [] }))
 
 export const wrongformConfigSchema = v.strictObject({
   publicUrl: http,

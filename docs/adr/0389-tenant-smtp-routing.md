@@ -10,7 +10,9 @@ Kuruluşlar form e-postalarını kendi gönderen adresleri ve SMTP kimlik bilgil
 
 Etkin `notify-smtp` eklentisinin tenant ayarı form bildirimlerinde platform varsayılanını ezer. SMTP adresi, gönderen ve kullanıcı adı eklenti ayarında, parola tenant sır deposunda tutulur. Tenant, platformun mevcut SMTP uç noktasını veya kurulumun `security.tenantSmtpRelays` listesine eklediği uç noktaları seçebilir.
 
-Uç nokta şema, sunucu adı ve etkin portla karşılaştırılır. Açıkça seçilmiş ancak geçersiz tenant ayarı teslim hatası oluşturur. Tenant ayarı yoksa platform varsayılanı kullanılır.
+Uç nokta şema, sunucu adı ve etkin portla karşılaştırılır. Tenant parolası kullanılan bağlantı sertifikası doğrulanan SMTPS gerektirir. Açıkça seçilmiş ancak geçersiz tenant ayarı teslim hatası oluşturur. Tenant ayarı yoksa platform varsayılanı kullanılır.
+
+`plugins:manage` yetkili SMTP ucu ayar ve parolayı aynı işlemde günceller. Parola seçilen relay ve kullanıcı adına bağlanır. Platform moduna geçiş eklenti tercihini kapatır. Sır kayıtları tutulur.
 
 ## Sonuçlar
 

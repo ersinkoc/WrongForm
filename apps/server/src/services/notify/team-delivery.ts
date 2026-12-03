@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import { can, newId, readTenantPermissions, resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
-import type { EventConsumers, SecretKeyRing, SqlExecutor, WrongformKernelOptions } from '@wrongform/kernel'
+import type { EventConsumers, SecretKeyRing, SqlExecutor } from '@wrongform/kernel'
+import type { FormEmailSender } from './form-email-delivery.js'
 import type { createFormEmailRenderer } from './form-email.js'
 import { loadSubmissionNotification, notificationAnswers } from './notification-source.js'
 
@@ -51,11 +52,11 @@ async function activeMemberEmail(tx: SqlExecutor, tenantId: string, userId: stri
   return v.email().safeParse(current?.email).data
 }
 
-export function registerTeamNotificationDelivery({ consumers, secretKeys, render, notify, publicUrl }: {
+export function registerTeamNotificationDelivery({ consumers, secretKeys, render, send, publicUrl }: {
   readonly consumers: EventConsumers
   readonly secretKeys: SecretKeyRing
   readonly render: Awaited<ReturnType<typeof createFormEmailRenderer>>
-  readonly notify?: NonNullable<WrongformKernelOptions['platformNotify']>
+  readonly send: FormEmailSender
   readonly publicUrl: string
 }) {
   const origin = new URL(publicUrl)
@@ -95,7 +96,6 @@ export function registerTeamNotificationDelivery({ consumers, secretKeys, render
       const current = await activeMemberEmail(transaction, tenantId, target.userId, stored.workspaceId)
       if (current?.toLowerCase() !== target.email.toLowerCase()) { await record('skipped'); return }
     }
-    if (!notify) throw new WfError('plugin.unavailable', 'Team notification delivery is not configured')
     const base = await resolveInstallationPublicUrl(transaction, origin)
     const inboxUrl = new URL(`/admin/forms/${encodeURIComponent(stored.formId)}/submissions`, base).href
     const { locale } = target
@@ -104,7 +104,7 @@ export function registerTeamNotificationDelivery({ consumers, secretKeys, render
       template: 'form-team', formTitle: stored.formTitle, number: stored.number, locale, inboxUrl, brand: stored.brand, answers,
     })
     signal.throwIfAborted()
-    await notify.send({ template: 'form-team', locale, to: target.email, data: {}, content })
+    await send({ transaction, tenantId, signal }, { template: 'form-team', locale, to: target.email, data: {}, content })
     await record('sent')
   })
 

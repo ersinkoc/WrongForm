@@ -13,7 +13,7 @@ test('parses minimum settings with independent defaults', () => {
   const config = parseWrongformConfig(minimum)
   expect(config).toEqual({
     ...minimum, database: { ...minimum.database, poolSize: 10 }, mode: 'all', plugins: [],
-    security: { sessionTtlHours: 12, mfaRequiredForPlatformAdmins: true, trustedProxies: [] },
+    security: { sessionTtlHours: 12, mfaRequiredForPlatformAdmins: true, trustedProxies: [], tenantSmtpRelays: [] },
   })
   config.security.trustedProxies.push('192.0.2.1')
   expect(parseWrongformConfig(minimum).security.trustedProxies).toEqual([])
@@ -24,12 +24,12 @@ test('retains explicit installation, connection, proxy and runtime settings', ()
     ...minimum, publicUrl: 'http://localhost:8080', mode: 'worker', plugins: [plugin],
     database: { ...minimum.database, platformUrl: 'postgres://example.test/wrongform', poolSize: 3 },
     smtp: { url: 'smtps://mail.example.test:465', from: 'WrongForm <no-reply@example.test>' },
-    security: { sessionTtlHours: 8, mfaRequiredForPlatformAdmins: false, trustedProxies: ['192.0.2.1', '192.0.2.0/24', '2001:db8::/64'] },
+    security: { sessionTtlHours: 8, mfaRequiredForPlatformAdmins: false, trustedProxies: ['192.0.2.1', '192.0.2.0/24', '2001:db8::/64'], tenantSmtpRelays: [] },
     telemetry: { otlpEndpoint: 'https://telemetry.example.test/v1/traces' },
   }
   expect(parseWrongformConfig(explicit)).toEqual(explicit)
   expect(parseWrongformConfig({ ...minimum, security: { sessionTtlHours: 9 } }).security).toEqual({
-    sessionTtlHours: 9, mfaRequiredForPlatformAdmins: true, trustedProxies: [],
+    sessionTtlHours: 9, mfaRequiredForPlatformAdmins: true, trustedProxies: [], tenantSmtpRelays: [],
   })
 })
 
@@ -45,6 +45,8 @@ test.each([
   [{ security: { trustedProxies: ['router.example.test'] } }, ['security', 'trustedProxies', 0]],
   [{ security: { trustedProxies: ['192.0.2.1/33'] } }, ['security', 'trustedProxies', 0]],
   [{ security: { trustedProxies: ['2001:db8::/64/1'] } }, ['security', 'trustedProxies', 0]],
+  [{ security: { tenantSmtpRelays: ['smtps://account:fixture@relay.example.test'] } }, ['security', 'tenantSmtpRelays', 0]],
+  [{ security: { tenantSmtpRelays: ['https://relay.example.test'] } }, ['security', 'tenantSmtpRelays', 0]],
   [{ storage: { default: ' ' } }, ['storage', 'default']],
   [{ smtp: { url: 'smtp://example.test', from: 'invalid\nvalue' } }, ['smtp', 'from']],
   [{ telemetry: { otlpEndpoint: 'not-an-absolute-url' } }, ['telemetry', 'otlpEndpoint']],

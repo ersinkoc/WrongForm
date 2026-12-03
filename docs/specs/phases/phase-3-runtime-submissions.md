@@ -1334,7 +1334,7 @@ interface ThemeTokens {
 - Doğrulama: Şablon ve SMTP testleri dil, marka, kaçış ve konu satırını sınadı. Derlenmiş sunucu dağıtımından Türkçe şablon çalıştırıldı.
 
 ### P3-T11b — Form bildirimlerinin kuyruk ve teslimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T11b1, P3-T11b2, P3-T11b3
 - Referans: §2.10, `04 §4`, `06 §6`
 - Kabul kriterleri: Başarılı gönderim yayımlanmış ayarlara göre alıcıları çözer. Teslim durumu izlenir. Tenant SMTP ayarı platform ayarını ezer. Alındı ve ekip e-postaları Mailpit'te doğrulanır.
@@ -1368,10 +1368,11 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL erişim kapsamını, sıradaki ve sonuçlanan teslimleri doğruladı. Gerçek Mailpit kayıtları 390 ve 1440 pikselde yanıt çekmecesinden okundu ve yenilendi. Axe ihlali bulunmadı.
 
 ### P3-T11b3 — Tenant SMTP sağlayıcısı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T11b1
-- Referans: §2.10, `06 §9`, ADR 0389
+- Referans: §2.10, `06 §9`, `07 §4.6`, ADR 0389
 - Kabul kriterleri: Tenant SMTP ayarı kendi tenantının form bildirimlerinde platform ayarını ezer. Bağlantı bilgisi ve sırlar ayrılır.
+- Doğrulama: PostgreSQL yetki, güncel revizyon, SMTPS zorunluluğu ve parolanın relay ile kullanıcı adına bağlanmasını sınadı. Tarayıcıdan gönderilen demo yanıtının alındı e-postası kuruluş adresiyle Mailpit'e ulaştı. Giriş ve davet e-postalarında platform adresi doğrulandı.
 
 ### P3-T11c — Form ve tenant bildirim ayarları
 - [ ] Durum

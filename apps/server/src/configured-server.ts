@@ -64,7 +64,7 @@ import { seedSystemTemplates } from './services/templates/system-templates.js'
 import { createTemplateRoutes } from './services/templates/template-routes.js'
 import { createAuthProvidersRoute } from './services/identity/auth-providers.js'
 import { createTenantAuthenticator } from './services/identity/api-key-http.js'
-import { createInstallationSmtp, smtpChannelName, smtpPluginId } from './services/identity/installation-smtp.js'
+import { createInstallationSmtp, installationSmtpSchema, smtpChannelName, smtpPluginId } from './services/identity/installation-smtp.js'
 import { activeMagicLinkProvider, createMagicLinkRoutes } from './services/identity/magic-link-http.js'
 import { createPasswordLoginRoute } from './services/identity/password-login.js'
 import { createPlatformAuthenticator, createSessionAuthenticator } from './services/identity/session-http.js'
@@ -76,9 +76,11 @@ import { createTenantPluginRoutes } from './services/plugins/tenant-plugins.js'
 import { createTenantApiKeyRoutes } from './services/tenancy/api-key-routes.js'
 import { registerTenantInvitationDelivery } from './services/tenancy/invitation-delivery.js'
 import { createFormEmailRenderer } from './services/notify/form-email.js'
+import { createFormEmailSender, createSmtpRelayPolicy } from './services/notify/form-email-delivery.js'
 import { registerSubmissionReceiptDelivery } from './services/notify/receipt-delivery.js'
 import { registerTeamNotificationDelivery } from './services/notify/team-delivery.js'
 import { createSubmissionNotificationsRoute } from './services/notify/delivery-summary.js'
+import { createTenantSmtpRoutes } from './services/notify/tenant-smtp-routes.js'
 import { createTenantInvitationRoutes } from './services/tenancy/invitation-routes.js'
 import { createTenantMemberRoutes } from './services/tenancy/member-routes.js'
 import { createPlatformJobRoutes } from './services/tenancy/platform-jobs.js'
@@ -235,9 +237,20 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const { resolvePermissions } = kernel.authorization
     registerTenantInvitationDelivery({ consumers, ...(platformNotify && { notify: platformNotify }), publicUrl: config.publicUrl, secretKeys })
     const renderFormEmail = await createFormEmailRenderer()
-    registerSubmissionReceiptDelivery({ consumers, render: renderFormEmail, ...(platformNotify && { notify: platformNotify }) })
+    const requireSmtpRelay = createSmtpRelayPolicy(config.security.tenantSmtpRelays, async () => {
+      if (notificationChannel?.name !== smtpChannelName) return
+      const selected = notificationChannel.resolveConfig ? await notificationChannel.resolveConfig() : notificationChannel.config
+      return installationSmtpSchema.safeParse(selected).data?.url
+    })
+    const sendFormEmail = createFormEmailSender({
+      requireRelay: requireSmtpRelay,
+      provider: () => kernel.registries.notifyChannels.get(smtpChannelName),
+      ...(kernel.secrets && { secrets: kernel.secrets }),
+      ...(platformNotify && { platform: platformNotify }),
+    })
+    registerSubmissionReceiptDelivery({ consumers, render: renderFormEmail, send: sendFormEmail })
     registerTeamNotificationDelivery({
-      consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, ...(platformNotify && { notify: platformNotify }),
+      consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
     signal?.throwIfAborted()
     await queue.start()
@@ -325,7 +338,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             } }),
           }),
           ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createAiPriceRoutes(database, kernel), ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
-          ...createTenantSettingsRoutes({ kernel }), ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
+          ...createTenantSettingsRoutes({ kernel }), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
+          ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }), createAuditRoute(kernel),
           ...createFormRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionNotificationsRoute(kernel),

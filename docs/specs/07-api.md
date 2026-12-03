@@ -394,6 +394,7 @@ Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.1
 | `GET /api/v1/forms/:id/submissions` | `submissions:read` — `?filter&sort&cursor&view` |
 | `GET /api/v1/submissions/:id` | `submissions:read` — değerler, meta, dosyalar, olaylar, belgeler |
 | `GET /api/v1/submissions/:id/notifications` | `submissions:read` — alındı e-postası ve ekip teslim özeti |
+| `GET/PATCH /api/v1/tenant/notifications/smtp` | `plugins:manage` — form e-postalarının SMTP ayarı |
 | `PATCH /api/v1/submissions/:id` | `submissions:edit` — `{ values? , status?, assigneeId?, tags? }` |
 | `POST /api/v1/submissions/:id/notes` | `submissions:comment` |
 | `POST /api/v1/submissions/:id/request-changes` | `submissions:edit` — doldurana düzeltme linki |
@@ -420,6 +421,8 @@ Yanıt listesi `latestNumber` ile okuma başlangıcındaki son form sıra numara
 Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, metadata, ek durumları ve zaman çizelgesiyle döner. `limit` ve `cursor` olay sayfasına uygulanır. Sonraki olay sayfası `nextEventCursor` ile alınır. Dosya bağlantısı mevcut imzalı bağlantı ucundan istenir. Bkz. [ADR 0373](../adr/0373-submission-detail-snapshot.md).
 
 Bildirim özeti `{ receipt, team }` döner. `receipt` tek teslim durumu veya `null`, `team` durum başına `{ status, count }` dizisidir. Durumlar `queued`, `retry_wait`, `sent`, `skipped`, `dead` ve önceki teslimler için `finished` olabilir. Bkz. [ADR 0388](../adr/0388-submission-notification-summary.md).
+
+SMTP ayarı GET yanıtında `{ mode, relay, from, username, hasPassword }` ve `ETag` döner. PATCH güncel `If-Match` ile `{ mode: 'platform' }` veya `{ mode: 'tenant', relay, from, username?, password? }` kabul eder. Parola SMTP adresi ve kullanıcı adına bağlanır. Bkz. [ADR 0389](../adr/0389-tenant-smtp-routing.md).
 
 Toplu işlem `formId`, `ids` veya `filter`, `action` ve `params` taşır. Durum, atama ve etiket güncellemeleri en çok 200 eşleşen yanıta tek işlemde uygulanır. Sonuç `matched` ve `updated` sayılarını döner. Bkz. [ADR 0377](../adr/0377-submission-bulk-metadata.md).
 

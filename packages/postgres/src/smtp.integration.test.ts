@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
-import { chromium, expect as browserExpect } from '@playwright/test'
+import { chromium, expect as browserExpect, type APIRequestContext } from '@playwright/test'
 import { createIdentitySessions, loadWrongformConfig } from '@wrongform/kernel'
 import { sessionCookies, startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -20,10 +20,47 @@ const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', ve
 const mailList = v.object({ messages: v.array(v.object({
   ID: v.string(), Subject: v.string(), To: v.array(v.object({ Address: v.string() })),
 })) })
-const message = v.object({ Text: v.string(), HTML: v.string() })
+const message = v.object({ Text: v.string(), HTML: v.string(), From: v.object({ Address: v.string() }) })
 const identifier = v.object({ id: v.string() })
 const limits = { members: 4, forms: null, submissionsPerMonth: null, storageBytes: null, aiTokensPerMonth: null, customDomains: null }
 const dbTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
+const authenticatedRelay = 'smtps://fixture.example.test:465'
+const smtpPath = '/api/v1/tenant/notifications/smtp'
+
+async function verifyTenantSettings(request: APIRequestContext, base: string, csrf: string, localRelay: string) {
+  const url = base + smtpPath
+  const initial = await request.get(url)
+  expect(initial.status()).toBe(200)
+  expect(await initial.json()).toEqual({ mode: 'platform', relay: null, from: null, username: null, hasPassword: false })
+  const revision = (response: typeof initial) => response.headers().etag ?? expect.unreachable('Missing SMTP settings revision')
+  const patch = (data: object, version = revision(initial)) => request.patch(url, {
+    headers: { 'X-WF-CSRF': csrf, 'If-Match': version }, data,
+  })
+  const tenant = { mode: 'tenant', relay: authenticatedRelay, from: 'tenant@example.test', username: 'fixture' }
+  const password = 'SMTP route fixture password'
+  expect((await patch({ ...tenant, relay: 'smtps://unapproved.example.test', password })).status()).toBe(422)
+  expect((await patch({ ...tenant, relay: localRelay, password })).status()).toBe(422)
+  const saved = await patch({ ...tenant, password })
+  expect(saved.status()).toBe(200)
+  expect(await saved.json()).toEqual({ ...tenant, hasPassword: true })
+  expect(revision(saved)).not.toBe(revision(initial))
+  expect((await patch({ mode: 'platform' })).status()).toBe(409)
+  expect((await patch({ ...tenant, username: 'changed' }, revision(saved))).status()).toBe(422)
+  const read = await request.get(url)
+  expect(revision(read)).toBe(revision(saved))
+  expect(await read.json()).toEqual({ ...tenant, hasPassword: true })
+  const reset = await patch({ mode: 'platform' }, revision(saved))
+  expect(reset.status()).toBe(200)
+  expect(await reset.json()).toEqual({ ...tenant, mode: 'platform', hasPassword: true })
+  const restored = await patch(tenant, revision(reset))
+  expect(restored.status()).toBe(200)
+  expect(await restored.json()).toEqual({ ...tenant, hasPassword: true })
+  const anonymous = await patch({ mode: 'tenant', relay: localRelay, from: 'tenant@example.test' }, revision(restored))
+  expect(anonymous.status()).toBe(200)
+  expect(await anonymous.json()).toEqual({
+    mode: 'tenant', relay: localRelay, from: 'tenant@example.test', username: null, hasPassword: false,
+  })
+}
 
 async function docker(args: string[]) {
   const { stdout } = await execute('docker', args, { timeout: 25_000 })
@@ -58,7 +95,8 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
       const deployment = source === 'deployment'
       await writeFile(join(directory, 'wrongform.config.ts'), `const config: object = ${JSON.stringify({
         publicUrl: 'http://127.0.0.1', database: { url, platformUrl: url }, masterKey: masterKey.toString('base64'),
-        storage: { default: 'local' }, plugins, ...(deployment && { smtp: { from: smtpSettings.from } }),
+        storage: { default: 'local' }, plugins, security: { tenantSmtpRelays: [authenticatedRelay] },
+        ...(deployment && { smtp: { from: smtpSettings.from } }),
       })}\nexport default config\n`)
       const config = await loadWrongformConfig({ directory, env: deployment ? { WRONGFORM_SMTP_URL: smtpSettings.url } : {} })
       function start(mode: 'api' | 'worker', port = 0) {
@@ -93,6 +131,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
           publicUrl: base, ...(!deployment && { smtp: smtpSettings }) },
           { 'X-WF-Setup-Key': setupKey })).status).toBe(204)
         expect(await (await fetch(base + '/api/v1/auth/providers')).json()).toEqual({ providers: ['magic-link'] })
+        expect((await fetch(base + smtpPath)).status).toBe(401)
         const [row] = await pool.query('SELECT id FROM core.users WHERE email = $1', [operatorEmail])
         const session = await createIdentitySessions(database, { masterKey }).issue(identifier.parse(row).id, { mfaSatisfied: true })
         const headers = { cookie: sessionCookies(session).map(cookie => cookie.split(';', 1)[0]).join('; '), 'x-wf-csrf': session.csrfToken }
@@ -105,6 +144,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
         }, { timeout: 12_000, interval: 100 })
         const deliveredLink = async (owner: string, subject: string, pathPrefix: string) => {
           const email = await delivered(owner, subject)
+          expect(email.From.Address).toBe(smtpSettings.from)
           const link = email.Text.split(/\r?\n/u).find(line => line.startsWith(base + pathPrefix))
           if (!link) throw new Error('The email does not contain the expected link')
           expect(email.HTML).toContain(`href="${link}"`)
@@ -135,6 +175,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
             await browserExpect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
             expect(await (await page.request.get(base + '/api/v1/me')).json()).toMatchObject({ memberships: [{ tenantId, tenantSlug: slug }] })
             const { value: csrf } = (await page.context().cookies()).find(cookie => cookie.name === 'wf_csrf') ?? expect.unreachable('Missing CSRF cookie')
+            await verifyTenantSettings(page.request, base, csrf, smtpSettings.url)
             const options = v.object({ items: v.array(identifier) }).parse(await (await page.request.get(base + '/api/v1/forms/workspace-options')).json())
             const workspace = options.items[0] ?? expect.unreachable('Missing tenant workspace')
             const formResponse = await page.request.post(base + '/api/v1/forms', {
@@ -181,6 +222,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP invitations, sign-i
             const currentBearer = { Authorization: 'Bearer ' + resumedSession.sessionToken }
             expect((await post(sessionPath + '/verify/email/start', { value: recipient }, currentBearer)).status).toBe(204)
             const verification = await delivered(recipient, 'Your form verification code')
+            expect(verification.From.Address).toBe(smtpSettings.from)
             const code = verification.Text.split(/\r?\n/u).find(line => /^[0-9]{6}$/u.test(line))
             expect(verification.HTML).toContain(`<strong>${code}</strong>`)
             const confirmed = await post(sessionPath + '/verify/email/check', { code }, currentBearer)

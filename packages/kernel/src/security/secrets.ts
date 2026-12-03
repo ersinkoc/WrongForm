@@ -85,16 +85,22 @@ export class SecretStore {
 
   async get(address: SecretAddress): Promise<string | null> {
     const scope = addressSchema.parse(address)
-    return this.#transaction(scope.tenantId, async tx => {
-      const [row] = await tx.query(`
-        SELECT ciphertext, key_version FROM core.secrets
-        WHERE tenant_id IS NOT DISTINCT FROM $1 AND owner = $2 AND name = $3
-      `, [scope.tenantId, scope.owner, scope.name])
-      if (!row) return null
-      const stored = storedSecret.safeParse(row)
-      if (!stored.success) throw new WfError('secret.invalid_ciphertext', 'Invalid secret row')
-      return this.keys.decrypt(scope, stored.data.ciphertext, stored.data.key_version)
-    })
+    return this.#transaction(scope.tenantId, tx => this.#get(tx, scope))
+  }
+
+  getWithin(tx: SqlExecutor, address: SecretAddress): Promise<string | null> {
+    return this.#get(tx, addressSchema.parse(address))
+  }
+
+  async #get(tx: SqlExecutor, scope: SecretAddress): Promise<string | null> {
+    const [row] = await tx.query(`
+      SELECT ciphertext, key_version FROM core.secrets
+      WHERE tenant_id IS NOT DISTINCT FROM $1 AND owner = $2 AND name = $3
+    `, [scope.tenantId, scope.owner, scope.name])
+    if (!row) return null
+    const stored = storedSecret.safeParse(row)
+    if (!stored.success) throw new WfError('secret.invalid_ciphertext', 'Invalid secret row')
+    return this.keys.decrypt(scope, stored.data.ciphertext, stored.data.key_version)
   }
 
   async put(address: SecretAddress, value: string): Promise<void> {

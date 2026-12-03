@@ -109,3 +109,11 @@ test('stores only ciphertext and preserves absent rows', async () => {
   query.mockResolvedValueOnce([{ ciphertext: 'invalid', key_version: 2 }])
   await expect(store.get(address)).rejects.toMatchObject({ code: 'secret.invalid_ciphertext' })
 })
+
+test('reads an explicitly scoped secret within the caller transaction', async () => {
+  const { store, query, withTenant, withPlatform } = fixture()
+  await expect(store.getWithin({ query }, address)).resolves.toBe('tenant-value')
+  expect(query.mock.lastCall?.[1]).toEqual([tenantId, owner, 'apiKey'])
+  expect(withTenant).not.toHaveBeenCalled()
+  expect(withPlatform).not.toHaveBeenCalled()
+})

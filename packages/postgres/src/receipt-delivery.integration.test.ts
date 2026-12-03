@@ -54,7 +54,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
         `https://forms.example.test/api/v1/submissions/${id}/notifications`, { headers: { cookie } },
       ))
       const notify = { send: vi.fn<NonNullable<WrongformKernelOptions['platformNotify']>['send']>(async () => ({ providerId: 'fixture' })) }
-      const consumer = registerSubmissionReceiptDelivery({ consumers, notify, render: await createFormEmailRenderer() })
+      const consumer = registerSubmissionReceiptDelivery({ consumers, render: await createFormEmailRenderer(),
+        send: async (_, message) => { await notify.send(message) } })
       const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
       const write = createSubmissionWriter(kernel, masterKey)
       async function submit(versionId: string, address: string, verifiedEmail?: string) {

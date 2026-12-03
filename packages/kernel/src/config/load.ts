@@ -33,6 +33,7 @@ const environmentFields = Object.entries({
   SECURITY_SESSION_TTL_HOURS: ['security.sessionTtlHours', 'integer'],
   SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS: ['security.mfaRequiredForPlatformAdmins', 'boolean'],
   SECURITY_TRUSTED_PROXIES: ['security.trustedProxies', 'json'],
+  SECURITY_TENANT_SMTP_RELAYS: ['security.tenantSmtpRelays', 'json'],
   MAINTENANCE_PRUNE_DRAFT_HISTORY: ['maintenance.pruneDraftHistory', 'boolean'],
   MAINTENANCE_PRUNE_RESPONDENT_RECORDS: ['maintenance.pruneRespondentRecords', 'boolean'],
   MAINTENANCE_PRUNE_ORPHAN_UPLOADS: ['maintenance.pruneOrphanUploads', 'boolean'],

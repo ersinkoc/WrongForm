@@ -26,11 +26,12 @@ test('loads a typed default file and overrides individual fields from the enviro
   const result = await loadWrongformConfig({ directory, env: {
     WRONGFORM_DATABASE_POOL_SIZE: '12', WRONGFORM_DATABASE_PLATFORM_URL: 'postgres://platform@localhost/wrongform',
     WRONGFORM_SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS: 'false', WRONGFORM_SECURITY_TRUSTED_PROXIES: '["192.0.2.1"]',
+    WRONGFORM_SECURITY_TENANT_SMTP_RELAYS: '["smtps://relay.example.test"]',
     WRONGFORM_MODE: 'worker', WRONGFORM_PLUGINS: '[]', WRONGFORM_UNRELATED: 'ignored',
   } })
   expect(result).toEqual({ ...config, mode: 'worker', plugins: [],
     database: { ...config.database, poolSize: 12, platformUrl: 'postgres://platform@localhost/wrongform' },
-    security: { sessionTtlHours: 7, mfaRequiredForPlatformAdmins: false, trustedProxies: ['192.0.2.1'] },
+    security: { sessionTtlHours: 7, mfaRequiredForPlatformAdmins: false, trustedProxies: ['192.0.2.1'], tenantSmtpRelays: ['smtps://relay.example.test'] },
   })
 })
 
@@ -39,7 +40,7 @@ test('supports an environment-only installation', async () => {
     WRONGFORM_SMTP_URL: 'smtp://example.test', WRONGFORM_SMTP_FROM: 'root@example.test',
     WRONGFORM_TELEMETRY_OTLP_ENDPOINT: 'https://telemetry.example.test',
   } })).toEqual({ ...config, database: { ...config.database, poolSize: 10 }, mode: 'all', plugins: [],
-    security: { sessionTtlHours: 12, mfaRequiredForPlatformAdmins: true, trustedProxies: [] },
+    security: { sessionTtlHours: 12, mfaRequiredForPlatformAdmins: true, trustedProxies: [], tenantSmtpRelays: [] },
     smtp: { url: 'smtp://example.test', from: 'root@example.test' }, telemetry: { otlpEndpoint: 'https://telemetry.example.test' },
   })
 })
