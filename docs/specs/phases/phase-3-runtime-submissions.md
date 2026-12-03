@@ -1046,7 +1046,7 @@ interface ThemeTokens {
 - Kabul kriterleri: Yalnız sabit, etkin katkılar yüklenir. Kilitli değerler ve sunucu saati kullanılır. Gizli, pasif ve ulaşılmayan değerler yanıt projeksiyonundan çıkar.
 
 ### P3-T07b2 — Uzak katkıların gönderimde yeniden çalışması
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T07b2a, P3-T07b2b
 - Referans: §2.5, `05 §10`, ADR 0329, ADR 0330, ADR 0363
 - Kabul kriterleri: Yalnız etkin ve erişilebilir alanların güncel seçenek ve validator istekleri sunucuda çalışır. İstemci sonuç iddiaları yerine aynı engine durumu kullanılır.
@@ -1059,7 +1059,7 @@ interface ThemeTokens {
 - Kabul kriterleri: Motor, güncel rotada dolu ve etkin alan için seçenek veya uzak doğrulama isteği üretir. Yanıt geldikçe rota yeniden hesaplanır. Gizli, pasif, boş ve atlanan alanlar dışarıda kalır.
 
 ### P3-T07b2b — Sabit eklenti katkılarını sunucuda çalıştırma
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T07b2a
 - Referans: `05 §10`, ADR 0328, ADR 0329, ADR 0363
 - Kabul kriterleri: Seçenek kaynakları ve uzak kurallar mevcut yürütücüleri paylaşır. Zaman ve çağrı bütçesi korunur. Yalnız sunucu doğrulaması aynı oturumda 10 dakika tekrar kullanılabilir.

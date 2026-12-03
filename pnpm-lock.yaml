@@ -410,6 +410,9 @@ importers:
       '@hono/node-server':
         specifier: 2.1.11
         version: 2.1.11(hono@4.13.23)
+      '@oxog/cachekeeper':
+        specifier: 1.0.0
+        version: 1.0.0(react@19.3.1)
       '@oxog/cli':
         specifier: 2.0.2
         version: 2.0.2(@oxog/emitter@1.1.0)(@oxog/pigment@1.1.0)(@oxog/plugin@1.0.3)(@oxog/types@1.1.2)

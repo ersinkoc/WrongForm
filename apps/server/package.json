@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
+    "@oxog/cachekeeper": "1.0.0",
     "@oxog/cli": "2.0.2",
     "@oxog/health": "1.0.1",
     "@oxog/strkit": "1.1.1",

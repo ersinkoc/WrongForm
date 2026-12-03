@@ -2,16 +2,15 @@ import { v } from '@oxog/vld'
 import { nodeTypeSchema, pluginIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { respondentDataSourceSchema, respondentOptionsSchema, respondentSessionIdSchema } from '../../api/schemas/respondent.js'
-import { jsonBodyRoute } from '../../http/json.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { dataSourceDefinition, fieldDataSource } from '../builder-catalog/contributions.js'
+import { executeDataSource } from './contribution-executors.js'
 import { publishedFieldAtPath, requirePinnedContribution, respondentContributionIpLimit, respondentContributionSessionLimit,
-  runPublishedContribution, unavailableContribution } from './published-contributions.js'
+  unavailableContribution } from './published-contributions.js'
 import { withRespondentSession } from './session-access.js'
 
 const sourceNameSchema = v.string().min(1).regex(/^[^/\s]+$/u)
-const maxOptionBytes = 262_144
-const maxTimeoutMs = 5_000
 
 export function createRespondentDataSourceRoute({ database, kernel }: {
   readonly database: DatabasePools
@@ -52,14 +51,8 @@ export function createRespondentDataSourceRoute({ database, kernel }: {
     await consumeRateLimit(respondentContributionSessionLimit(id))
     const { definition, tenantId, locale } = prepared
     const actor = { kind: 'respondent', id } as const
-    try {
-      const raw = await kernel.requests.run({ ...context, tenantId, locale, actor }, () => runPublishedContribution(
-        request.signal, maxTimeoutMs, signal => definition.fetch(prepared.input, { tenantId, locale, signal }),
-      ))
-      const options = respondentOptionsSchema.parse(raw)
-      const json = JSON.stringify(options)
-      if (new TextEncoder().encode(json).length > maxOptionBytes) return unavailableContribution()
-      return new Response(json, { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
-    } catch { return unavailableContribution() }
+    const options = await kernel.requests.run({ ...context, tenantId, locale, actor },
+      () => executeDataSource(definition, prepared.input, { tenantId, locale }, request.signal))
+    return jsonResponse(options, 200, { 'Cache-Control': 'no-store' })
   })
 }
