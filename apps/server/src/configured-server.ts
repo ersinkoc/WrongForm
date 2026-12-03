@@ -90,6 +90,7 @@ import { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.j
 import { createTenantWorkspaceRoutes } from './services/tenancy/workspace-routes.js'
 import { createTenantWebhookRoutes } from './services/webhooks/settings.js'
 import { createThemeRoutes } from './services/themes/settings.js'
+import { createTenantDomainRoutes } from './services/domains/settings.js'
 import { createThemeMediaRoutes } from './services/themes/media.js'
 import { registerWebhookPlanning } from './services/webhooks/planning.js'
 import { startWebhookDeliveryWorker, WebhookDeliveries } from './services/webhooks/delivery.js'
@@ -359,7 +360,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }), ...createTenantApiKeyRoutes({ kernel, secretKeys }),
-          ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel), createAuditRoute(kernel),
+          ...createTenantWebhookRoutes(kernel), ...createWebhookDeliveryRoutes(kernel), ...createThemeRoutes(kernel),
+          ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), createAuditRoute(kernel),
           ...createFormRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionNotificationsRoute(kernel),
           createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel),
           ...createSavedViewRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,

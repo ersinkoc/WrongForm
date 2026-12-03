@@ -413,6 +413,18 @@ Tema kaydında `customCss` düzenlenebilir kaynak metnidir. Geçersiz CSS `422 v
 
 Özel tema görselleri en fazla 8 MiB yüklenebilir. Mevcut tema `logoFileId` veya `tokens.layout.background: { kind: 'image', value: fileId }` ile kendisine ait temiz görseli seçer. Logo için `null`, arka plan için görselsiz yerleşim seçimi kaldırır. Bkz. [ADR 0405](../adr/0405-private-theme-media.md).
 
+#### 4.5.2 Kuruluş alan adları
+
+| Metot ve yol | Davranış |
+| --- | --- |
+| `GET /api/v1/domains` | `domains:manage` — `limit`, `cursor` ve isteğe bağlı `archived=true` |
+| `POST /api/v1/domains` | `domains:manage` — `{ hostname }` ile doğrulanmayı bekleyen alan adını kaydeder |
+| `GET /api/v1/domains/{id}` | `domains:manage` — alan adı, doğrulama kanıtı ve revizyon ETag'i |
+| `PATCH /api/v1/domains/{id}` | `domains:manage` — güncel `If-Match` ile `{ archived: false }` göndererek yeniden doğrulamaya açar |
+| `DELETE /api/v1/domains/{id}` | `domains:manage` — güncel `If-Match` ile kaydı arşivler |
+
+Oluşturma idempotenttir ve `201` ile kaydı döndürür. Liste doğrulama kanıtı içermez. Etkin alan adı için başka tenant kaydı `409 conflict.domain_hostname`, plan sınırı `402 quota.custom_domains` döndürür. Bkz. [ADR 0406](../adr/0406-tenant-domain-registration.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 | Metot ve yol | İzin |

@@ -1666,11 +1666,46 @@ interface ThemeTokens {
 
 ### P3-T14 — Custom domain
 - [ ] Durum
-- Bağımlılık: P3-T03
+- Bağımlılık: P3-T14a, P3-T14b, P3-T14c
 - Referans: §2.13
 - Dosyalar: `apps/server/src/services/domains/*`, `deploy/caddy/Caddyfile`, `apps/docs/content/deploy/custom-domains.md`
 - İş: domain CRUD, DNS/HTTP doğrulaması, host tabanlı tenant çözümleme, `ask` ucu, dokümantasyon.
 - Kabul kriterleri: Caddy'li compose örneğinde doğrulanmış domain'de form açılır, doğrulanmamışta TLS verilmez.
+
+### P3-T14a — Alan adı kayıtları ve sahiplik doğrulaması
+- [ ] Durum
+- Bağımlılık: P3-T14a1, P3-T14a2
+- Referans: §2.13, `03 §3`, `07 §4.5.2`
+- Kabul kriterleri: Yetkili kullanıcı kendi tenant'ında alan adı kaydeder ve sahipliği DNS veya HTTP ile doğrular.
+
+### P3-T14a1 — Alan adı kaydı ve plan sınırı
+- [x] Durum
+- Bağımlılık: P3-T03
+- Referans: §2.13, `03 §3`, `07 §4.5.2`, ADR 0406
+- Dosyalar: tenant alan adı tablosu, yönetim rotaları, PostgreSQL testleri
+- Kabul kriterleri: Unicode hostname normalleştirilir. Etkin alan adı tek tenant'a aittir. Plan kotası eşzamanlı yazımlarda korunur. Arşivleme geri alınabilir ve doğrulama özetiyle sır tenant kapsamındadır.
+- Doğrulama: PostgreSQL entegrasyonu, eşzamanlı kota, tenant ve sır ayrımı, normalize idempotency, güncel ETag, global rezervasyon ve yeni kanıtla geri açmayı sınadı.
+
+### P3-T14a2 — DNS ve HTTP sahiplik doğrulaması
+- [ ] Durum
+- Bağımlılık: P3-T14a1
+- Referans: §2.13, `07 §4.5.2`
+- Dosyalar: DNS/HTTP kanıt kontrolü, tenant yönetim doğrulama rotası
+- Kabul kriterleri: Doğru ve güncel kanıt alan adını doğrular. Bağlantı yalnız sabit kamuya açık hedefe gider. Etkin kayıt eski revizyonla doğrulanamaz.
+
+### P3-T14b — Doğrulanmış host ve TLS yetkisi
+- [ ] Durum
+- Bağımlılık: P3-T14a
+- Referans: §2.13, `07 §3`
+- Dosyalar: host çözümlemesi, runtime kısıtları, Caddy ask ucu ve entegrasyon
+- Kabul kriterleri: Alan adı yalnız bağlı tenant'ın form yollarını açar. Caddy ask yalnız doğrulanmış etkin hostname için başarılı yanıt verir.
+
+### P3-T14c — Alan adı ekranı ve ters vekil dağıtımı
+- [ ] Durum
+- Bağımlılık: P3-T14b
+- Referans: §2.13
+- Dosyalar: kuruluş ayarı, SDK uçları, Caddy Compose ve kurulum sayfaları
+- Kabul kriterleri: Yönetici doğrulama kaydını kopyalar ve alan adının durumunu görür. Yerel Caddy denemesi doğrulanmış hostu açar. Nginx ve Traefik örnekleri belgelenir.
 
 ### P3-T15 — Embed
 - [ ] Durum

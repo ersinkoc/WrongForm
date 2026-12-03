@@ -1,6 +1,7 @@
 import * as accessLinks from './access-links.js'
 import * as ai from './ai.js'
 import * as builder from './builder.js'
+import * as domains from './domains.js'
 import * as identity from './identity.js'
 import * as plugins from './plugins.js'
 import * as operations from './operations.js'
@@ -12,6 +13,7 @@ import * as webhooks from './webhooks.js'
 export * from './access-links.js'
 export * from './ai.js'
 export * from './builder.js'
+export * from './domains.js'
 export * from './identity.js'
 export * from './plugins.js'
 export * from './operations.js'
@@ -22,4 +24,4 @@ export * from './webhooks.js'
 
 export const phaseOneTables = { ...identity, ...plugins, ...operations }
 export const phaseTwoTables = { ...builder, ...ai }
-export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks }
+export const phaseThreeTables = { ...accessLinks, ...respondent, ...storage, ...submissions, ...webhooks, ...domains }

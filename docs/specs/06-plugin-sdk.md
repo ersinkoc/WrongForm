@@ -340,6 +340,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `webhook.redelivery_requested` | webhook | `{ deliveryId, replayOf }` | 3 |
 | `webhook.disabled` | webhook | `{ failureStreak: 10 }` | 3 |
 | `theme.created` / `theme.updated` / `theme.archived` | theme | `{}` | 3 |
+| `domain.created` / `domain.archived` / `domain.restored` | domain | `{}` | 3 |
 | `document.generated` | document | `{ submissionId, templateId, fileId, sha256 }` | 4 |
 | `ai.job.completed` / `ai.job.failed` | ai_job | `{ feature, usage }` | 5 |
 | `workflow.run.started` / `workflow.run.completed` / `workflow.run.failed` | workflow_run | `{ submissionId, outcome }` | 6 |

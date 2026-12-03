@@ -68,9 +68,10 @@ core.tenants (
 )  -- RLS: id alanına §2 kalıbı
 core.tenant_domains (
   id text PK, tenant_id text NOT NULL REFERENCES core.tenants,
-  hostname text UNIQUE NOT NULL, verification_token_hash text NOT NULL,
+  hostname text NOT NULL, verification_token_hash text NOT NULL,
   verified_at timestamptz, tls_status text NOT NULL DEFAULT 'pending',  -- pending|issued|failed
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  archived_at timestamptz, revision bigint NOT NULL DEFAULT 1
 )  -- Faz 3
 core.users (
   id text PK, email citext UNIQUE NOT NULL, name text NOT NULL,

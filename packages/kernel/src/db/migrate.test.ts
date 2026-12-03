@@ -121,6 +121,7 @@ const coreFiles = [
   '0052_webhook_redelivery.sql',
   '0053_webhook_dead_streak.sql',
   '0054_theme_media_grants.sql',
+  '0055_tenant_domains.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {
