@@ -368,8 +368,11 @@ core.submission_events (
 -- Uygulama rolü üç tabloyu okuyup ekler ve yalnız sayaç numarasını günceller.
 core.saved_views (
   id text PK, tenant_id text NOT NULL, form_id text NOT NULL, owner_id text,  -- NULL = paylaşılan
-  name text NOT NULL, query jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+  name text NOT NULL, query jsonb NOT NULL, revision bigint NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
 )
+-- Kişisel görünüm sahibinin aktör kimliğini saklar. Paylaşılan görünüm owner_id NULL taşır.
 core.files (
   id text PK, tenant_id text NOT NULL, adapter text NOT NULL, storage_key text NOT NULL,
   name text NOT NULL, mime text NOT NULL, size bigint NOT NULL, sha256 text,

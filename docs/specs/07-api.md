@@ -397,7 +397,9 @@ Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.1
 | `POST /api/v1/submissions/:id/request-changes` | `submissions:edit` — doldurana düzeltme linki |
 | `POST /api/v1/submissions/bulk` | `submissions:edit` — `{ ids \| filter, action, params }` |
 | `DELETE /api/v1/submissions/:id` | `submissions:delete` |
-| `GET/POST/PATCH/DELETE /api/v1/forms/:id/views` | `submissions:read` |
+| `GET /api/v1/forms/:id/views`, `GET /api/v1/forms/:id/views/:viewId` | `submissions:read` — kişisel ve paylaşılan görünümler |
+| `POST /api/v1/forms/:id/views`, `PATCH /api/v1/forms/:id/views/:viewId` | Kişisel görünüm için `submissions:read`, paylaşılan görünüm için `submissions:edit` |
+| `DELETE /api/v1/forms/:id/views/:viewId` | P3-T08d4 |
 | `POST /api/v1/forms/:id/exports` | `submissions:export` — `{ format, filter, columns, includeFiles }` |
 | `GET /api/v1/exports/:id` | `submissions:export` |
 | `GET /api/v1/files/:id/url` | Formun çalışma alanında `submissions:read` — gönderi ekine beş dakikalık `{ url, expiresAt }`, isteğe bağlı `?disposition=inline` |
@@ -409,6 +411,8 @@ Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.1
 Yanıt listesi `filter`, `sort` ve `columns` sorgu parametrelerinde JSON alır. Formun başlığı, yanıt özeti, seçilen kolonların sınırlı önizleme değerleri, son kullanılan yayın alan kataloğu ve `nextCursor` ile döner. İmleç, form ve geçerli filtre ve sıralama bağlamındaki son yanıtı işaret eder. Bkz. [ADR 0372](../adr/0372-submission-inbox-pages.md).
 
 Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, metadata, ek durumları ve zaman çizelgesiyle döner. `limit` ve `cursor` olay sayfasına uygulanır. Sonraki olay sayfası `nextEventCursor` ile alınır. Dosya bağlantısı mevcut imzalı bağlantı ucundan istenir. Bkz. [ADR 0373](../adr/0373-submission-detail-snapshot.md).
+
+Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel `If-Match` ile değişen alanları gönderir. Yanıt listesinde `view` görünümün sorgusunu kullanır. İstekle gönderilen `filter`, `sort` veya `columns` aynı ayarın görünüm değerini değiştirir. Bkz. [ADR 0376](../adr/0376-inbox-saved-views.md).
 
 ### 4.7 Belgeler (Faz 4)
 

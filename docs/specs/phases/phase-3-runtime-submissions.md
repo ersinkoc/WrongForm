@@ -1199,9 +1199,35 @@ interface ThemeTokens {
 
 ### P3-T08d — Kayıtlı görünümler ve toplu işlemler
 - [ ] Durum
-- Bağımlılık: P3-T08c
+- Bağımlılık: P3-T08d1, P3-T08d2, P3-T08d3, P3-T08d4
 - Referans: §2.7, `07 §4.6`
 - Kabul kriterleri: Kişisel ve paylaşılan görünümler, durum, etiket, atama ve eklenti eylemleri izin kapsamıyla çalışır.
+
+### P3-T08d1 — Kişisel ve paylaşılan görünümü oluştur, düzenle ve uygula
+- [x] Durum
+- Bağımlılık: P3-T08c
+- Referans: §2.7, `03 §6`, `07 §4.6`, ADR 0376
+- Dosyalar: çekirdek migration, `apps/server/src/services/submissions/{list,saved-views,query-catalog}.ts`, görünüm şemaları, PostgreSQL testleri
+- Kabul kriterleri: Yalnız sahibi kişisel görünümü okur. Paylaşılan görünümde çalışma alanı okuma ve düzenleme sınırları uygulanır. İmleç, kayıtlı sorgu ve geçerli yayınla bağlanır. Revizyon çakışması önceki güncellemeyi korur.
+- Doğrulama: PostgreSQL testinde kişisel kapsam, ortak görünüm yetkisi, idempotency, güncel revizyon ve sorguya bağlı imleç doğrulandı.
+
+### P3-T08d2 — Durum, etiket ve atama işlemleri
+- [ ] Durum
+- Bağımlılık: P3-T08c
+- Referans: §2.7, `03 §6`, `07 §4.6`
+- Kabul kriterleri: Seçilen gönderilerin geçerli durumu, etiketi ve ataması tenant ve çalışma alanı yetkileriyle aynı işlemde değiştirilir. Zaman çizelgesi yazılır.
+
+### P3-T08d3 — Gelen kutusu eklenti eylemleri
+- [ ] Durum
+- Bağımlılık: P3-T08d2
+- Referans: §2.7, `07 §4.6`
+- Kabul kriterleri: Eklenti eylemleri SDK registry’sinden, beyan edilen kapsam ve izinle çalışır.
+
+### P3-T08d4 — Görünüm ve yanıt silme davranışı
+- [ ] Durum
+- Bağımlılık: P3-T08d1, P3-T08d2
+- Referans: §2.7, `07 §4.6`
+- Kabul kriterleri: Açıkça seçilen kayıt için onaylanmış silme davranışı ve denetim izi doğrulanır.
 
 ### P3-T08e — Gelen kutusu arayüzü ve yeni yanıt bildirimi
 - [ ] Durum

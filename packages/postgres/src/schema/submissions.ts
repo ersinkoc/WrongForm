@@ -52,6 +52,10 @@ export const submissions = core.table('submissions', {
     foreignColumns: [respondentSessions.tenantId, respondentSessions.id] }),
   index('submissions_form_created_idx').on(table.tenantId, table.formId, table.createdAt.desc()),
   index('submissions_form_status_idx').on(table.tenantId, table.formId, table.status),
+  index('submissions_inbox_order_idx').on(table.tenantId, table.formId, table.createdAt.desc().nullsLast(), table.id.desc())
+    .where(sql`${table.deletedAt} IS NULL`),
+  index('submissions_inbox_status_order_idx').on(table.tenantId, table.formId, table.status, table.createdAt.desc().nullsLast(), table.id.desc())
+    .where(sql`${table.deletedAt} IS NULL`),
   index('submissions_email_idx').on(table.tenantId, table.respondentEmail),
   index('submissions_session_limit_idx').on(table.tenantId, table.formId, table.sessionId).where(sql`${table.sessionId} IS NOT NULL`),
   index('submissions_verified_email_limit_idx').on(table.tenantId, table.formId, table.verifiedEmailHash).where(sql`${table.verifiedEmailHash} IS NOT NULL`),
@@ -88,5 +92,26 @@ export const submissionEvents = core.table('submission_events', {
   foreignKey({ name: 'submission_events_submission_fkey', columns: [table.tenantId, table.submissionId],
     foreignColumns: [submissions.tenantId, submissions.id] }),
   index('submission_events_timeline_idx').on(table.tenantId, table.submissionId, table.createdAt, table.id),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const savedViews = core.table('saved_views', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  formId: text('form_id').notNull(),
+  ownerId: text('owner_id'),
+  name: text('name').notNull(),
+  query: jsonObject('query').notNull(),
+  revision: bigint('revision', { mode: 'number' }).notNull().default(1),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+}, table => [
+  check('saved_views_id_check', sql`${table.id} ~ '^svw_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('saved_views_owner_id_check', sql`${table.ownerId} <> ''`),
+  check('saved_views_name_check', sql`char_length(btrim(${table.name})) BETWEEN 1 AND 120`),
+  check('saved_views_query_check', sql`jsonb_typeof(${table.query}) = 'object'`),
+  check('saved_views_revision_check', sql`${table.revision} BETWEEN 1 AND 9007199254740991`),
+  foreignKey({ name: 'saved_views_form_fkey', columns: [table.tenantId, table.formId], foreignColumns: [forms.tenantId, forms.id] }),
+  index('saved_views_form_idx').on(table.tenantId, table.formId, table.id),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

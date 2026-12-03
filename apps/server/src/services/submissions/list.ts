@@ -1,21 +1,20 @@
 import { v } from '@oxog/vld'
 import { querySchema } from '@wrongform/builder-core/query'
 import type { Query, QueryField } from '@wrongform/builder-core/query'
-import { migrateSchema, pluginIdSchema, versionSchema, WfError } from '@wrongform/kernel'
+import { WfError } from '@wrongform/kernel'
 import type { SqlExecutor, SqlParameter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema, submissionListItemSchema, submissionsPageSchema } from '../../api/schemas/submissions.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
-import { enabledFields, engineFields } from '../builder-catalog/contributions.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { withFormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
-import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
-import { submissionQueryFields } from './query-fields.js'
 import type { SubmissionQueryField } from './query-fields.js'
+import { currentSubmissionQueryCatalog } from './query-catalog.js'
+import { readSavedView, savedViewIdSchema } from './saved-views.js'
 import { serializeSubmissionSummary, submissionSummaryColumns, submissionSummaryRow } from './submission-record.js'
 
 type InboxKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
@@ -27,8 +26,8 @@ const queryParameters: readonly HttpParameter[] = [
   { in: 'query', name: 'filter', required: false, schema: v.string().max(16_384) },
   { in: 'query', name: 'sort', required: false, schema: v.string().max(8_192) },
   { in: 'query', name: 'columns', required: false, schema: v.string().max(8_192) },
+  { in: 'query', name: 'view', required: false, schema: savedViewIdSchema },
 ]
-const edition = v.strictObject({ schema: v.unknown(), pluginLock: v.record(pluginIdSchema, versionSchema) })
 const row = submissionSummaryRow.extend({ preview: v.record(v.string(), v.unknown()) })
 const versionJoin = `
   FROM core.submissions s
@@ -52,26 +51,6 @@ function requestQuery(search: URLSearchParams): Query {
   const parsed = querySchema.safeParse(values)
   if (!parsed.success) throw new WfError('validation.submission_query', 'The response query has an invalid shape')
   return parsed.data
-}
-
-async function currentCatalog(tx: SqlExecutor, kernel: InboxKernel, tenantId: string, formId: string, versionId: string | null) {
-  if (!versionId) return { catalog: submissionQueryFields(undefined, new Map()), statuses: [] }
-  const [stored] = await tx.query(`
-    SELECT fv.schema, fv.plugin_lock AS "pluginLock" FROM core.form_versions fv
-    WHERE fv.tenant_id = $1 AND fv.form_id = $2 AND fv.id = $3
-  `, [tenantId, formId, versionId])
-  const publication = edition.parse(stored)
-  const migrated = migrateSchema(publication.schema)
-  if (!migrated.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
-  const candidates = await effectivePluginInstallations(tx, tenantId)
-  const available = new Set(Object.entries(publication.pluginLock).flatMap(([id, version]) => {
-    const installed = candidates.get(id)
-    return installed && installed.version === version && kernel.isCurrentPlugin?.(id, installed.candidate) ? [id] : []
-  }))
-  return {
-    catalog: submissionQueryFields(migrated.data, engineFields(enabledFields(kernel.registries, available))),
-    statuses: migrated.data.settings.statuses,
-  }
 }
 
 function positionAfter(order: Compiled['orderKeys']) {
@@ -149,14 +128,19 @@ export function createSubmissionListRoute(kernel: InboxKernel): HttpRoute {
     responses: { 200: { description: 'Response page and query fields', schema: submissionsPageSchema } },
     async handler({ request, params }) {
       const id = formIdSchema.parse(params.id)
-      const query = requestQuery(new URL(request.url).searchParams)
+      const search = new URL(request.url).searchParams
+      const direct = requestQuery(search)
+      const selectedView = search.get('view')
       const result = await withScope(async (tx, scope) => {
         await setSubmissionQueryTimeout(tx)
         const form = await loadForm(tx, scope, id, 'submissions:read')
-        const hash = canonicalJsonHash({ filter: query.filter ?? null, sort: query.sort ?? [], version: form.currentVersionId })
+        const preset = selectedView === null ? null : await readSavedView(tx, scope, form.id, savedViewIdSchema.parse(selectedView))
+        const query = { ...preset?.query, ...direct }
+        const hash = canonicalJsonHash({ filter: query.filter ?? null, sort: query.sort ?? [], version: form.currentVersionId,
+          view: preset ? [preset.id, preset.revision] : null })
         const collection = `submissions/${id}/${hash.slice(0, 32)}`
         const { limit, after } = pagination(request, collection, submissionIdSchema)
-        const { catalog, statuses } = await currentCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId)
+        const { catalog, statuses } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId)
         const rows = await readPage(tx, { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }, { query, catalog, after, limit })
         const fields = [...catalog].map(([field, column]) => ({
           field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }),
