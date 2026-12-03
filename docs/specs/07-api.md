@@ -483,6 +483,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/gdpr-requests` | Kuruluş `gdpr:manage` — `?cursor&limit`, talep kayıtları |
 | `POST /api/v1/gdpr-requests` | Kuruluş `gdpr:manage` — `{ kind, email }`, `Idempotency-Key` ile `201` talep kaydı |
 | `POST /api/v1/gdpr-requests/:id/prepare` | Kuruluş `gdpr:manage` — kayıtlı erişim isteğini işleme alır, `202` güncel durum |
+| `GET /api/v1/gdpr-requests/:id/url` | Kuruluş `gdpr:manage` — hazır paket için en fazla beş dakikalık `{ url, expiresAt }` |
+| `GET /api/v1/gdpr-requests/:id/download` | Güncel kuruluş `gdpr:manage`, `exp` ve `sig` — özel ZIP gövdesi, tek `bytes` aralığı |
 | `GET/POST/PATCH/DELETE /api/v1/webhooks`, endpoint altındaki teslim geçmişi ve yeniden gönderme | `webhooks:manage` |
 | `GET /api/v1/datasets` ve `GET /api/v1/datasets/{id}` | `datasets:manage` — listede `cursor`, `limit`, `archived` |
 | `POST /api/v1/datasets` | `datasets:manage` — `{ key, name, columns, rowKeyColumn }` |
@@ -491,6 +493,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `PUT /api/v1/datasets/{id}/rows?mode=replace\|upsert` | `datasets:manage` — `If-Match` ile CSV veya JSON etkin satır sürümünü güncelle |
 
 Kişisel veri talep kaydı `id`, `kind`, `status`, `createdAt` ve `completedAt` taşır. İlk durum `recorded` değeridir. E-posta ve şifreli değer yönetim yanıtı veya olay yüküne girmez. Aynı idempotency anahtarı aynı normalleştirilmiş adres ve tür için aynı kaydı döndürür.
+
+Tamamlanan erişim paketinin indirme adresi API ile aynı origin’de ve yalnız ilgili talebin rotasındadır. Her indirme güncel kuruluş yetkisini, özel dosya ilişkisini, imzayı ve tamamlanmadan başlayan yedi günlük erişim penceresini denetler. Geçersiz veya süresi bitmiş paket `404` döner. İndirme ve bağlantı yanıtları özel ve önbelleksizdir. Bkz. [ADR 0465](../adr/0465-authorized-privacy-download.md).
 
 Düzeltme isteği, yanıtın gönderim sırasında doğrulanan e-postasıyla sınırlıdır. Not 1–2.000 karakterdir. Alan listesi 1–200 farklı yayımlanmış düzenlenebilir üst düzey anahtar ya da tüm alanları ifade eden `null` değerini alır. Teslim kuyruklanır. Adres ve düzenleme kanıtı yanıtta bulunmaz. Aynı anahtar ve gövde tek istek oluşturur. Geçerli alıcı yoksa `409 conflict.correction_recipient` döner.
 

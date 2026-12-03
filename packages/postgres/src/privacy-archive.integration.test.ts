@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createHttpApp, createLocalStorage, createPrivacyExportJob, createPrivacyRequestRoutes, createSessionAuthenticator, renderPrivacyExport } from '@wrongform/server'
+import { createFileAccessRoutes, createHttpApp, createLocalStorage, createPrivacyDownloadRoutes, createPrivacyExportJob, createPrivacyRequestRoutes, createSessionAuthenticator, renderPrivacyExport, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -102,9 +102,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('produces private JSON 
 
         await pool.query("UPDATE core.roles SET permissions = ARRAY['gdpr:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
         const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+        const sessions = createIdentitySessions(database, { masterKey })
+        const publicUrl = 'https://forms.example.test'
         const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-          security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions: createIdentitySessions(database, { masterKey }), resolvePermissions }) },
-          routes: createPrivacyRequestRoutes(kernel, masterKey, secrets) })
+          security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+          routes: [...createPrivacyRequestRoutes(kernel, masterKey, secrets), ...createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl }),
+            ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl })] })
+        const read = (path: string, requester = cookie, headers: Record<string, string> = {}) =>
+          app.fetch(new Request(publicUrl + path, { headers: { cookie: requester, ...headers } }))
+        const urlPath = `/api/v1/gdpr-requests/${requestId}/url`
+        expect((await read(urlPath)).status).toBe(404)
         const prepare = (id: string) => app.fetch(new Request(`https://forms.example.test/api/v1/gdpr-requests/${id}/prepare`, {
           method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken },
         }))
@@ -125,12 +132,49 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('produces private JSON 
         expect(finished).toMatchObject({ status: 'completed', fileId: expect.any(String), mime: 'application/zip', ownerType: 'gdpr',
           sha256: result.sha256, completedAt: expect.any(Date), expiresAt: expect.any(Date) })
         const { expiresAt, completedAt } = finished ?? {}
+        const fileId = typeof finished?.fileId === 'string' ? finished.fileId : expect.unreachable('Expected a stored archive')
         expect(expiresAt instanceof Date && completedAt instanceof Date && expiresAt.getTime() - completedAt.getTime()).toBe(7 * 86_400_000)
         expect(await pool.query("SELECT id FROM core.files WHERE tenant_id = $1 AND owner_type = 'gdpr' AND owner_id = $2", [tenantId, requestId]))
-          .toEqual([{ id: finished?.fileId }])
+          .toEqual([{ id: fileId }])
         expect(await pool.query("SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'gdpr.request.completed'", [tenantId]))
           .toEqual([{ data: { kind: 'export' } }])
         expect((await prepare(requestId)).status).toBe(202)
+
+        const issued = await read(urlPath)
+        expect(issued.status).toBe(200)
+        expect(issued.headers.get('cache-control')).toBe('private, no-store')
+        const link = await issued.json() as { url: string; expiresAt: string }
+        const signed = new URL(link.url, publicUrl)
+        expect(signed.pathname).toBe(`/api/v1/gdpr-requests/${requestId}/download`)
+        expect(Date.parse(link.expiresAt)).toBeLessThanOrEqual(Date.now() + 300_000)
+        const downloaded = await read(link.url)
+        expect(downloaded.status).toBe(200)
+        expect(downloaded.headers.get('content-type')).toBe('application/zip')
+        expect(downloaded.headers.get('content-disposition')).toContain(`privacy-${requestId}.zip`)
+        expect(downloaded.headers.get('cache-control')).toBe('private, no-store')
+        expect(Buffer.from(await downloaded.arrayBuffer())).toEqual(raw)
+        const partial = await read(link.url, cookie, { range: 'bytes=0-3' })
+        expect(partial.status).toBe(206)
+        expect(partial.headers.get('content-range')).toBe(`bytes 0-3/${raw.length}`)
+        expect(Buffer.from(await partial.arrayBuffer())).toEqual(raw.subarray(0, 4))
+        expect((await read(signed.pathname)).status).toBe(422)
+        expect((await read(link.url + '&sig=duplicate')).status).toBe(404)
+        expect((await read(link.url.slice(0, -3) + '___')).status).toBe(404)
+        expect((await read(`/files/${fileId}${signed.search}`, '')).status).toBe(404)
+        expect((await read(link.url, '')).status).toBe(401)
+
+        const outsider = newId('usr')
+        const otherTenant = newId('tnt')
+        const otherRole = newId('rol')
+        await pool.query("INSERT INTO core.tenants (id,slug,name,status,plan_id) VALUES ($1,'other-privacy','Other privacy','active','realtime-test')", [otherTenant])
+        await pool.query("INSERT INTO core.users (id,email,name) VALUES ($1,'other-owner@example.test','Other owner')", [outsider])
+        await pool.query("INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES ($1,$2,'owner','Owner',ARRAY['gdpr:manage'])", [otherRole, otherTenant])
+        await pool.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')",
+          [newId('mem'), otherTenant, outsider, otherRole])
+        const foreign = await sessions.issue(outsider, { mfaSatisfied: false })
+        await sessions.switchTenant(foreign, otherTenant)
+        const foreignCookie = sessionCookies(foreign).map(value => value.split(';', 1)[0]).join('; ')
+        expect((await read(link.url, foreignCookie)).status).toBe(404)
 
         const revoked = newId('gdr')
         await pool.query(`INSERT INTO core.gdpr_requests (id,tenant_id,kind,subject_email_hash,requested_by,requested_by_kind)
@@ -148,6 +192,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('produces private JSON 
         await revokedDuringArchive.handle({ tenantId, requestId: revoked }, new AbortController().signal)
         expect(await pool.query('SELECT status, result_file_id FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, revoked]))
           .toEqual([{ status: 'failed', result_file_id: null }])
+        expect((await read(link.url)).status).toBe(403)
+        await pool.query("UPDATE core.roles SET permissions = ARRAY['gdpr:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+        await pool.query("UPDATE core.files SET expires_at = clock_timestamp() + INTERVAL '1 minute' WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
+        const nearingExpiry = await (await read(urlPath)).json() as { expiresAt: string }
+        expect(Date.parse(nearingExpiry.expiresAt)).toBeLessThanOrEqual(Date.now() + 60_000)
+        await pool.query("UPDATE core.files SET expires_at = clock_timestamp() - INTERVAL '1 second' WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
+        expect((await read(link.url)).status).toBe(404)
+        expect((await read(urlPath)).status).toBe(404)
 
         await put(keyFor(approved), new TextEncoder().encode('X'.repeat(bytes.byteLength)))
         const failedKey = keyFor(newId('fil'))

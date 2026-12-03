@@ -47,6 +47,7 @@ import { createResponseNoticeReader } from './services/submissions/response-noti
 import { createSubmissionDetailRoute } from './services/submissions/detail.js'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from './services/submissions/edit.js'
 import { createSubmissionNoteRoute } from './services/submissions/notes.js'
+import { createPrivacyDownloadRoutes } from './services/gdpr/download-routes.js'
 import { createPrivacyRequestRoutes } from './services/gdpr/request-routes.js'
 import { createPrivacyExportJob } from './services/gdpr/export-job.js'
 import { registerPrivacyExportRequests, startPrivacyExportWorker } from './services/gdpr/export-worker.js'
@@ -410,7 +411,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createFormRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
           createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),
-          ...(secrets ? createPrivacyRequestRoutes(kernel, masterKey, secrets) : []),
+          ...(secrets ? [...createPrivacyRequestRoutes(kernel, masterKey, secrets),
+            ...createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl })] : []),
           createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel),
           ...createSavedViewRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,
             platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }), ...createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),

@@ -2,7 +2,7 @@ import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { checkStructural, formVersionDiffSchema, migrateSchema, responseNoticeSchema } from '@wrongform/schema'
-import { privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
+import { privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
 import type { BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
 import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
@@ -376,13 +376,18 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   const savedViews = (formId: string) => `${resource('/forms', formId)}/views`
   const formExports = (formId: string) => `${resource('/forms', formId)}/exports`
   const formExportSchedules = (formId: string) => `${resource('/forms', formId)}/export-schedules`
-  async function responseExportLink(id: string, signal?: AbortSignal) {
-    const path = resource('/exports', id)
-    const { responseExportLinkSchema } = await import('@wrongform/schema/inbox')
-    const link = await json(send(path + '/url', 'GET', undefined, signal), responseExportLinkSchema)
+  async function exportLink(path: string, schema: v.Schema<{ url: string; expiresAt: string }, unknown, unknown>, signal?: AbortSignal) {
+    const link = await json(send(path + '/url', 'GET', undefined, signal), schema)
     if (!link.url.startsWith(`/api/v1${path}/download?`)) throw new WrongformApiError(200, 'http.invalid_response')
     return link
   }
+  async function responseExportLink(id: string, signal?: AbortSignal) {
+    const { responseExportLinkSchema } = await import('@wrongform/schema/inbox')
+    return exportLink(resource('/exports', id), responseExportLinkSchema, signal)
+  }
+  const privacyExportLink = (id: string, signal?: AbortSignal) => exportLink(resource('/gdpr-requests', id), privacyExportLinkSchema, signal)
+  const downloadExport = (url: string, signal?: AbortSignal) =>
+    send(url.slice('/api/v1'.length), 'GET', undefined, signal, { headers: { Accept: 'application/octet-stream' } })
   const inboxActions = (formId: string) => `${resource('/forms', formId)}/inbox-actions`
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
   const webhookDeliveries = (id: string) => `${resource('/webhooks', id)}/deliveries`
@@ -507,7 +512,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     responseExportLink,
     async downloadResponseExport(id: string, signal?: AbortSignal) {
       const { url } = await responseExportLink(id, signal)
-      return send(url.slice('/api/v1'.length), 'GET', undefined, signal, { headers: { Accept: 'application/octet-stream' } })
+      return downloadExport(url, signal)
     },
     async exportSchedules(formId: string, cursor?: string | null, signal?: AbortSignal) {
       const { exportSchedulesPageSchema } = await import('@wrongform/schema/inbox')
@@ -605,6 +610,11 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     },
     preparePrivacyExport(id: string, signal?: AbortSignal): Promise<PrivacyRequest> {
       return json(send(resource('/gdpr-requests', id) + '/prepare', 'POST', undefined, signal), privacyRequestSchema)
+    },
+    privacyExportLink,
+    async downloadPrivacyExport(id: string, signal?: AbortSignal) {
+      const { url } = await privacyExportLink(id, signal)
+      return downloadExport(url, signal)
     },
     async requestSubmissionCorrection(id: string, input: CreateSubmissionCorrection, etag: string, key: string,
       signal?: AbortSignal): Promise<SubmissionCorrectionReceipt> {

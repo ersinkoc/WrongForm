@@ -12,8 +12,9 @@ const proofPattern = /^(tnt_[0-9A-HJKMNP-TV-Z]{26})\.([ai])\.([A-Za-z0-9_-]{43})
 const expiryPattern = /^[1-9][0-9]{0,15}$/u
 export const fileUrlSeconds = 300
 
-export function createSignedFileUrls(masterKey: Uint8Array, publicUrl: string) {
-  const key = createSecretKey(Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.private-file-url.v1', 32)))
+export function createSignedFileUrls(masterKey: Uint8Array, publicUrl: string, purpose: 'file' | 'privacy-archive' = 'file') {
+  const domain = purpose === 'privacy-archive' ? 'wrongform.privacy-archive-url.v1' : 'wrongform.private-file-url.v1'
+  const key = createSecretKey(Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', domain, 32)))
   const origin = new URL(publicUrl).origin
 
   function digest({ fileId, tenantId, disposition }: FileUrlGrant, expires: number) {

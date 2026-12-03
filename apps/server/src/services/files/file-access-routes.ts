@@ -43,7 +43,7 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
         SELECT f.adapter, f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256
         FROM core.files f JOIN core.tenants t ON t.id = f.tenant_id AND t.status = 'active'
         WHERE f.tenant_id = $1 AND f.id = $2 AND f.adapter = ANY($3::text[]) AND f.status = 'clean' AND f.sha256 IS NOT NULL
-          AND f.owner_type <> 'export'
+          AND f.owner_type NOT IN ('export', 'gdpr')
       `, [grant.tenantId, fileId, adapters]))
       if (!row) return unavailableFile()
       const file = privateFileSchema.parse(row)

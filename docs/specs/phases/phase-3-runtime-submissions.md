@@ -272,7 +272,7 @@ interface ThemeTokens {
 ### 2.16 GDPR/KVKK ve retention
 
 - **Talep:** Kuruluş kapsamındaki `gdpr:manage` yetkisi `export` veya `erase` talebi açar. E-posta, tenant kapsamlı HMAC özeti ve şifreli içerik olarak saklanır. Talep kimliği ve türü denetim olayına yazılır. Eşleşme, kuruluşun tüm formlarında `respondent_email` ve yanıtın özgün yayınındaki `core-fields/email` alanları üzerinden yapılır. Bkz. [ADR 0461](../../adr/0461-privacy-request-intake.md). [Eşleştirme sınırları](../../adr/0462-privacy-publication-matching.md).
-- `export`: eşleşen submission'ların JSON + dosyaları ZIP, 7 gün indirme linki.
+- `export`: Eşleşen yanıtların JSON ve dosyaları özel ZIP olarak hazırlanır. Kuruluş yetkilileri tamamlanmadan başlayarak yedi gün içinde en fazla beş dakikalık indirme bağlantısı alabilir. İndirme güncel yetkiyi yeniden denetler. Bkz. [ADR 0465](../../adr/0465-authorized-privacy-download.md).
 - `erase`: eşleşen submission'lar **anonimleştirilir** (tüm alan değerleri `null`, dosyalar silinir, `respondent_email` NULL, `anonymized_at`) — istatistik için satır kalır; `submission.anonymized` event'i. Audit kaydı.
 - **Retention işi** (`core.retention.run`, günlük): `settings.retention` tanımlı formlarda süresi dolan submission'lara `anonymize` veya `delete` uygular; silmede dosyalar ve belgeler de silinir.
 - **Dolduran temizliği** (`core.respondents.retention`, UTC 04.00): `maintenance.pruneRespondentRecords` açıksa kendi ve oturum bitiş zamanları üzerinden en az 720 saat geçen taslak ve doğrulama kayıtlarını siler. Gönderilmiş yanıtlar ve oturumlar korunur. Bkz. [ADR 0324](../../adr/0324-expired-respondent-drafts.md).
@@ -2347,7 +2347,7 @@ interface ThemeTokens {
 - Doğrulama: Dört PostgreSQL senaryosu eski yayın, tekrar grubu, çift eşleşmenin tek satırı, saklanan gizli kayıt ve başka kuruluş sınırını doğruladı. Eşzamanlı eklenen yanıt anlık görüntüye girmedi. Bozuk yayın ve yanlış gizli adres reddedildi. `pnpm verify --maxWorkers=2` 2077 başarılı, 235 isteğe bağlı test atlandı.
 
 ### P3-T17c — Veri erişim talebinin özel ZIP dosyasını oluştur
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T17c1, P3-T17c2, P3-T17c3
 - Referans: §2.16, `07 §4.6`
 - Kabul kriterleri: İş yalnız eşleşen yanıtları ve erişilebilir temiz dosyalarını ZIP yapar. Yetkilinin bağlantısı en geç yedi gün içinde kapanır. Hatalı veya yinelenen iş tutarlı sonuç verir.
@@ -2383,10 +2383,12 @@ interface ThemeTokens {
 - Doğrulama: Dört PostgreSQL senaryosu ve tenant RLS kapısı geçti. Eşzamanlı hazırlama ve iş çalıştırma tek dosya bıraktı. Ek okunurken kaldırılan izin paketin yayımlanmasını engelledi. Canlı Docker kuyruğu örnek talebi 501 baytlık tek ZIP ve yedi günlük süreyle bitirdi. `pnpm verify --maxWorkers=2` 2078 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T17c3 — Yetkiliye süreli özel indirme alanı aç
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T17c2
-- Referans: §2.16, `07 §4.6`
-- Kabul kriterleri: Aynı kuruluşun etkin yetkilisi tamamlanan ZIP dosyasını indirebilir. İmza, erişim yetkisi ve yedi günlük süre her indirmede doğrulanır.
+- Referans: §2.16, `07 §4.6`, ADR 0465
+- Dosyalar: GDPR indirme uçları, özel dosya imzası, JS SDK ve PostgreSQL senaryosu
+- Kabul kriterleri: Aynı kuruluşun etkin yetkilisi tamamlanan ZIP dosyasını indirebilir. İmza, erişim yetkisi ve yedi günlük süre her indirmede doğrulanır. Özel ZIP genel dosya rotasından alınamaz. Tek bayt aralığı desteklenir.
+- Doğrulama: 90 birim ve üç PostgreSQL testi geçti. Yetki iptali, kuruluş sınırı, süre, imza ve bayt aralığı sınandı. Canlı Docker önizlemesi oturumlu istekle örnek ZIP’i `200` olarak verdi ve oturumsuz isteği `401` ile karşıladı. `pnpm verify --maxWorkers=2` 2079 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T17d — Kuruluş gizlilik ekranından kayıt ve çıktı
 - [ ] Durum

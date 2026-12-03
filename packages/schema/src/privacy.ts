@@ -12,6 +12,10 @@ export const privacyRequestSchema = v.strictObject({
   completedAt: v.iso.datetime().nullable(),
 })
 export const privacyRequestPageSchema = v.strictObject({ items: v.array(privacyRequestSchema), nextCursor: v.string().nullable() })
+export const privacyExportLinkSchema = v.strictObject({
+  url: v.string().regex(/^\/api\/v1\/gdpr-requests\/gdr_[0-9A-HJKMNP-TV-Z]{26}\/download\?/u),
+  expiresAt: v.iso.datetime(),
+})
 export type CreatePrivacyRequest = v.infer<typeof createPrivacyRequestSchema>
 export type PrivacyRequest = v.infer<typeof privacyRequestSchema>
 export type PrivacyRequestPage = v.infer<typeof privacyRequestPageSchema>
