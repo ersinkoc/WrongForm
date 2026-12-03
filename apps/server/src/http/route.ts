@@ -6,11 +6,18 @@ export type JsonSchemaSource = v.Schema<unknown, unknown, unknown>
 
 export type PublishedFramePolicy = 'public-web' | readonly string[]
 
+export interface CustomDomainScope {
+  readonly hostname: string
+  readonly tenantId: string
+  readonly tenantSlug: string
+}
+
 export interface HttpRequest {
   readonly request: Request
   readonly requestId: string
   readonly clientIp: string | null
   readonly cspNonce: string
+  readonly customDomain?: CustomDomainScope
   readonly params: Readonly<Record<string, string>>
   readonly setPublishedFramePolicy?: (policy: PublishedFramePolicy) => void
   readonly consumeRateLimit: (rule: RateLimitRule) => Promise<void>

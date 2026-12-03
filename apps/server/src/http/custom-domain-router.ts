@@ -1,0 +1,49 @@
+import { resolveInstallationPublicUrl } from '@wrongform/kernel'
+import type { DatabasePools } from '@wrongform/kernel'
+import { formSlugSchema } from '../api/schemas/forms.js'
+import { resolveVerifiedDomain } from '../services/domains/lookup.js'
+import { createIpAddressMatcher, normalizeAddress } from './client-ip.js'
+import type { CustomDomainScope } from './route.js'
+
+type CustomDomainRouting = Response | { readonly request: Request; readonly customDomain?: CustomDomainScope }
+export type CustomDomainRouter = (request: Request, peerAddress?: string) => Promise<CustomDomainRouting>
+const noStore = { 'Cache-Control': 'no-store' }
+
+export function createCustomDomainRouter(database: Pick<DatabasePools, 'withPlatform'>, base: URL): CustomDomainRouter {
+  const loopback = createIpAddressMatcher(['127.0.0.0/8', '::1'])
+  const baseHostname = base.hostname.replace(/\.$/u, '')
+  return async (request, peerAddress) => {
+    const url = new URL(request.url)
+    const hostname = url.hostname.replace(/\.$/u, '')
+    if (hostname === baseHostname) return { request }
+    const pathname = url.pathname
+    const readOnly = request.method === 'GET' || request.method === 'HEAD'
+    if (readOnly && (pathname === '/healthz' || pathname === '/readyz')) {
+      const peer = peerAddress && normalizeAddress(peerAddress)
+      if (peer && loopback(peer)) return { request }
+    }
+    const installation = await database.withPlatform('tenancy', tx => resolveInstallationPublicUrl(tx, base))
+    if (hostname === installation.hostname.replace(/\.$/u, '')) return { request }
+
+    const record = await resolveVerifiedDomain(database, hostname)
+    if (!record) return new Response(null, { status: 404, headers: noStore })
+    const customDomain = { ...record, hostname }
+    if (readOnly && (pathname === '/admin' || pathname.startsWith('/admin/'))) {
+      return new Response(null, { status: 303, headers: { ...noStore, Location: new URL('/admin/', installation).href } })
+    }
+    if (readOnly && (pathname === '/embed.js' || ['/_runtime/assets/', '/_modules/', '/_plugins/'].some(prefix => pathname.startsWith(prefix)))) {
+      return { request, customDomain }
+    }
+
+    if (readOnly && pathname.startsWith(`/f/${record.tenantSlug}/`)) {
+      const slug = pathname.slice(record.tenantSlug.length + 4)
+      if (formSlugSchema.safeParse(slug).success) return { request, customDomain }
+    }
+    const alias = readOnly && formSlugSchema.safeParse(pathname.slice(1))
+    if (alias && alias.success) {
+      url.pathname = `/f/${record.tenantSlug}/${alias.data}`
+      return { request: new Request(url, request), customDomain }
+    }
+    return new Response(null, { status: 404, headers: noStore })
+  }
+}

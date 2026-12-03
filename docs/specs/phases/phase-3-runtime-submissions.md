@@ -243,7 +243,7 @@ interface ThemeTokens {
 
 - Tenant `tenant_domains` ekler → DNS doğrulaması, `_wrongform-verify.<host>` TXT kaydında doğrulama token'ını arar. HTTP doğrulaması `http://<host>/.well-known/wrongform-verify/<token>` yolundan aynı token'ı metin gövdesinde okur. Bkz. [ADR 0408](../../adr/0408-domain-proof-verification.md).
 - TLS, kurulumun önündeki ters vekil tarafından sağlanır. Caddy on-demand TLS, özel dinleyicideki `GET /api/internal/tls/allowed?domain=<host>` ucuna sorar. Yalnız iç ağdan gelen ve etkin tenant'ın doğrulanmış alan adını içeren istek 200 alır. Traefik ve Nginx örnekleri dokümantasyonda. Bkz. [ADR 0409](../../adr/0409-private-tls-permission-listener.md).
-- Custom domain'de sadece runtime yolları servis edilir; `/admin` yönlendirilir.
+- Özel host, doğrulanmış hostname ve etkin tenant ile çözülür. `/<form-slug>` ve tenant'ı eşleşen `/f/<tenant-slug>/<form-slug>` aynı yayımlanmış formu açar. Yönetim ana kurulum adresine yönlendirilir. Bkz. [ADR 0410](../../adr/0410-domain-runtime-routing.md).
 
 ### 2.14 Embed
 
@@ -1713,11 +1713,13 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL testi bekleyen, arşivli ve askıdaki alan adlarını reddetti. Dinleyici testi TLS sorgusunun genel portta kapalı olduğunu ve iki portun birlikte kapandığını doğruladı.
 
 ### P3-T14b2 — Tanımlı hostname ve form belge yolları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T14b1
 - Referans: §2.13, `07 §3`
 - Dosyalar: doğrulanmış hostname çözümü, form sayfası ve yönetim yönlendirmesi
 - Kabul kriterleri: Doğrulanan hostname'de yalnız bağlı kuruluşa ait yayımlanmış form dokümanları çözülür. Yönetim ana kurulum adresine yönlendirilir.
+- Doğrulama: PostgreSQL entegrasyonu kısa ve uzun form yollarını, yönetim yönlendirmesini, arşivden sonra engellemeyi ve forwarded host başlığının yetki vermediğini sınadı.
+- Tasarım: Bu adım doğrulanmış host çözümünü ve belgeyi hazırlar. Kurulumdaki canlı yönlendirme, P3-T14b3 oturum ve medya kısıtlarıyla birlikte devreye alınır.
 
 ### P3-T14b3 — Özel hostta form oturumu ve medyası
 - [ ] Durum

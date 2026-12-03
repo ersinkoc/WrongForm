@@ -9,7 +9,7 @@ import { createClientIpResolver } from './client-ip.js'
 import { findPluginRoute, invokePluginRoute, pluginRouteNotFound } from './plugin-routes.js'
 import type { PluginRouteHost } from './plugin-routes.js'
 import { routePath } from './route.js'
-import type { HttpParameter, HttpRequest, HttpRoute, PublishedFramePolicy } from './route.js'
+import type { CustomDomainScope, HttpParameter, HttpRequest, HttpRoute, PublishedFramePolicy } from './route.js'
 import { checkSessionCsrf, createResponsePolicy } from './security.js'
 import type { HttpIdentity, HttpSecurityOptions } from './security.js'
 
@@ -18,6 +18,7 @@ type RequestBindings = {
   readonly cspNonce: string
   rateLimit?: RateLimitDecision
   publishedFramePolicy?: PublishedFramePolicy
+  customDomain?: CustomDomainScope
   telemetryRoute?: TelemetryRoute
 }
 type ServerEnvironment = { Bindings: RequestBindings }
@@ -82,7 +83,7 @@ export function createHttpAdapter(
     return async (context: Context<ServerEnvironment>) => {
       const request = context.req.raw
       const params = resolvedParams ?? context.req.param()
-      const { scope, cspNonce } = context.env
+      const { scope, cspNonce, customDomain } = context.env
       const consumeRateLimit = async (rule: RateLimitRule) => {
         if (!rateLimiter) throw new WfError('rate_limit.not_configured', 'This HTTP route requires a rate limiter')
         const decision = await rateLimiter.consume(rule)
@@ -91,6 +92,7 @@ export function createHttpAdapter(
       }
       const input: HttpRequest = {
         request, params, requestId: scope.requestId, clientIp: scope.clientIp ?? null, cspNonce, consumeRateLimit,
+        ...(customDomain && { customDomain }),
         ...(route.framePolicy === 'published-form' && {
           setPublishedFramePolicy: (policy: PublishedFramePolicy) => { context.env.publishedFramePolicy = policy },
         }),
@@ -188,7 +190,11 @@ export function createHttpAdapter(
       const bindings: RequestBindings = { scope, cspNonce }
       const response = await requests.run(scope, async () => {
         try {
-          return applyResponsePolicy(await router.fetch(request, bindings), requestId, cspNonce, bindings.rateLimit, bindings.publishedFramePolicy)
+          const routed = await security.customDomains?.(request, peerAddress)
+          if (routed instanceof Response) return applyResponsePolicy(routed, requestId, cspNonce)
+          if (routed?.customDomain) bindings.customDomain = routed.customDomain
+          const response = await router.fetch(routed?.request ?? request, bindings)
+          return applyResponsePolicy(response, requestId, cspNonce, bindings.rateLimit, bindings.publishedFramePolicy)
         } catch (error) {
           return applyResponsePolicy(problemResponse(error, requestId), requestId, cspNonce, bindings.rateLimit)
         }

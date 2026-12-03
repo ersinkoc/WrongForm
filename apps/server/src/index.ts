@@ -99,3 +99,4 @@ export { createSubmissionWriter } from './services/submissions/submission-write.
 
 export { loadEmbedScript } from './http/embed-js.js'
 export { createTlsPermissionApp } from './http/tls-permission.js'
+export { createCustomDomainRouter } from './http/custom-domain-router.js'

@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { WfError } from '@wrongform/kernel'
 import type { RateLimitDecision, RequestContext, RequestContextStore } from '@wrongform/kernel'
+import type { CustomDomainRouter } from './custom-domain-router.js'
 import type { HttpRequest, PublishedFramePolicy } from './route.js'
 
 export type HttpIdentity = Pick<RequestContext, 'tenantId' | 'permissions'> & {
@@ -13,6 +14,7 @@ export type HttpIdentity = Pick<RequestContext, 'tenantId' | 'permissions'> & {
 
 export interface HttpSecurityOptions {
   readonly publicUrl?: string
+  readonly customDomains?: CustomDomainRouter
   readonly trustedProxies?: readonly string[]
   readonly requests?: RequestContextStore
   /** Returns a verified credential and its resolved tenant permissions. */

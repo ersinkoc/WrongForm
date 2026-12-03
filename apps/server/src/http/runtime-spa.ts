@@ -34,7 +34,7 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
     }
     const files = new Map<string, StaticFile>()
     await readStaticFiles(root, files)
-    const renderDocument = async ({ cspNonce }: HttpRequest, tenantId: string, form: OpenLink['form'], locale: string, heading: string, showHeading: boolean, embedParent?: string) => {
+    const renderDocument = async ({ cspNonce, customDomain, request }: HttpRequest, tenantId: string, form: OpenLink['form'], locale: string, heading: string, showHeading: boolean, embedParent?: string) => {
       const map = await plugins.importMap(tenantId, { entry: 'runtime', pluginVersions: form.pluginLock })
       const json = JSON.stringify(map).replaceAll('<', '\\u003c')
       const title = await html`<title>${heading}</title>`
@@ -50,8 +50,11 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         return [html`<link rel="modulepreload" href="${url}" integrity="${integrity}">`]
       }))
       const embedMetadata = embedParent ? await html`<meta name="wrongform-embed-parent" content="${embedParent}">` : ''
+      const customPath = customDomain
+        ? await html`<meta name="wrongform-public-path" content="${new URL(request.url).pathname}">`
+        : ''
       const metadata = await html`<meta name="wrongform-version" content="${form.versionId}">
-<meta name="wrongform-pow" content="${powLevel}">${embedMetadata}
+<meta name="wrongform-pow" content="${powLevel}">${embedMetadata}${customPath}
 <style nonce="${cspNonce}">body{margin:0;background:var(--wf-color-background,#f6f8fc);color:var(--wf-color-text,#17233c);font:var(--wf-font-size-base,1rem)/var(--wf-line-height,1.5) var(--wf-font-family,system-ui,sans-serif)}
 .wf-respondent-title{max-inline-size:var(--wf-respondent-max-width,46rem);margin-inline:auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:.75rem;padding:2rem 1rem 0}.wf-respondent-title h1{margin:0;min-inline-size:0;flex:1 1 13rem;font-size:1.875rem;font-weight:600;line-height:1.2;letter-spacing:-.025em;overflow-wrap:anywhere}#wf-runtime-language:empty{display:none}.wf-opening-status{max-inline-size:46rem;margin-inline:auto;padding-inline:1rem}
 @media (min-width:640px){.wf-respondent-title{padding:3rem 2rem 0}.wf-respondent-title h1{font-size:2.25rem}.wf-opening-status{padding-inline:2rem}}</style>`

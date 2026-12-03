@@ -78,7 +78,8 @@ async function startProtectedForm(client: ReturnType<typeof createRespondentClie
 }
 
 export async function beginForm(location: URL): Promise<RuntimeState> {
-  const link = readLocator(location.pathname)
+  const publicPath = document.querySelector<HTMLMetaElement>('meta[name="wrongform-public-path"]')?.content
+  const link = readLocator(publicPath ?? location.pathname)
   const copy = messages()
   if (!link) return { kind: 'error', message: copy.missing }
   const version = document.querySelector<HTMLMetaElement>('meta[name="wrongform-version"]')?.content
