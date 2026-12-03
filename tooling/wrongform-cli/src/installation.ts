@@ -2,7 +2,7 @@ import { hkdfSync, randomBytes } from 'node:crypto'
 import { link, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseWrongformConfig, readLockedPluginInstallations, runCoreMigrations, WfError } from '@wrongform/kernel'
-import { postgresDriver } from '@wrongform/postgres'
+import { postgresDriver } from '@wrongform/postgres/runtime'
 
 export async function writeSecret(path: string, value: string, onlyFirst = false): Promise<void> {
   const temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`

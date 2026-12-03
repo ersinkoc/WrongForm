@@ -1321,11 +1321,20 @@ interface ThemeTokens {
 
 ### P3-T10 — Export'lar
 - [ ] Durum
-- Bağımlılık: P3-T10a, P3-T10b, P3-T10c
+- Bağımlılık: P3-T10a, P3-T10b, P3-T10c, P3-T10d
 - Referans: §2.9
 - Dosyalar: `plugins/exports-core/src/{csv,xlsx,json,zip,xlsx-writer/*,zip-writer}.ts`, `apps/server/src/services/exports/*`
 - İş: format registry'si, kolon düzleştirme, repeat stratejileri, akışlı yazım, iş ve bildirim, zamanlanmış export.
 - Kabul kriterleri: 500.000 satırlık export sabit bellekle (< 200 MB RSS) tamamlanır; üretilen XLSX Excel, LibreOffice ve Google Sheets'te açılır (LibreOffice headless ile CI doğrulaması); CSV formül enjeksiyonu testi.
+
+### P3-T10d — Paketlenmiş worker ile 500.000 yanıtın bellek doğrulaması
+- [x] Durum
+- Bağımlılık: P3-T10c2
+- Referans: §2.9, `01 §4`, ADR 0445
+- Dosyalar: PostgreSQL çalışma zamanı girişi, sunucu komutları ve ölçek doğrulaması
+- Kabul kriterleri: Çalışma zamanı SQL ve kuyruk girişini yükler. 500.000 yanıt gerçek PostgreSQL ve paketlenmiş XLSX yazıcısıyla aktarılır. İşlem tepe belleği 200 MB RSS altında kalır.
+- Doğrulama: Node 26 üretim imajı, gerçek PostgreSQL ve özel yerel depo ile 500.000 satırı 8,343 saniyede, 10.384.885 bayt XLSX olarak yazdı. Tüm işlem 191.811.584 bayt RSS tepesinde kaldı. `pnpm verify --maxWorkers=2` 2043 başarılı, 228 isteğe bağlı test atlandı.
+- Tekrar: Test PostgreSQL’i açıkken `docker run --rm --network host --entrypoint node -i wrongform:export-runtime-preview --input-type=module - < tooling/db-tests/export-scale.mjs`. Betik yalnız kendisine ait geçici veritabanı ve özel çıktı dizinini kullanır.
 
 ### P3-T10a — CSV ve JSON akışlı çıktı eklentisi
 - [x] Durum

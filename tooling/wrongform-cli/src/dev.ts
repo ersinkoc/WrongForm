@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WfError } from '@wrongform/kernel'
-import { PostgresJobQueue, postgresDriver, postgresOutboxSubscriber, postgresRealtimeSubscriber } from '@wrongform/postgres'
+import { PostgresJobQueue, postgresDriver, postgresOutboxSubscriber, postgresRealtimeSubscriber } from '@wrongform/postgres/runtime'
 import { runWrongformCli } from '@wrongform/server/cli'
 import { bootstrapInstallation, createInstallationKeys } from './installation.js'
 

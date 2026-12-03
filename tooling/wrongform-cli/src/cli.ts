@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { PostgresJobQueue, postgresDriver, postgresOutboxSubscriber, postgresRealtimeSubscriber } from '@wrongform/postgres'
+import { PostgresJobQueue, postgresDriver, postgresOutboxSubscriber, postgresRealtimeSubscriber } from '@wrongform/postgres/runtime'
 import { runWrongformCli } from '@wrongform/server/cli'
 
 await runWrongformCli({
