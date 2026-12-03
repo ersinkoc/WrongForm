@@ -208,7 +208,7 @@ interface ExportFormatDef {
 - Akış (streaming): satırlar 1.000’lik sayfalarla artan yanıt numarasından okunur. Repeat tabloları bir salt okunur tenant anlık görüntüsünü paylaşır. Bellek kullanımı satır sayısından bağımsızdır. Bkz. [ADR 0436](../../adr/0436-export-read-snapshot.md).
 - Biçim eklentisi aynı tenant için etkin olmalıdır. Çıktı özel geçici dosyada tamamlanır, uzunluğu ölçülür ve veritabanı okuması kapandıktan sonra SHA-256 hesabıyla özel depoya akar. Bkz. [ADR 0437](../../adr/0437-private-export-staging.md).
 - Export isteği ve `core.export_requested` aynı işlemde saklanır. pg-boss denemesi güncel erişimle çalışır. İlerleme kaynak yanıt sayısını, sonuç ana tablonun çıktı satır sayısını verir. Hazır dosya ve `export.completed` birlikte kaydedilir. Sonuç `files` (`owner_type = 'export'`, 7 gün) üzerinden açılır, hazır olunca uygulama içi bildirim ve e-posta sağlanır. `export.row` hook'u. Bkz. [ADR 0438](../../adr/0438-response-export-attempts.md).
-- Zamanlanmış export: `exports.schedule = { cron, recipients, format, query }`.
+- Zamanlanmış export, beş alanlı cron ve zaman diliminde kayıtlı sorguyu çalıştırır. Uygun alıcı kendi istek kaydından güncel yetkiyle indirir. Bkz. [ADR 0443](../../adr/0443-scheduled-response-exports.md).
 
 ### 2.10 Bildirimler
 
@@ -1517,9 +1517,36 @@ interface ThemeTokens {
 
 ### P3-T10c3 — Zamanlanmış export ve çıktı yaşam döngüsü
 - [ ] Durum
-- Bağımlılık: P3-T10c2
+- Bağımlılık: P3-T10c3a1, P3-T10c3a2, P3-T10c3a3, P3-T10c3b
 - Referans: §2.9, `06 §6`
 - Kabul kriterleri: Zamanlanmış export kayıtlı sorgu ve güncel yetkiyle çalışır. İndirme süresi ve onaylı saklama politikası uygulanır.
+
+### P3-T10c3a1 — Program kaydı ve sonraki çalışma zamanı
+- [ ] Durum
+- Bağımlılık: P3-T10c2
+- Referans: §2.9, `03 §6`, ADR 0443
+- Dosyalar: çekirdek migration, eş Drizzle şeması, cron adaptörü ve PostgreSQL testi
+- Kabul kriterleri: Tenant kapsamlı programın alıcıları, konumu ve cron bilgisi doğrulanır. Mevcut pg-boss işlevi sonraki zamanı üretir. Başka kuruluşun programı görünmez ve bağlanamaz.
+
+### P3-T10c3a2 — Programı güncel yetkiyle çalıştır
+- [ ] Durum
+- Bağımlılık: P3-T10c3a1
+- Referans: §2.9, `06 §6`, ADR 0443
+- Dosyalar: export servisleri, çekirdek worker, kuyruk ve PostgreSQL senaryosu
+- Kabul kriterleri: Süresi gelen program tek işlemde bir sonraki zamanına taşınır. Güncel izinleri olan alıcılar kendilerine ait işler alır. Eşzamanlı çalışma ve geçici kesinti sınanır.
+
+### P3-T10c3a3 — Program ayarları ve yönetim ekranı
+- [ ] Durum
+- Bağımlılık: P3-T10c3a2
+- Referans: §2.9, `07 §4.6`, ADR 0443
+- Dosyalar: HTTP, JS SDK, yönetim kontrolleri ve tarayıcı senaryosu
+- Kabul kriterleri: Kullanıcı alıcı ve zaman seçerek programı oluşturur, değiştirir, durdurur ve sonraki çalışmayı görür.
+
+### P3-T10c3b — Süresi dolan özel çıktı nesnesinin temizliği
+- [?] Durum
+- Bağımlılık: P3-T10c2
+- Referans: §2.9, `03 §6`, ADR 0444
+- Kabul kriterleri: Kullanılabilirlik süresi biten çıktı, onaylanan kurulum politikasıyla sınanır. İş geçmişi ve dosya üstverisi korunur.
 
 ### P3-T11 — Bildirimler
 - [x] Durum
