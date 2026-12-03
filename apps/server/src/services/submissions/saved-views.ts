@@ -1,5 +1,8 @@
 import { v } from '@oxog/vld'
-import { querySchema } from '@wrongform/builder-core/query'
+import {
+  createSavedViewSchema as createView, patchSavedViewSchema as patchView, savedViewIdSchema, savedViewSchema as record,
+  savedViewsPageSchema as viewsPage, savedViewVisibilitySchema as visibility,
+} from '@wrongform/builder-core/query'
 import { newId, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -19,18 +22,8 @@ type SavedViewKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries
 const collectionPath = '/api/v1/forms/{id}/views'
 const itemPath = `${collectionPath}/{viewId}` as const
 const formId: HttpParameter = { in: 'path', name: 'id', required: true, schema: formIdSchema }
-export const savedViewIdSchema = v.string().regex(/^svw_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export { savedViewIdSchema }
 const viewId: HttpParameter = { in: 'path', name: 'viewId', required: true, schema: savedViewIdSchema }
-const visibility = v.enum(['personal', 'shared'])
-const name = v.string().trim().min(1).max(120).refine(value => !value.includes('\0'), 'Invalid view name.')
-const createView = v.strictObject({ name, visibility, query: querySchema })
-const patchView = v.strictObject({ name: name.exactOptional(), visibility: visibility.exactOptional(), query: querySchema.exactOptional() })
-  .refine(input => Object.keys(input).length > 0, 'Choose at least one view setting.')
-const record = createView.extend({
-  id: savedViewIdSchema, formId: formIdSchema, revision: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  createdAt: v.iso.datetime(), updatedAt: v.iso.datetime(),
-})
-const viewsPage = v.strictObject({ items: v.array(record), nextCursor: v.string().nullable() })
 const row = record.omit({ visibility: true }).extend({ ownerId: v.string().nullable(), createdAt: v.date(), updatedAt: v.date() })
 const columns = `id, form_id AS "formId", owner_id AS "ownerId", name, query, revision::float8 AS revision,
   created_at AS "createdAt", updated_at AS "updatedAt"`

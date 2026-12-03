@@ -1,13 +1,15 @@
-import type { Cond, Query, QueryField, SubmissionListItem, SubmissionQueryField, SubmissionsPage } from '@wrongform/sdk'
+import type { Cond, Query, QueryField, Revision, SavedView, SubmissionListItem, SubmissionQueryField, SubmissionsPage } from '@wrongform/sdk'
 import { Badge, Button, Checkbox, EmptyState, Field, Popover, Select, Skeleton, Table } from '@wrongform/ui'
 import type { TableColumn } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RequestError, useActiveTenantId, useApi, useResource, useWorkspacePermission } from '../../api.js'
+import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useResource, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { formDetailsPath, formInboxPattern, formsPath, Link, matchPath, useRoute } from '../../router.js'
 import { SubmissionDrawer } from './detail.js'
+import { FilterDialog } from './filter.js'
+import { SavedViewControls } from './views.js'
 import styles from './list.module.css'
 
 const defaultColumns: QueryField[] = ['number', 'status', 'createdAt', 'respondentEmail']
@@ -27,26 +29,67 @@ export default function FormInbox() {
 
 function Inbox({ id }: { readonly id: string }) {
   const { t, locale } = useMessages()
+  const client = useApi()
+  const label = useFieldLabel()
   const canReadForms = useWorkspacePermission('forms:read')
   const [status, setStatus] = useState(allStatuses)
   const [columns, setColumns] = useState<QueryField[]>(defaultColumns)
   const [cursors, setCursors] = useState<(string | null)[]>([null])
   const [catalog, setCatalog] = useState<Pick<SubmissionsPage, 'fields' | 'form'>>()
   const [selected, setSelected] = useState<SubmissionListItem>()
+  const [advanced, setAdvanced] = useState<Cond>()
+  const [sort, setSort] = useState<Query['sort']>()
+  const [preset, setPreset] = useState<Revision<SavedView>>()
+  const [modified, setModified] = useState(false)
+  const canShare = useWorkspacePermission('submissions:edit', catalog?.form.workspaceId)
+  const selection = useAction()
+  const loadViews = useCallback((signal: AbortSignal) =>
+    collectPages((cursor, pageSignal) => client.savedViews(id, cursor, pageSignal), signal), [client, id])
+  const [views, reloadViews] = useResource(loadViews)
   const trigger = useRef<HTMLButtonElement>(null)
   const heading = useRef<HTMLDivElement>(null)
   const cursor = cursors.at(-1) ?? null
-  const filter = useMemo<Cond | undefined>(() => status === allStatuses ? undefined : { field: 'status', op: 'eq', value: status }, [status])
-  const query = useMemo<Query>(() => ({ ...(filter && { filter }), columns }), [filter, columns])
+  const filter = useMemo<Cond | undefined>(() => {
+    if (status === allStatuses) return advanced
+    const quick = { field: 'status', op: 'eq', value: status } as const
+    return advanced ? { and: [quick, advanced] } : quick
+  }, [advanced, status])
+  const query = useMemo<Query>(() => ({ ...(filter && { filter }), ...(sort && { sort }), columns }), [filter, sort, columns])
+  const activeView = modified ? undefined : preset?.value.id
   const announce = useCallback((page: SubmissionsPage) => setCatalog({ fields: page.fields, form: page.form }), [])
 
+  function changeQuery() {
+    setModified(true)
+    setCursors([null])
+  }
   function applyStatus(value: string) {
     setStatus(value)
+    changeQuery()
+  }
+  function applyFilter(value: Cond | undefined) {
+    setAdvanced(value)
+    changeQuery()
+  }
+  function clearFilter() {
+    setStatus(allStatuses)
+    applyFilter(undefined)
+  }
+  function applyView(next: Revision<SavedView> | undefined) {
+    setPreset(next)
+    setStatus(allStatuses)
+    setAdvanced(next?.value.query.filter)
+    setSort(next?.value.query.sort)
+    setColumns(next?.value.query.columns ?? defaultColumns)
     setCursors([null])
+    setModified(false)
+  }
+  function chooseView(viewId: string | undefined) {
+    if (!viewId) { applyView(undefined); return }
+    void selection.run(async () => applyView(await client.savedView(id, viewId)))
   }
   function toggleColumn(field: QueryField, checked: boolean) {
     setColumns(current => checked ? [...current, field] : current.filter(item => item !== field))
-    setCursors([null])
+    changeQuery()
   }
   function open(row: SubmissionListItem, button: HTMLButtonElement) {
     trigger.current = button
@@ -72,11 +115,24 @@ function Inbox({ id }: { readonly id: string }) {
               value: key, label: label[locale] || Object.values(label)[0] || key,
             }))]} />}</Field>
         </div>
-        {catalog && <ColumnMenu fields={catalog.fields} columns={columns} onChange={toggleColumn} />}
+        {catalog && <div className="flex flex-wrap items-center gap-2">
+          <FilterDialog fields={catalog.fields} filter={advanced} label={label} onApply={applyFilter} />
+          <SortMenu fields={catalog.fields} sort={sort} onChange={value => { setSort(value); changeQuery() }} />
+          <ColumnMenu fields={catalog.fields} columns={columns} onChange={toggleColumn} />
+        </div>}
       </div>
-      <ResponsePage key={JSON.stringify([query, cursor])} id={id} query={query} cursor={cursor} columns={columns} onLoaded={announce} onOpen={open}
+      {catalog && views.kind === 'ready' && <SavedViewControls formId={id} query={query}
+        views={views.value} active={preset} modified={modified} canShare={canShare} disabled={selection.busy}
+        onRestoreFocus={() => heading.current?.focus()} onSelect={chooseView} onSaved={view => {
+          applyView(view)
+          reloadViews()
+        }} />}
+      {views.kind === 'error' && <RequestError error={views.error} />}
+      <RequestError error={selection.error} />
+      <ResponsePage key={JSON.stringify([query, cursor, activeView])} id={id} query={query} cursor={cursor} columns={columns}
+        savedViewId={activeView} onLoaded={announce} onOpen={open}
         onPrevious={cursors.length > 1 ? () => setCursors(current => current.slice(0, -1)) : undefined}
-        onNext={next => setCursors(current => [...current, next])} onClear={filter ? () => applyStatus(allStatuses) : undefined} />
+        onNext={next => setCursors(current => [...current, next])} onClear={filter ? clearFilter : undefined} />
     </div>
     <SubmissionDrawer item={selected} onClose={() => setSelected(undefined)} onRestoreFocus={() => {
       if (trigger.current?.isConnected) trigger.current.focus()
@@ -92,6 +148,31 @@ function useFieldLabel() {
     if (def?.label) return def.label[locale] || Object.values(def.label)[0] || field
     return field
   }
+}
+
+function SortMenu({ fields, sort, onChange }: {
+  readonly fields: readonly SubmissionQueryField[]
+  readonly sort: Query['sort']
+  readonly onChange: (value: Query['sort']) => void
+}) {
+  const { t } = useMessages()
+  const label = useFieldLabel()
+  const eligible = fields.filter(def => def.kind !== 'json' && def.kind !== 'tags' && def.kind !== 'textList')
+  const current = sort?.[0]
+  return <Popover.Root>
+    <Popover.Trigger asChild><Button variant="secondary">{t('inbox.sort')}</Button></Popover.Trigger>
+    <Popover.Content align="end" className="grid min-w-56 gap-3">
+      <Field label={t('inbox.sortField')}>{control => <Select triggerProps={control} value={current?.field ?? '$default'}
+        options={[{ value: '$default', label: t('inbox.defaultSort') }, ...eligible.map(def => ({ value: def.field, label: label(def.field, def) }))]}
+        onValueChange={value => {
+          const field = eligible.find(def => def.field === value)?.field
+          onChange(field ? [{ field, dir: current?.dir ?? 'desc' }] : undefined)
+        }} />}</Field>
+      {current && <Field label={t('inbox.sortOrder')}>{control => <Select triggerProps={control} value={current.dir}
+        options={[{ value: 'asc', label: t('inbox.ascending') }, { value: 'desc', label: t('inbox.descending') }]}
+        onValueChange={value => onChange([{ field: current.field, dir: value === 'asc' ? 'asc' : 'desc' }, ...(sort?.slice(1) ?? [])])} />}</Field>}
+    </Popover.Content>
+  </Popover.Root>
 }
 
 function ColumnMenu({ fields, columns, onChange }: {
@@ -116,10 +197,11 @@ function ColumnMenu({ fields, columns, onChange }: {
 
 type OpenRow = (item: SubmissionListItem, trigger: HTMLButtonElement) => void
 
-function ResponsePage({ id, query, cursor, columns, onLoaded, onOpen, onPrevious, onNext, onClear }: {
+function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear }: {
   readonly id: string
   readonly query: Query
   readonly cursor: string | null
+  readonly savedViewId: string | undefined
   readonly columns: readonly QueryField[]
   readonly onLoaded: (page: SubmissionsPage) => void
   readonly onOpen: OpenRow
@@ -130,7 +212,7 @@ function ResponsePage({ id, query, cursor, columns, onLoaded, onOpen, onPrevious
   const { t, locale } = useMessages()
   const client = useApi()
   const label = useFieldLabel()
-  const load = useCallback((signal: AbortSignal) => client.submissions(id, query, cursor, signal), [client, id, query, cursor])
+  const load = useCallback((signal: AbortSignal) => client.submissions(id, query, cursor, signal, savedViewId), [client, id, query, cursor, savedViewId])
   const [state, reload] = useResource(load)
   const page = state.kind === 'ready' ? state.value : undefined
   useEffect(() => { if (page) onLoaded(page) }, [onLoaded, page])

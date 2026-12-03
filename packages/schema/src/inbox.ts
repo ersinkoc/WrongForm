@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { queryFieldSchema } from './query.js'
+import { queryFieldSchema, querySchema } from './query.js'
 import { formSchema, formSettingsSchema, pluginIdSchema, textSchema } from './validators.js'
 
 const formIdSchema = v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -24,7 +24,10 @@ export const submissionListItemSchema = submissionSummarySchema.extend({
 })
 export const submissionsPageSchema = v.strictObject({
   items: v.array(submissionListItemSchema), nextCursor: v.string().nullable(), fields: v.array(submissionQueryFieldSchema),
-  form: v.strictObject({ id: formIdSchema, title: v.string(), statuses: formSettingsSchema.shape.statuses }),
+  form: v.strictObject({
+    id: formIdSchema, title: v.string(), workspaceId: v.string().regex(/^ws_[0-9A-HJKMNP-TV-Z]{26}$/u),
+    statuses: formSettingsSchema.shape.statuses,
+  }),
 })
 
 
@@ -52,3 +55,22 @@ export type SubmissionsPage = v.infer<typeof submissionsPageSchema>
 export type SubmissionDetail = v.infer<typeof submissionDetailSchema>
 export type SubmissionEvent = v.infer<typeof submissionEventSchema>
 export type SubmissionAttachment = v.infer<typeof submissionAttachmentSchema>
+
+export const savedViewIdSchema = v.string().regex(/^svw_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const savedViewVisibilitySchema = v.enum(['personal', 'shared'])
+const viewName = v.string().trim().min(1).max(120).refine(value => !value.includes('\0'), 'Invalid view name.')
+export const createSavedViewSchema = v.strictObject({ name: viewName, visibility: savedViewVisibilitySchema, query: querySchema })
+const viewPatch = v.strictObject({
+  name: viewName.exactOptional(), visibility: savedViewVisibilitySchema.exactOptional(), query: querySchema.exactOptional(),
+})
+export const patchSavedViewSchema: v.Schema<v.infer<typeof viewPatch>, unknown, unknown> = viewPatch
+  .refine(input => Object.keys(input).length > 0, 'Choose at least one view setting.')
+export const savedViewSchema = createSavedViewSchema.extend({
+  id: savedViewIdSchema, formId: formIdSchema, revision: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  createdAt: v.iso.datetime(), updatedAt: v.iso.datetime(),
+})
+export const savedViewsPageSchema = v.strictObject({ items: v.array(savedViewSchema), nextCursor: v.string().nullable() })
+export type CreateSavedView = v.infer<typeof createSavedViewSchema>
+export type PatchSavedView = v.infer<typeof patchSavedViewSchema>
+export type SavedView = v.infer<typeof savedViewSchema>
+export type SavedViewVisibility = v.infer<typeof savedViewVisibilitySchema>

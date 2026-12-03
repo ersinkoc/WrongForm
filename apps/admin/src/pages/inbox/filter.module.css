@@ -1,0 +1,3 @@
+.editor.editor {
+  inline-size: min(44rem, calc(100% - 1.5rem));
+}

@@ -4,6 +4,7 @@ import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInp
 import { checkStructural, formVersionDiffSchema, migrateSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
+import type { CreateSavedView, PatchSavedView } from '@wrongform/schema/inbox'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
@@ -35,8 +36,13 @@ export { localeDirection } from '@wrongform/schema'
 
 export type { Query, QueryField, Cond } from '@wrongform/schema/query'
 export type {
-  QueryKind, SubmissionAttachment, SubmissionDetail, SubmissionEvent, SubmissionListItem, SubmissionQueryField, SubmissionSummary, SubmissionsPage,
+  CreateSavedView, PatchSavedView, SavedView, SavedViewVisibility, QueryKind, SubmissionAttachment, SubmissionDetail, SubmissionEvent, SubmissionListItem, SubmissionQueryField, SubmissionSummary, SubmissionsPage,
 } from '@wrongform/schema/inbox'
+
+export async function parseSubmissionFilter(input: unknown) {
+  const { conditionSchema } = await import('@wrongform/schema/query')
+  return conditionSchema.safeParse(input).data
+}
 
 export function readFormJson(source: string): FormSchema | undefined {
   let raw: unknown
@@ -260,6 +266,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
 
   const resource = (collection: string, id: string) => `${collection}/${encodeURIComponent(id)}`
   const formMedia = (formId: string) => `${resource('/forms', formId)}/media`
+  const savedViews = (formId: string) => `${resource('/forms', formId)}/views`
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
   const grants = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/grants`
   const platformTenants = '/api/platform/v1/tenants'
@@ -356,15 +363,32 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const path = `${formMedia(formId)}/${encodeURIComponent(fileId)}/url`
       return openPrivateFile(send(path, 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
     },
-    async submissions(formId: string, view: Query = {}, cursor?: string | null, signal?: AbortSignal) {
+    async submissions(formId: string, view: Query = {}, cursor?: string | null, signal?: AbortSignal, savedViewId?: string) {
       const query = new URLSearchParams()
       if (view.filter) query.set('filter', JSON.stringify(view.filter))
       if (view.sort) query.set('sort', JSON.stringify(view.sort))
       if (view.columns) query.set('columns', JSON.stringify(view.columns))
       if (cursor) query.set('cursor', cursor)
+      if (savedViewId) query.set('view', savedViewId)
       const path = `${resource('/forms', formId)}/submissions${query.size ? '?' + query : ''}`
       const { submissionsPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(path, 'GET', undefined, signal), submissionsPageSchema)
+    },
+    async savedViews(formId: string, cursor?: string | null, signal?: AbortSignal) {
+      const { savedViewsPageSchema } = await import('@wrongform/schema/inbox')
+      return json(send(withCursor(savedViews(formId), cursor), 'GET', undefined, signal), savedViewsPageSchema)
+    },
+    async savedView(formId: string, id: string, signal?: AbortSignal) {
+      const { savedViewSchema } = await import('@wrongform/schema/inbox')
+      return revision(send(resource(savedViews(formId), id), 'GET', undefined, signal), savedViewSchema)
+    },
+    async createSavedView(formId: string, input: CreateSavedView, key: string, signal?: AbortSignal) {
+      const { savedViewSchema } = await import('@wrongform/schema/inbox')
+      return revision(send(savedViews(formId), 'POST', input, signal, { headers: { 'Idempotency-Key': key } }), savedViewSchema)
+    },
+    async updateSavedView(formId: string, id: string, input: PatchSavedView, etag: string, signal?: AbortSignal) {
+      const { savedViewSchema } = await import('@wrongform/schema/inbox')
+      return update(resource(savedViews(formId), id), savedViewSchema, input, etag, signal)
     },
     async submission(id: string, eventsCursor?: string | null, signal?: AbortSignal) {
       const { submissionDetailSchema } = await import('@wrongform/schema/inbox')

@@ -290,7 +290,7 @@ test('reads tenant-scoped inbox pages with JSON filters and a separate event cur
   const when = '2026-03-16T12:15:00Z'
   const summary = { id, formId, versionId, version: 1, number: 2, status: 'new', createdAt: when, updatedAt: when,
     assigneeId: null, tags: [], respondentEmail: null }
-  const listing = { form: { id: formId, title: 'Requests', statuses: [] }, fields: [{ field: 'status', kind: 'text' }], nextCursor: null,
+  const listing = { form: { id: formId, title: 'Requests', workspaceId: newId('ws'), statuses: [] }, fields: [{ field: 'status', kind: 'text' }], nextCursor: null,
     items: [{ ...summary, meta: { locale: 'en', country: null, device: null, source: 'web' }, cells: {}, truncatedColumns: [] }] }
   const detail = { ...summary, meta: { source: 'web' }, values: { title: 'Request' }, files: [], events: [],
     nextEventCursor: null, publication: { id: versionId, version: 1, schema: emptySchema('en'), pluginLock: {} } }
@@ -323,4 +323,24 @@ test('uses tenant scope for an attachment grant and omits credentials when openi
   expect(fetch.mock.calls[0]?.[0]).toBe('/api/v1/files/' + file + '/url?disposition=inline')
   expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('x-wf-tenant')).toBe('tnt_fixture')
   expect(fetch.mock.calls[1]).toEqual([url, { credentials: 'omit', cache: 'no-store', redirect: 'error', signal }])
+})
+
+test('saves and revises a response view with the supplied idempotency key and ETag', async () => {
+  const formId = newId('frm')
+  const id = newId('svw')
+  const at = '2026-03-16T12:15:00Z'
+  const view = { id, formId, name: 'My requests', visibility: 'personal', query: {}, revision: 1, createdAt: at, updatedAt: at }
+  const changed = { ...view, name: 'Team requests', visibility: 'shared', revision: 2 }
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json(view, { status: 201, headers: { etag: '"first"' } }))
+    .mockResolvedValueOnce(Response.json(changed, { headers: { etag: '"second"' } }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture' })
+  const created = await client.createSavedView(formId, { name: 'My requests', visibility: 'personal', query: {} }, 'create-view')
+  const updated = await client.updateSavedView(formId, id, { name: 'Team requests', visibility: 'shared' }, created.etag)
+  expect(created.value).toEqual(view)
+  expect(updated).toEqual({ value: changed, etag: '"second"' })
+  expect(fetch.mock.calls[0]?.[0]).toBe('/api/v1/forms/' + formId + '/views')
+  expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('idempotency-key')).toBe('create-view')
+  expect(fetch.mock.calls[1]?.[0]).toBe('/api/v1/forms/' + formId + '/views/' + id)
+  expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get('if-match')).toBe('"first"')
 })

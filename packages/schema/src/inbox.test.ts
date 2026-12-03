@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { emptySchema } from './empty-schema.js'
 import { newId } from './ids.js'
-import { submissionDetailSchema, submissionsPageSchema } from './inbox.js'
+import { patchSavedViewSchema, savedViewsPageSchema, submissionDetailSchema, submissionsPageSchema } from './inbox.js'
 
 const formId = newId('frm')
 const versionId = newId('fv')
@@ -13,7 +13,7 @@ const schema = emptySchema('tr')
 
 test('validates inbox columns, publication and paginated event data', () => {
   const listed = {
-    form: { id: formId, title: 'Talepler', statuses: schema.settings.statuses }, fields: [{ field: 'status', kind: 'text' }], nextCursor: null,
+    form: { id: formId, title: 'Talepler', workspaceId: newId('ws'), statuses: schema.settings.statuses }, fields: [{ field: 'status', kind: 'text' }], nextCursor: null,
     items: [{ ...summary, meta: { locale: 'tr', country: null, source: 'web', device: null }, cells: {}, truncatedColumns: [] }],
   }
   expect(submissionsPageSchema.parse(listed)).toEqual(listed)
@@ -23,4 +23,12 @@ test('validates inbox columns, publication and paginated event data', () => {
     files: [{ fileId: newId('fil'), name: 'Report.pdf', mime: 'application/pdf', status: 'quarantined', size: 56 }] }
   expect(submissionDetailSchema.parse(detail)).toEqual(detail)
   expect(submissionDetailSchema.safeParse({ ...detail, files: [{ ...detail.files[0], status: 'uploading' }] }).success).toBe(false)
+})
+
+test('validates saved view revisions and permits explicit empty column selection', () => {
+  const view = { id: newId('svw'), formId, name: 'My requests', visibility: 'personal', query: { columns: [] },
+    revision: 1, createdAt: at, updatedAt: at }
+  expect(savedViewsPageSchema.parse({ items: [view], nextCursor: null })).toEqual({ items: [view], nextCursor: null })
+  expect(patchSavedViewSchema.safeParse({}).success).toBe(false)
+  expect(patchSavedViewSchema.parse({ visibility: 'shared' })).toEqual({ visibility: 'shared' })
 })
