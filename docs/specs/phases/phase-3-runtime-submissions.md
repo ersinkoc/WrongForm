@@ -205,6 +205,7 @@ interface ExportFormatDef {
 - XLSX sayfası isteğe bağlı `date` ve `datetime` kolon biçimlerini uygular. Tarih-saat UTC olarak kaydedilir. Sayılar ve onay değerleri tipli hücrelerdir. Excel'in sayı kesinliğini aşan değerler metin olarak korunur. Paylaşılan metin sözlüğü sınırlıdır. Ek tablolar, XLSX içinde ek sayfalara ve CSV arşivinde `tables/` dosyalarına yazılır. Bkz. [ADR 0431](../../adr/0431-streamed-xlsx-tables.md).
 - Repeat satırları kendi yayınındaki anahtar ve 1 tabanlı öğe yolu ile eşlenir. `rows` kipinde her öğe kendi satırına gider. `tables` kipinde her repeat kendi tablosunda yanıt kimliği ve sıra bilgisiyle yazılır. Bkz. [ADR 0434](../../adr/0434-repeat-export-projections.md).
 - Akış (streaming): satırlar 1.000’lik sayfalarla artan yanıt numarasından okunur. Repeat tabloları bir salt okunur tenant anlık görüntüsünü paylaşır. Bellek kullanımı satır sayısından bağımsızdır. Bkz. [ADR 0436](../../adr/0436-export-read-snapshot.md).
+- Biçim eklentisi aynı tenant için etkin olmalıdır. Çıktı özel geçici dosyada tamamlanır, uzunluğu ölçülür ve veritabanı okuması kapandıktan sonra SHA-256 hesabıyla özel depoya akar. Bkz. [ADR 0437](../../adr/0437-private-export-staging.md).
 - Büyük export'lar iş olarak çalışır, sonuç `files` (`owner_type = 'export'`, 7 gün), hazır olunca uygulama içi bildirim + e-posta. `export.row` hook'u.
 - Zamanlanmış export: `exports.schedule = { cron, recipients, format, query }`.
 
@@ -1446,10 +1447,25 @@ interface ThemeTokens {
 
 ### P3-T10c2b2 — Dosya yazımı ve tekrar güvenli export işi
 - [ ] Durum
-- Bağımlılık: P3-T10c2b1
+- Bağımlılık: P3-T10c2b2a, P3-T10c2b2b
 - Referans: §2.9, `06 §6`, `07 §4.6`
 - Dosyalar: export servisleri, iş birleştirme ve PostgreSQL iş senaryoları
 - Kabul kriterleri: Güncel yetkiyle başlayan iş, seçilen biçimi özel dosyada tamamlar. İşin ilerlemesi görünür, hata önceki başarıyı ezmez, güncel yetkisi kaldırılan sonuç açılmaz.
+
+### P3-T10c2b2a — Özel dosya üretimi
+- [x] Durum
+- Bağımlılık: P3-T10c2b1
+- Referans: §2.9, ADR 0437
+- Dosyalar: `apps/server/src/services/exports/*`, özel akış ve PostgreSQL senaryosu
+- Kabul kriterleri: Etkin tenant biçimi seçilen satırları diske yazar. Boyut ve SHA-256 ölçülür. Depo aktarımı okuma işlemi kapanınca başlar. İptal ve yazıcı hatası özel hazırlık dosyasını kaldırır.
+- Doğrulama: Üç özel hazırlık testi boyut, SHA-256, hata ve iptali sınadı. Gerçek PostgreSQL ve yerel depo senaryosu, eklentiyi tenant kapsamından seçti ve özel dosya aktarımının okuma işlemi kapandıktan sonra başladığını doğruladı. `pnpm verify --maxWorkers=2` 2033 başarılı, 224 isteğe bağlı test atlandı.
+
+### P3-T10c2b2b — Kuyruk, dosya eki ve durum birleştirme
+- [ ] Durum
+- Bağımlılık: P3-T10c2b2a
+- Referans: §2.9, `06 §5, §6`, `07 §4.6`
+- Dosyalar: export servisleri, iş yapılandırması, çekirdek biçim dağıtımı ve PostgreSQL senaryoları
+- Kabul kriterleri: İş yalnız güncel yetkiyle çalışır. Onaylı yanıt ekleri arşive akabilir, hook'a proje çıktısı verilir. Yarışan iş tek dosyayı bağlar. İlerleme takip edilir ve tamamlanma olayı dosyayla aynı işlemde yazılır.
 
 ### P3-T10c2c — Export uçları, bildirim ve gelen kutusu denetimleri
 - [ ] Durum

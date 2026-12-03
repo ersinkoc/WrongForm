@@ -1,5 +1,10 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createRegistryCatalog, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { prepareExportSelection } from '@wrongform/server'
+import type { DatabasePools } from '@wrongform/kernel'
+import { createLocalStorage, prepareExportSelection, renderResponseExport } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -34,7 +39,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports repeatable res
       FROM generate_series(1,1003) i`, [tenantId, formId, original])
     const input = { tenantId, formId, workspaceId: form.workspaceId, versionId: current, latestNumber: 1002, locale: 'en',
       query: { columns: ['number', 'values.title'], filter: { field: 'status', op: 'eq', value: 'new' } } } as const
-    const kernel = { registries: createRegistryCatalog(() => new Set()) }
+    const kernel = { registries: createRegistryCatalog(() => new Set()), isCurrentPlugin: (id: string, candidate: string | null) =>
+      id === 'exports-core' && candidate === 'fixture-writer' }
     const lastId = 'sub_' + '1002'.padStart(26, '0')
     await database.withTenant(tenantId, async tx => {
       expect((await tx.query('SHOW transaction_isolation'))[0]?.transaction_isolation).toBe('repeatable read')
@@ -66,5 +72,43 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports repeatable res
       const fresh = await prepareExportSelection(tx, kernel, { ...input, ids: [lastId] })
       expect((await fresh.rows[Symbol.asyncIterator]().next()).done).toBe(true)
     }, { snapshot: true })
+
+    const root = await mkdtemp(join(tmpdir(), 'wrongform-export-pg-test-'))
+    try {
+      let snapshotOpen = false
+      const measuredDatabase: Pick<DatabasePools, 'withTenant'> = {
+        async withTenant(id, run, options) {
+          snapshotOpen = true
+          try { return await database.withTenant(id, run, options) } finally { snapshotOpen = false }
+        },
+      }
+      const privateStorage = createLocalStorage(root)
+      const driver = { ...privateStorage, put: (...args: Parameters<typeof privateStorage.put>) => {
+        expect(snapshotOpen).toBe(false)
+        return privateStorage.put(...args)
+      } }
+      kernel.registries.exports.register('exports-core', {
+        name: 'csv', label: { en: 'CSV' }, mime: 'text/csv', extension: 'csv', async write({ rows }, out) {
+          expect(snapshotOpen).toBe(true)
+          const writer = out.getWriter()
+          const encoder = new TextEncoder()
+          try {
+            for await (const row of rows) await writer.write(encoder.encode(`${row.number},${row['values.title']}\r\n`))
+            await writer.close()
+          } finally { writer.releaseLock() }
+        },
+      })
+      const options = { ...input, latestNumber: 1, format: 'csv', signal: new AbortController().signal,
+        storageKey: `t/${tenantId}/2026/12/${newId('fil')}` }
+      await expect(renderResponseExport(measuredDatabase, kernel, driver, options)).rejects.toMatchObject({ code: 'plugin.unavailable' })
+      await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+        VALUES ('exports-core', '0.1.0', 'core', '{}', 'installed', 'fixture-writer')`)
+      await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'exports-core',true)", [tenantId])
+      const csv = '1,Title 1\r\n'
+      await expect(renderResponseExport(measuredDatabase, kernel, driver, options)).resolves.toEqual({
+        size: Buffer.byteLength(csv), sha256: createHash('sha256').update(csv).digest('hex'), rowCount: 1, mime: 'text/csv', extension: 'csv',
+      })
+      expect(await new Response(await driver.get(options.storageKey)).text()).toBe(csv)
+    } finally { await rm(root, { recursive: true, force: true }) }
   })
 })

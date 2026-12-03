@@ -106,3 +106,4 @@ export { createDatasetRowRoutes } from './services/datasets/rows.js'
 export { searchDatasetRows } from './services/datasets/search.js'
 
 export { prepareExportSelection } from './services/exports/response-selection.js'
+export { renderResponseExport } from './services/exports/render-output.js'
