@@ -1,0 +1,127 @@
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
+import { v } from '@oxog/vld'
+import { chromium, expect } from '@playwright/test'
+import { verifyWebhook } from '@wrongform/sdk'
+import type { WrongformClient } from '@wrongform/sdk'
+import { fillCompanyApplication, receiveMessage } from './company-form.e2e.ts'
+import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
+import { withCompanyInstallation } from './company-installation.e2e.ts'
+
+type Applicants = Awaited<ReturnType<typeof fillCompanyApplication>>
+type Installation = Parameters<Parameters<typeof withCompanyInstallation>[0]>[0]
+const delivery = v.object({ body: v.string(), timestamp: v.string(), signature: v.string(), webhook: v.string() })
+const event = v.object({ type: v.string(), subject: v.object({ type: v.string(), id: v.string() }) })
+
+async function awaitEvidence<Result>(read: () => Result | undefined | Promise<Result | undefined>) {
+  for (let attempt = 0; attempt < 75; attempt++) {
+    const result = await read()
+    if (result !== undefined) return result
+    await pause(500)
+  }
+  throw new Error('The requested delivery or export did not finish in time')
+}
+
+async function confirmWebhook(fixture: Installation, hookId: string, secret: string, ids: readonly string[]) {
+  const receive = await awaitEvidence(() => {
+    const candidates = fixture.webhookLog().trim().split('\n').filter(Boolean).map(line => delivery.parse(JSON.parse(line)))
+      .filter(item => item.webhook === hookId)
+      .map(item => ({ ...item, event: event.parse(JSON.parse(item.body)) }))
+      .filter(item => ids.includes(item.event.subject.id))
+    return new Set(candidates.map(item => item.event.subject.id)).size === ids.length ? candidates : undefined
+  })
+  expect(receive).toHaveLength(ids.length)
+  for (const item of receive) {
+    expect(item.event).toMatchObject({ type: 'submission.created', subject: { type: 'submission' } })
+    expect(await verifyWebhook(item.body, { 'WF-Timestamp': item.timestamp, 'WF-Signature': item.signature }, secret)).toBe(true)
+  }
+}
+
+async function confirmInbox(fixture: Installation, formId: string, { desktop, mobile }: Applicants) {
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'tr-TR' })
+    await context.addCookies([...fixture.browserCookies])
+    await context.addInitScript(() => localStorage.setItem('wrongform.language', 'tr'))
+    const page = await context.newPage()
+    expect((await page.goto(new URL('/admin/forms/' + formId + '/submissions', fixture.origin).href))?.status()).toBe(200)
+    const desktopRow = page.getByRole('button', { name: 'Yanıt ' + desktop.number, exact: true })
+    const mobileRow = page.getByRole('button', { name: 'Yanıt ' + mobile.number, exact: true })
+    await expect(desktopRow).toBeVisible()
+    await expect(mobileRow).toBeVisible()
+    await page.getByRole('button', { name: 'Filtreler', exact: true }).click()
+    const filters = page.getByRole('dialog', { name: 'Filtreler', exact: true })
+    await filters.getByRole('button', { name: 'Koşul ekle', exact: true }).click()
+    await filters.getByRole('combobox', { name: 'Alan', exact: true }).click()
+    await page.getByRole('option', { name: 'Yanıt', exact: true }).click()
+    await filters.getByRole('spinbutton', { name: 'Değer', exact: true }).fill(String(desktop.number))
+    await filters.getByRole('button', { name: 'Filtreleri uygula', exact: true }).click()
+    await expect(mobileRow).toHaveCount(0)
+    await expect(desktopRow).toBeVisible()
+    const [desktopDetail, mobileDetail] = await Promise.all([fixture.client.submission(desktop.submissionId), fixture.client.submission(mobile.submissionId)])
+    expect(desktopDetail.values).toMatchObject({ experience: 'yes', jobs: [{ company: 'Örnek Şirket', position: 'Tasarımcı' }] })
+    expect(mobileDetail.values).toMatchObject({ experience: 'none' })
+    expect(mobileDetail.values.jobs).toBeUndefined()
+    for (const detail of [desktopDetail, mobileDetail]) {
+      expect(detail.values.cv).toMatchObject([{ name: 'ornek-cv.pdf', mime: 'application/pdf' }])
+    }
+  } finally { await browser.close() }
+}
+
+async function confirmWorkbook(client: WrongformClient, formId: string, { desktop, mobile }: Applicants) {
+  const { id } = await client.createResponseExport(formId, {
+    format: 'xlsx', ids: [desktop.submissionId, mobile.submissionId], columns: ['number', 'values.experience'],
+  }, randomUUID())
+  const job = await awaitEvidence(async () => {
+    const current = await client.responseExport(id)
+    expect(current.status).not.toBe('failed')
+    return current.status === 'ready' ? current : undefined
+  })
+  expect(job.rowCount).toBe(2)
+  const response = await client.downloadResponseExport(id)
+  expect(response.status).toBe(200)
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-company-xlsx-'))
+  try {
+    const workbook = join(directory, 'responses.xlsx')
+    await writeFile(workbook, Buffer.from(await response.arrayBuffer()), { mode: 0o600 })
+    const sheet = execFileSync('unzip', ['-p', workbook, 'xl/worksheets/sheet1.xml'], { encoding: 'utf8' })
+    const strings = execFileSync('unzip', ['-p', workbook, 'xl/sharedStrings.xml'], { encoding: 'utf8' })
+    const cells = [...strings.matchAll(/<si><t[^>]*>([^<]*)<\/t><\/si>/gu)].map(match => match[1])
+    const rows = [...sheet.matchAll(/<row r="([23])"><c r="A\1"><v>([0-9]+)<\/v><\/c><c r="B\1" t="s"><v>([0-9]+)<\/v><\/c><\/row>/gu)]
+      .map(match => [Number(match[2]), cells[Number(match[3])]])
+    expect(rows).toEqual([[desktop.number, 'yes'], [mobile.number, 'none']])
+  } finally { await rm(directory, { recursive: true, force: true }) }
+}
+
+const runs = Number(process.argv[2] ?? '1')
+if (!Number.isSafeInteger(runs) || runs < 1) throw new RangeError('Expected a positive number of company application runs')
+await withCompanyInstallation(async fixture => {
+  const { value: template } = await fixture.client.form(fixture.sampleFormId)
+  const form = await fixture.client.createImportedForm({ title: companyApplicationTitle, workspaceId: template.workspaceId, schema: companyApplication },
+    randomUUID())
+  await fixture.request(`/forms/${form.id}/publish`, 'POST', { expectedDraftRev: form.draftRev }, undefined,
+    { headers: { 'Idempotency-Key': randomUUID() } })
+  const created = await fixture.client.createWebhook({ name: 'Company application fixture', url: fixture.webhookUrl,
+    events: ['submission.created'], formIds: [form.id] }, randomUUID())
+  const { webhook, secret } = created.value
+  await fixture.client.updateWebhook(webhook.id, { status: 'active' }, created.etag)
+  const publicForm = new URL(`/f/${fixture.tenant}/${form.slug}?lang=tr`, fixture.origin)
+  for (let run = 1; run <= runs; run++) {
+    const applicants = await fillCompanyApplication(publicForm, fixture.mailpit)
+    const responses = [applicants.desktop, applicants.mobile]
+    await Promise.all([
+      confirmWebhook(fixture, webhook.id, secret, responses.map(response => response.submissionId)),
+      confirmInbox(fixture, form.id, applicants),
+      confirmWorkbook(fixture.client, form.id, applicants),
+      ...responses.map(async response => {
+        const receipt = await receiveMessage(fixture.mailpit, response.email, companyApplicationTitle + ' · Yanıtınız alındı')
+        expect(receipt).toContain('Yanıt numarası: ' + response.number)
+      }),
+    ])
+    process.stdout.write(JSON.stringify({ run, responses: 2, webhook: 2, receipts: 2, xlsx: 2 }) + '\n')
+  }
+})

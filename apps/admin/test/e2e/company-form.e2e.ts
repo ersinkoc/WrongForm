@@ -22,7 +22,7 @@ function applicant(label: string): Applicant {
   return { name: `${label} ${marker}`, email: `company-application-${marker}@example.test` }
 }
 
-async function receiveMessage(mailpit: URL, recipient: string, subject: string) {
+export async function receiveMessage(mailpit: URL, recipient: string, subject: string) {
   const search = new URL('/api/v1/search', mailpit)
   search.searchParams.set('query', 'to:' + recipient)
   for (let attempt = 0; attempt < 75; attempt++) {

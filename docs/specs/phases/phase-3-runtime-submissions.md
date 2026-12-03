@@ -2553,6 +2553,7 @@ interface ThemeTokens {
 - Dosyalar: `apps/admin/test/e2e/company-form.e2e.ts`
 - İş: Gerçekçi "İş başvurusu" formu (4 sayfa, dallanma, repeat ile deneyimler, CV dosyası, TCKN, il/ilçe, KVKK onayı, e-posta doğrulama) → public URL'den mobil ve masaüstü doldurma (biri yarıda bırakıp resume linkiyle devam ederek) → inbox'ta görünme, filtreleme → webhook alıcısına teslim → alındı e-postası → XLSX export.
 - Kabul kriterleri: Senaryo 10 koşuda kararlı.
+- Senaryo doğrulaması: P3-T20c kapsamında 10 tam koşu başarılı. Çıkış kapısında P3-T01…P3-T19 önkoşulları ayrıca denetlenir.
 
 ### P3-T20a — Yayımlanabilir iş başvurusu test formunu hazırla
 - [x] Durum
@@ -2571,11 +2572,13 @@ interface ThemeTokens {
 - Doğrulama: Düzeltme öncesi mobil tıklama sırasında devam düğmesi 92 piksel yer değiştirdi. Üretim imajında iki ardışık Playwright koşusu, ilk tıklama, e-posta bağlantısına açık onay, yeni 390 piksel mobil oturumda taslak ve masaüstü deneyim dalı dahil dört başvuruyu CV ile kaydetti. `pnpm verify --maxWorkers=2` 2082 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T20c — Gelen kutusu, teslim ve XLSX zincirini doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T20b, P3-T08e2a, P3-T10, P3-T11, P3-T12
-- Referans: §4, ADR 0468
-- Dosyalar: `apps/admin/test/e2e/company-form.e2e.ts`
-- Kabul kriterleri: İki başvuru gelen kutusunda ayırt edilir ve filtrelenir. Webhook imzalı olay teslim eder, Mailpit alındıyı gösterir ve indirilen XLSX doğru yanıtları kapsar.
+- Referans: §4, `07 §5`, ADR 0468, ADR 0470
+- Dosyalar: `apps/admin/test/e2e/company-*.e2e.ts` ve test webhook alıcısı
+- Kabul kriterleri: Ayrı Compose kurulumunda iki başvuru gelen kutusunda ayırt edilir ve filtrelenir. HTTPS alıcısı iki imzalı olay alır, Mailpit iki alındıyı gösterir ve indirilen XLSX doğru iki yanıtı kapsar.
+- Prova: SDK derlemesinden sonra `node apps/admin/test/e2e/company-delivery.e2e.ts 10` art arda on koşu çalıştırır. Mevcut yerel imaj `WRONGFORM_IMAGE` ile seçilebilir.
+- Doğrulama: Ayrı Docker kurulumunda 10 ardışık tam koşu geçti. 20 gerçek gönderi ve iki tarayıcı yolu, 20 geçerli HTTPS webhook imzası, 20 Mailpit alındısı ve 10 XLSX çıktısı doğrulandı. Her çıktı beklenen yanıt numarası ve dal değerini içerdi. `pnpm verify --maxWorkers=2` 2082 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T21 — Faz 3 tabloları için PostgreSQL izolasyon kapısı
 - [x] Durum
