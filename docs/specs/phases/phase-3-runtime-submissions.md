@@ -141,7 +141,7 @@ interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stre
 - Yeni yüklemeler kurulumdaki varsayılan sürücüye gider. Önceki aktarım ve dosyalar kayıtlı sürücüsünden açılır. Bkz. [ADR 0355](../../adr/0355-installation-file-storage-selection.md).
 - **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`. Dolduran, geçerli taslak oturumundaki kendi `clean` ekine bağlantı alabilir. Yönetim API’si gönderiye atanmış ek için formun arşivlenmemiş çalışma alanında `submissions:read` arar. İmzalı uygulama adresi her erişimde etkin tenantı, dosyanın güncel durumunu ve depodaki boyutunu denetler.
 - Form editörünün içerik görseli ve çizim artalanı, formun çalışma alanına ait 8 MiB sınırındaki özel PNG, JPEG ve WebP dosyalarıdır. Yayın erişimi sürüme sabitlenir. Bkz. [ADR 0350](../../adr/0350-workspace-form-media.md).
-- `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
+- `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir. Tarama reddinde `file.rejected` oluşur. Güncel sahip aynı tenant'ın kalıcı yanıtıysa zaman çizelgesine aynı işlemde sistem aktörü ve dosya kimliğiyle `file_rejected` eklenir.
 - Temizlik: Kalıcı kopyası onaylanan aktarımın geçici nesnesi kaldırılır. Ayrı ve varsayılan kapalı sahipsiz dosya işi, hem yükleme hem ilk oturum için 24 saat eşiği uygular. Bkz. [ADR 0342](../../adr/0342-private-upload-retention.md).
 - `antivirus-clamav`: clamd `INSTREAM` protokolünün kendi implementasyonu (TCP), 30 sn zaman aşımı; tarayıcı erişilemezse dosya `quarantined` kalır ve iş yeniden denenir. Bkz. [ADR 0356](../../adr/0356-clamav-instream-transport.md).
 - Tarama için ayrılan kayıt `scan.state=pending` işaretiyle özel kalır. Çekirdek tüketici dosyanın kayıtlı deposundan akış, boyut ve SHA-256 doğrular. Sonuç ve dosya olayı aynı işlemde saklanır. Bkz. [ADR 0357](../../adr/0357-file-scan-outbox.md).
@@ -979,7 +979,7 @@ interface ThemeTokens {
 - Doğrulama: 34 hedef test, 1.770 genel test ve SDK API raporu geçti. PostgreSQL testi her iki süre eşiğini, kalıcı sahipliği, ertelenmiş yabancı anahtarı ve kapalı varsayılanı kapsar.
 
 ### P3-T06 — `antivirus-clamav`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T05, P3-T06a, P3-T06b, P3-T06c, P3-T06d
 - Referans: §2.6
 - Dosyalar: `plugins/antivirus-clamav/*`, `deploy/docker-compose.yml` (opsiyonel clamav servisi)
@@ -1025,10 +1025,11 @@ interface ThemeTokens {
 - Doğrulama: Gerçek ClamAV 1.4.7 ve PostgreSQL iş kuyruğu bağlantı kesintisini, yeniden denemeyi, temiz indirmeyi ve EICAR reddini sınadı. 11 yapılandırma testi, 1.809 genel test, SDK API raporu ve varsayılan Compose tarayıcı kurulumu geçti.
 
 ### P3-T06d — Reddedilen ekin gönderi zaman çizelgesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T06b, P3-T07
 - Referans: §2.6, `03 §6`, ADR 0357
 - Kabul kriterleri: Karantinadaki dosya gönderiye atanmışsa tarama reddi, dosya durumuyla birlikte gönderiye `file_rejected` olayı yazar.
+- Doğrulama: 12 PostgreSQL yükleme testi ve genel doğrulama geçti. Tarama sürerken gönderiye atanan dosyanın güncel sahibi ve tek zaman çizelgesi olayı doğrulandı.
 
 ### P3-T07 — Submit hattı
 - [x] Durum

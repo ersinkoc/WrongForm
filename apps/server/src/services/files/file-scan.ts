@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
+import { newId } from '@wrongform/kernel'
 import type { ClamAvScan, EventConsumers, SqlExecutor } from '@wrongform/kernel'
 import { respondentFileIdSchema } from './tus-protocol.js'
 import { uploadStorageFor, type UploadStorageSelection } from './upload-records.js'
@@ -85,7 +86,15 @@ export function registerFileScan({ consumers, storage, scan }: {
       RETURNING owner_type AS "ownerType", owner_id AS "ownerId", mime, size::float8 AS size
     `, [tenantId, id, file.adapter, file.storageKey, file.size, file.sha256, status, record])
     if (!saved) return
+    const owner = fileOwner.parse(saved)
     if (result.clean) await retirePreviousCapture(transaction, tenantId, id)
-    await transaction.emit(result.clean ? 'file.accepted' : 'file.rejected', fileOwner.parse(saved), { subject })
+    else if (owner.ownerType === 'submission') {
+      await transaction.query(`
+        INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, data, created_at)
+        SELECT $3, tenant_id, id, 'file_rejected', '{"type":"system","id":null}', $4::jsonb, $5
+        FROM core.submissions WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, owner.ownerId, newId('evt'), { fileId: id }, now])
+    }
+    await transaction.emit(result.clean ? 'file.accepted' : 'file.rejected', owner, { subject })
   })
 }

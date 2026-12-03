@@ -224,6 +224,54 @@ test.runIf(databaseEnabled)('keeps scan failures private and commits terminal fi
     expect(await result(mediaState.file.fileId)).toMatchObject({ status: 'clean', scan: { state: 'clean' } })
   }, { scanFiles: true }))
 
+test.runIf(databaseEnabled)('records rejection on the response that acquired the attachment during scanning', { timeout: 20_000 }, () =>
+  withUploadFixture(false, async ({ app, kernel, pool, storage, database, tenantId, token, sessionId, formId }) => {
+    let scanning = () => {}
+    let release = () => {}
+    const started = new Promise<void>(resolve => { scanning = resolve })
+    const proceed = new Promise<void>(resolve => { release = resolve })
+    registerFileScan({ consumers: kernel.events.consumers, storage, async scan(stream) {
+      await new Response(stream).arrayBuffer()
+      scanning()
+      await proceed
+      return { clean: false, signature: 'Fixture-Detected' }
+    } })
+    const uploaded = await app.fetch(createRequest(token, 'attachment', 'fixture.txt', 'text/plain', Buffer.from('scan workflow fixture')))
+    expect(uploaded.status).toBe(201)
+    const fileId = uploaded.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing uploaded file')
+    const [queued] = await pool.query(`
+      SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'file.scan_requested' AND payload->'subject'->>'id' = $2
+    `, [tenantId, fileId])
+    const processor = new EventProcessor(kernel.events.outbox ?? expect.unreachable('Missing outbox'), kernel.events.consumers)
+    const payload = queued?.payload ?? expect.unreachable('Missing scan request')
+    const processing = processor.consume('core.scan-file', payload)
+    try {
+      await Promise.race([started, processing.then(() => { throw new Error('Expected scanning to wait') })])
+      const submissionId = newId('sub')
+      await database.withTenant(tenantId, async tx => {
+        await tx.query(`
+          INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, link_id, session_id, values, meta)
+          SELECT $4, tenant_id, form_id, form_version_id, 1, link_id, id, '{}', '{}' FROM core.respondent_sessions
+          WHERE tenant_id = $1 AND form_id = $2 AND id = $3
+        `, [tenantId, formId, sessionId, submissionId])
+        expect(await tx.query('SELECT file_id FROM core.attach_submitted_files($1,$2,$3,$4::text[])',
+          [tenantId, submissionId, sessionId, [fileId]])).toEqual([{ file_id: fileId }])
+      })
+      release()
+      await expect(processing).resolves.toBe('consumed')
+      await expect(processor.consume('core.scan-file', payload)).resolves.toBe('duplicate')
+      expect(await pool.query('SELECT status, owner_id FROM core.files WHERE tenant_id = $1 AND id = $2', [tenantId, fileId]))
+        .toEqual([{ status: 'rejected', owner_id: submissionId }])
+      expect(await pool.query('SELECT type, actor, data FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2',
+        [tenantId, submissionId])).toEqual([{ type: 'file_rejected', actor: { type: 'system', id: null }, data: { fileId } }])
+      expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'file.rejected' AND payload->'subject'->>'id' = $2",
+        [tenantId, fileId])).toHaveLength(1)
+    } finally {
+      release()
+      await processing.catch(() => undefined)
+    }
+  }, { scanFiles: true }))
+
 test.runIf(databaseEnabled)('preserves the previous capture until the replacement passes scanning', { timeout: 20_000 }, () =>
   withUploadFixture(false, async ({ app, kernel, pool, storage, tenantId, token }) => {
     let clean = true
