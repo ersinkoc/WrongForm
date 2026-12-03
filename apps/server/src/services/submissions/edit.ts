@@ -31,7 +31,8 @@ export function createSubmissionMetadataRoute(kernel: Pick<WrongformKernel, 'eve
       await setSubmissionQueryTimeout(tx)
       const workspaces = allowedFormWorkspaces(scope, 'submissions:edit')
       const [stored] = await tx.query(`
-        SELECT ${submissionMetadataColumns}, s.updated_at AS "updatedAt", f.id AS "formId", f.workspace_id AS "workspaceId",
+        SELECT ${submissionMetadataColumns}, s.updated_at AS "updatedAt", s.revision::text AS revision,
+          f.id AS "formId", f.workspace_id AS "workspaceId",
           f.current_version_id AS "versionId"
         FROM core.submissions s JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
         JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
@@ -60,6 +61,7 @@ export function createSubmissionMetadataRoute(kernel: Pick<WrongformKernel, 'eve
       }
       return changes.length ? writeSubmissionMetadata(tx, scope, formId, current, changes) : current
     })
-    return jsonResponse(submissionMetadataSchema.parse(result), 200, { 'Cache-Control': 'no-store', ETag: submissionTag(result) })
+    const { revision, ...representation } = result
+    return jsonResponse(submissionMetadataSchema.parse(representation), 200, { 'Cache-Control': 'no-store', ETag: submissionTag({ id, revision }) })
   })
 }

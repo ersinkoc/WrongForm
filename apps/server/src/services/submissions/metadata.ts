@@ -1,6 +1,5 @@
 import { v } from '@oxog/vld'
 import { submissionMetadataSchema } from '@wrongform/builder-core/query'
-import type { SubmissionMetadata } from '@wrongform/builder-core/query'
 import { newId, WfError } from '@wrongform/kernel'
 import type { OutboxTransaction, SqlExecutor } from '@wrongform/kernel'
 import type { FormScope } from '../forms/form-access.js'
@@ -9,7 +8,8 @@ import { eligibleSubmissionMembers } from './assignees.js'
 
 export const submissionMetadataColumns = 's.id, s.status, s.assignee_id AS "assigneeId", s.tags'
 export const submissionMetadataRow = submissionMetadataSchema.omit({ updatedAt: true })
-export const versionedSubmissionMetadataRow = submissionMetadataSchema.extend({ updatedAt: v.date() })
+export const submissionRevisionSchema = v.string().regex(/^[1-9][0-9]{0,18}$/u)
+export const versionedSubmissionMetadataRow = submissionMetadataSchema.extend({ updatedAt: v.date(), revision: submissionRevisionSchema })
 export type Metadata = v.infer<typeof submissionMetadataRow>
 export type MetadataChange =
   | { readonly type: 'status_changed'; readonly data: { readonly from: string; readonly to: string } }
@@ -28,8 +28,8 @@ export async function validateSubmissionAssignee(tx: SqlExecutor, tenantId: stri
   if (!eligible) throw new WfError(code, 'Choose a workspace member who can read responses')
 }
 
-export function submissionTag({ id, status, assigneeId, tags, updatedAt }: SubmissionMetadata) {
-  return recordTag(['submission', id, updatedAt, status, assigneeId, tags])
+export function submissionTag({ id, revision }: { readonly id: string; readonly revision: string }) {
+  return recordTag(['submission', id, revision])
 }
 
 export async function writeSubmissionMetadata(tx: OutboxTransaction, scope: FormScope, formId: string, row: Metadata, changes: readonly MetadataChange[]) {
@@ -43,7 +43,7 @@ export async function writeSubmissionMetadata(tx: OutboxTransaction, scope: Form
   }
   const [updated] = await tx.query(`
     UPDATE core.submissions SET status = $4, assignee_id = $5, tags = $6::text[], updated_at = clock_timestamp()
-    WHERE tenant_id = $1 AND form_id = $2 AND id = $3 AND deleted_at IS NULL RETURNING updated_at
+    WHERE tenant_id = $1 AND form_id = $2 AND id = $3 AND deleted_at IS NULL RETURNING updated_at, revision::text AS revision
   `, [scope.tenantId, formId, row.id, status, assigneeId, tags])
   if (!updated) throw new WfError('submissions.not_found', 'The response was not found')
   const updatedAt = v.date().parse(updated.updated_at)
@@ -55,5 +55,5 @@ export async function writeSubmissionMetadata(tx: OutboxTransaction, scope: Form
     `, [newId('evt'), scope.tenantId, row.id, type, actor, data, updatedAt])
     await tx.emit('submission.' + type, data, { subject: { type: 'submission', id: row.id } })
   }
-  return { id: row.id, status, assigneeId, tags, updatedAt: updatedAt.toISOString() }
+  return { id: row.id, status, assigneeId, tags, updatedAt: updatedAt.toISOString(), revision: submissionRevisionSchema.parse(updated.revision) }
 }

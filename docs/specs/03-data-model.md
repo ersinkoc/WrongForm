@@ -355,6 +355,7 @@ core.submissions (
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz, anonymized_at timestamptz,
   verified_email_hash text, verified_phone_hash text, -- tenant, form ve kanal kapsamlı HMAC
+  revision bigint NOT NULL DEFAULT 1,  -- yanıt güncellemesinde artar
   UNIQUE (form_id, number), UNIQUE (tenant_id, id), UNIQUE (edit_token_hash),
   FOREIGN KEY (tenant_id, form_id, form_version_id) REFERENCES core.form_versions (tenant_id, form_id, id),
   FOREIGN KEY (tenant_id, form_id, link_id) REFERENCES core.access_links (tenant_id, form_id, id),

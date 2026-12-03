@@ -498,7 +498,7 @@ Gelen kutusunun Dışa aktar penceresinde Programlar sekmesi, geçerli filtreyle
 
 Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, metadata, ek durumları ve zaman çizelgesiyle döner. `limit` ve `cursor` olay sayfasına uygulanır. Sonraki olay sayfası `nextEventCursor` ile alınır. Dosya bağlantısı mevcut imzalı bağlantı ucundan istenir. Bkz. [ADR 0373](../adr/0373-submission-detail-snapshot.md).
 
-Yanıt ayrıntısı `ETag` döndürür. Tekil metadata PATCH güncel `If-Match` ile `{ id, status, assigneeId, tags, updatedAt }` ve yeni `ETag` döndürür. Atama için `null` atamayı kaldırır. `tags` alanı benzersiz etiketlerin tamamını taşır. Değişiklik olmadan aynı revizyon döner. Bkz. [ADR 0448](../adr/0448-single-response-metadata.md).
+Yanıt ayrıntısı satırın kalıcı revizyonuna bağlı `ETag` döndürür. Bkz. [ADR 0451](../adr/0451-response-revision-counter.md). Tekil metadata PATCH güncel `If-Match` ile `{ id, status, assigneeId, tags, updatedAt }` ve yeni `ETag` döndürür. Atama için `null` atamayı kaldırır. `tags` alanı benzersiz etiketlerin tamamını taşır. Değişiklik olmadan aynı revizyon döner. Bkz. [ADR 0448](../adr/0448-single-response-metadata.md).
 
 Gelen kutusunun yanıt ayrıntısındaki Yanıt ayarları sekmesi çalışma alanında düzenleme izni olan kullanıcıya açılır. Durum, atama ve etiketler aynı kayıtta değiştirilebilir. Başarılı kayıt listeyi ve işlem geçmişini yeniler. Bkz. [ADR 0449](../adr/0449-response-metadata-controls.md).
 

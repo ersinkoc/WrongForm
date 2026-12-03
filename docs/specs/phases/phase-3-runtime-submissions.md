@@ -1313,7 +1313,7 @@ interface ThemeTokens {
 
 ### P3-T09 — Admin düzenlemesi, düzeltme isteği, respondent düzenleme
 - [ ] Durum
-- Bağımlılık: P3-T08, P3-T09a1, P3-T09a1b
+- Bağımlılık: P3-T08, P3-T09a1, P3-T09a1b, P3-T09a2a
 - Referans: §2.8
 - Dosyalar: `apps/server/src/services/submissions/{edit,request-changes}.ts`, `apps/runtime/src/edit-mode.tsx`
 - İş: düzenleme uçları, değişiklik olayları, düzeltme isteği akışı ve e-postası, `/e/:token` runtime modu, düzenleme penceresi.
@@ -1334,6 +1334,14 @@ interface ThemeTokens {
 - Dosyalar: gelen kutusu çekmecesi, atama araması, çeviriler ve tarayıcı senaryosu
 - Kabul kriterleri: Düzenleme izni olan kişi güncel durum, atama ve etiketleri açık ayrıntıdan kaydeder. Eski revizyon hatasında tekrar yükleyebilir. Liste ve zaman çizelgesi güncellenir.
 - Doğrulama: Dört Chromium senaryosu geçti. Canlı 390 piksel Türkçe önizlemede ayrı demo yanıtının durum, atama ve etiketleri değişti, üç geçmiş olayı göründü ve yanıt değerleri korundu. Axe ihlali, yatay taşma ve tarayıcı hatası görülmedi. `pnpm verify --maxWorkers=2` 2047 başarılı, 228 isteğe bağlı test atlandı.
+
+### P3-T09a2a — Yanıt için kalıcı revizyon
+- [x] Durum
+- Bağımlılık: P3-T09a1
+- Referans: §2.8, `03 §6`, `07 §4.6`, ADR 0451
+- Dosyalar: çekirdek migration, eş Drizzle şeması, ayrıntı ve metadata HTTP uçları ve gerçek PostgreSQL testi
+- Kabul kriterleri: Zaman bilgisi değişmese de yeni değer yazımı revizyonu ilerletir. Eski revizyonla metadata yazımı reddedilir. Önceki yanıtlar okunur ve no-op işlem yeni revizyon oluşturmaz.
+- Doğrulama: PostgreSQL eski zaman bilgisiyle güncellenen değerin yeni ETag ürettiğini ve eski revizyonun reddedildiğini doğruladı. Migration, Drizzle eşliği, 58 tablonun kuruluş izolasyonu ve 14 hedefli test geçti. `pnpm verify --maxWorkers=2` 2047 başarılı, 228 isteğe bağlı test atlandı.
 
 ### P3-T10 — Export'lar
 - [ ] Durum

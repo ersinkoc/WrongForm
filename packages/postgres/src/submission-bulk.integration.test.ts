@@ -22,7 +22,7 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
       VALUES ($1,$2,$3,1,$4::jsonb,'current','{}',0,'fixture')
     `, [versionId, tenantId, formId, emptySchema('en')])
     await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
-    const ids = [newId('sub'), newId('sub')]
+    const ids = [newId('sub'), newId('sub')] as const
     await pool.query(`
       INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta)
       VALUES ($1,$3,$4,$5,1,'{"answer":"First"}','{}'),($2,$3,$4,$5,2,'{"answer":"Second"}','{}')
@@ -178,6 +178,16 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
       expect(competing.map(response => response.status).sort()).toEqual([200, 409])
       expect(await pool.query("SELECT count(*)::int AS count FROM core.outbox WHERE tenant_id = $1 AND type LIKE 'submission.%'", [tenantId]))
         .toEqual([{ count: 10 }])
+      const beforeValueUpdate = await details()
+      const valueRevision = beforeValueUpdate.headers.get('etag') ?? expect.unreachable('Expected revision before value update')
+      const snapshot = v.object({ updatedAt: v.string() })
+      const { updatedAt } = snapshot.parse(await beforeValueUpdate.json())
+      await pool.query(`UPDATE core.submissions SET "values" = '{"answer":"New value"}' WHERE tenant_id = $1 AND id = $2`, [tenantId, ids[0]])
+      const afterValueUpdate = await details()
+      expect(afterValueUpdate.headers.get('etag')).not.toBe(valueRevision)
+      expect(await afterValueUpdate.json()).toMatchObject({ updatedAt, values: { answer: 'New value' } })
+      expect((await patch({ tags: ['Old form data'] }, valueRevision)).status).toBe(409)
+
 
 
     } finally { await kernel.stop() }

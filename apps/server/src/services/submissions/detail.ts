@@ -10,13 +10,13 @@ import type { HttpRoute } from '../../http/route.js'
 import { allowedFormWorkspaces, withFormScope } from '../forms/form-access.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { etagHeader } from '../tenancy/record-revision.js'
-import { submissionTag } from './metadata.js'
+import { submissionRevisionSchema, submissionTag } from './metadata.js'
 import { setSubmissionQueryTimeout } from './query-compiler.js'
 import { serializeSubmissionSummary, submissionSummaryColumns, submissionSummaryRow } from './submission-record.js'
 
 const stored = submissionSummaryRow.extend({
   values: submissionDetailSchema.shape.values, storedMeta: submissionDetailSchema.shape.meta,
-  formSchema: v.unknown(), pluginLock: formVersionDetailSchema.shape.pluginLock,
+  formSchema: v.unknown(), revision: submissionRevisionSchema, pluginLock: formVersionDetailSchema.shape.pluginLock,
 })
 const eventRow = submissionEventSchema.extend({ createdAt: v.date() })
 
@@ -52,7 +52,7 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
         await setSubmissionQueryTimeout(tx)
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
         const [raw] = await tx.query(`
-          SELECT ${submissionSummaryColumns}, s."values", s.meta AS "storedMeta",
+          SELECT ${submissionSummaryColumns}, s.revision::text AS revision, s."values", s.meta AS "storedMeta",
             fv.schema AS "formSchema", fv.plugin_lock AS "pluginLock"
           FROM core.submissions s
           JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
@@ -61,7 +61,7 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
           WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND ($3::text[] IS NULL OR w.id = ANY($3))
         `, [scope.tenantId, id, workspaces])
         if (!raw) throw new WfError('submissions.not_found', 'The response was not found')
-        const { values, storedMeta, formSchema, pluginLock, ...summary } = stored.parse(raw)
+        const { values, storedMeta, formSchema, pluginLock, revision, ...summary } = stored.parse(raw)
         const schema = migrateSchema(formSchema)
         if (!schema.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
         const files = await tx.query(`
@@ -72,12 +72,13 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
         `, [scope.tenantId, id])
         const events = await listEvents(tx, scope.tenantId, id, collection, limit, after)
         return {
-          ...serializeSubmissionSummary(summary), values, meta: storedMeta, files: files.map(file => submissionAttachmentSchema.parse(file)),
+          ...serializeSubmissionSummary(summary), revision, values, meta: storedMeta, files: files.map(file => submissionAttachmentSchema.parse(file)),
           publication: { id: summary.versionId, version: summary.version, schema: schema.data, pluginLock },
           events: events.items, nextEventCursor: events.nextCursor,
         }
       })
-      return jsonResponse(submissionDetailSchema.parse(response), 200, { 'Cache-Control': 'no-store', ETag: submissionTag(response) })
+      const { revision, ...representation } = response
+      return jsonResponse(submissionDetailSchema.parse(representation), 200, { 'Cache-Control': 'no-store', ETag: submissionTag({ id, revision }) })
     },
   }
 }
