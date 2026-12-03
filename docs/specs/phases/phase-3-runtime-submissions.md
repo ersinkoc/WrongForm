@@ -257,7 +257,7 @@ interface ThemeTokens {
 
 ### 2.15 Dataset'ler ve veri kaynakları
 
-- CSV/JSON yükleme (ilk satır başlık, en fazla 100.000 satır, 20 MB), kolon tipleri (string, number, boolean, date), `row_key` kolonu seçimi; güncelleme = tam değiştirme veya upsert.
+- CSV/JSON yükleme (ilk satır başlık, en fazla 100.000 satır ve 20 MiB), kolon tipleri (string, number, boolean, date) ve satır anahtarı kolonu. Tam değiştirme veya upsert yeni veri sürümü oluşturur ve etkin sürüm işaretçisini tek işlemde taşır. Bkz. [ADR 0411](../../adr/0411-dataset-versions.md).
 - Runtime erişimi: `GET /sessions/:id/data-sources/core/dataset?params=` — sadece formun şemasında referans verilen dataset'ler ve kolonlar (sızıntı önleme). Sonuçlar `filter` ifadesiyle sunucuda süzülür, en fazla 1.000 seçenek; daha fazlası için arama parametresi (`q`).
 - Eklenti veri kaynakları (`dataSources`) yayın alanı ve oturum kanıtıyla JSON gövdeli seçenek rotasından alınır. Bu yanıtlar önbelleğe alınmaz. Bkz. [ADR 0329](../../adr/0329-respondent-data-source-api.md).
 
@@ -1770,11 +1770,40 @@ interface ThemeTokens {
 
 ### P3-T16 — Dataset'ler ve veri kaynağı uçları
 - [ ] Durum
-- Bağımlılık: P3-T02
+- Bağımlılık: P3-T16a, P3-T16b, P3-T16c, P3-T16d
 - Referans: §2.15
 - Dosyalar: `apps/server/src/services/datasets/*`, `apps/admin/src/pages/datasets/*`, `plugins/core-fields` (optionsSource entegrasyonu)
 - İş: yükleme ve ayrıştırma (kendi CSV ayrıştırıcımız, RFC 4180), satır API'si, veri kaynağı ucu ve kapsam kısıtı, arama, builder'da dataset seçici.
 - Kabul kriterleri: 100.000 satırlık dataset'te `q` araması P95 < 150 ms; şemada referans verilmeyen dataset runtime'dan okunamaz.
+
+### P3-T16a — Dataset kaydı, kolonlar ve arşiv
+- [x] Durum
+- Bağımlılık: P3-T02
+- Referans: §2.15, `03 §3`, `07 §4.6`, ADR 0411
+- Dosyalar: dataset metadata ve sürüm tabloları, yönetim rotaları, PostgreSQL testi
+- Kabul kriterleri: Anahtar tenant içinde tekildir. Satır anahtarı tanımlı kolona işaret eder. Yetkili kullanıcı dataset kaydeder, günceller ve arşivden geri açar. Arşiv satırları silmez.
+- Doğrulama: PostgreSQL entegrasyonu tenant ayrımını, idempotent oluşturmayı, ETag uyuşmazlığını, sabit kolonları ve arşiv boyunca korunan satırı sınadı.
+
+### P3-T16b — CSV ve JSON sürüm yükleme
+- [ ] Durum
+- Bağımlılık: P3-T16a
+- Referans: §2.15, [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180.html#section-2)
+- Dosyalar: yükleme ayrıştırıcısı, satır sınırları, sürümlü yazım ve listeleme
+- Kabul kriterleri: CSV alıntı ve çok satırlı alanları işler. CSV ve JSON kolon şemasını doğrular. Tam değiştirme ve upsert başarılı işlemde yeni sürüme geçer. Başarısız veya yinelenen yükleme kısmi değişiklik bırakmaz.
+
+### P3-T16c — Yayımlanmış form için dataset seçenekleri
+- [ ] Durum
+- Bağımlılık: P3-T16b
+- Referans: §2.15, `05 §4`
+- Dosyalar: dolduran seçenek rotası, seçenek denetimi ve arama performans testi
+- Kabul kriterleri: Yalnız yayında referans verilen dataset ve kolonlar kullanılır. Filtre sunucuda uygulanır. 100.000 satırda seçici aramanın P95'i 150 ms altında kalır.
+
+### P3-T16d — Dataset yönetimi ve form düzenleyicide seçim
+- [ ] Durum
+- Bağımlılık: P3-T16c
+- Referans: §2.15
+- Dosyalar: kuruluş dataset ekranı, SDK, form editörü ve gerçek Chromium testi
+- Kabul kriterleri: Yönetici CSV veya JSON yükler. Düzenleyici değer ve etiket kolonlarını seçer. Dolduran, yayımlanan formda izinli seçenekleri arayıp yanıtı gönderir.
 
 ### P3-T17 — GDPR talepleri ve retention
 - [ ] Durum

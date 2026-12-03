@@ -15,7 +15,7 @@ export function recordTag(parts: readonly unknown[]): string {
 }
 
 export function versioned<Body extends { readonly id: string }>(
-  kind: 'plan' | 'tenant' | 'role' | 'workspace' | 'workspace_grant' | 'member' | 'webhook' | 'theme' | 'domain', row: SqlRow | undefined, read: (value: unknown) => Body,
+  kind: 'plan' | 'tenant' | 'role' | 'workspace' | 'workspace_grant' | 'member' | 'webhook' | 'theme' | 'domain' | 'dataset', row: SqlRow | undefined, read: (value: unknown) => Body,
   includeRepresentation = false,
 ) {
   if (!row) throw new WfError(`${kind}.not_found`, 'The requested resource was not found')

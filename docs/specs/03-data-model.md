@@ -407,14 +407,24 @@ core.uploads (                         -- tus oturumları
   FOREIGN KEY (tenant_id, file_id, owner_session_id) REFERENCES core.files (tenant_id, id, respondent_session_id)
 )
 core.datasets (
-  id text PK, tenant_id text NOT NULL, key text NOT NULL, name text NOT NULL,
-  columns jsonb NOT NULL, row_count int NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (tenant_id, key)
+  id text PK, tenant_id text NOT NULL REFERENCES core.tenants,
+  key text NOT NULL, name text NOT NULL, columns jsonb NOT NULL, row_key_column text NOT NULL,
+  active_version int NOT NULL DEFAULT 0, row_count int NOT NULL DEFAULT 0,
+  revision bigint NOT NULL DEFAULT 1, archived_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, key), UNIQUE (tenant_id, id)
+)
+core.dataset_versions (
+  tenant_id text NOT NULL, dataset_id text NOT NULL, version int NOT NULL,
+  row_count int NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, dataset_id, version),
+  FOREIGN KEY (tenant_id, dataset_id) REFERENCES core.datasets (tenant_id, id)
 )
 core.dataset_rows (
-  dataset_id text NOT NULL REFERENCES core.datasets, tenant_id text NOT NULL,
-  row_key text NOT NULL, data jsonb NOT NULL, PRIMARY KEY (dataset_id, row_key)
-)  -- GIN (data jsonb_path_ops)
+  tenant_id text NOT NULL, dataset_id text NOT NULL, version int NOT NULL, row_key text NOT NULL, data jsonb NOT NULL,
+  PRIMARY KEY (tenant_id, dataset_id, version, row_key),
+  FOREIGN KEY (tenant_id, dataset_id, version) REFERENCES core.dataset_versions (tenant_id, dataset_id, version)
+)
 core.exports (
   id text PK, tenant_id text NOT NULL, form_id text NOT NULL, format text NOT NULL,
   query jsonb NOT NULL, status text NOT NULL, file_id text, schedule jsonb,

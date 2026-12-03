@@ -459,7 +459,12 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET/HEAD /files/:id?exp&sig` | İmzalı adres — güncel `clean` dosya, `GET` için tek `bytes` aralığı |
 | `POST /api/v1/gdpr-requests` | `gdpr:manage` — `{ kind, email }` |
 | `GET/POST/PATCH/DELETE /api/v1/webhooks`, endpoint altındaki teslim geçmişi ve yeniden gönderme | `webhooks:manage` |
-| `GET/POST/PATCH/DELETE /api/v1/datasets`, `PUT /datasets/:id/rows` (CSV veya JSON) | `datasets:manage` |
+| `GET /api/v1/datasets` ve `GET /api/v1/datasets/{id}` | `datasets:manage` — listede `cursor`, `limit`, `archived` |
+| `POST /api/v1/datasets` | `datasets:manage` — `{ key, name, columns, rowKeyColumn }` |
+| `PATCH/DELETE /api/v1/datasets/{id}` | `datasets:manage` — `If-Match` ile değiştir, arşivle veya `archived: false` ile geri aç |
+| `PUT /api/v1/datasets/{id}/rows` | `datasets:manage` — CSV veya JSON ile etkin satır sürümünü güncelle |
+
+Dataset kolonları `{ key, label, type }` biçimindedir. `type` değeri `string`, `number`, `boolean` veya `date` olabilir. Dataset anahtarı oluşturulduktan sonra sabittir. Kolonlar ve satır anahtarı ilk satır sürümü oluşturulana kadar düzenlenebilir. Arşivleme satırları korur. Bkz. [ADR 0411](../adr/0411-dataset-versions.md).
 
 Yanıt listesi `filter`, `sort` ve `columns` sorgu parametrelerinde JSON alır. Formun başlığı, yanıt özeti, seçilen kolonların sınırlı önizleme değerleri, son kullanılan yayın alan kataloğu ve `nextCursor` ile döner. İmleç, form ve geçerli filtre ve sıralama bağlamındaki son yanıtı işaret eder. Bkz. [ADR 0372](../adr/0372-submission-inbox-pages.md).
 
