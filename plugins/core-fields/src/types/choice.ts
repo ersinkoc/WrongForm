@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { optionSchema } from '@wrongform/plugin-sdk/client'
+import { choiceSourceSchema, optionSchema } from '@wrongform/plugin-sdk/client'
 import type { Option, VldSchema } from '@wrongform/plugin-sdk/client'
 import { textValue } from './text-value.js'
 
@@ -17,10 +17,28 @@ export function staticChoiceList(defaultOptions: Option[]): VldSchema<Option[]> 
 
 export const staticOptions = staticChoiceList(defaultChoices)
 
+export const choiceSourceProps = {
+  optionsSource: choiceSourceSchema.exactOptional(),
+  optionsFilter: v.string().exactOptional(),
+}
+
+type ChoiceSource = v.infer<typeof choiceSourceSchema>
+export interface OptionSearchProps {
+  readonly options: readonly Option[]
+  readonly optionsSource?: ChoiceSource | undefined
+}
+
+export function hasDynamicChoices({ optionsSource }: Pick<OptionSearchProps, 'optionsSource'>): boolean {
+  return optionsSource?.kind === 'dataset' || optionsSource?.kind === 'dataSource'
+}
+
 export const choiceValue = {
   isEmpty: textValue.isEmpty,
   export: textValue.export,
-  valueSchema: ({ options }: { readonly options: readonly Option[] }) => v.string()
-    .refine(value => options.some(option => option.value === value), 'Choose one of the listed options.')
-    .meta({ examples: options.map(option => option.value) }),
+  valueSchema(props: OptionSearchProps) {
+    if (hasDynamicChoices(props)) return v.string().refine(value => Boolean(value.trim()), 'Choose a listed option.')
+    const { options } = props
+    return v.string().refine(value => options.some(option => option.value === value), 'Choose one of the listed options.')
+      .meta({ examples: options.map(option => option.value) })
+  },
 }

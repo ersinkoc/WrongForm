@@ -34,6 +34,7 @@ export interface FieldRendererProps<Props, Value> {
   readonly control?: { readonly required: boolean; readonly 'aria-describedby'?: string; readonly 'aria-invalid'?: true }
   readonly placeholder?: string
   readonly uploads: UploadApi
+  readonly searchDatasetOptions?: (query: string) => void
   readonly dataSource: (id: string, params: Readonly<Record<string, unknown>>) => Promise<readonly Option[]>
 }
 

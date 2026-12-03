@@ -1,8 +1,9 @@
 import { v } from '@oxog/vld'
-import { defaultChoices, staticOptions } from './choice.js'
+import { choiceSourceProps, defaultChoices, hasDynamicChoices, staticOptions } from './choice.js'
 import { textValue } from './text-value.js'
 
 export const choiceCountProps = {
+  ...choiceSourceProps,
   options: staticOptions,
   minSelected: v.number().int().min(0).default(0),
   maxSelected: v.number().int().min(1).exactOptional(),
@@ -11,15 +12,19 @@ const shape = v.strictObject(choiceCountProps)
 export type MultipleChoiceProps = v.infer<typeof shape>
 
 export const choiceCountError = 'The minimum must fit the available options and maximum.'
-export function validChoiceCount({ options, minSelected, maxSelected }: MultipleChoiceProps): boolean {
-  return minSelected <= options.length && (maxSelected === undefined || minSelected <= maxSelected)
+export function validChoiceCount(props: MultipleChoiceProps): boolean {
+  const { options, minSelected, maxSelected } = props
+  return (hasDynamicChoices(props) || minSelected <= options.length) && (maxSelected === undefined || minSelected <= maxSelected)
 }
 export const multipleChoiceSchema = shape.refine(validChoiceCount, choiceCountError)
 
 export const multipleChoiceValue = {
   defaultProps: { options: defaultChoices, minSelected: 0 },
   exprType: { kind: 'list', item: 'string' } as const,
-  valueSchema({ options, minSelected }: MultipleChoiceProps) {
+  valueSchema(props: MultipleChoiceProps) {
+    const { options, minSelected } = props
+    if (hasDynamicChoices(props)) return v.array(v.string()).refine(values =>
+      new Set(values).size === values.length && values.every(value => value.trim()), 'Choose distinct listed options.')
     const keys = new Set(options.map(option => option.value))
     const example = options.slice(0, Math.max(minSelected, 1)).map(option => option.value)
     return v.array(v.string())

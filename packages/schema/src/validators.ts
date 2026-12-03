@@ -218,16 +218,18 @@ export const optionSchema = v.strictObject({
   description: textSchema.optional(),
   image: v.string().optional(),
 })
+export const choiceSourceSchema = v.discriminatedUnion('kind', [
+  v.strictObject({ kind: v.literal('static') }),
+  v.strictObject({
+    kind: v.literal('dataset'), datasetKey: v.string(), valueColumn: v.string(), labelColumn: v.string(),
+    filter: exprSchema.optional(),
+  }),
+  v.strictObject({ kind: v.literal('dataSource'), id: nodeTypeSchema, params: v.record(exprSchema) }),
+])
+
 export const choicePropsSchema = v.strictObject({
   options: v.array(optionSchema).optional(),
-  optionsSource: v.discriminatedUnion('kind', [
-    v.strictObject({ kind: v.literal('static') }),
-    v.strictObject({
-      kind: v.literal('dataset'), datasetKey: v.string(), valueColumn: v.string(), labelColumn: v.string(),
-      filter: exprSchema.optional(),
-    }),
-    v.strictObject({ kind: v.literal('dataSource'), id: nodeTypeSchema, params: v.record(exprSchema) }),
-  ]).optional(),
+  optionsSource: choiceSourceSchema.optional(),
   optionsFilter: exprSchema.optional(),
   allowOther: v.boolean().optional(),
   shuffle: v.boolean().optional(),

@@ -200,6 +200,8 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 
 `antivirus.scanClamAv(stream, endpoint)`, yalnız sunucunun eşlediği çekirdek tarayıcıya verilir. Bağlı işlev ClamAV bayt akışını ve tarama sonucunu kapsar. Bkz. [ADR 0356](../adr/0356-clamav-instream-transport.md).
 
+Client SDK içindeki `choiceSourceSchema` seçenek kaynağının ortak şemasını verir. `FieldRendererProps.searchDatasetOptions` doldurma ortamının sağladığı isteğe bağlı arama geri çağrısıdır. Denetim sorgu değişikliklerini iletir ve seçenekleri `state.options` içinden okur.
+
 AI sağlayıcısı `listModels(config, signal?)` ile bağlantı denetiminin iptal sinyalini alır. Ağ istekleri aynı sinyali taşır.
 
 Registry'ler kernel açılışının 7. adımında dondurulur (`01-architecture.md §4`).

@@ -1826,7 +1826,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL testi CSV değiştirmeyi, eşzamanlı JSON upsert tekrarını, değişmeyen eski satırları, tenant ayrımını, 20 MiB sınırını ve güncel sürüme bağlı imleci sınadı.
 
 ### P3-T16c — Yayımlanmış form için dataset seçenekleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T16c1, P3-T16c2, P3-T16c3
 - Referans: §2.15, `05 §4`
 - Dosyalar: dolduran seçenek rotası, seçenek denetimi ve arama performans testi
@@ -1849,7 +1849,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL HTTP testinde gizli alan, kaynak geçersiz kılma, arşiv ve oturum kanıtı sınandı. Geçerli önceki seçim ve sayısal değer korundu. 24 seçici HTTP aramasında, 100.000 satır üzerinde P95 35,31 ms ölçüldü. Geniş arama 1.000 seçenekle sınırlandı.
 
 ### P3-T16c3 — Runtime seçenek araması ve gönderim denetimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T16c3a, P3-T16c3b
 - Referans: §2.15, `04 §5`, `05 §4`
 - Dosyalar: runtime alanı, gönderim seçenek denetimi ve Chromium testi
@@ -1864,11 +1864,12 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL HTTP testi güncel sayısal seçimi kaydetti, geçersiz türü ve başka filtreye ait seçimi reddetti. Doğrulama sonrasında sürüm değiştiğinde 409 döndü ve yeni yanıt yazılmadı.
 
 ### P3-T16c3b — Form alanından dataset araması
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T16c3a
 - Referans: §2.15, `04 §5`, `06 §4`, `07 §4.5`
 - Dosyalar: core-fields, runtime, JS SDK ve Chromium
 - Kabul kriterleri: Statik seçim davranışı korunur. Dolduran alan içinden arar, sonucu klavye veya dokunmayla seçer ve yayımlanmış formu gönderir. Son arama, eski isteğin geç dönen sonucundan etkilenmez.
+- Doğrulama: Chromium geç kalan isteği iptal etti. Yerel Docker formu klavye ve dokunmayı, ülke filtresini, seçimin aramada korunmasını ve gönderimin kaydedilmesini sınadı. 390 ve 1440 pikselde axe ihlali görülmedi. Yeni ve önceki form düzenleyicileri açıldı.
 
 ### P3-T16d — Dataset yönetimi ve form düzenleyicide seçim
 - [ ] Durum

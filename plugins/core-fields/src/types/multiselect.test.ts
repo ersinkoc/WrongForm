@@ -10,3 +10,12 @@ test('uses the same bounded multiple-choice contract without layout props', () =
   expect(multiselectField.propsSchema.safeParse({ minSelected: 2, maxSelected: 1 }).success).toBe(false)
   expect(multiselectField.propsSchema.safeParse({ columns: 2 }).success).toBe(false)
 })
+
+test('applies configured counts and distinct values to dataset choices', () => {
+  const optionsSource = { kind: 'dataset', datasetKey: 'offices', valueColumn: 'code', labelColumn: 'city' }
+  const props = multiselectField.propsSchema.parse({ optionsSource, minSelected: 3, maxSelected: 4 })
+  const values = multiselectField.valueSchema?.(props)
+  expect(values?.safeParse(['01', '02', '03']).success).toBe(true)
+  expect(values?.safeParse(['01', '01', '03']).success).toBe(false)
+  expect(multiselectField.propsSchema.safeParse({ optionsSource, minSelected: 5, maxSelected: 4 }).success).toBe(false)
+})

@@ -17,6 +17,7 @@ export interface ComboboxProps extends Omit<InputProps,
   readonly value?: string
   readonly defaultValue?: string
   readonly onValueChange?: (value: string) => void
+  readonly onQueryChange?: (query: string) => void
 }
 
 interface ComboboxPopup {
@@ -28,7 +29,7 @@ interface ComboboxPopup {
 const missingSelectionPattern = '(?!)'
 
 export function Combobox({
-  options, listLabel, emptyMessage, locale, value, defaultValue = '', onValueChange, name, form, required,
+  options, listLabel, emptyMessage, locale, value, defaultValue = '', onValueChange, onQueryChange, name, form, required,
   readOnly, disabled, ref, className, onBlur, onClick, onChange, onKeyDown, ...props
 }: ComboboxProps) {
   const [internalValue, setInternalValue] = useState(defaultValue)
@@ -54,20 +55,26 @@ export function Combobox({
         if (event.defaultPrevented) return
         setInternalValue(defaultValue)
         setPopup(null)
+        onQueryChange?.('')
       })
     }
     owner.addEventListener('reset', reset)
     return () => owner.removeEventListener('reset', reset)
-  }, [defaultValue, form])
+  }, [defaultValue, form, onQueryChange])
 
   useEffect(() => {
     if (activeId) input.current?.ownerDocument.getElementById(activeId)?.scrollIntoView({ block: 'nearest' })
   }, [activeId])
 
+  function close() {
+    setPopup(null)
+    if (popup?.query !== undefined) onQueryChange?.('')
+  }
+
   function choose(option: ChoiceOption) {
     if (option.disabled) return
     if (value === undefined) setInternalValue(option.value)
-    setPopup(null)
+    close()
     if (option.value !== selected?.value) onValueChange?.(option.value)
   }
 
@@ -98,7 +105,7 @@ export function Combobox({
         if (!open) break
         event.preventDefault()
         event.stopPropagation()
-        setPopup(null)
+        close()
         break
     }
   }
@@ -111,21 +118,24 @@ export function Combobox({
         pattern={required && !selected ? missingSelectionPattern : undefined}
         role="combobox" aria-autocomplete="list" aria-expanded={hasOptions}
         aria-controls={hasOptions ? listId : undefined} aria-activedescendant={activeId}
-        onBlur={event => { onBlur?.(event); setPopup(null) }}
+        onBlur={event => { onBlur?.(event); close() }}
         onClick={event => {
           onClick?.(event)
           if (editable && !event.defaultPrevented) setPopup(current => current ?? { query: undefined, active: undefined })
         }}
         onChange={event => {
           onChange?.(event)
-          if (editable && !event.defaultPrevented) setPopup({ query: event.currentTarget.value, active: undefined })
+          if (editable && !event.defaultPrevented) {
+            setPopup({ query: event.currentTarget.value, active: undefined })
+            onQueryChange?.(event.currentTarget.value)
+          }
         }}
         onKeyDown={handleKeyDown}
       />
       {name !== undefined && <input type="hidden" name={name} form={form} disabled={disabled} value={selected?.value ?? ''} />}
       {open && <DismissableLayer asChild onEscapeKeyDown={event => {
         event.preventDefault()
-        setPopup(null)
+        close()
       }}>
         {hasOptions ? <ul id={listId} role="listbox" aria-label={listLabel} className={styles.popup}>
           {matches.map((option, index) => (

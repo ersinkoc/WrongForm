@@ -246,6 +246,14 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
       const result = await send(session(id) + '/data-sources/' + source, 'POST', { path, params }, signal, bearer(token))
       return respondentOptions.parse(await result.json())
     },
+    async searchDatasetOptions(id: string, token: string, input: {
+      readonly path: readonly (string | number)[]
+      readonly q: string
+      readonly values: Readonly<Record<string, unknown>>
+    }, signal?: AbortSignal) {
+      const result = await send(session(id) + '/data-sources/core/dataset', 'POST', input, signal, bearer(token))
+      return respondentOptions.parse(await result.json())
+    },
     async setLocale(id: string, token: string, locale: string, signal?: AbortSignal) {
       const result = await send(session(id) + '/locale', 'PATCH', { locale }, signal, bearer(token))
       return respondentBootstrap.parse(await result.json())

@@ -55,7 +55,7 @@ function createPublishedForm(bootstrap: RespondentBootstrap, registry: Published
   const remoteValidators = new Set(bootstrap.registry.remoteValidators)
   const hasOptionSources = Object.values(schema.nodes).some(node => {
     const source = node.props.optionsSource
-    return source !== null && typeof source === 'object' && 'kind' in source && source.kind === 'dataSource'
+    return source !== null && typeof source === 'object' && 'kind' in source && (source.kind === 'dataSource' || source.kind === 'dataset')
   })
   const initialPage = schema.pages.find(page => page.id === bootstrap.draft?.pageId)?.id
   const { engine, hasUnavailableFields } = createPublishedRendererEngine(schema, { ...engineRegistry, remoteValidators }, {
@@ -132,9 +132,14 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   const loadMedia = useCallback<NonNullable<FormViewProps['loadMedia']>>(
     (fileId, signal) => respondent.previewMedia(session.id, session.token, fileId, signal), [respondent, session.id, session.token],
   )
+  const [queries, setQueries] = useState<ReadonlyMap<string, string>>(() => new Map())
+  const searchDatasetOptions = useCallback<NonNullable<FormViewProps['searchDatasetOptions']>>((path, value) => {
+    const key = JSON.stringify(path)
+    setQueries(previous => (previous.get(key) ?? '') === value ? previous : new Map(previous).set(key, value))
+  }, [])
   const dataSource: FormViewProps['dataSource'] = (id, params, path) => respondent.readOptions(session.id, session.token, id, path, params)
   const view: Omit<FormViewProps, 'mode'> = {
-    schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads: attachments.uploads, uploadsForField: attachments.forField, dataSource, loadMedia,
+    schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads: attachments.uploads, uploadsForField: attachments.forField, dataSource, loadMedia, searchDatasetOptions,
     ...(submission.state.kind === 'issues' && { submissionIssues: submission.state.issues }),
     ...(!form.hasUnavailableFields && (form.remoteValidators.size > 0 || form.hasOptionSources || verification) && { renderFieldEnd({ node, value, path, inputId }) {
       const email = path.length === 1 && verification?.email?.nodeKey === node.key
@@ -143,7 +148,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
       const remoteRules = (node.validations ?? []).map(rule => rule.id).filter(id => form.remoteValidators.has(id))
       const source = form.engine.getOptionsRequest(path)
       return <>
-        {source?.kind === 'dataSource' && <DataSourceOptions engine={form.engine} path={path} session={session} t={form.t} />}
+        {source && <DataSourceOptions engine={form.engine} path={path} session={session} t={form.t} query={queries.get(JSON.stringify(path)) ?? ''} />}
         {[...new Set(remoteRules)].map(id =>
           <RemoteFieldValidation key={id} engine={form.engine} path={path} validatorId={id} session={session} t={form.t} />)}
         {email !== phone && <FieldVerification inputId={inputId} channel={channel} value={typeof value === 'string' ? value : ''}

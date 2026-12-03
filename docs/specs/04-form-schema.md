@@ -236,6 +236,8 @@ interface Option { value: string; label: Text; description?: Text; image?: strin
 
 Yayımlanan eklenti seçenek kaynağı, alan yoluna bağlı bir sunucu katkısıdır. Yayın kilidi katkının sahibi olan eklentiyi içerir. Bkz. [ADR 0329](../adr/0329-respondent-data-source-api.md).
 
+Dataset kaynağı `select`, `radio`, `checkboxes` ve `multiselect` alanlarında kullanılabilir. Açılır liste aramayı kendi girişinde gösterir. Diğer seçenekli denetimler kendi arama girişini sunar. Statik seçenekli alanlar önceki ayarlarıyla çalışır. [ADR 0415](../adr/0415-dataset-option-search.md).
+
 Dataset `filter` ifadesinde `$row.<kolon>` kullanılır. Dinamik seçenek kaynağı değiştiğinde mevcut değer yeni listede yoksa değer temizlenir ve kullanıcıya bildirilir.
 
 Engine, veri kümesi satırlarını veya eklenti seçeneklerini çağırandan alır. Bekleyen bir kaynak mevcut seçimi korur. Gelen sonuç, alanın güncel isteğiyle eşleştiğinde kaynak listesinde bulunmayan seçimleri kaldırır. Çoklu seçimde kalan geçerli öğeler korunur. `allowOther` açıkken seçim korunur. `optionsFilter` görünür seçenek listesini değiştirir. Runtime güncel olmayan çağrıyı iptal eder ve seçim kaldırılırsa ilgili alanda bildirir. Bkz. [ADR 0332](../adr/0332-runtime-data-source-options.md).

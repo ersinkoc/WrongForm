@@ -138,6 +138,7 @@ function NodeView({ node, state, media, ...scope }: Scope & {
       {({ ids, ...control }) => <>
         {field.render({
           node, state, value: state.value, mode, locale, t, ids, control, uploads: availableUploads, ...(placeholder && { placeholder }),
+          ...(writable && options.searchDatasetOptions && { searchDatasetOptions: (query: string) => options.searchDatasetOptions?.(path, query) }),
           dataSource: (id, params) => dataSource(id, params, path),
           onChange(value) { if (writable) engine.setValue(path, value) },
           onBlur() { if (writable) engine.validate({ path }) },

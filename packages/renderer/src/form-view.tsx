@@ -14,6 +14,7 @@ export interface FormViewProps extends Pick<FieldRendererProps<unknown, unknown>
   readonly submissionIssues?: readonly FormIssue[]
   readonly loadMedia?: LoadFormMedia
   readonly uploadsForField?: (path: ValuePath) => FieldRendererProps<unknown, unknown>['uploads']
+  readonly searchDatasetOptions?: (path: ValuePath, query: string) => void
   readonly dataSource: (id: string, params: Record<string, unknown>, path: ValuePath) => ReturnType<FieldRendererProps<unknown, unknown>['dataSource']>
   readonly schema: FormSchema
   readonly engine: FormEngine

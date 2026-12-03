@@ -16,6 +16,8 @@ Respondent ucu `POST` gövdesinde yayımlanmış alan yolunu ve filtre için ada
 
 Gönderim yalnız seçilen değerleri ve aynı satır filtresini çözer. Değer veya etiket boşsa satır seçenek olarak kullanılmaz. Gönderim iki aşamada kaynağın sürüm, arşiv ve revizyon kimliğini karşılaştırır. Yazım tamamlanana kadar güncel metadata paylaşımlı kilitle korunur.
 
+Runtime seçenek denetimine sorgu geri çağrısını bağlar. Yanıt değişiklikleri veya yeni sorgu önceki isteği iptal eder. Kaynak araması `state.options` üzerinden aynı renderer denetimini kullanır.
+
 ## Sonuçlar
 
 Metin dizini yükleme sırasında ek depolama ve yazım kullanır. Tarihsel sürümler ve dizinleri korunur. Arama etiket önekiyle çalışır. `filter` ve gönderim denetimi engine’in aynı ifadelerini kullanır.

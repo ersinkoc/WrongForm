@@ -1,8 +1,9 @@
 import { v } from '@oxog/vld'
 import { defineFieldType } from '@wrongform/plugin-sdk/client'
-import { choiceValue, defaultChoices, staticOptions } from './choice.js'
+import { choiceSourceProps, choiceValue, defaultChoices, staticOptions } from './choice.js'
 
 const propsSchema = v.strictObject({
+  ...choiceSourceProps,
   options: staticOptions,
   searchable: v.boolean().default(false),
 })

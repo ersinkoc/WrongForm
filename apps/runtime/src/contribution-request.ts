@@ -1,6 +1,6 @@
 import type { FormViewProps } from '@wrongform/renderer'
 
-export function observeContribution<Request extends object, Result>(engine: FormViewProps['engine'], handlers: {
+export function observeContribution<Request extends object, Result>(engine: Pick<FormViewProps['engine'], 'subscribe'>, handlers: {
   readonly read: () => Request | undefined
   readonly blocking: (request: Request) => void
   readonly send: (request: Request, signal: AbortSignal) => Promise<Result>
