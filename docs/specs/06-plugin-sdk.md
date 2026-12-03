@@ -215,7 +215,7 @@ Builder panel kaydı sol veya sağ panel alanını ve bileşenini belirtir; lint
 ```ts
 ctx.hooks.on('submission.beforeSave', async (input, h) => {
   if (blocked(input.submission)) h.veto('locale-tr.blocked', 'Bu başvuru kabul edilemez')
-  return { ...input, submission: redact(input.submission) }
+  return { submission: { ...input.submission, tags: ['review'] } }
 }, { priority: 50 })
 ```
 
@@ -239,7 +239,7 @@ ctx.hooks.on('submission.beforeSave', async (input, h) => {
 | `session.beforeStart` | `{ link, request: { ip, country, userAgent } }` → veto | closed | 3 |
 | `submission.beforeValidate` | `{ schema, values, session }` → `values`, ham JSON cevapları | closed | 3 |
 | `submission.validate` | `{ schema, values, session, issues }` → `{ issues }` eklenebilir | closed | 3 |
-| `submission.beforeSave` | `{ submission }` → `submission` | closed | 3 |
+| `submission.beforeSave` | `{ submission }` → `submission.tags` ve `submission.meta.extra` veya veto | closed | 3 |
 | `submission.beforeStatusChange` | `{ submission, from, to, actor }` → veto | closed | 3 |
 | `file.beforeAccept` | `{ file, owner, sniffedMime }` → `{ action: 'accept' \| 'quarantine' \| 'reject', reason? }` | closed | 3 |
 | `export.row` | `{ form, columns, row }` → `row` | open | 3 |

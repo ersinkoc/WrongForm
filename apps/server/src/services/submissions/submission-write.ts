@@ -1,0 +1,125 @@
+import { createHmac, hkdfSync } from 'node:crypto'
+import { v } from '@oxog/vld'
+import { newId, WfError } from '@wrongform/kernel'
+import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { canonicalJsonHash } from '../canonical-json.js'
+import { claimAccessLinkUse } from '../links/access-link.js'
+import type { StoredRespondent } from '../respondent/session-access.js'
+import { projectedFields } from './submission-fields.js'
+import { attachSubmissionFiles, lockSubmissionFiles } from './submission-files.js'
+
+const safePositiveInteger = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+const emailAddress = v.email()
+const extraMetadata = v.record(v.json<unknown>())
+const tagList = v.array(v.string().trim().min(1).max(64)).max(32)
+
+function verifiedHashes({ link, form, verified }: StoredRespondent, key: Uint8Array) {
+  const make = (channel: string, value: string | undefined) => value === undefined ? null
+    : createHmac('sha256', key).update(JSON.stringify([link.tenantId, form.id, channel, value])).digest('hex')
+  return { email: make('email', verified.email?.toLowerCase()), phone: make('phone', verified.phone) }
+}
+
+function respondentEmail({ verified, form }: StoredRespondent, values: Readonly<Record<string, unknown>>) {
+  if (verified.email) return verified.email
+  for (const field of projectedFields(form.schema, values)) {
+    if (field.node.type === 'core-fields/email') return emailAddress.safeParse(field.value).data ?? null
+  }
+  return null
+}
+
+async function lockFormAndCheckIdentity(tx: SqlExecutor, { link, form, session }: StoredRespondent, now: Date,
+  hashes: ReturnType<typeof verifiedHashes>) {
+  const { tenantId } = link
+  const { limits } = form.schema.settings
+  const [locked] = await tx.query(`
+    SELECT id FROM core.forms WHERE tenant_id = $1 AND id = $2 AND status = 'published' AND deleted_at IS NULL
+    FOR NO KEY UPDATE
+  `, [tenantId, form.id])
+  if (!locked || (limits.opensAt !== undefined && Date.parse(limits.opensAt) > now.getTime()) ||
+      (limits.closesAt !== undefined && Date.parse(limits.closesAt) <= now.getTime())) {
+    throw new WfError('link.closed', 'The form is not accepting responses')
+  }
+
+  if (limits.onePer === 'none') return
+  const subject = limits.onePer === 'session' ? session.id : limits.onePer === 'verifiedEmail' ? hashes.email : hashes.phone
+  const field = limits.onePer === 'session' ? 'session_id' : limits.onePer === 'verifiedEmail' ? 'verified_email_hash' : 'verified_phone_hash'
+  if (subject === null) throw new WfError('validation.submission_identity', 'Verify your contact details before submitting')
+  const [previous] = await tx.query(`
+    SELECT id FROM core.submissions WHERE tenant_id = $1 AND form_id = $2 AND ${field} = $3 LIMIT 1
+  `, [tenantId, form.id, subject])
+  if (previous) throw new WfError('conflict.submission_identity', 'This form has already received a response from this identity')
+}
+
+async function assignNumber(tx: SqlExecutor, { link, form }: StoredRespondent) {
+  const [row] = await tx.query(`
+    INSERT INTO core.form_submission_counters AS sequence (tenant_id, form_id, last_number) VALUES ($1,$2,1)
+    ON CONFLICT (form_id) DO UPDATE SET last_number = sequence.last_number + 1
+    WHERE sequence.tenant_id = EXCLUDED.tenant_id AND sequence.last_number < 9007199254740991
+    RETURNING last_number::float8 AS number
+  `, [link.tenantId, form.id])
+  const number = safePositiveInteger.safeParse(row?.number)
+  if (!number.success || (form.schema.settings.limits.maxSubmissions !== undefined && number.data > form.schema.settings.limits.maxSubmissions)) {
+    throw new WfError('conflict.submission_limit', 'This form has reached its response limit')
+  }
+  return number.data
+}
+
+function applyBeforeSave(original: Readonly<Record<string, unknown>>, originalMetadata: Readonly<Record<string, unknown>>,
+  updated: Readonly<Record<string, unknown>>) {
+  const { meta, tags, ...immutable } = updated
+  try {
+    const metadata = extraMetadata.parse(meta)
+    const { extra, ...fixedMetadata } = metadata
+    const labels = tagList.parse(tags)
+    if (canonicalJsonHash(immutable) === canonicalJsonHash(original) &&
+        canonicalJsonHash(fixedMetadata) === canonicalJsonHash(originalMetadata) &&
+        (extra === undefined || (extraMetadata.safeParse(extra).success &&
+          new TextEncoder().encode(JSON.stringify(extra)).length <= 16_384))) {
+      return { meta: { ...originalMetadata, ...(extra !== undefined && { extra }) }, tags: [...new Set(labels)] }
+    }
+  } catch {
+    // Hook output is an internal plugin failure rather than a respondent error.
+  }
+  throw new WfError('hook.invalid_result', 'The submission hook can change only tags and extra metadata')
+}
+
+export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>, masterKey: Uint8Array) {
+  const outbox = kernel.events.outbox
+  if (!outbox) throw new WfError('server.infrastructure_unavailable', 'Submission storage requires the event outbox')
+  const identityKey = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.submission-identity.v1', 32))
+
+  return async (tx: SqlExecutor, respondent: StoredRespondent, { values, elapsedMs, now }: {
+    readonly values: Readonly<Record<string, unknown>>; readonly elapsedMs: number; readonly now: Date
+  }) => {
+    const { link, form, session } = respondent
+    const { tenantId } = link
+    const actor = { kind: 'respondent', id: session.id } as const
+    const request = kernel.requests.require()
+    const hashes = verifiedHashes(respondent, identityKey)
+    await lockFormAndCheckIdentity(tx, respondent, now, hashes)
+    const files = await lockSubmissionFiles(tx, respondent, values)
+    const number = await assignNumber(tx, respondent)
+    if (await claimAccessLinkUse(tx, tenantId, link.id, now) === undefined) throw new WfError('link.closed', 'The form is not accepting responses from this link')
+
+    const id = newId('sub')
+    const email = respondentEmail(respondent, values)
+    const original = { id, tenantId, formId: form.id, versionId: form.versionId, sessionId: session.id, linkId: link.id,
+      number, status: 'new', values }
+    const draft = { ...original, meta: { source: 'web', locale: session.locale, durationMs: elapsedMs }, tags: [] }
+    const beforeSave = await kernel.requests.run({ ...request, tenantId, actor, locale: session.locale },
+      () => kernel.hooks.run('submission.beforeSave', { submission: draft }, { tenantId, requestId: request.requestId }))
+    const { meta, tags } = beforeSave.submission === draft ? draft : applyBeforeSave(original, draft.meta, beforeSave.submission)
+    await tx.query(`
+      INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, link_id, session_id, values, meta,
+        respondent_email, verified_email_hash, verified_phone_hash, tags, created_at, updated_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,$14)
+    `, [id, tenantId, form.id, form.versionId, number, link.id, session.id, values, meta, email, hashes.email, hashes.phone, tags, now])
+    await attachSubmissionFiles(tx, tenantId, id, session.id, files)
+    await tx.query(`
+      INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, created_at) VALUES ($1,$2,$3,'created',$4::jsonb,$5)
+    `, [newId('evt'), tenantId, id, { type: actor.kind, id: actor.id }, now])
+    await outbox.bind(tx, { tenantId, requestId: request.requestId, now, actor })
+      .emit('submission.created', { formId: form.id, versionId: form.versionId, number, values, meta }, { subject: { type: 'submission', id } })
+    return { id, number, status: draft.status, createdAt: now.toISOString() }
+  }
+}

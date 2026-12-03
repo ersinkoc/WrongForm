@@ -95,9 +95,9 @@ Doldurma CSS’i, dinamik çekirdek alan bileşenlerinin Tailwind sınıfların�
 5. Yayımlanmış zorunlu e-posta ve telefon doğrulamaları kontrol edilir. `submission.validate` kanonik değerlerle çalışır. Motor veya kanca hatası RFC 9457 `422` ve alan yoluyla döner. Uzak hizmet ve kancalar veritabanı oturum kilidi dışında çalışır. Kalıcı yazımda oturum ve kararı etkileyen girdiler yeniden doğrulanır. Bkz. [ADR 0365](../../adr/0365-respondent-submit-validation.md).
 6. Dosya referansları: her `FileRef.fileId` bu oturuma ait, `status ∈ {quarantined, clean}` ve alanın `accept`/boyut kurallarına uyuyor.
 7. Limitler: `onePer` (oturum / doğrulanmış e-posta / telefon — `SELECT ... FOR UPDATE` ile), `maxSubmissions`, link `used_count` (tek kullanımlıkta 1).
-8. `submission.beforeSave` hook'u.
+8. `submission.beforeSave` kancası veto edebilir, etiket ve ek metadata verebilir. Cevap değişiklikleri doğrulamadan önce uygulanır.
 9. `form_submission_counters` ile `number`, `submissions` insert (`meta`: dil, süre, ülke (IP'den, opsiyonel GeoIP eklentisi), cihaz sınıfı, UTM), `respondent_email` (doğrulanmış veya şemada ilk `core-fields/email` alanı).
-10. Dosya sahipliği `respondent_session` → `submission` olarak güncellenir.
+10. Doğrulanan oturum dosyalarının sahipliği `respondent_session` → `submission` olarak güncellenir. İlk oturum ilişkisi saklanır ve geçici dosya süresi kaldırılır.
 11. `submission.created` event'i; draft silinir.
 12. Yanıt: `submit.rules` ve `confirmation` değerlendirilir (`$submission.number` bağlamıyla), `editWindowHours > 0` ise `editToken`.
 
@@ -1085,9 +1085,21 @@ interface ThemeTokens {
 
 ### P3-T07c — Atomik gönderim, limit ve dosya bağlama
 - [ ] Durum
-- Bağımlılık: P3-T07b
-- Referans: §2.5, `07 §4.5`
+- Bağımlılık: P3-T07c1, P3-T07c2
+- Referans: §2.5, `03 §6`, ADR 0366
 - Kabul kriterleri: Sıra, `onePer`, limit, dosya sahibi, kalıcı yanıt ve olay aynı işlemde güncellenir. Paralel aynı doğrulanmış e-posta sınırı korunur. Başka oturumun dosyası reddedilir. Dosyasız 100 alan ölçümü P95 < 300 ms.
+
+### P3-T07c1 — Kalıcı yanıt, dosyalar ve zaman çizelgesi
+- [x] Durum
+- Bağımlılık: P3-T07b
+- Referans: §2.5, `03 §6`, `06 §5.2, §7`, ADR 0366
+- Kabul kriterleri: Form düzeyinde ortak sıra ve limit kilidi kullanılır. Dosya alan yolu, sahip, tür ve boyut işlem içinde denetlenir. Kanca vetosu veya kalıcı kayıt hatasında sayaç, bağlantı, dosya sahibi, yanıt ve olay geri alınır.
+
+### P3-T07c2 — Gönderim HTTP yolu, makbuz ve tekrar
+- [ ] Durum
+- Bağımlılık: P3-T07c1, P3-T04b1
+- Referans: §2.4, §2.5, `07 §4.5`, ADR 0365
+- Kabul kriterleri: Gönderim API'si oturumu yeniden doğrular, süre koruması ve limitleri uygular. Asıl ve tekrarlanan istek aynı onay makbuzunu alır. Dosyasız 100 alan P95 < 300 ms.
 
 ### P3-T07d — Formu gönderme ve onay ekranı
 - [ ] Durum

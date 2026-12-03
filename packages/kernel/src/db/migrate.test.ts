@@ -108,6 +108,7 @@ const coreFiles = [
   '0039_form_version_media.sql',
   '0040_file_scan.sql',
   '0041_submissions.sql',
+  '0042_submission_write.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

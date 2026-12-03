@@ -74,6 +74,10 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'file.scan_requested': file,
   'file.accepted': file,
   'file.rejected': file,
+  'submission.created': v.strictObject({
+    formId: nonEmpty, versionId: nonEmpty, number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    values: v.record(jsonData), meta: v.record(jsonData),
+  }),
 }
 
 export class EventCatalog {
