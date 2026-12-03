@@ -75,7 +75,7 @@ export function createSubmissionValidation(kernel: Pick<WrongformKernel, 'hooks'
       const prepared = await kernel.hooks.run('submission.beforeValidate', { schema, session: hookSession, values: input.values }, invocation)
       const values = prepared.values === input.values ? input.values : changedValues(prepared.values)
       const engine = createSubmissionEngine(respondent, kernel.registries, enabled, timezone, values)
-      await resolveContributions(engine, respondent, enabled, signal)
+      const restoreContributions = await resolveContributions(engine, respondent, enabled, signal)
       const projected = engine.collectSubmission()
       const required = requiredVerificationIssues(respondent)
       if (!projected.success) return rejectIssues([...projected.error, ...required], locale, schema.settings.defaultLocale)
@@ -88,7 +88,7 @@ export function createSubmissionValidation(kernel: Pick<WrongformKernel, 'hooks'
         .map(({ code, path, message, messageKey }) => ({ code, path, message: message ?? messageKey ?? code }))
       if (errors.length) return rejectIssues(errors, locale, schema.settings.defaultLocale)
       if (signal.aborted) return unavailableContribution()
-      return { kind: 'validated', values: projected.data, elapsedMs } as const
+      return { kind: 'validated', values: projected.data, elapsedMs, restoreContributions } as const
     })
   }
 }

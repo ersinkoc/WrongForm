@@ -14,7 +14,9 @@ type ScopedRespondent = {
   readonly form: Pick<StoredRespondent['form'], 'versionId' | 'pluginLock'>
   readonly session: Pick<StoredRespondent['session'], 'id' | 'locale'>
 }
-type ContributionEngine = Pick<SubmissionFormEngine, 'getPendingSubmissionContribution' | 'setOptions' | 'setRemote'>
+type ContributionTarget = Pick<SubmissionFormEngine, 'setOptions' | 'setRemote'>
+type ContributionEngine = ContributionTarget & Pick<SubmissionFormEngine, 'getPendingSubmissionContribution'>
+export type RestoreSubmissionContributions = (target: ContributionTarget) => void
 
 const maxContributionSteps = 128
 const contributionDeadlineMs = 15_000
@@ -35,6 +37,11 @@ export function createSubmissionContributionResolver({ registries, requests }: P
     const context = { tenantId, locale }
     const actor = { kind: 'respondent', id } as const
     const signal = AbortSignal.any([parent, AbortSignal.timeout(contributionDeadlineMs)])
+    const applied: RestoreSubmissionContributions[] = []
+    function apply(result: RestoreSubmissionContributions) {
+      result(engine)
+      applied.push(result)
+    }
     await requests.run({ ...requests.require(), ...context, actor }, async () => {
       for (let step = 0; ; step++) {
         if (signal.aborted) return unavailableContribution()
@@ -49,7 +56,7 @@ export function createSubmissionContributionResolver({ registries, requests }: P
           const params = source.paramsSchema.safeParse(request.params)
           if (!params.success) return invalidParams('source', path)
           const options = await executeDataSource(source, params.data, context, signal)
-          engine.setOptions(path, { ...request, options })
+          apply(target => { target.setOptions(path, { ...request, options }) })
         } else {
           const { request } = next
           const { validatorId, path } = request
@@ -65,9 +72,13 @@ export function createSubmissionContributionResolver({ registries, requests }: P
             if (signal.aborted) return unavailableContribution()
             validated.set(key, result)
           }
-          engine.setRemote(validatorId, path, result, request)
+          const completed = result
+          apply(target => { target.setRemote(validatorId, path, completed, request) })
         }
       }
     })
+    return (target: ContributionTarget) => {
+      for (const result of applied) result(target)
+    }
   }
 }

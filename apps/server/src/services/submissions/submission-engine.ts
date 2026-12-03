@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { analyzeForm } from '@wrongform/engine'
-import type { EngineRegistry, EngineValidator, ExprFunctionDef } from '@wrongform/engine'
+import type { EngineRegistry, EngineValidator, ExprFunctionDef, ExprRecord } from '@wrongform/engine'
 import { createSubmissionFormEngine } from '@wrongform/engine/submission'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields } from '../builder-catalog/contributions.js'
@@ -52,7 +52,7 @@ function submissionRegistry(registries: WrongformKernel['registries'], enabled: 
 }
 
 export function createSubmissionEngine({ form, session, verified }: StoredRespondent, registries: WrongformKernel['registries'],
-  enabled: ReadonlySet<string>, timezone: string, values: Readonly<Record<string, unknown>>) {
+  enabled: ReadonlySet<string>, timezone: string, values: Readonly<Record<string, unknown>>, submission?: ExprRecord) {
   const { schema } = form
   const registry = submissionRegistry(registries, enabled)
   const analysis = analyzeForm(schema, registry)
@@ -62,12 +62,13 @@ export function createSubmissionEngine({ form, session, verified }: StoredRespon
   ]))
   return createSubmissionFormEngine({
     schema, registry, analysis: analysis.data,
-    initialValues: { ...values, ...locked },
+    initialValues: submission ? values : { ...values, ...locked },
     context: {
       now: session.nowAnchor.toISOString(), timezone, locale: session.locale,
-      form: { id: form.id, version: form.version, locale: session.locale },
+      form: { id: form.id, version: form.version, locale: session.locale, title: form.title },
       link: session.linkContext,
       session: { id: session.id, verified: { email: verified.email ?? null, phone: verified.phone ?? null } },
+      ...(submission && { submission }),
     },
   })
 }

@@ -99,7 +99,7 @@ Doldurma CSS’i, dinamik çekirdek alan bileşenlerinin Tailwind sınıfların�
 9. `form_submission_counters` ile `number`, `submissions` insert (`meta`: dil, süre, ülke (IP'den, opsiyonel GeoIP eklentisi), cihaz sınıfı, UTM), `respondent_email` (doğrulanmış veya şemada ilk `core-fields/email` alanı).
 10. Doğrulanan oturum dosyalarının sahipliği `respondent_session` → `submission` olarak güncellenir. İlk oturum ilişkisi saklanır ve geçici dosya süresi kaldırılır.
 11. `submission.created` event'i; draft silinir.
-12. Yanıt: `submit.rules` ve `confirmation` değerlendirilir (`$submission.number` bağlamıyla), `editWindowHours > 0` ise `editToken`.
+12. Yanıt: `submit.rules` ve `confirmation` doğrulanmış cevaplarla ve `$submission.number` bağlamıyla değerlendirilir. Güvenli olmayan yönlendirme metin onayına döner. `editWindowHours > 0` ise `editToken` eklenir. Bkz. [ADR 0367](../../adr/0367-published-submission-confirmation.md).
 
 ### 2.6 Dosyalar
 
@@ -1097,9 +1097,21 @@ interface ThemeTokens {
 
 ### P3-T07c2 — Gönderim HTTP yolu, makbuz ve tekrar
 - [ ] Durum
-- Bağımlılık: P3-T07c1, P3-T04b1
-- Referans: §2.4, §2.5, `07 §4.5`, ADR 0365
+- Bağımlılık: P3-T07c2a, P3-T07c2b
+- Referans: §2.4, §2.5, `07 §4.5`, ADR 0365, ADR 0367
 - Kabul kriterleri: Gönderim API'si oturumu yeniden doğrular, süre koruması ve limitleri uygular. Asıl ve tekrarlanan istek aynı onay makbuzunu alır. Dosyasız 100 alan P95 < 300 ms.
+
+### P3-T07c2a — Kaydedilen yanıtın onayını hesaplama
+- [x] Durum
+- Bağımlılık: P3-T07c1
+- Referans: §2.5, `04 §4`, `05 §3`, ADR 0367
+- Kabul kriterleri: Onay kuralları yalnız kanonik cevap ve kaydedilen yanıt bağlamında değerlendirilir. Eski asenkron sonuç uygulanmaz. Geçersiz yönlendirmede metin onayı gösterilir.
+
+### P3-T07c2b — Gönderim API'si ve güvenli tekrar
+- [ ] Durum
+- Bağımlılık: P3-T07c2a, P3-T04b1
+- Referans: §2.4, §2.5, `07 §4.5`, ADR 0365
+- Kabul kriterleri: Gönderim yolu gerçek oturum ve veritabanıyla çalışır. İstenen makbuz aynı anahtarla tekrar okunabilir. Sessiz ret veri yazmaz. Dosyasız 100 alan P95 < 300 ms.
 
 ### P3-T07d — Formu gönderme ve onay ekranı
 - [ ] Durum

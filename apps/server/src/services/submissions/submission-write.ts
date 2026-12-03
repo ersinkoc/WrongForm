@@ -120,6 +120,6 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
     `, [newId('evt'), tenantId, id, { type: actor.kind, id: actor.id }, now])
     await outbox.bind(tx, { tenantId, requestId: request.requestId, now, actor })
       .emit('submission.created', { formId: form.id, versionId: form.versionId, number, values, meta }, { subject: { type: 'submission', id } })
-    return { id, number, status: draft.status, createdAt: now.toISOString() }
+    return { id, number, status: draft.status, tags, createdAt: now.toISOString() }
   }
 }
