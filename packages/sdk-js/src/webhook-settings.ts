@@ -18,3 +18,18 @@ export interface WebhookInput {
   readonly formIds: readonly string[] | null
 }
 export type WebhookUpdate = Partial<WebhookInput> & { readonly status?: 'active' | 'paused' }
+
+export const webhookDelivery = v.strictObject({
+  id: v.string(), eventId: v.string(), eventType: webhookEventSchema, formId: v.string().nullable(),
+  status: v.enum(['pending', 'succeeded', 'failed', 'dead', 'cancelled']),
+  attemptCount: v.number().int().min(0).max(10), createdAt: date, nextAttemptAt: date.nullable(), replayOf: v.string().nullable(),
+})
+const webhookAttempt = v.strictObject({
+  attempt: v.number().int().min(1).max(10), outcome: v.enum(['succeeded', 'http_error', 'network_error', 'secret_unavailable']),
+  statusCode: v.number().int().min(100).max(599).nullable(), elapsedMs: v.number().int().nonnegative(), startedAt: date,
+})
+export const webhookDeliveryPage = v.strictObject({ items: v.array(webhookDelivery), nextCursor: v.string().nullable() })
+export const webhookDeliveryDetail = v.strictObject({ delivery: webhookDelivery, attempts: v.array(webhookAttempt) })
+export type WebhookDelivery = v.infer<typeof webhookDelivery>
+export type WebhookAttempt = v.infer<typeof webhookAttempt>
+export type WebhookDeliveryDetail = v.infer<typeof webhookDeliveryDetail>

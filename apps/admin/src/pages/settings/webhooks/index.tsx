@@ -4,12 +4,9 @@ import { useCallback, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
-import { Link, navigate, useRoute, webhooksPath } from '../../../router.js'
+import { Link, navigate, useRoute, webhookEndpointPath, webhooksPath } from '../../../router.js'
+import { DeliveryDetail, DeliveryHistory } from './delivery-history.js'
 import { WebhookEditor, WebhookStatus } from './endpoint-editor.js'
-
-function endpointPath(id: string) {
-  return webhooksPath + '?' + new URLSearchParams({ endpoint: id })
-}
 
 function Endpoints({ initial, firstCursor, archived }: {
   readonly initial: readonly WebhookSettings[]
@@ -26,7 +23,7 @@ function Endpoints({ initial, firstCursor, archived }: {
   return <div className="grid gap-3">
     <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2 2xl:grid-cols-3">
       {items.map(item => <li className="min-w-0" key={item.id}>
-        <Link href={endpointPath(item.id)} className="group grid min-w-0 gap-2 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-inherit no-underline transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--wf-color-focus)">
+        <Link href={webhookEndpointPath(item.id)} className="group grid min-w-0 gap-2 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-inherit no-underline transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--wf-color-focus)">
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 wrap-anywhere font-semibold group-hover:underline">{item.name}</span>
             <WebhookStatus status={item.status} />
@@ -54,7 +51,12 @@ function EndpointList({ archived }: { readonly archived: boolean }) {
   return <Endpoints initial={list.value.items} firstCursor={list.value.nextCursor} archived={archived} />
 }
 
-function ExistingWebhook({ id, back }: { readonly id: string; readonly back: () => void }) {
+function ExistingWebhook({ id, back, history, delivery }: {
+  readonly id: string
+  readonly back: () => void
+  readonly history: boolean
+  readonly delivery: string | null
+}) {
   const { t } = useMessages()
   const client = useApi()
   const query = useCallback((signal: AbortSignal) => client.webhook(id, signal), [client, id])
@@ -64,6 +66,9 @@ function ExistingWebhook({ id, back }: { readonly id: string; readonly back: () 
     <RequestError error={webhook.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
     <Button variant="ghost" onClick={back}>{t('webhooks.back')}</Button>
   </>
+  if (history) return delivery
+    ? <DeliveryDetail key={delivery} endpoint={id} id={delivery} active={webhook.value.value.status === 'active'} />
+    : <DeliveryHistory endpoint={id} />
   return <WebhookEditor initial={webhook.value} back={back} onCreated={() => undefined} />
 }
 
@@ -72,8 +77,9 @@ export default function Webhooks() {
   const route = useRoute()
   const selected = route.searchParams.get('endpoint')
   const back = () => navigate(webhooksPath)
-  if (selected) return <ExistingWebhook key={selected} id={selected} back={back} />
-  if (route.searchParams.has('new')) return <WebhookEditor back={back} onCreated={id => navigate(endpointPath(id), true)} />
+  if (selected) return <ExistingWebhook key={selected} id={selected} back={back}
+    history={route.searchParams.get('view') === 'deliveries'} delivery={route.searchParams.get('delivery')} />
+  if (route.searchParams.has('new')) return <WebhookEditor back={back} onCreated={id => navigate(webhookEndpointPath(id), true)} />
   return <>
     <div className="flex w-full flex-wrap items-center justify-between gap-3">
       <PageHeading>{t('navigation.webhooks')}</PageHeading>

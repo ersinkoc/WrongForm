@@ -97,3 +97,43 @@ test('reloads endpoint settings after a revision conflict', async () => {
     await expect.element(page.getByRole('button', { name: 'Pause endpoint' })).toBeVisible()
   } finally { unmount() }
 })
+
+test('opens a failed delivery and confirms a separate redelivery', async () => {
+  const endpoint = path + '/whk_fixture'
+  const history = endpoint + '/deliveries'
+  const latest = {
+    id: 'dlv_original', eventId: 'evt_fixture', eventType: 'submission.created', formId: 'frm_fixture',
+    status: 'dead', attemptCount: 2, createdAt: timestamp, nextAttemptAt: null, replayOf: null,
+  }
+  const replay = { ...latest, id: 'dlv_replay', status: 'pending', attemptCount: 0, replayOf: latest.id }
+  const request = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+    const url = new URL(String(input), location.origin)
+    if (url.pathname === endpoint) return Response.json({ ...paused, status: 'active' }, { headers: { ETag: '"active"' } })
+    if (url.pathname === history) return Response.json({ items: [latest], nextCursor: null })
+    if (url.pathname.endsWith('/redeliver')) {
+      expect(init?.method).toBe('POST')
+      expect(url.pathname).toBe(history + '/dlv_original/redeliver')
+      expect(new Headers(init?.headers).get('idempotency-key')).toBeTruthy()
+      return Response.json(replay, { status: 202 })
+    }
+    if (url.pathname === history + '/dlv_replay') return Response.json({ delivery: replay, attempts: [] })
+    expect(url.pathname).toBe(history + '/dlv_original')
+    return Response.json({ delivery: latest, attempts: [
+      { attempt: 1, outcome: 'http_error', statusCode: 503, elapsedMs: 14, startedAt: timestamp },
+      { attempt: 2, outcome: 'network_error', statusCode: null, elapsedMs: 33, startedAt: timestamp },
+    ] })
+  })
+  const unmount = mount('?endpoint=whk_fixture&view=deliveries', request)
+  try {
+    await page.getByText('Response received', { exact: true }).click()
+    await expect.element(page.getByText('HTTP 503', { exact: true })).toBeVisible()
+    await expect.element(page.getByText('Network error', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Send again', exact: true }).click()
+    const confirm = page.getByRole('alertdialog').getByRole('button', { name: 'Queue delivery', exact: true }).element()
+    if (confirm instanceof HTMLElement) confirm.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect.element(page.getByText('Queued', { exact: true })).toBeVisible()
+    await expect.element(page.getByRole('link', { name: 'View original delivery' })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Send again', exact: true })).not.toBeInTheDocument()
+  } finally { unmount() }
+})

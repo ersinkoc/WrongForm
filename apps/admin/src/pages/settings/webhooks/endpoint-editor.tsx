@@ -6,17 +6,9 @@ import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
+import { Link, webhookHistoryPath } from '../../../router.js'
 
-const events = {
-  'form.published': 'webhooks.eventPublished',
-  'submission.created': 'webhooks.eventSubmission',
-  'submission.status_changed': 'webhooks.eventStatus',
-  'submission.assigned': 'webhooks.eventAssignment',
-  'submission.tagged': 'webhooks.eventTags',
-  'file.uploaded': 'webhooks.eventUploaded',
-  'file.accepted': 'webhooks.eventAccepted',
-  'file.rejected': 'webhooks.eventRejected',
-} as const
+import { eventLabels } from './event-labels.js'
 
 const statusMessage = {
   active: 'webhooks.active', paused: 'webhooks.paused', disabled: 'webhooks.disabled', archived: 'webhooks.archived',
@@ -190,7 +182,7 @@ export function WebhookEditor({ initial, back, onCreated }: {
             <section aria-label={t('webhooks.events')} className="grid min-w-0 gap-2">
               <h2 className="m-0 text-sm font-semibold">{t('webhooks.events')}</h2>
               <CheckboxGroup value={draft.events} aria-label={t('webhooks.events')} columns={2}
-                options={webhookEventTypes.map(value => ({ value, label: t(events[value]), disabled: busy || archived }))}
+                options={webhookEventTypes.map(value => ({ value, label: t(eventLabels[value]), disabled: busy || archived }))}
                 onValueChange={values => change({ events: webhookEventTypes.filter(event => values.includes(event)) })} />
             </section>
             <section aria-label={t('webhooks.formScope')} className="grid min-w-0 gap-2">
@@ -226,6 +218,7 @@ export function WebhookEditor({ initial, back, onCreated }: {
               back()
             })}>{t('settings.archive')}</Button>}
           </div>
+          <Link className="justify-self-start text-sm font-semibold" href={webhookHistoryPath(record.value.id)}>{t('webhooks.history')}</Link>
         </Card>}
       </div>
     </div>

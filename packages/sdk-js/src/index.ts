@@ -17,7 +17,7 @@ import type { FormLink, FormRestoreInput, ModelPriceInput, TenantAiSelection } f
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant, WrongformFieldIssue } from './schemas.js'
 import { formThemeOptions, scopedThemeCss, themePage, themeRecord } from './themes.js'
 import type { ThemeInput, ThemeUpdate } from './themes.js'
-import { issuedWebhook, webhookPage, webhookSettings } from './webhook-settings.js'
+import { issuedWebhook, webhookDelivery, webhookDeliveryDetail, webhookDeliveryPage, webhookPage, webhookSettings } from './webhook-settings.js'
 import type { WebhookInput, WebhookUpdate } from './webhook-settings.js'
 
 interface BlockWrite {
@@ -31,7 +31,7 @@ export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, 
 export type { TenantSmtpSettings } from './schemas.js'
 export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
-export type { WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
+export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
 export { modelPriceInputSchema, tenantAiSelectionSchema } from './schemas.js'
@@ -295,6 +295,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   const savedViews = (formId: string) => `${resource('/forms', formId)}/views`
   const inboxActions = (formId: string) => `${resource('/forms', formId)}/inbox-actions`
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
+  const webhookDeliveries = (id: string) => `${resource('/webhooks', id)}/deliveries`
   const grants = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/grants`
   const platformTenants = '/api/platform/v1/tenants'
   const ownerInvitation = (id: string) => `${resource(platformTenants, id)}/owner-invitation`
@@ -530,6 +531,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       revision(send('/webhooks', 'POST', input, undefined, { headers: { 'Idempotency-Key': key } }), issuedWebhook),
     updateWebhook: (id: string, input: WebhookUpdate, etag: string) => update(resource('/webhooks', id), webhookSettings, input, etag),
     archiveWebhook: (id: string, etag: string) => remove(resource('/webhooks', id), etag),
+    webhookDeliveries: (id: string, cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor(webhookDeliveries(id), cursor), 'GET', undefined, signal), webhookDeliveryPage),
+    webhookDelivery: (id: string, deliveryId: string, signal?: AbortSignal) =>
+      json(send(resource(webhookDeliveries(id), deliveryId), 'GET', undefined, signal), webhookDeliveryDetail),
+    redeliverWebhook: (id: string, deliveryId: string, key: string) =>
+      json(send(`${resource(webhookDeliveries(id), deliveryId)}/redeliver`, 'POST', undefined, undefined,
+        { headers: { 'Idempotency-Key': key } }), webhookDelivery),
     member: (id: string, signal?: AbortSignal) => revision(send(resource('/members', id), 'GET', undefined, signal), member),
     inviteMember: (input: { email: string; roleId: string }, key?: string) => create('/members', invitationSchema, input, key),
     updateMember: (id: string, input: { roleId: string }, etag: string) => update(resource('/members', id), member, input, etag),

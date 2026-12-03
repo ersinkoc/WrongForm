@@ -3,6 +3,15 @@ import type { ComponentPropsWithRef } from 'react'
 
 export const homePath = '/admin/'
 export const webhooksPath = '/admin/settings/webhooks'
+export function webhookEndpointPath(endpoint: string) {
+  return webhooksPath + '?' + new URLSearchParams({ endpoint })
+}
+export function webhookHistoryPath(endpoint: string) {
+  return webhookEndpointPath(endpoint) + '&view=deliveries'
+}
+export function webhookDeliveryPath(endpoint: string, delivery: string) {
+  return webhookHistoryPath(endpoint) + '&' + new URLSearchParams({ delivery })
+}
 export const formsPath = '/admin/forms'
 export const themesPath = '/admin/settings/themes'
 export const formDetailsPattern = `${formsPath}/:formId`

@@ -1527,7 +1527,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL art arda hata sayacını, başarılı teslimle sıfırlamayı ve sahibi için tek iş üretmeyi sınadı. SMTP eklentisi yerelleştirilmiş bildirimi oluşturdu.
 
 ### P3-T12c — Webhook yönetim ekranı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T12c1, P3-T12c2
 - Referans: §2.11, `07 §5`
 - Dosyalar: `apps/admin/src/pages/settings/webhooks/*`, SDK istemci yöntemleri ve admin çevirileri
@@ -1542,11 +1542,12 @@ interface ThemeTokens {
 - Doğrulama: Chromium, form ve olay seçimini, anahtarı gösterme ve kapatmayı, etkinleştirme ile revizyon yenilemeyi sınadı. Canlı yerel örnek 390 ve 1440 pikselde axe ihlalsiz çalıştı.
 
 ### P3-T12c2 — Teslim geçmişi, denemeler ve yeniden gönderme ekranı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T12c1
 - Referans: §2.11, `07 §5.1`, ADR 0403
 - Dosyalar: teslim listesi, deneme ayrıntısı, tekrar onayı ve tarayıcı doğrulaması
 - Kabul kriterleri: Durum ve yanıt kodu küçük ekranda okunur. Bitmiş teslimi tekrar kuyruğa alma, klavyeyle onaylanır. Sır ve ham gövde görüntülenmez.
+- Doğrulama: Chromium, HTTP durumunu, deneme ayrıntısını ve klavyeyle onaylanan bağımsız yeniden gönderimi sınadı. On denemeli örnek geçmiş 390 ve 1440 pikselde axe ihlaline yol açmadı.
 
 ### P3-T12d — Özel ağda yetkili webhook hedefleri
 - [?] Durum
