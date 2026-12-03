@@ -1340,11 +1340,12 @@ interface ThemeTokens {
 - Kabul kriterleri: Başarılı gönderim yayımlanmış ayarlara göre alıcıları çözer. Teslim durumu izlenir. Tenant SMTP ayarı platform ayarını ezer. Alındı ve ekip e-postaları Mailpit'te doğrulanır.
 
 ### P3-T11b1 — Başarılı gönderimin alındı e-postası
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T11a
 - Referans: §2.10, `04 §4`, `06 §6`, ADR 0386
 - Dosyalar: `apps/server/src/services/notify/*`, sunucu bileşimi, teslim entegrasyon testleri
 - Kabul kriterleri: Yalnız yayında etkin ve geçerli bir alıcısı olan gönderimden markalı alındı e-postası oluşur. Alıcı doğrulaması ve hassas alan sınırı korunur. Başarılı teslim tekrar çalıştırıldığında çoğalmaz ve Mailpit üzerinden doğrulanır.
+- Doğrulama: PostgreSQL eski yayın, doğrulanmış alıcı, hassas yanıt ve tekrar tüketim koşullarını sınadı. Canlı demo formu yanıtı yerel Mailpit'e Türkçe ve markalı alındı e-postası gönderdi.
 
 ### P3-T11b2 — Ekip alıcıları ve bağımsız teslimler
 - [ ] Durum

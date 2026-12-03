@@ -1,0 +1,93 @@
+import { createWrongformKernel, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
+import type { WrongformKernelOptions } from '@wrongform/kernel'
+import {
+  createFormEmailRenderer, createSubmissionWriter, identifyAccessLink, registerSubmissionReceiptDelivery, startRespondentSession,
+} from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from the original publication and includes answers only at the verified destination', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 71)
+    const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
+    await pool.query("UPDATE core.tenants SET name = 'Yıldız & Oğlu', settings = $2::jsonb WHERE id = $1", [tenantId, {
+      locale: 'tr', branding: { primary: '#3224cc' },
+    }])
+    await pool.query("UPDATE core.forms SET title = 'Ekip talebi' WHERE tenant_id = $1 AND id = $2", [tenantId, formId])
+    const base = emptySchema('tr')
+    const fields = [
+      { key: 'output_email', type: 'email', label: { tr: 'E-posta' }, sensitive: true },
+      { key: 'note', type: 'text', label: { tr: 'Not' }, sensitive: false },
+      { key: 'private_note', type: 'text', label: { tr: 'Özel not' }, sensitive: true },
+    ].map(field => ({ ...field, id: newId('nd'), kind: 'field', type: 'core-fields/' + field.type, typeVersion: 1, props: {}, layout: { span: 12 } }))
+    async function publish(version: number, enabled: boolean) {
+      const versionId = newId('fv')
+      const schema = {
+        ...base,
+        settings: { ...base.settings, notifications: { respondentReceipt: { enabled, emailKey: 'output_email', includeAnswers: true, includePdf: false } } },
+        pages: base.pages.map(page => ({ ...page, children: fields.map(field => field.id) })),
+        nodes: Object.fromEntries(fields.map(field => [field.id, field])),
+      }
+      await pool.query(`
+        INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+        VALUES ($1,$2,$3,$4,$5::jsonb,$6,'{}',0,'fixture')
+      `, [versionId, tenantId, formId, version, schema, 'published-' + version])
+      await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
+      return versionId
+    }
+
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      const { consumers, outbox } = kernel.events
+      const notify = { send: vi.fn<NonNullable<WrongformKernelOptions['platformNotify']>['send']>(async () => ({ providerId: 'fixture' })) }
+      const consumer = registerSubmissionReceiptDelivery({ consumers, notify, render: await createFormEmailRenderer() })
+      const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
+      const write = createSubmissionWriter(kernel, masterKey)
+      async function submit(versionId: string, address: string, verifiedEmail?: string) {
+        const now = new Date()
+        const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' })
+          ?? expect.unreachable('Expected the published form link')
+        const session = await startRespondentSession({ database, location, expectedVersionId: versionId, now, requestedLocale: 'tr', acceptLanguage: null })
+        if (session.kind !== 'started') return expect.unreachable('Expected a started session')
+        const verified = verifiedEmail ? { email: verifiedEmail } : {}
+        await pool.query('UPDATE core.respondent_sessions SET verified = $3::jsonb WHERE tenant_id = $1 AND id = $2',
+          [tenantId, session.session.id, verified])
+        const { id } = await kernel.requests.run({
+          tenantId, actor: { kind: 'respondent', id: session.session.id }, requestId: newId('req'), locale: 'tr', now,
+          permissions: { tenant: new Set(), workspaces: new Map() },
+        }, () => database.withTenant(tenantId, tx => write(tx, { ...session, verified }, {
+          values: { output_email: address, note: 'Teslim edilebilir not', private_note: 'Gizli yanıt' }, elapsedMs: 2000, now,
+        })))
+        const [event] = await pool.query(`
+          SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.created' AND payload->'subject'->>'id' = $2
+        `, [tenantId, id])
+        return event?.payload ?? expect.unreachable('Expected the committed submission event')
+      }
+
+      const firstVersion = await publish(1, true)
+      const firstEvent = await submit(firstVersion, 'verified@example.test', 'VERIFIED@example.test')
+      const secondEvent = await submit(firstVersion, 'alternate@example.test', 'verified@example.test')
+      const secondVersion = await publish(2, false)
+      const disabledEvent = await submit(secondVersion, 'disabled@example.test')
+      expect(await processor.consume(consumer.id, firstEvent)).toBe('consumed')
+      expect(await processor.consume(consumer.id, firstEvent)).toBe('duplicate')
+      expect(await processor.consume(consumer.id, secondEvent)).toBe('consumed')
+      expect(await processor.consume(consumer.id, disabledEvent)).toBe('consumed')
+      expect(notify.send).toHaveBeenCalledTimes(2)
+      const first = notify.send.mock.calls[0]?.[0]
+      const second = notify.send.mock.calls[1]?.[0]
+      expect(first).toMatchObject({ to: 'verified@example.test', locale: 'tr', template: 'form-receipt',
+        content: { subject: 'Ekip talebi · Yanıtınız alındı' } })
+      expect(first?.content?.html).toContain('Yıldız &amp; Oğlu')
+      expect(first?.content?.html).toContain('border-top:4px solid #3224cc')
+      expect(first?.content?.text).toContain('Not: Teslim edilebilir not')
+      expect(first?.content?.text).not.toContain('Gizli yanıt')
+      expect(second).toMatchObject({ to: 'alternate@example.test', locale: 'tr' })
+      expect(second?.content?.text).not.toContain('Teslim edilebilir not')
+      expect(await pool.query('SELECT event_id FROM core.event_consumptions WHERE tenant_id = $1 AND consumer = $2', [tenantId, consumer.id]))
+        .toHaveLength(3)
+    } finally { await kernel.stop() }
+  })
+}, 25_000)
