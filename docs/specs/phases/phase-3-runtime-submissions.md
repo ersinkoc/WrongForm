@@ -1787,10 +1787,25 @@ interface ThemeTokens {
 
 ### P3-T16b — CSV ve JSON sürüm yükleme
 - [ ] Durum
-- Bağımlılık: P3-T16a
+- Bağımlılık: P3-T16b1, P3-T16b2
 - Referans: §2.15, [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180.html#section-2)
 - Dosyalar: yükleme ayrıştırıcısı, satır sınırları, sürümlü yazım ve listeleme
 - Kabul kriterleri: CSV alıntı ve çok satırlı alanları işler. CSV ve JSON kolon şemasını doğrular. Tam değiştirme ve upsert başarılı işlemde yeni sürüme geçer. Başarısız veya yinelenen yükleme kısmi değişiklik bırakmaz.
+
+### P3-T16b1 — CSV ve JSON satır ayrıştırıcısı
+- [x] Durum
+- Bağımlılık: P3-T16a
+- Referans: §2.15, ADR 0413
+- Dosyalar: girdi ayrıştırıcıları, tip ve sınır testleri
+- Kabul kriterleri: CSV alıntılar, çok satırlı alanlar ve UTF-8 başlığı işler. JSON tipleri korunur. Boş, geçersiz veya yinelenen satır anahtarı satır numarasıyla reddedilir.
+- Doğrulama: Dört test alıntı, CRLF/LF, artık yıl, bilinmeyen kolon, yinelenen satır anahtarı ve 100.000 satır sınırını sınadı.
+
+### P3-T16b2 — Atomik veri yükleme ve etkin satır listesi
+- [ ] Durum
+- Bağımlılık: P3-T16b1
+- Referans: §2.15, `07 §4.6`
+- Dosyalar: sürümlü yazım, içe aktarma ve satır sayfalama rotaları
+- Kabul kriterleri: Başarılı replace/upsert etkin sürümü değiştirir. Önceki sürüm saklanır. Geçersiz satır, tekrar anahtarı veya eski revizyon kısmi veri bırakmaz.
 
 ### P3-T16c — Yayımlanmış form için dataset seçenekleri
 - [ ] Durum
