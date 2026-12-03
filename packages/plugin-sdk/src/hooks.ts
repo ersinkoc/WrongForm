@@ -19,14 +19,14 @@ export type HookActor =
   | { readonly kind: 'system'; readonly id?: string }
 
 type SessionRequest = Readonly<{ ip: string; country?: string; userAgent?: string }>
-type SubmissionValidation = { schema: FormSchema; values: Readonly<FormValues>; session: Data }
+type SubmissionValidation<Values = Readonly<FormValues>> = { schema: FormSchema; values: Values; session: Data }
 
 export interface HookMap {
   'form.ops.beforeApply': Definition<{ form: Data; ops: readonly Data[]; actor: HookActor }, 'ops'>
   'form.beforePublish': Definition<{ form: Data; schema: FormSchema; issues: readonly HookIssue[] }, 'issues'>
   'runtime.bootstrap': Definition<{ form: Data; version: Data; link: Data; payload: Data }, 'payload'>
   'session.beforeStart': Definition<{ link: Data; request: SessionRequest }>
-  'submission.beforeValidate': Definition<SubmissionValidation, 'values'>
+  'submission.beforeValidate': Definition<SubmissionValidation<Data>, 'values'>
   'submission.validate': Definition<SubmissionValidation & { issues: readonly HookIssue[] }, 'issues'>
   'submission.beforeSave': Definition<{ submission: Data }, 'submission'>
   'submission.beforeStatusChange': Definition<{ submission: Data; from: string; to: string; actor: HookActor }>

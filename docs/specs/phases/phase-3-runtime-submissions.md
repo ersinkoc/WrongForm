@@ -92,7 +92,7 @@ Doldurma CSS’i, dinamik çekirdek alan bileşenlerinin Tailwind sınıfların�
 2. Anti-abuse kontrolleri.
 3. `submission.beforeValidate` hook'u.
 4. Sunucu engine'i: oturumun versiyonu + tenant registry + `now_anchor` + gelen ham değerler + gelen `visitedPages` (sayfa ziyaret bilgisi sunucuda gezinme kurallarıyla yeniden üretilir; istemcinin listesi sadece ipucudur — sunucu `nextPage` zincirini değerlerle tekrar yürütür ve ulaşılabilir sayfaları hesaplar). Uzak validator'lar yeniden çalışır. `collectSubmission()`.
-5. `submission.validate` hook'u; hata varsa `422` + issues.
+5. Yayımlanmış zorunlu e-posta ve telefon doğrulamaları kontrol edilir. `submission.validate` kanonik değerlerle çalışır. Motor veya kanca hatası RFC 9457 `422` ve alan yoluyla döner. Uzak hizmet ve kancalar veritabanı oturum kilidi dışında çalışır. Kalıcı yazımda oturum ve kararı etkileyen girdiler yeniden doğrulanır. Bkz. [ADR 0365](../../adr/0365-respondent-submit-validation.md).
 6. Dosya referansları: her `FileRef.fileId` bu oturuma ait, `status ∈ {quarantined, clean}` ve alanın `accept`/boyut kurallarına uyuyor.
 7. Limitler: `onePer` (oturum / doğrulanmış e-posta / telefon — `SELECT ... FOR UPDATE` ile), `maxSubmissions`, link `used_count` (tek kullanımlıkta 1).
 8. `submission.beforeSave` hook'u.
@@ -1046,7 +1046,7 @@ interface ThemeTokens {
 - Doğrulama: 14 hedef PostgreSQL, Drizzle ve migration testi, 47 çekirdek tablonun RLS denetimi ve SDK API raporu geçti. Eşzamanlı dört yazma ardışık ve benzersiz numara aldı.
 
 ### P3-T07b — Sunucuda yanıt ayrıştırma ve doğrulama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T07b1, P3-T07b2, P3-T07b3
 - Referans: §2.4, §2.5, `05 §9.6, §10`
 - Kabul kriterleri: Sunucu görünür, etkin ve ulaşılabilir değerleri aynı yayın motoruyla çıkarır. Uzak validator ve kancalar yeniden uygulanır. Honeypot ve minimum süre sessizce ret verir.
@@ -1078,9 +1078,9 @@ interface ThemeTokens {
 - Kabul kriterleri: Seçenek kaynakları ve uzak kurallar mevcut yürütücüleri paylaşır. Zaman ve çağrı bütçesi korunur. Yalnız sunucu doğrulaması aynı oturumda 10 dakika tekrar kullanılabilir.
 
 ### P3-T07b3 — Gönderim doğrulama sınırı ve anti-abuse
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T07b2
-- Referans: §2.4, §2.5, `07 §4.5`
+- Referans: §2.4, §2.5, `07 §4.5`, ADR 0365
 - Kabul kriterleri: Boş veya yanlış cevaplar alan yolu olan hata üretir. İstek ve kancalar sınırlandırılır. Sessiz ret kalıcı yanıt oluşturmaz.
 
 ### P3-T07c — Atomik gönderim, limit ve dosya bağlama

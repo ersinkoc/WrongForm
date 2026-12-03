@@ -351,10 +351,12 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `GET /api/public/v1/sessions/:id/attachments/:fileId/url` | session | Oturumun kendi `clean` eki için `{ url, expiresAt }`. `?disposition=inline` izinli türlerde önizleme ister. |
 | `GET /api/public/v1/sessions/:id/media/:fileId/url` | session | Oturumun sabitlenmiş yayın sürümüne bağlı temiz görselin önizleme adresi |
 | `DELETE /api/public/v1/sessions/:id/attachments/:fileId` | session | Taslağın tamamlanmış ekini çıkarır (204). Bkz. [ADR 0344](../adr/0344-remove-respondent-attachments.md). |
-| `POST /api/public/v1/sessions/:id/submit` | session | `{ values, visitedPages, honeypot?, clientDurationMs }` → `{ submissionId, number, confirmation, editToken?, pdfUrl? }` |
+| `POST /api/public/v1/sessions/:id/submit` | session | `{ values, visitedPages, honeypot?, clientDurationMs }` → `{ submissionId, number, confirmation, editToken?, pdfUrl? }` (200) |
 | `GET /api/public/v1/edit/:editToken` | token | Düzenleme bootstrap'ı |
 | `PUT /api/public/v1/edit/:editToken` | token | Düzenlenmiş değerler |
 | `GET /api/public/v1/pow/challenge` | `?tenantSlug&slug` veya link bearer kanıtı | Koruması etkin güncel yayın için `{ challenge, difficulty, expiresAt, sig }`. Oturum başlangıcı `pow` içinde aynı alanları ve `nonce` değerini alır. Geçersiz veya kullanılmış kanıt `422` döner. |
+
+Gönderim gövdesi en çok 1 MiB JSON'dur. Sunucu yayın rotasını ve süreyi yeniden hesaplar. `visitedPages` ve `clientDurationMs` kayıt kabulünü belirlemez. Gönderim IP başına 10 dakikada en çok 20 istek alır. Yayımlanmış zorunlu iletişim doğrulaması ve alan hataları `422` ile ilgili alan yoluna döner. Bkz. [ADR 0365](../adr/0365-respondent-submit-validation.md).
 
 Tus dosya uzunluğunu `Upload-Length`, parça konumunu `Upload-Offset` başlığıyla taşır. Oluşturma `Upload-Metadata` içindeki `fieldKey`, `name` ve isteğe bağlı `mime`, `size`, `path` değerlerini kullanır. İkili parça tipi `application/offset+octet-stream` olur. Bkz. [ADR 0339](../adr/0339-tus-request-contract.md).
 

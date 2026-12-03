@@ -237,7 +237,7 @@ ctx.hooks.on('submission.beforeSave', async (input, h) => {
 | `form.beforePublish` | `{ form, schema, issues }` → `issues` eklenebilir | open | 2 |
 | `runtime.bootstrap` | `{ form, version, link, payload }` → `payload` | open | 3 |
 | `session.beforeStart` | `{ link, request: { ip, country, userAgent } }` → veto | closed | 3 |
-| `submission.beforeValidate` | `{ schema, values, session }` → `values` | closed | 3 |
+| `submission.beforeValidate` | `{ schema, values, session }` → `values`, ham JSON cevapları | closed | 3 |
 | `submission.validate` | `{ schema, values, session, issues }` → `{ issues }` eklenebilir | closed | 3 |
 | `submission.beforeSave` | `{ submission }` → `submission` | closed | 3 |
 | `submission.beforeStatusChange` | `{ submission, from, to, actor }` → veto | closed | 3 |

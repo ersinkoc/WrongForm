@@ -67,3 +67,13 @@ export const respondentOptionsSchema = v.array(optionSchema).max(1_000)
 export const completedRemoteValidationSchema = v.strictObject({
   status: v.literal('done'), valid: v.boolean(), data: v.record(v.json<unknown>()).nullable(), messageKey: v.string().exactOptional(),
 })
+
+export const maxRespondentSubmissionBytes = 1_048_576
+export const rawRespondentValuesSchema = v.record(v.json<unknown>())
+export const respondentSubmissionSchema = v.strictObject({
+  values: rawRespondentValuesSchema,
+  visitedPages: v.array(pageIdSchema),
+  honeypot: v.string().exactOptional(),
+  clientDurationMs: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+})
+export type RespondentSubmission = v.infer<typeof respondentSubmissionSchema>
