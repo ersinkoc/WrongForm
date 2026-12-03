@@ -1349,9 +1349,22 @@ interface ThemeTokens {
 
 ### P3-T11b2 — Ekip alıcıları ve bağımsız teslimler
 - [ ] Durum
-- Bağımlılık: P3-T11b1
-- Referans: §2.10, `04 §4`, `06 §6`
+- Bağımlılık: P3-T11b2a, P3-T11b2b
+- Referans: §2.10, `04 §4`, `06 §6`, ADR 0387
 - Kabul kriterleri: Kullanıcı, rol ve adres seçenekleri etkin tenant kapsamında çözülür. Tek alıcı hatası başarılı teslimi tekrar göndermez. Teslim kaydı yetkili kullanıcıya görünür.
+
+### P3-T11b2a — Ekip e-postalarını alıcı başına kuyruğa al
+- [x] Durum
+- Bağımlılık: P3-T11b1
+- Referans: §2.10, `06 §6`, ADR 0387
+- Kabul kriterleri: Kullanıcı, rol ve açık adres alıcıları çözülür. Aynı adres tek teslim alır. Adres kuyrukta şifrelenir. Başarısız alıcının denemesi diğer alıcıların teslimini etkilemez.
+- Doğrulama: PostgreSQL tekilleştirme, yetki iptali ve bağımsız yeniden denemeyi sınadı. Canlı demo gönderimi iki yerel Mailpit adresine birer Türkçe bildirim üretti. Açık adreslere yanıt değerleri eklenmedi.
+
+### P3-T11b2b — Yanıtın bildirim teslim durumları
+- [ ] Durum
+- Bağımlılık: P3-T11b2a
+- Referans: §2.10, ADR 0387
+- Kabul kriterleri: Yetkili kullanıcı yanıt ayrıntısından alındı ve ekip e-postalarının teslim durumunu görebilir.
 
 ### P3-T11b3 — Tenant SMTP sağlayıcısı
 - [ ] Durum

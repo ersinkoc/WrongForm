@@ -37,6 +37,7 @@ export { createTenantInvitationRoutes } from './services/tenancy/invitation-rout
 export { registerTenantInvitationDelivery } from './services/tenancy/invitation-delivery.js'
 export { createFormEmailRenderer } from './services/notify/form-email.js'
 export { registerSubmissionReceiptDelivery } from './services/notify/receipt-delivery.js'
+export { registerTeamNotificationDelivery } from './services/notify/team-delivery.js'
 export { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.js'
 export { createFormCommentRoutes } from './services/comments/comment-routes.js'
 export { createFormRoutes } from './services/forms/form-routes.js'

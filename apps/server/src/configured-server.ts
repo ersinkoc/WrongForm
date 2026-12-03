@@ -77,6 +77,7 @@ import { createTenantApiKeyRoutes } from './services/tenancy/api-key-routes.js'
 import { registerTenantInvitationDelivery } from './services/tenancy/invitation-delivery.js'
 import { createFormEmailRenderer } from './services/notify/form-email.js'
 import { registerSubmissionReceiptDelivery } from './services/notify/receipt-delivery.js'
+import { registerTeamNotificationDelivery } from './services/notify/team-delivery.js'
 import { createTenantInvitationRoutes } from './services/tenancy/invitation-routes.js'
 import { createTenantMemberRoutes } from './services/tenancy/member-routes.js'
 import { createPlatformJobRoutes } from './services/tenancy/platform-jobs.js'
@@ -234,6 +235,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerTenantInvitationDelivery({ consumers, ...(platformNotify && { notify: platformNotify }), publicUrl: config.publicUrl, secretKeys })
     const renderFormEmail = await createFormEmailRenderer()
     registerSubmissionReceiptDelivery({ consumers, render: renderFormEmail, ...(platformNotify && { notify: platformNotify }) })
+    registerTeamNotificationDelivery({
+      consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, ...(platformNotify && { notify: platformNotify }),
+    })
     signal?.throwIfAborted()
     await queue.start()
     signal?.throwIfAborted()

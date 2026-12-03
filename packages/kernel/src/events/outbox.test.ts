@@ -66,6 +66,17 @@ test('rejects invalid events before sending a query', async () => {
   expect(query).not.toHaveBeenCalled()
 })
 
+test('requires ciphertext for team email requests and recognizes terminal delivery outcomes', () => {
+  const { catalog } = fixture()
+  const deliveryId = 'ntf_00000000000000000000000001'
+  const request = { deliveryId, ciphertext: 'encrypted-address', keyVersion: 1 }
+  expect(catalog.parse('core.notify_team_requested', request)).toEqual({ version: 1, data: request })
+  expect(() => catalog.parse('core.notify_team_requested', { ...request, email: 'recipient@example.test' }))
+    .toThrow(expect.objectContaining({ code: 'event.invalid_payload' }))
+  const completed = { deliveryId, outcome: 'sent' }
+  expect(catalog.parse('core.notify_team_completed', completed)).toEqual({ version: 1, data: completed })
+})
+
 test('validates names and versions and retains earlier schemas until the plugin is unloaded', () => {
   const catalog = new EventCatalog()
   const type = catalog.define('custom-plugin', 'payment.captured', 1, v.string())

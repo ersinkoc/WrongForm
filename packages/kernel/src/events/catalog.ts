@@ -5,6 +5,7 @@ import { WfError } from '../errors.js'
 
 const nonEmpty = v.string().min(1)
 const eventId = v.string().regex(/^evt_[0-9A-HJKMNP-TV-Z]{26}$/)
+const notificationId = v.string().regex(/^ntf_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const eventTypeSchema = v.string().regex(/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/)
 const versionSchema = v.number().int().positive().max(2_147_483_647)
 const jsonData = v.json<EventData>()
@@ -81,6 +82,10 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'submission.status_changed': v.strictObject({ from: nonEmpty, to: nonEmpty }),
   'submission.assigned': v.strictObject({ assigneeId: nonEmpty.nullable() }),
   'submission.tagged': v.strictObject({ added: v.array(nonEmpty), removed: v.array(nonEmpty) }),
+  'core.notify_team_requested': v.strictObject({
+    deliveryId: notificationId, ciphertext: v.string().max(4096).regex(/^[A-Za-z0-9_-]+$/u), keyVersion: versionSchema,
+  }),
+  'core.notify_team_completed': v.strictObject({ deliveryId: notificationId, outcome: v.enum(['sent', 'skipped']) }),
 }
 
 export class EventCatalog {
