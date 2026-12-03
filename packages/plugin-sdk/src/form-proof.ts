@@ -20,3 +20,10 @@ export type FormProofFactory = (key: Uint8Array) => {
   issue(scope: FormProofScope, now: Date): Promise<FormProofChallenge>
   verify(scope: FormProofScope, solution: FormProofSolution, now: Date): Promise<boolean>
 }
+
+export type FormSubmissionGuard = (input: {
+  readonly honeypotEnabled: boolean
+  readonly honeypotValue: string
+  readonly minFillSeconds: number
+  readonly elapsedMs: number
+}) => 'allow' | 'reject'

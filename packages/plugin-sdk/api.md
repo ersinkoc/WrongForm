@@ -68,11 +68,17 @@ type FormProofFactory = (key: Uint8Array) => {
     issue(scope: FormProofScope, now: Date): Promise<FormProofChallenge>;
     verify(scope: FormProofScope, solution: FormProofSolution, now: Date): Promise<boolean>;
 };
+type FormSubmissionGuard = (input: {
+    readonly honeypotEnabled: boolean;
+    readonly honeypotValue: string;
+    readonly minFillSeconds: number;
+    readonly elapsedMs: number;
+}) => 'allow' | 'reject';
 
 declare function readStorageParts(body: ReadableStream<Uint8Array>, size: number, partSize: number): AsyncGenerator<Uint8Array<ArrayBuffer>>;
 
 export { HookName, VldSchema, definePlugin, readServerEvents, readStorageParts };
-export type { FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, PluginConfigScope, PluginContribution, PluginEntry, PluginManifest, PluginPermission, PluginSecretDefinition, PluginTrust, ServerEvent };
+export type { FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, PluginConfigScope, PluginContribution, PluginEntry, PluginManifest, PluginPermission, PluginSecretDefinition, PluginTrust, ServerEvent };
 ```
 
 ## `@wrongform/plugin-sdk/client`

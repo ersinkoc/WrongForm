@@ -80,7 +80,7 @@ Doldurma CSS’i, dinamik çekirdek alan bileşenlerinin Tailwind sınıfların�
 
 - **Proof-of-work:** `GET /api/public/v1/pow/challenge` → `{ challenge, difficulty, expiresAt, sig }`; `challenge` 16 bayt rastgele, `sig = HMAC(masterKey-derived, challenge|difficulty|expiresAt)`. İstemci Web Worker'da `sha256(challenge + nonce)` öncü sıfır bit sayısı ≥ difficulty olan nonce'u bulur. Zorluk: `low` 16 bit (~0,1 sn), `high` 20 bit (~1-2 sn). Çözüm tek kullanımlıktır. Kullanılan challenge `ctx.kv.setIfAbsent` ile 10 dakika işaretlenir. İmza tenant, link ve yayın sürümüne bağlanır. Bkz. [ADR 0351](../../adr/0351-single-use-form-proof.md).
 - **Honeypot:** runtime görünmez bir alan ekler (`aria-hidden`, `tabindex=-1`); doluysa gönderim sessizce "başarılı" görünür ama kaydedilmez (`submission.rejected_spam` metrik).
-- **Minimum doldurma süresi:** `now - now_anchor < minFillSeconds` ise aynı sessiz ret.
+- **Minimum doldurma süresi:** `now - now_anchor < minFillSeconds` ise aynı sessiz ret. Eklentiye yalnız sunucunun ölçtüğü milisaniye, yayın ayarı ve honeypot metni verilir. Bkz. [ADR 0364](../../adr/0364-plugin-submission-abuse-guard.md).
 - **Hız limitleri:** Challenge ve oturum başlatma ayrı sayaçlarda IP başına 30/10 dk ve link başına 600/10 dk; submit IP başına 20/10 dk. Aşımda 429.
 - **Sağlayıcı adaptörleri (opsiyonel):** Turnstile/hCaptcha `session.beforeStart` hook'u ile ayrı eklentiler olarak yazılabilir (Faz 8 kapsamında değil, topluluk).
 
@@ -702,9 +702,22 @@ interface ThemeTokens {
 
 ### P3-T04b — Gönderimde doldurma süresi ve honeypot
 - [ ] Durum
-- Bağımlılık: P3-T02
-- Referans: §2.4, §2.5
+- Bağımlılık: P3-T04b1, P3-T04b2
+- Referans: §2.4, §2.5, ADR 0364
 - Kabul kriterleri: Sunucu süresi ve honeypot kullanılır. Sessiz ret form yanıtı veya dosya sahipliği oluşturmaz. P3-T07 HTTP yolunda doğrulanır.
+
+### P3-T04b1 — Gönderim koruması eklenti katkısı
+- [x] Durum
+- Bağımlılık: P3-T02
+- Referans: §2.4, ADR 0364
+- Dosyalar: `plugins/antiabuse/src/`, Plugin SDK form koruması tipi
+- Kabul kriterleri: Boş honeypot ve dolum eşiği sınırları doğrulanır. Eklenti kararı için sunucunun ölçtüğü süre kullanılır.
+
+### P3-T04b2 — Sessiz reddi gönderim sınırına bağlama
+- [ ] Durum
+- Bağımlılık: P3-T04b1, P3-T07b3, P3-T07c
+- Referans: §2.4, §2.5, ADR 0364
+- Kabul kriterleri: Koruma, kancalar ve kalıcı yazımdan önce çalışır. İstemci süresi kararı değiştirmez. Sayaç cevap değerleri ve kimlikler taşımaz.
 
 ### P3-T05 — Dosya yükleme ve depolama
 - [x] Durum
