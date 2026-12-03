@@ -48,6 +48,8 @@ Ayrı bir ClamAV kurulumu için uygulama ve worker ortamında `WRONGFORM_ANTIVIR
 
 `WRONGFORM_MAINTENANCE_PRUNE_ORPHAN_UPLOADS=1`, en az 24 saat önce hem yüklemesi hem dolduran oturumu dolan ve kalıcı sahipliği bulunmayan dosyalar için 04:30 UTC temizliğini açar. Varsayılan değer kapalıdır.
 
+Özel ağdaki bir webhook alıcısını açmak için worker ortamında `WRONGFORM_SECURITY_WEBHOOK_PRIVATE_TARGETS='[{"origin":"https://events.example.test:9443","ips":["10.20.30.40"]}]'` veya dosyada `security.webhookPrivateTargets` kullanın. DNS yalnız listedeki adresleri döndürmeli ve alıcı, origin'deki adı doğrulayan TLS sertifikası sunmalıdır.
+
 İsteğe bağlı SMTP alanlarını doldurduğunuzda davetler ve tek kullanımlık giriş bağlantıları e-postayla gönderilir. Mailpit ile yerel deneme için sunucu adresine `smtp://mailpit:1025`, göndericiye `wrongform@example.test` yazın. [Mailpit gelen kutusu](http://localhost:8025/) iletileri gösterir.
 
 `deploy/smoke.sh` ayrı bir Compose projesinde imajı, ilk yönetici girişini ve yeniden başlatmayı doğrular. Geliştirme bağımlılıklarını ve Chromium'u kurduktan sonra `deploy/smoke.sh --browser` ile ilk hesabı sihirbazdan oluşturup parola ve TOTP girişini sınayabilirsiniz. `deploy/smoke.sh --browser-smtp` sihirbazda Mailpit'i yapılandırır ve yeniden başlatma sonrası gelen bağlantıyla yönetici girişini sınar.

@@ -76,3 +76,20 @@ test('keeps malformed connection credentials and key material out of thrown erro
     expect(error).toHaveProperty('cause', undefined)
   }
 })
+
+test('accepts only exact HTTPS origins and routable private addresses for the webhook worker', () => {
+  const origin = 'https://receiver.example.test:9443'
+  const config = (targets: unknown) => parseWrongformConfig({ ...minimum, security: { webhookPrivateTargets: targets } })
+  expect(config([{ origin, ips: ['10.0.0.8', 'fd12:3456:789a::8'] }]).security.webhookPrivateTargets)
+    .toEqual([{ origin, ips: ['10.0.0.8', 'fd12:3456:789a::8'] }])
+  for (const address of ['127.0.0.1', '::1', 'fe80::8', '169.254.169.254', '100.100.100.200', 'fd00:ec2::254',
+    'fd20:ce::254', '192.0.2.1', '::ffff:10.0.0.8', '10.0.0.0/8', '1.1.1.1']) {
+    expect(() => config([{ origin, ips: [address] }])).toThrow()
+  }
+  for (const target of ['http://receiver.example.test', 'https://*.example.test', origin + '/events', origin + '?x=1',
+    'https://account:secret@receiver.example.test', origin + '/#']) {
+    expect(() => config([{ origin: target, ips: ['10.0.0.8'] }])).toThrow()
+  }
+  expect(() => config([{ origin, ips: [] }])).toThrow()
+  expect(() => config([{ origin, ips: ['10.0.0.8'] }, { origin: 'https://RECEIVER.example.test:9443/', ips: ['10.0.0.9'] }])).toThrow()
+})

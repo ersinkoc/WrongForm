@@ -243,6 +243,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       directory: options.directory, plugins: config.plugins, installationPool, database, jobQueue: queue, secretKeys, hookLogger,
       localStorageFactories: new Map([['storage-local', createLocalStorage]]),
       clamAvScans: new Map([['antivirus-clamav', createClamAvScan()]]),
+      ...(config.security.webhookPrivateTargets && { webhookPrivateTargets: config.security.webhookPrivateTargets }),
       totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours, mfaRequiredForPlatformAdmins }),
       magicLinks: createIdentityMagicLinks(database, sessions, { publicUrl: config.publicUrl }),
       ...(options.logWriter && { logWriter: options.logWriter }),

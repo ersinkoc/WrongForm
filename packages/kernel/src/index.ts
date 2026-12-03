@@ -29,6 +29,7 @@ import type { RegistryCatalog } from './registry/catalog.js'
 import type { EnabledPluginIds } from './registry/registry.js'
 import { SecretStore } from './security/secrets.js'
 import type { SecretKeyRing } from './security/secrets.js'
+import type { PrivateWebhookTarget } from './security/webhook-targets.js'
 import { ServiceRegistry } from './services/registry.js'
 
 export * from './ids.js'
@@ -104,6 +105,7 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly totp?: TotpProvider
   readonly magicLinks?: MagicLinkIdentity
   readonly localStorageFactories?: ReadonlyMap<string, LocalStorageFactory>
+  readonly webhookPrivateTargets?: readonly PrivateWebhookTarget[]
   readonly clamAvScans?: ReadonlyMap<string, ClamAvScan>
   readonly platformNotify?: NotifyFacade
   readonly platformNotificationChannel?: PlatformNotificationChannel
@@ -186,6 +188,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     ...(options.magicLinks ? { magicLinks: options.magicLinks } : {}),
     ...(options.localStorageFactories && { localStorageFactories: options.localStorageFactories }),
     ...(options.clamAvScans && { clamAvScans: options.clamAvScans }),
+    ...(options.webhookPrivateTargets && { webhookPrivateTargets: options.webhookPrivateTargets }),
     ...(platformNotify ? { platformNotify } : {}),
   })
   await plugins.start(plan.installations, plan.failures)

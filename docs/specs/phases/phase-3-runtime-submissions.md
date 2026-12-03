@@ -1749,12 +1749,12 @@ interface ThemeTokens {
 - Doğrulama: Kurulum ve dağıtım SMTP senaryolarında PostgreSQL, telefon sağlayıcısı reddi, sonraki geçerli kod ve e-posta teslimini sınadı. Temiz Docker kurulumunda iki SMS eklentisinin izinleri doğrulandı. Tarayıcıyla ilk giriş 78 saniyede tamamlandı ve yeniden başlatma sonrası giriş başarılı oldu.
 
 ### P3-T12 — Webhook'lar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T12a, P3-T12b, P3-T12c, P3-T12d
 - Referans: §2.11, `07 §5`
 - Dosyalar: `plugins/webhooks/*`, `apps/admin/src/pages/settings/webhooks/*`, `packages/sdk-js/src/webhooks.ts`
 - İş: webhook CRUD, abonelik, imza, teslim ve retry, log ve yeniden gönderme UI'ı, otomatik devre dışı bırakma, SDK doğrulama yardımcısı.
-- Kabul kriterleri: Alıcı 500 dönünce retry politikası izlenir; imza SDK ile doğrulanır; özel IP'ye teslim engellenir.
+- Kabul kriterleri: Alıcı 500 dönünce retry politikası izlenir; imza SDK ile doğrulanır; kurulumun onayladığı kesin HTTPS origin ve IP eşleşmesi dışında özel IP’ye teslim engellenir.
 
 ### P3-T12a — Webhook imzasını SDK ile doğrula
 - [x] Durum
@@ -1872,10 +1872,12 @@ interface ThemeTokens {
 - Doğrulama: Chromium, HTTP durumunu, deneme ayrıntısını ve klavyeyle onaylanan bağımsız yeniden gönderimi sınadı. On denemeli örnek geçmiş 390 ve 1440 pikselde axe ihlaline yol açmadı.
 
 ### P3-T12d — Özel ağda yetkili webhook hedefleri
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P3-T12b1
-- Referans: §2.11, ADR 0394
-- Kabul kriterleri: İzin verilirse kurulum operatörü yalnız belirli HTTPS origin ve IP çiftlerine özel ağ teslimini açabilir.
+- Referans: §2.11, `02 §9`, `07 §5`, ADR 0394
+- Dosyalar: kurulum yapılandırması, çekirdek webhook taşıması, worker bileşimi, Compose ve doğrulama testleri
+- Kabul kriterleri: Yalnız kurulumdaki kesin HTTPS origin ve IP eşleşmeleri ile özel ağ teslimi yapılabilir. Doğrulama TLS adını ve IP sabitlemesini korur. Aynı alan adında farklı bağlantı noktası, liste dışı DNS cevabı, loopback, link-local ve metadata hedefleri engellenir. Boş liste genel ağ davranışını kullanır.
+- Doğrulama: 54 hedefli yapılandırma ve taşıma testi ile dört gerçek PostgreSQL webhook testi geçti. Paketlenmiş worker izinli alıcıya imzalı TLS 1.3 isteği teslim etti. Farklı port ve sertifika adı uyuşmazlığı HTTP bağlantısı kuramadı. `pnpm verify --maxWorkers=2` ile 2060 test geçti, 230 isteğe bağlı test atlandı.
 
 ### P3-T13 — Temalar
 - [x] Durum

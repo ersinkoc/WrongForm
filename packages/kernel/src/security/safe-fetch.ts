@@ -18,6 +18,7 @@ interface SafeFetchOptions {
   readonly lookup?: (host: string) => Promise<readonly ResolvedAddress[]>
   readonly connect?: (address: ResolvedAddress) => RequestTransport
   readonly maximumBytes?: number
+  readonly addressAllowed?: (url: URL, target: ResolvedAddress) => boolean
 }
 
 function targetUrl(raw: string, base?: URL): URL {
@@ -130,6 +131,7 @@ export function createSafeFetch(allowedHosts: readonly string[], {
   lookup = host => dnsLookup(host, { all: true }),
   connect = createPinnedTransport,
   maximumBytes = 10 * 1024 * 1024,
+  addressAllowed,
 }: SafeFetchOptions = {}): PluginNetContext['fetch'] {
   const client = createClient({ retry: 0, responseType: 'raw', redirect: 'manual', validateStatus: () => true })
   const allowed = [...allowedHosts]
@@ -157,7 +159,9 @@ export function createSafeFetch(allowedHosts: readonly string[], {
         const family = isIP(host)
         const addresses = family === 0 ? await withSignal(lookup(host), signal) : [{ address: host, family }]
         const target = addresses[0]
-        if (!target || !addresses.every(isPublic)) throw new WfError('network.address_denied', 'The request host does not resolve exclusively to public addresses')
+        if (!target || !addresses.every(address => addressAllowed ? addressAllowed(url, address) : isPublic(address))) {
+          throw new WfError('network.address_denied', 'The request host does not resolve exclusively to allowed addresses')
+        }
         signal.throwIfAborted()
         const response = await withSignal(client.request<Response>(url.href, {
           method, headers, signal, transport: connect(target), ...(body !== undefined && { body }),

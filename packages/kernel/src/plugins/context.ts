@@ -15,6 +15,7 @@ import type { Contribution, Registry } from '../registry/registry.js'
 import { createSafeFetch } from '../security/safe-fetch.js'
 import type { SecretStore } from '../security/secrets.js'
 import { createWebhookTransport } from '../security/webhook-transport.js'
+import type { PrivateWebhookTarget } from '../security/webhook-targets.js'
 import type { ServiceRegistry } from '../services/registry.js'
 import type { PluginConfigurations } from './config.js'
 import { deflateExport } from './export-deflate.js'
@@ -104,6 +105,7 @@ export interface ServerContextOptions {
   readonly platformNotify?: NotifyFacade
   readonly localStorageFactories?: ReadonlyMap<string, LocalStorageFactory>
   readonly clamAvScans?: ReadonlyMap<string, ClamAvScan>
+  readonly webhookPrivateTargets?: readonly PrivateWebhookTarget[]
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
@@ -338,7 +340,7 @@ export function createServerContext(
   const approvedHosts = manifest.permissions.filter((permission: string) => permission.startsWith('network:') && allows(permission))
     .map((permission: string) => permission.slice('network:'.length))
   const safeFetch = approvedHosts.length === 0 ? undefined : createSafeFetch(approvedHosts)
-  const webhookTransport = id === 'webhooks' && requests && allows('webhooks:deliver') && createWebhookTransport()
+  const webhookTransport = id === 'webhooks' && requests && allows('webhooks:deliver') && createWebhookTransport(undefined, options.webhookPrivateTargets)
   function requireWebhookTenant(): void {
     requireActive()
     if (!requests?.current()?.tenantId) throw new WfError('plugin.permission_denied', 'Webhook delivery requires a tenant scope')

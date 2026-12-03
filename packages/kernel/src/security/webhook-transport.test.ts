@@ -58,3 +58,25 @@ test('rejects DNS answers containing private addresses and leaves redirects unfo
   expect(send).toHaveBeenCalledTimes(1)
   expect(lookup.mock.calls).toEqual([['receiver.example.test'], ['receiver.example.test']])
 })
+
+test('pins a configured HTTPS origin to its private addresses and rejects answers outside that exact entry', async () => {
+  const office = { address: '192.168.10.8', family: 4 }
+  const ipv6 = { address: 'fd12:3456:789a::8', family: 6 }
+  const send = vi.fn(async () => new Response(null, { status: 204 }))
+  const connect = vi.fn<(_address: typeof office) => RequestTransport>(() => send)
+  const lookup = vi.fn(async () => [office, ipv6])
+  const transport = createWebhookTransport({ lookup, connect }, [
+    { origin: 'https://receiver.example.test:9443', ips: [office.address, 'fd12:3456:789a:0:0:0:0:8'] },
+  ])
+  const target = 'https://receiver.example.test:9443/events'
+  await expect(transport.post(target, input)).resolves.toMatchObject({ status: 204 })
+  expect(connect).toHaveBeenCalledExactlyOnceWith(office)
+  await expect(transport.post(endpoint, input)).rejects.toMatchObject({ code: 'network.address_denied' })
+  await expect(transport.post('https://other.example.test:9443/events', input)).rejects.toMatchObject({ code: 'network.address_denied' })
+  for (const address of [publicAddress, { address: '10.0.0.8', family: 4 }, { address: '127.0.0.1', family: 4 },
+    { address: '169.254.169.254', family: 4 }, { address: 'fd00:ec2::254', family: 6 }]) {
+    lookup.mockResolvedValueOnce([office, address])
+    await expect(transport.post(target, input)).rejects.toMatchObject({ code: 'network.address_denied' })
+  }
+  expect(connect).toHaveBeenCalledTimes(1)
+})

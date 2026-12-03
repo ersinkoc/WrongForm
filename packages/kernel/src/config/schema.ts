@@ -4,6 +4,7 @@ import { v } from '@oxog/vld'
 import { databasePoolSchema } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import { pluginInstallationSchema } from '../plugins/loader.js'
+import { privateWebhookTargetsSchema } from '../security/webhook-targets.js'
 
 function endpoint(protocols: readonly string[]) {
   return v.string().refine(value => {
@@ -44,6 +45,7 @@ const security = v.strictObject({
   sessionTtlHours: v.number().int().positive().max(Number.MAX_SAFE_INTEGER).default(12),
   mfaRequiredForPlatformAdmins: v.boolean().default(true),
   trustedProxies: v.array(trustedProxySchema).default(() => []),
+  webhookPrivateTargets: privateWebhookTargetsSchema.exactOptional(),
   tenantSmtpRelays: v.array(tenantSmtpRelaySchema).default(() => []),
 }).default(() => ({ sessionTtlHours: 12, mfaRequiredForPlatformAdmins: true, trustedProxies: [], tenantSmtpRelays: [] }))
 

@@ -617,6 +617,8 @@ Alıcı 10 sn içinde 2xx dönmelidir. Retry politikası event'lerle aynıdır (
 
 `form.published` olayı form, sürüm ve taslak revizyonunu taşır. Gönderi olaylarının gövdesi form kimliği ve olayına göre yayın sürümü, yanıt numarası, değişen durum, atama varlığı veya etiket sayısını taşır. Dosya olayları form kimliği bulunabiliyorsa onu, MIME türünü ve bayt sayısını taşır. Formla ilişkilendirilemeyen dosya olayları yalnız tenant genelinde abone olan endpoint'lere gider. Aktör kimlikleri ve ham yanıt değerleri gönderilmez. Bkz. [ADR 0397](../adr/0397-webhook-event-projection.md).
 
+Özel ağ webhook'u yalnız kurulumdaki `security.webhookPrivateTargets` listesindeki HTTPS origin ve sabit IP eşleşmesiyle kullanılabilir. Tenant uç noktası aynı origin'in yolunu seçer. DNS başka bir adres döndürürse bağlantı açılmaz. [ADR 0394](../adr/0394-private-webhook-origins.md).
+
 Worker her denemede etkin endpoint, form kapsamı ve planlanan URL'yi yeniden doğrular. `webhook.beforeDeliver` imzalanan olayın izinli `data` alanlarını azaltabilir. İmzalanan zarf ve kalan veri değerleri sabittir. Aynı teslimde denemeler aynı gövdeyi ve yeni zaman damgasını kullanır. Bkz. [ADR 0401](../adr/0401-webhook-delivery-attempts.md).
 
 Yeniden gönderim ayrı teslim kimliği ve `replayOf` bağı alır. Endpoint aynı URL'de ve etkin olmalıdır. Önceki olay kimliği ve gönderimde kullanılmış gövde korunur. Geçmişte deneme durumu, süre ve zaman yer alır. Bkz. [ADR 0403](../adr/0403-webhook-delivery-history.md).

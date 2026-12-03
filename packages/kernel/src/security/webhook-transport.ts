@@ -3,6 +3,8 @@ import type { PluginWebhookTransport } from '@wrongform/plugin-sdk'
 import { WfError } from '../errors.js'
 import { eventTypeSchema } from '../events/catalog.js'
 import { createSafeFetch } from './safe-fetch.js'
+import { createWebhookAddressPolicy } from './webhook-targets.js'
+import type { PrivateWebhookTarget } from './webhook-targets.js'
 
 const maximumBodyBytes = 1_048_576
 export const webhookEndpointSchema = v.string().trim().max(2048).refine(endpoint => {
@@ -19,7 +21,9 @@ const deliverySchema = v.strictObject({
   body: v.string().min(1).max(maximumBodyBytes),
 })
 
-export function createWebhookTransport(options?: Parameters<typeof createSafeFetch>[1]): Pick<PluginWebhookTransport, 'post'> {
+export function createWebhookTransport(options?: Parameters<typeof createSafeFetch>[1],
+  privateTargets: readonly PrivateWebhookTarget[] = []): Pick<PluginWebhookTransport, 'post'> {
+  const addressAllowed = createWebhookAddressPolicy(privateTargets)
   return {
     async post(endpoint, delivery, signal) {
       const target = webhookEndpointSchema.safeParse(endpoint)
@@ -33,7 +37,7 @@ export function createWebhookTransport(options?: Parameters<typeof createSafeFet
       }
       const { webhookId, deliveryId, eventType, timestamp, signature, body } = checked.data
       const hostname = url.hostname.replace(/^\[|\]$|\.$/gu, '')
-      const fetch = createSafeFetch([hostname], options)
+      const fetch = createSafeFetch([hostname], { ...options, addressAllowed })
       const started = performance.now()
       const response = await fetch(url.href, {
         method: 'POST', redirect: 'error', body, stream: true, ...(signal && { signal }),

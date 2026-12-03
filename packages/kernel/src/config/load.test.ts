@@ -161,3 +161,13 @@ test('enables ClamAV only when the installation configures its host', async () =
   await expect(loadWrongformConfig({ directory, env: { ...minimumEnv, WRONGFORM_ANTIVIRUS_PORT: '1' } }))
     .rejects.toMatchObject({ code: 'validation.wrongform_config', details: { paths: [['antivirus', 'host']] } })
 })
+
+test('can clear file-based private webhook targets from the worker environment', async () => {
+  const file = join(directory, 'configuration.json')
+  const targets = [{ origin: 'https://receiver.example.test:9443', ips: ['10.0.0.8'] }]
+  await writeFile(file, JSON.stringify({ ...config, security: { ...config.security, webhookPrivateTargets: targets } }))
+  expect((await loadWrongformConfig({ directory, file, env: {} })).security.webhookPrivateTargets).toEqual(targets)
+  expect((await loadWrongformConfig({ directory, file, env: {
+    WRONGFORM_SECURITY_WEBHOOK_PRIVATE_TARGETS: '[]',
+  } })).security.webhookPrivateTargets).toEqual([])
+})
