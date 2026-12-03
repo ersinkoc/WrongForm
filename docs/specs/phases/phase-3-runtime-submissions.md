@@ -2047,6 +2047,21 @@ interface ThemeTokens {
 - Kabul kriterleri: Kuruluş SMTP açma, değiştirme, sır kaydetme ve platforma dönme işlemleri kendi tenantının denetim kaydını üretir. Olaylar gerçek tarayıcı istekleriyle ilişkilendirilir.
 - Doğrulama: Canlı OpenAPI yazma envanteri, derlenmiş yönetim tarayıcısı ve PostgreSQL denetim matrisi başarılı. Beş SMTP olay birleşimi istek kimliğinden audit kaydına kadar izlendi. Genel doğrulamada 2000 test geçti.
 
+### P3-T23 — Askıdaki kuruluşun SMTP ayarlarına erişimi
+- [x] Durum
+- Bağımlılık: P3-T11b3, P3-T22
+- Referans: §2.10, `07 §4.6`
+- Dosyalar: kuruluş askıya alma PostgreSQL ve canlı OpenAPI envanter testi
+- Kabul kriterleri: Askıya alınan kuruluşta SMTP ayarı okunamaz veya değiştirilemez. Olay üretilmez. Kuruluş yeniden açıldığında aynı kullanıcı ve önceki SMTP ayarı erişilebilir.
+- Doğrulama: Canlı OpenAPI listesi ve gerçek PostgreSQL askıya alma senaryosu geçti. `pnpm verify --maxWorkers=2` 2002 başarılı, 221 isteğe bağlı test atlandı.
+
+### P3-T24 — Lighthouse için temiz üretim derlemesi
+- [ ] Durum
+- Bağımlılık: P3-T03c3d
+- Referans: `00 §6`, ADR 0334
+- Dosyalar: Lighthouse komutu ve Faz 3 çıkış ölçümü
+- Kabul kriterleri: Lighthouse komutu runtime paketini yeniden derler. Önceki önbellek çıktıları gzip bütçesine katılmaz. Gzip ve Slow 4G eşikleri korunur.
+
 ## 4. Çıkış kapısı
 
 - [ ] P3-T20 senaryosu yeşil.

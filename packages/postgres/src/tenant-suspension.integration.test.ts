@@ -8,7 +8,7 @@ import { sessionCookies, startConfiguredServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
-import { consumer, installations, secretValue, writeDistribution } from './plugin-test-fixture.js'
+import { consumer, installations, secretValue, writeDistribution, writeNotificationFixture } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const id = v.object({ id: v.string() })
@@ -28,15 +28,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('blocks tenant manageme
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-tenant-suspension-'))
   try {
     await writeDistribution(directory)
+    const { installation: smtp } = await writeNotificationFixture(directory, 'smtp')
+    const relay = 'smtps://smtp.suspension.example.test:465'
     await withTestDatabase(async ({ pool, url }) => {
       const masterKey = Buffer.alloc(32, 60)
       const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy', 'plugins'])
       const queue = new PostgresJobQueue(url, () => {})
       const server = await startConfiguredServer({ directory, database, installationPool: pool, queue,
         subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} },
+        corePackages: new Map([[smtp.id, smtp.package]]),
         platformPluginConfig: { [consumer]: { host: 'platform.fixture' } }, platformNotify: { async send() { return {} } },
         config: { mode: 'api', publicUrl: 'https://suspension.example.test', database: { url, platformUrl: url },
-          storage: { default: 'local' }, plugins: installations, masterKey: masterKey.toString('base64') },
+          storage: { default: 'local' }, security: { tenantSmtpRelays: [relay] }, plugins: [...installations, smtp],
+          masterKey: masterKey.toString('base64') },
         http: { hostname: '127.0.0.1', port: 0,
           adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
           browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) },
@@ -80,6 +84,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('blocks tenant manageme
         const apiKeys = '/api/v1/api-keys'
         const plugins = '/api/v1/plugins'
         const tenant = '/api/v1/tenant'
+        const smtpSettings = `${tenant}/notifications/smtp`
         const roleList = v.object({ items: v.array(id.extend({ key: v.string() })) }).parse(await (await request(roles)).json())
         const viewer = roleList.items.find(role => role.key === 'viewer') ?? expect.unreachable('Missing viewer role')
         const member = id.parse(await create(members, { email: 'member@example.test', roleId: viewer.id }))
@@ -97,9 +102,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('blocks tenant manageme
         const pluginRoute = `${plugins}/${consumer}/evidence`
         expect(await (await request(pluginRoute)).json()).toEqual({ limit: 1, secretSet: false })
 
+        const settings = { mode: 'tenant', relay, from: 'forms@example.test' }
+        const originalSettings = await request(smtpSettings)
+        expect(originalSettings.status).toBe(200)
+        const configured = await request(smtpSettings, 'PATCH', settings, { ...ownerHeaders, 'if-match': revision(originalSettings) })
+        expect(configured.status).toBe(200)
+        expect(await configured.json()).toMatchObject(settings)
+
         const operations = [
           [tenant, tenant, { get: true, patch: { name: 'Updated organization' } }],
           [`${tenant}/usage`, `${tenant}/usage`, { get: true }],
+          [smtpSettings, smtpSettings, { get: true, patch: { mode: 'platform' } }],
           [members, members, { get: true, post: { email: 'next@example.test', roleId: viewer.id } }],
           [`${members}/{id}`, `${members}/${member.id}`, { get: true, patch: { roleId: role.id }, delete: true }],
           [roles, roles, { get: true, post: { key: 'another-role', name: 'Another role', permissions: ['forms:read'] } }],
@@ -170,6 +183,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('blocks tenant manageme
         expect((await request(switchTenant, 'POST', { tenantId })).status).toBe(204)
         expect(await (await request(tenant)).json()).toMatchObject({ id: tenantId, status: 'active' })
         expect(await (await request(tenant, 'GET', undefined, bearer)).json()).toMatchObject({ id: tenantId, status: 'active' })
+        expect(await (await request(smtpSettings)).json()).toMatchObject(settings)
         expect(await (await request(pluginRoute)).json()).toEqual({ limit: 1, secretSet: false })
       } finally { await server.stop() }
     })
