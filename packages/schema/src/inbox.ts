@@ -38,6 +38,12 @@ export const submissionsPageSchema = v.strictObject({
 
 
 export const submissionEventIdSchema = v.string().regex(/^evt_[0-9A-HJKMNP-TV-Z]{1,26}$/u)
+export const createSubmissionNoteSchema = v.strictObject({
+  text: v.string().trim().min(1).max(4_000).refine(value => !value.includes('\0'), 'Enter a valid note.'),
+})
+export const submissionNoteReceiptSchema = v.strictObject({ id: submissionEventIdSchema, createdAt: v.iso.datetime() })
+export type CreateSubmissionNote = v.infer<typeof createSubmissionNoteSchema>
+export type SubmissionNoteReceipt = v.infer<typeof submissionNoteReceiptSchema>
 const responseRecord = v.record(v.string(), v.unknown())
 export const submissionEventSchema = v.strictObject({
   id: submissionEventIdSchema, type: v.string(), actor: responseRecord, data: responseRecord, createdAt: v.iso.datetime(),

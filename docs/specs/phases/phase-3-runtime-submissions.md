@@ -1314,7 +1314,7 @@ interface ThemeTokens {
 
 ### P3-T09 — Admin düzenlemesi, düzeltme isteği, respondent düzenleme
 - [ ] Durum
-- Bağımlılık: P3-T08, P3-T09a1, P3-T09a1b, P3-T09a2a
+- Bağımlılık: P3-T08, P3-T09a1, P3-T09a1b, P3-T09a2a, P3-T09d
 - Referans: §2.8
 - Dosyalar: `apps/server/src/services/submissions/{edit,request-changes}.ts`, `apps/runtime/src/edit-mode.tsx`
 - İş: düzenleme uçları, değişiklik olayları, düzeltme isteği akışı ve e-postası, `/e/:token` runtime modu, düzenleme penceresi.
@@ -1343,6 +1343,14 @@ interface ThemeTokens {
 - Dosyalar: çekirdek migration, eş Drizzle şeması, ayrıntı ve metadata HTTP uçları ve gerçek PostgreSQL testi
 - Kabul kriterleri: Zaman bilgisi değişmese de yeni değer yazımı revizyonu ilerletir. Eski revizyonla metadata yazımı reddedilir. Önceki yanıtlar okunur ve no-op işlem yeni revizyon oluşturmaz.
 - Doğrulama: PostgreSQL eski zaman bilgisiyle güncellenen değerin yeni ETag ürettiğini ve eski revizyonun reddedildiğini doğruladı. Migration, Drizzle eşliği, 58 tablonun kuruluş izolasyonu ve 14 hedefli test geçti. `pnpm verify --maxWorkers=2` 2047 başarılı, 228 isteğe bağlı test atlandı.
+
+### P3-T09d — Yanıt geçmişine ekip notu ekleme
+- [x] Durum
+- Bağımlılık: P3-T08c2, P3-T08e1b
+- Referans: §2.7, `07 §4.6`, `06 §6`, ADR 0452
+- Dosyalar: not API'si, JS SDK, yanıt çekmecesi, çeviriler ve doğrulama senaryoları
+- Kabul kriterleri: Yorum izni olan kişi yanıt geçmişine metin notu ekleyebilir. Yeniden teslim tek not bırakır. Başka çalışma alanının yanıtı reddedilir. Not metni denetim olayında bulunmaz.
+- Doğrulama: 29 SDK ve PostgreSQL testi yorum iznini, çalışma alanını, çift isteği, revizyonu ve denetim verisini sınadı. Beş Chromium testi geçti. 390 piksel canlı Türkçe önizlemede aynı anahtarla tekrar gönderilen not tek kayıtta göründü ve Axe ihlali yoktu. `pnpm verify --maxWorkers=2` 2049 başarılı, 228 isteğe bağlı test atlandı.
 
 ### P3-T10 — Export'lar
 - [ ] Durum

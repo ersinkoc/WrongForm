@@ -510,3 +510,20 @@ test('loads the response revision and uses it to update metadata in the active t
   expect(headers.get('x-wf-tenant')).toBe('tnt_fixture')
   expect(headers.get('x-wf-csrf')).toBe('csrf-fixture')
 })
+
+test('adds a note to the current tenant’s response with a stable idempotency key', async () => {
+  const id = newId('sub')
+  const receipt = { id: newId('evt'), createdAt: '2026-03-16T12:15:00Z' }
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json(receipt, { status: 201 }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf-fixture' })
+  const input = { text: 'Follow up with the requester.' }
+  const signal = new AbortController().signal
+  await expect(client.addSubmissionNote(id, input, 'first-note', signal)).resolves.toEqual(receipt)
+  const [url, options] = fetch.mock.calls[0] ?? []
+  expect(url).toBe(`/api/v1/submissions/${id}/notes`)
+  expect(options).toMatchObject({ method: 'POST', body: JSON.stringify(input), signal })
+  const headers = new Headers(options?.headers)
+  expect(headers.get('idempotency-key')).toBe('first-note')
+  expect(headers.get('x-wf-tenant')).toBe('tnt_fixture')
+  expect(headers.get('x-wf-csrf')).toBe('csrf-fixture')
+})

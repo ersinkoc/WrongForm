@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createInboxActionRoutes, createSessionAuthenticator, createSubmissionAssigneesRoute, createSubmissionBulkRoute, createSubmissionDetailRoute, createSubmissionMetadataRoute, sessionCookies } from '@wrongform/server'
+import { createHttpApp, createInboxActionRoutes, createSessionAuthenticator, createSubmissionAssigneesRoute, createSubmissionBulkRoute, createSubmissionDetailRoute, createSubmissionMetadataRoute, createSubmissionNoteRoute, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -72,7 +72,7 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
         routes: [createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), createSubmissionDetailRoute(kernel),
-          createSubmissionMetadataRoute(kernel), ...createInboxActionRoutes(kernel)],
+          createSubmissionMetadataRoute(kernel), createSubmissionNoteRoute(kernel), ...createInboxActionRoutes(kernel)],
       })
       const send = (input: object) => app.fetch(new Request('https://forms.example.test/api/v1/submissions/bulk', {
         method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
@@ -188,6 +188,35 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
       expect(await afterValueUpdate.json()).toMatchObject({ updatedAt, values: { answer: 'New value' } })
       expect((await patch({ tags: ['Old form data'] }, valueRevision)).status).toBe(409)
 
+      const notes = item + '/notes'
+      function addNote(text: string, key: string, session = { cookie, csrfToken }) {
+        return app.fetch(new Request(notes, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key,
+          cookie: session.cookie, 'x-wf-csrf': session.csrfToken }, body: JSON.stringify({ text }) }))
+      }
+      expect((await addNote('Confidential review detail', 'first-note')).status).toBe(403)
+      await pool.query(`UPDATE core.roles SET permissions = array_append(permissions, 'submissions:comment') WHERE tenant_id = $1 AND id = $2`, [tenantId, roleId])
+      await pool.query(`UPDATE core.workspace_grants SET permissions = array_append(permissions, 'submissions:comment')
+        WHERE tenant_id = $1 AND workspace_id = $2 AND principal_id = $3`, [tenantId, sibling, beren])
+      const peer = await sessions.issue(beren, { mfaSatisfied: false })
+      await sessions.switchTenant(peer, tenantId)
+      const otherWorkspace = { cookie: sessionCookies(peer).map(value => value.split(';', 1)[0]).join('; '), csrfToken: peer.csrfToken }
+      expect((await addNote('Not this workspace', 'wrong-workspace-note', otherWorkspace)).status).toBe(404)
+      expect((await addNote('   ', 'blank-note')).status).toBe(422)
+      const tagBeforeNote = (await details()).headers.get('etag')
+      const [firstNote, sameNote] = await Promise.all([
+        addNote('  Confidential review detail  ', 'first-note'), addNote('Confidential review detail', 'first-note'),
+      ])
+      expect([firstNote.status, sameNote.status]).toEqual([201, 201])
+      const receipt = v.strictObject({ id: v.string(), createdAt: v.string() }).parse(await firstNote.json())
+      expect(await sameNote.json()).toEqual(receipt)
+      expect((await addNote('Different note', 'first-note')).status).toBe(409)
+      const afterNote = await details()
+      expect(afterNote.headers.get('etag')).toBe(tagBeforeNote)
+      expect(await afterNote.json()).toMatchObject({ events: expect.arrayContaining([{
+        ...receipt, type: 'note', actor: { type: 'user', id: assigneeId }, data: { text: 'Confidential review detail' },
+      }]) })
+      expect(await pool.query(`SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.note_added'`, [tenantId]))
+        .toEqual([{ data: { noteId: receipt.id } }])
 
 
     } finally { await kernel.stop() }

@@ -12,32 +12,35 @@ import { DeliverySummary } from './delivery-summary.js'
 import styles from './detail.module.css'
 import { PluginActions } from './plugin-actions.js'
 import { ResponseMetadata } from './response-metadata.js'
+import { ResponseNote } from './response-note.js'
 
 type MetadataStatuses = SubmissionsPage['form']['statuses']
 
-export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions = [], onActionApplied, editableStatuses }: {
+export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions = [], onActionApplied, editableStatuses, canComment = false }: {
   readonly item: SubmissionListItem | undefined
   readonly onClose: () => void
   readonly onRestoreFocus: () => void
   readonly pluginActions?: readonly InboxActionDescriptor[]
   readonly onActionApplied?: () => void
   readonly editableStatuses?: MetadataStatuses
+  readonly canComment?: boolean
 }) {
   return <Dialog.Root open={item !== undefined} onOpenChange={open => { if (!open) onClose() }}>
     {item && <Dialog.Content className={styles.drawer} onCloseAutoFocus={event => {
       event.preventDefault()
       onRestoreFocus()
     }}>
-      <DrawerContent key={item.id} item={item} pluginActions={pluginActions} onActionApplied={onActionApplied} editableStatuses={editableStatuses} />
+      <DrawerContent key={item.id} item={item} pluginActions={pluginActions} onActionApplied={onActionApplied} editableStatuses={editableStatuses} canComment={canComment} />
     </Dialog.Content>}
   </Dialog.Root>
 }
 
-function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses }: {
+function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses, canComment }: {
   readonly item: SubmissionListItem
   readonly pluginActions: readonly InboxActionDescriptor[]
   readonly onActionApplied: (() => void) | undefined
   readonly editableStatuses: MetadataStatuses | undefined
+  readonly canComment: boolean
 }) {
   const { t, locale } = useMessages()
   const [revision, setRevision] = useState(0)
@@ -61,16 +64,19 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses 
       </div>
     </header>
     {message && <p className="mx-5 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm sm:mx-7" role="status">{message}</p>}
-    <SubmissionContent key={revision} id={item.id} editableStatuses={editableStatuses} onMetadataSaved={() => {
-      setMessage(t('inbox.responseMetadataSaved'))
-      onActionApplied?.()
-    }} />
+    <SubmissionContent key={revision} id={item.id} editableStatuses={editableStatuses} canComment={canComment}
+      onNoteAdded={() => setMessage(t('inbox.teamNoteAdded'))} onMetadataSaved={() => {
+        setMessage(t('inbox.responseMetadataSaved'))
+        onActionApplied?.()
+      }} />
   </>
 }
 
-function SubmissionContent({ id, editableStatuses, onMetadataSaved }: {
+function SubmissionContent({ id, editableStatuses, canComment, onNoteAdded, onMetadataSaved }: {
   readonly id: string
   readonly editableStatuses: MetadataStatuses | undefined
+  readonly canComment: boolean
+  readonly onNoteAdded: () => void
   readonly onMetadataSaved: () => void
 }) {
   const { t } = useMessages()
@@ -95,7 +101,10 @@ function SubmissionContent({ id, editableStatuses, onMetadataSaved }: {
     </Tabs.List>
     <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
     <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
-    <Tabs.Content value="events"><Timeline detail={detail} /></Tabs.Content>
+    <Tabs.Content value="events" className="grid gap-3">
+      {canComment && <ResponseNote id={id} onAdded={() => { onNoteAdded(); reload() }} />}
+      <Timeline detail={detail} />
+    </Tabs.Content>
     {editableStatuses && <Tabs.Content value="metadata"><ResponseMetadata id={id} statuses={editableStatuses} onSaved={() => {
       onMetadataSaved()
       reload()
@@ -219,6 +228,7 @@ function Timeline({ detail }: { readonly detail: SubmissionDetail }) {
         const label = Object.hasOwn(eventLabels, event.type) ? eventLabels[event.type as keyof typeof eventLabels] : undefined
         return <li key={event.id} className="grid gap-1 rounded-xl border border-(--wf-color-border)/70 px-3 py-2.5">
           <span className="font-medium">{label ? t(label) : event.type}</span>
+          {event.type === 'note' && typeof event.data.text === 'string' && <p className="m-0 text-sm wrap-anywhere whitespace-pre-wrap">{event.data.text}</p>}
           <time className="text-sm text-(--wf-color-muted)" dateTime={event.createdAt}>{date.format(new Date(event.createdAt))}</time>
         </li>
       })}

@@ -41,13 +41,13 @@ const snapshot = {
   plugins: {},
 }
 
-function TestInbox({ actions = [], statuses, onSaved }: { readonly actions?: readonly InboxActionDescriptor[];
-  readonly statuses?: SubmissionsPage['form']['statuses']; readonly onSaved?: () => void }) {
+function TestInbox({ actions = [], statuses, onSaved, canComment = false }: { readonly actions?: readonly InboxActionDescriptor[];
+  readonly statuses?: SubmissionsPage['form']['statuses']; readonly onSaved?: () => void; readonly canComment?: boolean }) {
   const [selected, setSelected] = useState<SubmissionListItem>()
   const trigger = useRef<HTMLButtonElement>(null)
   return <>
     <Button ref={trigger} onClick={() => setSelected(item)}>Open response</Button>
-    <SubmissionDrawer item={selected} pluginActions={actions} {...(statuses && { editableStatuses: statuses })}
+    <SubmissionDrawer item={selected} pluginActions={actions} canComment={canComment} {...(statuses && { editableStatuses: statuses })}
       {...(onSaved && { onActionApplied: onSaved })} onClose={() => setSelected(undefined)} onRestoreFocus={() => trigger.current?.focus()} />
   </>
 }
@@ -229,5 +229,44 @@ test('edits a response’s settings from the drawer and reloads the current revi
     expect(edits[1]?.body).toEqual({ status: 'in_review', assigneeId: member.id, tags: ['Urgent'] })
     await drawer.getByRole('tab', { name: 'History' }).click()
     await expect.element(drawer.getByText('Status changed', { exact: true })).toBeVisible()
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+test('adds a team note from the active history tab and displays the saved text', async () => {
+  const note = { id: 'evt_' + '1'.repeat(26), createdAt: at }
+  const text = 'Follow up next week.'
+  let saved = false
+  const fetch = vi.fn<typeof globalThis.fetch>(async (_path, request) => {
+    if (request?.method === 'POST') {
+      saved = true
+      return Response.json(note, { status: 201 })
+    }
+    return Response.json({ ...record, meta, values: { title: 'Replace team laptop' }, nextEventCursor: null,
+      publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} }, files: [],
+      events: saved ? [{ ...note, type: 'note', actor: { type: 'user' }, data: { text } }] : [],
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
+      <TestInbox canComment />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Response 2' })
+    await drawer.getByRole('tab', { name: 'History' }).click()
+    const add = drawer.getByRole('button', { name: 'Add note' })
+    await expect.element(add).toBeDisabled()
+    await drawer.getByRole('textbox', { name: 'Team note' }).fill(' ' + text + ' ')
+    await add.click()
+    await expect.element(drawer.getByText('Note added.', { exact: true })).toBeVisible()
+    await expect.element(drawer.getByText(text, { exact: true })).toBeVisible()
+    await expect.element(drawer.getByRole('textbox', { name: 'Team note' })).toHaveValue('')
+    const [url, options] = fetch.mock.calls.find(([, request]) => request?.method === 'POST') ?? []
+    expect(url).toBe(`/api/v1/submissions/${id}/notes`)
+    expect(options?.body).toBe(JSON.stringify({ text }))
+    expect(new Headers(options?.headers).get('idempotency-key')).toBeTruthy()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
