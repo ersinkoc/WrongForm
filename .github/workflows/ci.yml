@@ -56,6 +56,8 @@ jobs:
     name: Docker Compose deployment
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      WRONGFORM_IMAGE: wrongform:ci-deployment
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,6 +66,9 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: deploy/smoke.sh --browser
       - run: deploy/smoke.sh --browser-smtp
+      - run: pnpm exec turbo run build --filter=@wrongform/sdk
+      - name: Verify the company application delivery chain
+        run: node apps/admin/test/e2e/company-delivery.e2e.ts 10
 
   builder-ai:
     name: Builder AI evaluation

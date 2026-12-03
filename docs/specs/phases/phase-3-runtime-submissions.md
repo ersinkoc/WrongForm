@@ -2555,7 +2555,7 @@ interface ThemeTokens {
 
 ### P3-T20 — Çıkış kapısı E2E senaryosu
 - [ ] Durum
-- Bağımlılık: P3-T01…P3-T19, P3-T20a, P3-T20b, P3-T20c
+- Bağımlılık: P3-T01…P3-T19, P3-T20a, P3-T20b, P3-T20c, P3-T20d
 - Referans: §4
 - Dosyalar: `apps/admin/test/e2e/company-form.e2e.ts`
 - İş: Gerçekçi "İş başvurusu" formu (4 sayfa, dallanma, repeat ile deneyimler, CV dosyası, TCKN, il/ilçe, KVKK onayı, e-posta doğrulama) → public URL'den mobil ve masaüstü doldurma (biri yarıda bırakıp resume linkiyle devam ederek) → inbox'ta görünme, filtreleme → webhook alıcısına teslim → alındı e-postası → XLSX export.
@@ -2586,6 +2586,14 @@ interface ThemeTokens {
 - Kabul kriterleri: Ayrı Compose kurulumunda iki başvuru gelen kutusunda ayırt edilir ve filtrelenir. HTTPS alıcısı iki imzalı olay alır, Mailpit iki alındıyı gösterir ve indirilen XLSX doğru iki yanıtı kapsar.
 - Prova: SDK derlemesinden sonra `node apps/admin/test/e2e/company-delivery.e2e.ts 10` art arda on koşu çalıştırır. Mevcut yerel imaj `WRONGFORM_IMAGE` ile seçilebilir.
 - Doğrulama: Ayrı Docker kurulumunda 10 ardışık tam koşu geçti. 20 gerçek gönderi ve iki tarayıcı yolu, 20 geçerli HTTPS webhook imzası, 20 Mailpit alındısı ve 10 XLSX çıktısı doğrulandı. Her çıktı beklenen yanıt numarası ve dal değerini içerdi. `pnpm verify --maxWorkers=2` 2082 başarılı, 236 isteğe bağlı test atlandı.
+
+### P3-T20d — Dağıtım CI adımında başvuru provası
+- [x] Durum
+- Bağımlılık: P3-T20c
+- Referans: §4, ADR 0470, ADR 0473
+- Dosyalar: `.github/workflows/ci.yml`
+- Kabul kriterleri: Dağıtım işi SDK’yı derler ve temiz kurulum denetimlerinde üretilen imajla başvuru provasını on kez çalıştırır. Provanın başarısız olması `verify` kontrolünü başarısız kılar.
+- Doğrulama: Node 26.13.1 ile dağıtım işinin iki tarayıcı kurulum provası ve aynı imajdaki on başvuru koşusu yerelde geçti. İş akışı `actionlint` ile doğrulandı. Dağıtım sonucu `failure` olduğunda üst `verify` komutu 1 döndürdü. `pnpm verify --maxWorkers=2` 2082 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T21 — Faz 3 tabloları için PostgreSQL izolasyon kapısı
 - [x] Durum
