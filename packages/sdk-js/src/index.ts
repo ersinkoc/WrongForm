@@ -35,6 +35,7 @@ export type { BuilderCatalogField, BuilderCatalogValidator, BulkFormLink, FormLi
 export { bulkLinkRecipientsSchema } from './schemas.js'
 export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
 export { localeDirection } from '@wrongform/schema'
+export { verifyWebhook } from './webhooks.js'
 
 export type { Query, QueryField, Cond } from '@wrongform/schema/query'
 export type {

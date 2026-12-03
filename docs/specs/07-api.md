@@ -510,7 +510,7 @@ WF-Signature: v1=<hex(HMAC-SHA256(secret, `${timestamp}.${rawBody}`))>
 { ...EventEnvelope }
 ```
 
-Alıcı 10 sn içinde 2xx dönmelidir. Retry politikası event'lerle aynıdır (`06-plugin-sdk.md §6.2`). İmza doğrulama örnekleri `@wrongform/sdk` içinde (`verifyWebhook(rawBody, headers, secret)`), 5 dakikadan eski zaman damgası reddedilir.
+Alıcı 10 sn içinde 2xx dönmelidir. Retry politikası event'lerle aynıdır (`06-plugin-sdk.md §6.2`). `@wrongform/sdk` içindeki `verifyWebhook(rawBody, headers, secret)` eşzamansız boolean döndürür. Ham gövde UTF-8 metin veya bayt olarak verilir. Doğrulama, başlıktaki Unix saniyesinden itibaren her iki yönde en fazla beş dakikalık saat farkını kabul eder. Başarılı doğrulama sonrasında alıcı olay türünü ve tekilleştirme için kullanacağı olay kimliğini imzalanan JSON gövdesinden okur. Bkz. [ADR 0392](../adr/0392-webhook-signature-verification.md).
 
 ## 6. İzin kataloğu
 

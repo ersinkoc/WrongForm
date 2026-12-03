@@ -1428,11 +1428,33 @@ interface ThemeTokens {
 
 ### P3-T12 — Webhook'lar
 - [ ] Durum
-- Bağımlılık: P3-T07
+- Bağımlılık: P3-T12a, P3-T12b, P3-T12c
 - Referans: §2.11, `07 §5`
 - Dosyalar: `plugins/webhooks/*`, `apps/admin/src/pages/settings/webhooks/*`, `packages/sdk-js/src/webhooks.ts`
 - İş: webhook CRUD, abonelik, imza, teslim ve retry, log ve yeniden gönderme UI'ı, otomatik devre dışı bırakma, SDK doğrulama yardımcısı.
 - Kabul kriterleri: Alıcı 500 dönünce retry politikası izlenir; imza SDK ile doğrulanır; özel IP'ye teslim engellenir.
+
+### P3-T12a — Webhook imzasını SDK ile doğrula
+- [x] Durum
+- Bağımlılık: P3-T07
+- Referans: §2.11, `07 §5`, ADR 0392
+- Dosyalar: `packages/sdk-js/src/webhooks.ts`, SDK dışa aktarımları ve testleri
+- Kabul kriterleri: Gönderilen baytlar, zaman damgası ve imza doğrulanır. Bozuk, zamanı geçmiş veya saat aralığı dışında ileri tarihli imza reddedilir. Yardımcı Node ve tarayıcı Web Crypto API'sini kullanır.
+- Doğrulama: Node ve Chromium, aynı UTF-8 test gövdesini doğruladı. Yanlış anahtar, değiştirilmiş gövde, tekrarlanan başlıklar ve 300 saniye sınırı sınandı.
+
+### P3-T12b — Eklenti aboneliği ve güvenli teslim
+- [ ] Durum
+- Bağımlılık: P3-T12a
+- Referans: §2.11, `07 §5`, `06 §6.2`
+- Dosyalar: `plugins/webhooks/*`, gereken SDK ve sunucu bileşimi, teslim entegrasyon testleri
+- Kabul kriterleri: Tenant kapsamlı endpoint ve abonelik yönetimi, kuyruk teslimi, güvenli hedef kontrolü, imza, deneme geçmişi ve yeniden gönderme çalışır.
+
+### P3-T12c — Webhook yönetim ekranı
+- [ ] Durum
+- Bağımlılık: P3-T12b
+- Referans: §2.11, `07 §5`
+- Dosyalar: `apps/admin/src/pages/settings/webhooks/*`, SDK istemci yöntemleri ve admin çevirileri
+- Kabul kriterleri: Yetkili kullanıcı endpoint ayarlarını, teslim listesini, hata durumunu ve yeniden gönderimi klavyeyle yönetir.
 
 ### P3-T13 — Temalar
 - [ ] Durum
