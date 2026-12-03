@@ -20,5 +20,10 @@ export const themeSchema = themeSummarySchema.extend({
   tokens: v.record(v.json<unknown>()), customCss: v.string().nullable(), createdAt: date,
 })
 export const themesPageSchema = v.strictObject({ items: v.array(themeSummarySchema), nextCursor: v.string().nullable() })
+export const formThemeOptionSchema = themeSummarySchema.pick({ id: true, name: true })
+export const selectedFormThemeSchema = formThemeOptionSchema.extend({ archived: v.boolean() })
+export const formThemeOptionsPageSchema = v.strictObject({
+  items: v.array(formThemeOptionSchema), nextCursor: v.string().nullable(), selected: selectedFormThemeSchema.nullable(),
+})
 export const validateThemeCssSchema = v.strictObject({ css })
 export const scopedThemeCssSchema = v.strictObject({ css: v.string() })

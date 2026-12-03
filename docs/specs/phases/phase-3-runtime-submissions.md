@@ -1571,17 +1571,46 @@ interface ThemeTokens {
 
 ### P3-T13b2b — Forma tema seçimi ve tema görselleri
 - [ ] Durum
-- Bağımlılık: P3-T13b2a
+- Bağımlılık: P3-T13b2b1, P3-T13b2b2
 - Referans: §2.12, `03 §5`, ADR 0400
 - Dosyalar: form tema seçimi, güvenli logo ve arka plan erişimi, PostgreSQL testleri
 - Kabul kriterleri: Form düzenleyicisi etkin temaları seçebilir. Arşivlenmiş tema yeni forma atanamaz. Logo ve arka plan kendi tenant'ındaki doğrulanmış görsel kaydından alınır. Var olan form yayınının sürümü korunur.
 
+### P3-T13b2b1 — Form kapsamındaki tema seçenekleri
+- [x] Durum
+- Bağımlılık: P3-T13b2a
+- Referans: §2.12, `07 §4.5.1`, ADR 0402
+- Dosyalar: form tema seçenekleri ve metadata rotaları, PostgreSQL testleri
+- Kabul kriterleri: Form düzeyinde düzenleme izni olan üyeye etkin tema adları ve var olan seçim sunulur. Arşivli temaya yeni atama ve tenant dışı tema reddedilir. Yayın sürümü değişmez.
+- Doğrulama: Form düzenleyicisinin tema yönetim izni olmadan atama yapabildiği, tenant dışı ve arşivli tema atamasının engellendiği ve sürümün korunduğu PostgreSQL testinde doğrulandı.
+
+### P3-T13b2b2 — Logo ve arka plan dosyaları
+- [ ] Durum
+- Bağımlılık: P3-T13b2b1
+- Referans: §2.12, `03 §5`, ADR 0400
+- Dosyalar: tema görseli yükleme, doğrulama ve imzalı runtime erişimi
+- Kabul kriterleri: Tema için doğrulanan özel görseller atanabilir. Doldurana yalnız formun etkin tema görsellerinin kısa ömürlü bağlantısı verilir.
+
 ### P3-T13c — Tema editörü ve canlı önizleme
 - [ ] Durum
-- Bağımlılık: P3-T13b
+- Bağımlılık: P3-T13c1, P3-T13c2
 - Referans: §2.12
 - Dosyalar: admin tema ekranları, SDK tema uçları ve `packages/ui/src/theme-runtime.ts`
 - Kabul kriterleri: Tema alanları klavyeyle düzenlenir. Canlı önizleme, kontrast ve özel CSS doğrulamasını gösterir.
+
+### P3-T13c1 — Tema editörü, kontrast ve form seçimi
+- [ ] Durum
+- Bağımlılık: P3-T13b2b1
+- Referans: §2.12, `07 §4.5.1`
+- Dosyalar: tema ayar ekranı, form ayrıntısındaki tema seçimi, SDK ve tarayıcı testleri
+- Kabul kriterleri: Palet, yazı ve yerleşim değişiklikleri önizlemede görünür. Kontrast uyarısı ve doğrulanmış CSS ile tema kaydedilebilir ve formda seçilebilir.
+
+### P3-T13c2 — Tema görsellerini düzenle ve önizle
+- [ ] Durum
+- Bağımlılık: P3-T13c1, P3-T13b2b2
+- Referans: §2.12
+- Dosyalar: görsel seçme ve yükleme arayüzü, tema önizlemesi
+- Kabul kriterleri: Yönetici logo ve arka plan görselini yükleyebilir, önizleyebilir ve atayabilir. Mobil ve klavye işlemleri çalışır.
 
 ### P3-T14 — Custom domain
 - [ ] Durum

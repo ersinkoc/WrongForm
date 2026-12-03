@@ -95,7 +95,9 @@ export async function updateForm(tx: SqlExecutor, scope: FormScope, current: For
   if (title === current.title && slug === current.slug && workspaceId === current.workspaceId && themeId === current.themeId) return current
   if (workspaceId !== current.workspaceId) await requireFormWorkspace(tx, scope, 'forms:edit', workspaceId)
   if (themeId !== null && themeId !== current.themeId) {
-    const [theme] = await tx.query('SELECT id FROM core.themes WHERE tenant_id = $1 AND id = $2', [scope.tenantId, themeId])
+    const [theme] = await tx.query(`
+      SELECT id FROM core.themes WHERE tenant_id = $1 AND id = $2 AND archived_at IS NULL FOR SHARE
+    `, [scope.tenantId, themeId])
     if (!theme) throw new WfError('themes.not_found', 'The theme was not found')
   }
   try {

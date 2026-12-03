@@ -6,6 +6,7 @@ import {
   formWorkspaceOptionsSchema, readableFormWorkspaceSchema, readableFormWorkspacesSchema, updateFormSchema,
 } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
+import { formThemeOptionSchema, formThemeOptionsPageSchema, selectedFormThemeSchema, themeIdSchema } from '../../api/schemas/themes.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { createAiGenerationDraft } from '../ai/builder-generation.js'
@@ -135,6 +136,27 @@ export function createFormRoutes(kernel: FormKernel): readonly HttpRoute[] {
     })
     return jsonResponse(form, 201, { ...noStore, ETag: formTag(form) })
   }), {
+    path: `${formPath}/theme-options`, method: 'get', operationId: 'listFormThemeOptions',
+    summary: 'List theme options for an editable form', authentication: 'required', parameters: [formId, ...paging],
+    responses: { 200: { description: 'Theme options and selection', schema: formThemeOptionsPageSchema } },
+    async handler({ request, params }) {
+      const { limit, after } = pagination(request, 'form-themes', themeIdSchema)
+      const id = formIdSchema.parse(params.id)
+      const result = await withScope(async (tx, scope) => {
+        const { themeId } = await loadForm(tx, scope, id, 'forms:edit')
+        const rows = await tx.query(`
+          SELECT id, name FROM core.themes WHERE tenant_id = $1 AND archived_at IS NULL
+            AND ($2::text IS NULL OR id > $2) ORDER BY id LIMIT $3
+        `, [scope.tenantId, after, limit + 1])
+        const [current] = themeId === null ? [] : await tx.query(`
+          SELECT id, name, (archived_at IS NOT NULL) AS archived FROM core.themes WHERE tenant_id = $1 AND id = $2
+        `, [scope.tenantId, themeId])
+        return { ...page('form-themes', rows.map(row => formThemeOptionSchema.parse(row)), limit),
+          selected: current ? selectedFormThemeSchema.parse(current) : null }
+      })
+      return jsonResponse(result, 200, noStore)
+    },
+  }, {
     path: formPath, method: 'get', operationId: 'getForm', summary: 'Read form metadata',
     authentication: 'required', parameters: [formId],
     responses: { 200: { description: 'Form metadata', schema: formMetadataSchema, headers: etagHeader } },
