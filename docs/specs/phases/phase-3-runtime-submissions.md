@@ -1801,7 +1801,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL entegrasyonu tenant ayrımını, idempotent oluşturmayı, ETag uyuşmazlığını, sabit kolonları ve arşiv boyunca korunan satırı sınadı.
 
 ### P3-T16b — CSV ve JSON sürüm yükleme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T16b1, P3-T16b2
 - Referans: §2.15, [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180.html#section-2)
 - Dosyalar: yükleme ayrıştırıcısı, satır sınırları, sürümlü yazım ve listeleme
@@ -1816,11 +1816,12 @@ interface ThemeTokens {
 - Doğrulama: Dört test alıntı, CRLF/LF, artık yıl, bilinmeyen kolon, yinelenen satır anahtarı ve 100.000 satır sınırını sınadı.
 
 ### P3-T16b2 — Atomik veri yükleme ve etkin satır listesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T16b1
 - Referans: §2.15, `07 §4.6`
 - Dosyalar: sürümlü yazım, içe aktarma ve satır sayfalama rotaları
 - Kabul kriterleri: Başarılı replace/upsert etkin sürümü değiştirir. Önceki sürüm saklanır. Geçersiz satır, tekrar anahtarı veya eski revizyon kısmi veri bırakmaz.
+- Doğrulama: PostgreSQL testi CSV değiştirmeyi, eşzamanlı JSON upsert tekrarını, değişmeyen eski satırları, tenant ayrımını, 20 MiB sınırını ve güncel sürüme bağlı imleci sınadı.
 
 ### P3-T16c — Yayımlanmış form için dataset seçenekleri
 - [ ] Durum

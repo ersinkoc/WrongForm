@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createDatasetRoutes, createHttpApp, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
+import { createDatasetRoutes, createDatasetRowRoutes, createHttpApp, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -29,7 +29,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages typed dataset 
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing permission resolver')
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-        routes: createDatasetRoutes(kernel),
+        routes: [...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel)],
         security: { requests: kernel.requests, authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }) },
       })
       function request(path = '', method = 'GET', body?: object, headers?: Record<string, string>, foreign = false) {
@@ -64,24 +64,58 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages typed dataset 
       const updated = await request(path, 'PATCH', { name: 'Office directory' }, match(created))
       expect(updated.status).toBe(200)
       expect(await updated.json()).toMatchObject({ name: 'Office directory' })
-      await pool.query('INSERT INTO core.dataset_versions (tenant_id, dataset_id, version, row_count) VALUES ($1,$2,1,1)', [tenantId, current.id])
-      await pool.query(`
-        INSERT INTO core.dataset_rows (tenant_id, dataset_id, version, row_key, data)
-        VALUES ($1,$2,1,'example','{"code":"example","enabled":true}')
-      `, [tenantId, current.id])
-      await pool.query('UPDATE core.datasets SET active_version = 1, row_count = 1 WHERE tenant_id = $1 AND id = $2', [tenantId, current.id])
-      expect((await request(path, 'PATCH', { rowKeyColumn: 'enabled' }, match(updated))).status).toBe(409)
-      expect((await request(path, 'DELETE', undefined, match(created))).status).toBe(409)
-      expect((await request(path, 'DELETE', undefined, match(updated))).status).toBe(204)
-      expect(await pool.query('SELECT row_key FROM core.dataset_rows WHERE tenant_id = $1 AND dataset_id = $2', [tenantId, current.id]))
-        .toEqual([{ row_key: 'example' }])
+      function upload(revision: Response, body: string | Uint8Array<ArrayBuffer>, type: string, mode = 'replace', key = 'dataset-import') {
+        return app.fetch(new Request('https://forms.example.test/api/v1/datasets' + path + '/rows?mode=' + mode, {
+          method: 'PUT', headers: { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': type, ...match(revision), 'Idempotency-Key': key }, body,
+        }), '127.0.0.1')
+      }
+      const firstImport = await upload(updated, 'code,enabled\nber,true\npar,false', 'text/csv')
+      expect(firstImport.status).toBe(200)
+      expect(await firstImport.json()).toMatchObject({ activeVersion: 1, rowCount: 2 })
+      const rowsPath = path + '/rows'
+      const firstPage = await (await request(rowsPath + '?limit=1')).json()
+      expect(firstPage).toMatchObject({ version: 1, items: [{ rowKey: 'ber', data: { code: 'ber', enabled: true } }], nextCursor: expect.any(String) })
+      const next = v.object({ nextCursor: v.string() }).parse(firstPage).nextCursor
+      expect((await request(rowsPath, 'GET', undefined, undefined, true)).status).toBe(404)
+      const broken = await upload(firstImport, 'code,enabled\nber,true\nber,false', 'text/csv', 'replace', 'broken')
+      expect(broken.status).toBe(422)
+      const badEncoding = await upload(firstImport, new Uint8Array([0xC3, 0x28]), 'text/csv', 'replace', 'encoding')
+      expect(badEncoding.status).toBe(422)
+      expect(await badEncoding.json()).toMatchObject({ code: 'validation.dataset_encoding' })
+      expect((await upload(firstImport, ' '.repeat(20 * 1024 * 1024 + 1), 'text/csv', 'replace', 'too-large')).status).toBe(413)
+      expect(await pool.query('SELECT version FROM core.dataset_versions WHERE tenant_id = $1 AND dataset_id = $2', [tenantId, current.id]))
+        .toEqual([{ version: 1 }])
+
+      const payload = JSON.stringify([{ code: 'par', enabled: true }, { code: 'rom', enabled: null }])
+      const [upsert, repeated] = await Promise.all([
+        upload(firstImport, payload, 'application/json', 'upsert', 'upsert'),
+        upload(firstImport, payload, 'application/json', 'upsert', 'upsert'),
+      ])
+      expect([upsert.status, repeated.status]).toEqual([200, 200])
+      const updatedDataset = await upsert.json()
+      expect(updatedDataset).toMatchObject({ activeVersion: 2, rowCount: 3 })
+      expect(await repeated.json()).toEqual(updatedDataset)
+      expect((await upload(firstImport, payload, 'application/json', 'replace', 'stale')).status).toBe(409)
+      expect((await request(rowsPath + '?cursor=' + next)).status).toBe(409)
+      expect(await (await request(rowsPath)).json()).toEqual({ version: 2, items: [
+        { rowKey: 'ber', data: { code: 'ber', enabled: true } },
+        { rowKey: 'par', data: { code: 'par', enabled: true } },
+        { rowKey: 'rom', data: { code: 'rom', enabled: null } },
+      ], nextCursor: null })
+      expect((await request(path, 'PATCH', { rowKeyColumn: 'enabled' }, match(upsert))).status).toBe(409)
+      expect((await request(path, 'DELETE', undefined, match(firstImport))).status).toBe(409)
+      expect((await request(path, 'DELETE', undefined, match(upsert))).status).toBe(204)
+      expect(await pool.query('SELECT version, row_count FROM core.dataset_versions WHERE tenant_id = $1 AND dataset_id = $2 ORDER BY version',
+        [tenantId, current.id])).toEqual([{ version: 1, row_count: 2 }, { version: 2, row_count: 3 }])
+      expect(await pool.query("SELECT data->>'enabled' AS enabled FROM core.dataset_rows WHERE tenant_id = $1 AND dataset_id = $2 AND version = 1 AND row_key = 'par'",
+        [tenantId, current.id])).toEqual([{ enabled: 'false' }])
       expect(page.parse(await (await request()).json()).items).toEqual([])
       const archived = await request(path)
       expect(dataset.parse(await archived.json()).archivedAt).toBeTruthy()
       expect(page.parse(await (await request('?archived=true')).json()).items[0]?.id).toBe(current.id)
       expect((await request(path, 'PATCH', { archived: false }, match(archived))).status).toBe(200)
       expect((await request(path)).headers.get('cache-control')).toBe('no-store')
-      expect(await pool.query("SELECT payload->'data' AS payload FROM core.outbox WHERE tenant_id = $1 AND type LIKE 'dataset.%'", [tenantId]))
+      expect(await pool.query("SELECT payload->'data' AS payload FROM core.outbox WHERE tenant_id = $1 AND type LIKE 'dataset.%' AND type <> 'dataset.imported'", [tenantId]))
         .toEqual(Array.from({ length: 4 }, () => ({ payload: {} })))
     } finally { await kernel.stop() }
   })

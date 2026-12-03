@@ -76,6 +76,9 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'domain.archived': v.strictObject({}),
   'domain.verified': v.strictObject({ method: v.enum(['dns', 'http']) }),
   'domain.restored': v.strictObject({}),
+  'dataset.imported': v.strictObject({
+    version: v.number().int().positive(), rowCount: v.number().int().min(0).max(100_000), mode: v.enum(['replace', 'upsert']),
+  }),
   'dataset.created': v.strictObject({}),
   'dataset.updated': v.strictObject({}),
   'dataset.archived': v.strictObject({}),

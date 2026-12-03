@@ -341,6 +341,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `webhook.disabled` | webhook | `{ failureStreak: 10 }` | 3 |
 | `theme.created` / `theme.updated` / `theme.archived` | theme | `{}` | 3 |
 | `domain.created` / `domain.archived` / `domain.restored` | domain | `{}` | 3 |
+| `dataset.imported` | dataset | `{ version, rowCount, mode }` | 3 |
 | `dataset.created` / `dataset.updated` / `dataset.archived` / `dataset.restored` | dataset | `{}` | 3 |
 | `domain.verified` | domain | `{ method: 'dns' \| 'http' }` | 3 |
 | `document.generated` | document | `{ submissionId, templateId, fileId, sha256 }` | 4 |

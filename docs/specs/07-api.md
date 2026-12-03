@@ -462,9 +462,10 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/datasets` ve `GET /api/v1/datasets/{id}` | `datasets:manage` — listede `cursor`, `limit`, `archived` |
 | `POST /api/v1/datasets` | `datasets:manage` — `{ key, name, columns, rowKeyColumn }` |
 | `PATCH/DELETE /api/v1/datasets/{id}` | `datasets:manage` — `If-Match` ile değiştir, arşivle veya `archived: false` ile geri aç |
-| `PUT /api/v1/datasets/{id}/rows` | `datasets:manage` — CSV veya JSON ile etkin satır sürümünü güncelle |
+| `GET /api/v1/datasets/{id}/rows` | `datasets:manage` — etkin sürümün `{ version, items, nextCursor }` sayfası |
+| `PUT /api/v1/datasets/{id}/rows?mode=replace\|upsert` | `datasets:manage` — `If-Match` ile CSV veya JSON etkin satır sürümünü güncelle |
 
-Dataset kolonları `{ key, label, type }` biçimindedir. `type` değeri `string`, `number`, `boolean` veya `date` olabilir. Dataset anahtarı oluşturulduktan sonra sabittir. Kolonlar ve satır anahtarı ilk satır sürümü oluşturulana kadar düzenlenebilir. Arşivleme satırları korur. Bkz. [ADR 0411](../adr/0411-dataset-versions.md).
+Dataset kolonları `{ key, label, type }` biçimindedir. `type` değeri `string`, `number`, `boolean` veya `date` olabilir. Dataset anahtarı oluşturulduktan sonra sabittir. Kolonlar ve satır anahtarı ilk satır sürümü oluşturulana kadar düzenlenebilir. Arşivleme satırları korur. Bkz. [ADR 0411](../adr/0411-dataset-versions.md). Satır yüklemesinin `Content-Type` değeri `text/csv` veya `application/json` olabilir. Gövde en fazla 20 MiB UTF-8 veri taşır. Gövde ve yükleme modu aynı idempotency anahtarıyla tekrar gönderilebilir. Eski etkin sürümün sayfalama imleci `409 conflict.dataset_version` alır. Bkz. [ADR 0414](../adr/0414-atomic-dataset-import.md).
 
 Yanıt listesi `filter`, `sort` ve `columns` sorgu parametrelerinde JSON alır. Formun başlığı, yanıt özeti, seçilen kolonların sınırlı önizleme değerleri, son kullanılan yayın alan kataloğu ve `nextCursor` ile döner. İmleç, form ve geçerli filtre ve sıralama bağlamındaki son yanıtı işaret eder. Bkz. [ADR 0372](../adr/0372-submission-inbox-pages.md).
 

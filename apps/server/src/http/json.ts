@@ -6,9 +6,8 @@ export function jsonResponse(value: unknown, status = 200, headers?: HeadersInit
   return Response.json(value, { status, ...(headers && { headers }) })
 }
 
-export async function readLimitedText(request: Request, maxBytes: number): Promise<string> {
+export async function readLimitedText(request: Request, maxBytes: number, decoder = new TextDecoder()): Promise<string> {
   const reader = request.body?.getReader()
-  const decoder = new TextDecoder()
   let bytes = 0
   let text = ''
   if (reader) {
@@ -18,11 +17,13 @@ export async function readLimitedText(request: Request, maxBytes: number): Promi
         if (chunk.done) break
         bytes += chunk.value.byteLength
         if (bytes > maxBytes) {
-          void reader.cancel().catch(() => {})
           throw new WfError('http.body_too_large', 'The request body is too large')
         }
         text += decoder.decode(chunk.value, { stream: true })
       }
+    } catch (error) {
+      void reader.cancel().catch(() => {})
+      throw error
     } finally { reader.releaseLock() }
   }
   return text + decoder.decode()
