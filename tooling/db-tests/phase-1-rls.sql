@@ -27,7 +27,9 @@ BEGIN
      NOT has_column_privilege('wrongform_app', 'core.form_submission_counters', 'last_number', 'UPDATE') THEN
     RAISE EXCEPTION 'Tenant connection should append submissions and only advance its counters';
   END IF;
-  IF has_table_privilege('wrongform_app', 'core.gdpr_requests', 'UPDATE,DELETE') OR
+  IF has_table_privilege('wrongform_app', 'core.gdpr_requests', 'DELETE') OR
+     has_column_privilege('wrongform_app', 'core.gdpr_requests', 'subject_email_hash', 'UPDATE') OR
+     NOT has_column_privilege('wrongform_app', 'core.gdpr_requests', 'status', 'UPDATE') OR
      NOT has_table_privilege('wrongform_app', 'core.gdpr_requests', 'INSERT') THEN
     RAISE EXCEPTION 'Tenant connection may record privacy requests for controlled processing';
   END IF;

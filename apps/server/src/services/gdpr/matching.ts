@@ -48,7 +48,7 @@ export function createPrivacySubmissionReader(database: Pick<DatabasePools, 'wit
       const [stored] = await tx.query(`SELECT r.kind, r.subject_email_hash AS hash FROM core.gdpr_requests r
         JOIN core.tenants t ON t.id = r.tenant_id AND t.status = 'active'
         WHERE r.tenant_id = $1 AND r.id = $2 AND r.status IN ('recorded', 'processing')`, [tenantId, requestId])
-      if (!stored) throw new WfError('gdpr.request_not_found', 'The active personal data request was not found')
+      if (!stored) throw new WfError('gdpr.request.not_found', 'The active personal data request was not found')
       const { kind, hash } = requestSubject.parse(stored)
       const address = privacySubjectEmailSchema.safeParse(await secrets.getWithin(tx, privacyRequestAddress(tenantId, requestId)))
       if (!address.success || hash !== subjectHash(tenantId, address.data)) {

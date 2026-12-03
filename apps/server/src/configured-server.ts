@@ -48,6 +48,8 @@ import { createSubmissionDetailRoute } from './services/submissions/detail.js'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from './services/submissions/edit.js'
 import { createSubmissionNoteRoute } from './services/submissions/notes.js'
 import { createPrivacyRequestRoutes } from './services/gdpr/request-routes.js'
+import { createPrivacyExportJob } from './services/gdpr/export-job.js'
+import { registerPrivacyExportRequests, startPrivacyExportWorker } from './services/gdpr/export-worker.js'
 import { createSubmissionCorrectionRoute } from './services/submissions/corrections.js'
 import { createInboxActionRoutes } from './services/submissions/inbox-actions.js'
 import { createSubmissionListRoute } from './services/submissions/list.js'
@@ -264,6 +266,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const phoneDelivery = options.respondentPhoneVerification ?? kernel.platformSms
     if (smsChannel) options.logWriter?.info({ channel: smsChannel.name }, 'Form SMS channel configured')
     const { outbox, consumers, local } = kernel.events
+    const secrets = kernel.secrets
     if (!outbox || !kernel.authorization || !kernel.migrations) {
       throw new WfError('server.infrastructure_unavailable', 'The configured kernel has incomplete infrastructure')
     }
@@ -278,7 +281,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const sendFormEmail = createFormEmailSender({
       requireRelay: requireSmtpRelay,
       provider: () => kernel.registries.notifyChannels.get(smtpChannelName),
-      ...(kernel.secrets && { secrets: kernel.secrets }),
+      ...(secrets && { secrets }),
       ...(platformNotify && { platform: platformNotify }),
     })
     registerSubmissionReceiptDelivery({ consumers, render: renderFormEmail, send: sendFormEmail })
@@ -288,6 +291,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
     registerResponseExportRequests(consumers, queue)
+    registerPrivacyExportRequests(consumers, queue)
     registerResponseExportNotice({ consumers, database, send: sendFormEmail, render: renderFormEmail, publicUrl: config.publicUrl })
     registerWebhookPlanning(consumers)
     registerWebhookOwnerNotices({ consumers, publicUrl: config.publicUrl, ...(platformNotify && { notify: platformNotify }) })
@@ -322,6 +326,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       startResponseExport: () => startResponseExportWorker(queue, createResponseExportJob({ database, kernel, storage,
         progress: config.database.poolSize > 1, report: stage => hookLogger.warn({ stage }, 'Export cleanup failed') }),
       stage => hookLogger.error({ stage }, 'Export worker operation failed')),
+      ...(secrets && { startPrivacyExport: () => startPrivacyExportWorker(queue,
+        createPrivacyExportJob({ database, kernel, masterKey, secrets, storage }),
+        stage => hookLogger.error({ stage }, 'Privacy export worker operation failed')) }),
       startWebhookDelivery: () => startWebhookDeliveryWorker(new WebhookDeliveries(database, kernel, queue), queue, subscribe,
         stage => hookLogger.error({ stage }, 'Webhook worker operation failed')),
       startDraftHistory: () => startDraftHistoryWorker(database, queue, config.maintenance?.pruneDraftHistory === true),
@@ -403,7 +410,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createFormRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
           createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),
-          ...(kernel.secrets ? createPrivacyRequestRoutes(kernel, masterKey, kernel.secrets) : []),
+          ...(secrets ? createPrivacyRequestRoutes(kernel, masterKey, secrets) : []),
           createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel),
           ...createSavedViewRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,
             platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }), ...createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),

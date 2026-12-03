@@ -482,6 +482,7 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET/HEAD /files/:id?exp&sig` | İmzalı adres — güncel `clean` dosya, `GET` için tek `bytes` aralığı |
 | `GET /api/v1/gdpr-requests` | Kuruluş `gdpr:manage` — `?cursor&limit`, talep kayıtları |
 | `POST /api/v1/gdpr-requests` | Kuruluş `gdpr:manage` — `{ kind, email }`, `Idempotency-Key` ile `201` talep kaydı |
+| `POST /api/v1/gdpr-requests/:id/prepare` | Kuruluş `gdpr:manage` — kayıtlı erişim isteğini işleme alır, `202` güncel durum |
 | `GET/POST/PATCH/DELETE /api/v1/webhooks`, endpoint altındaki teslim geçmişi ve yeniden gönderme | `webhooks:manage` |
 | `GET /api/v1/datasets` ve `GET /api/v1/datasets/{id}` | `datasets:manage` — listede `cursor`, `limit`, `archived` |
 | `POST /api/v1/datasets` | `datasets:manage` — `{ key, name, columns, rowKeyColumn }` |

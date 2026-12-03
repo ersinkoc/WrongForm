@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createPrivacyRequestSchema, privacyRequestIdSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/builder-core'
-import { newId } from '@wrongform/kernel'
+import { newId, WfError } from '@wrongform/kernel'
 import type { SecretStore, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
@@ -54,5 +54,29 @@ export function createPrivacyRequestRoutes(kernel: Pick<WrongformKernel, 'events
       })
     })
     return jsonResponse(created, 201, headers)
-  })]
+  }), {
+    path: `${path}/{id}/prepare`, method: 'post', operationId: 'preparePrivacyExport',
+    summary: 'Queue an organization’s private personal data archive', authentication: 'required',
+    parameters: [{ in: 'path', name: 'id', required: true, schema: privacyRequestIdSchema }],
+    responses: { 202: { description: 'Current archive request status', schema: privacyRequestSchema },
+      404: { description: 'Privacy request not found' }, 409: { description: 'The request has failed' },
+      422: { description: 'The request is not an export' } },
+    async handler({ params }) {
+      const id = privacyRequestIdSchema.parse(params.id)
+      const result = await management.mutate(async (tx, { tenantId, actor }) => {
+        const [stored] = await tx.query(`SELECT id, kind, status, created_at AS "createdAt", completed_at AS "completedAt"
+          FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, [tenantId, id])
+        if (!stored) throw new WfError('gdpr.request.not_found', 'The personal data request was not found')
+        const record = readRequest(stored)
+        if (record.kind !== 'export') throw new WfError('validation.gdpr_kind', 'The personal data request does not request an export')
+        if (record.status === 'failed') throw new WfError('conflict.gdpr_failed', 'The archive request has failed')
+        if (record.status !== 'recorded') return record
+        await tx.query(`UPDATE core.gdpr_requests SET status = 'processing', prepared_by = $3, prepared_by_kind = $4
+          WHERE tenant_id = $1 AND id = $2`, [tenantId, id, actor.id, actor.kind])
+        await tx.emit('core.gdpr.export_requested', {}, { subject: { type: 'gdpr_request', id } })
+        return { ...record, status: 'processing' } as const
+      })
+      return jsonResponse(result, 202, headers)
+    },
+  }]
 }

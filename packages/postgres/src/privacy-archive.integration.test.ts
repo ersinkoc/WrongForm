@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
-import { createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createLocalStorage, renderPrivacyExport } from '@wrongform/server'
+import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createHttpApp, createLocalStorage, createPrivacyExportJob, createPrivacyRequestRoutes, createSessionAuthenticator, renderPrivacyExport } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -37,7 +37,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('produces private JSON 
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 131)
-    const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-privacy-archive-'))
     try {
       const packages = join(directory, 'node_modules', '@wrongform')
@@ -100,9 +100,62 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('produces private JSON 
         expect(files.get(`attachments/1-${approved}-notes.txt`)).toBe(sample)
         expect(JSON.parse(files.get('responses.json') ?? '')).toMatchObject({ rows: [expect.objectContaining({ id, formId, versionId: version, values })] })
 
+        await pool.query("UPDATE core.roles SET permissions = ARRAY['gdpr:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+        const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+        const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions: createIdentitySessions(database, { masterKey }), resolvePermissions }) },
+          routes: createPrivacyRequestRoutes(kernel, masterKey, secrets) })
+        const prepare = (id: string) => app.fetch(new Request(`https://forms.example.test/api/v1/gdpr-requests/${id}/prepare`, {
+          method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken },
+        }))
+        const job = createPrivacyExportJob({ database, kernel, masterKey, secrets, storage })
+        const data = { tenantId, requestId }
+        expect((await prepare(newId('gdr'))).status).toBe(404)
+        const prepared = await Promise.all([prepare(requestId), prepare(requestId)])
+        expect(prepared.map(result => result.status)).toEqual([202, 202])
+        expect(await prepared[0]?.json()).toMatchObject({ id: requestId, status: 'processing' })
+        expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.gdpr.export_requested'", [tenantId])).toHaveLength(1)
+        const handle = () => job.handle(data, new AbortController().signal)
+        await Promise.all([handle(), handle()])
+        await handle()
+        const [finished] = await pool.query(`SELECT r.status, r.result_file_id AS "fileId", f.mime, f.sha256,
+          f.expires_at AS "expiresAt", r.completed_at AS "completedAt", f.owner_type AS "ownerType" FROM core.gdpr_requests r
+          JOIN core.files f ON f.tenant_id = r.tenant_id AND f.id = r.result_file_id AND f.owner_id = r.id
+          WHERE r.tenant_id = $1 AND r.id = $2`, [tenantId, requestId])
+        expect(finished).toMatchObject({ status: 'completed', fileId: expect.any(String), mime: 'application/zip', ownerType: 'gdpr',
+          sha256: result.sha256, completedAt: expect.any(Date), expiresAt: expect.any(Date) })
+        const { expiresAt, completedAt } = finished ?? {}
+        expect(expiresAt instanceof Date && completedAt instanceof Date && expiresAt.getTime() - completedAt.getTime()).toBe(7 * 86_400_000)
+        expect(await pool.query("SELECT id FROM core.files WHERE tenant_id = $1 AND owner_type = 'gdpr' AND owner_id = $2", [tenantId, requestId]))
+          .toEqual([{ id: finished?.fileId }])
+        expect(await pool.query("SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'gdpr.request.completed'", [tenantId]))
+          .toEqual([{ data: { kind: 'export' } }])
+        expect((await prepare(requestId)).status).toBe(202)
+
+        const revoked = newId('gdr')
+        await pool.query(`INSERT INTO core.gdpr_requests (id,tenant_id,kind,subject_email_hash,requested_by,requested_by_kind)
+          VALUES ($1,$2,'export',$3,'test','user')`, [revoked, tenantId, hash])
+        await secrets.put({ tenantId, owner: 'core-gdpr', name: revoked }, email)
+        expect((await prepare(revoked)).status).toBe(202)
+        const revokedDuringArchive = createPrivacyExportJob({ database, kernel, masterKey, secrets, storage: {
+          ...storage, driver: { ...storage.driver, async get(key) {
+            if (key === keyFor(approved)) {
+              await pool.query("UPDATE core.roles SET permissions = '{}' WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+            }
+            return storage.driver.get(key)
+          } },
+        } })
+        await revokedDuringArchive.handle({ tenantId, requestId: revoked }, new AbortController().signal)
+        expect(await pool.query('SELECT status, result_file_id FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, revoked]))
+          .toEqual([{ status: 'failed', result_file_id: null }])
+
         await put(keyFor(approved), new TextEncoder().encode('X'.repeat(bytes.byteLength)))
         const failedKey = keyFor(newId('fil'))
-        await expect(renderPrivacyExport({ database, kernel, masterKey, secrets, storage, tenantId, requestId, storageKey: failedKey,
+        const broken = newId('gdr')
+        await pool.query(`INSERT INTO core.gdpr_requests (id,tenant_id,kind,subject_email_hash,requested_by,requested_by_kind)
+          VALUES ($1,$2,'export',$3,'test','user')`, [broken, tenantId, hash])
+        await secrets.put({ tenantId, owner: 'core-gdpr', name: broken }, email)
+        await expect(renderPrivacyExport({ database, kernel, masterKey, secrets, storage, tenantId, requestId: broken, storageKey: failedKey,
           signal: new AbortController().signal })).rejects.toThrow('Stored export attachment does not match the confirmed file')
         expect(await storage.driver.head(failedKey)).toBeNull()
       } finally { await kernel.stop() }

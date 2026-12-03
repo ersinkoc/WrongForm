@@ -2361,7 +2361,7 @@ interface ThemeTokens {
 - Doğrulama: 16 eklenti testi JSON, CSV, ek baytları ve ZIP64 dizinini sınadı. İki PostgreSQL senaryosu paketlenmiş 0.2.0 eklentisi ile mevcut ek dışa aktarma ve kişisel veri eşleştirme akışını doğruladı. `pnpm verify --maxWorkers=2` 2078 başarılı, 235 isteğe bağlı test atlandı.
 
 ### P3-T17c2 — Erişim ZIP işini özel depoda hazırla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T17c2a, P3-T17c2b
 - Referans: §2.16, `03 §10`, `07 §4.6`, ADR 0464
 - Kabul kriterleri: Yetkili bir erişim kaydını işleme alır. İş özgün yanıtların verisini ve doğrulanmış ekleri özel ZIP yapar. Eşzamanlı veya yeniden denenen iş tek tamamlanmış dosya üretir. İstek ve tamamlanma denetimi özel veri içermez.
@@ -2375,10 +2375,12 @@ interface ThemeTokens {
 - Doğrulama: Üç gerçek PostgreSQL senaryosu paketlenmiş ZIP yazıcısı, özgün eşleştirme ve mevcut ek dışa aktarmasını sınadı. Kimliği eşleşen temiz ek arşivde bulunurken farklı yanıt ve reddedilmiş ek dışarıda kaldı. Aynı boyutlu bozuk dosya tamamlanmış ZIP oluşturmadı. `pnpm verify --maxWorkers=2` 2078 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T17c2b — Erişim paketini iş kuyruğundan üret
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T17c2a
-- Referans: §2.16, `03 §10`, `07 §4.6`, ADR 0464
+- Referans: §2.16, `03 §10`, `06 §6`, `07 §4.6`, ADR 0464
+- Dosyalar: GDPR iş kuyruğu, hazırlama API ve SDK ucu, işlem durumları, kurulu sunucu ve PostgreSQL senaryosu
 - Kabul kriterleri: Yetkili kayıtlı erişim isteğini işleme alır. Kuyruk tekrarında tek tamamlanmış dosya görünür. İş başlamadan ve kayıt yayımlanmadan önce izin doğrulanır. Hata durumda görünür ve olaylarda özel veri bulunmaz.
+- Doğrulama: Dört PostgreSQL senaryosu ve tenant RLS kapısı geçti. Eşzamanlı hazırlama ve iş çalıştırma tek dosya bıraktı. Ek okunurken kaldırılan izin paketin yayımlanmasını engelledi. Canlı Docker kuyruğu örnek talebi 501 baytlık tek ZIP ve yedi günlük süreyle bitirdi. `pnpm verify --maxWorkers=2` 2078 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T17c3 — Yetkiliye süreli özel indirme alanı aç
 - [ ] Durum

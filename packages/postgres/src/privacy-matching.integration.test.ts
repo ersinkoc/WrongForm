@@ -92,7 +92,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('matches stored typed e
       expect(found).toHaveLength(expected.size)
       expect(new Set(found)).toEqual(expected)
       await expect(match(otherTenant, requestId, () => { throw new Error('Foreign rows must be hidden') }))
-        .rejects.toMatchObject({ code: 'gdpr.request_not_found' })
+        .rejects.toMatchObject({ code: 'gdpr.request.not_found' })
       await secrets.put({ tenantId, owner: 'core-gdpr', name: requestId }, 'incorrect@example.test')
       await expect(match(tenantId, requestId, () => { throw new Error('An invalid subject must not match') }))
         .rejects.toMatchObject({ code: 'gdpr.subject_unavailable' })

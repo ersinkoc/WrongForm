@@ -52,6 +52,7 @@ export { createSubmissionCorrectionRoute } from './services/submissions/correcti
 export { createPrivacyRequestRoutes } from './services/gdpr/request-routes.js'
 export { createPrivacySubmissionMatcher } from './services/gdpr/matching.js'
 export { renderPrivacyExport } from './services/gdpr/render-archive.js'
+export { createPrivacyExportJob } from './services/gdpr/export-job.js'
 export { createInboxActionRoutes } from './services/submissions/inbox-actions.js'
 export { createSubmissionListRoute } from './services/submissions/list.js'
 export { createSavedViewRoutes } from './services/submissions/saved-views.js'

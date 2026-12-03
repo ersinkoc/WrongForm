@@ -17,6 +17,7 @@ interface WorkerOptions {
   readonly startExpiredExportCleanup?: () => Promise<Stop>
   readonly startExportSchedules?: () => Promise<Stop>
   readonly startResponseExport?: () => Promise<Stop>
+  readonly startPrivacyExport?: () => Promise<Stop>
   readonly startWebhookDelivery?: () => Promise<Stop>
   readonly rateLimitCleanup?: {
     readonly limiter: Pick<RateLimiter, 'prune'>
@@ -62,6 +63,8 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       signal?.throwIfAborted()
       const startResponseExport = options.worker.startResponseExport
       if (startResponseExport) cleanup.push(await startResponseExport())
+      const startPrivacyExport = options.worker.startPrivacyExport
+      if (startPrivacyExport) cleanup.push(await startPrivacyExport())
       signal?.throwIfAborted()
       const startExportSchedules = options.worker.startExportSchedules
       if (startExportSchedules) cleanup.push(await startExportSchedules())

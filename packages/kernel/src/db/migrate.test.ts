@@ -133,6 +133,7 @@ const coreFiles = [
   '0064_submission_correction_requests.sql',
   '0065_privacy_requests.sql',
   '0066_privacy_matching_indexes.sql',
+  '0067_privacy_export_jobs.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

@@ -115,6 +115,8 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'core.notify_correction_requested': v.strictObject({ correctionId: nonEmpty }),
   'core.notify_correction_completed': v.strictObject({ correctionId: nonEmpty, outcome: v.enum(['sent', 'skipped']) }),
   'gdpr.request.created': v.strictObject({ kind: v.enum(['export', 'erase']) }),
+  'core.gdpr.export_requested': v.strictObject({}),
+  'gdpr.request.completed': v.strictObject({ kind: v.enum(['export', 'erase']) }),
   'core.export_requested': v.strictObject({}),
   'export.schedule_created': v.strictObject({ enabled: v.boolean() }),
   'export.schedule_updated': v.strictObject({ enabled: v.boolean() }),

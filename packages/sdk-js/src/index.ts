@@ -603,6 +603,9 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async createPrivacyRequest(input: CreatePrivacyRequest, key: string, signal?: AbortSignal): Promise<PrivacyRequest> {
       return create('/gdpr-requests', privacyRequestSchema, input, key, signal)
     },
+    preparePrivacyExport(id: string, signal?: AbortSignal): Promise<PrivacyRequest> {
+      return json(send(resource('/gdpr-requests', id) + '/prepare', 'POST', undefined, signal), privacyRequestSchema)
+    },
     async requestSubmissionCorrection(id: string, input: CreateSubmissionCorrection, etag: string, key: string,
       signal?: AbortSignal): Promise<SubmissionCorrectionReceipt> {
       const { submissionCorrectionReceiptSchema } = await import('@wrongform/schema/inbox')

@@ -71,7 +71,7 @@ async function* responseFiles(tx: SqlExecutor, tenantId: string, pages: Pages, s
   }
 }
 
-export function renderPrivacyExport({ database, kernel, masterKey, secrets, storage, tenantId, requestId, storageKey, signal }: {
+interface PrivacyArchiveInput {
   readonly database: Pick<DatabasePools, 'withTenant'>
   readonly kernel: Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
   readonly masterKey: Uint8Array
@@ -79,9 +79,18 @@ export function renderPrivacyExport({ database, kernel, masterKey, secrets, stor
   readonly storage: UploadStorageSelection
   readonly tenantId: string
   readonly requestId: string
-  readonly storageKey: string
   readonly signal: AbortSignal
-}) {
+}
+
+interface PrivacyArchive {
+  readonly body: ReadableStream<Uint8Array>
+  readonly size: number
+  readonly rowCount: number
+  readonly mime: string
+}
+
+export function stagePrivacyArchive<Result>({ database, kernel, masterKey, secrets, storage, tenantId, requestId, signal }: PrivacyArchiveInput,
+  consume: (archive: PrivacyArchive) => Promise<Result>) {
   const read = createPrivacySubmissionReader(database, secrets, masterKey)
   return stageExport(signal, out => read(tenantId, requestId, async ({ tx, kind, pages }) => {
     if (kind !== 'export') throw new WfError('validation.gdpr_kind', 'The personal data request does not request an export')
@@ -97,10 +106,17 @@ export function renderPrivacyExport({ database, kernel, masterKey, secrets, stor
     await format.write({ columns, rows: rows(), files: responseFiles(tx, tenantId, pages, storage, signal),
       options: { tableFormat: 'json' } }, out)
     return { rowCount, mime: format.mime }
-  }, { batchSize: archiveBatchSize, signal }), async ({ body, size, result }) => {
-    const sha256 = await storeCanonicalFile(storage.driver, { storageKey, size, mime: result.mime }, body)
-    if ((await storage.driver.head(storageKey))?.size !== size) throw new Error('The complete privacy package is unavailable in private storage')
-    signal.throwIfAborted()
-    return { ...result, size, sha256 }
-  })
+  }, { batchSize: archiveBatchSize, signal }), ({ body, size, result }) => consume({ body, size, ...result }))
+}
+
+export async function storePrivacyArchive(storage: UploadStorageSelection, storageKey: string,
+  { body, size, mime, rowCount }: PrivacyArchive, signal: AbortSignal) {
+  const sha256 = await storeCanonicalFile(storage.driver, { storageKey, size, mime }, body)
+  if ((await storage.driver.head(storageKey))?.size !== size) throw new Error('The complete privacy package is unavailable in private storage')
+  signal.throwIfAborted()
+  return { rowCount, mime, size, sha256 }
+}
+
+export function renderPrivacyExport(input: PrivacyArchiveInput & { readonly storageKey: string }) {
+  return stagePrivacyArchive(input, archive => storePrivacyArchive(input.storage, input.storageKey, archive, input.signal))
 }
