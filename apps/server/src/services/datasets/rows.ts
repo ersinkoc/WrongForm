@@ -13,6 +13,7 @@ import { datasetRowLimit, parseDatasetRows } from './import-rows.js'
 import type { DatasetImportFormat, DatasetImportRow } from './import-rows.js'
 import { datasetColumns, loadDataset, readDataset } from './records.js'
 import type { Dataset } from './records.js'
+import { indexDatasetVersion } from './search.js'
 
 const path = '/api/v1/datasets/{id}/rows'
 const datasetParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: datasetIdSchema }
@@ -94,6 +95,7 @@ async function importDataset(tx: OutboxTransaction, tenantId: string, current: D
     `, identity)
   }
 
+  await indexDatasetVersion(tx, tenantId, id, nextVersion, current.columns.filter(column => column.type === 'string').map(column => column.key))
   await tx.query('UPDATE core.dataset_versions SET row_count = $4 WHERE tenant_id = $1 AND dataset_id = $2 AND version = $3',
     [tenantId, id, nextVersion, rowCount])
   const [record] = await tx.query(`

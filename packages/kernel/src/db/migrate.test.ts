@@ -124,6 +124,7 @@ const coreFiles = [
   '0055_tenant_domains.sql',
   '0056_datasets.sql',
   '0057_dataset_import.sql',
+  '0058_dataset_search.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

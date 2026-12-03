@@ -58,3 +58,19 @@ export const datasetRows = core.table('dataset_rows', {
     foreignColumns: [datasetVersions.tenantId, datasetVersions.datasetId, datasetVersions.version] }),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
+
+export const datasetSearch = core.table('dataset_search', {
+  tenantId: text('tenant_id').notNull(),
+  datasetId: text('dataset_id').notNull(),
+  version: integer('version').notNull(),
+  columnKey: text('column_key').notNull(),
+  rowKey: text('row_key').notNull(),
+  searchText: text('search_text').notNull(),
+}, table => [
+  primaryKey({ columns: [table.tenantId, table.datasetId, table.version, table.columnKey, table.rowKey] }),
+  foreignKey({ name: 'dataset_search_row_fkey', columns: [table.tenantId, table.datasetId, table.version, table.rowKey],
+    foreignColumns: [datasetRows.tenantId, datasetRows.datasetId, datasetRows.version, datasetRows.rowKey] }),
+  index('dataset_search_prefix_idx').using('btree', table.tenantId, table.datasetId, table.version, table.columnKey,
+    table.searchText.op('text_pattern_ops')),
+  tenantPolicy(table.tenantId),
+]).enableRLS()

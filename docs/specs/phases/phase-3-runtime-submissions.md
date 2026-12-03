@@ -258,7 +258,7 @@ interface ThemeTokens {
 ### 2.15 Dataset'ler ve veri kaynakları
 
 - CSV/JSON yükleme (ilk satır başlık, en fazla 100.000 satır ve 20 MiB), kolon tipleri (string, number, boolean, date) ve satır anahtarı kolonu. Tam değiştirme veya upsert yeni veri sürümü oluşturur ve etkin sürüm işaretçisini tek işlemde taşır. Bkz. [ADR 0411](../../adr/0411-dataset-versions.md).
-- Runtime erişimi: `GET /sessions/:id/data-sources/core/dataset?params=` — sadece formun şemasında referans verilen dataset'ler ve kolonlar (sızıntı önleme). Sonuçlar `filter` ifadesiyle sunucuda süzülür, en fazla 1.000 seçenek; daha fazlası için arama parametresi (`q`).
+- Runtime erişimi: `POST /api/public/v1/sessions/{id}/data-sources/core/dataset` yayımdaki alan yolunu, `q` önekini ve filtre için gerekli aday yanıtları gövdede alır. Yalnız yayındaki dataset ve kolonlar okunur. Alanın `filter` ifadesi sunucuda uygulanır ve en fazla 1.000 değer/etiket çifti döner. `q`, etiket kolonunda en fazla 100 karakterlik, büyük küçük harften bağımsız, düz metin önek aramasıdır. Bkz. [ADR 0415](../../adr/0415-dataset-option-search.md).
 - Eklenti veri kaynakları (`dataSources`) yayın alanı ve oturum kanıtıyla JSON gövdeli seçenek rotasından alınır. Bu yanıtlar önbelleğe alınmaz. Bkz. [ADR 0329](../../adr/0329-respondent-data-source-api.md).
 
 ### 2.16 GDPR/KVKK ve retention
@@ -1827,10 +1827,32 @@ interface ThemeTokens {
 
 ### P3-T16c — Yayımlanmış form için dataset seçenekleri
 - [ ] Durum
-- Bağımlılık: P3-T16b
+- Bağımlılık: P3-T16c1, P3-T16c2, P3-T16c3
 - Referans: §2.15, `05 §4`
 - Dosyalar: dolduran seçenek rotası, seçenek denetimi ve arama performans testi
 - Kabul kriterleri: Yalnız yayında referans verilen dataset ve kolonlar kullanılır. Filtre sunucuda uygulanır. 100.000 satırda seçici aramanın P95'i 150 ms altında kalır.
+
+### P3-T16c1 — Sürümlü dataset araması
+- [x] Durum
+- Bağımlılık: P3-T16b
+- Referans: §2.15, `03 §3`, ADR 0415
+- Dosyalar: dataset arama tablosu ve sorgusu, atomik yükleme, PostgreSQL testi
+- Kabul kriterleri: Yükleme ve upsert arama dizinini etkin sürümle birlikte günceller. Eski veriler göçte işlenir. Arşiv ve yabancı tenant aramada görünmez. Düz metin önek araması 100.000 kayıtta P95 < 150 ms olur.
+- Doğrulama: PostgreSQL göçü eski veriyi işledi. CSV ve upsert arama sonucunu etkin sürümle güncelledi. Tenant izolasyonu, arşiv ve gerçek desen karakterleri sınandı. 100.000 satırda 30 sorgunun P95 değeri 14,49 ms ölçüldü.
+
+### P3-T16c2 — Yayındaki alan için seçenek ucu
+- [ ] Durum
+- Bağımlılık: P3-T16c1
+- Referans: §2.15, `05 §4`, `07 §4.5`, ADR 0415
+- Dosyalar: engine seçenek süzme, respondent rota ve entegrasyon testleri
+- Kabul kriterleri: Oturum yalnız yayındaki alanın veri kaynağını kullanır. Filtre `$row` ve aday yanıtlarla değerlendirilir. Yanıta etiket ve değer dışında kolon girmez. Seçim, arama değiştiğinde korunur.
+
+### P3-T16c3 — Runtime seçenek araması ve gönderim denetimi
+- [ ] Durum
+- Bağımlılık: P3-T16c2
+- Referans: §2.15, `04 §5`, `05 §4`
+- Dosyalar: runtime alanı, gönderim seçenek denetimi ve Chromium testi
+- Kabul kriterleri: Dolduran seçenek arar ve seçer. Gönderim güncel sürümde yalnız filtreye uyan değerleri kabul eder. Yazım sırasında sürüm değişirse doğrulama yenilenir veya gönderim güvenli biçimde reddedilir.
 
 ### P3-T16d — Dataset yönetimi ve form düzenleyicide seçim
 - [ ] Durum

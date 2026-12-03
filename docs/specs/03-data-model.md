@@ -425,6 +425,12 @@ core.dataset_rows (
   PRIMARY KEY (tenant_id, dataset_id, version, row_key),
   FOREIGN KEY (tenant_id, dataset_id, version) REFERENCES core.dataset_versions (tenant_id, dataset_id, version)
 )
+core.dataset_search (
+  tenant_id text NOT NULL, dataset_id text NOT NULL, version int NOT NULL,
+  column_key text NOT NULL, row_key text NOT NULL, search_text text NOT NULL,
+  PRIMARY KEY (tenant_id, dataset_id, version, column_key, row_key),
+  FOREIGN KEY (tenant_id, dataset_id, version, row_key) REFERENCES core.dataset_rows (tenant_id, dataset_id, version, row_key)
+)
 core.exports (
   id text PK, tenant_id text NOT NULL, form_id text NOT NULL, format text NOT NULL,
   query jsonb NOT NULL, status text NOT NULL, file_id text, schedule jsonb,

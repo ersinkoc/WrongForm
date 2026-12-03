@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createDatasetRoutes, createDatasetRowRoutes, createHttpApp, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
+import { createDatasetRoutes, createDatasetRowRoutes, createHttpApp, createTenantAuthenticator, searchDatasetRows, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -72,6 +72,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages typed dataset 
       const firstImport = await upload(updated, 'code,enabled\nber,true\npar,false', 'text/csv')
       expect(firstImport.status).toBe(200)
       expect(await firstImport.json()).toMatchObject({ activeVersion: 1, rowCount: 2 })
+      const searchCodes = (q: string) => database.withTenant(tenantId, tx => searchDatasetRows(
+        tx, tenantId, { datasetKey: 'offices', labelColumn: 'code' }, { q, after: null, limit: 10 },
+      ))
+      expect(await searchCodes('PAR')).toEqual([{ rowKey: 'par', data: { code: 'par', enabled: false } }])
       const rowsPath = path + '/rows'
       const firstPage = await (await request(rowsPath + '?limit=1')).json()
       expect(firstPage).toMatchObject({ version: 1, items: [{ rowKey: 'ber', data: { code: 'ber', enabled: true } }], nextCursor: expect.any(String) })
@@ -102,6 +106,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages typed dataset 
         { rowKey: 'par', data: { code: 'par', enabled: true } },
         { rowKey: 'rom', data: { code: 'rom', enabled: null } },
       ], nextCursor: null })
+      expect(await searchCodes('PAR')).toEqual([{ rowKey: 'par', data: { code: 'par', enabled: true } }])
+      expect(await searchCodes('BER')).toHaveLength(1)
       expect((await request(path, 'PATCH', { rowKeyColumn: 'enabled' }, match(upsert))).status).toBe(409)
       expect((await request(path, 'DELETE', undefined, match(firstImport))).status).toBe(409)
       expect((await request(path, 'DELETE', undefined, match(upsert))).status).toBe(204)
