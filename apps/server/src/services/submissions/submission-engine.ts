@@ -1,0 +1,72 @@
+import { v } from '@oxog/vld'
+import { analyzeForm, createFormEngine } from '@wrongform/engine'
+import type { EngineRegistry, EngineValidator, ExprFunctionDef } from '@wrongform/engine'
+import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields } from '../builder-catalog/contributions.js'
+import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { unavailableContribution } from '../respondent/published-contributions.js'
+import type { StoredRespondent } from '../respondent/session-access.js'
+
+const runtimeValidator = v.custom<EngineValidator['validate']>(value => typeof value === 'function')
+const argumentIndex = v.number().int().nonnegative()
+const runtimeFunction = v.object({
+  impl: v.custom<ExprFunctionDef['impl']>(value => typeof value === 'function'),
+  lazy: v.array(argumentIndex).exactOptional(),
+  lazyRest: argumentIndex.exactOptional(),
+})
+
+export async function pinnedSubmissionPlugins(tx: SqlExecutor, { link, form }: StoredRespondent, kernel: Pick<WrongformKernel, 'isCurrentPlugin'>) {
+  const installed = await effectivePluginInstallations(tx, link.tenantId)
+  const enabled = new Set<string>()
+  for (const [id, version] of Object.entries(form.pluginLock)) {
+    const current = installed.get(id)
+    if (!current || current.version !== version || !kernel.isCurrentPlugin?.(id, current.candidate)) unavailableContribution()
+    enabled.add(id)
+  }
+  return enabled
+}
+
+function submissionRegistry(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>): EngineRegistry {
+  const functions = new Map<string, ExprFunctionDef>()
+  for (const [name, { entry, signature }] of enabledFunctions(registries, enabled)) {
+    const definition = runtimeFunction.safeParse(entry)
+    if (!definition.success) continue
+    const { impl, lazy, lazyRest } = definition.data
+    functions.set(name, { name, signature, impl, ...(lazy && { lazy }), ...(lazyRest !== undefined && { lazyRest }) })
+  }
+  const validators = new Map<string, EngineValidator>()
+  const remoteValidators = new Set<string>()
+  for (const [id, { entry, kind, paramsSchema, scope, expressions }] of enabledValidators(registries, enabled)) {
+    if (kind === 'remote') {
+      remoteValidators.add(id)
+      continue
+    }
+    const validate = runtimeValidator.safeParse('validate' in entry ? entry.validate : undefined)
+    if (validate.success) validators.set(id, {
+      paramsSchema, validate: validate.data, ...(scope && { scope }), ...(expressions && { expressions }),
+    })
+  }
+  return { fields: engineFields(enabledFields(registries, enabled)), functions, validators, remoteValidators,
+    fieldData: enabledLocaleFieldData(registries, enabled) }
+}
+
+export function createSubmissionEngine({ form, session, verified }: StoredRespondent, registries: WrongformKernel['registries'],
+  enabled: ReadonlySet<string>, timezone: string, values: Readonly<Record<string, unknown>>) {
+  const { schema } = form
+  const registry = submissionRegistry(registries, enabled)
+  const analysis = analyzeForm(schema, registry)
+  if (!analysis.success || analysis.data.diagnostics.some(issue => issue.severity === 'error')) return unavailableContribution()
+  const locked = Object.fromEntries(session.lockedKeys.map(key => [
+    key, Object.hasOwn(session.initialValues, key) ? session.initialValues[key] ?? null : null,
+  ]))
+  return createFormEngine({
+    schema, registry, analysis: analysis.data, mode: 'submission',
+    initialValues: { ...values, ...locked },
+    context: {
+      now: session.nowAnchor.toISOString(), timezone, locale: session.locale,
+      form: { id: form.id, version: form.version, locale: session.locale },
+      link: session.linkContext,
+      session: { id: session.id, verified: { email: verified.email ?? null, phone: verified.phone ?? null } },
+    },
+  })
+}

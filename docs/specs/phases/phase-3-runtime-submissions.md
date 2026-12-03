@@ -1034,9 +1034,28 @@ interface ThemeTokens {
 
 ### P3-T07b — Sunucuda yanıt ayrıştırma ve doğrulama
 - [ ] Durum
-- Bağımlılık: P3-T07a
+- Bağımlılık: P3-T07b1, P3-T07b2, P3-T07b3
 - Referans: §2.4, §2.5, `05 §9.6, §10`
 - Kabul kriterleri: Sunucu görünür, etkin ve ulaşılabilir değerleri aynı yayın motoruyla çıkarır. Uzak validator ve kancalar yeniden uygulanır. Honeypot ve minimum süre sessizce ret verir.
+
+### P3-T07b1 — Sabit yayın motoru ve doğrulanmış değer çıkarımı
+- [x] Durum
+- Bağımlılık: P3-T07a
+- Referans: §2.5, `05 §9.6`, ADR 0362
+- Dosyalar: sunucu gönderim motoru, yayımlanmış eklenti katkıları ve hedef testler
+- Kabul kriterleri: Yalnız sabit, etkin katkılar yüklenir. Kilitli değerler ve sunucu saati kullanılır. Gizli, pasif ve ulaşılmayan değerler yanıt projeksiyonundan çıkar.
+
+### P3-T07b2 — Uzak katkıların gönderimde yeniden çalışması
+- [ ] Durum
+- Bağımlılık: P3-T07b1
+- Referans: §2.5, `05 §10`, ADR 0329, ADR 0330
+- Kabul kriterleri: Yalnız etkin ve erişilebilir alanların güncel seçenek ve validator istekleri sunucuda çalışır. İstemci sonuç iddiaları yerine aynı engine durumu kullanılır.
+
+### P3-T07b3 — Gönderim doğrulama sınırı ve anti-abuse
+- [ ] Durum
+- Bağımlılık: P3-T07b2
+- Referans: §2.4, §2.5, `07 §4.5`
+- Kabul kriterleri: Boş veya yanlış cevaplar alan yolu olan hata üretir. İstek ve kancalar sınırlandırılır. Sessiz ret kalıcı yanıt oluşturmaz.
 
 ### P3-T07c — Atomik gönderim, limit ve dosya bağlama
 - [ ] Durum

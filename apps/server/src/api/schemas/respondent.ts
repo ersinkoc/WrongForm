@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import type { ExprValue } from '@wrongform/engine'
 import { dataKeySchema, formSchema, localeSchema, nodeTypeSchema, opaqueTokenSchema, optionSchema, pageIdSchema, pluginIdSchema } from '@wrongform/kernel'
 import { accessLinkLocatorSchema, validLinkText } from './access-links.js'
 import { formIdSchema } from './forms.js'
@@ -12,7 +13,7 @@ export const respondentVerifiedSchema = v.object({ email: v.string().exactOption
 export type RespondentDraft = v.infer<typeof respondentDraftSchema>
 export type RespondentVerified = v.infer<typeof respondentVerifiedSchema>
 
-export const respondentLinkContextSchema = v.strictObject({ prefill: initialValues, url: v.record(v.string()) })
+export const respondentLinkContextSchema = v.strictObject({ prefill: v.record(v.json<ExprValue>()), url: v.record(v.string()) })
 export type RespondentLinkContext = v.infer<typeof respondentLinkContextSchema>
 
 const urlValue = v.string().max(4_096).refine(validLinkText, 'Invalid URL value.')

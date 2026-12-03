@@ -1,5 +1,6 @@
 import { dataKeySchema } from '@wrongform/kernel'
 import type { FormSchema } from '@wrongform/builder-core'
+import { respondentLinkContextSchema } from '../../api/schemas/respondent.js'
 
 export function prepareRespondentValues(schema: FormSchema, prefill: Readonly<Record<string, unknown>>,
   configuredLocks: readonly string[], urlPrefill: Readonly<Record<string, string>>) {
@@ -25,6 +26,6 @@ export function prepareRespondentValues(schema: FormSchema, prefill: Readonly<Re
   return {
     initialValues,
     lockedKeys: [...locked].filter(key => declared.has(key)),
-    linkContext: { prefill, url },
+    linkContext: respondentLinkContextSchema.parse({ prefill, url }),
   }
 }

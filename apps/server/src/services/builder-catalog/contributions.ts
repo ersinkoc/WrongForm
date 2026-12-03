@@ -57,6 +57,13 @@ const expressionType: v.Schema<ExprType, unknown, unknown> = v.lazy(() => v.unio
 const expressionProps = v.record(v.string(), expressionType)
 const templateNames = v.array(v.string())
 
+const runtimeField = v.object({
+  normalize: v.custom<NonNullable<EngineFieldDefinition['normalize']>>(value => typeof value === 'function').exactOptional(),
+  valueSchema: v.custom<NonNullable<EngineFieldDefinition['valueSchema']>>(value => typeof value === 'function').exactOptional(),
+  isEmpty: v.custom<NonNullable<EngineFieldDefinition['isEmpty']>>(value => typeof value === 'function').exactOptional(),
+  validate: v.custom<NonNullable<EngineFieldDefinition['validate']>>(value => typeof value === 'function').exactOptional(),
+})
+
 export function engineFields(fields: ReturnType<typeof enabledFields>): ReadonlyMap<string, EngineFieldDefinition> {
   return new Map(fields.map(({ entry, kind, version, propsSchema }) => {
     const declared = 'exprType' in entry ? entry.exprType : undefined
@@ -65,7 +72,11 @@ export function engineFields(fields: ReturnType<typeof enabledFields>): Readonly
       : expressionType.safeParse(declared).data ?? 'unknown'
     const expressions = expressionProps.safeParse('expressions' in entry ? entry.expressions : undefined).data
     const textTemplates = templateNames.safeParse('textTemplates' in entry ? entry.textTemplates : undefined).data
-    return [entry.fullName, { kind, version, propsSchema, exprType, ...(expressions && { expressions }), ...(textTemplates && { textTemplates }) }]
+    const { normalize, valueSchema, isEmpty, validate } = runtimeField.safeParse(entry).data ?? {}
+    return [entry.fullName, {
+      kind, version, propsSchema, exprType, ...(normalize && { normalize }), ...(valueSchema && { valueSchema }),
+      ...(isEmpty && { isEmpty }), ...(validate && { validate }), ...(expressions && { expressions }), ...(textTemplates && { textTemplates }),
+    }]
   }))
 }
 
@@ -96,7 +107,7 @@ const signatureSchema = v.object({
 })
 
 export function enabledFunctions(registries: RegistryCatalog, enabled: ReadonlySet<string>) {
-  const functions = new Map<string, { readonly id: string; readonly pluginId: string; readonly signature: ExprFunctionSignature }>()
+  const functions = new Map<string, { readonly id: string; readonly pluginId: string; readonly signature: ExprFunctionSignature; readonly entry: Entry }>()
   const ambiguous = new Set<string>()
   for (const entry of registries.functions.list({ pluginIds: [...enabled] })) {
     const name = callableName.safeParse('callName' in entry ? entry.callName : undefined)
@@ -112,7 +123,7 @@ export function enabledFunctions(registries: RegistryCatalog, enabled: ReadonlyS
       ambiguous.add(name.data)
       continue
     }
-    functions.set(name.data, { id: entry.fullName, pluginId: entry.pluginId, signature: {
+    functions.set(name.data, { id: entry.fullName, pluginId: entry.pluginId, entry, signature: {
       params: params.map(({ type, optional }) => ({ type, ...(optional !== undefined && { optional }) })),
       returns, ...(variadic !== undefined && { variadic }), ...(itemArgs !== undefined && { itemArgs }),
       ...(fieldArgs !== undefined && { fieldArgs }),
