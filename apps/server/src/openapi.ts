@@ -84,7 +84,7 @@ function operation(route: HttpRoute) {
         const responsePath = [...path, 'responses', status]
         return [status, {
           description,
-          ...(schema && { content: responseContent(schema, responsePath, contentType) }),
+          ...(schema ? { content: responseContent(schema, responsePath, contentType) } : contentType && { content: { [contentType]: {} } }),
           ...(headers && { headers: Object.fromEntries(Object.entries(headers).map(([name, header]) => [
             name, { schema: embeddedSchema(header, [...responsePath, 'headers', name, 'schema']) },
           ])) }),

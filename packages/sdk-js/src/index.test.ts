@@ -419,3 +419,32 @@ test('paginates lazily and rejects a repeated server cursor', async () => {
   expect(values).toEqual(['first', 'second', 'third'])
   expect(load.mock.calls).toContainEqual(['opaque+/=', undefined])
 })
+
+test('creates and downloads a response export within the configured tenant origin', async () => {
+  const formId = newId('frm')
+  const exportId = newId('exp')
+  const at = '2026-03-16T12:15:00Z'
+  const relative = `/api/v1/exports/${exportId}/download?exp=42&sig=fixture`
+  const job = { id: exportId, formId, format: 'csv', status: 'ready', processedCount: 1, rowCount: 1,
+    failureCode: null, createdAt: at, completedAt: at, expiresAt: at }
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ id: exportId, status: 'queued' }, { status: 202 }))
+    .mockResolvedValueOnce(Response.json({ items: [job], nextCursor: null, formats: ['csv'] }))
+    .mockResolvedValueOnce(Response.json(job))
+    .mockResolvedValueOnce(Response.json({ url: relative, expiresAt: at }))
+    .mockResolvedValueOnce(new Response('Response number\r\n1\r\n'))
+    .mockResolvedValueOnce(Response.json({ url: 'https://other.example.test/' + relative, expiresAt: at }))
+  const baseUrl = 'https://forms.example.test'
+  const client = createWrongformClient({ baseUrl, fetch, apiKey: 'fixture-key', tenantId: 'tnt_fixture' })
+  await expect(client.createResponseExport(formId, { format: 'csv' }, 'export-fixture')).resolves.toEqual({ id: exportId, status: 'queued' })
+  await expect(client.responseExports(formId)).resolves.toMatchObject({ formats: ['csv'] })
+  await expect(client.responseExport(exportId)).resolves.toEqual(job)
+  expect(await (await client.downloadResponseExport(exportId)).text()).toBe('Response number\r\n1\r\n')
+  await expect(client.responseExportLink(exportId)).rejects.toMatchObject({ code: 'http.invalid_response' })
+  expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('idempotency-key')).toBe('export-fixture')
+  expect(fetch.mock.calls[4]?.[0]).toBe(baseUrl + relative)
+  const headers = new Headers(fetch.mock.calls[4]?.[1]?.headers)
+  expect(headers.get('authorization')).toBe('Bearer fixture-key')
+  expect(headers.get('x-wf-tenant')).toBe('tnt_fixture')
+  expect(fetch).toHaveBeenCalledTimes(6)
+})

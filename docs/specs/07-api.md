@@ -462,8 +462,11 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/forms/:id/views`, `GET /api/v1/forms/:id/views/:viewId` | `submissions:read` — kişisel ve paylaşılan görünümler |
 | `POST /api/v1/forms/:id/views`, `PATCH /api/v1/forms/:id/views/:viewId` | Kişisel görünüm için `submissions:read`, paylaşılan görünüm için `submissions:edit` |
 | `DELETE /api/v1/forms/:id/views/:viewId` | P3-T08d4 |
-| `POST /api/v1/forms/:id/exports` | `submissions:export` — `{ format, filter, columns, includeFiles }` |
-| `GET /api/v1/exports/:id` | `submissions:export` |
+| `POST /api/v1/forms/:id/exports` | `submissions:read` ve `submissions:export` — `{ format, filter?, columns?, ids?, repeat?, bom?, includeFiles? }`, `202` |
+| `GET /api/v1/forms/:id/exports` | Aynı izinler — isteyen kimliğin iş geçmişi, etkin biçimler, `cursor`, `limit` |
+| `GET /api/v1/exports/:id` | Aynı izinler — kendi işinin durumu |
+| `GET /api/v1/exports/:id/url` | Aynı izinler — hazır dosya için beş dakikalık `{ url, expiresAt }` |
+| `GET /api/v1/exports/:id/download` | Aynı izinler ve `exp`, `sig` — özel dosya gövdesi, tek `bytes` aralığı |
 | `GET /api/v1/files/:id/url` | Formun çalışma alanında `submissions:read` — gönderi ekine beş dakikalık `{ url, expiresAt }`, isteğe bağlı `?disposition=inline` |
 | `GET/HEAD /files/:id?exp&sig` | İmzalı adres — güncel `clean` dosya, `GET` için tek `bytes` aralığı |
 | `POST /api/v1/gdpr-requests` | `gdpr:manage` — `{ kind, email }` |
@@ -481,6 +484,8 @@ Dataset kolonları `{ key, label, type }` biçimindedir. `type` değeri `string`
 Yanıt listesi `filter`, `sort` ve `columns` sorgu parametrelerinde JSON alır. Formun başlığı, yanıt özeti, seçilen kolonların sınırlı önizleme değerleri, son kullanılan yayın alan kataloğu ve `nextCursor` ile döner. İmleç, form ve geçerli filtre ve sıralama bağlamındaki son yanıtı işaret eder. Bkz. [ADR 0372](../adr/0372-submission-inbox-pages.md).
 
 Yanıt listesi `latestNumber` ile okuma başlangıcındaki son form sıra numarasını bildirir ve bu noktaya kadar olan yanıtları kapsar. Yetkili oturum `/api/v1/realtime` üzerinde `{ t: 'watchResponses', formId }` gönderebilir. Sunucu aynı form için `{ t: 'responsesChanged', formId, latestNumber }` ile başlangıç ve güncel sıra numarasını iletir. Her bağlantı aynı anda bir formun yanıtlarını izler. Bkz. [ADR 0383](../adr/0383-inbox-live-responses.md).
+
+Dışa aktarma isteği `{ id, status: 'queued' }` döndürür. `Idempotency-Key` ile tekrar istek aynı kimliği verir. `ids` ve `filter` birlikte kullanılabilir, yanıt her iki seçimi de karşılar. `repeat: 'tables'` ZIP ve XLSX için, `includeFiles` ZIP için geçerlidir. Durum sonucu `{ id, formId, format, status, processedCount, rowCount, failureCode, createdAt, completedAt, expiresAt }` alanlarını taşır. Liste aynı durum nesnelerini ve `nextCursor`, `formats` alanlarını döndürür. Kullanılabilir biçimler etkin depoya, biçim eklentisine ve form yayınına bağlıdır. Dosya adresi aynı origin'e aittir ve indirmede isteyen kimliği, güncel form izinleri, imza ve dosya süresi denetlenir. Bkz. [ADR 0440](../adr/0440-response-export-api.md).
 
 Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, metadata, ek durumları ve zaman çizelgesiyle döner. `limit` ve `cursor` olay sayfasına uygulanır. Sonraki olay sayfası `nextEventCursor` ile alınır. Dosya bağlantısı mevcut imzalı bağlantı ucundan istenir. Bkz. [ADR 0373](../adr/0373-submission-detail-snapshot.md).
 

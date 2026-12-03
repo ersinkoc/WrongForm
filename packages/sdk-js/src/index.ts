@@ -4,7 +4,7 @@ import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInp
 import { checkStructural, formVersionDiffSchema, migrateSchema, responseNoticeSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
-import type { CreateSavedView, InboxActionDescriptor, InboxActionInput, PatchSavedView, SubmissionBulkUpdate } from '@wrongform/schema/inbox'
+import type { CreateSavedView, InboxActionDescriptor, InboxActionInput, PatchSavedView, ResponseExportRequest, SubmissionBulkUpdate } from '@wrongform/schema/inbox'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
@@ -58,7 +58,7 @@ export type {
   CreateSavedView, PatchSavedView, SavedView, SavedViewVisibility, QueryKind, SubmissionAttachment, SubmissionDetail, SubmissionEvent, SubmissionListItem, SubmissionQueryField, SubmissionSummary, SubmissionsPage,
   SubmissionAssignee, SubmissionBulkAction, SubmissionBulkResult, SubmissionBulkUpdate,
   InboxActionDescriptor, InboxActionInput, InboxActionMode, InboxActionResult,
-  NotificationDeliveryStatus, SubmissionNotifications,
+  NotificationDeliveryStatus, SubmissionNotifications, ExportFormat, ResponseExport, ResponseExportRequest, ResponseExportsPage,
 } from '@wrongform/schema/inbox'
 
 export async function parseSubmissionFilter(input: unknown) {
@@ -193,7 +193,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const csrf = method !== 'GET' && !respondent && !apiKey ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
-    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|files|registry|ai|themes|webhooks|domains|datasets)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|exports|files|registry|ai|themes|webhooks|domains|datasets)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const target = respondent || platform ? path : `/api/v1${path}`
@@ -345,6 +345,14 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   const previewMedia = (path: string, fileId: string, signal?: AbortSignal) =>
     openPrivateFile(send(resource(path, fileId) + '/url', 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
   const savedViews = (formId: string) => `${resource('/forms', formId)}/views`
+  const formExports = (formId: string) => `${resource('/forms', formId)}/exports`
+  async function responseExportLink(id: string, signal?: AbortSignal) {
+    const path = resource('/exports', id)
+    const { responseExportLinkSchema } = await import('@wrongform/schema/inbox')
+    const link = await json(send(path + '/url', 'GET', undefined, signal), responseExportLinkSchema)
+    if (!link.url.startsWith(`/api/v1${path}/download?`)) throw new WrongformApiError(200, 'http.invalid_response')
+    return link
+  }
   const inboxActions = (formId: string) => `${resource('/forms', formId)}/inbox-actions`
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
   const webhookDeliveries = (id: string) => `${resource('/webhooks', id)}/deliveries`
@@ -453,6 +461,23 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const path = `${resource('/forms', formId)}/submissions${query.size ? '?' + query : ''}`
       const { submissionsPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(path, 'GET', undefined, signal), submissionsPageSchema)
+    },
+    async createResponseExport(formId: string, input: ResponseExportRequest, key: string, signal?: AbortSignal) {
+      const { responseExportAcceptedSchema } = await import('@wrongform/schema/inbox')
+      return create(formExports(formId), responseExportAcceptedSchema, input, key, signal)
+    },
+    async responseExports(formId: string, cursor?: string | null, signal?: AbortSignal) {
+      const { responseExportsPageSchema } = await import('@wrongform/schema/inbox')
+      return json(send(withCursor(formExports(formId), cursor), 'GET', undefined, signal), responseExportsPageSchema)
+    },
+    async responseExport(id: string, signal?: AbortSignal) {
+      const { responseExportSchema } = await import('@wrongform/schema/inbox')
+      return json(send(resource('/exports', id), 'GET', undefined, signal), responseExportSchema)
+    },
+    responseExportLink,
+    async downloadResponseExport(id: string, signal?: AbortSignal) {
+      const { url } = await responseExportLink(id, signal)
+      return send(url.slice('/api/v1'.length), 'GET', undefined, signal, { headers: { Accept: 'application/octet-stream' } })
     },
     async savedViews(formId: string, cursor?: string | null, signal?: AbortSignal) {
       const { savedViewsPageSchema } = await import('@wrongform/schema/inbox')

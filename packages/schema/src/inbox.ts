@@ -11,6 +11,9 @@ export const queryKinds = ['number', 'text', 'email', 'boolean', 'date', 'timest
 export type QueryKind = (typeof queryKinds)[number]
 
 export const submissionIdSchema = v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{1,26}$/u)
+export const submissionBatchLimit = 200
+export const submissionIdsSchema = v.array(submissionIdSchema).min(1).max(submissionBatchLimit)
+  .refine(items => new Set(items).size === items.length, 'Choose distinct responses.')
 export const submissionSummarySchema = v.strictObject({
   id: submissionIdSchema, formId: formIdSchema, versionId: versionIdSchema,
   version: v.number().int().positive(), number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -117,3 +120,33 @@ export type CreateSavedView = v.infer<typeof createSavedViewSchema>
 export type PatchSavedView = v.infer<typeof patchSavedViewSchema>
 export type SavedView = v.infer<typeof savedViewSchema>
 export type SavedViewVisibility = v.infer<typeof savedViewVisibilitySchema>
+
+export const exportIdSchema = v.string().regex(/^exp_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const exportFormats = ['csv', 'json', 'xlsx', 'zip'] as const
+export const exportFormatSchema = v.enum(exportFormats)
+export const exportQuerySchema = querySchema.omit({ sort: true }).extend({
+  ids: submissionIdsSchema.exactOptional(),
+  repeat: v.enum(['rows', 'tables']).exactOptional(),
+  bom: v.boolean().exactOptional(),
+  includeFiles: v.boolean().exactOptional(),
+})
+export const responseExportRequestSchema = exportQuerySchema.extend({ format: exportFormatSchema })
+  .refine(({ format, includeFiles }) => includeFiles !== true || format === 'zip', 'Choose ZIP to include attachments.')
+  .refine(({ format, repeat }) => repeat !== 'tables' || format === 'xlsx' || format === 'zip', 'Choose XLSX or ZIP to get separate repeat tables.')
+export const responseExportAcceptedSchema = v.strictObject({ id: exportIdSchema, status: v.literal('queued') })
+export const exportStatusSchema = v.enum(['queued', 'running', 'ready', 'failed'])
+const exportCount = v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+export const responseExportSchema = v.strictObject({
+  id: exportIdSchema, formId: formIdSchema, format: exportFormatSchema, status: exportStatusSchema,
+  processedCount: exportCount, rowCount: exportCount.nullable(), failureCode: v.string().nullable(),
+  createdAt: v.iso.datetime(), completedAt: v.iso.datetime().nullable(), expiresAt: v.iso.datetime().nullable(),
+})
+export const responseExportsPageSchema = v.strictObject({
+  items: v.array(responseExportSchema), nextCursor: v.string().nullable(), formats: v.array(exportFormatSchema),
+})
+export const responseExportLinkSchema = v.strictObject({ url: v.string().regex(/^\/api\/v1\/exports\/exp_[0-9A-HJKMNP-TV-Z]{26}\/download\?/u),
+  expiresAt: v.iso.datetime() })
+export type ResponseExportRequest = v.infer<typeof responseExportRequestSchema>
+export type ResponseExport = v.infer<typeof responseExportSchema>
+export type ResponseExportsPage = v.infer<typeof responseExportsPageSchema>
+export type ExportFormat = v.infer<typeof exportFormatSchema>

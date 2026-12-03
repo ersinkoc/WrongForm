@@ -23,6 +23,7 @@ import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createDraftService } from './services/drafts/draft-service.js'
 import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFileAccessRoutes } from './services/files/file-access-routes.js'
+import { createResponseExportRoutes } from './services/exports/export-routes.js'
 import { createResponseExportJob } from './services/exports/response-job.js'
 import { registerResponseExportRequests, startResponseExportWorker } from './services/exports/response-worker.js'
 import { registerFileScan } from './services/files/file-scan.js'
@@ -370,6 +371,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             } }),
           }),
           ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createAiPriceRoutes(database, kernel), ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
+          ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),

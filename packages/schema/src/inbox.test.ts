@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { emptySchema } from './empty-schema.js'
 import { newId } from './ids.js'
-import { patchSavedViewSchema, savedViewsPageSchema, submissionDetailSchema, submissionsPageSchema } from './inbox.js'
+import { patchSavedViewSchema, responseExportRequestSchema, responseExportsPageSchema, savedViewsPageSchema, submissionDetailSchema, submissionsPageSchema } from './inbox.js'
 
 const formId = newId('frm')
 const versionId = newId('fv')
@@ -31,4 +31,17 @@ test('validates saved view revisions and permits explicit empty column selection
   expect(savedViewsPageSchema.parse({ items: [view], nextCursor: null })).toEqual({ items: [view], nextCursor: null })
   expect(patchSavedViewSchema.safeParse({}).success).toBe(false)
   expect(patchSavedViewSchema.parse({ visibility: 'shared' })).toEqual({ visibility: 'shared' })
+})
+
+test('validates export data choices and decodes the status history receipt', () => {
+  const request = { ids: [id], filter: { field: 'status', op: 'eq', value: 'new' }, format: 'zip', repeat: 'tables', includeFiles: true }
+  expect(responseExportRequestSchema.parse(request)).toEqual(request)
+  expect(responseExportRequestSchema.safeParse({ ...request, format: 'csv' }).success).toBe(false)
+  expect(responseExportRequestSchema.safeParse({ format: 'xlsx', includeFiles: true }).success).toBe(false)
+  expect(responseExportRequestSchema.safeParse({ format: 'json', ids: [id, id] }).success).toBe(false)
+  const receipt = { id: newId('exp'), formId, format: 'zip', status: 'ready', processedCount: 1, rowCount: 1, failureCode: null,
+    createdAt: at, completedAt: at, expiresAt: '2026-03-23T12:15:00Z' }
+  const page = { items: [receipt], nextCursor: null, formats: ['zip'] }
+  expect(responseExportsPageSchema.parse(page)).toEqual(page)
+  expect(responseExportsPageSchema.safeParse({ ...page, items: [{ ...receipt, status: 'active' }] }).success).toBe(false)
 })

@@ -1486,10 +1486,32 @@ interface ThemeTokens {
 
 ### P3-T10c2c — Export uçları, bildirim ve gelen kutusu denetimleri
 - [ ] Durum
-- Bağımlılık: P3-T10c2b, P3-T08e2a, P3-T08e2b
+- Bağımlılık: P3-T10c2c1, P3-T10c2c2, P3-T10c2c3
 - Referans: §2.9, `07 §4.6`
 - Dosyalar: API, JS SDK, yönetim kontrolleri ve tarayıcı senaryosu
 - Kabul kriterleri: Kullanıcı filtre veya seçili yanıtlarla çıktıyı ister, sonucu takip eder ve güncel yetkiyle özel dosyayı alır. Hazır olduğunda bildirim görür.
+
+### P3-T10c2c1 — Export HTTP sözleşmesi ve istemci SDK'sı
+- [x] Durum
+- Bağımlılık: P3-T10c2b, P3-T08e2a, P3-T08e2b
+- Referans: §2.9, `07 §4.6`, ADR 0440
+- Dosyalar: export servisleri, paylaşılan API şemaları, JS SDK ve PostgreSQL senaryosu
+- Kabul kriterleri: İstek, seçili yanıt ve kolonlarla geçerli yayını sabitler. Liste ve durum kendi isteğini bulur. İmzalı indirme güncel yetki ve dosya süresiyle açılır. Organizasyon, kimlik ve yetki iptali test edilir.
+- Doğrulama: Gerçek PostgreSQL ve HTTP isteği tekrar, sayfalı geçmiş, CSV bayt aralığı, OpenAPI ikili karşılık, ayrı API anahtarı ve oturum yetkileri, kuruluş ayrımı, imza ve dosya süresini sınadı. Ortak şema ve SDK hedefli testleri geçti. Docker önizlemesinde pg-boss ile üretilen XLSX imzalı uçtan 1,7 saniyede alındı. `pnpm verify --maxWorkers=2` 2036 başarılı, 227 isteğe bağlı test atlandı.
+
+### P3-T10c2c2 — Gelen kutusu dışa aktarma denetimleri
+- [ ] Durum
+- Bağımlılık: P3-T10c2c1
+- Referans: §2.9, `07 §4.6`
+- Dosyalar: `apps/admin/src/pages/inbox/*`, arayüz çevirileri ve tarayıcı senaryosu
+- Kabul kriterleri: Kullanıcı filtre veya seçili yanıtlarla biçim seçer, ilerlemeyi görür ve hazır çıktıyı indirir. Dosya geçmişinde uygun olmayan çıktının durumu görünür.
+
+### P3-T10c2c3 — Hazır çıktının bildirilmesi
+- [ ] Durum
+- Bağımlılık: P3-T10c2c2, P3-T11c
+- Referans: §2.9, `06 §6`
+- Dosyalar: bildirim işleyicisi, uygulama bildirimi ve teslim senaryosu
+- Kabul kriterleri: Hazır çıktı ilgili kullanıcıya uygulamada ve yapılandırılmış e-posta kanalında bildirilir. Bildirim bağlantısı güncel yetkiyle çıktı geçmişini açar.
 
 ### P3-T10c3 — Zamanlanmış export ve çıktı yaşam döngüsü
 - [ ] Durum

@@ -31,5 +31,5 @@ export async function requireExportJobAccess(database: Pick<DatabasePools, 'with
   const formScope = { ...scope, permissions }
   const form = await loadForm(tx, formScope, formId, 'submissions:read', true)
   requireFormPermission(formScope, 'submissions:export', form.workspaceId)
-  return { workspaceId: form.workspaceId, permissions }
+  return { workspaceId: form.workspaceId, slug: form.slug, permissions }
 }

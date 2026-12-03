@@ -1,0 +1,147 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { v } from '@oxog/vld'
+import { createApiKeyToken, createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import {
+  createFileAccessRoutes, createHttpApp, createLocalStorage, createResponseExportJob, createResponseExportRoutes, createTenantAuthenticator, sessionCookies,
+} from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const origin = 'https://response-export.example.test'
+const accepted = v.object({ id: v.string() })
+const fileLink = v.object({ url: v.string(), expiresAt: v.string() })
+const everyExportPermission = ['submissions:read', 'submissions:export']
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads only an authenticated requester’s current, signed export', { timeout: 20_000 }, async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 63)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    const sessions = createIdentitySessions(database, { masterKey })
+    const versionId = newId('fv')
+    await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      VALUES ($3,$1,$2,1,$4::jsonb,'fixture','{}',0,'fixture')`, [tenantId, formId, versionId, emptySchema('en')])
+    const [form] = await pool.query(`UPDATE core.forms SET current_version_id = $3, status = 'published'
+      WHERE tenant_id = $1 AND id = $2 RETURNING created_by`, [tenantId, formId, versionId])
+    if (typeof form?.created_by !== 'string') throw new Error('Missing fixture owner')
+    const owner = form.created_by
+    const id = newId('sub')
+    await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,status,"values",meta)
+      VALUES ($4,$1,$2,$3,1,'new','{}','{}'),($5,$1,$2,$3,2,'other','{}','{}')`, [tenantId, formId, versionId, id, newId('sub')])
+    await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+      VALUES ('exports-core', '0.1.0', 'core', '{}', 'installed', 'fixture-job')`)
+    await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'exports-core',true)", [tenantId])
+    const root = await mkdtemp(join(tmpdir(), 'wrongform-export-api-test-'))
+    const realKernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      const kernel = { ...realKernel, isCurrentPlugin: (plugin: string, candidate: string | null) =>
+        plugin === 'exports-core' && candidate === 'fixture-job' }
+      kernel.registries.exports.registerForReload('exports-core', {
+        name: 'csv', label: { en: 'CSV' }, mime: 'text/csv', extension: 'csv', async write({ rows }, out) {
+          const writer = out.getWriter()
+          const encoder = new TextEncoder()
+          try {
+            for await (const row of rows) await writer.write(encoder.encode(`${row.number}\r\n`))
+            await writer.close()
+          } finally { writer.releaseLock() }
+        },
+      })
+      const storage = { name: 'local', driver: createLocalStorage(root) }
+      const options = { database, kernel, storage, masterKey, publicUrl: origin }
+      const authorization = kernel.authorization ?? expect.unreachable('Missing authorization')
+      const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, publicUrl: origin, authenticate: createTenantAuthenticator({ database, sessions,
+          resolvePermissions: authorization.resolvePermissions }) },
+        routes: [...createResponseExportRoutes(options), ...createFileAccessRoutes(options)] })
+      const job = createResponseExportJob({ database, kernel, storage, progress: true, report: () => expect.unreachable('Export cleanup failure') })
+      const headers = { origin, cookie, 'x-wf-csrf': csrfToken }
+      const request = (path: string, scope: Record<string, string> = headers, body?: object, key?: string) => app.fetch(new Request(new URL(path, origin), {
+        method: body ? 'POST' : 'GET', headers: { ...scope, ...(body && { 'content-type': 'application/json' }),
+          ...(key && { 'idempotency-key': key }) }, ...(body && { body: JSON.stringify(body) }),
+      }))
+      const grantRole = (permissions: string[]) => pool.query('UPDATE core.roles SET permissions = $3::text[] WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, permissions])
+      const collection = `/api/v1/forms/${formId}/exports`
+      const input = { format: 'csv', ids: [id], columns: ['number'], filter: { field: 'status', op: 'eq', value: 'new' } }
+      expect((await request(collection, headers, input)).status).toBe(403)
+      await grantRole(everyExportPermission)
+      expect(await (await request(collection)).json()).toEqual({ items: [], nextCursor: null, formats: ['csv'] })
+      expect((await request(collection, headers, { ...input, includeFiles: true })).status).toBe(422)
+      const key = 'fixture-selected-csv'
+      const created = await request(collection, headers, input, key)
+      expect(created.status).toBe(202)
+      const requested = accepted.parse(await created.json())
+      const status = `/api/v1/exports/${requested.id}`
+      expect(created.headers.get('location')).toBe(status)
+      expect(await (await request(collection, headers, input, key)).json()).toEqual({ id: requested.id, status: 'queued' })
+      expect((await request(collection, headers, { ...input, columns: ['status'] }, key)).status).toBe(409)
+      expect(await (await request(status)).json()).toMatchObject({ status: 'queued', processedCount: 0, rowCount: null })
+      expect((await request(status + '/url')).status).toBe(404)
+      expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.export_requested'", [tenantId])).toHaveLength(1)
+      await job.handle({ tenantId, exportId: requested.id }, new AbortController().signal)
+      expect(await (await request(status)).json()).toMatchObject({ status: 'ready', processedCount: 1, rowCount: 1 })
+      const link = fileLink.parse(await (await request(status + '/url')).json())
+      expect(link.url).toMatch(/^\/api\/v1\/exports\//u)
+      const good = await request(link.url)
+      expect(good.status).toBe(200)
+      expect(good.headers.get('content-disposition')).toContain('realtime-form-')
+      expect(await good.text()).toBe('1\r\n')
+      expect((await request(link.url, {})).status).toBe(401)
+      expect((await request(status + '/download')).status).toBe(404)
+      const ranged = await request(link.url, { ...headers, range: 'bytes=0-0' })
+      expect(ranged.status).toBe(206)
+      expect(await ranged.text()).toBe('1')
+      const [stored] = await pool.query('SELECT file_id FROM core.exports WHERE tenant_id = $1 AND id = $2', [tenantId, requested.id])
+      if (typeof stored?.file_id !== 'string') throw new Error('Missing fixture export file')
+      expect((await request(`/files/${stored.file_id}${new URL(link.url, origin).search}`, {})).status).toBe(404)
+      await grantRole(['submissions:read'])
+      expect((await request(link.url)).status).toBe(403)
+      await grantRole(everyExportPermission)
+      await pool.query("UPDATE core.files SET expires_at = clock_timestamp() - interval '1 second' WHERE tenant_id = $1 AND id = $2", [tenantId, stored.file_id])
+      expect((await request(link.url)).status).toBe(404)
+      expect((await request(status + '/url')).status).toBe(404)
+
+      const second = accepted.parse(await (await request(collection, headers, input, 'another-export-fixture')).json())
+      const resultPage = v.object({ items: v.array(accepted), nextCursor: v.string().nullable() })
+      const firstPage = resultPage.parse(await (await request(collection + '?limit=1')).json())
+      expect(firstPage.items.map(item => item.id)).toEqual([second.id])
+      const cursor = firstPage.nextCursor ?? expect.unreachable('Missing export history cursor')
+      const nextPage = resultPage.parse(await (await request(`${collection}?limit=1&cursor=${cursor}`)).json())
+      expect(nextPage.items.map(item => item.id)).toEqual([requested.id])
+      expect(nextPage.nextCursor).toBeNull()
+      const openApi = v.object({ paths: v.record(v.unknown()) }).parse(await (await request('/api/v1/openapi.json')).json())
+      expect(openApi.paths['/api/v1/exports/{id}/download']).toMatchObject({
+        get: { responses: { '200': { content: { 'application/octet-stream': {} } } } },
+      })
+
+      const apiId = newId('key')
+      const api = createApiKeyToken(tenantId)
+      await pool.query(`INSERT INTO core.api_keys (id, tenant_id, name, prefix, token_hash, scopes, created_by)
+        VALUES ($1,$2,'Exporter',$3,$4,$5::text[],$6)`, [apiId, tenantId, api.prefix, api.digest, everyExportPermission, owner])
+      const apiHeaders = { authorization: `Bearer ${api.token}` }
+      expect((await request(status, apiHeaders)).status).toBe(404)
+      const apiCreated = await request(collection, apiHeaders, input, 'api-export-fixture')
+      expect(apiCreated.status).toBe(202)
+      const own = accepted.parse(await apiCreated.json())
+      expect((await request(`/api/v1/exports/${own.id}`)).status).toBe(404)
+      await job.handle({ tenantId, exportId: own.id }, new AbortController().signal)
+      const apiLink = fileLink.parse(await (await request(`/api/v1/exports/${own.id}/url`, apiHeaders)).json())
+      expect(await (await request(apiLink.url, apiHeaders)).text()).toBe('1\r\n')
+      await pool.query('UPDATE core.api_keys SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, apiId])
+      expect((await request(apiLink.url, apiHeaders)).status).toBe(401)
+
+      const other = newId('tnt')
+      const otherRole = newId('rol')
+      await pool.query("INSERT INTO core.tenants (id,slug,name,status,plan_id) VALUES ($1,'other-export','Other','active','realtime-test')", [other])
+      await pool.query("INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES ($1,$2,'exporter','Exporter',$3::text[])", [otherRole, other, everyExportPermission])
+      await pool.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')", [newId('mem'), other, owner, otherRole])
+      const otherSession = await sessions.issue(owner, { mfaSatisfied: false })
+      await sessions.switchTenant(otherSession, other)
+      const switched = { cookie: sessionCookies(otherSession).map(value => value.split(';', 1)[0]).join('; ') }
+      expect((await request(status, switched)).status).toBe(404)
+      expect((await request(link.url, switched)).status).toBe(404)
+    } finally { await realKernel.stop(); await rm(root, { recursive: true, force: true }) }
+  })
+})

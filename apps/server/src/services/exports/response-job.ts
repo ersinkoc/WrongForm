@@ -111,7 +111,7 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
         await tx.query(`
           INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id,created_at,expires_at)
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'clean','export',$9,$10,$11)
-        `, [fileId, tenantId, storage.name, storageKey, `responses-${exportId}.${output.extension}`, output.mime, output.size,
+        `, [fileId, tenantId, storage.name, storageKey, `${latest.slug}-${completedAt.toISOString().slice(0, 10)}.${output.extension}`, output.mime, output.size,
           output.sha256, exportId, completedAt, expiresAt])
         await tx.query(`
           UPDATE core.exports SET status = 'ready', attempt_id = NULL, file_id = $3, row_count = $4, processed_count = $5,
