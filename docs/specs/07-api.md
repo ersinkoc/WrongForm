@@ -430,6 +430,8 @@ Oluşturma idempotenttir ve `201` ile kaydı döndürür. Liste doğrulama kanı
 
 Doğrulama, doğru kanıtı bulduğunda güncel ETag'i döndürür ve `verifiedAt` alanını kaydeder. Gönderilen kanıt bulunamadığında `422 validation.domain_proof`, işlem sırasında revizyon değişirse `409 conflict.stale` döner. TLS durumu ayrı tutulur.
 
+Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız özel TLS dinleyicisinde vardır. İç ağdan gelen doğrulanmış ve etkin alan adı isteği gövdesiz `200`, diğerleri gövdesiz `404` alır. Sorgu, sertifika durumunu güncellemez. Bkz. [ADR 0409](../adr/0409-private-tls-permission-listener.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 | Metot ve yol | İzin |

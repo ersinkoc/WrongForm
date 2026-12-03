@@ -21,17 +21,23 @@ interface WorkerOptions {
   }
 }
 
+interface ApiListeners {
+  readonly http: HttpListenerOptions
+  readonly tlsPermission?: Omit<HttpListenerOptions, 'realtime'>
+}
+
 export type ServerOptions = {
   readonly kernel: Pick<WrongformKernel, 'stop'> & { readonly jobs: Pick<WrongformKernel['jobs'], 'startWorker'> }
   readonly closeInfrastructure: Stop
 } & (
-  | { readonly mode: 'api'; readonly http: HttpListenerOptions }
+  | ({ readonly mode: 'api' } & ApiListeners)
   | { readonly mode: 'worker'; readonly worker: WorkerOptions }
-  | { readonly mode: 'all'; readonly http: HttpListenerOptions; readonly worker: WorkerOptions }
+  | ({ readonly mode: 'all'; readonly worker: WorkerOptions } & ApiListeners)
 )
 
 export interface RunningServer {
   readonly address: AddressInfo | null
+  readonly tlsPermissionAddress?: AddressInfo
   stop(): Promise<void>
 }
 
@@ -72,10 +78,13 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       signal?.throwIfAborted()
     }
     if (options.mode === 'worker') return { address: null, stop }
+    const tlsPermission = options.tlsPermission && await startHttpListener(options.tlsPermission)
+    if (tlsPermission) cleanup.push(tlsPermission.stop)
+    signal?.throwIfAborted()
     const listener = await startHttpListener(options.http)
     cleanup.push(listener.stop)
     signal?.throwIfAborted()
-    return { address: listener.address, stop }
+    return { address: listener.address, stop, ...(tlsPermission && { tlsPermissionAddress: tlsPermission.address }) }
   } catch (error) {
     try { await stop() } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], 'Server startup and cleanup failed', { cause: cleanupError })

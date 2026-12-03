@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, digestOpaqueToken, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createHttpApp, createTenantAuthenticator, createTenantDomainRoutes, sessionCookies } from '@wrongform/server'
+import { createHttpApp, createTenantAuthenticator, createTenantDomainRoutes, createTlsPermissionApp, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -145,6 +145,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves normalized ho
       expect((await restore(archivedAgain)).status).toBe(200)
       const newest = await request(path)
       publishedProof = domainSchema.parse(await newest.json()).proof ?? expect.unreachable('Missing new proof')
+      const ask = createTlsPermissionApp(database)
+      const askUrl = `http://internal.example.test/api/internal/tls/allowed?domain=${hostname}`
+      expect((await ask.fetch(new Request(askUrl), '127.0.0.1')).status).toBe(404)
       const verified = await verification(newest)
       expect(verified.status).toBe(200)
       const verifiedBody = await verified.json()
@@ -153,6 +156,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves normalized ho
       const verifiedAgain = await verification(verified)
       expect(verifiedAgain.status).toBe(200)
       expect(await verifiedAgain.json()).toEqual(verifiedBody)
+      const allowed = await ask.fetch(new Request(askUrl.replace(hostname, 'B%C3%9CRO.EXAMPLE.')), '::ffff:172.18.0.7')
+      expect(allowed.status).toBe(200)
+      expect(await allowed.text()).toBe('')
+      expect(allowed.headers.get('cache-control')).toBe('no-store')
+      expect((await ask.fetch(new Request(askUrl, { headers: { 'X-Forwarded-For': '127.0.0.1' } }), '203.0.113.8')).status).toBe(404)
+      expect((await ask.fetch(new Request(askUrl + '&domain=' + hostname), '192.168.10.2')).status).toBe(404)
+      expect((await app.fetch(new Request(askUrl), '127.0.0.1')).status).toBe(404)
+      await pool.query("UPDATE core.tenants SET status = 'suspended' WHERE id = $1", [tenantId])
+      expect((await ask.fetch(new Request(askUrl), '127.0.0.1')).status).toBe(404)
+      await pool.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenantId])
+      expect((await archive(path, verifiedAgain)).status).toBe(204)
+      expect((await ask.fetch(new Request(askUrl), '127.0.0.1')).status).toBe(404)
       expect(await pool.query("SELECT payload->'data' AS payload FROM core.outbox WHERE tenant_id = $1 AND type = 'domain.verified'",
         [tenantId])).toEqual([{ payload: { method: 'dns' } }])
     } finally { await kernel.stop() }

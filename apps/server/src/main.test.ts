@@ -54,6 +54,22 @@ test('API mode serves the HTTP application and never starts kernel workers', asy
   await expect(fetch(`${origin(server)}/healthz`)).rejects.toThrow()
 })
 
+test('drains a TLS permission port separately from the public listener', async () => {
+  const setup = fixture()
+  const server = await startServer({
+    mode: 'api', ...setup,
+    tlsPermission: { hostname: '127.0.0.1', port: 0, app: { async fetch() { return new Response(null, { status: 200 }) } } },
+  })
+  const { tlsPermissionAddress } = server
+  expect(tlsPermissionAddress).toBeDefined()
+  const uri = `http://127.0.0.1:${tlsPermissionAddress?.port}/api/internal/tls/allowed`
+  try {
+    expect((await fetch(uri)).status).toBe(200)
+    expect((await fetch(origin(server) + '/api/internal/tls/allowed')).status).toBe(404)
+  } finally { await server.stop() }
+  await expect(fetch(uri)).rejects.toThrow()
+})
+
 test('worker mode runs jobs, outbox and rate limit cleanup without acquiring an HTTP address', async () => {
   const setup = fixture()
   const prune = vi.fn(async () => { setup.order.push('rate-limit.prune') })

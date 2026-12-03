@@ -242,7 +242,7 @@ interface ThemeTokens {
 ### 2.13 Custom domain
 
 - Tenant `tenant_domains` ekler → DNS doğrulaması, `_wrongform-verify.<host>` TXT kaydında doğrulama token'ını arar. HTTP doğrulaması `http://<host>/.well-known/wrongform-verify/<token>` yolundan aynı token'ı metin gövdesinde okur. Bkz. [ADR 0408](../../adr/0408-domain-proof-verification.md).
-- TLS, kurulumun önündeki ters vekil tarafından sağlanır. Varsayılan dokümantasyon ve compose örneği: Caddy on-demand TLS; Caddy'nin `ask` ucu: `GET /api/internal/tls/allowed?domain=<host>` (sadece iç ağdan; doğrulanmış domain ise 200). Traefik ve nginx örnekleri dokümantasyonda.
+- TLS, kurulumun önündeki ters vekil tarafından sağlanır. Caddy on-demand TLS, özel dinleyicideki `GET /api/internal/tls/allowed?domain=<host>` ucuna sorar. Yalnız iç ağdan gelen ve etkin tenant'ın doğrulanmış alan adını içeren istek 200 alır. Traefik ve Nginx örnekleri dokümantasyonda. Bkz. [ADR 0409](../../adr/0409-private-tls-permission-listener.md).
 - Custom domain'de sadece runtime yolları servis edilir; `/admin` yönlendirilir.
 
 ### 2.14 Embed
@@ -1699,10 +1699,32 @@ interface ThemeTokens {
 
 ### P3-T14b — Doğrulanmış host ve TLS yetkisi
 - [ ] Durum
-- Bağımlılık: P3-T14a
+- Bağımlılık: P3-T14b1, P3-T14b2, P3-T14b3
 - Referans: §2.13, `07 §3`
 - Dosyalar: host çözümlemesi, runtime kısıtları, Caddy ask ucu ve entegrasyon
 - Kabul kriterleri: Alan adı yalnız bağlı tenant'ın form yollarını açar. Caddy ask yalnız doğrulanmış etkin hostname için başarılı yanıt verir.
+
+### P3-T14b1 — Caddy için özel TLS izin dinleyicisi
+- [x] Durum
+- Bağımlılık: P3-T14a
+- Referans: §2.13, ADR 0409
+- Dosyalar: özel TLS sorgusu, sunucu yaşam döngüsü, yapılandırma ve PostgreSQL testi
+- Kabul kriterleri: Ana HTTP portu ask ucunu açmaz. İç dinleyici yalnız doğrulanmış, arşivlenmemiş ve etkin tenant'a ait hostname için 200 döndürür.
+- Doğrulama: PostgreSQL testi bekleyen, arşivli ve askıdaki alan adlarını reddetti. Dinleyici testi TLS sorgusunun genel portta kapalı olduğunu ve iki portun birlikte kapandığını doğruladı.
+
+### P3-T14b2 — Tanımlı hostname ve form belge yolları
+- [ ] Durum
+- Bağımlılık: P3-T14b1
+- Referans: §2.13, `07 §3`
+- Dosyalar: doğrulanmış hostname çözümü, form sayfası ve yönetim yönlendirmesi
+- Kabul kriterleri: Doğrulanan hostname'de yalnız bağlı kuruluşa ait yayımlanmış form dokümanları çözülür. Yönetim ana kurulum adresine yönlendirilir.
+
+### P3-T14b3 — Özel hostta form oturumu ve medyası
+- [ ] Durum
+- Bağımlılık: P3-T14b2
+- Referans: §2.13, `07 §3`
+- Dosyalar: dolduran API kapsamı, imzalı medya adresleri, gerçek Chromium testi
+- Kabul kriterleri: Doğrulanan hostname'de form ve izinli dosyalar açılır, yanıt kaydedilir. Başka tenant'ın oturumu, formu veya dosyası özel host üzerinden okunamaz.
 
 ### P3-T14c — Alan adı ekranı ve ters vekil dağıtımı
 - [ ] Durum

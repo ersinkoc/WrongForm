@@ -56,6 +56,10 @@ export const wrongformConfigSchema = v.strictObject({
   }),
   masterKey,
   mode: v.enum(['all', 'api', 'worker']).default('all'),
+  domainTls: v.strictObject({
+    host: v.string().refine(value => isIP(value) !== 0 && !value.includes('%'), 'Expected an IP address.').default('127.0.0.1'),
+    port: v.number().int().min(1).max(65_535),
+  }).exactOptional(),
   plugins: v.array(pluginInstallationSchema)
     .refine(plugins => new Set(plugins.map(plugin => plugin.id)).size === plugins.length, 'Plugin IDs must be unique.')
     .default(() => []),

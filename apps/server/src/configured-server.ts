@@ -44,6 +44,7 @@ import { createSavedViewRoutes } from './services/submissions/saved-views.js'
 import { createFormLinkRoutes } from './services/links/link-routes.js'
 import { createRuntimeLinkRoutes } from './services/links/runtime-link-routes.js'
 import { loadEmbedScript } from './http/embed-js.js'
+import { createTlsPermissionApp } from './http/tls-permission.js'
 import { createRespondentProofRoute } from './services/respondent/pow-routes.js'
 import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
 import { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
@@ -384,7 +385,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         }),
       })
       const listener = { app, hostname: httpOptions.hostname, port: httpOptions.port, ...(realtime && { realtime }) }
-      processOptions = config.mode === 'all' ? { ...base, mode: 'all', http: listener, worker } : { ...base, mode: 'api', http: listener }
+      const listeners = { http: listener, ...(config.domainTls && { tlsPermission: {
+        app: createTlsPermissionApp(database), hostname: config.domainTls.host, port: config.domainTls.port,
+      } }) }
+      processOptions = config.mode === 'all' ? { ...base, mode: 'all', ...listeners, worker } : { ...base, mode: 'api', ...listeners }
     }
   } catch (error) {
     const failures: unknown[] = [error]

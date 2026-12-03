@@ -98,3 +98,4 @@ export { createRespondentSubmitRoute } from './services/submissions/submission-r
 export { createSubmissionWriter } from './services/submissions/submission-write.js'
 
 export { loadEmbedScript } from './http/embed-js.js'
+export { createTlsPermissionApp } from './http/tls-permission.js'

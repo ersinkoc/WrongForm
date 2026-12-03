@@ -39,9 +39,10 @@ test('supports an environment-only installation', async () => {
   expect(await loadWrongformConfig({ directory, env: { ...minimumEnv,
     WRONGFORM_SMTP_URL: 'smtp://example.test', WRONGFORM_SMTP_FROM: 'root@example.test',
     WRONGFORM_TELEMETRY_OTLP_ENDPOINT: 'https://telemetry.example.test',
+    WRONGFORM_DOMAIN_TLS_PORT: '3001',
   } })).toEqual({ ...config, database: { ...config.database, poolSize: 10 }, mode: 'all', plugins: [],
     security: { sessionTtlHours: 12, mfaRequiredForPlatformAdmins: true, trustedProxies: [], tenantSmtpRelays: [] },
-    smtp: { url: 'smtp://example.test', from: 'root@example.test' }, telemetry: { otlpEndpoint: 'https://telemetry.example.test' },
+    smtp: { url: 'smtp://example.test', from: 'root@example.test' }, telemetry: { otlpEndpoint: 'https://telemetry.example.test' }, domainTls: { host: '127.0.0.1', port: 3001 },
   })
 })
 

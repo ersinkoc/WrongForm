@@ -1,7 +1,7 @@
 import { BlockList, isIP, SocketAddress } from 'node:net'
 import { trustedProxySchema } from '@wrongform/kernel'
 
-function normalizeAddress(value: string): string | null {
+export function normalizeAddress(value: string): string | null {
   const family = isIP(value)
   if (!family || value.includes('%')) return null
   if (family === 4) return value
@@ -9,15 +9,19 @@ function normalizeAddress(value: string): string | null {
   return /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(address)?.[1] ?? address
 }
 
-export function createClientIpResolver(trustedProxies: readonly string[]) {
+export function createIpAddressMatcher(ranges: readonly string[]) {
   const trusted = new BlockList()
-  for (const entry of trustedProxies) {
+  for (const entry of ranges) {
     const [network = '', prefix] = trustedProxySchema.parse(entry).split('/')
     const family = isIP(network) === 4 ? 'ipv4' : 'ipv6'
     if (prefix === undefined) trusted.addAddress(network, family)
     else trusted.addSubnet(network, Number(prefix), family)
   }
-  const isTrusted = (address: string) => trusted.check(address, isIP(address) === 4 ? 'ipv4' : 'ipv6')
+  return (address: string) => trusted.check(address, isIP(address) === 4 ? 'ipv4' : 'ipv6')
+}
+
+export function createClientIpResolver(trustedProxies: readonly string[]) {
+  const isTrusted = createIpAddressMatcher(trustedProxies)
 
   return (peerAddress: string | undefined, forwarded: string | null): string | null => {
     const peer = peerAddress === undefined ? null : normalizeAddress(peerAddress)

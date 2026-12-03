@@ -46,6 +46,7 @@
 | `wf` | workflow | `wfr` | workflow run |
 | `tsk` | workflow task | `evt` | event |
 | `whk` | webhook | `dlv` | webhook delivery |
+| `dom` | Özel alan adı | `thm` | Tema |
 | `aij` | AI job | `exp` | export |
 | `ds` | dataset | `cmt` | comment |
 | `aud` | audit entry | `gdr` | GDPR request |
