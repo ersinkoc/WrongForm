@@ -38,7 +38,8 @@ test('checks the hash before claiming the challenge and uses the atomic result f
   await expect(service.verify(scope, { ...challenge, nonce: (nonce + 1) >>> 0 }, now)).resolves.toBe(false)
   expect(claim).not.toHaveBeenCalled()
   const solution = { ...challenge, nonce }
-  expect(await Promise.all([service.verify(scope, solution, now), service.verify(scope, solution, now)])).toEqual([true, false])
+  const attempts = await Promise.all([service.verify(scope, solution, now), service.verify(scope, solution, now)])
+  expect(attempts.sort()).toEqual([false, true])
   expect(claim).toHaveBeenCalledTimes(2)
   expect((await service.issue({ ...scope, level: 'high' }, now)).difficulty).toBe(20)
 })
