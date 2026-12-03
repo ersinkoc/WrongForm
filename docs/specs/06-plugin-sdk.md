@@ -41,26 +41,19 @@ Yazma kilidi alındığında dağıtım artefaktları aynı `dist` dizininde ge�
 ```ts
 // wrongform.plugin.ts
 import { definePlugin } from '@wrongform/plugin-sdk'
-import { v } from '@oxog/vld'
 
 export default definePlugin({
-  id: 'locale-tr',                          // [a-z][a-z0-9-]{1,39}
-  version: '1.2.0',
-  engine: '^0.9.0',                         // uyumlu @wrongform/kernel aralığı
-  displayName: { en: 'Turkey', tr: 'Türkiye' },
-  description: { en: 'Turkish identity numbers, addresses, KVKK blocks', tr: '...' },
-  author: 'WrongForm', license: 'MIT', homepage: 'https://...',
-  trust: 'core',                            // 'core' sadece WrongForm reposundaki eklentiler için geçerlidir
-  dependsOn: { 'core-fields': '^1.0.0' },
-  functionsNamespace: 'tr',                 // ifadelerde tr.isValidTckn(...)
-  contributes: ['fields', 'validators', 'functions', 'dataSources', 'remoteValidators', 'blocks', 'locales'],
-  permissions: ['network:tckimlik.nvi.gov.tr', 'storage:own', 'hooks:submission.beforeSave'],
-  config: v.object({
-    mernisEnabled: v.boolean().default(false),
-  }),
-  configScope: 'tenant',                    // 'platform' | 'tenant' | 'both'
-  secrets: [],                              // ör. [{ name: 'apiKey', scope: 'tenant', label: {...} }]
-  entries: { server: './src/server.ts', runtime: './src/runtime.tsx', builder: './src/builder.tsx', print: './src/print.tsx' },
+  id: 'locale-tr',
+  version: '0.1.0',
+  engine: '^0.0.0',
+  displayName: { en: 'Türkiye', tr: 'Türkiye' },
+  description: { en: 'Turkish identifiers, addresses and phone number formats.', tr: 'Türkiye kimlik, adres ve telefon numarası biçimleri.' },
+  author: 'WrongForm',
+  license: 'MIT',
+  trust: 'core',
+  functionsNamespace: 'tr',
+  contributes: ['fields', 'validators', 'functions', 'dataSources', 'locales', 'blocks'],
+  entries: { server: './src/server.ts', runtime: './src/runtime.tsx', builder: './src/builder.ts' },
 })
 ```
 
@@ -632,21 +625,21 @@ Alan tanımı `pluginDependencies(props, fieldData)` ile kullandığı etkin kat
 
 `locale-tr/tckn` ve `locale-tr/vkn` kişisel veri işaretli metin alanlarıdır. Çevresindeki boşluk kesilir, baştaki sıfırı olan VKN bir metin olarak korunur. TCKN ilk hanesi sıfır olmayan 11 ASCII rakam ve iki kontrol hanesi, VKN 10 ASCII rakam ve bir kontrol hanesi ister. `tr.isValidTckn` ve `tr.isValidVkn` aynı yerel kontrolleri WFX’e açar. `locale-tr/tr-iban` kuralı Türkiye için 26 karakterli ulusal yapıyı ve MOD97-10 kontrolünü uygular. Bu katkılar ağ erişimi olmadan çalışır. Yeni dağıtım kurulumunda eklenti kurulum listesine alınır. Mevcut kurulumun açık `plugins` listesine `locale-tr` eklenir. Kurulduğunda yeni organizasyonlarda varsayılan olarak etkinleşir, mevcut organizasyonlar Eklentiler sayfasından etkinleştirebilir. Bkz. [ADR 0418](../adr/0418-turkish-number-validation.md).
 
+`locale-tr/kvkk-notice` yalnız bilgilendirme metni, `locale-tr/kvkk-consent` belirli bir işleme amacı için boş başlayan, isteğe bağlı bir kutu ekler. Bloklar bağımsızdır. Düzenleyici, her iki şablonun kuruluşa uyarlanıp bir avukat tarafından incelenmesi gerektiğini gösterir. Bkz. [ADR 0421](../adr/0421-kvkk-form-blocks.md).
+
 ```ts
 import { defineServer } from '@wrongform/plugin-sdk'
-import { tcknField, vknField, trIbanValidator, isValidTckn, kvkkConsentBlock } from './shared'
-import { ilDataSource, ilceDataSource } from './server/address-data'
-import { mernisValidator } from './server/mernis'
+import { districts, provinces } from './address-data.js'
+import { registerIdentifiers } from './contributions.js'
+import { kvkkConsentBlock, kvkkNoticeBlock } from './kvkk-blocks.js'
+import { registerTurkishLocales } from './locales.js'
 
-export default defineServer(async (ctx) => {
-  ctx.fields.register(tcknField)
-  ctx.fields.register(vknField)
-  ctx.validators.register(trIbanValidator)
-  ctx.functions.register(isValidTckn)
-  ctx.dataSources.register(ilDataSource)
-  ctx.dataSources.register(ilceDataSource)
+export default defineServer(ctx => {
+  registerIdentifiers(ctx)
+  registerTurkishLocales(ctx.locales)
+  ctx.dataSources.register(provinces)
+  ctx.dataSources.register(districts)
+  ctx.blocks.register(kvkkNoticeBlock)
   ctx.blocks.register(kvkkConsentBlock)
-  ctx.locales.registerAddressFormat(trAddressFormat)
-  ctx.remoteValidators.register(mernisValidator)   // config.mernisEnabled false ise run() 'disabled' döner
 })
 ```

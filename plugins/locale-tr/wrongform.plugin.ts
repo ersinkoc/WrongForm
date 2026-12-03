@@ -10,6 +10,6 @@ export default definePlugin({
   license: 'MIT',
   trust: 'core',
   functionsNamespace: 'tr',
-  contributes: ['fields', 'validators', 'functions', 'dataSources', 'locales'],
+  contributes: ['fields', 'validators', 'functions', 'dataSources', 'locales', 'blocks'],
   entries: { server: './src/server.ts', runtime: './src/runtime.tsx', builder: './src/builder.ts' },
 })

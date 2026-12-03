@@ -498,13 +498,13 @@ Yeni form diyaloğu şablonu gerçek renderer ile salt okunur gösterir. Önizle
       "label": { "tr": "Ad" }, "props": {}, "layout": { "span": 6 }, "logic": { "required": true } },
     "nd_06": { "id": "nd_06", "kind": "field", "type": "core-fields/date", "typeVersion": 1, "key": "birth_date",
       "label": { "tr": "Doğum tarihi" }, "props": { "max": "$today" }, "layout": { "span": 6 } },
-    "nd_07": { "id": "nd_07", "kind": "field", "type": "core-fields/checkbox", "typeVersion": 1, "key": "kvkk_consent",
-      "props": { "text": { "tr": "[Aydınlatma metnini](https://ornek.com/kvkk) okudum, onaylıyorum." } },
-      "layout": { "span": 12 }, "logic": { "required": true } }
+    "nd_07": { "id": "nd_07", "kind": "display", "type": "core-display/paragraph", "typeVersion": 1,
+      "props": { "text": { "tr": "Başvuru verilerinin işlenmesi hakkında [aydınlatma metni](https://ornek.com/kvkk)." } },
+      "layout": { "span": 12 } }
   },
   "variables": [{ "name": "minor_children", "value": "count(filter(children, $item.birth_date > addYears($today, -18)))" }],
   "print": { "paper": "A4", "orientation": "portrait", "marginsMm": { "top": 15, "right": 15, "bottom": 15, "left": 15 }, "showEmpty": false, "showQr": true },
   "submit": { "confirmation": { "kind": "message", "title": { "tr": "Teşekkürler" }, "body": { "tr": "Başvuru no: {{ $submission.number }}" }, "showPdfDownload": true, "showEditLink": false } },
-  "plugins": { "core-fields": "^1.0.0" }
+  "plugins": { "core-fields": "^1.0.0", "core-display": "^1.0.0" }
 }
 ```

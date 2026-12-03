@@ -1965,11 +1965,12 @@ interface ThemeTokens {
 - Doğrulama: 81 il, 973 benzersiz ilçe seçeneği ve 51 merkez kaydı yedi eklenti testiyle sınandı. Eklenti conformance, dağıtım imajı ve `pnpm verify --maxWorkers=2` (1993 başarılı, 221 isteğe bağlı test atlandı) geçti. Canlı demoda TCKN geri bildirimi, başında sıfır olan VKN, WFX koşulu ve başarılı mobil gönderim doğrulandı.
 
 ### P3-T18c — KVKK aydınlatma ve açık rıza blokları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T18b1
-- Referans: §2.17, `06 §12`
+- Referans: §2.17, `06 §12`, ADR 0421
 - Dosyalar: ayrı KVKK blok şablonları ve conformance
 - Kabul kriterleri: Aydınlatma ve rıza bağımsızdır. İkisi de kuruluşa uyarlanacak ayrı şablonlar olarak işaretlenir.
+- Doğrulama: Üç şablon testi, eklenti conformance, dağıtım imajı ve `pnpm verify --maxWorkers=2` (1996 başarılı, 221 isteğe bağlı test atlandı) geçti. Canlı düzenleyiciden iki blok ayrı eklendi. Taslak dört bilgi bileşeni ve işaretlenmemiş, isteğe bağlı bir rıza kutusu içerdi.
 
 ### P3-T18d — Adres denetiminde bağlı seçenekler
 - [ ] Durum
