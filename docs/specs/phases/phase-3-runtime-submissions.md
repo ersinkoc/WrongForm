@@ -2548,11 +2548,33 @@ interface ThemeTokens {
 
 ### P3-T20 — Çıkış kapısı E2E senaryosu
 - [ ] Durum
-- Bağımlılık: P3-T01…P3-T19
+- Bağımlılık: P3-T01…P3-T19, P3-T20a, P3-T20b, P3-T20c
 - Referans: §4
 - Dosyalar: `apps/admin/test/e2e/company-form.e2e.ts`
 - İş: Gerçekçi "İş başvurusu" formu (4 sayfa, dallanma, repeat ile deneyimler, CV dosyası, TCKN, il/ilçe, KVKK onayı, e-posta doğrulama) → public URL'den mobil ve masaüstü doldurma (biri yarıda bırakıp resume linkiyle devam ederek) → inbox'ta görünme, filtreleme → webhook alıcısına teslim → alındı e-postası → XLSX export.
 - Kabul kriterleri: Senaryo 10 koşuda kararlı.
+
+### P3-T20a — Yayımlanabilir iş başvurusu test formunu hazırla
+- [x] Durum
+- Bağımlılık: P3-T01, P3-T02, P3-T03, P3-T05, P3-T07, P3-T11, P3-T18b1, P3-T18c, P3-T18d2
+- Referans: §4, `04 §4–§7`, ADR 0468
+- Dosyalar: `apps/admin/test/e2e/company-form.fixture.ts`, şema testi
+- Kabul kriterleri: Normal içe aktarma ve yayın işlemi dört sayfayı, deneyim dalını, CV ekini, yerel TCKN kuralını, il/ilçe alanını, ayrı aydınlatma ve rıza alanlarını yükler. E-posta doğrulaması, taslaktan devam ve alındı e-postası yayında etkindir.
+- Doğrulama: Şema testi ve strict TypeScript denetimi geçti. Canlı Docker önizlemesi normal form kaydı ve yayın uçlarından paketi yayımladı, yerel eklentileri kilitledi ve 390 piksel mobil formu hatasız açtı. `pnpm verify --maxWorkers=2` 2082 başarılı, 236 isteğe bağlı test atlandı.
+
+### P3-T20b — İki tarayıcıda başvur ve taslağa geri dön
+- [ ] Durum
+- Bağımlılık: P3-T20a, P3-T02, P3-T03, P3-T05, P3-T07, P3-T11
+- Referans: §4, ADR 0468
+- Dosyalar: `apps/admin/test/e2e/company-form.e2e.ts`
+- Kabul kriterleri: Masaüstü deneyim bölümünü doldurur. Mobil dallanmayı ve e-postayla devamı kullanır. İki başvuru doğrulanmış e-posta ve CV ile kaydolur.
+
+### P3-T20c — Gelen kutusu, teslim ve XLSX zincirini doğrula
+- [ ] Durum
+- Bağımlılık: P3-T20b, P3-T08e2a, P3-T10, P3-T11, P3-T12
+- Referans: §4, ADR 0468
+- Dosyalar: `apps/admin/test/e2e/company-form.e2e.ts`
+- Kabul kriterleri: İki başvuru gelen kutusunda ayırt edilir ve filtrelenir. Webhook imzalı olay teslim eder, Mailpit alındıyı gösterir ve indirilen XLSX doğru yanıtları kapsar.
 
 ### P3-T21 — Faz 3 tabloları için PostgreSQL izolasyon kapısı
 - [x] Durum
