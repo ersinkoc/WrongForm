@@ -68,9 +68,11 @@ export function DraftStatusBar({ form: { engine, schema, t }, session }: { reado
     return autosave.flush()
   }
 
-  return <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-    <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{status && t('draft.' + status)}</p>
-    {status === 'failed' && <Button variant="ghost" onClick={() => { void writer.current?.flush() }}>{t('draft.retry')}</Button>}
+  return <div className="flex min-w-0 items-start gap-3">
+    <div className="grid min-w-0 flex-1 justify-items-start gap-1">
+      <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{status && t('draft.' + status)}</p>
+      {status === 'failed' && <Button variant="ghost" onClick={() => { void writer.current?.flush() }}>{t('draft.retry')}</Button>}
+    </div>
     {schema.settings.saveAndResume.emailLink && <ResumeLater session={session} t={t} save={saveBeforeSending} />}
   </div>
 }

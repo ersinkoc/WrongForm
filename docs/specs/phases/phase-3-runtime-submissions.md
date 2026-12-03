@@ -64,7 +64,7 @@ interface RuntimeBootstrap {
 - Etkin taslaklar son düzenlemeden 2 sn sonra ve sayfa değişiminde hemen kaydedilir. Çevrimdışı değişiklikleri sekme belleğinde kalır ve bağlantı dönünce sırayla kaydedilir. Gizlenme ve kapanışta sığan bekleyen taslak bearer başlıklı `fetch(keepalive)` ile kaydedilmeye çalışılır. Bkz. [ADR 0321](../../adr/0321-respondent-autosave.md).
 - İletişim doğrulaması etkinse ilgili alanın yanından kod istenir ve girilir. Aynı alan doğrulanan değerle kilitlenir.
 - Birden çok yayın dili varsa dolduran aynı formda dili seçer. Oturumda saklanan seçimden sonra yanıtlar ve erişilebilen adım korunur. HTML kökü ve Radix kontrolleri yazı yönünü taşır. Bkz. [ADR 0327](../../adr/0327-respondent-language.md).
-- E-posta devamı etkinse dolduran son yanıtlarını kaydedip bağlantıyı aynı sayfadan isteyebilir. Gönderim durumu pencerede duyurulur.
+- E-posta devamı etkinse dolduran son yanıtlarını kaydedip bağlantıyı aynı sayfadan isteyebilir. Gönderim durumu pencerede duyurulur. Taslak durumu ve devam düğmesi alanların üstünde durur. Alan doğrulama mesajları açıldığında devam düğmesinin konumu korunur. Bkz. [ADR 0469](../../adr/0469-stable-respondent-resume-control.md).
 - Yayın tema token'ları belge kökünden alan ve pencerelere geçer. Form paleti tenant markasını tamamlar, sistemin açık/koyu tercihi korunur. Bkz. [ADR 0326](../../adr/0326-runtime-theme-tokens.md).
 - Açık alanın uzak doğrulama isteği güncel değer ve parametreye bağlıdır. Bekleme ve hata aynı alanda gösterilir. Bkz. [ADR 0330](../../adr/0330-runtime-remote-validation.md).
 - Tek sayfalı form, sihirbazın son adımı veya isteğe bağlı özeti gönderim düğmesini gösterir. Düğme açık yayın etiketini kullanır. Aynı cevaplarla bağlantı hatasından sonra aynı gönderim anahtarı ve gövdesi gönderilir.
@@ -2563,11 +2563,12 @@ interface ThemeTokens {
 - Doğrulama: Şema testi ve strict TypeScript denetimi geçti. Canlı Docker önizlemesi normal form kaydı ve yayın uçlarından paketi yayımladı, yerel eklentileri kilitledi ve 390 piksel mobil formu hatasız açtı. `pnpm verify --maxWorkers=2` 2082 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T20b — İki tarayıcıda başvur ve taslağa geri dön
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T20a, P3-T02, P3-T03, P3-T05, P3-T07, P3-T11
-- Referans: §4, ADR 0468
-- Dosyalar: `apps/admin/test/e2e/company-form.e2e.ts`
-- Kabul kriterleri: Masaüstü deneyim bölümünü doldurur. Mobil dallanmayı ve e-postayla devamı kullanır. İki başvuru doğrulanmış e-posta ve CV ile kaydolur.
+- Referans: §2.3, §4, ADR 0468, ADR 0469
+- Dosyalar: `apps/admin/test/e2e/company-form.e2e.ts`, doldurma ve taslak durum bileşenleri
+- Kabul kriterleri: Masaüstü deneyim bölümünü doldurur. Mobil dallanmayı ve e-postayla devamı kullanır. Açık adres alanındaki doğrulama mesajları ilk devam tıklamasını engellemez. İki başvuru doğrulanmış e-posta ve CV ile kaydolur.
+- Doğrulama: Düzeltme öncesi mobil tıklama sırasında devam düğmesi 92 piksel yer değiştirdi. Üretim imajında iki ardışık Playwright koşusu, ilk tıklama, e-posta bağlantısına açık onay, yeni 390 piksel mobil oturumda taslak ve masaüstü deneyim dalı dahil dört başvuruyu CV ile kaydetti. `pnpm verify --maxWorkers=2` 2082 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T20c — Gelen kutusu, teslim ve XLSX zincirini doğrula
 - [ ] Durum

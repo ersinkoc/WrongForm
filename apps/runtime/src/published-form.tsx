@@ -191,6 +191,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
       {submission.state.kind === 'issues' && <p role="alert" className="m-0 text-sm font-medium text-(--wf-color-danger)">
         {form.t('submit.invalid')}
       </p>}
+      {form.schema.settings.saveAndResume.enabled && !form.hasUnavailableFields && <DraftStatusBar form={form} session={session} />}
       {form.schema.settings.mode === 'wizard' ? <Wizard view={view} hasUnavailableFields={form.hasUnavailableFields}
         pending={pending} submitLabel={submitLabel} onSubmit={submission.send} /> :
         <div aria-busy={pending} className="grid min-w-0 gap-5 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
@@ -199,7 +200,6 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
             <Button className="w-full sm:w-auto" disabled={pending} onClick={() => { void sendSinglePage() }}>{submitLabel}</Button>
           </div>}
         </div>}
-      {form.schema.settings.saveAndResume.enabled && !form.hasUnavailableFields && <DraftStatusBar form={form} session={session} />}
     </>}
   </main>
 }
