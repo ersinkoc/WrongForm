@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { v } from '@oxog/vld'
 import { createRegistryCatalog } from '../registry/catalog.js'
 import { ServiceRegistry } from '../services/registry.js'
@@ -146,4 +146,23 @@ test('exposes an installation storage factory only to the configured core adapte
     { localStorageFactories }).context.storage?.createLocal).toBeUndefined()
   trusted.revoke()
   expect(() => createLocal('/storage/fixture')).toThrow(denied)
+})
+
+test('binds the scanner only for a matching core antivirus contribution and revokes it', async () => {
+  const registries = createRegistryCatalog(() => new Set())
+  const services = new ServiceRegistry()
+  const scanner = { ...manifest, id: 'antivirus-fixture', trust: 'core' as const, contributes: ['antivirus' as const] }
+  const scanClamAv = vi.fn(async () => ({ clean: true }))
+  const options = { clamAvScans: new Map([[scanner.id, scanClamAv]]) }
+  const trusted = createServerContext(scanner, registries, services, options)
+  const scan = trusted.context.antivirus?.scanClamAv ?? expect.unreachable('Missing host scanner')
+  const source = new ReadableStream<Uint8Array>({ start(controller) { controller.close() } })
+  const endpoint = { host: 'clamav', port: 3310 }
+  await expect(scan(source, endpoint)).resolves.toEqual({ clean: true })
+  expect(scanClamAv).toHaveBeenCalledWith(source, endpoint)
+  for (const unauthorized of [{ ...scanner, trust: 'platform' as const }, { ...scanner, id: 'different-core' }]) {
+    expect(createServerContext(unauthorized, registries, services, options).context.antivirus?.scanClamAv).toBeUndefined()
+  }
+  trusted.revoke()
+  expect(() => scan(source, endpoint)).toThrow(denied)
 })

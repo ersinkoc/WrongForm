@@ -142,7 +142,7 @@ interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stre
 - Form editörünün içerik görseli ve çizim artalanı, formun çalışma alanına ait 8 MiB sınırındaki özel PNG, JPEG ve WebP dosyalarıdır. Yayın erişimi sürüme sabitlenir. Bkz. [ADR 0350](../../adr/0350-workspace-form-media.md).
 - `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir; `rejected` olursa submission'a `file_rejected` olayı ve `file.rejected` event'i.
 - Temizlik: Kalıcı kopyası onaylanan aktarımın geçici nesnesi kaldırılır. Ayrı ve varsayılan kapalı sahipsiz dosya işi, hem yükleme hem ilk oturum için 24 saat eşiği uygular. Bkz. [ADR 0342](../../adr/0342-private-upload-retention.md).
-- `antivirus-clamav`: clamd `INSTREAM` protokolünün kendi implementasyonu (TCP), 30 sn zaman aşımı; tarayıcı erişilemezse dosya `quarantined` kalır ve iş yeniden denenir.
+- `antivirus-clamav`: clamd `INSTREAM` protokolünün kendi implementasyonu (TCP), 30 sn zaman aşımı; tarayıcı erişilemezse dosya `quarantined` kalır ve iş yeniden denenir. Bkz. [ADR 0356](../../adr/0356-clamav-instream-transport.md).
 
 ### 2.7 Gelen kutusu (inbox)
 
@@ -965,11 +965,31 @@ interface ThemeTokens {
 
 ### P3-T06 — `antivirus-clamav`
 - [ ] Durum
-- Bağımlılık: P3-T05
+- Bağımlılık: P3-T05, P3-T06a, P3-T06b, P3-T06c
 - Referans: §2.6
 - Dosyalar: `plugins/antivirus-clamav/*`, `deploy/docker-compose.yml` (opsiyonel clamav servisi)
 - İş: INSTREAM protokolü, `antivirus` registry'si, karantina akışı, `file.beforeAccept` entegrasyonu.
 - Kabul kriterleri: EICAR test dosyası `rejected` olur ve submission'a olay düşer.
+
+### P3-T06a — ClamAV akışı ve eklenti katkısı
+- [x] Durum
+- Bağımlılık: P3-T05
+- Referans: §2.6, `06 §4`, ADR 0356
+- Dosyalar: `plugins/antivirus-clamav/*`, SDK ve çekirdek bağlamı, `apps/server/src/services/files/clamav.ts`
+- Kabul kriterleri: Bayt çerçeveleri, geri basınç, akış bitişi ve yanıt doğrulanır. Bozuk yanıt, kesinti ve zaman aşımında akış kapanır. Yalnız çekirdek ClamAV eklentisi bağlı tarama işlevini alır.
+- Doğrulama: 15 hedef test, 1.803 genel test, SDK API raporu ve eklenti uygunluğu geçti. Gerçek TCP eşinde çerçeve, parçalı yanıt, erken `OK`, bozuk metin ve toplam zaman aşımı sınandı.
+
+### P3-T06b — Karantina ve dosya tarama işi
+- [ ] Durum
+- Bağımlılık: P3-T06a
+- Referans: §2.6, `03 §6`, `06 §5–§7`
+- Kabul kriterleri: Yalnız oluşturulurken taramaya ayrılan dosya doğru depodan taranır. Başarısız taramada karantina korunur. Temiz veya zararlı sonuç ve olay aynı işlemde kaydedilir. Karantinadan çıkarma, dosyada tarama işareti gerektirir.
+
+### P3-T06c — Opsiyonel kurulum ve gerçek ClamAV doğrulaması
+- [ ] Durum
+- Bağımlılık: P3-T06b
+- Referans: §2.6, `phase-1 §2.2`
+- Kabul kriterleri: Yalıtılmış Compose profilinde temiz dosya açılır ve EICAR reddedilir. Tarayıcı yokken varsayılan yerel davranış korunur.
 
 ### P3-T07 — Submit hattı
 - [ ] Durum

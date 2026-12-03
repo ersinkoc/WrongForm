@@ -25,6 +25,7 @@ import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFileAccessRoutes } from './services/files/file-access-routes.js'
 import { createFormMediaRoutes } from './services/files/form-media-routes.js'
 import { createRespondentMediaRoute } from './services/files/respondent-media-route.js'
+import { createClamAvScan } from './services/files/clamav.js'
 import { configuredUploadStorage } from './services/files/configured-storage.js'
 import { createLocalStorage } from './services/files/local-driver.js'
 import { createRespondentUploadRoutes } from './services/files/upload-routes.js'
@@ -176,6 +177,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const kernel = await createWrongformKernel({
       directory: options.directory, plugins: config.plugins, installationPool, database, jobQueue: queue, secretKeys, hookLogger,
       localStorageFactories: new Map([['storage-local', createLocalStorage]]),
+      clamAvScans: new Map([['antivirus-clamav', createClamAvScan()]]),
       totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours, mfaRequiredForPlatformAdmins }),
       magicLinks: createIdentityMagicLinks(database, sessions, { publicUrl: config.publicUrl }),
       ...(options.logWriter && { logWriter: options.logWriter }),

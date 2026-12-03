@@ -1,5 +1,5 @@
 import type {
-  AiProviderDef, AuthProviderDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
+  AiProviderDef, AuthProviderDef, ClamAvScan, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
   PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, StorageDriver, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
@@ -34,6 +34,7 @@ interface RegistryFacade {
 
 interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, RegistryFacade>>> {
   readonly plugin: Readonly<Pick<PluginManifest, 'id' | 'version'>>
+  readonly antivirus?: RegistryFacade & { readonly scanClamAv?: ClamAvScan }
   readonly storage?: RegistryFacade & { readonly createLocal?: LocalStorageFactory }
   readonly log: PluginLogger
   readonly services: {
@@ -95,6 +96,7 @@ export interface ServerContextOptions {
   readonly magicLinks?: MagicLinkIdentity
   readonly platformNotify?: NotifyFacade
   readonly localStorageFactories?: ReadonlyMap<string, LocalStorageFactory>
+  readonly clamAvScans?: ReadonlyMap<string, ClamAvScan>
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
@@ -152,6 +154,7 @@ export function createServerContext(
   }
 
   const createLocalStorage = manifest.trust === 'core' ? options.localStorageFactories?.get(id) : undefined
+  const scanClamAv = manifest.trust === 'core' ? options.clamAvScans?.get(id) : undefined
   const contributions: Partial<Record<StandardRegistryName, RegistryFacade>> = {}
   for (const name of manifest.contributes) {
     if (isStandardRegistry(name)) {
@@ -166,6 +169,10 @@ export function createServerContext(
             ? definition.name : `${namespace}.${definition.name}`
           register(name, { ...definition, callName })
         },
+        ...(name === 'antivirus' && scanClamAv && { scanClamAv(...args: Parameters<ClamAvScan>) {
+          requireActive()
+          return scanClamAv(...args)
+        } }),
         ...(name === 'storage' && createLocalStorage && { createLocal(root: string) {
           requireActive()
           return createLocalStorage(root)

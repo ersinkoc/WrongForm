@@ -31,6 +31,8 @@ export interface ScannerDef<Config = unknown> {
   scan(stream: ReadableStream<Uint8Array>, config: NoInfer<Config>): Promise<{ readonly clean: boolean; readonly signature?: string }>
 }
 
+export type ClamAvScan = ScannerDef<{ readonly host: string; readonly port: number }>['scan']
+
 export interface ExportColumn {
   readonly key: string
   readonly label: Text

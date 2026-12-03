@@ -9,7 +9,7 @@ import type { AuthProviderDef, MagicLinkIdentity, PasswordVerifier, PluginDbCont
 import type { PluginJobContext } from './jobs.js'
 import type { PluginKvContext } from './kv.js'
 import type {
-  ExportFormatDef, KmsProviderDef, NotifyChannelDef, PaymentProviderDef, PdfElementDef,
+  ClamAvScan, ExportFormatDef, KmsProviderDef, NotifyChannelDef, PaymentProviderDef, PdfElementDef,
   PdfRendererDef, ScannerDef, SigningProviderDef, StorageAdapterDef, StorageDriver,
 } from './providers.js'
 import type { PluginSecretContext } from './secrets.js'
@@ -42,7 +42,7 @@ export interface ServerContext<Config = unknown> extends FormContributionRegistr
     register<ProviderConfig>(definition: StorageAdapterDef<ProviderConfig>): void
     createLocal?(root: string): StorageDriver
   }
-  readonly antivirus: { register<ProviderConfig>(definition: ScannerDef<ProviderConfig>): void }
+  readonly antivirus: { register<ProviderConfig>(definition: ScannerDef<ProviderConfig>): void; scanClamAv?: ClamAvScan }
   readonly pdfRenderers: { register<ProviderConfig>(definition: PdfRendererDef<ProviderConfig>): void }
   readonly pdfElements: { register<Props>(definition: PdfElementDef<Props>): void }
   readonly exports: { register(definition: ExportFormatDef): void }
