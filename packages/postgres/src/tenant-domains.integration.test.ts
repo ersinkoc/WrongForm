@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, digestOpaqueToken, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, digestOpaqueToken, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import { createHttpApp, createTenantAuthenticator, createTenantDomainRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -29,9 +29,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves normalized ho
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [],
       secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]), hookLogger: { warn() {}, error() {} } })
     const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing permission resolver')
+    let publishedProof = ''
+    let enterLookup: (() => void) | undefined
+    let releaseLookup: (() => void) | undefined
+    const lookupStarted = new Promise<void>(resolve => { enterLookup = resolve })
+    const lookupDone = new Promise<void>(resolve => { releaseLookup = resolve })
     const app = createHttpApp({
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-      routes: createTenantDomainRoutes(kernel, new URL(base)),
+      rateLimiter: createRateLimiter(database, { secret: masterKey }),
+      routes: createTenantDomainRoutes(kernel, new URL(base), async input => {
+        if (input.method === 'http') {
+          enterLookup?.()
+          await lookupDone
+        }
+        return input.proof === publishedProof
+      }),
       security: { requests: kernel.requests, authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }) },
     })
     function request(path = '', method = 'GET', body?: object, headers?: Record<string, string>, foreign = false) {
@@ -113,6 +125,36 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves normalized ho
       `, [tenantId])
       expect(logs).toEqual(['domain.created', 'domain.archived', 'domain.created', 'domain.archived', 'domain.restored']
         .map(type => ({ type, payload: {} })))
+      const verification = (revision: Response, method = 'dns', foreign = false) =>
+        request(path + '/verify', 'POST', { method }, match(revision), foreign)
+      const pending = await request(path)
+      expect((await verification(pending, 'dns', true)).status).toBe(404)
+      publishedProof = proof
+      const oldProof = await verification(pending)
+      expect(oldProof.status).toBe(422)
+      expect(await oldProof.json()).toMatchObject({ code: 'validation.domain_proof' })
+      publishedProof = domainSchema.parse(restored).proof ?? expect.unreachable('Missing updated proof')
+      const pendingLookup = verification(pending, 'http')
+      await lookupStarted
+      try {
+        expect((await archive(path, pending)).status).toBe(204)
+      } finally { releaseLookup?.() }
+      expect((await pendingLookup).status).toBe(409)
+      const archivedAgain = await request(path)
+      expect((await verification(archivedAgain)).status).toBe(409)
+      expect((await restore(archivedAgain)).status).toBe(200)
+      const newest = await request(path)
+      publishedProof = domainSchema.parse(await newest.json()).proof ?? expect.unreachable('Missing new proof')
+      const verified = await verification(newest)
+      expect(verified.status).toBe(200)
+      const verifiedBody = await verified.json()
+      expect(verifiedBody).toMatchObject({ verifiedAt: expect.any(String), tlsStatus: 'pending', archivedAt: null })
+      expect(verifiedBody).not.toHaveProperty('proof')
+      const verifiedAgain = await verification(verified)
+      expect(verifiedAgain.status).toBe(200)
+      expect(await verifiedAgain.json()).toEqual(verifiedBody)
+      expect(await pool.query("SELECT payload->'data' AS payload FROM core.outbox WHERE tenant_id = $1 AND type = 'domain.verified'",
+        [tenantId])).toEqual([{ payload: { method: 'dns' } }])
     } finally { await kernel.stop() }
   })
 }, 25_000)

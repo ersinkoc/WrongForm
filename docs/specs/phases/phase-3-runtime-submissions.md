@@ -241,7 +241,7 @@ interface ThemeTokens {
 
 ### 2.13 Custom domain
 
-- Tenant `tenant_domains` ekler → DNS doğrulaması: `_wrongform-verify.<host>` TXT kaydı = doğrulama token'ı (Node `dns.resolveTxt`) **veya** `http://<host>/.well-known/wrongform-verify/<token>`.
+- Tenant `tenant_domains` ekler → DNS doğrulaması, `_wrongform-verify.<host>` TXT kaydında doğrulama token'ını arar. HTTP doğrulaması `http://<host>/.well-known/wrongform-verify/<token>` yolundan aynı token'ı metin gövdesinde okur. Bkz. [ADR 0408](../../adr/0408-domain-proof-verification.md).
 - TLS, kurulumun önündeki ters vekil tarafından sağlanır. Varsayılan dokümantasyon ve compose örneği: Caddy on-demand TLS; Caddy'nin `ask` ucu: `GET /api/internal/tls/allowed?domain=<host>` (sadece iç ağdan; doğrulanmış domain ise 200). Traefik ve nginx örnekleri dokümantasyonda.
 - Custom domain'de sadece runtime yolları servis edilir; `/admin` yönlendirilir.
 
@@ -1674,7 +1674,7 @@ interface ThemeTokens {
 - Kabul kriterleri: Caddy'li compose örneğinde doğrulanmış domain'de form açılır, doğrulanmamışta TLS verilmez.
 
 ### P3-T14a — Alan adı kayıtları ve sahiplik doğrulaması
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T14a1, P3-T14a2
 - Referans: §2.13, `03 §3`, `07 §4.5.2`
 - Kabul kriterleri: Yetkili kullanıcı kendi tenant'ında alan adı kaydeder ve sahipliği DNS veya HTTP ile doğrular.
@@ -1688,11 +1688,12 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL entegrasyonu, eşzamanlı kota, tenant ve sır ayrımı, normalize idempotency, güncel ETag, global rezervasyon ve yeni kanıtla geri açmayı sınadı.
 
 ### P3-T14a2 — DNS ve HTTP sahiplik doğrulaması
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T14a1
 - Referans: §2.13, `07 §4.5.2`
 - Dosyalar: DNS/HTTP kanıt kontrolü, tenant yönetim doğrulama rotası
 - Kabul kriterleri: Doğru ve güncel kanıt alan adını doğrular. Bağlantı yalnız sabit kamuya açık hedefe gider. Etkin kayıt eski revizyonla doğrulanamaz.
+- Doğrulama: TXT parçaları ve HTTP yanıtı yerel testlerde doğrulandı. PostgreSQL testi, eski kanıtı reddetti, bekleyen kontrolle eşzamanlı arşivlemeyi tamamladı ve yalnız güncel kayda doğrulama olayı yazdı.
 
 ### P3-T14b — Doğrulanmış host ve TLS yetkisi
 - [ ] Durum

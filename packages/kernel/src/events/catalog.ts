@@ -74,6 +74,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'theme.archived': v.strictObject({}),
   'domain.created': v.strictObject({}),
   'domain.archived': v.strictObject({}),
+  'domain.verified': v.strictObject({ method: v.enum(['dns', 'http']) }),
   'domain.restored': v.strictObject({}),
   'webhook.created': v.strictObject({ status: v.literal('paused') }),
   'webhook.updated': v.strictObject({ status: v.enum(['active', 'paused', 'disabled']) }),

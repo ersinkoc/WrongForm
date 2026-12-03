@@ -16,3 +16,4 @@ export const domainDetailSchema = domainSchema.extend({ proof: opaqueTokenSchema
 export const domainsPageSchema = v.strictObject({ items: v.array(domainSchema), nextCursor: v.string().nullable() })
 export const registerDomainSchema = v.strictObject({ hostname: v.string().trim().min(1).max(1024) })
 export const restoreDomainSchema = v.strictObject({ archived: v.literal(false) })
+export const verifyDomainSchema = v.strictObject({ method: v.enum(['dns', 'http']) })

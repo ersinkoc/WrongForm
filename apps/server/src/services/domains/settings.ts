@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { createOpaqueToken, digestOpaqueToken, newId, resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
 import type { OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
-import { domainDetailSchema, domainIdSchema, domainSchema, domainsPageSchema, registerDomainSchema, restoreDomainSchema } from '../../api/schemas/domains.js'
+import { domainDetailSchema, domainIdSchema, domainSchema, domainsPageSchema, registerDomainSchema, restoreDomainSchema, verifyDomainSchema } from '../../api/schemas/domains.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
@@ -10,6 +10,8 @@ import { storedLimits } from '../tenancy/platform-records.js'
 import { checkRevision, etagHeader, ifMatch, recordTag, revisionColumn, versioned } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import { normalizeDomainHostname } from './hostname.js'
+import { createDomainProofCheck } from './verification.js'
+import type { DomainProofCheck } from './verification.js'
 
 const path = '/api/v1/domains'
 const detail = `${path}/{id}` as const
@@ -83,7 +85,9 @@ async function restoreDomain(tx: OutboxTransaction, tenantId: string, id: string
   }
 }
 
-export function createTenantDomainRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'secrets'>, base: URL): readonly HttpRoute[] {
+export function createTenantDomainRoutes(
+  kernel: Pick<WrongformKernel, 'requests' | 'events' | 'secrets'>, base: URL, checkProof: DomainProofCheck = createDomainProofCheck(),
+): readonly HttpRoute[] {
   const { read, mutate } = tenantManagement(kernel, 'domains:manage')
   function requireSecrets() {
     if (!kernel.secrets) throw new WfError('plugin.unavailable', 'Domain verification secrets are unavailable')
@@ -154,6 +158,42 @@ export function createTenantDomainRoutes(kernel: Pick<WrongformKernel, 'requests
       const restored = await restoreDomain(tx, tenantId, id, digestOpaqueToken(proof))
       await requireSecrets().putWithin(tx, domainSecret(tenantId, id), proof)
       return restored
+    })
+    return jsonResponse(result.body, 200, { ...noStore, ETag: result.etag })
+  }), jsonBodyRoute({
+    path: `${detail}/verify`, method: 'post', operationId: 'verifyTenantDomain', summary: 'Verify the current proof of domain ownership',
+    authentication: 'required', parameters: [key, ifMatch], body: verifyDomainSchema, maxBodyBytes: 1024,
+    responses: { 200: { description: 'Verified domain', schema: domainSchema, headers: etagHeader } },
+  }, async ({ request, params, consumeRateLimit }, { method }) => {
+    const id = domainIdSchema.parse(params.id)
+    const snapshot = await read(async (tx, { tenantId }) => {
+      const current = await loadDomain(tx, tenantId, id)
+      checkRevision(request, current.etag)
+      if (current.body.archivedAt !== null) throw new WfError('conflict.domain_archived', 'Restore the domain before verifying it')
+      if (current.body.verifiedAt !== null) return { current, proof: null, tenantId }
+      const [row] = await tx.query(`
+        SELECT verification_token_hash FROM core.tenant_domains WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, id])
+      const proof = await requireSecrets().getWithin(tx, domainSecret(tenantId, id))
+      if (!proof || digestOpaqueToken(proof) !== row?.verification_token_hash) {
+        throw new WfError('plugin.unavailable', 'The domain verification proof is unavailable')
+      }
+      return { current, proof, tenantId }
+    })
+    if (!snapshot.proof) return jsonResponse(snapshot.current.body, 200, { ...noStore, ETag: snapshot.current.etag })
+    await consumeRateLimit({ namespace: 'domain-verify', subject: snapshot.tenantId, limit: 12, windowMs: 60_000 })
+    if (!await checkProof({ method, hostname: snapshot.current.body.hostname, proof: snapshot.proof, signal: request.signal })) {
+      throw new WfError('validation.domain_proof', 'The current proof was not found at the domain')
+    }
+    const result = await mutate(async (tx, { tenantId }) => {
+      const current = await loadDomain(tx, tenantId, id, true)
+      checkRevision(request, current.etag)
+      const [row] = await tx.query(`
+        UPDATE core.tenant_domains SET verified_at = clock_timestamp(), updated_at = clock_timestamp(), revision = revision + 1
+        WHERE tenant_id = $1 AND id = $2 RETURNING ${columns}, ${revisionColumn}
+      `, [tenantId, id])
+      await tx.emit('domain.verified', { method }, { subject: { type: 'domain', id } })
+      return versioned('domain', row, readDomain)
     })
     return jsonResponse(result.body, 200, { ...noStore, ETag: result.etag })
   }), {

@@ -423,9 +423,12 @@ Tema kaydında `customCss` düzenlenebilir kaynak metnidir. Geçersiz CSS `422 v
 | `POST /api/v1/domains` | `domains:manage` — `{ hostname }` ile doğrulanmayı bekleyen alan adını kaydeder |
 | `GET /api/v1/domains/{id}` | `domains:manage` — alan adı, doğrulama kanıtı ve revizyon ETag'i |
 | `PATCH /api/v1/domains/{id}` | `domains:manage` — güncel `If-Match` ile `{ archived: false }` göndererek yeniden doğrulamaya açar |
+| `POST /api/v1/domains/{id}/verify` | `domains:manage` — `If-Match` ile `{ method: 'dns' \| 'http' }` seçer ve güncel sahiplik kanıtını doğrular |
 | `DELETE /api/v1/domains/{id}` | `domains:manage` — güncel `If-Match` ile kaydı arşivler |
 
 Oluşturma idempotenttir ve `201` ile kaydı döndürür. Liste doğrulama kanıtı içermez. Etkin alan adı için başka tenant kaydı `409 conflict.domain_hostname`, plan sınırı `402 quota.custom_domains` döndürür. Bkz. [ADR 0406](../adr/0406-tenant-domain-registration.md).
+
+Doğrulama, doğru kanıtı bulduğunda güncel ETag'i döndürür ve `verifiedAt` alanını kaydeder. Gönderilen kanıt bulunamadığında `422 validation.domain_proof`, işlem sırasında revizyon değişirse `409 conflict.stale` döner. TLS durumu ayrı tutulur.
 
 ### 4.6 Submission'lar (Faz 3)
 
