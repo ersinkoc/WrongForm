@@ -205,7 +205,8 @@ interface ExportFormatDef {
 - XLSX sayfası isteğe bağlı `date` ve `datetime` kolon biçimlerini uygular. Tarih-saat UTC olarak kaydedilir. Sayılar ve onay değerleri tipli hücrelerdir. Excel'in sayı kesinliğini aşan değerler metin olarak korunur. Paylaşılan metin sözlüğü sınırlıdır. Ek tablolar, XLSX içinde ek sayfalara ve CSV arşivinde `tables/` dosyalarına yazılır. Bkz. [ADR 0431](../../adr/0431-streamed-xlsx-tables.md).
 - ZIP ekleri yalnız seçilen yanıtın uygun alanlarından, temiz ve özeti doğrulanmış özel dosya olarak okunur. `export.row` ana ve ek tabloya yazılacak hücreleri görür. Bkz. [ADR 0439](../../adr/0439-export-attachments-and-rows.md).
 - Repeat satırları kendi yayınındaki anahtar ve 1 tabanlı öğe yolu ile eşlenir. `rows` kipinde her öğe kendi satırına gider. `tables` kipinde her repeat kendi tablosunda yanıt kimliği ve sıra bilgisiyle yazılır. Bkz. [ADR 0434](../../adr/0434-repeat-export-projections.md).
-- Akış (streaming): satırlar 1.000’lik sayfalarla artan yanıt numarasından okunur. Repeat tabloları bir salt okunur tenant anlık görüntüsünü paylaşır. Bellek kullanımı satır sayısından bağımsızdır. Bkz. [ADR 0436](../../adr/0436-export-read-snapshot.md).
+- Akış (streaming): satırlar 250’lik sayfalarla artan yanıt numarasından okunur. Repeat tabloları bir salt okunur tenant anlık görüntüsünü paylaşır. Bellek kullanımı satır sayısından bağımsızdır. Bkz. [ADR 0436](../../adr/0436-export-read-snapshot.md).
+- Çıktı satırı SQL'den doğrulanarak projeksiyona doğrudan geçer. Yalnız seçili metadata SQL sorgusuna eklenir. ISO zamanı gerektiğinde seçili meta kolonunda üretilir. Bkz. [ADR 0450](../../adr/0450-export-projection-allocations.md).
 - Biçim eklentisi aynı tenant için etkin olmalıdır. Çıktı özel geçici dosyada tamamlanır, uzunluğu ölçülür ve veritabanı okuması kapandıktan sonra SHA-256 hesabıyla özel depoya akar. Bkz. [ADR 0437](../../adr/0437-private-export-staging.md).
 - Export isteği ve `core.export_requested` aynı işlemde saklanır. pg-boss denemesi güncel erişimle çalışır. İlerleme kaynak yanıt sayısını, sonuç ana tablonun çıktı satır sayısını verir. Hazır dosya ve `export.completed` birlikte kaydedilir. Sonuç `files` (`owner_type = 'export'`, 7 gün) üzerinden açılır, hazır olunca uygulama içi bildirim ve e-posta sağlanır. `export.row` hook'u. Bkz. [ADR 0438](../../adr/0438-response-export-attempts.md).
 - Zamanlanmış export, beş alanlı cron ve zaman diliminde kayıtlı sorguyu çalıştırır. Uygun alıcı kendi istek kaydından güncel yetkiyle indirir. Bkz. [ADR 0443](../../adr/0443-scheduled-response-exports.md).
@@ -1353,12 +1354,20 @@ interface ThemeTokens {
 
 ### P3-T10d — Paketlenmiş worker ile 500.000 yanıtın bellek doğrulaması
 - [x] Durum
-- Bağımlılık: P3-T10c2
+- Bağımlılık: P3-T10c2, P3-T10d1
 - Referans: §2.9, `01 §4`, ADR 0445
 - Dosyalar: PostgreSQL çalışma zamanı girişi, sunucu komutları ve ölçek doğrulaması
 - Kabul kriterleri: Çalışma zamanı SQL ve kuyruk girişini yükler. 500.000 yanıt gerçek PostgreSQL ve paketlenmiş XLSX yazıcısıyla aktarılır. İşlem tepe belleği 200 MB RSS altında kalır.
 - Doğrulama: Node 26 üretim imajı, gerçek PostgreSQL ve özel yerel depo ile 500.000 satırı 8,343 saniyede, 10.384.885 bayt XLSX olarak yazdı. Tüm işlem 191.811.584 bayt RSS tepesinde kaldı. `pnpm verify --maxWorkers=2` 2043 başarılı, 228 isteğe bağlı test atlandı.
 - Tekrar: Test PostgreSQL’i açıkken `docker run --rm --network host --entrypoint node -i wrongform:export-runtime-preview --input-type=module - < tooling/db-tests/export-scale.mjs`. Betik yalnız kendisine ait geçici veritabanı ve özel çıktı dizinini kullanır.
+
+### P3-T10d1 — Satır projeksiyonu bellek doğrulaması
+- [x] Durum
+- Bağımlılık: P3-T10c2b
+- Referans: §2.9, ADR 0450
+- Dosyalar: yanıt çıktı projeksiyonu, veritabanı sayfası ve ölçek doğrulaması
+- Kabul kriterleri: Paketli XLSX işlemi güncel imajda 500.000 yanıtı tekrarlı çalışmalarda 200 MB altında tamamlar. Tarih ve değer kolonlarının içerikleri korunur.
+- Doğrulama: Node 26 üretim imajı ardışık üç koşuda 500.000 satırı 179.994.624, 182.882.304 ve 186.003.456 bayt tepe RSS ile üretti. Dokuz PostgreSQL ve birim testi ile LibreOffice okuyucu testi geçti. Canlı imajda tarayıcı indirmesi, Türkçe Mailpit bildirimi ve 390 piksel geçmiş açıldı. `pnpm verify --maxWorkers=2` yeşil.
 
 ### P3-T10a — CSV ve JSON akışlı çıktı eklentisi
 - [x] Durum

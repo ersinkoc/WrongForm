@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import type { EventData, ExportColumn, ExportTable } from '@wrongform/plugin-sdk'
-import { cellValue, prepareColumns } from '../table.js'
+import { cellValue, prepareColumns, textBufferThreshold } from '../table.js'
 import { spreadsheetNamespace, xml } from './xml.js'
 
 const dateValue = v.iso.date()
@@ -89,11 +89,17 @@ export async function* worksheet(
   yield columns.map(({ reference, label }) => textCell(`${reference}1`, label, strings)).join('')
   yield '</row>'
   let index = 1
+  let buffer = ''
   for await (const row of table.rows) {
     index++
     if (index > maxRows) throw new RangeError('Workbook sheet exceeds the Excel row limit')
-    const cells = columns.map(({ reference, key, format }) => cell(`${reference}${index}`, cellValue(row, key), format, strings)).join('')
-    yield `<row r="${index}">${cells}</row>`
+    buffer += `<row r="${index}">`
+    for (const { reference, key, format } of columns) buffer += cell(`${reference}${index}`, cellValue(row, key), format, strings)
+    buffer += '</row>'
+    if (buffer.length >= textBufferThreshold) {
+      yield buffer
+      buffer = ''
+    }
   }
-  yield '</sheetData></worksheet>'
+  yield buffer + '</sheetData></worksheet>'
 }

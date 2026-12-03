@@ -34,7 +34,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports repeatable res
     const [form] = await pool.query('SELECT workspace_id AS "workspaceId" FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
     if (typeof form?.workspaceId !== 'string') throw new Error('Missing workspace fixture')
     await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, status, "values", meta, deleted_at)
-      SELECT 'sub_' || lpad(i::text,26,'0'), $1, $2, $3, i, 'new', jsonb_build_object('former_title', 'Title ' || i, 'secret', 'fixture', 'history', '[{"role":"Developer"}]'::jsonb), '{}',
+      SELECT 'sub_' || lpad(i::text,26,'0'), $1, $2, $3, i, 'new', jsonb_build_object('former_title', 'Title ' || i, 'secret', 'fixture', 'history', '[{"role":"Developer"}]'::jsonb), '{"locale":"en","source":"web"}',
         CASE WHEN i = 2 THEN clock_timestamp() ELSE NULL END
       FROM generate_series(1,1003) i`, [tenantId, formId, original])
     const input = { tenantId, formId, workspaceId: form.workspaceId, versionId: current, latestNumber: 1002, locale: 'en',
@@ -58,6 +58,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports repeatable res
       }
       expect(count).toBe(1001)
       expect(last).toEqual({ number: 1002, 'values.title': 'Title 1002' })
+      const metadata = await prepareExportSelection(tx, kernel, { ...input, ids: [lastId],
+        query: { columns: ['version', 'meta.locale', 'meta.source', 'meta.country', 'assignee', 'tags'] } })
+      expect((await metadata.rows[Symbol.asyncIterator]().next()).value).toEqual({
+        version: 1, 'meta.locale': 'en', 'meta.source': 'web', 'meta.country': null, assignee: null, tags: [],
+      })
       const selected = await prepareExportSelection(tx, kernel, { ...input, ids: [lastId], repeat: 'tables' })
       expect((await selected.rows[Symbol.asyncIterator]().next()).value).toEqual({ number: 1002, 'values.title': 'Title 1002' })
       const table = (await selected.tables?.[Symbol.asyncIterator]().next())?.value

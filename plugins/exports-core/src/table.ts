@@ -15,7 +15,7 @@ export function cellValue(row: ExportRow, key: string) {
   return Object.hasOwn(row, key) ? row[key] ?? null : null
 }
 
-const textBufferThreshold = 32 * 1024
+export const textBufferThreshold = 32 * 1024
 
 export async function* encodeText(chunks: AsyncIterable<string>): AsyncGenerator<Uint8Array<ArrayBuffer>> {
   const encoder = new TextEncoder()

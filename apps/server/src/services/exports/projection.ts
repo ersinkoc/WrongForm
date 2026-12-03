@@ -7,7 +7,13 @@ import type { ExportColumn, ExportRow } from '@wrongform/kernel'
 import type { submissionSummarySchema } from '../../api/schemas/submissions.js'
 import type { enabledFields } from '../builder-catalog/contributions.js'
 
-type Summary = v.infer<typeof submissionSummarySchema>
+type PublicSummary = v.infer<typeof submissionSummarySchema>
+type OptionalSummary = Omit<PublicSummary, 'id' | 'number' | 'createdAt' | 'updatedAt' | 'meta'>
+type Summary = Pick<PublicSummary, 'id' | 'number'> & { readonly [Key in keyof OptionalSummary]?: OptionalSummary[Key] | undefined } & {
+  readonly createdAt?: string | Date | undefined
+  readonly updatedAt?: string | Date | undefined
+  readonly meta?: Partial<PublicSummary['meta']> | undefined
+}
 type Cell = ExportRow[string]
 type Definition = ReturnType<typeof enabledFields>[number]
 
@@ -54,7 +60,7 @@ export interface ExportPublication extends ProjectionSource {
 
 interface ColumnGroup {
   readonly columns: readonly ExportColumn[]
-  readonly read: (row: ExportSubmission, publication: ProjectionSource) => readonly Cell[]
+  readonly write: (output: Record<string, Cell>, row: ExportSubmission, publication: ProjectionSource) => void
 }
 
 interface Projection {
@@ -62,26 +68,28 @@ interface Projection {
   readonly groups: readonly ColumnGroup[]
 }
 
-function metadata(key: Exclude<QueryField, `values.${string}`>, label: ExportColumn['label'], read: (row: Summary) => Cell,
+function metadata(key: Exclude<QueryField, `values.${string}`>, label: ExportColumn['label'], read: (row: Summary) => Cell | undefined,
   format?: ExportColumn['format']): readonly [string, ColumnGroup] {
-  return [key, { columns: [{ key, label, ...(format && { format }) }], read: ({ summary }) => [read(summary)] }]
+  return [key, { columns: [{ key, label, ...(format && { format }) }], write(output, { summary }) { output[key] = read(summary) ?? null } }]
 }
+
+function isoTime(value: string | Date | undefined) { return typeof value === 'string' ? value : value?.toISOString() }
 
 const metadataGroups = [
   metadata('number', { en: 'Response number', tr: 'Yanıt numarası' }, row => row.number),
   metadata('status', { en: 'Status', tr: 'Durum' }, row => row.status),
-  metadata('createdAt', { en: 'Received', tr: 'Alınma zamanı' }, row => row.createdAt, 'datetime'),
-  metadata('updatedAt', { en: 'Updated', tr: 'Güncellenme zamanı' }, row => row.updatedAt, 'datetime'),
+  metadata('createdAt', { en: 'Received', tr: 'Alınma zamanı' }, row => isoTime(row.createdAt), 'datetime'),
+  metadata('updatedAt', { en: 'Updated', tr: 'Güncellenme zamanı' }, row => isoTime(row.updatedAt), 'datetime'),
   metadata('assignee', { en: 'Assignee', tr: 'Sorumlu' }, row => row.assigneeId),
   metadata('tags', { en: 'Tags', tr: 'Etiketler' }, row => row.tags),
   metadata('respondentEmail', { en: 'Respondent email', tr: 'Yanıtlayan e-posta adresi' }, row => row.respondentEmail),
   metadata('version', { en: 'Publication version', tr: 'Yayın sürümü' }, row => row.version),
-  metadata('meta.locale', { en: 'Language', tr: 'Dil' }, row => row.meta.locale),
-  metadata('meta.country', { en: 'Country', tr: 'Ülke' }, row => row.meta.country),
-  metadata('meta.device', { en: 'Device', tr: 'Cihaz' }, row => row.meta.device),
-  metadata('meta.source', { en: 'Source', tr: 'Kaynak' }, row => row.meta.source),
+  metadata('meta.locale', { en: 'Language', tr: 'Dil' }, row => row.meta?.locale),
+  metadata('meta.country', { en: 'Country', tr: 'Ülke' }, row => row.meta?.country),
+  metadata('meta.device', { en: 'Device', tr: 'Cihaz' }, row => row.meta?.device),
+  metadata('meta.source', { en: 'Source', tr: 'Kaynak' }, row => row.meta?.source),
 ] as const
-const defaultMetadata = ['number', 'status', 'createdAt'] as const
+export const defaultExportMetadata = ['number', 'status', 'createdAt'] as const
 
 function publicationField(node: FieldNode, definition: Definition | undefined, locale: string): PublicationField {
   const entry = definition?.version === node.typeVersion ? definition.entry : undefined
@@ -128,15 +136,20 @@ export function compileExportPublication(schema: FormSchema, definitions: readon
 }
 
 function fieldGroup(field: PublicationField): ColumnGroup {
+  const suffixes = [...field.indices.keys()]
   return {
     columns: field.columns,
-    read({ values }, publication) {
+    write(output, { values }, publication) {
       const original = publication.fields.get(field.node.id)
-      if (!original || original.node.type !== field.node.type) return []
-      const key = original.node.key
-      const result = original.read(Object.hasOwn(values, key) ? values[key] : undefined)
-      if (original === field) return result
-      return [...field.indices.keys()].map(suffix => result[original.indices.get(suffix) ?? -1] ?? null)
+      const compatible = original?.node.type === field.node.type ? original : undefined
+      const key = compatible?.node.key
+      const cells = compatible && compatible.read(key && Object.hasOwn(values, key) ? values[key] : undefined)
+      let index = 0
+      for (const column of field.columns) {
+        const source = compatible === field ? index : compatible?.indices.get(suffixes[index] ?? '') ?? -1
+        output[column.key] = cells?.[source] ?? null
+        index++
+      }
     },
   }
 }
@@ -145,11 +158,11 @@ function repeatCountGroup(repeat: ExportRepeat): readonly [string, ColumnGroup] 
   const key = `values.${repeat.node.key}.$count`
   return [key, {
     columns: [{ key, label: { en: `${repeat.name} count`, tr: `${repeat.name} sayısı` } }],
-    read({ values }, publication) {
+    write(output, { values }, publication) {
       const original = publication.repeats?.get(repeat.node.id)
-      const key = original?.path.length === 1 ? original.node.key : undefined
-      const items = key && Object.hasOwn(values, key) ? values[key] : undefined
-      return [Array.isArray(items) ? items.length : 0]
+      const sourceKey = original?.path.length === 1 ? original.node.key : undefined
+      const items = sourceKey && Object.hasOwn(values, sourceKey) ? values[sourceKey] : undefined
+      output[key] = Array.isArray(items) ? items.length : 0
     },
   }]
 }
@@ -158,7 +171,7 @@ export function createExportProjection(publication: ProjectionSource, selected?:
   const fields = [...publication.fields.values()].map(field => [`values.${field.node.key}`, fieldGroup(field)] as const)
   const repeats = [...(publication.repeats?.values() ?? [])].filter(repeat => repeat.path.length === 1).map(repeatCountGroup)
   const available = new Map<string, ColumnGroup>([...metadataGroups, ...fields, ...repeats])
-  const keys = selected ?? [...defaultMetadata, ...fields.map(([key]) => key)]
+  const keys = selected ?? [...defaultExportMetadata, ...fields.map(([key]) => key)]
   const groups = keys.map(key => {
     const group = available.get(key)
     if (!group || group.columns.length === 0) throw new WfError('validation.export_columns', 'The export contains an unavailable column')
@@ -168,8 +181,7 @@ export function createExportProjection(publication: ProjectionSource, selected?:
 }
 
 export function projectExportRow(projection: Projection, original: ProjectionSource, row: ExportSubmission): ExportRow {
-  return Object.fromEntries(projection.groups.flatMap(group => {
-    const cells = group.read(row, original)
-    return group.columns.map(({ key }, index) => [key, cells[index] ?? null])
-  }))
+  const output: Record<string, Cell> = {}
+  for (const group of projection.groups) group.write(output, row, original)
+  return output
 }

@@ -139,3 +139,13 @@ test('streams one linked table per repeat group and writes each original respons
   expect(nested.columns.map(({ key }) => key)).toEqual(['responseId', 'number', 'repeat.position', 'values.task'])
   expect(await collect(nested.rows)).toEqual([{ responseId: 'sub_row', number: 7, 'repeat.position': '1.1', 'values.task': 'Review' }])
 })
+
+test('serializes selected database dates without changing column order or source metadata', () => {
+  const source = publication(office)
+  const projection = createExportProjection(source, ['updatedAt', 'number', 'createdAt'])
+  const createdAt = new Date('2026-03-29T06:00:00Z')
+  const updatedAt = new Date('2026-03-29T06:06:01.082Z')
+  const projected = projectExportRow(projection, source, { ...row, summary: { ...row.summary, createdAt, updatedAt } })
+  expect(Object.keys(projected)).toEqual(['updatedAt', 'number', 'createdAt'])
+  expect(projected).toEqual({ updatedAt: '2026-03-29T06:06:01.082Z', number: 7, createdAt: '2026-03-29T06:00:00.000Z' })
+})
