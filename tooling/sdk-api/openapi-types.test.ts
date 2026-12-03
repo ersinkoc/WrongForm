@@ -23,6 +23,8 @@ const document = {
         200: { description: 'Updated', headers: { ETag: { schema: { type: 'string' } } },
           content: { 'application/json': { schema: { $ref: '#/components/schemas/tag~1tree~0x' } } } },
         204: { description: 'No content' },
+        206: { description: 'Partial content', headers: { 'Content-Range': { schema: { type: 'string' } } },
+          content: { 'application/octet-stream': {}, 'text/plain': {} } },
       },
     },
   } },
@@ -62,6 +64,11 @@ const response: Update['responses'][200] = { headers: { ETag: 'etag' }, content:
 } } }
 const tree: OpenApiComponents['tag/tree~x'] = response.content['application/json']
 const empty: Update['responses'][204] = {}
+const range: Update['responses'][206]['headers']['Content-Range'] = 'bytes 0-3/10'
+const download: Update['responses'][206]['content']['application/octet-stream'] = new Blob(['part'])
+const textBody: Update['responses'][206]['content']['text/plain'] = { unspecified: true }
+// @ts-expect-error Raw content is a Blob.
+const badDownload: typeof download = 'part'
 // @ts-expect-error The revision header is required.
 const missingRevision: Update['parameters']['header'] = {}
 // @ts-expect-error The range has two positions.

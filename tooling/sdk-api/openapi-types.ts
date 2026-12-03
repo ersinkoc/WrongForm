@@ -5,6 +5,7 @@ import { property, schemaTypeRenderer, sortedEntries, typeBlock } from './schema
 
 const record = v.record(v.string(), v.unknown())
 const schemaEntry = v.object({ schema: v.unknown() })
+const mediaEntry = v.object({ schema: v.unknown().exactOptional() })
 const parameter = v.object({
   name: v.string().min(1), in: v.enum(['path', 'query', 'header', 'cookie']),
   required: v.boolean().optional(), schema: v.unknown(),
@@ -50,9 +51,12 @@ function renderParameters(
 }
 
 function renderContent(content: Readonly<Record<string, unknown>>, path: readonly string[], render: RenderSchema): string {
-  return typeBlock(sortedEntries(content).map(([media, value]) => property(
-    media, render(schemaEntry.parse(value).schema, [...path, 'content', media, 'schema']),
-  )))
+  return typeBlock(sortedEntries(content).map(([media, value]) => {
+    const { schema } = mediaEntry.parse(value)
+    const type = schema === undefined && media.toLowerCase() === 'application/octet-stream'
+      ? 'Blob' : render(schema, [...path, 'content', media, 'schema'])
+    return property(media, type)
+  }))
 }
 
 function renderResponse(value: unknown, path: readonly string[], render: RenderSchema): string {

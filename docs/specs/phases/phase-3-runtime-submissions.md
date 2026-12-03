@@ -2337,8 +2337,8 @@ interface ThemeTokens {
 - Kabul kriterleri: Varsayılan yerel doğrulamadır. Uzak hizmet yalnız yetkili kurulum bağlantısı tanımlanınca kullanılabilir.
 
 ### P3-T19 — `@wrongform/sdk` ve public API tamamlama
-- [ ] Durum
-- Bağımlılık: P3-T12, P3-T19a, P3-T19b
+- [x] Durum
+- Bağımlılık: P3-T12, P3-T19a, P3-T19b, P3-T19b3
 - Referans: `07` (Faz 1-3 uçları)
 - Kabul kriterleri: SDK ile E2E: form listele, submission'ları filtrele, durum güncelle. Üretilen API tipleri ve kullanım sayfaları dağıtımla uyumludur.
 
@@ -2372,6 +2372,14 @@ interface ThemeTokens {
 - Dosyalar: `tooling/sdk-api/`, `apps/docs/content/api/`
 - Kabul kriterleri: Aynı OpenAPI girdisinden deterministik TypeScript çıkar. Canlı form, yanıt ve webhook sözleşmeleri derlenir ve belgelenir.
 - Doğrulama: Canlı OpenAPI’deki 189 işlemden üretilen 365.593 bayt deklarasyon, nesne anahtarları ters çevrilince aynı kaldı. Kılavuzdaki örnekler strict TypeScript ile derlendi. İmzalı aynı örnek olay iki kez 204 döndürdü ve bir iş kaydı oluşturdu. `pnpm verify --maxWorkers=2` 2007 başarılı, 222 isteğe bağlı test atlandı.
+
+### P3-T19b3 — İkili indirme için SDK tip üretimi
+- [x] Durum
+- Bağımlılık: P3-T19b2, P3-T10c2
+- Referans: `07 §2`, ADR 0456
+- Dosyalar: `tooling/sdk-api/openapi-types*.ts`
+- Kabul kriterleri: Yalnız medya türü bildiren OpenAPI indirme yanıtları tip üretimini durdurmaz. 200 ve 206 ikili gövdeleri `Blob` olarak derlenir.
+- Doğrulama: Canlı 203 işlemden üretilen 409965 bayt deklarasyon iki üretimde aynı kaldı ve strict TypeScript ile derlendi. Her iki indirme durumu `Blob` tipini aldı. `pnpm verify --maxWorkers=2` ile 2060 test geçti.
 
 ### P3-T20 — Çıkış kapısı E2E senaryosu
 - [ ] Durum
