@@ -2040,11 +2040,12 @@ interface ThemeTokens {
 - Doğrulama: Gerçek PostgreSQL üzerinde `tooling/db-tests/run.ts`, eski respondent oturumu testi ve 14 yükleme testi geçti. `pnpm verify --maxWorkers=2` 2000 başarılı, 221 isteğe bağlı test atlandı.
 
 ### P3-T22 — Kuruluş SMTP değişikliklerinin denetim kapsamı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T11b3, P3-T11c2
 - Referans: §2.10, `07 §4.6`
 - Dosyalar: derlenmiş yönetim tarayıcı testi ve OpenAPI denetim olay matrisi
 - Kabul kriterleri: Kuruluş SMTP açma, değiştirme, sır kaydetme ve platforma dönme işlemleri kendi tenantının denetim kaydını üretir. Olaylar gerçek tarayıcı istekleriyle ilişkilendirilir.
+- Doğrulama: Canlı OpenAPI yazma envanteri, derlenmiş yönetim tarayıcısı ve PostgreSQL denetim matrisi başarılı. Beş SMTP olay birleşimi istek kimliğinden audit kaydına kadar izlendi. Genel doğrulamada 2000 test geçti.
 
 ## 4. Çıkış kapısı
 

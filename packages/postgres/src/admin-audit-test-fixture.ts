@@ -5,6 +5,8 @@ import { expect, vi } from 'vitest'
 
 const signatures: Readonly<Record<string, readonly string[]>> = {
   updateTenantSettings: ['tenant.updated'],
+  updateTenantSmtp: ['plugin.config_updated', 'plugin.config_updated+plugin.enabled',
+    'plugin.config_updated+plugin.secret_updated', 'plugin.config_updated+plugin.enabled+plugin.secret_updated', 'plugin.disabled'],
   inviteTenantMember: ['member.invited'],
   acceptTenantInvitation: ['member.joined'],
   updateTenantMember: ['member.updated'],

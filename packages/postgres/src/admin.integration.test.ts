@@ -17,11 +17,13 @@ import { withTestDatabase } from './test-database.js'
 
 const example = { id: 'example-hello', package: '@wrongform/plugin-example-hello', version: '0.1.0', trust: 'platform' } as const
 const audit = { id: 'audit', package: '@wrongform/plugin-audit', version: '0.1.0', trust: 'core' } as const
+const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.5.0', trust: 'core' } as const
+const smtpRelay = 'smtps://mail.example.test:465'
 const auth = [passwordInstallation, totpInstallation, magicInstallation] as const
 const password = 'WrongForm Browser Passphrase'
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
 
-async function addPackage(directory: string, { id, ...installation }: typeof example | typeof audit, permissions: readonly string[]) {
+async function addPackage(directory: string, { id, ...installation }: typeof example | typeof audit | typeof smtp, permissions: readonly string[]) {
   await symlink(fileURLToPath(new URL(`../../../plugins/${id}/`, import.meta.url)), join(directory, 'node_modules', installation.package), 'junction')
   const file = join(directory, 'wrongform.plugins.lock.json')
   const lock = v.object({ version: v.number(), plugins: v.record(v.unknown()) }).parse(JSON.parse(await readFile(file, 'utf8')))
@@ -435,12 +437,42 @@ async function exercisePluginManagement(page: Page) {
   expect(await (await get(path)).json()).toMatchObject({ enabled: false, configuredEnabled: false })
 }
 
+async function exerciseSmtpManagement(page: Page) {
+  await page.getByRole('link', { name: 'Notifications', exact: true }).click()
+  await browserExpect(heading(page, 'Notifications')).toBeVisible()
+  const organization = page.getByRole('radio', { name: 'Organization SMTP', exact: true })
+  const platform = page.getByRole('radio', { name: 'Platform default', exact: true })
+  const sender = page.getByRole('textbox', { name: 'Sender address', exact: true })
+  const save = async () => {
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await browserExpect(page.getByText('Notification settings saved.', { exact: true })).toBeVisible()
+  }
+  await organization.click()
+  await page.getByRole('textbox', { name: 'SMTP server URL', exact: true }).fill(smtpRelay)
+  await sender.fill('notice@example.test')
+  await save()
+  await sender.fill('forms@example.test')
+  await save()
+  await page.getByLabel('SMTP username', { exact: true }).fill('smtp-fixture')
+  await page.getByLabel(/^SMTP password/u).fill('first-fixture-password')
+  await save()
+  await browserExpect(page.getByLabel(/^SMTP password/u)).toHaveValue('')
+  await platform.click()
+  await save()
+  await organization.click()
+  await page.getByLabel(/^SMTP password/u).fill('rotated-fixture-password')
+  await save()
+  await platform.click()
+  await save()
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admin through real HTTP for identity, tenant access and platform operations', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-admin-browser-'))
   try {
     await installAuthPlugins(directory, auth)
     await addPackage(directory, example, ['http:routes', 'hooks:form.beforePublish', 'events:subscribe:tenant.created'])
     await addPackage(directory, audit, ['audit:capture'])
+    await addPackage(directory, smtp, [])
     await writeDistribution(directory)
     const initialRelease = await writeApprovalRelease(join(directory, 'initial-release'), '1.0.0')
     const upgrade = await writeApprovalRelease(directory, '1.1.0', true)
@@ -457,11 +489,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
       const hookLogger = { warn() {}, error() {} }
       const initial = await createWrongformKernel({ ...initialRelease, database, installationPool: pool, hookLogger })
       try { expect(initial.plugins.status(approvalPluginId)).toEqual({ state: 'ready' }) } finally { await initial.stop() }
-      const plugins = [...auth, audit, example, ...installations, ...upgrade.plugins]
+      const plugins = [...auth, audit, smtp, example, ...installations, ...upgrade.plugins]
       const server = await startConfiguredServer({
         directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(),
         corePackages: new Map(plugins.filter(plugin => plugin.trust === 'core').map(plugin => [plugin.id, plugin.package])), hookLogger,
-        config: { publicUrl: 'http://127.0.0.1', database: { url, platformUrl: url }, masterKey: masterKey.toString('base64'), storage: { default: 'local' }, plugins },
+        config: { publicUrl: 'http://127.0.0.1', database: { url, platformUrl: url }, masterKey: masterKey.toString('base64'), storage: { default: 'local' },
+          security: { tenantSmtpRelays: [smtpRelay] }, plugins },
         platformNotify: { send }, platformPluginConfig: { [consumer]: { host: 'platform.fixture' } }, http: { hostname: '127.0.0.1', port: 0,
           adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
           browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) },
@@ -657,6 +690,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await selectOrganization(member, 'Primary team')
           await browserExpect(member.getByRole('combobox', { name: 'Organization' })).toHaveText('Primary team')
           await member.setViewportSize({ width: 1366, height: 900 })
+          await exerciseSmtpManagement(member)
           await exerciseAccessManagement(member)
           await member.getByRole('link', { name: 'Audit history' }).click()
           await browserExpect(heading(member, 'Audit history')).toBeVisible()
