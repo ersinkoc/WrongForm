@@ -673,6 +673,9 @@ importers:
       '@wrongform/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@wrongform/sdk':
+        specifier: workspace:*
+        version: link:../sdk-js
       '@wrongform/server':
         specifier: workspace:*
         version: link:../../apps/server

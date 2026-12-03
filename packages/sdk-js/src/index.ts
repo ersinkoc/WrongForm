@@ -88,6 +88,8 @@ export class WrongformApiError extends Error {
 }
 
 export interface WrongformClientOptions {
+  readonly baseUrl?: string
+  readonly apiKey?: string
   readonly fetch?: typeof globalThis.fetch
   readonly csrfToken?: () => string | undefined
   readonly tenantId?: string
@@ -120,7 +122,7 @@ export type CreateBulkFormLinks = Pick<FormLinkSettings, 'opensAt' | 'closesAt' 
 
 
 export interface TenantPluginPatch { readonly enabled?: boolean; readonly config?: Readonly<Record<string, JsonValue>> }
-export interface FormFilter { readonly q?: string; readonly status?: FormStatus; readonly workspaceId?: string }
+export interface FormFilter { readonly q?: string; readonly status?: FormStatus; readonly workspaceId?: string; readonly limit?: number }
 export interface AuditFilter {
   readonly action?: string
   readonly actor?: { readonly type?: AuditEntry['actor']['type']; readonly id?: string }
@@ -156,19 +158,47 @@ function withCursor(path: string, cursor?: string | null) {
   return cursor ? `${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams({ cursor })}` : path
 }
 
+export async function* paginate<Item>(load: (cursor: string | null, signal?: AbortSignal) => Promise<{
+  readonly items: readonly Item[]
+  readonly nextCursor: string | null
+}>, signal?: AbortSignal): AsyncGenerator<Item, void, undefined> {
+  const seen = new Set<string>()
+  let cursor: string | null = null
+  do {
+    signal?.throwIfAborted()
+    const page = await load(cursor, signal)
+    for (const item of page.items) {
+      signal?.throwIfAborted()
+      yield item
+    }
+    cursor = page.nextCursor
+    if (cursor === null) return
+    if (seen.has(cursor)) throw new WrongformApiError(200, 'http.invalid_response')
+    seen.add(cursor)
+  } while (true)
+}
+
 export function createWrongformRequest(options: WrongformClientOptions = {}) {
+  const base = options.baseUrl === undefined ? undefined : new URL(options.baseUrl)
+  if (base && (!['http:', 'https:'].includes(base.protocol) || base.username || base.password)) {
+    throw new TypeError('WrongForm baseUrl must be an HTTP(S) URL without credentials')
+  }
+  const { apiKey } = options
   return async function send(path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', input?: object, signal?: AbortSignal,
     { headers: extra, acceptStatus, keepalive, body }: SendOptions = {}): Promise<Response> {
     const headers = new Headers({ Accept: 'application/json' })
     const respondent = path.startsWith('/api/public/v1/')
-    const csrf = method !== 'GET' && !respondent ? options.csrfToken?.() : undefined
+    const platform = path.startsWith('/api/platform/v1/')
+    if (apiKey && !respondent && !platform) headers.set('Authorization', 'Bearer ' + apiKey)
+    const csrf = method !== 'GET' && !respondent && !apiKey ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
     if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|files|registry|ai|themes|webhooks|domains|datasets)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
-    const response = await request(respondent || path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
-      method, headers, credentials: respondent ? 'omit' : 'same-origin', cache: 'no-store', redirect: 'error',
+    const target = respondent || platform ? path : `/api/v1${path}`
+    const response = await request(base ? new URL(target, base).href : target, {
+      method, headers, credentials: respondent || apiKey ? 'omit' : 'same-origin', cache: 'no-store', redirect: 'error',
       ...(signal && { signal }), ...(keepalive && { keepalive: true }), ...(body ? { body } : input && { body: JSON.stringify(input) }),
     })
     if (response.ok || response.status === acceptStatus) return response
@@ -198,7 +228,7 @@ export interface StartRespondentInput {
   readonly pow?: RespondentProofChallenge & { readonly nonce: number }
 }
 
-export function createRespondentClient(options: Pick<WrongformClientOptions, 'fetch'> = {}) {
+export function createRespondentClient(options: Pick<WrongformClientOptions, 'fetch' | 'baseUrl'> = {}) {
   const send = createWrongformRequest(options)
   const collection = '/api/public/v1/sessions'
   const session = (id: string) => `${collection}/${encodeURIComponent(id)}`
@@ -373,8 +403,9 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       return (await update(path, blockMetadata, input, current.etag, signal)).value
     },
     forms(cursor?: string | null, signal?: AbortSignal, filter: FormFilter = {}) {
-      const { q, status, workspaceId } = filter
-      const query = new URLSearchParams({ ...(cursor && { cursor }), ...(q && { q }), ...(status && { status }), ...(workspaceId && { workspaceId }) })
+      const { q, status, workspaceId, limit } = filter
+      const query = new URLSearchParams({ ...(cursor && { cursor }), ...(q && { q }), ...(status && { status }),
+        ...(workspaceId && { workspaceId }), ...(limit !== undefined && { limit: String(limit) }) })
       return json(send(query.size ? `/forms?${query}` : '/forms', 'GET', undefined, signal), formsSchema)
     },
     formWorkspaceOptions: (cursor?: string | null, signal?: AbortSignal) =>
@@ -411,11 +442,12 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       uploadMedia(mediaPath('/forms', formId), file, key, signal),
     previewFormMedia: (formId: string, fileId: string, signal?: AbortSignal) =>
       previewMedia(mediaPath('/forms', formId), fileId, signal),
-    async submissions(formId: string, view: Query = {}, cursor?: string | null, signal?: AbortSignal, savedViewId?: string) {
+    async submissions(formId: string, view: Query & { readonly limit?: number } = {}, cursor?: string | null, signal?: AbortSignal, savedViewId?: string) {
       const query = new URLSearchParams()
       if (view.filter) query.set('filter', JSON.stringify(view.filter))
       if (view.sort) query.set('sort', JSON.stringify(view.sort))
       if (view.columns) query.set('columns', JSON.stringify(view.columns))
+      if (view.limit !== undefined) query.set('limit', String(view.limit))
       if (cursor) query.set('cursor', cursor)
       if (savedViewId) query.set('view', savedViewId)
       const path = `${resource('/forms', formId)}/submissions${query.size ? '?' + query : ''}`

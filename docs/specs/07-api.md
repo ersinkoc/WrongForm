@@ -33,6 +33,8 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 - Hız limiti uygulanan yanıtlar önbelleğe alınmaz ve `RateLimit-Limit`, `RateLimit-Remaining` ve `RateLimit-Reset` başlıklarını taşır. Sonuncusu, pencerede yeni kapasiteye kadar kalan saniyedir. Limit dolduğunda yanıt `429 rate_limited` ve aynı saniye değeriyle `Retry-After` taşır.
 - Yetki: her uç bir izin gerektirir (`resource:action`). Tablo §4'te.
 
+`@wrongform/sdk` içindeki `createWrongformClient({ baseUrl, apiKey })` sunucu entegrasyonları için kurulum adresi ve tenant anahtarı alır. Anahtar tenant API’sine bearer başlığıyla gider. Platform ve respondent çağrıları kendi kimlik modelini kullanır. `paginate` cursor döndüren liste metotlarından kayıtları sırayla üretir. `forms` ve `submissions` sorgularında sayfa boyutu `limit` ile ayarlanabilir. Bkz. [ADR 0425](../adr/0425-sdk-tenant-connection.md).
+
 ## 3. Tarayıcı (HTML) yolları
 
 | Yol | Ne | Faz |

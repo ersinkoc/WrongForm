@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { emptySchema, newId } from '@wrongform/schema'
-import { createRespondentClient, createWrongformClient, createWrongformRequest, csrfFromCookie, readFormJson } from './index.js'
+import { createRespondentClient, createWrongformClient, createWrongformRequest, csrfFromCookie, paginate, readFormJson } from './index.js'
 
 test('lists forms with encoded search, status, cursor and tenant context', async () => {
   const form = { id: 'frm_fixture', workspaceId: 'ws_fixture', slug: 'request', title: 'Request', status: 'draft', draftRev: 4,
@@ -385,4 +385,37 @@ test('saves and revises a response view with the supplied idempotency key and ET
   expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('idempotency-key')).toBe('create-view')
   expect(fetch.mock.calls[1]?.[0]).toBe('/api/v1/forms/' + formId + '/views/' + id)
   expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get('if-match')).toBe('"first"')
+})
+
+test('scopes an API key to the tenant origin and keeps other authentication models separate', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({}))
+  const csrfToken = vi.fn(() => 'session-csrf')
+  const request = createWrongformRequest({ baseUrl: 'https://forms.example.test/', apiKey: 'fixture-key', fetch, csrfToken })
+  await request('/submissions/bulk', 'POST', { ids: [] })
+  await request('/api/platform/v1/tenants', 'GET')
+  await request('/api/public/v1/sessions/fixture', 'GET', undefined, undefined, { headers: { Authorization: 'Bearer respondent-fixture' } })
+  const [tenant, platform, respondent] = fetch.mock.calls
+  expect(tenant?.[0]).toBe('https://forms.example.test/api/v1/submissions/bulk')
+  expect(new Headers(tenant?.[1]?.headers).get('authorization')).toBe('Bearer fixture-key')
+  expect(new Headers(platform?.[1]?.headers).has('authorization')).toBe(false)
+  expect(new Headers(respondent?.[1]?.headers).get('authorization')).toBe('Bearer respondent-fixture')
+  expect(tenant?.[1]).toMatchObject({ credentials: 'omit', redirect: 'error' })
+  expect(csrfToken).not.toHaveBeenCalled()
+  expect(() => createWrongformRequest({ baseUrl: 'file:///tmp/' })).toThrow(TypeError)
+})
+
+test('paginates lazily and rejects a repeated server cursor', async () => {
+  const load = vi.fn(async (cursor: string | null) => cursor === null
+    ? { items: ['first', 'second'], nextCursor: 'opaque+/=' }
+    : { items: ['third'], nextCursor: 'opaque+/=' })
+  const first = paginate(load)
+  expect(load).not.toHaveBeenCalled()
+  await expect(first.next()).resolves.toMatchObject({ value: 'first', done: false })
+  await first.return()
+  expect(load.mock.calls).toEqual([[null, undefined]])
+  const values: string[] = []
+  const read = async () => { for await (const item of paginate(load)) values.push(item) }
+  await expect(read()).rejects.toMatchObject({ code: 'http.invalid_response' })
+  expect(values).toEqual(['first', 'second', 'third'])
+  expect(load.mock.calls).toContainEqual(['opaque+/=', undefined])
 })

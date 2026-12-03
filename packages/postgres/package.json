@@ -25,6 +25,7 @@
     "@oxog/vld": "3.3.3",
     "@wrongform/builder-core": "workspace:*",
     "@wrongform/kernel": "workspace:*",
+    "@wrongform/sdk": "workspace:*",
     "@wrongform/server": "workspace:*",
     "@wrongform/testing": "workspace:*",
     "axe-core": "4.14.1",

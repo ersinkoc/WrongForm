@@ -2017,11 +2017,24 @@ interface ThemeTokens {
 
 ### P3-T19 — `@wrongform/sdk` ve public API tamamlama
 - [ ] Durum
-- Bağımlılık: P3-T12
+- Bağımlılık: P3-T12, P3-T19a, P3-T19b
 - Referans: `07` (Faz 1-3 uçları)
-- Dosyalar: `packages/sdk-js/src/*`, `apps/docs/content/api/*`
-- İş: OpenAPI'den tip üretimi (kendi script'imiz), tipli istemci, sayfalama yardımcıları, hata tipleri, webhook doğrulama; API dokümantasyon sayfaları.
-- Kabul kriterleri: SDK ile E2E: form listele, submission'ları filtrele, durum güncelle.
+- Kabul kriterleri: SDK ile E2E: form listele, submission'ları filtrele, durum güncelle. Üretilen API tipleri ve kullanım sayfaları dağıtımla uyumludur.
+
+### P3-T19a — Sunucu SDK bağlantısı ve cursor sayfalama
+- [x] Durum
+- Bağımlılık: P3-T08d2, P3-T08e1a, P3-T12a
+- Referans: `07 §1`, `§2`, `§4.4`, `§4.6`, ADR 0425
+- Dosyalar: SDK HTTP taşıması, sayfalama, örnek ve PostgreSQL entegrasyonu
+- Kabul kriterleri: API anahtarı ile gerçek HTTP üzerinden form listelenir, yanıt filtrelenir ve durum güncellenir. Cursor opaktır, bir sayfa yazımı hata üretirse SDK tipli hata döndürür. Tarayıcı oturumu davranışı korunur.
+- Doğrulama: Gerçek PostgreSQL ve tenant API anahtarıyla HTTP entegrasyonu geçti. `pnpm verify --maxWorkers=2` 2004 başarılı, 222 isteğe bağlı test atlandı.
+
+### P3-T19b — OpenAPI şema üretimi ve API dokümantasyonu
+- [ ] Durum
+- Bağımlılık: P3-T19a
+- Referans: `07 §2`, `§4`, `§5`
+- Dosyalar: OpenAPI tip üretici ve `apps/docs/content/api/`
+- Kabul kriterleri: Canlı OpenAPI sözleşmesinden aynı girdiye her çalıştırmada aynı TypeScript tipleri üretilir. Form, yanıt ve webhook örnekleri belgelenir.
 
 ### P3-T20 — Çıkış kapısı E2E senaryosu
 - [ ] Durum
