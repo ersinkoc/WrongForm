@@ -2,27 +2,69 @@ import { problemDetailsSchema } from '@wrongform/kernel'
 import { openApiVersion } from './api/schemas/system.js'
 import type { HttpMethod, HttpRoute, JsonSchemaSource } from './http/route.js'
 
-function responseContent(schema: JsonSchemaSource, mediaType = 'application/json') {
-  return { [mediaType]: { schema: schema.toJSONSchema() } }
+const schemaMaps = new Set(['$defs', 'properties', 'patternProperties', 'dependentSchemas'])
+const schemaLists = new Set(['allOf', 'anyOf', 'oneOf', 'prefixItems'])
+const nestedSchemas = new Set([
+  'additionalProperties', 'contains', 'else', 'if', 'items', 'not', 'propertyNames', 'then',
+  'unevaluatedItems', 'unevaluatedProperties',
+])
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function rebaseDefinitions(schema: unknown, pointer: string): unknown {
+  if (!isObject(schema) || typeof schema.$id === 'string') return schema
+  const result = { ...schema }
+  if (typeof schema.$ref === 'string' && schema.$ref.startsWith('#/$defs/')) {
+    result.$ref = pointer + schema.$ref.slice(1)
+  }
+  for (const [key, value] of Object.entries(schema)) {
+    if (schemaMaps.has(key) && isObject(value)) {
+      result[key] = Object.fromEntries(Object.entries(value).map(([name, child]) => [name, rebaseDefinitions(child, pointer)]))
+    } else if (schemaLists.has(key) && Array.isArray(value)) {
+      result[key] = value.map(child => rebaseDefinitions(child, pointer))
+    } else if (nestedSchemas.has(key)) {
+      result[key] = rebaseDefinitions(value, pointer)
+    }
+  }
+  return result
+}
+
+function embeddedSchema(source: JsonSchemaSource, path: readonly string[]) {
+  const schema = source.toJSONSchema()
+  if (!isObject(schema) || !isObject(schema.$defs)) return schema
+  const pointer = '#/' + path.map(segment => encodeURIComponent(segment.replaceAll('~', '~0').replaceAll('/', '~1'))).join('/')
+  return rebaseDefinitions(schema, pointer)
+}
+
+function responseContent(schema: JsonSchemaSource, path: readonly string[], mediaType = 'application/json') {
+  return { [mediaType]: { schema: embeddedSchema(schema, [...path, 'content', mediaType, 'schema']) } }
 }
 
 function operation(route: HttpRoute) {
   const { operationId, summary, parameters, requestBody } = route
+  const path = ['paths', route.path, route.method]
   return {
     operationId,
     summary,
     ...(parameters?.length && {
-      parameters: parameters.map(({ schema, ...parameter }) => ({ ...parameter, schema: schema.toJSONSchema() })),
+      parameters: parameters.map(({ schema, ...parameter }, index) => ({
+        ...parameter, schema: embeddedSchema(schema, [...path, 'parameters', String(index), 'schema']),
+      })),
     }),
-    ...(requestBody && { requestBody: { required: true, content: responseContent(requestBody) } }),
+    ...(requestBody && { requestBody: { required: true, content: responseContent(requestBody, [...path, 'requestBody']) } }),
     responses: {
-      ...Object.fromEntries(Object.entries(route.responses).map(([status, { description, contentType, schema, headers }]) => [
-        status, {
+      ...Object.fromEntries(Object.entries(route.responses).map(([status, { description, contentType, schema, headers }]) => {
+        const responsePath = [...path, 'responses', status]
+        return [status, {
           description,
-          ...(schema && { content: responseContent(schema, contentType) }),
-          ...(headers && { headers: Object.fromEntries(Object.entries(headers).map(([name, header]) => [name, { schema: header.toJSONSchema() }])) }),
-        },
-      ])),
+          ...(schema && { content: responseContent(schema, responsePath, contentType) }),
+          ...(headers && { headers: Object.fromEntries(Object.entries(headers).map(([name, header]) => [
+            name, { schema: embeddedSchema(header, [...responsePath, 'headers', name, 'schema']) },
+          ])) }),
+        }]
+      })),
       default: {
         description: 'Problem details',
         content: { 'application/problem+json': { schema: { $ref: '#/components/schemas/ProblemDetails' } } },
@@ -51,6 +93,6 @@ export function createOpenApiDocument(version: string, routes: readonly HttpRout
     openapi: openApiVersion,
     info: { title: 'WrongForm API', version },
     paths: Object.fromEntries(paths),
-    components: { schemas: { ProblemDetails: problemDetailsSchema.toJSONSchema() } },
+    components: { schemas: { ProblemDetails: embeddedSchema(problemDetailsSchema, ['components', 'schemas', 'ProblemDetails']) } },
   }
 }
