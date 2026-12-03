@@ -2063,6 +2063,14 @@ interface ThemeTokens {
 - Kabul kriterleri: Lighthouse komutu runtime paketini yeniden derler. Önceki önbellek çıktıları gzip bütçesine katılmaz. Gzip ve Slow 4G eşikleri korunur.
 - Doğrulama: Eski JS dosyası eklenerek yeniden üretilen hata temiz derlemeyle giderildi. 50 alanlı formda runtime JS 63.537 bayt gzip, üç koşunun ortanca LCP değeri 758 ms. Temiz dağıtım smoke testi ve 2002 genel test geçti.
 
+### P3-T25 — Düzenleyici entegrasyon sözleşmelerini güncelle
+- [x] Durum
+- Bağımlılık: P3-T16d3b, P3-T18d2
+- Referans: §2.15, §2.17, `06 §11`
+- Dosyalar: derlenmiş ve Vite ortamındaki düzenleyici PostgreSQL testleri
+- Kabul kriterleri: Alan seçenekleri kapsamı yerleşik veri kaynağı denetimini hesaba katar. Yeni adresler liste ayarıyla kaydedilir. ABD eyaleti klavyeyle seçilebilir ve mevcut serbest metin adresleri doğrulanır.
+- Doğrulama: Dört derlenmiş ve Vite PostgreSQL tarayıcı senaryosu geçti. `pnpm verify --maxWorkers=2` 2002 başarılı, 221 isteğe bağlı test atlandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P3-T20 senaryosu yeşil.

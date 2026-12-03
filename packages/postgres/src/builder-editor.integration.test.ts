@@ -592,7 +592,10 @@ async function checkInspectorCoverage(page: Page, canvas: Locator, saved: Locato
     const parsed = parseBuilderField(field)
     expect(parsed, field.id).toBeTruthy()
     const keys = Object.keys(v.record(v.unknown()).safeParse(field.propsSchema.properties).data ?? {}).toSorted()
-    expect(parsed?.properties?.map(property => property.name).toSorted() ?? [], field.id).toEqual(keys)
+    const properties = parsed?.properties ?? []
+    const sourcePicker = keys.includes('optionsSource') && properties.some(property => property.kind === 'choices')
+    const covered = [...properties.map(property => property.name), ...(sourcePicker ? ['optionsSource'] : [])]
+    expect(covered.toSorted(), field.id).toEqual(keys)
   }
 
   await page.getByRole('button', { name: 'Add Scale', exact: true }).press('Enter')
@@ -2623,7 +2626,7 @@ async function checkAddressField(page: Page, saved: Locator, remote: ReturnType<
   await page.getByRole('tab', { name: 'Field options', exact: true }).click()
   const initial = await savedEditorDraft(remote)
   const field = Object.values(initial.schema.nodes).find(node => node.type === 'core-fields/address') ?? expect.unreachable()
-  expect(field).toMatchObject({ sensitive: true, props: { countries: [] } })
+  expect(field).toMatchObject({ sensitive: true, props: { countries: [], useAddressOptions: true } })
   const fixed = page.getByRole('combobox', { name: 'Fixed country', exact: true })
   await fixed.press('Enter')
   const turkey = /T(?:ü|u)rk(?:iye|ey)/iu
@@ -2633,7 +2636,7 @@ async function checkAddressField(page: Page, saved: Locator, remote: ReturnType<
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[field.id]?.props).toMatchObject({ country: 'TR' })
   await page.getByRole('tab', { name: 'Preview', exact: true }).click()
   const preview = page.getByRole('tabpanel', { name: 'Preview', exact: true })
-  const country = preview.getByRole('combobox', { name: 'Address country', exact: true })
+  const country = preview.getByRole('combobox', { name: 'Country or territory', exact: true })
   await browserExpect(country).toHaveCount(0)
   await browserExpect(preview.getByRole('textbox', { name: 'District', exact: true })).toBeVisible()
   await page.getByRole('tab', { name: 'Design', exact: true }).click()
@@ -2647,7 +2650,7 @@ async function checkAddressField(page: Page, saved: Locator, remote: ReturnType<
   await allowed.fill('T')
   await page.getByRole('option', { name: turkey }).click()
   await apply.click()
-  const expected = { countries: ['US', 'TR'] }
+  const expected = { countries: ['US', 'TR'], useAddressOptions: true }
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[field.id]?.props).toEqual(expected)
   const drafted = await savedEditorDraft(remote)
   expect(await remote.publishDraft({ expectedDraftRev: Number(drafted.rev) }, 'regional-address', AbortSignal.timeout(10_000)))
@@ -2674,7 +2677,11 @@ async function checkAddressField(page: Page, saved: Locator, remote: ReturnType<
   await browserExpect(street).toHaveValue('')
   await street.fill('12 Example Road')
   await preview.getByRole('textbox', { name: 'City', exact: true }).fill('Example City')
-  await preview.getByRole('textbox', { name: 'State', exact: true }).fill('NY')
+  const state = preview.getByRole('combobox', { name: 'State', exact: true })
+  await state.fill('New York')
+  await state.press('ArrowDown')
+  await state.press('Enter')
+  await browserExpect(state).toHaveValue('New York')
   await preview.getByRole('textbox', { name: 'ZIP code', exact: true }).fill('12345-1234')
   expect(await preview.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   await submit.click()
