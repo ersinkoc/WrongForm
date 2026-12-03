@@ -24,12 +24,10 @@ async function readArchive(bytes: Uint8Array<ArrayBuffer>) {
   const size16 = (offset: number) => view.getUint16(offset, true)
   const size32 = (offset: number) => view.getUint32(offset, true)
   const size64 = (offset: number) => Number(view.getBigUint64(offset, true))
-  expect(size32(bytes.length - 22)).toBe(0x06054b50)
-  expect(size32(bytes.length - 42)).toBe(0x07064b50)
-  const directoryEnd = size64(bytes.length - 34)
-  expect(size32(directoryEnd)).toBe(0x06064b50)
-  const count = size64(directoryEnd + 32)
-  let header = size64(directoryEnd + 48)
+  const directoryEnd = bytes.length - 22
+  expect(size32(directoryEnd)).toBe(0x06054b50)
+  const count = size16(directoryEnd + 10)
+  let header = size32(directoryEnd + 16)
   const files = []
   for (let index = 0; index < count; index++) {
     expect(size32(header)).toBe(0x02014b50)
@@ -37,13 +35,15 @@ async function readArchive(bytes: Uint8Array<ArrayBuffer>) {
     const nameStart = header + 46
     const extra = nameStart + nameSize
     const name = decoder.decode(bytes.subarray(nameStart, extra))
-    expect(size16(extra)).toBe(1)
-    const originalSize = size64(extra + 4)
-    const compressedSize = size64(extra + 12)
-    const local = size64(extra + 20)
+    expect(size16(header + 30)).toBe(0)
+    const originalSize = size32(header + 24)
+    const compressedSize = size32(header + 20)
+    const local = size32(header + 42)
     const start = local + 30 + size16(local + 26) + size16(local + 28)
     expect(size32(local)).toBe(0x04034b50)
     expect(size32(start + compressedSize)).toBe(0x08074b50)
+    expect(size64(start + compressedSize + 8)).toBe(compressedSize)
+    expect(size64(start + compressedSize + 16)).toBe(originalSize)
     const compressed = bytes.slice(start, start + compressedSize)
     const text = size16(header + 10) === 8
       ? await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()
@@ -70,7 +70,7 @@ async function withArchive(verify: (zip: ExportFormatDef, deflateRaw: ExportDefl
   } finally { await kernel.stop() }
 }
 
-test('streams the CSV and attachments with ZIP64 sizes, UTF-8 filenames and matching CRC', () => withArchive(async zip => {
+test('streams CSV and attachments with 64-bit descriptors and a compact directory', () => withArchive(async zip => {
   const bytes = await collect(out => zip.write({
     columns: [{ key: 'name', label: { en: 'Name', tr: 'Ad' } }],
     locale: 'tr',
@@ -86,6 +86,23 @@ test('streams the CSV and attachments with ZIP64 sizes, UTF-8 filenames and matc
     { name: 'attachments/1-Örnek.txt', text: '123456789', crc: 0xcbf43926 },
     { name: 'attachments/2-Part_notes.txt', text: '', crc: 0 },
   ])
+}))
+
+test('writes a ZIP64 end record when the entry count reaches the 16-bit sentinel', { timeout: 20_000 }, () => withArchive(async (_, deflateRaw) => {
+  const fileCount = 0xffff
+  async function* empty(): AsyncGenerator<Uint8Array> {}
+  async function* entries(): AsyncGenerator<ZipEntry> {
+    for (let index = 0; index < fileCount; index++) yield { name: `row-${index}.txt`, body: empty() }
+  }
+  let footer: Uint8Array | undefined
+  const target = new WritableStream<Uint8Array>({ write(chunk) { footer = chunk } })
+  await writeZip(entries(), target, deflateRaw)
+  const bytes = footer ?? expect.unreachable('Missing archive end records')
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  expect(view.getUint32(0, true)).toBe(0x06064b50)
+  expect(view.getBigUint64(32, true)).toBe(BigInt(fileCount))
+  expect(view.getUint32(56, true)).toBe(0x07064b50)
+  expect(view.getUint16(86, true)).toBe(fileCount)
 }))
 
 async function* contents(): AsyncGenerator<Uint8Array> {

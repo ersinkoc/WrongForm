@@ -199,7 +199,7 @@ interface ExportFormatDef {
 - Kolonlar: sabit meta kolonları + her alan tipinin `export.columns` (ör. adres → 5 kolon, matrix → satır başına kolon); repeat'ler için iki seçenek: "her öğe ayrı satır" veya "ayrı sayfa/ayrı dosya" (XLSX'te ayrı sayfa, CSV'de ayrı dosya + ZIP).
 - CSV: RFC 4180 ve UTF-8, isteğe bağlı `options.bom`. Boşluklardan sonraki ilk karakter `=`, `+`, `-` veya `@` ise metin hücresinin başına `'` eklenir. Sayı değerleri sayı olarak yazılır.
 - JSON: `{ columns: [{ key, label }], rows: [...] }`. Satır yalnız seçilen anahtarları içerir ve eksik değer `null` taşır. Başlıklar seçilen dil, birincil dil, İngilizce ve kolon anahtarı sırasıyla çözülür. Bkz. [ADR 0428](../../adr/0428-streamed-export-formats.md).
-- XLSX: kendi minimal OOXML yazıcımız, paylaşılan metinler, tarih ve sayı biçimleri, birden çok sayfa. ZIP kapsayıcı kayıtları kendi yazıcımızdan, Deflate akışı `ctx.exports.deflateRaw` cephesinden gelir. Bkz. [ADR 0429](../../adr/0429-streamed-zip-archive.md).
+- XLSX: kendi minimal OOXML yazıcımız, paylaşılan metinler, tarih ve sayı biçimleri, birden çok sayfa. ZIP kapsayıcı kayıtları kendi yazıcımızdan, Deflate akışı `ctx.exports.deflateRaw` cephesinden gelir. Küçük merkez dizin klasik alan genişliğini kullanır. Bkz. [ADR 0429](../../adr/0429-streamed-zip-archive.md), [ADR 0430](../../adr/0430-compact-zip-directory.md).
 - Akış (streaming): satırlar 1.000'lik sayfalarla okunur; bellek kullanımı satır sayısından bağımsız.
 - Büyük export'lar iş olarak çalışır, sonuç `files` (`owner_type = 'export'`, 7 gün), hazır olunca uygulama içi bildirim + e-posta. `export.row` hook'u.
 - Zamanlanmış export: `exports.schedule = { cron, recipients, format, query }`.
@@ -1346,10 +1346,25 @@ interface ThemeTokens {
 
 ### P3-T10b2 — Çok sayfalı XLSX ve repeat tabloları
 - [ ] Durum
-- Bağımlılık: P3-T10b1
+- Bağımlılık: P3-T10b2a, P3-T10b2b
 - Referans: §2.9
 - Dosyalar: `plugins/exports-core/src/{xlsx,xlsx-writer/*}.ts`, SDK sayfa sözleşmesi ve LibreOffice doğrulaması
 - Kabul kriterleri: Tipli hücreler, tarihler ve repeat tabloları çalışma kitabında açılır. ZIP içindeki repeat CSV'leri ayrı dosyadır. 500.000 satır 200 MB RSS bütçesinde yazılır.
+
+### P3-T10b2a — Elektronik tablo okuyucularına uyumlu ZIP dizini
+- [x] Durum
+- Bağımlılık: P3-T10b1
+- Referans: §2.9, ADR 0430
+- Dosyalar: `plugins/exports-core/src/zip-writer.ts`, arşiv uygunluk testleri
+- Kabul kriterleri: Küçük arşiv merkez dizininde standart uzunluk ve konumlar kullanılır. 65.535 dosyalı arşiv ZIP64 bitiş kaydı taşır. LibreOffice, aynı akışlı ZIP yazıcısının örnek OOXML paketini açar.
+- Doğrulama: LibreOffice 7.4 güncel yazıcının paketinden `Çağrı` ve `17` hücrelerini okudu. Python 65.535 dosyalı arşivi ve Info-ZIP 500.000 satırlık CSV arşivini doğruladı. `pnpm verify --maxWorkers=2` 2019 başarılı, 222 isteğe bağlı test atlandı.
+
+### P3-T10b2b — Akışlı çalışma kitabı ve repeat çıktıları
+- [ ] Durum
+- Bağımlılık: P3-T10b2a
+- Referans: §2.9 ve ADR 0430
+- Dosyalar: `plugins/exports-core/src/{xlsx,zip,xlsx-writer/*}.ts`, SDK ve LibreOffice doğrulaması
+- Kabul kriterleri: Sıralı sayfalar, yerelleştirilmiş başlıklar, tarih, sayı ve metin türleri korunur. Repeat tabloları XLSX sayfası ve ZIP içindeki CSV olarak çıkar. 500.000 satır 200 MB RSS bütçesinde yazılır.
 
 ### P3-T10c — Yetkili dışa aktarma işleri ve arayüzü
 - [ ] Durum

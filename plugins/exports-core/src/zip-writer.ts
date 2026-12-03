@@ -20,6 +20,7 @@ const descriptorAndUtf8 = 0x0808
 const dosDate1980 = 0x21
 const max16 = 0xffff
 const max32 = 0xffffffff
+const wide32 = BigInt(max32)
 const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   let crc = value
   for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1
@@ -55,8 +56,14 @@ function dataDescriptor(file: FileRecord): Uint8Array {
   return bytes
 }
 
+function field32(value: bigint): number {
+  return value >= wide32 ? max32 : Number(value)
+}
+
 function directoryRecord(file: FileRecord): Uint8Array {
-  const bytes = new Uint8Array(46 + file.name.length + 28)
+  const wideValues = [file.size, file.compressedSize, file.offset].filter(value => value >= wide32)
+  const extraLength = wideValues.length > 0 ? 4 + 8 * wideValues.length : 0
+  const bytes = new Uint8Array(46 + file.name.length + extraLength)
   const view = new DataView(bytes.buffer)
   view.setUint32(0, 0x02014b50, true)
   view.setUint16(4, zip64Version, true)
@@ -65,44 +72,46 @@ function directoryRecord(file: FileRecord): Uint8Array {
   view.setUint16(10, file.method, true)
   view.setUint16(14, dosDate1980, true)
   view.setUint32(16, file.crc, true)
-  view.setUint32(20, max32, true)
-  view.setUint32(24, max32, true)
+  view.setUint32(20, field32(file.compressedSize), true)
+  view.setUint32(24, field32(file.size), true)
   view.setUint16(28, file.name.length, true)
-  view.setUint16(30, 28, true)
-  view.setUint32(42, max32, true)
+  view.setUint16(30, extraLength, true)
+  view.setUint32(42, field32(file.offset), true)
   bytes.set(file.name, 46)
-  const extra = 46 + file.name.length
-  view.setUint16(extra, 1, true)
-  view.setUint16(extra + 2, 24, true)
-  view.setBigUint64(extra + 4, file.size, true)
-  view.setBigUint64(extra + 12, file.compressedSize, true)
-  view.setBigUint64(extra + 20, file.offset, true)
+  if (extraLength > 0) {
+    const extra = 46 + file.name.length
+    view.setUint16(extra, 1, true)
+    view.setUint16(extra + 2, extraLength - 4, true)
+    wideValues.forEach((value, index) => view.setBigUint64(extra + 4 + index * 8, value, true))
+  }
   return bytes
 }
 
 function archiveEnd(directoryOffset: bigint, directorySize: bigint, files: number): Uint8Array {
-  const bytes = new Uint8Array(56 + 20 + 22)
+  const needsZip64 = files >= max16 || directoryOffset >= wide32 || directorySize >= wide32
+  const end = needsZip64 ? 56 + 20 : 0
+  const bytes = new Uint8Array(end + 22)
   const view = new DataView(bytes.buffer)
-  view.setUint32(0, 0x06064b50, true)
-  view.setBigUint64(4, 44n, true)
-  view.setUint16(12, zip64Version, true)
-  view.setUint16(14, zip64Version, true)
-  view.setBigUint64(24, BigInt(files), true)
-  view.setBigUint64(32, BigInt(files), true)
-  view.setBigUint64(40, directorySize, true)
-  view.setBigUint64(48, directoryOffset, true)
+  if (needsZip64) {
+    view.setUint32(0, 0x06064b50, true)
+    view.setBigUint64(4, 44n, true)
+    view.setUint16(12, zip64Version, true)
+    view.setUint16(14, zip64Version, true)
+    view.setBigUint64(24, BigInt(files), true)
+    view.setBigUint64(32, BigInt(files), true)
+    view.setBigUint64(40, directorySize, true)
+    view.setBigUint64(48, directoryOffset, true)
 
-  const locator = 56
-  view.setUint32(locator, 0x07064b50, true)
-  view.setBigUint64(locator + 8, directoryOffset + directorySize, true)
-  view.setUint32(locator + 16, 1, true)
-
-  const end = locator + 20
+    const locator = 56
+    view.setUint32(locator, 0x07064b50, true)
+    view.setBigUint64(locator + 8, directoryOffset + directorySize, true)
+    view.setUint32(locator + 16, 1, true)
+  }
   view.setUint32(end, 0x06054b50, true)
-  view.setUint16(end + 8, max16, true)
-  view.setUint16(end + 10, max16, true)
-  view.setUint32(end + 12, max32, true)
-  view.setUint32(end + 16, max32, true)
+  view.setUint16(end + 8, Math.min(files, max16), true)
+  view.setUint16(end + 10, Math.min(files, max16), true)
+  view.setUint32(end + 12, field32(directorySize), true)
+  view.setUint32(end + 16, field32(directoryOffset), true)
   return bytes
 }
 
