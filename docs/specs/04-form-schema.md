@@ -236,7 +236,7 @@ interface Option { value: string; label: Text; description?: Text; image?: strin
 
 Yayımlanan eklenti seçenek kaynağı, alan yoluna bağlı bir sunucu katkısıdır. Yayın kilidi katkının sahibi olan eklentiyi içerir. Bkz. [ADR 0329](../adr/0329-respondent-data-source-api.md).
 
-Dataset kaynağı `select`, `radio`, `checkboxes` ve `multiselect` alanlarında kullanılabilir. Açılır liste aramayı kendi girişinde gösterir. Diğer seçenekli denetimler kendi arama girişini sunar. Statik seçenekli alanlar önceki ayarlarıyla çalışır. [ADR 0415](../adr/0415-dataset-option-search.md).
+Dataset kaynağı `select`, `radio`, `checkboxes` ve `multiselect` alanlarında kullanılabilir. Açılır liste veri seti kaynağında aramayı kendi girişinde gösterir. Tasarım görünümünde veri seti bağlantısı alanın yer tutucusunda görünür. Diğer seçenekli denetimler kendi arama girişini sunar. Statik seçenekli alanlar önceki ayarlarıyla çalışır. [ADR 0415](../adr/0415-dataset-option-search.md).
 
 Dataset `filter` ifadesinde `$row.<kolon>` kullanılır. Dinamik seçenek kaynağı değiştiğinde mevcut değer yeni listede yoksa değer temizlenir ve kullanıcıya bildirilir.
 

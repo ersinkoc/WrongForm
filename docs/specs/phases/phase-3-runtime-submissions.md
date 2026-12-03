@@ -1787,7 +1787,7 @@ interface ThemeTokens {
 - Tasarım: Yanıt ayarları HTTP(S) kaynaklarını satır başına kabul eder, normalleştirir ve en fazla 16 farklı kaynak kaydeder. Paylaş paneli, açık genel bağlantı için üç görünümün yapıştırılabilir HTML kodunu üretir. İzinler taslağa yazılır ve sonraki yayımla uygulamaya geçer. [Kullanım kılavuzu](../../../apps/docs/content/form-embedding.md).
 
 ### P3-T16 — Dataset'ler ve veri kaynağı uçları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T16a, P3-T16b, P3-T16c, P3-T16d
 - Referans: §2.15
 - Dosyalar: `apps/server/src/services/datasets/*`, `apps/admin/src/pages/datasets/*`, `plugins/core-fields` (optionsSource entegrasyonu)
@@ -1872,7 +1872,7 @@ interface ThemeTokens {
 - Doğrulama: Chromium geç kalan isteği iptal etti. Yerel Docker formu klavye ve dokunmayı, ülke filtresini, seçimin aramada korunmasını ve gönderimin kaydedilmesini sınadı. 390 ve 1440 pikselde axe ihlali görülmedi. Yeni ve önceki form düzenleyicileri açıldı.
 
 ### P3-T16d — Dataset yönetimi ve form düzenleyicide seçim
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T16d1, P3-T16d2, P3-T16d3
 - Referans: §2.15
 - Dosyalar: kuruluş dataset ekranı, SDK, form editörü ve gerçek Chromium testi
@@ -1895,7 +1895,7 @@ interface ThemeTokens {
 - Doğrulama: Chromium, aynı dosyanın tekrar anahtarını ve etkin sürümden devam sayfasını sınadı. Canlı Docker uygulaması hatalı satırı reddetti, CSV ile sürüm 1 ve JSON upsert ile sürüm 2 oluşturdu. 390 ve 1440 pikselde axe ihlali görülmedi.
 
 ### P3-T16d3 — Form düzenleyicide veri kaynağı seçimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T16d3a, P3-T16d3b
 - Referans: §2.15, `04 §6.2`, `07 §4.6`, ADR 0416
 - Dosyalar: form düzenleyici alan seçenekleri, yayın denetimi ve gerçek tarayıcı testi
@@ -1910,11 +1910,12 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL, aynı anahtarlı yabancı veri setini, uyumsuz değer ve etiket kolonlarını ve arşivlenmiş kaynağı reddetti. Etkin kaynakla yayın oluşturuldu.
 
 ### P3-T16d3b — Seçenek kaynak seçicisi ve canlı yayın
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T16d3a
 - Referans: §2.15, `04 §6.2`, ADR 0416
 - Dosyalar: kuruluş düzenleyicisi, builder-react seçenek paneli ve Chromium
 - Kabul kriterleri: Kullanıcı özel anahtar yazmadan veri setini ve uyumlu sütunları seçer. Statik seçeneklerine geri dönebilir. Düzenleyiciden yayımlanan form gerçek kaynakla yanıt kaydeder.
+- Doğrulama: Chromium, uyumlu kolon listesini ve statik seçenekleri geri getirmeyi sınadı. Canlı düzenleyici JSON ile güncellenen veri setini seçip formu yayımladı. Mobil form güncel etiketi buldu ve yanıtı kaydetti.
 
 ### P3-T17 — GDPR talepleri ve retention
 - [ ] Durum

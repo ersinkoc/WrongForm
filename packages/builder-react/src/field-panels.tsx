@@ -8,6 +8,8 @@ import type { ReactNode } from 'react'
 import { DraggableField } from './canvas.js'
 import type { BuilderMediaLibrary } from './media-picker.js'
 import { FieldOptions } from './field-options.js'
+import { DatasetBinding, datasetSource } from './dataset-binding.js'
+import type { DatasetLoader } from './dataset-binding.js'
 import { NodeSettings } from './node-settings.js'
 import { Outline } from './outline.js'
 import type { WfxReferenceProps } from './wfx-field.js'
@@ -134,7 +136,7 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, linkedBlock, references, highlightReference, planOptions, checkPrintLabel, save, media, t }: WfxReferenceProps & {
+export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, linkedBlock, references, highlightReference, planOptions, checkPrintLabel, save, media, loadDatasets, t }: WfxReferenceProps & {
   readonly node: Node | undefined
   readonly label: string
   readonly properties: readonly BuilderProperty[] | undefined
@@ -146,6 +148,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   readonly fieldData: FieldData | undefined
   readonly linkedBlock: ReactNode
   readonly media?: BuilderMediaLibrary
+  readonly loadDatasets?: DatasetLoader
   readonly planOptions: (props: Node['props']) => { readonly ops: readonly Op[] } | { readonly error: string }
   readonly checkPrintLabel: (value: string) => boolean
   readonly save: (ops: readonly Op[], label: string) => void
@@ -179,11 +182,19 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
     </div>
     <NodeSettings key={`settings/${node.id}`} node={node} locale={locale} checkPrintLabel={checkPrintLabel} save={save} t={t} />
   </div>
-  const options = properties?.length && definition
-    ? <FieldOptions node={node} properties={properties} definition={definition} locale={locale} fieldData={fieldData}
+  const source = datasetSource(node.props)
+  const dataset = loadDatasets && node.kind === 'field' && properties?.some(property => property.kind === 'choices')
+    ? <DatasetBinding key={JSON.stringify(source ?? null)} node={node} load={loadDatasets} planOptions={planOptions}
+      save={save} locale={locale} references={references} highlightReference={highlightReference} t={t} />
+    : null
+  const editProperties = source?.kind === 'dataset'
+    ? properties?.filter(property => property.kind !== 'choices' && property.name !== 'searchable') : properties
+  const controls = editProperties?.length && definition
+    ? <FieldOptions node={node} properties={editProperties} definition={definition} locale={locale} fieldData={fieldData}
       references={references} highlightReference={highlightReference}
       planOptions={planOptions} save={save} {...(media && { media })} t={t} />
     : null
+  const options = dataset || controls ? <div className="grid min-w-0 gap-4">{dataset}{controls}</div> : null
   return options || validation || logic ? <Tabs.Root key={node.id} defaultValue="general">
     <Tabs.List aria-label={t('builder.inspector')} className={styles.toolTabs}>
       <Tabs.Trigger value="general">{t('builder.general')}</Tabs.Trigger>

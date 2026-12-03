@@ -92,6 +92,9 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   const requestAiChat = useCallback<NonNullable<BuilderProps['requestAiChat']>>(
     (input, signal) => client.chatAboutForm(id, input, signal), [client, id],
   )
+  const loadDatasets = useCallback<NonNullable<BuilderProps['loadDatasets']>>(
+    signal => collectPages((cursor, request) => client.datasets(false, cursor, request), signal), [client],
+  )
   const loadBlocks = useCallback(async (signal: AbortSignal) => workspaceId ? (await client.builderCatalog(workspaceId, signal)).blocks ?? [] : [], [client, workspaceId])
   if (state.kind === 'error' && !(state.error instanceof WrongformApiError)) return <EditorRecovery formId={id} error={state.error} />
   if (state.kind !== 'ready') return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6">
@@ -112,6 +115,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
     blockLibrary={{ load: loadBlocks, ...(canSaveBlocks && { create: client.createBlock, updateVersion: client.updateBlockVersion }) }}
     media={media} scenarioScope={scenarioScope}
     {...(canEdit && (canListMembers || canListRoles) && { loadNotificationDirectory })}
+    {...(canEdit && tenantPermissions.includes('datasets:manage') && { loadDatasets })}
     {...(canEdit && tenantPermissions.includes('ai:use') && { requestAiEdit })}
     {...(canRead && tenantPermissions.includes('ai:use') && { requestAiChat })}
     {...(tenantPermissions.includes('tenant:read') && { aiSettingsHref: '/admin/settings/ai' })}

@@ -21,6 +21,7 @@ import { useFormComments } from './comments/use-comment-data.js'
 import { DraftCheck } from './draft-check.js'
 import { FieldDataKey } from './field-key.js'
 import { FieldActions, Inspector, Tools } from './field-panels.js'
+import type { DatasetLoader } from './dataset-binding.js'
 import type { FieldAction } from './field-panels.js'
 import type { FieldSpan } from './field-resize.js'
 import { FieldTypeSettings } from './field-type.js'
@@ -55,6 +56,7 @@ export interface BuilderProps {
   readonly blockLibrary?: BlockLibraryConnection
   readonly media?: BuilderMediaLibrary
   readonly loadNotificationDirectory?: NotificationDirectoryLoader
+  readonly loadDatasets?: DatasetLoader
   readonly scenarioScope?: string
   readonly canEdit: boolean
   readonly requestAiEdit?: RequestAiEdit
@@ -112,7 +114,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -544,7 +546,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     references={() => ruleReferences(store.getSnapshot().schema, selected?.id, engineRegistry)} highlightReference={setReferencedField}
     planOptions={props => selected && definition ? planNodeProperties(store.getSnapshot().schema, selected.id, props, definition, engineRegistry) : { error: 'props' }}
     checkPrintLabel={value => selected ? checkPrintLabel(selected.id, localeOfForm, value) : false}
-    save={save} {...(media && { media })} t={t} />
+    save={save} {...(media && { media })} {...(loadDatasets && { loadDatasets })} t={t} />
   const actions = (compact: boolean) => <FieldActions enabled={edit && Boolean(selected)} act={actOnField} t={t}
     focusAfterRemove={() => (compact ? drawerClose.current : inspectorTitle.current)?.focus()} />
   const pageStrip = { pages: schema.pages, selected: pageId, locale: localeOfForm, choose: choosePage, t }

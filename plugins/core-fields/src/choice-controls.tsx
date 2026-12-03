@@ -116,12 +116,13 @@ export function MultiSelectControl(field: FieldRendererProps<MultipleChoiceProps
 export function SelectControl(field: FieldRendererProps<SelectProps, string>) {
   const { ids, props, state, locale, t } = field
   const options = currentChoices(field)
-  const searchDataset = props.optionsSource?.kind === 'dataset' ? field.searchDatasetOptions : undefined
+  const dataset = props.optionsSource?.kind === 'dataset'
+  const searchDataset = dataset ? field.searchDatasetOptions : undefined
   const editable = field.mode === 'fill' && state.enabled && !state.readonly
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const value = field.value ?? ''
-  const placeholder = field.placeholder ?? t(searchDataset ? 'form.searchOptions' : 'form.chooseOption')
+  const placeholder = field.placeholder ?? t(searchDataset ? 'form.searchOptions' : dataset ? 'form.datasetOptions' : 'form.chooseOption')
   const control = {
     ...field.control, id: ids.input, 'aria-labelledby': ids.label,
     onBlur: () => { if (editable) field.onBlur() },

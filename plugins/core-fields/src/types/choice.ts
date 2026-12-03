@@ -19,7 +19,7 @@ export const staticOptions = staticChoiceList(defaultChoices)
 
 export const choiceSourceProps = {
   optionsSource: choiceSourceSchema.exactOptional(),
-  optionsFilter: v.string().exactOptional(),
+  optionsFilter: v.string().meta({ 'x-wrongform-ui': 'expression' }).exactOptional(),
 }
 
 type ChoiceSource = v.infer<typeof choiceSourceSchema>
