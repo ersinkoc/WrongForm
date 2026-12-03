@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { themeAttributes, themeOptionsSchema } from '@wrongform/ui'
+import { installScopedThemeCss, themeAttributes, themeOptionsSchema } from '@wrongform/ui'
 import type { ThemeOptions } from '@wrongform/ui'
 
 const layoutOptions = v.object({
@@ -56,7 +56,10 @@ export function installRuntimeTheme(theme: Readonly<Record<string, unknown>>, ro
     root.style.setProperty(name, value)
     return [name, before, priority] as const
   })
+  const removeCss = typeof theme.customCss === 'string' && theme.customCss
+    ? installScopedThemeCss(theme.customCss, root.ownerDocument) : undefined
   return () => {
+    removeCss?.()
     for (const [name, value] of previousAttributes) {
       if (value === null) root.removeAttribute(name)
       else root.setAttribute(name, value)

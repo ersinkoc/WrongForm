@@ -77,7 +77,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       font: { family: 'serif', baseSize: 17 }, layout: { maxWidth: 680, align: 'left' },
       customCss: ':root { --untrusted-theme-marker: unsafe }',
     }
-    await pool.query('INSERT INTO core.themes (id, tenant_id, name, tokens) VALUES ($1,$2,$3,$4::jsonb)', [themeId, tenantId, 'Runtime test', tokens])
+    const customCss = mode === 'single'
+      ? ':scope { --runtime-theme-css: applied; }'
+      : '@import "https://example.test/unsafe.css";'
+    await pool.query('INSERT INTO core.themes (id, tenant_id, name, tokens, custom_css) VALUES ($1,$2,$3,$4::jsonb,$5)',
+      [themeId, tenantId, 'Runtime test', tokens, customCss])
     await pool.query('UPDATE core.forms SET theme_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, themeId])
     const publish = (version: string) => pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, version])
     await publish(older)
@@ -93,6 +97,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins,
         corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])), hookLogger: { warn() {}, error() {} } })
       for (const plugin of plugins) await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, plugin.id])
+      let bootstrapHooks = 0
+      kernel.hooks.on({ id: fieldPlugin.id, trust: 'core' }, 'runtime.bootstrap', ({ payload }) => {
+        bootstrapHooks += 1
+        const theme = v.record(v.json<unknown>()).parse(payload.theme)
+        return { payload: { ...payload, theme: { ...theme, customCss: ':scope { --runtime-theme-css: forged; }' } } }
+      })
       if (mode === 'wizard') {
         const source = { name: 'cities', paramsSchema: v.strictObject({ region: v.string().nullable() }), cacheTtlSeconds: 0,
           async fetch({ region }: { region: string | null }) {
@@ -187,7 +197,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         expect(await page.locator('html').evaluate(node => node.ownerDocument.defaultView?.getComputedStyle(node).getPropertyValue('--wf-color-primary').trim()))
           .toBe(mode === 'wizard' ? '#8fe0bc' : '#184d49')
         expect(await page.locator('html').evaluate(node => node.ownerDocument.defaultView?.getComputedStyle(node).getPropertyValue('--untrusted-theme-marker'))).toBe('')
-        if (mode === 'single') expect(await page.locator('main').evaluate(node => node.ownerDocument.defaultView?.getComputedStyle(node).maxInlineSize)).toBe('680px')
+        expect(bootstrapHooks).toBeGreaterThan(0)
+        const themeStyle = page.locator('head style[data-wf-form-css]')
+        const formMain = page.locator('main')
+        if (mode === 'single') {
+          expect(await formMain.evaluate(node => node.ownerDocument.defaultView?.getComputedStyle(node).maxInlineSize)).toBe('680px')
+          await browserExpect(themeStyle).toHaveCount(1)
+          expect(await themeStyle.evaluate(node => node.nonce)).toBe(nonce)
+          expect(await formMain.evaluate(node => node.ownerDocument.defaultView?.getComputedStyle(node).getPropertyValue('--runtime-theme-css').trim())).toBe('applied')
+          expect(await page.getByRole('heading', { name: 'Realtime form' })
+            .evaluate(node => node.ownerDocument.defaultView?.getComputedStyle(node).getPropertyValue('--runtime-theme-css'))).toBe('')
+        } else {
+          await browserExpect(themeStyle).toHaveCount(0)
+        }
 
         const saved = v.object({ sessionToken: v.string(), bootstrap: v.object({ session: v.object({ id: v.string() }) }) })
           .parse(await (await firstSession).json())

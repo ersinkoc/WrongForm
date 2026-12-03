@@ -1518,10 +1518,25 @@ interface ThemeTokens {
 
 ### P3-T13b — Tema kayıtları ve forma atama
 - [ ] Durum
-- Bağımlılık: P3-T13a
+- Bağımlılık: P3-T13b1, P3-T13b2
 - Referans: §2.12, `03 §5`
 - Dosyalar: tema tabloları, tema API'si ve runtime tema bileşimi
 - Kabul kriterleri: Tenant teması doğrulanır, forma atanır ve yayınlanan forma sunulur. Eski form ve tenant paletleri çalışır.
+
+### P3-T13b1 — Yayındaki formda güvenli tema stilini uygula
+- [x] Durum
+- Bağımlılık: P3-T13a
+- Referans: §2.3, §2.12, `07 §4.5`, ADR 0398
+- Dosyalar: doldurma bootstrap'ı, runtime tema uygulaması, `packages/ui/src/theme-runtime.ts` ve tarayıcı entegrasyonu
+- Kabul kriterleri: Atanmış temanın doğrulanan özel CSS'i nonce ile yalnız form alanına uygulanır. Eski paletler çalışır. Geçersiz CSS veya bir eklentinin tema gövdesine eklediği CSS kullanılmaz.
+- Doğrulama: PostgreSQL ve Chromium ile tek sayfa ve adımlı formlar sınandı. Geçerli stil nonce taşıdı. Belge başlığı, önceki palet ve geçersiz CSS senaryosu doğrulandı.
+
+### P3-T13b2 — Tema CRUD ve forma atama
+- [ ] Durum
+- Bağımlılık: P3-T13b1
+- Referans: §2.12, `03 §5`
+- Dosyalar: tema yönetim API'si, form atama yolu, gerekli migration ve PostgreSQL testleri
+- Kabul kriterleri: Tenant temasını düzenler ve yalnız kendi formuna atar. Forma tema ataması sonraki form açılışında görünür. Eski form sürümü verisi korunur.
 
 ### P3-T13c — Tema editörü ve canlı önizleme
 - [ ] Durum

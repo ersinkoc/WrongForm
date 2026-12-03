@@ -149,7 +149,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
     } }),
   }
   const headingControl = document.getElementById('wf-runtime-language')
-  return <main className="wf-respondent-form grid gap-5 px-4 py-8 sm:px-8 sm:py-12">
+  return <main className="wf-form wf-respondent-form grid gap-5 px-4 py-8 sm:px-8 sm:py-12">
     {headingControl ? createPortal(accepted ? null : languageControl, headingControl) : <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <h1 className="m-0 min-w-0 flex-1 basis-52 text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl">{title}</h1>
       {!accepted && languageControl}

@@ -39,3 +39,4 @@ export type { TableColumn, TableProps, TableVirtualization } from './components/
 export { LocalImagePreview } from './components/local-image-preview.js'
 export * from './icons/index.js'
 export { setNonce as setStyleNonce } from 'get-nonce'
+export { installScopedThemeCss } from './theme-runtime.js'

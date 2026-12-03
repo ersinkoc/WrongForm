@@ -5,12 +5,13 @@ import { respondentBootstrapSchema, runtimePresentationSchema } from '../../api/
 import type { RespondentDraft, RespondentVerified } from '../../api/schemas/respondent.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { pluginBundleUrl } from '../../http/import-map.js'
+import { sanitizeThemeCss } from '../themes/css-sanitizer.js'
 import type { PreparedRespondent } from './session-start.js'
 import { verifiedFieldValues } from './verification-fields.js'
 
 export async function respondentPresentation(database: DatabasePools, tenantId: string, formId: string) {
   const [row] = await database.withTenant(tenantId, tx => tx.query(`
-    SELECT t.settings, theme.tokens
+    SELECT t.settings, theme.tokens, theme.custom_css
     FROM core.forms f
     JOIN core.tenants t ON t.id = f.tenant_id AND t.status = 'active'
     LEFT JOIN core.themes theme ON theme.tenant_id = f.tenant_id AND theme.id = f.theme_id
@@ -20,7 +21,12 @@ export async function respondentPresentation(database: DatabasePools, tenantId: 
   const { timezone, branding } = storedTenantSettings.parse(row.settings)
   const { primary, primaryContrast } = branding
   const tokens = row.tokens === null ? {} : v.record(v.json<unknown>()).parse(row.tokens)
-  const theme = { ...(primary && { primary }), ...(primaryContrast && { primaryContrast }), ...tokens }
+  const theme: Record<string, unknown> = { ...(primary && { primary }), ...(primaryContrast && { primaryContrast }), ...tokens }
+  delete theme.customCss
+  if (typeof row.custom_css === 'string') {
+    const scoped = sanitizeThemeCss(row.custom_css)
+    if (scoped.success && scoped.css) theme.customCss = scoped.css
+  }
   return { theme, timezone }
 }
 
@@ -56,5 +62,9 @@ export async function createRespondentBootstrap({ link, form, session }: Prepare
     form: { id, title }, version: { id: versionId, version }, link: { id: link.id, kind: link.kind }, payload: bootstrap,
   }, { tenantId: link.tenantId, requestId })
   const presentation = runtimePresentationSchema.safeParse({ theme: payload.theme ?? theme, messages: payload.messages ?? {} })
-  return presentation.success ? { ...bootstrap, ...presentation.data } : bootstrap
+  if (!presentation.success) return bootstrap
+  const presentedTheme = { ...presentation.data.theme }
+  delete presentedTheme.customCss
+  if (typeof theme.customCss === 'string') presentedTheme.customCss = theme.customCss
+  return { ...bootstrap, theme: presentedTheme, messages: presentation.data.messages }
 }
