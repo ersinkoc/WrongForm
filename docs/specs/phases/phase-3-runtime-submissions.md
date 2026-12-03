@@ -1418,7 +1418,7 @@ interface ThemeTokens {
 - Doğrulama: Beş yayın ve tablo testi geçti. Düzenlenmiş repeat anahtarına rağmen eski öğeler paketlenmiş XLSX ve ZIP çıktılarında kendi yanıt kimlikleriyle okundu. `pnpm verify --maxWorkers=2` 2029 başarılı, 223 isteğe bağlı test atlandı.
 
 ### P3-T10c2 — Export işi, HTTP ve yönetim kontrolleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c2a, P3-T10c2b, P3-T10c2c
 - Referans: §2.9, `03`, `07 §4.6`
 - Kabul kriterleri: Yetkili iş sayfalı okur, özel dosyaya yazar, ilerlemeyi ve hazır durumu kullanıcıya gösterir. Gerçek yetki, izolasyon ve tekrar koşulları sınanır.
@@ -1485,7 +1485,7 @@ interface ThemeTokens {
 - Doğrulama: Paketlenmiş ZIP, PostgreSQL ve yerel özel depo üzerinde uygun tek eki aldı. Hassas, karantinadaki, farklı yanıta ait ve bozuk ekler sınandı. Etkin hook sadece seçilen sayısal kolonu aldı ve yanlış hücre sayısında özgün satır yazıldı. Gerçek demo kurulumu ve iş tekrar testi geçti. Üretim dağıtımında eklenti paketi ve manifest doğrulandı. `pnpm verify --maxWorkers=2` 2033 başarılı, 226 isteğe bağlı test atlandı.
 
 ### P3-T10c2c — Export uçları, bildirim ve gelen kutusu denetimleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c2c1, P3-T10c2c2, P3-T10c2c3
 - Referans: §2.9, `07 §4.6`
 - Dosyalar: API, JS SDK, yönetim kontrolleri ve tarayıcı senaryosu
@@ -1508,11 +1508,12 @@ interface ThemeTokens {
 - Doğrulama: Chromium seçili yanıt, biçim, ekler ve kolon seçenekleriyle iş oluşturdu. İşlenen yanıt ve hazır satır gösterildi, güncel indirme istendi ve dialog kapanınca odak geri döndü. İki gelen kutusu regresyonu geçti. Docker önizlemesinde çıktı tarayıcıdan indirildi ve iş bağlantısı 390 piksel mobil ekranda yeniden açıldı. Axe ihlali ve tarayıcı hatası görülmedi. `pnpm verify --maxWorkers=2` 2037 başarılı, 227 isteğe bağlı test atlandı.
 
 ### P3-T10c2c3 — Hazır çıktının bildirilmesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c2c2, P3-T11c
-- Referans: §2.9, `06 §6`
+- Referans: §2.9, `06 §6`, ADR 0442
 - Dosyalar: bildirim işleyicisi, uygulama bildirimi ve teslim senaryosu
 - Kabul kriterleri: Hazır çıktı ilgili kullanıcıya uygulamada ve yapılandırılmış e-posta kanalında bildirilir. Bildirim bağlantısı güncel yetkiyle çıktı geçmişini açar.
+- Doğrulama: Chromium hazır işin bağlantısı ve kapatma denetimini sınadı. Gerçek PostgreSQL, çift olayın tek e-posta denemesi oluşturduğunu, yetkisi kaldırılan kişinin ve API anahtarının e-posta almadığını doğruladı. Yapılandırılmamış SMTP işi kapattı. Docker ve Mailpit ile Türkçe e-posta, uygulama bildirimi ve aynı işin geçmiş bağlantısı açıldı. `notify-smtp` paket uygunluğu ve gerçek SMTP regresyonu geçti. `pnpm verify --maxWorkers=2` 2040 başarılı, 227 isteğe bağlı test atlandı.
 
 ### P3-T10c3 — Zamanlanmış export ve çıktı yaşam döngüsü
 - [ ] Durum

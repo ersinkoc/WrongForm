@@ -568,7 +568,7 @@ Yönlendirme varsayılan olarak en çok beş kez izlenir. `manual` ara cevabı d
 
 Sunucu bileşimi bir çekirdek eklentisinin `notifyChannels` katkısını `platformNotificationChannel` seçeneğinde `eklenti/kanal` tam adı ve ayar nesnesiyle seçebilir. Kernel açılışta katkının hazır olduğunu ve ayar şemasını doğrular. Her teslimde seçili katkı alıcı ve ayar şemalarını uygular. Sağlayıcı platform kapsamını ve iptal sinyalini alır. Dil belirtilmezse `en` kullanılır. Çağrı kanal belirtiyorsa aynı tam adı kullanır.
 
-Sunucuya SMTP ayarı verildiğinde varsayılan seçim `notify-smtp/email` katkısıdır. Eklenti SMTP bağlantısını ve `magic-link`, `invite` ve `form-link` metinlerini yönetir.
+Sunucuya SMTP ayarı verildiğinde varsayılan seçim `notify-smtp/email` katkısıdır. Eklenti SMTP bağlantısını ve `magic-link`, `invite` ve `form-link` metinlerini yönetir. 0.6.0 sürümü sunucuda hazırlanan `export-ready` içeriğini de taşır.
 
 Çekirdek `platformSmsChannel` seçimini aynı kanal sözleşmesiyle çözer ve platforma `platformSms` cephesini verir. Form telefon doğrulaması bu cepheyi kullanır. Eklentilerin `ctx.notify` cephesi platform e-posta seçimiyle çalışmayı sürdürür. Bkz. [ADR 0391](../adr/0391-sms-notification-channels.md).
 

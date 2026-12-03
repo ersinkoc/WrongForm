@@ -2,7 +2,7 @@ import { definePlugin } from '@wrongform/plugin-sdk'
 import { tenantSmtpConfig } from './src/config.js'
 
 export default definePlugin({
-  id: 'notify-smtp', version: '0.5.0', engine: '^0.0.0', trust: 'core', author: 'WrongForm', license: 'MIT',
+  id: 'notify-smtp', version: '0.6.0', engine: '^0.0.0', trust: 'core', author: 'WrongForm', license: 'MIT',
   displayName: { en: 'SMTP email', tr: 'SMTP e-postası' },
   description: { en: 'Send platform and form notifications by email.', tr: 'Platform ve form bildirimlerini e-postayla gönderir.' },
   contributes: ['notifyChannels'], permissions: [],

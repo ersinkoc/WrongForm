@@ -2,11 +2,11 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { createApiKeyToken, createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createApiKeyToken, createIdentitySessions, createWrongformKernel, emptySchema, eventEnvelopeSchema, EventProcessor, newId, runCoreMigrations, WfError } from '@wrongform/kernel'
 import {
-  createFileAccessRoutes, createHttpApp, createLocalStorage, createResponseExportJob, createResponseExportRoutes, createTenantAuthenticator, sessionCookies,
+  createFileAccessRoutes, createFormEmailRenderer, createHttpApp, createLocalStorage, createResponseExportJob, createResponseExportRoutes, createTenantAuthenticator, registerResponseExportNotice, sessionCookies,
 } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -82,6 +82,32 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.export_requested'", [tenantId])).toHaveLength(1)
       await job.handle({ tenantId, exportId: requested.id }, new AbortController().signal)
       expect(await (await request(status)).json()).toMatchObject({ status: 'ready', processedCount: 1, rowCount: 1 })
+      const outbox = kernel.events.outbox ?? expect.unreachable('Missing outbox')
+      const processor = new EventProcessor(outbox, kernel.events.consumers)
+      const render = await createFormEmailRenderer()
+      let mailAvailable = true
+      const send = vi.fn<Parameters<typeof registerResponseExportNotice>[0]['send']>(async () => {
+        if (!mailAvailable) throw new WfError('plugin.unavailable', 'No fixture email channel')
+      })
+      const notice = registerResponseExportNotice({ consumers: kernel.events.consumers, database, send, render, publicUrl: origin })
+      async function eventFor(id: string) {
+        const [row] = await pool.query(`SELECT payload FROM core.outbox
+          WHERE tenant_id = $1 AND type = 'export.completed' AND payload#>>'{subject,id}' = $2`, [tenantId, id])
+        return eventEnvelopeSchema.parse(row?.payload)
+      }
+      const finished = await eventFor(requested.id)
+      const replayNotice = () => outbox.transaction({ tenantId, actor: { kind: 'system' }, now: new Date(), requestId: 'fixture-notice' },
+        tx => tx.emit('export.completed', finished.data, { subject: finished.subject }))
+      await Promise.all([processor.consume(notice.id, finished), processor.consume(notice.id, finished)])
+      expect(send).toHaveBeenCalledOnce()
+      const email = send.mock.calls[0]?.[1]
+      expect(email).toMatchObject({ template: 'export-ready', to: 'editor@example.test', content: { subject: 'Realtime form · Export ready' } })
+      expect(email?.content?.text).toContain(`${origin}/admin/forms/${formId}/submissions?export=${requested.id}`)
+      expect(email?.content?.text).not.toContain('sig=')
+      mailAvailable = false
+      await processor.consume(notice.id, await replayNotice())
+      expect(send).toHaveBeenCalledTimes(2)
+      mailAvailable = true
       const link = fileLink.parse(await (await request(status + '/url')).json())
       expect(link.url).toMatch(/^\/api\/v1\/exports\//u)
       const good = await request(link.url)
@@ -97,6 +123,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       if (typeof stored?.file_id !== 'string') throw new Error('Missing fixture export file')
       expect((await request(`/files/${stored.file_id}${new URL(link.url, origin).search}`, {})).status).toBe(404)
       await grantRole(['submissions:read'])
+      await processor.consume(notice.id, await replayNotice())
+      expect(send).toHaveBeenCalledTimes(2)
       expect((await request(link.url)).status).toBe(403)
       await grantRole(everyExportPermission)
       await pool.query("UPDATE core.files SET expires_at = clock_timestamp() - interval '1 second' WHERE tenant_id = $1 AND id = $2", [tenantId, stored.file_id])
@@ -127,6 +155,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       const own = accepted.parse(await apiCreated.json())
       expect((await request(`/api/v1/exports/${own.id}`)).status).toBe(404)
       await job.handle({ tenantId, exportId: own.id }, new AbortController().signal)
+      await processor.consume(notice.id, await eventFor(own.id))
+      expect(send).toHaveBeenCalledTimes(2)
       const apiLink = fileLink.parse(await (await request(`/api/v1/exports/${own.id}/url`, apiHeaders)).json())
       expect(await (await request(apiLink.url, apiHeaders)).text()).toBe('1\r\n')
       await pool.query('UPDATE core.api_keys SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, apiId])

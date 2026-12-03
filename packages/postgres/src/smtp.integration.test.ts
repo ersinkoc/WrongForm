@@ -16,7 +16,7 @@ import { writeNotificationFixture } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const execute = promisify(execFile)
-const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.5.0', trust: 'core' } as const
+const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.6.0', trust: 'core' } as const
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
 const mailList = v.object({ messages: v.array(v.object({
   ID: v.string(), Subject: v.string(), To: v.array(v.object({ Address: v.string() })),

@@ -23,6 +23,7 @@ import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createDraftService } from './services/drafts/draft-service.js'
 import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFileAccessRoutes } from './services/files/file-access-routes.js'
+import { registerResponseExportNotice } from './services/exports/ready-notice.js'
 import { createResponseExportRoutes } from './services/exports/export-routes.js'
 import { createResponseExportJob } from './services/exports/response-job.js'
 import { registerResponseExportRequests, startResponseExportWorker } from './services/exports/response-worker.js'
@@ -275,6 +276,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
     registerResponseExportRequests(consumers, queue)
+    registerResponseExportNotice({ consumers, database, send: sendFormEmail, render: renderFormEmail, publicUrl: config.publicUrl })
     registerWebhookPlanning(consumers)
     registerWebhookOwnerNotices({ consumers, publicUrl: config.publicUrl, ...(platformNotify && { notify: platformNotify }) })
     signal?.throwIfAborted()

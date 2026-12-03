@@ -7,24 +7,28 @@ const publicUrl = v.string().max(2048).refine(value => {
   return parsed !== null && (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password
 }, 'Expected a public HTTP URL.')
 
-const fields = v.strictObject({
+const commonFields = {
   locale: v.string().min(1).max(64),
-  number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   formTitle: v.string().min(1).max(200),
   brand: v.strictObject({
     name: v.string().min(1).max(160),
     primary: v.string().regex(/^#(?:[\da-f]{3}|[\da-f]{6})$/iu).exactOptional(),
     logoUrl: publicUrl.exactOptional(),
   }),
+}
+const fields = v.strictObject({
+  ...commonFields,
+  number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   answers: v.array(v.strictObject({ label: v.string().max(160), value: v.string().max(512) })).max(100).exactOptional(),
 })
 const input = v.discriminatedUnion('template', [
   fields.extend({ template: v.literal('form-receipt') }),
   fields.extend({ template: v.literal('form-team'), inboxUrl: publicUrl }),
+  v.strictObject({ ...commonFields, template: v.literal('export-ready'), inboxUrl: publicUrl }),
 ])
 
 type FormEmailInput = v.infer<typeof input>
-const kinds = ['form-receipt', 'form-team'] as const
+const kinds = ['form-receipt', 'form-team', 'export-ready'] as const
 const languages = ['en', 'tr'] as const
 type Assets = { readonly subject: string; readonly text: string; readonly html: string }
 
@@ -48,8 +52,10 @@ export async function createFormEmailRenderer() {
     const language = message.locale.toLowerCase().split('-')[0] === 'tr' ? 'tr' : 'en'
     const source = assets.get(message.template + '.' + language)
     if (!source) throw new TypeError('The email template is unavailable')
-    const { brand, formTitle, number, answers = [] } = message
-    const data = { formTitle, number: String(number), inboxUrl: message.template === 'form-team' ? message.inboxUrl : '', brand: brand.name }
+    const { brand, formTitle } = message
+    const answers = message.template === 'export-ready' ? [] : message.answers ?? []
+    const data = { formTitle, number: 'number' in message ? String(message.number) : '',
+      inboxUrl: 'inboxUrl' in message ? message.inboxUrl : '', brand: brand.name }
     const escaped = Object.fromEntries(Object.entries(data).map(([key, text]) => [key, escapeHtml(text)]))
     const content = template(source.html, escaped)
     const logo = brand.logoUrl ? `<img src="${escapeHtml(brand.logoUrl)}" alt="" width="44" height="44" style="vertical-align:middle;border-radius:8px;margin-right:10px;">` : ''

@@ -1,0 +1,5 @@
+{{ brand }}
+
+Your response export for {{ formTitle }} is ready.
+
+View export: {{ inboxUrl }}

@@ -42,7 +42,7 @@ function emailContent(subject: string, intro: string, action: string, url: strin
 }
 
 function render(message: NotifyMessage<string>) {
-  if (message.template === 'form-receipt' || message.template === 'form-team') {
+  if (message.template === 'form-receipt' || message.template === 'form-team' || message.template === 'export-ready') {
     return preparedEmail.parse(message.content)
   }
   const turkish = message.locale.toLowerCase().split('-')[0] === 'tr'

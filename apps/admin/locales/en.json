@@ -256,6 +256,8 @@
   "export.processed": "{count, plural, one {# response processed} other {# responses processed}}",
   "export.rows": "{count, plural, one {# row} other {# rows}}",
   "export.createAgain": "You can create a new export.",
+  "export.readyNotice": "Export ready",
+  "export.view": "View export",
   "export.invalidColumns": "Some of the visible columns cannot be exported. Turn off visible columns or change the selection.",
   "inbox.title": "Responses",
   "inbox.all": "All statuses",

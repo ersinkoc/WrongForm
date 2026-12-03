@@ -13,6 +13,7 @@ interface ExportOptions {
   readonly ids?: readonly string[]
   readonly columns: readonly QueryField[]
   readonly selectedExport?: string
+  readonly onRequested?: (id: string) => void
 }
 
 const formatTitle = { csv: 'CSV', json: 'JSON', xlsx: 'XLSX', zip: 'ZIP' } as const
@@ -58,7 +59,7 @@ function useExportHistory(formId: string, cursor: string | null, revision: numbe
   return history
 }
 
-function ExportDialog({ formId, ids, filter, columns, selectedExport }: ExportOptions) {
+function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequested }: ExportOptions) {
   const { t } = useMessages()
   const client = useApi()
   const action = useAction()
@@ -89,6 +90,7 @@ function ExportDialog({ formId, ids, filter, columns, selectedExport }: ExportOp
     void action.run(async () => {
       const created = await client.createResponseExport(formId, input, makeKey([startNumber, input]))
       setFocusId(created.id)
+      onRequested?.(created.id)
       setStartNumber(number => number + 1)
       setCursors([null])
       setRevision(value => value + 1)

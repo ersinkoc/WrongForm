@@ -29,3 +29,13 @@ test('renders a team notification with an escaped inbox link and English fallbac
   expect(message.html).toContain('href="https:&#x2F;&#x2F;forms.example.test&#x2F;admin&#x2F;forms&#x2F;approvals&#x2F;submissions?a&#x3D;1&amp;b&#x3D;2"')
   expect(message.html).not.toContain('<img')
 })
+
+test('renders an export notice with a localized history link and no signed download', async () => {
+  const render = await createFormEmailRenderer()
+  const message = render({ template: 'export-ready', locale: 'tr-TR', formTitle: 'Talep & <ek>', brand: { name: 'Ekibim' },
+    inboxUrl: 'https://forms.example.test/admin/forms/form/submissions?export=fixture' })
+  expect(message.subject).toBe('Talep & <ek> · Dışa aktarma hazır')
+  expect(message.text).toContain('https://forms.example.test/admin/forms/form/submissions?export=fixture')
+  expect(message.html).toContain('Talep &amp; &lt;ek&gt;')
+  expect(message.html).not.toContain('sig=')
+})

@@ -101,12 +101,12 @@ test('renders a localized contact code including its leading zero', async () => 
   })
 })
 
-test('passes prepared form email content to SMTP and requires a single-line subject', async () => {
+test.each(['form-receipt', 'export-ready'])('passes prepared %s content to SMTP with a single-line subject', async template => {
   vi.clearAllMocks()
   const config = { url: 'smtp://mail.example.test', from: 'sender@example.test' }
   const context = { tenantId: 'tnt_fixture', signal: new AbortController().signal }
   const content = { subject: 'Yanıtınız alındı', text: 'Yanıt numarası: 3', html: '<p>Yanıt numarası: 3</p>' }
-  const message = { template: 'form-receipt', locale: 'tr-TR', data: {}, to: 'recipient@example.test', content }
+  const message = { template, locale: 'tr-TR', data: {}, to: 'recipient@example.test', content }
   await expect(smtpChannel.send({ ...message, content: { ...content, subject: 'Satır\r\nBaşlık' } }, config, context)).rejects.toThrow()
   expect(failure.send).not.toHaveBeenCalled()
   await expect(smtpChannel.send(message, config, context)).rejects.toThrow()

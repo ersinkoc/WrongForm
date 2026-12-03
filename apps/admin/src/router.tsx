@@ -22,6 +22,7 @@ export const formBuilderPattern = `${formDetailsPattern}/builder`
 export function formDetailsPath(formId: string) { return `${formsPath}/${encodeURIComponent(formId)}` }
 export function formSharePath(formId: string) { return `${formDetailsPath(formId)}?share=1` }
 export function formInboxPath(formId: string) { return `${formDetailsPath(formId)}/submissions` }
+export function formExportPath(formId: string, exportId: string) { return formInboxPath(formId) + '?' + new URLSearchParams({ export: exportId }) }
 export function formBuilderPath(formId: string) { return `${formDetailsPath(formId)}/builder` }
 export const platformHomePath = '/admin/platform'
 export const setupPath = '/admin/setup'

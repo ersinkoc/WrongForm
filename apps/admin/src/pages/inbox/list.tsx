@@ -9,6 +9,7 @@ import { PageHeading } from '../../page-heading.js'
 import { formDetailsPath, formInboxPattern, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { BulkActions } from './bulk.js'
 import { SubmissionDrawer } from './detail.js'
+import { ExportNotices } from './export-notices.js'
 import { ResponseExports } from './exports.js'
 import { FilterDialog } from './filter.js'
 import { NewResponses, useResponseNotices } from './live-responses.js'
@@ -60,6 +61,9 @@ function Inbox({ id, selectedExport, closeExport }: {
   const [baseline, setBaseline] = useState<number>()
   const [refreshVersion, setRefreshVersion] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
+  const [watchedExports, setWatchedExports] = useState<readonly string[]>([])
+  const watchExport = useCallback((id: string) => setWatchedExports(value => value.includes(id) ? value : [...value, id]), [])
+  const dismissExport = useCallback((id: string) => setWatchedExports(value => value.filter(previous => previous !== id)), [])
   const establishBaseline = useRef(true)
   const head = useResponseNotices(id, baseline !== undefined)
   const newResponses = baseline === undefined ? 0 : Math.max(0, head - baseline)
@@ -150,7 +154,7 @@ function Inbox({ id, selectedExport, closeExport }: {
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div ref={heading} tabIndex={-1} className={styles.heading}><PageHeading>{t('inbox.title')}</PageHeading></div>
         {catalog && canExport && <ResponseExports key={selectedExport ?? 'response-exports'} formId={id} columns={columns}
-          {...(filter && { filter })} {...(selectedExport && { selectedExport })} onClose={closeExport} />}
+          {...(filter && { filter })} {...(selectedExport && { selectedExport })} onClose={closeExport} onRequested={watchExport} />}
       </div>
     </header>
     <div className={`${styles.surface} grid min-w-0 gap-4 p-4 sm:p-5`}>
@@ -176,11 +180,12 @@ function Inbox({ id, selectedExport, closeExport }: {
       {views.kind === 'error' && <RequestError error={views.error} />}
       <RequestError error={selection.error} />
       <ResponsePage key={JSON.stringify([query, cursor, activeView, refreshVersion])} id={id} query={query} cursor={cursor} columns={columns}
-        savedViewId={activeView} onLoaded={announce} onOpen={open} pluginActions={bulkActions}
+        savedViewId={activeView} onLoaded={announce} onOpen={open} pluginActions={bulkActions} onExportRequested={watchExport}
         onRestoreFocus={() => heading.current?.focus()}
         onPrevious={cursors.length > 1 ? () => setCursors(current => current.slice(0, -1)) : undefined}
         onNext={next => setCursors(current => [...current, next])} onClear={filter ? clearFilter : undefined} />
     </div>
+    <ExportNotices formId={id} exportIds={watchedExports} onDismiss={dismissExport} />
     <NewResponses count={newResponses} refreshing={refreshing} onRefresh={refreshResponses} />
     <SubmissionDrawer item={selected} pluginActions={singleActions} onActionApplied={() => setRefreshVersion(current => current + 1)}
       onClose={() => setSelected(undefined)} onRestoreFocus={() => {
@@ -246,7 +251,7 @@ function ColumnMenu({ fields, columns, onChange }: {
 
 type OpenRow = (item: SubmissionListItem, trigger: HTMLButtonElement) => void
 
-function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear, onRestoreFocus, pluginActions }: {
+function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear, onRestoreFocus, pluginActions, onExportRequested }: {
   readonly id: string
   readonly query: Query
   readonly cursor: string | null
@@ -259,6 +264,7 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
   readonly onClear: (() => void) | undefined
   readonly onRestoreFocus: () => void
   readonly pluginActions: readonly InboxActionDescriptor[]
+  readonly onExportRequested: (id: string) => void
 }) {
   const { t, locale } = useMessages()
   const client = useApi()
@@ -350,7 +356,7 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
         </label>
         {selectedIds.length > 0 && <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium" role="status">{t('inbox.selectedCount', { count: selectedIds.length })}</span>
-          {canExport && <ResponseExports formId={id} ids={selectedIds} columns={columns} {...(query.filter && { filter: query.filter })} />}
+          {canExport && <ResponseExports formId={id} ids={selectedIds} columns={columns} onRequested={onExportRequested} {...(query.filter && { filter: query.filter })} />}
           {canEdit && <BulkActions form={state.value.form} ids={selectedIds} onRestoreFocus={onRestoreFocus} onApplied={result => {
             setApplied(result)
             setChecked(new Set())

@@ -256,6 +256,8 @@
   "export.processed": "{count} yanıt işlendi",
   "export.rows": "{count} satır",
   "export.createAgain": "Yeni bir çıktı oluşturabilirsin.",
+  "export.readyNotice": "Dışa aktarma hazır",
+  "export.view": "Çıktıyı aç",
   "export.invalidColumns": "Görünen kolonlardan bazıları dışa aktarılamıyor. Görünen kolon seçeneğini kapat veya seçimini değiştir.",
   "inbox.title": "Yanıtlar",
   "inbox.all": "Tüm durumlar",
