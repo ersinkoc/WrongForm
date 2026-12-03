@@ -13,6 +13,7 @@ import { loadForm } from '../forms/form-records.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
 import type { SubmissionQueryField } from './query-fields.js'
+import { readLatestSubmissionNumber } from './response-notices.js'
 import { currentSubmissionQueryCatalog } from './query-catalog.js'
 import { readSavedView, savedViewIdSchema } from './saved-views.js'
 import { serializeSubmissionSummary, submissionSummaryColumns, submissionSummaryRow } from './submission-record.js'
@@ -33,7 +34,7 @@ const versionJoin = `
   FROM core.submissions s
   JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id`
 const formScope = `
-  s.tenant_id = $1 AND s.form_id = $2 AND s.deleted_at IS NULL
+  s.tenant_id = $1 AND s.form_id = $2 AND s.number <= $4 AND s.deleted_at IS NULL
   AND EXISTS (
     SELECT 1 FROM core.forms f
     JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
@@ -92,9 +93,9 @@ function previewSql(columns: readonly QueryField[], catalog: QueryCatalog, bind:
   )`
 }
 
-async function readPage(tx: SqlExecutor, scope: { tenantId: string; formId: string; workspaceId: string },
+async function readPage(tx: SqlExecutor, scope: { tenantId: string; formId: string; workspaceId: string; latestNumber: number },
   view: { query: Query; catalog: QueryCatalog; after: string | null; limit: number }) {
-  const compiled = compileSubmissionQuery(view.query, view.catalog, [scope.tenantId, scope.formId, scope.workspaceId])
+  const compiled = compileSubmissionQuery(view.query, view.catalog, [scope.tenantId, scope.formId, scope.workspaceId, scope.latestNumber])
   const parameters = compiled.parameters
   function bind(value: SqlParameter) {
     parameters.push(value)
@@ -141,11 +142,13 @@ export function createSubmissionListRoute(kernel: InboxKernel): HttpRoute {
         const collection = `submissions/${id}/${hash.slice(0, 32)}`
         const { limit, after } = pagination(request, collection, submissionIdSchema)
         const { catalog, statuses } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId)
-        const rows = await readPage(tx, { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }, { query, catalog, after, limit })
+        const pageScope = { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }
+        const latestNumber = await readLatestSubmissionNumber(tx, pageScope)
+        const rows = await readPage(tx, { ...pageScope, latestNumber }, { query, catalog, after, limit })
         const fields = [...catalog].map(([field, column]) => ({
           field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }),
         }))
-        return { ...page(collection, rows, limit), fields, form: { id: form.id, title: form.title, workspaceId: form.workspaceId, statuses } }
+        return { ...page(collection, rows, limit), latestNumber, fields, form: { id: form.id, title: form.title, workspaceId: form.workspaceId, statuses } }
       })
       return jsonResponse(submissionsPageSchema.parse(result), 200, { 'Cache-Control': 'no-store' })
     },

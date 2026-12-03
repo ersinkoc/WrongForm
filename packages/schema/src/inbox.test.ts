@@ -13,7 +13,7 @@ const schema = emptySchema('tr')
 
 test('validates inbox columns, publication and paginated event data', () => {
   const listed = {
-    form: { id: formId, title: 'Talepler', workspaceId: newId('ws'), statuses: schema.settings.statuses }, fields: [{ field: 'status', kind: 'text' }], nextCursor: null,
+    form: { id: formId, title: 'Talepler', workspaceId: newId('ws'), statuses: schema.settings.statuses }, fields: [{ field: 'status', kind: 'text' }], nextCursor: null, latestNumber: 2,
     items: [{ ...summary, meta: { locale: 'tr', country: null, source: 'web', device: null }, cells: {}, truncatedColumns: [] }],
   }
   expect(submissionsPageSchema.parse(listed)).toEqual(listed)

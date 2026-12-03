@@ -13,6 +13,7 @@ const inboxPage = v.object({
   form: v.object({ id: v.string(), title: v.string() }),
   items: v.array(v.object({ id: v.string(), number: v.number(), cells: v.record(v.unknown()), truncatedColumns: v.array(v.string()) })),
   fields: v.array(v.object({ field: v.string(), kind: v.string(), label: v.unknown().optional() })),
+  latestNumber: v.number().int().nonnegative(),
   nextCursor: v.string().nullable(),
 })
 
@@ -229,6 +230,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
       const filter = JSON.stringify({ field: 'status', op: 'eq', value: 'reviewing' })
       const query = { filter, columns: '["values.rank"]', limit: '50' }
       const initial = inboxPage.parse(await (await list(query)).json())
+      expect(initial.latestNumber).toBe(1_000_000)
       const next = initial.nextCursor ?? expect.unreachable('Expected continuation after 50 responses')
       const firstPositions = initial.items.map(item => item.number)
       expect(firstPositions).toHaveLength(50)

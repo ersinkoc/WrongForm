@@ -20,6 +20,7 @@ test('shares the HTTP draft input and accepts each client message', () => {
     { t: 'tx', formId, ...request },
     { t: 'presence', formId, selection: ['nd_01'], view: 'preview', pageId: 'pg_01' },
     { t: 'leave', formId },
+    { t: 'watchResponses', formId },
     { t: 'ping' },
   ]
   for (const message of messages) {
@@ -44,6 +45,7 @@ test('round-trips history, presence and authoritative receipts including rejecti
     { t: 'reject', formId, txId: 'tx-first', code: 'auth.forbidden' },
     { t: 'presence', formId, members: [] },
     { t: 'comment', formId, commentId: 'cmt_00000000000000000000000001' },
+    { t: 'responsesChanged', formId, latestNumber: 12 },
     { t: 'resync', formId },
     { t: 'error', code: 'validation.failed' },
     { t: 'pong' },
@@ -81,6 +83,8 @@ test('rejects revision gaps, wrong transaction echoes and contradictory receipts
     { t: 'ack', formId, txId: 'tx-first', receipt: { ...receipt, rejected: [{ opId: 'op-second', code: 'invalid_op' }] } },
     { t: 'ack', formId, txId: 'tx-first', receipt: { ...receipt, transformed: ['op-other'] } },
     { t: 'presence', formId, members: [{ ...member, connectionId: 'ses_00000000000000000000000001' }] },
+    { t: 'responsesChanged', formId, latestNumber: -1 },
+    { t: 'responsesChanged', formId, latestNumber: 2 ** 53 },
     { t: 'ping' },
   ]) expect(parseRealtimeServerFrame(JSON.stringify(message))).toEqual({ success: false, error: { code: 'invalid_message' } })
 })

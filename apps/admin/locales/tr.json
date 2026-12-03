@@ -172,6 +172,8 @@
   "inbox.bulkUpdated": "Seçilen {total} yanıtın {count} tanesi güncellendi.",
   "inbox.bulkUnchanged": "Seçilen yanıtlar zaten bu değişiklikle uyumlu.",
   "inbox.bulkRejected": "İşlem uygulanamadı. Durumu, atanacak kişiyi veya etiket sınırını kontrol et.",
+  "inbox.newResponses": "{count} yeni yanıt",
+  "inbox.refreshResponses": "Yanıtları yenile",
   "inbox.viewName": "Görünüm adı",
   "inbox.visibility": "Görünürlük",
   "inbox.viewDescription": "Geçerli filtreleri, sıralamayı ve kolonları kaydet.",

@@ -23,6 +23,7 @@ interface GatewayOptions {
   readonly authenticate: (request: Request) => Promise<HttpIdentity | null>
   readonly displayName: (userId: string) => Promise<string | undefined>
   readonly drafts: Drafts
+  readonly latestSubmissionNumber: (formId: string) => Promise<number>
   readonly subscribeDrafts: SubscribeRealtime
   readonly subscribePresence: SubscribeRealtime
   readonly publishPresence: (payloads: readonly string[]) => Promise<void>
@@ -69,6 +70,8 @@ class DraftConnection {
   readonly #messages: { message: RealtimeClientMessage; bytes: number }[] = []
   #presenceTimes: number[] = []
   #pendingBytes = 0
+  #watch: { readonly formId: string; readonly latestNumber: number | undefined } | undefined
+  #responsesPending = false
   #running: Promise<void> | undefined
   readonly #idle: NodeJS.Timeout
 
@@ -136,6 +139,12 @@ class DraftConnection {
     this.wake()
   }
 
+  wakeResponses(formId?: string) {
+    if (!this.#watch || (formId !== undefined && formId !== this.#watch.formId)) return
+    this.#responsesPending = true
+    this.#schedule()
+  }
+
   async stop() {
     for (const formId of this.#forms.keys()) this.#leave(formId)
     this.socket.terminate()
@@ -153,7 +162,7 @@ class DraftConnection {
   #schedule() {
     this.#running ??= this.#drain().catch(() => this.socket.close(1011, 'Realtime unavailable')).finally(() => {
       this.#running = undefined
-      if (this.socket.readyState === WebSocket.OPEN && (this.#messages.length || this.#dirty.size)) this.#schedule()
+      if (this.socket.readyState === WebSocket.OPEN && (this.#messages.length || this.#dirty.size || this.#responsesPending)) this.#schedule()
     })
   }
 
@@ -162,7 +171,7 @@ class DraftConnection {
       const pending = this.#messages.shift()
       if (pending) this.#pendingBytes -= pending.bytes
       const formId = this.#dirty.values().next().value
-      if (!pending && !formId) return
+      if (!pending && !formId && !this.#responsesPending) return
       const session = await this.options.authenticate(this.request)
       if (this.socket.readyState !== WebSocket.OPEN) return
       if (!isSession(session) || session.id !== this.identity.id || session.tenantId !== this.identity.tenantId) {
@@ -177,7 +186,7 @@ class DraftConnection {
         else if (formId) {
           this.#dirty.delete(formId)
           await this.#history(formId)
-        }
+        } else await this.#responseNotice()
       })
     }
   }
@@ -194,6 +203,23 @@ class DraftConnection {
   #resync(formId: string) {
     this.#leave(formId)
     send(this.socket, { t: 'resync', formId })
+  }
+
+  async #responseNotice() {
+    this.#responsesPending = false
+    const watch = this.#watch
+    if (!watch) return
+    const { formId } = watch
+    try {
+      const latestNumber = await this.options.latestSubmissionNumber(formId)
+      if (watch.latestNumber !== latestNumber && send(this.socket, { t: 'responsesChanged', formId, latestNumber })) {
+        this.#watch = { formId, latestNumber }
+      }
+    } catch (error) {
+      this.#watch = undefined
+      this.#responsesPending = false
+      send(this.socket, { t: 'error', formId, code: errorCode(error) })
+    }
   }
 
   async #history(formId: string, sinceRev?: number) {
@@ -240,6 +266,11 @@ class DraftConnection {
       case 'ping':
         send(this.socket, { t: 'pong' })
         this.wake()
+        this.wakeResponses()
+        return
+      case 'watchResponses':
+        this.#watch = { formId: message.formId, latestNumber: undefined }
+        await this.#responseNotice()
         return
       case 'join':
         if (!this.#forms.has(message.formId) && this.#forms.size >= formLimit) {
@@ -293,6 +324,10 @@ export function createDraftGateway(options: GatewayOptions) {
       const id = formIdSchema.safeParse(payload.slice(0, separator))
       if (!id.success) return
       const value = payload.slice(separator + 1)
+      if (value === 'responses') {
+        for (const peer of peers) peer.wakeResponses(id.data)
+        return
+      }
       const rev = revisionQuerySchema.safeParse(value)
       if (rev.success) {
         for (const peer of peers) peer.wake(id.data, Number(rev.data))
@@ -300,7 +335,12 @@ export function createDraftGateway(options: GatewayOptions) {
         const comment = commentIdSchema.safeParse(value)
         if (comment.success) for (const peer of peers) peer.showComment(id.data, comment.data)
       }
-    }, () => { for (const peer of peers) peer.wake() }), options.subscribePresence(payload => presence.receive(payload), () => {
+    }, () => {
+      for (const peer of peers) {
+        peer.wake()
+        peer.wakeResponses()
+      }
+    }), options.subscribePresence(payload => presence.receive(payload), () => {
       for (const peer of peers) peer.refreshPresence()
     })])
     const unsubscribe = subscriptions.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])

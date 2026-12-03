@@ -1,7 +1,7 @@
 import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
-import { checkStructural, formVersionDiffSchema, migrateSchema } from '@wrongform/schema'
+import { checkStructural, formVersionDiffSchema, migrateSchema, responseNoticeSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
 import type { CreateSavedView, PatchSavedView, SubmissionBulkUpdate } from '@wrongform/schema/inbox'
@@ -43,6 +43,13 @@ export type {
 export async function parseSubmissionFilter(input: unknown) {
   const { conditionSchema } = await import('@wrongform/schema/query')
   return conditionSchema.safeParse(input).data
+}
+
+export function parseResponseNotice(frame: unknown) {
+  if (typeof frame !== 'string' || frame.length > 256) return
+  let value: unknown
+  try { value = JSON.parse(frame) } catch { return }
+  return responseNoticeSchema.safeParse(value).data
 }
 
 export function readFormJson(source: string): FormSchema | undefined {

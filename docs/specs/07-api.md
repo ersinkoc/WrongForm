@@ -414,6 +414,8 @@ Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.1
 
 Yanıt listesi `filter`, `sort` ve `columns` sorgu parametrelerinde JSON alır. Formun başlığı, yanıt özeti, seçilen kolonların sınırlı önizleme değerleri, son kullanılan yayın alan kataloğu ve `nextCursor` ile döner. İmleç, form ve geçerli filtre ve sıralama bağlamındaki son yanıtı işaret eder. Bkz. [ADR 0372](../adr/0372-submission-inbox-pages.md).
 
+Yanıt listesi `latestNumber` ile okuma başlangıcındaki son form sıra numarasını bildirir ve bu noktaya kadar olan yanıtları kapsar. Yetkili oturum `/api/v1/realtime` üzerinde `{ t: 'watchResponses', formId }` gönderebilir. Sunucu aynı form için `{ t: 'responsesChanged', formId, latestNumber }` ile başlangıç ve güncel sıra numarasını iletir. Her bağlantı aynı anda bir formun yanıtlarını izler. Bkz. [ADR 0383](../adr/0383-inbox-live-responses.md).
+
 Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, metadata, ek durumları ve zaman çizelgesiyle döner. `limit` ve `cursor` olay sayfasına uygulanır. Sonraki olay sayfası `nextEventCursor` ile alınır. Dosya bağlantısı mevcut imzalı bağlantı ucundan istenir. Bkz. [ADR 0373](../adr/0373-submission-detail-snapshot.md).
 
 Toplu işlem `formId`, `ids` veya `filter`, `action` ve `params` taşır. Durum, atama ve etiket güncellemeleri en çok 200 eşleşen yanıta tek işlemde uygulanır. Sonuç `matched` ve `updated` sayılarını döner. Bkz. [ADR 0377](../adr/0377-submission-bulk-metadata.md).

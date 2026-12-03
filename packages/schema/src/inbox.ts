@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import { queryFieldSchema, querySchema } from './query.js'
 import type { Cond } from './query.js'
+import { latestSubmissionNumberSchema } from './response-notice.js'
 import { formSchema, formSettingsSchema, pluginIdSchema, textSchema } from './validators.js'
 
 const formIdSchema = v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -25,6 +26,7 @@ export const submissionListItemSchema = submissionSummarySchema.extend({
 })
 export const submissionsPageSchema = v.strictObject({
   items: v.array(submissionListItemSchema), nextCursor: v.string().nullable(), fields: v.array(submissionQueryFieldSchema),
+  latestNumber: latestSubmissionNumberSchema,
   form: v.strictObject({
     id: formIdSchema, title: v.string(), workspaceId: v.string().regex(/^ws_[0-9A-HJKMNP-TV-Z]{26}$/u),
     statuses: formSettingsSchema.shape.statuses,

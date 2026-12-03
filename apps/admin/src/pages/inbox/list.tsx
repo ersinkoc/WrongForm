@@ -10,6 +10,7 @@ import { formDetailsPath, formInboxPattern, formsPath, Link, matchPath, useRoute
 import { BulkActions } from './bulk.js'
 import { SubmissionDrawer } from './detail.js'
 import { FilterDialog } from './filter.js'
+import { NewResponses, useResponseNotices } from './live-responses.js'
 import { SavedViewControls } from './views.js'
 import styles from './list.module.css'
 
@@ -42,6 +43,12 @@ function Inbox({ id }: { readonly id: string }) {
   const [sort, setSort] = useState<Query['sort']>()
   const [preset, setPreset] = useState<Revision<SavedView>>()
   const [modified, setModified] = useState(false)
+  const [baseline, setBaseline] = useState<number>()
+  const [refreshVersion, setRefreshVersion] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const establishBaseline = useRef(true)
+  const head = useResponseNotices(id, baseline !== undefined)
+  const newResponses = baseline === undefined ? 0 : Math.max(0, head - baseline)
   const canShare = useWorkspacePermission('submissions:edit', catalog?.form.workspaceId)
   const selection = useAction()
   const loadViews = useCallback((signal: AbortSignal) =>
@@ -57,7 +64,14 @@ function Inbox({ id }: { readonly id: string }) {
   }, [advanced, status])
   const query = useMemo<Query>(() => ({ ...(filter && { filter }), ...(sort && { sort }), columns }), [filter, sort, columns])
   const activeView = modified ? undefined : preset?.value.id
-  const announce = useCallback((page: SubmissionsPage) => setCatalog({ fields: page.fields, form: page.form }), [])
+  const announce = useCallback((page: SubmissionsPage) => {
+    setCatalog({ fields: page.fields, form: page.form })
+    if (establishBaseline.current) {
+      establishBaseline.current = false
+      setBaseline(page.latestNumber)
+      setRefreshing(false)
+    }
+  }, [])
 
   function changeQuery() {
     setModified(true)
@@ -96,8 +110,15 @@ function Inbox({ id }: { readonly id: string }) {
     trigger.current = button
     setSelected(row)
   }
+  function refreshResponses() {
+    establishBaseline.current = true
+    setRefreshing(true)
+    setCursors([null])
+    setRefreshVersion(current => current + 1)
+    heading.current?.focus()
+  }
 
-  return <section className="grid min-w-0 content-start gap-6">
+  return <section data-new-responses={newResponses > 0} className="grid min-w-0 content-start gap-6 data-[new-responses=true]:pb-24">
     <header className="grid min-w-0 gap-2.5 px-0.5">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-(--wf-color-muted)">
         {canReadForms && <Link href={formsPath}>{t('navigation.forms')}</Link>}
@@ -130,12 +151,13 @@ function Inbox({ id }: { readonly id: string }) {
         }} />}
       {views.kind === 'error' && <RequestError error={views.error} />}
       <RequestError error={selection.error} />
-      <ResponsePage key={JSON.stringify([query, cursor, activeView])} id={id} query={query} cursor={cursor} columns={columns}
+      <ResponsePage key={JSON.stringify([query, cursor, activeView, refreshVersion])} id={id} query={query} cursor={cursor} columns={columns}
         savedViewId={activeView} onLoaded={announce} onOpen={open}
         onRestoreFocus={() => heading.current?.focus()}
         onPrevious={cursors.length > 1 ? () => setCursors(current => current.slice(0, -1)) : undefined}
         onNext={next => setCursors(current => [...current, next])} onClear={filter ? clearFilter : undefined} />
     </div>
+    <NewResponses count={newResponses} refreshing={refreshing} onRefresh={refreshResponses} />
     <SubmissionDrawer item={selected} onClose={() => setSelected(undefined)} onRestoreFocus={() => {
       if (trigger.current?.isConnected) trigger.current.focus()
       else heading.current?.focus()

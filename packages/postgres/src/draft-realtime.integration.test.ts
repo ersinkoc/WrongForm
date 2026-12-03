@@ -1,14 +1,29 @@
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { createHttpBuilderTransport, createWebSocketBuilderTransport, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeServerFrame } from '@wrongform/builder-core'
-import { newId, runCoreMigrations } from '@wrongform/kernel'
-import { startConfiguredServer } from '@wrongform/server'
+import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { identifyAccessLink, startConfiguredServer, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { connectRealtime, seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 const origin = 'https://builder.example.test'
+
+function startGateway(pool: Parameters<typeof seedRealtimeForm>[0], url: string, database: Awaited<ReturnType<typeof seedRealtimeForm>>['database'], secret: Buffer) {
+  const queue = new PostgresJobQueue(url, () => {})
+  return startConfiguredServer({
+    config: { publicUrl: origin, mode: 'api', database: { url }, storage: { default: 'local' }, masterKey: secret.toString('base64') },
+    database, directory: process.cwd(), installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url),
+    realtime: postgresRealtimeSubscriber(url), closeInfrastructure: () => queue.close(),
+    hookLogger: { warn() {}, error() {} },
+    http: {
+      hostname: '127.0.0.1', port: 0,
+      adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
+      browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)),
+    },
+  })
+}
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers committed draft revisions between independent API gateways', async () => {
   await withTestDatabase(async ({ pool, url }) => {
@@ -17,24 +32,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers committed dra
     const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, secret)
     await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'forms:comment') WHERE tenant_id = $1 AND id = $2",
       [tenantId, roleId])
-    const start = () => {
-      const queue = new PostgresJobQueue(url, () => {})
-      return startConfiguredServer({
-        config: { publicUrl: origin, mode: 'api', database: { url }, storage: { default: 'local' }, masterKey: secret.toString('base64') },
-        database, directory: process.cwd(), installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url),
-        realtime: postgresRealtimeSubscriber(url), closeInfrastructure: () => queue.close(),
-        hookLogger: { warn() {}, error() {} },
-        http: {
-          hostname: '127.0.0.1', port: 0,
-          adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
-          browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)),
-        },
-      })
-    }
-
-    const first = await start()
+    const first = await startGateway(pool, url, database, secret)
     try {
-      const second = await start()
+      const second = await startGateway(pool, url, database, secret)
       try {
         const firstPort = first.address?.port ?? expect.unreachable('First API listener missing')
         const secondPort = second.address?.port ?? expect.unreachable('Second API listener missing')
@@ -142,6 +142,78 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers committed dra
         const closed = once(resumed.socket, 'close', { signal: AbortSignal.timeout(5_000) })
         resumed.socket.send('x'.repeat(MAX_REALTIME_MESSAGE_BYTES + 1))
         expect((await closed)[0]).toMatchObject({ code: 1009 })
+      } finally { await second.stop() }
+    } finally { await first.stop() }
+  })
+}, 25_000)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('notifies authorized inboxes of committed responses across API gateways and catches up on reconnect', async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const secret = Buffer.alloc(32, 57)
+    const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(pool, secret)
+    const versionId = newId('fv')
+    const base = emptySchema('en')
+    const schema = { ...base, settings: { ...base.settings, antiAbuse: { ...base.settings.antiAbuse, honeypot: false } } }
+    await pool.query(`
+      INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      VALUES ($1,$2,$3,1,$4::jsonb,'current','{}',0,'fixture')
+    `, [versionId, tenantId, formId, schema])
+    await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
+    const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' })
+      ?? expect.unreachable('Expected the published form link')
+    const first = await startGateway(pool, url, database, secret)
+    try {
+      const second = await startGateway(pool, url, database, secret)
+      try {
+        const writerPort = first.address?.port ?? expect.unreachable('Writer API listener missing')
+        const readerPort = second.address?.port ?? expect.unreachable('Reader API listener missing')
+        const inbox = connectRealtime(readerPort, cookie, origin)
+        const watch = { t: 'watchResponses', formId } as const
+        await inbox.open()
+        inbox.send(watch)
+        await inbox.receive('error').toMatchObject({ formId, code: 'auth.forbidden' })
+        const grantId = newId('grt')
+        await pool.query(`
+          INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
+          SELECT $3, tenant_id, workspace_id, 'role', $4, ARRAY['submissions:read']
+          FROM core.forms WHERE tenant_id = $1 AND id = $2
+        `, [tenantId, formId, grantId, roleId])
+        inbox.send(watch)
+        await inbox.receive('responsesChanged').toEqual({ t: 'responsesChanged', formId, latestNumber: 0 })
+
+        async function respond() {
+          const started = await startRespondentSession({
+            database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null,
+          })
+          if (started.kind !== 'started') return expect.unreachable('Expected a started respondent session')
+          const response = await fetch(`http://127.0.0.1:${writerPort}/api/public/v1/sessions/${started.session.id}/submit`, {
+            method: 'POST', headers: { authorization: 'Bearer ' + started.token, 'content-type': 'application/json' },
+            body: JSON.stringify({ values: {}, visitedPages: [], clientDurationMs: 2000 }),
+          })
+          const body: unknown = await response.json()
+          expect(response.status, JSON.stringify(body)).toBe(200)
+          return body
+        }
+
+        expect(await respond()).toMatchObject({ number: 1 })
+        await inbox.receive('responsesChanged', item => item.latestNumber === 1).toEqual({ t: 'responsesChanged', formId, latestNumber: 1 })
+        inbox.socket.close()
+        expect(await respond()).toMatchObject({ number: 2 })
+        const resumed = connectRealtime(readerPort, cookie, origin)
+        await resumed.open()
+        resumed.send(watch)
+        await resumed.receive('responsesChanged').toEqual({ t: 'responsesChanged', formId, latestNumber: 2 })
+        const list = await fetch(`http://127.0.0.1:${readerPort}/api/v1/forms/${formId}/submissions?limit=1`, { headers: { cookie, origin } })
+        expect(list.status).toBe(200)
+        expect(await list.json()).toMatchObject({ latestNumber: 2, items: [{ number: 2 }] })
+
+        await pool.query('UPDATE core.workspace_grants SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, grantId])
+        expect(await respond()).toMatchObject({ number: 3 })
+        await resumed.receive('error').toMatchObject({ formId, code: 'auth.forbidden' })
+        resumed.send({ t: 'ping' })
+        await resumed.receive('pong').toEqual({ t: 'pong' })
+        resumed.socket.close()
       } finally { await second.stop() }
     } finally { await first.stop() }
   })

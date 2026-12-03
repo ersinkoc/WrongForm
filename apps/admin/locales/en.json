@@ -172,6 +172,8 @@
   "inbox.bulkUpdated": "{count} of {total} selected responses updated.",
   "inbox.bulkUnchanged": "The selected responses already match this change.",
   "inbox.bulkRejected": "The selected change couldn’t be applied. Check the status, assignee, or tag limit.",
+  "inbox.newResponses": "{count, plural, one {# new response} other {# new responses}}",
+  "inbox.refreshResponses": "Refresh responses",
   "inbox.viewName": "View name",
   "inbox.visibility": "Visibility",
   "inbox.viewDescription": "Save the current filters, sorting and columns.",

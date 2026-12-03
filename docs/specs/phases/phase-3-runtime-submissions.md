@@ -1277,9 +1277,28 @@ interface ThemeTokens {
 
 ### P3-T08e2c — Eklenti eylemleri, kaldırma ve yeni yanıt bildirimi
 - [ ] Durum
-- Bağımlılık: P3-T08e2b, P3-T08d3, P3-T08d4
+- Bağımlılık: P3-T08e2c1, P3-T08e2c2, P3-T08e2c3
 - Referans: §2.7, `00 §6`
 - Kabul kriterleri: Eklenti ve onaylanmış kaldırma işlemleri kullanılabilir. Yeni yanıtlar kullanıcı konumunu bozmadan bildirilebilir.
+
+### P3-T08e2c1 — Canlı yeni yanıt bildirimi
+- [x] Durum
+- Bağımlılık: P3-T08e2b, P3-T07
+- Referans: §2.7, `07 §4.6`, ADR 0383
+- Kabul kriterleri: Başarılı gönderim açık gelen kutusunda sayacı günceller. Filtre, seçim ve sayfa kullanıcı yenileyene kadar korunur. Yeniden bağlanınca kaçırılan gönderimler sayılır. Çalışma alanı yetkisi güncel olarak denetlenir.
+- Doğrulama: İki API sürecinde gönderim, yeniden bağlanma ve yetki iptali PostgreSQL ile sınandı. 1440 ve 390 piksel canlı önizlemede aynı yeni yanıt bildirildi. Liste konumu korundu ve Axe ihlali bulunmadı. 1 milyon yanıtla P95 ilk sayfa 31,28 ms, devam sayfası 30,75 ms.
+
+### P3-T08e2c2 — Eklenti eylemlerinin denetimleri
+- [ ] Durum
+- Bağımlılık: P3-T08e2b, P3-T08d3
+- Referans: §2.7, `07 §4.6`
+- Kabul kriterleri: Tekil ve toplu eylemler kapsamlarına uygun gösterilir, parametre ve sonuç denetimleri klavye ile çalışır.
+
+### P3-T08e2c3 — Onaylı kaldırma denetimleri
+- [ ] Durum
+- Bağımlılık: P3-T08e2b, P3-T08d4
+- Referans: §2.7, ADR 0378
+- Kabul kriterleri: Yalnız yetkili kullanıcı seçtiği görünümü veya yanıtı açık onayla kaldırabilir.
 
 ### P3-T09 — Admin düzenlemesi, düzeltme isteği, respondent düzenleme
 - [ ] Durum

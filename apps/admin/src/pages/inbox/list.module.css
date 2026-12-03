@@ -49,6 +49,25 @@
   background: color-mix(in srgb, var(--wf-color-primary) 5%, var(--wf-color-surface));
 }
 
+.liveNotice {
+  position: fixed;
+  z-index: 10;
+  inset-inline-end: 1rem;
+  inset-block-end: max(1rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  max-inline-size: calc(100vw - 2rem);
+  padding: .5rem .65rem .5rem .85rem;
+  border: 1px solid color-mix(in srgb, var(--wf-color-primary) 30%, var(--wf-color-border));
+  border-radius: var(--wf-radius);
+  background: var(--wf-color-surface);
+  box-shadow: 0 8px 26px color-mix(in srgb, var(--wf-color-text) 14%, transparent);
+  font-size: .875rem;
+}
+
 .newStatus.newStatus {
   background: color-mix(in srgb, var(--wf-color-primary) 9%, var(--wf-color-surface));
   color: var(--wf-color-primary);

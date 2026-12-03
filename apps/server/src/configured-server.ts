@@ -36,6 +36,7 @@ import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createSubmissionBulkRoute } from './services/submissions/bulk.js'
 import { createSubmissionAssigneesRoute } from './services/submissions/assignees.js'
+import { createResponseNoticeReader } from './services/submissions/response-notices.js'
 import { createSubmissionDetailRoute } from './services/submissions/detail.js'
 import { createInboxActionRoutes } from './services/submissions/inbox-actions.js'
 import { createSubmissionListRoute } from './services/submissions/list.js'
@@ -327,6 +328,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })
       const realtime = options.realtime && createDraftGateway({
         origin: new URL(config.publicUrl).origin, requests: kernel.requests, drafts: createDraftService(kernel),
+        latestSubmissionNumber: createResponseNoticeReader(kernel),
         authenticate: request => authenticate({ request }), displayName: async userId => (await sessions.profile(userId))?.user.name,
         subscribeDrafts: options.realtime.drafts, subscribePresence: options.realtime.presence, secretKeys,
         publishPresence: payloads => database.withPlatform('outbox', async tx => {

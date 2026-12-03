@@ -129,6 +129,7 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
     `, [newId('evt'), tenantId, id, { type: actor.kind, id: actor.id }, now])
     await outbox.bind(tx, { tenantId, requestId: request.requestId, now, actor })
       .emit('submission.created', { formId: form.id, versionId: form.versionId, number, values, meta }, { subject: { type: 'submission', id } })
+    await tx.query("SELECT pg_catalog.pg_notify('wf_form', $1)", [form.id + ':responses'])
     return { id, number, status: draft.status, tags, createdAt: now.toISOString(), editable }
   }
 }
