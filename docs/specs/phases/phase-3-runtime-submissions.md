@@ -1168,7 +1168,7 @@ interface ThemeTokens {
 - Doğrulama: 12 derleyici testi ve gerçek PostgreSQL üzerinde 10 karşılaştırma geçti. Eski JSON, kararlı sıralama ve işlem içi 2 saniyelik bütçe sınandı.
 
 ### P3-T08c — Yanıt listesi ve yayın sürümü ayrıntısı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08c1, P3-T08c2, P3-T08c3
 - Referans: §2.7, `07 §4.6`
 - Kabul kriterleri: Yetkili çalışma alanında sayfalama, özet, sabit yayın, zaman çizelgesi ve özel dosya durumu dönülür. 1M kayıt ölçümü hedefi karşılar.
@@ -1190,10 +1190,12 @@ interface ThemeTokens {
 - Doğrulama: Gerçek PostgreSQL üzerinde önceki yayın, dosya sahipliği, reddedilen ek, olay imleci ve erişim kapsamı doğrulandı.
 
 ### P3-T08c3 — Bir milyon yanıtla gelen kutusu performansı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08c1
-- Referans: §2.7, `03 §11`
+- Referans: §2.7, `03 §11`, ADR 0374
+- Dosyalar: çekirdek migration, indeks kapsamı ve milyon yanıtla gerçek PostgreSQL testi
 - Kabul kriterleri: İndeksli filtre ve kararlı sıralı sayfalama bir milyon yanıtla P95 < 500 ms çalışır.
+- Doğrulama: Bir milyon PostgreSQL yanıtında ilk sayfa P95 24,00 ms, devam sayfası P95 24,96 ms. Sorgu planı birleşik durum indeksini kullandı.
 
 ### P3-T08d — Kayıtlı görünümler ve toplu işlemler
 - [ ] Durum

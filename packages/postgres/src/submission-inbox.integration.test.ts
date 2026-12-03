@@ -88,7 +88,7 @@ async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
     `, [form, tenant, workspace, slug, base])
     return form
   }
-  return { pool, tenantId, kernel, formId, versionId, grant, grantWorkspace, anotherForm, list, detail, response }
+  return { pool, database, tenantId, kernel, formId, versionId, grant, grantWorkspace, anotherForm, list, detail, response }
 }
 
 runInPostgres('lists only authorized live forms, with current publication fields and bounded preview cells', async () => {
@@ -209,3 +209,53 @@ runInPostgres('reads the original publication with owned attachment states and s
     expect((await detail(original)).status).toBe(404)
   })
 })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM_INBOX_SCALE_TEST === '1')(
+  'serves the first and continuation pages of a filtered million-response form within the inbox budget',
+  async () => {
+    await withInbox(async ({ list, grant, pool, database, tenantId, formId, versionId }) => {
+      await grant()
+      await pool.query(`
+        INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,status,"values",meta,created_at)
+        SELECT 'sub_' || lpad(serial::text,26,'0'), $1, $2, $3, serial,
+          CASE WHEN serial % 997 = 0 THEN 'reviewing' ELSE 'new' END,
+          jsonb_build_object('rank', serial % 23), '{"source":"web"}',
+          '2026-03-16T12:15:00Z'::timestamptz + interval '1 second' * (serial / 10)
+        FROM generate_series(1, 1000000) serial
+      `, [tenantId, formId, versionId])
+      await pool.query('ANALYZE core.submissions')
+      const filter = JSON.stringify({ field: 'status', op: 'eq', value: 'reviewing' })
+      const query = { filter, columns: '["values.rank"]', limit: '50' }
+      const initial = inboxPage.parse(await (await list(query)).json())
+      const next = initial.nextCursor ?? expect.unreachable('Expected continuation after 50 responses')
+      const firstPositions = initial.items.map(item => item.number)
+      expect(firstPositions).toHaveLength(50)
+      expect(firstPositions.every(number => number % 997 === 0)).toBe(true)
+      const firstTimes: number[] = []
+      const nextTimes: number[] = []
+      for (let sample = 0; sample < 20; sample++) {
+        for (const [current, times] of [[query, firstTimes], [{ ...query, cursor: next }, nextTimes]] as const) {
+          const start = performance.now()
+          const result = await list(current)
+          expect(result.status).toBe(200)
+          const page = inboxPage.parse(await result.json())
+          times.push(performance.now() - start)
+          expect(page.items).toHaveLength(50)
+          if (current !== query) expect(page.items.every(item => item.number < (firstPositions.at(-1) ?? 0))).toBe(true)
+        }
+      }
+      const plan = await database.withTenant(tenantId, tx => tx.query(`
+        EXPLAIN (FORMAT JSON) SELECT s.id FROM core.submissions s
+        WHERE s.tenant_id = $1 AND s.form_id = $2 AND s.deleted_at IS NULL AND s.status = $3
+        ORDER BY s.created_at DESC NULLS LAST, s.id DESC LIMIT 51
+      `, [tenantId, formId, 'reviewing']))
+      expect(JSON.stringify(plan)).toContain('submissions_inbox_status_order_idx')
+      const p95 = (measurements: number[]) => measurements.toSorted((a, b) => a - b)[18] ?? Number.POSITIVE_INFINITY
+      process.stdout.write(`Inbox over 1000000 responses: first P95 ${p95(firstTimes).toFixed(2)} ms, continuation P95 ${p95(nextTimes).toFixed(2)} ms
+`)
+      expect(p95(firstTimes)).toBeLessThan(500)
+      expect(p95(nextTimes)).toBeLessThan(500)
+    })
+  },
+  120_000,
+)

@@ -583,7 +583,7 @@ core.notifications (                   -- Faz 6, uygulama içi bildirimler
 | `workspace_grants` | `(tenant_id, principal_type, principal_id)` |
 | `forms` | `(tenant_id, workspace_id) WHERE deleted_at IS NULL` |
 | `form_ops` | PK yeterli; `(form_id, created_at)` |
-| `submissions` | `(tenant_id, form_id, created_at DESC)`, `(tenant_id, form_id, status)`, `(tenant_id, respondent_email)`, GIN `(values jsonb_path_ops)`, GIN `(tags)` |
+| `submissions` | `(tenant_id, form_id, created_at DESC NULLS LAST, id DESC)` ve `(tenant_id, form_id, status, created_at DESC NULLS LAST, id DESC)` etkin yanıt sayfaları için kısmi indeksler. Ayrıca zaman, durum, e-posta ve GIN yanıt değerleri ve etiketleri indeksleri. |
 | `files` | `(tenant_id, owner_type, owner_id)`, `(status, expires_at)` |
 | `respondent_sessions` | `(last_seen_at)` (temizlik) |
 | `workflow_tasks` | `(tenant_id, assignee_type, assignee_id, status)`, `(status, due_at)` |
