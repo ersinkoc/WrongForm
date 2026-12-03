@@ -396,6 +396,8 @@ Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.1
 | `POST /api/v1/submissions/:id/notes` | `submissions:comment` |
 | `POST /api/v1/submissions/:id/request-changes` | `submissions:edit` — doldurana düzeltme linki |
 | `POST /api/v1/submissions/bulk` | `submissions:edit` — `{ ids \| filter, action, params }` |
+| `GET /api/v1/forms/:id/inbox-actions` | `submissions:read` — etkin ve izinli eylemler |
+| `POST /api/v1/forms/:id/inbox-actions/:pluginId/:actionName` | `submissions:read` ve eylemin izni — `{ ids, mode, params }` |
 | `DELETE /api/v1/submissions/:id` | `submissions:delete` |
 | `GET /api/v1/forms/:id/views`, `GET /api/v1/forms/:id/views/:viewId` | `submissions:read` — kişisel ve paylaşılan görünümler |
 | `POST /api/v1/forms/:id/views`, `PATCH /api/v1/forms/:id/views/:viewId` | Kişisel görünüm için `submissions:read`, paylaşılan görünüm için `submissions:edit` |

@@ -2,6 +2,7 @@ import type {
   AiProviderDef, AuthProviderDef, ClamAvScan, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
   PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, StorageDriver, TotpProvider,
 } from '@wrongform/plugin-sdk'
+import type { InboxActionDef, ServerContext as PluginServerContext } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
 import type { PluginEvents } from '../events/plugin-events.js'
@@ -15,12 +16,13 @@ import { createSafeFetch } from '../security/safe-fetch.js'
 import type { SecretStore } from '../security/secrets.js'
 import type { ServiceRegistry } from '../services/registry.js'
 import type { PluginConfigurations } from './config.js'
+import { bindInboxAction } from './inbox-actions.js'
 import { createPluginHttpRoute } from './http-routes.js'
 import type { PluginKvStorage } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
-const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders'] as const
+const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders', 'inboxActions'] as const
 type StandardRegistryName = Exclude<RegistryName, (typeof specializedOrClientOnly)[number]>
 const nonstandard: ReadonlySet<RegistryName> = new Set(specializedOrClientOnly)
 
@@ -66,6 +68,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly kv?: PluginKvContext
   readonly authProviders?: { register<Config>(definition: AuthProviderDef<Config>): void }
   readonly notifyChannels?: { register<Config, Recipient>(definition: NotifyChannelDef<Config, Recipient>): void }
+  readonly inboxActions?: { register<Params>(definition: InboxActionDef<Params>): void }
   readonly aiProviders?: { register<Config>(definition: AiProviderDef<Config>): void }
   readonly passwords?: PasswordVerifier
   readonly totp?: TotpProvider
@@ -146,7 +149,7 @@ export function createServerContext(
     }
   }
 
-  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders'>, definition: T): void {
+  function register<T extends Contribution>(name: Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders' | 'inboxActions'>, definition: T): void {
     requireSetup()
     const registry: Pick<Registry<Contribution>, 'register' | 'registerForReload'> = registries[name]
     if (reloading) registry.registerForReload(id, definition)
@@ -346,6 +349,21 @@ export function createServerContext(
     ...(totp ? { totp } : {}),
     ...(magicLinks ? { magicLinks } : {}),
     ...(notify ? { notify } : {}),
+    ...(manifest.contributes.includes('inboxActions') ? {
+      inboxActions: Object.freeze({
+        register<Params>(definition: InboxActionDef<Params>) {
+          requireSetup()
+          const action = bindInboxAction(definition, () => {
+            requireActive()
+            if (!requests?.current()?.tenantId) throw new WfError('plugin.permission_denied', 'Inbox actions require an active tenant')
+            // The context proxy enforces the plugin's declared and approved capabilities.
+            return context as unknown as PluginServerContext
+          })
+          if (reloading) registries.inboxActions.registerForReload(id, action)
+          else registries.inboxActions.register(id, action)
+        },
+      }),
+    } : {}),
     ...(manifest.contributes.includes('aiProviders') ? {
       aiProviders: Object.freeze({
         register<Config>(definition: AiProviderDef<Config>) {

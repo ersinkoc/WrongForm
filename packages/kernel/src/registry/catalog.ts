@@ -2,6 +2,7 @@ import type { AiProviderDef, AuthProviderDef, NotifyChannelDef, ScannerDef, Stor
 import { Registry } from './registry.js'
 import type { Contribution, EnabledPluginIds } from './registry.js'
 import type { JobDefinition } from '../jobs/definition.js'
+import type { InboxAction } from '../plugins/inbox-actions.js'
 import type { PluginHttpRoute } from '../plugins/http-routes.js'
 
 export const registryNames = [
@@ -14,7 +15,8 @@ export const registryNames = [
 ] as const
 
 export type RegistryName = (typeof registryNames)[number]
-export type RegistryCatalog = Readonly<Record<Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders' | 'storage' | 'antivirus'>, Registry<Contribution>>> & {
+export type RegistryCatalog = Readonly<Record<Exclude<RegistryName, 'jobs' | 'httpRoutes' | 'authProviders' | 'notifyChannels' | 'aiProviders' | 'storage' | 'antivirus' | 'inboxActions'>, Registry<Contribution>>> & {
+  readonly inboxActions: Registry<InboxAction>
   readonly jobs: Registry<JobDefinition>
   readonly httpRoutes: Registry<PluginHttpRoute>
   readonly authProviders: Registry<AuthProviderDef>

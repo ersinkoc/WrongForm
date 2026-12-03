@@ -3,7 +3,7 @@ import { conditionSchema } from '@wrongform/builder-core/query'
 import { can, newId, readTenantPermissions, WfError } from '@wrongform/kernel'
 import type { OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
-import { submissionIdSchema } from '../../api/schemas/submissions.js'
+import { submissionBatchLimit as batchLimit, submissionIdsSchema, submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { withFormScope } from '../forms/form-access.js'
@@ -13,12 +13,9 @@ import { currentSubmissionQueryCatalog } from './query-catalog.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
 
 type BulkKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
-const batchLimit = 200
-const ids = v.array(submissionIdSchema).min(1).max(batchLimit)
-  .refine(items => new Set(items).size === items.length, 'Choose distinct responses.')
 const bulkShape = v.strictObject({
   formId: formIdSchema,
-  ids: ids.exactOptional(), filter: conditionSchema.exactOptional(),
+  ids: submissionIdsSchema.exactOptional(), filter: conditionSchema.exactOptional(),
   action: v.enum(['setStatus', 'assign', 'addTags', 'removeTags']),
   params: v.unknown(),
 })

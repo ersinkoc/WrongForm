@@ -1,5 +1,7 @@
+import type { ServerContext } from '@wrongform/plugin-sdk'
 import { expect, test, vi } from 'vitest'
 import { v } from '@oxog/vld'
+import { RequestContextStore } from '../context/request-context.js'
 import { createRegistryCatalog } from '../registry/catalog.js'
 import { ServiceRegistry } from '../services/registry.js'
 import { createServerContext } from './context.js'
@@ -165,4 +167,31 @@ test('binds the scanner only for a matching core antivirus contribution and revo
   }
   trusted.revoke()
   expect(() => scan(source, endpoint)).toThrow(denied)
+})
+
+test('binds inbox actions to supplied parameters and the active plugin context', async () => {
+  const registries = createRegistryCatalog(tenant => tenant === 'enabled' ? new Set([manifest.id]) : new Set())
+  const source = { ...manifest, contributes: ['inboxActions' as const] }
+  const requests = new RequestContextStore()
+  const { context, revoke, seal } = createServerContext(source, registries, new ServiceRegistry(), { requests })
+  const run = vi.fn(async (_input: unknown, owner: ServerContext) => ({ message: { en: owner.plugin.id } }))
+  const scope = {
+    tenantId: 'enabled', requestId: 'request', actor: { kind: 'user' as const, id: 'editor' },
+    locale: 'en', now: new Date('2026-03-16T12:15:00Z'), permissions: { tenant: new Set<string>(), workspaces: new Map() },
+  }
+  context.inboxActions?.register({
+    name: 'review', label: { en: 'Queue review' }, icon: 'check', permission: 'submissions:edit', scope: 'both',
+    paramsSchema: v.strictObject({ owner: v.string() }), run,
+  })
+  seal()
+  const action = registries.inboxActions.get('example-plugin/review') ?? expect.unreachable('Expected the registered action')
+  expect(await registries.inboxActions.forTenant('disabled')).toEqual([])
+  await expect(requests.run(scope, () => action.execute(['sub_example'], { owner: 42 }))).rejects.toMatchObject({ code: 'validation.inbox_action_params' })
+  expect(run).not.toHaveBeenCalled()
+  await expect(action.execute(['sub_example'], { owner: 'Example' })).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  await expect(requests.run(scope, () => action.execute(['sub_example'], { owner: 'Example' }))).resolves.toEqual({ message: { en: manifest.id } })
+  expect(run).toHaveBeenCalledOnce()
+  expect(run.mock.calls[0]?.[0]).toEqual({ submissionIds: ['sub_example'], params: { owner: 'Example' } })
+  revoke()
+  await expect(action.execute(['sub_example'], { owner: 'Example' })).rejects.toMatchObject({ code: 'plugin.permission_denied' })
 })

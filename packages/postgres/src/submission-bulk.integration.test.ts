@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createSessionAuthenticator, createSubmissionBulkRoute } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { createHttpApp, createInboxActionRoutes, createSessionAuthenticator, createSubmissionBulkRoute } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -26,21 +26,41 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
     `, [...ids, tenantId, formId, versionId])
     const [membership] = await pool.query('SELECT user_id FROM core.memberships WHERE tenant_id = $1 AND role_id = $2', [tenantId, roleId])
     const assigneeId = user.parse(membership).user_id
+    const plugin = 'inbox-fixture'
+    await pool.query("INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status) VALUES ($1,'1.0.0','core','{}','installed')", [plugin])
+    await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, plugin])
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const sessions = createIdentitySessions(database, { masterKey })
+      const execute = vi.fn<(ids: readonly string[], params: unknown) => Promise<{ message: { en: string } }>>(async () => {
+        expect(kernel.requests.require().tenantId).toBe(tenantId)
+        return { message: { en: 'Review queued' } }
+      })
+      kernel.registries.inboxActions.registerForReload(plugin, {
+        name: 'review', label: { en: 'Queue review' }, icon: 'check', permission: 'submissions:edit', scope: 'single',
+        describeParams: () => ({ type: 'object' }), execute,
+      })
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: [createSubmissionBulkRoute(kernel)],
+        routes: [createSubmissionBulkRoute(kernel), ...createInboxActionRoutes(kernel)],
       })
       const send = (input: object) => app.fetch(new Request('https://forms.example.test/api/v1/submissions/bulk', {
         method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
         body: JSON.stringify({ formId, ...input }),
       }))
+      const actionPath = `https://forms.example.test/api/v1/forms/${formId}/inbox-actions`
+      const listActions = () => app.fetch(new Request(actionPath, { headers: { cookie } }))
+      const perform = (selection: readonly string[]) => app.fetch(new Request(actionPath + '/' + plugin + '/review', {
+        method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
+        body: JSON.stringify({ ids: selection, mode: 'single', params: { note: 'Review' } }),
+      }))
       const status = { ids, action: 'setStatus', params: { status: 'in_review' } }
       expect((await send(status)).status).toBe(403)
+      await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      expect(await (await listActions()).json()).toEqual({ items: [] })
+      expect((await perform(ids.slice(0, 1))).status).toBe(403)
       await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','submissions:edit'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
       expect((await send({ ...status, ids: [ids[0], newId('sub')] })).status).toBe(404)
       expect(await pool.query('SELECT DISTINCT status FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([{ status: 'new' }])
@@ -69,6 +89,17 @@ runInPostgres('applies scoped bulk metadata changes atomically and emits each ti
       expect(timeline).toEqual([{ type: 'assigned', count: 1 }, { type: 'status_changed', count: 2 }, { type: 'tagged', count: 3 }])
       const outbox = await pool.query("SELECT count(*)::int AS count FROM core.outbox WHERE tenant_id = $1 AND type LIKE 'submission.%'", [tenantId])
       expect(outbox).toEqual([{ count: 6 }])
+      expect(await (await listActions()).json()).toEqual({ items: [
+        { pluginId: plugin, name: 'review', label: { en: 'Queue review' }, icon: 'check', scope: 'single', paramsSchema: { type: 'object' } },
+      ] })
+      expect((await perform(ids)).status).toBe(422)
+      expect((await perform([newId('sub')])).status).toBe(404)
+      expect(await (await perform(ids.slice(0, 1))).json()).toEqual({ message: { en: 'Review queued' } })
+      expect(execute).toHaveBeenCalledExactlyOnceWith(ids.slice(0, 1), { note: 'Review' })
+      await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, plugin])
+      expect(await (await listActions()).json()).toEqual({ items: [] })
+      expect((await perform(ids.slice(0, 1))).status).toBe(404)
+
     } finally { await kernel.stop() }
   })
 }, 20_000)

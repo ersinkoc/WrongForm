@@ -1220,10 +1220,12 @@ interface ThemeTokens {
 - Doğrulama: Gerçek PostgreSQL üzerinde kapsam dışı seçim, geçersiz durum, tekrar, etiket bütçesi, yetkili atama ve işlemin geri alınması doğrulandı.
 
 ### P3-T08d3 — Gelen kutusu eklenti eylemleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08d2
-- Referans: §2.7, `07 §4.6`
+- Referans: §2.7, `07 §4.6`, `06 §8`, ADR 0379
+- Dosyalar: eklenti bağlamı, registry, `apps/server/src/services/submissions/inbox-actions.ts` ve testleri
 - Kabul kriterleri: Eklenti eylemleri SDK registry’sinden, beyan edilen kapsam ve izinle çalışır.
+- Doğrulama: Bağlam, parametre ve eklenti kapatma testleri ile gerçek PostgreSQL üzerinde çalışma alanı kapsamı, tekli seçim ve izinler geçti.
 
 ### P3-T08d4 — Görünüm ve yanıt silme davranışı
 - [?] Durum
