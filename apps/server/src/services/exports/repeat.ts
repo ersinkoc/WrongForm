@@ -21,7 +21,7 @@ interface ExportTableOptions {
   readonly repeat?: 'rows' | 'tables'
 }
 
-interface ExportTables {
+export interface ExportTables {
   readonly columns: readonly ExportColumn[]
   readonly rows: AsyncIterable<ExportRow>
   readonly tables?: AsyncIterable<ExportTable>

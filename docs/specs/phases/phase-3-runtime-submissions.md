@@ -1437,11 +1437,12 @@ interface ThemeTokens {
 - Kabul kriterleri: İş, güncel yetkiyle seçilen yanıtları 1.000 satırlık sayfalarda okur. Export eklentisi çıktı dosyasını özel depoya taşır. Eşzamanlı ve tekrarlanan iş aynı yetkili sonuçla kapanır.
 
 ### P3-T10c2b1 — Sabit okuma anında yanıt sayfalama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c2a, P3-T08e1a
 - Referans: §2.9, `03 §2`, ADR 0436
 - Dosyalar: çekirdek tenant okuma seçeneği, export yanıt okuyucusu ve gerçek PostgreSQL testi
 - Kabul kriterleri: Sayfalar artan yanıt numarasıyla ilerler. Üst sınır, güncel form kapsamı ve seçili filtre uygulanır. Repeat tabloları aynı okuma anındaki eşleşmeleri kullanır. Eski yayın değerleri ve hassas alan sınırı korunur.
+- Doğrulama: Gerçek PostgreSQL’de 1.001 eşleşme iki sayfada okundu. İlk sayfadan sonraki durum değişikliği aynı okuma anını etkilemedi. Sonraki işlem yeni durumu gördü. Seçili kimlik, eski yayın, repeat tablosu ve hassas filtre sınandı. Üç gelen kutusu regresyonu geçti. `pnpm verify --maxWorkers=2` 2030 başarılı, 224 isteğe bağlı test atlandı.
 
 ### P3-T10c2b2 — Dosya yazımı ve tekrar güvenli export işi
 - [ ] Durum

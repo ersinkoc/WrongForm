@@ -33,8 +33,12 @@ export const databasePoolSchema = v.strictObject({
 
 export type DatabasePoolConfig = v.infer<typeof databasePoolSchema>
 
+export interface TenantTransactionOptions {
+  readonly snapshot?: true
+}
+
 export interface DatabasePools {
-  withTenant<Value>(tenantId: string, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
+  withTenant<Value>(tenantId: string, run: (sql: SqlExecutor) => Promise<Value>, options?: TenantTransactionOptions): Promise<Value>
   withPlatform<Value>(operation: PlatformOperation, run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
   close(): Promise<void>
 }
@@ -97,9 +101,9 @@ export async function createDatabasePools(config: DatabasePoolConfig, driver: Da
       if (closed) throw new WfError('db.closed', 'The database pools are closed')
     }
     return {
-      async withTenant(tenantId, run) {
+      async withTenant(tenantId, run, options) {
         requireOpen()
-        return withTenant(app, tenantId, run)
+        return withTenant(app, tenantId, run, options)
       },
       async withPlatform(operation, run) {
         requireOpen()

@@ -135,3 +135,17 @@ test('supports an application-only pool and closes transaction access even if th
   await db.close()
   expect(app.close).toHaveBeenCalledOnce()
 })
+
+test('sets read-only repeatable isolation before the first tenant snapshot query', async () => {
+  const { app, driver } = fixture()
+  const db = await createDatabasePools(configuration, driver)
+  const tenant = newId('tnt')
+  try {
+    await db.withTenant(tenant, sql => sql.query('SELECT 1'), { snapshot: true })
+    expect(app.transactionQuery.mock.calls).toEqual([
+      ['SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY', undefined],
+      ["SELECT set_config('app.tenant_id', $1, true)", [tenant]],
+      ['SELECT 1', undefined],
+    ])
+  } finally { await db.close() }
+})

@@ -104,3 +104,5 @@ export { createCustomDomainRouter } from './http/custom-domain-router.js'
 export { createDatasetRoutes } from './services/datasets/settings.js'
 export { createDatasetRowRoutes } from './services/datasets/rows.js'
 export { searchDatasetRows } from './services/datasets/search.js'
+
+export { prepareExportSelection } from './services/exports/response-selection.js'

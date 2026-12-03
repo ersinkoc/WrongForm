@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { WfError } from '../errors.js'
-import type { DatabasePool, SqlExecutor } from './pools.js'
+import type { DatabasePool, SqlExecutor, TenantTransactionOptions } from './pools.js'
 
 export const tenantIdSchema = v.string().regex(/^tnt_[0-9A-HJKMNP-TV-Z]{26}$/)
 
@@ -40,9 +40,11 @@ export async function withTenant<Value>(
   pool: DatabasePool,
   tenantId: string,
   run: (sql: SqlExecutor) => Promise<Value>,
+  options?: TenantTransactionOptions,
 ): Promise<Value> {
   if (!tenantIdSchema.safeParse(tenantId).success) throw new WfError('validation.tenant_id', 'Invalid tenant ID')
   return scopedTransaction(pool, async sql => {
+    if (options?.snapshot) await sql.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
     await sql.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId])
     return run(sql)
   })

@@ -24,8 +24,9 @@ const approvals = {
 
 export function identityDatabase(pool: DatabasePool, additionalOperations: readonly PlatformOperation[] = []): DatabasePools {
   return {
-    withTenant(tenantId, run) {
+    withTenant(tenantId, run, options) {
       return pool.transaction(async sql => {
+        if (options?.snapshot) await sql.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
         await sql.query('SET LOCAL ROLE wrongform_app')
         await sql.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId])
         return run(sql)
