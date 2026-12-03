@@ -1458,7 +1458,7 @@ interface ThemeTokens {
 - Doğrulama: Yetki ve tenant bağlamı, bağlantı IP'si, JSON başlıkları, gövde sınırı ve yanıt akışının kapanması sınandı. Özel DNS yanıtlarda bağlantı açılmadı. 307 yönlendirmesi izlenmedi.
 
 ### P3-T12b2 — Webhook uç noktası ve olay kaydı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T12b2a, P3-T12b2b
 - Referans: §2.11, `07 §5`, `03 §6`
 - Dosyalar: webhook tabloları, eklenti kapsamı ve yönetim API'si
@@ -1473,11 +1473,12 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL, eşzamanlı oluşturma tekrarını, şifreli sır saklamayı, tenant izolasyonunu, eski revizyonu ve arşivden geri açmayı sınadı. SQL migration ve Drizzle tanımı doğrulandı.
 
 ### P3-T12b2b — Dış olay projeksiyonu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T12b2a
-- Referans: §2.11, `07 §5`, ADR 0396
+- Referans: §2.11, `07 §5`, ADR 0396 ve 0397
 - Dosyalar: izinli webhook olay kataloğu, form eşlemesi ve eklenti aboneliği
 - Kabul kriterleri: Olaylar yalnız etkin ve eşleşen endpoint'lere kaydedilir. Yanıt değerleri ve dolduran meta verileri dış gövdeye girmez.
+- Doğrulama: İki PostgreSQL testi etkin tenant ve form kapsamını, olay tekilleştirmesini, dosya ilişkisini ve gövde alanlarını sınadı.
 
 ### P3-T12b3 — Kuyruk, tekrar ve teslim geçmişi
 - [ ] Durum

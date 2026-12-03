@@ -524,6 +524,8 @@ Alıcı 10 sn içinde 2xx dönmelidir. Retry politikası event'lerle aynıdır (
 
 `formIds: null` tenant formlarının tamamını seçer. Yeni endpoint'in anahtarı yalnız oluşturma sonucunda ve aynı idempotent isteğin tekrarında döner. Arşivden geri açmak için `status: 'paused'` gönderilir. Etkinleştirme ayrı bir `status: 'active'` değişikliğidir. Bkz. [ADR 0396](../adr/0396-webhook-endpoint-settings.md).
 
+`form.published` olayı form, sürüm ve taslak revizyonunu taşır. Gönderi olaylarının gövdesi form kimliği ve olayına göre yayın sürümü, yanıt numarası, değişen durum, atama varlığı veya etiket sayısını taşır. Dosya olayları form kimliği bulunabiliyorsa onu, MIME türünü ve bayt sayısını taşır. Formla ilişkilendirilemeyen dosya olayları yalnız tenant genelinde abone olan endpoint'lere gider. Aktör kimlikleri ve ham yanıt değerleri gönderilmez. Bkz. [ADR 0397](../adr/0397-webhook-event-projection.md).
+
 ## 6. İzin kataloğu
 
 `forms:read|create|edit|publish|delete|comment`, `blocks:manage`, `links:manage`, `submissions:read|read_sensitive|edit|comment|delete|export`, `documents:read|generate|manage`, `workflows:manage`, `datasets:manage`, `webhooks:manage`, `themes:manage`, `domains:manage`, `members:manage`, `roles:manage`, `workspaces:manage`, `apikeys:manage`, `plugins:read|manage`, `tenant:read|manage`, `audit:read`, `ai:use`, `analytics:read|manage`, `gdpr:manage`.

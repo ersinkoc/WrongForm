@@ -76,6 +76,7 @@ export { createRespondentResumeRoutes } from './services/respondent/session-resu
 export { createRespondentVerificationRoutes } from './services/respondent/session-verification-routes.js'
 export type { VerificationDelivery } from './services/respondent/session-verification-routes.js'
 export { createTenantWebhookRoutes } from './services/webhooks/settings.js'
+export { registerWebhookPlanning } from './services/webhooks/planning.js'
 export { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
 export { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 export { createRespondentMediaRoute } from './services/files/respondent-media-route.js'

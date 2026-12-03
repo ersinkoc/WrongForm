@@ -423,16 +423,20 @@ core.webhooks (
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
 )
 core.webhook_deliveries (
-  id text PK, tenant_id text NOT NULL, webhook_id text NOT NULL REFERENCES core.webhooks,
-  event_id text NOT NULL, attempt int NOT NULL, status text NOT NULL,  -- pending|succeeded|failed|dead
-  response_code int, response_ms int, error text, next_attempt_at timestamptz,
-  created_at timestamptz NOT NULL DEFAULT now()
+  id text PK, tenant_id text NOT NULL, webhook_id text NOT NULL,
+  event_id text NOT NULL, event_type text NOT NULL, form_id text,
+  target_hash text NOT NULL, payload text NOT NULL, status text NOT NULL DEFAULT 'pending',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, webhook_id, event_id),
+  FOREIGN KEY (tenant_id, webhook_id) REFERENCES core.webhooks (tenant_id, id)
 )
 ```
 
 Dosya ve yükleme tabloları tenant RLS ile korunur. Yükleme sahipliği tek bir oturum veya yönetim kullanıcısıyla başlar. İlk oturum ve depolama anahtarı dosyanın değişmez kapsamını taşır. Bkz. [ADR 0331](../adr/0331-private-upload-records.md).
 
 Webhook endpoint sırrı tenant sır deposunda `webhooks` sahibi ve endpoint kimliğiyle şifreli tutulur. Endpoint durumu `active`, `paused`, `disabled` veya `archived` olabilir. Arşivden çıkarma endpoint'i `paused` durumuna döndürür. Webhook kayıtları tenant RLS korumasındadır. Bkz. [ADR 0396](../adr/0396-webhook-endpoint-settings.md).
+
+İzinli olay başına, etkin ve eşleşen endpoint için tek teslim kaydı oluşturulur. İmzalanacak JSON metni ve hedef URL özeti planlama sırasında sabitlenir. Teslim kaydı sır taşımaz. Bkz. [ADR 0397](../adr/0397-webhook-event-projection.md).
 
 Geçici aktarım nesnesinde `uploads.id`, yayımlanabilir özel dosya nesnesinde `files.id` kullanılır. Geçici nesne anahtarı aynı tenant ve tarih yolundan türetilir. Dolduran iptali `files.status` alanında kayıtlıdır ve fiziksel yaşam döngüsünden ayrıdır. Bkz. [ADR 0340](../adr/0340-respondent-tus-transfer.md).
 

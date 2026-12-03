@@ -89,6 +89,7 @@ import { createTenantRoleRoutes } from './services/tenancy/role-routes.js'
 import { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.js'
 import { createTenantWorkspaceRoutes } from './services/tenancy/workspace-routes.js'
 import { createTenantWebhookRoutes } from './services/webhooks/settings.js'
+import { registerWebhookPlanning } from './services/webhooks/planning.js'
 import { createHttpTelemetry } from './telemetry/http-telemetry.js'
 import type { HttpTelemetry } from './telemetry/http-telemetry.js'
 
@@ -258,6 +259,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerTeamNotificationDelivery({
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
+    registerWebhookPlanning(consumers)
     signal?.throwIfAborted()
     await queue.start()
     signal?.throwIfAborted()

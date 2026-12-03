@@ -51,8 +51,8 @@ export class EventConsumers {
     return this.#register(owner, pattern, name, { ...(handler ? { handler } : {}), ...(accepts ? { accepts } : {}) })
   }
 
-  registerCore(pattern: string, name: string, handler: TransactionalEventHandler): EventSubscription {
-    return this.#register({ id: 'core', trust: 'core' }, pattern, name, { handler, tenantIndependent: true })
+  registerCore(pattern: string, name: string, handler: TransactionalEventHandler, accepts?: EventSubscription['accepts']): EventSubscription {
+    return this.#register({ id: 'core', trust: 'core' }, pattern, name, { handler, tenantIndependent: true, ...(accepts && { accepts }) })
   }
 
   registerCoreExtension(owner: EventConsumerOwner, name: string, handler: TransactionalEventHandler, accepts: NonNullable<EventSubscription['accepts']>): EventSubscription {
