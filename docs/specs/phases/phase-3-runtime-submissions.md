@@ -237,7 +237,7 @@ interface ThemeTokens {
 ```
 
 - Tema editörü (canlı önizleme), kontrast denetimi (WCAG AA, primary/primaryContrast ve text/background için uyarı).
-- Özel CSS: sadece `.wf-form` kapsamına önekli kurallar; kendi küçük CSS tokenizer'ımızla ayrıştırılır; `@import`, `@font-face` dış URL, `url()` (data: resim hariç), `expression`, `behavior`, `position: fixed` reddedilir; en fazla 20 KB.
+- Özel CSS: UTF-8 olarak en fazla 20 KiB. Stil kuralları ve `@media` blokları kendi tokenizer'ımızla ayrıştırılır. Seçiciler `.wf-form` kapsamına alınır. `url()` içinde yalnız raster data URL kabul edilir. Ağ isteği yapabilen işlevler ve `position: fixed` reddedilir. Bkz. [ADR 0395](../../adr/0395-form-theme-css.md).
 
 ### 2.13 Custom domain
 
@@ -1501,11 +1501,33 @@ interface ThemeTokens {
 
 ### P3-T13 — Temalar
 - [ ] Durum
-- Bağımlılık: P3-T03
+- Bağımlılık: P3-T13a, P3-T13b, P3-T13c
 - Referans: §2.12
 - Dosyalar: `apps/server/src/services/themes/*`, `packages/ui/src/theme-runtime.ts`, `apps/admin/src/pages/settings/themes/*`, `apps/server/src/services/themes/css-sanitizer.ts`
 - İş: tema CRUD, editör ve canlı önizleme, kontrast denetimi, özel CSS temizleyici, forma tema atama.
 - Kabul kriterleri: Kötü niyetli CSS örnekleri (dış `url()`, `@import`, kapsam dışı seçici) reddedilir veya kapsama alınır (test seti).
+
+### P3-T13a — Form CSS'ini kapsamla ve doğrula
+- [x] Durum
+- Bağımlılık: P3-T03
+- Referans: §2.12, ADR 0395
+- Dosyalar: `apps/server/src/services/themes/css-sanitizer.ts` ve testleri
+- Kabul kriterleri: Her seçici form alanında kalır. URL, ağ isteyen CSS işlevleri, kapsam dışına çıkma, geçersiz sözdizimi ve bayt sınırı sınanır.
+- Doğrulama: Node testleri yapısal sözdizimini, zararlı bildirimleri ve UTF-8 sınırını sınadı. Chromium'da çevredeki düğme ve token'lar form CSS'inden etkilenmedi.
+
+### P3-T13b — Tema kayıtları ve forma atama
+- [ ] Durum
+- Bağımlılık: P3-T13a
+- Referans: §2.12, `03 §5`
+- Dosyalar: tema tabloları, tema API'si ve runtime tema bileşimi
+- Kabul kriterleri: Tenant teması doğrulanır, forma atanır ve yayınlanan forma sunulur. Eski form ve tenant paletleri çalışır.
+
+### P3-T13c — Tema editörü ve canlı önizleme
+- [ ] Durum
+- Bağımlılık: P3-T13b
+- Referans: §2.12
+- Dosyalar: admin tema ekranları, SDK tema uçları ve `packages/ui/src/theme-runtime.ts`
+- Kabul kriterleri: Tema alanları klavyeyle düzenlenir. Canlı önizleme, kontrast ve özel CSS doğrulamasını gösterir.
 
 ### P3-T14 — Custom domain
 - [ ] Durum
