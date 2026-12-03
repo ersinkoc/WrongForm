@@ -2594,6 +2594,15 @@ interface ThemeTokens {
 - Kabul kriterleri: Alan seçenekleri kapsamı yerleşik veri kaynağı denetimini hesaba katar. Yeni adresler liste ayarıyla kaydedilir. ABD eyaleti klavyeyle seçilebilir ve mevcut serbest metin adresleri doğrulanır.
 - Doğrulama: Dört derlenmiş ve Vite PostgreSQL tarayıcı senaryosu geçti. `pnpm verify --maxWorkers=2` 2002 başarılı, 221 isteğe bağlı test atlandı.
 
+### P3-T26 — Paketli dışa aktarma eklentisini dağıtım provasında doğrula
+
+- [x] Durum
+- Bağımlılık: P3-T10, P1-T24i
+- Referans: §2.9, `01 §3.1`, ADR 0467
+- Dosyalar: `deploy/smoke.sh`
+- Kabul kriterleri: Dağıtım provası kurulu `exports-core` paketini ve boş onaylı izin listesini doğrular. SMTP atlanan ve Mailpit kullanılan temiz kurulumların tarayıcı girişleri ile yeniden başlatma provaları geçer.
+- Doğrulama: Düzeltme öncesi temiz kurulum `exports-core` kurulu olduğu halde prova reddetti. Düzeltme sonrasında `deploy/smoke.sh --browser` ve `--browser-smtp` temiz kurulum ve yeniden girişte başarıyla tamamlandı. İlk girişin toplam süresi sırasıyla 71 ve 17 saniyeydi. `pnpm verify --maxWorkers=2` 2081 başarılı, 236 isteğe bağlı test atlandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P3-T20 senaryosu yeşil.
