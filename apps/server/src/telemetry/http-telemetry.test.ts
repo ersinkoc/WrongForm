@@ -93,3 +93,22 @@ test('keeps the HTTP response independent of an unavailable collector and skips 
     expect(report).toHaveBeenCalledTimes(2)
   } finally { await server[Symbol.asyncDispose]() }
 })
+
+test('exports rejected submissions as an aggregate count without respondent attributes', async () => {
+  const { server, posts, url } = await collector()
+  try {
+    const telemetry = createHttpTelemetry(url, '1.2.3', vi.fn())
+    telemetry.rejectSubmissionSpam()
+    telemetry.rejectSubmissionSpam()
+    await telemetry.stop()
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toMatchObject({ path: '/collector/v1/metrics', body: { resourceMetrics: [{
+      scopeMetrics: [{ metrics: [{ name: 'submission.rejected_spam',
+        sum: { aggregationTemporality: 1, isMonotonic: true, dataPoints: [{
+          startTimeUnixNano: expect.any(String), timeUnixNano: expect.any(String), asInt: '2',
+        }] },
+      }] }],
+    }] } })
+    expect(JSON.stringify(posts)).not.toContain('tenant.id')
+  } finally { await server[Symbol.asyncDispose]() }
+})

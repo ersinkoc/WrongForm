@@ -16,9 +16,31 @@ type CreationScope =
   | {
     readonly actorId: string
     readonly operation: 'role.create' | 'workspace.create' | 'workspace_grant.create' | 'apikey.create' | 'invitation.create'
-      | 'form.create' | 'form.media.upload' | 'form.duplicate' | 'form.publish' | 'form.restore' | 'form.comment.create' | 'block.create' | 'form.link.create' | 'form.link.bulk'
+      | 'submission.create' | 'form.create' | 'form.media.upload' | 'form.duplicate' | 'form.publish' | 'form.restore' | 'form.comment.create' | 'block.create' | 'form.link.create' | 'form.link.bulk'
     readonly tenantId: string
   }
+
+type TenantCreationScope = Extract<CreationScope, { readonly tenantId: string }>
+
+function storedResponse<Body>(row: unknown, requestHash: string, schema: v.Schema<Body, unknown, unknown>) {
+  const previous = storedResult.safeParse(row)
+  if (!previous.success) throw new WfError('db.invalid_creation_request', 'Invalid stored creation request')
+  if (previous.data.request_hash !== requestHash) {
+    throw new WfError('conflict.idempotency_key', 'This idempotency key was already used for different input')
+  }
+  const response = schema.safeParse(previous.data.response)
+  if (!response.success) throw new WfError('db.invalid_creation_request', 'Invalid stored creation response')
+  return response.data
+}
+
+export async function readTenantCreationResult<Body>(sql: SqlExecutor, { tenantId, actorId, operation }: TenantCreationScope,
+  key: string, input: readonly (string | number | null)[], schema: v.Schema<Body, unknown, unknown>): Promise<Body | undefined> {
+  const [row] = await sql.query(`
+    SELECT request_hash, response FROM core.tenant_creation_requests
+    WHERE tenant_id = $1 AND actor_id = $2 AND operation = $3 AND key_hash = $4 AND expires_at > clock_timestamp()
+  `, [tenantId, actorId, operation, hash(key)])
+  return row ? storedResponse(row, hash(JSON.stringify(input)), schema) : undefined
+}
 
 export async function replayCreation<Body extends Record<string, unknown>>(
   sql: SqlExecutor, { actorId, operation, tenantId }: CreationScope, key: string | null,
@@ -56,14 +78,7 @@ export async function replayCreation<Body extends Record<string, unknown>>(
     const [row] = await sql.query(`
       SELECT request_hash, response FROM ${table} WHERE ${keyFilter}
     `, identity)
-    const previous = storedResult.safeParse(row)
-    if (!previous.success) throw new WfError('db.invalid_creation_request', 'Invalid stored creation request')
-    if (previous.data.request_hash !== requestHash) {
-      throw new WfError('conflict.idempotency_key', 'This idempotency key was already used for different input')
-    }
-    const response = schema.safeParse(previous.data.response)
-    if (!response.success) throw new WfError('db.invalid_creation_request', 'Invalid stored creation response')
-    return response.data
+    return storedResponse(row, requestHash, schema)
   }
   const response = await create()
   await sql.query(`

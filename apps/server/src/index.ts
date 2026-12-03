@@ -76,4 +76,5 @@ export { createLocalStorage } from './services/files/local-driver.js'
 export { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'
 export { startOrphanUploadCleanupWorker } from './services/files/upload-retention.js'
 
+export { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
 export { createSubmissionWriter } from './services/submissions/submission-write.js'

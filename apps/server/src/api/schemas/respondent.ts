@@ -77,3 +77,17 @@ export const respondentSubmissionSchema = v.strictObject({
   clientDurationMs: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
 })
 export type RespondentSubmission = v.infer<typeof respondentSubmissionSchema>
+
+export const respondentSubmissionConfirmationSchema = v.discriminatedUnion('kind', [
+  v.strictObject({ kind: v.literal('message'), title: v.string(), body: v.string(), showEditLink: v.boolean(), showPdfDownload: v.boolean() }),
+  v.strictObject({ kind: v.literal('redirect'), url: v.url() }),
+])
+const submissionIdentity = {
+  submissionId: v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  confirmation: respondentSubmissionConfirmationSchema,
+}
+export const respondentSubmissionReceiptSchema = v.strictObject({
+  ...submissionIdentity, editToken: opaqueTokenSchema.exactOptional(), pdfUrl: v.string().exactOptional(),
+})
+export const storedSubmissionReceiptSchema = v.strictObject({ ...submissionIdentity, editable: v.boolean() })

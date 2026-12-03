@@ -1,0 +1,164 @@
+import { v } from '@oxog/vld'
+import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createRespondentSubmitRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const runInPostgres = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
+const masterKey = Buffer.alloc(32, 219)
+const pluginId = 'submit-fixture'
+const editWindowHours = 2
+const publicUrl = new URL('http://forms.example.test')
+const receipt = v.object({ submissionId: v.string(), number: v.number(), confirmation: v.unknown(), editToken: v.string().optional() })
+
+function latch() {
+  let resolve = () => {}
+  const promise = new Promise<void>(done => { resolve = done })
+  return { promise, resolve: () => { resolve() } }
+}
+
+function requestBody(values: Readonly<Record<string, unknown>>, visitedPages: readonly string[], honeypot?: string) {
+  return { values, visitedPages, clientDurationMs: 1, ...(honeypot !== undefined && { honeypot }) }
+}
+
+async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: number, maxSubmissions: number | null) {
+  await runCoreMigrations(pool)
+  const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
+  const base = emptySchema('en')
+  const ids = Array.from({ length: count }, () => newId('nd'))
+  const schema = {
+    ...base,
+    settings: { ...base.settings, locales: ['en', 'tr'] },
+    pages: base.pages.map(page => ({ ...page, children: ids })),
+    nodes: Object.fromEntries(ids.map((id, index) => [id, {
+      id, kind: 'field', type: pluginId + '/text', key: 'answer_' + index, typeVersion: 1, props: {},
+      layout: { span: 12 }, logic: { required: true },
+    }])),
+    submit: { editWindowHours,
+      confirmation: { kind: 'message', title: { en: 'Response {{ $submission.number }}' }, body: { en: 'Thanks {{ answer_0 }}' },
+        showEditLink: true, showPdfDownload: false } },
+  }
+  const versionId = newId('fv')
+  await pool.query("INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status) VALUES ($1,'1.0.0','core','{}','installed')", [pluginId])
+  await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, pluginId])
+  await pool.query(`
+    INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+    VALUES ($1,$2,$3,1,$4::jsonb,'fixture',$5::jsonb,0,'fixture')
+  `, [versionId, tenantId, formId, schema, { [pluginId]: '1.0.0' }])
+  await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
+  const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' })
+    ?? expect.unreachable('Expected the fixture link')
+  await pool.query('UPDATE core.access_links SET max_submissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, location.linkId, maxSubmissions])
+  async function begin() {
+    const session = await startRespondentSession({
+      database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null,
+    })
+    return session.kind === 'started' ? session : expect.unreachable('Expected a started session')
+  }
+
+  const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+  const field = { name: 'text', kind: 'field', version: 1, exprType: 'string', propsSchema: v.strictObject({}), valueSchema: () => v.string() }
+  kernel.registries.fields.registerForReload(pluginId, field)
+  const rejectedSpam = vi.fn()
+  const route = createRespondentSubmitRoute({ database, kernel: { ...kernel, isCurrentPlugin: id => id === pluginId }, publicUrl, masterKey,
+    guard: input => input.honeypotEnabled && input.honeypotValue ? 'reject' : 'allow', rejectedSpam })
+  const app = createHttpApp({
+    version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+    security: { requests: kernel.requests, authenticate() { throw new Error('Public forms do not use a management session') } },
+    rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [route],
+  })
+  const first = await begin()
+  const send = (body: object, key?: string, token: string | null = first.token) =>
+    app.fetch(new Request(new URL('/api/public/v1/sessions/' + first.session.id + '/submit', publicUrl), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }),
+        ...(key && { 'Idempotency-Key': key }) },
+      body: JSON.stringify(body),
+    }), '192.0.2.41')
+  return { send, kernel, tenantId, formId, first, location, rejectedSpam }
+}
+
+runInPostgres('replays the accepted HTTP receipt after the link reaches its limit, without another event or edit secret in storage', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { send, kernel, tenantId, location, rejectedSpam } = await fixture(pool, 1, 1)
+    try {
+      const body = requestBody({ answer_0: 'Ada' }, [])
+      expect((await send(body, undefined, null)).status).toBe(401)
+      const invalid = await send(requestBody({}, []))
+      expect(invalid.status).toBe(422)
+      expect(await invalid.json()).toMatchObject({ issues: [{ code: 'core.required', path: ['answer_0'] }] })
+      const discarded = await send({ ...body, honeypot: 'filled' }, 'spam-key')
+      expect(discarded.status).toBe(200)
+      expect(rejectedSpam).toHaveBeenCalledOnce()
+      expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
+      const [initial, repeated] = await Promise.all([send(body, 'submitted'), send(body, 'submitted')])
+      expect(initial.status).toBe(200)
+      expect(repeated.status).toBe(200)
+      const accepted = receipt.parse(await initial.json())
+      expect(accepted).toMatchObject({ number: 1, confirmation: { kind: 'message', title: 'Response 1', body: 'Thanks Ada' } })
+      expect(accepted.editToken).toMatch(/^[a-zA-Z0-9_-]{43}$/u)
+      expect(await repeated.json()).toEqual(accepted)
+      expect((await send(body, 'submitted')).status).toBe(200)
+      expect((await send(requestBody({ answer_0: 'Different' }, []), 'submitted')).status).toBe(409)
+      expect((await send(body, 'unclaimed')).status).toBe(410)
+      expect(await pool.query('SELECT id, edit_token_hash FROM core.submissions WHERE tenant_id = $1', [tenantId]))
+        .toEqual([{ id: accepted.submissionId, edit_token_hash: digestOpaqueToken(accepted.editToken ?? '') }])
+      expect(await pool.query('SELECT used_count FROM core.access_links WHERE id = $1', [location.linkId])).toEqual([{ used_count: 1 }])
+      expect(await pool.query("SELECT id FROM core.outbox WHERE type = 'submission.created'")).toHaveLength(1)
+      const stored = await pool.query("SELECT response FROM core.tenant_creation_requests WHERE tenant_id = $1 AND operation = 'submission.create'", [tenantId])
+      expect(stored).toHaveLength(1)
+      expect(JSON.stringify(stored)).not.toContain(accepted.editToken)
+    } finally { await kernel.stop() }
+  })
+})
+
+runInPostgres('accepts a 100-field response in under 300 ms at p95', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { send, kernel } = await fixture(pool, 100, null)
+    try {
+      const body = requestBody(Object.fromEntries(Array.from({ length: 100 }, (_, index) => ['answer_' + index, 'Value ' + index])), [])
+      expect((await send(body, 'warmup')).status).toBe(200)
+      const latency: number[] = []
+      for (let index = 0; index < 12; index++) {
+        const start = performance.now()
+        expect((await send(body, 'attempt-' + index)).status).toBe(200)
+        latency.push(performance.now() - start)
+      }
+      const p95 = latency.sort((left, right) => left - right)[Math.ceil(latency.length * 0.95) - 1] ?? Infinity
+      process.stdout.write(JSON.stringify({ submissionFields: 100, samples: latency.length, submissionP95Ms: p95 }) + '\n')
+      expect(p95).toBeLessThan(300)
+      for (let index = 0; index < 7; index++) expect((await send(body, 'warmup')).status).toBe(200)
+      const limited = await send(body, 'warmup')
+      expect(limited.status).toBe(429)
+      expect(limited.headers.get('RateLimit-Limit')).toBe('20')
+      expect(limited.headers.get('Retry-After')).toMatch(/^\d+$/u)
+    } finally { await kernel.stop() }
+  })
+})
+
+runInPostgres('releases the session lock during validation and refuses a changed session at commit', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { send, kernel, first, tenantId } = await fixture(pool, 1, null)
+    const started = latch()
+    const release = latch()
+    kernel.hooks.on({ id: pluginId, trust: 'core' }, 'submission.beforeValidate', async () => {
+      started.resolve()
+      await release.promise
+    })
+    let request: Promise<Response> | undefined
+    try {
+      request = send(requestBody({ answer_0: 'Ada' }, []), 'session-changed')
+      await Promise.race([started.promise, request.then(() => { throw new Error('Expected the validation hook first') })])
+      await pool.query("UPDATE core.respondent_sessions SET locale = 'tr' WHERE tenant_id = $1 AND id = $2", [tenantId, first.session.id])
+      release.resolve()
+      const response = await request
+      expect(response.status).toBe(409)
+      expect(await response.json()).toMatchObject({ code: 'conflict.submission_stale' })
+      expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
+    } finally {
+      release.resolve()
+      await request?.catch(() => undefined)
+      await kernel.stop()
+    }
+  })
+})

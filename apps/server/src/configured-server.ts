@@ -5,7 +5,7 @@ import {
 } from '@wrongform/kernel'
 import { createAuditRoute } from './api/audit.js'
 import type {
-  ClamAvScan, DatabasePool, DatabasePools, FormProofFactory, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
+  ClamAvScan, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
   TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
 } from '@wrongform/kernel'
 import { loadAdminSpa } from './http/admin-spa.js'
@@ -40,6 +40,7 @@ import { createRespondentProofRoute } from './services/respondent/pow-routes.js'
 import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
 import { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
+import { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
 import { createRespondentLocaleRoute, createRespondentReadRoute } from './services/respondent/session-read-route.js'
 import { createRespondentRemoteValidatorRoute } from './services/respondent/session-remote-validator-route.js'
 import { startRespondentRetentionWorker } from './services/respondent/session-retention.js'
@@ -154,9 +155,23 @@ function configuredFileScan(kernel: WrongformKernel, config: WrongformConfig) {
   return (stream: Parameters<ClamAvScan>[0]) => scanner.scan(stream, settings)
 }
 
+function formProtectionReady(kernel: WrongformKernel, config: WrongformConfig) {
+  return kernel.plugins.status('antiabuse')?.state === 'ready'
+    && config.plugins.some(plugin => plugin.id === 'antiabuse' && plugin.trust === 'core')
+}
+
+function configuredFormSubmissionGuard(kernel: WrongformKernel, config: WrongformConfig): FormSubmissionGuard | undefined {
+  if (!formProtectionReady(kernel, config)) return
+  try {
+    const provider = kernel.services.use('antiabuse.submit')
+    if (typeof provider === 'function') return provider as FormSubmissionGuard
+  } catch (error) {
+    if (!(error instanceof WfError) || error.code !== 'plugin.service_not_found') throw error
+  }
+}
+
 function configuredFormProof(kernel: WrongformKernel, config: WrongformConfig, masterKey: Uint8Array) {
-  if (!config.plugins.some(plugin => plugin.id === 'antiabuse' && plugin.trust === 'core')
-    || kernel.plugins.status('antiabuse')?.state !== 'ready') return
+  if (!formProtectionReady(kernel, config)) return
   const provider = kernel.services.use('antiabuse.proof')
   if (typeof provider !== 'function') throw new WfError('plugin.unavailable', 'The form proof provider is unavailable')
   const key = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.form-proof.v1', 32))
@@ -256,6 +271,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         ...(stagingCleanup && { stagingCleanup: (tenantId: string, id: string) => stagingCleanup(tenantId, id).catch(reportStagingCleanupFailure) }),
       }) : []
       const proof = configuredFormProof(kernel, config, masterKey)
+      const submissionGuard = configuredFormSubmissionGuard(kernel, config)
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
       const app = createHttpApp({
@@ -275,6 +291,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ] : []),
           createRespondentReadRoute({ database, kernel }), createRespondentLocaleRoute({ database, kernel }),
           createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),
+          createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl: new URL(config.publicUrl),
+            ...(submissionGuard && { guard: submissionGuard }), ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }) }),
           ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl,
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, delivery: {

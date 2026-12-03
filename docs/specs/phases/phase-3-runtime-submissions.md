@@ -674,7 +674,7 @@ interface ThemeTokens {
 - Doğrulama: Gecikmeli animasyon karesiyle önce kırılan üretim tarayıcı testi, 1.763 genel test ve SDK API raporu geçti.
 
 ### P3-T04 — `antiabuse` eklentisi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T04a1, P3-T04a2, P3-T04a3, P3-T04b
 - Referans: §2.4, ADR 0351
 - Kabul kriterleri: Tekrarlanan challenge reddedilir. `high` zorluk orta seviye bir telefonda < 3 sn. Honeypot doldurulursa gönderim kaydı açılmadan 200 döner.
@@ -701,7 +701,7 @@ interface ThemeTokens {
 - Doğrulama: 17 hedef test, 1.776 genel test ve SDK API raporu geçti. Üretim mobil Chromium denemesinde yüksek zorluk vektörü 883 ms sürdü. İlk ret sonrası yeni challenge ve kapalı ayarda isteksiz açılış doğrulandı.
 
 ### P3-T04b — Gönderimde doldurma süresi ve honeypot
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T04b1, P3-T04b2
 - Referans: §2.4, §2.5, ADR 0364
 - Kabul kriterleri: Sunucu süresi ve honeypot kullanılır. Sessiz ret form yanıtı veya dosya sahipliği oluşturmaz. P3-T07 HTTP yolunda doğrulanır.
@@ -714,7 +714,7 @@ interface ThemeTokens {
 - Kabul kriterleri: Boş honeypot ve dolum eşiği sınırları doğrulanır. Eklenti kararı için sunucunun ölçtüğü süre kullanılır.
 
 ### P3-T04b2 — Sessiz reddi gönderim sınırına bağlama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T04b1, P3-T07b3, P3-T07c
 - Referans: §2.4, §2.5, ADR 0364
 - Kabul kriterleri: Koruma, kancalar ve kalıcı yazımdan önce çalışır. İstemci süresi kararı değiştirmez. Sayaç cevap değerleri ve kimlikler taşımaz.
@@ -1084,7 +1084,7 @@ interface ThemeTokens {
 - Kabul kriterleri: Boş veya yanlış cevaplar alan yolu olan hata üretir. İstek ve kancalar sınırlandırılır. Sessiz ret kalıcı yanıt oluşturmaz.
 
 ### P3-T07c — Atomik gönderim, limit ve dosya bağlama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T07c1, P3-T07c2
 - Referans: §2.5, `03 §6`, ADR 0366
 - Kabul kriterleri: Sıra, `onePer`, limit, dosya sahibi, kalıcı yanıt ve olay aynı işlemde güncellenir. Paralel aynı doğrulanmış e-posta sınırı korunur. Başka oturumun dosyası reddedilir. Dosyasız 100 alan ölçümü P95 < 300 ms.
@@ -1096,7 +1096,7 @@ interface ThemeTokens {
 - Kabul kriterleri: Form düzeyinde ortak sıra ve limit kilidi kullanılır. Dosya alan yolu, sahip, tür ve boyut işlem içinde denetlenir. Kanca vetosu veya kalıcı kayıt hatasında sayaç, bağlantı, dosya sahibi, yanıt ve olay geri alınır.
 
 ### P3-T07c2 — Gönderim HTTP yolu, makbuz ve tekrar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T07c2a, P3-T07c2b
 - Referans: §2.4, §2.5, `07 §4.5`, ADR 0365, ADR 0367
 - Kabul kriterleri: Gönderim API'si oturumu yeniden doğrular, süre koruması ve limitleri uygular. Asıl ve tekrarlanan istek aynı onay makbuzunu alır. Dosyasız 100 alan P95 < 300 ms.
@@ -1108,10 +1108,11 @@ interface ThemeTokens {
 - Kabul kriterleri: Onay kuralları yalnız kanonik cevap ve kaydedilen yanıt bağlamında değerlendirilir. Eski asenkron sonuç uygulanmaz. Geçersiz yönlendirmede metin onayı gösterilir.
 
 ### P3-T07c2b — Gönderim API'si ve güvenli tekrar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T07c2a, P3-T04b1
-- Referans: §2.4, §2.5, `07 §4.5`, ADR 0365
+- Referans: §2.4, §2.5, `07 §4.5`, ADR 0365, ADR 0368
 - Kabul kriterleri: Gönderim yolu gerçek oturum ve veritabanıyla çalışır. İstenen makbuz aynı anahtarla tekrar okunabilir. Sessiz ret veri yazmaz. Dosyasız 100 alan P95 < 300 ms.
+- Doğrulama: Gerçek PostgreSQL üzerinde eşzamanlı makbuz, kapanan link, oturum değişimi ve hız sınırı geçti. 12 örnekte dosyasız 100 alan P95 yaklaşık 62 ms.
 
 ### P3-T07d — Formu gönderme ve onay ekranı
 - [ ] Durum

@@ -16,6 +16,7 @@ interface HttpObservation {
 
 export interface HttpTelemetry {
   start(method: string): (status: number, route: TelemetryRoute | undefined) => void
+  rejectSubmissionSpam(): void
   stop(): Promise<void>
 }
 
@@ -87,16 +88,25 @@ export function createHttpTelemetry(endpoint: string, version: string, reportFai
   const now = () => epoch + hrtime.bigint()
   let intervalStart = now()
   const queue: HttpObservation[] = []
+  let rejectedSpam = 0
   let pending: Promise<void> | undefined
   let stopping: Promise<void> | undefined
 
   function flush() {
-    if (!pending && queue.length > 0) {
+    if (!pending && (queue.length > 0 || rejectedSpam > 0)) {
       const batch = queue.splice(0)
       const ended = now()
+      const points: object[] = batch.length > 0 ? [durationMetric(batch, intervalStart, ended)] : []
+      if (rejectedSpam > 0) {
+        points.push({ name: 'submission.rejected_spam', unit: '{response}',
+          sum: { aggregationTemporality: 1, isMonotonic: true, dataPoints: [
+            { startTimeUnixNano: String(intervalStart), timeUnixNano: String(ended), asInt: String(rejectedSpam) },
+          ] } })
+        rejectedSpam = 0
+      }
       pending = Promise.allSettled([
-        post(traces, { resourceSpans: [{ resource, scopeSpans: [{ scope, spans: batch.map(span) }] }] }),
-        post(metrics, { resourceMetrics: [{ resource, scopeMetrics: [{ scope, metrics: [durationMetric(batch, intervalStart, ended)] }] }] }),
+        ...(batch.length > 0 ? [post(traces, { resourceSpans: [{ resource, scopeSpans: [{ scope, spans: batch.map(span) }] }] })] : []),
+        post(metrics, { resourceMetrics: [{ resource, scopeMetrics: [{ scope, metrics: points }] }] }),
       ]).then(results => {
         if (results.some(result => result.status !== 'fulfilled' || !result.value)) reportFailure()
       }).finally(() => { pending = undefined })
@@ -112,6 +122,9 @@ export function createHttpTelemetry(endpoint: string, version: string, reportFai
       return (status, route) => {
         if (!stopping && queue.length < 256) queue.push({ start, end: now(), method: methods.has(method) ? method : '_OTHER', status, route })
       }
+    },
+    rejectSubmissionSpam() {
+      if (!stopping) rejectedSpam++
     },
     stop() {
       return stopping ??= (async () => {

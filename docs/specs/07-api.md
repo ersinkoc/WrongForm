@@ -356,7 +356,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `PUT /api/public/v1/edit/:editToken` | token | Düzenlenmiş değerler |
 | `GET /api/public/v1/pow/challenge` | `?tenantSlug&slug` veya link bearer kanıtı | Koruması etkin güncel yayın için `{ challenge, difficulty, expiresAt, sig }`. Oturum başlangıcı `pow` içinde aynı alanları ve `nonce` değerini alır. Geçersiz veya kullanılmış kanıt `422` döner. |
 
-Gönderim gövdesi en çok 1 MiB JSON'dur. Sunucu yayın rotasını ve süreyi yeniden hesaplar. `visitedPages` ve `clientDurationMs` kayıt kabulünü belirlemez. Gönderim IP başına 10 dakikada en çok 20 istek alır. Yayımlanmış zorunlu iletişim doğrulaması ve alan hataları `422` ile ilgili alan yoluna döner. Bkz. [ADR 0365](../adr/0365-respondent-submit-validation.md).
+Gönderim gövdesi en çok 1 MiB JSON'dur. Sunucu yayın rotasını ve süreyi yeniden hesaplar. `visitedPages` ve `clientDurationMs` kayıt kabulünü belirlemez. Gönderim IP başına 10 dakikada en çok 20 istek alır. Yayımlanmış zorunlu iletişim doğrulaması ve alan hataları `422` ile ilgili alan yoluna döner. Bkz. [ADR 0365](../adr/0365-respondent-submit-validation.md). Geçerli oturumun aynı `Idempotency-Key` ve aynı isteği, ilk makbuzu 24 saat içinde tekrar alabilir. İlk kabul bağlantı kotasını doldurmuşsa mevcut makbuza erişim korunur. Başka içerikle aynı anahtar `409` döndürür. Bkz. [ADR 0368](../adr/0368-submit-receipt-replay.md).
 
 Tus dosya uzunluğunu `Upload-Length`, parça konumunu `Upload-Offset` başlığıyla taşır. Oluşturma `Upload-Metadata` içindeki `fieldKey`, `name` ve isteğe bağlı `mime`, `size`, `path` değerlerini kullanır. İkili parça tipi `application/offset+octet-stream` olur. Bkz. [ADR 0339](../adr/0339-tus-request-contract.md).
 

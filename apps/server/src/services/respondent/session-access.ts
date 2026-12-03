@@ -11,7 +11,7 @@ import { verifiedFieldValues } from './verification-fields.js'
 const rowSchema = v.strictObject({
   id: respondentSessionIdSchema, tenantId: v.string(), formId: formIdSchema, versionId: v.string(), title: v.string(),
   version: v.number().int().positive(), schema: v.unknown(), pluginLock: v.record(v.string()),
-  linkId: v.string(), kind: accessLinkKindSchema, activeLink: v.boolean(),
+  linkId: v.string(), kind: accessLinkKindSchema, activeLink: v.boolean(), linkAtLimit: v.boolean(),
   locale: v.string(), nowAnchor: v.date(), expiresAt: v.date(), initialValues: respondentBootstrapSchema.shape.initialValues,
   lockedKeys: respondentBootstrapSchema.shape.lockedKeys, linkContext: respondentLinkContextSchema, verified: respondentVerifiedSchema,
 })
@@ -46,8 +46,8 @@ export async function locateRespondentSession(database: DatabasePools, id: strin
 }
 
 export function withLocatedRespondentSession<Result>(database: DatabasePools, proof: RespondentSessionProof, now: Date,
-  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>): Promise<Result> {
-  return withStoredRespondent(database, proof, { kind: 'session', digest: proof.digest }, now, run)
+  run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean) => Promise<Result>, allowReceiptReplay = false): Promise<Result> {
+  return withStoredRespondent(database, proof, { kind: 'session', digest: proof.digest }, now, run, allowReceiptReplay)
 }
 
 export async function withRespondentSession<Result>(database: DatabasePools, id: string, authorization: string | null, now: Date,
@@ -75,7 +75,7 @@ export function withRespondentResume<Result>(database: DatabasePools, identity: 
 
 function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }: Pick<ResumeIdentity, 'id' | 'tenantId'>,
   proof: { readonly kind: 'session' | 'resume'; readonly digest: string }, now: Date,
-  run: (tx: SqlExecutor, respondent: StoredRespondent) => Promise<Result>): Promise<Result> {
+  run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean) => Promise<Result>, allowReceiptReplay = false): Promise<Result> {
   return database.withTenant(tenantId, async tx => {
     const [found] = await tx.query(`
       SELECT s.id, s.tenant_id AS "tenantId", s.form_id AS "formId", f.title, v.id AS "versionId", v.version, v.schema,
@@ -83,7 +83,8 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
         s.locale, s.now_anchor AS "nowAnchor", s.expires_at AS "expiresAt", s.initial_values AS "initialValues",
         s.locked_keys AS "lockedKeys", s.link_context AS "linkContext", s.verified,
         (f.status = 'published' AND l.status = 'active' AND (l.opens_at IS NULL OR l.opens_at <= $4)
-          AND (l.closes_at IS NULL OR l.closes_at > $4) AND (l.max_submissions IS NULL OR l.used_count < l.max_submissions)) AS "activeLink"
+          AND (l.closes_at IS NULL OR l.closes_at > $4)) AS "activeLink",
+        (l.max_submissions IS NOT NULL AND l.used_count >= l.max_submissions) AS "linkAtLimit"
       FROM core.respondent_sessions s
       JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
       JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
@@ -95,7 +96,7 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
     `, [tenantId, id, proof.digest, now, proof.kind === 'resume'])
     if (!found) return unavailableRespondentSession()
     const row = rowSchema.parse(found)
-    if (!row.activeLink) throw new WfError('link.closed', 'The form is not accepting responses from this link')
+    if (!row.activeLink || (row.linkAtLimit && !allowReceiptReplay)) throw new WfError('link.closed', 'The form is not accepting responses from this link')
     const schema = migrateSchema(row.schema)
     if (!schema.success) throw new WfError('db.invalid_form_schema', 'The published form schema is invalid')
     const renewed = respondentExpiration(now)
@@ -111,7 +112,7 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
       session: { id, locale: row.locale, nowAnchor: row.nowAnchor, expiresAt, initialValues: { ...row.initialValues, ...verifiedValues },
         linkContext: row.linkContext, lockedKeys: [...new Set([...row.lockedKeys, ...Object.keys(verifiedValues)])] },
       verified: row.verified,
-    })
+    }, row.linkAtLimit)
   })
 }
 
