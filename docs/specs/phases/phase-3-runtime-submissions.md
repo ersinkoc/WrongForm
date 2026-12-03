@@ -1436,10 +1436,12 @@ interface ThemeTokens {
 - Doğrulama: 19 odaklı motor ve PostgreSQL testi, üç Chromium testi, ayrı iki kesin PostgreSQL yeniden testi geçti. 390 piksel Docker önizlemesinde sentezlenmiş kapsamlı istek Ankara seçimini kaydetti, ülkeyi korudu ve dolduran aktörüyle tek kayıtta kapandı. Axe ihlali ve yatay taşma görülmedi. `pnpm verify --maxWorkers=2` 2071 başarılı, 232 isteğe bağlı test atlandı.
 
 ### P3-T09c3 — Düzeltme e-postasını teslim et
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T09c2
-- Referans: §2.8, §2.13, ADR 0460
+- Referans: §2.8, §2.10, `06 §6, §9`, ADR 0460
+- Dosyalar: teslim tüketicisi, Türkçe ve İngilizce e-posta şablonları, SMTP eklentisi, kurulu sunucu ve PostgreSQL senaryosu
 - Kabul kriterleri: Mevcut tenant e-posta taşıyıcısı yerelleştirilmiş düzeltme bağlantısını doğrulanmış adrese gönderir. Yeniden denemede aynı bağlantı kullanılır. Kapanmış istekte gönderim yapılmaz. Teslim geçmişine içerik ve kanıt yazılmaz.
+- Doğrulama: Dört PostgreSQL/SMTP senaryosu yeniden denemeyi, kapalı isteği, SMTP ayarını ve mevcut alındıyı sınadı. 390 piksel Docker ve Mailpit akışında doğrulanan adrese gönderilen düzeltme açıldı, yanıt kaydedildi ve kanıt kapandı. Axe ihlali ve yatay taşma görülmedi. `pnpm verify --maxWorkers=2` 2073 başarılı, 233 isteğe bağlı test atlandı.
 
 ### P3-T09c4 — Gelen kutusundan düzeltme iste
 - [ ] Durum

@@ -24,11 +24,12 @@ const fields = v.strictObject({
 const input = v.discriminatedUnion('template', [
   fields.extend({ template: v.literal('form-receipt') }),
   fields.extend({ template: v.literal('form-team'), inboxUrl: publicUrl }),
+  v.strictObject({ ...commonFields, template: v.literal('form-correction'), number: fields.shape.number, editUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('export-ready'), inboxUrl: publicUrl }),
 ])
 
 type FormEmailInput = v.infer<typeof input>
-const kinds = ['form-receipt', 'form-team', 'export-ready'] as const
+const kinds = ['form-receipt', 'form-team', 'form-correction', 'export-ready'] as const
 const languages = ['en', 'tr'] as const
 type Assets = { readonly subject: string; readonly text: string; readonly html: string }
 
@@ -53,9 +54,9 @@ export async function createFormEmailRenderer() {
     const source = assets.get(message.template + '.' + language)
     if (!source) throw new TypeError('The email template is unavailable')
     const { brand, formTitle } = message
-    const answers = message.template === 'export-ready' ? [] : message.answers ?? []
+    const answers = message.template === 'form-receipt' || message.template === 'form-team' ? message.answers ?? [] : []
     const data = { formTitle, number: 'number' in message ? String(message.number) : '',
-      inboxUrl: 'inboxUrl' in message ? message.inboxUrl : '', brand: brand.name }
+      inboxUrl: 'inboxUrl' in message ? message.inboxUrl : '', editUrl: 'editUrl' in message ? message.editUrl : '', brand: brand.name }
     const escaped = Object.fromEntries(Object.entries(data).map(([key, text]) => [key, escapeHtml(text)]))
     const content = template(source.html, escaped)
     const logo = brand.logoUrl ? `<img src="${escapeHtml(brand.logoUrl)}" alt="" width="44" height="44" style="vertical-align:middle;border-radius:8px;margin-right:10px;">` : ''

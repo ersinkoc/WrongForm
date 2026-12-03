@@ -47,6 +47,7 @@ import { createResponseNoticeReader } from './services/submissions/response-noti
 import { createSubmissionDetailRoute } from './services/submissions/detail.js'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from './services/submissions/edit.js'
 import { createSubmissionNoteRoute } from './services/submissions/notes.js'
+import { createSubmissionCorrectionRoute } from './services/submissions/corrections.js'
 import { createInboxActionRoutes } from './services/submissions/inbox-actions.js'
 import { createSubmissionListRoute } from './services/submissions/list.js'
 import { createSavedViewRoutes } from './services/submissions/saved-views.js'
@@ -92,6 +93,7 @@ import { registerTenantInvitationDelivery } from './services/tenancy/invitation-
 import { createFormEmailRenderer } from './services/notify/form-email.js'
 import { createFormEmailSender, createSmtpRelayPolicy } from './services/notify/form-email-delivery.js'
 import { registerSubmissionReceiptDelivery } from './services/notify/receipt-delivery.js'
+import { registerSubmissionCorrectionDelivery } from './services/notify/correction-delivery.js'
 import { registerTeamNotificationDelivery } from './services/notify/team-delivery.js'
 import { createSubmissionNotificationsRoute } from './services/notify/delivery-summary.js'
 import { createTenantSmtpRoutes } from './services/notify/tenant-smtp-routes.js'
@@ -279,6 +281,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       ...(platformNotify && { platform: platformNotify }),
     })
     registerSubmissionReceiptDelivery({ consumers, render: renderFormEmail, send: sendFormEmail })
+    registerSubmissionCorrectionDelivery({ consumers, masterKey, publicUrl: config.publicUrl,
+      render: renderFormEmail, send: sendFormEmail })
     registerTeamNotificationDelivery({
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
@@ -397,6 +401,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), createAuditRoute(kernel),
           ...createFormRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
           createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
+          ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),
           createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel),
           ...createSavedViewRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,
             platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }), ...createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })), ...createFormCommentRoutes(kernel), ...createDraftRoutes(kernel), ...createBuilderCatalogRoutes(kernel),

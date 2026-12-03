@@ -39,3 +39,14 @@ test('renders an export notice with a localized history link and no signed downl
   expect(message.html).toContain('Talep &amp; &lt;ek&gt;')
   expect(message.html).not.toContain('sig=')
 })
+
+test('renders a Turkish correction message with a scoped edit link', async () => {
+  const render = await createFormEmailRenderer()
+  const editUrl = 'https://forms.example.test/e/demo-correction'
+  const message = render({ template: 'form-correction', locale: 'tr-TR', number: 12, formTitle: 'Talep & <ek>',
+    brand: { name: 'Ekibim' }, editUrl })
+  expect(message.subject).toBe('Talep & <ek> · Yanıtınız için düzeltme istendi')
+  expect(message.text).toContain(editUrl)
+  expect(message.html).toContain('Talep &amp; &lt;ek&gt;')
+  expect(message.html).toContain('href="https:&#x2F;&#x2F;forms.example.test&#x2F;e&#x2F;demo-correction"')
+})

@@ -1,0 +1,7 @@
+{{ brand }}
+
+{{ formTitle }} formundaki {{ number }} numaralı yanıt için düzeltme istendi.
+
+İstenen değişiklikleri görüntüleyin ve yanıtı güncelleyin.
+
+Yanıtı düzenle · {{ editUrl }}

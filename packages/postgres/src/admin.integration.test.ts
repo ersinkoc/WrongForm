@@ -17,7 +17,7 @@ import { withTestDatabase } from './test-database.js'
 
 const example = { id: 'example-hello', package: '@wrongform/plugin-example-hello', version: '0.1.0', trust: 'platform' } as const
 const audit = { id: 'audit', package: '@wrongform/plugin-audit', version: '0.1.0', trust: 'core' } as const
-const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.6.0', trust: 'core' } as const
+const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.7.0', trust: 'core' } as const
 const smtpRelay = 'smtps://mail.example.test:465'
 const auth = [passwordInstallation, totpInstallation, magicInstallation] as const
 const password = 'WrongForm Browser Passphrase'

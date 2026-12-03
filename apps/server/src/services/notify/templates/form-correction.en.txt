@@ -1,0 +1,7 @@
+{{ brand }}
+
+Changes were requested for response {{ number }} to {{ formTitle }}.
+
+Open your response to see the request and make changes.
+
+Edit response · {{ editUrl }}

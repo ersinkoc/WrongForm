@@ -328,6 +328,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `core.notify_team_completed` | submission | `{ deliveryId, outcome }` (gönderildi veya atlandı) | 3 |
 | `core.notify_receipt_completed` | submission | `{ outcome }` (gönderildi veya atlandı) | 3 |
 | `core.notify_correction_requested` | submission | `{ correctionId }` (çekirdek düzeltme teslim kuyruğu) | 3 |
+| `core.notify_correction_completed` | submission | `{ correctionId, outcome }` (gönderildi veya atlandı) | 3 |
 | `submission.updated` | submission | `{ changedKeys, by: 'respondent' \| 'admin' }` | 3 |
 | `submission.status_changed` | submission | `{ from, to }` | 3 |
 | `submission.note_added` | submission | `{ noteId }` | 3 |
@@ -573,7 +574,7 @@ Yönlendirme varsayılan olarak en çok beş kez izlenir. `manual` ara cevabı d
 
 Sunucu bileşimi bir çekirdek eklentisinin `notifyChannels` katkısını `platformNotificationChannel` seçeneğinde `eklenti/kanal` tam adı ve ayar nesnesiyle seçebilir. Kernel açılışta katkının hazır olduğunu ve ayar şemasını doğrular. Her teslimde seçili katkı alıcı ve ayar şemalarını uygular. Sağlayıcı platform kapsamını ve iptal sinyalini alır. Dil belirtilmezse `en` kullanılır. Çağrı kanal belirtiyorsa aynı tam adı kullanır.
 
-Sunucuya SMTP ayarı verildiğinde varsayılan seçim `notify-smtp/email` katkısıdır. Eklenti SMTP bağlantısını ve `magic-link`, `invite` ve `form-link` metinlerini yönetir. 0.6.0 sürümü sunucuda hazırlanan `export-ready` içeriğini de taşır.
+Sunucuya SMTP ayarı verildiğinde varsayılan seçim `notify-smtp/email` katkısıdır. Eklenti SMTP bağlantısını ve `magic-link`, `invite` ve `form-link` metinlerini yönetir. `export-ready` ve `form-correction` içeriklerini sunucudan hazır alır. Düzeltme şablonu `notify-smtp` 0.7.0 sürümüyle sağlanır.
 
 Çekirdek `platformSmsChannel` seçimini aynı kanal sözleşmesiyle çözer ve platforma `platformSms` cephesini verir. Form telefon doğrulaması bu cepheyi kullanır. Eklentilerin `ctx.notify` cephesi platform e-posta seçimiyle çalışmayı sürdürür. Bkz. [ADR 0391](../adr/0391-sms-notification-channels.md).
 
