@@ -1361,10 +1361,12 @@ interface ThemeTokens {
 - Doğrulama: Altı Chromium testi alan yüklemeyi, kilitleri, alan hatasında odağı ve kaydetmeyi doğruladı. Gerçek PostgreSQL testi düzenleme bağlamında özgün yayını ve revizyonu doğruladı. Canlı Türkçe demoda 390 piksel genişlikte adres değişikliği yanıt ve geçmişte görüldü. Axe ihlali ve yatay taşma görülmedi. `pnpm verify --maxWorkers=2` ile 2054 test geçti, 229 isteğe bağlı test atlandı.
 
 ### P3-T09a2d — Düzenleme sırasında dinamik seçenekler
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T09a2c, P3-T16d3
-- Referans: §2.8, §2.15, ADR 0454
-- Kabul kriterleri: Dinamik seçenek alanı, yanıtın özgün yayını ve güncel yetkisiyle aranabilir. Seçim ve kayıt aynı veri bağlamıyla doğrulanır.
+- Referans: §2.8, §2.15, `07 §4.6`, ADR 0455
+- Dosyalar: seçenek projeksiyonu, yanıt düzenleme ucu, JS SDK, çekmece, ortak renderer ve testler
+- Kabul kriterleri: Dinamik seçenek alanı, yanıtın özgün yayını ve güncel yetkisiyle aranabilir. Seçim ve kayıt aynı veri bağlamıyla doğrulanır. Eski revizyon ve etkin olmayan alan reddedilir. Hareketli sonuçlar önceki aramaları geçersiz kılar.
+- Doğrulama: Beş gerçek PostgreSQL testi özgün yayındaki kaynakları, izin, revizyon ve kaydetmeyi doğruladı. Yedi Chromium testi geçti. 390 piksel canlı Türkçe demoda mevcut Ankara seçimi aramada korundu, İstanbul kaydedildi ve geçmiş yenilendi. Axe ihlali ve yatay taşma görülmedi. `pnpm verify --maxWorkers=2` ile 2057 test geçti, 230 isteğe bağlı test atlandı.
 
 ### P3-T09d — Yanıt geçmişine ekip notu ekleme
 - [x] Durum

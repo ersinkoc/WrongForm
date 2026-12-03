@@ -2,7 +2,7 @@ import { createRespondentClient } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useState } from 'react'
 import type { FormViewProps } from '@wrongform/renderer'
-import { observeContribution } from './contribution-request.js'
+import { observeContribution } from '@wrongform/renderer'
 import type { DraftSession } from './draft-runtime.js'
 
 type Engine = FormViewProps['engine']

@@ -1,7 +1,9 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
-import { DataSourceOptions } from './data-source-options.js'
+import { DataSourceOptions } from '@wrongform/renderer'
+import type { LoadFieldOptions } from '@wrongform/renderer'
+import { createRespondentClient } from '@wrongform/sdk'
 
 function deferredResponse() {
   let finish: (value: Response) => void = () => {}
@@ -27,8 +29,12 @@ test('cancels the older dataset query and applies only the latest field options'
   const host = document.createElement('main')
   document.body.append(host)
   const root = createRoot(host)
+  const client = createRespondentClient()
+  const loadOptions: LoadFieldOptions = (path, request, signal) => request.kind === 'dataset'
+    ? client.searchDatasetOptions('rs_fixture', 'fixture', { path, q: request.q, values: request.values }, signal)
+    : client.readOptions('rs_fixture', 'fixture', request.id, path, request.params, signal)
   function show(query: string) {
-    flushSync(() => root.render(<DataSourceOptions engine={engine} path={['office']} session={{ id: 'rs_fixture', token: 'fixture', hasSavedDraft: false }}
+    flushSync(() => root.render(<DataSourceOptions engine={engine} path={['office']} loadOptions={loadOptions}
       query={query} t={key => key} />))
   }
   try {

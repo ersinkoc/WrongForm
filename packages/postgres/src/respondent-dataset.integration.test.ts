@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
-import { choicePropsSchema, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { choicePropsSchema, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createHttpApp, createRespondentDatasetRoute, createRespondentDataSourceRoute, identifyAccessLink,
-  createRespondentSubmitRoute, startRespondentSession } from '@wrongform/server'
+  createRespondentSubmitRoute, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -9,7 +9,7 @@ import { withTestDatabase } from './test-database.js'
 async function fixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
   await runCoreMigrations(pool)
   const masterKey = Buffer.alloc(32, 235)
-  const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
+  const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
   const pluginId = 'dataset-fixture'
   const base = emptySchema('tr')
   const region = newId('nd')
@@ -65,7 +65,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
   ), '192.0.2.19')
   const send = (body: object, token?: string | null) => request('/data-sources/core/dataset', body, token)
   const sendSubmission = (values: Readonly<Record<string, unknown>>) => request('/submit', { values, visitedPages: [], clientDurationMs: 1 })
-  return { kernel, send, sendSubmission, tenantId, datasetId, pluginId }
+  return { kernel, send, sendSubmission, tenantId, datasetId, pluginId, runtime, formId, roleId, cookie, csrfToken, masterKey }
 }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('projects active dataset labels for a published session and preserves eligible selections', async () => {
@@ -155,5 +155,44 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates submitted se
       await inFlight?.catch(() => undefined)
       await kernel.stop()
     }
+  })
+}, 25_000)
+
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('searches and saves response dataset options against the same published field', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { kernel, runtime, sendSubmission, tenantId, formId, roleId, cookie, csrfToken, masterKey } = await fixture(pool)
+    try {
+      const result = await sendSubmission({ region: 'TR', city: '6' })
+      expect(result.status).toBe(200)
+      const { submissionId } = v.object({ submissionId: v.string() }).parse(await result.json())
+      const newVersion = newId('fv')
+      await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+        VALUES ($1,$2,$3,2,$4::jsonb,'empty','{}',0,'test')`, [newVersion, tenantId, formId, emptySchema('tr')])
+      await pool.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, newVersion])
+      await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','submissions:edit'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing authorization service')
+      const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions: createIdentitySessions(runtime.database, { masterKey }), resolvePermissions }) },
+        rateLimiter: createRateLimiter(runtime.database, { secret: masterKey }),
+        routes: [createSubmissionDetailRoute(runtime.kernel), createSubmissionEditOptionsRoute(runtime.kernel), createSubmissionMetadataRoute(runtime.kernel, runtime.database)] })
+      const url = 'https://forms.example.test/api/v1/submissions/' + submissionId
+      const read = () => app.fetch(new Request(url, { headers: { cookie } }))
+      const tag = (await read()).headers.get('etag') ?? expect.unreachable('Missing response revision')
+      const send = (method: 'POST' | 'PATCH', suffix: string, body: object) => app.fetch(new Request(url + suffix, {
+        method, headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', 'if-match': tag }, body: JSON.stringify(body),
+      }))
+      const search = (body: object) => send('POST', '/edit-options', body)
+      const input = { path: ['city'], q: 'sample', values: {} }
+      const options = await search(input)
+      expect(options.status).toBe(200)
+      expect(options.headers.get('cache-control')).toBe('no-store')
+      expect(await options.json()).toEqual([{ value: '6', label: { tr: 'Ankara' } }, { value: '1e+21', label: { tr: 'Sample' } }])
+      expect((await search({ ...input, path: ['hidden'] })).status).toBe(404)
+      expect((await send('PATCH', '', { values: { city: '372' } })).status).toBe(422)
+      expect((await send('PATCH', '', { values: { city: '1e+21' } })).status).toBe(200)
+      expect((await search(input)).status).toBe(409)
+      expect(await (await read()).json()).toMatchObject({ values: { region: 'TR', city: '1e+21' } })
+    } finally { await kernel.stop() }
   })
 }, 25_000)

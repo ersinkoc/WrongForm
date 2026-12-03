@@ -1,6 +1,6 @@
 import { setupFormEngine } from './runtime/form-engine.js'
 import type { FormEngine, FormEngineInput, ValuePath } from './runtime/form-engine.js'
-import type { DatasetProjection } from './runtime/options.js'
+import type { DatasetProjection, OptionsRequest } from './runtime/options.js'
 import type { ExprValue } from './stdlib/types.js'
 import { pendingSubmissionContribution } from './runtime/submission-contributions.js'
 import type { SubmissionContributionRequest } from './runtime/submission-contributions.js'
@@ -10,6 +10,7 @@ export type { DatasetProjection, SubmissionContributionRequest }
 export interface SubmissionFormEngine extends FormEngine {
   getPendingSubmissionContribution(): SubmissionContributionRequest | undefined
   evaluateInline(path: ValuePath): ExprValue
+  prepareDataSourceOptions(path: ValuePath): Extract<OptionsRequest, { kind: 'dataSource' }> | undefined
   prepareDatasetOptions(path: ValuePath): DatasetProjection | undefined
 }
 
@@ -17,6 +18,7 @@ export function createSubmissionFormEngine(input: Omit<FormEngineInput, 'mode'>)
   const { engine, cells, navigation } = setupFormEngine({ ...input, mode: 'submission' })
   return {
     ...engine,
+    prepareDataSourceOptions: path => cells.prepareDataSourceOptions(path),
     prepareDatasetOptions: path => cells.prepareDatasetOptions(path),
     getPendingSubmissionContribution: () => pendingSubmissionContribution(cells, navigation),
     evaluateInline(path) {

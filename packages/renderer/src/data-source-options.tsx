@@ -1,18 +1,21 @@
-import type { FormViewProps } from '@wrongform/renderer'
-import { createRespondentClient } from '@wrongform/sdk'
+import type { Option } from '@wrongform/schema'
+import type { FormViewProps } from './form-view.js'
 import { Button } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { observeContribution } from './contribution-request.js'
-import type { DraftSession } from './draft-runtime.js'
 
 type Engine = Pick<FormViewProps['engine'], 'getOptionsRequest' | 'getState' | 'setOptions' | 'subscribe'>
 type Path = Parameters<Engine['getOptionsRequest']>[0]
 type Status = 'idle' | 'pending' | 'failed' | 'cleared'
 
-export function DataSourceOptions({ engine, path, session: { id, token }, t, query = '' }: {
+type Source = NonNullable<ReturnType<Engine['getOptionsRequest']>>
+type DatasetRequest = Extract<Source, { kind: 'dataset' }> & { readonly q: string; readonly values: ReturnType<Engine['getState']>['values'] }
+export type LoadFieldOptions = (path: Path, request: DatasetRequest | Extract<Source, { kind: 'dataSource' }>, signal: AbortSignal) => Promise<readonly Option[]>
+
+export function DataSourceOptions({ engine, path, loadOptions, t, query = '' }: {
   readonly engine: Engine
   readonly path: Path
-  readonly session: DraftSession
+  readonly loadOptions: LoadFieldOptions
   readonly t: FormViewProps['t']
   readonly query?: string
 }) {
@@ -23,16 +26,13 @@ export function DataSourceOptions({ engine, path, session: { id, token }, t, que
 
   useEffect(() => {
     const path = currentPath()
-    const client = createRespondentClient()
     return observeContribution(engine, {
       read() {
         const request = engine.getOptionsRequest(path)
         return request?.kind === 'dataset' ? { ...request, q: query, values: engine.getState().values } : request
       },
       blocking() { setStatus('pending') },
-      send: (request, signal) => request.kind === 'dataset'
-        ? client.searchDatasetOptions(id, token, { path, q: request.q, values: request.values }, signal)
-        : client.readOptions(id, token, request.id, path, request.params, signal),
+      send: (request, signal) => loadOptions(path, request, signal),
       apply(request, options, signal) {
         const { clearedOptions } = engine.setOptions(path, request.kind === 'dataset'
           ? { kind: 'dataset', key: request.key, options } : { ...request, options })
@@ -42,12 +42,12 @@ export function DataSourceOptions({ engine, path, session: { id, token }, t, que
       failed() { setStatus('failed') },
       reset() { setStatus('idle') },
     })
-  }, [engine, pathKey, id, token, retry, query])
+  }, [engine, pathKey, loadOptions, retry, query])
 
   return <>
     <span role="status" className={status === 'idle' ? 'sr-only' : 'text-sm text-(--wf-color-muted)'}>
       {status !== 'idle' ? t('options.' + status) : ''}
     </span>
-    {status === 'failed' && <Button variant="ghost" onClick={() => { setRetry(previous => previous + 1) }}>{t('options.retry')}</Button>}
+    {status === 'failed' && <Button type="button" variant="ghost" onClick={() => { setRetry(previous => previous + 1) }}>{t('options.retry')}</Button>}
   </>
 }

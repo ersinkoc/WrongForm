@@ -79,3 +79,65 @@ test('shows published controls, keeps locked values read only and displays serve
     ])
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
+
+test('retries option search, aborts the older query and saves the selected value', async () => {
+  const etag = '"' + 'b'.repeat(64) + '"'
+  const source = { kind: 'dataset', datasetKey: 'offices', valueColumn: 'code', labelColumn: 'name' }
+  const datasetForm = { ...schema, pages: schema.pages.map(publishedPage => ({ ...publishedPage, children: [nodeId] })),
+    nodes: { [nodeId]: { ...text, id: nodeId, key: 'office', label: { en: 'Office' }, props: { optionsSource: source } } } }
+  vi.mocked(loadSubmissionRuntime).mockImplementation(async () => createRuntimeRegistry([{ pluginId: 'sample', setup(context) {
+    context.fields.register({ name: 'input', kind: 'field', version: 1, category: 'basic', icon: 'text', label: { en: 'Office' },
+      propsSchema: v.strictObject({ optionsSource: v.unknown().exactOptional() }), defaultProps: {},
+      valueSchema: () => v.string().nullable(), exprType: 'string', ai: { description: 'Office' } })
+    context.fields.registerRenderer('input', ({ control, state, ids, value, searchDatasetOptions, onChange }) => <>
+      <Input {...control} id={ids.input} aria-labelledby={ids.label} readOnly={state.readonly}
+        onChange={event => searchDatasetOptions?.(event.currentTarget.value)} />
+      {state.options?.map(option => <button key={option.value} type="button" aria-pressed={option.value === value}
+        onClick={() => onChange(option.value)}>{option.label.en}</button>)}
+    </>)
+  } }]))
+  const context = { form: { id: formId, title: 'Request', version: 1, versionId, schema: datasetForm },
+    session: { id: 'rs_' + '1'.repeat(26), locale: 'en', nowAnchor: when, timezone: 'UTC' },
+    values: { office: 'ank' }, lockedKeys: [], linkContext: { prefill: {}, url: {} }, verified: {}, plugins: [] }
+  const saved = vi.fn()
+  const queries: string[] = []
+  const patches: unknown[] = []
+  let previousSearch: AbortSignal | null | undefined
+  const ankara = { value: 'ank', label: { en: 'Ankara' } }
+  const fetch = vi.fn<typeof globalThis.fetch>(async (_path, request) => {
+    if (request?.method === 'GET') return Response.json(context, { headers: { etag } })
+    expect(new Headers(request?.headers).get('if-match')).toBe(etag)
+    const body = JSON.parse(String(request?.body))
+    if (request?.method === 'PATCH') {
+      patches.push(body)
+      return Response.json({ id, status: 'new', assigneeId: null, tags: [], updatedAt: when }, { headers: { etag } })
+    }
+    const input = v.object({ q: v.string(), path: v.array(v.string()), values: v.record(v.unknown()) }).parse(body)
+    expect(input.path).toEqual(['office'])
+    queries.push(input.q)
+    if (input.q === 'slow') {
+      previousSearch = request?.signal
+      return new Promise<Response>(resolve => previousSearch?.addEventListener('abort', () => resolve(Response.json([])), { once: true }))
+    }
+    if (queries.length === 1) return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
+    return Response.json(input.q === 'tall' ? [ankara, { value: 'tll', label: { en: 'Tallinn' } }] : [ankara])
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><ResponseValues id={id} onSaved={saved} /></ApiProvider></I18nProvider>))
+    await page.getByRole('button', { name: 'Try loading options again' }).click()
+    await expect.element(page.getByRole('button', { name: 'Ankara' })).toHaveAttribute('aria-pressed', 'true')
+    const office = page.getByRole('textbox', { name: 'Office' })
+    await office.fill('slow')
+    await expect.poll(() => queries.at(-1)).toBe('slow')
+    await office.fill('tall')
+    await page.getByRole('button', { name: 'Tallinn' }).click()
+    expect(previousSearch?.aborted).toBe(true)
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect.poll(() => saved.mock.calls.length).toBe(1)
+    expect(patches).toEqual([{ values: { office: 'tll' } }])
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})

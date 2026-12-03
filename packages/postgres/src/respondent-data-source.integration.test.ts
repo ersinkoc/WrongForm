@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
-import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createRespondentDataSourceRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
+import { choicePropsSchema, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createRespondentDataSourceRoute, createSessionAuthenticator, createSubmissionDetailRoute,
+  createSubmissionEditOptionsRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -9,13 +10,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('returns private option
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 139)
-    const { database, tenantId, formId, cookie } = await seedRealtimeForm(pool, masterKey)
+    const { database, tenantId, formId, cookie, csrfToken, roleId } = await seedRealtimeForm(pool, masterKey)
     const pluginId = 'choice-fixture'
     const id = pluginId + '/locations'
     const base = emptySchema('tr')
     const region = newId('nd')
     const city = newId('nd')
-    const node = { kind: 'field', type: 'core-fields/select', typeVersion: 1, props: {}, layout: { span: 12 }, label: { tr: 'Yer' } }
+    const node = { kind: 'field', type: pluginId + '/select', typeVersion: 1, props: {}, layout: { span: 12 }, label: { tr: 'Yer' } }
     const schema = { ...base, pages: base.pages.map(page => ({ ...page, children: [region, city] })), nodes: {
       [region]: { ...node, id: region, key: 'region' },
       [city]: { ...node, id: city, key: 'city', props: { optionsSource: { kind: 'dataSource', id, params: { region: 'region' } } } },
@@ -89,6 +90,38 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('returns private option
       }
       expect((await send(input)).status).toBe(429)
       expect(invocations).toHaveLength(5)
+
+      const field = { name: 'select', kind: 'field', version: 1, propsSchema: choicePropsSchema,
+        exprType: 'string', valueSchema: () => v.string() }
+      kernel.registries.fields.registerForReload(pluginId, field)
+      const responseId = newId('sub')
+      await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, session_id, link_id, "values", meta)
+        VALUES ($1,$2,$3,$4,1,$5,$6,'{"region":"TR","city":"06"}','{"locale":"tr"}')`,
+      [responseId, tenantId, formId, versionId, session.session.id, session.link.id])
+      await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','submissions:edit'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing authorization service')
+      const managementKernel = { ...kernel, isCurrentPlugin: (owner: string) => owner === pluginId }
+      const management = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions: createIdentitySessions(database, { masterKey }), resolvePermissions }) },
+        rateLimiter: limiter, routes: [createSubmissionDetailRoute(managementKernel), createSubmissionEditOptionsRoute(managementKernel)],
+      })
+      const url = 'https://forms.example.test/api/v1/submissions/' + responseId
+      const tag = (await management.fetch(new Request(url, { headers: { cookie } }))).headers.get('etag') ?? expect.unreachable('Missing response revision')
+      const search = (body: object, etag = tag) => management.fetch(new Request(url + '/edit-options', {
+        method: 'POST', headers: { cookie, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', 'if-match': etag }, body: JSON.stringify(body),
+      }))
+      const editorInput = { path: ['city'], q: '', values: {} }
+      expect((await search(editorInput, '"' + '0'.repeat(64) + '"')).status).toBe(409)
+      expect((await search({ ...editorInput, params: { region: 'TR' } })).status).toBe(422)
+      expect((await search({ ...editorInput, values: { region: 'EE' } })).status).toBe(422)
+      const searchResult = await search(editorInput)
+      expect(searchResult.status).toBe(200)
+      expect(await searchResult.json()).toEqual([option])
+      expect(invocations.at(-1)).toMatchObject({ region: 'TR', tenant: tenantId, locale: 'tr', actor: { kind: 'user' } })
+      await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:edit'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      expect((await search(editorInput)).status).toBe(403)
+      expect(invocations).toHaveLength(6)
     } finally { await kernel.stop() }
   })
 })

@@ -14,6 +14,7 @@ const ruleSchema = v.strictObject({
     'respondent-resume-mail-recipient', 'respondent-resume-redeem-ip',
     'respondent-verify-start-ip', 'respondent-verify-check-ip', 'respondent-verify-channel',
     'respondent-submit-ip', 'respondent-remote-ip', 'respondent-remote-session', 'respondent-upload-ip', 'respondent-upload-session',
+    'response-edit-options',
   ]),
   subject: v.string().min(1),
   limit: positiveInt,

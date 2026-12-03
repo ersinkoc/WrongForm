@@ -458,6 +458,16 @@ export class FormCells {
     }, budget)
   }
 
+  prepareDataSourceOptions(path: ValuePath): Extract<OptionsRequest, { kind: 'dataSource' }> | undefined {
+    const target = this.#locate(path)
+    if (!target) return
+    const { plan, row } = target
+    const { id } = plan.node
+    if (this.#getCell(`${id}.visible`, row) !== true || this.#getCell(`${id}.enabled`, row) !== true) return
+    const request = this.#optionRequest(plan, row)
+    return request?.kind === 'dataSource' ? request : undefined
+  }
+
   prepareDatasetOptions(path: ValuePath): DatasetProjection | undefined {
     const target = this.#locate(path)
     if (!target) return

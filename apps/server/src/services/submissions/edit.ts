@@ -3,13 +3,17 @@ import { patchSubmissionSchema, submissionEditContextSchema, submissionMetadataS
 import { WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
-import { maxRespondentSubmissionBytes } from '../../api/schemas/respondent.js'
+import { maxRespondentSubmissionBytes, respondentDatasetSchema, respondentOptionsSchema } from '../../api/schemas/respondent.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
+import { dataSourceDefinition } from '../builder-catalog/contributions.js'
+import { respondentDatasetOptions, unknownDatasetSource } from '../datasets/respondent-options.js'
 import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { lockedRuntimeBundles } from '../respondent/bootstrap.js'
+import { executeDataSource } from '../respondent/contribution-executors.js'
+import { publishedFieldAtPath, unavailableContribution } from '../respondent/published-contributions.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import { readSubmissionEditScope } from './edit-scope.js'
 import {
@@ -18,6 +22,7 @@ import {
 import type { MetadataChange, SubmissionValueEdit } from './metadata.js'
 import { currentSubmissionQueryCatalog } from './query-catalog.js'
 import { setSubmissionQueryTimeout } from './query-compiler.js'
+import { createSubmissionEngine } from './submission-engine.js'
 import { validateEditedSubmissionFiles } from './submission-files.js'
 import { createSubmissionValueValidation } from './submission-validation.js'
 import { submissionValueChanges } from './value-changes.js'
@@ -121,4 +126,47 @@ export function createSubmissionEditContextRoute(kernel: Pick<WrongformKernel, '
       return jsonResponse(body, 200, { 'Cache-Control': 'no-store', ETag: submissionTag(current) })
     },
   }
+}
+
+export function createSubmissionEditOptionsRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'isCurrentPlugin' | 'registries'>): HttpRoute {
+  const withScope = withFormScope(kernel)
+  return jsonBodyRoute({
+    path: '/api/v1/submissions/{id}/edit-options', method: 'post', operationId: 'readSubmissionEditOptions',
+    summary: 'Load options for an active field in the original publication', authentication: 'required',
+    parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, ifMatch],
+    body: respondentDatasetSchema, maxBodyBytes: maxRespondentSubmissionBytes,
+    rateLimit: (_request, { tenantId, actor }) => tenantId && actor
+      ? { namespace: 'response-edit-options', subject: tenantId + ':' + actor.id, limit: 240, windowMs: 60_000 } : null,
+    responses: { 200: { description: 'Options available in the original publication', schema: respondentOptionsSchema } },
+  }, async ({ request, params }, { path, q, values }) => {
+    const id = submissionIdSchema.parse(params.id)
+    const context = kernel.requests.require()
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5_000)])
+    const prepared = await withScope(async (tx, scope) => {
+      const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false)
+      requireFormPermission(scope, 'submissions:read', workspaceId)
+      checkRevision(request, submissionTag(current))
+      const { originalValues, respondent, timezone, enabled } = await readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel)
+      const { form, session } = respondent
+      if (!publishedFieldAtPath(form.schema, path) || session.lockedKeys.some(key => key === path[0])) return unknownDatasetSource()
+      const engine = createSubmissionEngine(respondent, kernel.registries, enabled, timezone, { ...originalValues, ...values })
+      const projection = engine.prepareDatasetOptions(path)
+      if (projection) {
+        const options = await respondentDatasetOptions(tx, scope.tenantId, projection, q, signal)
+        return { kind: 'dataset', options } as const
+      }
+      const source = engine.prepareDataSourceOptions(path)
+      if (!source) return unknownDatasetSource()
+      const definition = dataSourceDefinition(kernel.registries.dataSources.get(source.id))
+      if (!definition || !enabled.has(definition.pluginId)) return unavailableContribution()
+      const input = definition.paramsSchema.safeParse(source.params)
+      if (!input.success) throw new WfError('validation.source_params', 'Invalid parameters for the published data source')
+      return { kind: 'plugin', definition, input: input.data, tenantId: scope.tenantId, actor: scope.actor, locale: session.locale } as const
+    })
+    if (prepared.kind === 'dataset') return jsonResponse(prepared.options, 200, { 'Cache-Control': 'no-store' })
+    const { definition, input, tenantId, actor, locale } = prepared
+    const options = await kernel.requests.run({ ...context, tenantId, actor, locale },
+      () => executeDataSource(definition, input, { tenantId, locale }, signal))
+    return jsonResponse(options, 200, { 'Cache-Control': 'no-store' })
+  })
 }

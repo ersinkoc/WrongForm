@@ -1,5 +1,9 @@
 export const formMessages = {
   "en": {
+    "options.pending": "Loading options…",
+    "options.failed": "Options could not be loaded.",
+    "options.cleared": "Your previous selection is no longer available.",
+    "options.retry": "Try loading options again",
     "form.hiddenExpressionSource": "Hidden answer calculated from the selected expression",
     "form.hiddenPrefillSource": "Access link prefill · {param}",
     "form.hiddenUrlSource": "Allowed URL parameter · {param}",
@@ -138,6 +142,10 @@ export const formMessages = {
     "form.repeatRow": "Row"
   },
   "tr": {
+    "options.pending": "Seçenekler yükleniyor…",
+    "options.failed": "Seçenekler yüklenemedi.",
+    "options.cleared": "Önceki seçiminiz artık kullanılamıyor.",
+    "options.retry": "Seçenekleri tekrar yükle",
     "form.hiddenExpressionSource": "Seçilen ifadeden hesaplanan gizli cevap",
     "form.hiddenPrefillSource": "Bağlantı öndoldurması · {param}",
     "form.hiddenUrlSource": "İzinli URL parametresi · {param}",

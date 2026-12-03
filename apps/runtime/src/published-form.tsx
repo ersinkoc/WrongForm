@@ -2,12 +2,11 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import { createPortal } from 'react-dom'
 import { v } from '@oxog/vld'
 import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
-import { createPublishedRendererEngine, createRuntimeRegistry, FormMediaView, FormView } from '@wrongform/renderer'
-import type { FormViewProps } from '@wrongform/renderer'
+import { createPublishedRendererEngine, createRuntimeRegistry, DataSourceOptions, FormMediaView, FormView } from '@wrongform/renderer'
+import type { FormViewProps, LoadFieldOptions } from '@wrongform/renderer'
 import { createRespondentClient } from '@wrongform/sdk'
 import { Button, LocalImagePreview } from '@wrongform/ui'
 import type { FormSchema, RespondentBootstrap, RespondentVerification } from '@wrongform/sdk'
-import { DataSourceOptions } from './data-source-options.js'
 import { captureDraft } from './draft-snapshot.js'
 import { DraftStatusBar } from './draft-runtime.js'
 import type { DraftSession } from './draft-runtime.js'
@@ -132,6 +131,10 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   const loadMedia = useCallback<NonNullable<FormViewProps['loadMedia']>>(
     (fileId, signal) => respondent.previewMedia(session.id, session.token, fileId, signal), [respondent, session.id, session.token],
   )
+  const { id, token } = session
+  const loadOptions = useCallback<LoadFieldOptions>((path, request, signal) => request.kind === 'dataset'
+    ? respondent.searchDatasetOptions(id, token, { path, q: request.q, values: request.values }, signal)
+    : respondent.readOptions(id, token, request.id, path, request.params, signal), [respondent, id, token])
   const [queries, setQueries] = useState<ReadonlyMap<string, string>>(() => new Map())
   const searchDatasetOptions = useCallback<NonNullable<FormViewProps['searchDatasetOptions']>>((path, value) => {
     const key = JSON.stringify(path)
@@ -148,7 +151,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
       const remoteRules = (node.validations ?? []).map(rule => rule.id).filter(id => form.remoteValidators.has(id))
       const source = form.engine.getOptionsRequest(path)
       return <>
-        {source && <DataSourceOptions engine={form.engine} path={path} session={session} t={form.t} query={queries.get(JSON.stringify(path)) ?? ''} />}
+        {source && <DataSourceOptions engine={form.engine} path={path} loadOptions={loadOptions} t={form.t} query={queries.get(JSON.stringify(path)) ?? ''} />}
         {[...new Set(remoteRules)].map(id =>
           <RemoteFieldValidation key={id} engine={form.engine} path={path} validatorId={id} session={session} t={form.t} />)}
         {email !== phone && <FieldVerification inputId={inputId} channel={channel} value={typeof value === 'string' ? value : ''}

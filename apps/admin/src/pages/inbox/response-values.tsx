@@ -1,9 +1,9 @@
-import { createPublishedRendererEngine, FormView, useEngineSnapshot } from '@wrongform/renderer'
-import type { FormViewProps } from '@wrongform/renderer'
+import { createPublishedRendererEngine, DataSourceOptions, FormView, useEngineSnapshot } from '@wrongform/renderer'
+import type { FormViewProps, LoadFieldOptions } from '@wrongform/renderer'
 import { WrongformApiError } from '@wrongform/sdk'
 import type { FormSchema, Revision, SubmissionEditContext } from '@wrongform/sdk'
 import { Button, Skeleton } from '@wrongform/ui'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
@@ -11,15 +11,12 @@ import { loadSubmissionRuntime } from '../forms/builder-modules.js'
 
 const immutableTypes = new Set(['core-fields/file', 'core-fields/image', 'core-fields/signature', 'core-fields/drawing'])
 const uploads: FormViewProps['uploads'] = { async upload() { throw new Error('Submitted attachments are read only') } }
-const dataSource: FormViewProps['dataSource'] = async () => []
 type EditorRuntime = Awaited<ReturnType<typeof loadSubmissionRuntime>>
 
 function editorSchema({ form, lockedKeys }: SubmissionEditContext): FormSchema {
   const locked = new Set(lockedKeys)
   const nodes = Object.fromEntries(Object.entries(form.schema.nodes).map(([id, node]) => {
-    const source = node.props.optionsSource
-    const dynamic = typeof source === 'object' && source !== null && 'kind' in source && (source.kind === 'dataset' || source.kind === 'dataSource')
-    const readonly = 'key' in node && (locked.has(node.key) || immutableTypes.has(node.type) || dynamic)
+    const readonly = 'key' in node && (locked.has(node.key) || immutableTypes.has(node.type))
     return [id, readonly ? { ...node, logic: { ...node.logic, readonly: true } } : node]
   }))
   return { ...form.schema, nodes }
@@ -73,6 +70,16 @@ function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload }: 
   const form = useRef<HTMLFormElement>(null)
   const original = useRef(engine.getState().values)
   const current = useEngineSnapshot(engine).values
+  const [queries, setQueries] = useState<ReadonlyMap<string, string>>(() => new Map())
+  const searchDatasetOptions = useCallback<NonNullable<FormViewProps['searchDatasetOptions']>>((path, query) => {
+    const key = JSON.stringify(path)
+    setQueries(previous => (previous.get(key) ?? '') === query ? previous : new Map(previous).set(key, query))
+  }, [])
+  const loadOptions = useCallback<LoadFieldOptions>((path, request, signal) =>
+    client.submissionEditOptions(id, { path, q: request.kind === 'dataset' ? request.q : '', values: engine.getState().values }, record.etag, signal),
+  [client, id, engine, record.etag])
+  const dataSource: FormViewProps['dataSource'] = (_source, _params, path) =>
+    client.submissionEditOptions(id, { path, q: '', values: engine.getState().values }, record.etag)
   const { locale } = record.value.session
   const messages = useMemo(() => createAdminI18n(languageOf(locale)), [locale])
   const translate: FormViewProps['t'] = (key, parameters) => {
@@ -102,10 +109,14 @@ function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload }: 
   }}>
     <fieldset disabled={action.busy} className="m-0 min-w-0 border-0 p-0">
       <FormView mode="fill" schema={schema} engine={engine} registry={runtime.fieldRegistry} pageIds={schema.pages.map(page => page.id)}
-        uploads={uploads} dataSource={dataSource} locale={locale} t={translate} {...(issues?.length && { submissionIssues: issues })} />
+        uploads={uploads} dataSource={dataSource} searchDatasetOptions={searchDatasetOptions} locale={locale} t={translate}
+        renderFieldEnd={({ path }) => engine.getOptionsRequest(path) && !record.value.lockedKeys.some(key => key === path[0])
+          ? <DataSourceOptions engine={engine} path={path} loadOptions={loadOptions} t={translate} query={queries.get(JSON.stringify(path)) ?? ''} />
+          : null}
+        {...(issues?.length && { submissionIssues: issues })} />
     </fieldset>
     {stale ? <p className="m-0 text-sm text-(--wf-color-danger)" role="alert">{t('inbox.responseStale')}</p> : <RequestError error={action.error} />}
-    <div className="flex flex-wrap justify-end gap-2">
+    <div className="sticky bottom-0 z-1 flex flex-wrap justify-end gap-2 border-t border-(--wf-color-border) bg-(--wf-color-surface) py-3">
       {stale && <Button variant="secondary" disabled={action.busy} onClick={onReload}>{t('inbox.reloadResponse')}</Button>}
       <Button type="submit" disabled={action.busy || !changed || stale}>{t('settings.save')}</Button>
     </div>

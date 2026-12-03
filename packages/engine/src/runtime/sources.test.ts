@@ -60,6 +60,22 @@ test('a provider result must match the current params before clearing a missing 
   expect(engine.getState().values.city_label).toBe('Tallinn')
 })
 
+test('projects provider parameters only for an active choice in its repeat row', () => {
+  const props = { optionsSource: { kind: 'dataSource', id: 'test/cities', params: { country: '$item.country' } } }
+  const engine = createSubmissionFormEngine(sourceInput([
+    { id: 'nd_01', kind: 'repeat', key: 'rows', type: 'test/repeat', typeVersion: 1,
+      props: { min: 2 }, layout: { span: 12 }, children: ['nd_02', 'nd_03'] },
+    field('nd_02', 'country'),
+    { ...field('nd_03', 'city', props), logic: { visible: '$item.country != "XX"', enabled: '$item.country != "DE"' } },
+    field('nd_04', 'other'),
+  ], { initialValues: { rows: [{ country: 'TR' }, { country: 'XX' }, { country: 'DE' }] } }))
+  expect(engine.prepareDataSourceOptions(['rows', 0, 'city'])).toEqual({ kind: 'dataSource', id: 'test/cities', params: { country: 'TR' } })
+  expect(engine.prepareDataSourceOptions(['rows', 1, 'city'])).toBeUndefined()
+  expect(engine.prepareDataSourceOptions(['rows', 2, 'city'])).toBeUndefined()
+  expect(engine.prepareDataSourceOptions(['rows', 3, 'city'])).toBeUndefined()
+  expect(engine.prepareDataSourceOptions(['other'])).toBeUndefined()
+})
+
 test('dataset rows and option presentation filters use their own scopes', () => {
   const engine = build([
     { ...field('nd_01', 'selected', {

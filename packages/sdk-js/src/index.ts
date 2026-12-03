@@ -555,6 +555,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { submissionEditContextSchema } = await import('@wrongform/schema/inbox')
       return revision(send(resource('/submissions', id) + '/edit-context', 'GET', undefined, signal), submissionEditContextSchema)
     },
+    submissionEditOptions(id: string, input: {
+      readonly path: readonly (string | number)[]
+      readonly q: string
+      readonly values: Readonly<Record<string, unknown>>
+    }, etag: string, signal?: AbortSignal) {
+      return json(send(resource('/submissions', id) + '/edit-options', 'POST', input, signal, { headers: { 'If-Match': etag } }), respondentOptions)
+    },
     async updateSubmissionMetadata(id: string, input: PatchSubmissionMetadata, etag: string, signal?: AbortSignal): Promise<Revision<SubmissionMetadata>> {
       const { submissionMetadataSchema } = await import('@wrongform/schema/inbox')
       return update(resource('/submissions', id), submissionMetadataSchema, input, etag, signal)

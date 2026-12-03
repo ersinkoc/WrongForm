@@ -450,6 +450,7 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/forms/:id/submissions` | `submissions:read` — `?filter&sort&cursor&view` |
 | `GET /api/v1/submissions/:id` | `submissions:read` — değerler, meta, dosyalar, olaylar, belgeler |
 | `GET /api/v1/submissions/:id/edit-context` | `submissions:read` ve `submissions:edit` — özgün yayın, değerler, kilitler, runtime paketleri ve `ETag` |
+| `POST /api/v1/submissions/:id/edit-options` | Aynı izinler ve `If-Match` — `{ path, q, values }` için yayımdaki etkin alanın seçenekleri |
 | `GET /api/v1/submissions/:id/notifications` | `submissions:read` — alındı e-postası ve ekip teslim özeti |
 | `GET/PATCH /api/v1/tenant/notifications/smtp` | `plugins:manage` — form e-postalarının SMTP ayarı |
 | `PATCH /api/v1/submissions/:id` | `submissions:edit` ve `If-Match` — `{ values?, status?, assigneeId?, tags? }` |

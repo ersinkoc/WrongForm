@@ -1,4 +1,4 @@
-import type { FormViewProps } from '@wrongform/renderer'
+import type { FormViewProps } from './form-view.js'
 
 export function observeContribution<Request extends object, Result>(engine: Pick<FormViewProps['engine'], 'subscribe'>, handlers: {
   readonly read: () => Request | undefined
