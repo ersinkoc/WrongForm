@@ -110,6 +110,8 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   }),
   'core.notify_team_completed': v.strictObject({ deliveryId: notificationId, outcome: v.enum(['sent', 'skipped']) }),
   'core.notify_receipt_completed': v.strictObject({ outcome: v.enum(['sent', 'skipped']) }),
+  'core.export_requested': v.strictObject({}),
+  'export.completed': v.strictObject({ fileId: nonEmpty, rowCount: v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER) }),
 }
 
 export class EventCatalog {

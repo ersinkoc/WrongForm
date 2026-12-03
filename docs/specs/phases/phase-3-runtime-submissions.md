@@ -206,7 +206,7 @@ interface ExportFormatDef {
 - Repeat satırları kendi yayınındaki anahtar ve 1 tabanlı öğe yolu ile eşlenir. `rows` kipinde her öğe kendi satırına gider. `tables` kipinde her repeat kendi tablosunda yanıt kimliği ve sıra bilgisiyle yazılır. Bkz. [ADR 0434](../../adr/0434-repeat-export-projections.md).
 - Akış (streaming): satırlar 1.000’lik sayfalarla artan yanıt numarasından okunur. Repeat tabloları bir salt okunur tenant anlık görüntüsünü paylaşır. Bellek kullanımı satır sayısından bağımsızdır. Bkz. [ADR 0436](../../adr/0436-export-read-snapshot.md).
 - Biçim eklentisi aynı tenant için etkin olmalıdır. Çıktı özel geçici dosyada tamamlanır, uzunluğu ölçülür ve veritabanı okuması kapandıktan sonra SHA-256 hesabıyla özel depoya akar. Bkz. [ADR 0437](../../adr/0437-private-export-staging.md).
-- Büyük export'lar iş olarak çalışır, sonuç `files` (`owner_type = 'export'`, 7 gün), hazır olunca uygulama içi bildirim + e-posta. `export.row` hook'u.
+- Export isteği ve `core.export_requested` aynı işlemde saklanır. pg-boss denemesi güncel erişimle çalışır. İlerleme kaynak yanıt sayısını, sonuç ana tablonun çıktı satır sayısını verir. Hazır dosya ve `export.completed` birlikte kaydedilir. Sonuç `files` (`owner_type = 'export'`, 7 gün) üzerinden açılır, hazır olunca uygulama içi bildirim ve e-posta sağlanır. `export.row` hook'u. Bkz. [ADR 0438](../../adr/0438-response-export-attempts.md).
 - Zamanlanmış export: `exports.schedule = { cron, recipients, format, query }`.
 
 ### 2.10 Bildirimler
@@ -1462,10 +1462,25 @@ interface ThemeTokens {
 
 ### P3-T10c2b2b — Kuyruk, dosya eki ve durum birleştirme
 - [ ] Durum
-- Bağımlılık: P3-T10c2b2a
+- Bağımlılık: P3-T10c2b2b1, P3-T10c2b2b2
 - Referans: §2.9, `06 §5, §6`, `07 §4.6`
 - Dosyalar: export servisleri, iş yapılandırması, çekirdek biçim dağıtımı ve PostgreSQL senaryoları
 - Kabul kriterleri: İş yalnız güncel yetkiyle çalışır. Onaylı yanıt ekleri arşive akabilir, hook'a proje çıktısı verilir. Yarışan iş tek dosyayı bağlar. İlerleme takip edilir ve tamamlanma olayı dosyayla aynı işlemde yazılır.
+
+### P3-T10c2b2b1 — Tekrar güvenli kuyruk ve çıktı durumu
+- [x] Durum
+- Bağımlılık: P3-T10c2b2a
+- Referans: §2.9, `03 §6`, `06 §6`, ADR 0438
+- Dosyalar: export servisleri, çekirdek iş çalıştırıcısı ve PostgreSQL senaryosu
+- Kabul kriterleri: Güncel yetki ve deneme kimliği kullanılır. İlerleme yalnız kaynak yanıtları sayar. İki teslim tek özel dosya ve tek tamamlanma olayı bırakır. Yetkisi kaldırılan veya denemeleri tükenen iş güvenli hata durumuna geçer.
+- Doğrulama: Gerçek PostgreSQL ve pg-boss, çift teslim, 1.000 kaynak yanıt ilerlemesi, yetki iptali, tek kalıcı dosya ve tekrar hakkı biten işin hata kuyruğunu sınadı. Ayrı API ve worker açılış testi geçti. `pnpm verify --maxWorkers=2` 2033 başarılı, 225 isteğe bağlı test atlandı.
+
+### P3-T10c2b2b2 — Arşiv ekleri, satır hook'u ve biçim dağıtımı
+- [ ] Durum
+- Bağımlılık: P3-T10c2b2b1
+- Referans: §2.9, `06 §5`, `07 §4.6`
+- Dosyalar: export servisleri, `exports-core` dağıtımı ve PostgreSQL senaryoları
+- Kabul kriterleri: ZIP etkin, temiz ve hassas olmayan yanıt eklerini alır. `export.row` yalnız dışa aktarılacak kolon ve hücreleri görür. Çekirdek biçim dağıtımı kurulumla gelir.
 
 ### P3-T10c2c — Export uçları, bildirim ve gelen kutusu denetimleri
 - [ ] Durum

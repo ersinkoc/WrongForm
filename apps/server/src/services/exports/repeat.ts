@@ -97,14 +97,15 @@ async function* joinedRows(projection: Projection, groups: readonly RepeatGroup[
   }
 }
 
-export function createExportTables(publication: ExportPublication, read: ReadSubmissions, options: ExportTableOptions): ExportTables {
+export function createExportTables(publication: ExportPublication, read: ReadSubmissions, options: ExportTableOptions,
+  readMain = read): ExportTables {
   const main = createExportProjection(publication, options.columns)
-  if (!options.repeat) return { columns: main.columns, rows: mainRows(main, read) }
+  if (!options.repeat) return { columns: main.columns, rows: mainRows(main, readMain) }
   const groups = [...publication.repeats.values()].flatMap(source => {
     const fields = [...source.fields.values()].map(({ node }) => `values.${node.key}` as const)
     return fields.length > 0 ? [{ source, key: source.path.join('.'), projection: createExportProjection(source, fields) }] : []
   })
-  if (options.repeat === 'tables') return { columns: main.columns, rows: mainRows(main, read), tables: repeatTables(groups, read) }
+  if (options.repeat === 'tables') return { columns: main.columns, rows: mainRows(main, readMain), tables: repeatTables(groups, read) }
   const extra = groups.flatMap(group => group.projection.columns.map(column => ({ ...column, key: `repeat.${group.key}.${column.key}` })))
-  return { columns: [...main.columns, groupColumn, positionColumn, ...extra], rows: joinedRows(main, groups, extra, read) }
+  return { columns: [...main.columns, groupColumn, positionColumn, ...extra], rows: joinedRows(main, groups, extra, readMain) }
 }

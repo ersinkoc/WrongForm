@@ -29,7 +29,12 @@ export function renderResponseExport(database: Pick<DatabasePools, 'withTenant'>
   const { signal, tenantId, storageKey, locale } = input
   return stageExport(signal, out => database.withTenant(tenantId, async tx => {
     const format = await resolveExportFormat(tx, kernel, tenantId, input.format)
-    const selection = await prepareExportSelection(tx, kernel, input)
+    let processedCount = 0
+    const selection = await prepareExportSelection(tx, kernel, { ...input, async onPage(count) {
+      signal.throwIfAborted()
+      processedCount = count
+      await input.onPage?.(count)
+    } })
     let rowCount = 0
     async function* countRows(): AsyncGenerator<ExportRow> {
       for await (const row of selection.rows) {
@@ -39,7 +44,7 @@ export function renderResponseExport(database: Pick<DatabasePools, 'withTenant'>
       }
     }
     await format.write({ ...selection, rows: countRows(), locale, options: { bom: input.bom === true } }, out)
-    return { rowCount, mime: format.mime, extension: format.extension }
+    return { rowCount, processedCount, mime: format.mime, extension: format.extension }
   }, { snapshot: true }), async ({ body, size, result }) => {
     const sha256 = await storeCanonicalFile(driver, { storageKey, size, mime: result.mime }, body)
     if ((await driver.head(storageKey))?.size !== size) throw new Error('The complete export is unavailable in private storage')

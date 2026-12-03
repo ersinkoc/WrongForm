@@ -36,6 +36,10 @@ export interface InspectableJobQueue {
 }
 
 export interface QueueSendOptions {
+  readonly id?: string
+  readonly deadLetter?: string
+  readonly retryDelay?: number
+  readonly heartbeatSeconds?: number
   readonly singletonKey: string
   readonly startAfter?: Date
   readonly retryLimit?: number

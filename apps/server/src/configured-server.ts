@@ -23,6 +23,8 @@ import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createDraftService } from './services/drafts/draft-service.js'
 import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
 import { createFileAccessRoutes } from './services/files/file-access-routes.js'
+import { createResponseExportJob } from './services/exports/response-job.js'
+import { registerResponseExportRequests, startResponseExportWorker } from './services/exports/response-worker.js'
 import { registerFileScan } from './services/files/file-scan.js'
 import { createFormMediaRoutes } from './services/files/form-media-routes.js'
 import { createRespondentMediaRoute } from './services/files/respondent-media-route.js'
@@ -271,6 +273,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerTeamNotificationDelivery({
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
+    registerResponseExportRequests(consumers, queue)
     registerWebhookPlanning(consumers)
     registerWebhookOwnerNotices({ consumers, publicUrl: config.publicUrl, ...(platformNotify && { notify: platformNotify }) })
     signal?.throwIfAborted()
@@ -295,6 +298,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries, queue, subscribe,
         report: stage => hookLogger.error({ stage }, 'Event worker operation failed') },
       reportJobFailure: stage => hookLogger.error({ stage }, 'Plugin job failed'),
+      startResponseExport: () => startResponseExportWorker(queue, createResponseExportJob({ database, kernel, storage,
+        progress: config.database.poolSize > 1, report: stage => hookLogger.warn({ stage }, 'Export cleanup failed') }),
+      stage => hookLogger.error({ stage }, 'Export worker operation failed')),
       startWebhookDelivery: () => startWebhookDeliveryWorker(new WebhookDeliveries(database, kernel, queue), queue, subscribe,
         stage => hookLogger.error({ stage }, 'Webhook worker operation failed')),
       startDraftHistory: () => startDraftHistoryWorker(database, queue, config.maintenance?.pruneDraftHistory === true),

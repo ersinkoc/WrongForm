@@ -14,6 +14,7 @@ interface WorkerOptions {
   readonly startRespondentRetention?: () => Promise<Stop>
   readonly startUploadStagingCleanup?: () => Promise<Stop>
   readonly startOrphanUploadCleanup?: () => Promise<Stop>
+  readonly startResponseExport?: () => Promise<Stop>
   readonly startWebhookDelivery?: () => Promise<Stop>
   readonly rateLimitCleanup?: {
     readonly limiter: Pick<RateLimiter, 'prune'>
@@ -56,6 +57,9 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
     signal?.throwIfAborted()
     if (options.mode !== 'api') {
       await options.kernel.jobs.startWorker(options.worker.reportJobFailure)
+      signal?.throwIfAborted()
+      const startResponseExport = options.worker.startResponseExport
+      if (startResponseExport) cleanup.push(await startResponseExport())
       signal?.throwIfAborted()
       cleanup.push(await startEventWorker(options.worker.events))
       signal?.throwIfAborted()

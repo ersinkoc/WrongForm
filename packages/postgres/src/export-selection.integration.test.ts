@@ -106,7 +106,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports repeatable res
       await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'exports-core',true)", [tenantId])
       const csv = '1,Title 1\r\n'
       await expect(renderResponseExport(measuredDatabase, kernel, driver, options)).resolves.toEqual({
-        size: Buffer.byteLength(csv), sha256: createHash('sha256').update(csv).digest('hex'), rowCount: 1, mime: 'text/csv', extension: 'csv',
+        size: Buffer.byteLength(csv), sha256: createHash('sha256').update(csv).digest('hex'), rowCount: 1, processedCount: 1, mime: 'text/csv', extension: 'csv',
       })
       expect(await new Response(await driver.get(options.storageKey)).text()).toBe(csv)
     } finally { await rm(root, { recursive: true, force: true }) }

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { v } from '@oxog/vld'
 import type { EnqueueJobOptions } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
@@ -7,6 +7,7 @@ import type { DatabasePools } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import type { EnabledPluginIds, RegisteredContribution, Registry } from '../registry/registry.js'
 import type { JobDefinition, JobOwner } from './definition.js'
+import { stableJobId } from './id.js'
 import type { JobExecution, PluginJobQueue } from './queue.js'
 
 const optionsSchema = v.strictObject({
@@ -20,14 +21,6 @@ const workSchema = v.union([
 ])
 const cronTenant = v.strictObject({ tenant_id: tenantIdSchema })
 const CRON_BATCH_SIZE = 500
-
-function cronJobId(occurrenceId: string, tenantId: string): string {
-  const bytes = createHash('sha256').update(JSON.stringify([occurrenceId, tenantId])).digest().subarray(0, 16)
-  bytes.writeUInt8((bytes.readUInt8(6) & 0x0f) | 0x80, 6)
-  bytes.writeUInt8((bytes.readUInt8(8) & 0x3f) | 0x80, 8)
-  const hex = bytes.toString('hex')
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
-}
 
 interface ExecutionScope {
   readonly signal: AbortSignal
@@ -184,7 +177,7 @@ export class PluginJobs {
         `, [definition.pluginId, after])
         const tenants = rows.map(row => cronTenant.parse(row).tenant_id)
         const jobs = tenants.map(tenantId => {
-          const id = cronJobId(job.id, tenantId)
+          const id = stableJobId(job.id, tenantId)
           return {
             id, singletonKey: `cron:${id}`, ...this.#attemptOptions(definition),
             data: { kind: 'run', tenantId, requestId: job.id, payload: {} },

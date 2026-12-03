@@ -22,6 +22,8 @@ interface SelectionInput {
   readonly ids?: readonly string[]
   readonly query: { readonly filter?: Cond; readonly columns?: readonly QueryField[] }
   readonly repeat?: 'rows' | 'tables'
+  readonly signal?: AbortSignal
+  readonly onPage?: (read: number) => void | Promise<void>
 }
 
 type SelectionKernel = Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
@@ -52,10 +54,12 @@ export async function prepareExportSelection(tx: SqlExecutor, kernel: SelectionK
   const selectedIds = ids === undefined ? '' : `AND s.id = ANY($${parameters.push(ids)}::text[])`
   const nextNumber = '$' + (parameters.length + 1)
 
-  async function* read() {
+  async function* read(onPage?: SelectionInput['onPage']) {
     let last = 0
+    let count = 0
     let previous = { id: versionId, publication }
     for (;;) {
+      input.signal?.throwIfAborted()
       const page = await tx.query(`
         SELECT ${submissionSummaryColumns}, s."values"
         FROM core.submissions s JOIN core.form_versions fv
@@ -76,8 +80,11 @@ export async function prepareExportSelection(tx: SqlExecutor, kernel: SelectionK
         }
         yield { values, summary: serializeSubmissionSummary(summary), publication: previous.publication }
       }
+      count += page.length
+      if (page.length > 0) await onPage?.(count)
       if (page.length < pageSize) return
     }
   }
-  return createExportTables(publication, read, { ...(query.columns && { columns: query.columns }), ...(repeat && { repeat }) })
+  const options = { ...(query.columns && { columns: query.columns }), ...(repeat && { repeat }) }
+  return createExportTables(publication, read, options, () => read(input.onPage))
 }
