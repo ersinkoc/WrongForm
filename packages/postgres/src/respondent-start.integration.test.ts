@@ -78,12 +78,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins an anonymous star
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps prefill from sessions stored before link context existed', async () => {
   await withTestDatabase(async ({ pool }) => {
-    const prior = await mkdtemp(join(tmpdir(), 'wrongform-before-respondent-link-context-'))
     const migration = '0030_respondent_link_context.sql'
+    const installed = new URL('../../kernel/migrations/', import.meta.url)
+    const migrations = (await readdir(installed)).filter(name => /^\d{4}_.+\.sql$/u.test(name)).sort()
+    const upgrade = migrations.indexOf(migration)
+    expect(upgrade).toBeGreaterThan(0)
+    const prior = await mkdtemp(join(tmpdir(), 'wrongform-before-respondent-link-context-'))
     try {
-      const installed = new URL('../../kernel/migrations/', import.meta.url)
-      const names = (await readdir(installed)).filter(name => /^\d{4}_.+\.sql$/u.test(name) && name < migration)
-      await Promise.all(names.map(name => copyFile(new URL(name, installed), join(prior, name))))
+      await Promise.all(migrations.slice(0, upgrade).map(name => copyFile(new URL(name, installed), join(prior, name))))
       await runCoreMigrations(pool, prior)
     } finally { await rm(prior, { recursive: true, force: true }) }
     const { tenantId, formId, database } = await seedRealtimeForm(pool, Buffer.alloc(32, 114))
@@ -99,7 +101,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps prefill from ses
         (id, tenant_id, form_id, form_version_id, link_id, token_hash, now_anchor, initial_values, locale, expires_at)
       VALUES ($1,$2,$3,$4,$5,$6,statement_timestamp(),$7::jsonb,'en',statement_timestamp() + INTERVAL '1 day')
     `, [sessionId, tenantId, formId, versionId, 'lnk_public_' + formId, 'd'.repeat(64), initial]))
-    await expect(runCoreMigrations(pool)).resolves.toMatchObject({ applied: [migration, '0031_respondent_verifications.sql', '0032_respondent_locale.sql', '0033_respondent_retention.sql', '0034_upload_storage.sql', '0035_upload_termination.sql', '0036_upload_completion.sql', '0037_upload_staging_cleanup.sql', '0038_form_media.sql', '0039_form_version_media.sql', '0040_file_scan.sql', '0041_submissions.sql', '0042_submission_write.sql', '0043_submitted_respondent_draft.sql', '0044_submissions_inbox_indexes.sql', '0045_saved_submission_views.sql', '0046_submission_metadata_updates.sql'] })
+    await expect(runCoreMigrations(pool)).resolves.toMatchObject({ applied: migrations.slice(upgrade) })
     await expect(database.withTenant(tenantId, tx => tx.query(
       'SELECT initial_values, link_context, verification_failures FROM core.respondent_sessions WHERE tenant_id = $1 AND id = $2', [tenantId, sessionId],
     ))).resolves.toEqual([{ initial_values: initial, link_context: { prefill: initial, url: {} }, verification_failures: 0 }])

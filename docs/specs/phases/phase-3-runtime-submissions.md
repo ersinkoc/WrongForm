@@ -2031,10 +2031,25 @@ interface ThemeTokens {
 - İş: Gerçekçi "İş başvurusu" formu (4 sayfa, dallanma, repeat ile deneyimler, CV dosyası, TCKN, il/ilçe, KVKK onayı, e-posta doğrulama) → public URL'den mobil ve masaüstü doldurma (biri yarıda bırakıp resume linkiyle devam ederek) → inbox'ta görünme, filtreleme → webhook alıcısına teslim → alındı e-postası → XLSX export.
 - Kabul kriterleri: Senaryo 10 koşuda kararlı.
 
+### P3-T21 — Faz 3 tabloları için PostgreSQL izolasyon kapısı
+- [x] Durum
+- Bağımlılık: P3-T14, P3-T16
+- Referans: `03 §6`, §4
+- Dosyalar: `tooling/db-tests/phase-1-rls.sql`, eski respondent oturumu migration testi
+- Kabul kriterleri: 56 tablo üzerinde migration ve zorunlu tenant politikaları doğrulanır. İki organizasyonun alan adı, veri seti, sürümü, satırı ve arama kaydı birbirinden görünmez. Kiracı rolü arama kaydını başka organizasyon adına ekleyemez. Eski form oturumu mevcut migration listesi boyunca yükseltilir ve ön değerler korunur.
+- Doğrulama: Gerçek PostgreSQL üzerinde `tooling/db-tests/run.ts`, eski respondent oturumu testi ve 14 yükleme testi geçti. `pnpm verify --maxWorkers=2` 2000 başarılı, 221 isteğe bağlı test atlandı.
+
+### P3-T22 — Kuruluş SMTP değişikliklerinin denetim kapsamı
+- [ ] Durum
+- Bağımlılık: P3-T11b3, P3-T11c2
+- Referans: §2.10, `07 §4.6`
+- Dosyalar: derlenmiş yönetim tarayıcı testi ve OpenAPI denetim olay matrisi
+- Kabul kriterleri: Kuruluş SMTP açma, değiştirme, sır kaydetme ve platforma dönme işlemleri kendi tenantının denetim kaydını üretir. Olaylar gerçek tarayıcı istekleriyle ilişkilendirilir.
+
 ## 4. Çıkış kapısı
 
 - [ ] P3-T20 senaryosu yeşil.
 - [x] P3-T07 güvenlik testleri yeşil (istemciye güvenilmiyor).
 - [ ] Runtime performans ve erişilebilirlik hedefleri (`00 §6`) CI'da ölçülüyor ve sağlanıyor.
-- [ ] EICAR ve MIME sahteciliği testleri yeşil.
-- [ ] RLS testi yeni tablolarla yeniden koşuyor ve yeşil.
+- [x] EICAR ve MIME sahteciliği testleri yeşil. Yerel ClamAV 1.4.7 ve gerçek PostgreSQL ile 14 yükleme testi geçti.
+- [x] RLS testi 56 tabloyla yeniden koşuyor. Alan adı, veri seti ve arama kaydı izolasyonu gerçek PostgreSQL’de doğrulandı.

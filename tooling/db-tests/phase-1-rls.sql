@@ -18,8 +18,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 47 THEN
-    RAISE EXCEPTION 'The core migrations must create 47 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 56 THEN
+    RAISE EXCEPTION 'The core migrations must create 56 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.submission_events', 'UPDATE,DELETE') OR
      has_table_privilege('wrongform_app', 'core.submissions', 'UPDATE,DELETE') OR
@@ -81,10 +81,21 @@ DO $$
 DECLARE
   suffix text;
   tenant text;
+  dataset text;
 BEGIN
   FOREACH suffix IN ARRAY ARRAY['a', 'b'] LOOP
     tenant := 'tnt_' || suffix;
     INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES (tenant, 'tenant-' || suffix, suffix, 'active', 'pln_dev');
+    INSERT INTO core.tenant_domains (id, tenant_id, hostname, verification_token_hash)
+      VALUES ('dom_' || repeat(upper(suffix), 26), tenant, suffix || '.example.test', repeat(suffix, 64));
+    dataset := 'ds_' || repeat(upper(suffix), 26);
+    INSERT INTO core.datasets (id, tenant_id, key, name, columns, row_key_column, active_version, row_count)
+      VALUES (dataset, tenant, 'fixture', 'Dataset fixture', '[{"key":"title","type":"string"}]', 'title', 1, 1);
+    INSERT INTO core.dataset_versions (tenant_id, dataset_id, version, row_count) VALUES (tenant, dataset, 1, 1);
+    INSERT INTO core.dataset_rows (tenant_id, dataset_id, version, row_key, data)
+      VALUES (tenant, dataset, 1, 'fixture', jsonb_build_object('title', suffix));
+    INSERT INTO core.dataset_search (tenant_id, dataset_id, version, column_key, row_key, search_text)
+      VALUES (tenant, dataset, 1, 'title', 'fixture', suffix);
     INSERT INTO core.users (id, email, name) VALUES ('usr_' || suffix, suffix || '@example.test', suffix);
     INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ('rol_' || suffix, tenant, 'owner', 'Owner', '{}');
     INSERT INTO core.tenant_creation_requests (tenant_id, actor_id, operation, key_hash, request_hash, expires_at)
@@ -152,7 +163,8 @@ BEGIN
     ('workspaces', 'tenant_id'), ('workspace_grants', 'tenant_id'), ('api_keys', 'tenant_id'),
     ('tenant_plugins', 'tenant_id'), ('secrets', 'tenant_id'), ('outbox', 'tenant_id'),
     ('audit_seq', 'tenant_key'), ('audit_log', 'tenant_id'), ('event_consumptions', 'tenant_id'), ('event_deliveries', 'tenant_id'),
-    ('tenant_creation_requests', 'tenant_id')
+    ('tenant_creation_requests', 'tenant_id'), ('tenant_domains', 'tenant_id'), ('datasets', 'tenant_id'),
+    ('dataset_versions', 'tenant_id'), ('dataset_rows', 'tenant_id'), ('dataset_search', 'tenant_id')
   ) AS tenant_tables(table_name, scope_column) LOOP
     EXECUTE format('SELECT count(*) FROM core.%I', scoped.table_name) INTO visible;
     IF visible <> 0 THEN RAISE EXCEPTION 'Rows visible without tenant in %', scoped.table_name; END IF;
@@ -190,6 +202,12 @@ BEGIN
   END IF;
 
   PERFORM set_config('app.tenant_id', 'tnt_a', true);
+  BEGIN
+    INSERT INTO core.dataset_search (tenant_id, dataset_id, version, column_key, row_key, search_text)
+      VALUES ('tnt_b', 'ds_' || repeat('B', 26), 1, 'other_title', 'fixture', 'hidden');
+    RAISE EXCEPTION 'Cross-tenant dataset search insert succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
   BEGIN
     INSERT INTO core.event_consumptions (consumer, event_id, tenant_id) VALUES ('test-plugin.handle', 'evt_denied', 'tnt_b');
     RAISE EXCEPTION 'Cross-tenant event consumption succeeded';
