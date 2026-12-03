@@ -1,6 +1,6 @@
 # ADR 0420 — İsteğe bağlı yetkili KPS bağlantısı
 
-Durum: Önerildi
+Durum: İlke kabul edildi, yetkili servis sözleşmesi bekleniyor
 
 ## Bağlam
 
@@ -14,4 +14,4 @@ Yetkilendirilmiş sunucu erişimi yalnız doğrulama için gerekli alanları ile
 
 ## Sonuçlar
 
-Bu dış servis kararı `AGENTS.md` §6 uyarınca insan onayı gerektirir. Yetkili bağlantı sözleşmesi ve sentetik test erişimi olmadan KPS entegrasyonu tamamlanmış sayılmaz.
+3 Aralık 2026'da yalnız yetkili kuruluşların isteğe bağlı KPS bağlantısına onay verildi. Kuruma tahsis edilen teknik sözleşme mevcut değildir. Yetkili bağlantı sözleşmesi ve sentetik test erişimi sağlandığında uzak kural uygulanabilir. Mevcut yerel TCKN kuralı çalışmaya devam eder.
