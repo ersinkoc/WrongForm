@@ -444,6 +444,17 @@ core.exports (
   FOREIGN KEY (tenant_id, form_id, form_version_id) REFERENCES core.form_versions (tenant_id, form_id, id),
   FOREIGN KEY (tenant_id, file_id) REFERENCES core.files (tenant_id, id)
 )
+core.export_schedules (
+  id text PK, tenant_id text NOT NULL, form_id text NOT NULL, created_by text NOT NULL,
+  name text NOT NULL, cron text NOT NULL, time_zone text NOT NULL, format text NOT NULL,
+  query jsonb NOT NULL, recipient_ids text[] NOT NULL,
+  enabled boolean NOT NULL DEFAULT true, next_at timestamptz,
+  last_run_at timestamptz, last_queued_count int, last_failure_code text,
+  revision bigint NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, id),
+  FOREIGN KEY (tenant_id, form_id) REFERENCES core.forms (tenant_id, id)
+)
 core.webhooks (
   id text PK, tenant_id text NOT NULL, name text NOT NULL, url text NOT NULL,
   events text[] NOT NULL, form_ids text[],  -- NULL = tüm formlar
@@ -485,6 +496,8 @@ Geçici aktarım nesnesinde `uploads.id`, yayımlanabilir özel dosya nesnesinde
 Tamamlanmış aktarımda `staged_deleted_at`, doğrulanmış kalıcı kopyası bulunan geçici nesnenin kaldırılmasını kaydeder. Bkz. [ADR 0342](../adr/0342-private-upload-retention.md).
 
 Export satırında sorgu, yayın sürümü, biçim, locale ve başlatan `user` veya `apiKey` kimliği ilk yazımda sabitlenir. `latest_number` seçimin üst yanıt numarasıdır. `queued` iş deneme almadan bekler, `running` bir `attempt_id` taşır. `processed_count` işlenen kaynak yanıtları ilerleme için tutar. `ready` aynı tenant'ın dosyasını ve çıktı satır sayısını, `failed` hata kodunu taşır. Yalnız tamamlanmış işte `completed_at` doldurulur. Uygulama rolü yalnız durum ve çıktı kolonlarını günceller. Bkz. [ADR 0435](../adr/0435-tenant-export-job-records.md).
+
+`export_schedules`, beş alanlı cron, zaman dilimi, kayıtlı sorgu ve benzersiz alıcı hesaplarını tutar. Etkin program `next_at` taşır. Son çalışma zamanı ve kuyruğa alınan iş sayısı birlikte yazılır. Kuruluş, form ve program sahibi ilk oluşturulduktan sonra sabittir. Bkz. [ADR 0443](../adr/0443-scheduled-response-exports.md).
 
 ## 7. Belgeler (Faz 4)
 

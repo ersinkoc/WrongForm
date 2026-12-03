@@ -126,6 +126,7 @@ const coreFiles = [
   '0057_dataset_import.sql',
   '0058_dataset_search.sql',
   '0059_response_exports.sql',
+  '0060_export_schedules.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

@@ -1522,11 +1522,12 @@ interface ThemeTokens {
 - Kabul kriterleri: Zamanlanmış export kayıtlı sorgu ve güncel yetkiyle çalışır. İndirme süresi ve onaylı saklama politikası uygulanır.
 
 ### P3-T10c3a1 — Program kaydı ve sonraki çalışma zamanı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c2
 - Referans: §2.9, `03 §6`, ADR 0443
 - Dosyalar: çekirdek migration, eş Drizzle şeması, cron adaptörü ve PostgreSQL testi
 - Kabul kriterleri: Tenant kapsamlı programın alıcıları, konumu ve cron bilgisi doğrulanır. Mevcut pg-boss işlevi sonraki zamanı üretir. Başka kuruluşun programı görünmez ve bağlanamaz.
+- Doğrulama: 58 tablolu PostgreSQL testi program kapsamını, başka kuruluşa form bağlanmasını, alıcı tekilliğini ve durdurma koşulunu sınadı. On iki şema, migration ve saat testi geçti. pg-boss Tallinn yaz saati geçişini veritabanı bağlantısı olmadan hesapladı. `pnpm verify --maxWorkers=2` 2042 başarılı, 227 isteğe bağlı test atlandı.
 
 ### P3-T10c3a2 — Programı güncel yetkiyle çalıştır
 - [ ] Durum

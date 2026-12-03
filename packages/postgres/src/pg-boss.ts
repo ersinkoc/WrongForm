@@ -1,14 +1,15 @@
 import { PgBoss } from 'pg-boss'
 import type { JobInsert, Schedule } from 'pg-boss'
 import postgres from 'postgres'
+import { WfError } from '@wrongform/kernel'
 import type {
-  CronQueueJob, InspectableJobQueue, JobPayload, PluginJobQueue, QueueJobHandler, QueueSendOptions,
+  CronQueueJob, CronScheduleClock, InspectableJobQueue, JobPayload, PluginJobQueue, QueueJobHandler, QueueSendOptions,
   SqlExecutor, SubscribeOutbox, TransactionalJobQueue, WorkerJobQueue,
 } from '@wrongform/kernel'
 
 const PLUGIN_CRON_KEY = 'wrongform-plugin'
 
-export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue, PluginJobQueue, InspectableJobQueue {
+export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue, PluginJobQueue, InspectableJobQueue, CronScheduleClock {
   readonly #boss: PgBoss
 
   constructor(connectionString: string, reportFailure: () => void) {
@@ -38,6 +39,14 @@ export class PostgresJobQueue implements TransactionalJobQueue, WorkerJobQueue, 
 
   send(name: string, data: JobPayload, options: QueueSendOptions): Promise<string | null> {
     return this.#boss.send(name, data, options)
+  }
+
+  nextCronOccurrence(cron: string, timeZone: string, from: Date): Date {
+    try {
+      const [next] = this.#boss.previewSchedule(cron, { tz: timeZone, from, count: 1 })
+      if (next) return next
+    } catch { /* The parser message can contain the submitted expression. */ }
+    throw new WfError('validation.export_schedule_cron', 'The schedule must have a valid next occurrence')
   }
 
   configureCron(name: string, cron: string | null, scope: 'plugin' | 'core' = 'plugin'): Promise<void> {

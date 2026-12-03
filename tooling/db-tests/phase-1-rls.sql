@@ -18,8 +18,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 57 THEN
-    RAISE EXCEPTION 'The core migrations must create 57 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 58 THEN
+    RAISE EXCEPTION 'The core migrations must create 58 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.submission_events', 'UPDATE,DELETE') OR
      has_table_privilege('wrongform_app', 'core.submissions', 'UPDATE,DELETE') OR
@@ -32,6 +32,12 @@ BEGIN
      has_column_privilege('wrongform_app', 'core.exports', 'requested_by', 'UPDATE') OR
      NOT has_column_privilege('wrongform_app', 'core.exports', 'status', 'UPDATE') THEN
     RAISE EXCEPTION 'Tenant connection should only update export execution columns';
+  END IF;
+  IF has_table_privilege('wrongform_app', 'core.export_schedules', 'DELETE') OR
+     has_column_privilege('wrongform_app', 'core.export_schedules', 'form_id', 'UPDATE') OR
+     has_column_privilege('wrongform_app', 'core.export_schedules', 'created_by', 'UPDATE') OR
+     NOT has_column_privilege('wrongform_app', 'core.export_schedules', 'next_at', 'UPDATE') THEN
+    RAISE EXCEPTION 'Tenant connection can advance export schedules but cannot change ownership';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.form_version_media', 'UPDATE,DELETE') OR
      NOT has_table_privilege('wrongform_app', 'core.form_version_media', 'SELECT') OR
@@ -126,6 +132,9 @@ BEGIN
         'fixture.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 1, 'clean', 'export', export_id);
     INSERT INTO core.exports (id, tenant_id, form_id, form_version_id, format, locale, query, latest_number, requested_by, requested_by_kind)
       VALUES (export_id, tenant, form, publication, 'exports-core/xlsx', 'en', '{}', 1, 'usr_' || suffix, 'user');
+    INSERT INTO core.export_schedules (id, tenant_id, form_id, created_by, name, cron, time_zone, format, query, recipient_ids, next_at)
+      VALUES ('esc_' || repeat(upper(suffix), 26), tenant, form, 'usr_' || suffix, 'Weekly fixture', '0 9 * * 1',
+        'Europe/Tallinn', 'xlsx', '{}', ARRAY['usr_' || suffix], now() + interval '1 day');
 
     INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
       VALUES ('grant_' || suffix, tenant, 'ws_' || suffix, 'role', 'rol_' || suffix, '{}');
@@ -188,7 +197,7 @@ BEGIN
     ('tenant_plugins', 'tenant_id'), ('secrets', 'tenant_id'), ('outbox', 'tenant_id'),
     ('audit_seq', 'tenant_key'), ('audit_log', 'tenant_id'), ('event_consumptions', 'tenant_id'), ('event_deliveries', 'tenant_id'),
     ('tenant_creation_requests', 'tenant_id'), ('tenant_domains', 'tenant_id'), ('datasets', 'tenant_id'),
-    ('dataset_versions', 'tenant_id'), ('dataset_rows', 'tenant_id'), ('dataset_search', 'tenant_id'), ('exports', 'tenant_id')
+    ('dataset_versions', 'tenant_id'), ('dataset_rows', 'tenant_id'), ('dataset_search', 'tenant_id'), ('exports', 'tenant_id'), ('export_schedules', 'tenant_id')
   ) AS tenant_tables(table_name, scope_column) LOOP
     EXECUTE format('SELECT count(*) FROM core.%I', scoped.table_name) INTO visible;
     IF visible <> 0 THEN RAISE EXCEPTION 'Rows visible without tenant in %', scoped.table_name; END IF;
@@ -250,6 +259,23 @@ BEGIN
         'exports-core/xlsx', 'en', '{}', 1, 'usr_a', 'user');
     RAISE EXCEPTION 'Cross-tenant export publication reference succeeded';
   EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO core.export_schedules (id, tenant_id, form_id, created_by, name, cron, time_zone, format, query, recipient_ids, next_at)
+      VALUES ('esc_' || repeat('C', 26), 'tnt_a', 'frm_' || repeat('B', 26), 'usr_a', 'Foreign form', '0 9 * * 1',
+        'UTC', 'csv', '{}', ARRAY['usr_a'], now() + interval '1 day');
+    RAISE EXCEPTION 'Cross-tenant export schedule form reference succeeded';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE core.export_schedules SET recipient_ids = ARRAY['usr_a', 'usr_a'] WHERE tenant_id = 'tnt_a';
+    RAISE EXCEPTION 'An export schedule accepted duplicate recipients';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE core.export_schedules SET enabled = false WHERE tenant_id = 'tnt_a';
+    RAISE EXCEPTION 'A paused export schedule kept an execution time';
+  EXCEPTION WHEN check_violation THEN NULL;
   END;
   UPDATE core.exports SET status = 'running', attempt_id = 'fixture-attempt', processed_count = 1
     WHERE tenant_id = 'tnt_a' AND id = 'exp_' || repeat('A', 26);
