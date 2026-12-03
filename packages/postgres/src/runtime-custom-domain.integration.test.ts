@@ -148,6 +148,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
         const browserEdit = await fetchPage(custom + editApi)
         expect(browserEdit.status).toBe(200)
         const revision = browserEdit.headers.get('etag') ?? expect.unreachable('Missing edit revision')
+        const options = (host: string) => app.fetch(new Request(host + editApi + '/options', { method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'If-Match': revision }, body: JSON.stringify({ path: ['unknown'], q: '', values: {} }),
+        }), '127.0.0.1')
+        expect((await options(custom)).status).toBe(404)
+        expect((await options(otherHost)).status).toBe(401)
         const save = await app.fetch(new Request(custom + editApi, { method: 'PUT',
           headers: { 'Content-Type': 'application/json', 'If-Match': revision }, body: JSON.stringify({ values: {} }),
         }), '127.0.0.1')

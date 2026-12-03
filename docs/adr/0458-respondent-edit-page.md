@@ -10,7 +10,7 @@ Süreli düzenleme uçları, yayımlanmış formun alındısından erişilmelidi
 
 Alındı, yayın metinli onayda düzenleme bağlantısına izin verdiğinde ve süresi tanımlı kanıt verildiğinde `/e/:editToken` bağlantısını gösterir. Sayfa özel veriyi HTML içine basmadan özgün yayının runtime import map'ini açar. Tarayıcı yalnız aynı tenant kapsamındaki süreli düzenleme uçlarından bağlam ve revizyonu alır. Doğrulanmış özel alan adında aynı tenant kontrolü geçerlidir.
 
-Düzenleme ekranında kaydetme, süre ve doğrulama durumu görülür. Kilitli değerler ve ekler salt okunur. Canlı kaynaklar kendi yetkili uçları tamamlanana kadar düzenlemeye kapalıdır.
+Düzenleme ekranında kaydetme, süre ve doğrulama durumu görülür. Kilitli değerler ve ekler salt okunur. Canlı kaynaklar süreli düzenleme uçlarıyla açılır. [ADR 0459](0459-respondent-edit-contributions.md).
 
 ## Sonuçlar
 

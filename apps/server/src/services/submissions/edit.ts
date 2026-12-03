@@ -7,13 +7,10 @@ import { maxRespondentSubmissionBytes, respondentDatasetSchema, respondentOption
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { dataSourceDefinition } from '../builder-catalog/contributions.js'
-import { respondentDatasetOptions, unknownDatasetSource } from '../datasets/respondent-options.js'
 import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
-import { executeDataSource } from '../respondent/contribution-executors.js'
-import { publishedFieldAtPath, unavailableContribution } from '../respondent/published-contributions.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
+import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './edit-options.js'
 import { buildSubmissionEditContext, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import {
   submissionMetadataColumns, submissionTag, validateSubmissionAssignee, validateSubmissionStatus, versionedSubmissionMetadataRow, writeSubmissionChanges,
@@ -21,7 +18,6 @@ import {
 import type { MetadataChange } from './metadata.js'
 import { currentSubmissionQueryCatalog } from './query-catalog.js'
 import { setSubmissionQueryTimeout } from './query-compiler.js'
-import { createSubmissionEngine } from './submission-engine.js'
 import { createSubmissionValueValidation } from './submission-validation.js'
 
 const currentRow = versionedSubmissionMetadataRow.extend({ formId: formIdSchema, workspaceId: v.string(), versionId: v.string().nullable() })
@@ -123,35 +119,18 @@ export function createSubmissionEditOptionsRoute(kernel: Pick<WrongformKernel, '
     rateLimit: (_request, { tenantId, actor }) => tenantId && actor
       ? { namespace: 'response-edit-options', subject: tenantId + ':' + actor.id, limit: 240, windowMs: 60_000 } : null,
     responses: { 200: { description: 'Options available in the original publication', schema: respondentOptionsSchema } },
-  }, async ({ request, params }, { path, q, values }) => {
+  }, async ({ request, params }, input) => {
     const id = submissionIdSchema.parse(params.id)
-    const context = kernel.requests.require()
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5_000)])
     const prepared = await withScope(async (tx, scope) => {
       const { formId, workspaceId, current } = await loadEditable(tx, scope, id, false)
       requireFormPermission(scope, 'submissions:read', workspaceId)
       checkRevision(request, submissionTag(current))
-      const { originalValues, respondent, timezone, enabled } = await readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel)
-      const { form, session } = respondent
-      if (!publishedFieldAtPath(form.schema, path) || session.lockedKeys.some(key => key === path[0])) return unknownDatasetSource()
-      const engine = createSubmissionEngine(respondent, kernel.registries, enabled, timezone, { ...originalValues, ...values })
-      const projection = engine.prepareDatasetOptions(path)
-      if (projection) {
-        const options = await respondentDatasetOptions(tx, scope.tenantId, projection, q, signal)
-        return { kind: 'dataset', options } as const
-      }
-      const source = engine.prepareDataSourceOptions(path)
-      if (!source) return unknownDatasetSource()
-      const definition = dataSourceDefinition(kernel.registries.dataSources.get(source.id))
-      if (!definition || !enabled.has(definition.pluginId)) return unavailableContribution()
-      const input = definition.paramsSchema.safeParse(source.params)
-      if (!input.success) throw new WfError('validation.source_params', 'Invalid parameters for the published data source')
-      return { kind: 'plugin', definition, input: input.data, tenantId: scope.tenantId, actor: scope.actor, locale: session.locale } as const
+      const record = await readSubmissionEditScope(tx, scope.tenantId, formId, id, kernel)
+      const options = await prepareSubmissionEditOptions(tx, kernel.registries, record, input, signal)
+      return { options, actor: scope.actor }
     })
-    if (prepared.kind === 'dataset') return jsonResponse(prepared.options, 200, { 'Cache-Control': 'no-store' })
-    const { definition, input, tenantId, actor, locale } = prepared
-    const options = await kernel.requests.run({ ...context, tenantId, actor, locale },
-      () => executeDataSource(definition, input, { tenantId, locale }, signal))
+    const options = await resolveSubmissionEditOptions(kernel.requests, prepared.options, prepared.actor, signal)
     return jsonResponse(options, 200, { 'Cache-Control': 'no-store' })
   })
 }

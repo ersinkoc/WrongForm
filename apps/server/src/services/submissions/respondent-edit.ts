@@ -3,13 +3,15 @@ import { respondentEditContextSchema, respondentEditSavedSchema } from '@wrongfo
 import { digestOpaqueToken, opaqueTokenSchema, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
-import { maxRespondentSubmissionBytes, rawRespondentValuesSchema } from '../../api/schemas/respondent.js'
+import { maxRespondentSubmissionBytes, rawRespondentValuesSchema, respondentDatasetSchema, respondentOptionsSchema } from '../../api/schemas/respondent.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { renderRuntimeEditUnavailable } from '../../http/runtime-html.js'
 import type { RuntimeSpa } from '../../http/runtime-spa.js'
+import { respondentContributionIpLimit } from '../respondent/published-contributions.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
+import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './edit-options.js'
 import { buildSubmissionEditContext, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import { submissionMetadataColumns, submissionTag, versionedSubmissionMetadataRow, writeSubmissionChanges } from './metadata.js'
 import { createSubmissionValueValidation } from './submission-validation.js'
@@ -114,6 +116,25 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
       return edit ? writeSubmissionChanges(tx, { tenantId, actor }, formId, current, [], edit) : current
     })
     return jsonResponse(respondentEditSavedSchema.parse({ updatedAt: result.updatedAt }), 200, editHeaders(submissionTag(result)))
+  }), jsonBodyRoute({
+    path: '/api/public/v1/edit/{editToken}/options', method: 'post', operationId: 'readRespondentEditOptions',
+    summary: 'Load options for the published field using its editing link',
+    parameters: [tokenParameter, ifMatch], rateLimit: ({ clientIp }) => respondentContributionIpLimit(clientIp),
+    maxBodyBytes: maxRespondentSubmissionBytes, body: respondentDatasetSchema,
+    responses: { 200: { description: 'Options available in the original publication', schema: respondentOptionsSchema },
+      401: { description: 'Unavailable response editing link' }, 409: { description: 'Stale response revision' } },
+  }, async ({ request, params, customDomain }, input) => {
+    const proof = await locate(database, params.editToken, customDomain?.tenantId)
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5_000)])
+    const prepared = await database.withTenant(proof.tenantId, async tx => {
+      const { formId, current } = await loadEditable(tx, proof, false)
+      checkRevision(request, submissionTag(current))
+      const record = await readSubmissionEditScope(tx, proof.tenantId, formId, proof.id, kernel)
+      const actor = { kind: 'respondent', id: record.respondent.session.id } as const
+      return { options: await prepareSubmissionEditOptions(tx, kernel.registries, record, input, signal), actor }
+    })
+    const options = await resolveSubmissionEditOptions(kernel.requests, prepared.options, prepared.actor, signal)
+    return jsonResponse(options, 200, { 'Cache-Control': 'no-store' })
   }), {
     path: '/e/{editToken}', method: 'get', operationId: 'openRespondentEditPage', summary: 'Open the published response editor',
     parameters: [tokenParameter], rateLimit,

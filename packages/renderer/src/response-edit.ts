@@ -1,12 +1,12 @@
 import type { ExprRecord } from '@wrongform/engine'
-import type { FormSchema, Node } from '@wrongform/schema'
+import type { FormSchema } from '@wrongform/schema'
 
 const attachmentTypes = new Set(['core-fields/file', 'core-fields/image', 'core-fields/signature', 'core-fields/drawing'])
 
-export function responseEditorSchema(schema: FormSchema, lockedKeys: readonly string[], additionallyLocked?: (node: Node) => boolean): FormSchema {
+export function responseEditorSchema(schema: FormSchema, lockedKeys: readonly string[]): FormSchema {
   const locked = new Set(lockedKeys)
   const nodes = Object.fromEntries(Object.entries(schema.nodes).map(([id, node]) => {
-    const readonly = 'key' in node && (locked.has(node.key) || attachmentTypes.has(node.type) || additionallyLocked?.(node))
+    const readonly = 'key' in node && (locked.has(node.key) || attachmentTypes.has(node.type))
     return [id, readonly ? { ...node, logic: { ...node.logic, readonly: true } } : node]
   }))
   return { ...schema, nodes }

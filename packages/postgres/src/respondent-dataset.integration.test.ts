@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
-import { choicePropsSchema, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { choicePropsSchema, createIdentitySessions, createOpaqueToken, createRateLimiter, digestOpaqueToken, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createHttpApp, createRespondentDatasetRoute, createRespondentDataSourceRoute, identifyAccessLink,
-  createRespondentSubmitRoute, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute, startRespondentSession } from '@wrongform/server'
+  createRespondentSubmitRoute, createRespondentEditRoutes, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -175,7 +175,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('searches and saves res
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions: createIdentitySessions(runtime.database, { masterKey }), resolvePermissions }) },
         rateLimiter: createRateLimiter(runtime.database, { secret: masterKey }),
-        routes: [createSubmissionDetailRoute(runtime.kernel), createSubmissionEditOptionsRoute(runtime.kernel), createSubmissionMetadataRoute(runtime.kernel, runtime.database)] })
+        routes: [createSubmissionDetailRoute(runtime.kernel), createSubmissionEditOptionsRoute(runtime.kernel), createSubmissionMetadataRoute(runtime.kernel, runtime.database),
+          ...createRespondentEditRoutes(runtime.database, runtime.kernel)] })
+      const token = createOpaqueToken()
+      await pool.query(`UPDATE core.submissions SET edit_token_hash = $3, edit_token_expires_at = now() + interval '1 hour'
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, submissionId, digestOpaqueToken(token)])
       const url = 'https://forms.example.test/api/v1/submissions/' + submissionId
       const read = () => app.fetch(new Request(url, { headers: { cookie } }))
       const tag = (await read()).headers.get('etag') ?? expect.unreachable('Missing response revision')
@@ -184,6 +188,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('searches and saves res
       }))
       const search = (body: object) => send('POST', '/edit-options', body)
       const input = { path: ['city'], q: 'sample', values: {} }
+      const publicEdit = 'https://forms.example.test/api/public/v1/edit/' + token
+      const publicOptions = (body: object, revision = tag, path = publicEdit) => app.fetch(new Request(path + '/options', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'if-match': revision }, body: JSON.stringify(body),
+      }))
+      expect((await publicOptions(input, tag, publicEdit.replace(token, createOpaqueToken()))).status).toBe(401)
+      const choices = await publicOptions(input)
+      expect(choices.status).toBe(200)
+      expect(await choices.json()).toEqual([{ value: '6', label: { tr: 'Ankara' } }, { value: '1e+21', label: { tr: 'Sample' } }])
+      expect((await publicOptions({ ...input, path: ['hidden'] })).status).toBe(404)
       const options = await search(input)
       expect(options.status).toBe(200)
       expect(options.headers.get('cache-control')).toBe('no-store')
@@ -192,7 +205,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('searches and saves res
       expect((await send('PATCH', '', { values: { city: '372' } })).status).toBe(422)
       expect((await send('PATCH', '', { values: { city: '1e+21' } })).status).toBe(200)
       expect((await search(input)).status).toBe(409)
-      expect(await (await read()).json()).toMatchObject({ values: { region: 'TR', city: '1e+21' } })
+      expect((await publicOptions(input)).status).toBe(409)
+      const latestRevision = (await read()).headers.get('etag') ?? expect.unreachable('Missing updated revision')
+      const updated = await app.fetch(new Request(publicEdit, {
+        method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': latestRevision },
+        body: JSON.stringify({ values: { city: '6' } }),
+      }))
+      expect(updated.status).toBe(200)
+      expect(await (await read()).json()).toMatchObject({ values: { region: 'TR', city: '6' } })
     } finally { await kernel.stop() }
   })
 }, 25_000)

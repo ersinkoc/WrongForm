@@ -51,7 +51,7 @@ export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string,
   return { ...await publishedValidationScope(tx, respondent, kernel), originalValues: row.values }
 }
 
-type EditScope = Awaited<ReturnType<typeof readSubmissionEditScope>>
+export type EditScope = Awaited<ReturnType<typeof readSubmissionEditScope>>
 
 export async function buildSubmissionEditContext(record: EditScope, kernel: Pick<WrongformKernel, 'listClientBundles'>) {
   const { form, session, verified, link } = record.respondent

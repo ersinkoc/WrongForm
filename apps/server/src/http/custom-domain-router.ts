@@ -28,8 +28,9 @@ export function createCustomDomainRouter(database: Pick<DatabasePools, 'withPlat
     const record = await resolveVerifiedDomain(database, hostname)
     if (!record) return new Response(null, { status: 404, headers: noStore })
     const customDomain = { tenantId: record.tenantId, origin: new URL('https://' + url.host).origin }
-    const edit = /^\/api\/public\/v1\/edit\/[A-Za-z0-9_-]{43}$/u.test(pathname)
-    if ((edit && (readOnly || request.method === 'PUT')) || (readOnly && /^\/e\/[A-Za-z0-9_-]{43}$/u.test(pathname))) {
+    const edit = /^\/api\/public\/v1\/edit\/[A-Za-z0-9_-]{43}(\/options)?$/u.exec(pathname)
+    const editMethod = edit && (edit[1] ? request.method === 'POST' : readOnly || request.method === 'PUT')
+    if (editMethod || (readOnly && /^\/e\/[A-Za-z0-9_-]{43}$/u.test(pathname))) {
       return { request, customDomain }
     }
     if (pathname === '/api/public/v1/sessions' || pathname === '/api/public/v1/pow/challenge' ||

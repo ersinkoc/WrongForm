@@ -256,6 +256,13 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
       const { respondentEditContextSchema } = await import('@wrongform/schema/inbox')
       return revision(send(editing(token), 'GET', undefined, signal), respondentEditContextSchema)
     },
+    editOptions(token: string, input: {
+      readonly path: readonly (string | number)[]
+      readonly q: string
+      readonly values: Readonly<Record<string, unknown>>
+    }, etag: string, signal?: AbortSignal) {
+      return json(send(editing(token) + '/options', 'POST', input, signal, { headers: { 'If-Match': etag } }), respondentOptions)
+    },
     async saveEdit(token: string, values: Readonly<Record<string, unknown>>, etag: string, signal?: AbortSignal) {
       const { respondentEditSavedSchema } = await import('@wrongform/schema/inbox')
       return revision(send(editing(token), 'PUT', { values }, signal, { headers: { 'If-Match': etag } }), respondentEditSavedSchema)

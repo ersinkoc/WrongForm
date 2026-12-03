@@ -1,14 +1,13 @@
-import { changedResponseValues, createPublishedRendererEngine, FormView, responseEditorSchema, useEngineSnapshot } from '@wrongform/renderer'
-import type { FormViewProps } from '@wrongform/renderer'
+import { changedResponseValues, createPublishedRendererEngine, DataSourceOptions, FormView, responseEditorSchema, useEngineSnapshot } from '@wrongform/renderer'
+import type { FormViewProps, LoadFieldOptions } from '@wrongform/renderer'
 import { createRespondentClient, localeDirection, WrongformApiError } from '@wrongform/sdk'
 import { Button, DirectionProvider, formattingLocale } from '@wrongform/ui'
-import { Suspense, use, useEffect, useRef, useState } from 'react'
+import { Suspense, use, useCallback, useEffect, useRef, useState } from 'react'
 import { focusFirstInvalid } from './focus-field.js'
 import { registerPublishedRuntime } from './published-form.js'
 import { createRuntimeTranslation } from './runtime-messages.js'
 
 const uploads: FormViewProps['uploads'] = { async upload() { throw new Error('Submitted attachments are read only') } }
-const dataSource: FormViewProps['dataSource'] = async () => []
 
 export function readResponseEditToken(path: string) {
   return /^\/e\/([A-Za-z0-9_-]{43})$/u.exec(path)?.[1]
@@ -16,17 +15,12 @@ export function readResponseEditToken(path: string) {
 
 const client = createRespondentClient()
 
-function sourceIsDynamic(node: { readonly props: Readonly<Record<string, unknown>> }) {
-  const source = node.props.optionsSource
-  return typeof source === 'object' && source !== null && 'kind' in source && (source.kind === 'dataset' || source.kind === 'dataSource')
-}
-
 export async function beginResponseEdit(token: string) {
   try {
     const { value, etag } = await client.readEdit(token)
     const { form, session, lockedKeys, linkContext, verified } = value
     const runtime = await registerPublishedRuntime(value.plugins)
-    const schema = responseEditorSchema(form.schema, lockedKeys, sourceIsDynamic)
+    const schema = responseEditorSchema(form.schema, lockedKeys)
     const { locale, timezone, nowAnchor } = session
     const view = createPublishedRendererEngine(schema, runtime.engineRegistry, {
       now: nowAnchor, timezone, locale, form: { id: form.id, version: form.version, locale, title: form.title },
@@ -74,6 +68,16 @@ function EditFields({ token, view, reload }: { readonly token: string; readonly 
   const current = useEngineSnapshot(engine).values
   const [original, setOriginal] = useState(() => engine.getState().values)
   const [etag, setRevision] = useState(view.etag)
+  const [queries, setQueries] = useState<ReadonlyMap<string, string>>(() => new Map())
+  const searchDatasetOptions = useCallback<NonNullable<FormViewProps['searchDatasetOptions']>>((path, query) => {
+    const key = JSON.stringify(path)
+    setQueries(previous => (previous.get(key) ?? '') === query ? previous : new Map(previous).set(key, query))
+  }, [])
+  const loadOptions = useCallback<LoadFieldOptions>((path, request, signal) =>
+    client.editOptions(token, { path, q: request.kind === 'dataset' ? request.q : '', values: engine.getState().values }, etag, signal),
+  [token, etag, engine])
+  const dataSource: FormViewProps['dataSource'] = (_source, _params, path) =>
+    client.editOptions(token, { path, q: '', values: engine.getState().values }, etag)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [failure, setFailure] = useState<WrongformApiError | Error | null>(null)
@@ -123,7 +127,11 @@ function EditFields({ token, view, reload }: { readonly token: string; readonly 
         <p className="m-0 text-sm text-(--wf-color-muted)">{t('edit.expires', { date: expires })}</p>
         <fieldset disabled={busy || expired} className="m-0 min-w-0 border-0 p-0">
           <FormView mode="fill" schema={schema} engine={engine} registry={runtime.fieldRegistry} pageIds={schema.pages.map(page => page.id)}
-            uploads={uploads} dataSource={dataSource} locale={locale} t={t} {...(issues?.length && { submissionIssues: issues })} />
+            uploads={uploads} dataSource={dataSource} searchDatasetOptions={searchDatasetOptions} locale={locale} t={t}
+            renderFieldEnd={({ path }) => engine.getOptionsRequest(path) && !value.lockedKeys.some(key => key === path[0])
+              ? <DataSourceOptions engine={engine} path={path} loadOptions={loadOptions} t={t} query={queries.get(JSON.stringify(path)) ?? ''} />
+              : null}
+            {...(issues?.length && { submissionIssues: issues })} />
         </fieldset>
         {failure && <p className="m-0 text-sm text-(--wf-color-danger)" role="alert">
           {t(expired ? 'edit.expired' : stale ? 'edit.stale' : issues?.length ? 'edit.fixIssues' : 'edit.failed')}

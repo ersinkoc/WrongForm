@@ -1392,9 +1392,23 @@ interface ThemeTokens {
 
 ### P3-T09b2b — Dolduran düzenlemesinde canlı alan katkıları
 - [ ] Durum
-- Bağımlılık: P3-T09b2a, P3-T09a2d
-- Referans: §2.8, §2.15, ADR 0458
+- Bağımlılık: P3-T09b2b1, P3-T09b2b2
+- Referans: §2.8, §2.15, ADR 0459
 - Kabul kriterleri: Dinamik seçenek ve uzak doğrulama yalnız özgün yayın ve süreli düzenleme kanıtıyla çalışır. İptal edilen eski sonuç uygulanmaz. Kaydetme güncel değerleri yeniden doğrular.
+
+### P3-T09b2b1 — Dolduran düzenlemesinde dinamik seçenekler
+- [x] Durum
+- Bağımlılık: P3-T09b2a, P3-T09a2d
+- Referans: §2.8, §2.15, `07 §4.5`, ADR 0459
+- Dosyalar: ortak seçenek çözümleyici, süreli seçenek ucu, JS SDK, runtime ve entegrasyon senaryoları
+- Kabul kriterleri: Yayımlanmış seçenek, düzenleme bağlantısından güncel revizyonla aranır, seçilir ve kaydedilir. Eski sonuç uygulamayı değiştirmez. Başka kuruluşun alan adı, geçersiz kanıt ve eski revizyon reddedilir.
+- Doğrulama: Beş PostgreSQL testi veri setini, eklenti kaynağını ve özel alan adı sınırını doğruladı. 390 piksel canlı demoda Ankara arama sırasında seçili kaldı. İstanbul kaydedildi, yenilemede geri yüklendi ve dolduran aktörü geçmişe yazıldı. Axe ihlali ve yatay taşma görülmedi. `pnpm verify --maxWorkers=2` 2063 başarılı, 231 isteğe bağlı test atlandı.
+
+### P3-T09b2b2 — Dolduran düzenlemesinde uzak doğrulama
+- [ ] Durum
+- Bağımlılık: P3-T09b2b1, P3-T03
+- Referans: §2.8, §2.15, ADR 0459
+- Kabul kriterleri: Uzak doğrulama güncel alan değerini yayımlanmış kuralla sınar. Eski sonuç uygulanmaz ve kaydetme sırasında doğrulama tekrarlanır.
 
 ### P3-T09c — Düzeltme isteği ve kapsamlı katılımcı düzenlemesi
 - [ ] Durum
