@@ -665,6 +665,8 @@ core.notifications (                   -- Faz 6, uygulama içi bildirimler
 | `submissions` | `(tenant_id, form_id, created_at DESC NULLS LAST, id DESC)` ve `(tenant_id, form_id, status, created_at DESC NULLS LAST, id DESC)` etkin yanıt sayfaları için kısmi indeksler. Ayrıca zaman, durum, e-posta ve GIN yanıt değerleri ve etiketleri indeksleri. |
 | `files` | `(tenant_id, owner_type, owner_id)`, `(status, expires_at)` |
 | `respondent_sessions` | `(last_seen_at)` (temizlik) |
+| `form_versions` | `(tenant_id, id)` (kişisel veri taraması) |
+| `submissions` | `(tenant_id, form_version_id, id) WHERE anonymized_at IS NULL` (özgün yayın taraması) |
 | `workflow_tasks` | `(tenant_id, assignee_type, assignee_id, status)`, `(status, due_at)` |
 | `outbox` | `(occurred_at) WHERE dispatched_at IS NULL` |
 | `event_deliveries` | `(next_attempt_at, id) WHERE status = 'retry_wait'`, `(id) WHERE status = 'dead'` |

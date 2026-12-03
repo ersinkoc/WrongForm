@@ -50,6 +50,7 @@ export { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, cre
 export { createSubmissionNoteRoute } from './services/submissions/notes.js'
 export { createSubmissionCorrectionRoute } from './services/submissions/corrections.js'
 export { createPrivacyRequestRoutes } from './services/gdpr/request-routes.js'
+export { createPrivacySubmissionMatcher } from './services/gdpr/matching.js'
 export { createInboxActionRoutes } from './services/submissions/inbox-actions.js'
 export { createSubmissionListRoute } from './services/submissions/list.js'
 export { createSavedViewRoutes } from './services/submissions/saved-views.js'

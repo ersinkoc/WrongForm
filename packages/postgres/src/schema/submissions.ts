@@ -59,6 +59,7 @@ export const submissions = core.table('submissions', {
   index('submissions_inbox_status_order_idx').on(table.tenantId, table.formId, table.status, table.createdAt.desc().nullsLast(), table.id.desc())
     .where(sql`${table.deletedAt} IS NULL`),
   index('submissions_email_idx').on(table.tenantId, table.respondentEmail),
+  index('submissions_privacy_scan_idx').on(table.tenantId, table.formVersionId, table.id).where(sql`${table.anonymizedAt} IS NULL`),
   index('submissions_session_limit_idx').on(table.tenantId, table.formId, table.sessionId).where(sql`${table.sessionId} IS NOT NULL`),
   index('submissions_verified_email_limit_idx').on(table.tenantId, table.formId, table.verifiedEmailHash).where(sql`${table.verifiedEmailHash} IS NOT NULL`),
   index('submissions_verified_phone_limit_idx').on(table.tenantId, table.formId, table.verifiedPhoneHash).where(sql`${table.verifiedPhoneHash} IS NOT NULL`),

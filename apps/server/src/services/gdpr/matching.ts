@@ -1,0 +1,101 @@
+import { v } from '@oxog/vld'
+import { nodesInScope, privacyRequestIdSchema, privacySubjectEmailSchema } from '@wrongform/builder-core'
+import type { FormSchema, NodeId } from '@wrongform/builder-core'
+import { checkStructural, migrateSchema, WfError } from '@wrongform/kernel'
+import type { DatabasePools, SecretStore, SqlExecutor } from '@wrongform/kernel'
+import { formIdSchema } from '../../api/schemas/forms.js'
+import { submissionIdSchema } from '../../api/schemas/submissions.js'
+import { createPrivacySubjectHash, privacyRequestAddress } from './request-address.js'
+
+const versionIdSchema = v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const publication = v.strictObject({ formId: formIdSchema, versionId: versionIdSchema, schema: v.unknown() })
+const matched = v.strictObject({ id: submissionIdSchema, formId: formIdSchema, versionId: versionIdSchema,
+  number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+})
+export type PrivacySubmissionMatch = v.infer<typeof matched>
+const batchSizeSchema = v.number().int().min(1).max(500)
+const publicationBatchSize = 8
+
+function* emailPaths(schema: FormSchema, roots: readonly NodeId[], scope: string): Iterable<string> {
+  for (const node of nodesInScope(schema.nodes, roots)) {
+    if (node.kind === 'repeat') {
+      yield* emailPaths(schema, node.children, scope + '.' + JSON.stringify(node.key) + '[*]')
+    } else if (node.kind === 'field' && node.type === 'core-fields/email') {
+      yield 'strict ' + scope + '.' + JSON.stringify(node.key)
+    }
+  }
+}
+
+export function createPrivacySubmissionMatcher(database: Pick<DatabasePools, 'withTenant'>, secrets: Pick<SecretStore, 'getWithin'>,
+  masterKey: Uint8Array) {
+  const subjectHash = createPrivacySubjectHash(masterKey)
+  return async (tenantId: string, id: string,
+    consumer: (matches: readonly PrivacySubmissionMatch[], snapshot: SqlExecutor) => Promise<void> | void,
+    options: { readonly batchSize?: number; readonly signal?: AbortSignal } = {}) => {
+    const requestId = privacyRequestIdSchema.parse(id)
+    const limit = batchSizeSchema.parse(options.batchSize ?? 200)
+    const { signal } = options
+    return database.withTenant(tenantId, async tx => {
+      signal?.throwIfAborted()
+      const [request] = await tx.query(`SELECT r.subject_email_hash AS hash FROM core.gdpr_requests r
+        JOIN core.tenants t ON t.id = r.tenant_id AND t.status = 'active'
+        WHERE r.tenant_id = $1 AND r.id = $2 AND r.status IN ('recorded', 'processing')`, [tenantId, requestId])
+      if (!request) throw new WfError('gdpr.request_not_found', 'The active personal data request was not found')
+      const address = privacySubjectEmailSchema.safeParse(await secrets.getWithin(tx, privacyRequestAddress(tenantId, requestId)))
+      if (!address.success || request.hash !== subjectHash(tenantId, address.data)) {
+        throw new WfError('gdpr.subject_unavailable', 'The subject of the personal data request is unavailable')
+      }
+
+      let versionAfter: string | null = null
+      for (;;) {
+        signal?.throwIfAborted()
+        const versions = await tx.query(`
+          SELECT fv.id AS "versionId", fv.form_id AS "formId", fv.schema FROM core.form_versions fv
+          WHERE fv.tenant_id = $1 AND ($2::text IS NULL OR fv.id > $2)
+            AND EXISTS (SELECT 1 FROM core.submissions s WHERE s.tenant_id = $1 AND s.form_id = fv.form_id
+              AND s.form_version_id = fv.id AND s.anonymized_at IS NULL)
+          ORDER BY fv.id LIMIT $3
+        `, [tenantId, versionAfter, publicationBatchSize])
+        for (const version of versions) {
+          const { formId, versionId, schema: stored } = publication.parse(version)
+          const parsed = migrateSchema(stored)
+          if (!parsed.success || checkStructural(parsed.data).some(issue => issue.severity === 'error')) {
+            throw new WfError('gdpr.invalid_publication', 'A stored privacy publication is invalid')
+          }
+          const paths = [...emailPaths(parsed.data, parsed.data.pages.flatMap(page => page.children), '$')]
+          await visitVersion(tx, { tenantId, formId, versionId, email: address.data, paths, limit }, consumer, signal)
+          versionAfter = versionId
+        }
+        if (versions.length < publicationBatchSize) return
+      }
+    }, { snapshot: true })
+  }
+}
+
+async function visitVersion(tx: SqlExecutor, { tenantId, formId, versionId, email, paths, limit }: {
+  readonly tenantId: string; readonly formId: string; readonly versionId: string; readonly email: string
+  readonly paths: readonly string[]; readonly limit: number
+}, consumer: (matches: readonly PrivacySubmissionMatch[], snapshot: SqlExecutor) => Promise<void> | void, signal?: AbortSignal) {
+  let after: string | null = null
+  for (;;) {
+    signal?.throwIfAborted()
+    const rows = await tx.query(`
+      SELECT s.id, s.form_id AS "formId", s.form_version_id AS "versionId", s.number::float8 AS number
+      FROM core.submissions s
+      WHERE s.tenant_id = $1 AND s.form_id = $2 AND s.form_version_id = $3 AND s.anonymized_at IS NULL
+        AND ($4::text IS NULL OR s.id > $4)
+        AND (s.respondent_email = $5::core.citext OR EXISTS (
+          SELECT 1 FROM unnest($6::text[]) AS target(path)
+          CROSS JOIN LATERAL jsonb_path_query(s."values", target.path::jsonpath, '{}'::jsonb, true) AS candidate(value)
+          WHERE jsonb_typeof(candidate.value) = 'string' AND lower(btrim(candidate.value #>> '{}')) = $5::text
+        ))
+      ORDER BY s.id LIMIT $7
+    `, [tenantId, formId, versionId, after, email, paths, limit])
+    if (!rows.length) return
+    const matches = rows.map(row => matched.parse(row))
+    signal?.throwIfAborted()
+    await consumer(matches, tx)
+    if (matches.length < limit) return
+    after = matches.at(-1)?.id ?? null
+  }
+}

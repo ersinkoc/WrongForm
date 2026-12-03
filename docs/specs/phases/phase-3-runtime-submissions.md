@@ -271,7 +271,7 @@ interface ThemeTokens {
 
 ### 2.16 GDPR/KVKK ve retention
 
-- **Talep:** Kuruluş kapsamındaki `gdpr:manage` yetkisi `export` veya `erase` talebi açar. E-posta, tenant kapsamlı HMAC özeti ve şifreli içerik olarak saklanır. Talep kimliği ve türü denetim olayına yazılır. Eşleşme, kuruluşun tüm formlarında `respondent_email` ve yanıtın özgün yayınındaki `core-fields/email` alanları üzerinden yapılır. Bkz. [ADR 0461](../../adr/0461-privacy-request-intake.md).
+- **Talep:** Kuruluş kapsamındaki `gdpr:manage` yetkisi `export` veya `erase` talebi açar. E-posta, tenant kapsamlı HMAC özeti ve şifreli içerik olarak saklanır. Talep kimliği ve türü denetim olayına yazılır. Eşleşme, kuruluşun tüm formlarında `respondent_email` ve yanıtın özgün yayınındaki `core-fields/email` alanları üzerinden yapılır. Bkz. [ADR 0461](../../adr/0461-privacy-request-intake.md). [Eşleştirme sınırları](../../adr/0462-privacy-publication-matching.md).
 - `export`: eşleşen submission'ların JSON + dosyaları ZIP, 7 gün indirme linki.
 - `erase`: eşleşen submission'lar **anonimleştirilir** (tüm alan değerleri `null`, dosyalar silinir, `respondent_email` NULL, `anonymized_at`) — istatistik için satır kalır; `submission.anonymized` event'i. Audit kaydı.
 - **Retention işi** (`core.retention.run`, günlük): `settings.retention` tanımlı formlarda süresi dolan submission'lara `anonymize` veya `delete` uygular; silmede dosyalar ve belgeler de silinir.
@@ -2339,10 +2339,12 @@ interface ThemeTokens {
 - Doğrulama: Üç PostgreSQL senaryosu ve dokuz çekirdek testi geçti. 60 tablonun zorunlu tenant RLS denetimi geçti. Paketlenmiş Docker önizlemesinde SDK aynı örnek isteği iki kez gönderdi, sayfalı geçmiş tek kayıt döndürdü ve adres yanıtta bulunmadı. `pnpm verify --maxWorkers=2` 2077 başarılı, 234 isteğe bağlı test atlandı.
 
 ### P3-T17b — Özgün yayındaki veri sahiplerini eşleştir
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T17a
-- Referans: §2.16, `04 §2`, ADR 0461
-- Kabul kriterleri: E-posta, `respondent_email` ve özgün yayındaki e-posta alanlarından eşleşir. Tekrarlayan alanlar desteklenir. Başka kuruluşun yanıtı ve serbest metindeki adres eşleşmez. Sonuç sınırlı bellekle sayfalanır.
+- Referans: §2.16, `04 §6.1, §7`, ADR 0461, ADR 0462
+- Dosyalar: GDPR eşleştirme servisi, tarama indeksleri ve PostgreSQL senaryosu
+- Kabul kriterleri: E-posta, `respondent_email` ve özgün yayındaki e-posta alanlarından eşleşir. Tekrarlayan alanlar desteklenir. Başka kuruluşun yanıtı ve serbest metindeki adres eşleşmez. Gelen kutusundan gizlenmiş kalıcı kayıt taranır. Anonimleştirilmiş kayıt dışarıda kalır. Sonuç tek okunabilir PostgreSQL anlık görüntüsünde sınırlı bellekle sayfalanır.
+- Doğrulama: Dört PostgreSQL senaryosu eski yayın, tekrar grubu, çift eşleşmenin tek satırı, saklanan gizli kayıt ve başka kuruluş sınırını doğruladı. Eşzamanlı eklenen yanıt anlık görüntüye girmedi. Bozuk yayın ve yanlış gizli adres reddedildi. `pnpm verify --maxWorkers=2` 2077 başarılı, 235 isteğe bağlı test atlandı.
 
 ### P3-T17c — Veri erişim talebinin özel ZIP dosyasını oluştur
 - [ ] Durum

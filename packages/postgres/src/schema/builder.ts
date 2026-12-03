@@ -115,6 +115,7 @@ export const formVersions = core.table('form_versions', {
   unique('form_versions_form_id_version_key').on(table.formId, table.version),
   unique('form_versions_scope_id_key').on(table.tenantId, table.formId, table.id),
   foreignKey({ name: 'form_versions_tenant_id_form_id_fkey', columns: [table.tenantId, table.formId], foreignColumns: [forms.tenantId, forms.id] }),
+  index('form_versions_privacy_scan_idx').on(table.tenantId, table.id),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 
