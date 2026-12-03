@@ -198,11 +198,12 @@ interface ExportFormatDef {
 
 - Kolonlar: sabit meta kolonları + her alan tipinin `export.columns` (adres bileşenleri ayrı kolon, seçim matrisi satır başına kolon); repeat'ler için iki seçenek: "her öğe ayrı satır" veya "ayrı sayfa/ayrı dosya" (XLSX'te ayrı sayfa, CSV'de ayrı dosya + ZIP).
 - Adres kolonları sokak, ek adres satırı, ilçe/şehir, il/bölge, posta kodu, ülke ve ek bileşenleri taşır. Matris kolonları yayın şemasındaki satır sırasını kullanır. Bkz. [ADR 0432](../../adr/0432-address-matrix-export-columns.md).
-- Kolon planı seçilen yayındaki alan kimliklerini kullanır. Eski cevap, kendi yayınındaki aynı düğüm kimliğinin alan anahtarından okunur. Hassas değerler tablo planına girmez. Bkz. [ADR 0433](../../adr/0433-published-export-columns.md).
+- Kolon planı seçilen yayındaki alan kimliklerini kullanır. Eski cevap, kendi yayınındaki aynı düğüm kimliğinin alan anahtarından okunur. Hassas değerler tablo planına girmez. Varsayılan tablo numara, durum, alınma zamanı ve yayımdaki uygun alanlarla başlar. Bkz. [ADR 0433](../../adr/0433-published-export-columns.md).
 - CSV: RFC 4180 ve UTF-8, isteğe bağlı `options.bom`. Boşluklardan sonraki ilk karakter `=`, `+`, `-` veya `@` ise metin hücresinin başına `'` eklenir. Sayı değerleri sayı olarak yazılır.
 - JSON: `{ columns: [{ key, label }], rows: [...] }`. Satır yalnız seçilen anahtarları içerir ve eksik değer `null` taşır. Başlıklar seçilen dil, birincil dil, İngilizce ve kolon anahtarı sırasıyla çözülür. Bkz. [ADR 0428](../../adr/0428-streamed-export-formats.md).
 - XLSX: kendi minimal OOXML yazıcımız, paylaşılan metinler, tarih ve sayı biçimleri, birden çok sayfa. ZIP kapsayıcı kayıtları kendi yazıcımızdan, Deflate akışı `ctx.exports.deflateRaw` cephesinden gelir. Küçük merkez dizin klasik alan genişliğini kullanır. Bkz. [ADR 0429](../../adr/0429-streamed-zip-archive.md), [ADR 0430](../../adr/0430-compact-zip-directory.md).
 - XLSX sayfası isteğe bağlı `date` ve `datetime` kolon biçimlerini uygular. Tarih-saat UTC olarak kaydedilir. Sayılar ve onay değerleri tipli hücrelerdir. Excel'in sayı kesinliğini aşan değerler metin olarak korunur. Paylaşılan metin sözlüğü sınırlıdır. Ek tablolar, XLSX içinde ek sayfalara ve CSV arşivinde `tables/` dosyalarına yazılır. Bkz. [ADR 0431](../../adr/0431-streamed-xlsx-tables.md).
+- Repeat satırları kendi yayınındaki anahtar ve 1 tabanlı öğe yolu ile eşlenir. `rows` kipinde her öğe kendi satırına gider. `tables` kipinde her repeat kendi tablosunda yanıt kimliği ve sıra bilgisiyle yazılır. Bkz. [ADR 0434](../../adr/0434-repeat-export-projections.md).
 - Akış (streaming): satırlar 1.000'lik sayfalarla okunur. Bellek kullanımı satır sayısından bağımsızdır.
 - Büyük export'lar iş olarak çalışır, sonuç `files` (`owner_type = 'export'`, 7 gün), hazır olunca uygulama içi bildirim + e-posta. `export.row` hook'u.
 - Zamanlanmış export: `exports.schedule = { cron, recipients, format, query }`.
@@ -1399,16 +1400,17 @@ interface ThemeTokens {
 - Kabul kriterleri: Sabit meta ve alan kolonları seçilebilir. Eski cevaplar kendi form sürümlerinden okunur. Repeat öğeleri üst yanıtla ilişkilendirilerek aynı satır grubuna veya ayrı tabloya gider.
 
 ### P3-T10c1b1 — Yayın sürümünden seçili kolonları doldur
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c1a, P3-T08e1a
 - Referans: §2.9, `04 §5`, `06 §7`, ADR 0433
 - Dosyalar: `apps/server/src/services/exports/projection.ts` ve yayın eşleme testleri
 - Kabul kriterleri: Seçili meta ve alan anahtarları kararlı sırada genişletilir. Eski cevap yeniden adlandırılmış alanla düğüm kimliğinden eşleşir. Yerine eklenen alan başka düğümün değerini almaz. Hassas ve bilinmeyen kolonlar seçilemez.
+- Doğrulama: Üç hedefli test kolon sırasını, tarih biçimini, eski anahtarı, yeni düğümü ve hassas alanı sınadı. `pnpm verify --maxWorkers=2` 2027 başarılı, 223 isteğe bağlı test atlandı.
 
 ### P3-T10c1b2 — Repeat öğelerinden satır ve ek tablo üret
 - [ ] Durum
 - Bağımlılık: P3-T10c1b1
-- Referans: §2.9, `04 §5`
+- Referans: §2.9, `04 §5`, ADR 0434
 - Dosyalar: `apps/server/src/services/exports/*`, repeat çıktı testleri
 - Kabul kriterleri: Yanıt kimliği ve öğe sırası korunur. Repeat öğeleri ana satır grubu veya ayrı tablo olarak yazılır. Boş, kardeş ve iç içe repeat alanları sınanır.
 
