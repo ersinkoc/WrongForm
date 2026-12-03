@@ -1547,7 +1547,7 @@ interface ThemeTokens {
 - Doğrulama: İki gerçek PostgreSQL worker denemesi aynı geçmiş zamanı bir kez ilerletti. İki yetkili alıcı, kendi dili ve kimliğiyle iş aldı. Yetkisi eksik alıcı ile sonraki çalışmada yetkisi kaldırılan program sahibi için iş yazılmadı. Manuel export ve ayrı API/worker açılışı regresyonları geçti. `pnpm verify --maxWorkers=2` 2042 başarılı, 228 isteğe bağlı test atlandı.
 
 ### P3-T10c3a3 — Program ayarları ve yönetim ekranı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c3a3a, P3-T10c3a3b
 - Referans: §2.9, `07 §4.6`, ADR 0443
 - Kabul kriterleri: Kullanıcı alıcı ve zaman seçerek programı oluşturur, değiştirir, durdurur ve sonraki çalışmayı görür.
@@ -1561,11 +1561,12 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL sahip ve alıcı kapsamını, idempotency, güncel revizyonla durdurup başlatmayı ve denetim olaylarını sınadı. Çalışan örnekte Türkçe istemci haftalık program oluşturdu. 28 hedefli test geçti. `pnpm verify --maxWorkers=2` 2043 başarılı, 228 isteğe bağlı test atlandı.
 
 ### P3-T10c3a3b — Gelen kutusundan program yönetimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c3a3a
-- Referans: §2.9, `07 §4.6`, ADR 0443
+- Referans: §2.9, `07 §4.6`, ADR 0447
 - Dosyalar: yönetim kontrolleri, çeviriler ve tarayıcı senaryosu
 - Kabul kriterleri: Gelen kutusu gün ve saat seçimini, yetkili alıcı listesini, sonraki çalışmayı ve durdurup yeniden başlatmayı sunar.
+- Doğrulama: Chromium filtreli haftalık çıktı, görünen kolonlar, alıcı arama, revizyonlu düzenleme ve odak dönüşünü sınadı. Paketlenmiş Docker önizlemesinde haftalık program, İstanbul saati, durdurup başlatma ve 390 piksel mobil genişlik çalıştı. Axe ihlali ve tarayıcı hatası görülmedi. `pnpm verify --maxWorkers=2` 2045 başarılı, 228 isteğe bağlı test atlandı.
 
 ### P3-T10c3b — Süresi dolan özel çıktı nesnesinin temizliği
 - [?] Durum

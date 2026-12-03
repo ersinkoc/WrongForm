@@ -1,11 +1,12 @@
 import type { Cond, ExportFormat, QueryField, ResponseExport, ResponseExportRequest, ResponseExportsPage } from '@wrongform/sdk'
-import { Badge, Button, Checkbox, Dialog, IconButton, RadioGroup, Skeleton } from '@wrongform/ui'
+import { Badge, Button, Checkbox, Dialog, IconButton, RadioGroup, Skeleton, Tabs } from '@wrongform/ui'
 import { CloseIcon, FileIcon } from '@wrongform/ui/icons'
 import { useEffect, useId, useState } from 'react'
 import { RequestError, useAction, useApi, useCreationKey } from '../../api.js'
 import type { Resource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
+import { ScheduledExports } from './export-schedules.js'
 
 interface ExportOptions {
   readonly formId: string
@@ -73,6 +74,8 @@ function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequeste
   const [cursors, setCursors] = useState<readonly (string | null)[]>([null])
   const [revision, setRevision] = useState(0)
   const [focusId, setFocusId] = useState(selectedExport)
+  const [tab, setTab] = useState('manual')
+  const [visitedSchedules, setVisitedSchedules] = useState(false)
   const historyTitle = useId()
   const history = useExportHistory(formId, cursors.at(-1) ?? null, revision, focusId)
   const recent = history.kind === 'ready' ? history.value : undefined
@@ -98,16 +101,7 @@ function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequeste
   }
 
   const description = ids ? t('export.selectedScope', { count: ids.length }) : t(filter ? 'export.filteredScope' : 'export.allScope')
-  return <Dialog.Content className="min-w-0 [inline-size:min(40rem,calc(100%_-_2rem))]!"
-    onEscapeKeyDown={event => { if (action.busy) event.preventDefault() }}
-    onPointerDownOutside={event => { if (action.busy) event.preventDefault() }}>
-    <header className="flex items-start justify-between gap-4">
-      <div className="grid gap-1.5">
-        <Dialog.Title>{t('export.title')}</Dialog.Title>
-        <Dialog.Description>{description}</Dialog.Description>
-      </div>
-      <Dialog.Close asChild><IconButton label={t('export.close')} disabled={action.busy}><CloseIcon /></IconButton></Dialog.Close>
-    </header>
+  const manual = <>
     {format && <form className="grid gap-4 border-b border-(--wf-color-border) pb-5" aria-busy={action.busy}
       onSubmit={event => { event.preventDefault(); startExport() }}>
       <RadioGroup aria-label={t('export.format')} value={format} disabled={action.busy} appearance="buttons" columns={2}
@@ -152,6 +146,28 @@ function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequeste
         {recent.nextCursor && <Button variant="secondary" onClick={() => setCursors(value => [...value, recent.nextCursor])}>{t('inbox.next')}</Button>}
       </nav>}
     </section>
+  </>
+  return <Dialog.Content className="min-w-0 [inline-size:min(40rem,calc(100%_-_2rem))]!"
+    onEscapeKeyDown={event => { if (action.busy) event.preventDefault() }}
+    onPointerDownOutside={event => { if (action.busy) event.preventDefault() }}>
+    <header className="flex items-start justify-between gap-4">
+      <div className="grid gap-1.5">
+        <Dialog.Title>{t('export.title')}</Dialog.Title>
+        <Dialog.Description>{tab === 'schedules' ? t('exportSchedule.description') : description}</Dialog.Description>
+      </div>
+      <Dialog.Close asChild><IconButton label={t('export.close')} disabled={action.busy}><CloseIcon /></IconButton></Dialog.Close>
+    </header>
+    {ids ? manual : <Tabs.Root value={tab} activationMode="manual" className="grid min-w-0 gap-4"
+      onValueChange={value => { setTab(value); if (value === 'schedules') setVisitedSchedules(true) }}>
+      <Tabs.List aria-label={t('export.title')}>
+        <Tabs.Trigger value="manual">{t('exportSchedule.once')}</Tabs.Trigger>
+        <Tabs.Trigger value="schedules" disabled={action.busy}>{t('exportSchedule.tab')}</Tabs.Trigger>
+      </Tabs.List>
+      <Tabs.Content value="manual" className="grid min-w-0 gap-4 p-0!">{manual}</Tabs.Content>
+      <Tabs.Content value="schedules" forceMount className="min-w-0 p-0! data-[state=inactive]:hidden">
+        {visitedSchedules && <ScheduledExports formId={formId} formats={formats} {...(filter && { filter })} columns={columns} />}
+      </Tabs.Content>
+    </Tabs.Root>}
   </Dialog.Content>
 }
 
