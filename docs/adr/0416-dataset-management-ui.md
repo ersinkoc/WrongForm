@@ -1,0 +1,19 @@
+# ADR 0416 — Kuruluş veri setleri ve form düzenleyici seçimi
+
+Durum: Kabul edildi
+
+## Bağlam
+
+Yönetim API'si sürümlü satır yüklemelerini ve kolonları saklıyor. Form sahibi bunları kuruluş panelinden ve düzenleyiciden yönetebilmeli.
+
+## Karar
+
+Kuruluş kataloğu mevcut `datasets:manage` yetkisini ve yönetim uçlarını kullanır. Oluşturma sırasında ad, otomatik önerilen anahtar, tipli kolonlar ve satır kimliği seçilir. İlk yüklemeden sonra kolon şeması sabitlenir. Arşiv ve geri açma mevcut ETag işlemleridir.
+
+Ayrıntıda etkin sürümün satırları sayfalanır. CSV ve JSON yüklemeleri kullanıcıdan açık replace veya upsert modu alır. Başarı etkin sürümü yeniler. Hata satır ve kolon konumuyla gösterilir.
+
+Form düzenleyicide, veri seti yönetim yetkisi olan form düzenleyicisi etkin veri setini ve uyumlu kolonları seçer. Yayın denetimi aynı tenant kapsamındaki veri seti ve kolonları doğrular. Mevcut statik kaynak, seçim türü değiştirilince saklanır.
+
+## Sonuçlar
+
+İçe aktarma, arşiv ve yayın değerlendirmesi mevcut sunucu hizmetleri üzerinden çalışır. Kataloğu yönetme ve form taslağını değiştirme izinleri korunur.

@@ -18,6 +18,8 @@ import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant, W
 import { formThemeOptions, scopedThemeCss, themePage, themeRecord } from './themes.js'
 import type { ThemeInput, ThemeUpdate } from './themes.js'
 import { domainDetail, domainPage, domainRecord } from './domains.js'
+import { datasetPage, datasetRecord } from './datasets.js'
+import type { DatasetCreate, DatasetUpdate } from './datasets.js'
 import type { DomainVerificationMethod } from './domains.js'
 import { issuedWebhook, webhookDelivery, webhookDeliveryDetail, webhookDeliveryPage, webhookPage, webhookSettings } from './webhook-settings.js'
 import type { WebhookInput, WebhookUpdate } from './webhook-settings.js'
@@ -49,6 +51,7 @@ export { themeTokensSchema } from '@wrongform/schema'
 export type { ThemeTokens } from '@wrongform/schema'
 export type { FormThemeOptions, ThemeInput, ThemeRecord, ThemeSummary, ThemeUpdate } from './themes.js'
 export type { DomainRecord, DomainDetail, DomainVerificationMethod } from './domains.js'
+export type { DatasetColumn, DatasetCreate, DatasetRecord, DatasetUpdate } from './datasets.js'
 
 export type { Query, QueryField, Cond } from '@wrongform/schema/query'
 export type {
@@ -161,7 +164,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const csrf = method !== 'GET' && !respondent ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
-    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|files|registry|ai|themes|webhooks|domains)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|files|registry|ai|themes|webhooks|domains|datasets)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const response = await request(respondent || path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
@@ -484,6 +487,14 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     formThemeOptions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(`${resource('/forms', id)}/theme-options`, cursor), 'GET', undefined, signal), formThemeOptions),
     assignFormTheme: (id: string, themeId: string | null, etag: string) => update(resource('/forms', id), formMetadata, { themeId }, etag),
+    datasets: (archived: boolean, cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor(archived ? '/datasets?archived=true' : '/datasets', cursor), 'GET', undefined, signal), datasetPage),
+    dataset: (id: string, signal?: AbortSignal) => revision(send(resource('/datasets', id), 'GET', undefined, signal), datasetRecord),
+    createDataset: (input: DatasetCreate, key: string) =>
+      revision(send('/datasets', 'POST', input, undefined, { headers: { 'Idempotency-Key': key } }), datasetRecord),
+    updateDataset: (id: string, input: DatasetUpdate, etag: string) => update(resource('/datasets', id), datasetRecord, input, etag),
+    archiveDataset: (id: string, etag: string) => remove(resource('/datasets', id), etag),
+    restoreDataset: (id: string, etag: string) => update(resource('/datasets', id), datasetRecord, { archived: false }, etag),
     domains: (archived: boolean, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(archived ? '/domains?archived=true' : '/domains', cursor), 'GET', undefined, signal), domainPage),
     domain: (id: string, signal?: AbortSignal) =>

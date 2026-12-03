@@ -1873,10 +1873,32 @@ interface ThemeTokens {
 
 ### P3-T16d — Dataset yönetimi ve form düzenleyicide seçim
 - [ ] Durum
-- Bağımlılık: P3-T16c
+- Bağımlılık: P3-T16d1, P3-T16d2, P3-T16d3
 - Referans: §2.15
 - Dosyalar: kuruluş dataset ekranı, SDK, form editörü ve gerçek Chromium testi
 - Kabul kriterleri: Yönetici CSV veya JSON yükler. Düzenleyici değer ve etiket kolonlarını seçer. Dolduran, yayımlanan formda izinli seçenekleri arayıp yanıtı gönderir.
+
+### P3-T16d1 — Kuruluş veri seti kataloğu
+- [x] Durum
+- Bağımlılık: P3-T16c
+- Referans: §2.15, `07 §4.6`, ADR 0416
+- Dosyalar: JS SDK ve kuruluş veri seti ekranı
+- Kabul kriterleri: Yönetici veri seti oluşturur, kolonları ve satır kimliğini tanımlar. Katalog etkin ve arşivlenmiş veri setlerini sayfalar. Yönetici ETag ile adı günceller ve arşivden geri açar. İlk yüklemeyle kolon biçimi sabitlenir.
+- Doğrulama: Chromium, tipli sütun seçimini, ETag güncellemesini ve arşivden geri açmayı sınadı. Canlı Docker uygulaması mobilde yeni veri seti oluşturdu. Beş satırlık veri setinin kilitli sütunları 390 ve 1440 pikselde axe ihlali vermedi.
+
+### P3-T16d2 — Dosyadan satır yükleme ve göz atma
+- [ ] Durum
+- Bağımlılık: P3-T16d1
+- Referans: §2.15, `07 §4.6`, ADR 0416
+- Dosyalar: JS SDK, veri seti detay görünümü ve Chromium
+- Kabul kriterleri: Yönetici CSV veya JSON seçer, tam değiştirme veya upsert modunu görür. Hatalı satır numarasıyla belirtilir. Başarılı yüklemeden sonra etkin sürüm ve satır sayfası yenilenir.
+
+### P3-T16d3 — Form düzenleyicide veri kaynağı seçimi
+- [ ] Durum
+- Bağımlılık: P3-T16d2
+- Referans: §2.15, `04 §6.2`, `07 §4.6`, ADR 0416
+- Dosyalar: form düzenleyici alan seçenekleri, yayın denetimi ve gerçek tarayıcı testi
+- Kabul kriterleri: Düzenleyici seçili seçenekli alana etkin veri seti ve geçerli etiket/değer kolonları atar. Yayın denetimi eksik ve arşivlenmiş kaynakları gösterir. Dolduran arar ve yayımlanmış formda yanıtı kaydeder.
 
 ### P3-T17 — GDPR talepleri ve retention
 - [ ] Durum
