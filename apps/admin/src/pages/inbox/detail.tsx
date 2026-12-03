@@ -1,6 +1,6 @@
 import { createPublishedRendererEngine, FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
-import type { FormSchema, SubmissionAttachment, SubmissionDetail, SubmissionListItem } from '@wrongform/sdk'
+import type { FormSchema, InboxActionDescriptor, SubmissionAttachment, SubmissionDetail, SubmissionListItem } from '@wrongform/sdk'
 import { Badge, Button, Dialog, Tabs } from '@wrongform/ui'
 import { useCallback, useMemo, useState } from 'react'
 import '@wrongform/renderer/styles.css'
@@ -9,31 +9,54 @@ import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { loadPublicationModules } from '../forms/builder-modules.js'
 import styles from './detail.module.css'
+import { PluginActions } from './plugin-actions.js'
 
-export function SubmissionDrawer({ item, onClose, onRestoreFocus }: {
+export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions = [], onActionApplied }: {
   readonly item: SubmissionListItem | undefined
   readonly onClose: () => void
   readonly onRestoreFocus: () => void
+  readonly pluginActions?: readonly InboxActionDescriptor[]
+  readonly onActionApplied?: () => void
 }) {
-  const { t, locale } = useMessages()
   return <Dialog.Root open={item !== undefined} onOpenChange={open => { if (!open) onClose() }}>
     {item && <Dialog.Content className={styles.drawer} onCloseAutoFocus={event => {
       event.preventDefault()
       onRestoreFocus()
     }}>
-      <header className="flex items-start justify-between gap-4 border-b border-(--wf-color-border)/55 px-5 py-5 sm:px-7">
-        <div className="grid min-w-0 gap-1">
-          <Dialog.Title>{t('inbox.row', { number: item.number })}</Dialog.Title>
-          <Dialog.Description>
-            {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.createdAt))}
-            {' · '}{t('forms.versionNumber', { version: item.version })}
-          </Dialog.Description>
-        </div>
-        <Dialog.Close asChild><Button variant="secondary">{t('inbox.close')}</Button></Dialog.Close>
-      </header>
-      <SubmissionContent key={item.id} id={item.id} />
+      <DrawerContent key={item.id} item={item} pluginActions={pluginActions} onActionApplied={onActionApplied} />
     </Dialog.Content>}
   </Dialog.Root>
+}
+
+function DrawerContent({ item, pluginActions, onActionApplied }: {
+  readonly item: SubmissionListItem
+  readonly pluginActions: readonly InboxActionDescriptor[]
+  readonly onActionApplied: (() => void) | undefined
+}) {
+  const { t, locale } = useMessages()
+  const [revision, setRevision] = useState(0)
+  const [message, setMessage] = useState('')
+  return <>
+    <header className="flex flex-wrap items-start justify-between gap-4 border-b border-(--wf-color-border)/55 px-5 py-5 sm:px-7">
+      <div className="grid min-w-0 gap-1">
+        <Dialog.Title>{t('inbox.row', { number: item.number })}</Dialog.Title>
+        <Dialog.Description>
+          {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.createdAt))}
+          {' · '}{t('forms.versionNumber', { version: item.version })}
+        </Dialog.Description>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <PluginActions actions={pluginActions} mode="single" formId={item.formId} ids={[item.id]} onApplied={result => {
+          setMessage(result)
+          setRevision(current => current + 1)
+          onActionApplied?.()
+        }} />
+        <Dialog.Close asChild><Button variant="secondary">{t('inbox.close')}</Button></Dialog.Close>
+      </div>
+    </header>
+    {message && <p className="mx-5 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm sm:mx-7" role="status">{message}</p>}
+    <SubmissionContent key={revision} id={item.id} />
+  </>
 }
 
 function SubmissionContent({ id }: { readonly id: string }) {

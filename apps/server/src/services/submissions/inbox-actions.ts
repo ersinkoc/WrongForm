@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
-import { can, inboxActionNameSchema, pluginIdSchema, textSchema, WfError } from '@wrongform/kernel'
+import { inboxActionModeSchema, inboxActionParamsSchema, inboxActionResultSchema, inboxActionsSchema } from '@wrongform/builder-core/query'
+import { can, inboxActionNameSchema, pluginIdSchema, WfError } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdsSchema } from '../../api/schemas/submissions.js'
@@ -13,22 +14,14 @@ type ActionKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' |
 const base = '/api/v1/forms/{id}/inbox-actions'
 const detailsPath = `${base}/{pluginId}/{actionName}` as const
 const formParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: formIdSchema }
-const scope = v.enum(['single', 'bulk', 'both'])
 const input = v.strictObject({
-  ids: submissionIdsSchema, mode: v.enum(['single', 'bulk']), params: v.unknown().exactOptional(),
+  ids: submissionIdsSchema, mode: inboxActionModeSchema, params: v.unknown().exactOptional(),
 })
-const paramsDefinition = v.record(v.string(), v.unknown())
-const item = v.strictObject({
-  pluginId: pluginIdSchema, name: inboxActionNameSchema, label: textSchema, icon: v.string(), scope,
-  paramsSchema: paramsDefinition.exactOptional(),
-})
-const actions = v.strictObject({ items: v.array(item) })
-const result = v.strictObject({ message: textSchema.exactOptional() })
 const noStore = { 'Cache-Control': 'no-store' }
 
 function describeParams(describe: (() => unknown) | undefined) {
   if (!describe) return
-  try { return paramsDefinition.safeParse(describe()).data } catch { return }
+  try { return inboxActionParamsSchema.safeParse(describe()).data } catch { return }
 }
 
 export function createInboxActionRoutes(kernel: ActionKernel): readonly HttpRoute[] {
@@ -36,7 +29,7 @@ export function createInboxActionRoutes(kernel: ActionKernel): readonly HttpRout
   return [{
     path: base, method: 'get', operationId: 'listInboxActions', summary: 'List available response actions',
     authentication: 'required', parameters: [formParameter],
-    responses: { 200: { description: 'Permitted inbox actions', schema: actions } },
+    responses: { 200: { description: 'Permitted inbox actions', schema: inboxActionsSchema } },
     async handler({ params }) {
       const id = formIdSchema.parse(params.id)
       const list = await withScope(async (tx, current) => {
@@ -46,7 +39,7 @@ export function createInboxActionRoutes(kernel: ActionKernel): readonly HttpRout
         return kernel.registries.inboxActions.list({ pluginIds })
           .filter(action => can(current.permissions, action.permission, { workspaceId: form.workspaceId }))
       })
-      return jsonResponse(actions.parse({ items: list.map(action => {
+      return jsonResponse(inboxActionsSchema.parse({ items: list.map(action => {
         const { pluginId, name, label, icon, scope: actionScope } = action
         const paramsSchema = describeParams(action.describeParams)
         return { pluginId, name, label, icon, scope: actionScope, ...(paramsSchema && { paramsSchema }) }
@@ -58,7 +51,7 @@ export function createInboxActionRoutes(kernel: ActionKernel): readonly HttpRout
       { in: 'path', name: 'pluginId', required: true, schema: pluginIdSchema },
       { in: 'path', name: 'actionName', required: true, schema: inboxActionNameSchema }],
     body: input, maxBodyBytes: 32_768,
-    responses: { 200: { description: 'Inbox action result', schema: result } },
+    responses: { 200: { description: 'Inbox action result', schema: inboxActionResultSchema } },
   }, async ({ params }, selection) => {
     const id = formIdSchema.parse(params.id)
     const plugin = pluginIdSchema.parse(params.pluginId)
@@ -82,6 +75,6 @@ export function createInboxActionRoutes(kernel: ActionKernel): readonly HttpRout
     })
     const response = await kernel.requests.run({ ...kernel.requests.require(), permissions: prepared.permissions },
       () => prepared.action.execute(selection.ids, selection.params ?? null))
-    return jsonResponse(result.parse(response), 200, noStore)
+    return jsonResponse(inboxActionResultSchema.parse(response), 200, noStore)
   })]
 }

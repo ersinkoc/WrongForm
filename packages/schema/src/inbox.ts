@@ -74,6 +74,23 @@ export type SubmissionBulkUpdate = { readonly formId: string } & SubmissionBulkA
   | { readonly filter: Cond; readonly ids?: never }
 )
 
+export const inboxActionModeSchema = v.enum(['single', 'bulk'])
+export const inboxActionParamsSchema = v.record(v.string(), v.unknown())
+const inboxActionDescriptorSchema = v.strictObject({
+  pluginId: pluginIdSchema, name: v.string().min(1).max(80), label: textSchema, icon: v.string(),
+  scope: v.enum(['single', 'bulk', 'both']), paramsSchema: inboxActionParamsSchema.exactOptional(),
+})
+export const inboxActionsSchema = v.strictObject({ items: v.array(inboxActionDescriptorSchema) })
+export const inboxActionResultSchema = v.strictObject({ message: textSchema.exactOptional() })
+export type InboxActionDescriptor = v.infer<typeof inboxActionDescriptorSchema>
+export type InboxActionMode = v.infer<typeof inboxActionModeSchema>
+export type InboxActionResult = v.infer<typeof inboxActionResultSchema>
+export interface InboxActionInput {
+  readonly ids: readonly string[]
+  readonly mode: InboxActionMode
+  readonly params?: unknown
+}
+
 export const savedViewIdSchema = v.string().regex(/^svw_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const savedViewVisibilitySchema = v.enum(['personal', 'shared'])
 const viewName = v.string().trim().min(1).max(120).refine(value => !value.includes('\0'), 'Invalid view name.')

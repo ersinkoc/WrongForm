@@ -4,7 +4,7 @@ import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInp
 import { checkStructural, formVersionDiffSchema, migrateSchema, responseNoticeSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
-import type { CreateSavedView, PatchSavedView, SubmissionBulkUpdate } from '@wrongform/schema/inbox'
+import type { CreateSavedView, InboxActionDescriptor, InboxActionInput, PatchSavedView, SubmissionBulkUpdate } from '@wrongform/schema/inbox'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
@@ -38,6 +38,7 @@ export type { Query, QueryField, Cond } from '@wrongform/schema/query'
 export type {
   CreateSavedView, PatchSavedView, SavedView, SavedViewVisibility, QueryKind, SubmissionAttachment, SubmissionDetail, SubmissionEvent, SubmissionListItem, SubmissionQueryField, SubmissionSummary, SubmissionsPage,
   SubmissionAssignee, SubmissionBulkAction, SubmissionBulkResult, SubmissionBulkUpdate,
+  InboxActionDescriptor, InboxActionInput, InboxActionMode, InboxActionResult,
 } from '@wrongform/schema/inbox'
 
 export async function parseSubmissionFilter(input: unknown) {
@@ -275,6 +276,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   const resource = (collection: string, id: string) => `${collection}/${encodeURIComponent(id)}`
   const formMedia = (formId: string) => `${resource('/forms', formId)}/media`
   const savedViews = (formId: string) => `${resource('/forms', formId)}/views`
+  const inboxActions = (formId: string) => `${resource('/forms', formId)}/inbox-actions`
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
   const grants = (workspaceId: string) => `${resource('/workspaces', workspaceId)}/grants`
   const platformTenants = '/api/platform/v1/tenants'
@@ -397,6 +399,14 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async updateSubmissions(input: SubmissionBulkUpdate, signal?: AbortSignal) {
       const { submissionBulkResultSchema } = await import('@wrongform/schema/inbox')
       return create('/submissions/bulk', submissionBulkResultSchema, input, undefined, signal)
+    },
+    async inboxActions(formId: string, signal?: AbortSignal) {
+      const { inboxActionsSchema } = await import('@wrongform/schema/inbox')
+      return json(send(inboxActions(formId), 'GET', undefined, signal), inboxActionsSchema)
+    },
+    async runInboxAction(formId: string, action: Pick<InboxActionDescriptor, 'pluginId' | 'name'>, input: InboxActionInput, signal?: AbortSignal) {
+      const { inboxActionResultSchema } = await import('@wrongform/schema/inbox')
+      return create(resource(resource(inboxActions(formId), action.pluginId), action.name), inboxActionResultSchema, input, undefined, signal)
     },
     async savedView(formId: string, id: string, signal?: AbortSignal) {
       const { savedViewSchema } = await import('@wrongform/schema/inbox')

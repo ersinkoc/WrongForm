@@ -330,6 +330,25 @@ test('looks up eligible assignees and writes the selected response metadata with
   expect(new Headers(mutation?.[1]?.headers).get('x-wf-csrf')).toBe('csrf-fixture')
 })
 
+test('reads available inbox plugin actions and executes the selected action in the current tenant', async () => {
+  const formId = newId('frm')
+  const action = { pluginId: 'review-tool', name: 'queue', label: { en: 'Queue review' }, icon: 'check',
+    scope: 'both', paramsSchema: { type: 'object' } } as const
+  const reply = { message: { en: 'Review queued' } }
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ items: [action] })).mockResolvedValueOnce(Response.json(reply))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf-fixture' })
+  await expect(client.inboxActions(formId)).resolves.toEqual({ items: [action] })
+  const body = { ids: [newId('sub')], mode: 'single', params: { note: 'Read this' } } as const
+  await expect(client.runInboxAction(formId, action, body)).resolves.toEqual(reply)
+  const path = `/api/v1/forms/${formId}/inbox-actions`
+  const [lookup, mutation] = fetch.mock.calls
+  expect(lookup?.[0]).toBe(path)
+  expect(mutation).toEqual([path + '/review-tool/queue', expect.objectContaining({ method: 'POST', body: JSON.stringify(body) })])
+  for (const [, request] of fetch.mock.calls) expect(new Headers(request?.headers).get('x-wf-tenant')).toBe('tnt_fixture')
+  expect(new Headers(mutation?.[1]?.headers).get('x-wf-csrf')).toBe('csrf-fixture')
+})
+
 test('uses tenant scope for an attachment grant and omits credentials when opening the signed file', async () => {
   const file = newId('fil')
   const url = 'https://storage.example.test/private/file'

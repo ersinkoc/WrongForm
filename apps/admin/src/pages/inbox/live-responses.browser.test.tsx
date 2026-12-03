@@ -42,6 +42,7 @@ test('preserves the filter and selection until the user refreshes new responses'
   const fetch = vi.fn<typeof globalThis.fetch>(async input => {
     const url = new URL(String(input), location.origin)
     if (url.pathname.endsWith('/views')) return Response.json({ items: [], nextCursor: null })
+    if (url.pathname.endsWith('/inbox-actions')) return Response.json({ items: [] })
     counters.push(url)
     const listing: SubmissionsPage = {
       latestNumber, form: { id: formId, title: 'Requests', workspaceId: 'ws_' + '1'.repeat(26),

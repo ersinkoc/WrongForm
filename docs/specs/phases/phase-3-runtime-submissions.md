@@ -1289,10 +1289,11 @@ interface ThemeTokens {
 - Doğrulama: İki API sürecinde gönderim, yeniden bağlanma ve yetki iptali PostgreSQL ile sınandı. 1440 ve 390 piksel canlı önizlemede aynı yeni yanıt bildirildi. Liste konumu korundu ve Axe ihlali bulunmadı. 1 milyon yanıtla P95 ilk sayfa 31,28 ms, devam sayfası 30,75 ms.
 
 ### P3-T08e2c2 — Eklenti eylemlerinin denetimleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08e2b, P3-T08d3
-- Referans: §2.7, `07 §4.6`
+- Referans: §2.7, `06 §7`, `07 §4.6`, ADR 0384
 - Kabul kriterleri: Tekil ve toplu eylemler kapsamlarına uygun gösterilir, parametre ve sonuç denetimleri klavye ile çalışır.
+- Doğrulama: PostgreSQL eylem izinlerini ve kapsamını, Chromium yapılandırılmış alanları, JSON girdisini ve odak dönüşünü sınadı. 390 ve 1440 piksel önizlemede örnek eklenti yanıtlarıyla iki eylem de çalıştı. Axe ihlali bulunmadı.
 
 ### P3-T08e2c3 — Onaylı kaldırma denetimleri
 - [ ] Durum

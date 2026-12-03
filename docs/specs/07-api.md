@@ -422,6 +422,8 @@ Toplu işlem `formId`, `ids` veya `filter`, `action` ve `params` taşır. Durum,
 
 Atanabilir üyeler uç noktası, formun çalışma alanında yanıt okuyabilen etkin üyelerin `id` ve `name` alanlarını listeler. İsteğe bağlı `q` ada göre arar, `limit` ve `cursor` sayfalar. Liste ile atama aynı uygunluk koşulunu kullanır. Bkz. [ADR 0382](../adr/0382-inbox-assignee-picker.md).
 
+Eklenti eylem kataloğu `pluginId`, `name`, yerelleştirilmiş `label`, `icon`, `scope` ve varsa `paramsSchema` döndürür. Arayüz kapsamı uygun eylemleri seçim çubuğunda ve ayrıntı çekmecesinde sunar. Çalıştırma sonucu isteğe bağlı yerelleştirilmiş `message` taşır. Bkz. [ADR 0384](../adr/0384-inbox-plugin-action-controls.md).
+
 Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel `If-Match` ile değişen alanları gönderir. Yanıt listesinde `view` görünümün sorgusunu kullanır. İstekle gönderilen `filter`, `sort` veya `columns` aynı ayarın görünüm değerini değiştirir. Bkz. [ADR 0376](../adr/0376-inbox-saved-views.md).
 
 ### 4.7 Belgeler (Faz 4)

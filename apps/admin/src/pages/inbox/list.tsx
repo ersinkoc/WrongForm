@@ -1,4 +1,4 @@
-import type { Cond, Query, QueryField, Revision, SavedView, SubmissionBulkResult, SubmissionListItem, SubmissionQueryField, SubmissionsPage } from '@wrongform/sdk'
+import type { Cond, InboxActionDescriptor, Query, QueryField, Revision, SavedView, SubmissionBulkResult, SubmissionListItem, SubmissionQueryField, SubmissionsPage } from '@wrongform/sdk'
 import { Badge, Button, Checkbox, EmptyState, Field, Popover, Select, Skeleton, Table } from '@wrongform/ui'
 import type { TableColumn } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -11,6 +11,7 @@ import { BulkActions } from './bulk.js'
 import { SubmissionDrawer } from './detail.js'
 import { FilterDialog } from './filter.js'
 import { NewResponses, useResponseNotices } from './live-responses.js'
+import { PluginActions } from './plugin-actions.js'
 import { SavedViewControls } from './views.js'
 import styles from './list.module.css'
 
@@ -54,6 +55,11 @@ function Inbox({ id }: { readonly id: string }) {
   const loadViews = useCallback((signal: AbortSignal) =>
     collectPages((cursor, pageSignal) => client.savedViews(id, cursor, pageSignal), signal), [client, id])
   const [views, reloadViews] = useResource(loadViews)
+  const loadActions = useCallback((signal: AbortSignal) => client.inboxActions(id, signal), [client, id])
+  const [pluginActions] = useResource(loadActions)
+  const availableActions = pluginActions.kind === 'ready' ? pluginActions.value.items : []
+  const singleActions = availableActions.filter(action => action.scope !== 'bulk')
+  const bulkActions = availableActions.filter(action => action.scope !== 'single')
   const trigger = useRef<HTMLButtonElement>(null)
   const heading = useRef<HTMLDivElement>(null)
   const cursor = cursors.at(-1) ?? null
@@ -152,13 +158,14 @@ function Inbox({ id }: { readonly id: string }) {
       {views.kind === 'error' && <RequestError error={views.error} />}
       <RequestError error={selection.error} />
       <ResponsePage key={JSON.stringify([query, cursor, activeView, refreshVersion])} id={id} query={query} cursor={cursor} columns={columns}
-        savedViewId={activeView} onLoaded={announce} onOpen={open}
+        savedViewId={activeView} onLoaded={announce} onOpen={open} pluginActions={bulkActions}
         onRestoreFocus={() => heading.current?.focus()}
         onPrevious={cursors.length > 1 ? () => setCursors(current => current.slice(0, -1)) : undefined}
         onNext={next => setCursors(current => [...current, next])} onClear={filter ? clearFilter : undefined} />
     </div>
     <NewResponses count={newResponses} refreshing={refreshing} onRefresh={refreshResponses} />
-    <SubmissionDrawer item={selected} onClose={() => setSelected(undefined)} onRestoreFocus={() => {
+    <SubmissionDrawer item={selected} pluginActions={singleActions} onActionApplied={() => setRefreshVersion(current => current + 1)}
+      onClose={() => setSelected(undefined)} onRestoreFocus={() => {
       if (trigger.current?.isConnected) trigger.current.focus()
       else heading.current?.focus()
     }} />
@@ -221,7 +228,7 @@ function ColumnMenu({ fields, columns, onChange }: {
 
 type OpenRow = (item: SubmissionListItem, trigger: HTMLButtonElement) => void
 
-function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear, onRestoreFocus }: {
+function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear, onRestoreFocus, pluginActions }: {
   readonly id: string
   readonly query: Query
   readonly cursor: string | null
@@ -233,6 +240,7 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
   readonly onNext: (cursor: string) => void
   readonly onClear: (() => void) | undefined
   readonly onRestoreFocus: () => void
+  readonly pluginActions: readonly InboxActionDescriptor[]
 }) {
   const { t, locale } = useMessages()
   const client = useApi()
@@ -241,8 +249,10 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
   const [state, reload] = useResource(load)
   const page = state.kind === 'ready' ? state.value : undefined
   const canEdit = useWorkspacePermission('submissions:edit', page?.form.workspaceId)
+  const canSelect = canEdit || pluginActions.length > 0
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set())
   const [applied, setApplied] = useState<SubmissionBulkResult>()
+  const [pluginMessage, setPluginMessage] = useState('')
   useEffect(() => { if (page) onLoaded(page) }, [onLoaded, page])
   const date = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }), [locale])
 
@@ -270,6 +280,7 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
     return <Checkbox aria-label={t('inbox.selectRow', { number: row.number })} checked={checked.has(row.id)}
       onCheckedChange={value => {
         setApplied(undefined)
+        setPluginMessage('')
         setChecked(current => {
           const next = new Set(current)
           if (value === true) next.add(row.id)
@@ -279,14 +290,18 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
       }} />
   }
 
-  if (state.kind === 'loading') return <>
+  const outcome = <>
     {applied && <BulkOutcome result={applied} />}
+    {pluginMessage && <p className="m-0 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm" role="status">{pluginMessage}</p>}
+  </>
+  if (state.kind === 'loading') return <>
+    {outcome}
     <div role="status" aria-label={t('app.loading')} className="grid gap-3">
       {Array.from({ length: 5 }, (_, index) => <Skeleton className="h-12 w-full rounded-lg" key={index} />)}
     </div>
   </>
   if (state.kind === 'error') return <div className="grid justify-items-start gap-3">
-    {applied && <BulkOutcome result={applied} />}
+    {outcome}
     <RequestError error={state.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
   </div>
   const { items, fields, nextCursor } = state.value
@@ -298,28 +313,35 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
     ...(id === 'status' && { width: '9rem' }),
     ...((id === 'createdAt' || id === 'updatedAt') && { width: '12rem' }),
   }))
-  if (canEdit) tableColumns.unshift({
+  if (canSelect) tableColumns.unshift({
     id: 'selection', width: '3.25rem', header: <span className="sr-only">{t('inbox.selectResponses')}</span>, cell: rowCheckbox,
   })
   return <>
-    {applied && <BulkOutcome result={applied} />}
+    {outcome}
     {items.length > 0 ? <>
-      {canEdit && <div data-selected={selectedIds.length > 0} className={styles.bulkBar}>
+      {canSelect && <div data-selected={selectedIds.length > 0} className={styles.bulkBar}>
         <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm">
           <Checkbox checked={selectedIds.length === items.length ? true : selectedIds.length > 0 ? 'indeterminate' : false}
             onCheckedChange={value => {
               setApplied(undefined)
+              setPluginMessage('')
               setChecked(new Set(value === true ? items.map(row => row.id) : []))
             }} />
           <span>{t('inbox.selectPage')}</span>
         </label>
         {selectedIds.length > 0 && <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium" role="status">{t('inbox.selectedCount', { count: selectedIds.length })}</span>
-          <BulkActions form={state.value.form} ids={selectedIds} onRestoreFocus={onRestoreFocus} onApplied={result => {
+          {canEdit && <BulkActions form={state.value.form} ids={selectedIds} onRestoreFocus={onRestoreFocus} onApplied={result => {
             setApplied(result)
             setChecked(new Set())
             reload()
-          }} />
+          }} />}
+          <PluginActions actions={pluginActions} mode="bulk" formId={id} ids={selectedIds} onRestoreFocus={onRestoreFocus}
+            onApplied={message => {
+              setPluginMessage(message)
+              setChecked(new Set())
+              reload()
+            }} />
         </div>}
       </div>}
       <div className="hidden min-w-0 sm:block">
@@ -327,10 +349,10 @@ function ResponsePage({ id, query, cursor, columns, savedViewId, onLoaded, onOpe
           virtual={{ height: Math.min(544, (items.length + 1) * 52), rowHeight: 52 }} />
       </div>
       <ul className="m-0 grid list-none gap-2 p-0 sm:hidden" aria-label={t('inbox.title')}>
-        {items.map(row => <li key={row.id} data-selected={canEdit && checked.has(row.id)}
+        {items.map(row => <li key={row.id} data-selected={canSelect && checked.has(row.id)}
           className="grid gap-2 rounded-xl border border-(--wf-color-border)/70 p-3 data-[selected=true]:border-(--wf-color-primary)/30 data-[selected=true]:bg-(--wf-color-primary)/5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">{canEdit && rowCheckbox(row)}<RowLink row={row} open={onOpen} /></div>
+            <div className="flex items-center gap-2">{canSelect && rowCheckbox(row)}<RowLink row={row} open={onOpen} /></div>
             <Status status={row.status} statuses={state.value.form.statuses} />
           </div>
           <dl className="m-0 grid gap-1 text-sm">

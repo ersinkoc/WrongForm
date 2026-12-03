@@ -1,5 +1,5 @@
 import { I18nProvider } from '@oxog/i18n-react'
-import type { AccountProfile, SubmissionListItem } from '@wrongform/sdk'
+import type { AccountProfile, InboxActionDescriptor, SubmissionListItem } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -41,12 +41,12 @@ const snapshot = {
   plugins: {},
 }
 
-function TestInbox() {
+function TestInbox({ actions = [] }: { readonly actions?: readonly InboxActionDescriptor[] }) {
   const [selected, setSelected] = useState<SubmissionListItem>()
   const trigger = useRef<HTMLButtonElement>(null)
   return <>
     <Button ref={trigger} onClick={() => setSelected(item)}>Open response</Button>
-    <SubmissionDrawer item={selected} onClose={() => setSelected(undefined)} onRestoreFocus={() => trigger.current?.focus()} />
+    <SubmissionDrawer item={selected} pluginActions={actions} onClose={() => setSelected(undefined)} onRestoreFocus={() => trigger.current?.focus()} />
   </>
 }
 
@@ -79,6 +79,50 @@ test('reads stored values, files and history and restores keyboard focus after c
     await expect.element(dialog).not.toBeInTheDocument()
     await expect.element(trigger).toHaveFocus()
     expect(fetch.mock.calls[0]?.[0]).toBe('/api/v1/submissions/' + id)
+  } finally {
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('runs a single-response plugin action inside the drawer and reloads the detail', async () => {
+  const action: InboxActionDescriptor = { pluginId: 'review-tool', name: 'inspect', label: { en: 'Inspect response' },
+    icon: 'check', scope: 'single', paramsSchema: { type: 'array', items: { type: 'string' } } }
+  const reads = vi.fn()
+  const fetch = vi.fn<typeof globalThis.fetch>(async (_input, options) => {
+    if (options?.method === 'POST') return Response.json({ message: { en: 'Inspection completed' } })
+    reads()
+    return Response.json({ ...record, meta, values: { title: 'Replace team laptop' }, nextEventCursor: null,
+      publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} }, files: [], events: [] })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
+      <TestInbox actions={[action]} />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Response 2', exact: true })
+    const menu = drawer.getByRole('button', { name: 'Plugin actions', exact: true })
+    await menu.click()
+    await page.getByRole('menuitem', { name: 'Inspect response' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Inspect response', exact: true })
+    const input = dialog.getByRole('textbox', { name: 'Parameters (JSON)' })
+    await input.fill('[')
+    await dialog.getByRole('button', { name: 'Run action' }).click()
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('Enter valid JSON.')
+    await input.fill('["subject"]')
+    await dialog.getByRole('button', { name: 'Run action' }).click()
+    await expect.element(drawer.getByText('Inspection completed', { exact: true })).toBeVisible()
+    await expect.element(menu).toHaveFocus()
+    await expect.poll(() => reads.mock.calls.length).toBe(2)
+    expect(fetch.mock.calls.find(([, options]) => options?.method === 'POST')).toEqual([
+      `/api/v1/forms/${formId}/inbox-actions/review-tool/inspect`,
+      expect.objectContaining({ body: JSON.stringify({ ids: [id], mode: 'single', params: ['subject'] }) }),
+    ])
   } finally {
     root.unmount()
     host.remove()

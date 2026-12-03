@@ -85,6 +85,9 @@ function errorKey(error: unknown): Message {
     case 'job.not_found': return 'error.deliveryGone'
     case 'validation.plugin_config': return 'error.pluginConfig'
     case 'validation.submission_bulk': return 'inbox.bulkRejected'
+    case 'validation.inbox_action_params': return 'inbox.pluginInvalidParams'
+    case 'inbox_actions.not_found':
+    case 'validation.inbox_action_scope': return 'inbox.pluginUnavailable'
     case 'conflict.last_owner': return 'error.lastOwner'
     case 'conflict.role_in_use': return 'error.roleInUse'
     case 'conflict.workspace_in_use': return 'error.workspaceInUse'
