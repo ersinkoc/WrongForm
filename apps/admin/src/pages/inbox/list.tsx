@@ -53,6 +53,7 @@ function Inbox({ id, selectedExport, closeExport }: {
   const [columns, setColumns] = useState<QueryField[]>(defaultColumns)
   const [cursors, setCursors] = useState<(string | null)[]>([null])
   const [catalog, setCatalog] = useState<Pick<SubmissionsPage, 'fields' | 'form'>>()
+  const canEditResponses = useWorkspacePermission('submissions:edit', catalog?.form.workspaceId)
   const [selected, setSelected] = useState<SubmissionListItem>()
   const [advanced, setAdvanced] = useState<Cond>()
   const [sort, setSort] = useState<Query['sort']>()
@@ -187,7 +188,8 @@ function Inbox({ id, selectedExport, closeExport }: {
     </div>
     <ExportNotices formId={id} exportIds={watchedExports} onDismiss={dismissExport} />
     <NewResponses count={newResponses} refreshing={refreshing} onRefresh={refreshResponses} />
-    <SubmissionDrawer item={selected} pluginActions={singleActions} onActionApplied={() => setRefreshVersion(current => current + 1)}
+    <SubmissionDrawer item={selected} pluginActions={singleActions}
+      {...(canEditResponses && catalog && { editableStatuses: catalog.form.statuses })} onActionApplied={() => setRefreshVersion(current => current + 1)}
       onClose={() => setSelected(undefined)} onRestoreFocus={() => {
       if (trigger.current?.isConnected) trigger.current.focus()
       else heading.current?.focus()

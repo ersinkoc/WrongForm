@@ -1,6 +1,6 @@
 import { createPublishedRendererEngine, FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
-import type { FormSchema, InboxActionDescriptor, SubmissionAttachment, SubmissionDetail, SubmissionListItem } from '@wrongform/sdk'
+import type { FormSchema, InboxActionDescriptor, SubmissionAttachment, SubmissionDetail, SubmissionListItem, SubmissionsPage } from '@wrongform/sdk'
 import { Badge, Button, Dialog, Tabs } from '@wrongform/ui'
 import { useCallback, useMemo, useState } from 'react'
 import '@wrongform/renderer/styles.css'
@@ -11,28 +11,33 @@ import { loadPublicationModules } from '../forms/builder-modules.js'
 import { DeliverySummary } from './delivery-summary.js'
 import styles from './detail.module.css'
 import { PluginActions } from './plugin-actions.js'
+import { ResponseMetadata } from './response-metadata.js'
 
-export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions = [], onActionApplied }: {
+type MetadataStatuses = SubmissionsPage['form']['statuses']
+
+export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions = [], onActionApplied, editableStatuses }: {
   readonly item: SubmissionListItem | undefined
   readonly onClose: () => void
   readonly onRestoreFocus: () => void
   readonly pluginActions?: readonly InboxActionDescriptor[]
   readonly onActionApplied?: () => void
+  readonly editableStatuses?: MetadataStatuses
 }) {
   return <Dialog.Root open={item !== undefined} onOpenChange={open => { if (!open) onClose() }}>
     {item && <Dialog.Content className={styles.drawer} onCloseAutoFocus={event => {
       event.preventDefault()
       onRestoreFocus()
     }}>
-      <DrawerContent key={item.id} item={item} pluginActions={pluginActions} onActionApplied={onActionApplied} />
+      <DrawerContent key={item.id} item={item} pluginActions={pluginActions} onActionApplied={onActionApplied} editableStatuses={editableStatuses} />
     </Dialog.Content>}
   </Dialog.Root>
 }
 
-function DrawerContent({ item, pluginActions, onActionApplied }: {
+function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses }: {
   readonly item: SubmissionListItem
   readonly pluginActions: readonly InboxActionDescriptor[]
   readonly onActionApplied: (() => void) | undefined
+  readonly editableStatuses: MetadataStatuses | undefined
 }) {
   const { t, locale } = useMessages()
   const [revision, setRevision] = useState(0)
@@ -56,15 +61,23 @@ function DrawerContent({ item, pluginActions, onActionApplied }: {
       </div>
     </header>
     {message && <p className="mx-5 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm sm:mx-7" role="status">{message}</p>}
-    <SubmissionContent key={revision} id={item.id} />
+    <SubmissionContent key={revision} id={item.id} editableStatuses={editableStatuses} onMetadataSaved={() => {
+      setMessage(t('inbox.responseMetadataSaved'))
+      onActionApplied?.()
+    }} />
   </>
 }
 
-function SubmissionContent({ id }: { readonly id: string }) {
+function SubmissionContent({ id, editableStatuses, onMetadataSaved }: {
+  readonly id: string
+  readonly editableStatuses: MetadataStatuses | undefined
+  readonly onMetadataSaved: () => void
+}) {
   const { t } = useMessages()
   const client = useApi()
   const load = useCallback((signal: AbortSignal) => client.submission(id, null, signal), [client, id])
   const [resource, reload] = useResource(load)
+  const [tab, setTab] = useState('answers')
   if (resource.kind === 'loading') return <p role="status" className="px-5">{t('app.loading')}</p>
   if (resource.kind === 'error') return <div className="grid justify-items-start gap-3 px-5">
     <RequestError error={resource.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
@@ -72,16 +85,21 @@ function SubmissionContent({ id }: { readonly id: string }) {
   const detail = resource.value
   const notifications = detail.publication.schema.settings.notifications
   const showNotifications = notifications?.respondentReceipt?.enabled === true || (notifications?.team?.recipients.length ?? 0) > 0
-  return <Tabs.Root defaultValue="answers" className="min-w-0 px-5 pb-5 sm:px-7">
+  return <Tabs.Root value={tab} onValueChange={setTab} className="min-w-0 px-5 pb-5 sm:px-7">
     <Tabs.List aria-label={t('inbox.detailTabs')}>
       <Tabs.Trigger value="answers">{t('inbox.answers')}</Tabs.Trigger>
       <Tabs.Trigger value="files">{t('inbox.files')}</Tabs.Trigger>
       <Tabs.Trigger value="events">{t('inbox.timeline')}</Tabs.Trigger>
+      {editableStatuses && <Tabs.Trigger value="metadata">{t('inbox.responseMetadata')}</Tabs.Trigger>}
       {showNotifications && <Tabs.Trigger value="notifications">{t('inbox.notifications')}</Tabs.Trigger>}
     </Tabs.List>
     <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
     <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
     <Tabs.Content value="events"><Timeline detail={detail} /></Tabs.Content>
+    {editableStatuses && <Tabs.Content value="metadata"><ResponseMetadata id={id} statuses={editableStatuses} onSaved={() => {
+      onMetadataSaved()
+      reload()
+    }} /></Tabs.Content>}
     {showNotifications && <Tabs.Content value="notifications"><DeliverySummary id={id} /></Tabs.Content>}
   </Tabs.Root>
 }

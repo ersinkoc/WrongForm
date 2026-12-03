@@ -500,6 +500,8 @@ Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, m
 
 Yanıt ayrıntısı `ETag` döndürür. Tekil metadata PATCH güncel `If-Match` ile `{ id, status, assigneeId, tags, updatedAt }` ve yeni `ETag` döndürür. Atama için `null` atamayı kaldırır. `tags` alanı benzersiz etiketlerin tamamını taşır. Değişiklik olmadan aynı revizyon döner. Bkz. [ADR 0448](../adr/0448-single-response-metadata.md).
 
+Gelen kutusunun yanıt ayrıntısındaki Yanıt ayarları sekmesi çalışma alanında düzenleme izni olan kullanıcıya açılır. Durum, atama ve etiketler aynı kayıtta değiştirilebilir. Başarılı kayıt listeyi ve işlem geçmişini yeniler. Bkz. [ADR 0449](../adr/0449-response-metadata-controls.md).
+
 Bildirim özeti `{ receipt, team }` döner. `receipt` tek teslim durumu veya `null`, `team` durum başına `{ status, count }` dizisidir. Durumlar `queued`, `retry_wait`, `sent`, `skipped`, `dead` ve önceki teslimler için `finished` olabilir. Bkz. [ADR 0388](../adr/0388-submission-notification-summary.md).
 
 SMTP ayarı GET yanıtında `{ mode, relay, from, username, hasPassword }` ve `ETag` döner. PATCH güncel `If-Match` ile `{ mode: 'platform' }` veya `{ mode: 'tenant', relay, from, username?, password? }` kabul eder. Parola SMTP adresi ve kullanıcı adına bağlanır. Bkz. [ADR 0389](../adr/0389-tenant-smtp-routing.md).

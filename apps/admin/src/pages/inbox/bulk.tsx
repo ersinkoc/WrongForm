@@ -108,7 +108,7 @@ interface AssigneeInput {
   readonly disabled: boolean
 }
 
-function AssigneeField(props: AssigneeInput) {
+export function AssigneeField(props: AssigneeInput) {
   const { t } = useMessages()
   const [input, setInput] = useState('')
   const [search, setSearch] = useState('')

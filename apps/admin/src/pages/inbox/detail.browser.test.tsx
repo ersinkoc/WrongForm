@@ -1,5 +1,5 @@
 import { I18nProvider } from '@oxog/i18n-react'
-import type { AccountProfile, InboxActionDescriptor, SubmissionListItem } from '@wrongform/sdk'
+import type { AccountProfile, InboxActionDescriptor, SubmissionListItem, SubmissionsPage } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -41,12 +41,14 @@ const snapshot = {
   plugins: {},
 }
 
-function TestInbox({ actions = [] }: { readonly actions?: readonly InboxActionDescriptor[] }) {
+function TestInbox({ actions = [], statuses, onSaved }: { readonly actions?: readonly InboxActionDescriptor[];
+  readonly statuses?: SubmissionsPage['form']['statuses']; readonly onSaved?: () => void }) {
   const [selected, setSelected] = useState<SubmissionListItem>()
   const trigger = useRef<HTMLButtonElement>(null)
   return <>
     <Button ref={trigger} onClick={() => setSelected(item)}>Open response</Button>
-    <SubmissionDrawer item={selected} pluginActions={actions} onClose={() => setSelected(undefined)} onRestoreFocus={() => trigger.current?.focus()} />
+    <SubmissionDrawer item={selected} pluginActions={actions} {...(statuses && { editableStatuses: statuses })}
+      {...(onSaved && { onActionApplied: onSaved })} onClose={() => setSelected(undefined)} onRestoreFocus={() => trigger.current?.focus()} />
   </>
 }
 
@@ -168,4 +170,64 @@ test('opens the notification summary and refreshes team delivery statuses', asyn
     host.remove()
     vi.unstubAllGlobals()
   }
+})
+
+test('edits a response’s settings from the drawer and reloads the current revision when stale', async () => {
+  const statuses = [
+    { key: 'new', label: { en: 'New' }, color: 'gray', final: false },
+    { key: 'in_review', label: { en: 'In review' }, color: 'blue', final: false },
+  ] as const
+  const member = { id: 'usr_' + '1'.repeat(26), name: 'Ada Review' }
+  const edits: { tag: string | null; body: unknown }[] = []
+  const settled = vi.fn()
+  let value: Record<string, unknown> = record
+  const revision = () => '"' + String(edits.length).repeat(64) + '"'
+  const fetch = vi.fn<typeof globalThis.fetch>(async (path, request) => {
+    if (String(path).includes('/assignees')) return Response.json({ items: [member], nextCursor: null })
+    if (request?.method === 'PATCH') {
+      const body: unknown = JSON.parse(String(request.body))
+      edits.push({ tag: new Headers(request.headers).get('if-match'), body })
+      if (edits.length === 1) return Response.json({ code: 'conflict.stale' }, { status: 409 })
+      value = { ...value, ...(typeof body === 'object' && body) }
+      return Response.json({ id, status: value.status, tags: value.tags, assigneeId: value.assigneeId, updatedAt: at }, { headers: { ETag: revision() } })
+    }
+    return Response.json({ ...value, meta, values: { title: 'Replace team laptop' }, nextEventCursor: null,
+      publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} }, files: [],
+      events: edits.length === 2 ? [{ id: 'evt_' + '1'.repeat(26), type: 'status_changed', actor: { type: 'user' }, data: {}, createdAt: at }] : [],
+    }, { headers: { ETag: revision() } })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
+      <TestInbox statuses={[...statuses]} onSaved={settled} />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Response 2' })
+    await drawer.getByRole('tab', { name: 'Response settings' }).click()
+    async function fill() {
+      await drawer.getByRole('combobox', { name: 'Status' }).click()
+      await page.getByRole('option', { name: 'In review' }).click()
+      await drawer.getByRole('combobox', { name: 'Assignee' }).click()
+      await page.getByRole('option', { name: member.name }).click()
+      const field = drawer.getByRole('textbox', { name: 'New tag' })
+      await field.fill('Urgent')
+      await userEvent.keyboard('{Enter}')
+      await expect.element(drawer.getByRole('button', { name: 'Remove Urgent' })).toBeVisible()
+    }
+    await fill()
+    await drawer.getByRole('button', { name: 'Save changes' }).click()
+    await expect.element(drawer.getByRole('alert')).toHaveTextContent('This response changed while you were editing.')
+    await drawer.getByRole('button', { name: 'Reload response' }).click()
+    await fill()
+    await drawer.getByRole('button', { name: 'Save changes' }).click()
+    await expect.element(drawer.getByText('Response settings saved.', { exact: true })).toBeVisible()
+    expect(settled).toHaveBeenCalledOnce()
+    expect(edits.map(edit => edit.tag)).toEqual(['"' + '0'.repeat(64) + '"', '"' + '1'.repeat(64) + '"'])
+    expect(edits[1]?.body).toEqual({ status: 'in_review', assigneeId: member.id, tags: ['Urgent'] })
+    await drawer.getByRole('tab', { name: 'History' }).click()
+    await expect.element(drawer.getByText('Status changed', { exact: true })).toBeVisible()
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
