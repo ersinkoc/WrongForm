@@ -165,6 +165,8 @@ type QueryField =
   | `meta.${'locale' | 'country' | 'device' | 'source'}`
 ```
 
+Filtre şekli ortak vld sözleşmesiyle doğrulanır. En çok sekiz mantık düzeyi ve 128 koşul kullanılır. Veri yolu üst düzey form anahtarına veya repeat sayısına ayrılır. Değer gereksinimi operatöre göre belirlenir. Bkz. [ADR 0370](../../adr/0370-inbox-query-contract.md).
+
 Derleyici: alan beyaz listesi (şemadan), operatörün alan tipine uygunluğu, tüm değerler parametreli; JSONB erişimi `values->>'key'` ve tipe göre cast; `contains` için `ILIKE` + kaçış. Sorgu başına 2 sn `statement_timeout`.
 
 **Arayüz:** sanal tablo (`@oxog/scrollex`), kolon seçimi (tiplerin `export.columns`'undan), filtre oluşturucu (alan tipine göre operatörler), kayıtlı görünümler (kişisel/paylaşılan), satır seçimi + toplu işlemler (durum, etiket, atama, sil, export, eklenti `inboxActions`), detay çekmecesi: değerler (renderer `readonly` modu, formun **gönderildiği versiyonu** ile), dosyalar (önizleme), meta, olay zaman çizelgesi, notlar, belgeler (Faz 4), workflow (Faz 6). Yeni submission'lar realtime `tenant` kanalından gelir ("3 yeni" çubuğu).
@@ -1145,11 +1147,41 @@ interface ThemeTokens {
 
 ### P3-T08 — Gelen kutusu
 - [ ] Durum
-- Bağımlılık: P3-T07
+- Bağımlılık: P3-T08a, P3-T08b, P3-T08c, P3-T08d, P3-T08e
 - Referans: §2.7, `07 §4.6`
-- Dosyalar: `packages/schema/src/query.ts`, `apps/server/src/services/submissions/{query-compiler,list,detail,bulk}.ts`, `apps/admin/src/pages/inbox/*`
-- İş: sorgu dili ve SQL derleyicisi, liste/detay/bulk uçları, kayıtlı görünümler, inbox UI, `inboxActions` registry'si, realtime yeni kayıt bildirimi.
-- Kabul kriterleri: SQL enjeksiyonu fuzz testi (fast-check ile rastgele alan adları ve değerler) sızıntı/hata üretmez; 1M submission'lı formda filtreli liste P95 < 500 ms (indekslerle).
+- Kabul kriterleri: Formun çalışma alanında yanıt listesi, filtre, detay ve toplu eylemler çalışır. İzinler ve filtre alanları tenant ve yayın şemasıyla sınırlanır. 1M gönderide filtreli liste P95 < 500 ms.
+
+### P3-T08a — Paylaşılan filtre ve kolon şeması
+- [x] Durum
+- Bağımlılık: P3-T07
+- Referans: §2.7, ADR 0370
+- Dosyalar: `packages/schema/src/query.ts`, `packages/builder-core/src/query.ts` ve testleri
+- Kabul kriterleri: Mantık ve operatör zarfları kesin doğrulanır. Veri yolları, kapsama derinliği, terim sayısı ve operatör değeri sınırlandırılır.
+- Doğrulama: VLD testleri operatör şekillerini, giriş bütçesini ve referanslı JSON Schema çıktısını kapsar.
+
+### P3-T08b — Yayına bağlı SQL filtresi
+- [ ] Durum
+- Bağımlılık: P3-T08a
+- Referans: §2.7, ADR 0370
+- Kabul kriterleri: Şema dışında alan, tipe aykırı operatör ve sütun adı reddedilir. Kullanıcı değerleri ve JSON anahtarları parametrelenir. Arama kaçışları ve 2 sn sorgu bütçesi doğrulanır.
+
+### P3-T08c — Yanıt listesi ve yayın sürümü ayrıntısı
+- [ ] Durum
+- Bağımlılık: P3-T08b
+- Referans: §2.7, `07 §4.6`
+- Kabul kriterleri: Yetkili çalışma alanında sayfalama, özet, sabit yayın, zaman çizelgesi ve özel dosya durumu dönülür. 1M kayıt ölçümü hedefi karşılar.
+
+### P3-T08d — Kayıtlı görünümler ve toplu işlemler
+- [ ] Durum
+- Bağımlılık: P3-T08c
+- Referans: §2.7, `07 §4.6`
+- Kabul kriterleri: Kişisel ve paylaşılan görünümler, durum, etiket, atama ve eklenti eylemleri izin kapsamıyla çalışır.
+
+### P3-T08e — Gelen kutusu arayüzü ve yeni yanıt bildirimi
+- [ ] Durum
+- Bağımlılık: P3-T08d
+- Referans: §2.7, `00 §6`
+- Kabul kriterleri: Sanal tablo, filtre oluşturucu, kolon ve görünüm seçimi, detay çekmecesi ile yeni yanıt bildirimi mobil ve masaüstü tarayıcıda çalışır.
 
 ### P3-T09 — Admin düzenlemesi, düzeltme isteği, respondent düzenleme
 - [ ] Durum
