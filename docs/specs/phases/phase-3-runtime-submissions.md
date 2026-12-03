@@ -1556,7 +1556,7 @@ interface ThemeTokens {
 - Kabul kriterleri: İzin verilirse kurulum operatörü yalnız belirli HTTPS origin ve IP çiftlerine özel ağ teslimini açabilir.
 
 ### P3-T13 — Temalar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T13a, P3-T13b, P3-T13c
 - Referans: §2.12
 - Dosyalar: `apps/server/src/services/themes/*`, `packages/ui/src/theme-runtime.ts`, `apps/admin/src/pages/settings/themes/*`, `apps/server/src/services/themes/css-sanitizer.ts`
@@ -1640,7 +1640,7 @@ interface ThemeTokens {
 - Doğrulama: Chromium seçilmiş logoyu ve arka planı imzalı medya yolundan çizdi. Aynı temadaki başka bir dosya için oturum isteği 404 aldı. Özel form medyası testleri geçti.
 
 ### P3-T13c — Tema editörü ve canlı önizleme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T13c1, P3-T13c2
 - Referans: §2.12
 - Dosyalar: admin tema ekranları, SDK tema uçları ve `packages/ui/src/theme-runtime.ts`
@@ -1656,11 +1656,13 @@ interface ThemeTokens {
 - Tasarım: Düzenleyici renk, yerleşim ve CSS sekmelerini kullanır. Önizleme açık ve koyu paleti gösterebilir. Metin/arka plan ve düğme çifti için [WCAG 2.2 §1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum) 4,5:1 eşiği uyarı olarak gösterilir. CSS önizlemesi kaydetme işlemi yapmadan doğrulama rotasından alınır.
 
 ### P3-T13c2 — Tema görsellerini düzenle ve önizle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T13c1, P3-T13b2b2
 - Referans: §2.12
 - Dosyalar: görsel seçme ve yükleme arayüzü, tema önizlemesi
 - Kabul kriterleri: Yönetici logo ve arka plan görselini yükleyebilir, önizleyebilir ve atayabilir. Mobil ve klavye işlemleri çalışır.
+- Doğrulama: Chromium, yükleme, klavye seçimi, önizleme, kaydetme ve seçimi kaldırmayı sınadı. Yerel Docker kurulumunda gerçek dosyalar 390 ve 1440 pikselde düzenleyicide ve yayımlanmış formda axe ihlali olmadan çizildi.
+- Tasarım: Kaydedilmiş temanın Görseller sekmesi logo ve arka plan için aynı özel görsel kütüphanesini açar. Taranan görsel hazır olduğunda seçilebilir. Seçim canlı örneğe uygulanır ve tema kaydedildiğinde yayımdaki formun sonraki açılışına yansır. Arka plan görseli seçiliyken kontrast göstergesi paletin renklerini ölçer.
 
 ### P3-T14 — Custom domain
 - [ ] Durum

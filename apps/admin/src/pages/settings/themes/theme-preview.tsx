@@ -1,7 +1,10 @@
+import { FormMediaView } from '@wrongform/renderer'
+import type { FormViewProps } from '@wrongform/renderer'
 import type { ThemeTokens } from '@wrongform/sdk'
-import { Card, installScopedThemeCss, RadioGroup, themeAttributes } from '@wrongform/ui'
+import { Card, installScopedThemeCss, LocalImagePreview, RadioGroup, themeAttributes } from '@wrongform/ui'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useMessages } from '../../../i18n.js'
+import type { Message } from '../../../i18n.js'
 
 export type PreviewScheme = 'light' | 'dark'
 
@@ -32,13 +35,17 @@ const pairs = [
   { label: 'themes.contrastText', foreground: 'text', background: 'background' },
 ] as const
 
-export function ThemePreview({ tokens, scheme, onScheme, css }: {
+export function ThemePreview({ tokens, scheme, onScheme, css, loadMedia, logoId, backgroundId }: {
   readonly tokens: ThemeTokens
   readonly scheme: PreviewScheme
   readonly onScheme: (scheme: PreviewScheme) => void
   readonly css: string
+  readonly loadMedia: FormViewProps['loadMedia']
+  readonly logoId: string | undefined
+  readonly backgroundId: string | undefined
 }) {
   const { t, locale } = useMessages()
+  const translate = (key: string) => t(key as Message)
   const canvas = useRef<HTMLDivElement>(null)
   const [ratios, setRatios] = useState<readonly (number | undefined)[]>([])
   const { layout, colors, ...options } = tokens
@@ -64,10 +71,19 @@ export function ThemePreview({ tokens, scheme, onScheme, css }: {
         options={[{ value: 'light', label: t('themes.light') }, { value: 'dark', label: t('themes.dark') }]} />
     </div>
     <div ref={canvas} {...appearance} aria-hidden="true"
-      className="min-w-0 overflow-hidden rounded-3xl border border-[color-mix(in_srgb,var(--wf-color-border)_45%,transparent)] bg-(--wf-color-background) p-4 text-(--wf-color-text) sm:p-8 lg:p-10"
+      className="relative isolate min-w-0 overflow-hidden rounded-3xl border border-[color-mix(in_srgb,var(--wf-color-border)_45%,transparent)] bg-(--wf-color-background) p-4 text-(--wf-color-text) sm:p-8 lg:p-10"
       data-wf-theme-preview>
+      {backgroundId && loadMedia && <FormMediaView key={'background:' + backgroundId} id={backgroundId} load={loadMedia} t={translate} edit={false} quiet>
+        {blob => <div data-wf-theme-image="background" className="pointer-events-none absolute inset-0 -z-10">
+          <LocalImagePreview blob={blob} className="size-full object-cover" />
+        </div>}
+      </FormMediaView>}
       <div className={`wf-form grid w-full min-w-0 gap-4 ${layout?.align === 'left' ? 'me-auto' : 'mx-auto'}`}
         style={{ maxInlineSize: layout?.maxWidth, fontFamily: 'var(--wf-font-family)', fontSize: 'var(--wf-font-size-base)' }}>
+        {logoId && loadMedia && <FormMediaView key={'logo:' + logoId} id={logoId} load={loadMedia} t={translate} edit={false} quiet>
+          {blob => <div data-wf-theme-image="logo"><LocalImagePreview blob={blob}
+            className="h-auto max-h-16 w-auto max-w-full object-contain" /></div>}
+        </FormMediaView>}
         <div className="grid gap-1">
           <div className="text-[1.4em] font-semibold tracking-tight">{t('themes.sampleTitle')}</div>
           <p className="m-0 text-[.875em] text-(--wf-color-muted)">{t('themes.sampleDescription')}</p>
@@ -90,7 +106,7 @@ export function ThemePreview({ tokens, scheme, onScheme, css }: {
       </div>
     </div>
     <Card className="grid min-w-0 gap-2">
-      <h3 className="m-0 text-sm font-semibold">{t('themes.contrast')}</h3>
+      <h3 className="m-0 text-sm font-semibold">{t(backgroundId ? 'themes.paletteContrast' : 'themes.contrast')}</h3>
       <dl className="m-0 grid gap-2 text-sm sm:grid-cols-2">
         {pairs.map(({ label }, index) => {
           const ratio = ratios[index]

@@ -107,3 +107,90 @@ test('assigns a theme from the form dialog without changing its published versio
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ value: assigned, etag: '"updated"' })
   } finally { unmount() }
 })
+
+test('uploads a private theme image, previews both placements and saves the selection', async () => {
+  const locationBefore = location.pathname + location.search + location.hash
+  history.replaceState(null, '', '/admin/settings/themes?theme=thm_fixture')
+  const theme = themePath + '/thm_fixture'
+  const assetUrl = '/files/signed-theme-image'
+  const id = 'fil_01ARZ3NDEKTSV4RRFFQ69G5FAV'
+  const canvas = document.createElement('canvas')
+  canvas.width = 3
+  canvas.height = 2
+  const image = await new Promise<Blob>(resolve => canvas.toBlob(blob => resolve(blob ?? expect.unreachable('PNG creation failed'))))
+  const file = new File([image], 'Brand.png', { type: 'image/png' })
+  const ref = { fileId: id, name: file.name, size: image.size, mime: 'image/png' }
+  const headers = { ETag: '"theme-fixture"' }
+  let record = { id: 'thm_fixture', name: 'Workspace theme', tokens: {}, logoFileId: null as string | null,
+    customCss: null, archivedAt: null, updatedAt: timestamp, createdAt: timestamp }
+  let uploaded = false
+  const patches: unknown[] = []
+  const request = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+    const url = new URL(String(input), location.origin)
+    const requestHeaders = new Headers(init?.headers)
+    if (url.pathname === assetUrl) {
+      expect(init?.credentials).toBe('omit')
+      expect(requestHeaders.has('x-wf-tenant')).toBe(false)
+      return new Response(image, { headers: { 'Content-Type': image.type } })
+    }
+    expect(requestHeaders.get('x-wf-tenant')).toBe('tenant')
+    if (url.pathname === theme + '/media') {
+      if (init?.method !== 'POST') return Response.json({ items: uploaded ? [ref] : [], nextCursor: null })
+      expect(requestHeaders.get('idempotency-key')).toBeTruthy()
+      expect(requestHeaders.get('x-wf-filename')).toBe(file.name)
+      expect(init.body).toBe(file)
+      uploaded = true
+      return Response.json({ status: 'clean', file: ref }, { status: 201 })
+    }
+    if (url.pathname === theme + '/media/' + id + '/url') {
+      return Response.json({ url: new URL(assetUrl, location.origin).href, expiresAt: timestamp })
+    }
+    expect(url.pathname).toBe(theme)
+    if (init?.method === 'PATCH') {
+      expect(requestHeaders.get('if-match')).toBe(headers.ETag)
+      const patch: Partial<typeof record> = JSON.parse(String(init.body))
+      patches.push(patch)
+      record = { ...record, ...patch }
+    }
+    return Response.json(record, { headers })
+  })
+  const unmount = mount(<ThemeSettings />, request)
+  const library = page.getByRole('dialog', { name: 'Image library' })
+  const placement = (name: string) => page.getByRole('group', { name, exact: true })
+  try {
+    await page.getByRole('tab', { name: 'Images' }).click()
+    const logo = placement('Logo')
+    const chooseLogo = logo.getByRole('button', { name: 'Choose image' })
+    const trigger = chooseLogo.element()
+    if (trigger instanceof HTMLElement) trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect.element(library.getByText('No images yet.')).toBeInTheDocument()
+    const input = document.querySelector('input[type="file"]')
+    if (!(input instanceof HTMLInputElement)) expect.unreachable('Expected the image file input')
+    const data = new DataTransfer()
+    data.items.add(file)
+    input.files = data.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    await library.getByRole('button', { name: 'Use image' }).click()
+    await expect.poll(() => document.querySelector('[data-wf-theme-image="logo"] canvas')?.getAttribute('data-preview-width')).toBe('3')
+
+    const background = placement('Background image')
+    await background.getByRole('button', { name: 'Choose image' }).click()
+    await library.getByRole('button', { name: file.name }).click()
+    await library.getByRole('button', { name: 'Use image' }).click()
+    await expect.poll(() => document.querySelector('[data-wf-theme-image="background"] canvas')?.getAttribute('data-preview-width')).toBe('3')
+    await expect.element(page.getByRole('heading', { name: 'Palette contrast' })).toBeInTheDocument()
+
+    const save = page.getByRole('button', { name: 'Save changes' })
+    await save.click()
+    await expect.element(page.getByText('Theme saved.')).toBeInTheDocument()
+    expect(patches).toEqual([{ logoFileId: id, tokens: { layout: { background: { kind: 'image', value: id } } } }])
+
+    await logo.getByRole('button', { name: 'Remove image' }).click()
+    await background.getByRole('button', { name: 'Remove image' }).click()
+    await save.click()
+    await expect.element(page.getByText('Theme saved.')).toBeInTheDocument()
+    expect(patches[1]).toEqual({ logoFileId: null, tokens: {} })
+    expect(document.querySelector('[data-wf-theme-image]')).toBeNull()
+  } finally { unmount(); history.replaceState(null, '', locationBefore) }
+})

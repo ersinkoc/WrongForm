@@ -291,7 +291,15 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   }
 
   const resource = (collection: string, id: string) => `${collection}/${encodeURIComponent(id)}`
-  const formMedia = (formId: string) => `${resource('/forms', formId)}/media`
+  const mediaPath = (collection: '/forms' | '/themes', id: string) => `${resource(collection, id)}/media`
+  const listMedia = (path: string, cursor?: string | null, signal?: AbortSignal) =>
+    json(send(withCursor(path, cursor), 'GET', undefined, signal), formMediaPageSchema)
+  const uploadMedia = (path: string, file: File, key: string, signal?: AbortSignal) =>
+    json(send(path, 'POST', undefined, signal, { body: file,
+      headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-WF-Filename': encodeURIComponent(file.name), 'Idempotency-Key': key } }),
+    formMediaUploadSchema)
+  const previewMedia = (path: string, fileId: string, signal?: AbortSignal) =>
+    openPrivateFile(send(resource(path, fileId) + '/url', 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
   const savedViews = (formId: string) => `${resource('/forms', formId)}/views`
   const inboxActions = (formId: string) => `${resource('/forms', formId)}/inbox-actions`
   const formLinks = (formId: string) => `${resource('/forms', formId)}/links`
@@ -384,15 +392,11 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     revokeFormLink: (id: string, linkId: string, etag: string, signal?: AbortSignal) =>
       json(send(resource(formLinks(id), linkId), 'DELETE', undefined, signal, { headers: { 'If-Match': etag } }), formLinkSchema),
     formMedia: (formId: string, cursor?: string | null, signal?: AbortSignal) =>
-      json(send(withCursor(formMedia(formId), cursor), 'GET', undefined, signal), formMediaPageSchema),
+      listMedia(mediaPath('/forms', formId), cursor, signal),
     uploadFormMedia: (formId: string, file: File, key: string, signal?: AbortSignal) =>
-      json(send(formMedia(formId), 'POST', undefined, signal, { body: file,
-        headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-WF-Filename': encodeURIComponent(file.name), 'Idempotency-Key': key } }),
-      formMediaUploadSchema),
-    previewFormMedia(formId: string, fileId: string, signal?: AbortSignal) {
-      const path = `${formMedia(formId)}/${encodeURIComponent(fileId)}/url`
-      return openPrivateFile(send(path, 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
-    },
+      uploadMedia(mediaPath('/forms', formId), file, key, signal),
+    previewFormMedia: (formId: string, fileId: string, signal?: AbortSignal) =>
+      previewMedia(mediaPath('/forms', formId), fileId, signal),
     async submissions(formId: string, view: Query = {}, cursor?: string | null, signal?: AbortSignal, savedViewId?: string) {
       const query = new URLSearchParams()
       if (view.filter) query.set('filter', JSON.stringify(view.filter))
@@ -477,6 +481,12 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     updateTheme: (id: string, input: ThemeUpdate, etag: string) => update(resource('/themes', id), themeRecord, input, etag),
     archiveTheme: (id: string, etag: string) => remove(resource('/themes', id), etag),
     validateThemeCss: (css: string, signal?: AbortSignal) => json(send('/themes/validate-css', 'POST', { css }, signal), scopedThemeCss),
+    themeMedia: (id: string, cursor?: string | null, signal?: AbortSignal) =>
+      listMedia(mediaPath('/themes', id), cursor, signal),
+    uploadThemeMedia: (id: string, file: File, key: string, signal?: AbortSignal) =>
+      uploadMedia(mediaPath('/themes', id), file, key, signal),
+    previewThemeMedia: (id: string, fileId: string, signal?: AbortSignal) =>
+      previewMedia(mediaPath('/themes', id), fileId, signal),
     plugins: (cursor?: string | null, signal?: AbortSignal) => json(send(withCursor('/plugins', cursor), 'GET', undefined, signal), pluginsSchema),
     plugin: (id: string, signal?: AbortSignal) => revision(send(resource('/plugins', id), 'GET', undefined, signal), pluginSchema),
     updatePlugin: (id: string, input: TenantPluginPatch, etag: string) => update(resource('/plugins', id), pluginSchema, input, etag),

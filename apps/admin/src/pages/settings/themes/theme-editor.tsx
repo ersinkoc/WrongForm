@@ -1,16 +1,19 @@
+import { MediaPicker } from '@wrongform/builder-react'
+import type { BuilderMediaLibrary } from '@wrongform/builder-react'
 import { themeTokensSchema, WrongformApiError } from '@wrongform/sdk'
 import type { Revision, ThemeInput, ThemeRecord, ThemeTokens } from '@wrongform/sdk'
 import { Button, Card, Field, Input, Tabs, Textarea } from '@wrongform/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { RequestError, useAction, useApi } from '../../../api.js'
+import { RequestError, useAction, useApi, useCreationKey } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
+import type { Message } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
 import { ThemeLayout, ThemePalette } from './theme-controls.js'
 import { hexColor, ThemePreview } from './theme-preview.js'
 import type { PreviewScheme } from './theme-preview.js'
 
-type ThemeDraft = { name: string; tokens: ThemeTokens; css: string }
+type ThemeDraft = { name: string; tokens: ThemeTokens; css: string; logoFileId: string | null }
 type CssValidation =
   | { readonly source: string; readonly retry: number; readonly css: string }
   | { readonly source: string; readonly retry: number; readonly failure: unknown }
@@ -20,7 +23,7 @@ function draftFrom(record?: ThemeRecord): ThemeDraft {
   const fields = Object.fromEntries(Object.entries({ mode, colors, font, radius, density, layout }).filter(([, value]) => value !== undefined))
   const tokens = themeTokensSchema.safeParse(fields).data
     ?? themeTokensSchema.safeParse({ ...fields, colors: { light: colors } }).data ?? {}
-  return { name: record?.name ?? '', tokens, css: record?.customCss ?? '' }
+  return { name: record?.name ?? '', tokens, css: record?.customCss ?? '', logoFileId: record?.logoFileId ?? null }
 }
 
 function previewTokens(tokens: ThemeTokens): ThemeTokens {
@@ -54,6 +57,7 @@ export function ThemeEditor({ initial, back, onCreated }: {
   readonly onCreated: (id: string) => void
 }) {
   const { t } = useMessages()
+  const translate = (key: string) => t(key as Message)
   const client = useApi()
   const [record, setRecord] = useState(initial)
   const [draft, setDraft] = useState(() => draftFrom(initial?.value))
@@ -61,16 +65,25 @@ export function ThemeEditor({ initial, back, onCreated }: {
   const [saved, setSaved] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [retryCss, setRetryCss] = useState(0)
-  const creation = useRef<{ input: string; key: string }>(null)
+  const creationKey = useCreationKey()
+  const themeId = record?.value.id
+  const media = useMemo<BuilderMediaLibrary | undefined>(() => themeId ? {
+    list: (cursor, signal) => client.themeMedia(themeId, cursor, signal),
+    upload: (file, key, signal) => client.uploadThemeMedia(themeId, file, key, signal),
+    preview: (fileId, signal) => client.previewThemeMedia(themeId, fileId, signal),
+  } : undefined, [client, themeId])
   const { busy, error, run } = useAction()
   const checked = useCssValidation(draft.css, retryCss)
-  const { name, tokens, css } = draft
+  const { name, tokens, css, logoFileId } = draft
+  const { background } = tokens.layout ?? {}
+  const backgroundId = background?.kind === 'image' ? background.value : undefined
   const cssSource = css.trim() ? css : null
   const cssReady = cssSource === null || checked !== undefined && 'css' in checked
   const original = draftFrom(record?.value)
   const cssChanged = css !== original.css
   const tokensChanged = JSON.stringify(tokens) !== JSON.stringify(original.tokens)
-  const dirty = name.trim() !== original.name || cssChanged || tokensChanged
+  const logoChanged = logoFileId !== original.logoFileId
+  const dirty = name.trim() !== original.name || cssChanged || tokensChanged || logoChanged
   const archived = record?.value.archivedAt != null
   const canSave = !archived && !conflict && !busy && dirty && name.trim() !== '' &&
     themeTokensSchema.safeParse(tokens).success && (!cssChanged || cssReady)
@@ -92,10 +105,7 @@ export function ThemeEditor({ initial, back, onCreated }: {
     void run(async () => {
       const input: ThemeInput = { name: name.trim(), tokens, customCss: cssSource }
       if (!record) {
-        const fingerprint = JSON.stringify(input)
-        const attempt = creation.current?.input === fingerprint ? creation.current : { input: fingerprint, key: crypto.randomUUID() }
-        creation.current = attempt
-        const created = await client.createTheme(input, attempt.key)
+        const created = await client.createTheme(input, creationKey(input))
         load(created)
         onCreated(created.value.id)
         return
@@ -104,6 +114,7 @@ export function ThemeEditor({ initial, back, onCreated }: {
         load(await client.updateTheme(record.value.id, {
           ...(name.trim() !== original.name && { name: input.name }),
           ...(tokensChanged && { tokens }), ...(cssChanged && { customCss: cssSource }),
+          ...(logoChanged && { logoFileId }),
         }, record.etag))
         setSaved(true)
       } catch (reason) {
@@ -111,6 +122,17 @@ export function ThemeEditor({ initial, back, onCreated }: {
         throw reason
       }
     })
+  }
+
+  function changeBackground(id?: string) {
+    const layout = { ...tokens.layout }
+    if (id) layout.background = { kind: 'image', value: id }
+    else if (original.tokens.layout?.background?.kind === 'color') layout.background = original.tokens.layout.background
+    else delete layout.background
+    const next = { ...tokens }
+    if (Object.keys(layout).length) next.layout = layout
+    else delete next.layout
+    change({ tokens: next })
   }
 
   const cssFailure = checked && 'failure' in checked ? checked.failure : undefined
@@ -147,6 +169,7 @@ export function ThemeEditor({ initial, back, onCreated }: {
               <Tabs.List aria-label={t('themes.sections')} className="mb-3">
                 <Tabs.Trigger value="colors">{t('themes.colors')}</Tabs.Trigger>
                 <Tabs.Trigger value="layout">{t('themes.layout')}</Tabs.Trigger>
+                {media && <Tabs.Trigger value="images">{t('themes.images')}</Tabs.Trigger>}
                 <Tabs.Trigger value="css">{t('themes.css')}</Tabs.Trigger>
               </Tabs.List>
               <Tabs.Content value="colors">
@@ -155,6 +178,12 @@ export function ThemeEditor({ initial, back, onCreated }: {
               <Tabs.Content value="layout">
                 <ThemeLayout tokens={tokens} change={input => change({ tokens: { ...tokens, ...input } })} />
               </Tabs.Content>
+              {media && <Tabs.Content value="images" className="grid gap-3">
+                <MediaPicker media={media} currentId={logoFileId ?? undefined} label={t('themes.logo')}
+                  change={file => change({ logoFileId: file?.fileId ?? null })} t={translate} />
+                <MediaPicker media={media} currentId={backgroundId} label={t('themes.backgroundImage')}
+                  change={file => changeBackground(file?.fileId)} t={translate} />
+              </Tabs.Content>}
               <Tabs.Content value="css">
                 <Field label={t('themes.cssLabel')} description={t('themes.cssHelp')} error={cssError}>
                   {control => <Textarea {...control} value={css} rows={8} spellCheck={false} autoCapitalize="none" maxLength={20 * 1024}
@@ -180,7 +209,8 @@ export function ThemeEditor({ initial, back, onCreated }: {
           {!archived && <Button type="submit" className="justify-self-start" disabled={!canSave}>{t(record ? 'settings.save' : 'themes.create')}</Button>}
         </form>
       </Card>
-      <ThemePreview tokens={previewTokens(tokens)} scheme={scheme} onScheme={setScheme} css={shownCss} />
+      <ThemePreview tokens={previewTokens(tokens)} scheme={scheme} onScheme={setScheme} css={shownCss}
+        loadMedia={media?.preview} logoId={logoFileId ?? undefined} backgroundId={backgroundId} />
     </div>
   </>
 }
