@@ -44,6 +44,16 @@ export function lockedRuntimeBundles(bundles: readonly ClientPluginBundle[], loc
     .map(bundle => ({ id: bundle.pluginId, version: bundle.version, runtimeUrl: pluginBundleUrl(bundle), integrity: bundle.integrity }))
 }
 
+export function publishedRemoteValidators({ schema, pluginLock }: PreparedRespondent['form'], registries: WrongformKernel['registries']) {
+  return [...new Set(Object.values(schema.nodes).flatMap(node => {
+    if (node.kind !== 'field') return []
+    return (node.validations ?? []).flatMap(rule => {
+      const contribution = registries.remoteValidators.get(rule.id)
+      return contribution && Object.hasOwn(pluginLock, contribution.pluginId) ? [rule.id] : []
+    })
+  }))]
+}
+
 export async function createRespondentBootstrap({ link, form, session }: PreparedRespondent, {
   timezone, theme, plugins, kernel, requestId, draft, verified = {},
 }: Awaited<ReturnType<typeof respondentPresentation>> & {
@@ -54,13 +64,7 @@ export async function createRespondentBootstrap({ link, form, session }: Prepare
   readonly verified?: RespondentVerified
 }) {
   const { id, title, versionId, version, schema } = form
-  const remoteValidators = [...new Set(Object.values(schema.nodes).flatMap(node => {
-    if (node.kind !== 'field') return []
-    return (node.validations ?? []).flatMap(rule => {
-      const contribution = kernel.registries.remoteValidators.get(rule.id)
-      return contribution && Object.hasOwn(form.pluginLock, contribution.pluginId) ? [rule.id] : []
-    })
-  }))]
+  const remoteValidators = publishedRemoteValidators(form, kernel.registries)
   const bootstrap = respondentBootstrapSchema.parse({
     session: { id: session.id, timezone, locale: session.locale, nowAnchor: session.nowAnchor.toISOString(), expiresAt: session.expiresAt.toISOString() },
     form: { id, versionId, version, title, schema }, registry: { plugins, ...(remoteValidators.length > 0 && { remoteValidators }) }, theme, messages: {}, verified,

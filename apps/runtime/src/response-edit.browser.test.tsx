@@ -24,7 +24,7 @@ const schema = {
   submit: { confirmation: { kind: 'message', title: { en: 'Thank you' }, body: { en: '' }, showPdfDownload: false, showEditLink: true } },
 }
 
-test('loads a newer response after a stale save and shows successful revisioned editing', async () => {
+function mockPublishedRuntime() {
   vi.mocked(registerPublishedRuntime).mockImplementation(async () => createRuntimeRegistry([{ pluginId: 'sample', setup(context) {
     context.fields.register({ name: 'input', kind: 'field', version: 1, category: 'basic', icon: 'text', label: { en: 'Input' },
       propsSchema: v.strictObject({}), defaultProps: {}, valueSchema: () => v.string().nullable(), exprType: 'string', ai: { description: 'Text' } })
@@ -32,12 +32,17 @@ test('loads a newer response after a stale save and shows successful revisioned 
       id={ids.input} aria-labelledby={ids.label} value={typeof value === 'string' ? value : ''}
       readOnly={state.readonly} onBlur={onBlur} onChange={event => onChange(event.currentTarget.value)} />)
   } }]))
-  const etag = (letter: string) => '"' + letter.repeat(64) + '"'
-  const context = {
-    form: { id: 'frm_' + '1'.repeat(26), title: 'Request', version: 1, versionId: 'fv_' + '1'.repeat(26), schema },
-    session: { id: 'rs_' + '1'.repeat(26), locale: 'en', nowAnchor: when, timezone: 'UTC' },
-    lockedKeys: [], linkContext: { prefill: {}, url: {} }, verified: {}, plugins: [], expiresAt: '2026-03-17T12:15:00Z',
-  }
+}
+
+const etag = (letter: string) => '"' + letter.repeat(64) + '"'
+const context = {
+  form: { id: 'frm_' + '1'.repeat(26), title: 'Request', version: 1, versionId: 'fv_' + '1'.repeat(26), schema },
+  session: { id: 'rs_' + '1'.repeat(26), locale: 'en', nowAnchor: when, timezone: 'UTC' },
+  lockedKeys: [], linkContext: { prefill: {}, url: {} }, verified: {}, plugins: [], expiresAt: '2026-03-17T12:15:00Z',
+}
+
+test('loads a newer response after a stale save and shows successful revisioned editing', async () => {
+  mockPublishedRuntime()
   let reads = 0
   const requests: { body: unknown; etag: string | null }[] = []
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (_url, init) => {
@@ -83,4 +88,62 @@ test('loads a newer response after a stale save and shows successful revisioned 
       { etag: etag('b'), body: { values: { title: 'Confirmed change' } } },
     ])
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+test('validates editing values with their revision and ignores an older answer after retry', async () => {
+  mockPublishedRuntime()
+  const validatorId = 'sample/eligible'
+  const publication = { ...schema, nodes: { [id]: { ...schema.nodes[id], validations: [{ id: validatorId,
+    params: { candidate: { $expr: 'title' } }, message: { en: 'Use an eligible title.' } }] } } }
+  let finishOld = () => {}
+  const olderResult = new Promise<void>(resolve => { finishOld = resolve })
+  const checks: { candidate: string; tag: string | null; signal: AbortSignal | null | undefined }[] = []
+  const writes: unknown[] = []
+  let unavailable = true
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+    if (init?.method === 'GET') return Response.json({ ...context, form: { ...context.form, schema: publication },
+      values: { title: '' }, remoteValidators: [validatorId] }, { headers: { etag: etag('a') } })
+    const body = v.strictObject({ values: v.strictObject({ title: v.string() }), path: v.array(v.string()).exactOptional(),
+      validatorId: v.string().exactOptional() }).parse(JSON.parse(String(init?.body)))
+    if (init?.method === 'PUT') {
+      writes.push(body)
+      return Response.json({ updatedAt: when }, { headers: { etag: etag('b') } })
+    }
+    expect(body).toMatchObject({ validatorId, path: ['title'] })
+    const candidate = body.values.title
+    checks.push({ candidate, tag: new Headers(init?.headers).get('if-match'), signal: init?.signal })
+    if (unavailable) {
+      unavailable = false
+      return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
+    }
+    if (candidate === 'Older') await olderResult
+    return Response.json({ status: 'done', valid: candidate !== 'Older', data: null })
+  }))
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const token = 'a'.repeat(43)
+  try {
+    const started = beginResponseEdit(token)
+    flushSync(() => root.render(<ResponseEditShell token={token} started={started} />))
+    const field = page.getByRole('textbox', { name: 'Request title' })
+    await field.fill('Older')
+    await expect.element(page.getByText('The answer could not be checked.', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Try checking again', exact: true }).click()
+    await expect.poll(() => checks.length).toBe(2)
+    await field.fill('Current')
+    await expect.poll(() => checks.length).toBe(3)
+    expect(checks[1]?.signal?.aborted).toBe(true)
+    finishOld()
+    await expect.element(page.getByText('Checking answer…', { exact: true })).not.toBeInTheDocument()
+    await expect.element(page.getByText('Use an eligible title.', { exact: true })).not.toBeInTheDocument()
+    await expect.element(field).toHaveValue('Current')
+    expect(writes).toEqual([])
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await expect.element(page.getByText('Response saved.', { exact: true })).toBeVisible()
+    expect(writes).toEqual([{ values: { title: 'Current' } }])
+    expect(checks.slice(0, 3).map(({ candidate, tag }) => [candidate, tag])).toEqual([
+      ['Older', etag('a')], ['Older', etag('a')], ['Current', etag('a')],
+    ])
+  } finally { finishOld(); root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

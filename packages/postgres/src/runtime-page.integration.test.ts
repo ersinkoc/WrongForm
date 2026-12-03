@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
-import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import {
-  createFileAccessRoutes, createHttpApp, createLocalStorage, createPluginAssets, createRespondentDataSourceRoute, createRespondentDraftRoute,
+  createFileAccessRoutes, createHttpApp, createLocalStorage, createPluginAssets, createRespondentDataSourceRoute, createRespondentDraftRoute, createRespondentEditRoutes,
   createRespondentLocaleRoute, createRespondentMediaRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentVerificationRoutes,
   createRuntimeLinkRoutes, createRuntimeResumeRoutes, loadBrowserAssets, loadRuntimeSpa, startServer,
 } from '@wrongform/server'
@@ -136,6 +136,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             if (region === 'EE') return [{ value: 'TL', label: { en: 'Tallinn' } }]
             return []
           } }
+        const cityField = { name: 'city', version: 1, kind: 'field', propsSchema: v.strictObject({ optionsSource: v.unknown() }),
+          valueSchema: () => v.string().nullable(), exprType: 'string' }
+        kernel.registries.fields.registerForReload(respondentChoicePlugin.id, cityField)
         kernel.registries.dataSources.registerForReload(respondentChoicePlugin.id, source)
         await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status)
           VALUES ($1,'1.0.0','core','{}','installed')`, [validatorPlugin])
@@ -160,6 +163,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           return { providerId: 'fixture' }
         } },
       }
+      const respondentKernel = { ...kernel,
+        isCurrentPlugin: (id: string, candidate: string | null) => id === validatorPlugin || kernel.isCurrentPlugin?.(id, candidate) === true,
+      }
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: Buffer.alloc(32, 128) }),
@@ -169,9 +175,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, runtime }), createRespondentStartRoute({ database, kernel }),
           createRespondentDraftRoute({ database, requests: kernel.requests }), createRespondentLocaleRoute({ database, kernel }),
           createRespondentDataSourceRoute({ database, kernel }),
-          createRespondentRemoteValidatorRoute({ database, kernel: {
-            ...kernel, isCurrentPlugin: (id, candidate) => id === validatorPlugin || kernel.isCurrentPlugin?.(id, candidate) === true,
-          } }),
+          createRespondentRemoteValidatorRoute({ database, kernel: respondentKernel }),
+          ...createRespondentEditRoutes(database, respondentKernel, runtime),
           ...createRespondentResumeRoutes({ database, kernel, delivery, publicUrl: 'http://127.0.0.1' }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, masterKey,
             secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]),
@@ -514,6 +519,37 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             expect((await resumed.goto(resumeUrl))?.status()).toBe(404)
             await browserExpect(resumed.getByRole('heading', { name: 'Devam bağlantısı açılamadı' })).toBeVisible()
           } finally { await resumed.close() }
+          const editId = newId('sub')
+          const token = createOpaqueToken()
+          await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, session_id, link_id,
+            "values", meta, edit_token_hash, edit_token_expires_at)
+            SELECT $4, tenant_id, form_id, form_version_id, 1, id, link_id, $5::jsonb, '{}'::jsonb, $6, now() + interval '1 hour'
+            FROM core.respondent_sessions WHERE tenant_id = $1 AND form_id = $2 AND form_version_id = $3`,
+          [tenantId, formId, older, editId, { request: 'Standing desk', team: 'Operations', notes: 'Original instructions',
+            contact: 'verified@example.test', delivery: 'pickup', region: 'TR', city: '06' }, digestOpaqueToken(token)])
+          const editor = await browser.newPage({ locale: 'tr-TR', viewport: { width: 390, height: 844 } })
+          try {
+            editor.on('pageerror', failure => errors.push(failure.message))
+            const editDocument = await editor.goto(origin + '/e/' + token)
+            expect(editDocument?.status()).toBe(200)
+            await browserExpect(editor.getByRole('heading', { name: 'Yanıtınızı düzenleyin' })).toBeVisible()
+            const field = editor.getByRole('textbox', { name: 'Delivery notes' })
+            await browserExpect(field).toHaveValue('Original instructions')
+            const declined = editor.waitForResponse(response => response.url().endsWith('/remote-validate')
+              && response.request().postData()?.includes('Declined') === true)
+            await field.fill('Declined')
+            const rejected = await declined
+            expect(await rejected.json()).toMatchObject({ status: 'done', valid: false })
+            expect(rejected.status()).toBe(200)
+            await browserExpect(editor.getByText('Geçerli bir teslimat notu yazın.', { exact: true })).toBeVisible()
+            await field.fill('Updated instructions')
+            await browserExpect(field).not.toHaveAttribute('aria-invalid', 'true')
+            await editor.getByRole('button', { name: 'Değişiklikleri kaydet' }).click()
+            await browserExpect(editor.getByText('Yanıt kaydedildi.', { exact: true })).toBeVisible()
+            const [saved] = await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, editId])
+            expect(saved?.values).toMatchObject({ notes: 'Updated instructions', contact: 'verified@example.test' })
+            expect(await editor.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
+          } finally { await editor.close() }
         }
         expect(errors).toEqual([])
       } finally { await browser.close(); await server.stop() }

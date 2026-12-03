@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { emptySchema } from './empty-schema.js'
 import { newId } from './ids.js'
-import { patchSavedViewSchema, responseExportRequestSchema, responseExportsPageSchema, savedViewsPageSchema, submissionDetailSchema, submissionsPageSchema } from './inbox.js'
+import { patchSavedViewSchema, responseExportRequestSchema, responseExportsPageSchema, respondentEditContextSchema, savedViewsPageSchema, submissionDetailSchema, submissionsPageSchema } from './inbox.js'
 
 const formId = newId('frm')
 const versionId = newId('fv')
@@ -44,4 +44,16 @@ test('validates export data choices and decodes the status history receipt', () 
   const page = { items: [receipt], nextCursor: null, formats: ['zip'] }
   expect(responseExportsPageSchema.parse(page)).toEqual(page)
   expect(responseExportsPageSchema.safeParse({ ...page, items: [{ ...receipt, status: 'active' }] }).success).toBe(false)
+})
+
+test('accepts qualified remote validators in a response editing context', () => {
+  const context = {
+    form: { id: formId, title: 'Request', version: 1, versionId, schema },
+    session: { id: 'response-session', nowAnchor: at, locale: 'tr', timezone: 'UTC' },
+    lockedKeys: [], linkContext: { prefill: {}, url: {} }, verified: {}, plugins: [], values: {}, expiresAt: at,
+  }
+  expect(respondentEditContextSchema.parse(context)).toEqual(context)
+  const extended = { ...context, remoteValidators: ['test-plugin/eligible'] }
+  expect(respondentEditContextSchema.parse(extended)).toEqual(extended)
+  expect(respondentEditContextSchema.safeParse({ ...context, remoteValidators: ['unqualified'] }).success).toBe(false)
 })

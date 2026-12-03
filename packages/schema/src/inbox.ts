@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { queryFieldSchema, querySchema, querySelectionShape } from './query.js'
 import type { Cond } from './query.js'
 import { latestSubmissionNumberSchema } from './response-notice.js'
-import { formSchema, formSettingsSchema, pluginIdSchema, textSchema } from './validators.js'
+import { formSchema, formSettingsSchema, nodeTypeSchema, pluginIdSchema, textSchema } from './validators.js'
 
 const formIdSchema = v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const versionIdSchema = v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -94,16 +94,19 @@ export const submissionEditPluginSchema = v.strictObject({
   integrity: v.string(),
 })
 type EditContextValue = null | string | number | boolean | readonly EditContextValue[] | { readonly [key: string]: EditContextValue }
-export const submissionEditContextSchema = v.strictObject({
+const submissionEditContextFields = {
   form: v.strictObject({ id: formIdSchema, versionId: versionIdSchema, version: v.number().int().positive(), title: v.string(), schema: formSchema }),
   session: v.strictObject({ id: v.string(), nowAnchor: v.iso.datetime(), locale: v.string(), timezone: v.string() }),
   values: v.record(v.json<unknown>()), lockedKeys: v.array(v.string()),
   linkContext: v.strictObject({ prefill: v.record(v.json<EditContextValue>()), url: v.record(v.string()) }),
   verified: v.strictObject({ email: v.string().exactOptional(), phone: v.string().exactOptional() }),
   plugins: v.array(submissionEditPluginSchema),
-})
+}
+export const submissionEditContextSchema = v.strictObject(submissionEditContextFields)
 export type SubmissionEditContext = v.infer<typeof submissionEditContextSchema>
-export const respondentEditContextSchema = submissionEditContextSchema.extend({ expiresAt: v.iso.datetime() })
+export const respondentEditContextSchema = v.strictObject({
+  ...submissionEditContextFields, expiresAt: v.iso.datetime(), remoteValidators: v.array(nodeTypeSchema).exactOptional(),
+})
 export const respondentEditSavedSchema = v.strictObject({ updatedAt: v.iso.datetime() })
 export type RespondentEditContext = v.infer<typeof respondentEditContextSchema>
 export const patchSubmissionMetadataSchema: v.Schema<v.infer<typeof submissionMetadataPatch>, unknown, unknown> = submissionMetadataPatch

@@ -1,24 +1,24 @@
-import { createRespondentClient } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
 import { useEffect, useEffectEvent, useState } from 'react'
 import type { FormViewProps } from '@wrongform/renderer'
 import { observeContribution } from '@wrongform/renderer'
-import type { DraftSession } from './draft-runtime.js'
 
 type Engine = FormViewProps['engine']
-type Path = Parameters<Engine['getOptionsRequest']>[0]
+type Path = Parameters<Engine['getRemoteRequest']>[1]
 type Request = NonNullable<ReturnType<Engine['getRemoteRequest']>>
+type Result = Omit<Parameters<Engine['setRemote']>[2], 'messageKey'> & { readonly messageKey?: string | undefined }
+export type LoadRemoteField = (request: Request, signal: AbortSignal) => Promise<Result>
 type Status = 'idle' | 'pending' | 'failed'
 
 function hasAnswer({ value }: Request) {
   return value !== null && value !== '' && (!Array.isArray(value) || value.length > 0)
 }
 
-export function RemoteFieldValidation({ engine, path, validatorId, session: { id, token }, t }: {
+export function RemoteFieldValidation({ engine, path, validatorId, load, t }: {
   readonly engine: Engine
   readonly path: Path
   readonly validatorId: string
-  readonly session: DraftSession
+  readonly load: LoadRemoteField
   readonly t: FormViewProps['t']
 }) {
   const [status, setStatus] = useState<Status>('idle')
@@ -28,7 +28,6 @@ export function RemoteFieldValidation({ engine, path, validatorId, session: { id
 
   useEffect(() => {
     const path = currentPath()
-    const client = createRespondentClient()
     return observeContribution(engine, {
       read() {
         const request = engine.getRemoteRequest(validatorId, path)
@@ -38,7 +37,7 @@ export function RemoteFieldValidation({ engine, path, validatorId, session: { id
         setStatus('pending')
         engine.setRemote(validatorId, path, { status: 'pending', valid: null, data: null }, request)
       },
-      send: (request, signal) => client.validateRemote(id, token, { validatorId, path, params: request.params }, signal),
+      send: load,
       apply(request, { messageKey, ...result }, signal) {
         engine.setRemote(validatorId, path, { ...result, ...(messageKey !== undefined && { messageKey }) }, request)
         if (signal.aborted) return
@@ -53,12 +52,12 @@ export function RemoteFieldValidation({ engine, path, validatorId, session: { id
       },
       reset() { setStatus('idle') },
     })
-  }, [engine, pathKey, validatorId, id, token, retry])
+  }, [engine, pathKey, validatorId, load, retry])
 
   return <>
     <span role="status" className={status === 'pending' ? 'text-sm text-(--wf-color-muted)' : 'sr-only'}>
       {status === 'pending' ? t('remote.checking') : ''}
     </span>
-    {status === 'failed' && <Button variant="ghost" onClick={() => { setRetry(previous => previous + 1) }}>{t('remote.retry')}</Button>}
+    {status === 'failed' && <Button type="button" variant="ghost" onClick={() => { setRetry(previous => previous + 1) }}>{t('remote.retry')}</Button>}
   </>
 }

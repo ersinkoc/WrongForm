@@ -5,6 +5,8 @@ import { Button, DirectionProvider, formattingLocale } from '@wrongform/ui'
 import { Suspense, use, useCallback, useEffect, useRef, useState } from 'react'
 import { focusFirstInvalid } from './focus-field.js'
 import { registerPublishedRuntime } from './published-form.js'
+import { RemoteFieldValidation } from './remote-field-validation.js'
+import type { LoadRemoteField } from './remote-field-validation.js'
 import { createRuntimeTranslation } from './runtime-messages.js'
 
 const uploads: FormViewProps['uploads'] = { async upload() { throw new Error('Submitted attachments are read only') } }
@@ -22,12 +24,13 @@ export async function beginResponseEdit(token: string) {
     const runtime = await registerPublishedRuntime(value.plugins)
     const schema = responseEditorSchema(form.schema, lockedKeys)
     const { locale, timezone, nowAnchor } = session
-    const view = createPublishedRendererEngine(schema, runtime.engineRegistry, {
+    const remoteValidators = new Set(value.remoteValidators)
+    const view = createPublishedRendererEngine(schema, { ...runtime.engineRegistry, remoteValidators }, {
       now: nowAnchor, timezone, locale, form: { id: form.id, version: form.version, locale, title: form.title },
       link: linkContext, session: { id: session.id, verified: { email: verified.email ?? null, phone: verified.phone ?? null } },
     }, value.values)
     if (!view.engine || view.hasUnavailableFields) return { kind: 'unavailable' } as const
-    return { kind: 'ready', view: { engine: view.engine, schema, runtime, value, etag,
+    return { kind: 'ready', view: { engine: view.engine, schema, runtime, value, etag, remoteValidators,
       t: createRuntimeTranslation(locale, runtime.messages, {}) } } as const
   } catch (error) {
     return { kind: error instanceof WrongformApiError && error.status === 401 ? 'expired' : 'unavailable' } as const
@@ -61,7 +64,7 @@ function EditPage({ token, request, t, reload }: { readonly token: string; reado
 }
 
 function EditFields({ token, view, reload }: { readonly token: string; readonly view: Edited; readonly reload: () => void }) {
-  const { engine, schema, runtime, t, value } = view
+  const { engine, schema, runtime, t, value, remoteValidators } = view
   const { locale, timezone } = value.session
   const panel = useRef<HTMLFormElement>(null)
   const active = useRef<AbortController | null>(null)
@@ -76,6 +79,8 @@ function EditFields({ token, view, reload }: { readonly token: string; readonly 
   const loadOptions = useCallback<LoadFieldOptions>((path, request, signal) =>
     client.editOptions(token, { path, q: request.kind === 'dataset' ? request.q : '', values: engine.getState().values }, etag, signal),
   [token, etag, engine])
+  const loadRemote = useCallback<LoadRemoteField>(({ validatorId, path }, signal) =>
+    client.validateEditField(token, { validatorId, path, values: engine.getState().values }, etag, signal), [token, etag, engine])
   const dataSource: FormViewProps['dataSource'] = (_source, _params, path) =>
     client.editOptions(token, { path, q: '', values: engine.getState().values }, etag)
   const [busy, setBusy] = useState(false)
@@ -128,9 +133,15 @@ function EditFields({ token, view, reload }: { readonly token: string; readonly 
         <fieldset disabled={busy || expired} className="m-0 min-w-0 border-0 p-0">
           <FormView mode="fill" schema={schema} engine={engine} registry={runtime.fieldRegistry} pageIds={schema.pages.map(page => page.id)}
             uploads={uploads} dataSource={dataSource} searchDatasetOptions={searchDatasetOptions} locale={locale} t={t}
-            renderFieldEnd={({ path }) => engine.getOptionsRequest(path) && !value.lockedKeys.some(key => key === path[0])
-              ? <DataSourceOptions engine={engine} path={path} loadOptions={loadOptions} t={t} query={queries.get(JSON.stringify(path)) ?? ''} />
-              : null}
+            renderFieldEnd={({ node, path }) => {
+              if (value.lockedKeys.some(key => key === path[0])) return null
+              const remoteRules = new Set((node.validations ?? []).map(rule => rule.id).filter(id => remoteValidators.has(id)))
+              return <>
+                {engine.getOptionsRequest(path) && <DataSourceOptions engine={engine} path={path} loadOptions={loadOptions}
+                  t={t} query={queries.get(JSON.stringify(path)) ?? ''} />}
+                {[...remoteRules].map(id => <RemoteFieldValidation key={id} engine={engine} path={path} validatorId={id} load={loadRemote} t={t} />)}
+              </>
+            }}
             {...(issues?.length && { submissionIssues: issues })} />
         </fieldset>
         {failure && <p className="m-0 text-sm text-(--wf-color-danger)" role="alert">

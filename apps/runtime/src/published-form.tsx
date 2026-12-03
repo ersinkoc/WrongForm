@@ -18,6 +18,7 @@ import { focusFirstInvalid } from './focus-field.js'
 import { useFormSubmission } from './form-submission.js'
 import { SubmissionReceipt } from './submission-receipt.js'
 import { RemoteFieldValidation } from './remote-field-validation.js'
+import type { LoadRemoteField } from './remote-field-validation.js'
 import { Wizard } from './wizard.js'
 
 const importMap = v.object({ imports: v.record(v.string()), integrity: v.record(v.string()) })
@@ -132,6 +133,8 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
     (fileId, signal) => respondent.previewMedia(session.id, session.token, fileId, signal), [respondent, session.id, session.token],
   )
   const { id, token } = session
+  const loadRemote = useCallback<LoadRemoteField>(({ validatorId, path, params }, signal) =>
+    respondent.validateRemote(id, token, { validatorId, path, params }, signal), [respondent, id, token])
   const loadOptions = useCallback<LoadFieldOptions>((path, request, signal) => request.kind === 'dataset'
     ? respondent.searchDatasetOptions(id, token, { path, q: request.q, values: request.values }, signal)
     : respondent.readOptions(id, token, request.id, path, request.params, signal), [respondent, id, token])
@@ -153,7 +156,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
       return <>
         {source && <DataSourceOptions engine={form.engine} path={path} loadOptions={loadOptions} t={form.t} query={queries.get(JSON.stringify(path)) ?? ''} />}
         {[...new Set(remoteRules)].map(id =>
-          <RemoteFieldValidation key={id} engine={form.engine} path={path} validatorId={id} session={session} t={form.t} />)}
+          <RemoteFieldValidation key={id} engine={form.engine} path={path} validatorId={id} load={loadRemote} t={form.t} />)}
         {email !== phone && <FieldVerification inputId={inputId} channel={channel} value={typeof value === 'string' ? value : ''}
           verified={form.bootstrap.verified[channel] !== undefined} session={session} t={form.t} onVerified={onVerified} />}
       </>

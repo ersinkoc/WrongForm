@@ -70,6 +70,9 @@ export const completedRemoteValidationSchema = v.strictObject({
 
 export const maxRespondentSubmissionBytes = 1_048_576
 export const rawRespondentValuesSchema = v.record(v.json<unknown>())
+export const respondentEditRemoteValidationSchema = v.strictObject({
+  path: respondentFieldPath, validatorId: nodeTypeSchema, values: rawRespondentValuesSchema,
+})
 export const respondentDatasetSchema = v.strictObject({
   path: respondentFieldPath,
   q: v.string().trim().max(100).refine(validLinkText, 'Invalid search text.'),

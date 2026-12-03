@@ -3,17 +3,21 @@ import { respondentEditContextSchema, respondentEditSavedSchema } from '@wrongfo
 import { digestOpaqueToken, opaqueTokenSchema, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
-import { maxRespondentSubmissionBytes, rawRespondentValuesSchema, respondentDatasetSchema, respondentOptionsSchema } from '../../api/schemas/respondent.js'
+import { completedRemoteValidationSchema, maxRespondentSubmissionBytes, rawRespondentValuesSchema, respondentDatasetSchema,
+  respondentEditRemoteValidationSchema, respondentOptionsSchema } from '../../api/schemas/respondent.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { renderRuntimeEditUnavailable } from '../../http/runtime-html.js'
 import type { RuntimeSpa } from '../../http/runtime-spa.js'
-import { respondentContributionIpLimit } from '../respondent/published-contributions.js'
+import { publishedRemoteValidators } from '../respondent/bootstrap.js'
+import { executeRemoteValidator, remoteValidatorDefinition } from '../respondent/contribution-executors.js'
+import { respondentContributionIpLimit, respondentContributionSessionLimit, unavailableContribution } from '../respondent/published-contributions.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import { prepareSubmissionEditOptions, resolveSubmissionEditOptions } from './edit-options.js'
 import { buildSubmissionEditContext, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import { submissionMetadataColumns, submissionTag, versionedSubmissionMetadataRow, writeSubmissionChanges } from './metadata.js'
+import { createSubmissionEngine } from './submission-engine.js'
 import { createSubmissionValueValidation } from './submission-validation.js'
 
 const path = '/api/public/v1/edit/{editToken}'
@@ -86,7 +90,9 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     async handler(event) {
       const { record, expiresAt, etag } = await read(event)
       const context = await buildSubmissionEditContext(record, kernel)
-      return jsonResponse(respondentEditContextSchema.parse({ ...context, expiresAt: expiresAt.toISOString() }), 200, editHeaders(etag))
+      const remoteValidators = publishedRemoteValidators(record.respondent.form, kernel.registries)
+      return jsonResponse(respondentEditContextSchema.parse({ ...context, expiresAt: expiresAt.toISOString(),
+        ...(remoteValidators.length > 0 && { remoteValidators }) }), 200, editHeaders(etag))
     },
   }, jsonBodyRoute({
     path, method: 'put', operationId: 'saveRespondentEdit', summary: 'Save a response using its editing link',
@@ -135,6 +141,41 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     })
     const options = await resolveSubmissionEditOptions(kernel.requests, prepared.options, prepared.actor, signal)
     return jsonResponse(options, 200, { 'Cache-Control': 'no-store' })
+  }), jsonBodyRoute({
+    path: '/api/public/v1/edit/{editToken}/remote-validate', method: 'post', operationId: 'validateRespondentEditField',
+    summary: 'Run the published field validation using its editing link',
+    parameters: [tokenParameter, ifMatch], rateLimit: ({ clientIp }) => respondentContributionIpLimit(clientIp),
+    maxBodyBytes: maxRespondentSubmissionBytes, body: respondentEditRemoteValidationSchema,
+    responses: { 200: { description: 'Remote validation result', schema: completedRemoteValidationSchema },
+      401: { description: 'Unavailable response editing link' }, 404: { description: 'No matching active rule in the original publication' },
+      409: { description: 'Stale response revision' }, 422: { description: 'Invalid contribution parameters' },
+      429: { description: 'Too many requests' }, 503: { description: 'The published validator is unavailable' } },
+  }, async ({ request, params, customDomain, consumeRateLimit }, { path, validatorId, values }) => {
+    const proof = await locate(database, params.editToken, customDomain?.tenantId)
+    const { tenantId, id } = proof
+    const prepared = await database.withTenant(tenantId, async tx => {
+      const { formId, current } = await loadEditable(tx, proof, false)
+      checkRevision(request, submissionTag(current))
+      return readSubmissionEditScope(tx, tenantId, formId, id, kernel)
+    })
+    const { respondent, enabled, timezone, originalValues } = prepared
+    const { session } = respondent
+    await consumeRateLimit(respondentContributionSessionLimit(session.id))
+    const engine = createSubmissionEngine(respondent, kernel.registries, enabled, timezone, { ...originalValues, ...values })
+    const remote = engine.getRemoteRequest(validatorId, path)
+    if (!remote || session.lockedKeys.some(key => key === path[0]) || remote.value === null || remote.value === ''
+      || (Array.isArray(remote.value) && remote.value.length === 0)) {
+      throw new WfError('respondent.rule.not_found', 'The form validation rule was not found')
+    }
+    const definition = remoteValidatorDefinition(kernel.registries, validatorId)
+    if (!definition || !enabled.has(definition.pluginId)) return unavailableContribution()
+    const input = definition.paramsSchema.safeParse(remote.params)
+    if (!input.success) throw new WfError('validation.remote_params', 'Invalid parameters for the published validation rule')
+    const { locale } = session
+    const actor = { kind: 'respondent', id: session.id } as const
+    const result = await kernel.requests.run({ ...kernel.requests.require(), tenantId, actor, locale },
+      () => executeRemoteValidator(definition, input.data, { tenantId, locale }, request.signal))
+    return jsonResponse(result, 200, { 'Cache-Control': 'no-store' })
   }), {
     path: '/e/{editToken}', method: 'get', operationId: 'openRespondentEditPage', summary: 'Open the published response editor',
     parameters: [tokenParameter], rateLimit,

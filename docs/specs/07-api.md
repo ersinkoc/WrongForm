@@ -365,7 +365,10 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `GET /api/public/v1/edit/:editToken` | token | Özgün yayında düzenleme bağlamı, son kullanma tarihi ve `ETag` |
 | `PUT /api/public/v1/edit/:editToken` | token ve `If-Match` | `{ values }` → `{ updatedAt }` ve güncel `ETag` |
 | `POST /api/public/v1/edit/:editToken/options` | token ve `If-Match` | `{ path, q, values }` → özgün yayındaki dinamik alan seçenekleri |
+| `POST /api/public/v1/edit/:editToken/remote-validate` | token ve `If-Match` | `{ path, validatorId, values }` → özgün yayındaki etkin uzak kuralın sonucu |
 | `GET /api/public/v1/pow/challenge` | `?tenantSlug&slug` veya link bearer kanıtı | Koruması etkin güncel yayın için `{ challenge, difficulty, expiresAt, sig }`. Oturum başlangıcı `pow` içinde aynı alanları ve `nonce` değerini alır. Geçersiz veya kullanılmış kanıt `422` döner. |
+
+Düzenleme bağlamı yayına sabit uzak doğrulayıcı kimliklerini `remoteValidators` alanında taşır. Sunucu alan yolunu, kilitleri, güncel değerleri ve yayın ifadelerini kullanarak doğrulayıcının girdisini hesaplar. Düzenleme ucu özgün katılımcı oturumunun kanıtını istemez. Geçersiz düzenleme kanıtı `401`, eski revizyon `409`, etkin olmayan veya eşleşmeyen kural `404` döndürür.
 
 Gönderim gövdesi en çok 1 MiB JSON'dur. Sunucu yayın rotasını ve süreyi yeniden hesaplar. `visitedPages` ve `clientDurationMs` kayıt kabulünü belirlemez. Gönderim IP başına 10 dakikada en çok 20 istek alır. Yayımlanmış zorunlu iletişim doğrulaması ve alan hataları `422` ile ilgili alan yoluna döner. Bkz. [ADR 0365](../adr/0365-respondent-submit-validation.md). Geçerli oturumun aynı `Idempotency-Key` ve aynı isteği, ilk makbuzu 24 saat içinde tekrar alabilir. İlk kabul bağlantı kotasını doldurmuşsa mevcut makbuza erişim korunur. Başka içerikle aynı anahtar `409` döndürür. Bkz. [ADR 0368](../adr/0368-submit-receipt-replay.md). Başarılı gönderimden sonra aynı oturumun `PUT /draft` isteği `409 conflict.respondent_submitted` döndürür. Bkz. [ADR 0360](../adr/0360-completed-submission-draft-removal.md).
 

@@ -263,6 +263,13 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     }, etag: string, signal?: AbortSignal) {
       return json(send(editing(token) + '/options', 'POST', input, signal, { headers: { 'If-Match': etag } }), respondentOptions)
     },
+    validateEditField(token: string, input: {
+      readonly path: readonly (string | number)[]
+      readonly validatorId: string
+      readonly values: Readonly<Record<string, unknown>>
+    }, etag: string, signal?: AbortSignal) {
+      return json(send(editing(token) + '/remote-validate', 'POST', input, signal, { headers: { 'If-Match': etag } }), completedRespondentValidation)
+    },
     async saveEdit(token: string, values: Readonly<Record<string, unknown>>, etag: string, signal?: AbortSignal) {
       const { respondentEditSavedSchema } = await import('@wrongform/schema/inbox')
       return revision(send(editing(token), 'PUT', { values }, signal, { headers: { 'If-Match': etag } }), respondentEditSavedSchema)

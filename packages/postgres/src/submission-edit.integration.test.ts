@@ -8,12 +8,14 @@ import { withTestDatabase } from './test-database.js'
 
 const runInPostgres = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
 const plugin = 'edit-fixture'
+const validatorId = `${plugin}/eligible`
 const base = emptySchema('en')
 
 function schemaFor(title: string, extra: boolean) {
   const field = (key: string) => ({ id: newId('nd'), key, kind: 'field', type: `${plugin}/text`, typeVersion: 1, props: {}, layout: { span: 12 } })
-  const nodes = [{ ...field(title), logic: { required: true } }, { ...field('secret'), sensitive: true },
-    { ...field('hidden'), logic: { visible: 'false' } }, { ...field('disabled'), logic: { enabled: 'false' } }, field('locked')]
+  const rule = { id: validatorId, params: { candidate: { $expr: title }, proof: { $expr: 'locked' }, region: 'TR' } }
+  const nodes = [{ ...field(title), logic: { required: true }, validations: [rule] }, { ...field('secret'), sensitive: true },
+    { ...field('hidden'), logic: { visible: 'false' } }, { ...field('disabled'), logic: { enabled: 'false' }, validations: [rule] }, field('locked')]
   if (extra) nodes.push(field('current_only'))
   return { ...base, pages: base.pages.map(page => ({ ...page, children: nodes.map(node => node.id) })),
     nodes: Object.fromEntries(nodes.map(node => [node.id, node])) }
@@ -51,6 +53,17 @@ runInPostgres('revalidates edited values against their original publication and 
       const text = { name: 'text', kind: 'field', version: 1, exprType: 'string', propsSchema: v.strictObject({}),
         valueSchema: () => v.string().nullable(), normalize: (value: unknown) => typeof value === 'string' ? value.trim() : value }
       kernel.registries.fields.registerForReload(plugin, text)
+      const paramsSchema = v.strictObject({ candidate: v.string(), proof: v.literal('Original lock'), region: v.literal('TR') })
+      const checked: { candidate: string; actor: unknown }[] = []
+      const validator = {
+        name: 'eligible', paramsSchema, timeoutMs: 1000, cacheTtlSeconds: 0,
+        async run({ candidate }: v.infer<typeof paramsSchema>) {
+          checked.push({ candidate, actor: kernel.requests.require().actor })
+          await pool.query('SELECT id FROM core.submissions WHERE id = $1 FOR UPDATE NOWAIT', [id])
+          return { valid: candidate !== 'Declined' }
+        },
+      }
+      kernel.registries.remoteValidators.registerForReload(plugin, validator)
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const sessions = createIdentitySessions(database, { masterKey })
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
@@ -98,15 +111,37 @@ runInPostgres('revalidates edited values against their original publication and 
       expect(open.headers.get('cache-control')).toBe('no-store')
       expect(open.headers.get('referrer-policy')).toBe('no-referrer')
       const editable = await open.json()
-      expect(editable).toMatchObject({ form: { versionId: oldVersion }, values: { original: 'After' }, lockedKeys: ['locked'] })
+      expect(editable).toMatchObject({ form: { versionId: oldVersion }, values: { original: 'After' }, lockedKeys: ['locked'], remoteValidators: [validatorId] })
       expect(editable).not.toHaveProperty('status')
       expect(editable).not.toHaveProperty('verified.email')
       const editTag = open.headers.get('etag') ?? expect.unreachable('Missing edit revision')
+      const validate = (body: object, revision = editTag, url = editPath) => app.fetch(new Request(url + '/remote-validate', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'if-match': revision }, body: JSON.stringify(body),
+      }))
+      const remote = { path: ['original'], validatorId, values: { original: '  Declined  ', locked: 'Untrusted' } }
+      checked.length = 0
+      expect((await validate(remote, editTag, publicEdit + createOpaqueToken())).status).toBe(401)
+      expect((await validate(remote, tag)).status).toBe(409)
+      expect((await validate({ ...remote, validatorId: `${plugin}/other` })).status).toBe(404)
+      expect((await validate({ ...remote, path: ['disabled'] })).status).toBe(404)
+      expect((await validate({ ...remote, path: ['locked'] })).status).toBe(404)
+      expect((await validate({ ...remote, path: ['renamed'] })).status).toBe(404)
+      expect((await validate({ ...remote, values: { original: '' } })).status).toBe(404)
+      expect((await validate({ ...remote, params: { region: 'US' } })).status).toBe(422)
+      expect(checked).toEqual([])
+      const validation = await validate(remote)
+      expect(validation.status).toBe(200)
+      expect(validation.headers.get('cache-control')).toBe('no-store')
+      expect(await validation.json()).toEqual({ status: 'done', valid: false, data: null })
+      const originalActor = { kind: 'respondent', id: started.session.id }
+      expect(checked).toEqual([{ candidate: 'Declined', actor: originalActor }])
       const save = (body: object, revision = editTag) => app.fetch(new Request(editPath, {
         method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': revision }, body: JSON.stringify(body),
       }))
       expect((await save({ values: { original: null } })).status).toBe(422)
       expect((await save({ values: { original: 'Before' }, tags: ['unallowed metadata'] })).status).toBe(422)
+      expect((await save({ values: { original: 'Declined' } })).status).toBe(422)
+      expect(checked).toEqual([{ candidate: 'Declined', actor: originalActor }, { candidate: 'Declined', actor: originalActor }])
       const submitted = await Promise.all(['One', 'Two'].map(original => save({ values: { original, locked: 'Replace lock', secret: 'private respondent' } })))
       expect(submitted.map(item => item.status).sort()).toEqual([200, 409])
       expect(await (await read()).json()).toMatchObject({ values: { locked: 'Original lock', secret: 'private respondent' }, status: 'in_review' })
@@ -121,6 +156,7 @@ runInPostgres('revalidates edited values against their original publication and 
         WHERE tenant_id = $1 AND id = $2`, [tenantId, id])
       expect((await app.fetch(new Request(editPath))).status).toBe(401)
       expect((await save({ values: { original: 'Expired' } })).status).toBe(401)
+      expect((await validate(remote)).status).toBe(401)
     } finally { await realKernel.stop() }
   })
 })
