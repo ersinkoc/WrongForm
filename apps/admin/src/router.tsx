@@ -14,6 +14,7 @@ export function webhookDeliveryPath(endpoint: string, delivery: string) {
 }
 export const formsPath = '/admin/forms'
 export const themesPath = '/admin/settings/themes'
+export const domainsPath = '/admin/settings/domains'
 export const formDetailsPattern = `${formsPath}/:formId`
 export const formInboxPattern = `${formDetailsPattern}/submissions`
 export const formBuilderPattern = `${formDetailsPattern}/builder`

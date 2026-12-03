@@ -17,6 +17,8 @@ import type { FormLink, FormRestoreInput, ModelPriceInput, TenantAiSelection } f
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant, WrongformFieldIssue } from './schemas.js'
 import { formThemeOptions, scopedThemeCss, themePage, themeRecord } from './themes.js'
 import type { ThemeInput, ThemeUpdate } from './themes.js'
+import { domainDetail, domainPage, domainRecord } from './domains.js'
+import type { DomainVerificationMethod } from './domains.js'
 import { issuedWebhook, webhookDelivery, webhookDeliveryDetail, webhookDeliveryPage, webhookPage, webhookSettings } from './webhook-settings.js'
 import type { WebhookInput, WebhookUpdate } from './webhook-settings.js'
 
@@ -46,6 +48,7 @@ export { verifyWebhook } from './webhooks.js'
 export { themeTokensSchema } from '@wrongform/schema'
 export type { ThemeTokens } from '@wrongform/schema'
 export type { FormThemeOptions, ThemeInput, ThemeRecord, ThemeSummary, ThemeUpdate } from './themes.js'
+export type { DomainRecord, DomainDetail, DomainVerificationMethod } from './domains.js'
 
 export type { Query, QueryField, Cond } from '@wrongform/schema/query'
 export type {
@@ -158,7 +161,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const csrf = method !== 'GET' && !respondent ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
-    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|files|registry|ai|themes|webhooks)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|files|registry|ai|themes|webhooks|domains)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const response = await request(respondent || path.startsWith('/api/platform/v1/') ? path : `/api/v1${path}`, {
@@ -473,6 +476,16 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     formThemeOptions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(`${resource('/forms', id)}/theme-options`, cursor), 'GET', undefined, signal), formThemeOptions),
     assignFormTheme: (id: string, themeId: string | null, etag: string) => update(resource('/forms', id), formMetadata, { themeId }, etag),
+    domains: (archived: boolean, cursor?: string | null, signal?: AbortSignal) =>
+      json(send(withCursor(archived ? '/domains?archived=true' : '/domains', cursor), 'GET', undefined, signal), domainPage),
+    domain: (id: string, signal?: AbortSignal) =>
+      revision(send(resource('/domains', id), 'GET', undefined, signal), domainDetail),
+    createDomain: (hostname: string, key: string) =>
+      revision(send('/domains', 'POST', { hostname }, undefined, { headers: { 'Idempotency-Key': key } }), domainRecord),
+    verifyDomain: (id: string, method: DomainVerificationMethod, etag: string) =>
+      revision(send(resource('/domains', id) + '/verify', 'POST', { method }, undefined, { headers: { 'If-Match': etag } }), domainRecord),
+    restoreDomain: (id: string, etag: string) => update(resource('/domains', id), domainRecord, { archived: false }, etag),
+    archiveDomain: (id: string, etag: string) => remove(resource('/domains', id), etag),
     themes: (archived: boolean, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(archived ? '/themes?archived=true' : '/themes', cursor), 'GET', undefined, signal), themePage),
     theme: (id: string, signal?: AbortSignal) => revision(send(resource('/themes', id), 'GET', undefined, signal), themeRecord),

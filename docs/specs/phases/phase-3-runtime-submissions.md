@@ -1668,7 +1668,7 @@ interface ThemeTokens {
 - Tasarım: Kaydedilmiş temanın Görseller sekmesi logo ve arka plan için aynı özel görsel kütüphanesini açar. Taranan görsel hazır olduğunda seçilebilir. Seçim canlı örneğe uygulanır ve tema kaydedildiğinde yayımdaki formun sonraki açılışına yansır. Arka plan görseli seçiliyken kontrast göstergesi paletin renklerini ölçer.
 
 ### P3-T14 — Custom domain
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T14a, P3-T14b, P3-T14c
 - Referans: §2.13
 - Dosyalar: `apps/server/src/services/domains/*`, `deploy/caddy/Caddyfile`, `apps/docs/content/deploy/custom-domains.md`
@@ -1730,7 +1730,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL ve Chromium, özel hostta yayımdaki formu ve imzalı logoyu açtı, veritabanına yanıt yazdı. Diğer tenant'ın hostunda aynı oturum kanıtı, form açışı ve dosya adresi reddedildi.
 
 ### P3-T14c — Alan adı ekranı ve ters vekil dağıtımı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T14c1, P3-T14c2
 - Referans: §2.13
 - Dosyalar: kuruluş ayarı, SDK uçları, Caddy Compose ve kurulum sayfaları
@@ -1745,11 +1745,13 @@ interface ThemeTokens {
 - Doğrulama: Ayrı yerel Compose kurulumunda Caddy'nin yerel CA zinciriyle yalnız doğrulanmış fixture hostname TLS aldı. Chromium kısa adreste demo formu açtı ve iç izin ucu genel portta 404 kaldı.
 
 ### P3-T14c2 — Kuruluş alan adı ayarları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T14b
 - Referans: §2.13, `07 §4.5.2`
 - Dosyalar: kuruluş ayarı, SDK uçları ve tarayıcı testi
 - Kabul kriterleri: Yetkili kullanıcı alan adı ekler, TXT veya HTTP kanıtını kopyalar, doğrulama durumunu okur ve kaydı arşivden geri açabilir.
+- Doğrulama: Canlı Docker uygulamasında DNS değeri panoya kopyalandı, HTTP adresi doğrulandı ve arşivden dönünce yeni kanıt üretildi. 390 ve 1440 pikselde axe ihlali görülmedi.
+- Tasarım: Kuruluş Alan adları ekranı etkin ve arşivlenmiş kayıtları gösterir. Doğrulama sekmesi, DNS veya HTTP için ayrı kopyalanabilir değerler verir. Alan adı sahipliği ile ters vekilin TLS durumu ayrı gösterilir.
 
 ### P3-T15 — Embed
 - [x] Durum
