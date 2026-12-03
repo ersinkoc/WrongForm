@@ -725,7 +725,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Dosyalar: `tooling/create-wrongform-plugin/*`, `package.json`
 - İş: `@oxog/cli` ile `wrongform-plugin new|build|dev|check`. Şablonlar: alan tipi, ülke paketi, sağlayıcı, workflow adımı. `build`: entry başına ESM bundle (paylaşılan modüller external), `plugin.json` (manifest + `integrity` SRI hash'leri + `contributes` + istemci entry listesi).
 - Kabul kriterleri: `new` + `build` + `check` ile üretilen eklenti conformance'tan geçer.
-- Doğrulama: Dört şablon ayrı CLI süreçlerinde `new`, `build` ve `check` adımlarından geçer. `dev`, kaynak düzenlemesinden sonra manifest SRI değerini günceller ve SIGTERM ile kapanır.
+- Doğrulama: Dört şablon ayrı CLI süreçlerinde `new`, `build` ve `check` adımlarından geçer. `dev`, kaynak düzenlemesinden sonra manifest SRI değerini günceller, geçici derleme dizinlerinin oluşturulması ve kaldırılması sırasında kaynak izlemeyi sürdürür ve SIGTERM ile kapanır.
 
 ### P1-T16a — `apps/server` HTTP adaptörü ve sistem uçları
 - [x] Durum

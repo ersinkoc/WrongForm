@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process'
 import { watch } from 'node:fs'
 import { realpath } from 'node:fs/promises'
-import { sep } from 'node:path'
+import { relative, sep } from 'node:path'
 
 const excluded = new Set(['.git', 'dist', 'node_modules', 'coverage'])
 
-function sourceChange(path: string | null): boolean {
-  return path === null || !path.split(sep).some(part => excluded.has(part) || part.startsWith('.wrongform-'))
+function ignoredPath(path: string): boolean {
+  return path.split(sep).some(part => excluded.has(part) || part.startsWith('.wrongform-'))
 }
 
 function runBuild(cliFile: string, directory: string): Promise<void> {
@@ -27,8 +27,8 @@ export async function developPlugin(projectDirectory: string, cliFile: string): 
     let pending = false
     let active: Promise<void> | undefined
     let timer: NodeJS.Timeout | undefined
-    const watcher = watch(directory, { recursive: true }, (_event, path) => {
-      if (!sourceChange(path)) return
+    const watcher = watch(directory, { recursive: true, ignore: ignoredPath }, (_event, path) => {
+      if (path !== null && ignoredPath(path)) return
       clearTimeout(timer)
       timer = setTimeout(rebuild, 80)
     })
@@ -55,7 +55,9 @@ export async function developPlugin(projectDirectory: string, cliFile: string): 
       close()
       void Promise.resolve(active).then(resolve, reject)
     }
-    watcher.once('error', error => {
+    watcher.on('error', (error: NodeJS.ErrnoException) => {
+      // Older runtimes can scan an excluded temporary directory while a build removes it.
+      if (error.code === 'ENOENT' && error.path && ignoredPath(relative(directory, error.path))) return
       close()
       void Promise.resolve(active).finally(() => reject(error))
     })

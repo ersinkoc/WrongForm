@@ -8,7 +8,7 @@ Faz 1 eklenti yazarı için iskelet, paketleme, geliştirme ve denetim komutlar�
 
 ## Karar
 
-Komutları `@oxog/cli` ile doğrula ve dağıtılabilir `wrongform-plugin` binary'si sun. Dört şablon SDK ile kurulabilir kaynak bırakır. `dev` kaynak değişikliklerini birleştirir ve her build'i ayrı Node sürecinde seri çalıştırır. `check` isteğe bağlı JSON fixture verisini kullanır.
+Komutları `@oxog/cli` ile doğrula ve dağıtılabilir `wrongform-plugin` binary'si sun. Dört şablon SDK ile kurulabilir kaynak bırakır. `dev` kaynak değişikliklerini birleştirir ve her build'i ayrı Node sürecinde seri çalıştırır. Üretim dizinleri ve geçici derleme dizinleri izleme kapsamı dışındadır. Bu dizinlerin kaldırılması izleyicinin kaynak dosyaları izlemeye devam etmesini engellemez. `check` isteğe bağlı JSON fixture verisini kullanır.
 
 ## Sonuçlar
 
