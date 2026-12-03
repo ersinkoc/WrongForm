@@ -360,7 +360,7 @@ Tus dosya uzunluğunu `Upload-Length`, parça konumunu `Upload-Offset` başlığ
 
 Aktarım konumu başarılı `HEAD` ve `PATCH` yanıtlarının `Upload-Offset` başlığındadır. `HEAD` ayrıca uzunluğu döndürür. Geçerli konumdan farklı istek için `409`, bilinen ama süresi dolan ya da iptal edilen aktarım için `410`, oturuma ait olmayan aktarım için `404` kullanılır. Yanıtlar önbelleğe alınmaz. Bkz. [ADR 0340](../adr/0340-respondent-tus-transfer.md).
 
-Tamamlanan kabul veya karantina durumunda `X-WF-File-Id`, `X-WF-File-Type`, `X-WF-File-Size` ve `X-WF-File-Status` döner. `Upload-Length` istemcinin özgün bayt boyutudur ve metaveri temizliğiyle değişmez. Tür, alan veya kanca reddi `422` döndürür ve `HEAD` üzerinde `X-WF-File-Status: rejected` olarak görünür. Bkz. [ADR 0341](../adr/0341-complete-private-respondent-uploads.md).
+Tamamlanan kabul veya karantina durumunda `X-WF-File-Id`, `X-WF-File-Type`, `X-WF-File-Size` ve `X-WF-File-Status` döner. `Upload-Length` istemcinin özgün bayt boyutudur ve metaveri temizliğiyle değişmez. Tür, alan veya kanca reddi `422` döndürür ve `HEAD` üzerinde `X-WF-File-Status: rejected` olarak görünür. Bkz. [ADR 0341](../adr/0341-complete-private-respondent-uploads.md). Tarama bekleyen dosya `X-WF-File-Scan: pending` taşır. İmza ve çizim aynı oturumla `HEAD` çağrısından terminal sonucu alır. Bkz. [ADR 0358](../adr/0358-capture-scan-feedback.md).
 
 İmza ve çizim yüklemelerinde isteğe bağlı `replaceFileId` aynı oturum ve alanın dosyasını gösterir. Yeni PNG kabul edilince önceki kayıt aynı işlemde değiştirilir. Bkz. [ADR 0347](../adr/0347-captured-field-upload-replacement.md).
 

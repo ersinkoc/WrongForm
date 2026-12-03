@@ -31,7 +31,7 @@ function DrawingDialog({ view, close }: { readonly view: DrawingView; readonly c
   const [ink, setInk] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
   const background = useRef<HTMLCanvasElement>(null)
-  const { busy, failed, save } = useCaptureSave(view, 'drawing.png', close)
+  const { busy, failed, save, scanning } = useCaptureSave(view, 'drawing.png', close)
   const { width, height } = props
   const blob = props.background ? uploads.localPreview?.(props.background.fileId) : undefined
   return <Dialog.Content portalContainer={document.body}
@@ -52,7 +52,9 @@ function DrawingDialog({ view, close }: { readonly view: DrawingView; readonly c
       <Button disabled={busy || !ink} onClick={() => {
         const drawing = canvas.current
         if (drawing) void save(() => composite(drawing, background.current))
-      }}>{t(busy ? 'form.filesAttaching' : failed ? 'form.retryFileTransfer' : 'form.saveDrawing')}</Button>
+      }}>
+        <span aria-live="polite">{t(scanning ? 'form.scanningFile' : busy ? 'form.filesAttaching' : failed ? 'form.retryFileTransfer' : 'form.saveDrawing')}</span>
+      </Button>
     </footer>
   </Dialog.Content>
 }

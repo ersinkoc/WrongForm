@@ -29,6 +29,7 @@ const fileStateSchema = v.enum(['uploading', 'quarantined', 'clean', 'rejected',
 const uploadRecordSchema = v.strictObject({
   id: uploadIdSchema, fileId: v.string(), adapter: v.string(), storageKey: v.string(), name: v.string(), mime: v.string(),
   size: sizeSchema, length: sizeSchema, offset: sizeSchema, expiresAt: v.date(), status: fileStateSchema, metadata: v.record(v.unknown()),
+  scanPending: v.boolean(),
 })
 export type UploadRecord = v.infer<typeof uploadRecordSchema>
 
@@ -83,7 +84,8 @@ export function uploadStagingKey({ storageKey, id }: Pick<UploadRecord, 'storage
 export async function readUploadRecord(tx: SqlExecutor, respondent: StoredRespondent, id: string, now: Date, lock = false): Promise<UploadRecord> {
   const [record] = await tx.query(`
     SELECT u.id, f.id AS "fileId", f.adapter, f.storage_key AS "storageKey", f.name, f.mime,
-      f.size::float8 AS size, u.length::float8 AS length, u.offset_bytes::float8 AS offset, u.expires_at AS "expiresAt", f.status, u.metadata
+      f.size::float8 AS size, u.length::float8 AS length, u.offset_bytes::float8 AS offset, u.expires_at AS "expiresAt", f.status, u.metadata,
+      COALESCE(f.scan->>'state' = 'pending', false) AS "scanPending"
     FROM core.uploads u
     JOIN core.files f ON f.tenant_id = u.tenant_id AND f.id = u.file_id
     WHERE u.tenant_id = $1 AND u.id = $2 AND u.owner_session_id = $3
@@ -135,7 +137,7 @@ export async function reserveUpload(tx: SqlExecutor, respondent: StoredResponden
     INSERT INTO core.uploads (id, tenant_id, file_id, length, owner_session_id, metadata, expires_at)
     VALUES ($1,$2,$3,$4,$5,$6::text::jsonb,$7)
   `, [id, tenantId, fileId, input.length, owner, JSON.stringify(metadata), expiresAt])
-  return { id, fileId, adapter, storageKey, name: input.name, mime, size: input.length, length: input.length, offset: 0, expiresAt, status: 'uploading', metadata }
+  return { id, fileId, adapter, storageKey, name: input.name, mime, size: input.length, length: input.length, offset: 0, expiresAt, status: 'uploading', scanPending: false, metadata }
 }
 
 export async function appendUpload(tx: SqlExecutor, respondent: StoredRespondent, storage: UploadStorage, record: UploadRecord,

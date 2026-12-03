@@ -990,9 +990,23 @@ interface ThemeTokens {
 
 ### P3-T06c — Opsiyonel kurulum ve gerçek ClamAV doğrulaması
 - [ ] Durum
-- Bağımlılık: P3-T06b
+- Bağımlılık: P3-T06c1, P3-T06c2
 - Referans: §2.6, `phase-1 §2.2`
 - Kabul kriterleri: Yalıtılmış Compose profilinde temiz dosya açılır ve EICAR reddedilir. Tarayıcı yokken varsayılan yerel davranış korunur.
+
+### P3-T06c1 — İmza ve çizim tarama geri bildirimi
+- [x] Durum
+- Bağımlılık: P3-T06b
+- Referans: §2.6, `07 §4.5`, ADR 0358
+- Dosyalar: tus durum başlıkları, `apps/runtime/src/respondent-uploads.ts`, SDK ve imza/çizim kontrolleri
+- Kabul kriterleri: Yalnız tarama işareti olan yakalamada aynı kaynak sorgulanır. Kabulden önce eski değer korunur. Ret, iptal ve tekrar için diyalog ve taşıyıcı birlikte çalışır.
+- Doğrulama: 7 taşıyıcı, 2 Chromium ve 11 PostgreSQL dosya testi, 1.808 genel test ve SDK API raporu geçti. Tarama bildirimi, önceki imza, aynı adresten yeniden deneme ve istemci iptali sınandı.
+
+### P3-T06c2 — Özel kurulum profili ve gerçek daemon
+- [ ] Durum
+- Bağımlılık: P3-T06c1
+- Referans: §2.6, `phase-1 §2.2`
+- Kabul kriterleri: Opsiyonel Compose servisinde temiz içerik taranır ve EICAR reddedilir. Uygulama ağ kesintisinde dosyayı karantinada tutar.
 
 ### P3-T07 — Submit hattı
 - [ ] Durum

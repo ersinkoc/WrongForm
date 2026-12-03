@@ -60,3 +60,97 @@ test('removes a draft attachment by its persistent ID and terminates an interrup
     { url: new URL(`/api/public/v1/sessions/rs_fixture/attachments/${fileId}`, endpoint), method: 'DELETE' },
   ])
 })
+
+test('waits on the same scoped resource before adopting a scanned capture', async () => {
+  vi.useFakeTimers()
+  try {
+    const resource = endpoint + '/' + release
+    const pending = { ...finished, 'Upload-Length': '4', 'X-WF-File-Status': 'quarantined', 'X-WF-File-Scan': 'pending' }
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 201, headers: { ...tus, Location: resource } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204, headers: pending }))
+      .mockResolvedValueOnce(new Response(null, { status: 200, headers: pending }))
+      .mockResolvedValueOnce(new Response(null, { status: 200, headers: { ...finished, 'Upload-Length': '4' } }))
+    const api = createRespondentUploads({ id: 'rs_fixture', token: 'fixture-only' }, { endpoint, request }).forField(['sign'])
+    const announced = vi.fn()
+    const saved = vi.fn()
+    const upload = api.upload(new File(['mock'], 'sign.png', { type: 'image/png' }), { waitForScan: true, onScanPending: announced }).then(saved)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(announced).toHaveBeenCalledOnce()
+    expect(saved).not.toHaveBeenCalled()
+    await vi.runAllTimersAsync()
+    await upload
+    expect(saved).toHaveBeenCalledWith(expect.objectContaining({ fileId }))
+    for (const [url, options] of request.mock.calls.slice(2)) {
+      expect(url).toEqual(new URL(resource))
+      expect(options).toMatchObject({ method: 'HEAD', redirect: 'error' })
+      expect(new Headers(options?.headers).get('authorization')).toBe('Bearer fixture-only')
+    }
+    expect(request.mock.calls.map(([, options]) => options?.method)).toEqual(['POST', 'PATCH', 'HEAD', 'HEAD'])
+  } finally { vi.useRealTimers() }
+})
+
+test('drops a rejected capture location and preserves the preview until a later accepted save', async () => {
+  vi.useFakeTimers()
+  try {
+    const resource = endpoint + '/' + release
+    const pending = { ...finished, 'X-WF-File-Status': 'quarantined', 'X-WF-File-Scan': 'pending' }
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 201, headers: { ...tus, Location: resource } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204, headers: pending }))
+      .mockResolvedValueOnce(new Response(null, { status: 200, headers: { ...tus, 'X-WF-File-Status': 'rejected' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 201, headers: { ...tus, Location: resource } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204, headers: finished }))
+    const scope = createRespondentUploads({ id: 'rs_fixture', token: 'fixture-only' }, { endpoint, request })
+    const api = scope.forField(['sign'])
+    const original = new File(['mock'], 'sign.png', { type: 'image/png' })
+    const refused = expect(api.upload(original, { waitForScan: true, retainLocalPreview: true })).rejects.toThrow('unavailable')
+    await vi.runAllTimersAsync()
+    await refused
+    expect(api.localPreview?.(fileId)).toBeUndefined()
+    await expect(api.upload(original, { waitForScan: true, retainLocalPreview: true })).resolves.toMatchObject({ fileId })
+    expect(api.localPreview?.(fileId)).toBe(original)
+    expect(request.mock.calls.map(([, options]) => options?.method)).toEqual(['POST', 'PATCH', 'HEAD', 'POST', 'PATCH'])
+  } finally { vi.useRealTimers() }
+})
+
+test('resumes a completed capture on a new HEAD after the scan status request fails', async () => {
+  vi.useFakeTimers()
+  try {
+    const resource = endpoint + '/' + release
+    const pending = { ...finished, 'Upload-Length': '4', 'X-WF-File-Status': 'quarantined', 'X-WF-File-Scan': 'pending' }
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 201, headers: { ...tus, Location: resource } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204, headers: pending }))
+      .mockRejectedValueOnce(new TypeError('connection closed'))
+      .mockResolvedValueOnce(new Response(null, { status: 200, headers: { ...finished, 'Upload-Length': '4' } }))
+    const api = createRespondentUploads({ id: 'rs_fixture', token: 'fixture-only' }, { endpoint, request, retryDelays: [] }).forField(['sign'])
+    const artifact = new File(['mock'], 'sign.png', { type: 'image/png' })
+    const failed = expect(api.upload(artifact, { waitForScan: true })).rejects.toThrow('connection closed')
+    await vi.runAllTimersAsync()
+    await failed
+    await expect(api.upload(artifact, { waitForScan: true })).resolves.toMatchObject({ fileId })
+    expect(request.mock.calls.map(([, options]) => options?.method)).toEqual(['POST', 'PATCH', 'HEAD', 'HEAD'])
+  } finally { vi.useRealTimers() }
+})
+
+test('aborts waiting on a completed capture and preserves its private transfer', async () => {
+  vi.useFakeTimers()
+  try {
+    const resource = endpoint + '/' + release
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 201, headers: { ...tus, Location: resource } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204, headers: {
+        ...finished, 'X-WF-File-Status': 'quarantined', 'X-WF-File-Scan': 'pending',
+      } }))
+    const api = createRespondentUploads({ id: 'rs_fixture', token: 'fixture-only' }, { endpoint, request }).forField(['sign'])
+    const artifact = new File(['mock'], 'sign.png', { type: 'image/png' })
+    const controller = new AbortController()
+    const canceled = expect(api.upload(artifact, { waitForScan: true, signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(0)
+    controller.abort()
+    await canceled
+    await api.cancel?.(artifact)
+    expect(request.mock.calls.map(([, options]) => options?.method)).toEqual(['POST', 'PATCH'])
+  } finally { vi.useRealTimers() }
+})

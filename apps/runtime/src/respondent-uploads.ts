@@ -11,7 +11,40 @@ interface TransportOptions {
 
 const uploadEndpoint = '/api/public/v1/uploads'
 const defaultChunkSize = 1024 ** 2
+const scanPollMs = 500
+const scanWaitMs = 45_000
 const fileIdPattern = /^fil_[0-9A-HJKMNP-TV-Z]{26}$/u
+
+function scanPending(response: Response) {
+  return response.headers.get('X-WF-File-Scan') === 'pending'
+}
+
+function waitForPoll(signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted()
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort)
+      resolve()
+    }, scanPollMs)
+    function abort() {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    signal.addEventListener('abort', abort, { once: true })
+  })
+}
+
+async function waitForFileScan(location: string, headers: HeadersInit, request: typeof fetch, userSignal?: AbortSignal): Promise<Response> {
+  const expiry = AbortSignal.timeout(scanWaitMs)
+  const signal = userSignal ? AbortSignal.any([userSignal, expiry]) : expiry
+  const url = new URL(location)
+  for (;;) {
+    await waitForPoll(signal)
+    const response = await request(url, { method: 'HEAD', headers, redirect: 'error', signal })
+    if (response.status !== 200 || response.headers.get('Tus-Resumable') !== '1.0.0') throw new Error('The upload scan status could not be read')
+    if (!scanPending(response)) return response
+  }
+}
 
 function publishedFile(file: File, response: Response) {
   const { headers } = response
@@ -28,6 +61,7 @@ export function createRespondentUploads({ id, token }: { readonly id: string; re
   const previews = new Map<string, Blob>()
   const fields = new Map<string, UploadApi>()
   const headers = { Authorization: `Bearer ${token}` }
+  const scanHeaders = { ...headers, 'Tus-Resumable': '1.0.0' }
   const connection = { endpoint, headers, ...(request && { request }) }
   const local = {
     localPreview: (fileId: string) => previews.get(fileId),
@@ -50,11 +84,16 @@ export function createRespondentUploads({ id, token }: { readonly id: string; re
     const bound = fields.get(pathJson)
     if (bound) return bound
     const locations = new WeakMap<File, string>()
+    const awaitingScan = new WeakSet<File>()
     const field: UploadApi = {
       ...local,
       async cancel(file) {
         const url = locations.get(file)
         if (url === undefined) return
+        if (awaitingScan.delete(file)) {
+          locations.delete(file)
+          return
+        }
         try { await terminateTusUpload(url, connection) } catch (error) {
           if (!(error instanceof TusRequestError) || ![404, 410].includes(error.status)) throw error
         }
@@ -65,7 +104,7 @@ export function createRespondentUploads({ id, token }: { readonly id: string; re
         if (typeof fieldKey !== 'string') throw new Error('The upload field path is invalid')
         const resumeUrl = locations.get(file)
         try {
-          const { response } = await uploadTusFile(file, {
+          const { response, url } = await uploadTusFile(file, {
             ...connection, chunkSize: defaultChunkSize,
             metadata: {
               fieldKey, path: pathJson, name: file.name, mime: file.type,
@@ -76,12 +115,22 @@ export function createRespondentUploads({ id, token }: { readonly id: string; re
             onUploadUrl: url => locations.set(file, url),
             onProgress: ({ uploaded, total }) => options?.onProgress?.(uploaded, total),
           })
+          let ready = response
+          if (options?.waitForScan && scanPending(response)) {
+            awaitingScan.add(file)
+            options.onScanPending?.()
+            ready = await waitForFileScan(url, scanHeaders, request ?? fetch, options.signal)
+          }
           locations.delete(file)
-          const stored = publishedFile(file, response)
+          awaitingScan.delete(file)
+          const stored = publishedFile(file, ready)
           if (options?.retainLocalPreview) previews.set(stored.fileId, file)
           return stored
         } catch (error) {
-          if (error instanceof TusRequestError && [404, 410, 422].includes(error.status)) locations.delete(file)
+          if (error instanceof TusRequestError && [404, 410, 422].includes(error.status)) {
+            locations.delete(file)
+            awaitingScan.delete(file)
+          }
           throw error
         }
       },

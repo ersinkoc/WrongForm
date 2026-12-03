@@ -81,7 +81,10 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
         completed = { ...record, mime, size, status: 'rejected' }
       } else {
         if (scanFiles && review.action !== 'quarantine') scan = { state: 'pending' }
-        completed = { ...record, mime, size, status: review.action === 'quarantine' || scan ? 'quarantined' : 'clean' }
+        completed = {
+          ...record, mime, size, scanPending: scan !== null,
+          status: review.action === 'quarantine' || scan ? 'quarantined' : 'clean',
+        }
         const body = sanitized?.stream() ?? (size === 0 ? emptyBody() : await storage.driver.get(uploadStagingKey(record)))
         sha256 = await storeCanonicalFile(storage.driver, completed, body)
       }

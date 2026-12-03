@@ -32,6 +32,7 @@ function uploadState({ record, issue }: UploadCompletion, status: 200 | 201 | 20
     headers.set('X-WF-File-Size', String(record.size))
   }
   if (record.status !== 'uploading') headers.set('X-WF-File-Status', record.status)
+  if (record.status === 'quarantined' && record.scanPending) headers.set('X-WF-File-Scan', 'pending')
   if (issue) {
     headers.set('Content-Type', 'application/problem+json')
     const payload = toProblem(new WfError(issue, 'The file could not be accepted'), requestId)
@@ -58,7 +59,7 @@ function problem(error: unknown, requestId: string): Response {
 const transferHeaders = {
   'Tus-Resumable': v.literal(tusVersion), 'Upload-Offset': v.string(), 'Upload-Expires': v.string(),
   'X-WF-File-Id': v.string(), 'X-WF-File-Type': v.string(), 'X-WF-File-Size': v.string(),
-  'X-WF-File-Status': v.enum(['clean', 'quarantined', 'rejected']),
+  'X-WF-File-Status': v.enum(['clean', 'quarantined', 'rejected']), 'X-WF-File-Scan': v.literal('pending'),
 }
 const versionFailure = { 412: { description: 'Unsupported tus protocol version', headers: { 'Tus-Version': v.literal(tusVersion) } } }
 const resourceFailures = {

@@ -33,7 +33,7 @@ function SignatureDialog({ view, close }: { readonly view: SignatureView; readon
   const [tab, setTab] = useState('draw')
   const [ink, setInk] = useState(false)
   const [name, setName] = useState('')
-  const { busy, failed, save } = useCaptureSave(view, 'signature.png', close)
+  const { busy, failed, save, scanning } = useCaptureSave(view, 'signature.png', close)
   const drawing = useRef<HTMLCanvasElement>(null)
   const writing = useRef<HTMLCanvasElement>(null)
   const mode = props.requireDrawn ? 'draw' : tab
@@ -76,7 +76,9 @@ function SignatureDialog({ view, close }: { readonly view: SignatureView; readon
       {failed && <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{t('form.signatureSaveFailed')}</p>}
       <footer className="flex flex-wrap justify-end gap-2">
         <Dialog.Close asChild><Button variant="secondary" disabled={busy}>{t('form.cancelSignature')}</Button></Dialog.Close>
-        <Button type="submit" disabled={busy || !ready}>{t(busy ? 'form.filesAttaching' : failed ? 'form.retryFileTransfer' : 'form.saveSignature')}</Button>
+        <Button type="submit" disabled={busy || !ready}>
+          <span aria-live="polite">{t(scanning ? 'form.scanningFile' : busy ? 'form.filesAttaching' : failed ? 'form.retryFileTransfer' : 'form.saveSignature')}</span>
+        </Button>
       </footer>
     </form>
   </Dialog.Content>

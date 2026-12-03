@@ -236,6 +236,7 @@ test.runIf(databaseEnabled)('preserves the previous capture until the replacemen
       const response = await app.fetch(createRequest(token, 'sign', name, 'image/png', png, previous))
       expect(response.status).toBe(201)
       expect(response.headers.get('X-WF-File-Status')).toBe('quarantined')
+      expect(response.headers.get('X-WF-File-Scan')).toBe('pending')
       const id = response.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing capture')
       const [queued] = await pool.query(`
         SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'file.scan_requested' AND payload->'subject'->>'id' = $2

@@ -74,6 +74,7 @@ export function useCaptureSave({ onBlur, onChange, uploads, value }: CaptureView
   const prepared = useRef<File>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [scanning, setScanning] = useState(false)
   useEffect(() => () => {
     operation.current?.abort()
     if (prepared.current && uploads.cancel) void uploads.cancel(prepared.current).catch(() => {})
@@ -94,7 +95,8 @@ export function useCaptureSave({ onBlur, onChange, uploads, value }: CaptureView
         prepared.current = new File([blob], fileName, { type: blob.type })
       }
       const saved = await uploads.upload(prepared.current, {
-        signal: active.signal, retainLocalPreview: true, ...(value && { replaceFileId: value.fileId }),
+        signal: active.signal, retainLocalPreview: true, waitForScan: true,
+        onScanPending: () => setScanning(true), ...(value && { replaceFileId: value.fileId }),
       })
       prepared.current = null
       if (value) uploads.discardLocalPreview?.(value.fileId)
@@ -105,8 +107,11 @@ export function useCaptureSave({ onBlur, onChange, uploads, value }: CaptureView
       if (!active.signal.aborted) setFailed(true)
     } finally {
       operation.current = null
-      if (!active.signal.aborted) setBusy(false)
+      if (!active.signal.aborted) {
+        setBusy(false)
+        setScanning(false)
+      }
     }
   }
-  return { busy, failed, save }
+  return { busy, failed, save, scanning }
 }
