@@ -14,6 +14,7 @@ interface WorkerOptions {
   readonly startRespondentRetention?: () => Promise<Stop>
   readonly startUploadStagingCleanup?: () => Promise<Stop>
   readonly startOrphanUploadCleanup?: () => Promise<Stop>
+  readonly startExpiredExportCleanup?: () => Promise<Stop>
   readonly startExportSchedules?: () => Promise<Stop>
   readonly startResponseExport?: () => Promise<Stop>
   readonly startWebhookDelivery?: () => Promise<Stop>
@@ -64,6 +65,9 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       signal?.throwIfAborted()
       const startExportSchedules = options.worker.startExportSchedules
       if (startExportSchedules) cleanup.push(await startExportSchedules())
+      signal?.throwIfAborted()
+      const startExpiredExportCleanup = options.worker.startExpiredExportCleanup
+      if (startExpiredExportCleanup) cleanup.push(await startExpiredExportCleanup())
       signal?.throwIfAborted()
       cleanup.push(await startEventWorker(options.worker.events))
       signal?.throwIfAborted()

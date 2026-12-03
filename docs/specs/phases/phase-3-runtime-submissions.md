@@ -1377,7 +1377,7 @@ interface ThemeTokens {
 - Doğrulama: 29 SDK ve PostgreSQL testi yorum iznini, çalışma alanını, çift isteği, revizyonu ve denetim verisini sınadı. Beş Chromium testi geçti. 390 piksel canlı Türkçe önizlemede aynı anahtarla tekrar gönderilen not tek kayıtta göründü ve Axe ihlali yoktu. `pnpm verify --maxWorkers=2` 2049 başarılı, 228 isteğe bağlı test atlandı.
 
 ### P3-T10 — Export'lar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10a, P3-T10b, P3-T10c, P3-T10d
 - Referans: §2.9
 - Dosyalar: `plugins/exports-core/src/{csv,xlsx,json,zip,xlsx-writer/*,zip-writer}.ts`, `apps/server/src/services/exports/*`
@@ -1448,7 +1448,7 @@ interface ThemeTokens {
 - Doğrulama: Paketlenmiş XLSX yazıcısı iki sayfayı ve 500.000 satırı 166,5 MB tepe RSS ile üretti. Bağımsız ZIP ve XML okuyucuları son satırı doğruladı. `pnpm test:exports` LibreOffice ile Türkçe başlıkları, gerçek UTC tarih-saat değerini ve repeat sayfasını sınadı. `pnpm verify --maxWorkers=2` 2022 başarılı, 223 isteğe bağlı test atlandı.
 
 ### P3-T10c — Yetkili dışa aktarma işleri ve arayüzü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c1, P3-T10c2, P3-T10c3
 - Referans: §2.9, `07 §4.6`
 - Dosyalar: `apps/server/src/services/exports/*`, HTTP ve yönetim kontrolleri
@@ -1590,7 +1590,7 @@ interface ThemeTokens {
 - Doğrulama: Chromium hazır işin bağlantısı ve kapatma denetimini sınadı. Gerçek PostgreSQL, çift olayın tek e-posta denemesi oluşturduğunu, yetkisi kaldırılan kişinin ve API anahtarının e-posta almadığını doğruladı. Yapılandırılmamış SMTP işi kapattı. Docker ve Mailpit ile Türkçe e-posta, uygulama bildirimi ve aynı işin geçmiş bağlantısı açıldı. `notify-smtp` paket uygunluğu ve gerçek SMTP regresyonu geçti. `pnpm verify --maxWorkers=2` 2040 başarılı, 227 isteğe bağlı test atlandı.
 
 ### P3-T10c3 — Zamanlanmış export ve çıktı yaşam döngüsü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c3a1, P3-T10c3a2, P3-T10c3a3, P3-T10c3b
 - Referans: §2.9, `06 §6`
 - Kabul kriterleri: Zamanlanmış export kayıtlı sorgu ve güncel yetkiyle çalışır. İndirme süresi ve onaylı saklama politikası uygulanır.
@@ -1634,10 +1634,12 @@ interface ThemeTokens {
 - Doğrulama: Chromium filtreli haftalık çıktı, görünen kolonlar, alıcı arama, revizyonlu düzenleme ve odak dönüşünü sınadı. Paketlenmiş Docker önizlemesinde haftalık program, İstanbul saati, durdurup başlatma ve 390 piksel mobil genişlik çalıştı. Axe ihlali ve tarayıcı hatası görülmedi. `pnpm verify --maxWorkers=2` 2045 başarılı, 228 isteğe bağlı test atlandı.
 
 ### P3-T10c3b — Süresi dolan özel çıktı nesnesinin temizliği
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c2
 - Referans: §2.9, `03 §6`, ADR 0444
-- Kabul kriterleri: Kullanılabilirlik süresi biten çıktı, onaylanan kurulum politikasıyla sınanır. İş geçmişi ve dosya üstverisi korunur.
+- Dosyalar: çıktı saklama worker'ı ve yapılandırması, çekirdek indeks ve Drizzle eşlemesi, PostgreSQL senaryosu
+- Kabul kriterleri: Kurulumda açık olduğunda yedi günlük kullanılabilirlik süresi biten, doğru işe ait hazır çıktının baytları kaldırılır. İş geçmişi ve dosya üstverisi korunur. Kapalı ayar, depo hatası, yeniden deneme ve eşzamanlı çalışmayla tek denetim kaydı sınanır.
+- Doğrulama: Üç gerçek PostgreSQL testi, tek denetim kaydını, geçici depo hatasını, eşzamanlı işi ve programlamayı doğruladı. 58 tablolu izolasyon testi geçti. Üretim önizlemesinde yeni indeks kuruldu, varsayılan kapalı program kaydı açılmadı ve XLSX indirmesi ile Mailpit bildirimi çalıştı. `pnpm verify --maxWorkers=2` ile 2060 test geçti.
 
 ### P3-T11 — Bildirimler
 - [x] Durum

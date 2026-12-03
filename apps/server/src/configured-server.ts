@@ -36,6 +36,7 @@ import { createClamAvScan } from './services/files/clamav.js'
 import { configuredUploadStorage } from './services/files/configured-storage.js'
 import { createLocalStorage } from './services/files/local-driver.js'
 import { createRespondentUploadRoutes } from './services/files/upload-routes.js'
+import { startExpiredExportCleanupWorker } from './services/exports/retention.js'
 import { startOrphanUploadCleanupWorker } from './services/files/upload-retention.js'
 import { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
@@ -306,6 +307,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries, queue, subscribe,
         report: stage => hookLogger.error({ stage }, 'Event worker operation failed') },
       reportJobFailure: stage => hookLogger.error({ stage }, 'Plugin job failed'),
+      startExpiredExportCleanup: () => startExpiredExportCleanupWorker(database, queue, storage, config.maintenance?.pruneExpiredExports === true,
+        () => hookLogger.warn({}, 'Expired export cleanup failed')),
       startExportSchedules: () => startExportScheduleWorker(queue, createExportScheduleDispatcher({
         database, kernel, clock: queue, storageAvailable: storage !== undefined,
         report: () => hookLogger.error({}, 'Export schedule transaction failed'),

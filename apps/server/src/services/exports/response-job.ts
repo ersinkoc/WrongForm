@@ -3,7 +3,7 @@ import { newId, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import type { FormScope } from '../forms/form-access.js'
-import { exportFormatSchema, exportJobPayload, exportQuerySchema } from './export-query.js'
+import { exportFormatSchema, exportJobPayload, exportQuerySchema, exportRetentionMs } from './export-query.js'
 import type { ExportJobPayload } from './export-query.js'
 import { requireExportJobAccess } from './job-access.js'
 import { renderResponseExport } from './render-output.js'
@@ -18,7 +18,6 @@ interface ExportJobOptions {
   readonly report: (stage: 'cleanup') => void
 }
 
-const exportRetention = 7 * 24 * 60 * 60 * 1_000
 const jobRow = v.strictObject({
   formId: v.string(), versionId: v.string(), format: exportFormatSchema, locale: v.string(), query: exportQuerySchema,
   latestNumber: v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
@@ -107,7 +106,7 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
         const latest = await requireExportJobAccess(database, tx, { ...scope, now: completedAt }, record.formId)
         if (latest.form.workspaceId !== access.form.workspaceId) throw new WfError('auth.forbidden', 'The form workspace has changed')
         signal.throwIfAborted()
-        const expiresAt = new Date(completedAt.getTime() + exportRetention)
+        const expiresAt = new Date(completedAt.getTime() + exportRetentionMs)
         await tx.query(`
           INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id,created_at,expires_at)
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'clean','export',$9,$10,$11)

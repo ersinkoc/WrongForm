@@ -52,6 +52,7 @@ export const files = core.table('files', {
   index('files_owner_idx').on(table.tenantId, table.ownerType, table.ownerId),
   index('files_clean_media_workspace_idx').on(table.tenantId, table.mediaWorkspaceId, table.id)
     .where(sql`${table.ownerType} = 'form_media' AND ${table.status} = 'clean'`),
+  index('files_export_expiry_idx').on(table.expiresAt, table.id).where(sql`${table.ownerType} = 'export' AND ${table.status} = 'clean'`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 

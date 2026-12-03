@@ -95,6 +95,7 @@ export { registerFileScan } from './services/files/file-scan.js'
 export { createRespondentUploadRoutes } from './services/files/upload-routes.js'
 export { createLocalStorage } from './services/files/local-driver.js'
 export { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'
+export { startExpiredExportCleanupWorker } from './services/exports/retention.js'
 export { startOrphanUploadCleanupWorker } from './services/files/upload-retention.js'
 
 export { createRespondentSubmitRoute } from './services/submissions/submission-route.js'

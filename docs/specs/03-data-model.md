@@ -498,6 +498,8 @@ Tamamlanmış aktarımda `staged_deleted_at`, doğrulanmış kalıcı kopyası b
 
 Export satırında sorgu, yayın sürümü, biçim, locale ve başlatan `user` veya `apiKey` kimliği ilk yazımda sabitlenir. `latest_number` seçimin üst yanıt numarasıdır. `queued` iş deneme almadan bekler, `running` bir `attempt_id` taşır. `processed_count` işlenen kaynak yanıtları ilerleme için tutar. `ready` aynı tenant'ın dosyasını ve çıktı satır sayısını, `failed` hata kodunu taşır. Yalnız tamamlanmış işte `completed_at` doldurulur. Uygulama rolü yalnız durum ve çıktı kolonlarını günceller. Bkz. [ADR 0435](../adr/0435-tenant-export-job-records.md).
 
+Onaylı çıktı temizliği, geçerli ve hazır çıktı dosyalarını `expires_at, id` kısmi indeksiyle tarar. İş ve dosya bağlantısı, denetim izi ve son kullanma tarihi saklanır. Baytları kaldırılan dosya `deleted` durumunu alır. [ADR 0444](../adr/0444-expired-export-object-cleanup.md).
+
 `export_schedules`, beş alanlı cron, zaman dilimi, kayıtlı sorgu ve benzersiz alıcı hesaplarını tutar. Etkin program `next_at` taşır. Son çalışma zamanı ve kuyruğa alınan iş sayısı birlikte yazılır. Kuruluş, form ve program sahibi ilk oluşturulduktan sonra sabittir. Bkz. [ADR 0443](../adr/0443-scheduled-response-exports.md).
 
 ## 7. Belgeler (Faz 4)
