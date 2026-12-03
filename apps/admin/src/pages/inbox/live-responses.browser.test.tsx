@@ -94,3 +94,77 @@ test('preserves the filter and selection until the user refreshes new responses'
     vi.unstubAllGlobals()
   }
 })
+
+test('deletes only the selected personal view and returns to the custom response list', async () => {
+  const firstView = { id: 'svw_' + '1'.repeat(26), formId, name: 'Open requests', visibility: 'personal', query: {},
+    revision: 1, createdAt: time, updatedAt: time }
+  const sharedView = { ...firstView, id: 'svw_' + '2'.repeat(26), name: 'Team requests', visibility: 'shared' }
+  const applied: (string | null)[] = []
+  const removed: { path: string; tag: string | null }[] = []
+  const viewsPath = '/api/v1/forms/' + formId + '/views'
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, request) => {
+    const url = new URL(String(input), location.origin)
+    if (request?.method === 'DELETE') {
+      removed.push({ path: url.pathname, tag: new Headers(request.headers).get('if-match') })
+      return new Response(null, { status: 204 })
+    }
+    if (url.pathname === viewsPath) return Response.json({ items: removed.length ? [sharedView] : [firstView, sharedView], nextCursor: null })
+    if (url.pathname.startsWith(viewsPath + '/')) {
+      const current = url.pathname.endsWith(firstView.id) ? firstView : sharedView
+      return Response.json(current, { headers: { etag: '"selected-view"' } })
+    }
+    if (url.pathname.endsWith('/inbox-actions')) return Response.json({ items: [] })
+    applied.push(url.searchParams.get('view'))
+    const listing: SubmissionsPage = {
+      latestNumber: 1, form: { id: formId, title: 'Requests', workspaceId: 'ws_' + '1'.repeat(26), statuses: [] },
+      items: [row(1)], fields: [{ field: 'number', kind: 'number' }], nextCursor: null,
+    }
+    return Response.json(listing)
+  })
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const original = window.location.href
+  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('WebSocket', class { close() {} })
+  window.history.replaceState(null, '', formInboxPath(formId))
+  try {
+    const reader = { ...profile, permissions: { tenant: ['submissions:read'], workspaces: {} } }
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={reader}>
+      <FormInbox />
+    </TenantScope></I18nProvider>))
+    const picker = page.getByRole('combobox', { name: 'View', exact: true })
+    const remove = page.getByRole('button', { name: 'Delete view', exact: true })
+    await picker.click()
+    await page.getByRole('option', { name: 'Team requests · Shared', exact: true }).click()
+    await expect.poll(() => applied.at(-1)).toBe(sharedView.id)
+    await expect.element(remove).not.toBeInTheDocument()
+    await picker.click()
+    await page.getByRole('option', { name: 'Open requests', exact: true }).click()
+    await expect.poll(() => applied.at(-1)).toBe(firstView.id)
+    await remove.click()
+    const dialog = page.getByRole('alertdialog', { name: 'Delete “Open requests”?', exact: true })
+    const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true })
+    await expect.element(cancel).toHaveFocus()
+    await cancel.click()
+    expect(removed).toEqual([])
+    await expect.element(remove).toHaveFocus()
+    await remove.click()
+    await dialog.getByRole('button', { name: 'Delete view', exact: true }).click()
+    await expect.element(dialog).not.toBeInTheDocument()
+    await expect.element(page.getByText('Saved view deleted.', { exact: true })).toBeVisible()
+    await expect.element(picker).toHaveTextContent('Custom')
+    await expect.poll(() => applied.at(-1)).toBe(null)
+    const table = page.getByRole('table', { name: 'Responses', exact: true })
+    await expect.element(table.getByRole('button', { name: 'Response 1', exact: true })).toBeVisible()
+    expect(removed).toEqual([{ path: viewsPath + '/' + firstView.id, tag: '"selected-view"' }])
+    await picker.click()
+    await expect.element(page.getByRole('option', { name: 'Team requests · Shared', exact: true })).toBeVisible()
+    await expect.element(page.getByRole('option', { name: 'Open requests', exact: true })).not.toBeInTheDocument()
+  } finally {
+    root.unmount()
+    host.remove()
+    window.history.replaceState(null, '', original)
+    vi.unstubAllGlobals()
+  }
+})

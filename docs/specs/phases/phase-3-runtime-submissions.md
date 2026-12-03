@@ -171,7 +171,7 @@ Derleyici yayımlanmış şemanın üst düzey alanlarını ve tiplerini kullan�
 
 **Arayüz:** sanal tablo (`@oxog/scrollex`), kolon seçimi (tiplerin `export.columns`'undan), filtre oluşturucu (alan tipine göre operatörler), kayıtlı görünümler (kişisel/paylaşılan), satır seçimi + toplu işlemler (durum, etiket, atama, export, eklenti `inboxActions`), detay çekmecesi: değerler (renderer `readonly` modu, formun **gönderildiği versiyonu** ile), dosyalar (önizleme), meta, olay zaman çizelgesi, notlar, belgeler (Faz 4), workflow (Faz 6). Yeni submission'lar realtime `tenant` kanalından gelir ("3 yeni" çubuğu).
 
-Kullanıcı güncel revizyonla seçtiği görünümü silebilir veya seçtiği yanıtı gelen kutusundan gizleyebilir. Kişisel görünüm için sahiplik, paylaşılan görünüm için düzenleme izni, yanıt için çalışma alanında kaldırma izni doğrulanır. Kaldırılan yanıtın değerleri, ekleri ve zaman çizelgesi saklanır. Gelen kutusu, yeni dışa aktarma seçimleri ve yeni imzalı ek bağlantıları bu yanıtı dışarıda bırakır. Her kaldırma denetim olayını değişiklikle aynı işlemde yazar. Bkz. [ADR 0378](../../adr/0378-inbox-removal.md).
+Kullanıcı güncel revizyonla seçtiği görünümü silebilir veya seçtiği yanıtı gelen kutusundan gizleyebilir. Kişisel görünüm için sahiplik, paylaşılan görünüm için düzenleme izni, yanıt için çalışma alanında kaldırma izni doğrulanır. Kaldırılan yanıtın değerleri, ekleri ve zaman çizelgesi saklanır. Gelen kutusu, yeni dışa aktarma seçimleri ve yeni imzalı ek bağlantıları bu yanıtı dışarıda bırakır. Her kaldırma denetim olayını değişiklikle aynı işlemde yazar. Görünüm işlemi etkin kayıtlı görünüm denetimlerinde, yanıt işlemi ayrıntı çekmecesinde açılır. Onay penceresi seçilen kaydı adlandırır, odağı önce Vazgeç düğmesine verir ve çakışma sonrası güncel kayıt açılınca yeniden onay ister. Görünüm silinince elle oluşturulan görünüme dönülür. Yanıt gizlenince çekmece kapanır ve geçerli liste yeniden yüklenir. Bkz. [ADR 0378](../../adr/0378-inbox-removal.md).
 
 ```ts
 interface InboxActionDef {
@@ -1159,7 +1159,7 @@ interface ThemeTokens {
 - Kabul kriterleri: Onaylanan kapsamda yalnız başarılı yanıtın oturum taslağı aynı işlemde kaldırılır. Başarısız gönderimin taslağı erişilebilir kalır.
 
 ### P3-T08 — Gelen kutusu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08a, P3-T08b, P3-T08c, P3-T08d, P3-T08e
 - Referans: §2.7, `07 §4.6`
 - Kabul kriterleri: Formun çalışma alanında yanıt listesi, filtre, detay ve toplu eylemler çalışır. İzinler ve filtre alanları tenant ve yayın şemasıyla sınırlanır. 1M gönderide filtreli liste P95 < 500 ms.
@@ -1248,7 +1248,7 @@ interface ThemeTokens {
 - Doğrulama: Gerçek PostgreSQL üzerinde sahiplik, çalışma alanı, eski revizyon, eşzamanlı istek, denetim ve hata halinde geri alma sınandı. Gizli yanıt etkin listede görünmedi ve yeni dosya bağlantısı alamadı.
 
 ### P3-T08e — Gelen kutusu arayüzü ve yeni yanıt bildirimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08e1a, P3-T08e1b, P3-T08e2
 - Referans: §2.7, `00 §6`
 - Kabul kriterleri: Sanal tablo, filtre oluşturucu, kolon ve görünüm seçimi, detay çekmecesi ile yeni yanıt bildirimi mobil ve masaüstü tarayıcıda çalışır.
@@ -1270,7 +1270,7 @@ interface ThemeTokens {
 - Doğrulama: Canlı önizleme 1440 ve 390 pikselde filtre, kolon, geçmiş ve klavye odağını geçti. Liste ve çekmecede Axe ihlali bulunmadı.
 
 ### P3-T08e2 — Filtre oluşturucu, görünümler ve toplu eylemler
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08e2a, P3-T08e2b, P3-T08e2c
 - Referans: §2.7, `00 §6`
 - Kabul kriterleri: Alan tipine uygun filtreler, kayıtlı görünümler, seçili yanıt eylemleri ve canlı yeni yanıt bildirimi aynı ekrandan çalışır.
@@ -1290,7 +1290,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL atama kapsamını ve atomik güncellemeyi, Chromium arama ve hata sonrası tekrar denemeyi doğruladı. 1440 ve 390 pikselde seçim, etiket değişimi ve klavye odağı sınandı. Toplu işlem diyaloğunda Axe ihlali bulunmadı.
 
 ### P3-T08e2c — Eklenti eylemleri, kaldırma ve yeni yanıt bildirimi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08e2c1, P3-T08e2c2, P3-T08e2c3
 - Referans: §2.7, `00 §6`
 - Kabul kriterleri: Eklenti ve onaylanmış kaldırma işlemleri kullanılabilir. Yeni yanıtlar kullanıcı konumunu bozmadan bildirilebilir.
@@ -1310,13 +1310,14 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL eylem izinlerini ve kapsamını, Chromium yapılandırılmış alanları, JSON girdisini ve odak dönüşünü sınadı. 390 ve 1440 piksel önizlemede örnek eklenti yanıtlarıyla iki eylem de çalıştı. Axe ihlali bulunmadı.
 
 ### P3-T08e2c3 — Onaylı kaldırma denetimleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08e2b, P3-T08d4
 - Referans: §2.7, ADR 0378
 - Kabul kriterleri: Yalnız yetkili kullanıcı seçtiği görünümü veya yanıtı açık onayla kaldırabilir.
+- Doğrulama: Chromium izin, iptal, odak ve eski revizyonu kapsadı. Ayrı Docker kurulumunda 390 ve 1440 pikselde görünüm silindi, yanıt gizlendi ve denetim izi okundu. İki onay penceresinde Axe ihlali bulunmadı. `pnpm verify --maxWorkers=2` ile 2085 test geçti.
 
 ### P3-T09 — Admin düzenlemesi, düzeltme isteği, respondent düzenleme
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08, P3-T09a1, P3-T09a1b, P3-T09a2a, P3-T09a2b, P3-T09a2c, P3-T09a2d, P3-T09d, P3-T09b1, P3-T09b2, P3-T09c
 - Referans: §2.8
 - Dosyalar: `apps/server/src/services/submissions/{edit,request-changes}.ts`, `apps/runtime/src/edit-mode.tsx`

@@ -41,13 +41,14 @@ const snapshot = {
   plugins: {},
 }
 
-function TestInbox({ actions = [], statuses, onSaved, canComment = false }: { readonly actions?: readonly InboxActionDescriptor[];
-  readonly statuses?: SubmissionsPage['form']['statuses']; readonly onSaved?: () => void; readonly canComment?: boolean }) {
+function TestInbox({ actions = [], statuses, onSaved, canComment = false, onHidden }: { readonly actions?: readonly InboxActionDescriptor[];
+  readonly statuses?: SubmissionsPage['form']['statuses']; readonly onSaved?: () => void; readonly canComment?: boolean; readonly onHidden?: () => void }) {
   const [selected, setSelected] = useState<SubmissionListItem>()
   const trigger = useRef<HTMLButtonElement>(null)
   return <>
     <Button ref={trigger} onClick={() => setSelected(item)}>Open response</Button>
     <SubmissionDrawer item={selected} pluginActions={actions} canComment={canComment} {...(statuses && { editableStatuses: statuses })}
+      {...(onHidden && { onHidden: () => { setSelected(undefined); onHidden() } })}
       {...(onSaved && { onActionApplied: onSaved })} onClose={() => setSelected(undefined)} onRestoreFocus={() => trigger.current?.focus()} />
   </>
 }
@@ -72,6 +73,7 @@ test('reads stored values, files and history and restores keyboard focus after c
     const dialog = page.getByRole('dialog', { name: 'Response 2' })
     await expect.element(dialog.getByText('Original request', { exact: true })).toBeVisible()
     await expect.element(dialog.getByText('Replace team laptop', { exact: true })).toBeVisible()
+    await expect.element(dialog.getByRole('button', { name: 'Hide response', exact: true })).not.toBeInTheDocument()
     await dialog.getByRole('tab', { name: 'Files' }).click()
     await expect.element(dialog.getByText('Invoice.pdf')).toBeVisible()
     await expect.element(dialog.getByText('File rejected')).toBeVisible()
@@ -331,4 +333,60 @@ test.each([false, true])('requests a correction only with a verified recipient (
     await drawer.getByRole('tab', { name: 'History', exact: true }).click()
     await expect.element(drawer.getByText('Correction requested', { exact: true })).toBeVisible()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+test('confirms hiding the visible response, reloads a stale revision and restores focus', async () => {
+  const etags = ['"before"', '"latest"']
+  const requests: (string | null)[] = []
+  const hidden = vi.fn()
+  const fetch = vi.fn<typeof globalThis.fetch>(async (path, request) => {
+    expect(path).toBe('/api/v1/submissions/' + id)
+    if (request?.method === 'DELETE') {
+      requests.push(new Headers(request.headers).get('if-match'))
+      return requests.length === 1 ? Response.json({ code: 'conflict.stale' }, { status: 409 }) : new Response(null, { status: 204 })
+    }
+    const current = requests.length === 0
+    return Response.json({ ...record, meta, values: { title: current ? 'Replace laptop' : 'Replace laptop and dock' },
+      nextEventCursor: null, publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} }, files: [], events: [],
+    }, { headers: { etag: current ? '"before"' : '"latest"' } })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
+      <TestInbox onHidden={hidden} />
+    </TenantScope></I18nProvider>))
+    const entry = page.getByRole('button', { name: 'Open response', exact: true })
+    await entry.click()
+    const drawer = page.getByRole('dialog', { name: 'Response 2', exact: true })
+    const trigger = drawer.getByRole('button', { name: 'Hide response', exact: true })
+    const dialog = page.getByRole('alertdialog', { name: 'Hide response 2?', exact: true })
+    await trigger.click()
+    await expect.element(dialog.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(dialog).not.toBeInTheDocument()
+    await expect.element(trigger).toHaveFocus()
+    expect(requests).toEqual([])
+    await trigger.click()
+    await dialog.getByRole('button', { name: 'Hide response' }).click()
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent(
+      'This record changed. Load the latest version and review it before confirming again.')
+    await expect.element(dialog.getByRole('button', { name: 'Hide response' })).not.toBeInTheDocument()
+    await dialog.getByRole('button', { name: 'Load latest version' }).click()
+    await expect.element(drawer.getByText('Replace laptop and dock', { exact: true })).toBeVisible()
+    await expect.element(dialog).not.toBeInTheDocument()
+    expect(requests).toEqual(etags.slice(0, 1))
+    await trigger.click()
+    await dialog.getByRole('button', { name: 'Hide response' }).click()
+    await expect.element(drawer).not.toBeInTheDocument()
+    await expect.element(entry).toHaveFocus()
+    expect(requests).toEqual(etags)
+    expect(hidden).toHaveBeenCalledTimes(1)
+  } finally {
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
 })

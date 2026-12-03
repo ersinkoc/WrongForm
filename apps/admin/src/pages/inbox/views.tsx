@@ -3,10 +3,11 @@ import { Badge, Button, Dialog, Field, Input, Select } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useCreationKey } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { RemovalButton } from './removal-confirmation.js'
 
 const manual = '$manual'
 
-export function SavedViewControls({ formId, query, views, active, modified, canShare, disabled, onSelect, onSaved, onRestoreFocus }: {
+export function SavedViewControls({ formId, query, views, active, modified, canShare, disabled, onSelect, onSaved, onDeleted, onRestoreFocus }: {
   readonly formId: string
   readonly query: Query
   readonly views: readonly SavedView[]
@@ -15,13 +16,15 @@ export function SavedViewControls({ formId, query, views, active, modified, canS
   readonly canShare: boolean
   readonly disabled: boolean
   readonly onRestoreFocus: () => void
+  readonly onDeleted: () => void
   readonly onSelect: (id: string | undefined) => void
   readonly onSaved: (view: Revision<SavedView>) => void
 }) {
   const { t } = useMessages()
+  const client = useApi()
   const [dialog, setDialog] = useState<'new' | 'edit'>()
   const trigger = useRef<HTMLButtonElement>(null)
-  const editable = active && (active.value.visibility === 'personal' || canShare)
+  const editable = active && (active.value.visibility === 'personal' || canShare) ? active : undefined
 
   return <div className="flex flex-wrap items-end gap-2">
     <div className="min-w-36 flex-1 sm:flex-none">
@@ -40,6 +43,10 @@ export function SavedViewControls({ formId, query, views, active, modified, canS
       trigger.current = event.currentTarget
       setDialog('edit')
     }}>{t('inbox.editView')}</Button>}
+    {editable && <RemovalButton label={t('inbox.deleteView')} title={t('inbox.deleteViewTitle', { name: editable.value.name })}
+      description={t('inbox.deleteViewDescription')} disabled={disabled}
+      onRemove={() => client.deleteSavedView(formId, editable.value.id, editable.etag)}
+      onRemoved={onDeleted} onReload={() => onSelect(editable.value.id)} onRestoreFocus={onRestoreFocus} />}
     <Dialog.Root open={dialog !== undefined} onOpenChange={open => { if (!open) setDialog(undefined) }}>
       {dialog && <ViewEditor formId={formId} query={query} current={dialog === 'edit' ? active : undefined}
         canShare={canShare} onSaved={view => { onSaved(view); setDialog(undefined) }} onRestoreFocus={() => {

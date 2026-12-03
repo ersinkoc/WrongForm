@@ -54,6 +54,8 @@ function Inbox({ id, selectedExport, closeExport }: {
   const [cursors, setCursors] = useState<(string | null)[]>([null])
   const [catalog, setCatalog] = useState<Pick<SubmissionsPage, 'fields' | 'form'>>()
   const canEditResponses = useWorkspacePermission('submissions:edit', catalog?.form.workspaceId)
+  const canHideResponses = useWorkspacePermission('submissions:delete', catalog?.form.workspaceId)
+  const [removalMessage, setRemovalMessage] = useState('')
   const canComment = useWorkspacePermission('submissions:comment', catalog?.form.workspaceId)
   const [selected, setSelected] = useState<SubmissionListItem>()
   const [advanced, setAdvanced] = useState<Cond>()
@@ -178,9 +180,14 @@ function Inbox({ id, selectedExport, closeExport }: {
         onRestoreFocus={() => heading.current?.focus()} onSelect={chooseView} onSaved={view => {
           applyView(view)
           reloadViews()
+        }} onDeleted={() => {
+          applyView(undefined)
+          reloadViews()
+          setRemovalMessage(t('inbox.viewDeleted'))
         }} />}
       {views.kind === 'error' && <RequestError error={views.error} />}
       <RequestError error={selection.error} />
+      {removalMessage && <p className="m-0 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm" role="status">{removalMessage}</p>}
       <ResponsePage key={JSON.stringify([query, cursor, activeView, refreshVersion])} id={id} query={query} cursor={cursor} columns={columns}
         savedViewId={activeView} onLoaded={announce} onOpen={open} pluginActions={bulkActions} onExportRequested={watchExport}
         onRestoreFocus={() => heading.current?.focus()}
@@ -190,7 +197,13 @@ function Inbox({ id, selectedExport, closeExport }: {
     <ExportNotices formId={id} exportIds={watchedExports} onDismiss={dismissExport} />
     <NewResponses count={newResponses} refreshing={refreshing} onRefresh={refreshResponses} />
     <SubmissionDrawer item={selected} pluginActions={singleActions} canComment={catalog !== undefined && canComment}
-      {...(canEditResponses && catalog && { editableStatuses: catalog.form.statuses })} onActionApplied={() => setRefreshVersion(current => current + 1)}
+      {...(canEditResponses && catalog && { editableStatuses: catalog.form.statuses })}
+      {...(canHideResponses && catalog && selected && { onHidden: () => {
+        trigger.current = null
+        setSelected(undefined)
+        setRefreshVersion(current => current + 1)
+        setRemovalMessage(t('inbox.responseHidden', { number: selected.number }))
+      } })} onActionApplied={() => setRefreshVersion(current => current + 1)}
       onClose={() => setSelected(undefined)} onRestoreFocus={() => {
       if (trigger.current?.isConnected) trigger.current.focus()
       else heading.current?.focus()
