@@ -1505,10 +1505,25 @@ interface ThemeTokens {
 
 ### P3-T12b3c — Teslim geçmişi, tekrar ve otomatik durdurma
 - [ ] Durum
-- Bağımlılık: P3-T12b3b
+- Bağımlılık: P3-T12b3c1, P3-T12b3c2
 - Referans: §2.11, `07 §5`
 - Dosyalar: teslim geçmişi ve yeniden gönderme rotaları, endpoint durumu, owner bildirimi
 - Kabul kriterleri: Geçmiş denemeler tenant kapsamında listelenir. Yeniden gönderim ayrı kayıttır. Üst üste on başarısız teslim endpoint'i durdurur ve sahibi bilgilendirilir.
+
+### P3-T12b3c1 — Teslim geçmişi ve yeniden gönderme API'si
+- [x] Durum
+- Bağımlılık: P3-T12b3b
+- Referans: §2.11, `07 §5.1`, ADR 0403
+- Dosyalar: teslim yönetim rotaları, replay kayıt bağı ve PostgreSQL testleri
+- Kabul kriterleri: Uç noktanın teslimleri sayfalanır ve denemeler okunur. Aynı hedefe açıkça yeniden gönderme ayrı teslim oluşturur. Tekrar isteği idempotenttir ve tenant sınırı korunur.
+- Doğrulama: PostgreSQL testinde teslim ve deneme biçimleri, başka tenant kontrolü, eşzamanlı idempotent tekrar, işlenmekte olan teslim ve hedef değişikliği sınandı.
+
+### P3-T12b3c2 — Tekrarlanan kalıcı hatalarda uç noktayı durdur
+- [ ] Durum
+- Bağımlılık: P3-T12b3c1
+- Referans: §2.11, `07 §5.1`
+- Dosyalar: kalıcı hata serisi, otomatik durdurma olayı, kuruluş sahibi bildirimi
+- Kabul kriterleri: Art arda on nihai başarısızlık endpoint'i durdurur. Başarılı teslim seriyi sıfırlar. Sahibe kurulumun bildirim kanalı üzerinden bir durdurma bildirimi gider.
 
 ### P3-T12c — Webhook yönetim ekranı
 - [ ] Durum

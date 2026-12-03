@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, foreignKey, index, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
+import { bigint, check, foreignKey, index, integer, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
 import { core, tenantPolicy, timestamptz } from './common.js'
 import { tenants } from './identity.js'
 
@@ -43,6 +43,7 @@ export const webhookDeliveries = core.table('webhook_deliveries', {
   preparedPayload: text('prepared_payload'),
   nextAttemptAt: timestamptz('next_attempt_at').defaultNow(),
   enqueuedAt: timestamptz('enqueued_at'),
+  replayOf: text('replay_of'),
 }, table => [
   check('webhook_deliveries_id_check', sql`${table.id} ~ '^dlv_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('webhook_deliveries_event_id_check', sql`${table.eventId} ~ '^evt_[0-9A-HJKMNP-TV-Z]{26}$'`),
@@ -54,12 +55,14 @@ export const webhookDeliveries = core.table('webhook_deliveries', {
   check('webhook_deliveries_attempt_count_check', sql`${table.attemptCount} BETWEEN 0 AND 10`),
   check('webhook_deliveries_prepared_payload_check', sql`octet_length(${table.preparedPayload}) <= 1048576 AND jsonb_typeof(${table.preparedPayload}::jsonb) = 'object'`),
   check('webhook_delivery_retry_state', sql`(${table.status} IN ('pending', 'failed')) = (${table.nextAttemptAt} IS NOT NULL)`),
-  unique('webhook_deliveries_tenant_id_webhook_id_event_id_key').on(table.tenantId, table.webhookId, table.eventId),
+  uniqueIndex('webhook_deliveries_initial_event_idx').on(table.tenantId, table.webhookId, table.eventId).where(sql`${table.replayOf} IS NULL`),
   unique('webhook_deliveries_tenant_id_id_key').on(table.tenantId, table.id),
   foreignKey({ name: 'webhook_deliveries_endpoint_fkey', columns: [table.tenantId, table.webhookId],
     foreignColumns: [webhooks.tenantId, webhooks.id] }),
+  foreignKey({ name: 'webhook_deliveries_source_fkey', columns: [table.tenantId, table.replayOf], foreignColumns: [table.tenantId, table.id] }),
   index('webhook_deliveries_pending_idx').on(table.tenantId, table.createdAt, table.id).where(sql`${table.status} = 'pending'`),
   index('webhook_deliveries_due_idx').on(table.nextAttemptAt, table.id).where(sql`${table.status} IN ('pending', 'failed')`),
+  index('webhook_deliveries_endpoint_history_idx').on(table.tenantId, table.webhookId, table.id.desc()),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 

@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { newId } from '@wrongform/kernel'
 import type { EventConsumers, SqlExecutor, TransactionalEventHandler } from '@wrongform/kernel'
 import { webhookEventSchema, webhookIdSchema } from '../../api/schemas/webhooks.js'
+import { webhookTargetHash } from './target.js'
 
 type Event = Parameters<TransactionalEventHandler>[0]
 type EventType = v.infer<typeof webhookEventSchema>
@@ -78,13 +78,13 @@ export function registerWebhookPlanning(consumers: EventConsumers) {
     const endpoints = candidates.map(candidate => {
       const webhookId = webhookIdSchema.parse(candidate.id)
       const url = v.string().parse(candidate.url)
-      return { id: newId('dlv'), webhook_id: webhookId, target_hash: createHash('sha256').update(url).digest('hex') }
+      return { id: newId('dlv'), webhook_id: webhookId, target_hash: webhookTargetHash(url) }
     })
     await transaction.query(`
       INSERT INTO core.webhook_deliveries (id, tenant_id, webhook_id, event_id, event_type, form_id, target_hash, payload)
       SELECT p.id, $1, p.webhook_id, $2, $3, $4, p.target_hash, $5
       FROM jsonb_to_recordset($6::text::jsonb) AS p(id text, webhook_id text, target_hash text)
-      ON CONFLICT (tenant_id, webhook_id, event_id) DO NOTHING
+      ON CONFLICT (tenant_id, webhook_id, event_id) WHERE replay_of IS NULL DO NOTHING
     `, [event.tenantId, event.id, type, formId, payload, JSON.stringify(endpoints)])
   }, type => webhookEventSchema.safeParse(type).success)
 }

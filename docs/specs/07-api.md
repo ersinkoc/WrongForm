@@ -430,7 +430,7 @@ Tema kaydında `customCss` düzenlenebilir kaynak metnidir. Geçersiz CSS `422 v
 | `GET /api/v1/files/:id/url` | Formun çalışma alanında `submissions:read` — gönderi ekine beş dakikalık `{ url, expiresAt }`, isteğe bağlı `?disposition=inline` |
 | `GET/HEAD /files/:id?exp&sig` | İmzalı adres — güncel `clean` dosya, `GET` için tek `bytes` aralığı |
 | `POST /api/v1/gdpr-requests` | `gdpr:manage` — `{ kind, email }` |
-| `GET/POST/PATCH/DELETE /api/v1/webhooks`, `GET /webhooks/:id/deliveries`, `POST /deliveries/:id/redeliver` | `webhooks:manage` |
+| `GET/POST/PATCH/DELETE /api/v1/webhooks`, endpoint altındaki teslim geçmişi ve yeniden gönderme | `webhooks:manage` |
 | `GET/POST/PATCH/DELETE /api/v1/datasets`, `PUT /datasets/:id/rows` (CSV veya JSON) | `datasets:manage` |
 
 Yanıt listesi `filter`, `sort` ve `columns` sorgu parametrelerinde JSON alır. Formun başlığı, yanıt özeti, seçilen kolonların sınırlı önizleme değerleri, son kullanılan yayın alan kataloğu ve `nextCursor` ile döner. İmleç, form ve geçerli filtre ve sıralama bağlamındaki son yanıtı işaret eder. Bkz. [ADR 0372](../adr/0372-submission-inbox-pages.md).
@@ -538,12 +538,17 @@ Alıcı 10 sn içinde 2xx dönmelidir. Retry politikası event'lerle aynıdır (
 | `GET /api/v1/webhooks/{id}` | `webhooks:manage` — sır içermeyen endpoint ve `ETag` |
 | `PATCH /api/v1/webhooks/{id}` | `webhooks:manage` — güncel `If-Match` ile ad, URL, olaylar, formlar ve etkinlik durumunu günceller. |
 | `DELETE /api/v1/webhooks/{id}` | `webhooks:manage` — güncel `If-Match` ile endpoint'i geri alınabilir biçimde arşivler. |
+| `GET /api/v1/webhooks/{id}/deliveries` | `webhooks:manage` — en yeni teslimler önce, `limit` ve `cursor` |
+| `GET /api/v1/webhooks/{id}/deliveries/{deliveryId}` | `webhooks:manage` — teslim ve numara sırasındaki deneme özetleri |
+| `POST /api/v1/webhooks/{id}/deliveries/{deliveryId}/redeliver` | `webhooks:manage` — sonuçlanan teslim için `Idempotency-Key` destekli `202` |
 
 `formIds: null` tenant formlarının tamamını seçer. Yeni endpoint'in anahtarı yalnız oluşturma sonucunda ve aynı idempotent isteğin tekrarında döner. Arşivden geri açmak için `status: 'paused'` gönderilir. Etkinleştirme ayrı bir `status: 'active'` değişikliğidir. Bkz. [ADR 0396](../adr/0396-webhook-endpoint-settings.md).
 
 `form.published` olayı form, sürüm ve taslak revizyonunu taşır. Gönderi olaylarının gövdesi form kimliği ve olayına göre yayın sürümü, yanıt numarası, değişen durum, atama varlığı veya etiket sayısını taşır. Dosya olayları form kimliği bulunabiliyorsa onu, MIME türünü ve bayt sayısını taşır. Formla ilişkilendirilemeyen dosya olayları yalnız tenant genelinde abone olan endpoint'lere gider. Aktör kimlikleri ve ham yanıt değerleri gönderilmez. Bkz. [ADR 0397](../adr/0397-webhook-event-projection.md).
 
 Worker her denemede etkin endpoint, form kapsamı ve planlanan URL'yi yeniden doğrular. `webhook.beforeDeliver` imzalanan olayın izinli `data` alanlarını azaltabilir. İmzalanan zarf ve kalan veri değerleri sabittir. Aynı teslimde denemeler aynı gövdeyi ve yeni zaman damgasını kullanır. Bkz. [ADR 0401](../adr/0401-webhook-delivery-attempts.md).
+
+Yeniden gönderim ayrı teslim kimliği ve `replayOf` bağı alır. Endpoint aynı URL'de ve etkin olmalıdır. Önceki olay kimliği ve gönderimde kullanılmış gövde korunur. Geçmişte deneme durumu, süre ve zaman yer alır. Bkz. [ADR 0403](../adr/0403-webhook-delivery-history.md).
 
 ## 6. İzin kataloğu
 

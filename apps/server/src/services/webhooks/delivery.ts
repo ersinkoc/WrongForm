@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { eventEnvelopeSchema, eventRetryDelaysSeconds, startOutboxWorker, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SubscribeOutbox, TransactionalJobQueue, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
 import { webhookEventSchema, webhookIdSchema } from '../../api/schemas/webhooks.js'
+import { webhookTargetHash } from './target.js'
 
 const queueName = 'core.webhooks.deliver'
 const jsonObject = v.record(v.json<unknown>())
@@ -118,7 +118,7 @@ export class WebhookDeliveries {
       signal.throwIfAborted()
       if (!row) return 'stale'
       const plan = planSchema.parse(row)
-      if (!plan.available || createHash('sha256').update(plan.url).digest('hex') !== plan.targetHash) {
+      if (!plan.available || webhookTargetHash(plan.url) !== plan.targetHash) {
         await tx.query(`
           UPDATE core.webhook_deliveries SET status = 'cancelled', next_attempt_at = NULL, enqueued_at = NULL
           WHERE tenant_id = $1 AND id = $2
