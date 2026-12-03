@@ -1973,7 +1973,7 @@ interface ThemeTokens {
 - Doğrulama: Üç şablon testi, eklenti conformance, dağıtım imajı ve `pnpm verify --maxWorkers=2` (1996 başarılı, 221 isteğe bağlı test atlandı) geçti. Canlı düzenleyiciden iki blok ayrı eklendi. Taslak dört bilgi bileşeni ve işaretlenmemiş, isteğe bağlı bir rıza kutusu içerdi.
 
 ### P3-T18d — Adres denetiminde bağlı seçenekler
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T18d1, P3-T18d2
 - Referans: §2.17, `06 §11`, `07 §4.5`, ADR 0422
 - Kabul kriterleri: ABD eyalet seçimi ve TR il → ilçe ilişkisi yayımlanmış formda çalışır. Ülke veya il değiştiğinde artık geçerli olmayan seçim temizlenir.
@@ -1987,11 +1987,12 @@ interface ThemeTokens {
 - Doğrulama: Dört dosyada 11 hedef test, iki ülke eklentisinin conformance denetimi ve SDK API raporu geçti. `pnpm verify --maxWorkers=2` 1999 başarılı, 221 isteğe bağlı test atlandı.
 
 ### P3-T18d2 — Düzenleyici, mobil adres denetimi ve gönderim
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T18d1
 - Referans: `04 §4`, `06 §11`, `07 §4.5`, ADR 0422
 - Dosyalar: adres denetimi, düzenleyici ayarı ve tarayıcı testi, PostgreSQL gönderim denemesi
 - Kabul kriterleri: Yeni adres alanlarında seçenekler önerilir, düzenleyici eski alanlarda elle etkinleştirmeyi destekler. Klavyeyle il ve ilçe seçilir. İl değişince ilçe, ülke değişince önceki ülke bilgileri temizlenir. Gönderimde kod, ekranda etiket görünür.
+- Doğrulama: Chromium testi klavye seçimini, il/ülke değişikliğini ve okuma etiketlerini doğruladı. Gerçek düzenleyiciden açılan ayarla form yayımlandı. Mobilde California, Ankara, İstanbul ve Kadıköy seçildi. PostgreSQL üzerinde yanlış ilçeli cevap 422 ile reddedildi, geçerli cevap alındı. Üç tekrar ve axe taraması geçti. `pnpm verify --maxWorkers=2` 2000 başarılı, 221 isteğe bağlı test atlandı.
 
 ### P3-T18e — İsteğe bağlı uzak kimlik doğrulaması
 - [?] Durum

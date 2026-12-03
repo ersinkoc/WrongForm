@@ -66,7 +66,7 @@ function normalizeAddress(raw: unknown, props: AddressProps, data: FieldData | u
 const addressValue = addressSchema.meta({ examples: [{ country: 'TR', line1: 'Örnek Sokak 1', city: 'Kadıköy', region: 'İstanbul', postalCode: '34710' }] })
 export const addressField = defineFieldType<AddressProps, Address>({
   name: 'address', version: 1, kind: 'field', category: 'locale', icon: 'text', pii: true,
-  label: { en: 'Address', tr: 'Adres' }, propsSchema, defaultProps: { countries: [] },
+  label: { en: 'Address', tr: 'Adres' }, propsSchema, defaultProps: { countries: [], useAddressOptions: true },
   exprType: { kind: 'record', fields: { country: 'string', line1: 'string', line2: 'string', city: 'string', region: 'string', postalCode: 'string', extra: 'record' } },
   valueSchema: () => addressValue,
   normalize: normalizeAddress,

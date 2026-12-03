@@ -946,6 +946,7 @@
   "builder.currencyEmpty": "Eşleşen para birimi yok",
   "builder.property.defaultCountry": "Varsayılan ülke",
   "builder.property.countries": "Ek ülkeler",
+  "builder.property.useAddressOptions": "İl, ilçe ve eyaleti listeden seçtir",
   "builder.noPhoneDefault": "Otomatik",
   "builder.property.address-country.country": "Sabit ülke",
   "builder.property.address-country-list.countries": "İzin verilen adres ülkeleri",

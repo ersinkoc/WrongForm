@@ -946,6 +946,7 @@
   "builder.currencyEmpty": "No matching currencies",
   "builder.property.defaultCountry": "Default country",
   "builder.property.countries": "Additional countries",
+  "builder.property.useAddressOptions": "Select provinces, districts and states from lists",
   "builder.noPhoneDefault": "Automatic",
   "builder.property.address-country.country": "Fixed country",
   "builder.property.address-country-list.countries": "Allowed address countries",
