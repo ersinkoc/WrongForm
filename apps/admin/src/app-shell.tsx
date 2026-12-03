@@ -134,7 +134,7 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
       <Navigation pages={pages} pathname={pathname} />
       {platform && otherScope}
     </aside>
-    <section className={styles.application}>
+    <div className={styles.application}>
       <header className={styles.topbar}>
         <div className={styles.crumbs}>
           <Dialog.Root open={menuOpen} onOpenChange={setMenuOpen}>
@@ -175,6 +175,6 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
         <RequestError error={error} />
         {children}
       </main>
-    </section>
+    </div>
   </div>
 }

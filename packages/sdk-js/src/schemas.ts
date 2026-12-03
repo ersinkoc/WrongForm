@@ -25,6 +25,11 @@ export const tenantSchema = v.object({ id: v.string(), slug: v.string(), name: v
   settings: v.object({ locale: v.string(), timezone: v.string(), branding: v.object({ primary: v.string().nullable(), primaryContrast: v.string().nullable() }) }),
 })
 export const usageSchema = v.object({ usage: v.object({ members: v.number() }), limits: v.object({ members: v.number().nullable() }) })
+export const tenantSmtpSchema = v.strictObject({
+  mode: v.enum(['platform', 'tenant']), relay: v.string().nullable(), from: v.string().nullable(),
+  username: v.string().nullable(), hasPassword: v.boolean(),
+})
+export type TenantSmtpSettings = v.infer<typeof tenantSmtpSchema>
 const formStatus = v.enum(['draft', 'published', 'closed', 'archived'])
 export const formMetadata = v.object({
   id: v.string(), workspaceId: v.string(), title: v.string(), slug: v.string(), status: formStatus,

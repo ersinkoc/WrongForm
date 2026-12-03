@@ -1375,7 +1375,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL yetki, güncel revizyon, SMTPS zorunluluğu ve parolanın relay ile kullanıcı adına bağlanmasını sınadı. Tarayıcıdan gönderilen demo yanıtının alındı e-postası kuruluş adresiyle Mailpit'e ulaştı. Giriş ve davet e-postalarında platform adresi doğrulandı.
 
 ### P3-T11c — Form ve tenant bildirim ayarları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T11c1, P3-T11c2
 - Referans: §2.10, `04 §4`, `07 §4.6`
 - Kabul kriterleri: Formun bildirimleri ve izinli tenant SMTP ayarları klavyeyle düzenlenir. İlk kez açıldığında gönderim seçili değildir.
@@ -1389,11 +1389,12 @@ interface ThemeTokens {
 - Doğrulama: Chromium, yeni taslağı, alıcı tekilleştirmesini ve eşzamanlı değişikliği sınadı. Canlı editör 390 ve 1440 pikselde güncel ayarları gösterdi. Tarayıcıdan yayımlanan demo, bir alındı ve bir ekip e-postasını Mailpit'e iletti. Axe ihlali bulunmadı.
 
 ### P3-T11c2 — Kuruluş SMTP ayar ekranı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T11b
 - Referans: §2.10, `07 §4.6`, ADR 0389
 - Dosyalar: `apps/admin/src/pages/settings/*`, admin ayar gezintisi ve çevirileri, `packages/sdk-js/src/*`
 - Kabul kriterleri: `plugins:manage` yetkili kullanıcı platform veya kuruluş SMTP ayarını klavyeyle seçer. Parola arayüze geri dönmez. Eski revizyonla kaydetme güncel ayarın üzerine yazmaz.
+- Doğrulama: Chromium, klavye seçimini, parolanın kaydetme sonrası temizlenmesini ve revizyon çakışmasını sınadı. Canlı ekran 390 ve 1440 pikselde doğrulandı. Demo kuruluşu platform ayarına alınıp tekrar kendi Mailpit gönderenine geçirildi. Axe ihlali bulunmadı.
 
 ### P3-T11d — SMS kanalları
 - [ ] Durum

@@ -7,6 +7,7 @@ import type { Query } from '@wrongform/schema/query'
 import type { CreateSavedView, InboxActionDescriptor, InboxActionInput, PatchSavedView, SubmissionBulkUpdate } from '@wrongform/schema/inbox'
 import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
+import { tenantSmtpSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
 import { formMediaPageSchema, formMediaUploadSchema, privateFileLinkSchema } from './schemas.js'
@@ -23,6 +24,7 @@ interface BlockWrite {
 
 export type { RespondentBootstrap, RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, RespondentSubmissionReceipt, RespondentVerification, VerificationChannel } from './respondent-schemas.js'
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
+export type { TenantSmtpSettings } from './schemas.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
 export { modelPriceInputSchema, tenantAiSelectionSchema } from './schemas.js'
@@ -75,6 +77,9 @@ export interface WrongformClientOptions {
 }
 
 export interface Revision<T> { readonly value: T; readonly etag: string }
+export type TenantSmtpPatch =
+  | { readonly mode: 'platform' }
+  | { readonly mode: 'tenant'; readonly relay: string; readonly from: string; readonly username?: string; readonly password?: string }
 export interface TenantSettingsPatch {
   readonly name?: string
   readonly settings?: { readonly locale?: string; readonly timezone?: string; readonly branding?: { readonly primary?: string | null; readonly primaryContrast?: string | null } }
@@ -320,6 +325,8 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     tenant: (signal?: AbortSignal) => json(send('/tenant', 'GET', undefined, signal), tenantSchema),
     tenantRevision: (signal?: AbortSignal) => revision(send('/tenant', 'GET', undefined, signal), tenantSchema),
     updateTenant: (input: TenantSettingsPatch, etag: string) => update('/tenant', tenantSchema, input, etag),
+    tenantSmtpSettings: (signal?: AbortSignal) => revision(send('/tenant/notifications/smtp', 'GET', undefined, signal), tenantSmtpSchema),
+    updateTenantSmtpSettings: (input: TenantSmtpPatch, etag: string) => update('/tenant/notifications/smtp', tenantSmtpSchema, input, etag),
     usage: (signal?: AbortSignal) => json(send('/tenant/usage', 'GET', undefined, signal), usageSchema),
     builderCatalog: (workspaceId: string, signal?: AbortSignal) =>
       json(send(`/registry?${new URLSearchParams({ workspaceId })}`, 'GET', undefined, signal), builderCatalog),

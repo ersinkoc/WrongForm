@@ -424,6 +424,8 @@ Bildirim özeti `{ receipt, team }` döner. `receipt` tek teslim durumu veya `nu
 
 SMTP ayarı GET yanıtında `{ mode, relay, from, username, hasPassword }` ve `ETag` döner. PATCH güncel `If-Match` ile `{ mode: 'platform' }` veya `{ mode: 'tenant', relay, from, username?, password? }` kabul eder. Parola SMTP adresi ve kullanıcı adına bağlanır. Bkz. [ADR 0389](../adr/0389-tenant-smtp-routing.md).
 
+Kuruluşun Bildirimler sayfası platform ve kuruluş SMTP seçeneklerini gösterir. Kuruluş seçeneğinde sunucu, gönderen ve varsa kullanıcı adı girilir. Aynı sunucu ve kullanıcı için saklanan parola boş bırakıldığında yeniden kullanılır. Eski revizyonla kaydetme durumunda kullanıcı güncel ayarı yükleyebilir. Bir kaydetme veya yeniden yükleme sonrasında parola alanı boş açılır. Yönetim kabuğu, dil ve kuruluş seçimini belge başlığı bölgesinde sunar.
+
 Toplu işlem `formId`, `ids` veya `filter`, `action` ve `params` taşır. Durum, atama ve etiket güncellemeleri en çok 200 eşleşen yanıta tek işlemde uygulanır. Sonuç `matched` ve `updated` sayılarını döner. Bkz. [ADR 0377](../adr/0377-submission-bulk-metadata.md).
 
 Atanabilir üyeler uç noktası, formun çalışma alanında yanıt okuyabilen etkin üyelerin `id` ve `name` alanlarını listeler. İsteğe bağlı `q` ada göre arar, `limit` ve `cursor` sayfalar. Liste ile atama aynı uygunluk koşulunu kullanır. Bkz. [ADR 0382](../adr/0382-inbox-assignee-picker.md).
