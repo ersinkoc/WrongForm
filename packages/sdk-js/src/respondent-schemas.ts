@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import { dataKeySchema, formSchema, optionSchema } from '@wrongform/schema'
+import { privateFileLinkSchema } from './schemas.js'
 import type { JsonValue } from './schemas.js'
 
 const date = v.iso.datetime({ offset: true })
@@ -38,3 +39,23 @@ export const completedRespondentValidation = v.object({
 })
 
 export const respondentOptions = v.array(optionSchema).max(1_000)
+
+export interface RespondentSubmissionInput {
+  readonly values: Readonly<Record<string, JsonValue>>
+  readonly visitedPages: readonly string[]
+  readonly clientDurationMs: number
+  readonly honeypot?: string
+}
+
+const respondentSubmissionConfirmation = v.discriminatedUnion('kind', [
+  v.object({ kind: v.literal('message'), title: v.string(), body: v.string(), showEditLink: v.boolean(), showPdfDownload: v.boolean() }),
+  v.object({ kind: v.literal('redirect'), url: privateFileLinkSchema.shape.url }),
+])
+export const respondentSubmissionReceipt = v.object({
+  submissionId: v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  confirmation: respondentSubmissionConfirmation,
+  editToken: v.string().regex(/^[A-Za-z0-9_-]{43}$/u).exactOptional(),
+  pdfUrl: v.string().exactOptional(),
+})
+export type RespondentSubmissionReceipt = v.infer<typeof respondentSubmissionReceipt>

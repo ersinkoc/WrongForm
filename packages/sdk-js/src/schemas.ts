@@ -190,6 +190,12 @@ export const platformHealthSchema = v.strictObject({
   status: readiness, checks: v.strictObject({ postgres: readiness, migrations: readiness, criticalPlugins: readiness }),
 })
 export const problemSchema = v.object({ code: v.string(), requestId: v.string().optional() })
+const apiIssue = v.object({
+  code: v.string(), message: v.string(),
+  path: v.array(v.union([v.string(), v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)])),
+})
+export const problemIssuesSchema = v.object({ issues: v.array(apiIssue).max(1_000) })
+export type WrongformFieldIssue = v.infer<typeof apiIssue>
 
 const member = v.object({ id: v.string(), userId: v.string(), email: v.string(), name: v.string(), roleId: v.string(),
   status: v.enum(['active', 'invited']), createdAt: v.string() })

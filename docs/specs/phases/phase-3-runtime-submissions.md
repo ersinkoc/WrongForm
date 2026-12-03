@@ -1116,9 +1116,23 @@ interface ThemeTokens {
 
 ### P3-T07d — Formu gönderme ve onay ekranı
 - [ ] Durum
+- Bağımlılık: P3-T07d1, P3-T07d2
+- Referans: §2.3, §2.5, `07 §4.5`
+- Kabul kriterleri: Tek sayfa ve sihirbaz formu gönderilir. Sunucu alan hataları sürülen kontrole bağlanır. Onay veya güvenli yönlendirme uygulanır.
+
+### P3-T07d1 — Dolduran SDK'sında gönderim ve alan hatası
+- [x] Durum
 - Bağımlılık: P3-T07c
-- Referans: §2.5, `07 §4.5`
-- Kabul kriterleri: Mobil ve masaüstü dolduran, hatayı alanın yanında görür ve geçerli yanıtla onay ekranına ulaşır. İlk başarılı yanıtta numara, onay ve yapılandırılmış düzenleme token'ı alınabilir.
+- Referans: §2.5, `07 §4.5`, ADR 0368
+- Dosyalar: `packages/sdk-js/src/`
+- Kabul kriterleri: SDK doğru bearer, JSON ve idempotency başlığıyla gönderir. Onay biçimi doğrulanır. HTTP hata kodu, istek kimliği ve alan yolu korunur.
+
+### P3-T07d2 — Erişilebilir doldurma sonu ve onay görünümü
+- [ ] Durum
+- Bağımlılık: P3-T07d1
+- Referans: §2.3, §2.5, `00 §6`, ADR 0367
+- Dosyalar: `apps/runtime/src/`, renderer alan hatası yüzeyi, üretim tarayıcı testi
+- Kabul kriterleri: Tek sayfa ve sihirbaz formu klavyeyle gönderilir. Hatanın ilgili kontrolünde düzenleme devam eder. Başarılı onay ve bağlantı tekrarında sıra tekrar oluşmaz. Mobil ve masaüstü tarayıcı kontrolü geçer.
 
 ### P3-T07e — Kaydedilen yanıtın taslağı
 - [x] Durum

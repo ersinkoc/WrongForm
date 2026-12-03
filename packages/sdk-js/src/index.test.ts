@@ -252,3 +252,33 @@ test('requests a challenge for the pinned publication and keeps personal link to
   expect(headers.get('X-WF-Form-Version')).toBe(version)
   expect(personal).toMatchObject({ signal, credentials: 'omit', cache: 'no-store' })
 })
+
+test('submits the published form using its bearer and the original idempotency key', async () => {
+  const receipt = {
+    submissionId: 'sub_01ARZ3NDEKTSV4RRFFQ69G5FAV', number: 42,
+    confirmation: { kind: 'message', title: 'Response received', body: 'Thank you', showPdfDownload: false, showEditLink: false },
+  }
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(receipt))
+  const client = createRespondentClient({ fetch })
+  const values = { address: [{ city: 'Ankara' }] }
+  const input = { values, visitedPages: ['pg_01'], clientDurationMs: 1200, honeypot: '' }
+  const signal = new AbortController().signal
+  await expect(client.submit('rs_fixture', 'fixture-proof', input, 'first-attempt', signal)).resolves.toEqual(receipt)
+  const [url, options] = fetch.mock.calls[0] ?? []
+  expect(url).toBe('/api/public/v1/sessions/rs_fixture/submit')
+  expect(options).toMatchObject({ method: 'POST', credentials: 'omit', signal, body: JSON.stringify(input) })
+  const headers = new Headers(options?.headers)
+  expect(headers.get('Authorization')).toBe('Bearer fixture-proof')
+  expect(headers.get('Idempotency-Key')).toBe('first-attempt')
+  expect(headers.get('X-WF-CSRF')).toBeNull()
+})
+
+test('keeps the path and label of server issues on a rejected form response', async () => {
+  const issues = [{ code: 'core.required', message: 'A department is required', path: ['team', 0, 'department'] }]
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({
+    code: 'validation.failed', requestId: 'req_fixture', issues,
+  }, { status: 422 }))
+  const client = createRespondentClient({ fetch })
+  await expect(client.submit('rs_fixture', 'fixture-proof', { values: {}, visitedPages: [], clientDurationMs: 100 }, 'same-attempt'))
+    .rejects.toMatchObject({ status: 422, code: 'validation.failed', requestId: 'req_fixture', issues })
+})

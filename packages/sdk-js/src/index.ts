@@ -1,9 +1,9 @@
 import type { v } from '@oxog/vld'
-import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentVerification, startedRespondent } from './respondent-schemas.js'
-import type { RespondentDraft, RespondentProofChallenge, VerificationChannel } from './respondent-schemas.js'
+import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
+import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { checkStructural, formVersionDiffSchema, migrateSchema } from '@wrongform/schema'
 import type { BlockFragment, FormSchema, NodeId } from '@wrongform/schema'
-import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
+import { auditSchema, loginSchema, platformPlansSchema, platformPlanSchema, platformTenantsSchema, platformTenantSchema, pluginSchema, pluginsSchema, problemIssuesSchema, problemSchema, profileSchema, recoverySchema, tenantSchema, totpSchema, usageSchema, verifiedSchema } from './schemas.js'
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, ownerInvitationStatusSchema, setupStatusSchema, totpStatusSchema } from './schemas.js'
 import { platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
 import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
@@ -11,7 +11,7 @@ import { formMediaPageSchema, formMediaUploadSchema, privateFileLinkSchema } fro
 import { bulkFormLinksSchema, formLinkIssuedSchema, formLinkPageSchema, formLinkSchema } from './schemas.js'
 import { aiConnectionSchema, modelPricesSchema, tenantAiSettingsSchema } from './schemas.js'
 import type { FormLink, FormRestoreInput, ModelPriceInput, TenantAiSelection } from './schemas.js'
-import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
+import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant, WrongformFieldIssue } from './schemas.js'
 
 interface BlockWrite {
   readonly name: string
@@ -19,9 +19,9 @@ interface BlockWrite {
   readonly fragment: BlockFragment
 }
 
-export type { RespondentBootstrap, RespondentDraft, RespondentProofChallenge, RespondentVerification, VerificationChannel } from './respondent-schemas.js'
+export type { RespondentBootstrap, RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, RespondentSubmissionReceipt, RespondentVerification, VerificationChannel } from './respondent-schemas.js'
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
-export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant } from './schemas.js'
+export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
 export { modelPriceInputSchema, tenantAiSelectionSchema } from './schemas.js'
 export type { PlatformDelivery, PlatformPlugin, PlatformQueue } from './schemas.js'
@@ -40,7 +40,7 @@ export function readFormJson(source: string): FormSchema | undefined {
 }
 
 export class WrongformApiError extends Error {
-  constructor(readonly status: number, readonly code: string, readonly requestId?: string) {
+  constructor(readonly status: number, readonly code: string, readonly requestId?: string, readonly issues: readonly WrongformFieldIssue[] = []) {
     super(code)
     this.name = 'WrongformApiError'
   }
@@ -128,9 +128,11 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
       ...(signal && { signal }), ...(keepalive && { keepalive: true }), ...(body ? { body } : input && { body: JSON.stringify(input) }),
     })
     if (response.ok || response.status === acceptStatus) return response
-    const problem = problemSchema.safeParse(await response.json().catch(() => null))
+    const failure: unknown = await response.json().catch(() => null)
+    const problem = problemSchema.safeParse(failure)
+    const issues = problemIssuesSchema.safeParse(failure).data?.issues
     throw new WrongformApiError(response.status, problem.success ? problem.data.code : 'http.failed',
-      problem.success ? problem.data.requestId : undefined)
+      problem.success ? problem.data.requestId : undefined, issues)
   }
 }
 
@@ -206,6 +208,13 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     async setLocale(id: string, token: string, locale: string, signal?: AbortSignal) {
       const result = await send(session(id) + '/locale', 'PATCH', { locale }, signal, bearer(token))
       return respondentBootstrap.parse(await result.json())
+    },
+    async submit(id: string, token: string, input: RespondentSubmissionInput, key?: string, signal?: AbortSignal) {
+      const headers = { ...bearer(token).headers, ...(key && { 'Idempotency-Key': key }) }
+      const result = await send(session(id) + '/submit', 'POST', input, signal, { headers })
+      const parsed = respondentSubmissionReceipt.safeParse(await result.json().catch(() => null))
+      if (!parsed.success) throw new WrongformApiError(result.status, 'http.invalid_response')
+      return parsed.data
     },
     async saveDraft(id: string, token: string, draft: RespondentDraft, signal?: AbortSignal,
       { keepalive = false }: { readonly keepalive?: boolean } = {}) {
