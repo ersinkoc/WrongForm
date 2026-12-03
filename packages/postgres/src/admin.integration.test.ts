@@ -563,7 +563,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           expect(new URL(operator.url()).pathname).toBe('/admin/platform')
           await browserExpect(operator.getByText('Platform health', { exact: true })).toBeVisible()
           await browserExpect(operator.getByRole('link', { name: 'Organization', exact: true })).toHaveCount(0)
-          const accountDetails = operator.getByRole('button', { name: 'Account details', exact: true })
+          const accountDetails = operator.getByRole('button', { name: /operator@example\.test/u })
           await accountDetails.click()
           await browserExpect(operator.getByRole('dialog').getByText(/^usr_/u)).toBeVisible()
           await operator.keyboard.press('Escape')

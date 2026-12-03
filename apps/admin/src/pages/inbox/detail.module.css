@@ -1,0 +1,21 @@
+.drawer.drawer {
+  inset-block: 0;
+  inset-inline: auto 0;
+  grid-template-rows: auto 1fr;
+  align-content: start;
+  gap: var(--wf-space-3);
+  inline-size: min(42rem, 100%);
+  block-size: 100dvb;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  overscroll-behavior: contain;
+}
+
+@media (min-width: 40rem) {
+  .drawer.drawer {
+    border-start-start-radius: var(--wf-radius);
+    border-end-start-radius: var(--wf-radius);
+  }
+}

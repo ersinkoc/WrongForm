@@ -157,9 +157,9 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
             onValueChange={chooseTenant} options={profile.memberships.map(member => ({ value: member.tenantId, label: member.tenantName }))} />}</Field>}
         <LanguagePicker />
         <Popover.Root open={accountOpen} onOpenChange={setAccountOpen}>
-          <Popover.Trigger asChild><Button className={styles.account} variant="ghost" aria-label={t('navigation.accountDetails')}>
+          <Popover.Trigger asChild><Button className={styles.account} variant="ghost">
             <span className={styles.initials} aria-hidden="true">{initials}</span>
-            <span className={styles.accountText}><strong>{profile.user.name}</strong><span>{profile.user.email}</span></span>
+            <span className={styles.accountText}><strong>{profile.user.name}</strong>{' '}<span>{profile.user.email}</span></span>
           </Button></Popover.Trigger>
           <Popover.Content aria-label={t('navigation.accountDetails')} align="end" sideOffset={8} portalContainer={document.body}>
             <dl className={styles.profileDetails}>

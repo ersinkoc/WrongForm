@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { queryFieldSchema } from './query.js'
-import { formSchema, pluginIdSchema, textSchema } from './validators.js'
+import { formSchema, formSettingsSchema, pluginIdSchema, textSchema } from './validators.js'
 
 const formIdSchema = v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const versionIdSchema = v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -24,7 +24,7 @@ export const submissionListItemSchema = submissionSummarySchema.extend({
 })
 export const submissionsPageSchema = v.strictObject({
   items: v.array(submissionListItemSchema), nextCursor: v.string().nullable(), fields: v.array(submissionQueryFieldSchema),
-  form: v.strictObject({ id: formIdSchema, title: v.string() }),
+  form: v.strictObject({ id: formIdSchema, title: v.string(), statuses: formSettingsSchema.shape.statuses }),
 })
 
 

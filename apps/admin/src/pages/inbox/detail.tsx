@@ -1,0 +1,187 @@
+import { createPublishedRendererEngine, FormView } from '@wrongform/renderer'
+import type { FormViewProps } from '@wrongform/renderer'
+import type { FormSchema, SubmissionAttachment, SubmissionDetail, SubmissionListItem } from '@wrongform/sdk'
+import { Badge, Button, Dialog, Tabs } from '@wrongform/ui'
+import { useCallback, useMemo, useState } from 'react'
+import '@wrongform/renderer/styles.css'
+import { RequestError, useAction, useApi, useResource, useWorkspacePermission } from '../../api.js'
+import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
+import type { Message } from '../../i18n.js'
+import { loadPublicationModules } from '../forms/builder-modules.js'
+import styles from './detail.module.css'
+
+export function SubmissionDrawer({ item, onClose, onRestoreFocus }: {
+  readonly item: SubmissionListItem | undefined
+  readonly onClose: () => void
+  readonly onRestoreFocus: () => void
+}) {
+  const { t, locale } = useMessages()
+  return <Dialog.Root open={item !== undefined} onOpenChange={open => { if (!open) onClose() }}>
+    {item && <Dialog.Content className={styles.drawer} onCloseAutoFocus={event => {
+      event.preventDefault()
+      onRestoreFocus()
+    }}>
+      <header className="flex items-start justify-between gap-4 border-b border-(--wf-color-border)/55 px-5 py-5 sm:px-7">
+        <div className="grid min-w-0 gap-1">
+          <Dialog.Title>{t('inbox.row', { number: item.number })}</Dialog.Title>
+          <Dialog.Description>
+            {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.createdAt))}
+            {' · '}{t('forms.versionNumber', { version: item.version })}
+          </Dialog.Description>
+        </div>
+        <Dialog.Close asChild><Button variant="secondary">{t('inbox.close')}</Button></Dialog.Close>
+      </header>
+      <SubmissionContent key={item.id} id={item.id} />
+    </Dialog.Content>}
+  </Dialog.Root>
+}
+
+function SubmissionContent({ id }: { readonly id: string }) {
+  const { t } = useMessages()
+  const client = useApi()
+  const load = useCallback((signal: AbortSignal) => client.submission(id, null, signal), [client, id])
+  const [resource, reload] = useResource(load)
+  if (resource.kind === 'loading') return <p role="status" className="px-5">{t('app.loading')}</p>
+  if (resource.kind === 'error') return <div className="grid justify-items-start gap-3 px-5">
+    <RequestError error={resource.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
+  </div>
+  const detail = resource.value
+  return <Tabs.Root defaultValue="answers" className="min-w-0 px-5 pb-5 sm:px-7">
+    <Tabs.List aria-label={t('inbox.detailTabs')}>
+      <Tabs.Trigger value="answers">{t('inbox.answers')}</Tabs.Trigger>
+      <Tabs.Trigger value="files">{t('inbox.files')}</Tabs.Trigger>
+      <Tabs.Trigger value="events">{t('inbox.timeline')}</Tabs.Trigger>
+    </Tabs.List>
+    <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
+    <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
+    <Tabs.Content value="events"><Timeline detail={detail} /></Tabs.Content>
+  </Tabs.Root>
+}
+
+const readonlyUploads: FormViewProps['uploads'] = { async upload() { throw new Error('Stored responses are read only') } }
+const noDataSource: FormViewProps['dataSource'] = async () => []
+
+function SnapshotAnswers({ detail }: { readonly detail: SubmissionDetail }) {
+  const canReadForms = useWorkspacePermission('forms:read')
+  const { t } = useMessages()
+  const schema = detail.publication.schema
+  const load = useCallback((signal: AbortSignal) =>
+    canReadForms ? loadPublicationModules(signal, detail.formId, detail.publication.pluginLock) : Promise.resolve(null),
+  [canReadForms, detail])
+  const [modules] = useResource(load)
+  const locale = typeof detail.meta.locale === 'string' && schema.settings.locales.includes(detail.meta.locale)
+    ? detail.meta.locale : schema.settings.defaultLocale
+  const ready = modules.kind === 'ready' ? modules.value : null
+  const renderer = useMemo(() => ready ? createPublishedRendererEngine(schema, ready.engineRegistry, {
+    now: detail.createdAt, timezone: 'UTC', locale,
+  }, detail.values) : null, [detail.createdAt, detail.values, locale, ready, schema])
+  const messages = useMemo(() => createAdminI18n(languageOf(locale)), [locale])
+  const translate: FormViewProps['t'] = (key, parameters) => {
+    const values = Object.fromEntries(Object.entries(parameters ?? {}).flatMap(([name, value]) =>
+      typeof value === 'string' || typeof value === 'number' ? [[name, value] as const] : []))
+    return ready?.messages.get(locale)?.get(key) ?? messages.t(key as Message, values)
+  }
+  if (ready && renderer?.engine && !renderer.hasUnavailableFields) return <FormView mode="readonly" schema={schema}
+    engine={renderer.engine} registry={ready.fieldRegistry} pageIds={schema.pages.map(page => page.id)}
+    uploads={readonlyUploads} dataSource={noDataSource} locale={locale} t={translate} />
+  if (Object.keys(detail.values).length === 0) return <p className="text-sm text-(--wf-color-muted)">{t('inbox.noValues')}</p>
+  return <StoredValues values={detail.values} schema={schema} locale={locale} />
+}
+
+function StoredValues({ values, schema, locale }: {
+  readonly values: Readonly<Record<string, unknown>>
+  readonly schema: FormSchema
+  readonly locale: string
+}) {
+  const { t } = useMessages()
+  const labels = new Map<string, string>()
+  const pending = schema.pages.flatMap(page => page.children).toReversed()
+  const visited = new Set<string>()
+  for (;;) {
+    const id = pending.pop()
+    if (!id) break
+    if (visited.has(id)) continue
+    visited.add(id)
+    const node = schema.nodes[id]
+    if (!node) continue
+    if (node.kind === 'section') pending.push(...node.children.toReversed())
+    if ('key' in node && Object.hasOwn(values, node.key)) labels.set(node.key, node.label?.[locale] ?? node.label?.[schema.settings.defaultLocale] ?? node.key)
+  }
+  for (const key of Object.keys(values)) if (!labels.has(key)) labels.set(key, key)
+  return <dl className="m-0 grid gap-2">
+    {[...labels].map(([key, label]) => <div key={key} className="grid gap-1 rounded-xl border border-(--wf-color-border)/60 p-3">
+      <dt className="text-sm font-semibold wrap-anywhere">{label}</dt>
+      <dd className="m-0 text-sm wrap-anywhere whitespace-pre-wrap">
+        {displayValue(values[key], t('inbox.yes'), t('inbox.no'))}
+      </dd>
+    </div>)}
+  </dl>
+}
+
+function displayValue(value: unknown, yes: string, no: string): string {
+  if (value === undefined || value === null || value === '') return '—'
+  if (typeof value === 'boolean') return value ? yes : no
+  if (Array.isArray(value) && value.every(item => typeof item === 'string')) return value.join(', ')
+  return typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
+}
+
+const fileStatus = { clean: 'inbox.fileReady', quarantined: 'inbox.filePending', rejected: 'inbox.fileRejected' } as const
+
+function Attachments({ files }: { readonly files: readonly SubmissionAttachment[] }) {
+  const { t, locale } = useMessages()
+  const client = useApi()
+  const action = useAction()
+  const size = new Intl.NumberFormat(locale, { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 1 })
+  if (!files.length) return <p className="text-sm text-(--wf-color-muted)">{t('inbox.noFiles')}</p>
+  return <>
+    <ul className="m-0 grid list-none gap-2 p-0">
+      {files.map(file => <li key={file.fileId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--wf-color-border)/65 px-3 py-2.5">
+        <div className="min-w-0">
+          <p className="m-0 font-medium wrap-anywhere">{file.name}</p>
+          <p className="m-0 text-sm text-(--wf-color-muted)">{size.format(file.size / 1024)}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge tone={file.status === 'rejected' ? 'danger' : 'neutral'}>{t(fileStatus[file.status])}</Badge>
+          {file.status === 'clean' && <Button variant="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+            const grant = await client.submissionAttachmentLink(file.fileId)
+            const download = document.createElement('a')
+            download.href = grant.url
+            download.download = file.name
+            download.rel = 'noopener noreferrer'
+            download.click()
+          })}>{t('inbox.download')}</Button>}
+        </div>
+      </li>)}
+    </ul>
+    <RequestError error={action.error} />
+  </>
+}
+
+const eventLabels = { created: 'inbox.eventCreated', file_rejected: 'inbox.fileRejected', edited: 'inbox.eventEdited',
+  tagged: 'inbox.eventTagged', status_changed: 'inbox.eventStatus', note: 'inbox.eventNote', assigned: 'inbox.eventAssigned' } as const
+
+function Timeline({ detail }: { readonly detail: SubmissionDetail }) {
+  const { t, locale } = useMessages()
+  const client = useApi()
+  const action = useAction()
+  const [events, setEvents] = useState(detail.events)
+  const [cursor, setCursor] = useState(detail.nextEventCursor)
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  return <div className="grid gap-3">
+    {events.length > 0 ? <ol className="m-0 grid list-none gap-2 p-0">
+      {events.map(event => {
+        const label = Object.hasOwn(eventLabels, event.type) ? eventLabels[event.type as keyof typeof eventLabels] : undefined
+        return <li key={event.id} className="grid gap-1 rounded-xl border border-(--wf-color-border)/70 px-3 py-2.5">
+          <span className="font-medium">{label ? t(label) : event.type}</span>
+          <time className="text-sm text-(--wf-color-muted)" dateTime={event.createdAt}>{date.format(new Date(event.createdAt))}</time>
+        </li>
+      })}
+    </ol> : <p className="m-0 text-sm text-(--wf-color-muted)">{t('inbox.noEvents')}</p>}
+    <RequestError error={action.error} />
+    {cursor && <Button variant="secondary" className="justify-self-start" disabled={action.busy} onClick={() => void action.run(async () => {
+      const next = await client.submission(detail.id, cursor)
+      setEvents(previous => [...previous, ...next.events])
+      setCursor(next.nextEventCursor)
+    })}>{t('inbox.older')}</Button>}
+  </div>
+}

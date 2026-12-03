@@ -1218,10 +1218,12 @@ interface ThemeTokens {
 - Doğrulama: SDK ve PostgreSQL testleri ortak yanıt biçimini, tenant başlığını ve imzalı dosya okumasını kapsar.
 
 ### P3-T08e1b — Yanıt tablosu ve detay çekmecesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08e1a
 - Referans: §2.7, `00 §6`, ADR 0375
+- Dosyalar: `apps/admin/src/pages/inbox/*`, form gezinmesi, dil dosyaları ve tarayıcı doğrulaması
 - Kabul kriterleri: Formdan Yanıtlar sayfasına gidilir. Liste, yanıt değerleri, ekler ve geçmiş mobil ve masaüstünde klavyeyle okunabilir.
+- Doğrulama: Canlı önizleme 1440 ve 390 pikselde filtre, kolon, geçmiş ve klavye odağını geçti. Liste ve çekmecede Axe ihlali bulunmadı.
 
 ### P3-T08e2 — Filtre oluşturucu, görünümler ve toplu eylemler
 - [ ] Durum

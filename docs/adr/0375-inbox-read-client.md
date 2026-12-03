@@ -8,9 +8,9 @@ Yanıtlar formun yönetim sayfasından açılır. Yalnız yanıt okuma yetkisine
 
 ## Karar
 
-Liste ve ayrıntı sözleşmeleri ortak şema paketinden okunur. SDK tenant başlığını, JSON filtre seçimini ve imleci taşır. Liste form başlığını içerir. Ek içeriği var olan özel bağlantı ucundan alınır.
+Liste ve ayrıntı sözleşmeleri ortak şema paketinden okunur. SDK tenant başlığını, JSON filtre seçimini ve imleci taşır. Liste form başlığını ve geçerli yayının durum seçeneklerini içerir. Ek içeriği var olan özel bağlantı ucundan alınır.
 
-Arayüz masaüstünde sanal tabloyu, mobilde yanıt kartlarını kullanır. Detay çekmecesi gönderildiği yayının değerlerini, ekleri ve zaman çizelgesini gösterir. Yayın eklentileri erişilebildiğinde değerler salt okunur renderer içinde açılır. Sürüm eklentisi erişilemediğinde kaydedilmiş değerler yayın alan adlarıyla okunabilir.
+Arayüz masaüstünde sanal tabloyu, mobilde yanıt kartlarını kullanır. Detay çekmecesi gönderildiği yayının değerlerini, ekleri ve zaman çizelgesini gösterir. Yayın eklentileri erişilebildiğinde değerler salt okunur renderer içinde açılır. Sürüm eklentisi erişilemediğinde kaydedilmiş değerler yayın sırası ve alan adlarıyla okunabilir. Yönetim kabuğunun hesap düğmesi görünür hesap adı ve e-postayla adlandırılır.
 
 ## Sonuçlar
 

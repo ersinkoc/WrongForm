@@ -1,0 +1,226 @@
+import type { Cond, Query, QueryField, SubmissionListItem, SubmissionQueryField, SubmissionsPage } from '@wrongform/sdk'
+import { Badge, Button, Checkbox, EmptyState, Field, Popover, Select, Skeleton, Table } from '@wrongform/ui'
+import type { TableColumn } from '@wrongform/ui'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { RequestError, useActiveTenantId, useApi, useResource, useWorkspacePermission } from '../../api.js'
+import { useMessages } from '../../i18n.js'
+import type { Message } from '../../i18n.js'
+import { PageHeading } from '../../page-heading.js'
+import { formDetailsPath, formInboxPattern, formsPath, Link, matchPath, useRoute } from '../../router.js'
+import { SubmissionDrawer } from './detail.js'
+import styles from './list.module.css'
+
+const defaultColumns: QueryField[] = ['number', 'status', 'createdAt', 'respondentEmail']
+const allStatuses = '$all'
+const fieldLabels = {
+  number: 'inbox.number', status: 'inbox.status', createdAt: 'inbox.receivedAt', updatedAt: 'inbox.updatedAt',
+  respondentEmail: 'inbox.email', assignee: 'inbox.assignee', tags: 'inbox.tags', version: 'inbox.version',
+  'meta.locale': 'inbox.locale', 'meta.country': 'inbox.country', 'meta.device': 'inbox.device', 'meta.source': 'inbox.source',
+} as const satisfies Record<string, Message>
+
+export default function FormInbox() {
+  const { pathname } = useRoute()
+  const tenant = useActiveTenantId()
+  const id = matchPath(formInboxPattern, pathname)?.formId ?? ''
+  return <Inbox key={`${tenant}/${id}`} id={id} />
+}
+
+function Inbox({ id }: { readonly id: string }) {
+  const { t, locale } = useMessages()
+  const canReadForms = useWorkspacePermission('forms:read')
+  const [status, setStatus] = useState(allStatuses)
+  const [columns, setColumns] = useState<QueryField[]>(defaultColumns)
+  const [cursors, setCursors] = useState<(string | null)[]>([null])
+  const [catalog, setCatalog] = useState<Pick<SubmissionsPage, 'fields' | 'form'>>()
+  const [selected, setSelected] = useState<SubmissionListItem>()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const heading = useRef<HTMLDivElement>(null)
+  const cursor = cursors.at(-1) ?? null
+  const filter = useMemo<Cond | undefined>(() => status === allStatuses ? undefined : { field: 'status', op: 'eq', value: status }, [status])
+  const query = useMemo<Query>(() => ({ ...(filter && { filter }), columns }), [filter, columns])
+  const announce = useCallback((page: SubmissionsPage) => setCatalog({ fields: page.fields, form: page.form }), [])
+
+  function applyStatus(value: string) {
+    setStatus(value)
+    setCursors([null])
+  }
+  function toggleColumn(field: QueryField, checked: boolean) {
+    setColumns(current => checked ? [...current, field] : current.filter(item => item !== field))
+    setCursors([null])
+  }
+  function open(row: SubmissionListItem, button: HTMLButtonElement) {
+    trigger.current = button
+    setSelected(row)
+  }
+
+  return <section className="grid min-w-0 content-start gap-6">
+    <header className="grid min-w-0 gap-2.5 px-0.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-(--wf-color-muted)">
+        {canReadForms && <Link href={formsPath}>{t('navigation.forms')}</Link>}
+        {catalog && canReadForms && <span aria-hidden="true">/</span>}
+        {catalog && (canReadForms
+          ? <Link className="truncate" href={formDetailsPath(id)}>{catalog.form.title}</Link>
+          : <span className="truncate">{catalog.form.title}</span>)}
+      </div>
+      <div ref={heading} tabIndex={-1} className={styles.heading}><PageHeading>{t('inbox.title')}</PageHeading></div>
+    </header>
+    <div className={`${styles.surface} grid min-w-0 gap-4 p-4 sm:p-5`}>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="w-full max-w-52">
+          <Field label={t('inbox.status')}>{control => <Select triggerProps={control} value={status} onValueChange={applyStatus}
+            options={[{ value: allStatuses, label: t('inbox.all') }, ...(catalog?.form.statuses ?? []).map(({ key, label }) => ({
+              value: key, label: label[locale] || Object.values(label)[0] || key,
+            }))]} />}</Field>
+        </div>
+        {catalog && <ColumnMenu fields={catalog.fields} columns={columns} onChange={toggleColumn} />}
+      </div>
+      <ResponsePage key={JSON.stringify([query, cursor])} id={id} query={query} cursor={cursor} columns={columns} onLoaded={announce} onOpen={open}
+        onPrevious={cursors.length > 1 ? () => setCursors(current => current.slice(0, -1)) : undefined}
+        onNext={next => setCursors(current => [...current, next])} onClear={filter ? () => applyStatus(allStatuses) : undefined} />
+    </div>
+    <SubmissionDrawer item={selected} onClose={() => setSelected(undefined)} onRestoreFocus={() => {
+      if (trigger.current?.isConnected) trigger.current.focus()
+      else heading.current?.focus()
+    }} />
+  </section>
+}
+
+function useFieldLabel() {
+  const { t, locale } = useMessages()
+  return (field: QueryField, def?: SubmissionQueryField) => {
+    if (Object.hasOwn(fieldLabels, field)) return t(fieldLabels[field as keyof typeof fieldLabels])
+    if (def?.label) return def.label[locale] || Object.values(def.label)[0] || field
+    return field
+  }
+}
+
+function ColumnMenu({ fields, columns, onChange }: {
+  readonly fields: readonly SubmissionQueryField[]
+  readonly columns: readonly QueryField[]
+  readonly onChange: (field: QueryField, checked: boolean) => void
+}) {
+  const { t } = useMessages()
+  const label = useFieldLabel()
+  return <Popover.Root>
+    <Popover.Trigger asChild><Button variant="secondary">{t('inbox.columns')}</Button></Popover.Trigger>
+    <Popover.Content align="end" className="grid min-w-56 gap-2">
+      {fields.filter(({ field }) => field !== 'number').map(def => (
+        <label key={def.field} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-(--wf-color-background)">
+          <Checkbox checked={columns.includes(def.field)} onCheckedChange={value => onChange(def.field, value === true)} />
+          <span className="wrap-anywhere">{label(def.field, def)}</span>
+        </label>
+      ))}
+    </Popover.Content>
+  </Popover.Root>
+}
+
+type OpenRow = (item: SubmissionListItem, trigger: HTMLButtonElement) => void
+
+function ResponsePage({ id, query, cursor, columns, onLoaded, onOpen, onPrevious, onNext, onClear }: {
+  readonly id: string
+  readonly query: Query
+  readonly cursor: string | null
+  readonly columns: readonly QueryField[]
+  readonly onLoaded: (page: SubmissionsPage) => void
+  readonly onOpen: OpenRow
+  readonly onPrevious: (() => void) | undefined
+  readonly onNext: (cursor: string) => void
+  readonly onClear: (() => void) | undefined
+}) {
+  const { t, locale } = useMessages()
+  const client = useApi()
+  const label = useFieldLabel()
+  const load = useCallback((signal: AbortSignal) => client.submissions(id, query, cursor, signal), [client, id, query, cursor])
+  const [state, reload] = useResource(load)
+  const page = state.kind === 'ready' ? state.value : undefined
+  useEffect(() => { if (page) onLoaded(page) }, [onLoaded, page])
+  const date = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }), [locale])
+
+  function cell(row: SubmissionListItem, field: QueryField) {
+    switch (field) {
+      case 'number': return <RowLink row={row} open={onOpen} />
+      case 'status': return <Status status={row.status} statuses={page?.form.statuses ?? []} />
+      case 'createdAt':
+      case 'updatedAt': return <time dateTime={row[field]}>{date.format(new Date(row[field]))}</time>
+      case 'assignee': return row.assigneeId ?? '—'
+      case 'tags': return row.tags.join(', ') || '—'
+      case 'version': return row.version
+      case 'respondentEmail': return row.respondentEmail ?? '—'
+      case 'meta.locale': return row.meta.locale ?? '—'
+      case 'meta.country': return row.meta.country ?? '—'
+      case 'meta.device': return row.meta.device ?? '—'
+      case 'meta.source': return row.meta.source ?? '—'
+      default: return row.truncatedColumns.includes(field)
+        ? <Button variant="ghost" onClick={event => onOpen(row, event.currentTarget)}>{t('inbox.openValue')}</Button>
+        : shortValue(row.cells[field])
+    }
+  }
+
+  if (state.kind === 'loading') return <div role="status" aria-label={t('app.loading')} className="grid gap-3">
+    {Array.from({ length: 5 }, (_, index) => <Skeleton className="h-12 w-full rounded-lg" key={index} />)}
+  </div>
+  if (state.kind === 'error') return <div className="grid justify-items-start gap-3">
+    <RequestError error={state.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
+  </div>
+  const { items, fields, nextCursor } = state.value
+  const active = ['number' as const, ...columns.filter(field => field !== 'number' && fields.some(def => def.field === field))]
+  const tableColumns: TableColumn<SubmissionListItem>[] = active.map(id => ({
+    id, header: label(id, fields.find(def => def.field === id)), cell: row => cell(row, id),
+    ...(id === 'number' && { rowHeader: true, width: '8rem' }),
+    ...(id === 'status' && { width: '9rem' }),
+    ...((id === 'createdAt' || id === 'updatedAt') && { width: '12rem' }),
+  }))
+  return <>
+    {items.length > 0 ? <>
+      <div className="hidden min-w-0 sm:block">
+        <Table className={styles.results ?? ''} label={t('inbox.title')} rows={items} columns={tableColumns} getRowKey={row => row.id}
+          virtual={{ height: Math.min(544, (items.length + 1) * 52), rowHeight: 52 }} />
+      </div>
+      <ul className="m-0 grid list-none gap-2 p-0 sm:hidden" aria-label={t('inbox.title')}>
+        {items.map(row => <li key={row.id} className="grid gap-2 rounded-xl border border-(--wf-color-border)/70 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <RowLink row={row} open={onOpen} /><Status status={row.status} statuses={page?.form.statuses ?? []} />
+          </div>
+          <dl className="m-0 grid gap-1 text-sm">
+            {active.filter(field => field !== 'number' && field !== 'status').map(field => (
+              <div key={field} className="flex min-w-0 flex-wrap justify-between gap-x-3">
+                <dt className="text-(--wf-color-muted)">{label(field, fields.find(def => def.field === field))}</dt>
+                <dd className="m-0 min-w-0 wrap-anywhere">{cell(row, field)}</dd>
+              </div>
+            ))}
+          </dl>
+        </li>)}
+      </ul>
+    </> : <EmptyState title={t(onClear ? 'inbox.noMatches' : 'inbox.empty')}
+      action={onClear && <Button variant="secondary" onClick={onClear}>{t('inbox.clear')}</Button>} />}
+    {(onPrevious || nextCursor || items.length > 0) && <footer className="flex flex-wrap items-center justify-between gap-2">
+      <p className="m-0 text-sm text-(--wf-color-muted)">{t('inbox.pageCount', { count: items.length })}</p>
+      {(onPrevious || nextCursor) && <nav className="flex gap-2" aria-label={t('inbox.pages')}>
+        <Button variant="secondary" disabled={!onPrevious} onClick={onPrevious}>{t('inbox.previous')}</Button>
+        <Button variant="secondary" disabled={!nextCursor} onClick={() => { if (nextCursor) onNext(nextCursor) }}>{t('inbox.next')}</Button>
+      </nav>}
+    </footer>}
+  </>
+}
+
+function RowLink({ row, open }: { readonly row: SubmissionListItem; readonly open: OpenRow }) {
+  const { t } = useMessages()
+  return <Button variant="ghost" className="font-semibold" onClick={event => open(row, event.currentTarget)}>{t('inbox.row', { number: row.number })}</Button>
+}
+
+function Status({ status, statuses }: { readonly status: string; readonly statuses: SubmissionsPage['form']['statuses'] }) {
+  const { t, locale } = useMessages()
+  const definition = statuses.find(item => item.key === status)
+  return <Badge className={status === 'new' ? styles.newStatus : undefined} tone={definition?.final ? 'success' : 'neutral'}>
+    {definition?.label[locale] || Object.values(definition?.label ?? {})[0] || (status === 'new' ? t('inbox.new') : status)}
+  </Badge>
+}
+
+function shortValue(value: unknown): string {
+  if (value === undefined || value === null || value === '') return '—'
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (Array.isArray(value)) return value.map(shortValue).join(', ') || '—'
+  if (typeof value === 'object' && 'name' in value && typeof value.name === 'string') return value.name
+  return JSON.stringify(value)
+}

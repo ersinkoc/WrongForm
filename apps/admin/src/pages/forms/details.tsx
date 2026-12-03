@@ -6,7 +6,7 @@ import { RequestError, useAction, useApi, useResource, useWorkspacePermission } 
 import styles from '../../app.module.css'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { formBuilderPath, formDetailsPath, formDetailsPattern, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
+import { formBuilderPath, formDetailsPath, formDetailsPattern, formInboxPath, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { CreateFormDialog } from './create-dialog.js'
 import { FormShareDialog } from './share-dialog.js'
 import { FormStatusBadge } from './status.js'
@@ -36,6 +36,7 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
   const client = useApi()
   const [record, setRecord] = useState(initial)
   const { value: form, etag } = record
+  const canReadResponses = useWorkspacePermission('submissions:read', form.workspaceId)
   const canEdit = useWorkspacePermission('forms:edit', form.workspaceId)
   const canArchive = useWorkspacePermission('forms:delete', form.workspaceId)
   const canCreate = useWorkspacePermission('forms:create')
@@ -67,6 +68,8 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
       <a href={formBuilderPath(form.id)} className={`${styles.primaryLink} ms-auto rounded-lg px-4 py-2 font-semibold`}>
         {t(canEdit ? 'builder.open' : 'builder.view')}
       </a>
+      {canReadResponses && <Link href={formInboxPath(form.id)}
+        className="rounded-lg border border-(--wf-color-border) px-3 py-2 text-sm font-semibold">{t('inbox.title')}</Link>}
       {canManageLinks && <FormShareDialog form={form} />}
       {canCreate && <CreateFormDialog duplicate={form} onCreated={setCopy} />}
     </div>

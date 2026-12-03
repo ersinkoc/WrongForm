@@ -1,0 +1,39 @@
+.heading {
+  outline: none;
+}
+
+.heading h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+  letter-spacing: -.035em;
+  line-height: 1.1;
+}
+
+.surface {
+  border: 1px solid color-mix(in srgb, var(--wf-color-border) 48%, transparent);
+  border-radius: var(--wf-radius-large);
+  background: var(--wf-color-surface);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--wf-color-text) 5%, transparent);
+}
+
+.results.results {
+  border: 0;
+  border-radius: var(--wf-radius);
+}
+
+.results thead {
+  background: color-mix(in srgb, var(--wf-color-primary) 5%, var(--wf-color-surface));
+}
+
+.results :is(th, td) > div {
+  border-block-end-color: color-mix(in srgb, var(--wf-color-border) 40%, transparent);
+}
+
+.results tbody > tr:hover {
+  background: color-mix(in srgb, var(--wf-color-primary) 3%, var(--wf-color-surface));
+}
+
+.newStatus.newStatus {
+  background: color-mix(in srgb, var(--wf-color-primary) 9%, var(--wf-color-surface));
+  color: var(--wf-color-primary);
+}

@@ -290,7 +290,7 @@ test('reads tenant-scoped inbox pages with JSON filters and a separate event cur
   const when = '2026-03-16T12:15:00Z'
   const summary = { id, formId, versionId, version: 1, number: 2, status: 'new', createdAt: when, updatedAt: when,
     assigneeId: null, tags: [], respondentEmail: null }
-  const listing = { form: { id: formId, title: 'Requests' }, fields: [{ field: 'status', kind: 'text' }], nextCursor: null,
+  const listing = { form: { id: formId, title: 'Requests', statuses: [] }, fields: [{ field: 'status', kind: 'text' }], nextCursor: null,
     items: [{ ...summary, meta: { locale: 'en', country: null, device: null, source: 'web' }, cells: {}, truncatedColumns: [] }] }
   const detail = { ...summary, meta: { source: 'web' }, values: { title: 'Request' }, files: [], events: [],
     nextEventCursor: null, publication: { id: versionId, version: 1, schema: emptySchema('en'), pluginLock: {} } }

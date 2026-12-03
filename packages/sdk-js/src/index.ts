@@ -370,6 +370,9 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { submissionDetailSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(resource('/submissions', id), eventsCursor), 'GET', undefined, signal), submissionDetailSchema)
     },
+    submissionAttachmentLink(fileId: string, signal?: AbortSignal) {
+      return json(send(`${resource('/files', fileId)}/url`, 'GET', undefined, signal), privateFileLinkSchema)
+    },
     submissionAttachment(fileId: string, signal?: AbortSignal) {
       const path = `${resource('/files', fileId)}/url?disposition=inline`
       return openPrivateFile(send(path, 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)

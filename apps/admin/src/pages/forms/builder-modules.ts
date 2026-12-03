@@ -27,17 +27,22 @@ export function loadBuilderModules(signal: AbortSignal, formId: string, tenantId
   return loadRuntimeModules(signal, formBuilderPath(formId))
 }
 
+export function loadPublicationModules(signal: AbortSignal, formId: string, pluginLock: Readonly<Record<string, string>>) {
+  return loadRuntimeModules(signal, formBuilderPath(formId), pluginLock)
+}
+
 export function loadTemplatePreviewModules(signal: AbortSignal) {
   return loadRuntimeModules(signal, formsPath)
 }
 
-async function loadRuntimeModules(signal: AbortSignal, pathname?: string) {
+async function loadRuntimeModules(signal: AbortSignal, pathname?: string, pluginLock?: Readonly<Record<string, string>>) {
   const page = await moduleDocument(signal, pathname)
   const contents = page.querySelector('script[type="importmap"]')?.textContent ?? '{"imports":{}}'
   const { imports } = importMap.parse(JSON.parse(contents))
   const entries = Object.entries(imports).flatMap(([specifier, url]) => {
     const pluginId = runtimeName.exec(specifier)?.[1]
     if (!pluginId || !runtimeUrl.test(url)) return []
+    if (pluginLock && (!Object.hasOwn(pluginLock, pluginId) || pluginLock[pluginId] !== url.split('/')[3])) return []
     const module = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : pathname ? url : specifier
     return [{ pluginId, specifier: module }]
   })

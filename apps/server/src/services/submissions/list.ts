@@ -55,7 +55,7 @@ function requestQuery(search: URLSearchParams): Query {
 }
 
 async function currentCatalog(tx: SqlExecutor, kernel: InboxKernel, tenantId: string, formId: string, versionId: string | null) {
-  if (!versionId) return submissionQueryFields(undefined, new Map())
+  if (!versionId) return { catalog: submissionQueryFields(undefined, new Map()), statuses: [] }
   const [stored] = await tx.query(`
     SELECT fv.schema, fv.plugin_lock AS "pluginLock" FROM core.form_versions fv
     WHERE fv.tenant_id = $1 AND fv.form_id = $2 AND fv.id = $3
@@ -68,7 +68,10 @@ async function currentCatalog(tx: SqlExecutor, kernel: InboxKernel, tenantId: st
     const installed = candidates.get(id)
     return installed && installed.version === version && kernel.isCurrentPlugin?.(id, installed.candidate) ? [id] : []
   }))
-  return submissionQueryFields(migrated.data, engineFields(enabledFields(kernel.registries, available)))
+  return {
+    catalog: submissionQueryFields(migrated.data, engineFields(enabledFields(kernel.registries, available))),
+    statuses: migrated.data.settings.statuses,
+  }
 }
 
 function positionAfter(order: Compiled['orderKeys']) {
@@ -153,12 +156,12 @@ export function createSubmissionListRoute(kernel: InboxKernel): HttpRoute {
         const hash = canonicalJsonHash({ filter: query.filter ?? null, sort: query.sort ?? [], version: form.currentVersionId })
         const collection = `submissions/${id}/${hash.slice(0, 32)}`
         const { limit, after } = pagination(request, collection, submissionIdSchema)
-        const catalog = await currentCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId)
+        const { catalog, statuses } = await currentCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId)
         const rows = await readPage(tx, { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }, { query, catalog, after, limit })
         const fields = [...catalog].map(([field, column]) => ({
           field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }),
         }))
-        return { ...page(collection, rows, limit), fields, form: { id: form.id, title: form.title } }
+        return { ...page(collection, rows, limit), fields, form: { id: form.id, title: form.title, statuses } }
       })
       return jsonResponse(submissionsPageSchema.parse(result), 200, { 'Cache-Control': 'no-store' })
     },

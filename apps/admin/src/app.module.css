@@ -201,7 +201,14 @@
     padding: 1rem;
     border-radius: 0;
   }
-  .accountText { display: none; }
+  .accountText {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 @media (max-width: 35rem) {
   .topbar { gap: .5rem; align-items: end; }
