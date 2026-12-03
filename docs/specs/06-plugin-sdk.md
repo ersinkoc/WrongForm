@@ -628,6 +628,8 @@ Alan tanımı `pluginDependencies(props, fieldData)` ile kullandığı etkin kat
 
 ## 12. Örnek: `locale-tr` sunucu girişi
 
+`locale-tr/tckn` ve `locale-tr/vkn` kişisel veri işaretli metin alanlarıdır. Çevresindeki boşluk kesilir, baştaki sıfırı olan VKN bir metin olarak korunur. TCKN ilk hanesi sıfır olmayan 11 ASCII rakam ve iki kontrol hanesi, VKN 10 ASCII rakam ve bir kontrol hanesi ister. `tr.isValidTckn` ve `tr.isValidVkn` aynı yerel kontrolleri WFX’e açar. `locale-tr/tr-iban` kuralı Türkiye için 26 karakterli ulusal yapıyı ve MOD97-10 kontrolünü uygular. Bu katkılar ağ erişimi olmadan çalışır. Dağıtım paketi eklentiyi önceden kurar. Yeni organizasyonlarda varsayılan olarak etkinleşir, mevcut organizasyonlar Eklentiler sayfasından etkinleştirebilir. Bkz. [ADR 0418](../adr/0418-turkish-number-validation.md).
+
 ```ts
 import { defineServer } from '@wrongform/plugin-sdk'
 import { tcknField, vknField, trIbanValidator, isValidTckn, kvkkConsentBlock } from './shared'

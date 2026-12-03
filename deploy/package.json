@@ -20,6 +20,7 @@
     "@wrongform/plugin-core-functions": "workspace:*",
     "@wrongform/plugin-core-validators": "workspace:*",
     "@wrongform/plugin-locale-en": "workspace:*",
+    "@wrongform/plugin-locale-tr": "workspace:*",
     "@wrongform/plugin-notify-sms-netgsm": "workspace:*",
     "@wrongform/plugin-notify-sms-twilio": "workspace:*",
     "@wrongform/plugin-notify-smtp": "workspace:*",

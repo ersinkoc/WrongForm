@@ -1949,11 +1949,12 @@ interface ThemeTokens {
 - Kabul kriterleri: Ulusal numara biçimleri kaynaklarıyla paketlenir. Yerel eklenti kendi ülkesinin varsayılanını geçersiz kılabilir.
 
 ### P3-T18b1 — Türk kimlik, vergi ve IBAN biçimleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T16
-- Referans: §2.17, `06 §12`
+- Referans: §2.17, `06 §12`, ADR 0418
 - Dosyalar: `plugins/locale-tr` çekirdek alan ve doğrulama katkıları
 - Kabul kriterleri: TCKN ve VKN yerel biçim ve kontrol basamağıyla doğrulanır. TR IBAN ülke biçimine uyar. WFX fonksiyonları tarayıcı ve sunucuda aynı sonucu verir.
+- Doğrulama: Dört hedefli biçim ve checksum testi, eklenti conformance, gerçek PostgreSQL organizasyon kurulumu ve `pnpm verify --maxWorkers=2` (1990 başarılı, 221 isteğe bağlı test atlandı) geçti.
 
 ### P3-T18b2 — Türk adresi, telefon ve il/ilçe verisi
 - [ ] Durum

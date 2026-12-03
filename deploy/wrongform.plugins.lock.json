@@ -79,6 +79,12 @@
       "trust": "core",
       "permissions": []
     },
+    "locale-tr": {
+      "package": "@wrongform/plugin-locale-tr",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "notify-sms-netgsm": {
       "package": "@wrongform/plugin-notify-sms-netgsm",
       "version": "0.1.0",
