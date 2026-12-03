@@ -21,6 +21,11 @@ const verificationCode = v.strictObject({ code: v.string().regex(/^[0-9]{6}$/u) 
 const linkMessage = v.strictObject({ url: linkSchema })
 const invitation = v.strictObject({ url: linkSchema, tenantName: v.string().min(1) })
 const formLink = v.strictObject({ url: linkSchema, formTitle: v.string().min(1) })
+const preparedEmail = v.strictObject({
+  subject: v.string().min(1).max(512).refine(value => !/[\r\n\0]/u.test(value), 'Expected a single-line subject.'),
+  text: v.string().min(1).max(131_072),
+  html: v.string().min(1).max(524_288),
+})
 
 function escapeHtml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -36,6 +41,9 @@ function emailContent(subject: string, intro: string, action: string, url: strin
 }
 
 function render(message: NotifyMessage<string>) {
+  if (message.template === 'form-receipt' || message.template === 'form-team') {
+    return preparedEmail.parse(message.content)
+  }
   const turkish = message.locale.toLowerCase().split('-')[0] === 'tr'
   if (message.template === 'magic-link') {
     const { url } = linkMessage.parse(message.data)

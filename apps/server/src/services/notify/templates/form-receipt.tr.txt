@@ -1,0 +1,4 @@
+{{ brand }}
+
+{{ formTitle }} formuna verdiğiniz yanıtı aldık.
+Yanıt numarası: {{ number }}

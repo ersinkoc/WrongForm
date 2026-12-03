@@ -1,0 +1,5 @@
+{{ brand }}
+
+{{ formTitle }} formuna #{{ number }} numaralı yanıt geldi.
+
+Yanıtları aç: {{ inboxUrl }}

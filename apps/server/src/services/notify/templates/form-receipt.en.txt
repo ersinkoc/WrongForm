@@ -1,0 +1,4 @@
+{{ brand }}
+
+We received your response to {{ formTitle }}.
+Response number: {{ number }}

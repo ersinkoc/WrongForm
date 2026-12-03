@@ -133,6 +133,7 @@ export interface NotifyMessage<Recipient = unknown> {
   readonly data: Readonly<Record<string, unknown>>
   readonly to: Recipient
   readonly attachments?: readonly { readonly fileId: string }[]
+  readonly content?: { readonly subject: string; readonly text: string; readonly html: string }
 }
 
 export interface NotifyResult {

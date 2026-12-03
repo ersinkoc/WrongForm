@@ -1319,11 +1319,56 @@ interface ThemeTokens {
 
 ### P3-T11 — Bildirimler
 - [ ] Durum
-- Bağımlılık: P3-T07
+- Bağımlılık: P3-T11a, P3-T11b, P3-T11c, P3-T11d
 - Referans: §2.10
 - Dosyalar: `apps/server/src/services/notify/*`, `plugins/notify-smtp` (tam), `plugins/notify-sms-twilio`, `plugins/notify-sms-netgsm`
 - İş: kanal registry'si, şablon motoru, marka, tenant SMTP, form bildirimleri (alındı ve ekip), teslim kayıtları ve hata yönetimi.
 - Kabul kriterleri: Mailpit üzerinden alındı e-postasının doğru dilde ve markalı geldiği E2E; SMS sağlayıcıları sahte HTTP sunucusuyla test edilir.
+
+### P3-T11a — Alındı ve ekip e-postası şablonları
+- [x] Durum
+- Bağımlılık: P3-T07
+- Referans: §2.10, `06 §9`, ADR 0385
+- Dosyalar: `apps/server/src/services/notify/*`, bildirim SDK sözleşmesi ve `plugins/notify-smtp`
+- Kabul kriterleri: Türkçe ve İngilizce konu, düz metin ve HTML şablonları markayla hazırlanır. Kullanıcı metni güvenli biçimde işlenir. SMTP kanalı hazırlanmış e-postayı veri kaybetmeden taşır.
+- Doğrulama: Şablon ve SMTP testleri dil, marka, kaçış ve konu satırını sınadı. Derlenmiş sunucu dağıtımından Türkçe şablon çalıştırıldı.
+
+### P3-T11b — Form bildirimlerinin kuyruk ve teslimi
+- [ ] Durum
+- Bağımlılık: P3-T11b1, P3-T11b2, P3-T11b3
+- Referans: §2.10, `04 §4`, `06 §6`
+- Kabul kriterleri: Başarılı gönderim yayımlanmış ayarlara göre alıcıları çözer. Teslim durumu izlenir. Tenant SMTP ayarı platform ayarını ezer. Alındı ve ekip e-postaları Mailpit'te doğrulanır.
+
+### P3-T11b1 — Başarılı gönderimin alındı e-postası
+- [ ] Durum
+- Bağımlılık: P3-T11a
+- Referans: §2.10, `04 §4`, `06 §6`, ADR 0386
+- Dosyalar: `apps/server/src/services/notify/*`, sunucu bileşimi, teslim entegrasyon testleri
+- Kabul kriterleri: Yalnız yayında etkin ve geçerli bir alıcısı olan gönderimden markalı alındı e-postası oluşur. Alıcı doğrulaması ve hassas alan sınırı korunur. Başarılı teslim tekrar çalıştırıldığında çoğalmaz ve Mailpit üzerinden doğrulanır.
+
+### P3-T11b2 — Ekip alıcıları ve bağımsız teslimler
+- [ ] Durum
+- Bağımlılık: P3-T11b1
+- Referans: §2.10, `04 §4`, `06 §6`
+- Kabul kriterleri: Kullanıcı, rol ve adres seçenekleri etkin tenant kapsamında çözülür. Tek alıcı hatası başarılı teslimi tekrar göndermez. Teslim kaydı yetkili kullanıcıya görünür.
+
+### P3-T11b3 — Tenant SMTP sağlayıcısı
+- [ ] Durum
+- Bağımlılık: P3-T11b1
+- Referans: §2.10, `06 §9`
+- Kabul kriterleri: Tenant SMTP ayarı kendi tenantının form bildirimlerinde platform ayarını ezer. Bağlantı bilgisi ve sırlar ayrılır.
+
+### P3-T11c — Form ve tenant bildirim ayarları
+- [ ] Durum
+- Bağımlılık: P3-T11b
+- Referans: §2.10, `04 §4`
+- Kabul kriterleri: Formun bildirimleri ve izinli tenant SMTP ayarları klavyeyle düzenlenir. İlk kez açıldığında gönderim seçili değildir.
+
+### P3-T11d — SMS kanalları
+- [ ] Durum
+- Bağımlılık: P3-T11b
+- Referans: §2.10, `06 §9`
+- Kabul kriterleri: Twilio ve Netgsm kanalları sahte HTTP sunucusuyla doğrulanır. Sağlayıcı ayarları ve teslim hataları kayıt altına alınır.
 
 ### P3-T12 — Webhook'lar
 - [ ] Durum

@@ -86,3 +86,15 @@ test('renders a localized contact code including its leading zero', async () => 
     html: '<p>Formdaki iletişim adresinizi doğrulamak için bu kodu kullanın.</p><p><strong>042802</strong></p>',
   })
 })
+
+test('passes prepared form email content to SMTP and requires a single-line subject', async () => {
+  vi.clearAllMocks()
+  const config = { url: 'smtp://mail.example.test', from: 'sender@example.test' }
+  const context = { tenantId: 'tnt_fixture', signal: new AbortController().signal }
+  const content = { subject: 'Yanıtınız alındı', text: 'Yanıt numarası: 3', html: '<p>Yanıt numarası: 3</p>' }
+  const message = { template: 'form-receipt', locale: 'tr-TR', data: {}, to: 'recipient@example.test', content }
+  await expect(smtpChannel.send({ ...message, content: { ...content, subject: 'Satır\r\nBaşlık' } }, config, context)).rejects.toThrow()
+  expect(failure.send).not.toHaveBeenCalled()
+  await expect(smtpChannel.send(message, config, context)).rejects.toThrow()
+  expect(failure.send).toHaveBeenCalledExactlyOnceWith({ from: config.from, to: message.to, ...content })
+})
