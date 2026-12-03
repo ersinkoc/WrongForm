@@ -1379,7 +1379,7 @@ interface ThemeTokens {
 - Kabul kriterleri: Yetkili kullanıcı seçili kapsamı ve kolonları dışa aktarır. Repeat stratejisi, özel dosya bağlantısı, ilerleme, teslim bildirimi ve zamanlama gerçek PostgreSQL ile sınanır.
 
 ### P3-T10c1 — Form şemasından dışa aktarma tablosu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c1a, P3-T10c1b
 - Referans: §2.9, `06 §7`
 - Kabul kriterleri: Yayımlanmış şemadan kararlı kolonlar çıkar. Alan eklentilerinin katkıları, tarih biçimleri ve repeat tablo stratejileri korunur.
@@ -1393,7 +1393,7 @@ interface ThemeTokens {
 - Doğrulama: Yedi hedefli test, paket uygunluğu ve paketlenmiş sunucu katkıları geçti. `pnpm verify --maxWorkers=2` 2024 başarılı, 223 isteğe bağlı test atlandı.
 
 ### P3-T10c1b — Sürüm uyumlu kolon ve repeat eşlemesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c1b1, P3-T10c1b2
 - Referans: §2.9, `04 §5`, `06 §7`
 - Dosyalar: `apps/server/src/services/exports/*`
@@ -1408,17 +1408,39 @@ interface ThemeTokens {
 - Doğrulama: Üç hedefli test kolon sırasını, tarih biçimini, eski anahtarı, yeni düğümü ve hassas alanı sınadı. `pnpm verify --maxWorkers=2` 2027 başarılı, 223 isteğe bağlı test atlandı.
 
 ### P3-T10c1b2 — Repeat öğelerinden satır ve ek tablo üret
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T10c1b1
 - Referans: §2.9, `04 §5`, ADR 0434
 - Dosyalar: `apps/server/src/services/exports/*`, repeat çıktı testleri
 - Kabul kriterleri: Yanıt kimliği ve öğe sırası korunur. Repeat öğeleri ana satır grubu veya ayrı tablo olarak yazılır. Boş, kardeş ve iç içe repeat alanları sınanır.
+- Doğrulama: Beş yayın ve tablo testi geçti. Düzenlenmiş repeat anahtarına rağmen eski öğeler paketlenmiş XLSX ve ZIP çıktılarında kendi yanıt kimlikleriyle okundu. `pnpm verify --maxWorkers=2` 2029 başarılı, 223 isteğe bağlı test atlandı.
 
 ### P3-T10c2 — Export işi, HTTP ve yönetim kontrolleri
 - [ ] Durum
-- Bağımlılık: P3-T08, P3-T10c1
+- Bağımlılık: P3-T10c2a, P3-T10c2b, P3-T10c2c
 - Referans: §2.9, `03`, `07 §4.6`
 - Kabul kriterleri: Yetkili iş sayfalı okur, özel dosyaya yazar, ilerlemeyi ve hazır durumu kullanıcıya gösterir. Gerçek yetki, izolasyon ve tekrar koşulları sınanır.
+
+### P3-T10c2a — Tenant kapsamlı export kayıtları
+- [ ] Durum
+- Bağımlılık: P3-T10c1
+- Referans: §2.9, `03 §2, §6`, ADR 0435
+- Dosyalar: çekirdek migration, eş Drizzle şeması ve PostgreSQL RLS doğrulaması
+- Kabul kriterleri: Export iş kaydı form yayınını ve özel dosyayı tenant kapsamında bağlar. Durumla ilgisiz alanlar birlikte kaydedilemez. İki kuruluşun export kayıtları uygulama rolünde birbirine kapalıdır.
+
+### P3-T10c2b — Yanıt seçimi ve özel çıktı işi
+- [ ] Durum
+- Bağımlılık: P3-T10c2a, P3-T08e1a
+- Referans: §2.9, `06 §6`, `07 §4.6`
+- Dosyalar: `apps/server/src/services/exports/*`, iş kaydı ve PostgreSQL senaryoları
+- Kabul kriterleri: İş, güncel yetkiyle seçilen yanıtları 1.000 satırlık sayfalarda okur. Export eklentisi çıktı dosyasını özel depoya taşır. Eşzamanlı ve tekrarlanan iş aynı yetkili sonuçla kapanır.
+
+### P3-T10c2c — Export uçları, bildirim ve gelen kutusu denetimleri
+- [ ] Durum
+- Bağımlılık: P3-T10c2b, P3-T08e2a, P3-T08e2b
+- Referans: §2.9, `07 §4.6`
+- Dosyalar: API, JS SDK, yönetim kontrolleri ve tarayıcı senaryosu
+- Kabul kriterleri: Kullanıcı filtre veya seçili yanıtlarla çıktıyı ister, sonucu takip eder ve güncel yetkiyle özel dosyayı alır. Hazır olduğunda bildirim görür.
 
 ### P3-T10c3 — Zamanlanmış export ve çıktı yaşam döngüsü
 - [ ] Durum

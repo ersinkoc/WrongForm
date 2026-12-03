@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportRow, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, MagicLinkIdentity, NotifyFacade, PluginLogger, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
+import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, MagicLinkIdentity, NotifyFacade, PluginLogger, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import type { MigrationResult } from './db/migrate.js'
@@ -32,7 +32,7 @@ import type { SecretKeyRing } from './security/secrets.js'
 import { ServiceRegistry } from './services/registry.js'
 
 export * from './ids.js'
-export type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportRow, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, StorageDriver }
+export type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, StorageDriver }
 export { createJsonLogWriter } from './logging/json-log-writer.js'
 export * from './errors.js'
 export * from './config/schema.js'
@@ -67,7 +67,6 @@ export * from './events/local.js'
 export * from './jobs/queue.js'
 export * from './jobs/definition.js'
 export * from './jobs/plugin-jobs.js'
-export type { ExportColumn, ExportRow }
 export * from './security/secrets.js'
 export * from './identity/sessions.js'
 export { accountProfileSchema } from './identity/account-profile.js'

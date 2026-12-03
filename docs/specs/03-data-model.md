@@ -432,9 +432,15 @@ core.dataset_search (
   FOREIGN KEY (tenant_id, dataset_id, version, row_key) REFERENCES core.dataset_rows (tenant_id, dataset_id, version, row_key)
 )
 core.exports (
-  id text PK, tenant_id text NOT NULL, form_id text NOT NULL, format text NOT NULL,
-  query jsonb NOT NULL, status text NOT NULL, file_id text, schedule jsonb,
-  requested_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
+  id text PK, tenant_id text NOT NULL, form_id text NOT NULL, form_version_id text NOT NULL,
+  format text NOT NULL, locale text NOT NULL, query jsonb NOT NULL, latest_number bigint NOT NULL,
+  requested_by text NOT NULL, requested_by_kind text NOT NULL,
+  status text NOT NULL DEFAULT 'queued', attempt_id text, processed_count bigint NOT NULL DEFAULT 0,
+  file_id text, row_count bigint, failure_code text,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz,
+  UNIQUE (tenant_id, id),
+  FOREIGN KEY (tenant_id, form_id, form_version_id) REFERENCES core.form_versions (tenant_id, form_id, id),
+  FOREIGN KEY (tenant_id, file_id) REFERENCES core.files (tenant_id, id)
 )
 core.webhooks (
   id text PK, tenant_id text NOT NULL, name text NOT NULL, url text NOT NULL,
@@ -475,6 +481,8 @@ Teslim geçmişi, `core.webhook_delivery_attempts` içinde tenant, teslim ve den
 Geçici aktarım nesnesinde `uploads.id`, yayımlanabilir özel dosya nesnesinde `files.id` kullanılır. Geçici nesne anahtarı aynı tenant ve tarih yolundan türetilir. Dolduran iptali `files.status` alanında kayıtlıdır ve fiziksel yaşam döngüsünden ayrıdır. Bkz. [ADR 0340](../adr/0340-respondent-tus-transfer.md).
 
 Tamamlanmış aktarımda `staged_deleted_at`, doğrulanmış kalıcı kopyası bulunan geçici nesnenin kaldırılmasını kaydeder. Bkz. [ADR 0342](../adr/0342-private-upload-retention.md).
+
+Export satırında sorgu, yayın sürümü, biçim, locale ve başlatan `user` veya `apiKey` kimliği ilk yazımda sabitlenir. `latest_number` seçimin üst yanıt numarasıdır. `queued` iş deneme almadan bekler, `running` bir `attempt_id` taşır. `processed_count` işlenen kaynak yanıtları ilerleme için tutar. `ready` aynı tenant'ın dosyasını ve çıktı satır sayısını, `failed` hata kodunu taşır. Yalnız tamamlanmış işte `completed_at` doldurulur. Uygulama rolü yalnız durum ve çıktı kolonlarını günceller. Bkz. [ADR 0435](../adr/0435-tenant-export-job-records.md).
 
 ## 7. Belgeler (Faz 4)
 

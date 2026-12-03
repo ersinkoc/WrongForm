@@ -1,8 +1,8 @@
 import { v } from '@oxog/vld'
 import { nodesInScope } from '@wrongform/builder-core'
-import type { FieldNode, FormSchema } from '@wrongform/builder-core'
+import type { FieldNode, FormSchema, Node, NodeId } from '@wrongform/builder-core'
 import type { QueryField } from '@wrongform/builder-core/query'
-import { textSchema, WfError } from '@wrongform/kernel'
+import { resolveText, textSchema, WfError } from '@wrongform/kernel'
 import type { ExportColumn, ExportRow } from '@wrongform/kernel'
 import type { submissionSummarySchema } from '../../api/schemas/submissions.js'
 import type { enabledFields } from '../builder-catalog/contributions.js'
@@ -33,11 +33,28 @@ interface PublicationField {
   readonly read: (value: unknown) => readonly Cell[]
 }
 
-type Publication = ReadonlyMap<FieldNode['id'], PublicationField>
+type PublicationFields = ReadonlyMap<FieldNode['id'], PublicationField>
+type RepeatNode = Extract<Node, { readonly kind: 'repeat' }>
+
+export interface ExportRepeat {
+  readonly node: RepeatNode
+  readonly path: readonly string[]
+  readonly name: string
+  readonly fields: PublicationFields
+}
+
+interface ProjectionSource {
+  readonly fields: PublicationFields
+  readonly repeats?: ReadonlyMap<RepeatNode['id'], ExportRepeat>
+}
+
+export interface ExportPublication extends ProjectionSource {
+  readonly repeats: ReadonlyMap<RepeatNode['id'], ExportRepeat>
+}
 
 interface ColumnGroup {
   readonly columns: readonly ExportColumn[]
-  readonly read: (row: ExportSubmission, publication: Publication) => readonly Cell[]
+  readonly read: (row: ExportSubmission, publication: ProjectionSource) => readonly Cell[]
 }
 
 interface Projection {
@@ -89,20 +106,32 @@ function publicationField(node: FieldNode, definition: Definition | undefined, l
   }
 }
 
-export function compileExportPublication(schema: FormSchema, definitions: readonly Definition[], locale: string): Publication {
+export function compileExportPublication(schema: FormSchema, definitions: readonly Definition[], locale: string): ExportPublication {
   const fields = new Map(definitions.map(definition => [definition.entry.fullName, definition]))
-  const publication = new Map<FieldNode['id'], PublicationField>()
-  for (const node of nodesInScope(schema.nodes, schema.pages.flatMap(page => page.children))) {
-    if (node.kind === 'field' && !node.sensitive) publication.set(node.id, publicationField(node, fields.get(node.type), locale))
+  const repeats = new Map<RepeatNode['id'], ExportRepeat>()
+  function scope(roots: readonly NodeId[], ancestors: readonly RepeatNode[], result: Map<FieldNode['id'], PublicationField>) {
+    for (const node of nodesInScope(schema.nodes, roots)) {
+      if (node.kind === 'field' && !node.sensitive) result.set(node.id, publicationField(node, fields.get(node.type), locale))
+      if (node.kind !== 'repeat') continue
+      const path = [...ancestors, node]
+      const repeated = new Map<FieldNode['id'], PublicationField>()
+      repeats.set(node.id, {
+        node, fields: repeated, path: path.map(part => part.key),
+        name: path.map(part => resolveText(part.label ?? {}, locale, schema.settings.defaultLocale) || part.key).join(' / '),
+      })
+      scope(node.children, path, repeated)
+    }
   }
-  return publication
+  const main = new Map<FieldNode['id'], PublicationField>()
+  scope(schema.pages.flatMap(page => page.children), [], main)
+  return { fields: main, repeats }
 }
 
 function fieldGroup(field: PublicationField): ColumnGroup {
   return {
     columns: field.columns,
     read({ values }, publication) {
-      const original = publication.get(field.node.id)
+      const original = publication.fields.get(field.node.id)
       if (!original || original.node.type !== field.node.type) return []
       const key = original.node.key
       const result = original.read(Object.hasOwn(values, key) ? values[key] : undefined)
@@ -112,9 +141,23 @@ function fieldGroup(field: PublicationField): ColumnGroup {
   }
 }
 
-export function createExportProjection(publication: Publication, selected?: readonly QueryField[]): Projection {
-  const fields = [...publication.values()].map(field => [`values.${field.node.key}`, fieldGroup(field)] as const)
-  const available = new Map<string, ColumnGroup>([...metadataGroups, ...fields])
+function repeatCountGroup(repeat: ExportRepeat): readonly [string, ColumnGroup] {
+  const key = `values.${repeat.node.key}.$count`
+  return [key, {
+    columns: [{ key, label: { en: `${repeat.name} count`, tr: `${repeat.name} sayısı` } }],
+    read({ values }, publication) {
+      const original = publication.repeats?.get(repeat.node.id)
+      const key = original?.path.length === 1 ? original.node.key : undefined
+      const items = key && Object.hasOwn(values, key) ? values[key] : undefined
+      return [Array.isArray(items) ? items.length : 0]
+    },
+  }]
+}
+
+export function createExportProjection(publication: ProjectionSource, selected?: readonly QueryField[]): Projection {
+  const fields = [...publication.fields.values()].map(field => [`values.${field.node.key}`, fieldGroup(field)] as const)
+  const repeats = [...(publication.repeats?.values() ?? [])].filter(repeat => repeat.path.length === 1).map(repeatCountGroup)
+  const available = new Map<string, ColumnGroup>([...metadataGroups, ...fields, ...repeats])
   const keys = selected ?? [...defaultMetadata, ...fields.map(([key]) => key)]
   const groups = keys.map(key => {
     const group = available.get(key)
@@ -124,7 +167,7 @@ export function createExportProjection(publication: Publication, selected?: read
   return { groups, columns: groups.flatMap(group => group.columns) }
 }
 
-export function projectExportRow(projection: Projection, original: Publication, row: ExportSubmission): ExportRow {
+export function projectExportRow(projection: Projection, original: ProjectionSource, row: ExportSubmission): ExportRow {
   return Object.fromEntries(projection.groups.flatMap(group => {
     const cells = group.read(row, original)
     return group.columns.map(({ key }, index) => [key, cells[index] ?? null])
