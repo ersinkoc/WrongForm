@@ -5,28 +5,37 @@ import { respondentBootstrapSchema, runtimePresentationSchema } from '../../api/
 import type { RespondentDraft, RespondentVerified } from '../../api/schemas/respondent.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { pluginBundleUrl } from '../../http/import-map.js'
+import { assignedThemeMedia } from '../themes/assigned-media.js'
 import { sanitizeThemeCss } from '../themes/css-sanitizer.js'
 import type { PreparedRespondent } from './session-start.js'
 import { verifiedFieldValues } from './verification-fields.js'
 
 export async function respondentPresentation(database: DatabasePools, tenantId: string, formId: string) {
-  const [row] = await database.withTenant(tenantId, tx => tx.query(`
-    SELECT t.settings, theme.tokens, theme.custom_css
-    FROM core.forms f
-    JOIN core.tenants t ON t.id = f.tenant_id AND t.status = 'active'
-    LEFT JOIN core.themes theme ON theme.tenant_id = f.tenant_id AND theme.id = f.theme_id
-    WHERE f.tenant_id = $1 AND f.id = $2 AND f.deleted_at IS NULL
-  `, [tenantId, formId]))
-  if (!row) throw new WfError('forms.not_found', 'The form was not found')
+  const { row, images } = await database.withTenant(tenantId, async tx => {
+    const [row] = await tx.query(`
+      SELECT t.settings, theme.id AS theme_id, theme.tokens, theme.custom_css
+      FROM core.forms f
+      JOIN core.tenants t ON t.id = f.tenant_id AND t.status = 'active'
+      LEFT JOIN core.themes theme ON theme.tenant_id = f.tenant_id AND theme.id = f.theme_id
+      WHERE f.tenant_id = $1 AND f.id = $2 AND f.deleted_at IS NULL
+    `, [tenantId, formId])
+    if (!row) throw new WfError('forms.not_found', 'The form was not found')
+    const images = typeof row.theme_id === 'string' ? await assignedThemeMedia(tx, tenantId, formId, { themeId: row.theme_id }) : []
+    return { row, images }
+  })
   const { timezone, branding } = storedTenantSettings.parse(row.settings)
   const { primary, primaryContrast } = branding
   const tokens = row.tokens === null ? {} : v.record(v.json<unknown>()).parse(row.tokens)
   const theme: Record<string, unknown> = { ...(primary && { primary }), ...(primaryContrast && { primaryContrast }), ...tokens }
   delete theme.customCss
+  delete theme.media
   if (typeof row.custom_css === 'string') {
     const scoped = sanitizeThemeCss(row.custom_css)
     if (scoped.success && scoped.css) theme.customCss = scoped.css
   }
+  const logoFileId = images.find(image => image.logo)?.id
+  const backgroundFileId = images.find(image => image.background)?.id
+  if (logoFileId || backgroundFileId) theme.media = { ...(logoFileId && { logoFileId }), ...(backgroundFileId && { backgroundFileId }) }
   return { theme, timezone }
 }
 
@@ -65,6 +74,8 @@ export async function createRespondentBootstrap({ link, form, session }: Prepare
   if (!presentation.success) return bootstrap
   const presentedTheme = { ...presentation.data.theme }
   delete presentedTheme.customCss
+  delete presentedTheme.media
   if (typeof theme.customCss === 'string') presentedTheme.customCss = theme.customCss
+  if (theme.media !== undefined) presentedTheme.media = theme.media
   return { ...bootstrap, theme: presentedTheme, messages: presentation.data.messages }
 }

@@ -1572,7 +1572,7 @@ interface ThemeTokens {
 - Doğrulama: Node testleri yapısal sözdizimini, zararlı bildirimleri ve UTF-8 sınırını sınadı. Chromium'da çevredeki düğme ve token'lar form CSS'inden etkilenmedi.
 
 ### P3-T13b — Tema kayıtları ve forma atama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T13b1, P3-T13b2
 - Referans: §2.12, `03 §5`
 - Dosyalar: tema tabloları, tema API'si ve runtime tema bileşimi
@@ -1587,7 +1587,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL ve Chromium ile tek sayfa ve adımlı formlar sınandı. Geçerli stil nonce taşıdı. Belge başlığı, önceki palet ve geçersiz CSS senaryosu doğrulandı.
 
 ### P3-T13b2 — Tema CRUD ve forma atama
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T13b2a, P3-T13b2b
 - Referans: §2.12, `03 §5`
 - Dosyalar: tema yönetim API'si, form atama yolu, gerekli migration ve PostgreSQL testleri
@@ -1602,7 +1602,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL çağrıları yetki, RLS, CSS önizlemesi, oluşturma tekrarı, eski revizyon ve arşivden dönmeyi sınadı.
 
 ### P3-T13b2b — Forma tema seçimi ve tema görselleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T13b2b1, P3-T13b2b2
 - Referans: §2.12, `03 §5`, ADR 0400
 - Dosyalar: form tema seçimi, güvenli logo ve arka plan erişimi, PostgreSQL testleri
@@ -1617,7 +1617,7 @@ interface ThemeTokens {
 - Doğrulama: Form düzenleyicisinin tema yönetim izni olmadan atama yapabildiği, tenant dışı ve arşivli tema atamasının engellendiği ve sürümün korunduğu PostgreSQL testinde doğrulandı.
 
 ### P3-T13b2b2 — Logo ve arka plan dosyaları
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T13b2b2a, P3-T13b2b2b
 - Referans: §2.12, `03 §5`, ADR 0400
 - Dosyalar: tema görseli yükleme, doğrulama ve imzalı runtime erişimi
@@ -1632,11 +1632,12 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL yerel depolama, metadata temizliği, idempotent yükleme, karantina, imzalı önizleme ve tema sahipliği senaryolarını sınadı. Mevcut form medyası testleri geçti.
 
 ### P3-T13b2b2b — Doldurma belgesinde güvenli tema görselleri
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T13b2b2a
 - Referans: §2.12, `07 §4.5`, ADR 0405
 - Dosyalar: tema bootstrap sunumu, dolduran medya yetkisi ve tarayıcı çizimi
 - Kabul kriterleri: Dolduran oturumu, formun atanmış temasındaki logo ve arka planı gösterir. Başka tema veya ilişkisiz dosyaya erişim yoktur. Tema değişince eski görsel güncellenir.
+- Doğrulama: Chromium seçilmiş logoyu ve arka planı imzalı medya yolundan çizdi. Aynı temadaki başka bir dosya için oturum isteği 404 aldı. Özel form medyası testleri geçti.
 
 ### P3-T13c — Tema editörü ve canlı önizleme
 - [ ] Durum

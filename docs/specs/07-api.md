@@ -389,6 +389,8 @@ Doğrulama isteği yayımlanmış üst düzey alan için e-posta adresi veya E.1
 
 Atanmış temanın geçerli `custom_css` kaydı bootstrap yanıtında `theme.customCss` olarak taşınır. Runtime, form kapsamına alınmış stili belgenin CSP nonce değeriyle uygular. Tema CSS'i veritabanındaki atanmış tema kaydından gelir. Bkz. [ADR 0398](../adr/0398-published-form-theme-css.md).
 
+Atanmış temanın seçilmiş ve temiz görselleri bootstrap yanıtında `theme.media.logoFileId` ve `theme.media.backgroundFileId` alanlarıyla iletilir. Mevcut oturum medyası yolu yalnız atanmış temanın bu dosyalarına imzalı bağlantı verebilir. Tema medyası değiştiğinde yeni form açılışı atamayı yeniden okur. Bkz. [ADR 0405](../adr/0405-private-theme-media.md).
+
 Telefon başlangıcı için kurulumun SMS kanalı gerekir. Sağlayıcı isteği kabul ettiğinde `204` döner. Sağlayıcı isteği reddederse başlangıç `503` döner ve o denemenin kodu kapatılır. Kullanıcı tamamlanmamış doğrulamayı mevcut gönderim kotası içinde yeniden başlatabilir. Bkz. [ADR 0391](../adr/0391-sms-notification-channels.md).
 
 #### 4.5.1 Kuruluş temaları

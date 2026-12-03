@@ -19,10 +19,11 @@ export function authoredMediaId(node: Node): string | undefined {
   }
 }
 
-export function FormMediaView({ id, load, edit, t, children }: {
+export function FormMediaView({ id, load, edit, quiet, t, children }: {
   readonly id: string
   readonly load: LoadFormMedia
   readonly edit: boolean
+  readonly quiet?: boolean
   readonly t: FormViewProps['t']
   readonly children: (blob: Blob) => ReactNode
 }) {
@@ -39,6 +40,7 @@ export function FormMediaView({ id, load, edit, t, children }: {
   }, [id, load, attempt])
   const result = preview?.load === load ? preview.result : undefined
   if (result instanceof Blob) return children(result)
+  if (quiet) return null
   return <div className={styles.unavailable} role="status">
     <p>{t(result === 'error' ? 'form.contentImageUnavailable' : 'form.previewLoading')}</p>
     {!edit && result === 'error' && <Button variant="secondary" onClick={() => { setPreview(undefined); retry(value => value + 1) }}>

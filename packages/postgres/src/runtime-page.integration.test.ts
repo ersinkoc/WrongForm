@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -6,7 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import {
-  createHttpApp, createPluginAssets, createRespondentDataSourceRoute, createRespondentDraftRoute, createRespondentLocaleRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentVerificationRoutes,
+  createFileAccessRoutes, createHttpApp, createLocalStorage, createPluginAssets, createRespondentDataSourceRoute, createRespondentDraftRoute,
+  createRespondentLocaleRoute, createRespondentMediaRoute, createRespondentRemoteValidatorRoute, createRespondentResumeRoutes, createRespondentStartRoute, createRespondentVerificationRoutes,
   createRuntimeLinkRoutes, createRuntimeResumeRoutes, loadBrowserAssets, loadRuntimeSpa, startServer,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -87,6 +89,28 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     await publish(older)
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-runtime-fields-'))
     try {
+      const storage = { name: 'local', driver: createLocalStorage(join(directory, 'files')) }
+      const logoId = newId('fil')
+      const backgroundId = newId('fil')
+      const unused = newId('fil')
+      if (mode === 'single') {
+        const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
+        for (const id of [logoId, backgroundId, unused]) {
+          const storageKey = `t/${tenantId}/2026/12/${id}`
+          await storage.driver.put(storageKey, new ReadableStream<Uint8Array>({ start(controller) {
+            controller.enqueue(png)
+            controller.close()
+          } }), { size: png.length, mime: 'image/png' })
+          await pool.query(`
+            INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
+            VALUES ($1,$2,'local',$3,'theme.png','image/png',$4,$5,'clean','theme',$6)
+          `, [id, tenantId, storageKey, png.length, createHash('sha256').update(png).digest('hex'), themeId])
+        }
+        await pool.query(`
+          UPDATE core.themes SET logo_file_id = $3, tokens = jsonb_set(tokens, '{layout,background}', $4::jsonb)
+          WHERE tenant_id = $1 AND id = $2
+        `, [tenantId, themeId, logoId, { kind: 'image', value: backgroundId }])
+      }
       await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
       await symlink(fileURLToPath(new URL('../../../plugins/core-fields/', import.meta.url)), join(directory, 'node_modules', fieldPlugin.package), 'junction')
       if (mode === 'wizard') await writeRespondentChoiceFixture(directory)
@@ -140,6 +164,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: Buffer.alloc(32, 128) }),
         routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
+          ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: 'http://127.0.0.1' }),
+          createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: 'http://127.0.0.1' }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, runtime }), createRespondentStartRoute({ database, kernel }),
           createRespondentDraftRoute({ database, requests: kernel.requests }), createRespondentLocaleRoute({ database, kernel }),
           createRespondentDataSourceRoute({ database, kernel }),
@@ -157,6 +183,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       })
       const server = await startServer({ kernel, mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, async closeInfrastructure() {} })
       const origin = 'http://127.0.0.1:' + (server.address?.port ?? expect.unreachable('Missing runtime listener'))
+      await pool.query('INSERT INTO core.installation_settings (public_url) VALUES ($1)', [origin])
       const browser = await chromium.launch()
       try {
         const context = await browser.newContext({ locale: 'en-US', colorScheme: mode === 'wizard' ? 'dark' : 'light', viewport: { width: 390, height: 844 } })
@@ -213,6 +240,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
 
         const saved = v.object({ sessionToken: v.string(), bootstrap: v.object({ session: v.object({ id: v.string() }) }) })
           .parse(await (await firstSession).json())
+        if (mode === 'single') {
+          await browserExpect(page.locator('[data-wf-theme-image="logo"] canvas')).toHaveAttribute('data-preview-width', '3')
+          await browserExpect(page.locator('[data-wf-theme-image="background"] canvas')).toHaveAttribute('data-preview-width', '3')
+          const unselected = await page.request.get(`${origin}/api/public/v1/sessions/${saved.bootstrap.session.id}/media/${unused}/url`, {
+            headers: { authorization: `Bearer ${saved.sessionToken}` },
+          })
+          expect(unselected.status()).toBe(404)
+        }
         const requestField = page.getByRole('textbox', { name: 'Request' })
         const storedDraft = () => pool.query(
           'SELECT current_page_id, values FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2',

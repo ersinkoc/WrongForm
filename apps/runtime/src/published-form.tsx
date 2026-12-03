@@ -2,10 +2,10 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import { createPortal } from 'react-dom'
 import { v } from '@oxog/vld'
 import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
-import { createPublishedRendererEngine, createRuntimeRegistry, FormView } from '@wrongform/renderer'
+import { createPublishedRendererEngine, createRuntimeRegistry, FormMediaView, FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import { createRespondentClient } from '@wrongform/sdk'
-import { Button } from '@wrongform/ui'
+import { Button, LocalImagePreview } from '@wrongform/ui'
 import type { FormSchema, RespondentBootstrap, RespondentVerification } from '@wrongform/sdk'
 import { DataSourceOptions } from './data-source-options.js'
 import { captureDraft } from './draft-snapshot.js'
@@ -21,6 +21,7 @@ import { RemoteFieldValidation } from './remote-field-validation.js'
 import { Wizard } from './wizard.js'
 
 const importMap = v.object({ imports: v.record(v.string()), integrity: v.record(v.string()) })
+const themeMediaSchema = v.strictObject({ logoFileId: v.string().exactOptional(), backgroundFileId: v.string().exactOptional() })
 const runtimeModule = v.object({ default: v.custom<PluginSetup<RuntimeContext>>(value => typeof value === 'function') })
 function lockedSchema(schema: FormSchema, keys: readonly string[]): FormSchema {
   const locked = new Set(keys)
@@ -149,11 +150,22 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
     } }),
   }
   const headingControl = document.getElementById('wf-runtime-language')
-  return <main className="wf-form wf-respondent-form grid gap-5 px-4 py-8 sm:px-8 sm:py-12">
+  const media = themeMediaSchema.safeParse(form.bootstrap.theme.media).data
+  return <main className="wf-form wf-respondent-form relative isolate grid gap-5 px-4 py-8 sm:px-8 sm:py-12">
+    {media?.backgroundFileId && <FormMediaView key={'background:' + media.backgroundFileId}
+      id={media.backgroundFileId} load={loadMedia} t={form.t} edit={false} quiet>
+      {blob => <div data-wf-theme-image="background" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-xl">
+        <LocalImagePreview blob={blob} className="size-full object-cover" />
+      </div>}
+    </FormMediaView>}
     {headingControl ? createPortal(accepted ? null : languageControl, headingControl) : <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <h1 className="m-0 min-w-0 flex-1 basis-52 text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl">{title}</h1>
       {!accepted && languageControl}
     </header>}
+    {media?.logoFileId && <FormMediaView key={'logo:' + media.logoFileId}
+      id={media.logoFileId} load={loadMedia} t={form.t} edit={false} quiet>
+      {blob => <div data-wf-theme-image="logo"><LocalImagePreview blob={blob} className="h-auto max-h-16 w-auto max-w-full object-contain" /></div>}
+    </FormMediaView>}
     {accepted ? <SubmissionReceipt receipt={accepted} t={form.t} /> : <>
       {form.schema.settings.antiAbuse.honeypot && <input ref={submission.honeypot} name="website" type="text" tabIndex={-1}
         aria-hidden="true" autoComplete="off" className="pointer-events-none absolute size-px overflow-hidden opacity-0" />}
