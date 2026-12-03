@@ -6,7 +6,9 @@ import { formIdSchema } from '../../api/schemas/forms.js'
 import { maxRespondentSubmissionBytes, rawRespondentValuesSchema } from '../../api/schemas/respondent.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
-import type { HttpRoute } from '../../http/route.js'
+import type { HttpRequest, HttpRoute } from '../../http/route.js'
+import { renderRuntimeEditUnavailable } from '../../http/runtime-html.js'
+import type { RuntimeSpa } from '../../http/runtime-spa.js'
 import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.js'
 import { buildSubmissionEditContext, readSubmissionEditScope, validateSubmissionEdit } from './edit-scope.js'
 import { submissionMetadataColumns, submissionTag, versionedSubmissionMetadataRow, writeSubmissionChanges } from './metadata.js'
@@ -61,22 +63,26 @@ function editHeaders(etag: string) {
   return { 'Cache-Control': 'no-store', ETag: etag }
 }
 
-export function createRespondentEditRoutes(database: DatabasePools, kernel: EditKernel): readonly HttpRoute[] {
+export function createRespondentEditRoutes(database: DatabasePools, kernel: EditKernel,
+  runtime?: Pick<RuntimeSpa, 'renderEdit'>): readonly HttpRoute[] {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Response editing requires a transactional outbox')
   const validate = createSubmissionValueValidation(kernel, database)
+  async function read({ params, customDomain }: HttpRequest) {
+    const proof = await locate(database, params.editToken, customDomain?.tenantId)
+    return database.withTenant(proof.tenantId, async tx => {
+      const { formId, current, expiresAt } = await loadEditable(tx, proof, false)
+      const record = await readSubmissionEditScope(tx, proof.tenantId, formId, proof.id, kernel)
+      return { record, expiresAt, etag: submissionTag(current) }
+    })
+  }
   return [{
     path, method: 'get', operationId: 'readRespondentEdit', summary: 'Load a response using its editing link',
     parameters: [tokenParameter], rateLimit,
     responses: { 200: { description: 'Original published response context', schema: respondentEditContextSchema, headers: etagHeader },
       401: { description: 'Unavailable response editing link' } },
-    async handler({ params, customDomain }) {
-      const proof = await locate(database, params.editToken, customDomain?.tenantId)
-      const { record, expiresAt, etag } = await database.withTenant(proof.tenantId, async tx => {
-        const { formId, current, expiresAt } = await loadEditable(tx, proof, false)
-        const record = await readSubmissionEditScope(tx, proof.tenantId, formId, proof.id, kernel)
-        return { record, expiresAt, etag: submissionTag(current) }
-      })
+    async handler(event) {
+      const { record, expiresAt, etag } = await read(event)
       const context = await buildSubmissionEditContext(record, kernel)
       return jsonResponse(respondentEditContextSchema.parse({ ...context, expiresAt: expiresAt.toISOString() }), 200, editHeaders(etag))
     },
@@ -108,5 +114,19 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
       return edit ? writeSubmissionChanges(tx, { tenantId, actor }, formId, current, [], edit) : current
     })
     return jsonResponse(respondentEditSavedSchema.parse({ updatedAt: result.updatedAt }), 200, editHeaders(submissionTag(result)))
-  })]
+  }), {
+    path: '/e/{editToken}', method: 'get', operationId: 'openRespondentEditPage', summary: 'Open the published response editor',
+    parameters: [tokenParameter], rateLimit,
+    responses: { 200: { description: 'Response editing page' }, 404: { description: 'Response editing link unavailable' },
+      503: { description: 'Respondent application unavailable' } },
+    async handler(event) {
+      try {
+        const { record } = await read(event)
+        return runtime ? runtime.renderEdit(event, record.respondent) : renderRuntimeEditUnavailable(event, 503)
+      } catch (error) {
+        if (error instanceof WfError && error.code === 'auth.unauthenticated') return renderRuntimeEditUnavailable(event, 404)
+        throw error
+      }
+    },
+  }]
 }

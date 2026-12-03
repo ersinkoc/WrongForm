@@ -47,7 +47,7 @@ Tenant çözümleme (`/api/v1`): oturumun `active_tenant_id`'si veya API anahtar
 | `https://<custom-domain>/:formSlug` | Custom domain üzerinden public form | 3 |
 | `/l/:token` | Token'lı link (tek kullanımlık, kişiye özel, süreli) | 3 |
 | `/r/:resumeToken` | Devam bağlantısını onayla ve kaldığın yerden devam et | 3 |
-| `/e/:editToken` | Gönderim sonrası düzenleme | 3 |
+| `/e/:editToken` | Gönderim sonrası süreli düzenleme. Bu tenant’a ait doğrulanmış alan adında da açılır. | 3 |
 | `/s/:trackingToken` | Dolduran için durum takip sayfası | 6 |
 | `/a/:actionToken` | E-postadan onay/red sayfası (GET onay ekranı gösterir, işlem POST ile) | 6 |
 | `/v/:verifyCode` | Belge doğrulama sayfası | 4 |

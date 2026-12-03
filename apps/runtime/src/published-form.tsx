@@ -31,7 +31,7 @@ function lockedSchema(schema: FormSchema, keys: readonly string[]): FormSchema {
   ])) }
 }
 
-async function registeredRuntime(plugins: RespondentBootstrap['registry']['plugins']) {
+export async function registerPublishedRuntime(plugins: RespondentBootstrap['registry']['plugins']) {
   const script = document.querySelector<HTMLScriptElement>('script[type="importmap"]')
   const map = importMap.parse(JSON.parse(script?.textContent ?? '{}'))
   const entries = await Promise.all(plugins.map(async plugin => {
@@ -45,7 +45,7 @@ async function registeredRuntime(plugins: RespondentBootstrap['registry']['plugi
   return createRuntimeRegistry(entries)
 }
 
-type PublishedRegistry = Awaited<ReturnType<typeof registeredRuntime>>
+type PublishedRegistry = Awaited<ReturnType<typeof registerPublishedRuntime>>
 
 function createPublishedForm(bootstrap: RespondentBootstrap, registry: PublishedRegistry) {
   const { fieldRegistry, engineRegistry, messages } = registry
@@ -67,7 +67,7 @@ function createPublishedForm(bootstrap: RespondentBootstrap, registry: Published
 }
 
 export async function loadPublishedForm(bootstrap: RespondentBootstrap) {
-  return createPublishedForm(bootstrap, await registeredRuntime(bootstrap.registry.plugins))
+  return createPublishedForm(bootstrap, await registerPublishedRuntime(bootstrap.registry.plugins))
 }
 
 export type PublishedForm = ReturnType<typeof createPublishedForm>

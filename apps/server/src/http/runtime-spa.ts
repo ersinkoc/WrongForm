@@ -21,6 +21,7 @@ export interface RuntimeSpa {
   readonly route: HttpRoute
   render(request: HttpRequest, link: OpenLink, embedParent?: string): Promise<Response>
   renderResume(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
+  renderEdit(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
 }
 
 export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAssets, 'importMap'>): Promise<RuntimeSpa> {
@@ -50,7 +51,7 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         return [html`<link rel="modulepreload" href="${url}" integrity="${integrity}">`]
       }))
       const embedMetadata = embedParent ? await html`<meta name="wrongform-embed-parent" content="${embedParent}">` : ''
-      const customPath = customDomain
+      const customPath = customDomain && showHeading
         ? await html`<meta name="wrongform-public-path" content="${new URL(request.url).pathname}">`
         : ''
       const metadata = await html`<meta name="wrongform-version" content="${form.versionId}">
@@ -88,6 +89,11 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         const { locales, defaultLocale } = form.schema.settings
         const locale = selectRuntimeLocale({ locales, defaultLocale, requested: session.locale, acceptLanguage: null })
         const heading = locale.toLowerCase().split('-')[0] === 'tr' ? 'Formunuza devam edin' : 'Continue your form'
+        return renderDocument(event, link.tenantId, form, locale, heading, false)
+      },
+      renderEdit(event, { form, link, session }) {
+        const { locale } = session
+        const heading = locale.toLowerCase().split('-')[0] === 'tr' ? 'Yanıtınızı düzenleyin' : 'Edit your response'
         return renderDocument(event, link.tenantId, form, locale, heading, false)
       },
     }

@@ -8,7 +8,7 @@ import { chromium, expect as browserExpect } from '@playwright/test'
 import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import {
   createCustomDomainRouter, createFileAccessRoutes, createHttpApp, createLocalStorage, createPluginAssets,
-  createRespondentMediaRoute, createRespondentReadRoute, createRespondentStartRoute, createRespondentSubmitRoute,
+  createRespondentEditRoutes, createRespondentMediaRoute, createRespondentReadRoute, createRespondentStartRoute, createRespondentSubmitRoute,
   createRuntimeLinkRoutes, loadBrowserAssets, loadRuntimeSpa,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -27,7 +27,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
     const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
     const versionId = newId('fv')
     const schema = emptySchema('en')
-    const formSchema = { ...schema, settings: { ...schema.settings, antiAbuse: { ...schema.settings.antiAbuse, honeypot: false } } }
+    const formSchema = { ...schema, settings: { ...schema.settings, antiAbuse: { ...schema.settings.antiAbuse, honeypot: false } },
+      submit: { ...schema.submit, editWindowHours: 6, confirmation: {
+        kind: 'message', title: { en: 'Response received' }, body: { en: '' }, showEditLink: true, showPdfDownload: false,
+      } },
+    }
     await pool.query(`
       INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($1,$2,$3,1,$4,'fixture','{}',0,'test')
@@ -75,6 +79,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
         routes: [runtime.route, shared.route, assets.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
           createRespondentStartRoute({ database, kernel }), createRespondentReadRoute({ database, kernel }),
           createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl: new URL(main) }),
+          ...createRespondentEditRoutes(database, kernel, runtime),
           ...createFileAccessRoutes({ database, kernel, masterKey, storage, publicUrl: main }),
           createRespondentMediaRoute({ database, kernel, masterKey, storage, publicUrl: main }),
         ],
@@ -130,7 +135,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
         await browserExpect(page.locator('[data-wf-theme-image="logo"] canvas')).toHaveAttribute('data-preview-width', '3')
         const accepted = page.waitForResponse(response => response.url().endsWith('/submit'))
         await page.getByRole('button', { name: 'Send response' }).click()
-        expect((await accepted).status()).toBe(200)
+        const response = await accepted
+        expect(response.status()).toBe(200)
+        const { editToken } = v.object({ editToken: v.string() }).parse(await response.json())
+        const editPath = '/e/' + editToken
+        const editApi = '/api/public/v1/edit/' + editToken
+        await page.getByRole('link', { name: 'Edit your response' }).click()
+        await browserExpect(page.getByRole('heading', { name: 'Edit your response' })).toBeVisible()
+        expect(new URL(page.url()).origin).toBe(custom)
+        expect((await fetchPage(otherHost + editPath)).status).toBe(404)
+        expect((await fetchPage(otherHost + editApi)).status).toBe(401)
+        const browserEdit = await fetchPage(custom + editApi)
+        expect(browserEdit.status).toBe(200)
+        const revision = browserEdit.headers.get('etag') ?? expect.unreachable('Missing edit revision')
+        const save = await app.fetch(new Request(custom + editApi, { method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'If-Match': revision }, body: JSON.stringify({ values: {} }),
+        }), '127.0.0.1')
+        expect(save.status).toBe(200)
         expect(await pool.query('SELECT count(*)::int AS count FROM core.submissions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId]))
           .toEqual([{ count: 1 }])
       } finally { await browser.close() }

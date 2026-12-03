@@ -19,6 +19,8 @@ export function SubmissionReceipt({ receipt, t }: {
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const { confirmation } = receipt
+  const editUrl = confirmation.kind === 'message' && confirmation.showEditLink && receipt.editToken
+    ? '/e/' + encodeURIComponent(receipt.editToken) : undefined
   const pdfUrl = confirmation.kind === 'message' && confirmation.showPdfDownload ? downloadAddress(receipt.pdfUrl) : undefined
   useLayoutEffect(() => {
     heading.current?.focus()
@@ -44,6 +46,7 @@ export function SubmissionReceipt({ receipt, t }: {
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--wf-color-border)/25 px-5 py-3.5 sm:px-8">
       <p className="m-0 text-sm font-medium tabular-nums text-(--wf-color-muted)">{t('submit.number', { number: receipt.number })}</p>
       {confirmation.kind === 'redirect' && <a className={receiptLink} href={confirmation.url}>{t('wizard.next')}</a>}
+      {editUrl && <a className={receiptLink} href={editUrl} rel="noreferrer">{t('edit.title')}</a>}
       {pdfUrl && <a className={receiptLink} href={pdfUrl}>{t('submit.pdf')}</a>}
     </div>
   </section>

@@ -1378,9 +1378,23 @@ interface ThemeTokens {
 
 ### P3-T09b2 — Alındı bağlantısı ve düzenleme sayfası
 - [ ] Durum
-- Bağımlılık: P3-T09b1, P3-T09a2d
-- Referans: §2.8, `07 §4.5`, ADR 0457
-- Kabul kriterleri: Düzenleme bağlantısı açık ve süresi geçmemiş alındıdan erişilir. Yayımlanmış düzenleme sayfasında alanlar, yükleme, doğrulama ve başarılı kayıt durumları görülür.
+- Bağımlılık: P3-T09b2a, P3-T09b2b
+- Referans: §2.8, `07 §4.5`, ADR 0458
+- Kabul kriterleri: Düzenleme bağlantısı açık ve süresi geçmemiş alındıdan erişilir. Yayımlanmış düzenleme sayfası dinamik seçenek ve uzak doğrulama gereken alanları da sunar.
+
+### P3-T09b2a — Dolduranın süreli düzenleme ekranı
+- [x] Durum
+- Bağımlılık: P3-T09b1
+- Referans: §2.8, `07 §3, §4.5`, ADR 0458
+- Dosyalar: runtime HTML, alındı, düzenleme ekranı, renderer ve tarayıcı senaryosu
+- Kabul kriterleri: Alındı açıkça etkin bağlantıyı gösterir. Telefon ekranında özgün alan değiştirilebilir. Eski revizyon ve kaydetme hatalarında ilgili durum gösterilir. Kilitli, ek ve canlı kaynak alanları korunur. Doğrulanmış özel alan adı kendi yanıtı için aynı akışı sunar.
+- Doğrulama: Üç Chromium testi ve iki gerçek PostgreSQL senaryosu geçti. Doğrulanmış alan adında alındı bağlantısı, bağlam ve kayıt çalıştı, başka kuruluşun alan adı reddedildi. Canlı 390 piksel demoda aynı bağlantıdan iki düzenleme, hata odağı ve geçmiş doğrulandı. Yatay taşma ve Axe ihlali görülmedi. `pnpm verify --maxWorkers=2` ile 2063 test geçti.
+
+### P3-T09b2b — Dolduran düzenlemesinde canlı alan katkıları
+- [ ] Durum
+- Bağımlılık: P3-T09b2a, P3-T09a2d
+- Referans: §2.8, §2.15, ADR 0458
+- Kabul kriterleri: Dinamik seçenek ve uzak doğrulama yalnız özgün yayın ve süreli düzenleme kanıtıyla çalışır. İptal edilen eski sonuç uygulanmaz. Kaydetme güncel değerleri yeniden doğrular.
 
 ### P3-T09c — Düzeltme isteği ve kapsamlı katılımcı düzenlemesi
 - [ ] Durum

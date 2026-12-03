@@ -59,6 +59,16 @@ export function renderRuntimeResumeUnavailable(event: HttpRequest, status: 404 |
   return renderNotice(event, { language, title, bodyLanguage: language, message, status })
 }
 
+export function renderRuntimeEditUnavailable(event: HttpRequest, status: 404 | 503): Promise<Response> {
+  const language = selectRuntimeLocale({ locales: ['en', 'tr'], defaultLocale: 'en', requested: null,
+    acceptLanguage: event.request.headers.get('accept-language') }) === 'tr' ? 'tr' : 'en'
+  const title = language === 'tr' ? 'Düzenleme bağlantısı açılamadı' : 'Editing link unavailable'
+  const message = status === 503
+    ? (language === 'tr' ? 'Biraz sonra yeniden deneyin.' : 'Try again in a moment.')
+    : (language === 'tr' ? 'Bağlantınızın süresi dolmuş olabilir.' : 'Your editing link may have expired.')
+  return renderNotice(event, { language, title, bodyLanguage: language, message, status })
+}
+
 async function renderNotice({ cspNonce }: HttpRequest, { language, title, bodyLanguage, message, status }: {
   readonly language: string
   readonly title: string

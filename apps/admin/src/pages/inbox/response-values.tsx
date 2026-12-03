@@ -1,4 +1,4 @@
-import { createPublishedRendererEngine, DataSourceOptions, FormView, useEngineSnapshot } from '@wrongform/renderer'
+import { changedResponseValues, createPublishedRendererEngine, DataSourceOptions, FormView, responseEditorSchema, useEngineSnapshot } from '@wrongform/renderer'
 import type { FormViewProps, LoadFieldOptions } from '@wrongform/renderer'
 import { WrongformApiError } from '@wrongform/sdk'
 import type { FormSchema, Revision, SubmissionEditContext } from '@wrongform/sdk'
@@ -9,18 +9,8 @@ import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { loadSubmissionRuntime } from '../forms/builder-modules.js'
 
-const immutableTypes = new Set(['core-fields/file', 'core-fields/image', 'core-fields/signature', 'core-fields/drawing'])
 const uploads: FormViewProps['uploads'] = { async upload() { throw new Error('Submitted attachments are read only') } }
 type EditorRuntime = Awaited<ReturnType<typeof loadSubmissionRuntime>>
-
-function editorSchema({ form, lockedKeys }: SubmissionEditContext): FormSchema {
-  const locked = new Set(lockedKeys)
-  const nodes = Object.fromEntries(Object.entries(form.schema.nodes).map(([id, node]) => {
-    const readonly = 'key' in node && (locked.has(node.key) || immutableTypes.has(node.type))
-    return [id, readonly ? { ...node, logic: { ...node.logic, readonly: true } } : node]
-  }))
-  return { ...form.schema, nodes }
-}
 
 export function ResponseValues({ id, onSaved }: { readonly id: string; readonly onSaved: () => void }) {
   const { t } = useMessages()
@@ -42,7 +32,7 @@ function PublishedEdit({ id, record, runtime, onSaved, onReload }: { readonly id
   readonly runtime: EditorRuntime; readonly onSaved: () => void; readonly onReload: () => void }) {
   const { t } = useMessages()
   const context = record.value
-  const schema = useMemo(() => editorSchema(context), [context])
+  const schema = useMemo(() => responseEditorSchema(context.form.schema, context.lockedKeys), [context])
   const { locale, timezone, nowAnchor } = context.session
   const renderer = useMemo(() => createPublishedRendererEngine(schema, runtime.engineRegistry, {
     now: nowAnchor, timezone, locale, form: { id: context.form.id, version: context.form.version, locale, title: context.form.title },
@@ -87,10 +77,7 @@ function ValuesForm({ id, record, runtime, schema, engine, onSaved, onReload }: 
       typeof value === 'string' || typeof value === 'number' ? [[name, value] as const] : []))
     return runtime.messages.get(locale)?.get(key) ?? messages.t(key as Message, values)
   }
-  const values = Object.fromEntries([...new Set([...Object.keys(original.current), ...Object.keys(current)])].flatMap(key => {
-    const value = current[key] ?? null
-    return JSON.stringify(original.current[key] ?? null) === JSON.stringify(value) ? [] : [[key, value] as const]
-  }))
+  const values = changedResponseValues(original.current, current)
   const changed = Object.keys(values).length > 0
   const error = action.error instanceof WrongformApiError ? action.error : undefined
   const issues = error?.issues
