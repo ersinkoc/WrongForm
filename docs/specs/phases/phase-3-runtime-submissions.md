@@ -1896,10 +1896,25 @@ interface ThemeTokens {
 
 ### P3-T16d3 — Form düzenleyicide veri kaynağı seçimi
 - [ ] Durum
-- Bağımlılık: P3-T16d2
+- Bağımlılık: P3-T16d3a, P3-T16d3b
 - Referans: §2.15, `04 §6.2`, `07 §4.6`, ADR 0416
 - Dosyalar: form düzenleyici alan seçenekleri, yayın denetimi ve gerçek tarayıcı testi
 - Kabul kriterleri: Düzenleyici seçili seçenekli alana etkin veri seti ve geçerli etiket/değer kolonları atar. Yayın denetimi eksik ve arşivlenmiş kaynakları gösterir. Dolduran arar ve yayımlanmış formda yanıtı kaydeder.
+
+### P3-T16d3a — Yayın sırasında dataset bağını doğrulama
+- [x] Durum
+- Bağımlılık: P3-T16d2
+- Referans: §2.15, `07 §4.4`, ADR 0416
+- Dosyalar: dataset bağ denetimi, taslak kontrolü, yayın, PostgreSQL testi
+- Kabul kriterleri: Yabancı, eksik, arşivlenmiş veya uyumsuz kolonlu kaynak yayınlanamaz. Hata, kaynağı kullanan alanı ve ilgili özelliği gösterir. Geçerli kaynakla yayın tamamlanır.
+- Doğrulama: PostgreSQL, aynı anahtarlı yabancı veri setini, uyumsuz değer ve etiket kolonlarını ve arşivlenmiş kaynağı reddetti. Etkin kaynakla yayın oluşturuldu.
+
+### P3-T16d3b — Seçenek kaynak seçicisi ve canlı yayın
+- [ ] Durum
+- Bağımlılık: P3-T16d3a
+- Referans: §2.15, `04 §6.2`, ADR 0416
+- Dosyalar: kuruluş düzenleyicisi, builder-react seçenek paneli ve Chromium
+- Kabul kriterleri: Kullanıcı özel anahtar yazmadan veri setini ve uyumlu sütunları seçer. Statik seçeneklerine geri dönebilir. Düzenleyiciden yayımlanan form gerçek kaynakla yanıt kaydeder.
 
 ### P3-T17 — GDPR talepleri ve retention
 - [ ] Durum

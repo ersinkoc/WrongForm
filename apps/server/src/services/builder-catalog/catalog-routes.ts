@@ -6,6 +6,7 @@ import { formIdSchema } from '../../api/schemas/forms.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
+import { inspectDatasetBindings } from '../datasets/option-bindings.js'
 import { loadDraft } from '../drafts/draft-history.js'
 import { requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import { enabledFields, enabledFunctions, enabledValidators } from './contributions.js'
@@ -97,7 +98,8 @@ export function createBuilderCatalogRoutes(kernel: CatalogKernel): readonly Http
         const { schema, rev, workspaceId } = await loadDraft(tx, scope, formIdSchema.parse(params.id))
         const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
         const media = await inspectFormMedia(tx, scope.tenantId, workspaceId, schema)
-        const issues = [...checkDraftSchema(schema, kernel.registries, enabled), ...media.issues]
+        const datasets = await inspectDatasetBindings(tx, scope.tenantId, schema)
+        const issues = [...checkDraftSchema(schema, kernel.registries, enabled), ...media.issues, ...datasets]
         return { rev, valid: !issues.some(issue => issue.severity === 'error'), issues }
       })
       return jsonResponse(result, 200, noStore)

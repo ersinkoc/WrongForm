@@ -12,7 +12,7 @@ Kuruluş kataloğu mevcut `datasets:manage` yetkisini ve yönetim uçlarını ku
 
 Ayrıntıda etkin sürümün satırları sayfalanır. CSV ve JSON yüklemeleri kullanıcıdan açık replace veya upsert modu alır. İlk yüklemede varsayılan tam değiştirme, sonraki yüklemelerde güncelleme ve eklemedir. Aynı dosya ve mod için yeniden deneme anahtarı korunur. Başarı etkin sürümü yeniler. Hata satır ve kolon konumuyla gösterilir.
 
-Form düzenleyicide, veri seti yönetim yetkisi olan form düzenleyicisi etkin veri setini ve uyumlu kolonları seçer. Yayın denetimi aynı tenant kapsamındaki veri seti ve kolonları doğrular. Mevcut statik kaynak, seçim türü değiştirilince saklanır.
+Form düzenleyicide, veri seti yönetim yetkisi olan form düzenleyicisi etkin veri setini ve uyumlu kolonları seçer. Taslak denetimi ve yayın aynı tenant kapsamındaki etkin veri setini ve kolon tiplerini doğrular. Yayın kaydı tamamlanana kadar ilgili veri seti kayıtları paylaşımlı kilitle tutulur. Mevcut statik kaynak, seçim türü değiştirilince saklanır.
 
 ## Sonuçlar
 

@@ -258,7 +258,7 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 | `GET /api/v1/forms/:id/draft` | `forms:read` | `{ schema, rev }` |
 | `POST /api/v1/forms/:id/ops` | `forms:edit` | `{ baseRev, tx: { txId, source, label?, mode?, ops } }` → `{ rev, applied, transformed, rejected }` (realtime yoksa HTTP yolu) |
 | `GET /api/v1/forms/:id/ops?sinceRev=` | `forms:read` | Kaçırılan op'lar |
-| `POST /api/v1/forms/:id/check` | `forms:read` | Yayın öncesi denetim sonucu ve çalışma alanındaki görsel referanslarının geçerliliği |
+| `POST /api/v1/forms/:id/check` | `forms:read` | Yayın öncesi denetim sonucu, çalışma alanındaki görsel referansları ve etkin tenant veri seti bağları |
 | `POST /api/v1/forms/:id/publish` | `forms:publish` | `{ notes?, expectedDraftRev? }` → yeni FormVersion |
 | `GET /api/v1/forms/:id/versions`, `/versions/:vid` | `forms:read` | Sayfalı sürüm özeti ve değişmez sürüm ayrıntısı |
 | `GET /api/v1/forms/:id/versions/:a/diff/:b` | `forms:read` | İki yayımlanmış sürümün alan, sayfa ve ayar farkları |

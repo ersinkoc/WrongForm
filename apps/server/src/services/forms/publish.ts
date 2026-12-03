@@ -6,6 +6,7 @@ import { formPublicationSchema } from '../../api/schemas/form-publication.js'
 import type { FormPublicationInput } from '../../api/schemas/form-publication.js'
 import { inspectDraftSchema } from '../builder-catalog/draft-check.js'
 import { canonicalJsonHash } from '../canonical-json.js'
+import { inspectDatasetBindings } from '../datasets/option-bindings.js'
 import { inspectFormMedia } from '../files/published-form-media.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import type { FormScope } from './form-access.js'
@@ -73,7 +74,7 @@ export async function publishForm(tx: OutboxTransaction, scope: FormScope, kerne
   const { issues, dependencies } = inspectDraftSchema(schema, kernel.registries, enabled)
   const pluginLock = resolvePluginLock(schema, dependencies, installations, issues)
   const media = await inspectFormMedia(tx, scope.tenantId, form.workspaceId, schema, true)
-  issues.push(...media.issues)
+  issues.push(...media.issues, ...await inspectDatasetBindings(tx, scope.tenantId, schema, true))
   issues.push(...await changedKeys(tx, scope.tenantId, form.id, form.currentVersionId, schema))
   const hookIssues = issues.map(({ code, path, severity, message }) => ({ code, path, severity, ...(message !== undefined && { message }) }))
   const reviewed = await kernel.hooks.run('form.beforePublish', { form, schema, issues: hookIssues }, scope, enabled)

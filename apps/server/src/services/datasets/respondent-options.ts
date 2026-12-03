@@ -1,12 +1,13 @@
 import { v } from '@oxog/vld'
 import type { DatasetProjection } from '@wrongform/engine/submission'
-import { choicePropsSchema, WfError } from '@wrongform/kernel'
+import { WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { datasetSchema } from '../../api/schemas/datasets.js'
 import type { respondentOptionsSchema } from '../../api/schemas/respondent.js'
 import { unavailableContribution } from '../respondent/published-contributions.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
 import { readSelectedDatasetRows, searchDatasetRows } from './search.js'
+import { datasetOptionBindings, datasetOptionColumns } from './option-bindings.js'
 
 const revisionSchema = v.object({ key: datasetSchema.shape.key, datasetId: datasetSchema.shape.id,
   version: datasetSchema.shape.activeVersion, revision: v.string(), archived: v.boolean() })
@@ -25,15 +26,10 @@ export function unknownDatasetSource(): never {
 }
 
 export async function publishedDatasetRevisions(tx: SqlExecutor, tenantId: string, schema: StoredRespondent['form']['schema']) {
-  const keys = new Set<string>()
-  for (const node of Object.values(schema.nodes)) {
-    if (node.kind !== 'field' || node.props.optionsSource === undefined) continue
-    const source = choicePropsSchema.safeParse({ optionsSource: node.props.optionsSource }).data?.optionsSource
-    if (source?.kind === 'dataset') keys.add(source.datasetKey)
-  }
-  if (!keys.size) return []
+  const keys = [...new Set(datasetOptionBindings(schema).map(({ source }) => source.datasetKey))]
+  if (!keys.length) return []
   const rows = await tx.query(`SELECT ${revisionColumns} FROM core.datasets
-    WHERE tenant_id = $1 AND key = ANY($2::text[]) ORDER BY id FOR SHARE`, [tenantId, [...keys]])
+    WHERE tenant_id = $1 AND key = ANY($2::text[]) ORDER BY id FOR SHARE`, [tenantId, keys])
   return rows.map(row => revisionSchema.parse(row))
 }
 
@@ -48,8 +44,8 @@ async function activeSource(tx: SqlExecutor, tenantId: string, { source }: Datas
   }
   if (!current || current.archived) return unknownDatasetSource()
   const { datasetId, version, columns } = current
-  const value = columns.find(column => column.key === source.valueColumn)
-  if (!value || value.type === 'boolean' || !columns.some(column => column.key === source.labelColumn && column.type === 'string')) {
+  const { value, label } = datasetOptionColumns(columns, source)
+  if (!value || value.type === 'boolean' || !label) {
     return unknownDatasetSource()
   }
   return { datasetId, version, valueColumn: value.key, type: value.type }

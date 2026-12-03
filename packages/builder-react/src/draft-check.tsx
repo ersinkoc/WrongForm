@@ -17,6 +17,9 @@ interface DraftCheckProps {
 
 type CheckState = { readonly kind: 'loading' } | { readonly kind: 'failed' } | { readonly kind: 'ready'; readonly result: DraftCheckResult }
 const titles: Readonly<Record<string, string>> = {
+  'dataset.unavailable': 'builder.checkDatasetUnavailable',
+  'dataset.value_column': 'builder.checkDatasetValueColumn',
+  'dataset.label_column': 'builder.checkDatasetLabelColumn',
   'validator.unknown': 'builder.checkUnknownValidator',
   'validator.params_invalid': 'builder.checkValidatorOptions',
   'form.media_unavailable': 'builder.checkMediaUnavailable',

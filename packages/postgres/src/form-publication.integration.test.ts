@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createFormPublicationRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator } from '@wrongform/server'
+import { choicePropsSchema, createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createBuilderCatalogRoutes, createFormPublicationRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -223,6 +223,67 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes the locked r
       expect((await archive()).status).toBe(204)
       expect(await (await readLibrary()).json()).toMatchObject({ items: [{ id: restricted }] })
       expect(await versions()).toHaveLength(2)
+    } finally { await kernel.stop() }
+  })
+}, 25_000)
+
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('rejects foreign, archived, and invalid dataset bindings during check and publication', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 113)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'forms:publish') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+    const plugin = 'dataset-binding-fixture'
+    await pool.query("INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status) VALUES ($1,'1.0.0','core','{}','installed')", [plugin])
+    await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, plugin])
+    const nodeId = newId('nd')
+    const base = emptySchema('en')
+    const configure = (valueColumn: string, labelColumn: string) => {
+      const schema = { ...base, pages: base.pages.map(page => ({ ...page, children: [nodeId] })), nodes: {
+        [nodeId]: { id: nodeId, kind: 'field', type: plugin + '/choice', typeVersion: 1, key: 'city', layout: { span: 12 }, props: {
+          optionsSource: { kind: 'dataset', datasetKey: 'cities', valueColumn, labelColumn },
+        } },
+      } }
+      return pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, schema])
+    }
+    await configure('code', 'name')
+    const other = newId('tnt')
+    await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'other-directory','Other','realtime-test','active')", [other])
+    const columns = JSON.stringify([{ key: 'name', label: 'Name', type: 'string' }, { key: 'code', label: 'Code', type: 'number' },
+      { key: 'active', label: 'Active', type: 'boolean' }])
+    const dataset = (scope: string) => pool.query(`INSERT INTO core.datasets (id, tenant_id, key, name, columns, row_key_column)
+      VALUES ($1,$2,'cities','Cities',$3::text::jsonb,'code')`, [newId('ds'), scope, columns])
+    await dataset(other)
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    const field = { name: 'choice', kind: 'field', version: 1, propsSchema: choicePropsSchema, exprType: 'string' }
+    kernel.registries.fields.registerForReload(plugin, field)
+    try {
+      const sessions = createIdentitySessions(database, { masterKey })
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: [...createFormPublicationRoutes(kernel), ...createBuilderCatalogRoutes(kernel)],
+      })
+      const request = (action: 'check' | 'publish') => app.fetch(new Request('https://forms.example.test/api/v1/forms/' + formId + '/' + action, {
+        method: 'POST', headers: { cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }, body: '{}',
+      }))
+      const issue = (name: string, property: string) => expect.objectContaining({ code: 'dataset.' + name,
+        path: ['nodes', nodeId, 'props', 'optionsSource', property] })
+      expect(await (await request('check')).json()).toMatchObject({ valid: false, issues: [issue('unavailable', 'datasetKey')] })
+      const missing = await request('publish')
+      expect(missing.status).toBe(422)
+      expect(await missing.json()).toMatchObject({ issues: [issue('unavailable', 'datasetKey')] })
+      await dataset(tenantId)
+      await configure('active', 'code')
+      expect(await (await request('check')).json()).toMatchObject({ valid: false, issues: [issue('value_column', 'valueColumn'), issue('label_column', 'labelColumn')] })
+      await configure('code', 'name')
+      await pool.query("UPDATE core.datasets SET archived_at = now() WHERE tenant_id = $1 AND key = 'cities'", [tenantId])
+      expect(await (await request('check')).json()).toMatchObject({ valid: false, issues: [issue('unavailable', 'datasetKey')] })
+      await pool.query("UPDATE core.datasets SET archived_at = NULL WHERE tenant_id = $1 AND key = 'cities'", [tenantId])
+      expect(await (await request('check')).json()).toMatchObject({ valid: true, issues: [] })
+      expect((await request('publish')).status).toBe(201)
     } finally { await kernel.stop() }
   })
 }, 25_000)
