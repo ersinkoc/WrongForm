@@ -5,6 +5,7 @@ import { checkStructural, migrateSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SecretStore, SqlExecutor } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
+import { submissionRevisionSchema } from '../submissions/metadata.js'
 import { createPrivacySubjectHash, privacyRequestAddress } from './request-address.js'
 
 const versionIdSchema = v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -13,6 +14,7 @@ const matched = v.strictObject({ id: submissionIdSchema, formId: formIdSchema, v
   number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
 })
 export type PrivacySubmissionMatch = v.infer<typeof matched>
+const revisionedMatch = matched.extend({ revision: submissionRevisionSchema })
 const batchSizeSchema = v.number().int().min(1).max(500)
 const requestSubject = v.strictObject({ kind: privacyRequestKindSchema, hash: v.string() })
 export interface PrivacyMatchingOptions {
@@ -45,18 +47,24 @@ export function createPrivacySubmissionReader(database: Pick<DatabasePools, 'wit
     const { signal } = options
     return database.withTenant(tenantId, async tx => {
       signal?.throwIfAborted()
-      const [stored] = await tx.query(`SELECT r.kind, r.subject_email_hash AS hash FROM core.gdpr_requests r
-        JOIN core.tenants t ON t.id = r.tenant_id AND t.status = 'active'
-        WHERE r.tenant_id = $1 AND r.id = $2 AND r.status IN ('recorded', 'processing')`, [tenantId, requestId])
-      if (!stored) throw new WfError('gdpr.request.not_found', 'The active personal data request was not found')
-      const { kind, hash } = requestSubject.parse(stored)
-      const address = privacySubjectEmailSchema.safeParse(await secrets.getWithin(tx, privacyRequestAddress(tenantId, requestId)))
-      if (!address.success || hash !== subjectHash(tenantId, address.data)) {
-        throw new WfError('gdpr.subject_unavailable', 'The subject of the personal data request is unavailable')
-      }
-      return read({ tx, kind, pages: () => matchingPages(tx, tenantId, address.data, limit, signal) })
+      const { kind, email } = await readPrivacySubject(tx, secrets, subjectHash, tenantId, requestId, ['recorded', 'processing'])
+      return read({ tx, kind, pages: () => matchingPages(tx, tenantId, email, limit, signal) })
     }, { snapshot: true })
   }
+}
+
+export async function readPrivacySubject(tx: SqlExecutor, secrets: Pick<SecretStore, 'getWithin'>, subjectHash: ReturnType<typeof createPrivacySubjectHash>,
+  tenantId: string, requestId: string, statuses: readonly string[]) {
+  const [stored] = await tx.query(`SELECT r.kind, r.subject_email_hash AS hash FROM core.gdpr_requests r
+    JOIN core.tenants t ON t.id = r.tenant_id AND t.status = 'active'
+    WHERE r.tenant_id = $1 AND r.id = $2 AND r.status = ANY($3::text[])`, [tenantId, requestId, statuses])
+  if (!stored) throw new WfError('gdpr.request.not_found', 'The active personal data request was not found')
+  const { kind, hash } = requestSubject.parse(stored)
+  const address = privacySubjectEmailSchema.safeParse(await secrets.getWithin(tx, privacyRequestAddress(tenantId, requestId)))
+  if (!address.success || hash !== subjectHash(tenantId, address.data)) {
+    throw new WfError('gdpr.subject_unavailable', 'The subject of the personal data request is unavailable')
+  }
+  return { kind, email: address.data }
 }
 
 export function createPrivacySubmissionMatcher(database: Pick<DatabasePools, 'withTenant'>, secrets: Pick<SecretStore, 'getWithin'>,
@@ -64,11 +72,11 @@ export function createPrivacySubmissionMatcher(database: Pick<DatabasePools, 'wi
   const read = createPrivacySubmissionReader(database, secrets, masterKey)
   return (tenantId: string, id: string, consumer: (matches: readonly PrivacySubmissionMatch[], snapshot: SqlExecutor) => Promise<void> | void,
     options?: PrivacyMatchingOptions) => read(tenantId, id, async ({ tx, pages }) => {
-    for await (const matches of pages()) await consumer(matches, tx)
+    for await (const matches of pages()) await consumer(matches.map(({ id, formId, versionId, number }) => ({ id, formId, versionId, number })), tx)
   }, options)
 }
 
-async function* matchingPages(tx: SqlExecutor, tenantId: string, email: string, limit: number, signal?: AbortSignal) {
+export async function* matchingPages(tx: SqlExecutor, tenantId: string, email: string, limit: number, signal?: AbortSignal) {
   let after: string | null = null
   for (;;) {
     signal?.throwIfAborted()
@@ -101,7 +109,7 @@ async function* matchingVersion(tx: SqlExecutor, { tenantId, formId, versionId, 
   for (;;) {
     signal?.throwIfAborted()
     const rows = await tx.query(`
-      SELECT s.id, s.form_id AS "formId", s.form_version_id AS "versionId", s.number::float8 AS number
+      SELECT s.id, s.form_id AS "formId", s.form_version_id AS "versionId", s.number::float8 AS number, s.revision::text AS revision
       FROM core.submissions s
       WHERE s.tenant_id = $1 AND s.form_id = $2 AND s.form_version_id = $3 AND s.anonymized_at IS NULL
         AND ($4::text IS NULL OR s.id > $4)
@@ -113,7 +121,7 @@ async function* matchingVersion(tx: SqlExecutor, { tenantId, formId, versionId, 
       ORDER BY s.id LIMIT $7
     `, [tenantId, formId, versionId, after, email, paths, limit])
     if (!rows.length) return
-    const matches = rows.map(row => matched.parse(row))
+    const matches = rows.map(row => revisionedMatch.parse(row))
     signal?.throwIfAborted()
     yield matches
     if (matches.length < limit) return

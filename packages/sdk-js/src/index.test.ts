@@ -608,3 +608,25 @@ test('uses the public editing link without cookies and saves against the returne
     .toEqual([['/api/public/v1/edit/sample%2Blink', 'GET', 'omit', null], ['/api/public/v1/edit/sample%2Blink', 'PUT', 'omit', etag]])
   expect(fetch.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ values: { answer: 'After' } }))
 })
+
+test('reviews a privacy erasure and confirms the same revision with tenant and session headers', async () => {
+  const id = newId('gdr')
+  const etag = '"' + 'e'.repeat(64) + '"'
+  const scope = { count: 2, resume: false }
+  const task = { id, status: 'processing', kind: 'erase', createdAt: '2026-03-16T12:15:00Z', completedAt: null }
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json(scope, { headers: { etag } }))
+    .mockResolvedValueOnce(Response.json(task, { status: 202 }))
+  const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture', csrfToken: () => 'csrf-fixture' })
+  const review = await client.privacyErasureScope(id)
+  expect(review).toEqual({ value: scope, etag })
+  await expect(client.approvePrivacyErasure(id, review.etag)).resolves.toEqual(task)
+  expect(fetch.mock.calls.map(([url, request]) => [url, request?.method])).toEqual([
+    ['/api/v1/gdpr-requests/' + id + '/erase-scope', 'GET'],
+    ['/api/v1/gdpr-requests/' + id + '/erase', 'POST'],
+  ])
+  const headers = new Headers(fetch.mock.calls[1]?.[1]?.headers)
+  expect(headers.get('if-match')).toBe(etag)
+  expect(headers.get('x-wf-csrf')).toBe('csrf-fixture')
+  expect(headers.get('x-wf-tenant')).toBe('tnt_fixture')
+})

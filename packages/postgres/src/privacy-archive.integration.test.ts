@@ -201,6 +201,31 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('produces private JSON 
         expect((await read(link.url)).status).toBe(404)
         expect((await read(urlPath)).status).toBe(404)
 
+        const racingErasure = newId('gdr')
+        await pool.query(`INSERT INTO core.gdpr_requests (id,tenant_id,kind,subject_email_hash,requested_by,requested_by_kind)
+          VALUES ($1,$2,'export',$3,'test','user')`, [racingErasure, tenantId, hash])
+        await secrets.put({ tenantId, owner: 'core-gdpr', name: racingErasure }, email)
+        expect((await prepare(racingErasure)).status).toBe(202)
+        let erasureApplied = false
+        const superseded = createPrivacyExportJob({ database, kernel, masterKey, secrets, storage: {
+          ...storage, driver: { ...storage.driver, async get(key) {
+            if (!erasureApplied && key === keyFor(approved)) {
+              erasureApplied = true
+              await pool.query(`
+                INSERT INTO core.gdpr_requests (id,tenant_id,kind,subject_email_hash,requested_by,requested_by_kind,erase_event_id,erase_applied_at)
+                VALUES ($1,$2,'erase',$3,'fixture','user',$4,clock_timestamp())
+              `, [newId('gdr'), tenantId, hash, newId('evt')])
+            }
+            return storage.driver.get(key)
+          } },
+        } })
+        const race = { tenantId, requestId: racingErasure }
+        await expect(superseded.handle(race, new AbortController().signal)).rejects.toMatchObject({ code: 'conflict.gdpr_export_refresh' })
+        expect(await pool.query('SELECT status, result_file_id FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, racingErasure]))
+          .toEqual([{ status: 'processing', result_file_id: null }])
+        await superseded.handle(race, new AbortController().signal)
+        expect((await read(`/api/v1/gdpr-requests/${racingErasure}/url`)).status).toBe(200)
+
         await put(keyFor(approved), new TextEncoder().encode('X'.repeat(bytes.byteLength)))
         const failedKey = keyFor(newId('fil'))
         const broken = newId('gdr')

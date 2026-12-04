@@ -483,6 +483,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 | `GET /api/v1/gdpr-requests` | Kuruluş `gdpr:manage` — `?cursor&limit`, talep kayıtları |
 | `POST /api/v1/gdpr-requests` | Kuruluş `gdpr:manage` — `{ kind, email }`, `Idempotency-Key` ile `201` talep kaydı |
 | `POST /api/v1/gdpr-requests/:id/prepare` | Kuruluş `gdpr:manage` — kayıtlı erişim isteğini işleme alır, `202` güncel durum |
+| `GET /api/v1/gdpr-requests/:id/erase-scope` | Kullanıcı oturumu ve kuruluş `gdpr:manage` — `{ count, resume }` ve kapsam `ETag` başlığı |
+| `POST /api/v1/gdpr-requests/:id/erase` | Aynı yetki ve güncel `If-Match` — onaylanan kapsamı kuyruğa alır, `202` güncel durum |
 | `GET /api/v1/gdpr-requests/:id/url` | Kuruluş `gdpr:manage` — hazır paket için en fazla beş dakikalık `{ url, expiresAt }` |
 | `GET /api/v1/gdpr-requests/:id/download` | Güncel kuruluş `gdpr:manage`, `exp` ve `sig` — özel ZIP gövdesi, tek `bytes` aralığı |
 | `GET/POST/PATCH/DELETE /api/v1/webhooks`, endpoint altındaki teslim geçmişi ve yeniden gönderme | `webhooks:manage` |

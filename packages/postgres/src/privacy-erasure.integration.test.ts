@@ -1,0 +1,235 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createIdentitySessions, createWrongformKernel, emptySchema, EventDeliveries, EventProcessor, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createFileAccessRoutes, createHttpApp, createLocalStorage, createPrivacyErasureJob, createPrivacyErasureRoutes,
+  createPrivacyRequestRoutes, createSessionAuthenticator } from '@wrongform/server'
+import { privacyErasureScopeSchema, privacyRequestSchema } from '@wrongform/builder-core'
+import { expect, test, vi } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { PostgresJobQueue } from './pg-boss.js'
+import { withTestDatabase } from './test-database.js'
+
+const origin = 'https://forms.example.test'
+const path = '/api/v1/gdpr-requests'
+const email = 'subject@example.test'
+const answer = 'Synthetic personal details'
+const signal = new AbortController().signal
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, and resumes only the approved erasure scope', async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const key = Buffer.alloc(32, 132)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, key)
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-erasure-'))
+    const kernel = await createWrongformKernel({ directory, database, plugins: [], secretKeys: new SecretKeyRing(1, [{ version: 1, key }]),
+      hookLogger: { warn() {}, error() {} } })
+    const queue = new PostgresJobQueue(url, () => {})
+    try {
+      await queue.start()
+      const secrets = kernel.secrets ?? expect.unreachable('Expected a secret store')
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+      const sessions = createIdentitySessions(database, { masterKey: key })
+      const versionId = newId('fv')
+      const nodeId = newId('nd')
+      const base = emptySchema('en')
+      const schema = { ...base, pages: base.pages.map(page => ({ ...page, children: [nodeId] })),
+        nodes: { [nodeId]: { id: nodeId, kind: 'field', type: 'core-fields/email', key: 'contact', typeVersion: 1, props: {}, layout: { span: 12 } } } }
+      await pool.query(`
+        INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+        VALUES ($1,$2,$3,1,$4,'fixture','{}',0,'fixture')
+      `, [versionId, tenantId, formId, schema])
+      const [link] = await pool.query('SELECT id FROM core.access_links WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])
+      const linkId = typeof link?.id === 'string' ? link.id : expect.unreachable('Expected a form link')
+      async function respondent(digit: string) {
+        const sessionId = newId('rs')
+        await pool.query(`
+          INSERT INTO core.respondent_sessions
+            (id, tenant_id, form_id, form_version_id, link_id, token_hash, now_anchor, initial_values, verified, locale, expires_at)
+          VALUES ($1,$2,$3,$4,$5,$6,now(),$7,$7,'en',now() + interval '1 day')
+        `, [sessionId, tenantId, formId, versionId, linkId, digit.repeat(64), { email }])
+        await pool.query(`
+          INSERT INTO core.respondent_drafts (tenant_id,session_id,values,expires_at) VALUES ($1,$2,$3,now() + interval '1 day')
+        `, [tenantId, sessionId, { contact: email }])
+        await pool.query(`
+          INSERT INTO core.respondent_verifications
+            (tenant_id,session_id,channel,nonce,code_hash,recipient_ciphertext,key_version,issued_at,expires_at)
+          VALUES ($1,$2,'email',$3,$4,$5,1,now(),now() + interval '5 minutes')
+        `, [tenantId, sessionId, 'a'.repeat(43), digit.repeat(64), Buffer.alloc(32, 3)])
+        return sessionId
+      }
+      const exclusive = await respondent('a')
+      const shared = await respondent('b')
+      async function submit(number: number, contact: string, sessionId: string, address: string | null = null) {
+        const id = newId('sub')
+        await pool.query(`
+          INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,session_id,link_id,"values",meta,respondent_email)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        `, [id, tenantId, formId, versionId, number, sessionId, linkId, { contact, private: answer }, { source: 'web', detail: answer }, address])
+        return id
+      }
+      const selected = await submit(1, email, exclusive, email)
+      const second = await submit(2, email, shared)
+      const retained = await submit(3, 'other@example.test', shared)
+      await pool.query(`
+        INSERT INTO core.submission_events (id,tenant_id,submission_id,type,actor,data)
+        VALUES ($1,$2,$3,'note','{"type":"user","id":"fixture"}',$4)
+      `, [newId('evt'), tenantId, selected, { text: answer }])
+      await pool.query(`
+        INSERT INTO core.submission_correction_requests (id,tenant_id,submission_id,note,token_digest,created_at,expires_at)
+        VALUES ($1,$2,$3,$4,$5,now(),now() + interval '1 day')
+      `, [newId('cor'), tenantId, selected, answer, 'c'.repeat(64)])
+
+      const outbox = kernel.events.outbox ?? expect.unreachable('Expected a transactional outbox')
+      const submissionEvent = await outbox.transaction({ tenantId, requestId: 'fixture', actor: { kind: 'respondent', id: exclusive }, now: new Date() },
+        tx => tx.emit('submission.created', { formId, versionId, number: 1, values: { contact: email, private: answer }, meta: { detail: answer } },
+          { subject: { type: 'submission', id: selected } }))
+      await pool.query('GRANT SELECT, UPDATE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
+      await queue.ensureQueue('evt.fixture')
+      await queue.send('evt.fixture', { event: submissionEvent }, { singletonKey: submissionEvent.id })
+      await pool.query(`
+        INSERT INTO core.event_deliveries (id,tenant_id,consumer,event_id,generation,attempt,status,event)
+        VALUES ($1,$2,'fixture',$3,0,1,'queued',$4)
+      `, [newId('job'), tenantId, submissionEvent.id, { ...submissionEvent }])
+
+      const local = createLocalStorage(directory)
+      const bytes = new TextEncoder().encode(answer)
+      async function attachment(owner: string, session: string, staged = false) {
+        const id = newId('fil')
+        const storageKey = `t/${tenantId}/2026/12/${id}`
+        async function put(name: string) {
+          await local.put(name, new Response(bytes).body ?? expect.unreachable('Expected fixture bytes'), { size: bytes.length, mime: 'text/plain' })
+        }
+        await put(storageKey)
+        await pool.query(`
+          INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id,respondent_session_id)
+          VALUES ($1,$2,'local',$3,$4,'text/plain',$5,$6,'clean','submission',$7,$8)
+        `, [id, tenantId, storageKey, answer, bytes.length, 'e'.repeat(64), owner, session])
+        const uploadId = staged ? newId('upl') : null
+        const stagedKey = uploadId ? storageKey.replace(id, uploadId) : null
+        if (stagedKey && uploadId) {
+          await put(stagedKey)
+          await pool.query(`
+            INSERT INTO core.uploads (id,tenant_id,file_id,length,offset_bytes,owner_session_id,metadata,expires_at)
+            VALUES ($1,$2,$3,$4,$4,$5,$6,now() + interval '1 day')
+          `, [uploadId, tenantId, id, bytes.length, session, { name: answer }])
+        }
+        return { id, storageKey, stagedKey }
+      }
+      const firstFile = await attachment(selected, exclusive, true)
+      const nextFile = await attachment(second, shared)
+      const otherFile = await attachment(retained, shared)
+      const orderedFiles = [firstFile, nextFile].sort((a, b) => a.id.localeCompare(b.id))
+      const [removedFirst, stopAt] = orderedFiles
+      if (!removedFirst || !stopAt) expect.unreachable('Expected two approved files')
+      let available = false
+      const deleted: string[] = []
+      const storage = { name: 'local', driver: { ...local, async delete(object: string) {
+        if (!available && object === stopAt.storageKey) throw new Error('Temporary object store failure')
+        deleted.push(object)
+        await local.delete(object)
+      } } }
+
+      const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: [...createPrivacyRequestRoutes(kernel, key, secrets), ...createPrivacyErasureRoutes(kernel, key, secrets),
+          ...createFileAccessRoutes({ database, kernel, storage, masterKey: key, publicUrl: origin })] })
+      const request = (suffix: string, method = 'GET', extra: Record<string, string> = {}, body?: object) =>
+        app.fetch(new Request(origin + suffix, { method, headers: { cookie, 'x-wf-csrf': csrfToken, ...extra },
+          ...(body && { body: JSON.stringify(body) }) }))
+      const enable = (enabled: boolean) => pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
+        [tenantId, roleId, enabled ? ['gdpr:manage', 'submissions:read'] : ['submissions:read']])
+      await enable(true)
+      const created = await request(path, 'POST', { 'content-type': 'application/json', 'idempotency-key': 'erasure-fixture' }, { kind: 'erase', email })
+      expect(created.status).toBe(201)
+      const { id } = privacyRequestSchema.parse(await created.json())
+      const scopePath = `${path}/${id}/erase-scope`
+      const approve = (tag: string) => request(`${path}/${id}/erase`, 'POST', { 'if-match': tag })
+      const preview = async (count: number, resume = false) => {
+        const result = await request(scopePath)
+        expect(result.status).toBe(200)
+        expect(privacyErasureScopeSchema.parse(await result.json())).toEqual({ count, resume })
+        return result.headers.get('etag') ?? expect.unreachable('Expected erasure ETag')
+      }
+      const previousTag = await preview(2)
+      await pool.query('UPDATE core.submissions SET updated_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, selected])
+      expect((await approve(previousTag)).status).toBe(409)
+      expect(await pool.query('SELECT submission_id FROM core.gdpr_erase_targets WHERE tenant_id = $1', [tenantId])).toEqual([])
+      const currentTag = await preview(2)
+      const job = createPrivacyErasureJob({ database, kernel, storage })
+      async function currentJob() {
+        const [row] = await pool.query('SELECT erase_event_id FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, id])
+        return { tenantId, requestId: id, eventId: row?.erase_event_id }
+      }
+      expect((await approve(currentTag)).status).toBe(202)
+      const revokedJob = await currentJob()
+      await enable(false)
+      expect((await request(scopePath)).status).toBe(403)
+      await job.handle(revokedJob, signal)
+      expect(await pool.query('SELECT anonymized_at FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, selected])).toEqual([{ anonymized_at: null }])
+      await enable(true)
+      expect((await approve(await preview(2))).status).toBe(202)
+      const changedJob = await currentJob()
+      await pool.query('UPDATE core.submissions SET updated_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, second])
+      await job.handle(changedJob, signal)
+      expect(await pool.query('SELECT status, erase_applied_at FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, id]))
+        .toEqual([{ status: 'failed', erase_applied_at: null }])
+      expect((await approve(await preview(2))).status).toBe(202)
+      await job.handle(revokedJob, signal)
+      const late = await submit(4, email, shared)
+      const active = await currentJob()
+      expect(await database.withTenant(newId('tnt'), tx => tx.query('SELECT core.apply_privacy_erasure($1,$2,$3) AS applied',
+        [tenantId, id, typeof active.eventId === 'string' ? active.eventId : expect.unreachable('Expected the erasure event')]))).toEqual([{ applied: false }])
+      await expect(job.handle(active, signal)).rejects.toThrow('Temporary object store failure')
+      expect(await local.head(removedFirst.storageKey)).toBeNull()
+      expect(await local.head(stopAt.storageKey)).not.toBeNull()
+      expect((await request(`/api/v1/files/${stopAt.id}/url`)).status).toBe(404)
+      expect(await secrets.get({ tenantId, owner: 'core-gdpr', name: id })).toBeNull()
+      const rows = await pool.query(`
+        SELECT id,"values",respondent_email,session_id,anonymized_at IS NOT NULL AS anonymized
+        FROM core.submissions WHERE tenant_id = $1 ORDER BY number
+      `, [tenantId])
+      expect(rows).toEqual([
+        { id: selected, values: { contact: null, private: null }, respondent_email: null, session_id: null, anonymized: true },
+        { id: second, values: { contact: null, private: null }, respondent_email: null, session_id: null, anonymized: true },
+        { id: retained, values: { contact: 'other@example.test', private: answer }, respondent_email: null, session_id: shared, anonymized: false },
+        { id: late, values: { contact: email, private: answer }, respondent_email: null, session_id: shared, anonymized: false },
+      ])
+      for (const table of ['core.respondent_drafts', 'core.respondent_verifications']) {
+        expect(await pool.query(`SELECT session_id FROM ${table} WHERE tenant_id = $1`, [tenantId])).toEqual([{ session_id: shared }])
+      }
+      expect(await pool.query('SELECT note FROM core.submission_correction_requests WHERE tenant_id = $1', [tenantId])).toEqual([])
+      expect(await pool.query("SELECT data FROM core.submission_events WHERE tenant_id = $1 AND type = 'note'", [tenantId])).toEqual([{ data: {} }])
+      for (const copies of [
+        await pool.query('SELECT payload FROM core.outbox WHERE tenant_id = $1 AND id = $2', [tenantId, submissionEvent.id]),
+        await pool.query('SELECT event FROM core.event_deliveries WHERE tenant_id = $1 AND event_id = $2', [tenantId, submissionEvent.id]),
+        await pool.query("SELECT data FROM pgboss.job WHERE name = 'evt.fixture'"),
+      ]) {
+        expect(JSON.stringify(copies)).not.toContain(email)
+        expect(JSON.stringify(copies)).not.toContain(answer)
+      }
+      const delivered = vi.fn()
+      const registration = kernel.events.consumers.registerCore('submission.created', 'erasure-fixture', async event => { delivered(event.data) })
+      const deliveries = new EventDeliveries(database, new EventProcessor(outbox, kernel.events.consumers), queue)
+      expect(await deliveries.handle(registration.id, { event: submissionEvent })).toBe('consumed')
+      expect(delivered).toHaveBeenCalledExactlyOnceWith({ formId, versionId, number: 1, values: {}, meta: {} })
+      await job.markExhausted(active)
+      const retryTag = await preview(2, true)
+      expect((await approve(retryTag)).status).toBe(202)
+      available = true
+      await job.handle(await currentJob(), signal)
+      expect(deleted.filter(object => object === removedFirst.storageKey)).toHaveLength(1)
+      expect(await local.head(stopAt.storageKey)).toBeNull()
+      if (firstFile.stagedKey) expect(await local.head(firstFile.stagedKey)).toBeNull()
+      expect(await local.head(otherFile.storageKey)).not.toBeNull()
+      expect(await pool.query('SELECT status FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, id])).toEqual([{ status: 'completed' }])
+      expect(await pool.query('SELECT submission_id FROM core.gdpr_erase_targets WHERE tenant_id = $1', [tenantId])).toEqual([])
+      expect(await pool.query("SELECT data FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2 AND action = 'gdpr.request.completed'", [tenantId, id]))
+        .toEqual([{ data: {} }])
+    } finally {
+      await queue.close()
+      await kernel.stop()
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+}, 30_000)

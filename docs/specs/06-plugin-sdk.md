@@ -356,6 +356,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `workflow.sla.breached` | workflow_task | `{ dueAt }` | 6 |
 | `gdpr.request.created` | gdpr_request | `{ kind }` | 3 |
 | `core.gdpr.export_requested` | gdpr_request | `{}` (özel çıktı kuyruğu) | 3 |
+| `core.gdpr.erase_requested` | gdpr_request | `{}` (onaylanan anonimleştirme kuyruğu) | 3 |
 | `gdpr.request.completed` | gdpr_request | `{ kind }` | 3 |
 
 `member.removed`, üyelikle birlikte kaldırılan doğrudan workspace grant'lerini ve iptal edilen tenant API anahtarlarını da temsil eder.

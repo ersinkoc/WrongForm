@@ -18,8 +18,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 60 THEN
-    RAISE EXCEPTION 'The core migrations must create 60 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 61 THEN
+    RAISE EXCEPTION 'The core migrations must create 61 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.submission_events', 'UPDATE,DELETE') OR
      has_table_privilege('wrongform_app', 'core.submissions', 'UPDATE,DELETE') OR
@@ -30,6 +30,12 @@ BEGIN
      has_column_privilege('wrongform_app', 'core.form_submission_counters', 'tenant_id', 'UPDATE') OR
      NOT has_column_privilege('wrongform_app', 'core.form_submission_counters', 'last_number', 'UPDATE') THEN
     RAISE EXCEPTION 'Tenant connection may hide responses and remove saved views within tenant scope';
+  END IF;
+  IF has_table_privilege('wrongform_app', 'core.gdpr_erase_targets', 'UPDATE') OR
+     has_column_privilege('wrongform_app', 'core.gdpr_requests', 'erase_applied_at', 'UPDATE') OR
+     has_column_privilege('wrongform_app', 'core.submission_events', 'data', 'UPDATE') OR
+     NOT has_function_privilege('wrongform_app', 'core.apply_privacy_erasure(text,text,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Privacy erasure must use the scoped erasure operation';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.gdpr_requests', 'DELETE') OR
      has_column_privilege('wrongform_app', 'core.gdpr_requests', 'subject_email_hash', 'UPDATE') OR

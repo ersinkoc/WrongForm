@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import { newId, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { privacyErasureRevision, requireCurrentErasureRevision } from '../gdpr/erasure-revision.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import type { FormScope } from '../forms/form-access.js'
 import { exportFormatSchema, exportJobPayload, exportQuerySchema, exportRetentionMs } from './export-query.js'
@@ -62,7 +63,7 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
         const access = await requireExportJobAccess(database, tx, scope, record.formId)
         await tx.query(`UPDATE core.exports SET status = 'running', attempt_id = $3, processed_count = 0,
           updated_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2`, [job.tenantId, job.exportId, attempt])
-        return { record, access, scope }
+        return { record, access, scope, erasureRevision: await privacyErasureRevision(tx, job.tenantId) }
       } catch (error) {
         const code = finalFailure(error)
         if (!code) throw error
@@ -79,7 +80,7 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
     signal.throwIfAborted()
     const claimed = await claim(job, fileId, startedAt)
     if (!claimed) return
-    const { record, access, scope } = claimed
+    const { record, access, scope, erasureRevision } = claimed
     const storageKey = `t/${tenantId}/${startedAt.toISOString().slice(0, 7).replace('-', '/')}/${fileId}`
     let published = false
     try {
@@ -105,6 +106,7 @@ export function createResponseExportJob({ database, kernel, storage, progress, n
         if (!current) return false
         const latest = await requireExportJobAccess(database, tx, { ...scope, now: completedAt }, record.formId)
         if (latest.form.workspaceId !== access.form.workspaceId) throw new WfError('auth.forbidden', 'The form workspace has changed')
+        await requireCurrentErasureRevision(tx, tenantId, erasureRevision)
         signal.throwIfAborted()
         const expiresAt = new Date(completedAt.getTime() + exportRetentionMs)
         await tx.query(`

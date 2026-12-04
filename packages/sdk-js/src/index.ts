@@ -2,8 +2,8 @@ import type { v } from '@oxog/vld'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { checkStructural, formVersionDiffSchema, migrateSchema, responseNoticeSchema } from '@wrongform/schema'
-import { privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
-import type { BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
+import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
+import type { BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
 import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
@@ -56,7 +56,7 @@ export type { FormThemeOptions, ThemeInput, ThemeRecord, ThemeSummary, ThemeUpda
 export type { DomainRecord, DomainDetail, DomainVerificationMethod } from './domains.js'
 export type { DatasetColumn, DatasetCreate, DatasetImportFormat, DatasetImportMode, DatasetRecord, DatasetRow, DatasetRowsPage, DatasetUpdate } from './datasets.js'
 
-export type { CreatePrivacyRequest, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
+export type { CreatePrivacyRequest, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 export type { Query, QueryField, Cond } from '@wrongform/schema/query'
 export type {
   CreateSavedView, PatchSavedView, SavedView, SavedViewVisibility, QueryKind, SubmissionAttachment, SubmissionDetail, SubmissionEvent, SubmissionListItem, SubmissionQueryField, SubmissionSummary, SubmissionsPage,
@@ -616,6 +616,12 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     },
     preparePrivacyExport(id: string, signal?: AbortSignal): Promise<PrivacyRequest> {
       return json(send(resource('/gdpr-requests', id) + '/prepare', 'POST', undefined, signal), privacyRequestSchema)
+    },
+    privacyErasureScope(id: string, signal?: AbortSignal): Promise<Revision<PrivacyErasureScope>> {
+      return revision(send(resource('/gdpr-requests', id) + '/erase-scope', 'GET', undefined, signal), privacyErasureScopeSchema)
+    },
+    approvePrivacyErasure(id: string, etag: string, signal?: AbortSignal): Promise<PrivacyRequest> {
+      return json(send(resource('/gdpr-requests', id) + '/erase', 'POST', undefined, signal, { headers: { 'If-Match': etag } }), privacyRequestSchema)
     },
     privacyExportLink,
     async downloadPrivacyExport(id: string, signal?: AbortSignal) {

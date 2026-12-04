@@ -45,12 +45,22 @@ export class EventDeliveries {
     const { event, attempt, generation } = deliveryJob.parse(input)
     const run = async (tx: SqlExecutor): Promise<EventDeliveryResult> => {
       const tenant = event.tenantId
+      const submissionEvent = tenant !== null && event.subject.type === 'submission'
+      if (submissionEvent) {
+        // Serialize delivery with erasure of the corresponding response.
+        await tx.query('SELECT id FROM core.submissions WHERE tenant_id = $1 AND id = $2 FOR SHARE', [tenant, event.subject.id])
+      }
       if (generation === 0 && attempt === 1) {
+        let initialEvent = event
+        if (submissionEvent) {
+          const [current] = await tx.query('SELECT payload FROM core.outbox WHERE tenant_id = $1 AND id = $2', [tenant, event.id])
+          if (current) initialEvent = eventEnvelopeSchema.parse(current.payload)
+        }
         await tx.query(`
           INSERT INTO core.event_deliveries (id, tenant_id, consumer, event_id, generation, attempt, status, event)
           VALUES ($1, $2, $3, $4, 0, 1, 'queued', $5::jsonb)
           ON CONFLICT (consumer, event_id) DO NOTHING
-        `, [newId('job'), tenant, consumer, event.id, { ...event }])
+        `, [newId('job'), tenant, consumer, event.id, { ...initialEvent }])
       }
       const [raw] = await tx.query(`
         SELECT id, generation, attempt, status, event FROM core.event_deliveries

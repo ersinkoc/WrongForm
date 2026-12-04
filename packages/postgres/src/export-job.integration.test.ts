@@ -89,6 +89,19 @@ runInPostgres('completes one export under racing deliveries and honors a live pe
       expect(await record(denied.exportId)).toMatchObject({ status: 'failed', file_id: null, failure_code: 'auth.forbidden' })
       const deniedKey = keys[2] ?? expect.unreachable('missing denied private write')
       expect(await driver.head(deniedKey)).toBeNull()
+      await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','submissions:export'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const racingErasure = await requestExport()
+      pauseNext = async () => {
+        await pool.query(`
+          INSERT INTO core.gdpr_requests (id,tenant_id,kind,subject_email_hash,requested_by,requested_by_kind,erase_event_id,erase_applied_at)
+          VALUES ($1,$2,'erase',$3,'fixture','user',$4,clock_timestamp())
+        `, [newId('gdr'), tenantId, 'f'.repeat(64), newId('evt')])
+      }
+      await expect(job.handle(racingErasure, signal)).rejects.toMatchObject({ code: 'conflict.gdpr_export_refresh' })
+      expect(await record(racingErasure.exportId)).toMatchObject({ status: 'running', file_id: null })
+      expect(await driver.head(keys[3] ?? expect.unreachable('missing superseded private write'))).toBeNull()
+      await job.handle(racingErasure, signal)
+      expect(await record(racingErasure.exportId)).toMatchObject({ status: 'ready' })
       const exhausted = await requestExport()
       await job.markExhausted(exhausted)
       await job.markExhausted(firstJob)

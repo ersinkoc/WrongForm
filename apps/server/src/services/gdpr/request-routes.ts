@@ -12,10 +12,10 @@ import { createPrivacySubjectHash, privacyRequestAddress } from './request-addre
 const path = '/api/v1/gdpr-requests'
 const collection = 'gdpr-requests'
 const headers = { 'Cache-Control': 'no-store' }
-const row = v.strictObject({ ...privacyRequestSchema.shape, createdAt: v.date(), completedAt: v.date().nullable() })
+export const privacyRequestRow = v.strictObject({ ...privacyRequestSchema.shape, createdAt: v.date(), completedAt: v.date().nullable() })
 
-function readRequest(value: unknown) {
-  const { createdAt, completedAt, ...record } = row.parse(value)
+export function readPrivacyRequest(value: unknown) {
+  const { createdAt, completedAt, ...record } = privacyRequestRow.parse(value)
   return privacyRequestSchema.parse({ ...record, createdAt: createdAt.toISOString(), completedAt: completedAt?.toISOString() ?? null })
 }
 
@@ -33,7 +33,7 @@ export function createPrivacyRequestRoutes(kernel: Pick<WrongformKernel, 'events
         SELECT id, kind, status, created_at AS "createdAt", completed_at AS "completedAt"
         FROM core.gdpr_requests WHERE tenant_id = $1 AND ($2::text IS NULL OR id < $2) ORDER BY id DESC LIMIT $3
       `, [tenantId, after, limit + 1]))
-      return jsonResponse(privacyRequestPageSchema.parse(page(collection, records.map(readRequest), limit)), 200, headers)
+      return jsonResponse(privacyRequestPageSchema.parse(page(collection, records.map(readPrivacyRequest), limit)), 200, headers)
     },
   }, jsonBodyRoute({
     path, method: 'post', operationId: 'createPrivacyRequest', summary: 'Record a personal data request',
@@ -67,7 +67,7 @@ export function createPrivacyRequestRoutes(kernel: Pick<WrongformKernel, 'events
         const [stored] = await tx.query(`SELECT id, kind, status, created_at AS "createdAt", completed_at AS "completedAt"
           FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, [tenantId, id])
         if (!stored) throw new WfError('gdpr.request.not_found', 'The personal data request was not found')
-        const record = readRequest(stored)
+        const record = readPrivacyRequest(stored)
         if (record.kind !== 'export') throw new WfError('validation.gdpr_kind', 'The personal data request does not request an export')
         if (record.status === 'failed') throw new WfError('conflict.gdpr_failed', 'The archive request has failed')
         if (record.status !== 'recorded') return record

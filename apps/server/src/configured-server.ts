@@ -48,6 +48,9 @@ import { createSubmissionDetailRoute } from './services/submissions/detail.js'
 import { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from './services/submissions/edit.js'
 import { createSubmissionRemovalRoute } from './services/submissions/removal.js'
 import { createSubmissionNoteRoute } from './services/submissions/notes.js'
+import { createPrivacyErasureRoutes } from './services/gdpr/erasure-routes.js'
+import { createPrivacyErasureJob } from './services/gdpr/erasure-job.js'
+import { registerPrivacyErasureRequests, startPrivacyErasureWorker } from './services/gdpr/erasure-worker.js'
 import { createPrivacyDownloadRoutes } from './services/gdpr/download-routes.js'
 import { createPrivacyRequestRoutes } from './services/gdpr/request-routes.js'
 import { createPrivacyExportJob } from './services/gdpr/export-job.js'
@@ -294,6 +297,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     })
     registerResponseExportRequests(consumers, queue)
     registerPrivacyExportRequests(consumers, queue)
+    registerPrivacyErasureRequests(consumers, queue)
     registerResponseExportNotice({ consumers, database, send: sendFormEmail, render: renderFormEmail, publicUrl: config.publicUrl })
     registerWebhookPlanning(consumers)
     registerWebhookOwnerNotices({ consumers, publicUrl: config.publicUrl, ...(platformNotify && { notify: platformNotify }) })
@@ -330,7 +334,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       stage => hookLogger.error({ stage }, 'Export worker operation failed')),
       ...(secrets && { startPrivacyExport: () => startPrivacyExportWorker(queue,
         createPrivacyExportJob({ database, kernel, masterKey, secrets, storage }),
-        stage => hookLogger.error({ stage }, 'Privacy export worker operation failed')) }),
+        stage => hookLogger.error({ stage }, 'Privacy export worker operation failed')),
+        startPrivacyErasure: () => startPrivacyErasureWorker(queue, createPrivacyErasureJob({ database, kernel, storage }),
+          stage => hookLogger.error({ stage }, 'Privacy erasure worker operation failed')) }),
       startWebhookDelivery: () => startWebhookDeliveryWorker(new WebhookDeliveries(database, kernel, queue), queue, subscribe,
         stage => hookLogger.error({ stage }, 'Webhook worker operation failed')),
       startDraftHistory: () => startDraftHistoryWorker(database, queue, config.maintenance?.pruneDraftHistory === true),
@@ -412,7 +418,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createFormRoutes(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel), createSubmissionMetadataRoute(kernel, database),
           createSubmissionRemovalRoute(kernel), createSubmissionEditContextRoute(kernel), createSubmissionEditOptionsRoute(kernel), createSubmissionNoteRoute(kernel), createSubmissionNotificationsRoute(kernel),
           ...(runtime ? [createSubmissionCorrectionRoute(kernel, masterKey)] : []),
-          ...(secrets ? [...createPrivacyRequestRoutes(kernel, masterKey, secrets),
+          ...(secrets ? [...createPrivacyRequestRoutes(kernel, masterKey, secrets), ...createPrivacyErasureRoutes(kernel, masterKey, secrets),
             ...createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl })] : []),
           createSubmissionBulkRoute(kernel), createSubmissionAssigneesRoute(kernel), ...createInboxActionRoutes(kernel),
           ...createSavedViewRoutes(kernel), ...createFormLinkRoutes(kernel, config.publicUrl,

@@ -275,7 +275,7 @@ interface ThemeTokens {
 
 - **Talep:** Kuruluş kapsamındaki `gdpr:manage` yetkisi `export` veya `erase` talebi açar. E-posta, tenant kapsamlı HMAC özeti ve şifreli içerik olarak saklanır. Talep kimliği ve türü denetim olayına yazılır. Eşleşme, kuruluşun tüm formlarında `respondent_email` ve yanıtın özgün yayınındaki `core-fields/email` alanları üzerinden yapılır. Bkz. [ADR 0461](../../adr/0461-privacy-request-intake.md). [Eşleştirme sınırları](../../adr/0462-privacy-publication-matching.md).
 - `export`: Eşleşen yanıtların JSON ve dosyaları özel ZIP olarak hazırlanır. Kuruluş yetkilileri tamamlanmadan başlayarak yedi gün içinde en fazla beş dakikalık indirme bağlantısı alabilir. İndirme güncel yetkiyi yeniden denetler. Bkz. [ADR 0465](../../adr/0465-authorized-privacy-download.md).
-- **Anonimleştirme önerisi:** Açıkça işleme alınan `erase` talebi, eşleşen kayıtlı yanıtların değerlerini, iletişim kopyalarını ve özel eklerini kaldırır. İstatistik satırı ve kişisel içerik taşımayan denetim izi saklanır. Karar için [ADR 0471](../../adr/0471-respondent-anonymization.md) onay bekler.
+- **Anonimleştirme:** Kuruluş yetkilisi `erase` talebinin eşleşme sayısını görür ve onaylar. Onaylanan revizyonlar kişisel değerlerden, iletişim kopyalarından ve özel eklerden arındırılır. İstatistik satırı ve denetim izi saklanır. Dosya silme başarısız olursa aynı kapsamdan devam edilir. Yeni arşiv ve dışa aktarma çıktıları yayımlanmadan önce anonimleştirme revizyonunu yeniden denetler. Bkz. [ADR 0471](../../adr/0471-respondent-anonymization.md).
 - **Saklama önerisi** (`core.retention.run`, günlük): Yayımlanmış `settings.retention` kuralı olan formlarda süresi dolan yanıtlara açıkça seçilen `anonymize` veya `delete` uygulanır. Kalıcı silme yanıta ait ek ve belgeleri kapsar. Karar için [ADR 0472](../../adr/0472-response-retention-policy.md) onay bekler.
 - **Dolduran temizliği** (`core.respondents.retention`, UTC 04.00): `maintenance.pruneRespondentRecords` açıksa kendi ve oturum bitiş zamanları üzerinden en az 720 saat geçen taslak ve doğrulama kayıtlarını siler. Gönderilmiş yanıtlar ve oturumlar korunur. Bkz. [ADR 0324](../../adr/0324-expired-respondent-drafts.md).
 
@@ -2410,10 +2410,23 @@ interface ThemeTokens {
 - Doğrulama: Yanıt, oturum, doğrulama, düzeltme, not, dosya ve arşiv sahipliği sözleşmeleri incelendi. İki karar kendi ADR kaydında önerildi. `pnpm verify --maxWorkers=2` 2082 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T17e — Onaylı anonimleştirmeyi uygula
-- [?] Durum
-- Bağımlılık: P3-T08, P3-T17b, P3-T17e0
+- [ ] Durum
+- Bağımlılık: P3-T17e1, P3-T17e2
 - Referans: §2.16, `03 §6, §10`, ADR 0471
 - Kabul kriterleri: Yetkili anonimleştirmeden sonra e-posta ve kişi değerleri aramada görünmez. Kapsamdaki özel dosyalar kaldırılır ve tanımlı denetim kaydı korunur.
+
+### P3-T17e1 — Anonimleştirme kapsamı, iş ve API
+- [x] Durum
+- Bağımlılık: P3-T08, P3-T17b, P3-T17e0
+- Referans: §2.16, `03 §6, §10`, `07 §4.6`, ADR 0471
+- Kabul kriterleri: Yalnız açıkça onaylanan, değişmemiş kuruluş kapsamı işlenir. Yazım ve dosya erişiminin kapanması tek işlemdir. Başarısız dosya silme yeniden denenebilir ve tamamlanma denetlenir.
+- Doğrulama: PostgreSQL üzerinde güncel yetki, kuruluş ve revizyon sınırı, eski kuyruk kopyalarının temizliği, paylaşılan oturum, kesintili dosya silme ve denetim izi doğrulandı. Eşzamanlı arşiv ve dışa aktarma testleri eski çıktının yayımlanmasını engelledi. 42 hedef test ve 61 tablo izolasyonu geçti.
+
+### P3-T17e2 — Gizlilik ekranında kapsam ve onay
+- [ ] Durum
+- Bağımlılık: P3-T17e1, P3-T17d
+- Referans: §2.16, `07 §4.6`, ADR 0471
+- Kabul kriterleri: Kuruluş yetkilisi kapsamı görür, işlemi onaylar ve durumunu takip eder. İptal, değişmiş kapsam ve yeniden deneme anlaşılır ve klavyeyle kullanılabilir.
 
 ### P3-T17f — Onaylı saklama sürelerini uygula
 - [?] Durum
@@ -2654,6 +2667,6 @@ interface ThemeTokens {
 - [x] P3-T07 güvenlik testleri yeşil (istemciye güvenilmiyor).
 - [x] Runtime performans ve erişilebilirlik hedefleri (`00 §6`) CI'da ölçülüyor ve sağlanıyor. Güncel üretim derlemesinde 50 alanda LCP ortancası 754 ms ve runtime JS 71.420 bayt gzip ölçüldü.
 - [x] EICAR ve MIME sahteciliği testleri yeşil. Yerel ClamAV 1.4.7 ve gerçek PostgreSQL ile 14 yükleme testi geçti.
-- [x] RLS testi 60 tabloyla yeniden koşuyor. Alan adı, veri seti, arama, export işleri ve gizlilik kayıtları gerçek PostgreSQL’de kuruluş kapsamıyla doğrulandı.
+- [x] RLS testi 61 tabloyla yeniden koşuyor. Alan adı, veri seti, arama, export işleri ve gizlilik kayıtları gerçek PostgreSQL’de kuruluş kapsamıyla doğrulandı.
 
 Güncel yerel PostgreSQL taramasında 227 test geçti ve 8 isteğe bağlı senaryo atlandı. Dört gelen kutusu senaryosunun 20 saniyelik sınırı test veritabanının kurulmasını, migration işlemlerini ve kaldırılmasını kapsar. 100 alanlı gönderimde 12 örneğin P95 süresi 52,13 ms ölçüldü. Bir milyon yanıtta P95 ilk sayfa 25,78 ms ve devam sayfası 32,25 ms. Önceki ayrı koşularda 1 GiB kesintili aktarım tamamlandı ve 100.000 satırın veri seti aramasında P95 27,97 ms ölçüldü.

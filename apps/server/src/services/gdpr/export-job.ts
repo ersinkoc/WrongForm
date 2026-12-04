@@ -6,6 +6,7 @@ import type { UploadStorageSelection } from '../files/upload-records.js'
 import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
 import { currentTenantPermissions } from '../tenancy/tenant-management.js'
 import type { ManagementScope } from '../tenancy/tenant-management.js'
+import { privacyErasureRevision, requireCurrentErasureRevision } from './erasure-revision.js'
 import { stagePrivacyArchive, storePrivacyArchive } from './render-archive.js'
 
 export const privacyExportPayload = v.strictObject({ tenantId: tenantIdSchema, requestId: privacyRequestIdSchema })
@@ -51,7 +52,7 @@ export function createPrivacyExportJob({ database, kernel, masterKey, secrets, s
         return
       }
       await tx.query('UPDATE core.gdpr_requests SET attempt_id = $3 WHERE tenant_id = $1 AND id = $2', [job.tenantId, job.requestId, attempt])
-      return scope
+      return { scope, erasureRevision: await privacyErasureRevision(tx, job.tenantId) }
     })
   }
 
@@ -62,8 +63,9 @@ export function createPrivacyExportJob({ database, kernel, masterKey, secrets, s
       const started = new Date()
       const fileId = newId('fil')
       signal.throwIfAborted()
-      const scope = await claim(job, fileId, started)
-      if (!scope) return
+      const claimed = await claim(job, fileId, started)
+      if (!claimed) return
+      const { scope, erasureRevision } = claimed
       try {
         if (!storage) throw new WfError('plugin.unavailable', 'Private archive storage is unavailable')
         const storageKey = `t/${tenantId}/${started.toISOString().slice(0, 7).replace('-', '/')}/${fileId}`
@@ -75,6 +77,7 @@ export function createPrivacyExportJob({ database, kernel, masterKey, secrets, s
             [tenantId, requestId, fileId])
             if (!current) return
             await requireAccess(tx, scope)
+            await requireCurrentErasureRevision(tx, tenantId, erasureRevision)
             signal.throwIfAborted()
             const result = await storePrivacyArchive(storage, storageKey, archive, signal)
             const completedAt = new Date()

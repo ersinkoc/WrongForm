@@ -135,6 +135,7 @@ const coreFiles = [
   '0066_privacy_matching_indexes.sql',
   '0067_privacy_export_jobs.sql',
   '0068_inbox_removal.sql',
+  '0069_privacy_erasure.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

@@ -34,7 +34,7 @@ export async function readSubmissionEditScope(tx: SqlExecutor, tenantId: string,
     LEFT JOIN core.respondent_sessions rs ON rs.tenant_id = s.tenant_id AND rs.form_id = s.form_id AND rs.id = s.session_id
       AND rs.form_version_id = s.form_version_id
     LEFT JOIN core.access_links l ON l.tenant_id = s.tenant_id AND l.form_id = s.form_id AND l.id = s.link_id
-    WHERE s.tenant_id = $1 AND s.form_id = $2 AND s.id = $3 AND s.deleted_at IS NULL
+    WHERE s.tenant_id = $1 AND s.form_id = $2 AND s.id = $3 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
   `, [tenantId, formId, id])
   if (!record) throw new WfError('submissions.not_found', 'The response was not found')
   const row = storedEdit.parse(record)
