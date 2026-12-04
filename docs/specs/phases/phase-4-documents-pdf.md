@@ -45,6 +45,8 @@ Belge üretimi her zaman bir iştir (`core.documents.render`); API çağrıları
 
 Yanıtın modelinde bağlı yayın sürümü ve o sürümün eklenti kilidi kullanılır. Engine değerlendirmesi kaydedilmiş yanıt değerlerini, oturumun zaman sabitini ve bağlamını kullanır. Oturum kaydı yoksa zaman kaynağı yanıtın oluşturulma anıdır. Durum etiketi yayının dil ayarlarıyla çözülür. Sihirbazda ulaşılan sayfalar yeniden hesaplanır. Modeli kurmak için uzak doğrulama veya seçenek çağrısı yapılmaz. Yanıt anonimleştirilmişse belge modeli üretilemez. Bkz. [ADR 0478](../../adr/0478-submission-print-model.md).
 
+Belge işçisi kuruluş bağlamında `document.beforeRender` ile baskı seçeneklerini ve `document.afterRender` ile PDF baytlarını işler. İlk hook yayın şemasına, yanıt değerlerine ve motor durumuna erişmez. Geçersiz sonuç belge kaydına dönüşmez. Dosya, belge ve olay özeti son hook'tan çıkan baytları kullanır. Bkz. [ADR 0484](../../adr/0484-document-render-hooks.md).
+
 ### 2.2 Renderer sidecar (`apps/renderer`)
 
 Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitlenmiş sürümü), `poppler-utils` (`pdftoppm`), fontlar (Noto Sans, Noto Serif, Noto Sans Mono, Noto Sans Arabic, Noto Sans Hebrew, Noto Sans CJK opsiyonel katman), Node.
@@ -215,12 +217,13 @@ type Binding =
 - Genel doğrulama: `pnpm verify --maxWorkers=2` ile 2093 test geçti.
 
 ### P4-T02 — `pdf-chromium` ve belge servisi
-- [ ] Durum
-- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c, P4-T02d, P4-T02e, P4-T02f, P4-T02g, P4-T02h, P4-T02i
+- [x] Durum
+- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c, P4-T02d, P4-T02e, P4-T02f, P4-T02g, P4-T02h, P4-T02i, P4-T02j
 - Referans: §2.1, `03 §7`, `07 §4.7`
 - Dosyalar: `plugins/pdf-chromium/*`, `apps/server/src/services/documents/*`, migration (document_templates, document_template_versions, documents)
 - İş: `pdfRenderers` registry'si, `PrintModel` kurulumu (engine ile durumun yeniden üretilmesi), hook'lar, render işi, dosya ve belge kaydı, verify code, event, API uçları.
 - Kabul kriterleri: Aynı submission + şablon versiyonu iki kez üretildiğinde içerik aynı (zaman damgası metaverisi sabitlenir), SHA-256 kaydı doğru.
+- Doğrulama: Aynı yanıt ve şablon sürümü için iki belge işi eş baytlar üretti. PostgreSQL kaydındaki ve `document.generated` olayındaki SHA-256, özel depodan indirilen çıktıyla eşleşti.
 
 ### P4-T02a — Belge ve şablon sürümü depolaması
 - [x] Durum
@@ -294,6 +297,14 @@ type Binding =
 - Kabul kriterleri: Yetkili oluşturma isteği 202 ile kalıcı iş kimliği döndürür. Aynı idempotency anahtarı aynı işi döndürür. İş yanıt revizyonu ve şablon sürümünü doğrular, PDF'yi özel sağlayıcıdan alır ve hazır durumunu dosya ile aynı işlemde yayımlar. Yetki değişikliği sonucu yayımlatmaz. İş durumuna yanıt kapsamıyla erişilir.
 - Doğrulama: Gerçek PostgreSQL ve pg-boss ile istek 202 döndü, tekrar aynı işi aldı ve iş dosyayı hazır yayımladı. Değişen revizyon üretimden önce, geri alınan yetki ise yayım sırasında işi durdurdu. 66 tablo için Drizzle eşlemesi ve kuruluş izolasyonu provası geçti.
 
+### P4-T02j — Üretim öncesi ve sonrası belge hook'ları
+- [x] Durum
+- Bağımlılık: P4-T02i
+- Referans: §2.1, `06 §5`, ADR 0484
+- Dosyalar: belge işçisi, SDK hook sözleşmesi ve PostgreSQL iş provaları
+- Kabul kriterleri: Yalnız etkin eklentiler hook'a katılır. Baskı seçenekleri doğrulanır ve çıktı baytları sınırlandırılır. Veto ve geçersiz sonuçlar dosya yayımlatmaz. Başarılı PDF özeti, hook'lar sonrası indirilen baytlarla aynıdır.
+- Doğrulama: Etkin hook sağlayıcının yönünü değiştirdi, devre dışı hook çalışmadı. Geçersiz kenar boşluğu, veto ve PDF olmayan çıktı yayımlanmadı. Gerçek işçi ve depo provası indirilen baytları ve kaydedilen özeti doğruladı. `pnpm verify --maxWorkers=2` ile 2109 genel test ve 6 süre testi geçti.
+
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum
 - Bağımlılık: P4-T02
@@ -352,11 +363,19 @@ type Binding =
 
 ### P4-T10 — Doğrulama sayfası
 - [ ] Durum
-- Bağımlılık: P4-T02
+- Bağımlılık: P4-T02, P4-T10a
 - Referans: §2.7, `07 §3, §4.7`
 - Dosyalar: `apps/runtime/src/verify/*`, `apps/server/src/services/documents/verify.ts`
 - İş: `/v/:code`, hash kontrolü (istemci tarafı SHA-256), iptal durumu, hız limiti (kod tahminine karşı IP başına 30/10 dk).
 - Kabul kriterleri: Değiştirilmiş PDF "eşleşmiyor" der; iptal edilmiş belge iptal olarak görünür; sayfada kişisel veri yok (otomatik test: sayfa metninde submission değerleri aranır).
+
+### P4-T10a — Belgeler sekmesinden PDF'yi iptal et
+- [x] Durum
+- Bağımlılık: P4-T02g, P4-T11a
+- Referans: §2.7-2.8, `07 §4.7`, ADR 0485
+- Dosyalar: belge yönetim ucu, ortak SDK sözleşmesi, Belgeler sekmesi ve erişim provaları
+- Kabul kriterleri: Yetkili kullanıcı neden seçerek belgeyi iptal eder. Daha önce verilmiş imza erişimi keser. Tekrarlanan işlem ilk iptal anını ve tek denetim kaydını korur. Dosya özel depoda arşiv olarak saklanır.
+- Doğrulama: Chromium provasında onay için neden seçmek gerekti ve iptalden sonra indirme eylemi kalktı. PostgreSQL provasında çalışma alanı yetkisi uygulandı, eski bağlantı 404 döndü, işlem tekrarı ilk iptal anını ve tek denetim kaydını korudu. Özel PDF yerinde kaldı.
 
 ### P4-T11 — Kullanım noktaları ve toplu üretim
 - [ ] Durum

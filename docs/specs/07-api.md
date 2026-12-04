@@ -556,11 +556,13 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `POST /api/v1/documents/bulk` | `documents:generate` — `{ submissionIds \| filter, templateId, merge: boolean }` |
 | `GET /api/v1/documents/:id` | `submissions:read` ve `documents:read` — belge üstverisi |
 | `GET /api/v1/documents/:id/url`, `GET /api/v1/documents/:id/download` | `submissions:read` ve `documents:read` — beş dakikalık imzalı bağlantı ve PDF indirme |
-| `POST /api/v1/documents/:id/revoke` | `documents:manage` |
+| `POST /api/v1/documents/:id/revoke` | `submissions:read`, `documents:read`, `documents:manage` — `{ reason }` → `{ id, revokedAt }` |
 | `GET /api/public/v1/verify/:verifyCode` | — | Belge meta + hash |
 | `POST /api/public/v1/verify/:verifyCode/check` | — | Yüklenen PDF'in hash'ini karşılaştırır |
 
-Belge listesi `{ items, nextCursor, generationAvailable }` döndürür. Üretim imkânı için çalışma alanı yetkisi, özel depo ve etkin PDF sağlayıcısı gerekir. Her öğe `{ id, submissionId, templateName, templateVersion, createdAt, revokedAt, downloadable }` taşır. İndirme güncel yanıt kapsamını ve dosyanın bütünlük kaydını yeniden denetler. İmza belge indirme ucuna özeldir. Arındırılan ve silinen yanıtlardaki belge kayıtları yönetim uçlarından sunulmaz. Bkz. [ADR 0481](../adr/0481-private-document-download.md).
+Belge listesi `{ items, nextCursor, generationAvailable, revocationAvailable }` döndürür. Üretim imkânı için çalışma alanı yetkisi, özel depo ve etkin PDF sağlayıcısı gerekir. Her öğe `{ id, submissionId, templateName, templateVersion, createdAt, revokedAt, downloadable }` taşır. İndirme güncel yanıt kapsamını ve dosyanın bütünlük kaydını yeniden denetler. İmza belge indirme ucuna özeldir. Arındırılan ve silinen yanıtlardaki belge kayıtları yönetim uçlarından sunulmaz. Bkz. [ADR 0481](../adr/0481-private-document-download.md).
+
+Belge listesi, çalışma alanındaki belge yönetim yetkisini `revocationAvailable` olarak bildirir. İptal nedeni `incorrect`, `superseded`, `duplicate` veya `other` olmalıdır. Tekrar aynı iptal zamanını döndürür. İptal ve denetim kaydı aynı işlemde yazılır. Bkz. [ADR 0485](../adr/0485-document-revocation.md).
 
 Otomatik PDF isteğinde iş kimliği hazır belgenin kimliğidir ve `Location` iş durumunu gösterir. Durum `queued`, `ready` veya `failed` olur. İsteğe özel şablon seçilmezse yanıtın yayımlanmış şemasındaki varsayılan, o da yoksa formun otomatik şablonu seçilir. İş yeni sürüm yayımlansa bile seçildiği şablon sürümüne bağlı kalır. Bkz. [ADR 0483](../adr/0483-queued-document-render.md).
 

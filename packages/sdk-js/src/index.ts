@@ -38,7 +38,7 @@ export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, 
 export type { TenantSmtpSettings } from './schemas.js'
 export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
-export type { ResponseDocument } from '@wrongform/schema/inbox'
+export type { DocumentRevocationInput, ResponseDocument } from '@wrongform/schema/inbox'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -513,6 +513,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async responseDocumentLink(id: string, signal?: AbortSignal) {
       const { responseDocumentLinkSchema } = await import('@wrongform/schema/inbox')
       return exportLink(resource('/documents', id), responseDocumentLinkSchema, signal)
+    },
+    async revokeResponseDocument(id: string, body: import('@wrongform/schema/inbox').DocumentRevocationInput, signal?: AbortSignal) {
+      const { documentRevocationSchema } = await import('@wrongform/schema/inbox')
+      return json(send(`${resource('/documents', id)}/revoke`, 'POST', body, signal), documentRevocationSchema)
     },
     async generateResponseDocument(submissionId: string, key: string, signal?: AbortSignal) {
       const { documentRenderAcceptedSchema } = await import('@wrongform/schema/inbox')

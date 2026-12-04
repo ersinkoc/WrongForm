@@ -247,7 +247,7 @@ ctx.hooks.on('submission.beforeSave', async (input, h) => {
 | `webhook.beforeDeliver` | `{ webhook, event, payload }` → `payload` | open | 3 |
 | `notify.beforeSend` | `{ channel, message }` → `message` / veto | open | 3 |
 | `http.csp` | `{ surface: 'admin' \| 'runtime', directives }` → `directives` | open | 3 |
-| `document.beforeRender` | `{ submission, template, model }` → `model` | closed | 4 |
+| `document.beforeRender` | `{ submission, template, model: { options } }` → `model.options` | closed | 4 |
 | `document.afterRender` | `{ document, bytes }` → `bytes` | closed | 4 |
 | `ai.beforeRequest` | `{ feature, request }` → `request` / veto | closed | 5 |
 | `ai.afterResponse` | `{ feature, request, response }` → `response` | open | 5 |
@@ -355,6 +355,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `dataset.created` / `dataset.updated` / `dataset.archived` / `dataset.restored` | dataset | `{}` | 3 |
 | `domain.verified` | domain | `{ method: 'dns' \| 'http' }` | 3 |
 | `document.generated` | document | `{ submissionId, templateId, fileId, sha256 }` | 4 |
+| `document.revoked` | document | `{ reason }` (neden anahtarı) | 4 |
 | `core.document_render_requested` | document | `{}` (belge işçisine özel istek) | 4 |
 | `ai.job.completed` / `ai.job.failed` | ai_job | `{ feature, usage }` | 5 |
 | `workflow.run.started` / `workflow.run.completed` / `workflow.run.failed` | workflow_run | `{ submissionId, outcome }` | 6 |

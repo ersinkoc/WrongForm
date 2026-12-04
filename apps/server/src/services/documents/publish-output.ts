@@ -5,9 +5,9 @@ import type { OutboxTransaction, StorageDriver } from '@wrongform/kernel'
 import { storeCanonicalFile } from '../files/canonical-file.js'
 import { submissionRevisionSchema } from '../submissions/metadata.js'
 import { requireActiveTenant } from '../tenancy/tenant-management.js'
+import { isDocumentPdf } from './pdf-bytes.js'
 
 const pdfMime = 'application/pdf'
-const maxPdfBytes = 32 * 1024 * 1024
 const verifyAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 const documentSummary = v.strictObject({
   id: v.string(), fileId: v.string(), sha256: v.string().regex(/^[0-9a-f]{64}$/u), verifyCode: v.string().regex(/^[0-9A-HJKMNP-TV-Z]{10}$/u),
@@ -59,7 +59,7 @@ export async function publishDocumentOutput(tx: OutboxTransaction, storage: { re
     WHERE d.tenant_id = $1 AND d.id = $2 AND v.version = $3 AND (d.form_id IS NULL OR d.form_id = $4)
   `, [tenantId, templateId, templateVersion, v.string().parse(source.formId)])
   if (!template) throw new WfError('documents.not_found', 'The document template version was not found')
-  if (bytes.length > maxPdfBytes || Buffer.from(bytes.subarray(0, 5)).toString('ascii') !== '%PDF-') {
+  if (!isDocumentPdf(bytes)) {
     throw new WfError('document.invalid_output', 'Document generation returned invalid PDF bytes')
   }
   signal.throwIfAborted()

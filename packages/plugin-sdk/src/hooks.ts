@@ -1,4 +1,5 @@
 import type { FormSchema, FormValues } from '@wrongform/schema'
+import type { PrintModel } from './providers.js'
 
 type Data = Readonly<Record<string, unknown>>
 type Definition<Input, Write extends keyof Input = never> = {
@@ -39,7 +40,7 @@ export interface HookMap {
   'http.csp': Definition<{
     surface: 'admin' | 'runtime'; directives: Readonly<Record<string, readonly string[]>>
   }, 'directives'>
-  'document.beforeRender': Definition<{ submission: Data; template: Data; model: Data }, 'model'>
+  'document.beforeRender': Definition<{ submission: Data; template: Data; model: Readonly<Pick<PrintModel, 'options'>> }, 'model'>
   'document.afterRender': Definition<{ document: Data; bytes: Uint8Array }, 'bytes'>
   'ai.beforeRequest': Definition<{ feature: string; request: Data }, 'request'>
   'ai.afterResponse': Definition<{ feature: string; request: Data; response: Data }, 'response'>

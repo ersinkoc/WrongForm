@@ -14,6 +14,7 @@ import { currentTenantPermissions } from '../tenancy/tenant-management.js'
 import { buildAutomaticPrintInput } from './automatic-print.js'
 import { loadDocumentPrintModel } from './print-model.js'
 import { publishDocumentOutput } from './publish-output.js'
+import { finalizeDocumentBytes, prepareDocumentModel } from './render-hooks.js'
 
 const queueName = 'core.documents.render'
 const failedQueue = 'core.documents.fail'
@@ -69,12 +70,12 @@ async function workerScope(database: DatabasePools, tx: SqlExecutor, { tenantId,
 
 export function createDocumentRenderJob({ database, kernel, storage }: {
   readonly database: DatabasePools
-  readonly kernel: JobKernel
+  readonly kernel: JobKernel & Pick<WrongformKernel, 'hooks'>
   readonly storage: UploadStorageSelection | undefined
 }) {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Documents require a transactional outbox')
-  const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found'])
+  const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found', 'hook.invalid_result'])
   const fail = ({ tenantId, documentId }: Job) => database.withTenant(tenantId, tx => tx.query(`UPDATE core.document_render_jobs
     SET status = 'failed', completed_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2 AND status = 'queued'`, [tenantId, documentId]))
   return {
@@ -98,8 +99,14 @@ export function createDocumentRenderJob({ database, kernel, storage }: {
         })
         if (!prepared || !storage) return
         const { record, scope, model, provider } = prepared
-        const input = buildAutomaticPrintInput(model)
-        const bytes = await kernel.requests.run(scope, () => provider.render(input, provider.configSchema.parse({}), signal))
+        const bytes = await kernel.requests.run(scope, async () => {
+          const { submissionId, templateId, templateVersion, fileId } = record
+          const updated = await prepareDocumentModel(kernel.hooks, model, { id: templateId, version: templateVersion }, scope)
+          signal.throwIfAborted()
+          const rendered = await provider.render(buildAutomaticPrintInput(updated), provider.configSchema.parse({}), signal)
+          signal.throwIfAborted()
+          return finalizeDocumentBytes(kernel.hooks, rendered, { id: documentId, submissionId, templateId, templateVersion, fileId }, scope)
+        })
         signal.throwIfAborted()
         await outbox.transaction({ tenantId, requestId: documentId, actor: scope.actor, now: new Date() }, async tx => {
           const [active] = await tx.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2 AND status = $3 FOR UPDATE',

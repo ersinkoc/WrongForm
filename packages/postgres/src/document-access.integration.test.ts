@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, HookPipeline, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
   createTenantAuthenticator, registerDocumentRenderRequests, startDocumentRenderWorker } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -15,7 +15,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('downloads a document o
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 63)
-    const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(pool, masterKey)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
     const versionId = newId('fv')
     const submissionId = newId('sub')
     const templateId = newId('dt')
@@ -54,6 +54,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('downloads a document o
       const request = (path: string, headers: Record<string, string> = { cookie }) => app.fetch(new Request(new URL(path, publicUrl), { headers }))
       const collection = `/api/v1/submissions/${submissionId}/documents`
       const resource = `/api/v1/documents/${documentId}`
+      const revoke = (reason: string) => app.fetch(new Request(new URL(resource + '/revoke', publicUrl), { method: 'POST',
+        body: JSON.stringify({ reason }), headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' } }))
       const grantRole = (permissions: string[]) => pool.query('UPDATE core.roles SET permissions = $3::text[] WHERE tenant_id = $1 AND id = $2',
         [tenantId, roleId, permissions])
       await grantRole(['submissions:read'])
@@ -72,12 +74,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('downloads a document o
       const range = await request(url, { cookie, range: 'bytes=0-4' })
       expect(range.status).toBe(206)
       expect(await range.text()).toBe('%PDF-')
+      expect((await revoke('incorrect')).status).toBe(403)
       await grantRole(['submissions:read'])
       expect((await request(url)).status).toBe(403)
-      await grantRole(['submissions:read', 'documents:read'])
-      await pool.query('UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
+      await grantRole(['submissions:read', 'documents:read', 'documents:manage'])
+      expect(await (await request(collection)).json()).toMatchObject({ revocationAvailable: true })
+      expect((await revoke('')).status).toBe(422)
+      const revoked = await revoke('incorrect')
+      expect(revoked.status).toBe(200)
+      const receipt = v.object({ id: v.string(), revokedAt: v.iso.datetime() }).parse(await revoked.json())
+      expect(receipt.id).toBe(documentId)
+      expect(await (await revoke('other')).json()).toEqual(receipt)
+      expect(await pool.query("SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'document.revoked'", [tenantId]))
+        .toEqual([{ data: { reason: 'incorrect' } }])
       expect((await request(url)).status).toBe(404)
       expect(await (await request(resource)).json()).toMatchObject({ downloadable: false })
+      expect(await storage.driver.head(storageKey)).toMatchObject({ size: bytes.length })
       await pool.query('UPDATE core.submissions SET anonymized_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
       expect((await request(resource)).status).toBe(404)
       expect((await request(collection)).status).toBe(404)
@@ -104,9 +116,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
     const queue = new PostgresJobQueue(url, () => {})
     let stop: (() => Promise<void>) | undefined
     try {
-      const kernel = { ...realKernel, isCurrentPlugin: (plugin: string, candidate: string | null) => plugin === 'pdf-chromium' && candidate === 'fixture-pdf' }
+      const owner = { id: 'fixture-print', trust: 'core' } as const
+      const hooks = new HookPipeline(id => new Set(id === tenantId ? [owner.id] : []), { warn() {}, error() {} })
+      const kernel = { ...realKernel, hooks, isCurrentPlugin: (plugin: string, candidate: string | null) => plugin === 'pdf-chromium' && candidate === 'fixture-pdf' }
       const pdf = Buffer.from('%PDF-1.7\nSynthetic fixture\n%%EOF\n')
-      const render = vi.fn(async () => pdf)
+      const processedPdf = Buffer.from('%PDF-1.7\nSynthetic fixture with a post-render mark\n%%EOF\n')
+      const expectedHash = createHash('sha256').update(processedPdf).digest('hex')
+      let invalidOutput = false
+      hooks.on(owner, 'document.beforeRender', ({ model }) => {
+        expect(Object.keys(model)).toEqual(['options'])
+        return { model: { options: { ...model.options, orientation: 'landscape' } } }
+      })
+      hooks.on(owner, 'document.afterRender', ({ bytes }) => {
+        expect(Buffer.from(bytes)).toEqual(pdf)
+        return { bytes: invalidOutput ? new Uint8Array([0]) : processedPdf }
+      })
+      const inactiveHook = vi.fn()
+      hooks.on({ id: 'off-print', trust: 'core' }, 'document.beforeRender', inactiveHook)
+      const render = vi.fn<(input: unknown) => Promise<Uint8Array>>(async () => pdf)
       kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render })
       const publicUrl = 'https://document-job.example.test'
       const storage = { name: 'local', driver: createLocalStorage(directory) }
@@ -134,7 +161,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       expect(await (await post('same-request')).json()).toEqual(first)
       const status = accepted.headers.get('location') ?? expect.unreachable('Missing location')
       expect(await (await get(status)).json()).toEqual(first)
-      expect(await (await get(collection)).json()).toEqual({ items: [], nextCursor: null, generationAvailable: true })
+      expect(await (await get(collection)).json()).toEqual({ items: [], nextCursor: null, generationAvailable: true, revocationAvailable: false })
       const outbox = kernel.events.outbox ?? expect.unreachable('Missing outbox')
       const processor = new EventProcessor(outbox, kernel.events.consumers)
       await queue.start()
@@ -149,13 +176,29 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       await dispatch(first.id)
       await expect.poll(() => readStatus(status), { timeout: 6000 }).toBe('ready')
       expect(render).toHaveBeenCalledOnce()
+      expect(render.mock.calls[0]?.[0]).toMatchObject({ orientation: 'landscape' })
+      expect(inactiveHook).not.toHaveBeenCalled()
+      const signed = v.object({ url: v.string() }).parse(await (await get(`/api/v1/documents/${first.id}/url`)).json())
+      expect(Buffer.from(await (await get(signed.url)).arrayBuffer())).toEqual(processedPdf)
+      expect(await pool.query('SELECT sha256 FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, first.id])).toEqual([{ sha256: expectedHash }])
       expect(await (await get(collection)).json()).toMatchObject({ items: [{ id: first.id, templateName: 'Otomatik PDF', downloadable: true }], nextCursor: null })
+      const repeated = v.object({ id: v.string() }).parse(await (await post('same-source-new-job')).json())
+      await dispatch(repeated.id)
+      await expect.poll(() => readStatus(`/api/v1/document-jobs/${repeated.id}`), { timeout: 6000 }).toBe('ready')
+      expect(render.mock.calls[0]?.[0]).toEqual(render.mock.calls[1]?.[0])
+      expect(await pool.query('SELECT sha256 FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, repeated.id])).toEqual([{ sha256: expectedHash }])
+      const bad = v.object({ id: v.string() }).parse(await (await post('bad-bytes')).json())
+      invalidOutput = true
+      await dispatch(bad.id)
+      await expect.poll(() => readStatus(`/api/v1/document-jobs/${bad.id}`), { timeout: 6000 }).toBe('failed')
+      invalidOutput = false
+      expect((await get(`/api/v1/documents/${bad.id}/url`)).status).toBe(404)
       const requested = await post('new-request')
       const second = v.object({ id: v.string() }).parse(await requested.json())
       await pool.query('UPDATE core.submissions SET revision = revision + 1 WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
       await dispatch(second.id)
       await expect.poll(() => readStatus(`/api/v1/document-jobs/${second.id}`), { timeout: 6000 }).toBe('failed')
-      expect(render).toHaveBeenCalledOnce()
+      expect(render).toHaveBeenCalledTimes(3)
       const third = v.object({ id: v.string() }).parse(await (await post('permission-change')).json())
       render.mockImplementationOnce(async () => {
         await grantRole(['submissions:read', 'documents:read'])
@@ -163,8 +206,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       })
       await dispatch(third.id)
       await expect.poll(() => readStatus(`/api/v1/document-jobs/${third.id}`), { timeout: 6000 }).toBe('failed')
-      expect(render).toHaveBeenCalledTimes(2)
-      expect(await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])).toEqual([{ id: first.id }])
+      expect(render).toHaveBeenCalledTimes(4)
+      const published = await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])
+      expect(published).toHaveLength(2)
+      expect(published).toEqual(expect.arrayContaining([{ id: first.id }, { id: repeated.id }]))
     } finally { await stop?.(); await queue.close(); await realKernel.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })

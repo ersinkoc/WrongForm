@@ -128,6 +128,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'export.schedule_fired': v.strictObject({ queuedCount: v.number().int().min(0).max(20), failureCode: nonEmpty.nullable() }),
   'export.completed': v.strictObject({ fileId: nonEmpty, rowCount: v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER) }),
   'document.generated': v.strictObject({ submissionId: nonEmpty, templateId: nonEmpty, fileId: nonEmpty, sha256: v.string().regex(/^[0-9a-f]{64}$/u) }),
+  'document.revoked': v.strictObject({ reason: nonEmpty }),
   'core.document_render_requested': v.strictObject({}),
 }
 

@@ -167,6 +167,46 @@ test('generates a PDF, waits for its job and refreshes the response document lis
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
 
+test('requires a reason to revoke a PDF and removes its download action', async () => {
+  const documentId = 'doc_' + '1'.repeat(26)
+  const collection = `/api/v1/submissions/${id}/documents`
+  let revokedAt: string | null = null
+  const postedReason = vi.fn()
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
+    if (input === `/api/v1/documents/${documentId}/revoke` && options?.method === 'POST') {
+      postedReason(JSON.parse(String(options.body)))
+      revokedAt = at
+      return Response.json({ id: documentId, revokedAt })
+    }
+    if (input === collection) return Response.json({ nextCursor: null, revocationAvailable: true, items: [
+      { id: documentId, submissionId: id, templateName: 'Automatic PDF', templateVersion: 1, createdAt: at, revokedAt, downloadable: !revokedAt },
+    ] })
+    return Response.json({ ...record, meta, values: { title: 'Replace team laptop' }, nextEventCursor: null,
+      publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} }, files: [], events: [] })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    const manager = { ...profile, permissions: { tenant: ['submissions:read', 'documents:read', 'documents:manage'], workspaces: {} } }
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={manager}>
+      <TestInbox canReadDocuments />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response' }).click()
+    await page.getByRole('tab', { name: 'Documents' }).click()
+    await page.getByRole('button', { name: 'Revoke PDF' }).click()
+    const confirmation = page.getByRole('alertdialog', { name: 'Revoke this PDF?' })
+    const confirm = confirmation.getByRole('button', { name: 'Revoke PDF' })
+    await expect.element(confirm).toBeDisabled()
+    await confirmation.getByRole('radio', { name: 'Incorrect content' }).click()
+    await confirm.click()
+    await expect.element(page.getByText('Revoked', { exact: true })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Download PDF' })).not.toBeInTheDocument()
+    expect(postedReason).toHaveBeenCalledExactlyOnceWith({ reason: 'incorrect' })
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
 test('runs a single-response plugin action inside the drawer and reloads the detail', async () => {
   const action: InboxActionDescriptor = { pluginId: 'review-tool', name: 'inspect', label: { en: 'Inspect response' },
     icon: 'check', scope: 'single', paramsSchema: { type: 'array', items: { type: 'string' } } }

@@ -1,9 +1,10 @@
 import { v } from '@oxog/vld'
-import { responseDocumentIdSchema, responseDocumentLinkSchema, responseDocumentSchema, responseDocumentsPageSchema } from '@wrongform/builder-core/query'
-import { can, WfError } from '@wrongform/kernel'
+import { documentRevocationInputSchema, documentRevocationSchema, responseDocumentIdSchema, responseDocumentLinkSchema,
+  responseDocumentSchema, responseDocumentsPageSchema } from '@wrongform/builder-core/query'
+import { appendAudit, can, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
-import { jsonResponse } from '../../http/json.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { fileLinkSchema, privateFileHeaders } from '../files/private-file-links.js'
 import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
@@ -43,15 +44,16 @@ function authorizeDocumentWorkspace(scope: FormScope, workspaceId: unknown) {
   requireFormPermission(scope, 'documents:read', v.string().parse(workspaceId))
 }
 
-async function findDocument(tx: SqlExecutor, scope: FormScope, id: string, columns: string) {
+async function findDocument(tx: SqlExecutor, scope: FormScope, id: string, columns: string, lock = false) {
   const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
   const [stored] = await tx.query(`SELECT w.id AS "workspaceId", ${columns} ${sourceJoin} ${documentJoin}
-    WHERE s.tenant_id = $1 AND d.id = $2 AND ($3::text[] IS NULL OR w.id = ANY($3)) AND ${activeSource}`,
+    WHERE s.tenant_id = $1 AND d.id = $2 AND ($3::text[] IS NULL OR w.id = ANY($3)) AND ${activeSource}
+    ${lock ? 'FOR UPDATE OF d FOR SHARE OF s, a, w' : ''}`,
   [scope.tenantId, id, workspaces])
   if (!stored) throw new WfError('documents.not_found', 'The document was not found')
   const { workspaceId, ...record } = stored
   authorizeDocumentWorkspace(scope, workspaceId)
-  return record
+  return { record, workspaceId: v.string().parse(workspaceId) }
 }
 
 export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }: {
@@ -69,7 +71,7 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
   }
   function getFile(id: string) {
     return withScope(async (tx, scope) => {
-      const { revokedAt, ...record } = await findDocument(tx, scope, id, `d.revoked_at AS "revokedAt", f.id AS "fileId", f.adapter,
+      const { record: { revokedAt, ...record } } = await findDocument(tx, scope, id, `d.revoked_at AS "revokedAt", f.id AS "fileId", f.adapter,
         f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256`)
       if (revokedAt !== null || !record.fileId || !storage) return unavailableFile()
       const file = storedFile.parse(record)
@@ -98,7 +100,8 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
           ORDER BY d.id DESC LIMIT $4`, [scope.tenantId, id, after, limit + 1])
         const generationAvailable = !!(storage && can(scope.permissions, 'documents:generate', { workspaceId })
           && await resolveDocumentProvider(tx, kernel, scope.tenantId))
-        return { ...page(collection, rows.map(metadata), limit), generationAvailable }
+        return { ...page(collection, rows.map(metadata), limit), generationAvailable,
+          revocationAvailable: can(scope.permissions, 'documents:manage', { workspaceId }) }
       })
       return jsonResponse(documentsPage.parse(data), 200, privateFileHeaders)
     },
@@ -106,10 +109,31 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
     path: documentPath, method: 'get', operationId: 'getDocument', summary: 'Read document metadata',
     authentication: 'required', parameters: [documentParameter], responses: { 200: { description: 'Document metadata', schema: documentMetadata } },
     async handler({ params }) {
-      const record = await withScope((tx, scope) => findDocument(tx, scope, documentId.parse(params.id), metadataColumns))
+      const { record } = await withScope((tx, scope) => findDocument(tx, scope, documentId.parse(params.id), metadataColumns))
       return jsonResponse(documentMetadata.parse(metadata(record)), 200, privateFileHeaders)
     },
-  }, {
+  }, jsonBodyRoute({
+    path: `${documentPath}/revoke`, method: 'post', operationId: 'revokeDocument', summary: 'Revoke the document and its download access',
+    authentication: 'required', parameters: [documentParameter], body: documentRevocationInputSchema, maxBodyBytes: 512,
+    responses: { 200: { description: 'Document revocation receipt', schema: documentRevocationSchema } },
+  }, async ({ params }, { reason }) => {
+    const id = documentId.parse(params.id)
+    const receipt = await withScope(async (tx, scope) => {
+      const { record, workspaceId } = await findDocument(tx, scope, id, 'd.revoked_at AS "revokedAt"', true)
+      requireFormPermission(scope, 'documents:manage', workspaceId)
+      const previous = v.date().nullable().parse(record.revokedAt)
+      if (previous) return { id, revokedAt: previous.toISOString() }
+      const { tenantId } = scope
+      const [updated] = await tx.query(`UPDATE core.documents SET revoked_at = GREATEST(clock_timestamp(), created_at)
+        WHERE tenant_id = $1 AND id = $2 RETURNING revoked_at AS "revokedAt"`, [tenantId, id])
+      const revokedAt = v.date().parse(updated?.revokedAt)
+      const event = await tx.emit('document.revoked', { reason }, { subject: { type: 'document', id } })
+      await appendAudit(tx, { tenantId, actor: event.actor, subject: event.subject, action: event.type,
+        data: { reason }, occurredAt: event.occurredAt, sourceEventId: event.id })
+      return { id, revokedAt: revokedAt.toISOString() }
+    })
+    return jsonResponse(documentRevocationSchema.parse(receipt), 200, privateFileHeaders)
+  }), {
     path: `${documentPath}/url`, method: 'get', operationId: 'getDocumentLink', summary: 'Issue a private link to a PDF',
     authentication: 'required', parameters: [documentParameter], responses: { 200: { description: 'Short-lived PDF link', schema: responseDocumentLinkSchema } },
     async handler({ params }) {
