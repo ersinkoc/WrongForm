@@ -170,7 +170,7 @@ type Binding =
 ## 3. Görevler
 
 ### P4-T01 — Renderer sidecar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: Faz 3, P4-T01a, P4-T01b
 - Referans: §2.2
 - Dosyalar: `apps/renderer/*`, `deploy/renderer.Dockerfile`, `deploy/docker-compose.yml`
@@ -186,7 +186,7 @@ type Binding =
 - Doğrulama: Kilitli Chromium ile üç test geçti. Dört etkin iş sınırında 50 PDF üretildi, dış görsel alıcısına sıfır istek ulaştı ve bağlamlar kapandı. Ayrı loopback HTTP provasında sistem Chrome'u sandbox açıkken Türkçe, tek sayfalık A4 üretti. `pnpm verify --maxWorkers=2` ile 2092 test geçti.
 
 ### P4-T01b — Raster görüntüleme ve Compose dağıtımı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P4-T01b1, P4-T01b2
 - Referans: §2.2, ADR 0474
 - Dosyalar: `apps/renderer/*`, `deploy/renderer.Dockerfile`, `deploy/docker-compose.yml`
@@ -201,18 +201,18 @@ type Binding =
 - Doğrulama: İki sayfalı PDF, 72 ve 144 DPI'da beklenen PNG boyutlarıyla döndü. Sıra, kimlik doğrulama, geçersiz PDF ve sayfa numarası denetlendi. Prova sonrası geçici giriş dizini kalmadı. Poppler provası etkin `pnpm verify --maxWorkers=2` ile 2094 test geçti.
 
 ### P4-T01b2 — Renderer imajını ve iç ağı doğrula
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P4-T01a
 - Referans: §2.2, ADR 0474, ADR 0476
 - Dosyalar: `deploy/renderer.Dockerfile`, `deploy/docker-compose.yml`, `deploy/renderer-smoke.sh`
 - Kabul kriterleri: İsteğe bağlı Compose hizmeti host'a port açmadan çalışır. Chromium sandbox'ı, Poppler, yazı tipleri ve bellek sınırı doğrulanır.
-- Prova: `deploy/renderer-smoke.sh` kendine ait Compose kurulumunda sağlık, ağ ve kaynak sınırlarını kontrol eder. İki turda 50 eşzamanlı PDF isteği çalıştırır ve özel ağ üzerinden PNG alır. Hazır bir imaj `WRONGFORM_RENDERER_IMAGE` ile seçilebilir.
-- Güncel prova: HTTP denetimleri yerel sistem Chrome'u sandbox açıkken 101 PDF ve bir PNG üretti. Bu koşu konteyner bellek ölçümü içermez. Compose koşusu paketlenmiş Chromium'un sandbox başlangıcında durdu.
-- Doğrulama: İmaj derlendi. Geçici Compose kurulumu port yayımlamadan iç ağa bağlandı. 1 GiB bellek, 256 süreç ve salt okunur kök dosya sistemi doğrulandı. İmajın Chromium, Poppler ve Noto paketleri kapalı ağdaki sentetik denemeyi geçti. Bu makinenin Docker politikası Chromium sandbox'ının başlatılmasını reddettiği için üretim sağlık ve yük provası açık. Varsayılan Compose kurulumunda başvuru provası geçti.
+- Prova: `deploy/renderer-smoke.sh` kendine ait Compose kurulumunda sağlık, ağ ve kaynak sınırlarını kontrol eder. İki turda 50 eşzamanlı PDF isteği çalıştırır ve özel ağ üzerinden PNG alır. Hazır bir imaj `WRONGFORM_RENDERER_IMAGE` ile, geçici prova için onaylanmış yerel seccomp profili `WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE` ile seçilebilir.
+- Doğrulama: Docker 29.10 amd64 üzerinde ayrı Compose kurulumu onaylı dar profille sağlıklı başladı. Port yayımlanmayan iç ağda 101 PDF ve bir PNG üretildi. Bellek ısınma sonrası 159 MiB, iki yük turundan sonra 186 ve 195 MiB, zirvede 245 MiB ölçüldü. 1 GiB bellek sınırı, 256 süreç, salt okunur kök ve boş capability kümesi doğrulandı. Chromium çıktı sürecinde iç içe PID ad alanları ve iki seccomp filtresi gözlendi. Poppler ve Noto paketleri ayrı imaj provasını geçti.
+- Genel doğrulama: `pnpm verify --maxWorkers=2` ile 2093 test geçti.
 
 ### P4-T02 — `pdf-chromium` ve belge servisi
 - [ ] Durum
-- Bağımlılık: P4-T01, P4-T02a
+- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c
 - Referans: §2.1, `03 §7`, `07 §4.7`
 - Dosyalar: `plugins/pdf-chromium/*`, `apps/server/src/services/documents/*`, migration (document_templates, document_template_versions, documents)
 - İş: `pdfRenderers` registry'si, `PrintModel` kurulumu (engine ile durumun yeniden üretilmesi), hook'lar, render işi, dosya ve belge kaydı, verify code, event, API uçları.
@@ -225,6 +225,20 @@ type Binding =
 - Dosyalar: çekirdek migration, Drizzle şema eşlemesi ve PostgreSQL provaları
 - Kabul kriterleri: Etkin şablon sürümünün, yanıtın ve özel PDF dosyasının kuruluşu yabancı anahtarlarla korunur. Silinmiş yanıta belge eklenemez. Mevcut yanıt saklama işi belge ilişkisini gerçek tablolarla kaldırır.
 - Doğrulama: 65 çekirdek tablo için PostgreSQL migration ve RLS provası geçti. Uygulama rolü aynı kuruluşta şablon, sürüm ve belge ekledi. Geçersiz etkin sürüm, kuruluş dışı temel PDF, yanlış dosya sahibi ve silinmiş yanıt reddedildi. Saklama provası gerçek belge ilişkisini ve özel dosyasını kaldırdı. `pnpm verify --maxWorkers=2` ile 2093 genel test geçti.
+
+### P4-T02b — PDF sağlayıcı kaydını doğrula
+- [ ] Durum
+- Bağımlılık: P4-T02a
+- Referans: §2.2, `06 §4`
+- Dosyalar: çekirdek katkı kataloğu, eklenti kurulum bağlamı ve testleri
+- Kabul kriterleri: Yalnız bildirilen katkı kurulum sırasında PDF sağlayıcısı kaydeder. Kayıt, geçerli yapılandırma şeması ve render işlevi taşır. İsteğe bağlı raster işlevi doğrulanır. Kuruluştaki seçim etkin eklentilerle sınırlıdır.
+
+### P4-T02c — Belge işçisinin özel renderer bağlantısı
+- [?] Durum
+- Bağımlılık: P4-T01, P4-T02b
+- Referans: §2.2, `06 §7`, ADR 0477
+- Dosyalar: `plugins/pdf-chromium/*`, sunucu renderer taşıması ve kurulum yapılandırması
+- Kabul kriterleri: Bağlantı yalnız sabit kurulum hedefinde PDF üretimi ve rasterizasyonu çalıştırır. Özel ağ yetkisinin kapsamı onay bekler.
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum

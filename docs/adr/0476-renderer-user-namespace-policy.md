@@ -1,6 +1,6 @@
 # ADR 0476 — PDF konteynerinin kullanıcı ad alanı politikası
 
-Durum: Önerildi
+Durum: Geçici konteyner provası için kabul edildi.
 
 ## Bağlam
 
@@ -8,8 +8,12 @@ Yerel Docker politikası, paketlenmiş Chromium'un sandbox başlatmak için gere
 
 ## Karar
 
-Onay verilirse provada yalnız renderer konteyneri için, kurulu Docker'ın varsayılan seccomp politikasından türetilmiş dar bir profil denenir. İzinler yalnız gereken kullanıcı ad alanı işlemlerine uygulanır. Prova, Chromium sandbox'ı açık, ayrıcalıksız kullanıcı, boş capability kümesi, salt okunur kök ve özel ağ kullanır.
+Provada yalnız geçici renderer konteyneri için, kurulu Docker'ın varsayılan seccomp politikasından türetilmiş dar bir profil denenir. İzinler Chromium'un gereken ad alanı işlemlerini ve oluşturduğu ad alanı içindeki kök dizin yalıtımını kapsar. Prova, Chromium sandbox'ı açık, ayrıcalıksız kullanıcı, boş capability kümesi, salt okunur kök ve özel ağ kullanır.
 
 ## Sonuçlar
 
-Profil değişikliği için insan onayı gerekiyor. Çıkış kanıtı, sağlıklı Compose başlangıcını, iki adet 50 eşzamanlı PDF koşusunu ve rasterizasyonu kapsar. Uygun mevcut bir Docker ortamı aynı provayı çalıştırabilir.
+Onay tek kullanımlık prova ortamını kapsar. Çıkış kanıtı, sağlıklı Compose başlangıcını, iki adet 50 eşzamanlı PDF koşusunu ve rasterizasyonu kapsar. Uygun mevcut bir Docker ortamı aynı provayı çalıştırabilir.
+
+Operatör, onayladığı yerel profilin yolunu `WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE` ile yalnız prova komutuna verebilir. Profil bir geçici Compose dosyasıyla renderer hizmetine uygulanır.
+
+Docker 29.10 amd64 provasında 101 PDF ve bir PNG üretildi. Zirve bellek 245 MiB ölçüldü. Chromium çıktı sürecinde iç içe PID ad alanları, iki seccomp filtresi ve sıfır etkin capability doğrulandı.

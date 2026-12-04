@@ -6,7 +6,10 @@ project="wrongform-renderer-smoke-$(date +%s)-$$"
 state=$(mktemp -d)
 export WRONGFORM_RENDERER_TOKEN_PATH="$state/token"
 
-compose() { docker compose -f "$directory/docker-compose.yml" -p "$project" --profile pdf "$@"; }
+compose() {
+  if [ -f "$state/compose.json" ]; then set -- -f "$state/compose.json" "$@"; fi
+  docker compose -f "$directory/docker-compose.yml" -p "$project" --profile pdf "$@"
+}
 
 cleanup() {
   status=$?
@@ -17,6 +20,12 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 (umask 077; node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))' >"$WRONGFORM_RENDERER_TOKEN_PATH")
+if [ -n "${WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE:-}" ]; then
+  node -e '
+    const profile = require("node:fs").realpathSync(process.argv[1])
+    process.stdout.write(JSON.stringify({ services: { renderer: { security_opt: ["seccomp=" + profile] } } }))
+  ' "$WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE" >"$state/compose.json"
+fi
 
 if [ -n "${WRONGFORM_RENDERER_IMAGE:-}" ]; then
   compose up -d --no-build --wait --wait-timeout 35 renderer
@@ -27,7 +36,9 @@ fi
 container=$(compose ps -q renderer)
 docker inspect --format '{{json .HostConfig}}' "$container" | node -e '
   const host = JSON.parse(require("node:fs").readFileSync(0))
-  if (Object.keys(host.PortBindings ?? {}).length || !host.ReadonlyRootfs || host.PidsLimit !== 256 || host.Memory !== 1073741824) {
+  if (Object.keys(host.PortBindings ?? {}).length || !host.ReadonlyRootfs || host.PidsLimit !== 256 || host.Memory !== 1073741824 ||
+    !host.CapDrop?.includes("ALL") || host.CapAdd?.length || host.Privileged ||
+    !host.SecurityOpt?.includes("no-new-privileges:true")) {
     throw new Error("Renderer container isolation or resource limits are missing")
   }
 '
@@ -50,9 +61,8 @@ const post = (path, data, authenticated = true) => fetch(origin + path, {
   headers: { 'content-type': 'application/json', ...(authenticated && { authorization: 'Bearer ' + token }) },
   body: JSON.stringify(data), signal: AbortSignal.timeout(35_000),
 })
-const memoryPath = '/sys/fs/cgroup/memory.current'
-const memory = async () => {
-  try { return Number(await readFile(memoryPath, 'utf8')) } catch (error) {
+const memory = async metric => {
+  try { return Number(await readFile('/sys/fs/cgroup/memory.' + metric, 'utf8')) } catch (error) {
     if (error.code === 'ENOENT') return null
     throw error
   }
@@ -69,11 +79,11 @@ async function pdf() {
 assert.equal((await fetch(origin + '/healthz', { signal: AbortSignal.timeout(3000) })).status, 200)
 assert.equal((await post('/pdf', fixture, false)).status, 401)
 const initial = await pdf()
-const before = await memory()
+const before = await memory('current')
 const after = []
 for (let run = 0; run < 2; run++) {
   await Promise.all(Array.from({ length: 50 }, () => pdf()))
-  after.push(await memory())
+  after.push(await memory('current'))
 }
 const image = await post('/rasterize', { pdf: initial.toString('base64'), pages: [1], dpi: 72 })
 assert.equal(image.status, 200)
@@ -81,5 +91,6 @@ const { pages } = await image.json()
 assert.equal(pages.length, 1)
 assert.equal(pages[0].page, 1)
 assert.equal(Buffer.from(pages[0].png, 'base64').subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
-process.stdout.write(JSON.stringify({ pdfs: 101, pngs: 1, memoryBytes: { before, after } }) + '\n')
+const peak = await memory('peak')
+process.stdout.write(JSON.stringify({ pdfs: 101, pngs: 1, memoryBytes: { before, after, peak } }) + '\n')
 JS
