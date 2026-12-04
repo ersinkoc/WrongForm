@@ -1,0 +1,79 @@
+import { sql } from 'drizzle-orm'
+import { boolean, check, foreignKey, index, integer, primaryKey, text, unique } from 'drizzle-orm/pg-core'
+import type { PgTableExtraConfigValue } from 'drizzle-orm/pg-core'
+import { forms } from './builder.js'
+import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+import { tenants } from './identity.js'
+import { submissions } from './submissions.js'
+import { files } from './uploads.js'
+
+export const documentTemplates = core.table('document_templates', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  formId: text('form_id'),
+  name: text('name').notNull(),
+  kind: text('kind', { enum: ['auto', 'designed', 'overlay'] }).notNull(),
+  currentVersion: integer('current_version').notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+}, (table): PgTableExtraConfigValue[] => [
+  check('document_templates_id_check', sql`${table.id} ~ '^dt_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('document_templates_name_check', sql`btrim(${table.name}) <> ''`),
+  check('document_templates_kind_check', sql`${table.kind} IN ('auto', 'designed', 'overlay')`),
+  check('document_templates_current_version_check', sql`${table.currentVersion} > 0`),
+  unique('document_templates_tenant_id_id_key').on(table.tenantId, table.id),
+  foreignKey({ name: 'document_templates_form_fkey', columns: [table.tenantId, table.formId], foreignColumns: [forms.tenantId, forms.id] }),
+  // PostgreSQL declares this constraint deferred in the core migration.
+  foreignKey({ name: 'document_templates_current_version_fkey', columns: [table.tenantId, table.id, table.currentVersion],
+    foreignColumns: [documentTemplateVersions.tenantId, documentTemplateVersions.templateId, documentTemplateVersions.version] }),
+  index('document_templates_form_idx').on(table.tenantId, table.formId, table.id),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const documentTemplateVersions = core.table('document_template_versions', {
+  tenantId: text('tenant_id').notNull(),
+  templateId: text('template_id').notNull(),
+  version: integer('version').notNull(),
+  definition: jsonObject('definition').notNull(),
+  baseFileId: text('base_file_id'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+}, (table): PgTableExtraConfigValue[] => [
+  primaryKey({ columns: [table.tenantId, table.templateId, table.version] }),
+  check('document_template_versions_version_check', sql`${table.version} > 0`),
+  check('document_template_versions_definition_check', sql`jsonb_typeof(${table.definition}) = 'object'`),
+  foreignKey({ name: 'document_template_versions_template_fkey', columns: [table.tenantId, table.templateId],
+    foreignColumns: [documentTemplates.tenantId, documentTemplates.id] }),
+  foreignKey({ name: 'document_template_versions_base_file_fkey', columns: [table.tenantId, table.baseFileId], foreignColumns: [files.tenantId, files.id] }),
+  index('document_template_versions_base_file_idx').on(table.tenantId, table.baseFileId).where(sql`${table.baseFileId} IS NOT NULL`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const documents = core.table('documents', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  submissionId: text('submission_id').notNull(),
+  templateId: text('template_id').notNull(),
+  templateVersion: integer('template_version').notNull(),
+  fileId: text('file_id').notNull(),
+  sha256: text('sha256').notNull(),
+  verifyCode: text('verify_code').notNull().unique(),
+  pdfa: boolean('pdfa').notNull().default(false),
+  signed: jsonObject('signed'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  revokedAt: timestamptz('revoked_at'),
+}, table => [
+  check('documents_id_check', sql`${table.id} ~ '^doc_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('documents_sha256_check', sql`${table.sha256} ~ '^[0-9a-f]{64}$'`),
+  check('documents_verify_code_check', sql`${table.verifyCode} ~ '^[0-9A-HJKMNP-TV-Z]{10}$'`),
+  check('documents_signed_check', sql`jsonb_typeof(${table.signed}) = 'object'`),
+  check('documents_revoked_at_check', sql`${table.revokedAt} >= ${table.createdAt}`),
+  unique('documents_tenant_id_id_key').on(table.tenantId, table.id),
+  unique('documents_tenant_id_file_id_key').on(table.tenantId, table.fileId),
+  foreignKey({ name: 'documents_submission_fkey', columns: [table.tenantId, table.submissionId],
+    foreignColumns: [submissions.tenantId, submissions.id] }),
+  foreignKey({ name: 'documents_template_version_fkey', columns: [table.tenantId, table.templateId, table.templateVersion],
+    foreignColumns: [documentTemplateVersions.tenantId, documentTemplateVersions.templateId, documentTemplateVersions.version] }),
+  foreignKey({ name: 'documents_file_fkey', columns: [table.tenantId, table.fileId], foreignColumns: [files.tenantId, files.id] }),
+  index('documents_submission_idx').on(table.tenantId, table.submissionId, table.id),
+  index('documents_template_version_idx').on(table.tenantId, table.templateId, table.templateVersion),
+  tenantPolicy(table.tenantId),
+]).enableRLS()

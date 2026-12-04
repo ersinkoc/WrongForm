@@ -201,20 +201,30 @@ type Binding =
 - Doğrulama: İki sayfalı PDF, 72 ve 144 DPI'da beklenen PNG boyutlarıyla döndü. Sıra, kimlik doğrulama, geçersiz PDF ve sayfa numarası denetlendi. Prova sonrası geçici giriş dizini kalmadı. Poppler provası etkin `pnpm verify --maxWorkers=2` ile 2094 test geçti.
 
 ### P4-T01b2 — Renderer imajını ve iç ağı doğrula
-- [ ] Durum
+- [?] Durum
 - Bağımlılık: P4-T01a
-- Referans: §2.2, ADR 0474
-- Dosyalar: `deploy/renderer.Dockerfile`, `deploy/docker-compose.yml`
+- Referans: §2.2, ADR 0474, ADR 0476
+- Dosyalar: `deploy/renderer.Dockerfile`, `deploy/docker-compose.yml`, `deploy/renderer-smoke.sh`
 - Kabul kriterleri: İsteğe bağlı Compose hizmeti host'a port açmadan çalışır. Chromium sandbox'ı, Poppler, yazı tipleri ve bellek sınırı doğrulanır.
+- Prova: `deploy/renderer-smoke.sh` kendine ait Compose kurulumunda sağlık, ağ ve kaynak sınırlarını kontrol eder. İki turda 50 eşzamanlı PDF isteği çalıştırır ve özel ağ üzerinden PNG alır. Hazır bir imaj `WRONGFORM_RENDERER_IMAGE` ile seçilebilir.
+- Güncel prova: HTTP denetimleri yerel sistem Chrome'u sandbox açıkken 101 PDF ve bir PNG üretti. Bu koşu konteyner bellek ölçümü içermez. Compose koşusu paketlenmiş Chromium'un sandbox başlangıcında durdu.
 - Doğrulama: İmaj derlendi. Geçici Compose kurulumu port yayımlamadan iç ağa bağlandı. 1 GiB bellek, 256 süreç ve salt okunur kök dosya sistemi doğrulandı. İmajın Chromium, Poppler ve Noto paketleri kapalı ağdaki sentetik denemeyi geçti. Bu makinenin Docker politikası Chromium sandbox'ının başlatılmasını reddettiği için üretim sağlık ve yük provası açık. Varsayılan Compose kurulumunda başvuru provası geçti.
 
 ### P4-T02 — `pdf-chromium` ve belge servisi
 - [ ] Durum
-- Bağımlılık: P4-T01
+- Bağımlılık: P4-T01, P4-T02a
 - Referans: §2.1, `03 §7`, `07 §4.7`
 - Dosyalar: `plugins/pdf-chromium/*`, `apps/server/src/services/documents/*`, migration (document_templates, document_template_versions, documents)
 - İş: `pdfRenderers` registry'si, `PrintModel` kurulumu (engine ile durumun yeniden üretilmesi), hook'lar, render işi, dosya ve belge kaydı, verify code, event, API uçları.
 - Kabul kriterleri: Aynı submission + şablon versiyonu iki kez üretildiğinde içerik aynı (zaman damgası metaverisi sabitlenir), SHA-256 kaydı doğru.
+
+### P4-T02a — Belge ve şablon sürümü depolaması
+- [x] Durum
+- Bağımlılık: Faz 3
+- Referans: §2.1, `03 §7`, ADR 0475
+- Dosyalar: çekirdek migration, Drizzle şema eşlemesi ve PostgreSQL provaları
+- Kabul kriterleri: Etkin şablon sürümünün, yanıtın ve özel PDF dosyasının kuruluşu yabancı anahtarlarla korunur. Silinmiş yanıta belge eklenemez. Mevcut yanıt saklama işi belge ilişkisini gerçek tablolarla kaldırır.
+- Doğrulama: 65 çekirdek tablo için PostgreSQL migration ve RLS provası geçti. Uygulama rolü aynı kuruluşta şablon, sürüm ve belge ekledi. Geçersiz etkin sürüm, kuruluş dışı temel PDF, yanlış dosya sahibi ve silinmiş yanıt reddedildi. Saklama provası gerçek belge ilişkisini ve özel dosyasını kaldırdı. `pnpm verify --maxWorkers=2` ile 2093 genel test geçti.
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum

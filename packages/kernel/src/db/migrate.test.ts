@@ -137,6 +137,7 @@ const coreFiles = [
   '0068_inbox_removal.sql',
   '0069_privacy_erasure.sql',
   '0070_submission_retention.sql',
+  '0071_document_storage.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

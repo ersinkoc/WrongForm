@@ -87,17 +87,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
       await publish(suspendedForm, suspendedPublication, suspended)
       const suspendedResponse = await response(suspendedForm, suspendedPublication, 1, 49, suspended)
 
-      // This scratch database has the Phase 4 response-to-document relationship.
-      await pool.transaction(async tx => {
-        await tx.query('SET LOCAL ROLE wrongform_platform')
+      const templateId = newId('dt')
+      await database.withTenant(tenantId, async tx => {
         await tx.query(`
-          CREATE TABLE core.documents (
-            id text PRIMARY KEY, tenant_id text NOT NULL, submission_id text NOT NULL,
-            file_id text NOT NULL, revoked_at timestamptz,
-            FOREIGN KEY (tenant_id, submission_id) REFERENCES core.submissions (tenant_id, id),
-            FOREIGN KEY (tenant_id, file_id) REFERENCES core.files (tenant_id, id)
-          )
-        `)
+          INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
+          VALUES ($1,$2,$3,'Retention template','auto',1)
+        `, [templateId, tenantId, formId])
+        await tx.query(`
+          INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition) VALUES ($1,$2,1,'{}')
+        `, [tenantId, templateId])
       })
       const local = createLocalStorage(directory)
       const documentId = newId('doc')
@@ -105,17 +103,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
         const id = newId('fil')
         const storageKey = `t/${tenantId}/2026/12/${id}`
         const bytes = new TextEncoder().encode(personal)
-        await local.put(storageKey, new Response(bytes).body ?? expect.unreachable('Expected fixture bytes'), { size: bytes.length, mime: 'text/plain' })
+        const mime = type === 'document' ? 'application/pdf' : 'text/plain'
+        const hash = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex')
+        await local.put(storageKey, new Response(bytes).body ?? expect.unreachable('Expected fixture bytes'), { size: bytes.length, mime })
         await pool.query(`
-          INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,status,owner_type,owner_id)
-          VALUES ($1,$2,'local',$3,$4,'text/plain',$5,'clean',$6,$7)
-        `, [id, tenantId, storageKey, personal, bytes.length, type, owner])
-        return { id, storageKey }
+          INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,status,owner_type,owner_id,sha256)
+          VALUES ($1,$2,'local',$3,$4,$5,$6,'clean',$7,$8,$9)
+        `, [id, tenantId, storageKey, personal, mime, bytes.length, type, owner, hash])
+        return { id, storageKey, hash }
       }
       const attachmentToDelete = await attachment(due, 'submission')
       const pdf = await attachment(documentId, 'document')
-      await pool.query('INSERT INTO core.documents (id, tenant_id, submission_id, file_id) VALUES ($1,$2,$3,$4)',
-        [documentId, tenantId, due, pdf.id])
+      await database.withTenant(tenantId, tx => tx.query(`
+        INSERT INTO core.documents (id, tenant_id, submission_id, template_id, template_version, file_id, sha256, verify_code)
+        VALUES ($1,$2,$3,$4,1,$5,$6,'RETENT10N1')
+      `, [documentId, tenantId, due, templateId, pdf.id, pdf.hash]))
       const attachmentToKeep = await attachment(recent, 'submission')
       const anonymousFile = await attachment(anonymized, 'submission')
 

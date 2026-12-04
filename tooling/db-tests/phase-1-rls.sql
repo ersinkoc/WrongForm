@@ -18,8 +18,14 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 62 THEN
-    RAISE EXCEPTION 'The core migrations must create 62 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 65 THEN
+    RAISE EXCEPTION 'The core migrations must create 65 tables';
+  END IF;
+  IF has_table_privilege('wrongform_app', 'core.document_template_versions', 'UPDATE,DELETE') OR
+     has_table_privilege('wrongform_app', 'core.documents', 'DELETE') OR
+     has_column_privilege('wrongform_app', 'core.documents', 'file_id', 'UPDATE') OR
+     NOT has_column_privilege('wrongform_app', 'core.documents', 'revoked_at', 'UPDATE') THEN
+    RAISE EXCEPTION 'Document sources and template versions must be immutable for the application role';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.submission_events', 'UPDATE,DELETE') OR
      has_table_privilege('wrongform_app', 'core.submissions', 'UPDATE,DELETE') OR
@@ -126,6 +132,10 @@ DECLARE
   publication text;
   export_id text;
   output_file text;
+  submission text;
+  template text;
+  document text;
+  pdf_file text;
 BEGIN
   FOREACH suffix IN ARRAY ARRAY['a', 'b'] LOOP
     tenant := 'tnt_' || suffix;
@@ -155,6 +165,21 @@ BEGIN
       VALUES (form, tenant, 'ws_' || suffix, 'Form fixture', 'export-fixture', 'published', '{}', 'usr_' || suffix);
     INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES (publication, tenant, form, 1, '{}', 'fixture', '{}', 0, 'usr_' || suffix);
+    submission := 'sub_' || repeat(upper(suffix), 26);
+    template := 'dt_' || repeat(upper(suffix), 26);
+    document := 'doc_' || repeat(upper(suffix), 26);
+    pdf_file := 'fil_' || repeat(upper(suffix), 25) || '0';
+    INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta)
+      VALUES (submission, tenant, form, publication, 1, '{}', '{}');
+    INSERT INTO core.document_templates (id,tenant_id,form_id,name,kind,current_version)
+      VALUES (template, tenant, form, 'Fixture template', 'auto', 1);
+    INSERT INTO core.document_template_versions (tenant_id,template_id,version,definition)
+      VALUES (tenant, template, 1, '{}');
+    INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,status,owner_type,owner_id,sha256)
+      VALUES (pdf_file, tenant, 'local', 't/' || tenant || '/2026/12/' || pdf_file,
+        'fixture.pdf','application/pdf',1,'clean','document',document,repeat(suffix,64));
+    INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code)
+      VALUES (document, tenant, submission, template, 1, pdf_file, repeat(suffix,64), repeat(upper(suffix),10));
     INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, status, owner_type, owner_id)
       VALUES (output_file, tenant, 'local', 't/' || tenant || '/2026/12/' || output_file,
         'fixture.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 1, 'clean', 'export', export_id);
@@ -225,7 +250,8 @@ BEGIN
     ('tenant_plugins', 'tenant_id'), ('secrets', 'tenant_id'), ('outbox', 'tenant_id'),
     ('audit_seq', 'tenant_key'), ('audit_log', 'tenant_id'), ('event_consumptions', 'tenant_id'), ('event_deliveries', 'tenant_id'),
     ('tenant_creation_requests', 'tenant_id'), ('tenant_domains', 'tenant_id'), ('datasets', 'tenant_id'),
-    ('dataset_versions', 'tenant_id'), ('dataset_rows', 'tenant_id'), ('dataset_search', 'tenant_id'), ('exports', 'tenant_id'), ('export_schedules', 'tenant_id')
+    ('dataset_versions', 'tenant_id'), ('dataset_rows', 'tenant_id'), ('dataset_search', 'tenant_id'), ('exports', 'tenant_id'), ('export_schedules', 'tenant_id'),
+    ('document_templates', 'tenant_id'), ('document_template_versions', 'tenant_id'), ('documents', 'tenant_id')
   ) AS tenant_tables(table_name, scope_column) LOOP
     EXECUTE format('SELECT count(*) FROM core.%I', scoped.table_name) INTO visible;
     IF visible <> 0 THEN RAISE EXCEPTION 'Rows visible without tenant in %', scoped.table_name; END IF;
@@ -349,6 +375,40 @@ END
 $$;
 
 SET LOCAL ROLE wrongform_platform;
+
+DO $$
+DECLARE
+  template text := 'dt_' || repeat('A',26);
+  submission text := 'sub_' || repeat('A',26);
+  pdf_file text := 'fil_' || repeat('A',25) || '0';
+BEGIN
+  BEGIN
+    UPDATE core.document_templates SET current_version = 2 WHERE id = template;
+    SET CONSTRAINTS core.document_templates_current_version_fkey IMMEDIATE;
+    RAISE EXCEPTION 'A missing template version was accepted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO core.document_template_versions (tenant_id,template_id,version,definition,base_file_id)
+      VALUES ('tnt_a', template, 2, '{}', 'fil_' || repeat('B',25) || '0');
+    RAISE EXCEPTION 'A cross-tenant base PDF was accepted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code)
+      VALUES ('doc_' || repeat('C',26),'tnt_a',submission,template,1,pdf_file,repeat('a',64),repeat('C',10));
+    RAISE EXCEPTION 'A PDF belonging to another document was accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE core.submissions SET deleted_at = now() WHERE id = submission;
+    INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code)
+      VALUES ('doc_' || repeat('D',26),'tnt_a',submission,template,1,pdf_file,repeat('a',64),repeat('D',10));
+    RAISE EXCEPTION 'A document for a deleted submission was accepted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+END
+$$;
 
 DO $$
 BEGIN

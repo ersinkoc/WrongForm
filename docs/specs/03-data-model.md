@@ -523,7 +523,7 @@ core.document_templates (
 core.document_template_versions (
   template_id text NOT NULL REFERENCES core.document_templates, version int NOT NULL, tenant_id text NOT NULL,
   definition jsonb NOT NULL, base_file_id text,   -- overlay için temel PDF
-  created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (template_id, version)
+  created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (tenant_id, template_id, version)
 )
 core.documents (
   id text PK, tenant_id text NOT NULL, submission_id text NOT NULL REFERENCES core.submissions,
@@ -534,7 +534,9 @@ core.documents (
 )
 ```
 
-Belgeyi kaydeden işlem, aynı işlem içinde yanıtı `FOR SHARE` ile kilitler ve yalnız `deleted_at IS NULL` olan yanıta belge bağlar. Böylece başlayan saklama işi yeni belge kaydını engeller.
+Etkin şablon sürümü işlem sonunda doğrulanan ertelenebilir bir yabancı anahtardır. Şablonun formu, sürümün temel dosyası ve belgenin yanıt, sürüm ve PDF dosyası bağlantıları aynı kuruluşta kalır. Her üç tablo zorunlu kuruluş RLS'si kullanır. Uygulama rolü şablon adı, etkin sürüm ve belge iptal zamanını günceller. Kaynak bağlantıları ve sürüm içeriği sabittir.
+
+Belge kaydı, aynı işlem içinde yanıtı ve dosyayı `FOR SHARE` ile kilitler. Yanıtın `deleted_at` değeri boş olmalıdır. Dosya, belge kimliğine ait `clean` durumunda bir `application/pdf` olmalı ve SHA-256 özeti belgeyle eşleşmelidir. Yanıt saklama işi mevcut belgeyi kendi onaylanmış kapsamına alabilir. [ADR 0475](../adr/0475-document-storage.md).
 
 ## 8. AI (Faz 2 iskelet, Faz 5)
 
