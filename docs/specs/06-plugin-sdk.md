@@ -650,6 +650,8 @@ Alan tanımı `pluginDependencies(props, fieldData)` ile kullandığı etkin kat
 
 `locale-tr/tckn` ve `locale-tr/vkn` kişisel veri işaretli metin alanlarıdır. Çevresindeki boşluk kesilir, baştaki sıfırı olan VKN bir metin olarak korunur. TCKN ilk hanesi sıfır olmayan 11 ASCII rakam ve iki kontrol hanesi, VKN 10 ASCII rakam ve bir kontrol hanesi ister. `tr.isValidTckn` ve `tr.isValidVkn` aynı yerel kontrolleri WFX’e açar. `locale-tr/tr-iban` kuralı Türkiye için 26 karakterli ulusal yapıyı ve MOD97-10 kontrolünü uygular. Bu katkılar ağ erişimi olmadan çalışır. Yeni dağıtım kurulumunda eklenti kurulum listesine alınır. Mevcut kurulumun açık `plugins` listesine `locale-tr` eklenir. Kurulduğunda yeni organizasyonlarda varsayılan olarak etkinleşir, mevcut organizasyonlar Eklentiler sayfasından etkinleştirebilir. Bkz. [ADR 0418](../adr/0418-turkish-number-validation.md).
 
+Yerel TCKN kontrolü sayının biçimini doğrular. İsteğe bağlı KPS bağlantısının geliştirilmesi, yetkili kurumun teknik sözleşmesi ve sentetik test erişimi sağlanana kadar ertelendi. Bkz. [ADR 0420](../adr/0420-optional-kps-integration.md).
+
 `locale-tr/kvkk-notice` yalnız bilgilendirme metni, `locale-tr/kvkk-consent` belirli bir işleme amacı için boş başlayan, isteğe bağlı bir kutu ekler. Bloklar bağımsızdır. Düzenleyici, her iki şablonun kuruluşa uyarlanıp bir avukat tarafından incelenmesi gerektiğini gösterir. Bkz. [ADR 0421](../adr/0421-kvkk-form-blocks.md).
 
 ```ts

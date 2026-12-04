@@ -282,7 +282,7 @@ interface ThemeTokens {
 ### 2.17 Ülke paketleri (bu fazda)
 
 - `locale-en`: Faz 2’deki Kanada, ABD ve Türkiye başlangıç kayıtlarını genişleten varsayılan telefon metadatası (ülke kodu listesi, örnek numaralar — telefon metadatası paket içinde, `locale-*` paketleri kendi ülkesininkini ezer), genel adres formatı, `en` mesajları, ABD adres formatı ve eyalet listesi veri kaynağı. Varsayılan uluslararası planlar libphonenumber v9.0.44 kaynak sürümü ve Apache-2.0 atfıyla paketlenir. [ADR 0424](../../adr/0424-international-phone-metadata-source.md).
-- `locale-tr`: `tckn` (11 hane, checksum), `vkn` (10 hane, checksum), `tr-iban` validator'ı (mod 97 + TR uzunluğu), `tr.isValidTckn`, `tr.isValidVkn` fonksiyonları, il/ilçe veri kaynakları (paketle gelen statik veri), TR adres formatı, telefon metadatası, KVKK açık rıza ve aydınlatma blokları, `tr` mesajları, opsiyonel MERNİS uzak validator'ı (config ile kapalı varsayılan).
+- `locale-tr`: `tckn` (11 hane, yerel kontrol basamakları), `vkn` (10 hane, kontrol basamağı), `tr-iban` validator'ı (mod 97 + TR uzunluğu), `tr.isValidTckn`, `tr.isValidVkn` fonksiyonları, il/ilçe veri kaynakları (paketle gelen statik veri), TR adres formatı, telefon metadatası, KVKK açık rıza ve aydınlatma blokları ve `tr` mesajları. İsteğe bağlı KPS bağlantısı, yetkili kurumun teknik sözleşmesi ve sentetik test erişimi sağlanana kadar ertelendi. [ADR 0420](../../adr/0420-optional-kps-integration.md).
 
 ## 3. Görevler
 
@@ -2437,7 +2437,7 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL senaryosu süre sınırını, değişen yayını, askıdaki kuruluşu, dosya deposundan yeniden denemeyi, örnek belge ilişkisini ve tek denetim kaydını doğruladı. Paketlenmiş düzenleyici 1440 pikselde kuralı kaydetti ve yayımladı, 390 pikselde yeniden açtı. Yerel Docker önizlemesinde UTC 06.00 zamanlayıcısı doğrulandı. `pnpm verify --maxWorkers=2` ile 2089 test ve ayrıca dokuz hedefli PostgreSQL testi geçti.
 
 ### P3-T18 — `locale-en` ve `locale-tr`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T18a1, P3-T18a2, P3-T18b1, P3-T18b2, P3-T18c, P3-T18d, P3-T18e
 - Referans: §2.17, `06 §11, §12`
 - Dosyalar: `plugins/locale-en/*`, `plugins/locale-tr/*`
@@ -2520,12 +2520,13 @@ interface ThemeTokens {
 - Kabul kriterleri: Yeni adres alanlarında seçenekler önerilir, düzenleyici eski alanlarda elle etkinleştirmeyi destekler. Klavyeyle il ve ilçe seçilir. İl değişince ilçe, ülke değişince önceki ülke bilgileri temizlenir. Gönderimde kod, ekranda etiket görünür.
 - Doğrulama: Chromium testi klavye seçimini, il/ülke değişikliğini ve okuma etiketlerini doğruladı. Gerçek düzenleyiciden açılan ayarla form yayımlandı. Mobilde California, Ankara, İstanbul ve Kadıköy seçildi. PostgreSQL üzerinde yanlış ilçeli cevap 422 ile reddedildi, geçerli cevap alındı. Üç tekrar ve axe taraması geçti. `pnpm verify --maxWorkers=2` 2000 başarılı, 221 isteğe bağlı test atlandı.
 
-### P3-T18e — İsteğe bağlı uzak kimlik doğrulaması
-- [?] Durum
+### P3-T18e — Yerel kimlik doğrulamasıyla faz kapsamını kapat
+- [x] Durum
 - Bağımlılık: P3-T18b1
 - Referans: §2.17, `06 §12`, ADR 0420
-- Dosyalar: yetkili MERNİS/KPS seçenekleri ve insan onayı gerektiren ADR
-- Kabul kriterleri: Varsayılan yerel doğrulamadır. Uzak hizmet yalnız yetkili kurulum bağlantısı tanımlanınca kullanılabilir.
+- Dosyalar: yerel doğrulama testleri, faz kapsamı ve ADR 0420
+- Kabul kriterleri: Yerel TCKN biçim ve kontrol hanesi testleri geçer. Yetkili KPS bağlantısının sonraki uygulaması için teknik sözleşme ve sentetik test erişimi gereksinimi kayıtlıdır.
+- Doğrulama: Ülke paketleri ve başvuru şeması için 15 hedefli test geçti. Onaylı uzak bağlantı kapsamı ve geliştirmeye başlama koşulları ADR 0420'de saklanır.
 
 ### P3-T19 — `@wrongform/sdk` ve public API tamamlama
 - [x] Durum
