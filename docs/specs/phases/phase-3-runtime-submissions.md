@@ -2656,4 +2656,4 @@ interface ThemeTokens {
 - [x] EICAR ve MIME sahteciliği testleri yeşil. Yerel ClamAV 1.4.7 ve gerçek PostgreSQL ile 14 yükleme testi geçti.
 - [x] RLS testi 60 tabloyla yeniden koşuyor. Alan adı, veri seti, arama, export işleri ve gizlilik kayıtları gerçek PostgreSQL’de kuruluş kapsamıyla doğrulandı.
 
-Güncel yerel PostgreSQL taramasında 226 test geçti ve 8 isteğe bağlı senaryo atlandı. 100 alanlı gönderimde 12 örneğin P95 süresi 52,11 ms ölçüldü. Ayrı koşuda 1 GiB kesintili aktarım tamamlandı. Bir milyon yanıtta P95 ilk sayfa 48,01 ms ve devam sayfası 46,72 ms, 100.000 satırın veri seti aramasında P95 27,97 ms ölçüldü.
+Güncel yerel PostgreSQL taramasında 227 test geçti ve 8 isteğe bağlı senaryo atlandı. Dört gelen kutusu senaryosunun 20 saniyelik sınırı test veritabanının kurulmasını, migration işlemlerini ve kaldırılmasını kapsar. 100 alanlı gönderimde 12 örneğin P95 süresi 52,13 ms ölçüldü. Bir milyon yanıtta P95 ilk sayfa 25,78 ms ve devam sayfası 32,25 ms. Önceki ayrı koşularda 1 GiB kesintili aktarım tamamlandı ve 100.000 satırın veri seti aramasında P95 27,97 ms ölçüldü.

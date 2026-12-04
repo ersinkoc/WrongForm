@@ -6,6 +6,8 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const runInPostgres = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
+// Each scenario creates, migrates, and drops its own database.
+const databaseTestTimeoutMs = 20_000
 const masterKey = Buffer.alloc(32, 211)
 const baseUrl = 'https://forms.example.test'
 const plugin = 'inbox-fixture'
@@ -124,7 +126,7 @@ runInPostgres('lists only authorized live forms, with current publication fields
     await pool.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1', [tenantId])
     expect((await list()).status).toBe(404)
   })
-})
+}, databaseTestTimeoutMs)
 
 runInPostgres('walks tied, numeric and missing sort keys and scopes the cursor to its query', async () => {
   await withInbox(async ({ list, grant, response }) => {
@@ -159,7 +161,7 @@ runInPostgres('walks tied, numeric and missing sort keys and scopes the cursor t
     expect(result.status).toBe(200)
     expect(inboxPage.parse(await result.json()).items).toHaveLength(4)
   })
-})
+}, databaseTestTimeoutMs)
 
 
 runInPostgres('reads the original publication with owned attachment states and scoped timeline pages', async () => {
@@ -216,7 +218,7 @@ runInPostgres('reads the original publication with owned attachment states and s
     await pool.query("UPDATE core.submissions SET deleted_at = now() WHERE tenant_id = $1 AND id = $2", [tenantId, original])
     expect((await detail(original)).status).toBe(404)
   })
-})
+}, databaseTestTimeoutMs)
 
 runInPostgres('hides one selected response and preserves its data and audit history', async () => {
   await withInbox(async ({ detail, list, remove, grant, grantWorkspace, anotherForm, pool, tenantId, formId, response }) => {
@@ -262,7 +264,7 @@ runInPostgres('hides one selected response and preserves its data and audit hist
       FROM core.audit_log WHERE tenant_id = $1 AND action = 'submission.deleted'
     `, [tenantId])).toEqual([{ id: selected, data: {}, linked: true }])
   })
-})
+}, databaseTestTimeoutMs)
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM_INBOX_SCALE_TEST === '1')(
   'serves the first and continuation pages of a filtered million-response form within the inbox budget',
