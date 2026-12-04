@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, MagicLinkIdentity, NotifyFacade, PdfRendererTransport, PluginLogger, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
+import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, MagicLinkIdentity, NotifyFacade, PdfRendererTransport, PluginLogger, PrintModel, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import type { MigrationResult } from './db/migrate.js'
@@ -33,7 +33,7 @@ import type { PrivateWebhookTarget } from './security/webhook-targets.js'
 import { ServiceRegistry } from './services/registry.js'
 
 export * from './ids.js'
-export type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, StorageDriver }
+export type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, PrintModel, StorageDriver }
 export { createJsonLogWriter } from './logging/json-log-writer.js'
 export * from './errors.js'
 export * from './config/schema.js'
@@ -74,7 +74,7 @@ export * from './security/secrets.js'
 export * from './identity/sessions.js'
 export { accountProfileSchema } from './identity/account-profile.js'
 export { tenantIdSchema } from './db/tenant.js'
-export { blockFragmentSchema, checkBlockFragment, checkStructural, choicePropsSchema, dataKeySchema, emptySchema, fileRefSchema, formSchema, layoutSchema, localeDirection, localeFieldData, localeSchema, migrateSchema, nodeTypeSchema, optionSchema, pageIdSchema, pluginIdSchema, repeatPropsSchema, resolveText, textSchema } from '@wrongform/schema'
+export { blockFragmentSchema, checkBlockFragment, checkStructural, choicePropsSchema, dataKeySchema, emptySchema, fileRefSchema, formSchema, formValuesSchema, layoutSchema, localeDirection, localeFieldData, localeSchema, migrateSchema, nodeTypeSchema, optionSchema, pageIdSchema, pluginIdSchema, repeatPropsSchema, resolveText, textSchema } from '@wrongform/schema'
 export { themeImageIdSchema, themeTokensSchema } from '@wrongform/schema'
 export { webhookEventSchema } from '@wrongform/schema'
 export * from './identity/passwords.js'

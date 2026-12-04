@@ -1,5 +1,6 @@
-import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createRegistryCatalog, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePool } from '@wrongform/kernel'
+import { loadDocumentPrintModel } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -23,7 +24,7 @@ async function createPublishedForm(pool: DatabasePool, label: string) {
     VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{}',0,'fixture')
   `, [versionId, tenantId, formId, schema])
   await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
-  return { tenantId, formId, versionId }
+  return { tenantId, workspaceId, formId, versionId }
 }
 
 test.runIf(databaseEnabled)('keeps form version, number, and submission events inside their tenant', async () => {
@@ -85,5 +86,38 @@ test.runIf(databaseEnabled)('serializes one form counter and isolates it from an
     const visible = await database.withTenant(right.tenantId, tx => tx.query('SELECT form_id FROM core.form_submission_counters'))
     expect(visible).toEqual([{ form_id: right.formId }])
     await expect(next({ ...left, tenantId: right.tenantId })).rejects.toMatchObject({ code: '42501' })
+  })
+})
+
+test.runIf(databaseEnabled)('builds a document from the response publication under the application role', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    await pool.query("INSERT INTO core.plans (id, name, limits) VALUES ('submissions-fixture','Submit fixture','{}')")
+    const source = await createPublishedForm(pool, 'document-source')
+    const other = await createPublishedForm(pool, 'document-other')
+    const database = identityDatabase(pool)
+    const { tenantId, workspaceId, formId, versionId } = source
+    const submissionId = newId('sub')
+    await database.withTenant(tenantId, tx => tx.query(`
+      INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
+      VALUES ($1,$2,$3,$4,1,'{}','{"source":"import","locale":"en"}')
+    `, [submissionId, tenantId, formId, versionId]))
+    const nextVersion = newId('fv')
+    const base = emptySchema('tr')
+    await pool.query(`
+      INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,2,$4::jsonb,'fixture-v2','{}',0,'fixture')
+    `, [nextVersion, tenantId, formId, { ...base, print: { ...base.print, paper: 'A5' } }])
+    await pool.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, nextVersion])
+    const kernel = { registries: createRegistryCatalog(() => new Set()), isCurrentPlugin: () => false }
+    const scope = { tenantId, workspaceId, submissionId }
+    const read = () => database.withTenant(tenantId, tx => loadDocumentPrintModel(tx, kernel, scope))
+    expect(await read()).toMatchObject({ form: { version: 1, locale: 'en' }, options: { paper: 'A4' }, submission: { id: submissionId } })
+    await expect(database.withTenant(other.tenantId, tx => loadDocumentPrintModel(tx, kernel, scope)))
+      .rejects.toMatchObject({ code: 'submissions.not_found' })
+    await expect(database.withTenant(tenantId, tx => loadDocumentPrintModel(tx, kernel, { ...scope, workspaceId: other.workspaceId })))
+      .rejects.toMatchObject({ code: 'submissions.not_found' })
+    await pool.query('UPDATE core.submissions SET anonymized_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
+    await expect(read()).rejects.toMatchObject({ code: 'submissions.not_found' })
   })
 })

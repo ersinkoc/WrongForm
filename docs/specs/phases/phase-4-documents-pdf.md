@@ -43,6 +43,8 @@ interface PrintModel {
 
 Belge üretimi her zaman bir iştir (`core.documents.render`); API çağrıları senkron beklemek isterse en fazla 20 sn bekler, sonra `202` + iş id'si döner.
 
+Yanıtın modelinde bağlı yayın sürümü ve o sürümün eklenti kilidi kullanılır. Engine değerlendirmesi kaydedilmiş yanıt değerlerini, oturumun zaman sabitini ve bağlamını kullanır. Oturum kaydı yoksa zaman kaynağı yanıtın oluşturulma anıdır. Durum etiketi yayının dil ayarlarıyla çözülür. Sihirbazda ulaşılan sayfalar yeniden hesaplanır. Modeli kurmak için uzak doğrulama veya seçenek çağrısı yapılmaz. Yanıt anonimleştirilmişse belge modeli üretilemez. Bkz. [ADR 0478](../../adr/0478-submission-print-model.md).
+
 ### 2.2 Renderer sidecar (`apps/renderer`)
 
 Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitlenmiş sürümü), `poppler-utils` (`pdftoppm`), fontlar (Noto Sans, Noto Serif, Noto Sans Mono, Noto Sans Arabic, Noto Sans Hebrew, Noto Sans CJK opsiyonel katman), Node.
@@ -214,7 +216,7 @@ type Binding =
 
 ### P4-T02 — `pdf-chromium` ve belge servisi
 - [ ] Durum
-- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c, P4-T02e
+- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c, P4-T02d, P4-T02e
 - Referans: §2.1, `03 §7`, `07 §4.7`
 - Dosyalar: `plugins/pdf-chromium/*`, `apps/server/src/services/documents/*`, migration (document_templates, document_template_versions, documents)
 - İş: `pdfRenderers` registry'si, `PrintModel` kurulumu (engine ile durumun yeniden üretilmesi), hook'lar, render işi, dosya ve belge kaydı, verify code, event, API uçları.
@@ -243,6 +245,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-chromium/*`, sunucu renderer taşıması ve kurulum yapılandırması
 - Kabul kriterleri: Bağlantı yalnız sabit kurulum hedefinde PDF üretimi ve rasterizasyonu çalıştırır. İstek iptali aktarılır. Yönlendirme ve özel adres aralığı dışındaki DNS yanıtları reddedilir. Ayar eklentinin veya kuruluşun seçtiği hedeflerden bağımsızdır.
 - Doğrulama: Paketlenmiş `pdf-chromium/chromium`, ayrı Compose kurulumunda özel renderer üzerinden bir Türkçe A4 PDF ve ondan 120 DPI PNG üretti. Sağlayıcı yalnız etkin deneme kuruluşunda listelendi. Varsayılan Compose kurulumunda iki tarayıcı yanıtı, iki alındı e-postası, imzalı webhook ve XLSX çıktısı doğrulandı. `pnpm verify --maxWorkers=2` ile 2099 test geçti.
+
+### P4-T02d — Yanıtın baskı modelini kur
+- [x] Durum
+- Bağımlılık: P4-T02a, P4-T02b
+- Referans: §2.1, `03 §5-6`, `04 §5, §8-10, §12`, ADR 0478
+- Dosyalar: `apps/server/src/services/documents/print-model*`, `apps/server/src/services/submissions/submission-engine.ts`, sunucu ve çekirdek dışa aktarımları, PostgreSQL yanıt provaları
+- Kabul kriterleri: Aynı kaynak model yeniden kurulduğunda kurallar ve sihirbaz rotası aynı sonucu verir. Kuruluş dışındaki, silinmiş ve anonimleştirilmiş yanıtlar alınmaz. Artık bulunmayan bir yayın eklentisi yerine güncel paket seçilmez.
+- Doğrulama: Üç model testi ve üç PostgreSQL yanıt testi geçti. Uygulama rolü, ikinci sürüm yayımlandıktan sonra birinci sürümün A4 ayarını okudu. Başka kuruluş, yanlış çalışma alanı ve anonimleştirilmiş yanıt reddedildi.
 
 ### P4-T02e — Chromium PDF zaman metaverisini sabitle
 - [x] Durum

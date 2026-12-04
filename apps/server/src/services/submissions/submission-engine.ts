@@ -16,7 +16,18 @@ const runtimeFunction = v.object({
   lazyRest: argumentIndex.exactOptional(),
 })
 
-export async function pinnedSubmissionPlugins(tx: SqlExecutor, { link, form }: StoredRespondent, kernel: Pick<WrongformKernel, 'isCurrentPlugin'>) {
+interface SubmissionPublication {
+  readonly link: Pick<StoredRespondent['link'], 'tenantId'>
+  readonly form: Pick<StoredRespondent['form'], 'pluginLock'>
+}
+
+interface SubmissionEngineContext {
+  readonly form: Pick<StoredRespondent['form'], 'id' | 'version' | 'title' | 'schema'>
+  readonly session: Pick<StoredRespondent['session'], 'id' | 'locale' | 'nowAnchor' | 'linkContext' | 'lockedKeys' | 'initialValues'>
+  readonly verified: StoredRespondent['verified']
+}
+
+export async function pinnedSubmissionPlugins(tx: SqlExecutor, { link, form }: SubmissionPublication, kernel: Pick<WrongformKernel, 'isCurrentPlugin'>) {
   const installed = await effectivePluginInstallations(tx, link.tenantId)
   const enabled = new Set<string>()
   for (const [id, version] of Object.entries(form.pluginLock)) {
@@ -51,7 +62,7 @@ function submissionRegistry(registries: WrongformKernel['registries'], enabled: 
     fieldData: enabledLocaleFieldData(registries, enabled) }
 }
 
-export function createSubmissionEngine({ form, session, verified }: StoredRespondent, registries: WrongformKernel['registries'],
+export function createSubmissionEngine({ form, session, verified }: SubmissionEngineContext, registries: WrongformKernel['registries'],
   enabled: ReadonlySet<string>, timezone: string, values: Readonly<Record<string, unknown>>, submission?: ExprRecord) {
   const { schema } = form
   const registry = submissionRegistry(registries, enabled)
