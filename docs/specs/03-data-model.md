@@ -538,6 +538,8 @@ Etkin şablon sürümü işlem sonunda doğrulanan ertelenebilir bir yabancı an
 
 Belge kaydı, aynı işlem içinde yanıtı ve dosyayı `FOR SHARE` ile kilitler. Yanıtın `deleted_at` değeri boş olmalıdır. Dosya, belge kimliğine ait `clean` durumunda bir `application/pdf` olmalı ve SHA-256 özeti belgeyle eşleşmelidir. Yanıt saklama işi mevcut belgeyi kendi onaylanmış kapsamına alabilir. [ADR 0475](../adr/0475-document-storage.md).
 
+Üretim işi, yayım öncesinde etkin çalışma alanı, anonimleştirilmemiş yanıt ve işin hedeflediği yanıt revizyonunu yeniden kilitleyerek doğrular. Aynı işlem özel PDF dosyasının kaydını, belge kaydını ve `document.generated` olayını ekler. Depodaki dosya boyutu doğrulanınca kayıt açılır. İş tekrarı kendine ayrılmış belge ve dosya kimliklerini kullanır. [ADR 0480](../adr/0480-document-output-publication.md).
+
 ## 8. AI (Faz 2 iskelet, Faz 5)
 
 ```sql

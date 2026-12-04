@@ -1,0 +1,91 @@
+import { randomBytes } from 'node:crypto'
+import { v } from '@oxog/vld'
+import { WfError } from '@wrongform/kernel'
+import type { OutboxTransaction, StorageDriver } from '@wrongform/kernel'
+import { storeCanonicalFile } from '../files/canonical-file.js'
+import { submissionRevisionSchema } from '../submissions/metadata.js'
+import { requireActiveTenant } from '../tenancy/tenant-management.js'
+
+const pdfMime = 'application/pdf'
+const maxPdfBytes = 32 * 1024 * 1024
+const verifyAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+const documentSummary = v.strictObject({
+  id: v.string(), fileId: v.string(), sha256: v.string().regex(/^[0-9a-f]{64}$/u), verifyCode: v.string().regex(/^[0-9A-HJKMNP-TV-Z]{10}$/u),
+})
+const storedDocument = documentSummary.extend({ submissionId: v.string(), templateId: v.string(), templateVersion: v.number().int().positive() })
+
+interface DocumentTarget {
+  readonly tenantId: string
+  readonly workspaceId: string
+  readonly submissionId: string
+  readonly documentId: string
+  readonly fileId: string
+  readonly revision: string
+  readonly templateId: string
+  readonly templateVersion: number
+  readonly requestedAt: Date
+}
+
+export async function publishDocumentOutput(tx: OutboxTransaction, storage: { readonly name: string; readonly driver: StorageDriver },
+  target: DocumentTarget, bytes: Uint8Array, signal: AbortSignal) {
+  const { tenantId, workspaceId, submissionId, documentId, fileId, templateId, templateVersion, revision, requestedAt } = target
+  signal.throwIfAborted()
+  await requireActiveTenant(tx, tenantId, false)
+  const [source] = await tx.query(`
+    SELECT s.form_id AS "formId", s.revision::text AS revision
+    FROM core.submissions s
+    JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
+    JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+    WHERE s.tenant_id = $1 AND s.id = $2 AND w.id = $3 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+    FOR NO KEY UPDATE OF s FOR SHARE OF f, w
+  `, [tenantId, submissionId, workspaceId])
+  if (!source) throw new WfError('submissions.not_found', 'The response was not found')
+  const [previous] = await tx.query(`
+    SELECT id, file_id AS "fileId", submission_id AS "submissionId", template_id AS "templateId",
+      template_version AS "templateVersion", sha256, verify_code AS "verifyCode"
+    FROM core.documents WHERE tenant_id = $1 AND id = $2
+  `, [tenantId, documentId])
+  if (previous) {
+    const stored = storedDocument.parse(previous)
+    if (stored.fileId !== fileId || stored.submissionId !== submissionId || stored.templateId !== templateId || stored.templateVersion !== templateVersion) {
+      throw new WfError('conflict.stale', 'The document request has changed')
+    }
+    return { id: stored.id, fileId: stored.fileId, sha256: stored.sha256, verifyCode: stored.verifyCode }
+  }
+  if (submissionRevisionSchema.parse(source.revision) !== revision) throw new WfError('conflict.stale', 'The response has changed')
+  const [template] = await tx.query(`
+    SELECT d.id FROM core.document_templates d JOIN core.document_template_versions v
+      ON v.tenant_id = d.tenant_id AND v.template_id = d.id
+    WHERE d.tenant_id = $1 AND d.id = $2 AND v.version = $3 AND (d.form_id IS NULL OR d.form_id = $4)
+  `, [tenantId, templateId, templateVersion, v.string().parse(source.formId)])
+  if (!template) throw new WfError('documents.not_found', 'The document template version was not found')
+  if (bytes.length > maxPdfBytes || Buffer.from(bytes.subarray(0, 5)).toString('ascii') !== '%PDF-') {
+    throw new WfError('document.invalid_output', 'Document generation returned invalid PDF bytes')
+  }
+  signal.throwIfAborted()
+  const storageKey = `t/${tenantId}/${requestedAt.toISOString().slice(0, 7).replace('-', '/')}/${fileId}`
+  // The uncommitted file row reserves this unique key before a storage write can replace a retry's bytes.
+  await tx.query(`
+    INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, status, owner_type, owner_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,'clean','document',$8)
+  `, [fileId, tenantId, storage.name, storageKey, `${documentId}.pdf`, pdfMime, bytes.length, documentId])
+  const sha256 = await storeCanonicalFile(storage.driver, { storageKey, size: bytes.length, mime: pdfMime },
+    new ReadableStream({ start(controller) { controller.enqueue(bytes); controller.close() } }))
+  if ((await storage.driver.head(storageKey))?.size !== bytes.length) throw new WfError('document.storage_incomplete', 'The private PDF could not be verified')
+  signal.throwIfAborted()
+  await tx.query('UPDATE core.files SET sha256 = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, fileId, sha256])
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const verifyCode = Array.from(randomBytes(10), byte => verifyAlphabet.charAt(byte & 31)).join('')
+    const [inserted] = await tx.query(`
+      INSERT INTO core.documents (id, tenant_id, submission_id, template_id, template_version, file_id, sha256, verify_code)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (verify_code) DO NOTHING
+      RETURNING id
+    `, [documentId, tenantId, submissionId, templateId, templateVersion, fileId, sha256, verifyCode])
+    if (!inserted) continue
+    await tx.emit('document.generated', { submissionId, templateId, fileId, sha256 }, { subject: { type: 'document', id: documentId } })
+    signal.throwIfAborted()
+    return { id: documentId, fileId, sha256, verifyCode }
+  }
+  throw new WfError('document.verify_code_unavailable', 'Could not reserve a document verification code')
+}

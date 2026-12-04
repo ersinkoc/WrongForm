@@ -1,7 +1,11 @@
-import { createRegistryCatalog, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createRegistryCatalog, emptySchema, EventCatalog, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePool } from '@wrongform/kernel'
-import { loadDocumentPrintModel } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { createLocalStorage, loadDocumentPrintModel, publishDocumentOutput } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -119,5 +123,54 @@ test.runIf(databaseEnabled)('builds a document from the response publication und
       .rejects.toMatchObject({ code: 'submissions.not_found' })
     await pool.query('UPDATE core.submissions SET anonymized_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
     await expect(read()).rejects.toMatchObject({ code: 'submissions.not_found' })
+  })
+})
+
+test.runIf(databaseEnabled)('publishes the PDF file, response document and event once under concurrent retries', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    await pool.query("INSERT INTO core.plans (id, name, limits) VALUES ('submissions-fixture','Submit fixture','{}')")
+    const { tenantId, workspaceId, formId, versionId } = await createPublishedForm(pool, 'document-publication')
+    const database = identityDatabase(pool)
+    const submissionId = newId('sub')
+    const templateId = newId('dt')
+    const now = new Date('2026-03-16T08:30:12Z')
+    const ids = { documentId: newId('doc'), fileId: newId('fil') }
+    const job = { tenantId, workspaceId, submissionId, templateId, templateVersion: 1, revision: '1', requestedAt: now, ...ids }
+    await database.withTenant(tenantId, async tx => {
+      await tx.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
+        VALUES ($1,$2,$3,$4,1,'{}','{}')`, [submissionId, tenantId, formId, versionId])
+      await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
+        VALUES ($1,$2,$3,'Automatic','auto',1)`, [templateId, tenantId, formId])
+      await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
+        VALUES ($1,$2,1,'{}')`, [tenantId, templateId])
+    })
+    const outbox = new Outbox(database, new EventCatalog())
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-document-output-'))
+    try {
+      const driver = createLocalStorage(directory)
+      const put = vi.spyOn(driver, 'put')
+      const bytes = Buffer.from('%PDF-1.7\nSynthetic fixture\n%%EOF\n')
+      const sha256 = createHash('sha256').update(bytes).digest('hex')
+      const save = (input = job, head = driver.head) => outbox.transaction({ tenantId, requestId: ids.documentId, now, actor: { kind: 'system' } },
+        tx => publishDocumentOutput(tx, { name: 'local', driver: { ...driver, put, head } }, input, bytes, AbortSignal.timeout(3_000)))
+      await expect(save({ ...job, revision: '2' })).rejects.toMatchObject({ code: 'conflict.stale' })
+      await expect(save({ ...job, templateVersion: 2 })).rejects.toMatchObject({ code: 'documents.not_found' })
+      expect(put).not.toHaveBeenCalled()
+      await expect(save(job, async () => null)).rejects.toMatchObject({ code: 'document.storage_incomplete' })
+      expect(await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])).toEqual([])
+      expect(await pool.query('SELECT id FROM core.files WHERE tenant_id = $1', [tenantId])).toEqual([])
+      const [first, repeated] = await Promise.all([save(), save()])
+      expect(first).toMatchObject({ id: ids.documentId, fileId: ids.fileId, sha256, verifyCode: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{10}$/u) })
+      expect(repeated).toEqual(first)
+      expect(put).toHaveBeenCalledTimes(2)
+      expect(new Set(put.mock.calls.map(([key]) => key)).size).toBe(1)
+      expect(await pool.query(`SELECT sha256, owner_id AS "ownerId" FROM core.files WHERE tenant_id = $1 AND id = $2`,
+        [tenantId, ids.fileId])).toEqual([{ sha256, ownerId: ids.documentId }])
+      expect(await pool.query(`SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'document.generated'`,
+        [tenantId])).toEqual([{ data: { submissionId, templateId, fileId: ids.fileId, sha256 } }])
+      await pool.query('UPDATE core.submissions SET anonymized_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
+      await expect(save()).rejects.toMatchObject({ code: 'submissions.not_found' })
+    } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })

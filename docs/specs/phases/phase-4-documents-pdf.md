@@ -216,7 +216,7 @@ type Binding =
 
 ### P4-T02 — `pdf-chromium` ve belge servisi
 - [ ] Durum
-- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c, P4-T02d, P4-T02e
+- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c, P4-T02d, P4-T02e, P4-T02f
 - Referans: §2.1, `03 §7`, `07 §4.7`
 - Dosyalar: `plugins/pdf-chromium/*`, `apps/server/src/services/documents/*`, migration (document_templates, document_template_versions, documents)
 - İş: `pdfRenderers` registry'si, `PrintModel` kurulumu (engine ile durumun yeniden üretilmesi), hook'lar, render işi, dosya ve belge kaydı, verify code, event, API uçları.
@@ -261,6 +261,14 @@ type Binding =
 - Dosyalar: `apps/renderer/*`, PDF sağlayıcı SDK sözleşmesi ve çekirdek taşıma testi
 - Kabul kriterleri: Aynı HTML, kaynak metaveri tarihi ve sayfa ayarları, ayrı Chromium bağlamlarında aynı PDF baytlarını üretir. PDF metaverisinde kaynak tarih yer alır ve çıktı rasterize edilebilir.
 - Doğrulama: Paketlenmiş sağlayıcı farklı saniyelerde aynı SHA-256 ile iki Türkçe A4 PDF üretti. Her iki tarih alanı kaynak anını gösterdi ve ilk PDF 120 DPI PNG'ye dönüştürüldü. Ayrı sandbox açık yük provasında 101 PDF ve bir PNG üretildi. Bellek zirvesi 250 MiB oldu.
+
+### P4-T02f — Üretilen PDF'yi özel depoya yayımla
+- [x] Durum
+- Bağımlılık: P4-T02a, P4-T02d, P4-T02e
+- Referans: §2.1, `03 §7`, `06 §6`, ADR 0480
+- Dosyalar: `apps/server/src/services/documents/publish-output.ts`, çekirdek olay kataloğu, PostgreSQL belge testleri
+- Kabul kriterleri: Yalnız aynı kuruluşun, çalışma alanının ve yanıt revizyonunun geçerli şablon sürümü yayımlanır. İş tekrarında aynı belge ve dosya kimlikleri kullanılır. Özel PDF, dosya kaydı, belge kaydı ve tamamlanma olayı aynı yayımın parçasıdır. Değişen veya anonimleştirilen yanıtla ve eksik depolama çıktısıyla belge açılamaz.
+- Doğrulama: PostgreSQL ve yerel özel depo provasındaki eksik çıktı kayda dönüşmedi. Eşzamanlı tekrarlar tek belge, tek dosya ve tek `document.generated` olayı bıraktı. `pnpm verify --maxWorkers=2` ile 2103 test geçti.
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum
