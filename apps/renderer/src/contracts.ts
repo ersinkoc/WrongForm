@@ -2,6 +2,9 @@ import { v } from '@oxog/vld'
 
 export const maxJobMs = 30_000
 export const maxBodyBytes = 24 * 1024 * 1024
+export const maxRasterBodyBytes = 28 * 1024 * 1024
+export const maxRasterPdfBytes = 20 * 1024 * 1024
+export const maxRasterPages = 50
 export const defaultConcurrency = 4
 export const maxPendingJobs = 64
 const assetType = /\.(?:png|jpe?g|gif|webp|svg|css|woff2?|ttf|otf)$/iu
@@ -20,6 +23,15 @@ export const pdfRequestSchema = v.strictObject({
   timeoutMs: v.number().int().min(1).max(maxJobMs),
 })
 export type PdfRequest = v.infer<typeof pdfRequestSchema>
+
+const pageNumber = v.number().int().min(1).max(maxRasterPages)
+export const rasterRequestSchema = v.strictObject({
+  pdf: v.string().min(1).max(Math.ceil(maxRasterPdfBytes / 3) * 4).base64(),
+  pages: v.array(pageNumber).min(1).max(maxRasterPages)
+    .refine(pages => new Set(pages).size === pages.length).optional(),
+  dpi: v.number().int().min(72).max(200),
+})
+export type RasterRequest = v.infer<typeof rasterRequestSchema>
 
 export const rendererConfigSchema = v.strictObject({
   token: v.string().regex(/^[A-Za-z0-9._~-]{32,512}$/u),

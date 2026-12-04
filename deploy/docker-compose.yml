@@ -83,6 +83,33 @@ services:
       timeout: 3s
       retries: 30
 
+  renderer:
+    image: ${WRONGFORM_RENDERER_IMAGE:-wrongform-renderer:local}
+    build:
+      context: ..
+      dockerfile: deploy/renderer.Dockerfile
+    profiles: ["pdf"]
+    init: true
+    environment:
+      WRONGFORM_RENDERER_TOKEN_FILE: /run/secrets/renderer-token
+    secrets:
+      - renderer-token
+    networks:
+      - renderer
+    read_only: true
+    tmpfs:
+      - /tmp:size=536870912,mode=1777
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 256
+    stop_grace_period: 35s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => { if (!r.ok) process.exitCode = 1 }, () => { process.exitCode = 1 })"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
   clamav:
     image: clamav/clamav:1.4.7
     profiles: ["scan"]
@@ -118,3 +145,11 @@ volumes:
   files:
   postgres-data:
   postgres-secrets:
+
+networks:
+  renderer:
+    internal: true
+
+secrets:
+  renderer-token:
+    file: ${WRONGFORM_RENDERER_TOKEN_PATH:-./renderer-token}

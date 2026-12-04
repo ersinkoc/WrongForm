@@ -57,6 +57,8 @@ Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitle
 - Chromium havuzu: N tarayıcı bağlamı (varsayılan 4), istek başına yeni sayfa, `page.route('**', ...)` ile **tüm ağ istekleri engellenir**; varlıklar (`assets`, resimler, logolar) istekle birlikte gelir ve `data:` veya bellek içi route ile sunulur. JavaScript kapalı (`javaScriptEnabled: false`) — HTML tamamen sunucuda üretilir.
 - Zaman aşımı 30 sn; bellek sınırı aşımında bağlam yeniden başlatılır.
 - HTML ve göreli varlık yolları ayrı bir çevrimdışı bağlamda bellekten sunulur. Varlıklar statik görsel, stil ve yazı tipleridir. Üstbilgi ve altbilgide gömülü görseller kullanılır. `/pdf` istek gövdesi en fazla 24 MiB, bekleyen iş sayısı en fazla 64'tür. Bağlam iş sonunda veya zaman aşımında kapatılır. Üretim Chromium sandbox'ı açık çalışır. [ADR 0474](../../adr/0474-isolated-pdf-renderer.md).
+- `/rasterize` aynı kimlik ve iş kuyruğu sınırlarını kullanır. En fazla 20 MiB, 50 sayfalık şifresiz PDF kabul eder. Sayfalar birden başlar ve istenen sırayla döner. `pages` verilmezse tüm sayfalar döner. Ölçüler kırpma ve sayfa dönüşü uygulanmış punto boyutlarıdır. İş başına 100 milyon piksel ve toplam 32 MiB PNG sınırı uygulanır.
+- Compose, renderer hizmetini isteğe bağlı `pdf` profilinde kendi iç ağına bağlar. Host portu yayımlanmaz. Paylaşılan anahtar dosyadan okunur. Hizmet ayrıcalıksız kullanıcıyla, salt okunur kök dosya sistemi, 1 GiB bellek ve 256 süreç sınırıyla çalışır. Ana makine Chromium sandbox'ı için gerekli kullanıcı ad alanlarını desteklemelidir.
 
 ```ts
 interface PdfRendererDef {
@@ -185,10 +187,26 @@ type Binding =
 
 ### P4-T01b — Raster görüntüleme ve Compose dağıtımı
 - [ ] Durum
-- Bağımlılık: P4-T01a
+- Bağımlılık: P4-T01b1, P4-T01b2
 - Referans: §2.2, ADR 0474
 - Dosyalar: `apps/renderer/*`, `deploy/renderer.Dockerfile`, `deploy/docker-compose.yml`
 - Kabul kriterleri: Sayfa seçimi ve DPI ile PNG üretilir. İmaj Chromium ve Poppler ile çalışır. İç ağ ve konteyner kaynak sınırları doğrulanır.
+
+### P4-T01b1 — PDF sayfalarını Poppler ile görüntüye dönüştür
+- [x] Durum
+- Bağımlılık: P4-T01a
+- Referans: §2.2, ADR 0474
+- Dosyalar: `apps/renderer/*`
+- Kabul kriterleri: Yetkili istek, geçerli PDF'nin istenen sayfalarını belirtilen DPI ve sıra ile döndürür. Geçersiz PDF ve sayfa reddedilir. Geçici girdi temizlenir.
+- Doğrulama: İki sayfalı PDF, 72 ve 144 DPI'da beklenen PNG boyutlarıyla döndü. Sıra, kimlik doğrulama, geçersiz PDF ve sayfa numarası denetlendi. Prova sonrası geçici giriş dizini kalmadı. Poppler provası etkin `pnpm verify --maxWorkers=2` ile 2094 test geçti.
+
+### P4-T01b2 — Renderer imajını ve iç ağı doğrula
+- [ ] Durum
+- Bağımlılık: P4-T01a
+- Referans: §2.2, ADR 0474
+- Dosyalar: `deploy/renderer.Dockerfile`, `deploy/docker-compose.yml`
+- Kabul kriterleri: İsteğe bağlı Compose hizmeti host'a port açmadan çalışır. Chromium sandbox'ı, Poppler, yazı tipleri ve bellek sınırı doğrulanır.
+- Doğrulama: İmaj derlendi. Geçici Compose kurulumu port yayımlamadan iç ağa bağlandı. 1 GiB bellek, 256 süreç ve salt okunur kök dosya sistemi doğrulandı. İmajın Chromium, Poppler ve Noto paketleri kapalı ağdaki sentetik denemeyi geçti. Bu makinenin Docker politikası Chromium sandbox'ının başlatılmasını reddettiği için üretim sağlık ve yük provası açık. Varsayılan Compose kurulumunda başvuru provası geçti.
 
 ### P4-T02 — `pdf-chromium` ve belge servisi
 - [ ] Durum

@@ -12,6 +12,8 @@ Hizmet `apps/renderer` içinde `@wrongform/pdf-renderer` adını kullanır. Play
 
 HTML ve göreli varlık yolları istek içindeki bellekten sunulur. Çevrimdışı bağlam, içerik güvenlik ilkesi ve route kuralı ağ yüklemelerini engeller. JavaScript ve servis çalışanları kapalıdır. Üstbilgi ve altbilgide gömülü görseller kullanılır. İş zaman aşımında bağlam kapatılır.
 
+`/rasterize` aynı yetkilendirmeyi, zaman aşımını ve kuyruğu kullanır. Poppler geçici, özel bir dosyada yalnız istenen PDF'yi okur. Sayfa, piksel ve çıktı sınırları uygulanır. İş bittiğinde geçici dosya kaldırılır.
+
 ## Sonuçlar
 
 PDF HTTP ucu ve gerçek Chromium testi ilk alt göreve aittir. Raster görüntüleme, konteyner limitleri ve Compose dağıtımı ikinci alt görevde doğrulanır.
