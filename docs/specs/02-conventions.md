@@ -159,12 +159,12 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 | `temporal-polyfill` | `core-fields` tarih-saat dönüşümü | Sabit veya katılımcı IANA diliminde atlanan ve yinelenen duvar saatlerini belirler. Bkz. ADR 0217. |
 | `lexical`, `@lexical/react`, `@lexical/list`, `@lexical/link` | `core-fields` biçimli metin denetimi | Tarayıcı düzenleme, IME, seçim, liste ve bağlantı davranışı. Bkz. ADR 0218. |
 | `tailwindcss`, `@tailwindcss/vite` | `apps/admin` derlemesi | Yönetim arayüzü yerleşim yardımcıları. Bkz. ADR 0145. |
-| `hono` | `apps/server` HTTP katmanı | Web Standard Request/Response, WebSocket, tip güvenli router. Alternatif `@oxog/spark` Faz 1 spike'ında değerlendirilir (P1-T01) |
+| `hono` | `apps/server`, `apps/renderer` HTTP katmanı | Web Standard Request/Response, WebSocket, tip güvenli router. Alternatif `@oxog/spark` Faz 1 spike'ında değerlendirilir (P1-T01) |
 | `ws` | `apps/server` Node HTTP yükseltmesi | Sunucu tarafında RFC 6455, mesaj boyutu sınırı ve mevcut HTTP dinleyicisinin paylaşılması. ADR 0153. |
 | `postgres` (postgres.js) | `packages/postgres` adaptörü | Kernel'in bağlantı arayüzünün sürücüsü |
 | `drizzle-orm`, `drizzle-kit` | `packages/postgres` adaptörü | Şema ve migration; eklentiler ham SQL migration da yazabilir |
 | `pg-boss` | `packages/postgres` adaptörü | Kernel kuyruk arayüzünün Postgres uygulaması |
-| `playwright-core` | `plugins/pdf-chromium` | HTML → PDF |
+| `playwright-core` | `apps/renderer` | HTML → PDF. Sürüm tarayıcı testleriyle aynı kilitlenir. |
 | `pdf-lib`, `@pdf-lib/fontkit` | `plugins/pdf-overlay`, `pdf-designer`, belge servisi | PDF üzerine yazma, birleştirme, PDF/A son işlemi, Unicode font gömme |
 | `@modelcontextprotocol/sdk` | `plugins/mcp` | Faz 8; P8-T04 ADR'sine bağlı (kendi JSON-RPC katmanımız alternatif) |
 | `@signpdf/signpdf`, `@signpdf/signer-p12` | `plugins/signing-pades` | Faz 8; P8-T07 ADR'sine bağlı (kendi CMS kodlayıcımız alternatif) |

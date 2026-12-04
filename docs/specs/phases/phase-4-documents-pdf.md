@@ -56,6 +56,7 @@ Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitle
 - Kimlik: paylaşılan gizli anahtarla `Authorization: Bearer` (sadece iç ağ).
 - Chromium havuzu: N tarayıcı bağlamı (varsayılan 4), istek başına yeni sayfa, `page.route('**', ...)` ile **tüm ağ istekleri engellenir**; varlıklar (`assets`, resimler, logolar) istekle birlikte gelir ve `data:` veya bellek içi route ile sunulur. JavaScript kapalı (`javaScriptEnabled: false`) — HTML tamamen sunucuda üretilir.
 - Zaman aşımı 30 sn; bellek sınırı aşımında bağlam yeniden başlatılır.
+- HTML ve göreli varlık yolları ayrı bir çevrimdışı bağlamda bellekten sunulur. Varlıklar statik görsel, stil ve yazı tipleridir. Üstbilgi ve altbilgide gömülü görseller kullanılır. `/pdf` istek gövdesi en fazla 24 MiB, bekleyen iş sayısı en fazla 64'tür. Bağlam iş sonunda veya zaman aşımında kapatılır. Üretim Chromium sandbox'ı açık çalışır. [ADR 0474](../../adr/0474-isolated-pdf-renderer.md).
 
 ```ts
 interface PdfRendererDef {
@@ -168,11 +169,26 @@ type Binding =
 
 ### P4-T01 — Renderer sidecar
 - [ ] Durum
-- Bağımlılık: Faz 3
+- Bağımlılık: Faz 3, P4-T01a, P4-T01b
 - Referans: §2.2
 - Dosyalar: `apps/renderer/*`, `deploy/renderer.Dockerfile`, `deploy/docker-compose.yml`
 - İş: HTTP servis, Chromium havuzu, ağ engelleme, JS kapalı, varlık enjeksiyonu, `rasterize` (`pdftoppm`), font paketleri, kimlik, sağlık ucu, kaynak limitleri.
 - Kabul kriterleri: HTML içindeki dış `<img src="https://...">` yüklenmez (ağ istek sayısı 0); 50 eş zamanlı istek kuyruklanır, bellek sabit.
+
+### P4-T01a — Yalıtılmış Chromium PDF HTTP ucu
+- [x] Durum
+- Bağımlılık: Faz 3
+- Referans: §2.2, `04 §10`, ADR 0474
+- Dosyalar: `apps/renderer/*`, çalışma alanı kilidi
+- Kabul kriterleri: Yetkili istek A4 PDF üretir. JavaScript ve dış ağ kapalıdır. Göreli varlıklar yalnız ilgili istekten okunur. 50 istek, sınırlı eşzamanlılıkla tamamlanır.
+- Doğrulama: Kilitli Chromium ile üç test geçti. Dört etkin iş sınırında 50 PDF üretildi, dış görsel alıcısına sıfır istek ulaştı ve bağlamlar kapandı. Ayrı loopback HTTP provasında sistem Chrome'u sandbox açıkken Türkçe, tek sayfalık A4 üretti. `pnpm verify --maxWorkers=2` ile 2092 test geçti.
+
+### P4-T01b — Raster görüntüleme ve Compose dağıtımı
+- [ ] Durum
+- Bağımlılık: P4-T01a
+- Referans: §2.2, ADR 0474
+- Dosyalar: `apps/renderer/*`, `deploy/renderer.Dockerfile`, `deploy/docker-compose.yml`
+- Kabul kriterleri: Sayfa seçimi ve DPI ile PNG üretilir. İmaj Chromium ve Poppler ile çalışır. İç ağ ve konteyner kaynak sınırları doğrulanır.
 
 ### P4-T02 — `pdf-chromium` ve belge servisi
 - [ ] Durum

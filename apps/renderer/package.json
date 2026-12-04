@@ -1,0 +1,18 @@
+{
+  "name": "@wrongform/pdf-renderer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsup src/main.ts --format esm --clean",
+    "start": "node dist/main.js",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "lint": "eslint src test"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@oxog/vld": "3.3.3",
+    "hono": "4.13.23",
+    "playwright-core": "1.65.1"
+  }
+}
