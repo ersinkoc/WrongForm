@@ -81,6 +81,7 @@ interface PdfRendererDef {
 - Her alan tipi printer'ı `definePrint` ile kaydedilir. Printer yoksa tipin `export.cells` çıktısı metin olarak basılır.
 - Çekirdek printer'lar: metin (satır kırılımlı), seçim (seçilen etiket; `checkboxes` için tüm seçenekler işaret kutusuyla — ayar: `print.showAllOptions`), matrix tablo, tarih (form diline göre biçim), para (Intl), dosyalar (ad + boyut listesi; resimler küçük resim olarak gömülü), imza ve çizim (SVG/PNG gömülü), adres (ülke `printTemplate`), repeat (`display: 'table'` ise tablo, değilse numaralı bloklar), computed, display tipleri (başlık, paragraf, resim, callout).
 - CSS: `break-inside: avoid` (`keepTogether`), `break-before: page` (`pageBreakBefore`), tablo başlıklarının sayfa başında tekrarı (`thead { display: table-header-group }`), RTL'de `dir="rtl"`.
+- Tekrar tablosunda doğrudan çocuklar şema sırasıyla sütun olur. Bir satırda gizli veya devre dışı olan hücre boş kalır. Hiçbir satırda basılabilir içeriği olmayan sütunlar ve tamamen boş satırlar atlanır. `showEmpty` açıkken etkin boş alanlar da hücre olarak yer alır. İç içe gruplar kendi düzenini hücre içinde korur. Bkz. [ADR 0486](../../adr/0486-print-repeat-tables.md).
 - Header/footer: Chromium `headerTemplate`/`footerTemplate`; `{{ $page }}`/`{{ $pages }}` → `<span class="pageNumber">`/`<span class="totalPages">`; logo ve form başlığı varsayılan header; doğrulama QR'ı footer'da sağda (`print.showQr`).
 
 ### 2.4 Tasarlanmış şablonlar (`pdf-designer`)
@@ -307,11 +308,19 @@ type Binding =
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum
-- Bağımlılık: P4-T02
+- Bağımlılık: P4-T02, P4-T03a
 - Referans: §2.3
 - Dosyalar: `packages/renderer/src/print/*`, `plugins/core-fields/src/print/*`, `plugins/core-display/src/print.tsx`, `plugins/locale-tr/src/print.tsx`
 - İş: yazdırma bileşenleri, grid, section, repeat tablo/blok, dosya ve imza gömme, boş alan politikası, sayfa kırılımları.
 - Kabul kriterleri: `04 §14` örneği ve P3-T20 formu için referans PDF'ler üretilir ve görsel regresyon testi kurulur.
+
+### P4-T03a — Tekrar gruplarını PDF tablosuna yerleştir
+- [x] Durum
+- Bağımlılık: P4-T02
+- Referans: §2.3, `04 §6.1, §10`, ADR 0486
+- Dosyalar: `packages/renderer/src/print/*`, otomatik PDF giriş testi
+- Kabul kriterleri: Tablo görünümü şema sırasını ve sayfada tekrarlanabilir başlıkları korur. Kart görünümü mevcut numaralı blokları kullanır. Satır bazındaki kural durumu ve `showEmpty` uygulanır. Hassas, gizli ve devre dışı hücreler metni ya da etiketiyle çıktıya sızmaz.
+- Doğrulama: Otomatik baskı testleri sütun hizasını, boş alan seçeneğini ve satır kapsamını doğruladı. Sandbox açık Chrome provasındaki 110 satır dört A4 sayfasına yayıldı. Her sayfada aynı iki başlık, her satır bir kez ve şema sırasıyla yer aldı. Gizli hücre PDF metninde bulunmadı. `pnpm verify --maxWorkers=2` ile 2110 genel test ve 6 süre testi geçti.
 
 ### P4-T04 — Header/footer, sayfa numarası, QR, RTL
 - [ ] Durum

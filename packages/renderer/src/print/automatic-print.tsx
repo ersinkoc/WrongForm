@@ -1,6 +1,6 @@
 import type { PrintModel } from '@wrongform/plugin-sdk/client'
 import { fileRefSchema, localeDirection, resolveText } from '@wrongform/schema'
-import type { Node, NodeId, Text } from '@wrongform/schema'
+import type { Node, NodeId, RepeatNode, Text } from '@wrongform/schema'
 import type { CSSProperties, ReactNode } from 'react'
 
 const printStyle = `
@@ -19,7 +19,24 @@ const printStyle = `
   dt { font-weight: 700; color: #38536c }
   dd { white-space: pre-wrap }
   .repeat { margin-block-start: 2mm; padding-block-start: 2mm; border-block-start: .22mm solid #d6dee7 }
+  .repeat-table { inline-size: 100%; table-layout: fixed; border-collapse: collapse }
+  .repeat-table > thead { display: table-header-group }
+  .repeat-table > thead > tr > th, .repeat-table > tbody > tr > td {
+    border: .22mm solid #d6dee7; padding: 1.5mm; vertical-align: top; overflow-wrap: anywhere
+  }
+  .repeat-table > thead > tr > th { color: #38536c; background: #edf2f7; text-align: start }
+  .repeat-table > tbody > tr > td { white-space: pre-wrap }
 `
+
+type PrintLabel = (input?: Text) => string
+
+interface PrintItem {
+  readonly id: NodeId
+  readonly name: string
+  readonly style: CSSProperties
+  readonly field: boolean
+  readonly content: ReactNode
+}
 
 function valueText(value: unknown, label: (input?: Text) => string): string {
   if (value === null || value === undefined) return ''
@@ -37,38 +54,57 @@ function groupStyle({ layout, print }: Node): CSSProperties {
   }
 }
 
-function fields(model: PrintModel, label: (input?: Text) => string, ids: readonly NodeId[], values: Readonly<Record<string, unknown>>, path: readonly (string | number)[]): ReactNode[] {
+function renderGroups(items: readonly PrintItem[]) {
+  return items.map(({ id, name, style, field, content }) => field
+    ? <div className="group" style={style} key={id}><dl><dt>{name}</dt><dd>{content}</dd></dl></div>
+    : <section className="group" style={style} key={id}>{name && <h3>{name}</h3>}{content}</section>)
+}
+
+function repeatContent(model: PrintModel, label: PrintLabel, node: RepeatNode, value: unknown, path: readonly (string | number)[]) {
+  if (!Array.isArray(value)) return null
+  const rows = value.flatMap((row: unknown, index) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return []
+    const items = printItems(model, label, node.children, Object.fromEntries(Object.entries(row)), [...path, node.key, index])
+    return items.length ? [{ index, items }] : []
+  })
+  if (!rows.length) return null
+  if (node.props.display !== 'table') return rows.map(({ index, items }) => <section key={index} className="repeat">
+    <h3>{index + 1}</h3><div className="grid">{renderGroups(items)}</div>
+  </section>)
+
+  const headers = new Map(rows.flatMap(({ items }) => items.map(({ id, name }) => [id, name] as const)))
+  const columns = node.children.filter(id => headers.has(id))
+  return <table className="repeat-table">
+    <thead><tr>{columns.map(id => <th scope="col" key={id}>{headers.get(id)}</th>)}</tr></thead>
+    <tbody>{rows.map(({ index, items }) => {
+      const cells = new Map(items.map(({ id, content }) => [id, content]))
+      return <tr key={index}>{columns.map(id => <td key={id}>{cells.get(id)}</td>)}</tr>
+    })}</tbody>
+  </table>
+}
+
+function printItems(model: PrintModel, label: PrintLabel, ids: readonly NodeId[], values: Readonly<Record<string, unknown>>, path: readonly (string | number)[]): PrintItem[] {
   const suffix = path.length ? `@${path.join('.')}` : ''
-  return ids.flatMap(id => {
+  return ids.flatMap<PrintItem>(id => {
     const node = model.schema.nodes[id]
     const state = model.state.nodes.get(id + suffix)
     if (!node || !state?.visible || !state.enabled || node.print?.hidden || node.kind === 'display') return []
-    const name = label(node.print?.label ?? node.label)
+    const name = label(node.print?.label) || label(node.label)
     const style = groupStyle(node)
     if (node.kind === 'section') {
-      const children = fields(model, label, node.children, values, path)
-      return children.length ? [<section className="group" style={style} key={id}>
-        {name && <h3>{name}</h3>}<div className="grid">{children}</div>
-      </section>] : []
+      const children = printItems(model, label, node.children, values, path)
+      return children.length ? [{ id, name, style, field: false, content: <div className="grid">{renderGroups(children)}</div> }] : []
     }
     const value = node.kind === 'field' && node.logic?.value !== undefined
       ? state.value : Object.hasOwn(values, node.key) ? values[node.key] : undefined
     if (node.kind === 'repeat') {
-      const rows = Array.isArray(value) ? value.flatMap((row: unknown, index) => {
-        if (!row || typeof row !== 'object' || Array.isArray(row)) return []
-        const children = fields(model, label, node.children, Object.fromEntries(Object.entries(row)), [...path, node.key, index])
-        return children.length ? [<section key={index} className="repeat">
-          <h3>{index + 1}</h3><div className="grid">{children}</div>
-        </section>] : []
-      }) : []
-      return rows.length ? [<section className="group" style={style} key={id}>{name && <h3>{name}</h3>}{rows}</section>] : []
+      const content = repeatContent(model, label, node, value, path)
+      return content ? [{ id, name, style, field: false, content }] : []
     }
     if (node.sensitive) return []
     const choice = (item: unknown) => label(state.options?.find(option => option.value === item)?.label) || valueText(item, label)
     const text = Array.isArray(value) ? value.map(choice).join('\n') : choice(value)
-    return text || model.options.showEmpty ? [<div className="group" style={style} key={id}>
-      <dl><dt>{name || node.key}</dt><dd>{text}</dd></dl>
-    </div>] : []
+    return text || model.options.showEmpty ? [{ id, name: name || node.key, style, field: true, content: text }] : []
   })
 }
 
@@ -80,9 +116,9 @@ export function AutomaticPrint({ model }: { readonly model: PrintModel }) {
   const pages = model.schema.pages.flatMap(({ id, title: pageTitle, children }) => {
     const state = model.state.pages.get(id)
     if (!state?.visible || (mode === 'wizard' && !state.visited)) return []
-    const content = fields(model, label, children, model.values, [])
+    const content = printItems(model, label, children, model.values, [])
     return content.length ? [<section className="page" key={id}>
-      {pageTitle && <h2>{label(pageTitle)}</h2>}<div className="grid">{content}</div>
+      {pageTitle && <h2>{label(pageTitle)}</h2>}<div className="grid">{renderGroups(content)}</div>
     </section>] : []
   })
   return <html lang={locale} dir={localeDirection(locale)}>
