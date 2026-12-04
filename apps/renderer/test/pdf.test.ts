@@ -1,5 +1,7 @@
 import { once } from 'node:events'
 import { createServer } from 'node:http'
+import { setTimeout as delay } from 'node:timers/promises'
+import { PDFDocument } from 'pdf-lib'
 import { chromium } from 'playwright-core'
 import type { Browser } from 'playwright-core'
 import { afterAll, beforeAll, expect, test } from 'vitest'
@@ -80,6 +82,23 @@ test('serves 50 requests with four isolated Chromium jobs in flight', async () =
   expect(peak).toBe(4)
   expect(browser.contexts()).toHaveLength(0)
 }, 40_000)
+
+test('emits identical PDF bytes across Chromium contexts with a stable metadata date', async () => {
+  const app = createRendererApp({ token, ready: () => browser.isConnected(), render: (input, signal) => renderPdf(browser, input, signal) })
+  const html = '<!doctype html><meta charset="utf-8"><h1>Örnek başvuru belgesi</h1>'
+  const input = { ...options, html, assets: {}, metadataAt: '2026-03-16T08:30:12.123Z' }
+  const first = await request(app, input)
+  await delay(1_100)
+  const second = await request(app, input)
+  expect(first.status).toBe(200)
+  expect(second.status).toBe(200)
+  const bytes = Buffer.from(await first.arrayBuffer())
+  expect(Buffer.from(await second.arrayBuffer()).equals(bytes)).toBe(true)
+  const document = await PDFDocument.load(bytes, { updateMetadata: false })
+  expect(document.getCreationDate()?.toISOString()).toBe('2026-03-16T08:30:12.000Z')
+  expect(document.getModificationDate()).toEqual(document.getCreationDate())
+  expect((await request(app, { ...input, metadataAt: '2026-03-16' })).status).toBe(422)
+}, 15_000)
 
 test('rejects invalid input and closes an aborted render without blocking the next job', async () => {
   const app = createRendererApp({ token, ready: () => browser.isConnected(), concurrency: 1,

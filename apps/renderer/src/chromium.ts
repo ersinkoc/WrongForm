@@ -1,5 +1,7 @@
 import { extname } from 'node:path'
+import { PDFDocument } from 'pdf-lib'
 import type { Browser } from 'playwright-core'
+import { maxPdfBytes, RendererError } from './contracts.js'
 import type { PdfRequest } from './contracts.js'
 
 const origin = 'http://wrongform-renderer.invalid'
@@ -11,6 +13,19 @@ const mimeTypes: Readonly<Record<string, string>> = {
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
 }
 const headers = { 'content-security-policy': contentPolicy, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
+const defaultMetadataAt = '2000-01-01T00:00:00Z'
+
+async function setPdfMetadata(bytes: Uint8Array, date: Date, signal: AbortSignal) {
+  if (bytes.length > maxPdfBytes) throw new RendererError(413, 'renderer.pdf_too_large')
+  signal.throwIfAborted()
+  const document = await PDFDocument.load(bytes, { updateMetadata: false })
+  document.setCreationDate(date)
+  document.setModificationDate(date)
+  signal.throwIfAborted()
+  const output = await document.save({ updateFieldAppearances: false })
+  if (output.length > maxPdfBytes) throw new RendererError(413, 'renderer.pdf_too_large')
+  return output
+}
 
 export async function renderPdf(browser: Browser, input: PdfRequest, signal: AbortSignal) {
   signal.throwIfAborted()
@@ -42,12 +57,13 @@ export async function renderPdf(browser: Browser, input: PdfRequest, signal: Abo
     await page.goto(origin, { waitUntil: 'load', timeout: input.timeoutMs })
     signal.throwIfAborted()
     const { top, right, bottom, left } = input.marginsMm
-    return await page.pdf({
+    const pdf = await page.pdf({
       format: input.paper, landscape: input.orientation === 'landscape', printBackground: true,
       margin: { top: `${top}mm`, right: `${right}mm`, bottom: `${bottom}mm`, left: `${left}mm` },
       displayHeaderFooter: Boolean(input.headerHtml || input.footerHtml),
       headerTemplate: input.headerHtml || '<span></span>', footerTemplate: input.footerHtml || '<span></span>',
     })
+    return await setPdfMetadata(pdf, new Date(input.metadataAt ?? defaultMetadataAt), signal)
   } finally {
     signal.removeEventListener('abort', cancel)
     await close()

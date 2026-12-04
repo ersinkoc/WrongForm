@@ -49,7 +49,7 @@ Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitle
 
 | Uç | Girdi | Çıktı |
 | --- | --- | --- |
-| `POST /pdf` | `{ html, assets: Record<path, base64>, paper, orientation, marginsMm, headerHtml?, footerHtml?, timeoutMs }` | `application/pdf` |
+| `POST /pdf` | `{ html, assets: Record<path, base64>, paper, orientation, marginsMm, headerHtml?, footerHtml?, metadataAt?, timeoutMs }` | `application/pdf` |
 | `POST /rasterize` | `{ pdf: base64, pages?: number[], dpi: 72-200 }` | `{ pages: Array<{ page, png: base64, widthPt, heightPt }> }` |
 | `GET /healthz` | — | |
 
@@ -60,12 +60,13 @@ Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitle
 - `/rasterize` aynı kimlik ve iş kuyruğu sınırlarını kullanır. En fazla 20 MiB, 50 sayfalık şifresiz PDF kabul eder. Sayfalar birden başlar ve istenen sırayla döner. `pages` verilmezse tüm sayfalar döner. Ölçüler kırpma ve sayfa dönüşü uygulanmış punto boyutlarıdır. İş başına 100 milyon piksel ve toplam 32 MiB PNG sınırı uygulanır.
 - Compose, renderer hizmetini isteğe bağlı `pdf` profilinde kendi iç ağına bağlar. Host portu yayımlanmaz. Paylaşılan anahtar dosyadan okunur. Hizmet ayrıcalıksız kullanıcıyla, salt okunur kök dosya sistemi, 1 GiB bellek ve 256 süreç sınırıyla çalışır. Ana makine Chromium sandbox'ı için gerekli kullanıcı ad alanlarını desteklemelidir.
 - Belge işçisi tek bir özel HTTPS origin'ine erişir. Compose'ta `deploy/docker-compose.pdf.yml` uygulamayı renderer iç ağına bağlar ve `http://renderer:3000` kullanır. Kurulum taşıması özel DNS yanıtını denetler, IP'yi bağlantıya sabitler ve yalnız `/pdf` ile `/rasterize` uçlarına Bearer anahtarı ekler. Bkz. [ADR 0477](../../adr/0477-private-pdf-renderer-transport.md).
+- Chromium PDF'inde oluşturma ve değiştirme metaverisi, kaynak yanıtın `metadataAt` olarak verilen UTC oluşturma anına sabitlenir. Tarih taşımayan renderer isteklerinde aynı sabit tarih kullanılır. PDF çıktısı en fazla 32 MiB olabilir. Bkz. [ADR 0479](../../adr/0479-pdf-metadata-time.md).
 
 ```ts
 interface PdfRendererDef {
   name: string                             // 'chromium'
   configSchema: VldSchema<unknown>          // Sağlayıcının iş ayarları
-  render(input: { html: string; assets: Record<string, Uint8Array>; paper: string; orientation: string; marginsMm: Margins; headerHtml?: string; footerHtml?: string }, cfg: unknown): Promise<Uint8Array>
+  render(input: { html: string; assets: Record<string, Uint8Array>; paper: string; orientation: string; marginsMm: Margins; headerHtml?: string; footerHtml?: string; metadataAt?: string }, cfg: unknown): Promise<Uint8Array>
   rasterize?(pdf: Uint8Array, opts: { pages?: number[]; dpi: number }, cfg: unknown): Promise<Array<{ page: number; png: Uint8Array; widthPt: number; heightPt: number }>>
 }
 ```
@@ -213,7 +214,7 @@ type Binding =
 
 ### P4-T02 — `pdf-chromium` ve belge servisi
 - [ ] Durum
-- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c
+- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c, P4-T02e
 - Referans: §2.1, `03 §7`, `07 §4.7`
 - Dosyalar: `plugins/pdf-chromium/*`, `apps/server/src/services/documents/*`, migration (document_templates, document_template_versions, documents)
 - İş: `pdfRenderers` registry'si, `PrintModel` kurulumu (engine ile durumun yeniden üretilmesi), hook'lar, render işi, dosya ve belge kaydı, verify code, event, API uçları.
@@ -242,6 +243,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-chromium/*`, sunucu renderer taşıması ve kurulum yapılandırması
 - Kabul kriterleri: Bağlantı yalnız sabit kurulum hedefinde PDF üretimi ve rasterizasyonu çalıştırır. İstek iptali aktarılır. Yönlendirme ve özel adres aralığı dışındaki DNS yanıtları reddedilir. Ayar eklentinin veya kuruluşun seçtiği hedeflerden bağımsızdır.
 - Doğrulama: Paketlenmiş `pdf-chromium/chromium`, ayrı Compose kurulumunda özel renderer üzerinden bir Türkçe A4 PDF ve ondan 120 DPI PNG üretti. Sağlayıcı yalnız etkin deneme kuruluşunda listelendi. Varsayılan Compose kurulumunda iki tarayıcı yanıtı, iki alındı e-postası, imzalı webhook ve XLSX çıktısı doğrulandı. `pnpm verify --maxWorkers=2` ile 2099 test geçti.
+
+### P4-T02e — Chromium PDF zaman metaverisini sabitle
+- [x] Durum
+- Bağımlılık: P4-T01, P4-T02c
+- Referans: §2.1-2.2, ADR 0479
+- Dosyalar: `apps/renderer/*`, PDF sağlayıcı SDK sözleşmesi ve çekirdek taşıma testi
+- Kabul kriterleri: Aynı HTML, kaynak metaveri tarihi ve sayfa ayarları, ayrı Chromium bağlamlarında aynı PDF baytlarını üretir. PDF metaverisinde kaynak tarih yer alır ve çıktı rasterize edilebilir.
+- Doğrulama: Paketlenmiş sağlayıcı farklı saniyelerde aynı SHA-256 ile iki Türkçe A4 PDF üretti. Her iki tarih alanı kaynak anını gösterdi ve ilk PDF 120 DPI PNG'ye dönüştürüldü. Ayrı sandbox açık yük provasında 101 PDF ve bir PNG üretildi. Bellek zirvesi 250 MiB oldu.
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum
@@ -329,4 +338,4 @@ type Binding =
 - [ ] Görsel regresyon seti yeşil (P4-T12).
 - [ ] PDF/A doğrulaması (P4-T09) yeşil veya ADR ile kapsam netleşmiş.
 - [ ] Doğrulama sayfası kişisel veri sızdırmıyor (P4-T10).
-- [ ] Renderer sidecar'ı dış ağa istek atmıyor (P4-T01).
+- [x] Renderer sidecar'ı dış ağa istek atmıyor (P4-T01).

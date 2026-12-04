@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 
 export const maxJobMs = 30_000
 export const maxBodyBytes = 24 * 1024 * 1024
+export const maxPdfBytes = 32 * 1024 * 1024
 export const maxRasterBodyBytes = 28 * 1024 * 1024
 export const maxRasterPdfBytes = 20 * 1024 * 1024
 export const maxRasterPages = 50
@@ -20,6 +21,7 @@ export const pdfRequestSchema = v.strictObject({
   marginsMm: v.strictObject({ top: millimeters, right: millimeters, bottom: millimeters, left: millimeters }),
   headerHtml: v.string().max(250_000).optional(),
   footerHtml: v.string().max(250_000).optional(),
+  metadataAt: v.iso.datetime().exactOptional(),
   timeoutMs: v.number().int().min(1).max(maxJobMs),
 })
 export type PdfRequest = v.infer<typeof pdfRequestSchema>

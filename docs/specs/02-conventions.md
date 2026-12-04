@@ -165,7 +165,8 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 | `drizzle-orm`, `drizzle-kit` | `packages/postgres` adaptörü | Şema ve migration; eklentiler ham SQL migration da yazabilir |
 | `pg-boss` | `packages/postgres` adaptörü | Kernel kuyruk arayüzünün Postgres uygulaması |
 | `playwright-core` | `apps/renderer` | HTML → PDF. Sürüm tarayıcı testleriyle aynı kilitlenir. |
-| `pdf-lib`, `@pdf-lib/fontkit` | `plugins/pdf-overlay`, `pdf-designer`, belge servisi | PDF üzerine yazma, birleştirme, PDF/A son işlemi, Unicode font gömme |
+| `pdf-lib` | `apps/renderer`, `plugins/pdf-overlay`, `pdf-designer`, belge servisi | Chromium zaman metaverisi, PDF üzerine yazma, birleştirme ve PDF/A son işlemi |
+| `@pdf-lib/fontkit` | `plugins/pdf-overlay`, `pdf-designer`, belge servisi | Unicode font gömme |
 | `@modelcontextprotocol/sdk` | `plugins/mcp` | Faz 8; P8-T04 ADR'sine bağlı (kendi JSON-RPC katmanımız alternatif) |
 | `@signpdf/signpdf`, `@signpdf/signer-p12` | `plugins/signing-pades` | Faz 8; P8-T07 ADR'sine bağlı (kendi CMS kodlayıcımız alternatif) |
 | `quickjs-emscripten` | `kernel` sandbox | Tenant script'leri |

@@ -111,6 +111,7 @@ export interface PdfRenderInput {
   readonly marginsMm: Margins
   readonly headerHtml?: string
   readonly footerHtml?: string
+  readonly metadataAt?: string
 }
 
 export interface PdfRendererDef<Config = unknown> {

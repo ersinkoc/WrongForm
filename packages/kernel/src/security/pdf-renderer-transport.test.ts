@@ -9,6 +9,7 @@ const address = { address: '172.20.0.10', family: 4 }
 const input: PdfRenderInput = {
   html: '<h1>WrongForm PDF fixture</h1>', assets: { 'assets/example.css': new Uint8Array([9, 8, 7]) },
   paper: 'A4', orientation: 'portrait', marginsMm: { top: 15, right: 15, bottom: 15, left: 15 },
+  metadataAt: '2026-03-16T08:30:12.123Z',
 }
 
 test('posts the expected PDF and raster payloads to one private renderer', async () => {
@@ -25,7 +26,7 @@ test('posts the expected PDF and raster payloads to one private renderer', async
   const calls = request.mock.calls.map(([call]) => call)
   expect(calls.map(call => call.url)).toEqual(['http://renderer:3000/pdf', 'http://renderer:3000/rasterize'])
   expect(calls.map(call => call.headers.get('authorization'))).toEqual(['Bearer ' + token, 'Bearer ' + token])
-  expect(await calls[0]?.json()).toMatchObject({ html: input.html, assets: { 'assets/example.css': 'CQgH' }, timeoutMs: 30_000 })
+  expect(await calls[0]?.json()).toMatchObject({ html: input.html, assets: { 'assets/example.css': 'CQgH' }, metadataAt: input.metadataAt, timeoutMs: 30_000 })
   expect(await calls[1]?.json()).toEqual({ pdf: Buffer.from(pdf).toString('base64'), pages: [2], dpi: 120 })
   expect(connect.mock.calls).toEqual([[address], [address]])
 })

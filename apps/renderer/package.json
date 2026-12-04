@@ -14,6 +14,7 @@
     "@hono/node-server": "2.1.11",
     "@oxog/vld": "3.3.3",
     "hono": "4.13.23",
+    "pdf-lib": "1.17.1",
     "playwright-core": "1.65.1"
   }
 }
