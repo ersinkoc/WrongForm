@@ -4,6 +4,7 @@ import { v } from '@oxog/vld'
 import { databasePoolSchema } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import { pluginInstallationSchema } from '../plugins/loader.js'
+import { pdfRendererConfiguration } from '../security/pdf-renderer-transport.js'
 import { privateWebhookTargetsSchema } from '../security/webhook-targets.js'
 
 function endpoint(protocols: readonly string[]) {
@@ -78,6 +79,7 @@ export const wrongformConfigSchema = v.strictObject({
     host: v.string().min(1).max(253).regex(/^[A-Za-z0-9._:-]+$/u),
     port: v.number().int().min(1).max(65_535).default(3310),
   }).exactOptional(),
+  pdfRenderer: pdfRendererConfiguration.exactOptional(),
   smtp: v.strictObject({
     url: endpoint(['smtp:', 'smtps:']),
     from: v.string().refine(value => value.trim().length > 0 && !['\r', '\n', '\0'].some(character => value.includes(character)), 'Expected an SMTP sender.'),

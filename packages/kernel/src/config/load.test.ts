@@ -15,6 +15,18 @@ const minimumEnv = {
 }
 
 let directory: string
+test('loads the configured renderer token from a private file', async () => {
+  const path = join(directory, 'renderer-token')
+  const token = 'synthetic-only-renderer-config-token'
+  await writeFile(path, token + '\n', { mode: 0o600 })
+  const env = { ...minimumEnv, WRONGFORM_PDF_RENDERER_ORIGIN: 'http://renderer:3000', WRONGFORM_PDF_RENDERER_TOKEN_FILE: path }
+  await expect(loadWrongformConfig({ directory, env })).resolves.toMatchObject({
+    pdfRenderer: { origin: 'http://renderer:3000', token },
+  })
+  await expect(loadWrongformConfig({ directory, env: { ...env, WRONGFORM_PDF_RENDERER_TOKEN_FILE: 'relative/path' } }))
+    .rejects.toMatchObject({ code: 'validation.wrongform_config_env' })
+})
+
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'wrongform-source '))
   await writeFile(join(directory, 'package.json'), '{"type":"module"}')

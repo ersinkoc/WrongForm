@@ -236,11 +236,12 @@ type Binding =
 - Doğrulama: Geçersiz sağlayıcı, bildirimsiz ve geç kayıt reddedildi. Etkin kuruluş sağlayıcıyı seçebildi. `pnpm verify --maxWorkers=2` ile 2094 test geçti.
 
 ### P4-T02c — Belge işçisinin özel renderer bağlantısı
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P4-T01, P4-T02b
 - Referans: §2.2, `06 §7`, ADR 0477
 - Dosyalar: `plugins/pdf-chromium/*`, sunucu renderer taşıması ve kurulum yapılandırması
 - Kabul kriterleri: Bağlantı yalnız sabit kurulum hedefinde PDF üretimi ve rasterizasyonu çalıştırır. İstek iptali aktarılır. Yönlendirme ve özel adres aralığı dışındaki DNS yanıtları reddedilir. Ayar eklentinin veya kuruluşun seçtiği hedeflerden bağımsızdır.
+- Doğrulama: Paketlenmiş `pdf-chromium/chromium`, ayrı Compose kurulumunda özel renderer üzerinden bir Türkçe A4 PDF ve ondan 120 DPI PNG üretti. Sağlayıcı yalnız etkin deneme kuruluşunda listelendi. Varsayılan Compose kurulumunda iki tarayıcı yanıtı, iki alındı e-postası, imzalı webhook ve XLSX çıktısı doğrulandı. `pnpm verify --maxWorkers=2` ile 2099 test geçti.
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum

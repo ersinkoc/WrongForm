@@ -116,9 +116,25 @@ export interface PdfRenderInput {
 export interface PdfRendererDef<Config = unknown> {
   readonly name: string
   readonly configSchema: VldSchema<Config>
-  render(input: PdfRenderInput, config: NoInfer<Config>): Promise<Uint8Array>
-  rasterize?(pdf: Uint8Array, options: { readonly pages?: readonly number[]; readonly dpi: number }, config: NoInfer<Config>):
-    Promise<readonly { readonly page: number; readonly png: Uint8Array; readonly widthPt: number; readonly heightPt: number }[]>
+  render(input: PdfRenderInput, config: NoInfer<Config>, signal?: AbortSignal): Promise<Uint8Array>
+  rasterize?(pdf: Uint8Array, options: PdfRasterOptions, config: NoInfer<Config>, signal?: AbortSignal): Promise<readonly PdfRasterPage[]>
+}
+
+export interface PdfRasterOptions {
+  readonly pages?: readonly number[]
+  readonly dpi: number
+}
+
+export interface PdfRasterPage {
+  readonly page: number
+  readonly png: Uint8Array
+  readonly widthPt: number
+  readonly heightPt: number
+}
+
+export interface PdfRendererTransport {
+  render(input: PdfRenderInput, signal?: AbortSignal): Promise<Uint8Array>
+  rasterize(pdf: Uint8Array, options: PdfRasterOptions, signal?: AbortSignal): Promise<readonly PdfRasterPage[]>
 }
 
 export interface PdfElementMetadata<Props = unknown> {

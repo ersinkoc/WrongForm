@@ -1,6 +1,6 @@
 import type {
   AiProviderDef, AuthProviderDef, ClamAvScan, ExportDeflate, ExportFormatDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
-  PdfRendererDef, PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, PluginWebhookTransport, StorageDriver, TotpProvider,
+  PdfRendererDef, PdfRendererTransport, PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, PluginWebhookTransport, StorageDriver, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { InboxActionDef, ServerContext as PluginServerContext } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
@@ -41,7 +41,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly plugin: Readonly<Pick<PluginManifest, 'id' | 'version'>>
   readonly antivirus?: RegistryFacade & { readonly scanClamAv?: ClamAvScan }
   readonly exports?: { register(definition: ExportFormatDef): void; readonly deflateRaw: ExportDeflate }
-  readonly pdfRenderers?: { register<Config>(definition: PdfRendererDef<Config>): void }
+  readonly pdfRenderers?: { register<Config>(definition: PdfRendererDef<Config>): void; readonly transport?: PdfRendererTransport }
   readonly storage?: RegistryFacade & { readonly createLocal?: LocalStorageFactory }
   readonly log: PluginLogger
   readonly services: {
@@ -106,6 +106,7 @@ export interface ServerContextOptions {
   readonly platformNotify?: NotifyFacade
   readonly localStorageFactories?: ReadonlyMap<string, LocalStorageFactory>
   readonly clamAvScans?: ReadonlyMap<string, ClamAvScan>
+  readonly pdfRendererTransport?: PdfRendererTransport
   readonly webhookPrivateTargets?: readonly PrivateWebhookTarget[]
   readonly approvedPermissions?: ReadonlySet<string>
 }
@@ -165,6 +166,18 @@ export function createServerContext(
 
   const createLocalStorage = manifest.trust === 'core' ? options.localStorageFactories?.get(id) : undefined
   const scanClamAv = manifest.trust === 'core' ? options.clamAvScans?.get(id) : undefined
+  const pdfRenderer = manifest.trust === 'core' && id === 'pdf-chromium' ? options.pdfRendererTransport : undefined
+  async function runPdf<Result>(operation: () => Promise<Result>) {
+    requireActive()
+    const tenantId = requests?.current()?.tenantId
+    if (!tenantId || !(await registries.pdfRenderers.forTenant(tenantId)).some(provider => provider.pluginId === id)) {
+      throw new WfError('plugin.permission_denied', 'PDF rendering requires an enabled provider in the active tenant')
+    }
+    requireActive()
+    const result = await operation()
+    requireActive()
+    return result
+  }
   const contributions: Partial<Record<StandardRegistryName, RegistryFacade>> = {}
   for (const name of manifest.contributes) {
     if (isStandardRegistry(name)) {
@@ -393,6 +406,10 @@ export function createServerContext(
         }
         register('pdfRenderers', definition)
       },
+      ...(pdfRenderer && { transport: Object.freeze<PdfRendererTransport>({
+        render: (input, signal) => runPdf(() => pdfRenderer.render(input, signal)),
+        rasterize: (pdf, rasterOptions, signal) => runPdf(() => pdfRenderer.rasterize(pdf, rasterOptions, signal)),
+      }) }),
     }) } : {}),
     ...(passwords ? { passwords } : {}),
     ...(totp ? { totp } : {}),

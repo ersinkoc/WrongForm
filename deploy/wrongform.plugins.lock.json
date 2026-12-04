@@ -109,6 +109,12 @@
       "trust": "core",
       "permissions": []
     },
+    "pdf-chromium": {
+      "package": "@wrongform/plugin-pdf-chromium",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "storage-azure": {
       "package": "@wrongform/plugin-storage-azure",
       "version": "0.1.0",

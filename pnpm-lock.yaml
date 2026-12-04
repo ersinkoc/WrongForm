@@ -534,6 +534,9 @@ importers:
       '@wrongform/plugin-notify-smtp':
         specifier: workspace:*
         version: link:../plugins/notify-smtp
+      '@wrongform/plugin-pdf-chromium':
+        specifier: workspace:*
+        version: link:../plugins/pdf-chromium
       '@wrongform/plugin-storage-azure':
         specifier: workspace:*
         version: link:../plugins/storage-azure
@@ -1180,6 +1183,19 @@ importers:
       '@oxog/mailer':
         specifier: file:../../tooling/vendor/oxog-mailer-1.1.1.tgz
         version: file:tooling/vendor/oxog-mailer-1.1.1.tgz
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
+
+  plugins/pdf-chromium:
+    dependencies:
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3

@@ -29,7 +29,8 @@ export async function activateDefaultFormPlugins(sql: SqlExecutor, tenantId: str
       ('core-validators', '@wrongform/plugin-core-validators'),
       ('exports-core', '@wrongform/plugin-exports-core'),
       ('locale-en', '@wrongform/plugin-locale-en'),
-      ('locale-tr', '@wrongform/plugin-locale-tr')
+      ('locale-tr', '@wrongform/plugin-locale-tr'),
+      ('pdf-chromium', '@wrongform/plugin-pdf-chromium')
     ) AND i.trust = 'core' AND i.status = 'installed'
     ON CONFLICT (tenant_id, plugin_id) DO NOTHING
   `, [tenantId])

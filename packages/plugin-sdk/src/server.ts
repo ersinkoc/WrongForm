@@ -10,7 +10,7 @@ import type { PluginJobContext } from './jobs.js'
 import type { PluginKvContext } from './kv.js'
 import type {
   ClamAvScan, ExportDeflate, ExportFormatDef, KmsProviderDef, NotifyChannelDef, PaymentProviderDef, PdfElementDef,
-  PdfRendererDef, ScannerDef, SigningProviderDef, StorageAdapterDef, StorageDriver,
+  PdfRendererDef, PdfRendererTransport, ScannerDef, SigningProviderDef, StorageAdapterDef, StorageDriver,
 } from './providers.js'
 import type { PluginSecretContext } from './secrets.js'
 import type { LocaleRegistry, PluginSetup } from './types.js'
@@ -44,7 +44,10 @@ export interface ServerContext<Config = unknown> extends FormContributionRegistr
     createLocal?(root: string): StorageDriver
   }
   readonly antivirus: { register<ProviderConfig>(definition: ScannerDef<ProviderConfig>): void; scanClamAv?: ClamAvScan }
-  readonly pdfRenderers: { register<ProviderConfig>(definition: PdfRendererDef<ProviderConfig>): void }
+  readonly pdfRenderers: {
+    register<ProviderConfig>(definition: PdfRendererDef<ProviderConfig>): void
+    readonly transport?: PdfRendererTransport
+  }
   readonly pdfElements: { register<Props>(definition: PdfElementDef<Props>): void }
   readonly exports: { register(definition: ExportFormatDef): void; readonly deflateRaw: ExportDeflate }
   readonly notifyChannels: { register<ProviderConfig, Recipient>(definition: NotifyChannelDef<ProviderConfig, Recipient>): void }

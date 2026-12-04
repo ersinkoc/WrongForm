@@ -1,0 +1,11 @@
+services:
+  app:
+    environment:
+      WRONGFORM_PDF_RENDERER_ORIGIN: http://renderer:3000
+      WRONGFORM_PDF_RENDERER_TOKEN_FILE: /run/secrets/renderer-token
+    secrets:
+      - renderer-token
+    networks:
+      default:
+        gw_priority: 1
+      renderer:

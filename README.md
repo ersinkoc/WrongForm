@@ -54,6 +54,14 @@ Ayrı bir ClamAV kurulumu için uygulama ve worker ortamında `WRONGFORM_ANTIVIR
 
 İsteğe bağlı SMTP alanlarını doldurduğunuzda davetler ve tek kullanımlık giriş bağlantıları e-postayla gönderilir. Mailpit ile yerel deneme için sunucu adresine `smtp://mailpit:1025`, göndericiye `wrongform@example.test` yazın. [Mailpit gelen kutusu](http://localhost:8025/) iletileri gösterir.
 
+PDF hizmeti için Chromium sandbox desteği gerekir. `WRONGFORM_RENDERER_TOKEN_PATH` ile paylaşılan anahtarın dosyasını belirtin. Compose ek dosyası uygulamayı özel ağa bağlar ve anahtarı iki hizmete de dosya olarak takar.
+
+```sh
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.pdf.yml --profile pdf up -d --build --wait
+```
+
+Bağımsız bir özel renderer için kurulumda `WRONGFORM_PDF_RENDERER_ORIGIN` ile özel HTTPS origin'ini ve `WRONGFORM_PDF_RENDERER_TOKEN_FILE` ile anahtar dosyasını verin. `pdf-chromium` yeni kuruluşlarda etkinleştirilir. Mevcut kuruluşlar eklentiyi Eklentiler sayfasından etkinleştirebilir.
+
 `deploy/smoke.sh` ayrı bir Compose projesinde imajı, ilk yönetici girişini ve yeniden başlatmayı doğrular. Geliştirme bağımlılıklarını ve Chromium'u kurduktan sonra `deploy/smoke.sh --browser` ile ilk hesabı sihirbazdan oluşturup parola ve TOTP girişini sınayabilirsiniz. `deploy/smoke.sh --browser-smtp` sihirbazda Mailpit'i yapılandırır ve yeniden başlatma sonrası gelen bağlantıyla yönetici girişini sınar.
 
 HTTP izlerini ve istek süresi histogramını OpenTelemetry Collector'a göndermek için API sürecine `WRONGFORM_TELEMETRY_OTLP_ENDPOINT` verin. Compose'ta bu değişkeni `app` servisinin ortamına ekleyin. Değer, örneğin `http://otel-collector:4318` gibi bir OTLP/HTTP taban adresidir.

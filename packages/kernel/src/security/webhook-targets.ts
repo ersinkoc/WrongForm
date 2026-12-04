@@ -29,7 +29,7 @@ function infrastructureAddressPolicy() {
 const isPrivate = privateAddressPolicy()
 const isInfrastructure = infrastructureAddressPolicy()
 
-const privateAddress = v.string().refine(address => {
+export const privateServiceAddressSchema = v.string().refine(address => {
   const family = isIP(address)
   return family !== 0 && !address.includes('%') && isPrivate(address, family) && !isInfrastructure(address, family)
 }, 'Expected a private IPv4 or unique-local IPv6 address.')
@@ -41,7 +41,7 @@ const httpsOrigin = v.string().trim().max(2048).refine(raw => {
 }, 'Expected a single HTTPS origin without a path, wildcard or credentials.')
 
 export const privateWebhookTargetsSchema = v.array(v.strictObject({
-  origin: httpsOrigin, ips: v.array(privateAddress).min(1),
+  origin: httpsOrigin, ips: v.array(privateServiceAddressSchema).min(1),
 })).refine(targets => new Set(targets.map(({ origin }) => new URL(origin).origin)).size === targets.length,
   'Webhook origins must be unique.')
 

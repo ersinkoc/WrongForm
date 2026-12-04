@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { env as processEnv } from 'node:process'
 import { detectFormat, jsonParser, loadTypeScriptSource, mergeConfigs, set } from '@oxog/config'
 import { createEnv } from '@oxog/envguard'
@@ -30,6 +30,8 @@ const environmentFields = Object.entries({
   STORAGE_AZURE_CONNECTION_STRING: ['storage.azure.connectionString', 'string'],
   ANTIVIRUS_HOST: ['antivirus.host', 'string'],
   ANTIVIRUS_PORT: ['antivirus.port', 'integer'],
+  PDF_RENDERER_ORIGIN: ['pdfRenderer.origin', 'string'],
+  PDF_RENDERER_TOKEN: ['pdfRenderer.token', 'string'],
   SMTP_URL: ['smtp.url', 'string'],
   SMTP_FROM: ['smtp.from', 'string'],
   SMS: ['sms', 'json'],
@@ -95,6 +97,14 @@ export async function loadWrongformConfig({ directory, file, env = processEnv }:
   const path = file === undefined ? join(resolve(directory), 'wrongform.config.ts') : resolve(file)
   const fromFile = await readConfigFile(path, file === undefined)
   const environment = readEnvironment(env)
+  const rendererTokenPath = env.WRONGFORM_PDF_RENDERER_TOKEN_FILE
+  if (rendererTokenPath !== undefined) {
+    if (!isAbsolute(rendererTokenPath)) throw environmentError(['PDF_RENDERER_TOKEN_FILE'])
+    let token: string
+    try { token = (await readFile(rendererTokenPath, 'utf8')).trim() }
+    catch { throw environmentError(['PDF_RENDERER_TOKEN_FILE']) }
+    set(environment, 'pdfRenderer.token', token)
+  }
   const merged = mergeConfigs([fromFile, environment])
   return parseWrongformConfig({ ...merged, ...(Object.hasOwn(environment, 'sms') && { sms: environment.sms }) })
 }

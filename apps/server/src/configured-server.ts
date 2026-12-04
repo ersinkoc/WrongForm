@@ -1,6 +1,6 @@
 import { hkdfSync } from 'node:crypto'
 import {
-  createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createRateLimiter, createWrongformKernel,
+  createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createPdfRendererTransport, createRateLimiter, createWrongformKernel,
   EventDeliveries, EventProcessor, kernelVersion, OutboxDispatcher, parseWrongformConfig, SecretKeyRing, SecretStore, WfError,
 } from '@wrongform/kernel'
 import type {
@@ -256,6 +256,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       directory: options.directory, plugins: config.plugins, installationPool, database, jobQueue: queue, secretKeys, hookLogger,
       localStorageFactories: new Map([['storage-local', createLocalStorage]]),
       clamAvScans: new Map([['antivirus-clamav', createClamAvScan()]]),
+      ...(config.pdfRenderer && { pdfRendererTransport: createPdfRendererTransport(config.pdfRenderer) }),
       ...(config.security.webhookPrivateTargets && { webhookPrivateTargets: config.security.webhookPrivateTargets }),
       totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours, mfaRequiredForPlatformAdmins }),
       magicLinks: createIdentityMagicLinks(database, sessions, { publicUrl: config.publicUrl }),

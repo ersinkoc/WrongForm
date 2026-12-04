@@ -1,4 +1,4 @@
-import type { PdfRendererDef, ServerContext } from '@wrongform/plugin-sdk'
+import type { PdfRenderInput, PdfRendererDef, ServerContext } from '@wrongform/plugin-sdk'
 import { expect, test, vi } from 'vitest'
 import { v } from '@oxog/vld'
 import { RequestContextStore } from '../context/request-context.js'
@@ -192,6 +192,39 @@ test('validates PDF renderer contributions and limits them to enabled tenants', 
   expect(() => renderer.register({ ...definition, name: 'late' })).toThrow(
     expect.objectContaining({ code: 'plugin.registration_closed' }),
   )
+})
+
+test('grants the installed PDF transport only to the enabled core PDF contribution', async () => {
+  const pdf = { ...manifest, id: 'pdf-chromium', trust: 'core' as const, contributes: ['pdfRenderers' as const] }
+  const registries = createRegistryCatalog(tenant => tenant === 'enabled' ? new Set([pdf.id]) : new Set())
+  const services = new ServiceRegistry()
+  const requests = new RequestContextStore()
+  const render = vi.fn(async () => new Uint8Array([1]))
+  const rasterize = vi.fn(async () => [])
+  const options = { requests, pdfRendererTransport: { render, rasterize } }
+  const registration = createServerContext(pdf, registries, services, options)
+  const provider = registration.context.pdfRenderers ?? expect.unreachable('Expected the trusted renderer')
+  const transport = provider.transport ?? expect.unreachable('Expected the installed transport')
+  provider.register({ name: 'chromium', configSchema: v.strictObject({}), render })
+  expect(createServerContext({ ...pdf, id: 'different-core' }, registries, services, options)
+    .context.pdfRenderers?.transport).toBeUndefined()
+  expect(createServerContext({ ...pdf, trust: 'platform' }, registries, services, options)
+    .context.pdfRenderers?.transport).toBeUndefined()
+  const input: PdfRenderInput = { html: '<p>Fixture</p>', assets: {}, paper: 'A4', orientation: 'portrait',
+    marginsMm: { top: 15, right: 15, bottom: 15, left: 15 } }
+  const scope = {
+    tenantId: 'enabled', requestId: 'request', actor: { kind: 'system' as const }, locale: 'en', now: new Date(),
+    permissions: { tenant: new Set<string>(), workspaces: new Map() },
+  }
+  await expect(transport.render(input)).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  await expect(requests.run({ ...scope, tenantId: 'disabled' }, () => transport.render(input))).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  const signal = new AbortController().signal
+  await expect(requests.run(scope, () => transport.render(input, signal))).resolves.toEqual(new Uint8Array([1]))
+  await expect(requests.run(scope, () => transport.rasterize(new Uint8Array([1]), { dpi: 72 }, signal))).resolves.toEqual([])
+  expect(render).toHaveBeenCalledExactlyOnceWith(input, signal)
+  expect(rasterize).toHaveBeenCalledExactlyOnceWith(new Uint8Array([1]), { dpi: 72 }, signal)
+  registration.revoke()
+  await expect(requests.run(scope, () => transport.render(input))).rejects.toMatchObject({ code: 'plugin.permission_denied' })
 })
 
 test('binds inbox actions to supplied parameters and the active plugin context', async () => {
