@@ -216,7 +216,7 @@ type Binding =
 
 ### P4-T02 — `pdf-chromium` ve belge servisi
 - [ ] Durum
-- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c, P4-T02d, P4-T02e, P4-T02f
+- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c, P4-T02d, P4-T02e, P4-T02f, P4-T02g
 - Referans: §2.1, `03 §7`, `07 §4.7`
 - Dosyalar: `plugins/pdf-chromium/*`, `apps/server/src/services/documents/*`, migration (document_templates, document_template_versions, documents)
 - İş: `pdfRenderers` registry'si, `PrintModel` kurulumu (engine ile durumun yeniden üretilmesi), hook'lar, render işi, dosya ve belge kaydı, verify code, event, API uçları.
@@ -269,6 +269,14 @@ type Binding =
 - Dosyalar: `apps/server/src/services/documents/publish-output.ts`, çekirdek olay kataloğu, PostgreSQL belge testleri
 - Kabul kriterleri: Yalnız aynı kuruluşun, çalışma alanının ve yanıt revizyonunun geçerli şablon sürümü yayımlanır. İş tekrarında aynı belge ve dosya kimlikleri kullanılır. Özel PDF, dosya kaydı, belge kaydı ve tamamlanma olayı aynı yayımın parçasıdır. Değişen veya anonimleştirilen yanıtla ve eksik depolama çıktısıyla belge açılamaz.
 - Doğrulama: PostgreSQL ve yerel özel depo provasındaki eksik çıktı kayda dönüşmedi. Eşzamanlı tekrarlar tek belge, tek dosya ve tek `document.generated` olayı bıraktı. `pnpm verify --maxWorkers=2` ile 2103 test geçti.
+
+### P4-T02g — Yanıt belgeleri için özel indirme uçları
+- [x] Durum
+- Bağımlılık: P4-T02a
+- Referans: §2.1, §2.8, `07 §4.7`, ADR 0481
+- Dosyalar: `apps/server/src/services/documents/read-routes.ts`, dosya imzası ve HTTP kaydı, belge erişimi provaları
+- Kabul kriterleri: Yalnız etkin yanıtın kuruluş ve çalışma alanı kapsamındaki okuyucu liste, ayrıntı ve indirme alır. İndirmenin imzası, oturum ve güncel izinler doğrulanır. İptal edilen, silinen veya anonimleşen kaynaklara ait dosya sunulmaz.
+- Doğrulama: PostgreSQL HTTP provasında PDF ve byte aralığı sunuldu. İmzasız istek, oturumsuz istek, genel dosya ucu, geri alınmış izin, iptal ve anonimleştirme durumları erişim vermedi.
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum

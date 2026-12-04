@@ -551,10 +551,15 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `GET/POST/PATCH/DELETE /api/v1/document-templates` | `documents:manage` |
 | `POST /api/v1/document-templates/:id/preview` | `documents:manage` — `{ submissionId? \| sampleValues }` → PDF |
 | `POST /api/v1/submissions/:id/documents` | `documents:generate` — `{ templateId? }` |
+| `GET /api/v1/submissions/:id/documents` | `submissions:read` ve `documents:read` — sayfalı belge listesi |
 | `POST /api/v1/documents/bulk` | `documents:generate` — `{ submissionIds \| filter, templateId, merge: boolean }` |
-| `GET /api/v1/documents/:id`, `POST /documents/:id/revoke` | `documents:read` / `documents:manage` |
+| `GET /api/v1/documents/:id` | `submissions:read` ve `documents:read` — belge üstverisi |
+| `GET /api/v1/documents/:id/url`, `GET /api/v1/documents/:id/download` | `submissions:read` ve `documents:read` — beş dakikalık imzalı bağlantı ve PDF indirme |
+| `POST /api/v1/documents/:id/revoke` | `documents:manage` |
 | `GET /api/public/v1/verify/:verifyCode` | — | Belge meta + hash |
 | `POST /api/public/v1/verify/:verifyCode/check` | — | Yüklenen PDF'in hash'ini karşılaştırır |
+
+Belge listesi `{ items, nextCursor }` döndürür. Her öğe `{ id, submissionId, templateName, templateVersion, createdAt, revokedAt, downloadable }` taşır. İndirme güncel yanıt kapsamını ve dosyanın bütünlük kaydını yeniden denetler. İmza belge indirme ucuna özeldir. Arındırılan ve silinen yanıtlardaki belge kayıtları yönetim uçlarından sunulmaz. Bkz. [ADR 0481](../adr/0481-private-document-download.md).
 
 ### 4.8 AI (Faz 2, Faz 5)
 
