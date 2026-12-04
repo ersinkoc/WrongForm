@@ -2574,13 +2574,13 @@ interface ThemeTokens {
 - Doğrulama: Canlı 203 işlemden üretilen 409965 bayt deklarasyon iki üretimde aynı kaldı ve strict TypeScript ile derlendi. Her iki indirme durumu `Blob` tipini aldı. `pnpm verify --maxWorkers=2` ile 2060 test geçti.
 
 ### P3-T20 — Çıkış kapısı E2E senaryosu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T01…P3-T19, P3-T20a, P3-T20b, P3-T20c, P3-T20d
 - Referans: §4
 - Dosyalar: `apps/admin/test/e2e/company-form.e2e.ts`
 - İş: Gerçekçi "İş başvurusu" formu (4 sayfa, dallanma, repeat ile deneyimler, CV dosyası, TCKN, il/ilçe, KVKK onayı, e-posta doğrulama) → public URL'den mobil ve masaüstü doldurma (biri yarıda bırakıp resume linkiyle devam ederek) → inbox'ta görünme, filtreleme → webhook alıcısına teslim → alındı e-postası → XLSX export.
 - Kabul kriterleri: Senaryo 10 koşuda kararlı.
-- Senaryo doğrulaması: P3-T20c kapsamında 10 tam koşu başarılı. Çıkış kapısında P3-T01…P3-T19 önkoşulları ayrıca denetlenir.
+- Doğrulama: P3-T01…P3-T19 ve dört prova önkoşulu tamamlandı. `d2ea5b1` üretim imajında yeni bir Compose kurulumu üzerinden art arda 10 tam koşu geçti. Masaüstü ve 390 piksel mobilde 20 başvuru, 20 imzalı webhook, 20 alındı e-postası ve 10 adet iki satırlı XLSX doğrulandı.
 
 ### P3-T20a — Yayımlanabilir iş başvurusu test formunu hazırla
 - [x] Durum
@@ -2666,7 +2666,7 @@ interface ThemeTokens {
 
 ## 4. Çıkış kapısı
 
-- [ ] P3-T20 bütün faz önkoşullarıyla tamamlandı. Ayrı Compose kurulumundaki senaryo arka arkaya 10 kez başarılı oldu.
+- [x] P3-T20 bütün faz önkoşullarıyla tamamlandı. Ayrı Compose kurulumundaki senaryo arka arkaya 10 kez başarılı oldu.
 - [x] P3-T07 güvenlik testleri yeşil (istemciye güvenilmiyor).
 - [x] Runtime performans ve erişilebilirlik hedefleri (`00 §6`) CI'da ölçülüyor ve sağlanıyor. Güncel üretim derlemesinde 50 alanda LCP ortancası 754 ms ve runtime JS 71.420 bayt gzip ölçüldü.
 - [x] EICAR ve MIME sahteciliği testleri yeşil. Yerel ClamAV 1.4.7 ve gerçek PostgreSQL ile 14 yükleme testi geçti.
