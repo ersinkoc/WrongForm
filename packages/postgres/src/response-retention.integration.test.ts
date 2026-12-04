@@ -1,0 +1,219 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import type { DatabasePools } from '@wrongform/kernel'
+import { createLocalStorage, createResponseRetentionJob, startResponseRetentionWorker } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { PostgresJobQueue } from './pg-boss.js'
+import { withTestDatabase } from './test-database.js'
+
+const signal = new AbortController().signal
+const personal = 'Synthetic personal details'
+const email = 'respondent@example.test'
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published response retention rule and resumes private file removal', async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 127))
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-retention-'))
+    const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    const queue = new PostgresJobQueue(url, () => {})
+    let stop: (() => Promise<void>) | undefined
+    try {
+      const base = emptySchema('en')
+      type Rule = { readonly action: 'delete' | 'anonymize'; readonly afterDays: number }
+      const schema = (retention?: Rule) => retention ? { ...base, settings: { ...base.settings, retention } } : base
+      const deletion = { action: 'delete', afterDays: 2 } as const
+      const anonymization = { action: 'anonymize', afterDays: 2 } as const
+      async function form(organization = tenantId, ruleInDraft?: Rule) {
+        const id = newId('frm')
+        await pool.query(`
+          INSERT INTO core.forms (id,tenant_id,workspace_id,title,slug,status,draft_schema,created_by)
+          SELECT $1,w.tenant_id,w.id,'Retention fixture','retention-' || lower(right($1, 26)),'draft',$3,f.created_by
+          FROM core.workspaces w CROSS JOIN core.forms f WHERE w.tenant_id = $2 AND f.id = $4
+        `, [id, organization, schema(ruleInDraft), formId])
+        return id
+      }
+      async function version(form: string, number: number, rule?: Rule, organization = tenantId) {
+        const id = newId('fv')
+        await pool.query(`
+          INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+          VALUES ($1,$2,$3,$4,$5,'fixture','{}',0,'fixture')
+        `, [id, organization, form, number, schema(rule)])
+        return id
+      }
+      function publish(form: string, publication: string, organization = tenantId) {
+        return pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2",
+          [organization, form, publication])
+      }
+      async function response(form: string, publication: string, number: number, ageHours: number, organization = tenantId) {
+        const id = newId('sub')
+        await pool.query(`
+          INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta,respondent_email,created_at)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,statement_timestamp() - $9::int * interval '1 hour')
+        `, [id, organization, form, publication, number, { contact: email, note: personal }, { note: personal }, email, ageHours])
+        return id
+      }
+
+      const deletePublication = await version(formId, 1, deletion)
+      await publish(formId, deletePublication)
+      const due = await response(formId, deletePublication, 1, 49)
+      const recent = await response(formId, deletePublication, 2, 47)
+      const anonymousForm = await form()
+      const anonymousPublication = await version(anonymousForm, 1, anonymization)
+      await publish(anonymousForm, anonymousPublication)
+      const anonymized = await response(anonymousForm, anonymousPublication, 1, 49)
+      const unchanged = await form(tenantId, deletion)
+      const older = await version(unchanged, 1, deletion)
+      await publish(unchanged, await version(unchanged, 2))
+      const noCurrentRule = await response(unchanged, older, 1, 49)
+      const changing = await form()
+      const changingPublication = await version(changing, 1, deletion)
+      const replacement = await version(changing, 2)
+      await publish(changing, changingPublication)
+      const changedRule = await response(changing, changingPublication, 1, 49)
+      const archived = await form()
+      const archivedPublication = await version(archived, 1, deletion)
+      await publish(archived, archivedPublication)
+      const archivedResponse = await response(archived, archivedPublication, 1, 49)
+      await pool.query("UPDATE core.forms SET status = 'archived', deleted_at = now() WHERE tenant_id = $1 AND id = $2", [tenantId, archived])
+      const suspended = newId('tnt')
+      await pool.query("INSERT INTO core.tenants (id,slug,name,status,plan_id) VALUES ($1,'suspended','Suspended','suspended','realtime-test')", [suspended])
+      await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Suspended')", [newId('ws'), suspended])
+      const suspendedForm = await form(suspended)
+      const suspendedPublication = await version(suspendedForm, 1, deletion, suspended)
+      await publish(suspendedForm, suspendedPublication, suspended)
+      const suspendedResponse = await response(suspendedForm, suspendedPublication, 1, 49, suspended)
+
+      // This scratch database has the Phase 4 response-to-document relationship.
+      await pool.transaction(async tx => {
+        await tx.query('SET LOCAL ROLE wrongform_platform')
+        await tx.query(`
+          CREATE TABLE core.documents (
+            id text PRIMARY KEY, tenant_id text NOT NULL, submission_id text NOT NULL,
+            file_id text NOT NULL, revoked_at timestamptz,
+            FOREIGN KEY (tenant_id, submission_id) REFERENCES core.submissions (tenant_id, id),
+            FOREIGN KEY (tenant_id, file_id) REFERENCES core.files (tenant_id, id)
+          )
+        `)
+      })
+      const local = createLocalStorage(directory)
+      const documentId = newId('doc')
+      async function attachment(owner: string, type: 'document' | 'submission') {
+        const id = newId('fil')
+        const storageKey = `t/${tenantId}/2026/12/${id}`
+        const bytes = new TextEncoder().encode(personal)
+        await local.put(storageKey, new Response(bytes).body ?? expect.unreachable('Expected fixture bytes'), { size: bytes.length, mime: 'text/plain' })
+        await pool.query(`
+          INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,status,owner_type,owner_id)
+          VALUES ($1,$2,'local',$3,$4,'text/plain',$5,'clean',$6,$7)
+        `, [id, tenantId, storageKey, personal, bytes.length, type, owner])
+        return { id, storageKey }
+      }
+      const attachmentToDelete = await attachment(due, 'submission')
+      const pdf = await attachment(documentId, 'document')
+      await pool.query('INSERT INTO core.documents (id, tenant_id, submission_id, file_id) VALUES ($1,$2,$3,$4)',
+        [documentId, tenantId, due, pdf.id])
+      const attachmentToKeep = await attachment(recent, 'submission')
+      const anonymousFile = await attachment(anonymized, 'submission')
+
+      await queue.start()
+      await pool.query('GRANT SELECT, UPDATE ON ALL TABLES IN SCHEMA pgboss TO wrongform_platform')
+      const report = vi.fn()
+      const removed: string[] = []
+      let storageAvailable = false
+      const storage = { name: 'local', driver: { ...local, async delete(object: string) {
+        if (!storageAvailable && object === pdf.storageKey) throw new Error('Temporary object store failure')
+        removed.push(object)
+        await local.delete(object)
+      } } }
+
+      // Publish a replacement after discovery and before the worker can acquire its write locks.
+      let replaced = false
+      const racingDatabase: Pick<DatabasePools, 'withPlatform'> = {
+        withPlatform: (operation, run) => database.withPlatform(operation, tx => run({
+          async query(statement, parameters) {
+            const result = await tx.query(statement, parameters)
+            if (!replaced && statement.includes('SELECT candidate.id')) {
+              await publish(changing, replacement)
+              replaced = true
+            }
+            return result
+          },
+        })),
+      }
+      const run = createResponseRetentionJob({ database: racingDatabase, kernel, storage, report })
+      const audit = () => pool.query(`
+        SELECT subject_id, actor, data FROM core.audit_log
+        WHERE tenant_id = $1 AND action = 'submission.retention_completed' ORDER BY subject_id
+      `, [tenantId])
+      const name = 'core.retention.responses'
+      stop = await startResponseRetentionWorker(queue, run)
+      expect(await pool.query('SELECT cron, timezone FROM pgboss.schedule WHERE name = $1', [name]))
+        .toEqual([{ cron: '0 6 * * *', timezone: 'UTC' }])
+      await queue.send(name, { kind: 'cron' }, { singletonKey: 'response-retention-fixture' })
+      await expect.poll(audit, { timeout: 8_000 }).toEqual([{
+        subject_id: anonymized, actor: { type: 'system', id: null },
+        data: { action: 'anonymize', afterDays: 2, formId: anonymousForm, publicationId: anonymousPublication },
+      }])
+      if (stop) await stop()
+      stop = undefined
+
+      expect(replaced).toBe(true)
+      expect(report).toHaveBeenCalledTimes(1)
+      expect(await pool.query("SELECT action, completed_at FROM core.submission_retention_runs WHERE tenant_id = $1 AND submission_id = $2",
+        [tenantId, due])).toEqual([{ action: 'delete', completed_at: null }])
+      expect(await pool.query(`SELECT "values", meta, respondent_email, deleted_at IS NOT NULL AS hidden
+        FROM core.submissions WHERE tenant_id = $1 AND id = ANY($2::text[]) ORDER BY id`, [tenantId, [due, anonymized]]))
+        .toEqual([due, anonymized].sort().map(id => ({
+          values: { contact: null, note: null }, meta: {}, respondent_email: null, hidden: id === due,
+        })))
+      expect(await pool.query('SELECT revoked_at IS NOT NULL AS revoked FROM core.documents WHERE tenant_id = $1 AND id = $2',
+        [tenantId, documentId])).toEqual([{ revoked: true }])
+      expect(await local.head(pdf.storageKey)).not.toBeNull()
+      expect(await local.head(anonymousFile.storageKey)).toBeNull()
+
+      await publish(formId, await version(formId, 2))
+      storageAvailable = true
+      await run(signal)
+      await run(signal)
+      expect(report).toHaveBeenCalledTimes(1)
+      expect(removed.filter(object => object === attachmentToDelete.storageKey)).toEqual([attachmentToDelete.storageKey])
+      expect(await local.head(attachmentToDelete.storageKey)).toBeNull()
+      expect(await local.head(pdf.storageKey)).toBeNull()
+      expect(await local.head(attachmentToKeep.storageKey)).not.toBeNull()
+      expect(await pool.query('SELECT id FROM core.documents')).toEqual([])
+      expect(await pool.query('SELECT id FROM core.files WHERE id = ANY($1::text[])', [[pdf.id, attachmentToDelete.id]])).toEqual([])
+      expect(await pool.query('SELECT id FROM core.submissions WHERE id = $1', [due])).toEqual([])
+      const keep = [recent, noCurrentRule, changedRule, archivedResponse, suspendedResponse].sort()
+      expect(await pool.query(`SELECT id, "values", anonymized_at FROM core.submissions
+        WHERE id = ANY($1::text[]) ORDER BY id`, [keep])).toEqual(keep.map(id => ({
+        id, values: { contact: email, note: personal }, anonymized_at: null,
+      })))
+      expect(await audit()).toEqual([
+        { subject_id: due, actor: { type: 'system', id: null },
+          data: { action: 'delete', afterDays: 2, formId, publicationId: deletePublication } },
+        { subject_id: anonymized, actor: { type: 'system', id: null },
+          data: { action: 'anonymize', afterDays: 2, formId: anonymousForm, publicationId: anonymousPublication } },
+      ].sort((a, b) => a.subject_id.localeCompare(b.subject_id)))
+      expect(await database.withTenant(suspended, tx => tx.query('SELECT tenant_id FROM core.submission_retention_runs'))).toEqual([])
+
+      const deleteAnonymized = await version(anonymousForm, 2, deletion)
+      await publish(anonymousForm, deleteAnonymized)
+      await run(signal)
+      expect(await pool.query('SELECT id FROM core.submissions WHERE id = $1', [anonymized])).toEqual([])
+      expect(await pool.query(`
+        SELECT action FROM core.submission_retention_runs
+        WHERE tenant_id = $1 AND submission_id = $2 AND completed_at IS NOT NULL ORDER BY action
+      `, [tenantId, anonymized])).toEqual([{ action: 'anonymize' }, { action: 'delete' }])
+      expect(report).toHaveBeenCalledTimes(1)
+    } finally {
+      if (stop) await stop()
+      await queue.close()
+      await kernel.stop()
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+}, 30_000)

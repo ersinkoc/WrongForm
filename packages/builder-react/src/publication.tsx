@@ -10,6 +10,7 @@ interface PublicationProps {
   readonly rev: number
   readonly disabled: boolean
   readonly nodes: FormSchema['nodes']
+  readonly retention: FormSchema['settings']['retention']
   readonly label: (node: Node) => string
   readonly locate: (id: NodeId) => void
   readonly focusField: (id: NodeId) => boolean
@@ -23,7 +24,7 @@ type PublicationState =
   | { readonly kind: 'invalid'; readonly issues: readonly DraftCheckIssue[] }
   | { readonly kind: 'published'; readonly version: number; readonly warnings: readonly DraftCheckIssue[] }
 
-export function Publication({ publish, rev, disabled, nodes, label, locate, focusField, onPublished, shareHref, t }: PublicationProps) {
+export function Publication({ publish, rev, disabled, nodes, retention, label, locate, focusField, onPublished, shareHref, t }: PublicationProps) {
   const [state, setState] = useState<PublicationState>({ kind: 'ready' })
   const [draftRev, setDraftRev] = useState(rev)
   const [notes, setNotes] = useState('')
@@ -99,6 +100,10 @@ export function Publication({ publish, rev, disabled, nodes, label, locate, focu
           <p role="alert">{t('builder.publishInvalid')}</p>
           <DraftIssues issues={state.issues} nodes={nodes} label={label} locate={locateIssue} t={t} />
         </>}
+        {retention && <div className="grid gap-1 rounded-lg border border-(--wf-color-border) p-3 text-sm">
+          <p className="m-0 font-semibold">{t('builder.responseRetention')}</p>
+          <p className="m-0">{t('builder.publishRetention.' + retention.action, { days: retention.afterDays })}</p>
+        </div>}
         <Field label={t('builder.publishNotes')}>{control => <Textarea {...control} rows={3}
           maxLength={2000} value={notes} onChange={event => setNotes(event.currentTarget.value)}
           disabled={running || stale || state.kind === 'retry'} />}</Field>

@@ -22,6 +22,7 @@ import { createBuilderCatalogRoutes } from './services/builder-catalog/catalog-r
 import { createDraftRoutes } from './services/drafts/draft-routes.js'
 import { createDraftService } from './services/drafts/draft-service.js'
 import { startDraftHistoryWorker } from './services/drafts/draft-retention.js'
+import { createResponseRetentionJob, startResponseRetentionWorker } from './services/gdpr/response-retention.js'
 import { createFileAccessRoutes } from './services/files/file-access-routes.js'
 import { registerResponseExportNotice } from './services/exports/ready-notice.js'
 import { createResponseExportRoutes } from './services/exports/export-routes.js'
@@ -339,6 +340,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           stage => hookLogger.error({ stage }, 'Privacy erasure worker operation failed')) }),
       startWebhookDelivery: () => startWebhookDeliveryWorker(new WebhookDeliveries(database, kernel, queue), queue, subscribe,
         stage => hookLogger.error({ stage }, 'Webhook worker operation failed')),
+      startResponseRetention: () => startResponseRetentionWorker(queue, createResponseRetentionJob({
+        database, kernel, storage, report: () => hookLogger.error({}, 'Response retention job failed'),
+      })),
       startDraftHistory: () => startDraftHistoryWorker(database, queue, config.maintenance?.pruneDraftHistory === true),
       startRespondentRetention: () => startRespondentRetentionWorker(database, queue, config.maintenance?.pruneRespondentRecords === true),
       startUploadStagingCleanup: () => startUploadStagingCleanupWorker(database, queue, storage, reportStagingCleanupFailure),

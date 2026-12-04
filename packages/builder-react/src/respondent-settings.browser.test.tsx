@@ -42,3 +42,43 @@ test('normalizes the embedded origins in a draft and rejects full page URLs', as
     } }])
   } finally { root.unmount(); host.remove() }
 })
+
+test('sets and removes the response retention rule in the draft', async () => {
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  let operations: readonly Op[] | undefined
+  function render(draft: FormSchema) {
+    flushSync(() => root.render(<RespondentSettings schema={draft} label={() => ''} t={key => key} save={(previous, next) => {
+      operations = respondentSettingsOperations(draft, previous, next)
+      return operations !== undefined
+    }} />))
+  }
+  render(schema)
+  try {
+    const settings = page.getByRole('button', { name: 'builder.responseSettings' })
+    const action = page.getByRole('combobox', { name: 'builder.responseRetentionAction' })
+    const save = page.getByRole('button', { name: 'builder.responseSave' })
+    await settings.click()
+    await expect.element(action).toHaveTextContent('builder.responseRetention.keep')
+    await action.click()
+    await page.getByRole('option', { name: 'builder.responseRetention.delete' }).click()
+    await expect.element(page.getByText('builder.responseRetentionHelp.delete')).toBeVisible()
+    await expect.element(save).toBeDisabled()
+    const days = page.getByRole('spinbutton', { name: 'builder.responseRetentionDays' })
+    await days.fill('0')
+    await expect.element(save).toBeDisabled()
+    await days.fill('90')
+    await save.click()
+    const retention = { action: 'delete', afterDays: 90 } as const
+    expect(operations).toEqual([{ kind: 'form.set', path: ['settings', 'retention'], value: retention }])
+
+    render({ ...schema, settings: { ...schema.settings, retention } })
+    await settings.click()
+    await expect.element(days).toHaveValue(90)
+    await action.click()
+    await page.getByRole('option', { name: 'builder.responseRetention.keep' }).click()
+    await save.click()
+    expect(operations).toEqual([{ kind: 'form.unset', path: ['settings', 'retention'] }])
+  } finally { root.unmount(); host.remove() }
+})

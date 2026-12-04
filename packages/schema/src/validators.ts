@@ -82,7 +82,7 @@ export const formSettingsSchema = v.strictObject({
   }),
   antiAbuse: v.strictObject({ pow: v.enum(['off', 'low', 'high']), honeypot: v.boolean(), minFillSeconds: nonnegativeInt }),
   statuses: v.array(submissionStatusDefSchema),
-  retention: v.strictObject({ afterDays: positiveInt, action: v.enum(['anonymize', 'delete']) }).optional(),
+  retention: v.strictObject({ afterDays: positiveInt.max(Number.MAX_SAFE_INTEGER), action: v.enum(['anonymize', 'delete']) }).optional(),
   themeId: v.string().optional(),
   analytics: v.strictObject({ enabled: v.boolean() }),
   embed: v.strictObject({ allowedOrigins: v.array(v.string()) }).optional(),

@@ -276,7 +276,7 @@ interface ThemeTokens {
 - **Talep:** Kuruluş kapsamındaki `gdpr:manage` yetkisi `export` veya `erase` talebi açar. E-posta, tenant kapsamlı HMAC özeti ve şifreli içerik olarak saklanır. Talep kimliği ve türü denetim olayına yazılır. Eşleşme, kuruluşun tüm formlarında `respondent_email` ve yanıtın özgün yayınındaki `core-fields/email` alanları üzerinden yapılır. Bkz. [ADR 0461](../../adr/0461-privacy-request-intake.md). [Eşleştirme sınırları](../../adr/0462-privacy-publication-matching.md).
 - `export`: Eşleşen yanıtların JSON ve dosyaları özel ZIP olarak hazırlanır. Kuruluş yetkilileri tamamlanmadan başlayarak yedi gün içinde en fazla beş dakikalık indirme bağlantısı alabilir. İndirme güncel yetkiyi yeniden denetler. Bkz. [ADR 0465](../../adr/0465-authorized-privacy-download.md).
 - **Anonimleştirme:** Kuruluş yetkilisi `erase` talebinin eşleşme sayısını görür ve onaylar. Onaylanan revizyonlar kişisel değerlerden, iletişim kopyalarından ve özel eklerden arındırılır. İstatistik satırı ve denetim izi saklanır. Dosya silme başarısız olursa aynı kapsamdan devam edilir. Yeni arşiv ve dışa aktarma çıktıları yayımlanmadan önce anonimleştirme revizyonunu yeniden denetler. Gizlilik ekranındaki onay penceresi eşleşme sayısını ve dosya silme sonucunu gösterir. Çakışmada kullanıcı güncel kapsamı görüp tekrar onay verir. Geçmiş, iş tamamlanana kadar durumunu günceller. Bkz. [ADR 0471](../../adr/0471-respondent-anonymization.md).
-- **Saklama önerisi** (`core.retention.run`, günlük): Yayımlanmış `settings.retention` kuralı olan formlarda süresi dolan yanıtlara açıkça seçilen `anonymize` veya `delete` uygulanır. Kalıcı silme yanıta ait ek ve belgeleri kapsar. Karar için [ADR 0472](../../adr/0472-response-retention-policy.md) onay bekler.
+- **Saklama** (`core.retention.responses`, UTC 06.00): Etkin yayında açıkça tanımlanan `settings.retention` kuralı, gönderimin üzerinden tam günler geçince uygulanır. Düzenleyicide Doldurma ayarları üzerinden süre ve işlem seçilir. Yayımlama penceresi mevcut ve gelecekteki yanıtlara uygulanacak kuralı gösterir. `anonymize` kişisel kopyaları ve özel ekleri arındırır. `delete` yanıtı, doğrudan ilişkili kişisel kayıtları, özel ekleri ve o yanıta ait belgeleri kaldırır. İş, etkisini başlatmadan önce etkin yayını ve kuruluşu yeniden denetler. Depolama kesilirse kaydedilen kapsamdan devam eder. Yeni arşivler yayımdan önce saklama revizyonunu da denetler. Bkz. [ADR 0472](../../adr/0472-response-retention-policy.md).
 - **Dolduran temizliği** (`core.respondents.retention`, UTC 04.00): `maintenance.pruneRespondentRecords` açıksa kendi ve oturum bitiş zamanları üzerinden en az 720 saat geçen taslak ve doğrulama kayıtlarını siler. Gönderilmiş yanıtlar ve oturumlar korunur. Bkz. [ADR 0324](../../adr/0324-expired-respondent-drafts.md).
 
 ### 2.17 Ülke paketleri (bu fazda)
@@ -2194,7 +2194,7 @@ interface ThemeTokens {
 - Dosyalar: form düzenleme ve paylaşım arayüzü, kullanım dokümanı
 - Kabul kriterleri: Form düzenleyicisi izinli kaynakları tanımlar, yönetici yayımlanmış forma ait kodu kopyalar ve host sayfada doğrular.
 - Doğrulama: Canlı düzenleyicide izin kaydedilip yayımlandı. Paylaş panelinden kod kopyalandı ve yalnız izin verilen ayrı yerel kökende açıldı. 390 ve 1440 pikselde axe ihlali görülmedi.
-- Tasarım: Yanıt ayarları HTTP(S) kaynaklarını satır başına kabul eder, normalleştirir ve en fazla 16 farklı kaynak kaydeder. Paylaş paneli, açık genel bağlantı için üç görünümün yapıştırılabilir HTML kodunu üretir. İzinler taslağa yazılır ve sonraki yayımla uygulamaya geçer. [Kullanım kılavuzu](../../../apps/docs/content/form-embedding.md).
+- Tasarım: Doldurma ayarları HTTP(S) kaynaklarını satır başına kabul eder, normalleştirir ve en fazla 16 farklı kaynak kaydeder. Paylaş paneli, açık genel bağlantı için üç görünümün yapıştırılabilir HTML kodunu üretir. İzinler taslağa yazılır ve sonraki yayımla uygulamaya geçer. [Kullanım kılavuzu](../../../apps/docs/content/form-embedding.md).
 
 ### P3-T16 — Dataset'ler ve veri kaynağı uçları
 - [x] Durum
@@ -2328,7 +2328,7 @@ interface ThemeTokens {
 - Doğrulama: Chromium, uyumlu kolon listesini ve statik seçenekleri geri getirmeyi sınadı. Canlı düzenleyici JSON ile güncellenen veri setini seçip formu yayımladı. Mobil form güncel etiketi buldu ve yanıtı kaydetti.
 
 ### P3-T17 — GDPR talepleri ve retention
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T08, P3-T17a, P3-T17b, P3-T17c, P3-T17d, P3-T17e, P3-T17f
 - Referans: §2.16
 - İş: talep oluşturma ve işleme, export ZIP, anonimleştirme, retention işi.
@@ -2430,10 +2430,11 @@ interface ThemeTokens {
 - Doğrulama: Dört Chromium testi kapsam, iptal, revizyon çakışması, yeniden deneme ve iş durumunu kapsadı. Ayrı Docker kurulumunda 390 ve 1440 pikselde gönderilen yanıtlar anonimleştirildi, özel ek bağlantıları kapandı ve tek tamamlanma kaydı doğrulandı. Axe ihlali bulunmadı. `pnpm verify --maxWorkers=2` ile 2088 test geçti.
 
 ### P3-T17f — Onaylı saklama sürelerini uygula
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P3-T17e, P3-T17e0
 - Referans: §2.16, `04 §4`, ADR 0472
-- Kabul kriterleri: Etkin kural yalnız süresi dolan yanıtları seçer. İş yeniden denenebilir ve kuruluş sınırında kalır. Uygulanan kural ve sonuç denetimde görünür.
+- Kabul kriterleri: Düzenleyici kuralı taslağa kaydeder ve yayımlamadan önce etkisini gösterir. Etkin kural yalnız süresi dolan yanıtları seçer. İş yeniden denenebilir ve kuruluş sınırında kalır. Uygulanan kural ve sonuç denetimde görünür.
+- Doğrulama: PostgreSQL senaryosu süre sınırını, değişen yayını, askıdaki kuruluşu, dosya deposundan yeniden denemeyi, örnek belge ilişkisini ve tek denetim kaydını doğruladı. Paketlenmiş düzenleyici 1440 pikselde kuralı kaydetti ve yayımladı, 390 pikselde yeniden açtı. Yerel Docker önizlemesinde UTC 06.00 zamanlayıcısı doğrulandı. `pnpm verify --maxWorkers=2` ile 2089 test ve ayrıca dokuz hedefli PostgreSQL testi geçti.
 
 ### P3-T18 — `locale-en` ve `locale-tr`
 - [ ] Durum
@@ -2668,6 +2669,6 @@ interface ThemeTokens {
 - [x] P3-T07 güvenlik testleri yeşil (istemciye güvenilmiyor).
 - [x] Runtime performans ve erişilebilirlik hedefleri (`00 §6`) CI'da ölçülüyor ve sağlanıyor. Güncel üretim derlemesinde 50 alanda LCP ortancası 754 ms ve runtime JS 71.420 bayt gzip ölçüldü.
 - [x] EICAR ve MIME sahteciliği testleri yeşil. Yerel ClamAV 1.4.7 ve gerçek PostgreSQL ile 14 yükleme testi geçti.
-- [x] RLS testi 61 tabloyla yeniden koşuyor. Alan adı, veri seti, arama, export işleri ve gizlilik kayıtları gerçek PostgreSQL’de kuruluş kapsamıyla doğrulandı.
+- [x] RLS testi 62 tabloyla yeniden koşuyor. Alan adı, veri seti, arama, export işleri, gizlilik ve yanıt saklama kayıtları gerçek PostgreSQL’de kuruluş kapsamıyla doğrulandı.
 
 Güncel yerel PostgreSQL taramasında 227 test geçti ve 8 isteğe bağlı senaryo atlandı. Dört gelen kutusu senaryosunun 20 saniyelik sınırı test veritabanının kurulmasını, migration işlemlerini ve kaldırılmasını kapsar. 100 alanlı gönderimde 12 örneğin P95 süresi 52,13 ms ölçüldü. Bir milyon yanıtta P95 ilk sayfa 25,78 ms ve devam sayfası 32,25 ms. Önceki ayrı koşularda 1 GiB kesintili aktarım tamamlandı ve 100.000 satırın veri seti aramasında P95 27,97 ms ölçüldü.

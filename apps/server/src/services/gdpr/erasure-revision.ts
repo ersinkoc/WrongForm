@@ -6,8 +6,10 @@ const count = v.string().regex(/^[0-9]+$/u)
 
 export async function privacyErasureRevision(tx: SqlExecutor, tenantId: string): Promise<string> {
   const [row] = await tx.query(`
-    SELECT count(*)::text AS revision FROM core.gdpr_requests
-    WHERE tenant_id = $1 AND erase_applied_at IS NOT NULL
+    SELECT (
+      (SELECT count(*) FROM core.gdpr_requests WHERE tenant_id = $1 AND erase_applied_at IS NOT NULL) +
+      (SELECT count(*) FROM core.submission_retention_runs WHERE tenant_id = $1)
+    )::text AS revision
   `, [tenantId])
   return count.parse(row?.revision)
 }

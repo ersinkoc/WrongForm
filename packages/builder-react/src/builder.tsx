@@ -640,7 +640,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             disabled={pending.length > 0 || fatal || recovery.length > 0}
             onPublished={() => setPublishedDuringSession(true)}
             {...(publicationShareHref && { shareHref: publicationShareHref })}
-            nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />}
+            nodes={schema.nodes} retention={schema.settings.retention} label={label} locate={locate} focusField={focusField} t={t} />}
         </div>
       </header>
 

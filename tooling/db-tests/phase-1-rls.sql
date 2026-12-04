@@ -18,8 +18,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 61 THEN
-    RAISE EXCEPTION 'The core migrations must create 61 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 62 THEN
+    RAISE EXCEPTION 'The core migrations must create 62 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.submission_events', 'UPDATE,DELETE') OR
      has_table_privilege('wrongform_app', 'core.submissions', 'UPDATE,DELETE') OR
@@ -36,6 +36,12 @@ BEGIN
      has_column_privilege('wrongform_app', 'core.submission_events', 'data', 'UPDATE') OR
      NOT has_function_privilege('wrongform_app', 'core.apply_privacy_erasure(text,text,text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Privacy erasure must use the scoped erasure operation';
+  END IF;
+  IF NOT has_table_privilege('wrongform_app', 'core.submission_retention_runs', 'SELECT') OR
+     has_table_privilege('wrongform_app', 'core.submission_retention_runs', 'INSERT,UPDATE,DELETE') OR
+     has_function_privilege('wrongform_app', 'core.lock_submissions_for_redaction(text,text[])', 'EXECUTE') OR
+     has_function_privilege('wrongform_app', 'core.redact_submissions(text,text[])', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Only the platform may apply response retention';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.gdpr_requests', 'DELETE') OR
      has_column_privilege('wrongform_app', 'core.gdpr_requests', 'subject_email_hash', 'UPDATE') OR

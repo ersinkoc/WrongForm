@@ -11,6 +11,7 @@ interface WorkerOptions {
   readonly events: EventWorkerOptions
   readonly reportJobFailure: Parameters<WrongformKernel['jobs']['startWorker']>[0]
   readonly startDraftHistory?: () => Promise<Stop>
+  readonly startResponseRetention?: () => Promise<Stop>
   readonly startRespondentRetention?: () => Promise<Stop>
   readonly startUploadStagingCleanup?: () => Promise<Stop>
   readonly startOrphanUploadCleanup?: () => Promise<Stop>
@@ -79,6 +80,8 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       signal?.throwIfAborted()
       const policy = options.worker.rateLimitCleanup
       if (policy) cleanup.push(startRateLimitCleanup(policy.limiter, policy.reportFailure))
+      const startResponseRetention = options.worker.startResponseRetention
+      if (startResponseRetention) cleanup.push(await startResponseRetention())
       const startDraftHistory = options.worker.startDraftHistory
       if (startDraftHistory) cleanup.push(await startDraftHistory())
       signal?.throwIfAborted()

@@ -62,3 +62,21 @@ export const gdprEraseTargets = core.table('gdpr_erase_targets', {
   index('gdpr_erase_targets_submission_idx').on(table.tenantId, table.submissionId),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
+
+export const submissionRetentionRuns = core.table('submission_retention_runs', {
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  submissionId: text('submission_id').notNull(),
+  formId: text('form_id').notNull(),
+  publicationId: text('publication_id').notNull(),
+  action: text('action').notNull(),
+  afterDays: bigint('after_days', { mode: 'bigint' }).notNull(),
+  startedAt: timestamptz('started_at').notNull().defaultNow(),
+  fileCursor: text('file_cursor'),
+  completedAt: timestamptz('completed_at'),
+}, table => [
+  primaryKey({ columns: [table.tenantId, table.submissionId, table.action] }),
+  check('submission_retention_runs_action_check', sql`${table.action} IN ('anonymize', 'delete')`),
+  check('submission_retention_runs_after_days_check', sql`${table.afterDays} BETWEEN 1 AND 9007199254740991`),
+  index('submission_retention_pending_idx').on(table.submissionId, table.tenantId).where(sql`${table.completedAt} IS NULL`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()

@@ -7,7 +7,11 @@ import { useId, useState } from 'react'
 type Settings = FormSchema['settings']
 type Channel = 'email' | 'phone'
 type Configuration = Settings['verification']
+type Retention = Settings['retention']
+type RetentionAction = NonNullable<Retention>['action'] | 'keep'
 const channels = ['email', 'phone'] as const
+const retentionActions = ['keep', 'anonymize', 'delete'] as const
+const retentionSettingsSchema = formSettingsSchema.pick({ retention: true })
 const maxEmbedOrigins = 16
 const none = 'no-verification'
 
@@ -15,6 +19,7 @@ interface ResponseOptions {
   readonly saveAndResume: Settings['saveAndResume']
   readonly verification: Configuration
   readonly embedOrigins: readonly string[]
+  readonly retention: Retention
 }
 
 interface ResponseSettingsProps {
@@ -25,7 +30,8 @@ interface ResponseSettingsProps {
 }
 
 function responseOptions({ settings }: FormSchema): ResponseOptions {
-  return { saveAndResume: settings.saveAndResume, verification: settings.verification, embedOrigins: settings.embed?.allowedOrigins ?? [] }
+  return { saveAndResume: settings.saveAndResume, verification: settings.verification,
+    embedOrigins: settings.embed?.allowedOrigins ?? [], retention: settings.retention }
 }
 
 function sameResume(first: ResponseOptions['saveAndResume'], second: ResponseOptions['saveAndResume']): boolean {
@@ -39,6 +45,10 @@ function sameVerification(first: Configuration, second: Configuration): boolean 
 
 function sameEmbedOrigins(first: readonly string[], second: readonly string[]): boolean {
   return first.length === second.length && first.every((origin, index) => origin === second[index])
+}
+
+function sameRetention(first: Retention, second: Retention): boolean {
+  return first?.action === second?.action && first?.afterDays === second?.afterDays
 }
 
 function parseEmbedOrigins(input: string) {
@@ -55,7 +65,7 @@ function parseEmbedOrigins(input: string) {
 
 function sameOptions(first: ResponseOptions, second: ResponseOptions): boolean {
   return sameResume(first.saveAndResume, second.saveAndResume) && sameVerification(first.verification, second.verification)
-    && sameEmbedOrigins(first.embedOrigins, second.embedOrigins)
+    && sameEmbedOrigins(first.embedOrigins, second.embedOrigins) && sameRetention(first.retention, second.retention)
 }
 
 function contactFields(schema: FormSchema, channel: Channel, previous: string | undefined) {
@@ -85,6 +95,10 @@ export function respondentSettingsOperations(schema: FormSchema, previous: Respo
     ops.push(checked.origins.length
       ? { kind: 'form.set', path: ['settings', 'embed'], value: { allowedOrigins: checked.origins } }
       : { kind: 'form.unset', path: ['settings', 'embed'] })
+  }
+  if (!sameRetention(current.retention, next.retention)) {
+    ops.push(next.retention ? { kind: 'form.set', path: ['settings', 'retention'], value: { ...next.retention } } :
+      { kind: 'form.unset', path: ['settings', 'retention'] })
   }
   return ops
 }
@@ -121,6 +135,8 @@ function SettingsForm({ schema, label, t, save, close }: ResponseSettingsProps &
   const [days, setDays] = useState(String(original.saveAndResume.ttlDays))
   const [verification, setVerification] = useState<Configuration>(original.verification)
   const [origins, setOrigins] = useState(original.embedOrigins.join('\n'))
+  const [retentionAction, setRetentionAction] = useState<RetentionAction>(original.retention?.action ?? 'keep')
+  const [retentionDays, setRetentionDays] = useState(original.retention ? String(original.retention.afterDays) : '')
   const [stale, setStale] = useState(false)
   const conflict = stale || !sameOptions(original, responseOptions(schema))
   const parsedResume = formSettingsSchema.shape.saveAndResume.safeParse({ ...resume, ttlDays: Number(days) })
@@ -129,9 +145,12 @@ function SettingsForm({ schema, label, t, save, close }: ResponseSettingsProps &
   const originError = touched && 'error' in parsedOrigins
     ? t('builder.embedOrigins.' + parsedOrigins.error, { max: maxEmbedOrigins })
     : undefined
-  const next = parsedResume.success && !originError ? {
+  const parsedRetention = retentionSettingsSchema.safeParse(retentionAction === 'keep' ? {} :
+    { retention: { action: retentionAction, afterDays: Number(retentionDays) } })
+  const next = parsedResume.success && parsedRetention.success && !originError ? {
     saveAndResume: parsedResume.data, verification,
     embedOrigins: touched && 'origins' in parsedOrigins ? parsedOrigins.origins : original.embedOrigins,
+    retention: parsedRetention.data.retention,
   } : undefined
   const canSave = Boolean(next && !conflict && !sameOptions(original, next))
 
@@ -149,6 +168,8 @@ function SettingsForm({ schema, label, t, save, close }: ResponseSettingsProps &
     setDays(String(latest.saveAndResume.ttlDays))
     setVerification(latest.verification)
     setOrigins(latest.embedOrigins.join('\n'))
+    setRetentionAction(latest.retention?.action ?? 'keep')
+    setRetentionDays(latest.retention ? String(latest.retention.afterDays) : '')
     setStale(false)
   }
 
@@ -179,6 +200,22 @@ function SettingsForm({ schema, label, t, save, close }: ResponseSettingsProps &
       {channels.map(channel => <VerificationChannelSettings key={channel} channel={channel} config={verification?.[channel]}
         fields={contactFields(schema, channel, original.verification?.[channel]?.nodeKey)} label={label} t={t}
         change={config => { change(channel, config) }} />)}
+    </fieldset>
+    <fieldset className="m-0 grid min-w-0 gap-3 rounded-lg border border-(--wf-color-border) px-3 py-3">
+      <legend className="px-1 text-sm font-medium">{t('builder.responseRetention')}</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={t('builder.responseRetentionAction')}>{control => <Select triggerProps={control} value={retentionAction}
+          options={retentionActions.map(action => ({ value: action, label: t('builder.responseRetention.' + action) }))}
+          onValueChange={action => { setRetentionAction(action === 'anonymize' || action === 'delete' ? action : 'keep') }} />}
+        </Field>
+        {retentionAction !== 'keep' && <Field label={t('builder.responseRetentionDays')} required>{control =>
+          <Input {...control} type="number" min={1} max={Number.MAX_SAFE_INTEGER} step={1} required value={retentionDays}
+            onChange={event => { setRetentionDays(event.currentTarget.value) }} />}
+        </Field>}
+      </div>
+      {retentionAction !== 'keep' && <p className="m-0 text-sm text-(--wf-color-muted)">
+        {t('builder.responseRetentionHelp.' + retentionAction)}
+      </p>}
     </fieldset>
     <Field label={t('builder.embedOrigins')} description={t('builder.embedOriginsHelp')} error={originError}>
       {control => <Textarea {...control} rows={3} dir="ltr" spellCheck={false} autoCapitalize="none"

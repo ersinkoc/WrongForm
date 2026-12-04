@@ -534,6 +534,8 @@ core.documents (
 )
 ```
 
+Belgeyi kaydeden işlem, aynı işlem içinde yanıtı `FOR SHARE` ile kilitler ve yalnız `deleted_at IS NULL` olan yanıta belge bağlar. Böylece başlayan saklama işi yeni belge kaydını engeller.
+
 ## 8. AI (Faz 2 iskelet, Faz 5)
 
 ```sql
@@ -657,6 +659,13 @@ core.gdpr_erase_targets (
 -- RLS kuruluş kapsamını zorunlu kılar. Geçici hedefler tamamlanınca kaldırılır.
 -- Anonimleştirme şifreli talep adresini, yanıt değerlerini ve kişisel kopyaları temizler.
 -- Dosya işaretçisi nesne deposu onayından sonra ilerler.
+core.submission_retention_runs (
+  tenant_id text NOT NULL, submission_id text NOT NULL, form_id text NOT NULL, publication_id text NOT NULL,
+  action text NOT NULL, after_days bigint NOT NULL, started_at timestamptz NOT NULL DEFAULT now(),
+  file_cursor text, completed_at timestamptz,
+  PRIMARY KEY (tenant_id, submission_id, action)
+)
+-- RLS kuruluş kapsamını zorunlu kılar. İş kaydı anonim kimlikler, kural ve sonucu saklar.
 core.encryption_keys (                 -- Faz 7
   tenant_id text NOT NULL, version int NOT NULL, wrapped_dek bytea NOT NULL,
   kek_ref text NOT NULL,               -- 'master:v1' | 'byok:<plugin>:<keyId>'

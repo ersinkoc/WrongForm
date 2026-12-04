@@ -74,7 +74,7 @@ interface FormSettings {
   }
   antiAbuse: { pow: 'off' | 'low' | 'high'; honeypot: boolean; minFillSeconds: number }
   statuses: SubmissionStatusDef[]        // varsayılan: new, in_review, closed
-  retention?: { afterDays: number; action: 'anonymize' | 'delete' }
+  retention?: { afterDays: number; action: 'anonymize' | 'delete' }  // Pozitif güvenli tamsayı, gönderimden itibaren tam UTC günleri. Bkz. ADR 0472.
   themeId?: string
   analytics: { enabled: boolean }
   embed?: { allowedOrigins: string[] }   // boş/yok: herhangi bir HTTP(S) origin
