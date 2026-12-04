@@ -5,10 +5,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
+import { ErasureReview } from './erasure-review.js'
 
 const archiveLifetime = 7 * 86_400_000
 const statusMessage = {
   recorded: 'privacy.recorded', processing: 'privacy.processing', completed: 'privacy.completed', failed: 'privacy.failed',
+} as const
+
+const erasureStatusMessage = {
+  recorded: 'privacy.review', processing: 'privacy.erasureProcessing', completed: 'privacy.erasureCompleted', failed: 'privacy.failed',
 } as const
 
 function RequestForm({ saved }: { readonly saved: () => void }) {
@@ -69,10 +74,11 @@ function RequestRow({ request, prepared, date }: {
   const client = useApi()
   const action = useAction()
   const archive = request.kind === 'export'
+  const statusRef = useRef<HTMLSpanElement>(null)
   const expiresAt = archive && request.completedAt && request.status === 'completed'
     ? new Date(Date.parse(request.completedAt) + archiveLifetime) : null
   const expired = expiresAt !== null && expiresAt.getTime() <= Date.now()
-  const status = expired ? 'privacy.expired' : !archive && request.status === 'recorded' ? 'privacy.review' : statusMessage[request.status]
+  const status = archive ? (expired ? 'privacy.expired' : statusMessage[request.status]) : erasureStatusMessage[request.status]
   const tone = request.status === 'failed' ? 'danger' : request.status === 'completed' && !expired ? 'success' : 'neutral'
   const missingFile = action.error instanceof WrongformApiError && action.error.code === 'file.not_found'
 
@@ -91,7 +97,9 @@ function RequestRow({ request, prepared, date }: {
       {expiresAt && !expired && <span>{t('privacy.availableUntil', { date: date.format(expiresAt) })}</span>}
     </div>
     <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
-      <Badge tone={tone} role="status">{t(status)}</Badge>
+      <Badge ref={statusRef} tabIndex={-1} tone={tone} role="status">{t(status)}</Badge>
+      {!archive && (request.status === 'recorded' || request.status === 'failed') &&
+        <ErasureReview id={request.id} approved={prepared} onRestoreFocus={() => statusRef.current?.focus()} />}
       {archive && request.status === 'recorded' && <Button variant="secondary" disabled={action.busy} onClick={() =>
         void action.run(async () => prepared(await client.preparePrivacyExport(request.id)))}>{t('privacy.prepare')}</Button>}
       {archive && request.status === 'completed' && !expired && <Button variant="secondary" disabled={action.busy} onClick={() =>
@@ -104,7 +112,7 @@ function RequestRow({ request, prepared, date }: {
           try { download.click() } finally { download.remove() }
         })}>{t('privacy.download')}</Button>}
     </div>
-    {request.status === 'failed' && <p className="m-0 text-sm text-(--wf-color-muted) sm:col-span-full">{t('privacy.failedHelp')}</p>}
+    {request.status === 'failed' && <p className="m-0 text-sm text-(--wf-color-muted) sm:col-span-full">{t(archive ? 'privacy.failedHelp' : 'privacy.erasureFailedHelp')}</p>}
     {missingFile ? <p className="m-0 text-sm text-(--wf-color-muted) sm:col-span-full" role="alert">{t('privacy.fileUnavailable')}</p>
       : action.error !== null && <div className="sm:col-span-full"><RequestError error={action.error} /></div>}
   </li>

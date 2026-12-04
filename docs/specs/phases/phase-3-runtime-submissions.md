@@ -275,7 +275,7 @@ interface ThemeTokens {
 
 - **Talep:** Kuruluş kapsamındaki `gdpr:manage` yetkisi `export` veya `erase` talebi açar. E-posta, tenant kapsamlı HMAC özeti ve şifreli içerik olarak saklanır. Talep kimliği ve türü denetim olayına yazılır. Eşleşme, kuruluşun tüm formlarında `respondent_email` ve yanıtın özgün yayınındaki `core-fields/email` alanları üzerinden yapılır. Bkz. [ADR 0461](../../adr/0461-privacy-request-intake.md). [Eşleştirme sınırları](../../adr/0462-privacy-publication-matching.md).
 - `export`: Eşleşen yanıtların JSON ve dosyaları özel ZIP olarak hazırlanır. Kuruluş yetkilileri tamamlanmadan başlayarak yedi gün içinde en fazla beş dakikalık indirme bağlantısı alabilir. İndirme güncel yetkiyi yeniden denetler. Bkz. [ADR 0465](../../adr/0465-authorized-privacy-download.md).
-- **Anonimleştirme:** Kuruluş yetkilisi `erase` talebinin eşleşme sayısını görür ve onaylar. Onaylanan revizyonlar kişisel değerlerden, iletişim kopyalarından ve özel eklerden arındırılır. İstatistik satırı ve denetim izi saklanır. Dosya silme başarısız olursa aynı kapsamdan devam edilir. Yeni arşiv ve dışa aktarma çıktıları yayımlanmadan önce anonimleştirme revizyonunu yeniden denetler. Bkz. [ADR 0471](../../adr/0471-respondent-anonymization.md).
+- **Anonimleştirme:** Kuruluş yetkilisi `erase` talebinin eşleşme sayısını görür ve onaylar. Onaylanan revizyonlar kişisel değerlerden, iletişim kopyalarından ve özel eklerden arındırılır. İstatistik satırı ve denetim izi saklanır. Dosya silme başarısız olursa aynı kapsamdan devam edilir. Yeni arşiv ve dışa aktarma çıktıları yayımlanmadan önce anonimleştirme revizyonunu yeniden denetler. Gizlilik ekranındaki onay penceresi eşleşme sayısını ve dosya silme sonucunu gösterir. Çakışmada kullanıcı güncel kapsamı görüp tekrar onay verir. Geçmiş, iş tamamlanana kadar durumunu günceller. Bkz. [ADR 0471](../../adr/0471-respondent-anonymization.md).
 - **Saklama önerisi** (`core.retention.run`, günlük): Yayımlanmış `settings.retention` kuralı olan formlarda süresi dolan yanıtlara açıkça seçilen `anonymize` veya `delete` uygulanır. Kalıcı silme yanıta ait ek ve belgeleri kapsar. Karar için [ADR 0472](../../adr/0472-response-retention-policy.md) onay bekler.
 - **Dolduran temizliği** (`core.respondents.retention`, UTC 04.00): `maintenance.pruneRespondentRecords` açıksa kendi ve oturum bitiş zamanları üzerinden en az 720 saat geçen taslak ve doğrulama kayıtlarını siler. Gönderilmiş yanıtlar ve oturumlar korunur. Bkz. [ADR 0324](../../adr/0324-expired-respondent-drafts.md).
 
@@ -2410,7 +2410,7 @@ interface ThemeTokens {
 - Doğrulama: Yanıt, oturum, doğrulama, düzeltme, not, dosya ve arşiv sahipliği sözleşmeleri incelendi. İki karar kendi ADR kaydında önerildi. `pnpm verify --maxWorkers=2` 2082 başarılı, 236 isteğe bağlı test atlandı.
 
 ### P3-T17e — Onaylı anonimleştirmeyi uygula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T17e1, P3-T17e2
 - Referans: §2.16, `03 §6, §10`, ADR 0471
 - Kabul kriterleri: Yetkili anonimleştirmeden sonra e-posta ve kişi değerleri aramada görünmez. Kapsamdaki özel dosyalar kaldırılır ve tanımlı denetim kaydı korunur.
@@ -2423,10 +2423,11 @@ interface ThemeTokens {
 - Doğrulama: PostgreSQL üzerinde güncel yetki, kuruluş ve revizyon sınırı, eski kuyruk kopyalarının temizliği, paylaşılan oturum, kesintili dosya silme ve denetim izi doğrulandı. Eşzamanlı arşiv ve dışa aktarma testleri eski çıktının yayımlanmasını engelledi. 42 hedef test ve 61 tablo izolasyonu geçti.
 
 ### P3-T17e2 — Gizlilik ekranında kapsam ve onay
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P3-T17e1, P3-T17d
 - Referans: §2.16, `07 §4.6`, ADR 0471
 - Kabul kriterleri: Kuruluş yetkilisi kapsamı görür, işlemi onaylar ve durumunu takip eder. İptal, değişmiş kapsam ve yeniden deneme anlaşılır ve klavyeyle kullanılabilir.
+- Doğrulama: Dört Chromium testi kapsam, iptal, revizyon çakışması, yeniden deneme ve iş durumunu kapsadı. Ayrı Docker kurulumunda 390 ve 1440 pikselde gönderilen yanıtlar anonimleştirildi, özel ek bağlantıları kapandı ve tek tamamlanma kaydı doğrulandı. Axe ihlali bulunmadı. `pnpm verify --maxWorkers=2` ile 2088 test geçti.
 
 ### P3-T17f — Onaylı saklama sürelerini uygula
 - [?] Durum

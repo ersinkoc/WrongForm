@@ -3,7 +3,7 @@ import type { AccountProfile, PrivacyRequest } from '@wrongform/sdk'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import '@wrongform/ui/tokens.css'
 import { TenantScope } from '../../../api.js'
 import { createAdminI18n } from '../../../i18n.js'
@@ -110,5 +110,76 @@ test('paginates history and shows expired archives and recorded erasure requests
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await page.getByRole('button', { name: 'Previous page' }).click()
     await expect.element(page.getByText('Expired', { exact: true })).toBeVisible()
+  } finally { unmount() }
+})
+
+test('reviews erasure before confirmation and requires another confirmation after the scope changes', async () => {
+  const createdAt = new Date().toISOString()
+  const original = '"reviewed"'
+  const updated = '"updated"'
+  const sent: (string | null)[] = []
+  let current: PrivacyRequest = { id, kind: 'erase', status: 'recorded', createdAt, completedAt: null }
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, config) => {
+    const { pathname } = new URL(String(input), location.origin)
+    if (pathname === base) {
+      if (current.status === 'processing') current = { ...current, status: 'completed', completedAt: createdAt }
+      return Response.json({ items: [current], nextCursor: null })
+    }
+    if (pathname === `${base}/${id}/erase-scope`) return Response.json({ count: sent.length ? 2 : 1, resume: false },
+      { headers: { etag: sent.length ? updated : original } })
+    expect(pathname).toBe(`${base}/${id}/erase`)
+    expect(config?.method).toBe('POST')
+    sent.push(new Headers(config?.headers).get('if-match'))
+    if (sent.length === 1) return Response.json({ code: 'conflict.stale' }, { status: 409 })
+    current = { ...current, status: 'processing' }
+    return Response.json(current, { status: 202 })
+  }))
+  const unmount = mount()
+  try {
+    const review = page.getByRole('button', { name: 'Review erasure', exact: true })
+    await review.click()
+    const dialog = page.getByRole('alertdialog', { name: 'Review erasure', exact: true })
+    const approve = dialog.getByRole('button', { name: 'Anonymize responses', exact: true })
+    await expect.element(dialog.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await expect.element(dialog.getByText('1 matching response', { exact: true })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(review).toHaveFocus()
+    expect(sent).toEqual([])
+
+    await review.click()
+    await approve.click()
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('The scope changed. Refresh the review and confirm the current matches.')
+    await expect.element(approve).not.toBeInTheDocument()
+    await dialog.getByRole('button', { name: 'Refresh scope', exact: true }).click()
+    await expect.element(dialog.getByText('2 matching responses', { exact: true })).toBeVisible()
+    expect(sent).toEqual([original])
+    await approve.click()
+    const status = page.getByText('Anonymizing', { exact: true })
+    await expect.element(status).toHaveFocus()
+    await expect.element(page.getByText('Erasure completed', { exact: true })).toBeVisible()
+    expect(sent).toEqual([original, updated])
+  } finally { unmount() }
+}, 15_000)
+
+test('a failed erasure can resume its approved scope without presenting it as a new erasure', async () => {
+  const time = new Date().toISOString()
+  const previous: PrivacyRequest = { id, kind: 'erase', status: 'failed', createdAt: time, completedAt: time }
+  const confirm = vi.fn()
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, config) => {
+    const { pathname } = new URL(String(input), location.origin)
+    if (pathname === base) return Response.json({ items: [previous], nextCursor: null })
+    if (pathname === `${base}/${id}/erase-scope`) return Response.json({ count: 2, resume: true }, { headers: { etag: '"retry"' } })
+    expect(pathname).toBe(`${base}/${id}/erase`)
+    confirm(new Headers(config?.headers).get('if-match'))
+    return Response.json({ ...previous, status: 'completed' }, { status: 202 })
+  }))
+  const unmount = mount()
+  try {
+    await page.getByRole('button', { name: 'Review erasure' }).click()
+    const dialog = page.getByRole('alertdialog', { name: 'Review erasure' })
+    await expect.element(dialog.getByText('2 matching responses', { exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Continue erasure' }).click()
+    await expect.element(page.getByText('Erasure completed', { exact: true })).toBeVisible()
+    expect(confirm).toHaveBeenCalledExactlyOnceWith('"retry"')
   } finally { unmount() }
 })

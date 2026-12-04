@@ -245,7 +245,7 @@ function Attachments({ files }: { readonly files: readonly SubmissionAttachment[
 
 const eventLabels = { created: 'inbox.eventCreated', file_rejected: 'inbox.fileRejected', edited: 'inbox.eventEdited',
   tagged: 'inbox.eventTagged', status_changed: 'inbox.eventStatus', note: 'inbox.eventNote', assigned: 'inbox.eventAssigned',
-  correction_requested: 'inbox.eventCorrectionRequested', correction_completed: 'inbox.eventCorrectionCompleted' } as const
+  anonymized: 'inbox.eventAnonymized', correction_requested: 'inbox.eventCorrectionRequested', correction_completed: 'inbox.eventCorrectionCompleted' } as const
 
 function Timeline({ detail }: { readonly detail: SubmissionDetail }) {
   const { t, locale } = useMessages()
