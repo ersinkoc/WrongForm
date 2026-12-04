@@ -1,6 +1,6 @@
 import type {
   AiProviderDef, AuthProviderDef, ClamAvScan, ExportDeflate, ExportFormatDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
-  PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, PluginWebhookTransport, StorageDriver, TotpProvider,
+  PdfRendererDef, PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, PluginWebhookTransport, StorageDriver, TotpProvider,
 } from '@wrongform/plugin-sdk'
 import type { InboxActionDef, ServerContext as PluginServerContext } from '@wrongform/plugin-sdk'
 import type { RequestContextStore } from '../context/request-context.js'
@@ -25,7 +25,7 @@ import type { PluginKvStorage } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
-const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders', 'inboxActions', 'exports'] as const
+const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders', 'inboxActions', 'exports', 'pdfRenderers'] as const
 type StandardRegistryName = Exclude<RegistryName, (typeof specializedOrClientOnly)[number]>
 const nonstandard: ReadonlySet<RegistryName> = new Set(specializedOrClientOnly)
 
@@ -41,6 +41,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly plugin: Readonly<Pick<PluginManifest, 'id' | 'version'>>
   readonly antivirus?: RegistryFacade & { readonly scanClamAv?: ClamAvScan }
   readonly exports?: { register(definition: ExportFormatDef): void; readonly deflateRaw: ExportDeflate }
+  readonly pdfRenderers?: { register<Config>(definition: PdfRendererDef<Config>): void }
   readonly storage?: RegistryFacade & { readonly createLocal?: LocalStorageFactory }
   readonly log: PluginLogger
   readonly services: {
@@ -381,6 +382,16 @@ export function createServerContext(
       deflateRaw(source: AsyncIterable<Uint8Array>) {
         requireActive()
         return deflateExport(source)
+      },
+    }) } : {}),
+    ...(manifest.contributes.includes('pdfRenderers') ? { pdfRenderers: Object.freeze({
+      register<Config>(definition: PdfRendererDef<Config>) {
+        requireSetup()
+        if (typeof definition?.render !== 'function' || typeof definition.configSchema?.safeParse !== 'function' ||
+          (definition.rasterize !== undefined && typeof definition.rasterize !== 'function')) {
+          throw new WfError('plugin.invalid_contribution', 'Expected a PDF renderer with render and a configuration schema')
+        }
+        register('pdfRenderers', definition)
       },
     }) } : {}),
     ...(passwords ? { passwords } : {}),

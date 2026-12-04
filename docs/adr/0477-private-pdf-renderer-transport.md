@@ -1,6 +1,6 @@
 # ADR 0477 — Belge işçisinin özel PDF hizmetine erişimi
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 
@@ -8,8 +8,10 @@ Belge işçisi HTML, özel varlıklar ve gerektiğinde PDF baytlarını ayrı re
 
 ## Karar
 
-Onay verilirse kurulum yöneticisi tek bir özel renderer adresi ve gizli anahtarı tanımlar. Çekirdek, yalnız birinci parti `pdf-chromium` eklentisine bu hedefin `/pdf` ve `/rasterize` uçları için ayrı taşıma sunar. Taşıma hedefi başlangıçta sabitlenir. Yönlendirme reddedilir. Eklentiye yapılandırma sırrı yerine işlem yetkisi verilir. İstemci girdileri ve kuruluş ayarları hedef seçemez.
+Kurulum yöneticisi tek bir özel renderer origin'i ve gizli anahtarı tanımlar. Çekirdek, yalnız birinci parti `pdf-chromium` eklentisine bu hedefin `/pdf` ve `/rasterize` uçları için ayrı taşıma sunar. Hedef origin başlangıçta sabitlenir. Her bağlantı için DNS yanıtları özel adres aralıklarıyla denetlenir ve seçilen IP bağlantıya sabitlenir. Yönlendirme reddedilir. Eklenti yalnız etkin kuruluş bağlamında işlem yapabilir. İstemci girdileri ve kuruluş ayarları hedef seçemez.
+
+Özel hedef HTTPS origin'idir. Compose iç ağındaki `http://renderer:3000` kurulum seçeneği aynı özel adres denetimini kullanır. Bearer anahtarını taşıma ekler. Yapılandırma, fiziksel bağlantı ayrıntıları ve sır eklentiye açılmaz. Yanıt boyutu sınırı, içerik türü ve başarılı PDF veya PNG biçimi denetlenir.
 
 ## Sonuçlar
 
-Özel ağ yetkisi insan onayı gerektirir. Sağlayıcı kaydı ve kuruluş etkinliği denetimleri taşıma kararından bağımsızdır.
+Yalnız bu PDF servisine yönelik özel ağ yetkisi onaylandı. Sağlayıcı kaydı ve kuruluş etkinliği denetimleri taşıma kararından bağımsızdır.

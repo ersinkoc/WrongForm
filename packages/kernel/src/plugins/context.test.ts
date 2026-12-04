@@ -1,4 +1,4 @@
-import type { ServerContext } from '@wrongform/plugin-sdk'
+import type { PdfRendererDef, ServerContext } from '@wrongform/plugin-sdk'
 import { expect, test, vi } from 'vitest'
 import { v } from '@oxog/vld'
 import { RequestContextStore } from '../context/request-context.js'
@@ -167,6 +167,31 @@ test('binds the scanner only for a matching core antivirus contribution and revo
   }
   trusted.revoke()
   expect(() => scan(source, endpoint)).toThrow(denied)
+})
+
+test('validates PDF renderer contributions and limits them to enabled tenants', async () => {
+  const registries = createRegistryCatalog(tenant => tenant === 'enabled' ? new Set([manifest.id]) : new Set())
+  const services = new ServiceRegistry()
+  const registration = createServerContext({ ...manifest, contributes: ['pdfRenderers'] }, registries, services)
+  const renderer = registration.context.pdfRenderers ?? expect.unreachable('Expected the renderer registry')
+  const definition: PdfRendererDef = {
+    name: 'fixture', configSchema: v.strictObject({ enabled: v.boolean() }),
+    async render(input) { return new TextEncoder().encode(input.html) },
+  }
+  for (const invalid of [{ render: null }, { rasterize: true }, { configSchema: {} }]) {
+    expect(() => renderer.register({ ...definition, ...invalid } as PdfRendererDef)).toThrow(
+      expect.objectContaining({ code: 'plugin.invalid_contribution' }),
+    )
+  }
+  renderer.register(definition)
+  expect(registries.pdfRenderers.get(manifest.id + '/fixture')).toMatchObject({ pluginId: manifest.id, render: definition.render })
+  expect(await registries.pdfRenderers.forTenant('enabled')).toHaveLength(1)
+  expect(await registries.pdfRenderers.forTenant('disabled')).toEqual([])
+  expect(() => createServerContext(manifest, registries, services).context.pdfRenderers).toThrow(denied)
+  registration.seal()
+  expect(() => renderer.register({ ...definition, name: 'late' })).toThrow(
+    expect.objectContaining({ code: 'plugin.registration_closed' }),
+  )
 })
 
 test('binds inbox actions to supplied parameters and the active plugin context', async () => {

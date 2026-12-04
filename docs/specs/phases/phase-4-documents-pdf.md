@@ -59,11 +59,12 @@ Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitle
 - HTML ve göreli varlık yolları ayrı bir çevrimdışı bağlamda bellekten sunulur. Varlıklar statik görsel, stil ve yazı tipleridir. Üstbilgi ve altbilgide gömülü görseller kullanılır. `/pdf` istek gövdesi en fazla 24 MiB, bekleyen iş sayısı en fazla 64'tür. Bağlam iş sonunda veya zaman aşımında kapatılır. Üretim Chromium sandbox'ı açık çalışır. [ADR 0474](../../adr/0474-isolated-pdf-renderer.md).
 - `/rasterize` aynı kimlik ve iş kuyruğu sınırlarını kullanır. En fazla 20 MiB, 50 sayfalık şifresiz PDF kabul eder. Sayfalar birden başlar ve istenen sırayla döner. `pages` verilmezse tüm sayfalar döner. Ölçüler kırpma ve sayfa dönüşü uygulanmış punto boyutlarıdır. İş başına 100 milyon piksel ve toplam 32 MiB PNG sınırı uygulanır.
 - Compose, renderer hizmetini isteğe bağlı `pdf` profilinde kendi iç ağına bağlar. Host portu yayımlanmaz. Paylaşılan anahtar dosyadan okunur. Hizmet ayrıcalıksız kullanıcıyla, salt okunur kök dosya sistemi, 1 GiB bellek ve 256 süreç sınırıyla çalışır. Ana makine Chromium sandbox'ı için gerekli kullanıcı ad alanlarını desteklemelidir.
+- Belge işçisi tek bir özel HTTPS origin'ine erişir. Compose'ta `deploy/docker-compose.pdf.yml` uygulamayı renderer iç ağına bağlar ve `http://renderer:3000` kullanır. Kurulum taşıması özel DNS yanıtını denetler, IP'yi bağlantıya sabitler ve yalnız `/pdf` ile `/rasterize` uçlarına Bearer anahtarı ekler. Bkz. [ADR 0477](../../adr/0477-private-pdf-renderer-transport.md).
 
 ```ts
 interface PdfRendererDef {
   name: string                             // 'chromium'
-  configSchema: VldSchema<unknown>          // { url, token, concurrency }
+  configSchema: VldSchema<unknown>          // Sağlayıcının iş ayarları
   render(input: { html: string; assets: Record<string, Uint8Array>; paper: string; orientation: string; marginsMm: Margins; headerHtml?: string; footerHtml?: string }, cfg: unknown): Promise<Uint8Array>
   rasterize?(pdf: Uint8Array, opts: { pages?: number[]; dpi: number }, cfg: unknown): Promise<Array<{ page: number; png: Uint8Array; widthPt: number; heightPt: number }>>
 }
@@ -227,18 +228,19 @@ type Binding =
 - Doğrulama: 65 çekirdek tablo için PostgreSQL migration ve RLS provası geçti. Uygulama rolü aynı kuruluşta şablon, sürüm ve belge ekledi. Geçersiz etkin sürüm, kuruluş dışı temel PDF, yanlış dosya sahibi ve silinmiş yanıt reddedildi. Saklama provası gerçek belge ilişkisini ve özel dosyasını kaldırdı. `pnpm verify --maxWorkers=2` ile 2093 genel test geçti.
 
 ### P4-T02b — PDF sağlayıcı kaydını doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P4-T02a
 - Referans: §2.2, `06 §4`
 - Dosyalar: çekirdek katkı kataloğu, eklenti kurulum bağlamı ve testleri
 - Kabul kriterleri: Yalnız bildirilen katkı kurulum sırasında PDF sağlayıcısı kaydeder. Kayıt, geçerli yapılandırma şeması ve render işlevi taşır. İsteğe bağlı raster işlevi doğrulanır. Kuruluştaki seçim etkin eklentilerle sınırlıdır.
+- Doğrulama: Geçersiz sağlayıcı, bildirimsiz ve geç kayıt reddedildi. Etkin kuruluş sağlayıcıyı seçebildi. `pnpm verify --maxWorkers=2` ile 2094 test geçti.
 
 ### P4-T02c — Belge işçisinin özel renderer bağlantısı
-- [?] Durum
+- [ ] Durum
 - Bağımlılık: P4-T01, P4-T02b
 - Referans: §2.2, `06 §7`, ADR 0477
 - Dosyalar: `plugins/pdf-chromium/*`, sunucu renderer taşıması ve kurulum yapılandırması
-- Kabul kriterleri: Bağlantı yalnız sabit kurulum hedefinde PDF üretimi ve rasterizasyonu çalıştırır. Özel ağ yetkisinin kapsamı onay bekler.
+- Kabul kriterleri: Bağlantı yalnız sabit kurulum hedefinde PDF üretimi ve rasterizasyonu çalıştırır. İstek iptali aktarılır. Yönlendirme ve özel adres aralığı dışındaki DNS yanıtları reddedilir. Ayar eklentinin veya kuruluşun seçtiği hedeflerden bağımsızdır.
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum

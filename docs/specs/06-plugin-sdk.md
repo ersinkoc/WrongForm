@@ -193,6 +193,10 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 
 `antivirus.scanClamAv(stream, endpoint)`, yalnız sunucunun eşlediği çekirdek tarayıcıya verilir. Bağlı işlev ClamAV bayt akışını ve tarama sonucunu kapsar. Bkz. [ADR 0356](../adr/0356-clamav-instream-transport.md).
 
+`pdfRenderers.register(def)` kurulum sırasında bildirilen katkının yapılandırma şemasını ve `render` işlevini denetler. `rasterize` tanımlanırsa işlev olmalıdır. Kuruluş kayıtları etkin eklentiler üzerinden çözülür.
+
+`pdfRenderers.transport` yalnız çekirdek `pdf-chromium` eklentisine ve yapılandırılmış kuruluma verilir. `render(input, signal?)` ile `rasterize(pdf, options, signal?)` etkin kuruluş bağlamında çalışır. Hedef ve sır sunucunun taşımasına aittir. Bkz. [ADR 0477](../adr/0477-private-pdf-renderer-transport.md).
+
 Client SDK içindeki `choiceSourceSchema` seçenek kaynağının ortak şemasını verir. `FieldRendererProps.searchDatasetOptions` doldurma ortamının sağladığı isteğe bağlı arama geri çağrısıdır. Denetim sorgu değişikliklerini iletir ve seçenekleri `state.options` içinden okur.
 
 AI sağlayıcısı `listModels(config, signal?)` ile bağlantı denetiminin iptal sinyalini alır. Ağ istekleri aynı sinyali taşır.
