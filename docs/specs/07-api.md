@@ -550,7 +550,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | --- | --- |
 | `GET/POST/PATCH/DELETE /api/v1/document-templates` | `documents:manage` |
 | `POST /api/v1/document-templates/:id/preview` | `documents:manage` — `{ submissionId? \| sampleValues }` → PDF |
-| `POST /api/v1/submissions/:id/documents` | `documents:generate` — `{ templateId? }` |
+| `POST /api/v1/submissions/:id/documents` | `submissions:read`, `documents:generate`, `documents:read` — `{ templateId? }`, `Idempotency-Key`, `202 { id, status: 'queued' }` |
+| `GET /api/v1/document-jobs/:id` | `submissions:read` ve `documents:read` — isteyen kimlik için `{ id, status }` |
 | `GET /api/v1/submissions/:id/documents` | `submissions:read` ve `documents:read` — sayfalı belge listesi |
 | `POST /api/v1/documents/bulk` | `documents:generate` — `{ submissionIds \| filter, templateId, merge: boolean }` |
 | `GET /api/v1/documents/:id` | `submissions:read` ve `documents:read` — belge üstverisi |
@@ -559,7 +560,9 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `GET /api/public/v1/verify/:verifyCode` | — | Belge meta + hash |
 | `POST /api/public/v1/verify/:verifyCode/check` | — | Yüklenen PDF'in hash'ini karşılaştırır |
 
-Belge listesi `{ items, nextCursor }` döndürür. Her öğe `{ id, submissionId, templateName, templateVersion, createdAt, revokedAt, downloadable }` taşır. İndirme güncel yanıt kapsamını ve dosyanın bütünlük kaydını yeniden denetler. İmza belge indirme ucuna özeldir. Arındırılan ve silinen yanıtlardaki belge kayıtları yönetim uçlarından sunulmaz. Bkz. [ADR 0481](../adr/0481-private-document-download.md).
+Belge listesi `{ items, nextCursor, generationAvailable }` döndürür. Üretim imkânı için çalışma alanı yetkisi, özel depo ve etkin PDF sağlayıcısı gerekir. Her öğe `{ id, submissionId, templateName, templateVersion, createdAt, revokedAt, downloadable }` taşır. İndirme güncel yanıt kapsamını ve dosyanın bütünlük kaydını yeniden denetler. İmza belge indirme ucuna özeldir. Arındırılan ve silinen yanıtlardaki belge kayıtları yönetim uçlarından sunulmaz. Bkz. [ADR 0481](../adr/0481-private-document-download.md).
+
+Otomatik PDF isteğinde iş kimliği hazır belgenin kimliğidir ve `Location` iş durumunu gösterir. Durum `queued`, `ready` veya `failed` olur. İsteğe özel şablon seçilmezse yanıtın yayımlanmış şemasındaki varsayılan, o da yoksa formun otomatik şablonu seçilir. İş yeni sürüm yayımlansa bile seçildiği şablon sürümüne bağlı kalır. Bkz. [ADR 0483](../adr/0483-queued-document-render.md).
 
 ### 4.8 AI (Faz 2, Faz 5)
 

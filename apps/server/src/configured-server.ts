@@ -27,6 +27,8 @@ import { createFileAccessRoutes } from './services/files/file-access-routes.js'
 import { registerResponseExportNotice } from './services/exports/ready-notice.js'
 import { createResponseExportRoutes } from './services/exports/export-routes.js'
 import { createDocumentReadRoutes } from './services/documents/read-routes.js'
+import { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
+import { createDocumentRenderRoutes } from './services/documents/render-routes.js'
 import { createExportScheduleRoutes } from './services/exports/schedule-routes.js'
 import { createExportScheduleDispatcher, startExportScheduleWorker } from './services/exports/schedule-worker.js'
 import { createResponseExportJob } from './services/exports/response-job.js'
@@ -299,6 +301,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
     registerResponseExportRequests(consumers, queue)
+    registerDocumentRenderRequests(consumers, queue)
     registerPrivacyExportRequests(consumers, queue)
     registerPrivacyErasureRequests(consumers, queue)
     registerResponseExportNotice({ consumers, database, send: sendFormEmail, render: renderFormEmail, publicUrl: config.publicUrl })
@@ -335,6 +338,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       startResponseExport: () => startResponseExportWorker(queue, createResponseExportJob({ database, kernel, storage,
         progress: config.database.poolSize > 1, report: stage => hookLogger.warn({ stage }, 'Export cleanup failed') }),
       stage => hookLogger.error({ stage }, 'Export worker operation failed')),
+      startDocumentRender: () => startDocumentRenderWorker(queue, createDocumentRenderJob({ database, kernel, storage }),
+        stage => hookLogger.error({ stage }, 'Document worker operation failed')),
       ...(secrets && { startPrivacyExport: () => startPrivacyExportWorker(queue,
         createPrivacyExportJob({ database, kernel, masterKey, secrets, storage }),
         stage => hookLogger.error({ stage }, 'Privacy export worker operation failed')),
@@ -415,6 +420,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createAiPriceRoutes(database, kernel), ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
+          ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),

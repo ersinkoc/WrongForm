@@ -3,10 +3,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createDocumentReadRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage, createTenantAuthenticator } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
+  createTenantAuthenticator, registerDocumentRenderRequests, startDocumentRenderWorker } from '@wrongform/server'
+import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('downloads a document only with a valid signature and current workspace permission', async () => {
@@ -80,5 +82,89 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('downloads a document o
       expect((await request(resource)).status).toBe(404)
       expect((await request(collection)).status).toBe(404)
     } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
+  })
+})
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic PDF and publishes it only for the requested revision', { timeout: 20_000 }, async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 63)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    const versionId = newId('fv')
+    const submissionId = newId('sub')
+    await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,1,$4,'fixture','{}',0,'fixture')`, [versionId, tenantId, formId, emptySchema('tr')])
+    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
+      VALUES ($1,$2,$3,$4,1,'{}','{"locale":"tr"}')`, [submissionId, tenantId, formId, versionId])
+    await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+      VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf')`)
+    await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-document-job-'))
+    const realKernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    const queue = new PostgresJobQueue(url, () => {})
+    let stop: (() => Promise<void>) | undefined
+    try {
+      const kernel = { ...realKernel, isCurrentPlugin: (plugin: string, candidate: string | null) => plugin === 'pdf-chromium' && candidate === 'fixture-pdf' }
+      const pdf = Buffer.from('%PDF-1.7\nSynthetic fixture\n%%EOF\n')
+      const render = vi.fn(async () => pdf)
+      kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render })
+      const publicUrl = 'https://document-job.example.test'
+      const storage = { name: 'local', driver: createLocalStorage(directory) }
+      const sessions = createIdentitySessions(database, { masterKey })
+      const authorization = kernel.authorization ?? expect.unreachable('Missing authorization')
+      const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database, sessions,
+          resolvePermissions: authorization.resolvePermissions }) },
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
+        routes: [...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }), ...createDocumentRenderRoutes({ kernel, storageAvailable: true })] })
+      const collection = `/api/v1/submissions/${submissionId}/documents`
+      const get = (path: string) => app.fetch(new Request(new URL(path, publicUrl), { headers: { cookie } }))
+      const readStatus = async (path: string) => v.object({ status: v.string() }).parse(await (await get(path)).json()).status
+      const post = (key: string) => app.fetch(new Request(new URL(collection, publicUrl), { method: 'POST', body: '{}', headers: {
+        cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', 'idempotency-key': key,
+      } }))
+      const grantRole = (permissions: string[]) => pool.query('UPDATE core.roles SET permissions = $3::text[] WHERE tenant_id = $1 AND id = $2',
+        [tenantId, roleId, permissions])
+      await grantRole(['submissions:read', 'documents:read'])
+      expect((await post('no-generate')).status).toBe(403)
+      await grantRole(['submissions:read', 'documents:read', 'documents:generate'])
+      const accepted = await post('same-request')
+      expect(accepted.status).toBe(202)
+      const first = v.object({ id: v.string(), status: v.literal('queued') }).parse(await accepted.json())
+      expect(await (await post('same-request')).json()).toEqual(first)
+      const status = accepted.headers.get('location') ?? expect.unreachable('Missing location')
+      expect(await (await get(status)).json()).toEqual(first)
+      expect(await (await get(collection)).json()).toEqual({ items: [], nextCursor: null, generationAvailable: true })
+      const outbox = kernel.events.outbox ?? expect.unreachable('Missing outbox')
+      const processor = new EventProcessor(outbox, kernel.events.consumers)
+      await queue.start()
+      const delivery = registerDocumentRenderRequests(kernel.events.consumers, queue)
+      const worker = createDocumentRenderJob({ database, kernel, storage })
+      stop = await startDocumentRenderWorker(queue, worker, () => expect.unreachable('Document job failed'))
+      async function dispatch(id: string) {
+        const [row] = await pool.query(`SELECT payload FROM core.outbox
+          WHERE tenant_id = $1 AND type = 'core.document_render_requested' AND payload#>>'{subject,id}' = $2`, [tenantId, id])
+        await processor.consume(delivery.id, eventEnvelopeSchema.parse(row?.payload))
+      }
+      await dispatch(first.id)
+      await expect.poll(() => readStatus(status), { timeout: 6000 }).toBe('ready')
+      expect(render).toHaveBeenCalledOnce()
+      expect(await (await get(collection)).json()).toMatchObject({ items: [{ id: first.id, templateName: 'Otomatik PDF', downloadable: true }], nextCursor: null })
+      const requested = await post('new-request')
+      const second = v.object({ id: v.string() }).parse(await requested.json())
+      await pool.query('UPDATE core.submissions SET revision = revision + 1 WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
+      await dispatch(second.id)
+      await expect.poll(() => readStatus(`/api/v1/document-jobs/${second.id}`), { timeout: 6000 }).toBe('failed')
+      expect(render).toHaveBeenCalledOnce()
+      const third = v.object({ id: v.string() }).parse(await (await post('permission-change')).json())
+      render.mockImplementationOnce(async () => {
+        await grantRole(['submissions:read', 'documents:read'])
+        return pdf
+      })
+      await dispatch(third.id)
+      await expect.poll(() => readStatus(`/api/v1/document-jobs/${third.id}`), { timeout: 6000 }).toBe('failed')
+      expect(render).toHaveBeenCalledTimes(2)
+      expect(await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])).toEqual([{ id: first.id }])
+    } finally { await stop?.(); await queue.close(); await realKernel.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })

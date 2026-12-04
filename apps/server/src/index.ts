@@ -48,6 +48,8 @@ export { createSubmissionAssigneesRoute } from './services/submissions/assignees
 export { createSubmissionDetailRoute } from './services/submissions/detail.js'
 export { loadDocumentPrintModel } from './services/documents/print-model.js'
 export { createDocumentReadRoutes } from './services/documents/read-routes.js'
+export { createDocumentRenderRoutes } from './services/documents/render-routes.js'
+export { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
 export { publishDocumentOutput } from './services/documents/publish-output.js'
 export { createSubmissionEditContextRoute, createSubmissionEditOptionsRoute, createSubmissionMetadataRoute } from './services/submissions/edit.js'
 export { createSubmissionRemovalRoute } from './services/submissions/removal.js'

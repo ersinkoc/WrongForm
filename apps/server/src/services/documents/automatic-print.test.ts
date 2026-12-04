@@ -1,0 +1,53 @@
+import { emptySchema } from '@wrongform/kernel'
+import type { PrintModel } from '@wrongform/kernel'
+import { expect, test } from 'vitest'
+import { buildAutomaticPrintInput } from './automatic-print.js'
+
+test('prepares escaped, localized print HTML in publication order from the permitted response fields', () => {
+  const base = emptySchema('tr')
+  const field = { kind: 'field' as const, type: 'sample/input' as const, typeVersion: 1, props: {}, layout: { span: 6 as const } }
+  const schema: PrintModel['schema'] = {
+    ...base, settings: { ...base.settings, mode: 'wizard' },
+    pages: [
+      { id: 'pg_01', title: { tr: 'Başvuru' }, children: ['nd_01', 'nd_02', 'nd_03', 'nd_04', 'nd_05'] },
+      { id: 'pg_02', title: { tr: 'Atlanan sayfa' }, children: ['nd_08'] },
+    ],
+    nodes: {
+      nd_01: { ...field, id: 'nd_01', key: 'name', label: { tr: 'Ad' } },
+      nd_02: { ...field, id: 'nd_02', key: 'choice', label: { tr: 'Seçim' } },
+      nd_03: { ...field, id: 'nd_03', key: 'internal', sensitive: true },
+      nd_04: { ...field, id: 'nd_04', key: 'hidden' },
+      nd_05: { ...field, id: 'nd_05', kind: 'repeat', key: 'jobs', children: ['nd_06', 'nd_07'], label: { tr: 'Deneyim' } },
+      nd_06: { ...field, id: 'nd_06', key: 'company', label: { tr: 'Şirket' } },
+      nd_07: { ...field, id: 'nd_07', key: 'disabled' },
+      nd_08: { ...field, id: 'nd_08', key: 'skipped' },
+    },
+  }
+  const visible = { visible: true, enabled: true, value: null, required: false, readonly: false, issues: [] }
+  const model: PrintModel = {
+    tenant: { name: 'Örnek kuruluş' }, form: { title: 'Ekip <başvurusu>', version: 3, locale: 'tr' },
+    submission: { id: 'sub_A', number: 42, status: 'new', statusLabel: 'Yeni', createdAt: '2026-03-16T08:30:12Z' }, schema,
+    values: { name: 'Ada <strong>', choice: 'yes', internal: 'Hassas', hidden: 'Gizli', skipped: 'Ulaşılmadı',
+      jobs: [{ company: 'Örnek şirket', disabled: 'Pasif' }] },
+    state: {
+      values: {}, cells: new Map(), vars: {}, remote: [], diagnostics: [],
+      pages: new Map([['pg_01', { visible: true, visited: true }], ['pg_02', { visible: true, visited: false }]]),
+      nodes: new Map<string, NodeState>([
+        ['nd_01', visible], ['nd_02', { ...visible, options: [{ value: 'yes', label: { tr: 'Evet' } }] }],
+        ['nd_03', visible], ['nd_04', { ...visible, visible: false }], ['nd_05', visible], ['nd_06@jobs.0', visible],
+        ['nd_07@jobs.0', { ...visible, enabled: false }], ['nd_08', visible],
+      ]),
+    },
+    options: { ...base.print, paper: 'A5', orientation: 'landscape' },
+  }
+  const input = buildAutomaticPrintInput(model)
+  expect(input).toMatchObject({ paper: 'A5', orientation: 'landscape', metadataAt: model.submission.createdAt, assets: {} })
+  expect(input.html).toContain('<html lang="tr" dir="ltr">')
+  expect(input.html).toContain('Ekip &lt;başvurusu&gt;')
+  expect(input.html).toContain('Ada &lt;strong&gt;')
+  expect(input.html).toContain('Evet')
+  expect(input.html).toContain('Örnek şirket')
+  expect(input.html.indexOf('Ada &lt;strong&gt;')).toBeLessThan(input.html.indexOf('Örnek şirket'))
+  expect(input.html).not.toMatch(/Hassas|Gizli|Ulaşılmadı|Pasif|Atlanan sayfa/u)
+})
+import type { NodeState } from '@wrongform/engine'

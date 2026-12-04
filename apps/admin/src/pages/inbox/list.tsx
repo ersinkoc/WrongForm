@@ -73,6 +73,7 @@ function Inbox({ id, selectedExport, closeExport }: {
   const newResponses = baseline === undefined ? 0 : Math.max(0, head - baseline)
   const canShare = useWorkspacePermission('submissions:edit', catalog?.form.workspaceId)
   const canExport = useWorkspacePermission('submissions:export', catalog?.form.workspaceId)
+  const canReadDocuments = useWorkspacePermission('documents:read', catalog?.form.workspaceId)
   const selection = useAction()
   const loadViews = useCallback((signal: AbortSignal) =>
     collectPages((cursor, pageSignal) => client.savedViews(id, cursor, pageSignal), signal), [client, id])
@@ -197,6 +198,7 @@ function Inbox({ id, selectedExport, closeExport }: {
     <ExportNotices formId={id} exportIds={watchedExports} onDismiss={dismissExport} />
     <NewResponses count={newResponses} refreshing={refreshing} onRefresh={refreshResponses} />
     <SubmissionDrawer item={selected} pluginActions={singleActions} canComment={catalog !== undefined && canComment}
+      canReadDocuments={catalog !== undefined && canReadDocuments}
       {...(canEditResponses && catalog && { editableStatuses: catalog.form.statuses })}
       {...(canHideResponses && catalog && selected && { onHidden: () => {
         trigger.current = null

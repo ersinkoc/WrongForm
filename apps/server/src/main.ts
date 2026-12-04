@@ -18,6 +18,7 @@ interface WorkerOptions {
   readonly startExpiredExportCleanup?: () => Promise<Stop>
   readonly startExportSchedules?: () => Promise<Stop>
   readonly startResponseExport?: () => Promise<Stop>
+  readonly startDocumentRender?: () => Promise<Stop>
   readonly startPrivacyExport?: () => Promise<Stop>
   readonly startPrivacyErasure?: () => Promise<Stop>
   readonly startWebhookDelivery?: () => Promise<Stop>
@@ -65,6 +66,8 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       signal?.throwIfAborted()
       const startResponseExport = options.worker.startResponseExport
       if (startResponseExport) cleanup.push(await startResponseExport())
+      const startDocumentRender = options.worker.startDocumentRender
+      if (startDocumentRender) cleanup.push(await startDocumentRender())
       const startPrivacyExport = options.worker.startPrivacyExport
       if (startPrivacyExport) cleanup.push(await startPrivacyExport())
       const startPrivacyErasure = options.worker.startPrivacyErasure

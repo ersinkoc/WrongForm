@@ -138,6 +138,7 @@ const coreFiles = [
   '0069_privacy_erasure.sql',
   '0070_submission_retention.sql',
   '0071_document_storage.sql',
+  '0072_document_render_jobs.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

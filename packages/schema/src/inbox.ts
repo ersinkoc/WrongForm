@@ -62,6 +62,18 @@ export const submissionDetailSchema = submissionSummarySchema.extend({
 
 export type SubmissionSummary = v.infer<typeof submissionSummarySchema>
 export type SubmissionListItem = v.infer<typeof submissionListItemSchema>
+export const responseDocumentIdSchema = v.string().regex(/^doc_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const responseDocumentSchema = v.strictObject({
+  id: responseDocumentIdSchema, submissionId: submissionIdSchema, templateName: v.string(), templateVersion: v.number().int().positive(),
+  createdAt: v.iso.datetime(), revokedAt: v.iso.datetime().nullable(), downloadable: v.boolean(),
+})
+export const responseDocumentsPageSchema = v.strictObject({ items: v.array(responseDocumentSchema), nextCursor: v.string().nullable(),
+  generationAvailable: v.boolean().default(false) })
+export const responseDocumentLinkSchema = v.strictObject({ url: v.string().regex(/^\/api\/v1\/documents\/doc_[0-9A-HJKMNP-TV-Z]{26}\/download\?/u),
+  expiresAt: v.iso.datetime() })
+export type ResponseDocument = v.infer<typeof responseDocumentSchema>
+export const documentRenderAcceptedSchema = v.strictObject({ id: responseDocumentIdSchema, status: v.literal('queued') })
+export const documentRenderStatusSchema = v.strictObject({ id: responseDocumentIdSchema, status: v.enum(['queued', 'ready', 'failed']) })
 export type SubmissionQueryField = v.infer<typeof submissionQueryFieldSchema>
 export type SubmissionsPage = v.infer<typeof submissionsPageSchema>
 export type SubmissionDetail = v.infer<typeof submissionDetailSchema>

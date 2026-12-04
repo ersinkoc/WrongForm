@@ -1,10 +1,11 @@
 import { v } from '@oxog/vld'
-import { WfError } from '@wrongform/kernel'
+import { responseDocumentIdSchema, responseDocumentLinkSchema, responseDocumentSchema, responseDocumentsPageSchema } from '@wrongform/builder-core/query'
+import { can, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
-import { fileLinkResponses, fileLinkSchema, privateFileHeaders } from '../files/private-file-links.js'
+import { fileLinkSchema, privateFileHeaders } from '../files/private-file-links.js'
 import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
 import { createSignedFileUrls } from '../files/signed-url.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
@@ -13,19 +14,17 @@ import type { UploadStorageSelection } from '../files/upload-records.js'
 import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
+import { resolveDocumentProvider } from './render-jobs.js'
 
-const documentId = v.string().regex(/^doc_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const documentId = responseDocumentIdSchema
 const documentPath = '/api/v1/documents/{id}'
 const documentParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: documentId }
-const documentMetadata = v.strictObject({
-  id: documentId, submissionId: submissionIdSchema, templateName: v.string(), templateVersion: v.number().int().positive(),
-  createdAt: v.iso.datetime(), revokedAt: v.iso.datetime().nullable(), downloadable: v.boolean(),
-})
+const documentMetadata = responseDocumentSchema
 const metadataRow = documentMetadata.omit({ downloadable: true }).extend({ createdAt: v.date(), revokedAt: v.date().nullable(), adapter: v.string().nullable() })
 const storedFile = fileLinkSchema.extend({
   fileId: respondentFileIdSchema, size: v.number().int().positive(), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
 })
-const documentsPage = v.strictObject({ items: v.array(documentMetadata), nextCursor: v.string().nullable() })
+const documentsPage = responseDocumentsPageSchema
 
 const sourceJoin = `
   FROM core.submissions s
@@ -56,7 +55,7 @@ async function findDocument(tx: SqlExecutor, scope: FormScope, id: string, colum
 }
 
 export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }: {
-  readonly kernel: Pick<WrongformKernel, 'events' | 'requests'>
+  readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
   readonly storage: UploadStorageSelection | undefined
   readonly masterKey: Uint8Array
   readonly publicUrl: string
@@ -92,11 +91,14 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
           WHERE s.tenant_id = $1 AND s.id = $2 AND ($3::text[] IS NULL OR w.id = ANY($3)) AND ${activeSource} FOR SHARE OF s, a, w`,
         [scope.tenantId, id, workspaces])
         if (!response) throw new WfError('submissions.not_found', 'The response was not found')
-        authorizeDocumentWorkspace(scope, response.id)
+        const workspaceId = v.string().parse(response.id)
+        authorizeDocumentWorkspace(scope, workspaceId)
         const rows = await tx.query(`SELECT ${metadataColumns} ${sourceJoin} ${documentJoin}
           WHERE s.tenant_id = $1 AND s.id = $2 AND ($3::text IS NULL OR d.id < $3) AND ${activeSource}
           ORDER BY d.id DESC LIMIT $4`, [scope.tenantId, id, after, limit + 1])
-        return page(collection, rows.map(metadata), limit)
+        const generationAvailable = !!(storage && can(scope.permissions, 'documents:generate', { workspaceId })
+          && await resolveDocumentProvider(tx, kernel, scope.tenantId))
+        return { ...page(collection, rows.map(metadata), limit), generationAvailable }
       })
       return jsonResponse(documentsPage.parse(data), 200, privateFileHeaders)
     },
@@ -109,12 +111,13 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
     },
   }, {
     path: `${documentPath}/url`, method: 'get', operationId: 'getDocumentLink', summary: 'Issue a private link to a PDF',
-    authentication: 'required', parameters: [documentParameter], responses: fileLinkResponses,
+    authentication: 'required', parameters: [documentParameter], responses: { 200: { description: 'Short-lived PDF link', schema: responseDocumentLinkSchema } },
     async handler({ params }) {
       const id = documentId.parse(params.id)
       const { file, tenantId, now } = await getFile(id)
       const grant = links.issue({ tenantId, fileId: file.fileId, disposition: 'attachment' }, now)
-      return jsonResponse({ url: `/api/v1/documents/${id}/download${new URL(grant.url).search}`, expiresAt: grant.expiresAt }, 200, privateFileHeaders)
+      const link = { url: `/api/v1/documents/${id}/download${new URL(grant.url).search}`, expiresAt: grant.expiresAt }
+      return jsonResponse(responseDocumentLinkSchema.parse(link), 200, privateFileHeaders)
     },
   }, {
     path: `${documentPath}/download`, method: 'get', operationId: 'downloadDocument', summary: 'Download the private PDF',

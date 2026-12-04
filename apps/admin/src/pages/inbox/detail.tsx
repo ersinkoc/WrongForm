@@ -9,6 +9,7 @@ import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { loadPublicationModules } from '../forms/builder-modules.js'
 import { DeliverySummary } from './delivery-summary.js'
+import { DocumentsTab } from './documents-tab.js'
 import styles from './detail.module.css'
 import { PluginActions } from './plugin-actions.js'
 import { RemovalButton } from './removal-confirmation.js'
@@ -19,7 +20,7 @@ import { ResponseValues } from './response-values.js'
 
 type MetadataStatuses = SubmissionsPage['form']['statuses']
 
-export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions = [], onActionApplied, editableStatuses, canComment = false, onHidden }: {
+export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions = [], onActionApplied, editableStatuses, canComment = false, canReadDocuments = false, onHidden }: {
   readonly item: SubmissionListItem | undefined
   readonly onClose: () => void
   readonly onRestoreFocus: () => void
@@ -27,6 +28,7 @@ export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions 
   readonly onActionApplied?: () => void
   readonly editableStatuses?: MetadataStatuses
   readonly canComment?: boolean
+  readonly canReadDocuments?: boolean
   readonly onHidden?: () => void
 }) {
   return <Dialog.Root open={item !== undefined} onOpenChange={open => { if (!open) onClose() }}>
@@ -34,17 +36,19 @@ export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions 
       event.preventDefault()
       onRestoreFocus()
     }}>
-      <DrawerContent key={item.id} item={item} pluginActions={pluginActions} onActionApplied={onActionApplied} editableStatuses={editableStatuses} canComment={canComment} onHidden={onHidden} />
+      <DrawerContent key={item.id} item={item} pluginActions={pluginActions} onActionApplied={onActionApplied} editableStatuses={editableStatuses}
+        canComment={canComment} canReadDocuments={canReadDocuments} onHidden={onHidden} />
     </Dialog.Content>}
   </Dialog.Root>
 }
 
-function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses, canComment, onHidden }: {
+function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses, canComment, canReadDocuments, onHidden }: {
   readonly item: SubmissionListItem
   readonly pluginActions: readonly InboxActionDescriptor[]
   readonly onActionApplied: (() => void) | undefined
   readonly editableStatuses: MetadataStatuses | undefined
   readonly canComment: boolean
+  readonly canReadDocuments: boolean
   readonly onHidden: (() => void) | undefined
 }) {
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -75,7 +79,7 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
       </div>
     </header>
     {message && <p className="mx-5 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm sm:mx-7" role="status">{message}</p>}
-    <SubmissionContent key={revision} id={item.id} editableStatuses={editableStatuses} canComment={canComment}
+    <SubmissionContent key={revision} id={item.id} editableStatuses={editableStatuses} canComment={canComment} canReadDocuments={canReadDocuments}
       onHidden={onHidden} onRestoreFocus={() => closeButton.current?.focus()}
       onNoteAdded={() => setMessage(t('inbox.teamNoteAdded'))} onValuesSaved={() => {
         setMessage(t('inbox.responseValuesSaved'))
@@ -87,10 +91,11 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
   </>
 }
 
-function SubmissionContent({ id, editableStatuses, canComment, onNoteAdded, onMetadataSaved, onValuesSaved, onHidden, onRestoreFocus }: {
+function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments, onNoteAdded, onMetadataSaved, onValuesSaved, onHidden, onRestoreFocus }: {
   readonly id: string
   readonly editableStatuses: MetadataStatuses | undefined
   readonly canComment: boolean
+  readonly canReadDocuments: boolean
   readonly onNoteAdded: () => void
   readonly onMetadataSaved: () => void
   readonly onValuesSaved: () => void
@@ -116,6 +121,7 @@ function SubmissionContent({ id, editableStatuses, canComment, onNoteAdded, onMe
       <Tabs.List aria-label={t('inbox.detailTabs')}>
         <Tabs.Trigger value="answers">{t('inbox.answers')}</Tabs.Trigger>
         <Tabs.Trigger value="files">{t('inbox.files')}</Tabs.Trigger>
+        {canReadDocuments && <Tabs.Trigger value="documents">{t('inbox.documents')}</Tabs.Trigger>}
         <Tabs.Trigger value="events">{t('inbox.timeline')}</Tabs.Trigger>
         {editableStatuses && <Tabs.Trigger value="edit-values">{t('inbox.editResponseValues')}</Tabs.Trigger>}
         {editableStatuses && <Tabs.Trigger value="metadata">{t('inbox.responseMetadata')}</Tabs.Trigger>}
@@ -127,6 +133,7 @@ function SubmissionContent({ id, editableStatuses, canComment, onNoteAdded, onMe
     </div>
     <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
     <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
+    {canReadDocuments && <Tabs.Content value="documents"><DocumentsTab submissionId={id} /></Tabs.Content>}
     <Tabs.Content value="events" className="grid gap-3">
       {canComment && <ResponseNote id={id} onAdded={() => { onNoteAdded(); reload() }} />}
       <Timeline detail={detail} />

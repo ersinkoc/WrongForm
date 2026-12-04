@@ -355,6 +355,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `dataset.created` / `dataset.updated` / `dataset.archived` / `dataset.restored` | dataset | `{}` | 3 |
 | `domain.verified` | domain | `{ method: 'dns' \| 'http' }` | 3 |
 | `document.generated` | document | `{ submissionId, templateId, fileId, sha256 }` | 4 |
+| `core.document_render_requested` | document | `{}` (belge işçisine özel istek) | 4 |
 | `ai.job.completed` / `ai.job.failed` | ai_job | `{ feature, usage }` | 5 |
 | `workflow.run.started` / `workflow.run.completed` / `workflow.run.failed` | workflow_run | `{ submissionId, outcome }` | 6 |
 | `workflow.task.created` / `workflow.task.completed` / `workflow.task.escalated` | workflow_task | `{ runId, stepId, assignee, decision }` | 6 |

@@ -23,10 +23,15 @@
     "@wrongform/builder-core": "workspace:*",
     "@wrongform/engine": "workspace:*",
     "@wrongform/kernel": "workspace:*",
+    "@wrongform/renderer": "workspace:*",
     "hono": "4.13.23",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "ws": "8.23.1"
   },
   "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
     "@types/ws": "8.18.2",
     "@wrongform/browser-assets": "workspace:*",
     "@wrongform/embed": "workspace:*",

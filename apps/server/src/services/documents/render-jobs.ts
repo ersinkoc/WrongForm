@@ -1,0 +1,134 @@
+import { v } from '@oxog/vld'
+import { responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
+import { readTenantPermissions, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
+import type { DatabasePools, EventConsumers, PluginJobQueue, SqlExecutor, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
+import { formIdSchema } from '../../api/schemas/forms.js'
+import { startArchiveJobWorker } from '../exports/response-worker.js'
+import type { UploadStorageSelection } from '../files/upload-records.js'
+import { allowedFormWorkspaces, requireFormPermission } from '../forms/form-access.js'
+import type { FormScope } from '../forms/form-access.js'
+import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { submissionRevisionSchema } from '../submissions/metadata.js'
+import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
+import { currentTenantPermissions } from '../tenancy/tenant-management.js'
+import { buildAutomaticPrintInput } from './automatic-print.js'
+import { loadDocumentPrintModel } from './print-model.js'
+import { publishDocumentOutput } from './publish-output.js'
+
+const queueName = 'core.documents.render'
+const failedQueue = 'core.documents.fail'
+const permissionNames = new Set(['submissions:read', 'documents:read', 'documents:generate'])
+const jobPayload = v.strictObject({ tenantId: tenantIdSchema, documentId: responseDocumentIdSchema })
+type Job = v.infer<typeof jobPayload>
+const requestRow = v.strictObject({
+  submissionId: submissionIdSchema, workspaceId: v.string(), revision: submissionRevisionSchema, templateId: v.string(),
+  templateVersion: v.number().int().positive(), fileId: v.string(), requestedAt: v.date(), locale: v.string(),
+  actor: v.strictObject({ id: v.string(), kind: v.enum(['user', 'apiKey']) }),
+})
+type RequestRow = v.infer<typeof requestRow>
+type JobKernel = Pick<WrongformKernel, 'events' | 'registries' | 'requests' | 'isCurrentPlugin'>
+
+export async function requireDocumentSource(tx: SqlExecutor, scope: FormScope, id: string, generate: boolean) {
+  const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
+  const [stored] = await tx.query(`
+    SELECT f.id AS "formId", w.id AS "workspaceId", s.revision::text AS revision,
+      fv.schema #>> '{settings,defaultLocale}' AS "formLocale", fv.schema #>> '{print,defaultTemplateId}' AS "defaultTemplateId"
+    FROM core.submissions s JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
+    JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+    JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
+    WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
+      AND ($3::text[] IS NULL OR w.id = ANY($3)) FOR SHARE OF f, w
+  `, [scope.tenantId, id, workspaces])
+  if (!stored) throw new WfError('submissions.not_found', 'The response was not found')
+  const source = v.strictObject({ formId: formIdSchema, workspaceId: v.string(), revision: submissionRevisionSchema,
+    formLocale: v.string().nullable(), defaultTemplateId: v.string().nullable() }).parse(stored)
+  requireFormPermission(scope, 'documents:read', source.workspaceId)
+  if (generate) requireFormPermission(scope, 'documents:generate', source.workspaceId)
+  return source
+}
+
+export async function resolveDocumentProvider(tx: SqlExecutor, kernel: Pick<JobKernel, 'registries' | 'isCurrentPlugin'>, tenantId: string) {
+  const renderer = kernel.registries.pdfRenderers.get('pdf-chromium/chromium')
+  if (!renderer) return undefined
+  const installed = (await effectivePluginInstallations(tx, tenantId)).get(renderer.pluginId)
+  return installed && kernel.isCurrentPlugin?.(renderer.pluginId, installed.candidate) ? renderer : undefined
+}
+
+async function workerScope(database: DatabasePools, tx: SqlExecutor, { tenantId, documentId }: Job, record: RequestRow): Promise<FormScope> {
+  const scope = { tenantId, actor: record.actor, locale: record.locale, requestId: documentId, now: new Date() }
+  await requireTenantJobIdentity(database, tx, scope)
+  const permissions = record.actor.kind === 'user' ? await readTenantPermissions(tx, record.actor.id, tenantId) : {
+    tenant: await currentTenantPermissions(tx, { ...scope, permissions: { tenant: permissionNames, workspaces: new Map() } }), workspaces: new Map(),
+  }
+  if (!permissions) throw new WfError('auth.forbidden', 'An active tenant membership is required')
+  const current = { ...scope, permissions }
+  const source = await requireDocumentSource(tx, current, record.submissionId, true)
+  if (source.workspaceId !== record.workspaceId || source.revision !== record.revision) throw new WfError('conflict.stale', 'The response has changed')
+  return current
+}
+
+export function createDocumentRenderJob({ database, kernel, storage }: {
+  readonly database: DatabasePools
+  readonly kernel: JobKernel
+  readonly storage: UploadStorageSelection | undefined
+}) {
+  const outbox = kernel.events.outbox
+  if (!outbox) throw new WfError('event.outbox_unavailable', 'Documents require a transactional outbox')
+  const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found'])
+  const fail = ({ tenantId, documentId }: Job) => database.withTenant(tenantId, tx => tx.query(`UPDATE core.document_render_jobs
+    SET status = 'failed', completed_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2 AND status = 'queued'`, [tenantId, documentId]))
+  return {
+    async handle(data: unknown, signal: AbortSignal) {
+      const job = jobPayload.parse(data)
+      const { tenantId, documentId } = job
+      signal.throwIfAborted()
+      try {
+        const prepared = await database.withTenant(tenantId, async tx => {
+          const [row] = await tx.query(`SELECT submission_id AS "submissionId", workspace_id AS "workspaceId", revision,
+            template_id AS "templateId", template_version AS "templateVersion", file_id AS "fileId", requested_at AS "requestedAt", locale,
+            jsonb_build_object('id', requested_by, 'kind', requested_by_kind) AS actor
+            FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2 AND status = 'queued'`, [tenantId, documentId])
+          if (!row) return
+          const record = requestRow.parse(row)
+          const scope = await workerScope(database, tx, job, record)
+          const provider = await resolveDocumentProvider(tx, kernel, tenantId)
+          if (!provider || !storage) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
+          const model = await loadDocumentPrintModel(tx, kernel, { ...record, tenantId })
+          return { record, scope, provider, model }
+        })
+        if (!prepared || !storage) return
+        const { record, scope, model, provider } = prepared
+        const input = buildAutomaticPrintInput(model)
+        const bytes = await kernel.requests.run(scope, () => provider.render(input, provider.configSchema.parse({}), signal))
+        signal.throwIfAborted()
+        await outbox.transaction({ tenantId, requestId: documentId, actor: scope.actor, now: new Date() }, async tx => {
+          const [active] = await tx.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2 AND status = $3 FOR UPDATE',
+            [tenantId, documentId, 'queued'])
+          if (!active) return
+          await workerScope(database, tx, job, record)
+          await publishDocumentOutput(tx, storage, { ...record, tenantId, documentId }, bytes, signal)
+          await tx.query("UPDATE core.document_render_jobs SET status = 'ready', completed_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2",
+            [tenantId, documentId])
+        })
+      } catch (error) {
+        if (signal.aborted || !(error instanceof WfError) || !terminal.has(error.code)) throw error
+        await fail(job)
+      }
+    },
+    async markExhausted(data: unknown) { await fail(jobPayload.parse(data)) },
+  }
+}
+
+export function registerDocumentRenderRequests(consumers: EventConsumers, queue: Pick<PluginJobQueue, 'send'>) {
+  return consumers.registerCore('core.document_render_requested', 'request-document', async ({ tenantId, subject }, { signal }) => {
+    if (!tenantId || subject.type !== 'document') return
+    const data = jobPayload.parse({ tenantId, documentId: subject.id })
+    signal.throwIfAborted()
+    await queue.send(queueName, data, { id: stableJobId('document-render', tenantId, data.documentId), singletonKey: data.documentId,
+      deadLetter: failedQueue, expireInSeconds: 120, retryLimit: 2, retryDelay: 10, heartbeatSeconds: 30 })
+  })
+}
+
+export function startDocumentRenderWorker(queue: WorkerJobQueue, job: ReturnType<typeof createDocumentRenderJob>, report: (stage: 'write' | 'fail') => void) {
+  return startArchiveJobWorker(queue, { write: queueName, failed: failedQueue }, job, report)
+}

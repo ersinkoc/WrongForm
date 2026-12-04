@@ -41,13 +41,13 @@ const snapshot = {
   plugins: {},
 }
 
-function TestInbox({ actions = [], statuses, onSaved, canComment = false, onHidden }: { readonly actions?: readonly InboxActionDescriptor[];
-  readonly statuses?: SubmissionsPage['form']['statuses']; readonly onSaved?: () => void; readonly canComment?: boolean; readonly onHidden?: () => void }) {
+function TestInbox({ actions = [], statuses, onSaved, canComment = false, canReadDocuments = false, onHidden }: { readonly actions?: readonly InboxActionDescriptor[];
+  readonly statuses?: SubmissionsPage['form']['statuses']; readonly onSaved?: () => void; readonly canComment?: boolean; readonly canReadDocuments?: boolean; readonly onHidden?: () => void }) {
   const [selected, setSelected] = useState<SubmissionListItem>()
   const trigger = useRef<HTMLButtonElement>(null)
   return <>
     <Button ref={trigger} onClick={() => setSelected(item)}>Open response</Button>
-    <SubmissionDrawer item={selected} pluginActions={actions} canComment={canComment} {...(statuses && { editableStatuses: statuses })}
+    <SubmissionDrawer item={selected} pluginActions={actions} canComment={canComment} canReadDocuments={canReadDocuments} {...(statuses && { editableStatuses: statuses })}
       {...(onHidden && { onHidden: () => { setSelected(undefined); onHidden() } })}
       {...(onSaved && { onActionApplied: onSaved })} onClose={() => setSelected(undefined)} onRestoreFocus={() => trigger.current?.focus()} />
   </>
@@ -74,6 +74,7 @@ test('reads stored values, files and history and restores keyboard focus after c
     await expect.element(dialog.getByText('Original request', { exact: true })).toBeVisible()
     await expect.element(dialog.getByText('Replace team laptop', { exact: true })).toBeVisible()
     await expect.element(dialog.getByRole('button', { name: 'Hide response', exact: true })).not.toBeInTheDocument()
+    await expect.element(dialog.getByRole('tab', { name: 'Documents' })).not.toBeInTheDocument()
     await dialog.getByRole('tab', { name: 'Files' }).click()
     await expect.element(dialog.getByText('Invoice.pdf')).toBeVisible()
     await expect.element(dialog.getByText('File rejected')).toBeVisible()
@@ -88,6 +89,82 @@ test('reads stored values, files and history and restores keyboard focus after c
     host.remove()
     vi.unstubAllGlobals()
   }
+})
+
+test('lists the saved response PDF and requests its signed link only when downloaded', async () => {
+  const documentId = 'doc_' + '1'.repeat(26)
+  const resource = `/api/v1/documents/${documentId}`
+  const url = `${resource}/download?exp=1&sig=fixture`
+  const fetch = vi.fn<typeof globalThis.fetch>(async input => {
+    if (input === `${resource}/url`) return Response.json({ url, expiresAt: at })
+    if (input === `/api/v1/submissions/${id}/documents`) return Response.json({ nextCursor: null, items: [
+      { id: documentId, submissionId: id, templateName: 'Application summary', templateVersion: 1, createdAt: at, revokedAt: null, downloadable: true },
+      { id: 'doc_' + '2'.repeat(26), submissionId: id, templateName: 'Earlier copy', templateVersion: 1, createdAt: at, revokedAt: at, downloadable: false },
+    ] })
+    return Response.json({ ...record, meta, values: { title: 'Replace team laptop' }, nextEventCursor: null,
+      publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} }, files: [], events: [] })
+  })
+  const clicked = vi.fn()
+  const link = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { clicked(this.getAttribute('href')) })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    const reader = { ...profile, permissions: { tenant: ['submissions:read', 'documents:read'], workspaces: {} } }
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={reader}>
+      <TestInbox canReadDocuments />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response' }).click()
+    await page.getByRole('tab', { name: 'Documents' }).click()
+    await expect.element(page.getByText('Application summary')).toBeVisible()
+    await expect.element(page.getByText('Revoked')).toBeVisible()
+    expect(fetch).not.toHaveBeenCalledWith(`${resource}/url`, expect.anything())
+    await page.getByRole('button', { name: 'Download PDF' }).click()
+    await expect.poll(() => clicked.mock.calls).toEqual([[url]])
+  } finally {
+    root.unmount()
+    host.remove()
+    link.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('generates a PDF, waits for its job and refreshes the response document list', async () => {
+  const documentId = 'doc_' + '1'.repeat(26)
+  const collection = `/api/v1/submissions/${id}/documents`
+  let ready = false
+  let checks = 0
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
+    if (input === `${collection}` && options?.method === 'POST') return Response.json({ id: documentId, status: 'queued' }, { status: 202 })
+    if (input === `/api/v1/document-jobs/${documentId}`) {
+      ready = ++checks > 1
+      return Response.json({ id: documentId, status: ready ? 'ready' : 'queued' })
+    }
+    if (input === collection) return Response.json({ generationAvailable: true, nextCursor: null, items: ready ? [
+      { id: documentId, submissionId: id, templateName: 'Automatic PDF', templateVersion: 1, createdAt: at, revokedAt: null, downloadable: true },
+    ] : [] })
+    return Response.json({ ...record, meta, values: { title: 'Replace team laptop' }, nextEventCursor: null,
+      publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} }, files: [], events: [] })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    const reader = { ...profile, permissions: { tenant: ['submissions:read', 'documents:read', 'documents:generate'], workspaces: {} } }
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={reader}>
+      <TestInbox canReadDocuments />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response' }).click()
+    await page.getByRole('tab', { name: 'Documents' }).click()
+    const produce = page.getByRole('button', { name: 'Generate PDF' })
+    await produce.click()
+    await expect.element(page.getByText('Preparing your PDF…')).toBeVisible()
+    await expect.element(produce).toBeDisabled()
+    await expect.element(page.getByText('Automatic PDF')).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Download PDF' })).toBeVisible()
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
 
 test('runs a single-response plugin action inside the drawer and reloads the detail', async () => {

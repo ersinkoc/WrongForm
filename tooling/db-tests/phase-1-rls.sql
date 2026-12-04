@@ -18,8 +18,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
   END IF;
-  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 65 THEN
-    RAISE EXCEPTION 'The core migrations must create 65 tables';
+  IF (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'core') <> 66 THEN
+    RAISE EXCEPTION 'The core migrations must create 66 tables';
   END IF;
   IF has_table_privilege('wrongform_app', 'core.document_template_versions', 'UPDATE,DELETE') OR
      has_table_privilege('wrongform_app', 'core.documents', 'DELETE') OR
@@ -180,6 +180,9 @@ BEGIN
         'fixture.pdf','application/pdf',1,'clean','document',document,repeat(suffix,64));
     INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code)
       VALUES (document, tenant, submission, template, 1, pdf_file, repeat(suffix,64), repeat(upper(suffix),10));
+    INSERT INTO core.document_render_jobs (id,tenant_id,submission_id,workspace_id,revision,template_id,template_version,file_id,
+      requested_by,requested_by_kind,locale,status,requested_at,completed_at)
+      VALUES (document,tenant,submission,'ws_' || suffix,'1',template,1,pdf_file,'usr_' || suffix,'user','en','ready',now(),now());
     INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, status, owner_type, owner_id)
       VALUES (output_file, tenant, 'local', 't/' || tenant || '/2026/12/' || output_file,
         'fixture.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 1, 'clean', 'export', export_id);
@@ -251,7 +254,7 @@ BEGIN
     ('audit_seq', 'tenant_key'), ('audit_log', 'tenant_id'), ('event_consumptions', 'tenant_id'), ('event_deliveries', 'tenant_id'),
     ('tenant_creation_requests', 'tenant_id'), ('tenant_domains', 'tenant_id'), ('datasets', 'tenant_id'),
     ('dataset_versions', 'tenant_id'), ('dataset_rows', 'tenant_id'), ('dataset_search', 'tenant_id'), ('exports', 'tenant_id'), ('export_schedules', 'tenant_id'),
-    ('document_templates', 'tenant_id'), ('document_template_versions', 'tenant_id'), ('documents', 'tenant_id')
+    ('document_templates', 'tenant_id'), ('document_template_versions', 'tenant_id'), ('documents', 'tenant_id'), ('document_render_jobs', 'tenant_id')
   ) AS tenant_tables(table_name, scope_column) LOOP
     EXECUTE format('SELECT count(*) FROM core.%I', scoped.table_name) INTO visible;
     IF visible <> 0 THEN RAISE EXCEPTION 'Rows visible without tenant in %', scoped.table_name; END IF;

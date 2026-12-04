@@ -216,7 +216,7 @@ type Binding =
 
 ### P4-T02 — `pdf-chromium` ve belge servisi
 - [ ] Durum
-- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c, P4-T02d, P4-T02e, P4-T02f, P4-T02g
+- Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c, P4-T02d, P4-T02e, P4-T02f, P4-T02g, P4-T02h, P4-T02i
 - Referans: §2.1, `03 §7`, `07 §4.7`
 - Dosyalar: `plugins/pdf-chromium/*`, `apps/server/src/services/documents/*`, migration (document_templates, document_template_versions, documents)
 - İş: `pdfRenderers` registry'si, `PrintModel` kurulumu (engine ile durumun yeniden üretilmesi), hook'lar, render işi, dosya ve belge kaydı, verify code, event, API uçları.
@@ -277,6 +277,22 @@ type Binding =
 - Dosyalar: `apps/server/src/services/documents/read-routes.ts`, dosya imzası ve HTTP kaydı, belge erişimi provaları
 - Kabul kriterleri: Yalnız etkin yanıtın kuruluş ve çalışma alanı kapsamındaki okuyucu liste, ayrıntı ve indirme alır. İndirmenin imzası, oturum ve güncel izinler doğrulanır. İptal edilen, silinen veya anonimleşen kaynaklara ait dosya sunulmaz.
 - Doğrulama: PostgreSQL HTTP provasında PDF ve byte aralığı sunuldu. İmzasız istek, oturumsuz istek, genel dosya ucu, geri alınmış izin, iptal ve anonimleştirme durumları erişim vermedi.
+
+### P4-T02h — Yanıttan otomatik baskı girdisini üret
+- [x] Durum
+- Bağımlılık: P4-T02c, P4-T02d, P4-T02e
+- Referans: §2.1-2.3, `04 §10`, ADR 0482
+- Dosyalar: `packages/renderer/src/print/*`, `apps/server/src/services/documents/automatic-print*`, ilgili çalışma alanı tanımları ve CodeGuardian import kuralı
+- Kabul kriterleri: Yayımlanmış sayfa ve alan sırası, section düzeni, izinli tekrar satırları, yayın dili ve kâğıt ayarı PDF girdisine yansır. Gizli, pasif, erişilmeyen ve hassas alanlar basılmaz. Kullanıcı metni HTML olarak yorumlanmaz. Kaynağın oluşturma tarihi taşıma girdisine eklenir.
+- Doğrulama: Metin kaçışı, etiketler, tekrar satırı ve alan eleme testi geçti. Otomatik yerleşim çıktısı paketlenmiş sağlayıcıyla sandbox açık Chromium üzerinde aynı SHA-256 ile iki Türkçe A4 PDF ve bir PNG üretti.
+
+### P4-T02i — Otomatik PDF isteklerini sıraya al ve çalıştır
+- [x] Durum
+- Bağımlılık: P4-T02f, P4-T02g, P4-T02h
+- Referans: §2.1, §2.8, `03 §7`, `07 §4.7`, ADR 0483
+- Dosyalar: çekirdek migration, Drizzle şema eşlemesi, `apps/server/src/services/documents/`, yapılandırılmış sunucu ve PostgreSQL provaları
+- Kabul kriterleri: Yetkili oluşturma isteği 202 ile kalıcı iş kimliği döndürür. Aynı idempotency anahtarı aynı işi döndürür. İş yanıt revizyonu ve şablon sürümünü doğrular, PDF'yi özel sağlayıcıdan alır ve hazır durumunu dosya ile aynı işlemde yayımlar. Yetki değişikliği sonucu yayımlatmaz. İş durumuna yanıt kapsamıyla erişilir.
+- Doğrulama: Gerçek PostgreSQL ve pg-boss ile istek 202 döndü, tekrar aynı işi aldı ve iş dosyayı hazır yayımladı. Değişen revizyon üretimden önce, geri alınan yetki ise yayım sırasında işi durdurdu. 66 tablo için Drizzle eşlemesi ve kuruluş izolasyonu provası geçti.
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum
@@ -344,11 +360,27 @@ type Binding =
 
 ### P4-T11 — Kullanım noktaları ve toplu üretim
 - [ ] Durum
-- Bağımlılık: P4-T04, P4-T08
+- Bağımlılık: P4-T04, P4-T08, P4-T11a, P4-T11b
 - Referans: §2.8
 - Dosyalar: `apps/admin/src/pages/inbox/documents-tab.tsx`, `apps/runtime/src/confirmation.tsx`, `plugins/notify-smtp` (ek), `apps/server/src/services/documents/bulk.ts`
 - İş: teşekkür ekranı indirme, alındı e-postası eki, inbox belge sekmesi, toplu üretim ve birleştirme işi.
 - Kabul kriterleri: 1.000 submission'lık toplu birleştirme işi tamamlanır ve bellek sabit kalır (akışlı birleştirme, 100'lük parçalar).
+
+### P4-T11a — Yanıt ekranında kayıtlı PDF'leri göster
+- [x] Durum
+- Bağımlılık: P4-T02g
+- Referans: §2.8, `07 §4.7`, ADR 0481
+- Dosyalar: `apps/admin/src/pages/inbox/documents-tab.tsx`, yanıt çekmecesi, ortak SDK belge sözleşmesi ve tarayıcı testi
+- Kabul kriterleri: Belge okuma izni olan kullanıcı yanıt çekmecesinde sayfalı belge listesini görür. İndirilebilir PDF için imzalı adres kullanıcı eylemi anında alınır. İptal edilen belge durumunu gösterir.
+- Doğrulama: Tarayıcıda dokuz yanıt çekmecesi testi geçti. Belge sekmesinde kayıt ve iptal durumu görüldü. İmza isteği yalnız PDF indirme eyleminden sonra gönderildi.
+
+### P4-T11b — Yanıt ekranından otomatik PDF oluştur
+- [x] Durum
+- Bağımlılık: P4-T02i, P4-T11a
+- Referans: §2.8, `07 §4.7`, ADR 0483
+- Dosyalar: yanıt belge sekmesi, ortak SDK belge sözleşmesi ve tarayıcı testi
+- Kabul kriterleri: Sunucu yetkili kullanıcıya ve etkin sağlayıcıya ait üretim imkânını döndürür. Sekme işi başlatır, bekleme ve hata durumlarını gösterir. Belge hazır olduğunda liste yenilenir ve PDF indirme eylemi kullanılabilir.
+- Doğrulama: On Chromium çekmece testi geçti. Paketlenmiş Compose kurulumunda tarayıcıdan form yanıtı gönderildi. Aynı yanıtın Belgeler sekmesinde üretim başlatıldı ve sandbox açık Chromium'un oluşturduğu A4 PDF imzalı adresten, form slug'ı ve yanıt numarasıyla indirildi. `pnpm verify --maxWorkers=2` ile 2106 test geçti.
 
 ### P4-T12 — Çıkış kapısı: görsel regresyon
 - [ ] Durum

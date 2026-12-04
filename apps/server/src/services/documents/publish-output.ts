@@ -32,7 +32,7 @@ export async function publishDocumentOutput(tx: OutboxTransaction, storage: { re
   signal.throwIfAborted()
   await requireActiveTenant(tx, tenantId, false)
   const [source] = await tx.query(`
-    SELECT s.form_id AS "formId", s.revision::text AS revision
+    SELECT s.form_id AS "formId", s.revision::text AS revision, s.number::text AS number, f.slug
     FROM core.submissions s
     JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
     JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
@@ -64,11 +64,12 @@ export async function publishDocumentOutput(tx: OutboxTransaction, storage: { re
   }
   signal.throwIfAborted()
   const storageKey = `t/${tenantId}/${requestedAt.toISOString().slice(0, 7).replace('-', '/')}/${fileId}`
+  const filename = `${v.string().parse(source.slug)}-${v.string().parse(source.number)}.pdf`
   // The uncommitted file row reserves this unique key before a storage write can replace a retry's bytes.
   await tx.query(`
     INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, status, owner_type, owner_id)
     VALUES ($1,$2,$3,$4,$5,$6,$7,'clean','document',$8)
-  `, [fileId, tenantId, storage.name, storageKey, `${documentId}.pdf`, pdfMime, bytes.length, documentId])
+  `, [fileId, tenantId, storage.name, storageKey, filename, pdfMime, bytes.length, documentId])
   const sha256 = await storeCanonicalFile(storage.driver, { storageKey, size: bytes.length, mime: pdfMime },
     new ReadableStream({ start(controller) { controller.enqueue(bytes); controller.close() } }))
   if ((await storage.driver.head(storageKey))?.size !== bytes.length) throw new WfError('document.storage_incomplete', 'The private PDF could not be verified')

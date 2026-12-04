@@ -165,8 +165,8 @@ test.runIf(databaseEnabled)('publishes the PDF file, response document and event
       expect(repeated).toEqual(first)
       expect(put).toHaveBeenCalledTimes(2)
       expect(new Set(put.mock.calls.map(([key]) => key)).size).toBe(1)
-      expect(await pool.query(`SELECT sha256, owner_id AS "ownerId" FROM core.files WHERE tenant_id = $1 AND id = $2`,
-        [tenantId, ids.fileId])).toEqual([{ sha256, ownerId: ids.documentId }])
+      expect(await pool.query(`SELECT sha256, name, owner_id AS "ownerId" FROM core.files WHERE tenant_id = $1 AND id = $2`,
+        [tenantId, ids.fileId])).toEqual([{ sha256, name: 'document-publication-1.pdf', ownerId: ids.documentId }])
       expect(await pool.query(`SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'document.generated'`,
         [tenantId])).toEqual([{ data: { submissionId, templateId, fileId: ids.fileId, sha256 } }])
       await pool.query('UPDATE core.submissions SET anonymized_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])

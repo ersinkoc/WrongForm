@@ -9,11 +9,15 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./print": {
+      "types": "./dist/print/index.d.ts",
+      "import": "./dist/print/index.js"
+    },
     "./styles.css": "./dist/index.css"
   },
   "sideEffects": ["*.css"],
   "scripts": {
-    "build": "tsup src/index.ts --format esm --platform browser --dts --clean --loader .css=local-css",
+    "build": "tsup src/index.ts src/print/index.ts --format esm --platform browser --dts --clean --loader .css=local-css",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },

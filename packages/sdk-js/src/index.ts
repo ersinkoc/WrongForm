@@ -38,6 +38,7 @@ export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, 
 export type { TenantSmtpSettings } from './schemas.js'
 export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
+export type { ResponseDocument } from '@wrongform/schema/inbox'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -504,6 +505,22 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async responseExports(formId: string, cursor?: string | null, signal?: AbortSignal) {
       const { responseExportsPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(formExports(formId), cursor), 'GET', undefined, signal), responseExportsPageSchema)
+    },
+    async responseDocuments(submissionId: string, cursor?: string | null, signal?: AbortSignal) {
+      const { responseDocumentsPageSchema } = await import('@wrongform/schema/inbox')
+      return json(send(withCursor(`${resource('/submissions', submissionId)}/documents`, cursor), 'GET', undefined, signal), responseDocumentsPageSchema)
+    },
+    async responseDocumentLink(id: string, signal?: AbortSignal) {
+      const { responseDocumentLinkSchema } = await import('@wrongform/schema/inbox')
+      return exportLink(resource('/documents', id), responseDocumentLinkSchema, signal)
+    },
+    async generateResponseDocument(submissionId: string, key: string, signal?: AbortSignal) {
+      const { documentRenderAcceptedSchema } = await import('@wrongform/schema/inbox')
+      return create(`${resource('/submissions', submissionId)}/documents`, documentRenderAcceptedSchema, {}, key, signal)
+    },
+    async responseDocumentJob(id: string, signal?: AbortSignal) {
+      const { documentRenderStatusSchema } = await import('@wrongform/schema/inbox')
+      return json(send(resource('/document-jobs', id), 'GET', undefined, signal), documentRenderStatusSchema)
     },
     async responseExport(id: string, signal?: AbortSignal) {
       const { responseExportSchema } = await import('@wrongform/schema/inbox')
