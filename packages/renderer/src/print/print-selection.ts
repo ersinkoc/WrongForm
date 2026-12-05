@@ -1,10 +1,11 @@
 import type { NodeState } from '@wrongform/engine'
 import type { PrintModel } from '@wrongform/plugin-sdk/client'
 import { fileRefSchema } from '@wrongform/schema'
-import type { FieldNode, FileRef, Node, NodeId, PageId, RepeatNode, Text } from '@wrongform/schema'
+import type { DisplayNode, FieldNode, FileRef, Node, NodeId, PageId, RepeatNode, Text } from '@wrongform/schema'
 
 export type PrintNode =
   | { kind: 'field'; node: FieldNode; value: unknown; options: NodeState['options']; files: readonly FileRef[] }
+  | { kind: 'display'; node: DisplayNode }
   | { kind: 'section'; node: Extract<Node, { kind: 'section' }>; children: PrintNode[] }
   | { kind: 'repeat'; node: RepeatNode; rows: { index: number; children: PrintNode[] }[] }
 
@@ -32,7 +33,8 @@ export function selectPrintContent(model: PrintModel): PrintSelection {
     return ids.flatMap<PrintNode>(id => {
       const node = model.schema.nodes[id]
       const state = model.state.nodes.get(id + suffix)
-      if (!node || !state?.visible || !state.enabled || node.print?.hidden || node.kind === 'display') return []
+      if (!node || !state?.visible || !state.enabled || node.print?.hidden) return []
+      if (node.kind === 'display') return [{ kind: 'display', node }]
       if (node.kind === 'section') return [{ kind: 'section', node, children: selectNodes(node.children, values, path) }]
       const value = node.kind === 'field' && node.logic?.value !== undefined
         ? state.value : Object.hasOwn(values, node.key) ? values[node.key] : undefined

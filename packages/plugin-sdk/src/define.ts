@@ -1,5 +1,5 @@
 import type { ContributionIssue, ExprFunctionDef, ExprType, FieldData, FieldValidationContext } from '@wrongform/engine'
-import type { BlockFragment, FieldNode, FormSchema, Issue, Node, Option, Text } from '@wrongform/schema'
+import type { BlockFragment, DisplayPrintBlock, FieldNode, FormSchema, Issue, Node, Option, Text } from '@wrongform/schema'
 import type { VldSchema } from './types.js'
 
 export type { ExprFunctionDef } from '@wrongform/engine'
@@ -45,7 +45,9 @@ interface FieldDefinition<Props, Value> {
 
 export type FieldTypeDef<Props, Value> = FieldDefinition<Props, Value> & (
   | { readonly kind: 'field'; readonly valueSchema: (props: Props) => VldSchema<Value> }
-  | { readonly kind: 'section' | 'repeat' | 'display'; readonly valueSchema?: (props: Props) => VldSchema<Value> }
+  | { readonly kind: 'section' | 'repeat'; readonly valueSchema?: (props: Props) => VldSchema<Value> }
+  | { readonly kind: 'display'; readonly valueSchema?: (props: Props) => VldSchema<Value>;
+      readonly displayPrint?: (props: Props, locale: string, defaultLocale: string) => DisplayPrintBlock | undefined }
 )
 
 export interface ValidatorDef<Params> {

@@ -1,7 +1,9 @@
-import { emptySchema } from '@wrongform/kernel'
+import { v } from '@oxog/vld'
+import { createRegistryCatalog, emptySchema } from '@wrongform/kernel'
 import type { PrintModel } from '@wrongform/kernel'
 import { selectPrintContent } from '@wrongform/renderer/print'
 import { expect, test } from 'vitest'
+import { enabledFields } from '../builder-catalog/contributions.js'
 import { buildAutomaticPrintInput } from './automatic-print.js'
 
 function printFixture(): PrintModel {
@@ -106,5 +108,39 @@ test('selects file previews using the same rules as the printed answer', () => {
   expect(html).toContain('visible.png')
   expect(html).not.toMatch(/sensitive\.png|hidden\.png|skipped\.png|disabled\.png/u)
   expect(buildAutomaticPrintInput({ ...model, form: { ...model.form, locale: 'x-fixture' } }).html).toContain('345 bytes')
+})
+
+test('prints only visible static blocks registered for the published type version', () => {
+  const base = printFixture()
+  const visible = base.state.nodes.get('nd_01') ?? expect.unreachable()
+  const display = (id: `nd_${string}`, content: string, typeVersion = 2) => ({
+    id, kind: 'display' as const, type: 'sample/note' as const, props: { content }, typeVersion, layout: { span: 12 as const },
+  })
+  const model: PrintModel = { ...base,
+    schema: { ...base.schema,
+      nodes: {
+        nd_01: display('nd_01', 'Bölüm <A>'),
+        nd_02: { ...display('nd_02', 'Baskıda gizli'), print: { hidden: true } },
+        nd_03: display('nd_03', 'Devre dışı'),
+        nd_04: display('nd_04', 'Eski sürüm', 1),
+        nd_05: display('nd_05', 'Görünmüyor'),
+        nd_08: display('nd_08', 'Atlanan içerik'),
+      },
+    }, state: { ...base.state, nodes: new Map(Object.entries({
+      nd_01: visible, nd_02: visible, nd_03: { ...visible, enabled: false }, nd_04: visible,
+      nd_05: { ...visible, visible: false }, nd_08: visible,
+    })) },
+  }
+  const registries = createRegistryCatalog(() => new Set(['sample']))
+  const propsSchema = v.strictObject({ content: v.string() })
+  const definition = { name: 'note', kind: 'display', version: 2, propsSchema,
+    displayPrint: ({ content }: v.infer<typeof propsSchema>, locale: string) => ({ kind: 'heading', level: 3, text: `${content} (${locale})` }),
+  }
+  registries.fields.register('sample', definition)
+  const definitions = enabledFields(registries, new Set(['sample']))
+  const { html } = buildAutomaticPrintInput(model, definitions)
+  expect(html).toContain('<h3>Bölüm &lt;A&gt; (tr)</h3>')
+  expect(html).not.toMatch(/Baskıda gizli|Devre dışı|Eski sürüm|Görünmüyor|Atlanan içerik/u)
+  expect(buildAutomaticPrintInput(model).html).not.toContain('Bölüm &lt;A&gt;')
 })
 import type { NodeState } from '@wrongform/engine'

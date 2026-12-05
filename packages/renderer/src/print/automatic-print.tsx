@@ -1,7 +1,8 @@
 import type { PrintModel } from '@wrongform/plugin-sdk/client'
 import { fileRefSchema, localeDirection, resolveText } from '@wrongform/schema'
-import type { FieldNode, FileRef, Node, NodeId, Text } from '@wrongform/schema'
+import type { DisplayNode, DisplayPrintBlock, FieldNode, FileRef, Node, NodeId, Text } from '@wrongform/schema'
 import type { CSSProperties, ReactNode } from 'react'
+import { PrintDisplayBlock } from './display-block.js'
 import { selectPrintContent } from './print-selection.js'
 import type { PrintNode, PrintSelection } from './print-selection.js'
 
@@ -32,6 +33,17 @@ const printStyle = `
   .attachments li { break-inside: avoid; margin-block: 0 2mm }
   .attachments img { display: block; max-inline-size: min(100%, 55mm); max-block-size: 38mm; object-fit: contain; margin-block-end: 1mm }
   .attachment-size { color: #38536c; font-size: 8pt }
+  .print-display { min-inline-size: 0; overflow-wrap: anywhere }
+  .print-display :is(h1,h2,h3,h4) { margin: 0; font-family: "Noto Sans", sans-serif; font-weight: 700; break-after: avoid }
+  .print-display h1 { font-size: 19pt }
+  .print-display h2 { font-size: 15pt }
+  .print-display h3 { font-size: 12pt }
+  .print-display h4 { font-size: 10pt }
+  .print-display p { margin: 0; white-space: pre-wrap }
+  .print-display aside { background: #edf2f7; border-inline-start: .8mm solid #456581; border-radius: 1mm; padding: 2mm 3mm; white-space: pre-wrap }
+  .print-display [data-tone="warning"] { background: #fbf3e4; border-inline-start-color: #926b31 }
+  .print-display [data-tone="success"] { background: #e8f4ec; border-inline-start-color: #3e7655 }
+  .print-display hr { margin: 1mm 0; border: 0; border-block-start: .22mm solid #c6d1de }
 `
 
 type PrintLabel = (input?: Text) => string
@@ -41,6 +53,7 @@ interface AutomaticPrintProps {
   readonly selection?: PrintSelection
   readonly assetPaths?: ReadonlyMap<string, string>
   readonly readFieldCells?: (node: FieldNode, value: unknown) => readonly (string | number | boolean | null)[] | undefined
+  readonly readDisplayBlock?: (node: DisplayNode) => DisplayPrintBlock | undefined
 }
 
 interface PrintContext extends AutomaticPrintProps {
@@ -51,7 +64,7 @@ interface PrintItem {
   readonly id: NodeId
   readonly name: string
   readonly style: CSSProperties
-  readonly field: boolean
+  readonly kind: 'display' | 'field' | 'group'
   readonly content: ReactNode
 }
 
@@ -72,9 +85,11 @@ function groupStyle({ layout, print }: Node): CSSProperties {
 }
 
 function renderGroups(items: readonly PrintItem[]) {
-  return items.map(({ id, name, style, field, content }) => field
-    ? <div className="group" style={style} key={id}><dl><dt>{name}</dt><dd>{content}</dd></dl></div>
-    : <section className="group" style={style} key={id}>{name && <h3>{name}</h3>}{content}</section>)
+  return items.map(({ id, name, style, kind, content }) => {
+    if (kind === 'display') return <div style={style} key={id}>{content}</div>
+    if (kind === 'field') return <div className="group" style={style} key={id}><dl><dt>{name}</dt><dd>{content}</dd></dl></div>
+    return <section className="group" style={style} key={id}>{name && <h3>{name}</h3>}{content}</section>
+  })
 }
 
 function repeatContent(context: PrintContext, repeat: Extract<PrintNode, { kind: 'repeat' }>) {
@@ -121,16 +136,20 @@ function printItems(context: PrintContext, nodes: readonly PrintNode[]): PrintIt
     const { id } = node
     const name = label(node.print?.label) || label(node.label)
     const style = groupStyle(node)
+    if (entry.kind === 'display') {
+      const block = context.readDisplayBlock?.(entry.node)
+      return block ? [{ id, name, style, kind: 'display', content: <div className="print-display"><PrintDisplayBlock block={block} /></div> }] : []
+    }
     if (entry.kind === 'section') {
       const children = printItems(context, entry.children)
-      return children.length ? [{ id, name, style, field: false, content: <div className="grid">{renderGroups(children)}</div> }] : []
+      return children.length ? [{ id, name, style, kind: 'group', content: <div className="grid">{renderGroups(children)}</div> }] : []
     }
     if (entry.kind === 'repeat') {
       const content = repeatContent(context, entry)
-      return content ? [{ id, name, style, field: false, content }] : []
+      return content ? [{ id, name, style, kind: 'group', content }] : []
     }
     const { value, options, files } = entry
-    const field = { id, name: name || entry.node.key, style, field: true }
+    const field = { id, name: name || entry.node.key, style, kind: 'field' as const }
     if (files.length) return [{ ...field, content: <AttachmentList files={files} locale={model.form.locale}
       paths={entry.node.logic?.value === undefined ? context.assetPaths : undefined} /> }]
     const cells = value == null || options?.length ? undefined : readFieldCells?.(entry.node, value)

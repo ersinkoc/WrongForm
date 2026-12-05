@@ -119,7 +119,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
     const bytesFor = (fileId: string) => fileId === secondPhoto.fileId ? webp : png
     const storageKey = (fileId: string) => `t/${tenantId}/2026/03/${fileId}`
     const base = emptySchema('tr')
-    const schema = { ...base, pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04'] }], nodes: {
+    const schema = { ...base, pages: [{ id: 'pg_01', children: ['nd_05', 'nd_01', 'nd_02', 'nd_03', 'nd_04'] }], nodes: {
       nd_01: { id: 'nd_01', kind: 'field', type: 'fixture-print/details', typeVersion: 1, props: { prefix: 'Başvuru' },
         key: 'details', label: { tr: 'Ayrıntı' }, layout: { span: 12 } },
       nd_02: { id: 'nd_02', kind: 'field', type: 'fixture-print/details', typeVersion: 1, props: { prefix: 'Hassas' },
@@ -128,6 +128,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
         key: 'attachments', label: { tr: 'Ekler' }, layout: { span: 12 } },
       nd_04: { id: 'nd_04', kind: 'field', type: 'core-fields/file', typeVersion: 1, props: {},
         key: 'sensitive_attachment', sensitive: true, layout: { span: 12 } },
+      nd_05: { id: 'nd_05', kind: 'display', type: 'fixture-print/note', typeVersion: 1, props: { text: 'İnceleme notu' }, layout: { span: 12 } },
     } }
     const values = { details: { title: '<Tasarım>', privateMetadata: 'Dahili işaret' }, secret: { title: 'Gizli yanıt' },
       attachments: [photo, secondPhoto, mismatch, unrelated, pending, expired, text], sensitive_attachment: [sensitive] }
@@ -162,6 +163,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const field = { name: 'details', kind: 'field', version: 1, exprType: 'record',
         propsSchema: props, valueSchema: () => details, export: { cells } }
       kernel.registries.fields.registerForReload('fixture-print', field)
+      const noteProps = v.strictObject({ text: v.string() })
+      const note = { name: 'note', kind: 'display', version: 1, exprType: 'record', propsSchema: noteProps,
+        displayPrint: ({ text }: v.infer<typeof noteProps>) => ({ kind: 'callout', tone: 'info', text }) }
+      kernel.registries.fields.registerForReload('fixture-print', note)
       const fileField = { name: 'file', kind: 'field', version: 1, exprType: { kind: 'list', item: 'file' },
         propsSchema: v.strictObject({}), valueSchema: () => v.array(fileRefSchema) }
       kernel.registries.fields.registerForReload('core-fields', fileField)
@@ -229,6 +234,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       expect(render.mock.calls[0]?.[0]).toMatchObject({ orientation: 'landscape' })
       const { html, assets } = v.object({ html: v.string(), assets: v.record(v.unknown()) }).parse(render.mock.calls[0]?.[0])
       expect(html).toContain('<dd>Başvuru (tr) &lt;Tasarım&gt;\nHayır\n0</dd>')
+      const calloutText = '<aside role="note" data-tone="info">İnceleme notu</aside>'
+      expect(html).toContain(calloutText)
+      expect(html.indexOf(calloutText)).toBeLessThan(html.indexOf('<dt>Ayrıntı</dt>'))
       expect(html).not.toMatch(/Dahili işaret|Gizli yanıt/u)
       expect(cells).toHaveBeenCalledExactlyOnceWith(values.details, { prefix: 'Başvuru' }, 'tr')
       const imagePath = `attachments/${photo.fileId}.png`
