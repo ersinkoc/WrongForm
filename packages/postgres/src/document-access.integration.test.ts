@@ -105,13 +105,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
     const versionId = newId('fv')
     const submissionId = newId('sub')
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
-    const attachment = (name: string, mime = 'image/png') => ({ fileId: newId('fil'), name, mime, size: png.length })
+    const webp = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAkAAAAdQqWZ0sv+BiOh/AAA=', 'base64')
+    const attachment = (name: string, mime = 'image/png', size = png.length) => ({ fileId: newId('fil'), name, mime, size })
     const photo = attachment('Görsel.png')
+    const secondPhoto = attachment('Atölye.webp', 'image/webp', webp.length)
+    const mismatch = attachment('Tür değişmiş.webp', 'image/webp')
     const sensitive = attachment('Gizli imza.png')
     const unrelated = attachment('Başka yanıt.png')
     const pending = attachment('Taranıyor.png')
     const expired = attachment('Süresi doldu.png')
     const text = attachment('Açıklama.txt', 'text/plain')
+    const files = [photo, secondPhoto, mismatch, sensitive, unrelated, pending, expired, text]
+    const bytesFor = (fileId: string) => fileId === secondPhoto.fileId ? webp : png
     const storageKey = (fileId: string) => `t/${tenantId}/2026/03/${fileId}`
     const base = emptySchema('tr')
     const schema = { ...base, pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04'] }], nodes: {
@@ -125,7 +130,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
         key: 'sensitive_attachment', sensitive: true, layout: { span: 12 } },
     } }
     const values = { details: { title: '<Tasarım>', privateMetadata: 'Dahili işaret' }, secret: { title: 'Gizli yanıt' },
-      attachments: [photo, unrelated, pending, expired, text], sensitive_attachment: [sensitive] }
+      attachments: [photo, secondPhoto, mismatch, unrelated, pending, expired, text], sensitive_attachment: [sensitive] }
     await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($1,$2,$3,1,$4,'fixture','{"fixture-print":"1.0.0","core-fields":"1.0.0"}',0,'fixture')`, [versionId, tenantId, formId, schema])
     await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
@@ -134,10 +139,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf'), ('fixture-print','1.0.0','core','{}','installed','fixture-fields'),
         ('core-fields','1.0.0','core','{}','installed','fixture-core-fields')`)
     await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true), ($1,'fixture-print',true), ($1,'core-fields',true)", [tenantId])
-    for (const file of [photo, sensitive, unrelated, pending, expired, text]) {
+    for (const file of files) {
       await pool.query(`INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id, expires_at)
         VALUES ($1,$2,'local',$3,$4,$5,$6,$7,$8,'submission',$9,$10)`, [file.fileId, tenantId, storageKey(file.fileId), file.name,
-        file.mime, file.size, createHash('sha256').update(png).digest('hex'), file === pending ? 'quarantined' : 'clean',
+        file === mismatch ? 'image/png' : file.mime, file.size, createHash('sha256').update(bytesFor(file.fileId)).digest('hex'),
+        file === pending ? 'quarantined' : 'clean',
         file === unrelated ? newId('sub') : submissionId, file === expired ? new Date(0) : null])
     }
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-document-job-'))
@@ -177,8 +183,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render })
       const publicUrl = 'https://document-job.example.test'
       const storage = { name: 'local', driver: createLocalStorage(directory) }
-      for (const file of [photo, sensitive, unrelated, pending, expired, text]) {
-        await storage.driver.put(storageKey(file.fileId), new Response(png).body ?? expect.unreachable(), { size: file.size, mime: file.mime })
+      for (const file of files) {
+        await storage.driver.put(storageKey(file.fileId), new Response(bytesFor(file.fileId)).body ?? expect.unreachable(), { size: file.size, mime: file.mime })
       }
       const assetReads = vi.spyOn(storage.driver, 'get')
       const sessions = createIdentitySessions(database, { masterKey })
@@ -226,12 +232,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       expect(html).not.toMatch(/Dahili işaret|Gizli yanıt/u)
       expect(cells).toHaveBeenCalledExactlyOnceWith(values.details, { prefix: 'Başvuru' }, 'tr')
       const imagePath = `attachments/${photo.fileId}.png`
+      const webpPath = `attachments/${secondPhoto.fileId}.webp`
       expect(html).toContain(`src="${imagePath}"`)
+      expect(html).toContain(`src="${webpPath}"`)
+      expect(html).toContain(mismatch.name)
       expect(html).toContain('Açıklama.txt')
       expect(html).toContain(`${photo.size} bayt`)
       expect(html).not.toContain('Gizli imza.png')
-      expect(assets).toEqual({ [imagePath]: new Uint8Array(png) })
-      expect(assetReads).toHaveBeenCalledExactlyOnceWith(storageKey(photo.fileId))
+      expect(assets).toEqual({ [imagePath]: new Uint8Array(png), [webpPath]: new Uint8Array(webp) })
+      expect(assetReads.mock.calls).toEqual([[storageKey(photo.fileId)], [storageKey(secondPhoto.fileId)]])
       expect(inactiveHook).not.toHaveBeenCalled()
       const signed = v.object({ url: v.string() }).parse(await (await get(`/api/v1/documents/${first.id}/url`)).json())
       expect(Buffer.from(await (await get(signed.url)).arrayBuffer())).toEqual(processedPdf)
