@@ -79,6 +79,7 @@ interface PdfRendererDef {
 
 - `packages/renderer/src/print/*`: tarayıcı API'si kullanmayan, `renderToString` ile çalışan bileşenler. Formun sayfaları başlık olarak, section'lar çerçeveli gruplar olarak, alanlar `etiket: değer` çiftleri olarak aynı 12 kolon grid'le basılır (CSS grid, mm tabanlı).
 - Her alan tipi printer'ı `definePrint` ile kaydedilir. Printer yoksa tipin `export.cells` çıktısı metin olarak basılır.
+- Otomatik çıktı, yanıtın kilitli yayınındaki aynı tip ve sürümden skaler `export.cells` değerlerini alır. Hücreler kendi sırasında ayrı satırlara yazılır. Boş hücreler atlanır, `false` ve `0` korunur. Motorun çözdüğü seçim etiketleri önceliklidir. Bkz. [ADR 0487](../../adr/0487-document-export-cells.md).
 - Çekirdek printer'lar: metin (satır kırılımlı), seçim (seçilen etiket; `checkboxes` için tüm seçenekler işaret kutusuyla — ayar: `print.showAllOptions`), matrix tablo, tarih (form diline göre biçim), para (Intl), dosyalar (ad + boyut listesi; resimler küçük resim olarak gömülü), imza ve çizim (SVG/PNG gömülü), adres (ülke `printTemplate`), repeat (`display: 'table'` ise tablo, değilse numaralı bloklar), computed, display tipleri (başlık, paragraf, resim, callout).
 - CSS: `break-inside: avoid` (`keepTogether`), `break-before: page` (`pageBreakBefore`), tablo başlıklarının sayfa başında tekrarı (`thead { display: table-header-group }`), RTL'de `dir="rtl"`.
 - Tekrar tablosunda doğrudan çocuklar şema sırasıyla sütun olur. Bir satırda gizli veya devre dışı olan hücre boş kalır. Hiçbir satırda basılabilir içeriği olmayan sütunlar ve tamamen boş satırlar atlanır. `showEmpty` açıkken etkin boş alanlar da hücre olarak yer alır. İç içe gruplar kendi düzenini hücre içinde korur. Bkz. [ADR 0486](../../adr/0486-print-repeat-tables.md).
@@ -308,7 +309,7 @@ type Binding =
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T03a
+- Bağımlılık: P4-T02, P4-T03a, P4-T03b
 - Referans: §2.3
 - Dosyalar: `packages/renderer/src/print/*`, `plugins/core-fields/src/print/*`, `plugins/core-display/src/print.tsx`, `plugins/locale-tr/src/print.tsx`
 - İş: yazdırma bileşenleri, grid, section, repeat tablo/blok, dosya ve imza gömme, boş alan politikası, sayfa kırılımları.
@@ -321,6 +322,14 @@ type Binding =
 - Dosyalar: `packages/renderer/src/print/*`, otomatik PDF giriş testi
 - Kabul kriterleri: Tablo görünümü şema sırasını ve sayfada tekrarlanabilir başlıkları korur. Kart görünümü mevcut numaralı blokları kullanır. Satır bazındaki kural durumu ve `showEmpty` uygulanır. Hassas, gizli ve devre dışı hücreler metni ya da etiketiyle çıktıya sızmaz.
 - Doğrulama: Otomatik baskı testleri sütun hizasını, boş alan seçeneğini ve satır kapsamını doğruladı. Sandbox açık Chrome provasındaki 110 satır dört A4 sayfasına yayıldı. Her sayfada aynı iki başlık, her satır bir kez ve şema sırasıyla yer aldı. Gizli hücre PDF metninde bulunmadı. `pnpm verify --maxWorkers=2` ile 2110 genel test ve 6 süre testi geçti.
+
+### P4-T03b — Alanın dışa aktarma hücrelerini otomatik PDF'de kullan
+- [x] Durum
+- Bağımlılık: P4-T03a
+- Referans: §2.3, `04 §7, §10`, `06 §3.1, §8`, ADR 0482, ADR 0487
+- Dosyalar: belge işçisi, otomatik PDF girişi, `packages/renderer/src/print/*`, PostgreSQL işçi provası
+- Kabul kriterleri: Nesne biçimli alanın skaler hücreleri basılır. Hücre işlevine özgün yayın özellikleri ve yanıt dili verilir. Tekrarlardaki görünürlük, seçim etiketleri, boş alan ayarı ve hassas alan politikası korunur.
+- Doğrulama: PostgreSQL ve pg-boss provasında belge işçisi kilitli alan katkısının hücrelerini kullandı. HTML'de `false` ve `0` korundu. Ham nesne ve hassas alan çıktıdan çıkarıldı. Sandbox açık Chrome provasındaki A4 PDF, çekirdek biçimli metin ve adres alanlarını okunabilir satırlara dönüştürdü. `pnpm verify --maxWorkers=2` ile 2110 genel test ve 6 süre testi geçti.
 
 ### P4-T04 — Header/footer, sayfa numarası, QR, RTL
 - [ ] Durum

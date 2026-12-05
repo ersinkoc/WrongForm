@@ -12,7 +12,7 @@ import { submissionRevisionSchema } from '../submissions/metadata.js'
 import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
 import { currentTenantPermissions } from '../tenancy/tenant-management.js'
 import { buildAutomaticPrintInput } from './automatic-print.js'
-import { loadDocumentPrintModel } from './print-model.js'
+import { loadDocumentPrintSource } from './print-model.js'
 import { publishDocumentOutput } from './publish-output.js'
 import { finalizeDocumentBytes, prepareDocumentModel } from './render-hooks.js'
 
@@ -94,16 +94,16 @@ export function createDocumentRenderJob({ database, kernel, storage }: {
           const scope = await workerScope(database, tx, job, record)
           const provider = await resolveDocumentProvider(tx, kernel, tenantId)
           if (!provider || !storage) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
-          const model = await loadDocumentPrintModel(tx, kernel, { ...record, tenantId })
-          return { record, scope, provider, model }
+          const source = await loadDocumentPrintSource(tx, kernel, { ...record, tenantId })
+          return { record, scope, provider, ...source }
         })
         if (!prepared || !storage) return
-        const { record, scope, model, provider } = prepared
+        const { record, scope, model, provider, fieldDefinitions } = prepared
         const bytes = await kernel.requests.run(scope, async () => {
           const { submissionId, templateId, templateVersion, fileId } = record
           const updated = await prepareDocumentModel(kernel.hooks, model, { id: templateId, version: templateVersion }, scope)
           signal.throwIfAborted()
-          const rendered = await provider.render(buildAutomaticPrintInput(updated), provider.configSchema.parse({}), signal)
+          const rendered = await provider.render(buildAutomaticPrintInput(updated, fieldDefinitions), provider.configSchema.parse({}), signal)
           signal.throwIfAborted()
           return finalizeDocumentBytes(kernel.hooks, rendered, { id: documentId, submissionId, templateId, templateVersion, fileId }, scope)
         })

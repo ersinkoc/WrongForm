@@ -104,13 +104,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
     const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
     const versionId = newId('fv')
     const submissionId = newId('sub')
+    const base = emptySchema('tr')
+    const schema = { ...base, pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02'] }], nodes: {
+      nd_01: { id: 'nd_01', kind: 'field', type: 'fixture-print/details', typeVersion: 1, props: { prefix: 'Başvuru' },
+        key: 'details', label: { tr: 'Ayrıntı' }, layout: { span: 12 } },
+      nd_02: { id: 'nd_02', kind: 'field', type: 'fixture-print/details', typeVersion: 1, props: { prefix: 'Hassas' },
+        key: 'secret', sensitive: true, layout: { span: 12 } },
+    } }
+    const values = { details: { title: '<Tasarım>', privateMetadata: 'Dahili işaret' }, secret: { title: 'Gizli yanıt' } }
     await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
-      VALUES ($1,$2,$3,1,$4,'fixture','{}',0,'fixture')`, [versionId, tenantId, formId, emptySchema('tr')])
+      VALUES ($1,$2,$3,1,$4,'fixture','{"fixture-print":"1.0.0"}',0,'fixture')`, [versionId, tenantId, formId, schema])
     await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
-      VALUES ($1,$2,$3,$4,1,'{}','{"locale":"tr"}')`, [submissionId, tenantId, formId, versionId])
+      VALUES ($1,$2,$3,$4,1,$5,'{"locale":"tr"}')`, [submissionId, tenantId, formId, versionId, values])
     await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
-      VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf')`)
-    await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
+      VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf'), ('fixture-print','1.0.0','core','{}','installed','fixture-fields')`)
+    await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true), ($1,'fixture-print',true)", [tenantId])
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-document-job-'))
     const realKernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
     const queue = new PostgresJobQueue(url, () => {})
@@ -118,7 +126,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
     try {
       const owner = { id: 'fixture-print', trust: 'core' } as const
       const hooks = new HookPipeline(id => new Set(id === tenantId ? [owner.id] : []), { warn() {}, error() {} })
-      const kernel = { ...realKernel, hooks, isCurrentPlugin: (plugin: string, candidate: string | null) => plugin === 'pdf-chromium' && candidate === 'fixture-pdf' }
+      const kernel = { ...realKernel, hooks, isCurrentPlugin: (plugin: string, candidate: string | null) =>
+        (plugin === 'pdf-chromium' && candidate === 'fixture-pdf') || (plugin === 'fixture-print' && candidate === 'fixture-fields') }
+      const details = v.object({ title: v.string() })
+      const props = v.strictObject({ prefix: v.string() })
+      const cells = vi.fn((value: unknown, settings: unknown, locale: string) =>
+        [`${props.parse(settings).prefix} (${locale}) ${details.parse(value).title}`, null, false, 0])
+      const field = { name: 'details', kind: 'field', version: 1, exprType: 'record',
+        propsSchema: props, valueSchema: () => details, export: { cells } }
+      kernel.registries.fields.registerForReload('fixture-print', field)
       const pdf = Buffer.from('%PDF-1.7\nSynthetic fixture\n%%EOF\n')
       const processedPdf = Buffer.from('%PDF-1.7\nSynthetic fixture with a post-render mark\n%%EOF\n')
       const expectedHash = createHash('sha256').update(processedPdf).digest('hex')
@@ -177,6 +193,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       await expect.poll(() => readStatus(status), { timeout: 6000 }).toBe('ready')
       expect(render).toHaveBeenCalledOnce()
       expect(render.mock.calls[0]?.[0]).toMatchObject({ orientation: 'landscape' })
+      const { html } = v.object({ html: v.string() }).parse(render.mock.calls[0]?.[0])
+      expect(html).toContain('<dd>Başvuru (tr) &lt;Tasarım&gt;\nHayır\n0</dd>')
+      expect(html).not.toMatch(/Dahili işaret|Gizli yanıt/u)
+      expect(cells).toHaveBeenCalledExactlyOnceWith(values.details, { prefix: 'Başvuru' }, 'tr')
       expect(inactiveHook).not.toHaveBeenCalled()
       const signed = v.object({ url: v.string() }).parse(await (await get(`/api/v1/documents/${first.id}/url`)).json())
       expect(Buffer.from(await (await get(signed.url)).arrayBuffer())).toEqual(processedPdf)

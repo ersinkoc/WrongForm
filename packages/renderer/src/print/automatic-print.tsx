@@ -1,6 +1,6 @@
 import type { PrintModel } from '@wrongform/plugin-sdk/client'
 import { fileRefSchema, localeDirection, resolveText } from '@wrongform/schema'
-import type { Node, NodeId, RepeatNode, Text } from '@wrongform/schema'
+import type { FieldNode, Node, NodeId, RepeatNode, Text } from '@wrongform/schema'
 import type { CSSProperties, ReactNode } from 'react'
 
 const printStyle = `
@@ -29,6 +29,15 @@ const printStyle = `
 `
 
 type PrintLabel = (input?: Text) => string
+
+interface AutomaticPrintProps {
+  readonly model: PrintModel
+  readonly readFieldCells?: (node: FieldNode, value: unknown) => readonly (string | number | boolean | null)[] | undefined
+}
+
+interface PrintContext extends AutomaticPrintProps {
+  readonly label: PrintLabel
+}
 
 interface PrintItem {
   readonly id: NodeId
@@ -60,11 +69,11 @@ function renderGroups(items: readonly PrintItem[]) {
     : <section className="group" style={style} key={id}>{name && <h3>{name}</h3>}{content}</section>)
 }
 
-function repeatContent(model: PrintModel, label: PrintLabel, node: RepeatNode, value: unknown, path: readonly (string | number)[]) {
+function repeatContent(context: PrintContext, node: RepeatNode, value: unknown, path: readonly (string | number)[]) {
   if (!Array.isArray(value)) return null
   const rows = value.flatMap((row: unknown, index) => {
     if (!row || typeof row !== 'object' || Array.isArray(row)) return []
-    const items = printItems(model, label, node.children, Object.fromEntries(Object.entries(row)), [...path, node.key, index])
+    const items = printItems(context, node.children, Object.fromEntries(Object.entries(row)), [...path, node.key, index])
     return items.length ? [{ index, items }] : []
   })
   if (!rows.length) return null
@@ -83,7 +92,8 @@ function repeatContent(model: PrintModel, label: PrintLabel, node: RepeatNode, v
   </table>
 }
 
-function printItems(model: PrintModel, label: PrintLabel, ids: readonly NodeId[], values: Readonly<Record<string, unknown>>, path: readonly (string | number)[]): PrintItem[] {
+function printItems(context: PrintContext, ids: readonly NodeId[], values: Readonly<Record<string, unknown>>, path: readonly (string | number)[]): PrintItem[] {
+  const { model, label, readFieldCells } = context
   const suffix = path.length ? `@${path.join('.')}` : ''
   return ids.flatMap<PrintItem>(id => {
     const node = model.schema.nodes[id]
@@ -92,31 +102,35 @@ function printItems(model: PrintModel, label: PrintLabel, ids: readonly NodeId[]
     const name = label(node.print?.label) || label(node.label)
     const style = groupStyle(node)
     if (node.kind === 'section') {
-      const children = printItems(model, label, node.children, values, path)
+      const children = printItems(context, node.children, values, path)
       return children.length ? [{ id, name, style, field: false, content: <div className="grid">{renderGroups(children)}</div> }] : []
     }
     const value = node.kind === 'field' && node.logic?.value !== undefined
       ? state.value : Object.hasOwn(values, node.key) ? values[node.key] : undefined
     if (node.kind === 'repeat') {
-      const content = repeatContent(model, label, node, value, path)
+      const content = repeatContent(context, node, value, path)
       return content ? [{ id, name, style, field: false, content }] : []
     }
     if (node.sensitive) return []
+    const cells = value == null || state.options?.length ? undefined : readFieldCells?.(node, value)
     const choice = (item: unknown) => label(state.options?.find(option => option.value === item)?.label) || valueText(item, label)
-    const text = Array.isArray(value) ? value.map(choice).join('\n') : choice(value)
+    const text = cells?.map(cell => valueText(cell, label)).filter(Boolean).join('\n')
+      ?? (Array.isArray(value) ? value.map(choice).join('\n') : choice(value))
     return text || model.options.showEmpty ? [{ id, name: name || node.key, style, field: true, content: text }] : []
   })
 }
 
-export function AutomaticPrint({ model }: { readonly model: PrintModel }) {
+export function AutomaticPrint(props: AutomaticPrintProps) {
+  const { model } = props
   const { locale, title } = model.form
   const { defaultLocale, mode } = model.schema.settings
   const label = (text?: Text) => text ? resolveText(text, locale, defaultLocale) : ''
+  const context = { ...props, label }
   const responseLabel = resolveText({ tr: 'Yanıt', en: 'Response' }, locale, 'en')
   const pages = model.schema.pages.flatMap(({ id, title: pageTitle, children }) => {
     const state = model.state.pages.get(id)
     if (!state?.visible || (mode === 'wizard' && !state.visited)) return []
-    const content = printItems(model, label, children, model.values, [])
+    const content = printItems(context, children, model.values, [])
     return content.length ? [<section className="page" key={id}>
       {pageTitle && <h2>{label(pageTitle)}</h2>}<div className="grid">{renderGroups(content)}</div>
     </section>] : []

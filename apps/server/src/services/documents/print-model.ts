@@ -5,6 +5,7 @@ import { formVersionDetailSchema } from '../../api/schemas/form-publication.js'
 import { respondentLinkContextSchema, respondentVerifiedSchema } from '../../api/schemas/respondent.js'
 import { submissionSummarySchema } from '../../api/schemas/submissions.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
+import { enabledFields } from '../builder-catalog/contributions.js'
 import { createSubmissionEngine, pinnedSubmissionPlugins } from '../submissions/submission-engine.js'
 
 const summary = submissionSummarySchema.shape
@@ -23,8 +24,8 @@ interface DocumentResponseScope {
   readonly submissionId: string
 }
 
-export async function loadDocumentPrintModel(tx: SqlExecutor, kernel: Pick<WrongformKernel, 'isCurrentPlugin' | 'registries'>,
-  { tenantId, workspaceId, submissionId }: DocumentResponseScope): Promise<PrintModel> {
+export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<WrongformKernel, 'isCurrentPlugin' | 'registries'>,
+  { tenantId, workspaceId, submissionId }: DocumentResponseScope) {
   const [stored] = await tx.query(`
     SELECT s.id, s.form_id AS "formId", s.form_version_id AS "versionId", s.number::float8 AS number,
       s.status, s.tags, s.created_at AS "createdAt", s."values", f.title, t.name AS "tenantName", t.settings AS "tenantSettings",
@@ -60,9 +61,14 @@ export async function loadDocumentPrintModel(tx: SqlExecutor, kernel: Pick<Wrong
   }
   const label = statuses.find(status => status.key === row.status)?.label
   const { paper, orientation, marginsMm, showEmpty } = schema.print
-  return {
+  const model: PrintModel = {
     tenant: { name: row.tenantName }, form: { title: row.title, version: row.version, locale },
     submission: { id: row.id, number: row.number, status: row.status, statusLabel: (label && resolveText(label, locale, defaultLocale)) || row.status, createdAt },
     schema, values: row.values, state, options: { paper, orientation, marginsMm, showEmpty },
   }
+  return { model, fieldDefinitions: enabledFields(kernel.registries, enabled) }
+}
+
+export async function loadDocumentPrintModel(...args: Parameters<typeof loadDocumentPrintSource>): Promise<PrintModel> {
+  return (await loadDocumentPrintSource(...args)).model
 }
