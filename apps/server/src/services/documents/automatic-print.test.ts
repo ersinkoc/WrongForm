@@ -1,5 +1,6 @@
 import { emptySchema } from '@wrongform/kernel'
 import type { PrintModel } from '@wrongform/kernel'
+import { selectPrintContent } from '@wrongform/renderer/print'
 import { expect, test } from 'vitest'
 import { buildAutomaticPrintInput } from './automatic-print.js'
 
@@ -88,5 +89,22 @@ test('prints repeat rows under shared headers and honors per-row visibility and 
   const withEmpty = buildAutomaticPrintInput({ ...model, options: { ...model.options, showEmpty: true } }).html
   expect(withEmpty).toContain('<th scope="col">Not</th>')
   expect(withEmpty).toContain('<td>İkinci şirket</td><td>Tasarımcı</td><td></td>')
+})
+
+test('selects file previews using the same rules as the printed answer', () => {
+  const base = printFixture()
+  const attachment = (name: string) => ({ fileId: name, name: `${name}.png`, mime: 'image/png', size: 345 })
+  const visible = attachment('visible')
+  const repeated = attachment('repeated')
+  const values = { name: visible, internal: attachment('sensitive'), hidden: attachment('hidden'),
+    skipped: attachment('skipped'), jobs: [{ company: repeated, disabled: attachment('disabled') }] }
+  const model = { ...base, values }
+  const selection = selectPrintContent(model)
+  expect(selection.attachments.map(({ ref }) => ref)).toEqual([visible, repeated])
+  const { html } = buildAutomaticPrintInput(model, [], { selection, paths: new Map([['repeated', 'attachments/repeated.png']]), assets: {} })
+  expect(html).toContain('<img src="attachments/repeated.png" alt=""/>')
+  expect(html).toContain('visible.png')
+  expect(html).not.toMatch(/sensitive\.png|hidden\.png|skipped\.png|disabled\.png/u)
+  expect(buildAutomaticPrintInput({ ...model, form: { ...model.form, locale: 'x-fixture' } }).html).toContain('345 bytes')
 })
 import type { NodeState } from '@wrongform/engine'

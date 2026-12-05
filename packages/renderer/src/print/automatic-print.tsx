@@ -1,7 +1,9 @@
 import type { PrintModel } from '@wrongform/plugin-sdk/client'
 import { fileRefSchema, localeDirection, resolveText } from '@wrongform/schema'
-import type { FieldNode, Node, NodeId, RepeatNode, Text } from '@wrongform/schema'
+import type { FieldNode, FileRef, Node, NodeId, Text } from '@wrongform/schema'
 import type { CSSProperties, ReactNode } from 'react'
+import { selectPrintContent } from './print-selection.js'
+import type { PrintNode, PrintSelection } from './print-selection.js'
 
 const printStyle = `
   * { box-sizing: border-box }
@@ -26,12 +28,18 @@ const printStyle = `
   }
   .repeat-table > thead > tr > th { color: #38536c; background: #edf2f7; text-align: start }
   .repeat-table > tbody > tr > td { white-space: pre-wrap }
+  .attachments { margin: 0; padding: 0; list-style: none }
+  .attachments li { break-inside: avoid; margin-block: 0 2mm }
+  .attachments img { display: block; max-inline-size: min(100%, 55mm); max-block-size: 38mm; object-fit: contain; margin-block-end: 1mm }
+  .attachment-size { color: #38536c; font-size: 8pt }
 `
 
 type PrintLabel = (input?: Text) => string
 
 interface AutomaticPrintProps {
   readonly model: PrintModel
+  readonly selection?: PrintSelection
+  readonly assetPaths?: ReadonlyMap<string, string>
   readonly readFieldCells?: (node: FieldNode, value: unknown) => readonly (string | number | boolean | null)[] | undefined
 }
 
@@ -69,11 +77,10 @@ function renderGroups(items: readonly PrintItem[]) {
     : <section className="group" style={style} key={id}>{name && <h3>{name}</h3>}{content}</section>)
 }
 
-function repeatContent(context: PrintContext, node: RepeatNode, value: unknown, path: readonly (string | number)[]) {
-  if (!Array.isArray(value)) return null
-  const rows = value.flatMap((row: unknown, index) => {
-    if (!row || typeof row !== 'object' || Array.isArray(row)) return []
-    const items = printItems(context, node.children, Object.fromEntries(Object.entries(row)), [...path, node.key, index])
+function repeatContent(context: PrintContext, repeat: Extract<PrintNode, { kind: 'repeat' }>) {
+  const { node } = repeat
+  const rows = repeat.rows.flatMap(({ index, children }) => {
+    const items = printItems(context, children)
     return items.length ? [{ index, items }] : []
   })
   if (!rows.length) return null
@@ -92,45 +99,57 @@ function repeatContent(context: PrintContext, node: RepeatNode, value: unknown, 
   </table>
 }
 
-function printItems(context: PrintContext, ids: readonly NodeId[], values: Readonly<Record<string, unknown>>, path: readonly (string | number)[]): PrintItem[] {
+function AttachmentList({ files, locale, paths }: { readonly files: readonly FileRef[]; readonly locale: string;
+  readonly paths: ReadonlyMap<string, string> | undefined }) {
+  let language = 'en'
+  try { language = Intl.NumberFormat.supportedLocalesOf(locale)[0] ?? language } catch { /* Custom language tags use English units. */ }
+  return <ul className="attachments">{files.map(file => {
+    const src = paths?.get(file.fileId)
+    const divisor = file.size < 1000 ? 1 : file.size < 1_000_000 ? 1000 : 1_000_000
+    const unit = divisor === 1 ? 'byte' : divisor === 1000 ? 'kilobyte' : 'megabyte'
+    const size = new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: divisor === 1 ? 'long' : 'short', maximumFractionDigits: 1 })
+    return <li key={file.fileId}>{src && <img src={src} alt="" />}
+      <span>{file.name}</span> <span className="attachment-size">{size.format(file.size / divisor)}</span>
+    </li>
+  })}</ul>
+}
+
+function printItems(context: PrintContext, nodes: readonly PrintNode[]): PrintItem[] {
   const { model, label, readFieldCells } = context
-  const suffix = path.length ? `@${path.join('.')}` : ''
-  return ids.flatMap<PrintItem>(id => {
-    const node = model.schema.nodes[id]
-    const state = model.state.nodes.get(id + suffix)
-    if (!node || !state?.visible || !state.enabled || node.print?.hidden || node.kind === 'display') return []
+  return nodes.flatMap<PrintItem>(entry => {
+    const { node } = entry
+    const { id } = node
     const name = label(node.print?.label) || label(node.label)
     const style = groupStyle(node)
-    if (node.kind === 'section') {
-      const children = printItems(context, node.children, values, path)
+    if (entry.kind === 'section') {
+      const children = printItems(context, entry.children)
       return children.length ? [{ id, name, style, field: false, content: <div className="grid">{renderGroups(children)}</div> }] : []
     }
-    const value = node.kind === 'field' && node.logic?.value !== undefined
-      ? state.value : Object.hasOwn(values, node.key) ? values[node.key] : undefined
-    if (node.kind === 'repeat') {
-      const content = repeatContent(context, node, value, path)
+    if (entry.kind === 'repeat') {
+      const content = repeatContent(context, entry)
       return content ? [{ id, name, style, field: false, content }] : []
     }
-    if (node.sensitive) return []
-    const cells = value == null || state.options?.length ? undefined : readFieldCells?.(node, value)
-    const choice = (item: unknown) => label(state.options?.find(option => option.value === item)?.label) || valueText(item, label)
+    const { value, options, files } = entry
+    const field = { id, name: name || entry.node.key, style, field: true }
+    if (files.length) return [{ ...field, content: <AttachmentList files={files} locale={model.form.locale}
+      paths={entry.node.logic?.value === undefined ? context.assetPaths : undefined} /> }]
+    const cells = value == null || options?.length ? undefined : readFieldCells?.(entry.node, value)
+    const choice = (item: unknown) => label(options?.find(option => option.value === item)?.label) || valueText(item, label)
     const text = cells?.map(cell => valueText(cell, label)).filter(Boolean).join('\n')
       ?? (Array.isArray(value) ? value.map(choice).join('\n') : choice(value))
-    return text || model.options.showEmpty ? [{ id, name: name || node.key, style, field: true, content: text }] : []
+    return text || model.options.showEmpty ? [{ ...field, content: text }] : []
   })
 }
 
 export function AutomaticPrint(props: AutomaticPrintProps) {
   const { model } = props
   const { locale, title } = model.form
-  const { defaultLocale, mode } = model.schema.settings
+  const { defaultLocale } = model.schema.settings
   const label = (text?: Text) => text ? resolveText(text, locale, defaultLocale) : ''
   const context = { ...props, label }
   const responseLabel = resolveText({ tr: 'Yanıt', en: 'Response' }, locale, 'en')
-  const pages = model.schema.pages.flatMap(({ id, title: pageTitle, children }) => {
-    const state = model.state.pages.get(id)
-    if (!state?.visible || (mode === 'wizard' && !state.visited)) return []
-    const content = printItems(context, children, model.values, [])
+  const pages = (props.selection ?? selectPrintContent(model)).pages.flatMap(({ id, title: pageTitle, nodes }) => {
+    const content = printItems(context, nodes)
     return content.length ? [<section className="page" key={id}>
       {pageTitle && <h2>{label(pageTitle)}</h2>}<div className="grid">{renderGroups(content)}</div>
     </section>] : []

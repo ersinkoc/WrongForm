@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
 import { readTenantPermissions, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, EventConsumers, PluginJobQueue, SqlExecutor, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
+import { selectPrintContent } from '@wrongform/renderer/print'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { startArchiveJobWorker } from '../exports/response-worker.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
@@ -12,6 +13,7 @@ import { submissionRevisionSchema } from '../submissions/metadata.js'
 import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
 import { currentTenantPermissions } from '../tenancy/tenant-management.js'
 import { buildAutomaticPrintInput } from './automatic-print.js'
+import { loadDocumentAssets, readDocumentImages } from './print-assets.js'
 import { loadDocumentPrintSource } from './print-model.js'
 import { publishDocumentOutput } from './publish-output.js'
 import { finalizeDocumentBytes, prepareDocumentModel } from './render-hooks.js'
@@ -95,15 +97,19 @@ export function createDocumentRenderJob({ database, kernel, storage }: {
           const provider = await resolveDocumentProvider(tx, kernel, tenantId)
           if (!provider || !storage) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
           const source = await loadDocumentPrintSource(tx, kernel, { ...record, tenantId })
-          return { record, scope, provider, ...source }
+          const selection = selectPrintContent(source.model)
+          const images = await readDocumentImages(tx, tenantId, record.submissionId, selection)
+          return { record, scope, provider, selection, images, ...source }
         })
         if (!prepared || !storage) return
-        const { record, scope, model, provider, fieldDefinitions } = prepared
+        const { record, scope, model, provider, fieldDefinitions, selection, images } = prepared
         const bytes = await kernel.requests.run(scope, async () => {
           const { submissionId, templateId, templateVersion, fileId } = record
           const updated = await prepareDocumentModel(kernel.hooks, model, { id: templateId, version: templateVersion }, scope)
           signal.throwIfAborted()
-          const rendered = await provider.render(buildAutomaticPrintInput(updated, fieldDefinitions), provider.configSchema.parse({}), signal)
+          const previews = await loadDocumentAssets(images, storage, signal)
+          const input = buildAutomaticPrintInput(updated, fieldDefinitions, { selection, ...previews })
+          const rendered = await provider.render(input, provider.configSchema.parse({}), signal)
           signal.throwIfAborted()
           return finalizeDocumentBytes(kernel.hooks, rendered, { id: documentId, submissionId, templateId, templateVersion, fileId }, scope)
         })

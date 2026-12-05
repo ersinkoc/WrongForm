@@ -81,6 +81,7 @@ interface PdfRendererDef {
 - Her alan tipi printer'ı `definePrint` ile kaydedilir. Printer yoksa tipin `export.cells` çıktısı metin olarak basılır.
 - Otomatik çıktı, yanıtın kilitli yayınındaki aynı tip ve sürümden skaler `export.cells` değerlerini alır. Hücreler kendi sırasında ayrı satırlara yazılır. Boş hücreler atlanır, `false` ve `0` korunur. Motorun çözdüğü seçim etiketleri önceliklidir. Bkz. [ADR 0487](../../adr/0487-document-export-cells.md).
 - Çekirdek printer'lar: metin (satır kırılımlı), seçim (seçilen etiket; `checkboxes` için tüm seçenekler işaret kutusuyla — ayar: `print.showAllOptions`), matrix tablo, tarih (form diline göre biçim), para (Intl), dosyalar (ad + boyut listesi; resimler küçük resim olarak gömülü), imza ve çizim (SVG/PNG gömülü), adres (ülke `printTemplate`), repeat (`display: 'table'` ise tablo, değilse numaralı bloklar), computed, display tipleri (başlık, paragraf, resim, callout).
+- Otomatik PDF'de yanıt ekleri ad ve yerelleştirilmiş boyutla görünür. PNG küçük resimleri yalnız etkin, baskıya açık ve hassas olarak işaretlenmemiş alanlarda gösterilir. Dosya kaydı aynı yanıtın temiz özel ekiyle, saklanan ad, boyut ve türle eşleşmelidir. Varlıkların bayt sınırları ve boyutları [ADR 0488](../../adr/0488-document-attachment-previews.md) ile tanımlanır.
 - CSS: `break-inside: avoid` (`keepTogether`), `break-before: page` (`pageBreakBefore`), tablo başlıklarının sayfa başında tekrarı (`thead { display: table-header-group }`), RTL'de `dir="rtl"`.
 - Tekrar tablosunda doğrudan çocuklar şema sırasıyla sütun olur. Bir satırda gizli veya devre dışı olan hücre boş kalır. Hiçbir satırda basılabilir içeriği olmayan sütunlar ve tamamen boş satırlar atlanır. `showEmpty` açıkken etkin boş alanlar da hücre olarak yer alır. İç içe gruplar kendi düzenini hücre içinde korur. Bkz. [ADR 0486](../../adr/0486-print-repeat-tables.md).
 - Header/footer: Chromium `headerTemplate`/`footerTemplate`; `{{ $page }}`/`{{ $pages }}` → `<span class="pageNumber">`/`<span class="totalPages">`; logo ve form başlığı varsayılan header; doğrulama QR'ı footer'da sağda (`print.showQr`).
@@ -309,7 +310,7 @@ type Binding =
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T03a, P4-T03b
+- Bağımlılık: P4-T02, P4-T03a, P4-T03b, P4-T03c
 - Referans: §2.3
 - Dosyalar: `packages/renderer/src/print/*`, `plugins/core-fields/src/print/*`, `plugins/core-display/src/print.tsx`, `plugins/locale-tr/src/print.tsx`
 - İş: yazdırma bileşenleri, grid, section, repeat tablo/blok, dosya ve imza gömme, boş alan politikası, sayfa kırılımları.
@@ -330,6 +331,14 @@ type Binding =
 - Dosyalar: belge işçisi, otomatik PDF girişi, `packages/renderer/src/print/*`, PostgreSQL işçi provası
 - Kabul kriterleri: Nesne biçimli alanın skaler hücreleri basılır. Hücre işlevine özgün yayın özellikleri ve yanıt dili verilir. Tekrarlardaki görünürlük, seçim etiketleri, boş alan ayarı ve hassas alan politikası korunur.
 - Doğrulama: PostgreSQL ve pg-boss provasında belge işçisi kilitli alan katkısının hücrelerini kullandı. HTML'de `false` ve `0` korundu. Ham nesne ve hassas alan çıktıdan çıkarıldı. Sandbox açık Chrome provasındaki A4 PDF, çekirdek biçimli metin ve adres alanlarını okunabilir satırlara dönüştürdü. `pnpm verify --maxWorkers=2` ile 2110 genel test ve 6 süre testi geçti.
+
+### P4-T03c — Yanıt eklerini ve PNG küçük resimlerini bas
+- [x] Durum
+- Bağımlılık: P4-T03b
+- Referans: §2.2–2.3, `03 §7`, `04 §7, §9`, ADR 0246, ADR 0477, ADR 0488
+- Dosyalar: `packages/renderer/src/print/*`, belge işçisi ve PostgreSQL işçi provası
+- Kabul kriterleri: Görünür ekler ad ve boyut taşır. Aynı yanıtın doğrulanmış PNG dosyası çevrimdışı küçük resim olarak PDF'e girer. Gizli, hassas, temiz olmayan, süresi dolan veya başka yanıta ait dosya baytları paylaşılmaz. Aşırı büyük ve desteklenmeyen görüntüler ad ve boyutla basılır.
+- Doğrulama: PostgreSQL ve pg-boss provasında depodan yalnız aynı yanıtın temiz ve geçerli PNG eki okundu. Alan seçimi, bütünlük ve görüntü sınırları birim testlerinde doğrulandı. Çevrimdışı Chromium ile üretilen A4 belgede 480 × 268 piksel PNG gömüldü ve ek boyutları Türkçe göründü. `pnpm verify --maxWorkers=2` ile 2113 genel test ve 6 süre testi geçti.
 
 ### P4-T04 — Header/footer, sayfa numarası, QR, RTL
 - [ ] Durum

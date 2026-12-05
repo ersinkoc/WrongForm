@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, HookPipeline, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
   createTenantAuthenticator, registerDocumentRenderRequests, startDocumentRenderWorker } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -104,21 +104,42 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
     const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
     const versionId = newId('fv')
     const submissionId = newId('sub')
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
+    const attachment = (name: string, mime = 'image/png') => ({ fileId: newId('fil'), name, mime, size: png.length })
+    const photo = attachment('Görsel.png')
+    const sensitive = attachment('Gizli imza.png')
+    const unrelated = attachment('Başka yanıt.png')
+    const pending = attachment('Taranıyor.png')
+    const expired = attachment('Süresi doldu.png')
+    const text = attachment('Açıklama.txt', 'text/plain')
+    const storageKey = (fileId: string) => `t/${tenantId}/2026/03/${fileId}`
     const base = emptySchema('tr')
-    const schema = { ...base, pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02'] }], nodes: {
+    const schema = { ...base, pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04'] }], nodes: {
       nd_01: { id: 'nd_01', kind: 'field', type: 'fixture-print/details', typeVersion: 1, props: { prefix: 'Başvuru' },
         key: 'details', label: { tr: 'Ayrıntı' }, layout: { span: 12 } },
       nd_02: { id: 'nd_02', kind: 'field', type: 'fixture-print/details', typeVersion: 1, props: { prefix: 'Hassas' },
         key: 'secret', sensitive: true, layout: { span: 12 } },
+      nd_03: { id: 'nd_03', kind: 'field', type: 'core-fields/file', typeVersion: 1, props: {},
+        key: 'attachments', label: { tr: 'Ekler' }, layout: { span: 12 } },
+      nd_04: { id: 'nd_04', kind: 'field', type: 'core-fields/file', typeVersion: 1, props: {},
+        key: 'sensitive_attachment', sensitive: true, layout: { span: 12 } },
     } }
-    const values = { details: { title: '<Tasarım>', privateMetadata: 'Dahili işaret' }, secret: { title: 'Gizli yanıt' } }
+    const values = { details: { title: '<Tasarım>', privateMetadata: 'Dahili işaret' }, secret: { title: 'Gizli yanıt' },
+      attachments: [photo, unrelated, pending, expired, text], sensitive_attachment: [sensitive] }
     await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
-      VALUES ($1,$2,$3,1,$4,'fixture','{"fixture-print":"1.0.0"}',0,'fixture')`, [versionId, tenantId, formId, schema])
+      VALUES ($1,$2,$3,1,$4,'fixture','{"fixture-print":"1.0.0","core-fields":"1.0.0"}',0,'fixture')`, [versionId, tenantId, formId, schema])
     await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
       VALUES ($1,$2,$3,$4,1,$5,'{"locale":"tr"}')`, [submissionId, tenantId, formId, versionId, values])
     await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
-      VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf'), ('fixture-print','1.0.0','core','{}','installed','fixture-fields')`)
-    await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true), ($1,'fixture-print',true)", [tenantId])
+      VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf'), ('fixture-print','1.0.0','core','{}','installed','fixture-fields'),
+        ('core-fields','1.0.0','core','{}','installed','fixture-core-fields')`)
+    await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true), ($1,'fixture-print',true), ($1,'core-fields',true)", [tenantId])
+    for (const file of [photo, sensitive, unrelated, pending, expired, text]) {
+      await pool.query(`INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id, expires_at)
+        VALUES ($1,$2,'local',$3,$4,$5,$6,$7,$8,'submission',$9,$10)`, [file.fileId, tenantId, storageKey(file.fileId), file.name,
+        file.mime, file.size, createHash('sha256').update(png).digest('hex'), file === pending ? 'quarantined' : 'clean',
+        file === unrelated ? newId('sub') : submissionId, file === expired ? new Date(0) : null])
+    }
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-document-job-'))
     const realKernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
     const queue = new PostgresJobQueue(url, () => {})
@@ -126,8 +147,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
     try {
       const owner = { id: 'fixture-print', trust: 'core' } as const
       const hooks = new HookPipeline(id => new Set(id === tenantId ? [owner.id] : []), { warn() {}, error() {} })
-      const kernel = { ...realKernel, hooks, isCurrentPlugin: (plugin: string, candidate: string | null) =>
-        (plugin === 'pdf-chromium' && candidate === 'fixture-pdf') || (plugin === 'fixture-print' && candidate === 'fixture-fields') }
+      const candidates = new Map([['pdf-chromium', 'fixture-pdf'], ['fixture-print', 'fixture-fields'], ['core-fields', 'fixture-core-fields']])
+      const kernel = { ...realKernel, hooks, isCurrentPlugin: (plugin: string, candidate: string | null) => candidates.get(plugin) === candidate }
       const details = v.object({ title: v.string() })
       const props = v.strictObject({ prefix: v.string() })
       const cells = vi.fn((value: unknown, settings: unknown, locale: string) =>
@@ -135,6 +156,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const field = { name: 'details', kind: 'field', version: 1, exprType: 'record',
         propsSchema: props, valueSchema: () => details, export: { cells } }
       kernel.registries.fields.registerForReload('fixture-print', field)
+      const fileField = { name: 'file', kind: 'field', version: 1, exprType: { kind: 'list', item: 'file' },
+        propsSchema: v.strictObject({}), valueSchema: () => v.array(fileRefSchema) }
+      kernel.registries.fields.registerForReload('core-fields', fileField)
       const pdf = Buffer.from('%PDF-1.7\nSynthetic fixture\n%%EOF\n')
       const processedPdf = Buffer.from('%PDF-1.7\nSynthetic fixture with a post-render mark\n%%EOF\n')
       const expectedHash = createHash('sha256').update(processedPdf).digest('hex')
@@ -153,6 +177,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render })
       const publicUrl = 'https://document-job.example.test'
       const storage = { name: 'local', driver: createLocalStorage(directory) }
+      for (const file of [photo, sensitive, unrelated, pending, expired, text]) {
+        await storage.driver.put(storageKey(file.fileId), new Response(png).body ?? expect.unreachable(), { size: file.size, mime: file.mime })
+      }
+      const assetReads = vi.spyOn(storage.driver, 'get')
       const sessions = createIdentitySessions(database, { masterKey })
       const authorization = kernel.authorization ?? expect.unreachable('Missing authorization')
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
@@ -193,10 +221,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       await expect.poll(() => readStatus(status), { timeout: 6000 }).toBe('ready')
       expect(render).toHaveBeenCalledOnce()
       expect(render.mock.calls[0]?.[0]).toMatchObject({ orientation: 'landscape' })
-      const { html } = v.object({ html: v.string() }).parse(render.mock.calls[0]?.[0])
+      const { html, assets } = v.object({ html: v.string(), assets: v.record(v.unknown()) }).parse(render.mock.calls[0]?.[0])
       expect(html).toContain('<dd>Başvuru (tr) &lt;Tasarım&gt;\nHayır\n0</dd>')
       expect(html).not.toMatch(/Dahili işaret|Gizli yanıt/u)
       expect(cells).toHaveBeenCalledExactlyOnceWith(values.details, { prefix: 'Başvuru' }, 'tr')
+      const imagePath = `attachments/${photo.fileId}.png`
+      expect(html).toContain(`src="${imagePath}"`)
+      expect(html).toContain('Açıklama.txt')
+      expect(html).toContain(`${photo.size} bayt`)
+      expect(html).not.toContain('Gizli imza.png')
+      expect(assets).toEqual({ [imagePath]: new Uint8Array(png) })
+      expect(assetReads).toHaveBeenCalledExactlyOnceWith(storageKey(photo.fileId))
       expect(inactiveHook).not.toHaveBeenCalled()
       const signed = v.object({ url: v.string() }).parse(await (await get(`/api/v1/documents/${first.id}/url`)).json())
       expect(Buffer.from(await (await get(signed.url)).arrayBuffer())).toEqual(processedPdf)
