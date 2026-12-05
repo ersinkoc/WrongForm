@@ -37,6 +37,26 @@ export async function readDocumentImages(tx: SqlExecutor, tenantId: string, subm
   })
 }
 
+export async function readPublishedDocumentImages(tx: SqlExecutor, tenantId: string,
+  { formId, versionId, workspaceId }: { readonly formId: string; readonly versionId: string; readonly workspaceId: string }, fileIds: readonly string[]) {
+  const ids = [...new Set(fileIds.filter(id => respondentFileIdSchema.safeParse(id).success))]
+  if (!ids.length) return []
+  const rows = await tx.query(`SELECT f.id AS "fileId", f.name, f.mime, f.size::float8 AS size, f.adapter, f.storage_key AS "storageKey", f.sha256
+    FROM core.form_version_media m JOIN core.files f ON f.tenant_id = m.tenant_id AND f.id = m.file_id
+    WHERE m.tenant_id = $1 AND m.form_id = $2 AND m.version_id = $3 AND f.media_workspace_id = $4 AND m.file_id = ANY($5::text[])
+      AND f.owner_type = 'form_media' AND f.status = 'clean' AND f.sha256 IS NOT NULL AND f.size BETWEEN 1 AND $6
+      AND f.mime = ANY($7::text[]) AND (f.expires_at IS NULL OR f.expires_at > transaction_timestamp())`,
+  [tenantId, formId, versionId, workspaceId, ids, maxImageBytes, printImageMimes])
+  const found = new Map(rows.map(row => {
+    const image = imageRecord.parse(row)
+    return [image.fileId, image]
+  }))
+  return ids.flatMap(id => {
+    const image = found.get(id)
+    return image ? [image] : []
+  })
+}
+
 export async function loadDocumentAssets(images: readonly ImageRecord[], storage: UploadStorageSelection, signal: AbortSignal) {
   const paths = new Map<string, string>()
   const assets: Record<string, Uint8Array> = {}

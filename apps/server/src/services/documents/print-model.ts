@@ -66,7 +66,7 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
     submission: { id: row.id, number: row.number, status: row.status, statusLabel: (label && resolveText(label, locale, defaultLocale)) || row.status, createdAt },
     schema, values: row.values, state, options: { paper, orientation, marginsMm, showEmpty },
   }
-  return { model, fieldDefinitions: enabledFields(kernel.registries, enabled) }
+  return { model, fieldDefinitions: enabledFields(kernel.registries, enabled), publication: { formId: row.formId, versionId: row.versionId, workspaceId } }
 }
 
 export async function loadDocumentPrintModel(...args: Parameters<typeof loadDocumentPrintSource>): Promise<PrintModel> {

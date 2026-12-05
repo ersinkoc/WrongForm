@@ -1,6 +1,6 @@
 import { resolveText } from '@wrongform/plugin-sdk/client'
 import type { DisplayPrintBlock } from '@wrongform/plugin-sdk/client'
-import type { CalloutProps, HeadingProps, ParagraphProps } from './fields.js'
+import type { CalloutProps, HeadingProps, ImageProps, ParagraphProps } from './fields.js'
 import { paragraphParts } from './paragraph.js'
 
 export function printHeading(props: HeadingProps, locale: string, defaultLocale: string): DisplayPrintBlock | undefined {
@@ -20,3 +20,7 @@ export function printCallout(props: CalloutProps, locale: string, defaultLocale:
 }
 
 export function printDivider(): DisplayPrintBlock { return { kind: 'divider' } }
+
+export function printImage({ fileId, alt, align }: ImageProps, locale: string, defaultLocale: string): DisplayPrintBlock | undefined {
+  if (fileId) return { kind: 'image', fileId, alt: resolveText(alt, locale, defaultLocale), align }
+}

@@ -116,10 +116,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
     const expired = attachment('Süresi doldu.png')
     const text = attachment('Açıklama.txt', 'text/plain')
     const files = [photo, secondPhoto, mismatch, sensitive, unrelated, pending, expired, text]
+    const cover = attachment('Kapak.png')
+    const nextVersion = attachment('Sonraki yayın.png')
+    const otherWorkspace = attachment('Başka çalışma alanı.png')
+    const hiddenCover = attachment('Gizli kapak.png')
+    const media = [cover, nextVersion, otherWorkspace, hiddenCover]
+    const newerVersionId = newId('fv')
+    const foreignWorkspaceId = newId('ws')
+    const [workspace] = await pool.query('SELECT workspace_id AS id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+    const workspaceId = v.string().parse(workspace?.id)
+    await pool.query(`INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1,$2,'Isolated fixture')`, [foreignWorkspaceId, tenantId])
     const bytesFor = (fileId: string) => fileId === secondPhoto.fileId ? webp : png
     const storageKey = (fileId: string) => `t/${tenantId}/2026/03/${fileId}`
     const base = emptySchema('tr')
-    const schema = { ...base, pages: [{ id: 'pg_01', children: ['nd_05', 'nd_01', 'nd_02', 'nd_03', 'nd_04'] }], nodes: {
+    const imageBlock = (id: string, fileId: string, alt: string) => ({ id, kind: 'display', type: 'fixture-print/image',
+      typeVersion: 1, props: { fileId, alt, align: 'end' }, layout: { span: 12 } })
+    const schema = { ...base, pages: [{ id: 'pg_01', children: ['nd_06', 'nd_05', 'nd_01', 'nd_02', 'nd_03', 'nd_04', 'nd_07', 'nd_08', 'nd_09', 'nd_10'] }], nodes: {
       nd_01: { id: 'nd_01', kind: 'field', type: 'fixture-print/details', typeVersion: 1, props: { prefix: 'Başvuru' },
         key: 'details', label: { tr: 'Ayrıntı' }, layout: { span: 12 } },
       nd_02: { id: 'nd_02', kind: 'field', type: 'fixture-print/details', typeVersion: 1, props: { prefix: 'Hassas' },
@@ -129,11 +141,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       nd_04: { id: 'nd_04', kind: 'field', type: 'core-fields/file', typeVersion: 1, props: {},
         key: 'sensitive_attachment', sensitive: true, layout: { span: 12 } },
       nd_05: { id: 'nd_05', kind: 'display', type: 'fixture-print/note', typeVersion: 1, props: { text: 'İnceleme notu' }, layout: { span: 12 } },
+      nd_06: imageBlock('nd_06', cover.fileId, 'Kapak & giriş'),
+      nd_07: imageBlock('nd_07', nextVersion.fileId, 'Sonraki yayın için alternatif'),
+      nd_08: imageBlock('nd_08', otherWorkspace.fileId, 'Çalışma alanı için alternatif'),
+      nd_09: { ...imageBlock('nd_09', hiddenCover.fileId, 'Gizli görsel açıklaması'), print: { hidden: true } },
+      nd_10: imageBlock('nd_10', photo.fileId, 'Ek için alternatif'),
     } }
     const values = { details: { title: '<Tasarım>', privateMetadata: 'Dahili işaret' }, secret: { title: 'Gizli yanıt' },
-      attachments: [photo, secondPhoto, mismatch, unrelated, pending, expired, text], sensitive_attachment: [sensitive] }
+      attachments: [photo, secondPhoto, mismatch, unrelated, pending, expired, text, cover], sensitive_attachment: [sensitive] }
     await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($1,$2,$3,1,$4,'fixture','{"fixture-print":"1.0.0","core-fields":"1.0.0"}',0,'fixture')`, [versionId, tenantId, formId, schema])
+    await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,2,$4,'fixture-next','{}',0,'fixture')`, [newerVersionId, tenantId, formId, base])
     await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
       VALUES ($1,$2,$3,$4,1,$5,'{"locale":"tr"}')`, [submissionId, tenantId, formId, versionId, values])
     await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
@@ -146,6 +165,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
         file === mismatch ? 'image/png' : file.mime, file.size, createHash('sha256').update(bytesFor(file.fileId)).digest('hex'),
         file === pending ? 'quarantined' : 'clean',
         file === unrelated ? newId('sub') : submissionId, file === expired ? new Date(0) : null])
+    }
+    for (const file of media) {
+      await pool.query(`INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id, media_workspace_id)
+        VALUES ($1,$2,'local',$3,$4,$5,$6,$7,'clean','form_media',$8,$8)`, [file.fileId, tenantId, storageKey(file.fileId), file.name,
+        file.mime, file.size, createHash('sha256').update(png).digest('hex'), file === otherWorkspace ? foreignWorkspaceId : workspaceId])
+    }
+    for (const file of [...media, photo]) {
+      await pool.query(`INSERT INTO core.form_version_media (tenant_id, form_id, version_id, file_id) VALUES ($1,$2,$3,$4)`,
+        [tenantId, formId, file === nextVersion ? newerVersionId : versionId, file.fileId])
     }
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-document-job-'))
     const realKernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
@@ -167,6 +195,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const note = { name: 'note', kind: 'display', version: 1, exprType: 'record', propsSchema: noteProps,
         displayPrint: ({ text }: v.infer<typeof noteProps>) => ({ kind: 'callout', tone: 'info', text }) }
       kernel.registries.fields.registerForReload('fixture-print', note)
+      const imageProps = v.strictObject({ fileId: v.string(), alt: v.string(), align: v.literal('end') })
+      const image = { name: 'image', kind: 'display', version: 1, exprType: 'record', propsSchema: imageProps,
+        displayPrint: (props: v.infer<typeof imageProps>) => ({ kind: 'image', ...props }) }
+      kernel.registries.fields.registerForReload('fixture-print', image)
       const fileField = { name: 'file', kind: 'field', version: 1, exprType: { kind: 'list', item: 'file' },
         propsSchema: v.strictObject({}), valueSchema: () => v.array(fileRefSchema) }
       kernel.registries.fields.registerForReload('core-fields', fileField)
@@ -188,7 +220,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render })
       const publicUrl = 'https://document-job.example.test'
       const storage = { name: 'local', driver: createLocalStorage(directory) }
-      for (const file of files) {
+      for (const file of [...files, ...media]) {
         await storage.driver.put(storageKey(file.fileId), new Response(bytesFor(file.fileId)).body ?? expect.unreachable(), { size: file.size, mime: file.mime })
       }
       const assetReads = vi.spyOn(storage.driver, 'get')
@@ -241,14 +273,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       expect(cells).toHaveBeenCalledExactlyOnceWith(values.details, { prefix: 'Başvuru' }, 'tr')
       const imagePath = `attachments/${photo.fileId}.png`
       const webpPath = `attachments/${secondPhoto.fileId}.webp`
+      const coverPath = `attachments/${cover.fileId}.png`
+      expect(html).toContain(`<figure data-align="end"><img src="${coverPath}" alt="Kapak &amp; giriş"/></figure>`)
+      expect(html.match(new RegExp(`src="${coverPath}"`, 'gu'))).toHaveLength(1)
+      expect(html.match(new RegExp(`src="${imagePath}"`, 'gu'))).toHaveLength(1)
+      expect(html).toContain('Sonraki yayın için alternatif')
+      expect(html).toContain('Çalışma alanı için alternatif')
+      expect(html).toContain('Ek için alternatif')
+      expect(html).not.toContain('Gizli görsel açıklaması')
       expect(html).toContain(`src="${imagePath}"`)
       expect(html).toContain(`src="${webpPath}"`)
       expect(html).toContain(mismatch.name)
       expect(html).toContain('Açıklama.txt')
       expect(html).toContain(`${photo.size} bayt`)
       expect(html).not.toContain('Gizli imza.png')
-      expect(assets).toEqual({ [imagePath]: new Uint8Array(png), [webpPath]: new Uint8Array(webp) })
-      expect(assetReads.mock.calls).toEqual([[storageKey(photo.fileId)], [storageKey(secondPhoto.fileId)]])
+      expect(assets).toEqual({ [coverPath]: new Uint8Array(png), [imagePath]: new Uint8Array(png), [webpPath]: new Uint8Array(webp) })
+      expect(assetReads.mock.calls).toEqual([[storageKey(cover.fileId)], [storageKey(photo.fileId)], [storageKey(secondPhoto.fileId)]])
       expect(inactiveHook).not.toHaveBeenCalled()
       const signed = v.object({ url: v.string() }).parse(await (await get(`/api/v1/documents/${first.id}/url`)).json())
       expect(Buffer.from(await (await get(signed.url)).arrayBuffer())).toEqual(processedPdf)

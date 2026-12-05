@@ -1,8 +1,8 @@
 import { v } from '@oxog/vld'
-import type { FieldNode, Node } from '@wrongform/builder-core'
+import type { FieldNode, NodeId } from '@wrongform/builder-core'
 import { displayPrintBlockSchema } from '@wrongform/kernel'
 import type { PrintModel } from '@wrongform/kernel'
-import { AutomaticPrint } from '@wrongform/renderer/print'
+import { AutomaticPrint, selectPrintContent } from '@wrongform/renderer/print'
 import type { PrintSelection } from '@wrongform/renderer/print'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -14,10 +14,29 @@ const cellFormatter = v.object({
 const scalarCells = v.array(v.union([v.string(), v.number(), v.boolean(), v.null()]))
 const displayFormatter = v.custom<(props: unknown, locale: string, defaultLocale: string) => unknown>(value => typeof value === 'function')
 const displayBlock = displayPrintBlockSchema.optional()
+type DisplayBlock = v.infer<typeof displayPrintBlockSchema>
+type FieldDefinitions = Readonly<ReturnType<typeof enabledFields>>
 
-export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Readonly<ReturnType<typeof enabledFields>> = [],
-  attachmentPreviews?: { readonly selection: PrintSelection; readonly paths: ReadonlyMap<string, string>;
-    readonly assets: Readonly<Record<string, Uint8Array>> }) {
+export function resolveDocumentDisplayBlocks(model: PrintModel, selection: PrintSelection, fieldDefinitions: FieldDefinitions) {
+  const fields = new Map(fieldDefinitions.map(definition => [definition.entry.fullName, definition]))
+  const blocks = new Map<NodeId, DisplayBlock>()
+  for (const [id, node] of selection.displays) {
+    const definition = fields.get(node.type)
+    if (definition?.kind !== 'display' || definition.version !== node.typeVersion || !('displayPrint' in definition.entry)) continue
+    const formatter = displayFormatter.safeParse(definition.entry.displayPrint).data
+    if (!formatter) continue
+    const props = definition.propsSchema.safeParse(node.props)
+    if (!props.success) continue
+    const block = displayBlock.parse(formatter(props.data, model.form.locale, model.schema.settings.defaultLocale))
+    if (block) blocks.set(id, block)
+  }
+  return blocks
+}
+
+export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: FieldDefinitions = [],
+  previews?: { readonly selection: PrintSelection; readonly paths: ReadonlyMap<string, string>;
+    readonly assets: Readonly<Record<string, Uint8Array>>; readonly publishedPaths?: ReadonlyMap<string, string>;
+    readonly displayBlocks?: ReadonlyMap<NodeId, DisplayBlock> }) {
   const { paper, orientation, marginsMm } = model.options
   const fields = new Map(fieldDefinitions.map(definition => [definition.entry.fullName, definition]))
   function readFieldCells(node: FieldNode, value: unknown) {
@@ -28,17 +47,12 @@ export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Re
     const props = definition.propsSchema.safeParse(node.props)
     if (props.success) return scalarCells.parse(formatter.cells(value, props.data, model.form.locale))
   }
-  function readDisplayBlock(node: Extract<Node, { kind: 'display' }>) {
-    const definition = fields.get(node.type)
-    if (definition?.kind !== 'display' || definition.version !== node.typeVersion || !('displayPrint' in definition.entry)) return
-    const formatter = displayFormatter.safeParse(definition.entry.displayPrint).data
-    if (!formatter) return
-    const props = definition.propsSchema.safeParse(node.props)
-    if (props.success) return displayBlock.parse(formatter(props.data, model.form.locale, model.schema.settings.defaultLocale))
-  }
+  const selection = previews?.selection ?? selectPrintContent(model)
+  const blocks = previews?.displayBlocks ?? resolveDocumentDisplayBlocks(model, selection, fieldDefinitions)
   return {
-    html: '<!doctype html>' + renderToStaticMarkup(createElement(AutomaticPrint, { model, readFieldCells, readDisplayBlock,
-      ...(attachmentPreviews && { selection: attachmentPreviews.selection, assetPaths: attachmentPreviews.paths }) })),
-    assets: attachmentPreviews?.assets ?? {}, paper, orientation, marginsMm, metadataAt: model.submission.createdAt,
+    html: '<!doctype html>' + renderToStaticMarkup(createElement(AutomaticPrint, { model, selection, readFieldCells,
+      readDisplayBlock: node => blocks.get(node.id), ...(previews && { assetPaths: previews.paths }),
+      ...(previews?.publishedPaths && { publishedPaths: previews.publishedPaths }) })),
+    assets: previews?.assets ?? {}, paper, orientation, marginsMm, metadataAt: model.submission.createdAt,
   }
 }

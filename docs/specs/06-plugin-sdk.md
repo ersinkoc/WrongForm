@@ -148,7 +148,7 @@ interface BlockDef { name: string; label: Text; category: string; fragment: Bloc
 
 Paylaşılan tanım yardımcıları vld şemalarının props, değer ve parametre çıktı tiplerini taşır. `kind: 'field'` kaydı değer şemasını gerektirir. İfade fonksiyonu imzası ve alan doğrulama bağlamı engine'in public tiplerinden gelir. Veri kaynağı ve uzak validator çağrıları tenant, dil ve iptal sinyali alır.
 
-`kind: 'display'` alanının isteğe bağlı `displayPrint(props, locale, defaultLocale)` katkısı, otomatik PDF için doğrulanmış `DisplayPrintBlock` çıktısı verir. Katkı yayın özelliklerini alır. Düz metin, sınırlı paragraf parçaları, başlık seviyesi, not tonu ve ayırıcı çevrimdışı React yerleşiminde desteklenir. Bkz. [ADR 0490](../adr/0490-static-display-print-blocks.md).
+`kind: 'display'` alanının isteğe bağlı `displayPrint(props, locale, defaultLocale)` katkısı, otomatik PDF için doğrulanmış `DisplayPrintBlock` çıktısı verir. Katkı yayın özelliklerini alır. Düz metin, sınırlı paragraf parçaları, başlık seviyesi, not tonu, ayırıcı ve yayın görseli çevrimdışı React yerleşiminde desteklenir. Görsel bloğu opak dosya kimliği, alternatif metin ve mantıksal hizalama taşır. Bkz. [ADR 0490](../adr/0490-static-display-print-blocks.md) ve [ADR 0491](../adr/0491-published-media-in-pdf.md).
 
 İstemci girişi `kind: 'repeat'` katkıları için `repeatPropsSchema` sunar. Motor satır sayısını, satır içi kapsamı ve toplama yolunu yönetir.
 

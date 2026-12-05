@@ -44,6 +44,10 @@ const printStyle = `
   .print-display [data-tone="warning"] { background: #fbf3e4; border-inline-start-color: #926b31 }
   .print-display [data-tone="success"] { background: #e8f4ec; border-inline-start-color: #3e7655 }
   .print-display hr { margin: 1mm 0; border: 0; border-block-start: .22mm solid #c6d1de }
+  .print-display figure { margin: 0; display: flex; break-inside: avoid }
+  .print-display figure[data-align="center"] { justify-content: center }
+  .print-display figure[data-align="end"] { justify-content: flex-end }
+  .print-display figure img { max-inline-size: 100%; max-block-size: 70mm; object-fit: contain }
 `
 
 type PrintLabel = (input?: Text) => string
@@ -52,6 +56,7 @@ interface AutomaticPrintProps {
   readonly model: PrintModel
   readonly selection?: PrintSelection
   readonly assetPaths?: ReadonlyMap<string, string>
+  readonly publishedPaths?: ReadonlyMap<string, string>
   readonly readFieldCells?: (node: FieldNode, value: unknown) => readonly (string | number | boolean | null)[] | undefined
   readonly readDisplayBlock?: (node: DisplayNode) => DisplayPrintBlock | undefined
 }
@@ -138,7 +143,10 @@ function printItems(context: PrintContext, nodes: readonly PrintNode[]): PrintIt
     const style = groupStyle(node)
     if (entry.kind === 'display') {
       const block = context.readDisplayBlock?.(entry.node)
-      return block ? [{ id, name, style, kind: 'display', content: <div className="print-display"><PrintDisplayBlock block={block} /></div> }] : []
+      if (!block) return []
+      const source = block.kind === 'image' ? context.publishedPaths?.get(block.fileId) : undefined
+      if (block.kind === 'image' && !source && !block.alt.trim()) return []
+      return [{ id, name, style, kind: 'display', content: <div className="print-display"><PrintDisplayBlock block={block} source={source} /></div> }]
     }
     if (entry.kind === 'section') {
       const children = printItems(context, entry.children)

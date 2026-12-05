@@ -3,7 +3,7 @@ import { Fragment } from 'react'
 
 const headings = ['h1', 'h2', 'h3', 'h4'] as const
 
-export function PrintDisplayBlock({ block }: { readonly block: DisplayPrintBlock }) {
+export function PrintDisplayBlock({ block, source }: { readonly block: DisplayPrintBlock; readonly source: string | undefined }) {
   switch (block.kind) {
     case 'heading': {
       const Heading = headings[block.level - 1] ?? 'h2'
@@ -19,5 +19,7 @@ export function PrintDisplayBlock({ block }: { readonly block: DisplayPrintBlock
       return <aside role="note" data-tone={block.tone}>{block.text}</aside>
     case 'divider':
       return <hr />
+    case 'image':
+      return source ? <figure data-align={block.align}><img src={source} alt={block.alt} /></figure> : <p>{block.alt}</p>
   }
 }

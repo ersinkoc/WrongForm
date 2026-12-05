@@ -12,8 +12,8 @@ import { effectivePluginInstallations } from '../plugins/effective-installations
 import { submissionRevisionSchema } from '../submissions/metadata.js'
 import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
 import { currentTenantPermissions } from '../tenancy/tenant-management.js'
-import { buildAutomaticPrintInput } from './automatic-print.js'
-import { loadDocumentAssets, readDocumentImages } from './print-assets.js'
+import { buildAutomaticPrintInput, resolveDocumentDisplayBlocks } from './automatic-print.js'
+import { loadDocumentAssets, readDocumentImages, readPublishedDocumentImages } from './print-assets.js'
 import { loadDocumentPrintSource } from './print-model.js'
 import { publishDocumentOutput } from './publish-output.js'
 import { finalizeDocumentBytes, prepareDocumentModel } from './render-hooks.js'
@@ -102,13 +102,23 @@ export function createDocumentRenderJob({ database, kernel, storage }: {
           return { record, scope, provider, selection, images, ...source }
         })
         if (!prepared || !storage) return
-        const { record, scope, model, provider, fieldDefinitions, selection, images } = prepared
+        const { record, scope, model, provider, fieldDefinitions, selection, images, publication } = prepared
         const bytes = await kernel.requests.run(scope, async () => {
           const { submissionId, templateId, templateVersion, fileId } = record
           const updated = await prepareDocumentModel(kernel.hooks, model, { id: templateId, version: templateVersion }, scope)
           signal.throwIfAborted()
-          const previews = await loadDocumentAssets(images, storage, signal)
-          const input = buildAutomaticPrintInput(updated, fieldDefinitions, { selection, ...previews })
+          const displayBlocks = resolveDocumentDisplayBlocks(updated, selection, fieldDefinitions)
+          const mediaIds = [...displayBlocks.values()].flatMap(block => block.kind === 'image' ? [block.fileId] : [])
+          const published = mediaIds.length ? await database.withTenant(tenantId, tx => readPublishedDocumentImages(tx, tenantId, publication, mediaIds)) : []
+          const { paths, assets } = await loadDocumentAssets([...published, ...images], storage, signal)
+          function pathsFor(records: readonly { readonly fileId: string }[]) {
+            return new Map(records.flatMap(({ fileId }) => {
+              const path = paths.get(fileId)
+              return path ? [[fileId, path] as const] : []
+            }))
+          }
+          const input = buildAutomaticPrintInput(updated, fieldDefinitions, { selection, displayBlocks, assets,
+            paths: pathsFor(images), publishedPaths: pathsFor(published) })
           const rendered = await provider.render(input, provider.configSchema.parse({}), signal)
           signal.throwIfAborted()
           return finalizeDocumentBytes(kernel.hooks, rendered, { id: documentId, submissionId, templateId, templateVersion, fileId }, scope)
