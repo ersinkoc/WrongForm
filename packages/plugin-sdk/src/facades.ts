@@ -127,8 +127,6 @@ export interface DocumentsFacade {
   generate(submissionId: string, options?: { readonly templateId?: string }): Promise<{ readonly jobId: string }>
 }
 
-export const maxEmailPdfBytes = 8 * 1024 * 1024
-
 export interface NotifyMessage<Recipient = unknown> {
   readonly template: string
   readonly locale: string

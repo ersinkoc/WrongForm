@@ -301,7 +301,13 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       ...(secrets && { secrets }),
       ...(platformNotify && { platform: platformNotify }),
     })
-    registerSubmissionReceiptDelivery({ consumers, render: renderFormEmail, send: sendFormEmail })
+    const storage = configuredUploadStorage(config.storage, name => {
+      const pluginId = `storage-${name}`
+      if (kernel.plugins.status(pluginId)?.state !== 'ready'
+        || !config.plugins.some(plugin => plugin.id === pluginId && plugin.trust === 'core')) return
+      return kernel.registries.storage.get(`${pluginId}/${name}`)
+    })
+    registerSubmissionReceiptDelivery({ consumers, render: renderFormEmail, send: sendFormEmail, ...(storage && { storage }) })
     registerSubmissionCorrectionDelivery({ consumers, masterKey, publicUrl: config.publicUrl,
       render: renderFormEmail, send: sendFormEmail })
     registerTeamNotificationDelivery({
@@ -320,12 +326,6 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
 
     const rateLimiter = createRateLimiter(database, { secret: masterKey })
     const deliveries = new EventDeliveries(database, new EventProcessor(outbox, consumers), queue)
-    const storage = configuredUploadStorage(config.storage, name => {
-      const pluginId = `storage-${name}`
-      if (kernel.plugins.status(pluginId)?.state !== 'ready'
-        || !config.plugins.some(plugin => plugin.id === pluginId && plugin.trust === 'core')) return
-      return kernel.registries.storage.get(`${pluginId}/${name}`)
-    })
     const scan = configuredFileScan(kernel, config)
     if (scan && !storage) throw new WfError('validation.wrongform_antivirus', 'Private file storage is required for ClamAV scanning')
     registerFileScan({ consumers, ...(storage && { storage }), ...(scan && { scan }) })

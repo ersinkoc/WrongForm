@@ -5,6 +5,7 @@ import { maxRespondentSubmissionBytes, respondentSessionIdSchema, respondentSubm
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { queueRespondentReceiptDocument } from '../documents/receipt-render.js'
+import { receiptRecipient } from '../notify/receipt-recipient.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { locateRespondentSession, withLocatedRespondentSession } from '../respondent/session-access.js'
 import { idempotencyKey, readTenantCreationResult, replayCreation } from '../tenancy/creation-requests.js'
@@ -67,7 +68,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
       const prior = await readTenantCreationResult(tx, scope, key, replayInput, storedSubmissionReceiptSchema)
       if (!prior || prior.receiptPdf || !documentsAvailable || prior.confirmation.kind !== 'message' || !prior.confirmation.showPdfDownload) return prior
       const [job] = await tx.query(`SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2
-        AND requested_by = $3 AND requested_by_kind = 'respondent'`, [proof.tenantId, prior.submissionId, id])
+        AND requested_by = $3 AND requested_by_kind = 'respondent' AND receipt_public`, [proof.tenantId, prior.submissionId, id])
       return job ? { ...prior, receiptPdf: true as const } : prior
     }
     const prepared = await withLocatedRespondentSession(database, proof, now, async (tx, respondent, linkAtLimit) => {
@@ -96,9 +97,15 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
         const saved = await write(tx, respondent, { values: result.values, elapsedMs: result.elapsedMs, now: commitTime, ...(device && { device }) })
         const confirmation = resolveSubmissionConfirmation({ respondent, registries: kernel.registries,
           enabled: current.enabled, timezone: current.timezone, saved, publicUrl, values: result.values, restoreContributions: result.restoreContributions })
-        const receiptPdf = documentsAvailable && confirmation.kind === 'message' && confirmation.showPdfDownload
-          && await queueRespondentReceiptDocument({ tx, kernel, respondent, submissionId: saved.id, now: commitTime })
-        return { submissionId: saved.id, number: saved.number, confirmation, editable: saved.editable, ...(receiptPdf && { receiptPdf: true as const }) }
+        const publicDownload = confirmation.kind === 'message' && confirmation.showPdfDownload
+        const recipient = documentsAvailable && receiptRecipient(respondent.form.schema, result.values, saved.respondentEmail, respondent.verified.email)
+        const emailEventId = recipient && recipient.verified && recipient.settings.includePdf ? saved.eventId : undefined
+        const queued = documentsAvailable && (publicDownload || emailEventId !== undefined) && await queueRespondentReceiptDocument({
+          tx, kernel, respondent, submissionId: saved.id, now: commitTime,
+          purpose: { publicDownload, ...(emailEventId && { emailEventId }) },
+        })
+        return { submissionId: saved.id, number: saved.number, confirmation, editable: saved.editable,
+          ...(queued && publicDownload && { receiptPdf: true as const }) }
       })
     }, key !== null)
     return receiptResponse(receipt)

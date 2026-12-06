@@ -10,7 +10,12 @@ const receiptSource = v.strictObject({
   templatePdfa: v.boolean().nullable().catch(null), tenantPdfa: v.boolean().catch(false),
 })
 
-export async function requireReceiptDocumentSource(tx: SqlExecutor, tenantId: string, sessionId: string, submissionId: string, now: Date) {
+export interface ReceiptPurpose {
+  readonly publicDownload: boolean
+  readonly emailEventId?: string
+}
+
+export async function requireReceiptDocumentSource(tx: SqlExecutor, tenantId: string, sessionId: string, submissionId: string, now: Date, purpose: ReceiptPurpose) {
   const [stored] = await tx.query(`
     SELECT f.id AS "formId", w.id AS "workspaceId", s.revision::text AS revision,
       fv.schema #>> '{settings,defaultLocale}' AS "formLocale", fv.schema #>> '{print,defaultTemplateId}' AS "defaultTemplateId",
@@ -23,10 +28,12 @@ export async function requireReceiptDocumentSource(tx: SqlExecutor, tenantId: st
     JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
     JOIN core.tenants t ON t.id = s.tenant_id AND t.status = 'active'
     WHERE s.tenant_id = $1 AND s.id = $2 AND s.session_id = $3 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
-      AND (jsonb_path_exists(fv.schema, '$.submit.confirmation ? (@.kind == "message" && @.showPdfDownload == true)')
-        OR jsonb_path_exists(fv.schema, '$.submit.rules[*].confirmation ? (@.kind == "message" && @.showPdfDownload == true)'))
+      AND (($5::boolean AND (jsonb_path_exists(fv.schema, '$.submit.confirmation ? (@.kind == "message" && @.showPdfDownload == true)')
+        OR jsonb_path_exists(fv.schema, '$.submit.rules[*].confirmation ? (@.kind == "message" && @.showPdfDownload == true)')))
+        OR ($6::boolean AND fv.schema #> '{settings,notifications,respondentReceipt,enabled}' = 'true'::jsonb
+          AND fv.schema #> '{settings,notifications,respondentReceipt,includePdf}' = 'true'::jsonb))
     FOR SHARE OF s, r, f, w, t
-  `, [tenantId, submissionId, sessionId, now])
+  `, [tenantId, submissionId, sessionId, now, purpose.publicDownload, purpose.emailEventId !== undefined])
   if (!stored) throw new WfError('submissions.not_found', 'The response receipt was not found')
   return receiptSource.parse(stored)
 }

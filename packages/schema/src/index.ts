@@ -17,3 +17,4 @@ export { latestSubmissionNumberSchema, responseNoticeSchema } from './response-n
 export * from './privacy.js'
 export * from './display-print.js'
 export * from './field-print.js'
+export { maxEmailPdfBytes } from './notifications.js'

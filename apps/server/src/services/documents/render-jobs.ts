@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { v } from '@oxog/vld'
 import { responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
-import { readTenantPermissions, resolveInstallationPublicUrl, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
+import { eventEnvelopeSchema, readTenantPermissions, resolveInstallationPublicUrl, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, EventConsumers, PluginJobQueue, SqlExecutor, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { startArchiveJobWorker } from '../exports/response-worker.js'
@@ -33,6 +33,7 @@ type Job = v.infer<typeof jobPayload>
 const requestRow = v.strictObject({
   submissionId: submissionIdSchema, workspaceId: v.string(), revision: submissionRevisionSchema, templateId: v.string(),
   templateVersion: v.number().int().positive(), fileId: v.string(), requestedAt: v.date(), locale: v.string(), pdfa: v.boolean(),
+  receiptPublic: v.boolean(), receiptEmailEventId: v.string().nullable(),
   actor: v.strictObject({ id: v.string(), kind: v.enum(['user', 'apiKey', 'respondent']) }),
 })
 type RequestRow = v.infer<typeof requestRow>
@@ -75,7 +76,9 @@ async function workerScope(database: DatabasePools, tx: SqlExecutor, { tenantId,
   const { kind, id } = record.actor
   const origin = { tenantId, locale: record.locale, requestId: documentId, now: new Date() }
   if (kind === 'respondent') {
-    const source = await requireReceiptDocumentSource(tx, tenantId, id, record.submissionId, origin.now)
+    const source = await requireReceiptDocumentSource(tx, tenantId, id, record.submissionId, origin.now, {
+      publicDownload: record.receiptPublic, ...(record.receiptEmailEventId !== null && { emailEventId: record.receiptEmailEventId }),
+    })
     requireRequestedRevision(record, source)
     return { ...origin, actor: { kind, id }, permissions: { tenant: new Set<string>(), workspaces: new Map<string, ReadonlySet<string>>() } }
   }
@@ -101,8 +104,24 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
   const baseUrl = new URL(publicUrl)
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Documents require a transactional outbox')
   const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found', 'hook.invalid_result', 'validation.document_template'])
-  const fail = ({ tenantId, documentId }: Job) => database.withTenant(tenantId, tx => tx.query(`UPDATE core.document_render_jobs
-    SET status = 'failed', completed_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2 AND status = 'queued'`, [tenantId, documentId]))
+  const receiptMail = v.strictObject({ submissionId: submissionIdSchema, eventId: v.string().nullable() })
+  const sendReceiptRequest = async (tx: SqlExecutor, { tenantId, documentId }: Job, submissionId: string, eventId: string | null) => {
+    if (!eventId) return
+    const [stored] = await tx.query(`SELECT payload FROM core.outbox WHERE tenant_id = $1 AND id = $2
+      AND type = 'submission.created' AND payload#>>'{subject,id}' = $3`, [tenantId, eventId, submissionId])
+    if (!stored) return
+    const cause = eventEnvelopeSchema.parse(stored.payload)
+    const origin = { tenantId, actor: { kind: 'system' } as const, now: new Date(), requestId: documentId }
+    await outbox.bind(tx, origin, cause).emit('core.notify_receipt_pdf_requested', { documentId }, { subject: { type: 'submission', id: submissionId } })
+  }
+  const fail = (job: Job) => database.withTenant(job.tenantId, async tx => {
+    const [updated] = await tx.query(`UPDATE core.document_render_jobs SET status = 'failed', completed_at = clock_timestamp()
+      WHERE tenant_id = $1 AND id = $2 AND status = 'queued' RETURNING submission_id AS "submissionId", receipt_email_event_id AS "eventId"`,
+    [job.tenantId, job.documentId])
+    if (!updated) return
+    const request = receiptMail.parse(updated)
+    await sendReceiptRequest(tx, job, request.submissionId, request.eventId)
+  })
   return {
     async handle(data: unknown, signal: AbortSignal) {
       const job = jobPayload.parse(data)
@@ -112,6 +131,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
         const prepared = await database.withTenant(tenantId, async tx => {
           const [row] = await tx.query(`SELECT submission_id AS "submissionId", workspace_id AS "workspaceId", revision,
             template_id AS "templateId", template_version AS "templateVersion", file_id AS "fileId", requested_at AS "requestedAt", locale, pdfa,
+            receipt_public AS "receiptPublic", receipt_email_event_id AS "receiptEmailEventId",
             jsonb_build_object('id', requested_by, 'kind', requested_by_kind) AS actor
             FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2 AND status = 'queued'`, [tenantId, documentId])
           if (!row) return
@@ -192,6 +212,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
           await publishDocumentOutput(tx, storage, { ...record, tenantId, documentId, ...(verification && { verifyCode: verification }) }, bytes, signal)
           await tx.query("UPDATE core.document_render_jobs SET status = 'ready', completed_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2",
             [tenantId, documentId])
+          await sendReceiptRequest(tx, job, record.submissionId, record.receiptEmailEventId)
         })
       } catch (error) {
         if (signal.aborted || !(error instanceof WfError) || !terminal.has(error.code)) throw error

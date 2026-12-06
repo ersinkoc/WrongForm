@@ -2,8 +2,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createDocumentRenderJob, createLocalStorage, createHttpApp, createRespondentReceiptDocumentRoutes, createRespondentDraftRoute, createRespondentSubmitRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
+import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, EventProcessor, newId, runCoreMigrations } from '@wrongform/kernel'
+import {
+  createDocumentRenderJob, createFormEmailRenderer, createLocalStorage, createHttpApp,
+  createRespondentReceiptDocumentRoutes, createRespondentDraftRoute, createRespondentSubmitRoute,
+  identifyAccessLink, registerSubmissionReceiptDelivery, startRespondentSession,
+} from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -25,15 +29,23 @@ function requestBody(values: Readonly<Record<string, unknown>>, visitedPages: re
   return { values, visitedPages, clientDurationMs: 1, ...(honeypot !== undefined && { honeypot }) }
 }
 
-async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: number, maxSubmissions: number | null, printReceipt = false,
-  receiptStorage?: Parameters<typeof createRespondentReceiptDocumentRoutes>[0]['storage']) {
+async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: number, maxSubmissions: number | null, {
+  printReceipt = false, mailReceipt = false, receiptStorage,
+}: {
+  readonly printReceipt?: boolean
+  readonly mailReceipt?: boolean
+  readonly receiptStorage?: Parameters<typeof createRespondentReceiptDocumentRoutes>[0]['storage']
+} = {}) {
   await runCoreMigrations(pool)
   const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
   const base = emptySchema('en')
   const ids = Array.from({ length: count }, () => newId('nd'))
   const schema = {
     ...base,
-    settings: { ...base.settings, locales: ['en', 'tr'], saveAndResume: { ...base.settings.saveAndResume, enabled: true } },
+    settings: {
+      ...base.settings, locales: ['en', 'tr'], saveAndResume: { ...base.settings.saveAndResume, enabled: true },
+      ...(mailReceipt && { notifications: { respondentReceipt: { enabled: true, includeAnswers: false, includePdf: true } } }),
+    },
     pages: base.pages.map(page => ({ ...page, children: ids })),
     nodes: Object.fromEntries(ids.map((id, index) => [id, {
       id, kind: 'field', type: pluginId + '/text', key: 'answer_' + index, typeVersion: 1, props: {},
@@ -67,7 +79,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const rejectedSpam = vi.fn()
   const pdf = Buffer.from('%PDF-1.7\nPrivate respondent fixture\n%%EOF\n')
   const render = vi.fn(async () => pdf)
-  if (printReceipt) {
+  if (printReceipt || mailReceipt) {
     await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
       VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf')`)
     await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
@@ -75,7 +87,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   }
   const activeKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) =>
     id === pluginId || id === 'pdf-chromium' && candidate === 'fixture-pdf' }
-  const route = createRespondentSubmitRoute({ database, kernel: activeKernel, publicUrl, masterKey, documentsAvailable: printReceipt,
+  const route = createRespondentSubmitRoute({ database, kernel: activeKernel, publicUrl, masterKey, documentsAvailable: printReceipt || mailReceipt,
     guard: input => input.honeypotEnabled && input.honeypotValue ? 'reject' : 'allow', rejectedSpam })
   const app = createHttpApp({
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
@@ -135,7 +147,7 @@ runInPostgres('replays the accepted HTTP receipt after the link reaches its limi
 
 runInPostgres('prints a receipt once for the accepted respondent session and rejects changed responses or sessions', { timeout: 20_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {
-    const { send, begin, kernel, database, tenantId, first, render } = await fixture(pool, 1, null, true)
+    const { send, begin, kernel, database, tenantId, first, render } = await fixture(pool, 1, null, { printReceipt: true })
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-respondent-pdf-'))
     try {
       const storage = { name: 'local', driver: createLocalStorage(directory) }
@@ -190,7 +202,7 @@ runInPostgres('releases a ready PDF only to the same respondent session with a l
   await withTestDatabase(async ({ pool }) => {
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-respondent-pdf-download-'))
     const storage = { name: 'local', driver: createLocalStorage(directory) }
-    const { send, begin, app, kernel, database, tenantId, first } = await fixture(pool, 1, null, true, storage)
+    const { send, begin, app, kernel, database, tenantId, first } = await fixture(pool, 1, null, { printReceipt: true, receiptStorage: storage })
     try {
       const accepted = await send(requestBody({ answer_0: 'Private receipt' }, []), 'download')
       expect(accepted.status).toBe(200)
@@ -234,6 +246,78 @@ runInPostgres('releases a ready PDF only to the same respondent session with a l
       await pool.query('UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
       expect((await request(ready.url)).status).toBe(404)
       expect((await request(own)).status).toBe(404)
+    } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
+  })
+})
+
+runInPostgres('sends a private receipt PDF once after rendering and sends a plain receipt when rendering fails', { timeout: 25_000 }, async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-respondent-pdf-email-'))
+    const storage = { name: 'local', driver: createLocalStorage(directory) }
+    const { send, app, kernel, database, tenantId, first, render } = await fixture(pool, 1, null, { mailReceipt: true, receiptStorage: storage })
+    try {
+      const mailbox = 'verified@example.test'
+      await pool.query('UPDATE core.respondent_sessions SET verified = $3::jsonb WHERE tenant_id = $1 AND id = $2',
+        [tenantId, first.session.id, { email: mailbox }])
+      const { consumers, outbox } = kernel.events
+      const deliver = vi.fn<Parameters<typeof registerSubmissionReceiptDelivery>[0]['send']>(async () => {})
+      const consumer = registerSubmissionReceiptDelivery({ consumers, send: deliver, render: await createFormEmailRenderer(), storage })
+      const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
+      const worker = createDocumentRenderJob({ database, kernel, storage, publicUrl: publicUrl.href })
+      const event = async (type: 'submission.created' | 'core.notify_receipt_pdf_requested', submissionId: string) => {
+        const [row] = await pool.query("SELECT id, payload FROM core.outbox WHERE tenant_id = $1 AND type = $2 AND payload#>>'{subject,id}' = $3",
+          [tenantId, type, submissionId])
+        return row ?? expect.unreachable('Expected a committed receipt event')
+      }
+      const body = requestBody({ answer_0: 'Private email receipt' }, [])
+      async function submit(key: string) {
+        const response = await send(body, key)
+        expect(response.status).toBe(200)
+        const accepted = receipt.parse(await response.json())
+        expect(accepted.receiptPdf).toBeUndefined()
+        const original = await event('submission.created', accepted.submissionId)
+        const [job] = await pool.query('SELECT id, receipt_public, receipt_email_event_id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2',
+          [tenantId, accepted.submissionId])
+        expect(job).toMatchObject({ receipt_public: false, receipt_email_event_id: original.id })
+        expect(await processor.consume(consumer.id, original.payload)).toBe('consumed')
+        const publicStatus = await app.fetch(new Request(new URL(`/api/public/v1/sessions/${first.session.id}/receipts/${accepted.submissionId}/document`, publicUrl),
+          { headers: { Authorization: 'Bearer ' + first.token } }))
+        expect(publicStatus.status).toBe(404)
+        return { documentId: v.string().parse(job?.id), submissionId: accepted.submissionId, eventId: original.id }
+      }
+
+      const accepted = await submit('with-email-pdf')
+      expect(deliver).not.toHaveBeenCalled()
+      await worker.handle({ tenantId, documentId: accepted.documentId }, new AbortController().signal)
+      const ready = await event('core.notify_receipt_pdf_requested', accepted.submissionId)
+      expect(ready.payload).toMatchObject({ causationId: accepted.eventId, data: { documentId: accepted.documentId } })
+      const deliveryConsumer = 'core.send-submission-receipt-pdf'
+      expect(await processor.consume(deliveryConsumer, ready.payload)).toBe('consumed')
+      expect(await processor.consume(deliveryConsumer, ready.payload)).toBe('duplicate')
+      expect(deliver).toHaveBeenCalledOnce()
+      const message = deliver.mock.calls[0]?.[1]
+      expect(message).toMatchObject({ to: mailbox, template: 'form-receipt',
+        attachments: [{ pdf: { filename: expect.stringMatching(/\.pdf$/u) } }] })
+      expect(Buffer.from(message?.attachments?.[0]?.pdf?.bytes ?? []).toString()).toContain('Private respondent fixture')
+
+      const stale = await submit('stale-email-pdf')
+      await pool.query('UPDATE core.submissions SET revision = revision + 1 WHERE tenant_id = $1 AND id = $2', [tenantId, stale.submissionId])
+      await worker.handle({ tenantId, documentId: stale.documentId }, new AbortController().signal)
+      const failed = await event('core.notify_receipt_pdf_requested', stale.submissionId)
+      expect(await processor.consume(deliveryConsumer, failed.payload)).toBe('consumed')
+      expect(deliver).toHaveBeenCalledTimes(2)
+      expect(deliver.mock.calls[1]?.[1]).toMatchObject({ to: mailbox, template: 'form-receipt' })
+      expect(deliver.mock.calls[1]?.[1].attachments).toBeUndefined()
+      const changedMailbox = await submit('verified-address-changed')
+      await worker.handle({ tenantId, documentId: changedMailbox.documentId }, new AbortController().signal)
+      const pendingMail = await event('core.notify_receipt_pdf_requested', changedMailbox.submissionId)
+      await pool.query('UPDATE core.respondent_sessions SET verified = $3::jsonb WHERE tenant_id = $1 AND id = $2',
+        [tenantId, first.session.id, { email: 'another@example.test' }])
+      expect(await processor.consume(deliveryConsumer, pendingMail.payload)).toBe('consumed')
+      expect(deliver).toHaveBeenCalledTimes(3)
+      expect(deliver.mock.calls[2]?.[1]).toMatchObject({ to: mailbox, template: 'form-receipt' })
+      expect(deliver.mock.calls[2]?.[1].attachments).toBeUndefined()
+      expect(render).toHaveBeenCalledTimes(2)
     } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })

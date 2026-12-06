@@ -53,7 +53,7 @@ export function createRespondentReceiptDocumentRoutes({ database, requests, stor
         AND d.file_id = j.file_id AND d.revoked_at IS NULL
       LEFT JOIN core.files f ON f.tenant_id = d.tenant_id AND f.id = d.file_id AND f.owner_type = 'document' AND f.owner_id = d.id
         AND f.status = 'clean' AND f.mime = 'application/pdf' AND f.sha256 = d.sha256
-      WHERE j.tenant_id = $1 AND j.submission_id = $2 AND j.requested_by = $3 AND j.requested_by_kind = 'respondent'
+      WHERE j.tenant_id = $1 AND j.submission_id = $2 AND j.requested_by = $3 AND j.requested_by_kind = 'respondent' AND j.receipt_public
     `, [tenantId, submissionId, id, proof.digest, now]))
     if (!row) return unavailableFile()
     const { status, ...stored } = row

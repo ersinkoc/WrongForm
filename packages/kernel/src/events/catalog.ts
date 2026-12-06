@@ -130,6 +130,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'document.generated': v.strictObject({ submissionId: nonEmpty, templateId: nonEmpty, fileId: nonEmpty, sha256: v.string().regex(/^[0-9a-f]{64}$/u) }),
   'document.revoked': v.strictObject({ reason: nonEmpty }),
   'core.document_render_requested': v.strictObject({}),
+  'core.notify_receipt_pdf_requested': v.strictObject({ documentId: nonEmpty }),
 }
 
 export class EventCatalog {

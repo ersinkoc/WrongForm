@@ -39,21 +39,25 @@ export function createSubmissionNotificationsRoute(kernel: Pick<WrongformKernel,
               e.payload->>'causationId' AS parent, e.payload->'data'->>'outcome' AS outcome
             FROM core.outbox e
             WHERE e.tenant_id = $1 AND e.payload->'subject'->>'id' = $2
-              AND e.type IN ('submission.created', 'core.notify_team_requested', 'core.notify_team_completed', 'core.notify_receipt_completed')
+              AND e.type IN ('submission.created', 'core.notify_team_requested', 'core.notify_team_completed', 'core.notify_receipt_completed', 'core.notify_receipt_pdf_requested')
           ), status AS (
             SELECT CASE WHEN req.type = 'submission.created' THEN 'receipt' ELSE 'team' END AS kind,
               COALESCE(done.outcome, d.status, 'queued') AS status
             FROM notices req
-            LEFT JOIN notices done ON done.parent = req.id AND (
+            LEFT JOIN core.document_render_jobs job ON job.tenant_id = $1 AND job.submission_id = $2
+              AND job.receipt_email_event_id = req.id AND job.requested_by_kind = 'respondent'
+            LEFT JOIN notices pdf ON pdf.parent = req.id AND pdf.type = 'core.notify_receipt_pdf_requested' AND job.id IS NOT NULL
+            LEFT JOIN notices done ON done.parent = COALESCE(pdf.id, req.id) AND (
               (req.type = 'submission.created' AND done.type = 'core.notify_receipt_completed')
               OR (req.type = 'core.notify_team_requested' AND done.type = 'core.notify_team_completed')
             )
-            LEFT JOIN core.event_deliveries d ON d.tenant_id = $1 AND d.event_id = req.id
-              AND d.consumer = CASE WHEN req.type = 'submission.created'
-                THEN 'core.send-submission-receipt' ELSE 'core.send-team-notification' END
+            LEFT JOIN core.event_deliveries d ON d.tenant_id = $1 AND d.event_id = COALESCE(pdf.id, req.id)
+              AND d.consumer = CASE WHEN pdf.id IS NOT NULL THEN 'core.send-submission-receipt-pdf'
+                WHEN req.type = 'submission.created' AND job.id IS NULL THEN 'core.send-submission-receipt'
+                WHEN req.type = 'core.notify_team_requested' THEN 'core.send-team-notification' END
             WHERE req.type = 'core.notify_team_requested'
               OR (req.type = 'submission.created' AND $3::boolean
-                AND (d.id IS NOT NULL OR done.id IS NOT NULL OR req.dispatched_at IS NULL))
+                AND (job.id IS NOT NULL OR d.id IS NOT NULL OR done.id IS NOT NULL OR req.dispatched_at IS NULL))
           )
           SELECT kind, status, count(*)::float8 AS count FROM status GROUP BY kind, status ORDER BY kind, status
         `, [scope.tenantId, id, response.receipt === true])
