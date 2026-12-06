@@ -506,6 +506,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { responseExportsPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(formExports(formId), cursor), 'GET', undefined, signal), responseExportsPageSchema)
     },
+    async draftPrintPreview(formId: string, input: import('@wrongform/schema/inbox').DraftPrintPreviewInput, signal?: AbortSignal) {
+      const { draftPrintPreviewResult } = await import('@wrongform/schema/inbox')
+      return json(send(`${resource('/forms', formId)}/draft/print-preview`, 'POST', input, signal), draftPrintPreviewResult)
+    },
     async responseDocuments(submissionId: string, cursor?: string | null, signal?: AbortSignal) {
       const { responseDocumentsPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(`${resource('/submissions', submissionId)}/documents`, cursor), 'GET', undefined, signal), responseDocumentsPageSchema)

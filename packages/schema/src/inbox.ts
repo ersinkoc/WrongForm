@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { queryFieldSchema, querySchema, querySelectionShape } from './query.js'
 import type { Cond } from './query.js'
 import { latestSubmissionNumberSchema } from './response-notice.js'
-import { dataKeySchema, formSchema, formSettingsSchema, nodeTypeSchema, pluginIdSchema, textSchema } from './validators.js'
+import { dataKeySchema, formSchema, formSettingsSchema, formValuesSchema, localeSchema, nodeTypeSchema, pluginIdSchema, textSchema } from './validators.js'
 
 const formIdSchema = v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const versionIdSchema = v.string().regex(/^fv_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -77,6 +77,24 @@ export type ResponseDocument = v.infer<typeof responseDocumentSchema>
 export type DocumentRevocationInput = v.infer<typeof documentRevocationInputSchema>
 export const documentRenderAcceptedSchema = v.strictObject({ id: responseDocumentIdSchema, status: v.literal('queued') })
 export const documentRenderStatusSchema = v.strictObject({ id: responseDocumentIdSchema, status: v.enum(['queued', 'ready', 'failed']) })
+
+const draftPrintRevision = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+export const draftPrintPreviewInput = v.strictObject({
+  rev: draftPrintRevision,
+  locale: localeSchema.exactOptional(),
+  sampleValues: formValuesSchema.exactOptional(),
+})
+export const draftPrintPreviewResult = v.strictObject({
+  rev: draftPrintRevision,
+  pages: v.array(v.strictObject({
+    page: v.number().int().min(1).max(50),
+    widthPt: v.number().positive(),
+    heightPt: v.number().positive(),
+    png: v.string().base64(),
+  })).min(1).max(50),
+})
+export type DraftPrintPreview = v.infer<typeof draftPrintPreviewResult>
+export type DraftPrintPreviewInput = v.infer<typeof draftPrintPreviewInput>
 export type SubmissionQueryField = v.infer<typeof submissionQueryFieldSchema>
 export type SubmissionsPage = v.infer<typeof submissionsPageSchema>
 export type SubmissionDetail = v.infer<typeof submissionDetailSchema>

@@ -1,8 +1,7 @@
 import { v } from '@oxog/vld'
-import { localeSchema } from '@wrongform/builder-core'
-import { formValuesSchema, resolveText, WfError } from '@wrongform/kernel'
+import { draftPrintPreviewInput, draftPrintPreviewResult } from '@wrongform/builder-core/query'
+import { resolveText, WfError } from '@wrongform/kernel'
 import type { PrintModel, WrongformKernel } from '@wrongform/kernel'
-import { revisionSchema } from '../../api/schemas/drafts.js'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -21,20 +20,6 @@ type PreviewKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' 
 type DocumentProvider = NonNullable<Awaited<ReturnType<typeof resolveDocumentProvider>>>
 type RasterProvider = DocumentProvider & Required<Pick<DocumentProvider, 'rasterize'>>
 
-const previewInput = v.strictObject({
-  rev: revisionSchema,
-  locale: localeSchema.exactOptional(),
-  sampleValues: formValuesSchema.exactOptional(),
-})
-const previewResponse = v.strictObject({
-  rev: revisionSchema,
-  pages: v.array(v.strictObject({
-    page: v.number().int().min(1).max(50),
-    widthPt: v.number().positive(),
-    heightPt: v.number().positive(),
-    png: v.string().base64(),
-  })).min(1).max(50),
-})
 const tenantBrand = v.strictObject({ name: v.string(), settings: storedTenantSettings })
 const exampleQrUrl = 'https://example.invalid/v/0000000000'
 
@@ -47,11 +32,11 @@ export function createDocumentDraftPreviewRoute(kernel: PreviewKernel): HttpRout
   return jsonBodyRoute({
     path: '/api/v1/forms/{id}/draft/print-preview', method: 'post', operationId: 'renderDraftPrintPreview', summary: 'Render the saved form draft to sample page images',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: formIdSchema }],
-    body: previewInput, maxBodyBytes: 32_768,
+    body: draftPrintPreviewInput, maxBodyBytes: 32_768,
     rateLimit: (_request, { tenantId, actor }) => tenantId && actor
       ? { namespace: 'document-preview', subject: tenantId + ':' + actor.id, limit: 60, windowMs: 300_000 } : null,
     responses: {
-      200: { description: 'Print preview page images', schema: previewResponse },
+      200: { description: 'Print preview page images', schema: draftPrintPreviewResult },
       409: { description: 'The current draft revision has changed' },
       503: { description: 'PDF preview is unavailable' },
     },
@@ -89,7 +74,7 @@ export function createDocumentDraftPreviewRoute(kernel: PreviewKernel): HttpRout
     const pdf = await provider.render(input, config, request.signal)
     if (!isDocumentPdf(pdf)) throw new WfError('plugin.unavailable', 'The PDF preview returned an invalid document')
     const pages = await provider.rasterize(pdf, { dpi: 96 }, config, request.signal)
-    return jsonResponse(previewResponse.parse({
+    return jsonResponse(draftPrintPreviewResult.parse({
       rev, pages: pages.map(({ png, ...page }) => ({ ...page, png: Buffer.from(png).toString('base64') })),
     }), 200, privateFileHeaders)
   })

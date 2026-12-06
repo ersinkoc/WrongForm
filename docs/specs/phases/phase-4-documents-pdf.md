@@ -457,7 +457,7 @@ type Binding =
 
 ### P4-T05 — Builder Baskı görünümü
 - [ ] Durum
-- Bağımlılık: P4-T03, P4-T05a, P4-T05b
+- Bağımlılık: P4-T03, P4-T05a, P4-T05b, P4-T05c
 - Referans: §2.3, `04 §10`
 - Dosyalar: `packages/builder-react/src/print-view/*`
 - İş: Baskı sekmesi (örnek değerlerle A4 önizleme, sayfa görüntüleri), baskı ayarları paneli (kâğıt, yön, kenar boşlukları, header/footer, QR, boş alanlar), node baskı bayraklarının görsel geri bildirimi, varsayılan şablon seçimi.
@@ -478,6 +478,14 @@ type Binding =
 - Dosyalar: taslak baskı önizleme ucu, belge motoru ve PostgreSQL provaları
 - Kabul kriterleri: Yalnız aynı çalışma alanının güncel taslak revizyonu görüntülenir. Örnek değerler form motoru ve baskı süzgecinden geçer. Özel PDF oluşturucu sayfa PNG'lerini döndürür. Belge, dosya, iş veya yanıt kaydı yazılmaz. Eski revizyon 409 döner.
 - Doğrulama: Gerçek PostgreSQL üzerinde yetkisiz çalışma alanı ve eski revizyon reddedildi. Önizlemeye sentetik değer girdi, hassas alan çıkarıldı ve belge, dosya, iş ve yanıt sayıları sabit kaldı. İki belge entegrasyon testi ve `pnpm verify --maxWorkers=2` ile 2153 genel test ve altı süre testi geçti.
+
+### P4-T05c — Gerçek sayfaları ve örnek senaryoyu editörde önizle
+- [x] Durum
+- Bağımlılık: P4-T05a, P4-T05b
+- Referans: §2.3, `04 §10`, ADR 0507
+- Dosyalar: Builder Baskı sekmesi, admin istemcisi, SDK ve Chromium provaları
+- Kabul kriterleri: Kâğıt ayarı kaydedildikten sonra gerçek PNG sayfaları otomatik istenir. Son değişiklikten önceki yanıt önizlemeye uygulanmaz. Çok sayfalı çıktının sayfaları gezilebilir. Kullanıcı kendi kaydettiği örnek senaryoyu seçebilir. İlk sayfa ve yükleme durumu erişilebilir olur.
+- Doğrulama: Paketlenmiş editör, kaydedilen örnek senaryoyu ve güncel revizyonu gönderdi. Chromium önceki isteği iptal etti ve ikinci sayfayı çizdi. İki editör entegrasyon testi ve `pnpm verify --maxWorkers=2` ile 2154 genel test ve altı süre testi geçti.
 
 ### P4-T06 — Tasarlanmış şablon modeli ve HTML üretimi
 - [ ] Durum

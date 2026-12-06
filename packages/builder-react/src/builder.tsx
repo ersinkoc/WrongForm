@@ -40,6 +40,7 @@ import { PreviewScenarios } from './preview-scenarios.js'
 import { PreviewVisibility } from './preview-visibility.js'
 import { Publication } from './publication.js'
 import { PrintLayout } from './print-view/print-layout.js'
+import type { LoadDraftPrintPreview } from './print-view/raster-preview.js'
 import { FieldLogic } from './rule-panel.js'
 import { ValidationSettings } from './validation-settings.js'
 import styles from './builder.module.css'
@@ -70,6 +71,7 @@ export interface BuilderProps {
   readonly locale: string
   readonly t: FormViewProps['t']
   readonly translatePreview?: (locale: string) => FormViewProps['t']
+  readonly loadPrintPreview?: LoadDraftPrintPreview
 }
 
 function createPreviewUploads(): FormViewProps['uploads'] {
@@ -115,7 +117,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -741,7 +743,9 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       </Tabs.Content>
 
       <Tabs.Content value="print" className={styles.modePanel}>
-        <PrintLayout title={title} schema={schema} interfaceLocale={locale} canEdit={edit} save={save} t={t} />
+        <PrintLayout title={title} schema={schema} interfaceLocale={locale} canEdit={edit} save={save} t={t}
+          {...(loadPrintPreview && { preview: { load: loadPrintPreview, rev: snapshot.rev, pending: pending.length > 0,
+            ...(scenarioScope && { scenarioScope }) } })} />
       </Tabs.Content>
 
       <Tabs.Content value="logic" className={styles.modePanel}>

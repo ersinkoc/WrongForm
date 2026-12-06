@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
-import { builderClipboardType, createHttpBuilderTransport, parseBuilderField, parseRealtimeServerFrame, textSchema } from '@wrongform/builder-core'
+import { builderClipboardType, createHttpBuilderTransport, parseBuilderField, parseRealtimeServerFrame, previewScenarioScope, textSchema } from '@wrongform/builder-core'
 import type { FieldNode } from '@wrongform/builder-core'
 import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePool } from '@wrongform/kernel'
@@ -2868,7 +2868,7 @@ async function checkBulkSharing(page: Page, origin: string) {
 
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'editor load recovery'],
-  ['production', 'print layout'],
+  ['production', 'print layout'], ['production', 'print raster'],
   ['production', 'respondent settings'], ['vite', 'respondent settings'],
   ['production', 'form sharing'], ['vite', 'form sharing'],
   ['production', 'bulk sharing'],
@@ -3018,6 +3018,42 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'template gallery') {
             await checkTemplateGallery(page)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'print raster') {
+            const [member] = await pool.query('SELECT user_id FROM core.memberships WHERE tenant_id = $1 AND role_id = $2', [tenantId, roleId])
+            const scenarioName = 'Sample responses'
+            const sampleValues = { description: 'Synthetic preview' }
+            const scope = previewScenarioScope(tenantId, v.string().parse(member?.user_id), formId)
+            await page.evaluate(({ name, key, values }) => {
+              const browser = globalThis as typeof globalThis & { localStorage: { setItem(key: string, value: string): void } }
+              browser.localStorage.setItem(key, JSON.stringify({ name, values }))
+            }, { name: scenarioName, key: scope + encodeURIComponent(scenarioName), values: sampleValues })
+            const png = await readFile(new URL('../../../apps/server/test/visual/baselines/form-schema-example/1.png', import.meta.url), 'base64')
+            const draftInput = v.strictObject({ rev: v.number(), locale: v.string(), sampleValues: v.record(v.unknown()).exactOptional() })
+            const requests: v.infer<typeof draftInput>[] = []
+            await page.route('**/draft/print-preview', async route => {
+              const input = draftInput.parse(route.request().postDataJSON())
+              requests.push(input)
+              await route.fulfill({ json: { rev: input.rev,
+                pages: [1, 2].map(pageNumber => ({ page: pageNumber, widthPt: 595.92, heightPt: 842.88, png })) } })
+            })
+            await page.goto(`${origin}/admin/forms/${formId}/builder`)
+            await page.getByRole('tab', { name: 'Print', exact: true }).click()
+            const panel = page.getByRole('tabpanel', { name: 'Print', exact: true })
+            const sheet = panel.getByRole('img', { name: 'Print preview, page 1' })
+            await browserExpect(sheet).toHaveAttribute('data-preview-width', '994')
+            await panel.getByRole('combobox', { name: 'Sample scenario' }).click()
+            await page.getByRole('option', { name: scenarioName, exact: true }).click()
+            await expect.poll(() => requests.at(-1)).toMatchObject({ sampleValues, locale: 'en' })
+            const before = requests.at(-1)?.rev ?? expect.unreachable('Missing preview request')
+            await panel.getByRole('combobox', { name: 'Paper', exact: true }).click()
+            await page.getByRole('option', { name: 'A5', exact: true }).click()
+            await expect.poll(() => requests.at(-1)?.rev).toBeGreaterThan(before)
+            await browserExpect(sheet).toHaveAttribute('data-preview-width', '994')
+            await panel.getByRole('button', { name: 'Next page' }).click()
+            await browserExpect(panel.getByRole('img', { name: 'Print preview, page 2' })).toBeVisible()
             expect(errors).toEqual([])
             return
           }

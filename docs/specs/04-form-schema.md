@@ -394,7 +394,7 @@ Otomatik PDF'de yapılandırılmış `header` ve `footer` yanıt dilindeki tek s
 
 `showQr` etkinse otomatik PDF'nin sağ altına belgeye özgü doğrulama adresi gömülür. QR en az 18 mm karedir. Belge üretiminde alt kenar boşluğu QR'ı sığdıracak şekilde artırılır. Yeni belge kendi doğrulama kodunu alır. Bkz. [ADR 0502](../adr/0502-print-document-verification-qr.md).
 
-Builder'ın Baskı sekmesi yön, kâğıt, kenar boşlukları ve çıktı seçeneklerini taslağa kaydeder. Üstbilgi ve altbilgi metinleri seçili form dilinde yazılır. Yerleşim kılavuzu sayfanın fiziksel oranını gösterir. Bkz. [ADR 0505](../adr/0505-builder-print-layout.md).
+Builder'ın Baskı sekmesi yön, kâğıt, kenar boşlukları ve çıktı seçeneklerini taslağa kaydeder. Üstbilgi ve altbilgi metinleri seçili form dilinde yazılır. Yerleşim kılavuzu sayfanın fiziksel oranını gösterir. Bkz. [ADR 0505](../adr/0505-builder-print-layout.md). Paketlenmiş PDF sağlayıcısı varsa kaydedilmiş taslaktan gerçek sayfalar yenilenir. İstek seçili dil ve örnek senaryoyu kullanır. Bkz. [ADR 0507](../adr/0507-builder-print-preview-ui.md).
 
 ## 11. Bloklar
 

@@ -1,8 +1,11 @@
-import type { FormPath, FormSchema, Op } from '@wrongform/builder-core'
+import { previewScenarios } from '@wrongform/builder-core'
+import type { FormPath, FormSchema, Op, PreviewScenario } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button, Field, Input, Select, Switch, Textarea } from '@wrongform/ui'
 import { useState } from 'react'
 import { languageName } from '../language-name.js'
+import { printPaperStyle, RasterPrintPreview } from './raster-preview.js'
+import type { DraftPrintConnection } from './raster-preview.js'
 
 const dimensions = { A4: [210, 297], A5: [148, 210], Letter: [215.9, 279.4], Legal: [215.9, 355.6] } as const
 const papers = Object.keys(dimensions).map(paper => ({ value: paper, label: paper }))
@@ -24,18 +27,26 @@ function marginValue(source: string | undefined) {
   if (Number.isFinite(value) && value >= 0 && value <= 500) return value
 }
 
-export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, t }: {
+export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, preview, t }: {
   readonly title: string
   readonly schema: FormSchema
   readonly interfaceLocale: string
   readonly canEdit: boolean
   readonly save: (ops: readonly Op[], label: string) => void
+  readonly preview?: DraftPrintConnection
   readonly t: FormViewProps['t']
 }) {
   const { print, settings } = schema
   const [pickedLanguage, setLanguage] = useState(settings.defaultLocale)
   const [marginText, setMarginText] = useState<Partial<Record<Margin, string | undefined>>>({})
   const [bandText, setBandText] = useState<Partial<Record<Band, string | undefined>>>({})
+  const [scenarios] = useState<readonly PreviewScenario[]>(() => {
+    if (!preview?.scenarioScope) return []
+    try { return previewScenarios(window.localStorage, preview.scenarioScope) } catch { return [] }
+  })
+  const [scenarioName, setScenario] = useState('')
+  const scenario = scenarios.find(value => 'scenario:' + value.name === scenarioName)
+  const editing = Object.values(marginText).some(value => value !== undefined) || Object.values(bandText).some(value => value !== undefined)
   const language = settings.locales.includes(pickedLanguage) ? pickedLanguage : settings.defaultLocale
   const [short, long] = dimensions[print.paper]
   const [width, height] = print.orientation === 'landscape' ? [long, short] : [short, long]
@@ -51,6 +62,17 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, t }
     if (canEdit) save([{ kind: 'form.set', path, value }], t('builder.applyPrintSettings'))
   }
 
+  const sheet = <article className="relative mx-auto overflow-hidden rounded-sm border border-slate-300 bg-white text-slate-900 shadow-sm"
+    style={printPaperStyle(width, height)} data-print-top={previewMargin('top')}>
+    <div className="absolute min-h-0 min-w-0 border border-dashed border-slate-300" style={{ inset }}>
+      {previewBand('header') && <p dir="auto" className="absolute inset-x-1 top-1 m-0 truncate text-xs text-slate-600">{previewBand('header')}</p>}
+      {previewBand('footer') && <p dir="auto" className="absolute inset-x-1 bottom-1 m-0 truncate text-xs text-slate-600">{previewBand('footer')}</p>}
+      {print.showQr && <div className="absolute right-1 bottom-6 grid size-12 place-items-center rounded border border-dashed border-slate-400 px-1 text-center text-[10px] text-slate-600">
+        {t('builder.printQrArea')}
+      </div>}
+    </div>
+  </article>
+
   return <div className="grid w-full min-w-0 content-start items-start gap-5 p-3 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,23rem)]">
     <section aria-label={t('builder.printLayoutGuide')}
       className="grid min-w-0 gap-4 rounded-2xl border border-(--wf-color-border)/25 bg-(--wf-color-background) px-4 py-4 sm:px-7">
@@ -58,20 +80,17 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, t }
         <h2 className="m-0 text-base font-semibold">{t('builder.printLayoutGuide')}</h2>
         <span className="font-mono text-xs text-(--wf-color-muted)">{print.paper} · {format.format(width)} × {format.format(height)} mm</span>
       </header>
-      <article className="relative mx-auto w-full max-w-[42rem] overflow-hidden rounded-sm border border-slate-300 bg-white text-slate-900 shadow-sm"
-        style={{ aspectRatio: width + ' / ' + height }} data-print-top={previewMargin('top')}>
-        <div className="absolute min-h-0 min-w-0 border border-dashed border-slate-300" style={{ inset }}>
-          {previewBand('header') && <p dir="auto" className="absolute inset-x-1 top-1 m-0 truncate text-xs text-slate-600">{previewBand('header')}</p>}
-          {previewBand('footer') && <p dir="auto" className="absolute inset-x-1 bottom-1 m-0 truncate text-xs text-slate-600">{previewBand('footer')}</p>}
-          {print.showQr && <div className="absolute right-1 bottom-6 grid size-12 place-items-center rounded border border-dashed border-slate-400 px-1 text-center text-[10px] text-slate-600">
-            {t('builder.printQrArea')}
-          </div>}
-        </div>
-      </article>
+      {preview ? <RasterPrintPreview connection={{ ...preview, pending: preview.pending || editing }}
+        language={language} {...(scenario && { scenario })} fallback={sheet} t={t} /> : sheet}
     </section>
     <aside aria-label={t('builder.printSettings')}
       className="grid min-w-0 gap-6 rounded-2xl border border-(--wf-color-border)/25 bg-(--wf-color-surface) p-4 sm:p-5">
       <h2 className="m-0 text-base font-semibold">{t('builder.printSettings')}</h2>
+      {scenarios.length > 0 && <Field label={t('builder.printSampleValues')}>{control => <Select triggerProps={control}
+        value={scenarioName || 'defaults'} onValueChange={setScenario} options={[
+          { value: 'defaults', label: t('builder.printFormDefaults') },
+          ...scenarios.map(item => ({ value: 'scenario:' + item.name, label: item.name })),
+        ]} />}</Field>}
       <div className="grid grid-cols-2 gap-3">
         <Field label={t('builder.printPaper')}>{control => <Select triggerProps={control} disabled={!canEdit}
           value={print.paper} options={papers} onValueChange={value => commit(['print', 'paper'], value)} />}</Field>
@@ -117,7 +136,7 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, t }
         }>{t('builder.printRestoreHeader')}</Button>}
       </div>
       <div className="grid gap-3 border-t border-(--wf-color-border)/25 pt-4">
-        {toggles.map(([key, label]) => <Field key={key} label={t(label)} className="flex items-center justify-between gap-2">
+        {toggles.map(([key, label]) => <Field key={key} label={t(label)} className="!flex items-center justify-between gap-2">
           {control => <Switch {...control} checked={print[key] === true} disabled={!canEdit}
             onCheckedChange={value => commit(['print', key], value)} />}
         </Field>)}
