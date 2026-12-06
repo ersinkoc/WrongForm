@@ -20,12 +20,16 @@ export const overlaySourceFilter = `tenant_id = $1 AND owner_type = 'template' A
   AND status IN ('clean', 'quarantined', 'rejected') AND sha256 IS NOT NULL AND size BETWEEN 1 AND ${documentPdfSourceMaxBytes}
   AND (expires_at IS NULL OR expires_at > transaction_timestamp())`
 
-export async function resolvePdfOverlay(tx: SqlExecutor, kernel: Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>, tenantId: string) {
+export async function findPdfOverlay(tx: SqlExecutor, kernel: Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>, tenantId: string) {
   const entry = kernel.registries.pdfOverlays.get('pdf-overlay/overlay')
-  const installed = entry && (await effectivePluginInstallations(tx, tenantId)).get(entry.pluginId)
-  if (!entry || !installed || !kernel.isCurrentPlugin?.(entry.pluginId, installed.candidate)) {
-    throw new WfError('plugin.unavailable', 'PDF overlay is unavailable for this organization')
-  }
+  if (!entry) return
+  const installed = (await effectivePluginInstallations(tx, tenantId)).get(entry.pluginId)
+  return installed && kernel.isCurrentPlugin?.(entry.pluginId, installed.candidate) ? entry : undefined
+}
+
+export async function resolvePdfOverlay(tx: SqlExecutor, kernel: Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>, tenantId: string) {
+  const entry = await findPdfOverlay(tx, kernel, tenantId)
+  if (!entry) throw new WfError('plugin.unavailable', 'PDF overlay is unavailable for this organization')
   return entry
 }
 

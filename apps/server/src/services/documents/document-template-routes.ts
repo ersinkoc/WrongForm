@@ -52,7 +52,7 @@ function tag(template: DocumentTemplateSummary, archiveRevision = 0) {
   return recordTag(archiveRevision === 0 ? fields : [...fields, archiveRevision])
 }
 
-async function readManagedTemplate(tx: SqlExecutor, scope: FormScope, id: string, write = false, kind?: DocumentTemplateSummary['kind']) {
+export async function readManagedTemplate(tx: SqlExecutor, scope: FormScope, id: string, write = false) {
   if (write) {
     await tx.query(`SELECT id FROM core.document_templates
       WHERE tenant_id = $1 AND id = $2 AND kind IN ('designed','overlay') FOR UPDATE`, [scope.tenantId, id])
@@ -63,9 +63,9 @@ async function readManagedTemplate(tx: SqlExecutor, scope: FormScope, id: string
     JOIN core.document_template_versions v ON v.tenant_id = t.tenant_id AND v.template_id = t.id AND v.version = t.current_version
     LEFT JOIN core.forms f ON f.tenant_id = t.tenant_id AND f.id = t.form_id AND f.deleted_at IS NULL
     LEFT JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
-    WHERE t.tenant_id = $1 AND t.id = $2 AND t.kind IN ('designed','overlay') AND ($3::text IS NULL OR t.kind = $3)
+    WHERE t.tenant_id = $1 AND t.id = $2 AND t.kind IN ('designed','overlay')
       AND (w.id IS NOT NULL OR (t.kind = 'designed' AND t.form_id IS NULL))
-  `, [scope.tenantId, id, kind ?? null])
+  `, [scope.tenantId, id])
   if (!stored) throw new WfError('documents.not_found', 'The document template was not found')
   const { workspaceId, archiveDate, archiveRevision, ...template } = visitedTemplate.parse(stored)
   if (workspaceId) {
@@ -73,10 +73,6 @@ async function readManagedTemplate(tx: SqlExecutor, scope: FormScope, id: string
     requireFormPermission(scope, 'documents:manage', workspaceId)
   } else requireOrganizationPermission(scope)
   return { template: { ...template, ...(archiveDate && { archivedAt: archiveDate.toISOString() }) }, archiveRevision }
-}
-
-export function readDesignedTemplate(tx: SqlExecutor, scope: FormScope, id: string) {
-  return readManagedTemplate(tx, scope, id, false, 'designed')
 }
 
 async function setArchived(tx: SqlExecutor, scope: FormScope, id: string, request: Request, archive: boolean) {

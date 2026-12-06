@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import {
-  createDocumentRenderJob, createDocumentRenderRoutes, createDocumentVerifyRoutes, createHttpApp, createLocalStorage, createTenantAuthenticator,
+  createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentRenderJob, createDocumentRenderRoutes,
+  createDocumentVerifyRoutes, createHttpApp, createLocalStorage, createPublishedTemplatePreviewRoute, createTenantAuthenticator,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -32,9 +33,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
         { id: 'pdf-overlay', package: '@wrongform/plugin-pdf-overlay', version: '0.1.0', trust: 'core' },
         { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' },
       ] as const
-      const kernel = await createWrongformKernel({ directory: deploy, database, installationPool: pool, plugins,
+      const realKernel = await createWrongformKernel({ directory: deploy, database, installationPool: pool, plugins,
         corePackages: new Map(plugins.map(({ id, package: name }) => [id, name])), hookLogger: { warn() {}, error() {} },
       })
+      const kernel = { ...realKernel, isCurrentPlugin: (id: string, digest: string | null) =>
+        id === 'pdf-chromium' ? digest === 'overlay-preview-raster' : realKernel.isCurrentPlugin?.(id, digest) === true }
       try {
         for (const { id } of plugins) expect(kernel.plugins.status(id)).toEqual({ state: 'ready' })
         await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-overlay',true), ($1,'core-fields',true)", [tenantId])
@@ -83,7 +86,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
           security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database, sessions,
             resolvePermissions: authorization.resolvePermissions }) },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
-          routes: [...createDocumentRenderRoutes({ kernel, storageAvailable: true }), ...createDocumentVerifyRoutes(database)],
+          routes: [...createDocumentRenderRoutes({ kernel, storageAvailable: true }), ...createDocumentVerifyRoutes(database),
+            createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel),
+            createPublishedTemplatePreviewRoute(kernel, storage)],
         })
         async function queue(idempotencyKey: string) {
           const response = await app.fetch(new Request(publicUrl + `/api/v1/submissions/${submission}/documents`, {
@@ -93,6 +98,36 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
           expect(response.status).toBe(202)
           return v.object({ id: v.string() }).parse(await response.json()).id
         }
+        const previewPath = `/api/v1/document-templates/${template}/preview`
+        const documentOptions = `/api/v1/forms/${formId}/draft/print-templates`
+        const draftPreviewPath = `/api/v1/forms/${formId}/draft/print-preview`
+        const get = (path: string) => app.fetch(new Request(publicUrl + path, { headers: { cookie } }))
+        const preview = (path: string, input: unknown) => app.fetch(new Request(publicUrl + path, {
+          method: 'POST', headers: { cookie, origin: publicUrl, 'content-type': 'application/json', 'x-wf-csrf': csrfToken },
+          body: JSON.stringify(input),
+        }))
+        await pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2',
+          [tenantId, formId, { ...schema, print: { ...schema.print, defaultTemplateId: template } }])
+        await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'forms:read') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+        expect(await (await get(documentOptions)).json()).toEqual({ items: [], nextCursor: null })
+        expect((await preview(previewPath, { submissionId: submission })).status).toBe(403)
+        expect((await preview(draftPreviewPath, { rev: 0 })).status).toBe(403)
+        await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'documents:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+        expect(await (await get(documentOptions)).json()).toEqual({ items: [{ id: template, name: 'Application' }], nextCursor: null })
+        expect((await preview(previewPath, { formId: newId('frm'), submissionId: submission })).status).toBe(404)
+        for (const [input, expected] of [
+          [{ submissionId: submission }, 'Gökçe Başvuru'],
+          [{ sampleValues: { name: 'Örnek başvuru' } }, 'Örnek başvuru'],
+        ] as const) {
+          const proof = await preview(previewPath, input)
+          expect(proof.status).toBe(200)
+          expect(proof.headers.get('cache-control')).toBe('no-store')
+          expect(proof.headers.get('content-type')).toBe('application/pdf')
+          const bytes = Buffer.from(await proof.arrayBuffer())
+          expect(execFileSync('pdftotext', ['-layout', '-', '-'], { input: bytes, encoding: 'utf8' })).toContain(expected)
+        }
+        expect(await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])).toEqual([])
+        expect(await pool.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
         const original = await queue('overlay-original')
         await pool.query('INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition) VALUES ($1,$2,2,$3)',
           [tenantId, template, { ...definition, acroForm: { mapping: {} }, placements: [] }])
@@ -122,6 +157,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
         expect(await proof.json()).toMatchObject({ sha256: result.sha256, submissionNumber: 1, status: 'valid' })
         expect(Buffer.from(await new Response(await storage.driver.get(key)).arrayBuffer())).toEqual(pdf)
 
+        await pool.query("UPDATE core.document_templates SET current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, template])
+        await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+          VALUES ('pdf-chromium','0.1.0','core','{}','installed','overlay-preview-raster')`)
+        await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
+        const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
+        kernel.registries.pdfRenderers.registerForReload('pdf-chromium', {
+          name: 'chromium', configSchema: v.strictObject({}), async render() { return expect.unreachable('Expected direct binary PDF generation') },
+          async rasterize(bytes) {
+            const text = execFileSync('pdftotext', ['-layout', '-', '-'], { input: bytes, encoding: 'utf8' })
+            expect(text).toContain('Taslak başvuru')
+            return [{ page: 1, widthPt: 595, heightPt: 842, png }]
+          },
+        })
+        const draftProof = await preview(draftPreviewPath, { rev: 0, sampleValues: { name: 'Taslak başvuru' } })
+        expect(draftProof.status).toBe(200)
+        expect(await draftProof.json()).toMatchObject({ rev: 0, pages: [{ page: 1, png: png.toString('base64') }] })
+        expect(await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])).toEqual([{ id: original }])
         const changed = await queue('overlay-changed')
         await pool.query("UPDATE core.files SET sha256 = repeat('0',64) WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
         await job.handle({ tenantId, documentId: changed }, new AbortController().signal)

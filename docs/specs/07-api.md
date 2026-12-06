@@ -561,7 +561,7 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `POST /api/v1/forms/:id/draft/pdf-sources` | `forms:read` ve `documents:manage` — `application/pdf`, `X-WF-Filename`, `Idempotency-Key`, en çok 20 MiB |
 | `GET /api/v1/forms/:id/draft/pdf-sources/:fileId` | `forms:read` ve `documents:manage` — kaynak durumu, temiz PDF için sayfalar ve AcroForm bilgisi |
 | `GET /api/v1/forms/:id/draft/pdf-sources/:fileId/pages/:page` | `forms:read` ve `documents:manage` — sıfır tabanlı kaynak sayfası, 120 DPI özel PNG |
-| `GET /api/v1/forms/:id/draft/print-templates` | `forms:read` — form için kullanılabilen otomatik ve tasarlanmış şablonların sayfalı listesi |
+| `GET /api/v1/forms/:id/draft/print-templates` | `forms:read` — form için kullanılabilen otomatik ve tasarlanmış şablonlar, ayrıca belge yönetim yetkisiyle formun yayımlanmış yerleşim şablonları |
 | `POST /api/v1/submissions/:id/documents` | `submissions:read`, `documents:generate`, `documents:read` — `{ templateId? }`, `Idempotency-Key`, `202 { id, status: 'queued' }` |
 | `GET /api/v1/document-jobs/:id` | `submissions:read` ve `documents:read` — isteyen kimlik için `{ id, status }` |
 | `GET /api/v1/submissions/:id/documents` | `submissions:read` ve `documents:read` — sayfalı belge listesi |
@@ -574,6 +574,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `GET /api/public/v1/verify/:verifyCode/logo?exp=…&sig=…` | 5 dk imza | Aynı formun atanmış temasındaki temiz logo |
 
 Yerleşim işi, form kapsamındaki sürümü ve özel kaynak PDF'ini kullanır. Doğrulama ve özel indirme diğer belge türleriyle aynı uçlarda sunulur. Bkz. [ADR 0554](../adr/0554-overlay-document-jobs.md).
+
+Yerleşim provası aynı formda belge yönetim izni ister. Yayımlanmış şablon PDF olarak örnek değerlerden veya yetkili kayıtlı yanıttan açılır. Taslak formun atanmış yerleşimi PNG olarak döner. Prova doğrulama kaydı veya belge işi yazmaz. Bkz. [ADR 0556](../adr/0556-overlay-template-previews.md).
 
 `kind` varsayılanı `designed` olan listeyi ve ilk yayını seçer. `overlay` liste ve yayın için `formId`, formda `forms:read` ve `documents:manage` erişimi ister. Yerleşim sürümü yalnız aynı formun temiz, özeti doğrulanmış PDF kaynağıyla yayımlanır. Kaynağın sayfa ölçüleri ve AcroForm bağları sağlayıcı tarafından denetlenir. Tür ilk yayından sonra sabittir. Arşiv ve sürüm geçişleri güncel ETag'i kullanır. Bkz. [ADR 0553](../adr/0553-versioned-overlay-templates.md).
 
