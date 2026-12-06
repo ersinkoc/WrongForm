@@ -1,6 +1,9 @@
 import { createHttpBuilderTransport } from '@wrongform/builder-react'
 import { AlertDialog, Button, Field, FileIcon, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
-import type { FormSchema, PdfOverlayBinding, PdfOverlayCanvasProps, PdfOverlayPlacementFrame, PdfOverlayPlacementInspectorProps } from '@wrongform/plugin-sdk/client'
+import type {
+  FormSchema, PdfOverlayAcroBinding, PdfOverlayAcroFormEditorProps, PdfOverlayBinding,
+  PdfOverlayCanvasProps, PdfOverlayPlacementFrame, PdfOverlayPlacementInspectorProps,
+} from '@wrongform/plugin-sdk/client'
 import { useCallback, useId, useRef, useState } from 'react'
 import type { ComponentType, Dispatch, SetStateAction } from 'react'
 import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useResource } from '../../../api.js'
@@ -15,6 +18,16 @@ type ChosenFile = { readonly file: File; readonly key: string }
 type SourceFrame = PdfOverlayPlacementFrame & { readonly fileId: string; readonly page: number }
 type Canvas = ComponentType<PdfOverlayCanvasProps>
 type Inspector = ComponentType<PdfOverlayPlacementInspectorProps>
+type AcroForm = ComponentType<PdfOverlayAcroFormEditorProps>
+type AcroBindings = PdfOverlayAcroFormEditorProps['bindings']
+type MappingsBySource = ReadonlyMap<string, AcroBindings>
+const noMappings: AcroBindings = new Map()
+
+interface Mappings {
+  readonly items: MappingsBySource
+  readonly set: Dispatch<SetStateAction<MappingsBySource>>
+}
+
 interface Frames {
   readonly items: readonly SourceFrame[]
   readonly set: Dispatch<SetStateAction<readonly SourceFrame[]>>
@@ -26,7 +39,7 @@ const text = {
     selectFile: 'Choose a PDF file', page: 'Page', pageOf: 'of', fields: 'Fillable fields', readOnly: 'Read only',
     empty: 'Upload a PDF to open its pages and fillable fields.', pages: 'pages', suggestion: 'Suggested form field',
     noFile: 'No file selected', editorError: 'The placement tools could not be opened.', fieldsError: 'Form fields could not be opened.',
-    discard: 'Discard placements', keep: 'Keep editing', unsaved: 'Returning to the PDF designer will discard the boxes you drew.',
+    discard: 'Discard changes', keep: 'Keep editing', unsaved: 'Returning to the PDF designer will discard the layout changes.',
     clean: 'Ready', quarantined: 'Awaiting inspection', rejected: 'Rejected', retry: 'Try again', refresh: 'Refresh status',
   },
   tr: {
@@ -34,7 +47,7 @@ const text = {
     selectFile: 'PDF dosyası seç', page: 'Sayfa', pageOf: '/', fields: 'Doldurulabilir alanlar', readOnly: 'Salt okunur',
     empty: 'Sayfalarını ve doldurulabilir alanlarını açmak için bir PDF yükle.', pages: 'sayfa', suggestion: 'Önerilen form alanı',
     noFile: 'Dosya seçilmedi', editorError: 'Yerleşim araçları açılamadı.', fieldsError: 'Form alanları açılamadı.',
-    discard: 'Kutuları bırak', keep: 'Düzenlemeye devam et', unsaved: 'PDF tasarımcısına dönersen çizdiğin kutular kaybolacak.',
+    discard: 'Değişiklikleri bırak', keep: 'Düzenlemeye devam et', unsaved: 'PDF tasarımcısına dönersen yerleşim değişiklikleri kaybolacak.',
     clean: 'Hazır', quarantined: 'Tarama bekleniyor', rejected: 'Reddedildi', retry: 'Tekrar dene', refresh: 'Durumu yenile',
   },
 } as const
@@ -52,6 +65,7 @@ export function OverlayWorkspace({ formId, back }: { readonly formId: string; re
   }, [client, formId])
   const [state, retry] = useResource(load)
   const [frames, setFrames] = useState<readonly SourceFrame[]>([])
+  const [mappings, setMappings] = useState<MappingsBySource>(new Map())
   const [leaving, setLeaving] = useState(false)
   return <main className="min-h-dvh bg-(--wf-color-background)">
     <header className="border-b border-(--wf-color-border) bg-(--wf-color-surface)">
@@ -62,7 +76,7 @@ export function OverlayWorkspace({ formId, back }: { readonly formId: string; re
           </span>
           <div className="min-w-0">
             <Link href={back} onClick={event => {
-              if (frames.length === 0 || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+              if ((frames.length === 0 && mappings.size === 0) || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
               event.preventDefault()
               setLeaving(true)
             }} className="text-sm text-(--wf-color-muted)">← {copy.designer}</Link>
@@ -78,7 +92,7 @@ export function OverlayWorkspace({ formId, back }: { readonly formId: string; re
       <Button className="justify-self-start" variant="secondary" onClick={retry}>{copy.retry}</Button>
     </div>}
     {state.kind === 'ready' && <SourcePicker formId={formId} initial={state.value.sources} copy={copy}
-      frames={{ items: frames, set: setFrames }} locale={locale} />}
+      frames={{ items: frames, set: setFrames }} mappings={{ items: mappings, set: setMappings }} locale={locale} />}
     <AlertDialog.Root open={leaving} onOpenChange={setLeaving}>
       <AlertDialog.Content>
         <AlertDialog.Title>{copy.discard}</AlertDialog.Title>
@@ -92,8 +106,9 @@ export function OverlayWorkspace({ formId, back }: { readonly formId: string; re
   </main>
 }
 
-function SourcePicker({ formId, initial, copy, frames, locale }: {
-  readonly formId: string; readonly initial: readonly Source[]; readonly copy: Copy; readonly frames: Frames; readonly locale: string
+function SourcePicker({ formId, initial, copy, frames, mappings, locale }: {
+  readonly formId: string; readonly initial: readonly Source[]; readonly copy: Copy; readonly frames: Frames
+  readonly mappings: Mappings; readonly locale: string
 }) {
   const client = useApi()
   const fileInputId = useId()
@@ -145,8 +160,10 @@ function SourcePicker({ formId, initial, copy, frames, locale }: {
       </form>
     </section>
     {selected
-      ? <SourceDetailsView key={selected} formId={formId} fileId={selected} copy={copy} locale={locale} frames={frames}
-        {...(editor.kind === 'ready' && { Canvas: editor.value.canvas as Canvas, Inspector: editor.value.inspector as Inspector })}
+      ? <SourceDetailsView key={selected} formId={formId} fileId={selected} copy={copy} locale={locale} frames={frames} mappings={mappings}
+        {...(editor.kind === 'ready' && {
+          Canvas: editor.value.canvas as Canvas, Inspector: editor.value.inspector as Inspector, AcroForm: editor.value.acroForm as AcroForm,
+        })}
         {...(editor.kind === 'error' && { retryCanvas: retryEditor })}
         {...(draft.kind === 'ready' && { schema: draft.value })}
         {...(draft.kind === 'error' && { retryDraft })} />
@@ -176,9 +193,9 @@ function FieldsList({ fields, copy }: { readonly fields: NonNullable<SourceDetai
   </details>
 }
 
-function SourceDetailsView({ formId, fileId, copy, locale, frames, Canvas, Inspector, schema, retryCanvas, retryDraft }: {
-  readonly formId: string; readonly fileId: string; readonly copy: Copy; readonly locale: string; readonly frames: Frames
-  readonly Canvas?: Canvas; readonly Inspector?: Inspector; readonly schema?: FormSchema
+function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, Canvas, Inspector, AcroForm, schema, retryCanvas, retryDraft }: {
+  readonly formId: string; readonly fileId: string; readonly copy: Copy; readonly locale: string; readonly frames: Frames; readonly mappings: Mappings
+  readonly Canvas?: Canvas; readonly Inspector?: Inspector; readonly AcroForm?: AcroForm; readonly schema?: FormSchema
   readonly retryCanvas?: () => void; readonly retryDraft?: () => void
 }) {
   const [state, retry] = useSourceDetails(formId, fileId)
@@ -188,6 +205,17 @@ function SourceDetailsView({ formId, fileId, copy, locale, frames, Canvas, Inspe
   const inspection = source?.inspection
   const page = inspection?.pages.find(item => item.index === pickedPage) ?? inspection?.pages[0]
   const selectedFrame = frames.items.find(frame => frame.id === selected && frame.fileId === fileId && frame.page === page?.index)
+  function bindAcroField(field: string, binding: PdfOverlayAcroBinding | undefined) {
+    mappings.set(items => {
+      const bySource = new Map(items)
+      const bindings = new Map(bySource.get(fileId))
+      if (binding) bindings.set(field, binding)
+      else bindings.delete(field)
+      if (bindings.size) bySource.set(fileId, bindings)
+      else bySource.delete(fileId)
+      return bySource
+    })
+  }
   function bind(binding: PdfOverlayBinding | undefined) {
     if (!selectedFrame) return
     frames.set(items => items.map(frame => {
@@ -228,17 +256,20 @@ function SourceDetailsView({ formId, fileId, copy, locale, frames, Canvas, Inspe
       </>}
     </section>
     {inspection && (selectedFrame || inspection.fields.length > 0) && <div className="grid min-w-0 gap-4 lg:col-start-1 lg:row-start-2">
-      {selectedFrame && Inspector && <>
-        {retryDraft && <div className="flex flex-wrap items-center gap-2">
-          <p role="alert" className="m-0 text-sm text-(--wf-color-muted)">{copy.fieldsError}</p>
-          <Button variant="secondary" onClick={retryDraft}>{copy.retry}</Button>
-        </div>}
-        <Inspector key={selectedFrame.id} locale={locale} rect={selectedFrame.rect} onChange={bind}
-          onStyleChange={style => frames.set(items => items.map(frame => frame.id === selectedFrame.id ? { ...frame, style } : frame))}
-          {...(schema && { schema })} {...(selectedFrame.binding && { binding: selectedFrame.binding })}
-          {...(selectedFrame.style && { style: selectedFrame.style })} />
-      </>}
-      {inspection.fields.length > 0 && <FieldsList fields={inspection.fields} copy={copy} />}
+      {retryDraft && (selectedFrame || AcroForm) && <div className="flex flex-wrap items-center gap-2">
+        <p role="alert" className="m-0 text-sm text-(--wf-color-muted)">{copy.fieldsError}</p>
+        <Button variant="secondary" onClick={retryDraft}>{copy.retry}</Button>
+      </div>}
+      {selectedFrame && Inspector && <Inspector key={selectedFrame.id} locale={locale} rect={selectedFrame.rect} onChange={bind}
+        onStyleChange={style => frames.set(items => items.map(frame => frame.id === selectedFrame.id ? { ...frame, style } : frame))}
+        {...(schema && { schema })} {...(selectedFrame.binding && { binding: selectedFrame.binding })}
+        {...(selectedFrame.style && { style: selectedFrame.style })} />}
+      {inspection.fields.length > 0 && (AcroForm
+        ? <AcroForm locale={locale} bindings={mappings.items.get(fileId) ?? noMappings}
+          fields={inspection.fields.map(({ options, suggestedKey, ...field }) => ({
+            ...field, ...(options && { options }), ...(suggestedKey && { suggestedKey }),
+          }))} onChange={bindAcroField} {...(schema && { schema })} />
+        : <FieldsList fields={inspection.fields} copy={copy} />)}
     </div>}
   </>
 }

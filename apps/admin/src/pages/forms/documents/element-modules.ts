@@ -13,7 +13,7 @@ type Configuration = Pick<PdfLayoutElementEditor, 'normalizeProps' | 'inspector'
 function elementContext(pdfElements: ElementRegistrar): BuilderContext {
   const ignore = () => {}
   return {
-    pdfElements, pdfLayouts: { registerEditor: ignore }, pdfOverlays: { registerCanvas: ignore, registerPlacementInspector: ignore }, fields: { register: ignore, registerInspector: ignore },
+    pdfElements, pdfLayouts: { registerEditor: ignore }, pdfOverlays: { registerCanvas: ignore, registerPlacementInspector: ignore, registerAcroFormEditor: ignore }, fields: { register: ignore, registerInspector: ignore },
     builderLints: { register: ignore }, builderPanels: { register: ignore }, palette: { add: ignore }, authProviders: { register: ignore },
     workflowSteps: { register: ignore }, adminPages: { register: ignore }, inboxActions: { register: ignore }, dashboardWidgets: { register: ignore },
     locales: { registerMessages: ignore, registerAddressFormat: ignore, registerPhoneMeta: ignore },

@@ -69,6 +69,16 @@ export function overlayCharacterPitch(rect: Pick<PdfOverlayRect, 'widthPt'>, box
   return Number.isSafeInteger(boxes.count) && boxes.count > 0 ? rect.widthPt / boxes.count : undefined
 }
 
+export type PdfOverlayAcroBinding = Extract<PdfOverlayBinding, { kind: 'field' | 'expr' | 'check' }>
+
+export interface PdfOverlayAcroFormEditorProps {
+  readonly fields: PdfOverlayInfo['fields']
+  readonly schema?: FormSchema
+  readonly locale: string
+  readonly bindings: ReadonlyMap<string, PdfOverlayAcroBinding>
+  readonly onChange: (field: string, binding: PdfOverlayAcroBinding | undefined) => void
+}
+
 export interface PdfOverlayPlacementInspectorProps {
   readonly schema?: FormSchema
   readonly locale: string
@@ -122,6 +132,7 @@ export interface BuilderContext {
   readonly pdfOverlays: {
     registerCanvas(component: ClientComponent<PdfOverlayCanvasProps>): void
     registerPlacementInspector(component: ClientComponent<PdfOverlayPlacementInspectorProps>): void
+    registerAcroFormEditor(component: ClientComponent<PdfOverlayAcroFormEditorProps>): void
   }
   readonly pdfElements: {
     register<Props>(definition: PdfElementMetadata<Props>): void

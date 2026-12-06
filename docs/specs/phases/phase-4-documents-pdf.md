@@ -195,7 +195,7 @@ type Binding =
 - Basım: Kaynağın görünen kırpma alanı yeni PDF sayfasının çizimi olur. Yerleşim, sayfanın döndürülmüş görünümünden PDF çizim koordinatlarına çevrilir. Kutucuk modu karakterleri tek tek ortalar, yazıyı kutu içine küçültür ve kutu sayısında durur. Bkz. [ADR 0531](../../adr/0531-pdf-overlay-coordinates-and-boxes.md).
 - Metin sığdırma: Küçültme açık satırları korur, satırlama sözcükleri bölebilir, kırpma yazı boyutunu korur. Metin her modda yerleşim alanıyla kırpılır. Bkz. [ADR 0535](../../adr/0535-pdf-overlay-text-fit.md).
 - Bağ çözümleme: Alan biçimi, kesin eşitliğe bağlı işaret, görsel alan anahtarı ve WFX/QR sonucu basılabilir kapsamdan çözülür. WFX bütün belgede tek bütçe kullanır. Görsel baytları ve doğrulama adresi belge işçisinden gelir. Bkz. [ADR 0536](../../adr/0536-pdf-overlay-bindings.md). Düzenleyici seçili kutunun bağını ve yerel alan biçimini yönetir. Bkz. [ADR 0555](../../adr/0555-overlay-position-bindings.md).
-- AcroForm: Alan adı, tür, salt okunur durum ve seçenekler `pdf-lib` ile okunur. Normalleştirilmiş ad ve Levenshtein uzaklığı tek bir eşleme önerisi üretebilir. Kullanıcı onaylar ve doldurma sonrası `flatten` uygulanır. Bkz. [ADR 0534](../../adr/0534-pdf-overlay-acroform-field-suggestions.md).
+- AcroForm: Alan adı, tür, salt okunur durum ve seçenekler `pdf-lib` ile okunur. Normalleştirilmiş ad ve Levenshtein uzaklığı tek bir eşleme önerisi üretebilir. Kullanıcı onaylar ve doldurma sonrası `flatten` uygulanır. Bkz. [ADR 0534](../../adr/0534-pdf-overlay-acroform-field-suggestions.md). Kaynak çalışma alanında öneri, kullanıcı uygula eylemini seçene kadar eşleme yazmaz. Bkz. [ADR 0558](../../adr/0558-overlay-acroform-editor.md).
 - Elle çizim: Metin, vektör işaret, oranı korunan yerel PNG/JPEG görseli ve boşluk çevrili QR, yerleşim sırasıyla sayfa üzerinde basılır. Bkz. [ADR 0539](../../adr/0539-pdf-overlay-manual-drawing.md).
 - AcroForm doldurma: Eşlenmiş metin, onay kutusu ve seçim alanları önce tür ve izin açısından doğrulanır. Eşlenmiş boş değer temizlenir. Alan görünümleri güncellenir, sonra sayfa çizimine düzleştirilir. Bkz. [ADR 0538](../../adr/0538-pdf-acroform-fill-and-flatten.md).
 - Birleşik çıktı: Saklanan sayfa ölçüleri kaynak PDF ile karşılaştırılır. AcroForm sayfa çizimine işlendiğinde elle yerleşimler aynı basılabilir kapsamdan belge sırasıyla uygulanır. Kutucuklu metinde gömülü glifin gerçek sınırları kullanılır. Bkz. [ADR 0541](../../adr/0541-pdf-overlay-binary-output.md). Belge işçisi seçilen sürümü aynı formun özel kaynağı ve basılabilir yanıt kapsamıyla üretir. Bkz. [ADR 0554](../../adr/0554-overlay-document-jobs.md). Yayımlanmış yerleşim ve formun varsayılan yerleşimi aynı ikili baskı hazırlığıyla prova edilir. Bkz. [ADR 0556](../../adr/0556-overlay-template-previews.md).
@@ -763,7 +763,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08m4a, P4-T08m4b, P4-T08n1, P4-T08n2, P4-T08n3, P4-T08n4
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08m4a, P4-T08m4b, P4-T08m4c, P4-T08n1, P4-T08n2, P4-T08n3, P4-T08n4
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -912,6 +912,14 @@ type Binding =
 - Dosyalar: yerleşim eklentisinin görünüm denetçisi ve çalışma alanı, SDK, Chromium testi
 - Kabul kriterleri: Metin hizası, sığdırma ve isteğe bağlı punto ayarlanır. Karakter kutuları sayı veya milimetre aralığıyla açılır. Fiziksel aralık aynı yerleşimde çizim ve baskı tanımında ortaktır. Sayıya göre açılan kutular genişlik değişince yeniden bölünür.
 - Doğrulama: Beş Chromium testi geçti. 11 kutunun fiziksel aralığı yeniden boyutlandırmada 5 mm'den 6 mm'ye çıktı. Sabit 4,5 mm aralık korundu ve genişliği aşan giriş uygulanmadı. 2232 genel test ve altı süre testi geçti.
+
+### P4-T08m4c — PDF'nin doldurulabilir alanlarını açıkça eşle
+- [x] Durum
+- Bağımlılık: P4-T08m4a, P4-T08d, P4-T08g
+- Referans: §2.5, `06 §4`, ADR 0558
+- Dosyalar: AcroForm eşleme denetçisi ve çalışma alanı, SDK, Chromium testi
+- Kabul kriterleri: Kaynağın yazılabilir alanına form alanı veya uygun WFX bağlanır. Kullanıcı bir öneriyi açıkça uygular ve gerekirse kaldırır. Salt okunur veya desteklenmeyen alanlar düzenlenmez. Sayfalar ve kaynaklar arasında eşleme korunur.
+- Doğrulama: Chromium testi öneriyi açıkça onayladı, WFX doğrulamasını ve onay kutusunu geçti. Standart Compose uygulamasında gerçek AcroForm yüklendi, salt okunur alan düzenlenemedi ve kaynak değişiminde eşleme korundu. 390 piksel mobil görünüm, 2233 genel test ve altı süre testi geçti.
 
 ### P4-T08n1 — Yerleşim tanımını doğrulanmış kaynakla eşleştir
 - [x] Durum

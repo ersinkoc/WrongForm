@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { BuilderContext, ClientComponent, PdfLayoutEditorDef, PdfOverlayCanvasProps, PdfOverlayPlacementInspectorProps, PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
+import type { BuilderContext, ClientComponent, PdfLayoutEditorDef, PdfOverlayAcroFormEditorProps, PdfOverlayCanvasProps, PdfOverlayPlacementInspectorProps, PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createRuntimeRegistry } from '@wrongform/renderer'
 import type { SubmissionEditContext } from '@wrongform/sdk'
 import { loadPdfElementInspectors } from './documents/element-modules.js'
@@ -68,13 +68,15 @@ export async function loadPdfOverlayEditor(signal: AbortSignal, pathname: string
   const { default: setup } = pdfOverlayModule.parse(bundle)
   let canvas: ClientComponent<PdfOverlayCanvasProps> | undefined
   let inspector: ClientComponent<PdfOverlayPlacementInspectorProps> | undefined
+  let acroForm: ClientComponent<PdfOverlayAcroFormEditorProps> | undefined
   await setup({ pdfOverlays: {
     registerCanvas(component) { if (typeof component === 'function') canvas = component },
     registerPlacementInspector(component) { if (typeof component === 'function') inspector = component },
+    registerAcroFormEditor(component) { if (typeof component === 'function') acroForm = component },
   } })
   signal.throwIfAborted()
-  if (!canvas || !inspector) throw new Error('The PDF overlay did not register a placement editor')
-  return { canvas, inspector }
+  if (!canvas || !inspector || !acroForm) throw new Error('The PDF overlay did not register its editor components')
+  return { canvas, inspector, acroForm }
 }
 
 export function loadPublicationModules(signal: AbortSignal, formId: string, pluginLock: Readonly<Record<string, string>>) {
