@@ -1,25 +1,38 @@
-import { Button, Field, FileIcon, Input, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
-import { useCallback, useRef, useState } from 'react'
+import { AlertDialog, Button, Field, FileIcon, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
+import type { PdfOverlayCanvasProps, PdfOverlayPlacementFrame } from '@wrongform/plugin-sdk/client'
+import { useCallback, useId, useRef, useState } from 'react'
+import type { ComponentType, Dispatch, SetStateAction } from 'react'
 import { collectPages, RequestError, useAction, useApi, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
-import { Link } from '../../../router.js'
+import { formDocumentsPath, Link, navigate } from '../../../router.js'
+import { loadPdfOverlayCanvas } from '../builder-modules.js'
 
 type Client = ReturnType<typeof useApi>
 type Source = Awaited<ReturnType<Client['pdfOverlaySources']>>['items'][number]
 type SourceDetails = Awaited<ReturnType<Client['pdfOverlaySource']>>
 type ChosenFile = { readonly file: File; readonly key: string }
+type SourceFrame = PdfOverlayPlacementFrame & { readonly fileId: string; readonly page: number }
+type Canvas = ComponentType<PdfOverlayCanvasProps>
+interface Frames {
+  readonly items: readonly SourceFrame[]
+  readonly set: Dispatch<SetStateAction<readonly SourceFrame[]>>
+}
 
 const text = {
   en: {
     title: 'Existing PDF', designer: 'Back to PDF designer', source: 'Source PDF', upload: 'Upload PDF', uploading: 'Uploading…',
     selectFile: 'Choose a PDF file', page: 'Page', pageOf: 'of', fields: 'Fillable fields', readOnly: 'Read only',
     empty: 'Upload a PDF to open its pages and fillable fields.', pages: 'pages', suggestion: 'Suggested form field',
+    noFile: 'No file selected', editorError: 'The placement tools could not be opened.',
+    discard: 'Discard placements', keep: 'Keep editing', unsaved: 'Returning to the PDF designer will discard the boxes you drew.',
     clean: 'Ready', quarantined: 'Awaiting inspection', rejected: 'Rejected', retry: 'Try again', refresh: 'Refresh status',
   },
   tr: {
     title: 'Mevcut PDF', designer: 'PDF tasarımcısına dön', source: 'Kaynak PDF', upload: 'PDF yükle', uploading: 'Yükleniyor…',
     selectFile: 'PDF dosyası seç', page: 'Sayfa', pageOf: '/', fields: 'Doldurulabilir alanlar', readOnly: 'Salt okunur',
     empty: 'Sayfalarını ve doldurulabilir alanlarını açmak için bir PDF yükle.', pages: 'sayfa', suggestion: 'Önerilen form alanı',
+    noFile: 'Dosya seçilmedi', editorError: 'Yerleşim araçları açılamadı.',
+    discard: 'Kutuları bırak', keep: 'Düzenlemeye devam et', unsaved: 'PDF tasarımcısına dönersen çizdiğin kutular kaybolacak.',
     clean: 'Hazır', quarantined: 'Tarama bekleniyor', rejected: 'Reddedildi', retry: 'Tekrar dene', refresh: 'Durumu yenile',
   },
 } as const
@@ -36,6 +49,8 @@ export function OverlayWorkspace({ formId, back }: { readonly formId: string; re
     return { title: form.value.title, sources }
   }, [client, formId])
   const [state, retry] = useResource(load)
+  const [frames, setFrames] = useState<readonly SourceFrame[]>([])
+  const [leaving, setLeaving] = useState(false)
   return <main className="min-h-dvh bg-(--wf-color-background)">
     <header className="border-b border-(--wf-color-border) bg-(--wf-color-surface)">
       <div className="mx-auto flex max-w-[108rem] flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-7">
@@ -44,7 +59,11 @@ export function OverlayWorkspace({ formId, back }: { readonly formId: string; re
             <FileIcon aria-hidden="true" className="size-5" />
           </span>
           <div className="min-w-0">
-            <Link href={back} className="text-sm text-(--wf-color-muted)">← {copy.designer}</Link>
+            <Link href={back} onClick={event => {
+              if (frames.length === 0 || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+              event.preventDefault()
+              setLeaving(true)
+            }} className="text-sm text-(--wf-color-muted)">← {copy.designer}</Link>
             <h1 className="m-0 text-xl font-bold tracking-tight sm:text-2xl">{copy.title}</h1>
           </div>
         </div>
@@ -56,12 +75,28 @@ export function OverlayWorkspace({ formId, back }: { readonly formId: string; re
       <RequestError error={state.error} />
       <Button className="justify-self-start" variant="secondary" onClick={retry}>{copy.retry}</Button>
     </div>}
-    {state.kind === 'ready' && <SourcePicker formId={formId} initial={state.value.sources} copy={copy} />}
+    {state.kind === 'ready' && <SourcePicker formId={formId} initial={state.value.sources} copy={copy}
+      frames={{ items: frames, set: setFrames }} locale={locale} />}
+    <AlertDialog.Root open={leaving} onOpenChange={setLeaving}>
+      <AlertDialog.Content>
+        <AlertDialog.Title>{copy.discard}</AlertDialog.Title>
+        <AlertDialog.Description>{copy.unsaved}</AlertDialog.Description>
+        <div className="flex flex-wrap justify-end gap-2">
+          <AlertDialog.Cancel asChild><Button variant="secondary">{copy.keep}</Button></AlertDialog.Cancel>
+          <AlertDialog.Action asChild><Button onClick={() => navigate(back)}>{copy.discard}</Button></AlertDialog.Action>
+        </div>
+      </AlertDialog.Content>
+    </AlertDialog.Root>
   </main>
 }
 
-function SourcePicker({ formId, initial, copy }: { readonly formId: string; readonly initial: readonly Source[]; readonly copy: Copy }) {
+function SourcePicker({ formId, initial, copy, frames, locale }: {
+  readonly formId: string; readonly initial: readonly Source[]; readonly copy: Copy; readonly frames: Frames; readonly locale: string
+}) {
   const client = useApi()
+  const fileInputId = useId()
+  const loadCanvas = useCallback((signal: AbortSignal) => loadPdfOverlayCanvas(signal, formDocumentsPath(formId)), [formId])
+  const [canvas, retryCanvas] = useResource(loadCanvas)
   const uploadField = useRef<HTMLInputElement>(null)
   const [sources, setSources] = useState(initial)
   const [selected, setSelected] = useState(initial[0]?.fileId ?? '')
@@ -84,17 +119,25 @@ function SourcePicker({ formId, initial, copy }: { readonly formId: string; read
             value: source.fileId, label: source.name,
           }))} onValueChange={setSelected} />}</Field>}
       <form className="grid min-w-0 gap-3" onSubmit={event => { event.preventDefault(); send() }}>
-        <Field label={copy.selectFile}>{control => <Input {...control} ref={uploadField} type="file" accept=".pdf,application/pdf"
-          className="w-full min-w-0" disabled={upload.busy} onChange={event => {
-            const file = event.currentTarget.files?.[0]
-            setChosen(file ? { file, key: crypto.randomUUID() } : undefined)
-          }} />}</Field>
+        <div className="relative flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-dashed border-(--wf-color-border) px-3 py-2.5">
+          <input id={fileInputId} ref={uploadField} type="file" accept=".pdf,application/pdf"
+            className="peer sr-only" disabled={upload.busy} onChange={event => {
+              const file = event.currentTarget.files?.[0]
+              setChosen(file ? { file, key: crypto.randomUUID() } : undefined)
+            }} />
+          <label htmlFor={fileInputId} className="cursor-pointer rounded-lg px-2 py-1 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 peer-focus-visible:outline-2 peer-disabled:cursor-default peer-disabled:opacity-60 dark:text-indigo-300 dark:hover:bg-indigo-950">
+            {copy.selectFile}
+          </label>
+          <span className="min-w-0 flex-1 truncate text-sm text-(--wf-color-muted)">{chosen?.file.name ?? copy.noFile}</span>
+        </div>
         <Button type="submit" className="justify-self-start" disabled={!chosen || upload.busy}>{upload.busy ? copy.uploading : copy.upload}</Button>
         <RequestError error={upload.error} />
       </form>
     </section>
     {selected
-      ? <SourceDetailsView key={selected} formId={formId} fileId={selected} copy={copy} />
+      ? <SourceDetailsView key={selected} formId={formId} fileId={selected} copy={copy} locale={locale} frames={frames}
+        {...(canvas.kind === 'ready' && { Canvas: canvas.value as Canvas })}
+        {...(canvas.kind === 'error' && { retryCanvas })} />
       : <section className="grid min-h-72 place-content-center rounded-2xl border border-dashed border-(--wf-color-border) p-6 text-center">
         <p className="m-0 text-sm text-(--wf-color-muted)">{copy.empty}</p>
       </section>}
@@ -121,7 +164,10 @@ function FieldsList({ fields, copy }: { readonly fields: NonNullable<SourceDetai
   </details>
 }
 
-function SourceDetailsView({ formId, fileId, copy }: { readonly formId: string; readonly fileId: string; readonly copy: Copy }) {
+function SourceDetailsView({ formId, fileId, copy, locale, frames, Canvas, retryCanvas }: {
+  readonly formId: string; readonly fileId: string; readonly copy: Copy; readonly locale: string; readonly frames: Frames
+  readonly Canvas?: Canvas; readonly retryCanvas?: () => void
+}) {
   const [state, retry] = useSourceDetails(formId, fileId)
   const [pickedPage, setPage] = useState(0)
   const source = state.kind === 'ready' ? state.value : undefined
@@ -146,23 +192,48 @@ function SourceDetailsView({ formId, fileId, copy }: { readonly formId: string; 
           onValueChange={value => setPage(Number(value))} />}</Field>}
         {source.status === 'quarantined' && <Button variant="secondary" onClick={retry}>{copy.refresh}</Button>}
       </div>}
-      {page && inspection && <RasterSourcePage key={page.index} formId={formId} fileId={fileId}
-        page={page.index} label={`${copy.page} ${page.index + 1} ${copy.pageOf} ${inspection.pages.length}`} retryLabel={copy.retry} />}
+      {page && inspection && <>
+        {retryCanvas && <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="alert" className="m-0 text-sm text-(--wf-color-muted)">{copy.editorError}</p>
+          <Button variant="secondary" onClick={retryCanvas}>{copy.retry}</Button>
+        </div>}
+        <RasterSourcePage key={page.index} formId={formId} fileId={fileId} frames={frames} locale={locale}
+          page={page} label={`${copy.page} ${page.index + 1} ${copy.pageOf} ${inspection.pages.length}`}
+          retryLabel={copy.retry} {...(Canvas && { Canvas })} />
+      </>}
     </section>
     {inspection && inspection.fields.length > 0 && <FieldsList fields={inspection.fields} copy={copy} />}
   </>
 }
 
-function RasterSourcePage({ formId, fileId, page, label, retryLabel }: {
-  readonly formId: string; readonly fileId: string; readonly page: number; readonly label: string; readonly retryLabel: string
+function RasterSourcePage({ formId, fileId, page, label, retryLabel, Canvas, frames, locale }: {
+  readonly formId: string; readonly fileId: string; readonly page: PdfOverlayCanvasProps['page']; readonly label: string
+  readonly retryLabel: string; readonly Canvas?: Canvas; readonly frames: Frames; readonly locale: string
 }) {
   const client = useApi()
-  const load = useCallback((signal: AbortSignal) => client.previewPdfOverlayPage(formId, fileId, page, signal), [client, formId, fileId, page])
+  const index = page.index
+  const load = useCallback((signal: AbortSignal) => client.previewPdfOverlayPage(formId, fileId, index, signal), [client, formId, fileId, index])
   const [state, retry] = useResource(load)
+  const [selected, setSelected] = useState<string | null>(null)
   if (state.kind === 'error') return <div className="grid gap-2">
     <RequestError error={state.error} /><Button variant="secondary" className="justify-self-start" onClick={retry}>{retryLabel}</Button>
   </div>
   if (state.kind === 'loading') return <Skeleton className="h-64 rounded-xl" />
+  if (Canvas) {
+    const sourceFrames = frames.items.filter(frame => frame.fileId === fileId)
+    return <Canvas page={page} preview={state.value} label={label} locale={locale} selected={selected}
+      placements={sourceFrames.filter(frame => frame.page === page.index)} canAdd={sourceFrames.length < 1_000}
+      onSelect={setSelected} onAdd={rect => {
+        if (sourceFrames.length >= 1_000) return
+        const id = crypto.randomUUID()
+        frames.set(items => [...items, { id, rect, fileId, page: page.index }])
+        setSelected(id)
+      }} onChange={(id, rect) => frames.set(items => items.map(frame => frame.id === id ? { ...frame, rect } : frame))}
+      onRemove={id => {
+        frames.set(items => items.filter(frame => frame.id !== id))
+        if (selected === id) setSelected(null)
+      }} />
+  }
   return <div className="min-w-0 rounded-xl bg-slate-100 p-3 dark:bg-slate-950 sm:p-5">
     <LocalImagePreview blob={state.value} label={label} className="mx-auto block h-auto max-w-full rounded-sm bg-white shadow-sm" />
   </div>

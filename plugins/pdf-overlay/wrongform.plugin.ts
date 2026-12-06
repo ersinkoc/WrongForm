@@ -5,5 +5,5 @@ export default definePlugin({
   displayName: { en: 'PDF Overlay', tr: 'Mevcut PDF Şablonları' },
   description: { en: 'Fill source PDF fields and position form data on existing pages.',
     tr: 'Mevcut PDF alanlarını doldurur ve form verilerini sayfaya yerleştirir.' },
-  contributes: ['pdfOverlays'], permissions: [], entries: { server: './src/server.ts' },
+  contributes: ['pdfOverlays'], permissions: [], entries: { server: './src/server.ts', builder: './src/builder/index.ts' },
 })

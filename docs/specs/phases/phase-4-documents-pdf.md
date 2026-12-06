@@ -203,7 +203,7 @@ type Binding =
 - Özel kaynak: PDF aynı formun özel deposuna kabul edilir. Yönetici kaynak durumunu görür. Sayfa ve AcroForm bilgisi yalnız temiz ve özeti eşleşen kaynaktan çıkarılır. Bkz. [ADR 0544](../../adr/0544-private-pdf-overlay-source-files.md).
 - Önizleme geometrisi: Yalnız seçilen kaynak sayfa, görünür alanı ve fiziksel birimiyle yeni PDF sayfasına aktarılır. Böylece raster ile yerleşim koordinatları aynı ölçüde kalır. Bkz. [ADR 0546](../../adr/0546-overlay-preview-normalization.md).
 - Önizleme ucu: İstenen sayfa özel PNG olarak 120 DPI ile verilir. Form ve kuruluş izni her erişimde doğrulanır. Görünüm akışı bulunmayan PDF alanı boş aktarılır. Geçici önbellek dosya özeti ve etkin sağlayıcılarla sınırlıdır. Bkz. [ADR 0547](../../adr/0547-private-overlay-page-previews.md).
-- Kaynak çalışma alanı: Belge tasarımcısından yükleme, kaynak ve sayfa seçimi, AcroForm bilgisi ve temiz kaynak için özel PNG açılır. Blok taslağında yayımlanmamış düzenleme varsa görünüm değiştirmeden önce onay istenir. Bkz. [ADR 0549](../../adr/0549-overlay-source-workspace.md).
+- Kaynak çalışma alanı: Belge tasarımcısından yükleme, kaynak ve sayfa seçimi, AcroForm bilgisi ve temiz kaynak için özel PNG açılır. Blok taslağında yayımlanmamış düzenleme varsa görünüm değiştirmeden önce onay istenir. Bkz. [ADR 0549](../../adr/0549-overlay-source-workspace.md). Etkin eklentinin builder girişi seçili sayfada fare, dokunma ve klavye ile yerleşim düzenler. Kaynak ve sayfa değişikliği açık düzenlemeleri korur. Bkz. [ADR 0551](../../adr/0551-overlay-placement-canvas.md).
 - Yazı tipi gömme: Çağıranın sağladığı Noto verisi `pdf-lib` ve `@pdf-lib/fontkit` ile alt küme olarak gömülür. Yazı tipi karakteri kapsamıyorsa çıktı başarıyla tamamlanmış sayılmaz. Bkz. [ADR 0533](../../adr/0533-pdf-overlay-unicode-fonts.md).
 
 ### 2.6 PDF/A
@@ -763,7 +763,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08n1
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08n1
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -888,6 +888,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-overlay/src/builder/geometry.ts` ve odaklı testler
 - Kabul kriterleri: Aynı oransal konumdaki işaretçi her tarayıcı ölçeğinde aynı fiziksel PDF koordinatını verir. Çizim, taşıma, yeniden boyutlandırma ve klavye adımları 1 mm ızgarasına uyar. Dikdörtgen sayfanın dışına çıkmaz. İptal edilen veya alanı olmayan çizim yerleşim oluşturmaz.
 - Doğrulama: Beş odaklı test ekran ölçeğini, fiziksel ızgarayı ve sayfa sınırlarını doğruladı. Genel doğrulamada 2225 test ve altı süre testi geçti.
+
+### P4-T08m3 — Özel PDF sayfasında yerleşim çiz ve düzenle
+- [x] Durum
+- Bağımlılık: P4-T08m1, P4-T08m2
+- Referans: §2.5, `06 §4`, ADR 0551
+- Dosyalar: PDF yerleşim eklentisinin builder girişi, SDK, form kaynak çalışma alanı ve Chromium testi
+- Kabul kriterleri: Etkin eklentinin çalışma alanında dikdörtgen çizilir, taşınır ve boyutlandırılır. Klavyeyle aynı düzenlemeler yapılabilir. Sayfa veya kaynak değişikliği düzenlemeleri korur. Yayımlanmamış düzenlemeyle blok tasarımcısına dönüş onay ister.
+- Doğrulama: İki Chromium testi işaretçi ve klavye işlemlerini geçti. Standart Compose uygulamasında fareyle çizim, taşıma, boyutlandırma, sayfaya dönüş ve düzenleme onayı çalıştı. 390 piksel mobil görünüm yatay taşmadı. 2230 genel test ve altı süre testi geçti.
 
 ### P4-T08n1 — Yerleşim tanımını doğrulanmış kaynakla eşleştir
 - [x] Durum

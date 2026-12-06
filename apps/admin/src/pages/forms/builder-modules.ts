@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { BuilderContext, PdfLayoutEditorDef, PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
+import type { BuilderContext, ClientComponent, PdfLayoutEditorDef, PdfOverlayCanvasProps, PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createRuntimeRegistry } from '@wrongform/renderer'
 import type { SubmissionEditContext } from '@wrongform/sdk'
 import { loadPdfElementInspectors } from './documents/element-modules.js'
@@ -51,6 +51,26 @@ export async function loadPdfDesigner(signal: AbortSignal, pathname: string, cat
   signal.throwIfAborted()
   if (!editor) throw new Error('The PDF designer did not register its editor')
   return { editor, elements: await loadPdfElementInspectors(await catalogue, imports, signal) }
+}
+
+const pdfOverlayModule = v.object({
+  default: v.custom<PluginSetup<Pick<BuilderContext, 'pdfOverlays'>>>(value => typeof value === 'function'),
+})
+const pdfOverlayUrl = /^\/_plugins\/pdf-overlay\/[A-Za-z0-9.+-]+\/builder\.js(?:\?v=[A-Za-z0-9_-]{43})?$/u
+
+export async function loadPdfOverlayCanvas(signal: AbortSignal, pathname: string) {
+  const page = await moduleDocument(signal, pathname)
+  const { imports } = importMap.parse(JSON.parse(page.querySelector('script[type="importmap"]')?.textContent ?? '{"imports":{}}'))
+  const url = imports['@wrongform/plugin-pdf-overlay/builder']
+  if (!url || !pdfOverlayUrl.test(url)) throw new Error('The PDF placement editor is unavailable in this organization')
+  const specifier = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : url
+  const bundle: unknown = await import(/* @vite-ignore */ specifier)
+  const { default: setup } = pdfOverlayModule.parse(bundle)
+  let canvas: ClientComponent<PdfOverlayCanvasProps> | undefined
+  await setup({ pdfOverlays: { registerCanvas(component) { if (typeof component === 'function') canvas = component } } })
+  signal.throwIfAborted()
+  if (!canvas) throw new Error('The PDF overlay did not register a placement editor')
+  return canvas
 }
 
 export function loadPublicationModules(signal: AbortSignal, formId: string, pluginLock: Readonly<Record<string, string>>) {
