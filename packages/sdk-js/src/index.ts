@@ -539,6 +539,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { documentTemplateDetailSchema } = await import('@wrongform/schema/inbox')
       return revision(send(resource('/document-templates', id) + '/restore', 'POST', undefined, signal, { headers: { 'If-Match': etag } }), documentTemplateDetailSchema)
     },
+    async previewDocumentTemplate(id: string, input: import('@wrongform/schema/inbox').DocumentTemplatePreviewInput, signal?: AbortSignal) {
+      const response = await send(resource('/document-templates', id) + '/preview', 'POST', input, signal)
+      if (response.headers.get('content-type')?.split(';')[0] !== 'application/pdf') {
+        throw new WrongformApiError(response.status, 'http.invalid_response')
+      }
+      return response.blob()
+    },
     async responseDocuments(submissionId: string, cursor?: string | null, signal?: AbortSignal) {
       const { responseDocumentsPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(`${resource('/submissions', submissionId)}/documents`, cursor), 'GET', undefined, signal), responseDocumentsPageSchema)

@@ -48,7 +48,7 @@ function tag(template: DocumentTemplateSummary, archiveRevision = 0) {
   return recordTag(archiveRevision === 0 ? fields : [...fields, archiveRevision])
 }
 
-async function readDesignedTemplate(tx: SqlExecutor, scope: FormScope, id: string, write = false) {
+export async function readDesignedTemplate(tx: SqlExecutor, scope: FormScope, id: string, write = false) {
   if (write) {
     await tx.query(`SELECT id FROM core.document_templates
       WHERE tenant_id = $1 AND id = $2 AND kind = 'designed' FOR UPDATE`, [scope.tenantId, id])

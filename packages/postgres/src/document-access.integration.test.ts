@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, parsePluginManifest, runCoreMigrations, ServiceRegistry } from '@wrongform/kernel'
-import { createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
+import { createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage, createPublishedTemplatePreviewRoute,
   createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentRenderWorker, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -333,7 +333,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
           resolvePermissions: authorization.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }), ...createDocumentRenderRoutes({ kernel, storageAvailable: true }),
-          ...createDocumentTemplateRoutes(kernel), ...createDocumentVerifyRoutes(database), createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel)] })
+          ...createDocumentTemplateRoutes(kernel), ...createDocumentVerifyRoutes(database), createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel),
+          createPublishedTemplatePreviewRoute(kernel, storage)] })
       const collection = `/api/v1/submissions/${submissionId}/documents`
       const get = (path: string) => app.fetch(new Request(new URL(path, publicUrl), { headers: { cookie } }))
       const readStatus = async (path: string) => v.object({ status: v.string() }).parse(await (await get(path)).json()).status
@@ -601,7 +602,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       expect(Object.keys(actualInput.assets)).not.toContain(`attachments/${otherWorkspace.fileId}.png`)
       expect(await counts()).toEqual(before)
 
+      const publishedPdf = await post('published-preview', editorResource + '/preview', { submissionId })
+      expect(publishedPdf.status).toBe(200)
+      expect(publishedPdf.headers.get('content-type')).toBe('application/pdf')
+      expect(publishedPdf.headers.get('cache-control')).toBe('no-store')
+      expect(Buffer.from(await publishedPdf.arrayBuffer())).toEqual(pdf)
+      expect((await post('wrong-form-preview', editorResource + '/preview', { formId: foreignForm })).status).toBe(404)
+      expect(await counts()).toEqual(before)
       await grantRole(['forms:read'])
+      expect((await post('published-preview-denied', editorResource + '/preview')).status).toBe(403)
       const draftWithDesign = { ...draft, print: { ...draft.print, defaultTemplateId: designedTemplateId } }
       await pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, draftWithDesign])
       expect((await preview(0)).status).toBe(200)
@@ -668,6 +677,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
         { id: designedTemplateId, name: 'Teslim belgesi' },
       ]))
       expect(options.nextCursor).toBeNull()
+      await grantRole(['forms:read', 'documents:manage'])
+      const sharedDesignResponse = await post('make-shared-design', templates, { name: 'Shared design', definition })
+      expect(sharedDesignResponse.status).toBe(201)
+      const sharedDesign = v.object({ id: v.string() }).parse(await sharedDesignResponse.json())
+      const previewShared = templates + '/' + sharedDesign.id + '/preview'
+      expect((await post('no-form-for-shared-preview', previewShared)).status).toBe(422)
+      expect((await post('sample-for-shared-preview', previewShared, { formId, sampleValues: { details: { title: 'Örnek değer' } } })).status).toBe(200)
+      expect(await counts()).toEqual(before)
       await grantRole(['submissions:read'])
       expect((await get(templatesPath)).status).toBe(403)
     } finally { await stop?.(); await queue.close(); await realKernel.stop(); await rm(directory, { recursive: true, force: true }) }

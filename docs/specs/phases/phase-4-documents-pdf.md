@@ -157,6 +157,8 @@ interface PdfElementDef {
 
 - Şablon arşivi geri alınabilir. Arşiv, aktif tasarım kataloğundan çıkarır ve atanmış şablonun sürümleriyle üretilen belgeleri korur. Durum değişiklikleri güncel ETag ister. Bkz. [ADR 0530](../../adr/0530-document-template-archive.md).
 
+- Yayımlanmış tasarımın PDF provası, aynı baskı hazırlığı ile gerçek PDF baytları döner. Ortak şablon için form bağlamı açıkça seçilir. Prova doğrulaması ve depolama kaydı oluşturulmaz. Bkz. [ADR 0532](../../adr/0532-published-document-template-pdf-preview.md).
+
 ### 2.5 Mevcut PDF üzerine yerleştirme (`pdf-overlay`)
 
 ```ts
@@ -619,7 +621,7 @@ type Binding =
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
-- Bağımlılık: P4-T06, P4-T07f, P4-T07g, P4-T07h, P4-T07i, P4-T07j
+- Bağımlılık: P4-T06, P4-T07f, P4-T07g, P4-T07h, P4-T07i, P4-T07j, P4-T07k, P4-T07l
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
 - İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
@@ -704,6 +706,21 @@ type Binding =
 - Dosyalar: belge şablonu uçları, `packages/kernel/migrations`, ortak API şemaları, tasarımcı arayüzü, PostgreSQL testleri
 - Kabul kriterleri: Tasarımcı şablonu arşive alır ve arşivden geri açar. Güncel ETag ile şablon arşivlenir, etkin listelerde ve yeni seçimlerde görünmez. Belge ve form referansları okunabilir. Geri alma mevcut sürümü tekrar etkinleştirir. Önceki ETag ile eşzamanlı düzenleme reddedilir.
 - Doğrulama: Canlı tasarımcıda aynı sürüm arşive alındı ve geri açıldı. İki PostgreSQL testi listeleri ve eski ETag engelini, 10 migration ve şema testi yeni sütunları doğruladı. 2187 genel test ve altı süre testi geçti.
+
+### P4-T07k — Yayımlanmış tasarımın PDF provasını al
+- [x] Durum
+- Bağımlılık: P4-T07a, P4-T07b, P4-T07h
+- Referans: §2.4, `07 §4.7`, ADR 0532
+- Dosyalar: belge önizleme uçları, ortak API şemaları, tasarımcı arayüzü, PostgreSQL testleri
+- Kabul kriterleri: Yayımlanmış şablon aynı baskı kurallarıyla özel PDF döner. Seçilen yanıt ve form kapsamı doğrulanır. Hiçbir yanıt, belge veya iş oluşturulmaz. Tasarımcı yayımlanmış sürümün provasını indirebilir.
+- Doğrulama: Tasarımcıdan indirilen bir A4 provasının anteti ve başlığı dosyada okundu. İki PostgreSQL testi form bağlamını, izinleri, PDF yanıtını ve kayıtsız provayı doğruladı. 2192 genel test ve altı süre testi geçti.
+
+### P4-T07l — Eklentilerin PDF öğelerini tasarımcıda düzenle
+- [ ] Durum
+- Bağımlılık: P4-T06g, P4-T07c
+- Referans: §2.4, `06 §4`
+- Dosyalar: PDF öğesi kataloğu, tasarımcı eklenti yükleme ve builder SDK
+- Kabul kriterleri: Etkin kuruluşun ad alanlı PDF öğesi varsayılan özellikleriyle eklenir ve kayıtlı inspector ile düzenlenir. Bir eklentinin inspector'ı açılmazsa yerleşik tasarımcı çalışır. Yetkisiz veya etkin olmayan öğeler yeni tasarımda seçilemez.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

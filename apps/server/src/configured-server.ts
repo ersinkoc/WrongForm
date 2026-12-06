@@ -26,7 +26,7 @@ import { createResponseRetentionJob, startResponseRetentionWorker } from './serv
 import { createFileAccessRoutes } from './services/files/file-access-routes.js'
 import { registerResponseExportNotice } from './services/exports/ready-notice.js'
 import { createResponseExportRoutes } from './services/exports/export-routes.js'
-import { createDocumentDraftPreviewRoute } from './services/documents/draft-preview.js'
+import { createDocumentDraftPreviewRoute, createPublishedTemplatePreviewRoute } from './services/documents/draft-preview.js'
 import { createDocumentDraftTemplateOptionsRoute } from './services/documents/draft-template-options.js'
 import { createDocumentReadRoutes } from './services/documents/read-routes.js'
 import { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
@@ -425,7 +425,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
-          ...createDocumentTemplateRoutes(kernel),
+          ...createDocumentTemplateRoutes(kernel), createPublishedTemplatePreviewRoute(kernel, storage),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),

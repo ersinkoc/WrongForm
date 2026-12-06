@@ -36,6 +36,7 @@ const labels = {
   en: {
     title: 'PDF designer', back: 'Back to form', template: 'Template', name: 'Template name', new: 'New template',
     publish: 'Publish template', publishing: 'Publishing…', published: 'Version published', choose: 'Choose a template',
+    download: 'Download PDF preview', downloadName: 'document-preview.pdf',
     archive: 'Archive template', restore: 'Restore template', archived: 'Archived',
     language: 'Document language', sample: 'Sample response', defaults: 'Form defaults',
     preview: 'Print preview', working: 'Updating preview…', noPreview: 'Preview unavailable', page: 'Page', previous: 'Previous page', next: 'Next page',
@@ -44,6 +45,7 @@ const labels = {
   tr: {
     title: 'PDF tasarımcısı', back: 'Forma dön', template: 'Şablon', name: 'Şablon adı', new: 'Yeni şablon',
     publish: 'Şablonu yayımla', publishing: 'Yayımlanıyor…', published: 'Sürüm yayımlandı', choose: 'Şablon seç',
+    download: 'PDF provasını indir', downloadName: 'belge-provasi.pdf',
     archive: 'Şablonu arşivle', restore: 'Şablonu geri al', archived: 'Arşivde',
     language: 'Belge dili', sample: 'Örnek yanıt', defaults: 'Form varsayılanları',
     preview: 'Baskı önizlemesi', working: 'Önizleme hazırlanıyor…', noPreview: 'Önizleme kullanılamıyor', page: 'Sayfa', previous: 'Önceki sayfa', next: 'Sonraki sayfa',
@@ -147,6 +149,7 @@ function Designer({ formId, data, copy, locale, scope }: {
   const [templates, setTemplates] = useState(data.templates)
   const [published, setPublished] = useState(false)
   const { busy, error, run } = useAction()
+  const download = useAction()
   const creationKey = useCreationKey()
   const [switchTo, setSwitchTo] = useState<{ readonly id: string | null } | null>(null)
   const changed = template.name !== template.original.name || template.definition !== template.original.definition
@@ -182,6 +185,24 @@ function Designer({ formId, data, copy, locale, scope }: {
       setPublished(true)
     })
   }
+  function downloadPreview() {
+    const current = template.previous
+    if (!current || changed || download.busy) return
+    void download.run(async () => {
+      const source = response ? { submissionId: response.id } : scenario ? { sampleValues: scenario.values } : {}
+      const blob = await client.previewDocumentTemplate(current.value.id, { formId, locale: language, ...source })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = copy.downloadName
+      document.body.append(anchor)
+      try { anchor.click() } finally {
+        anchor.remove()
+        window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      }
+    })
+  }
+
   function restored(record: TemplateRevision) {
     setTemplates(previous => [record.value, ...previous.filter(item => item.id !== record.value.id)])
     change(previous => previous.previous?.value.id === record.value.id ? { ...previous, previous: record } : previous)
@@ -258,6 +279,8 @@ function Designer({ formId, data, copy, locale, scope }: {
       </AlertDialog.Content>
     </AlertDialog.Root>
     <DesignPreview formId={formId} rev={data.draft.rev} definition={template.definition} copy={copy} language={language}
+      downloadError={download.error} download={template.previous !== undefined && !changed &&
+        <Button variant="secondary" disabled={download.busy} onClick={downloadPreview}>{copy.download}</Button>}
       values={scenario?.values} responseId={response?.id} settings={(locales.length > 1 || scenarios.length > 0 || canPickResponse) &&
         <div className="grid gap-3 border-b border-(--wf-color-border) px-5 py-3 sm:grid-cols-2">
           {locales.length > 1 && <Field label={copy.language}>{control => <Select triggerProps={control} value={language}
@@ -270,13 +293,15 @@ function Designer({ formId, data, copy, locale, scope }: {
   </div>
 }
 
-function DesignPreview({ formId, rev, definition, copy, language, values, responseId, settings }: {
+function DesignPreview({ formId, rev, definition, copy, language, values, responseId, settings, download, downloadError }: {
   readonly formId: string; readonly rev: number; readonly definition: Record<string, unknown>
   readonly copy: (typeof labels)[keyof typeof labels]
   readonly language: string
   readonly values: PreviewScenario['values'] | undefined
   readonly responseId: string | undefined
   readonly settings: ReactNode
+  readonly download: ReactNode
+  readonly downloadError: unknown
 }) {
   const client = useApi()
   const [latest, setPreview] = useState<{ readonly responseId: string | undefined; readonly result: Preview }>()
@@ -306,13 +331,15 @@ function DesignPreview({ formId, rev, definition, copy, language, values, respon
   return <section id="pdf-preview" aria-label={copy.preview} className="grid min-w-0 lg:sticky lg:top-28 content-start self-start overflow-hidden rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface)">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--wf-color-border) px-5 py-4">
       <h2 className="m-0 text-base font-semibold">{copy.preview}</h2>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {download}
         <Button variant="secondary" disabled={page === 0} onClick={() => setPage(current => current - 1)} aria-label={copy.previous}>‹</Button>
         <span className="min-w-12 text-center text-sm tabular-nums">{count ? `${page + 1} / ${count}` : '—'}</span>
         <Button variant="secondary" disabled={page + 1 >= count} onClick={() => setPage(current => current + 1)} aria-label={copy.next}>›</Button>
       </div>
     </div>
     {settings}
+    {downloadError != null && <div className="p-4"><RequestError error={downloadError} /></div>}
     <div className="grid min-h-64 justify-items-center gap-3 bg-slate-100 p-4 sm:p-6 dark:bg-slate-950">
       {(pending || status === 'error') && <div role="status" className="flex items-center gap-3 text-sm text-(--wf-color-muted)">
         {pending ? copy.working : copy.noPreview}

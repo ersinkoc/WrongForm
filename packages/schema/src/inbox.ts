@@ -103,6 +103,11 @@ export type DraftPrintPreviewInput = v.infer<typeof draftPrintPreviewInput>
 export const documentTemplateIdSchema = v.string().regex(/^dt_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const draftPrintTemplate = v.strictObject({ id: documentTemplateIdSchema, name: v.string().min(1) })
 export const draftPrintTemplatesPage = v.strictObject({ items: v.array(draftPrintTemplate), nextCursor: v.string().nullable() })
+export const documentTemplatePreviewSchema = v.strictObject({
+  formId: formIdSchema.exactOptional(), locale: localeSchema.exactOptional(),
+  submissionId: submissionIdSchema.exactOptional(), sampleValues: formValuesSchema.exactOptional(),
+}).refine(input => input.submissionId === undefined || input.sampleValues === undefined, 'Choose a saved response or sample values.')
+export type DocumentTemplatePreviewInput = v.infer<typeof documentTemplatePreviewSchema>
 const documentTemplateName = v.string().trim().min(1).max(160)
 const documentTemplateVersion = v.number().int().min(1).max(2_147_483_647)
 export const documentTemplateSummarySchema = v.strictObject({

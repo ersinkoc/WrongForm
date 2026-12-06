@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
-import { draftPrintPreviewInput, draftPrintPreviewResult } from '@wrongform/builder-core/query'
+import { documentTemplateIdSchema, documentTemplatePreviewSchema, draftPrintPreviewInput, draftPrintPreviewResult } from '@wrongform/builder-core/query'
+import type { DocumentTemplatePreviewInput, DraftPrintPreviewInput } from '@wrongform/builder-core/query'
 import { resolveText, WfError } from '@wrongform/kernel'
 import type { PrintModel, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -15,6 +16,7 @@ import { createSubmissionEngine, submissionFunctions } from '../submissions/subm
 import { buildAutomaticPrintInput, selectDocumentPrintContent } from './automatic-print.js'
 import { buildDesignedPrintInput } from './designed-print.js'
 import { readDocumentTemplate, resolveDocumentDesigner } from './document-template.js'
+import { readDesignedTemplate } from './document-template-routes.js'
 import { loadDocumentAssets, readDocumentImages, readDocumentLogo, readDraftDocumentImages } from './print-assets.js'
 import { isDocumentPdf } from './pdf-bytes.js'
 import { documentPrintState, loadDocumentPrintSource } from './print-model.js'
@@ -25,6 +27,8 @@ type DocumentProvider = NonNullable<Awaited<ReturnType<typeof resolveDocumentPro
 type RasterProvider = DocumentProvider & Required<Pick<DocumentProvider, 'rasterize'>>
 type Design = Pick<Extract<Awaited<ReturnType<typeof readDocumentTemplate>>, { kind: 'designed' }>, 'kind' | 'definition' | 'layout' | 'plan'>
 type DesignSource = Parameters<typeof buildDesignedPrintInput>[2]
+type PreviewRequest = { readonly kind: 'draft'; readonly formId: string; readonly input: DraftPrintPreviewInput }
+  | { readonly kind: 'template'; readonly templateId: string; readonly input: DocumentTemplatePreviewInput }
 
 const tenantBrand = v.strictObject({ name: v.string(), settings: storedTenantSettings })
 const exampleQrUrl = 'https://example.invalid/v/0000000000'
@@ -33,34 +37,44 @@ function canRasterize(provider: DocumentProvider | undefined): provider is Raste
   return typeof provider?.rasterize === 'function'
 }
 
-export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?: UploadStorageSelection): HttpRoute {
+const previewLimit: NonNullable<HttpRoute['rateLimit']> = (_request, { tenantId, actor }) => tenantId && actor
+  ? { namespace: 'document-preview', subject: tenantId + ':' + actor.id, limit: 60, windowMs: 300_000 } : null
+
+function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection) {
   const withScope = withFormScope(kernel)
-  return jsonBodyRoute({
-    path: '/api/v1/forms/{id}/draft/print-preview', method: 'post', operationId: 'renderDraftPrintPreview', summary: 'Render the saved form draft to sample page images',
-    authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: formIdSchema }],
-    body: draftPrintPreviewInput, maxBodyBytes: 1_048_576,
-    rateLimit: (_request, { tenantId, actor }) => tenantId && actor
-      ? { namespace: 'document-preview', subject: tenantId + ':' + actor.id, limit: 60, windowMs: 300_000 } : null,
-    responses: {
-      200: { description: 'Print preview page images', schema: draftPrintPreviewResult },
-      409: { description: 'The current draft revision has changed' },
-      503: { description: 'PDF preview is unavailable' },
-    },
-  }, async ({ request, params }, { rev, locale: requestedLocale, sampleValues = {}, definition, submissionId }) => {
-    const formId = formIdSchema.parse(params.id)
+  return async (query: PreviewRequest, signal: AbortSignal) => {
+    const { locale: requestedLocale, sampleValues = {}, submissionId } = query.input
     if (Buffer.byteLength(JSON.stringify(sampleValues)) > 32_768) {
       throw new WfError('validation.preview_values', 'The sample response is too large')
     }
     const prepared = await withScope(async (tx, scope) => {
+      let formId: string
+      let definition: DraftPrintPreviewInput['definition']
+      let responseScope: Awaited<ReturnType<typeof requireDocumentSource>> | undefined
+      if (query.kind === 'draft') {
+        formId = query.formId
+        definition = query.input.definition
+      } else {
+        const { template } = await readDesignedTemplate(tx, scope, query.templateId)
+        if (submissionId) responseScope = await requireDocumentSource(tx, scope, submissionId, false)
+        const requestedForm = query.input.formId ?? responseScope?.formId
+        if (template.formId && requestedForm && template.formId !== requestedForm) {
+          throw new WfError('documents.not_found', 'The document template was not found for this form')
+        }
+        const assignedForm = template.formId ?? requestedForm
+        if (!assignedForm) throw new WfError('validation.preview_form', 'Choose a form for this template preview')
+        formId = assignedForm
+        definition = template.definition
+      }
       const draft = await loadDraft(tx, scope, formId)
-      if (draft.rev !== rev) throw new WfError('conflict.stale', 'The form draft has changed')
+      if (query.kind === 'draft' && draft.rev !== query.input.rev) throw new WfError('conflict.stale', 'The form draft has changed')
       const { schema, title } = draft
       if (definition) requireFormPermission(scope, 'documents:manage', draft.workspaceId)
       const { locales, defaultLocale, statuses, mode } = schema.settings
       const locale = requestedLocale ?? defaultLocale
       if (!locales.includes(locale)) throw new WfError('validation.preview_locale', 'The language is unavailable in this form')
       const provider = await resolveDocumentProvider(tx, kernel, scope.tenantId)
-      if (!canRasterize(provider)) throw new WfError('plugin.unavailable', 'PDF preview is unavailable')
+      if (!provider || (query.kind === 'draft' && !canRasterize(provider))) throw new WfError('plugin.unavailable', 'PDF preview is unavailable')
       const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
       async function prepareDesign(template: Design, model: PrintModel, source: DesignSource, responseId?: string) {
         const selection = selectDocumentPrintContent(model, source.fieldDefinitions)
@@ -78,7 +92,7 @@ export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?:
         template = await readDocumentTemplate(tx, kernel, scope.tenantId, formId, schema.print.defaultTemplateId)
       }
       if (submissionId && template?.kind === 'designed') {
-        const authorized = await requireDocumentSource(tx, scope, submissionId, false)
+        const authorized = responseScope ?? await requireDocumentSource(tx, scope, submissionId, false)
         if (authorized.formId !== formId || authorized.workspaceId !== draft.workspaceId) {
           throw new WfError('submissions.not_found', 'The response was not found')
         }
@@ -118,21 +132,55 @@ export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?:
     })
     async function buildPreviewDesign(design: Extract<typeof prepared, { kind: 'designed' }>) {
       const { template, model, source, selection, enabled, published, logo, submission } = design
-      const loaded = storage ? await loadDocumentAssets([...(logo ? [logo] : []), ...published, ...submission], storage, request.signal)
+      const loaded = storage ? await loadDocumentAssets([...(logo ? [logo] : []), ...published, ...submission], storage, signal)
         : { paths: new Map<string, string>(), assets: {} }
       return buildDesignedPrintInput(template, model, source, selection, kernel.registries, enabled,
-        { loaded, published, submission, ...(logo && { logo }) }, request.signal, template.plan.verification ? exampleQrUrl : undefined)
+        { loaded, published, submission, ...(logo && { logo }) }, signal, template.plan.verification ? exampleQrUrl : undefined)
     }
 
-    request.signal.throwIfAborted()
+    signal.throwIfAborted()
     const { provider } = prepared
     const input = prepared.kind === 'auto' ? prepared.input : await buildPreviewDesign(prepared)
     const config = provider.configSchema.parse({})
-    const pdf = await provider.render(input, config, request.signal)
+    const pdf = await provider.render(input, config, signal)
     if (!isDocumentPdf(pdf)) throw new WfError('plugin.unavailable', 'The PDF preview returned an invalid document')
+    return { pdf, provider, config }
+  }
+}
+
+export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?: UploadStorageSelection): HttpRoute {
+  const render = documentPreview(kernel, storage)
+  return jsonBodyRoute({
+    path: '/api/v1/forms/{id}/draft/print-preview', method: 'post', operationId: 'renderDraftPrintPreview', summary: 'Render the saved form draft to sample page images',
+    authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: formIdSchema }],
+    body: draftPrintPreviewInput, maxBodyBytes: 1_048_576, rateLimit: previewLimit,
+    responses: {
+      200: { description: 'Print preview page images', schema: draftPrintPreviewResult },
+      409: { description: 'The current draft revision has changed' },
+      503: { description: 'PDF preview is unavailable' },
+    },
+  }, async ({ request, params }, input) => {
+    const formId = formIdSchema.parse(params.id)
+    const { pdf, provider, config } = await render({ kind: 'draft', formId, input }, request.signal)
+    if (!canRasterize(provider)) throw new WfError('plugin.unavailable', 'PDF preview is unavailable')
     const pages = await provider.rasterize(pdf, { dpi: 96 }, config, request.signal)
     return jsonResponse(draftPrintPreviewResult.parse({
-      rev, pages: pages.map(({ png, ...page }) => ({ ...page, png: Buffer.from(png).toString('base64') })),
+      rev: input.rev, pages: pages.map(({ png, ...page }) => ({ ...page, png: Buffer.from(png).toString('base64') })),
     }), 200, privateFileHeaders)
+  })
+}
+
+export function createPublishedTemplatePreviewRoute(kernel: PreviewKernel, storage?: UploadStorageSelection): HttpRoute {
+  const render = documentPreview(kernel, storage)
+  return jsonBodyRoute({
+    path: '/api/v1/document-templates/{id}/preview', method: 'post', operationId: 'renderDocumentTemplatePreview',
+    summary: 'Preview a published PDF template', authentication: 'required',
+    parameters: [{ in: 'path', name: 'id', required: true, schema: documentTemplateIdSchema }],
+    body: documentTemplatePreviewSchema, maxBodyBytes: 65_536, rateLimit: previewLimit,
+    responses: { 200: { description: 'PDF preview bytes', contentType: 'application/pdf' } },
+  }, async ({ request, params }, input) => {
+    const templateId = documentTemplateIdSchema.parse(params.id)
+    const { pdf } = await render({ kind: 'template', templateId, input }, request.signal)
+    return new Response(new Uint8Array(pdf), { headers: { ...privateFileHeaders, 'Content-Type': 'application/pdf' } })
   })
 }
