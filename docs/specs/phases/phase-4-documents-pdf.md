@@ -203,7 +203,7 @@ type Binding =
 ### 2.6 PDF/A
 
 - Hedef: PDF/A-2b. Son işlem (pdf-lib): XMP metaverisi (`pdfaid:part=2`, `conformance=B`), sRGB `OutputIntent` (ICC profili paketle gelir), belge bilgi sözlüğü ile XMP tutarlılığı, şifreleme yok.
-- Chromium çıktısındaki şeffaflık ve font gömme durumu veraPDF ile CI'da doğrulanır (`P4-T09`). Uyumsuzluk kalırsa ADR yazılır ve `pdfa` bayrağı sadece doğrulanabilen şablon türlerinde etkinleşir.
+- Chromium çıktısındaki şeffaflık ve font gömme durumu veraPDF ile CI'da doğrulanır (`P4-T09`). Otomatik yerleşim provası Türkçe ve RTL içerik, çoklu sayfa ve doğrulama QR'ı örneklerini kapsar (ADR 0543). Uyumsuzluk kalırsa ADR yazılır ve `pdfa` bayrağı sadece doğrulanabilen şablon türlerinde etkinleşir.
 
 ### 2.7 Doğrulama
 
@@ -837,11 +837,19 @@ type Binding =
 
 ### P4-T09 — PDF/A
 - [ ] Durum
-- Bağımlılık: P4-T02
+- Bağımlılık: P4-T02, P4-T09a
 - Referans: §2.6
 - Dosyalar: `apps/server/src/services/documents/pdfa.ts`, `assets/icc/sRGB.icc`, CI işi (veraPDF container)
 - İş: son işlem, ayar (tenant ve şablon seviyesinde), veraPDF doğrulaması.
 - Kabul kriterleri: Otomatik yerleşim çıktısı veraPDF PDF/A-2b profilinden geçer; geçmeyen tür varsa ADR.
+
+### P4-T09a — Otomatik PDF için arşiv son işlemini doğrula
+- [x] Durum
+- Bağımlılık: P4-T02
+- Referans: §2.6, `02 §8`, ADR 0543
+- Dosyalar: `apps/server/src/services/documents/pdfa.ts`, `assets/icc/sRGB.icc`, görsel doğrulama ve CI
+- Kabul kriterleri: Standart Chromium çıktısının renk profili ve XMP bilgileri eklenir. Türü bilinmeyen profil reddedilir. Otomatik PDF, veraPDF ile PDF/A-2b doğrulanır ve sayfaları korunur.
+- Doğrulama: Görsel CI testine eklenen veraPDF denetiminde altı Chromium örneği uyumlu çıktı. Dokuz görsel test, 2214 genel test ve altı süre testi geçti.
 
 ### P4-T10 — Doğrulama sayfası
 - [x] Durum

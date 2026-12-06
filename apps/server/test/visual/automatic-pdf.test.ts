@@ -5,12 +5,19 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
 import { beforeAll, describe, expect, test } from 'vitest'
+import { archiveAutomaticPdf } from '../../src/services/documents/pdfa.js'
 import { buildPrintFixtures, printNames, referenceNames, verificationUrl } from './print-fixtures.js'
 import { readVerificationQrRaster } from './qr-raster.js'
 
 const run = promisify(execFile)
 const baselines = fileURLToPath(new URL('./baselines/', import.meta.url))
 const artifacts = fileURLToPath(new URL('../../../../test-results/pdf-visual/', import.meta.url))
+const archiveProfile = new URL('../../../../assets/icc/sRGB.icc', import.meta.url)
+const archiveValidator = 'verapdf/cli:v1.30.2@sha256:d5ee329657cf9bc4b2400392dd54c7d0a0ce9980ff6fa2da5590eebeec007cdb'
+const archiveReport = v.object({ report: v.object({ jobs: v.array(v.object({
+  itemDetails: v.object({ name: v.string() }),
+  validationResult: v.array(v.object({ profileName: v.string(), compliant: v.boolean() })).length(1),
+})) }) })
 const results = v.array(v.strictObject({ pdf: v.string(), pages: v.array(v.strictObject({
   page: v.number(), widthPt: v.number(), heightPt: v.number(), png: v.string(),
   width: v.number(), height: v.number(), difference: v.number().nullable(),
@@ -67,6 +74,28 @@ describe.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('automatic PDF visual r
       expect(page.difference, `${name} page ${page.page} differs. Generated files are in ${artifactsDir}`).toBeLessThanOrEqual(0.001)
     }
   })
+
+  test('archives all automatic fixtures as compliant PDF/A-2b files', async () => {
+    const directory = join(artifactsDir, 'pdfa')
+    await mkdir(directory)
+    const profile = await readFile(archiveProfile)
+    for (const [index, document] of output.entries()) {
+      const name = printNames[index] ?? expect.unreachable('Missing rendered fixture name')
+      const createdAt = new Date(fixtures[name].metadataAt ?? '2000-01-01T00:00:00Z')
+      const archive = await archiveAutomaticPdf(Buffer.from(document.pdf, 'base64'), profile, { createdAt, signal: AbortSignal.timeout(10_000) })
+      await writeFile(join(directory, `${name}.pdf`), archive)
+    }
+    const { stdout } = await run('docker', ['run', '--rm', '--platform', 'linux/amd64', '--network', 'none',
+      '--read-only', '--tmpfs', '/tmp:rw,size=64m,mode=1777', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+      '--memory', '768m', '--pids-limit', '128', '-v', `${directory}:/data:ro`, archiveValidator,
+      '--flavour', '2b', '--format', 'json', '--loglevel', '0', '/data'], { timeout: 60_000 })
+    await writeFile(join(directory, 'verapdf.json'), stdout)
+    const { report } = archiveReport.parse(JSON.parse(stdout))
+    expect(report.jobs.map(job => job.itemDetails.name).sort()).toEqual(printNames.map(name => `/data/${name}.pdf`).sort())
+    for (const { itemDetails, validationResult } of report.jobs) {
+      expect(validationResult, itemDetails.name).toEqual([{ profileName: 'PDF/A-2b validation profile', compliant: true }])
+    }
+  }, 70_000)
 
   test('prints original field labels, repeat rows and notices while omitting sensitive responses', () => {
     const example = fixtures['form-schema-example'].html

@@ -25,6 +25,7 @@
     "@wrongform/kernel": "workspace:*",
     "@wrongform/renderer": "workspace:*",
     "hono": "4.13.23",
+    "pdf-lib": "1.17.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "ws": "8.23.1"

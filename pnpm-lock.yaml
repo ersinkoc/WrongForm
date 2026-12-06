@@ -464,6 +464,9 @@ importers:
       hono:
         specifier: 4.13.23
         version: 4.13.23
+      pdf-lib:
+        specifier: 1.17.1
+        version: 1.17.1
       react:
         specifier: 19.3.1
         version: 19.3.1
