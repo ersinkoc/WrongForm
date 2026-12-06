@@ -15,14 +15,16 @@ import { createSubmissionEngine, submissionFunctions } from '../submissions/subm
 import { buildAutomaticPrintInput, selectDocumentPrintContent } from './automatic-print.js'
 import { buildDesignedPrintInput } from './designed-print.js'
 import { readDocumentTemplate, resolveDocumentDesigner } from './document-template.js'
-import { loadDocumentAssets, readDocumentLogo, readDraftDocumentImages } from './print-assets.js'
+import { loadDocumentAssets, readDocumentImages, readDocumentLogo, readDraftDocumentImages } from './print-assets.js'
 import { isDocumentPdf } from './pdf-bytes.js'
-import { documentPrintState } from './print-model.js'
-import { resolveDocumentProvider } from './render-jobs.js'
+import { documentPrintState, loadDocumentPrintSource } from './print-model.js'
+import { requireDocumentSource, resolveDocumentProvider } from './render-jobs.js'
 
 type PreviewKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin' | 'enabledTenantPlugins'>
 type DocumentProvider = NonNullable<Awaited<ReturnType<typeof resolveDocumentProvider>>>
 type RasterProvider = DocumentProvider & Required<Pick<DocumentProvider, 'rasterize'>>
+type Design = Pick<Extract<Awaited<ReturnType<typeof readDocumentTemplate>>, { kind: 'designed' }>, 'kind' | 'definition' | 'layout' | 'plan'>
+type DesignSource = Parameters<typeof buildDesignedPrintInput>[2]
 
 const tenantBrand = v.strictObject({ name: v.string(), settings: storedTenantSettings })
 const exampleQrUrl = 'https://example.invalid/v/0000000000'
@@ -44,7 +46,7 @@ export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?:
       409: { description: 'The current draft revision has changed' },
       503: { description: 'PDF preview is unavailable' },
     },
-  }, async ({ request, params }, { rev, locale: requestedLocale, sampleValues = {}, definition }) => {
+  }, async ({ request, params }, { rev, locale: requestedLocale, sampleValues = {}, definition, submissionId }) => {
     const formId = formIdSchema.parse(params.id)
     if (Buffer.byteLength(JSON.stringify(sampleValues)) > 32_768) {
       throw new WfError('validation.preview_values', 'The sample response is too large')
@@ -59,9 +61,40 @@ export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?:
       if (!locales.includes(locale)) throw new WfError('validation.preview_locale', 'The language is unavailable in this form')
       const provider = await resolveDocumentProvider(tx, kernel, scope.tenantId)
       if (!canRasterize(provider)) throw new WfError('plugin.unavailable', 'PDF preview is unavailable')
+      const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
+      async function prepareDesign(template: Design, model: PrintModel, source: DesignSource, responseId?: string) {
+        const selection = selectDocumentPrintContent(model, source.fieldDefinitions)
+        const published = storage ? await readDraftDocumentImages(tx, scope.tenantId, draft.workspaceId, template.plan.publishedFileIds) : []
+        const logo = storage && template.plan.tenantLogo ? await readDocumentLogo(tx, scope.tenantId, formId) : undefined
+        const submission = storage && responseId ? await readDocumentImages(tx, scope.tenantId, responseId, selection) : []
+        return { kind: 'designed' as const, model, template, enabled: [...enabled], published, logo, selection, source, submission }
+      }
+      let template: Design | { readonly kind: 'auto' } | undefined
+      if (definition) {
+        const layout = await resolveDocumentDesigner(tx, kernel, scope.tenantId)
+        if (!layout) throw new WfError('plugin.unavailable', 'The PDF designer is unavailable')
+        template = { kind: 'designed' as const, layout, definition, plan: layout.plan(definition) }
+      } else if (schema.print.defaultTemplateId) {
+        template = await readDocumentTemplate(tx, kernel, scope.tenantId, formId, schema.print.defaultTemplateId)
+      }
+      if (submissionId && template?.kind === 'designed') {
+        const authorized = await requireDocumentSource(tx, scope, submissionId, false)
+        if (authorized.formId !== formId || authorized.workspaceId !== draft.workspaceId) {
+          throw new WfError('submissions.not_found', 'The response was not found')
+        }
+        const source = await loadDocumentPrintSource(tx, kernel, { tenantId: scope.tenantId, workspaceId: draft.workspaceId, submissionId })
+        const { model, context } = source
+        if (!requestedLocale || !model.schema.settings.locales.includes(requestedLocale)) {
+          return { ...await prepareDesign(template, model, source, submissionId), provider }
+        }
+        const form = { ...model.form, locale: requestedLocale }
+        const label = model.schema.settings.statuses.find(status => status.key === model.submission.status)?.label
+        const statusLabel = (label && resolveText(label, requestedLocale, model.schema.settings.defaultLocale)) || model.submission.status
+        const updated = { ...model, form, submission: { ...model.submission, statusLabel } }
+        return { ...await prepareDesign(template, updated, { ...source, context: { ...context, form: { ...context.form, locale: requestedLocale } } }, submissionId), provider }
+      }
       const [row] = await tx.query('SELECT name, settings FROM core.tenants WHERE id = $1', [scope.tenantId])
       const tenant = tenantBrand.parse(row)
-      const enabled = await kernel.enabledTenantPlugins(scope.tenantId, tx)
       const fields = enabledFields(kernel.registries, enabled)
       const fieldData = enabledLocaleFieldData(kernel.registries, enabled)
       const form = { id: formId, title, version: 1, schema }
@@ -76,30 +109,19 @@ export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?:
         submission: { id: 'preview', number: 1, status: 'new', statusLabel: (previewStatus && resolveText(previewStatus, locale, defaultLocale)) || 'new', createdAt },
         schema, values: sampleValues, state: documentPrintState(engine, mode), fieldData, options: schema.print,
       }
-      let template
-      if (definition) {
-        const layout = await resolveDocumentDesigner(tx, kernel, scope.tenantId)
-        if (!layout) throw new WfError('plugin.unavailable', 'The PDF designer is unavailable')
-        template = { kind: 'designed' as const, layout, definition, plan: layout.plan(definition) }
-      } else if (schema.print.defaultTemplateId) {
-        template = await readDocumentTemplate(tx, kernel, scope.tenantId, formId, schema.print.defaultTemplateId)
-      }
       if (template?.kind !== 'designed') {
         return { kind: 'auto' as const, provider, input: buildAutomaticPrintInput(model, fields, undefined, exampleQrUrl) }
       }
-      const published = storage ? await readDraftDocumentImages(tx, scope.tenantId, draft.workspaceId, template.plan.publishedFileIds) : []
-      const logo = storage && template.plan.tenantLogo ? await readDocumentLogo(tx, scope.tenantId, formId) : undefined
-      return { kind: 'designed' as const, provider, model, template, enabled: [...enabled], published, logo,
-        selection: selectDocumentPrintContent(model, fields), source: { fieldDefinitions: fields, functions: submissionFunctions(kernel.registries, enabled),
-          context: { now: createdAt, submission, form: { id: formId, title, version: form.version, locale } } },
-      }
+      const source = { fieldDefinitions: fields, functions: submissionFunctions(kernel.registries, enabled),
+        context: { now: createdAt, submission, form: { id: formId, title, version: form.version, locale } } }
+      return { ...await prepareDesign(template, model, source), provider }
     })
     async function buildPreviewDesign(design: Extract<typeof prepared, { kind: 'designed' }>) {
-      const { template, model, source, selection, enabled, published, logo } = design
-      const loaded = storage ? await loadDocumentAssets([...(logo ? [logo] : []), ...published], storage, request.signal)
+      const { template, model, source, selection, enabled, published, logo, submission } = design
+      const loaded = storage ? await loadDocumentAssets([...(logo ? [logo] : []), ...published, ...submission], storage, request.signal)
         : { paths: new Map<string, string>(), assets: {} }
       return buildDesignedPrintInput(template, model, source, selection, kernel.registries, enabled,
-        { loaded, published, submission: [], ...(logo && { logo }) }, request.signal, template.plan.verification ? exampleQrUrl : undefined)
+        { loaded, published, submission, ...(logo && { logo }) }, request.signal, template.plan.verification ? exampleQrUrl : undefined)
     }
 
     request.signal.throwIfAborted()

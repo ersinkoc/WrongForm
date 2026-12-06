@@ -85,7 +85,9 @@ export const draftPrintPreviewInput = v.strictObject({
   locale: localeSchema.exactOptional(),
   sampleValues: formValuesSchema.exactOptional(),
   definition: documentTemplateDefinition.exactOptional(),
-})
+  submissionId: submissionIdSchema.exactOptional(),
+}).refine(input => input.submissionId === undefined || (input.definition !== undefined && input.sampleValues === undefined),
+  'Use a design definition and choose either a saved response or sample values.')
 export const draftPrintPreviewResult = v.strictObject({
   rev: draftPrintRevision,
   pages: v.array(v.strictObject({

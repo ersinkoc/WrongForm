@@ -151,6 +151,8 @@ interface PdfElementDef {
 
 - Sütun ayarları, dolu ve boş sütunları birlikte gösterir. Bir blok başka sütuna sürüklenebilir veya klavye ile hedef sütuna taşınabilir. Taşıma alt gruplarıyla tek düzenleme olarak uygulanır. Bkz. [ADR 0526](../../adr/0526-pdf-column-block-moves.md).
 
+- Kayıtlı yanıt ile önizleme, açık tasarımı aynı formdan seçilen yanıta uygular. Yanıtın yayımlandığı şema ve eklenti sürümleri kullanılır. Formu, yanıtı ve belgelerini okuma ve tasarımı yönetme izinleri birlikte denetlenir. Bkz. [ADR 0527](../../adr/0527-pdf-preview-submitted-response.md).
+
 ### 2.5 Mevcut PDF üzerine yerleştirme (`pdf-overlay`)
 
 ```ts
@@ -611,7 +613,7 @@ type Binding =
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
-- Bağımlılık: P4-T06, P4-T07f, P4-T07g
+- Bağımlılık: P4-T06, P4-T07f, P4-T07g, P4-T07h
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
 - İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
@@ -672,6 +674,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-designer/src/builder/*`
 - Kabul kriterleri: Bir blok doğrudan başka bir sütuna sürüklenir veya klavyeyle taşınır. Boş sütun hedef olarak kullanılabilir. Blok içeriği, alt grupları, hedef sırası ve sütun genişlikleri korunur.
 - Doğrulama: Tarayıcıda koşul ve alt bloğu boş sütuna sürüklendi. İkinci blok klavye ile aynı sütuna taşındı. Sıra ve genişlikler yayında doğrulandı. 2182 genel test ve altı süre testi geçti.
+
+### P4-T07h — Kaydedilmiş yanıtla PDF tasarımını önizle
+- [x] Durum
+- Bağımlılık: P4-T07e
+- Referans: §2.4, `07 §4.7`, ADR 0527
+- Dosyalar: `apps/server/src/services/documents/draft-preview.ts`, `apps/admin/src/pages/forms/documents/*`, ortak API şemaları, PostgreSQL testleri
+- Kabul kriterleri: Tasarımcı yetkili olduğu aynı formun yanıtını seçer. Gerçek önizleme basılabilir alanları ve uygun ekleri yayımlanmış form sürümünden alır. Başka formun yanıtı reddedilir. Yanıt, iş veya belge kaydı oluşturulmaz.
+- Doğrulama: İki PostgreSQL testinde gerekli izinler, başka formun reddi, temiz yanıt eki ve kayıtsız önizleme denetlendi. Canlı demoda oturumsuz gönderilen yanıt seçilince Chromium sayfası değişti ve seçim kaldırıldı. 2182 genel test ve altı süre testi geçti.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

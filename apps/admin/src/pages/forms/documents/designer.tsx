@@ -5,10 +5,12 @@ import { WrongformApiError } from '@wrongform/sdk'
 import { AlertDialog, Button, Field, FileIcon, Input, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
-import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useCurrentUserId, useResource } from '../../../api.js'
+import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useCurrentUserId, useResource, useWorkspacePermission } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { formDetailsPath, formDocumentsPath, formDocumentsPattern, Link, matchPath, navigate, useRoute } from '../../../router.js'
 import { loadPdfDesigner } from '../builder-modules.js'
+import { ResponsePreviewPicker } from './response-preview.js'
+import type { PreviewResponse } from './response-preview.js'
 
 type Client = ReturnType<typeof useApi>
 type TemplateRevision = Awaited<ReturnType<Client['documentTemplate']>>
@@ -23,6 +25,7 @@ interface Template extends TemplateValues {
 }
 interface DesignerData {
   readonly title: string
+  readonly workspaceId: string
   readonly draft: { readonly schema: PdfLayoutEditorProps['schema']; readonly rev: number }
   readonly templates: Awaited<ReturnType<Client['documentTemplates']>>['items']
   readonly editor: Awaited<ReturnType<typeof loadPdfDesigner>>
@@ -71,7 +74,7 @@ function DesignerRoute({ formId, tenantId, requestedTemplate, scope }: {
     if (!result.success) throw new Error(copy.loadError)
     const active = templates.find(item => item.id === initialTemplate) ?? templates.at(-1)
     const previous = active ? await client.documentTemplate(active.id, signal) : undefined
-    return { title: form.value.title, draft: result.data, templates, editor, previous }
+    return { title: form.value.title, workspaceId: form.value.workspaceId, draft: result.data, templates, editor, previous }
   }, [client, copy.loadError, formId, initialTemplate, transport])
   const [state, retry] = useResource(load)
 
@@ -124,6 +127,10 @@ function Designer({ formId, data, copy, locale, scope }: {
     try { return previewScenarios(window.localStorage, scope) } catch { return [] }
   })
   const [sample, setSample] = useState('defaults')
+  const [response, setResponse] = useState<PreviewResponse>()
+  const canReadResponses = useWorkspacePermission('submissions:read', data.workspaceId)
+  const canReadDocuments = useWorkspacePermission('documents:read', data.workspaceId)
+  const canPickResponse = canReadResponses && canReadDocuments
   const scenario = scenarios.find(entry => 'scenario:' + entry.name === sample)
   function starter(): Template {
     const original = { name: data.title, definition: data.editor.create(form) }
@@ -222,26 +229,28 @@ function Designer({ formId, data, copy, locale, scope }: {
       </AlertDialog.Content>
     </AlertDialog.Root>
     <DesignPreview formId={formId} rev={data.draft.rev} definition={template.definition} copy={copy} language={language}
-      values={scenario?.values} settings={(locales.length > 1 || scenarios.length > 0) &&
+      values={scenario?.values} responseId={response?.id} settings={(locales.length > 1 || scenarios.length > 0 || canPickResponse) &&
         <div className="grid gap-3 border-b border-(--wf-color-border) px-5 py-3 sm:grid-cols-2">
           {locales.length > 1 && <Field label={copy.language}>{control => <Select triggerProps={control} value={language}
             options={locales.map(value => ({ value, label: languageName(value) }))} onValueChange={setLanguage} />}</Field>}
-          {scenarios.length > 0 && <Field label={copy.sample}>{control => <Select triggerProps={control} value={sample}
+          {!response && scenarios.length > 0 && <Field label={copy.sample}>{control => <Select triggerProps={control} value={sample}
             options={[{ value: 'defaults', label: copy.defaults }, ...scenarios.map(entry => ({ value: 'scenario:' + entry.name, label: entry.name }))]}
             onValueChange={setSample} />}</Field>}
+          {canPickResponse && <ResponsePreviewPicker formId={formId} locale={locale} response={response} select={setResponse} />}
         </div>} />
   </div>
 }
 
-function DesignPreview({ formId, rev, definition, copy, language, values, settings }: {
+function DesignPreview({ formId, rev, definition, copy, language, values, responseId, settings }: {
   readonly formId: string; readonly rev: number; readonly definition: Record<string, unknown>
   readonly copy: (typeof labels)[keyof typeof labels]
   readonly language: string
   readonly values: PreviewScenario['values'] | undefined
+  readonly responseId: string | undefined
   readonly settings: ReactNode
 }) {
   const client = useApi()
-  const [preview, setPreview] = useState<Preview>()
+  const [latest, setPreview] = useState<{ readonly responseId: string | undefined; readonly result: Preview }>()
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [page, setPage] = useState(0)
   const [attempt, retry] = useState(0)
@@ -249,16 +258,19 @@ function DesignPreview({ formId, rev, definition, copy, language, values, settin
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       setStatus('loading')
-      void client.draftPrintPreview(formId, { rev, definition, locale: language, ...(values && { sampleValues: values }) }, controller.signal).then(result => {
+      const source = responseId ? { submissionId: responseId } : values ? { sampleValues: values } : {}
+      void client.draftPrintPreview(formId, { rev, definition, locale: language, ...source }, controller.signal).then(result => {
         if (controller.signal.aborted) return
-        setPreview(result)
+        setPreview({ responseId, result })
         setPage(previous => Math.min(previous, result.pages.length - 1))
         setStatus('ready')
       }, () => { if (!controller.signal.aborted) setStatus('error') })
     }, 250)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [attempt, client, definition, formId, language, rev, values])
+  }, [attempt, client, definition, formId, language, responseId, rev, values])
 
+  const preview = latest?.responseId === responseId ? latest?.result : undefined
+  const pending = status === 'loading' || (status === 'ready' && !preview)
   const image = preview?.pages[page]
   const count = preview?.pages.length ?? 0
   const blob = useMemo(() => image ? new Blob([Uint8Array.from(atob(image.png), value => value.charCodeAt(0))], { type: 'image/png' }) : undefined, [image])
@@ -273,15 +285,15 @@ function DesignPreview({ formId, rev, definition, copy, language, values, settin
     </div>
     {settings}
     <div className="grid min-h-64 justify-items-center gap-3 bg-slate-100 p-4 sm:p-6 dark:bg-slate-950">
-      {status !== 'ready' && <div role="status" className="flex items-center gap-3 text-sm text-(--wf-color-muted)">
-        {status === 'loading' ? copy.working : copy.noPreview}
+      {(pending || status === 'error') && <div role="status" className="flex items-center gap-3 text-sm text-(--wf-color-muted)">
+        {pending ? copy.working : copy.noPreview}
         {status === 'error' && <Button variant="secondary" onClick={() => retry(value => value + 1)}>{copy.retry}</Button>}
       </div>}
       {image && blob ? <div className="overflow-hidden rounded-sm border border-slate-200 bg-white shadow-xl shadow-slate-900/10"
         style={{ aspectRatio: image.widthPt + ' / ' + image.heightPt,
           width: `min(100%, 38rem, calc((100dvh - 11rem) * ${image.widthPt / image.heightPt}))` }}>
         <LocalImagePreview blob={blob} label={`${copy.page} ${image.page}`} className="block h-auto w-full" />
-      </div> : status === 'loading' && <Skeleton className="aspect-[210/297] w-full max-w-[36rem] rounded-sm" />}
+      </div> : pending && <Skeleton className="aspect-[210/297] w-full max-w-[36rem] rounded-sm" />}
     </div>
   </section>
 }

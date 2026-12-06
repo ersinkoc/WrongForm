@@ -576,6 +576,31 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       expect(workingInput.html).not.toContain(otherWorkspace.fileId)
       expect(await counts()).toEqual(before)
 
+      const submittedDesign = { ...workingCopy, body: [...workingCopy.body, { type: 'image', source: { fieldKey: 'attachments' }, widthMm: 30 }] }
+      const realPreview = (forForm = formId, extra = {}) => app.fetch(new Request(new URL(`/api/v1/forms/${forForm}/draft/print-preview`, publicUrl), {
+        method: 'POST', headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
+        body: JSON.stringify({ rev: 0, definition: submittedDesign, submissionId, ...extra }),
+      }))
+      expect((await realPreview()).status).toBe(403)
+      await grantRole(['forms:read', 'documents:manage', 'submissions:read'])
+      expect((await realPreview()).status).toBe(403)
+      await grantRole(['forms:read', 'documents:manage', 'submissions:read', 'documents:read'])
+      expect((await realPreview(formId, { sampleValues: {} })).status).toBe(422)
+      const foreignForm = newId('frm')
+      await pool.query(`INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+        VALUES ($1,$2,$3,'Independent form','independent-form','draft',$4,'fixture')`, [foreignForm, tenantId, workspaceId, draft])
+      expect((await realPreview(foreignForm)).status).toBe(404)
+      const actualPage = await realPreview()
+      expect(actualPage.status).toBe(200)
+      expect(actualPage.headers.get('cache-control')).toBe('no-store')
+      const actualInput = v.object({ html: v.string(), assets: v.record(v.unknown()) }).parse(render.mock.lastCall?.[0])
+      expect(actualInput.html).toContain('Başvuru (tr) &lt;Tasarım&gt;')
+      expect(actualInput.html).not.toMatch(/Gizli yanıt|Örnek değer/u)
+      expect(Object.keys(actualInput.assets)).toContain(imagePath)
+      expect(Object.keys(actualInput.assets)).toContain(coverPath)
+      expect(Object.keys(actualInput.assets)).not.toContain(`attachments/${otherWorkspace.fileId}.png`)
+      expect(await counts()).toEqual(before)
+
       await grantRole(['forms:read'])
       const draftWithDesign = { ...draft, print: { ...draft.print, defaultTemplateId: designedTemplateId } }
       await pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, draftWithDesign])
