@@ -220,7 +220,7 @@ type Binding =
 
 ### 2.8 Kullanım noktaları
 
-- Teşekkür ekranında "PDF indir" (`confirmation.showPdfDownload`): belge varsayılan şablonla üretilir, dolduranın oturumuna 1 saatlik imzalı link. Varsayılan onay mesajının PDF ayarı form düzenleyicisinin Baskı sekmesindedir. Bkz. [ADR 0566](../../adr/0566-editor-receipt-pdf-toggle.md). Gerçek yanıtın kabulüyle iş tek seferde kuyruğa alınır ve o revizyona sabitlenir. Bkz. [ADR 0565](../../adr/0565-respondent-receipt-pdf-job.md).
+- Teşekkür ekranında "PDF indir" (`confirmation.showPdfDownload`): belge varsayılan şablonla üretilir, dolduranın oturumuna 1 saatlik imzalı link. Varsayılan onay mesajının PDF ayarı form düzenleyicisinin Baskı sekmesindedir. Bkz. [ADR 0566](../../adr/0566-editor-receipt-pdf-toggle.md). Gerçek yanıtın kabulüyle iş tek seferde kuyruğa alınır ve o revizyona sabitlenir. Bkz. [ADR 0565](../../adr/0565-respondent-receipt-pdf-job.md). Durum ve indirme, kabul edilen yanıtın sahibi olan oturumla doğrulanır. Bkz. [ADR 0567](../../adr/0567-respondent-receipt-pdf-download.md).
 - Alındı e-postasında PDF eki (`notifications.respondentReceipt.includePdf`).
 - Inbox detay çekmecesinde belgeler sekmesi: üret, önizle, indir, iptal, yeniden üret. Üretim yeteneği yayımlanmış varsayılan şablon ve etkin sağlayıcıyla belirlenir. Bkz. [ADR 0561](../../adr/0561-response-document-generation-availability.md). Önizleme arşivdeki aynı PDF’nin sayfalarını yetkili kullanıcıya özel görüntüler olarak açar. Bkz. [ADR 0563](../../adr/0563-stored-document-preview.md).
 - Toplu üretim: seçili/filtrelenmiş submission'lar için iş; `merge: true` ise pdf-lib ile tek PDF, değilse ZIP.
@@ -1060,7 +1060,7 @@ type Binding =
 
 ### P4-T11 — Kullanım noktaları ve toplu üretim
 - [ ] Durum
-- Bağımlılık: P4-T04, P4-T08, P4-T11a, P4-T11b, P4-T11c, P4-T11d, P4-T11e0, P4-T11e1
+- Bağımlılık: P4-T04, P4-T08, P4-T11a, P4-T11b, P4-T11c, P4-T11d, P4-T11e0, P4-T11e1, P4-T11e2
 - Referans: §2.8
 - Dosyalar: `apps/admin/src/pages/inbox/documents-tab.tsx`, `apps/runtime/src/confirmation.tsx`, `plugins/notify-smtp` (ek), `apps/server/src/services/documents/bulk.ts`
 - İş: teşekkür ekranı indirme, alındı e-postası eki, inbox belge sekmesi, toplu üretim ve birleştirme işi.
@@ -1113,6 +1113,14 @@ type Binding =
 - Dosyalar: yanıt kaydı, belge iş isteği ve işçisi, belge işi göçü, PostgreSQL testi
 - Kabul kriterleri: Yayımlanmış onay mesajında PDF seçeneği açıksa başarılı yanıt ve iş aynı işlemde kaydedilir. Tekrarlanan veya spam yanıt ikinci iş açmaz. Sağlayıcı yoksa yanıt alınır. İş doğru oturum, form yayını, kuruluş, yanıt ve değişmemiş revizyonla geçerli varsayılan şablonu üretir. Başka oturum, sona eren oturum veya değişen revizyon üretim yapmaz.
 - Doğrulama: Beş PostgreSQL testi başarılı ve tekrarlanan gönderimi, kuyruk ve özel PDF kaydını, farklı veya süresi bitmiş oturumu, değişen yanıtı ve devre dışı sağlayıcıyı doğruladı. 2239 genel test ve altı süre testi geçti.
+
+### P4-T11e2 — Teşekkür PDF’sinin durumunu ve oturuma özel bağlantıyı aç
+- [x] Durum
+- Bağımlılık: P4-T11e1
+- Referans: §2.8, `07 §4.7`, ADR 0567
+- Dosyalar: yanıt onayı, özel PDF durum ve indirme uçları, SDK ve PostgreSQL testi
+- Kabul kriterleri: Yalnız gerçek işi olan yanıt PDF göstergesi alır. Sahip oturum sıradaki, hazır veya başarısız işi görür. Hazır çıktı bir saatlik imza ve aynı oturum belirteciyle iner. Başka oturum, bozuk veya süresi bitmiş imza, iptal ve anonimleştirme PDF döndürmez.
+- Doğrulama: Standart Compose uygulaması anonim yanıtın PDF’sini bir saatlik imza ve aynı oturum belirteciyle indirdi. Dosyada gönderilen Türkçe değer doğrulandı. PostgreSQL ve SDK testleri diğer oturumu, iptali, tekrarı, süresi dolan imzayı ve eski onay kaydını sınadı. 2241 genel test ve altı süre testi geçti.
 
 ### P4-T12 — Çıkış kapısı: görsel regresyon
 - [ ] Durum

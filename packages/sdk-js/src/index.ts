@@ -38,7 +38,7 @@ export type { AccountProfile, AuditEntry, JsonValue, LoginResult, PlatformPlan, 
 export type { TenantSmtpSettings } from './schemas.js'
 export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
-export type { DocumentRevocationInput, ResponseDocument } from '@wrongform/schema/inbox'
+export type { DocumentRevocationInput, RespondentReceiptDocument, ResponseDocument } from '@wrongform/schema/inbox'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -254,6 +254,7 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
   const collection = '/api/public/v1/sessions'
   const session = (id: string) => `${collection}/${encodeURIComponent(id)}`
   const bearer = (token: string) => ({ headers: { Authorization: 'Bearer ' + token } })
+  const receiptDocumentPath = (id: string, submissionId: string) => `${session(id)}/receipts/${encodeURIComponent(submissionId)}/document`
   const editing = (token: string) => `/api/public/v1/edit/${encodeURIComponent(token)}`
   return {
     async readEdit(token: string, signal?: AbortSignal): Promise<Revision<RespondentEditContext>> {
@@ -341,6 +342,24 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
       const parsed = respondentSubmissionReceipt.safeParse(await result.json().catch(() => null))
       if (!parsed.success) throw new WrongformApiError(result.status, 'http.invalid_response')
       return parsed.data
+    },
+    async receiptDocument(id: string, token: string, submissionId: string, signal?: AbortSignal) {
+      const { respondentReceiptDocumentSchema } = await import('@wrongform/schema/inbox')
+      return json(send(receiptDocumentPath(id, submissionId), 'GET', undefined, signal, bearer(token)), respondentReceiptDocumentSchema)
+    },
+    async downloadReceiptDocument(id: string, token: string, submissionId: string, url: string, signal?: AbortSignal) {
+      const path = receiptDocumentPath(id, submissionId) + '/download'
+      if (!url.startsWith(path + '?')) throw new WrongformApiError(0, 'http.invalid_response')
+      const search = new URLSearchParams(url.slice(path.length + 1))
+      const [exp] = search.getAll('exp')
+      const [sig] = search.getAll('sig')
+      if (search.size !== 2 || !exp || !sig) throw new WrongformApiError(0, 'http.invalid_response')
+      const response = await send(path + '?' + new URLSearchParams({ exp, sig }), 'GET', undefined, signal,
+        { headers: { ...bearer(token).headers, Accept: 'application/pdf' } })
+      if (response.headers.get('content-type')?.split(';')[0] !== 'application/pdf') {
+        throw new WrongformApiError(response.status, 'http.invalid_response')
+      }
+      return response.blob()
     },
     async saveDraft(id: string, token: string, draft: RespondentDraft, signal?: AbortSignal,
       { keepalive = false }: { readonly keepalive?: boolean } = {}) {

@@ -630,3 +630,23 @@ test('reviews a privacy erasure and confirms the same revision with tenant and s
   expect(headers.get('x-wf-csrf')).toBe('csrf-fixture')
   expect(headers.get('x-wf-tenant')).toBe('tnt_fixture')
 })
+
+
+test('loads the respondent receipt PDF with its session credential only on the matching signed route', async () => {
+  const sessionId = 'rs_' + '1'.repeat(26)
+  const submissionId = 'sub_' + '2'.repeat(26)
+  const status = `/api/public/v1/sessions/${sessionId}/receipts/${submissionId}/document`
+  const download = status + '/download?exp=1800000000&sig=receipt-proof'
+  const fetch = vi.fn<typeof globalThis.fetch>(async url => url === status
+    ? Response.json({ status: 'ready', expiresAt: '2027-01-15T08:00:00Z', filename: 'receipt.pdf', url: download })
+    : new Response('%PDF-1.7', { headers: { 'content-type': 'application/pdf' } }))
+  const client = createRespondentClient({ fetch })
+  expect(await client.receiptDocument(sessionId, 'session-token', submissionId)).toMatchObject({ status: 'ready', url: download })
+  const response = await client.downloadReceiptDocument(sessionId, 'session-token', submissionId, download)
+  expect(await response.text()).toBe('%PDF-1.7')
+  expect(fetch.mock.calls.map(([url, request]) => [url, new Headers(request?.headers).get('authorization'), request?.credentials]))
+    .toEqual([[status, 'Bearer session-token', 'omit'], [download, 'Bearer session-token', 'omit']])
+  await expect(client.downloadReceiptDocument(sessionId, 'session-token', submissionId, 'https://other.example.test' + download)).rejects.toMatchObject({ code: 'http.invalid_response' })
+  await expect(client.downloadReceiptDocument(sessionId, 'session-token', submissionId, download + '&sig=duplicate')).rejects.toMatchObject({ code: 'http.invalid_response' })
+  expect(fetch).toHaveBeenCalledTimes(2)
+})

@@ -12,10 +12,13 @@ const proofPattern = /^(tnt_[0-9A-HJKMNP-TV-Z]{26})\.([ai])\.([A-Za-z0-9_-]{43})
 const expiryPattern = /^[1-9][0-9]{0,15}$/u
 export const fileUrlSeconds = 300
 
-const signingDomains = { file: 'wrongform.private-file-url.v1', 'privacy-archive': 'wrongform.privacy-archive-url.v1', document: 'wrongform.document-url.v1' }
+const signingDomains = { file: 'wrongform.private-file-url.v1', 'privacy-archive': 'wrongform.privacy-archive-url.v1', document: 'wrongform.document-url.v1',
+  'respondent-receipt': 'wrongform.respondent-receipt-url.v1' }
+
 
 export function createSignedFileUrls(masterKey: Uint8Array, publicUrl: string, purpose: keyof typeof signingDomains = 'file') {
   const domain = signingDomains[purpose]
+  const lifetime = purpose === 'respondent-receipt' ? 3_600 : fileUrlSeconds
   const key = createSecretKey(Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', domain, 32)))
   const origin = new URL(publicUrl).origin
 
@@ -24,7 +27,7 @@ export function createSignedFileUrls(masterKey: Uint8Array, publicUrl: string, p
   }
 
   function issue(grant: FileUrlGrant, now: Date, installationUrl?: URL) {
-    const expires = Math.floor(now.getTime() / 1000) + fileUrlSeconds
+    const expires = Math.floor(now.getTime() / 1000) + lifetime
     if (!fileIdPattern.test(grant.fileId) || !tenantIdPattern.test(grant.tenantId) || !Number.isSafeInteger(expires) || expires <= 0) {
       throw new TypeError('Invalid file link grant')
     }
@@ -40,7 +43,7 @@ export function createSignedFileUrls(masterKey: Uint8Array, publicUrl: string, p
     if (!fileIdPattern.test(fileId) || expiry === null || !expiryPattern.test(expiry) || signature === null) return
     const expires = Number(expiry)
     const epoch = Math.floor(now.getTime() / 1000)
-    if (!Number.isSafeInteger(expires) || !Number.isSafeInteger(epoch) || expires <= epoch || expires > epoch + fileUrlSeconds) return
+    if (!Number.isSafeInteger(expires) || !Number.isSafeInteger(epoch) || expires <= epoch || expires > epoch + lifetime) return
     const [, tenantId, kind, mac] = proofPattern.exec(signature) ?? []
     if (!tenantId || !mac) return
     const actual = Buffer.from(mac, 'base64url')

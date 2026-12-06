@@ -51,6 +51,7 @@ export { createDocumentDraftPreviewRoute, createPublishedTemplatePreviewRoute } 
 export { createDocumentDraftTemplateOptionsRoute } from './services/documents/draft-template-options.js'
 export { createPdfOverlaySourceRoutes } from './services/documents/overlay-source-routes.js'
 export { createDocumentReadRoutes } from './services/documents/read-routes.js'
+export { createRespondentReceiptDocumentRoutes } from './services/documents/receipt-routes.js'
 export { createDocumentTemplateRoutes } from './services/documents/document-template-routes.js'
 export { createDocumentPdfElementsRoute } from './services/documents/document-elements.js'
 export { createDocumentRenderRoutes } from './services/documents/render-routes.js'

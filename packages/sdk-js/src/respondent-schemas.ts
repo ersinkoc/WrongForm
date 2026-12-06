@@ -57,5 +57,6 @@ export const respondentSubmissionReceipt = v.object({
   confirmation: respondentSubmissionConfirmation,
   editToken: v.string().regex(/^[A-Za-z0-9_-]{43}$/u).exactOptional(),
   pdfUrl: v.string().exactOptional(),
+  receiptPdf: v.literal(true).exactOptional(),
 })
 export type RespondentSubmissionReceipt = v.infer<typeof respondentSubmissionReceipt>

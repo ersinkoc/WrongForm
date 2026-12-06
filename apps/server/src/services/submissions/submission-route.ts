@@ -62,8 +62,14 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     const noStore = { 'Cache-Control': 'no-store' }
     const receiptResponse = ({ editable, ...receipt }: ReturnType<typeof storedSubmissionReceiptSchema.parse>) =>
       jsonResponse({ ...receipt, ...(editable && { editToken: editTokenFor(proof.tenantId, id, receipt.submissionId) }) }, 200, noStore)
-    const priorReceipt = (tx: SqlExecutor) => key === null ? undefined
-      : readTenantCreationResult(tx, scope, key, replayInput, storedSubmissionReceiptSchema)
+    async function priorReceipt(tx: SqlExecutor) {
+      if (key === null) return
+      const prior = await readTenantCreationResult(tx, scope, key, replayInput, storedSubmissionReceiptSchema)
+      if (!prior || prior.receiptPdf || !documentsAvailable || prior.confirmation.kind !== 'message' || !prior.confirmation.showPdfDownload) return prior
+      const [job] = await tx.query(`SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2
+        AND requested_by = $3 AND requested_by_kind = 'respondent'`, [proof.tenantId, prior.submissionId, id])
+      return job ? { ...prior, receiptPdf: true as const } : prior
+    }
     const prepared = await withLocatedRespondentSession(database, proof, now, async (tx, respondent, linkAtLimit) => {
       const prior = await priorReceipt(tx)
       if (prior) return { prior } as const
@@ -90,10 +96,9 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
         const saved = await write(tx, respondent, { values: result.values, elapsedMs: result.elapsedMs, now: commitTime, ...(device && { device }) })
         const confirmation = resolveSubmissionConfirmation({ respondent, registries: kernel.registries,
           enabled: current.enabled, timezone: current.timezone, saved, publicUrl, values: result.values, restoreContributions: result.restoreContributions })
-        if (documentsAvailable && confirmation.kind === 'message' && confirmation.showPdfDownload) {
-          await queueRespondentReceiptDocument({ tx, kernel, respondent, submissionId: saved.id, now: commitTime })
-        }
-        return { submissionId: saved.id, number: saved.number, confirmation, editable: saved.editable }
+        const receiptPdf = documentsAvailable && confirmation.kind === 'message' && confirmation.showPdfDownload
+          && await queueRespondentReceiptDocument({ tx, kernel, respondent, submissionId: saved.id, now: commitTime })
+        return { submissionId: saved.id, number: saved.number, confirmation, editable: saved.editable, ...(receiptPdf && { receiptPdf: true as const }) }
       })
     }, key !== null)
     return receiptResponse(receipt)

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createDocumentRenderJob, createLocalStorage, createHttpApp, createRespondentDraftRoute, createRespondentSubmitRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
+import { createDocumentRenderJob, createLocalStorage, createHttpApp, createRespondentReceiptDocumentRoutes, createRespondentDraftRoute, createRespondentSubmitRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -13,7 +13,7 @@ const masterKey = Buffer.alloc(32, 219)
 const pluginId = 'submit-fixture'
 const editWindowHours = 2
 const publicUrl = new URL('http://forms.example.test')
-const receipt = v.object({ submissionId: v.string(), number: v.number(), confirmation: v.unknown(), editToken: v.string().optional() })
+const receipt = v.object({ submissionId: v.string(), number: v.number(), confirmation: v.unknown(), receiptPdf: v.literal(true).exactOptional(), editToken: v.string().optional() })
 
 function latch() {
   let resolve = () => {}
@@ -25,7 +25,8 @@ function requestBody(values: Readonly<Record<string, unknown>>, visitedPages: re
   return { values, visitedPages, clientDurationMs: 1, ...(honeypot !== undefined && { honeypot }) }
 }
 
-async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: number, maxSubmissions: number | null, printReceipt = false) {
+async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: number, maxSubmissions: number | null, printReceipt = false,
+  receiptStorage?: Parameters<typeof createRespondentReceiptDocumentRoutes>[0]['storage']) {
   await runCoreMigrations(pool)
   const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
   const base = emptySchema('en')
@@ -79,7 +80,8 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const app = createHttpApp({
     version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
     security: { requests: kernel.requests, authenticate() { throw new Error('Public forms do not use a management session') } },
-    rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [route, createRespondentDraftRoute({ database, requests: kernel.requests })],
+    rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [route, createRespondentDraftRoute({ database, requests: kernel.requests }),
+      ...(receiptStorage ? createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, masterKey, publicUrl: publicUrl.href, storage: receiptStorage }) : [])],
   })
   const first = await begin()
   const send = (body: object, key?: string, token: string | null = first.token) =>
@@ -93,7 +95,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
       method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + respondent.token },
       body: JSON.stringify({ values: { answer_0: answer }, pageId: null }),
     }))
-  return { send, saveDraft, begin, kernel: activeKernel, database, tenantId, formId, first, location, rejectedSpam, render }
+  return { send, saveDraft, begin, app, kernel: activeKernel, database, tenantId, formId, first, location, rejectedSpam, render }
 }
 
 runInPostgres('replays the accepted HTTP receipt after the link reaches its limit, without another event or edit secret in storage', async () => {
@@ -168,6 +170,7 @@ runInPostgres('prints a receipt once for the accepted respondent session and rej
       const unrendered = await send(body, 'renderer-unavailable')
       expect(unrendered.status).toBe(200)
       const unrenderedReceipt = receipt.parse(await unrendered.json())
+      expect(unrenderedReceipt.receiptPdf).toBeUndefined()
       expect(await pool.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2',
         [tenantId, unrenderedReceipt.submissionId])).toEqual([])
       await pool.query('UPDATE core.submissions SET revision = revision + 1 WHERE tenant_id = $1 AND id = $2', [tenantId, changed.submissionId])
@@ -179,6 +182,58 @@ runInPostgres('prints a receipt once for the accepted respondent session and rej
       expect(await pool.query("SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND status = 'failed' ORDER BY id", [tenantId]))
         .toEqual([changedJob, unrelatedJob, expiredJob])
       expect(render).toHaveBeenCalledOnce()
+    } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
+  })
+})
+
+runInPostgres('releases a ready PDF only to the same respondent session with a live signature', { timeout: 20_000 }, async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-respondent-pdf-download-'))
+    const storage = { name: 'local', driver: createLocalStorage(directory) }
+    const { send, begin, app, kernel, database, tenantId, first } = await fixture(pool, 1, null, true, storage)
+    try {
+      const accepted = await send(requestBody({ answer_0: 'Private receipt' }, []), 'download')
+      expect(accepted.status).toBe(200)
+      const result = receipt.parse(await accepted.json())
+      expect(result.receiptPdf).toBe(true)
+      await pool.query(`UPDATE core.tenant_creation_requests SET response = response - 'receiptPdf'
+        WHERE tenant_id = $1 AND operation = 'submission.create'`, [tenantId])
+      const replay = await send(requestBody({ answer_0: 'Private receipt' }, []), 'download')
+      expect(await replay.json()).toEqual(result)
+      const status = (session: string) => `/api/public/v1/sessions/${session}/receipts/${result.submissionId}/document`
+      const request = (path: string, token: string | null = first.token) => app.fetch(new Request(new URL(path, publicUrl), {
+        headers: token ? { Authorization: 'Bearer ' + token } : {},
+      }), '192.0.2.41')
+      const own = status(first.session.id)
+      expect((await request(own, null)).status).toBe(401)
+      expect(await (await request(own)).json()).toEqual({ status: 'queued' })
+      const elsewhere = await begin()
+      expect((await request(status(elsewhere.session.id), elsewhere.token)).status).toBe(404)
+      const [job] = await pool.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2', [tenantId, result.submissionId])
+      const worker = createDocumentRenderJob({ database, kernel, storage, publicUrl: publicUrl.href })
+      const documentId = v.string().parse(job?.id)
+      await worker.handle({ tenantId, documentId }, new AbortController().signal)
+      const grant = await request(own)
+      expect(grant.status).toBe(200)
+      expect(grant.headers.get('cache-control')).toBe('no-store')
+      const ready = v.object({ status: v.literal('ready'), url: v.string(), expiresAt: v.iso.datetime(), filename: v.string() }).parse(await grant.json())
+      const lifetime = Date.parse(ready.expiresAt) - Date.now()
+      expect(lifetime).toBeGreaterThan(3_595_000)
+      expect(lifetime).toBeLessThanOrEqual(3_600_000)
+      const download = new URL(ready.url, publicUrl)
+      expect(download.pathname).toBe(own + '/download')
+      expect((await request(ready.url, null)).status).toBe(401)
+      expect((await request(status(elsewhere.session.id) + '/download' + download.search, elsewhere.token)).status).toBe(404)
+      const pdf = await request(ready.url)
+      expect(pdf.status).toBe(200)
+      expect(pdf.headers.get('content-type')).toBe('application/pdf')
+      expect(pdf.headers.get('content-disposition')).toContain('attachment;')
+      expect(await pdf.text()).toContain('Private respondent fixture')
+      expect((await request(own + '/download?exp=1&sig=' + encodeURIComponent(download.searchParams.get('sig') ?? ''))).status).toBe(404)
+      expect((await request(ready.url + '&sig=duplicate')).status).toBe(404)
+      await pool.query('UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
+      expect((await request(ready.url)).status).toBe(404)
+      expect((await request(own)).status).toBe(404)
     } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })

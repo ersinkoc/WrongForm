@@ -17,18 +17,19 @@ export async function queueRespondentReceiptDocument({ tx, kernel, respondent, s
   const source = await requireReceiptDocumentSource(tx, tenantId, id, submissionId, now)
   try {
     const renderer = () => resolveDocumentProvider(tx, kernel, tenantId)
-    if (!source.defaultTemplateId && !await renderer()) return
+    if (!source.defaultTemplateId && !await renderer()) return false
     const template = await chooseDocumentTemplate(tx, kernel, tenantId, source.formId, source.defaultTemplateId, source.formLocale)
-    if (source.defaultTemplateId && template.kind !== 'overlay' && !await renderer()) return
+    if (source.defaultTemplateId && template.kind !== 'overlay' && !await renderer()) return false
     const outbox = kernel.events.outbox
     if (!outbox) throw new WfError('event.outbox_unavailable', 'Documents require a transactional outbox')
     const actor = { kind: 'respondent', id } as const
     const origin = { tenantId, actor, locale, now }
     const bound = outbox.bind(tx, { ...origin, requestId: kernel.requests.require().requestId })
     await enqueueDocumentRender(bound, { ...source, submissionId }, origin, template)
+    return true
   } catch (error) {
     if (error instanceof WfError && (error.code === 'plugin.unavailable' || error.code === 'documents.not_found'
-      || error.code === 'validation.document_template')) return
+      || error.code === 'validation.document_template')) return false
     throw error
   }
 }

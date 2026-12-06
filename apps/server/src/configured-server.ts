@@ -30,6 +30,7 @@ import { createDocumentDraftPreviewRoute, createPublishedTemplatePreviewRoute } 
 import { createDocumentDraftTemplateOptionsRoute } from './services/documents/draft-template-options.js'
 import { createPdfOverlaySourceRoutes } from './services/documents/overlay-source-routes.js'
 import { createDocumentReadRoutes } from './services/documents/read-routes.js'
+import { createRespondentReceiptDocumentRoutes } from './services/documents/receipt-routes.js'
 import { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
 import { createDocumentTemplateRoutes } from './services/documents/document-template-routes.js'
 import { createDocumentPdfElementsRoute } from './services/documents/document-elements.js'
@@ -403,6 +404,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...createPdfOverlaySourceRoutes({ kernel, storage, scanFiles: scan !== undefined }),
             ...createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
             createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
+            ...createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, storage, masterKey, publicUrl: config.publicUrl }),
           ] : []),
           createRespondentReadRoute({ database, kernel }), createRespondentLocaleRoute({ database, kernel }),
           createRespondentRemoteValidatorRoute({ database, kernel }), createRespondentDatasetRoute({ database, kernel }), createRespondentDataSourceRoute({ database, kernel }),

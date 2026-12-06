@@ -76,6 +76,12 @@ export const documentRevocationSchema = v.strictObject({ id: responseDocumentIdS
 export type ResponseDocument = v.infer<typeof responseDocumentSchema>
 export type DocumentRevocationInput = v.infer<typeof documentRevocationInputSchema>
 export const documentRenderAcceptedSchema = v.strictObject({ id: responseDocumentIdSchema, status: v.literal('queued') })
+export const respondentReceiptDocumentSchema = v.discriminatedUnion('status', [
+  v.strictObject({ status: v.literal('queued') }),
+  v.strictObject({ status: v.literal('failed') }),
+  v.strictObject({ status: v.literal('ready'), url: v.string(), expiresAt: v.iso.datetime(), filename: v.string() }),
+])
+export type RespondentReceiptDocument = v.infer<typeof respondentReceiptDocumentSchema>
 export const documentRenderStatusSchema = v.strictObject({ id: responseDocumentIdSchema, status: v.enum(['queued', 'ready', 'failed']) })
 
 const documentTemplateDefinition = v.record(v.json<unknown>())

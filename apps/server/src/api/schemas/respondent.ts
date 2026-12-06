@@ -93,7 +93,7 @@ export const respondentSubmissionConfirmationSchema = v.discriminatedUnion('kind
 const submissionIdentity = {
   submissionId: v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{26}$/u),
   number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  confirmation: respondentSubmissionConfirmationSchema,
+  confirmation: respondentSubmissionConfirmationSchema, receiptPdf: v.literal(true).exactOptional(),
 }
 export const respondentSubmissionReceiptSchema = v.strictObject({
   ...submissionIdentity, editToken: opaqueTokenSchema.exactOptional(), pdfUrl: v.string().exactOptional(),

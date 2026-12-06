@@ -563,6 +563,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `GET /api/v1/forms/:id/draft/pdf-sources/:fileId/pages/:page` | `forms:read` ve `documents:manage` — sıfır tabanlı kaynak sayfası, 120 DPI özel PNG |
 | `GET /api/v1/forms/:id/draft/print-templates` | `forms:read` — form için kullanılabilen otomatik ve tasarlanmış şablonlar, ayrıca belge yönetim yetkisiyle formun yayımlanmış yerleşim şablonları |
 | `POST /api/v1/submissions/:id/documents` | `submissions:read`, `documents:generate`, `documents:read` — `{ templateId? }`, `Idempotency-Key`, `202 { id, status: 'queued' }` |
+| `GET /api/public/v1/sessions/:id/receipts/:submissionId/document` | Kabul eden yanıt oturumu — `queued`, `failed` veya `ready` ve bir saatlik imzalı adres |
+| `GET /api/public/v1/sessions/:id/receipts/:submissionId/document/download` | Aynı oturum belirteci ve belgeye özel imza — `application/pdf` |
 | `GET /api/v1/document-jobs/:id` | `submissions:read` ve `documents:read` — isteyen kimlik için `{ id, status }` |
 | `GET /api/v1/submissions/:id/documents` | `submissions:read` ve `documents:read` — sayfalı belge listesi |
 | `POST /api/v1/documents/bulk` | `documents:generate` — `{ submissionIds \| filter, templateId, merge: boolean }` |
