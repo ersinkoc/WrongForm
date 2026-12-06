@@ -186,6 +186,7 @@ type Binding =
 - Yükleme: PDF en fazla 20 MiB, 50 sayfa; şifreli PDF reddedilir; `rasterize` ile 120 dpi sayfa görüntüleri (önbellekli).
 - Geometri: Sayfa indeksleri sıfır tabanlı ve sıralıdır. Dikdörtgen, kırpılmış ve döndürülmüş sayfanın sol alt köşesine göre puan cinsinden tanımlanır ve sayfanın içinde kalır. Her yerleşimin kimliği şablon içinde benzersizdir. İfade bağları geçerli WFX sözdizimi taşır. Bkz. [ADR 0528](../../adr/0528-pdf-overlay-source-geometry.md).
 - Yerleşim editörü: sayfa görüntüsü üzerinde dikdörtgen çizme/taşıma/boyutlandırma, ızgaraya yapışma (1 mm), bağlama seçici, kutucuklu alan modu (kutu sayısı ve aralığı verilince `charSpacingPt` hesaplanır), çoklu sayfa.
+- Basım: Kaynağın görünen kırpma alanı yeni PDF sayfasının çizimi olur. Yerleşim, sayfanın döndürülmüş görünümünden PDF çizim koordinatlarına çevrilir. Kutucuk modu karakterleri tek tek ortalar, yazıyı kutu içine küçültür ve kutu sayısında durur. Bkz. [ADR 0531](../../adr/0531-pdf-overlay-coordinates-and-boxes.md).
 - AcroForm: pdf-lib ile alanlar listelenir; ad benzerliğine göre (normalize edilmiş Levenshtein) data key önerisi; kullanıcı onaylar; doldurma sonrası `flatten`.
 - Yazı tipi gömme: Türkçe ve diğer Latin dışı karakterler için Noto alt kümesi pdf-lib + `@pdf-lib/fontkit` ile gömülür (izinli bağımlılıklar listesine eklenir).
 
@@ -706,7 +707,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -719,6 +720,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-overlay/src/{model,source}.ts`, paket girişi ve odaklı testler
 - Kabul kriterleri: Gerçek bir PDF'in görünür döndürülmüş sayfa ölçüleri bulunur. Bozuk, şifreli veya sınırı aşan kaynak reddedilir. Geçersiz sayfa indeksi, taşan koordinat ve yinelenen yerleşim kimliği şablon tanımına girmez.
 - Doğrulama: Beş odaklı test PDF şifresi, dosya sınırları, kırpma, dönüş ve geçersiz yerleşimleri denetledi. Gerçek Poppler çıktısı 120 DPI ile 1167 × 792 piksel verdi. 2187 genel test ve altı süre testi geçti.
+
+### P4-T08b — Görünür PDF sayfasına karakter kutularını yerleştir
+- [x] Durum
+- Bağımlılık: P4-T08a
+- Referans: §2.5, ADR 0531
+- Dosyalar: `plugins/pdf-overlay/src/{canvas,box-text}.ts`, koordinat ve raster ölçüm testleri
+- Kabul kriterleri: Kaynak görünümü, boyutu ve dönüşü korunur. Kutucuklu prova, tüm karakterleri fiziksel kutu merkezlerine ±0,5 mm içinde yerleştirir. Fazla karakterler kutu sınırını aşmaz.
+- Doğrulama: Döndürülmüş örneğin 120 DPI rasterında 11 rakamın kutu merkezinden en büyük yatay sapması 0,141 mm ve dikey sapması 0,071 mm oldu. 10 odaklı ve görsel test, 2191 genel test ve altı süre testi geçti.
 
 ### P4-T09 — PDF/A
 - [ ] Durum

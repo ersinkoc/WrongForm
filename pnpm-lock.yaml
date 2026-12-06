@@ -1267,6 +1267,10 @@ importers:
       pdf-lib:
         specifier: 1.17.1
         version: 1.17.1
+    devDependencies:
+      '@wrongform/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
 
   plugins/storage-azure:
     dependencies:

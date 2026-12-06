@@ -43,3 +43,21 @@ export async function renderPdfVisual(input: PdfRenderInput, options: {
   const textPages = (await extract).stdout.split('\f').filter(page => page.trim())
   return { pages: document.pages, textPages }
 }
+
+export async function rasterizeGrayscalePdfVisual(pdf: Uint8Array, options: { readonly dpi: number; readonly artifact: URL }) {
+  const raster = run('docker', [...containerArgs, '--platform', 'linux/amd64', '--read-only', '--entrypoint', 'pdftoppm', '-i', image,
+    '-f', '1', '-l', '1', '-singlefile', '-gray', '-r', String(options.dpi), '-'],
+  { encoding: 'buffer', maxBuffer: 8 * 1024 ** 2, timeout: 15_000 })
+  raster.child.stdin?.on('error', () => {})
+  raster.child.stdin?.end(pdf)
+  const { stdout } = await raster
+  const header = /^P5\n(\d+) (\d+)\n255\n/u.exec(stdout.subarray(0, 100).toString('ascii'))
+  if (!header) throw new Error('The raster did not contain a grayscale page')
+  const width = Number(header[1])
+  const height = Number(header[2])
+  const pixels = stdout.subarray(header[0].length)
+  if (width <= 0 || height <= 0 || pixels.length !== width * height) throw new Error('The grayscale page dimensions do not match its pixels')
+  await mkdir(new URL('.', options.artifact), { recursive: true })
+  await writeFile(options.artifact, pdf)
+  return { width, height, pixels }
+}
