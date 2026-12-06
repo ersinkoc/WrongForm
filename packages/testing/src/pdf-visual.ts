@@ -37,11 +37,21 @@ export async function renderPdfVisual(input: PdfRenderInput, options: {
   await writeFile(options.artifact, pdf)
   await Promise.all(document.pages.map(page => writeFile(join(directory, `${page.page}.png`), Buffer.from(page.png, 'base64'))))
 
+  return { pages: document.pages, textPages: await extractPdfVisualText(pdf) }
+}
+
+export async function extractPdfVisualText(pdf: Uint8Array) {
   const extract = run('docker', [...containerArgs, '--entrypoint', 'pdftotext', '-i', image, '-layout', '-', '-'], { timeout: 10_000 })
   extract.child.stdin?.on('error', () => {})
   extract.child.stdin?.end(pdf)
-  const textPages = (await extract).stdout.split('\f').filter(page => page.trim())
-  return { pages: document.pages, textPages }
+  return (await extract).stdout.split('\f').filter(page => page.trim())
+}
+
+export async function loadNotoVisualFont(family: 'sans' | 'serif' | 'mono') {
+  const fonts = { sans: 'NotoSans-Regular.ttf', serif: 'NotoSerif-Regular.ttf', mono: 'NotoSansMono-Regular.ttf' }
+  const output = await run('docker', [...containerArgs, '--entrypoint', 'cat', image, `/usr/share/fonts/truetype/noto/${fonts[family]}`],
+    { encoding: 'buffer', maxBuffer: 2 * 1024 ** 2, timeout: 10_000 })
+  return output.stdout
 }
 
 export async function rasterizeGrayscalePdfVisual(pdf: Uint8Array, options: { readonly dpi: number; readonly artifact: URL }) {

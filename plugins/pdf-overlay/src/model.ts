@@ -2,6 +2,8 @@ import { v } from '@oxog/vld'
 import { dataKeySchema, exprSchema, parseExpression } from '@wrongform/plugin-sdk'
 
 export const overlayMaxPages = 50
+const overlayFontFamilies = ['sans', 'serif', 'mono'] as const
+export type OverlayFontFamily = (typeof overlayFontFamilies)[number]
 const pageIndex = v.number().int().min(0).max(overlayMaxPages - 1)
 const size = v.number().finite().positive()
 const offset = v.number().finite().min(0)
@@ -32,7 +34,7 @@ export const overlayTemplateSchema = v.strictObject({
   placements: v.array(placement).max(1_000)
     .refine(placements => new Set(placements.map(placement => placement.id)).size === placements.length, 'Expected distinct placement IDs.'),
   acroForm: v.strictObject({ mapping: formMapping }).exactOptional(),
-  font: v.strictObject({ family: v.enum(['sans', 'serif', 'mono']), sizePt: fontSize, color: v.string().regex(/^#[0-9a-f]{6}$/iu) }),
+  font: v.strictObject({ family: v.enum(overlayFontFamilies), sizePt: fontSize, color: v.string().regex(/^#[0-9a-f]{6}$/iu) }),
 }).refine(({ pages, placements }) => placements.every(({ page: index, rect }) => {
   const page = pages[index]
   return page !== undefined && rect.xPt + rect.widthPt <= page.widthPt + 0.000_001

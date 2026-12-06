@@ -9,16 +9,18 @@
     "./model": { "types": "./dist/model.d.ts", "import": "./dist/model.js" },
     "./source": { "types": "./dist/source.d.ts", "import": "./dist/source.js" },
     "./canvas": { "types": "./dist/canvas.d.ts", "import": "./dist/canvas.js" },
-    "./box-text": { "types": "./dist/box-text.d.ts", "import": "./dist/box-text.js" }
+    "./box-text": { "types": "./dist/box-text.d.ts", "import": "./dist/box-text.js" },
+    "./fonts": { "types": "./dist/fonts.d.ts", "import": "./dist/fonts.js" }
   },
   "scripts": {
-    "build": "tsup src/model.ts src/source.ts src/canvas.ts src/box-text.ts --format esm --dts --clean",
+    "build": "tsup src/model.ts src/source.ts src/canvas.ts src/box-text.ts src/fonts.ts --format esm --dts --clean",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },
   "devDependencies": { "@wrongform/testing": "workspace:*" },
   "dependencies": {
     "@oxog/vld": "3.3.3",
+    "@pdf-lib/fontkit": "1.1.1",
     "@wrongform/plugin-sdk": "workspace:*",
     "pdf-lib": "1.17.1"
   }
