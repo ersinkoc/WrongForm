@@ -1,4 +1,4 @@
-import type { PdfElementRenderModel, PdfRenderInput, PdfRendererDef, ServerContext } from '@wrongform/plugin-sdk'
+import type { PdfElementRenderModel, PdfLayoutRenderSource, PdfRenderInput, PdfRendererDef, ServerContext } from '@wrongform/plugin-sdk'
 import { expect, test, vi } from 'vitest'
 import { v } from '@oxog/vld'
 import { RequestContextStore } from '../context/request-context.js'
@@ -347,4 +347,48 @@ test('registers typed PDF elements and validates their printable input and outpu
   await expect(wideElement.render({ caption: 'Large' }, print)).rejects.toMatchObject({ code: 'plugin.invalid_contribution' })
   registration.revoke()
   await expect(notice.render({ caption: 'Revoked' }, print)).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+})
+
+test('validates document layout definitions before planning assets or rendering', async () => {
+  const registries = createRegistryCatalog(tenant => tenant === 'enabled' ? new Set([manifest.id]) : new Set())
+  const registration = createServerContext({ ...manifest, contributes: ['pdfLayouts'] }, registries, new ServiceRegistry())
+  const layouts = registration.context.pdfLayouts ?? expect.unreachable('Expected the layout registry')
+  const schema = v.strictObject({ title: v.string().min(1) })
+  const plan = vi.fn(() => ({ publishedFileIds: ['fl_fixture'], tenantLogo: true, verification: false }))
+  const marginsMm = { top: 16, right: 16, bottom: 16, left: 16 }
+  const render = vi.fn(({ title }: { title: string }): PdfRenderInput => ({ html: title, paper: 'A4', orientation: 'portrait', marginsMm, assets: {} }))
+  const definition = { name: 'designed', definitionSchema: schema, plan, render }
+  expect(() => layouts.register({ ...definition, name: 'wrong/name' })).toThrow(
+    expect.objectContaining({ code: 'plugin.invalid_contribution' }),
+  )
+  layouts.register(definition)
+  layouts.register({ ...definition, name: 'over-budget', plan: () => ({ ...plan(), publishedFileIds: Array(401).fill('fl_fixture') }) })
+  plan.mockClear()
+  registration.seal()
+
+  const [layout, overBudget] = await registries.pdfLayouts.forTenant('enabled')
+  if (!layout || !overBudget) expect.unreachable('Missing expected layout')
+  expect(layout.fullName).toBe(manifest.id + '/designed')
+  expect(await registries.pdfLayouts.forTenant('disabled')).toEqual([])
+  expect(() => layout.plan({ title: '' })).toThrow(expect.objectContaining({ code: 'validation.document_template' }))
+  expect(plan).not.toHaveBeenCalled()
+  expect(layout.plan({ title: 'Baskı şablonu' })).toEqual({ publishedFileIds: ['fl_fixture'], tenantLogo: true, verification: false })
+  expect(() => overBudget.plan({ title: 'Baskı şablonu' })).toThrow(expect.objectContaining({ code: 'plugin.invalid_contribution' }))
+
+  const source: PdfLayoutRenderSource = {
+    values: {}, context: {}, defaultLocale: 'tr', direction: 'ltr', functions: new Map(), assets: {},
+    tenant: { name: 'Example' }, form: { title: 'Inventory', version: 1, locale: 'tr' },
+    submission: { id: 'example', number: 42, createdAt: '2026-03-16T08:30:12Z', status: 'new', statusLabel: 'Yeni' },
+    options: { showEmpty: false, paper: 'A4', orientation: 'portrait', marginsMm },
+    readField: () => undefined, readPublishedImage: () => undefined, readFieldImage: () => undefined,
+    encodeQr: () => undefined, renderElement: () => '',
+  }
+  await expect(layout.render({ title: 42 }, source)).rejects.toMatchObject({ code: 'validation.document_template' })
+  expect(render).not.toHaveBeenCalled()
+  await expect(layout.render({ title: 'Baskı şablonu' }, source)).resolves.toMatchObject({ html: 'Baskı şablonu' })
+  const cancel = new AbortController()
+  cancel.abort()
+  await expect(layout.render({ title: 'İptal' }, { ...source, signal: cancel.signal })).rejects.toMatchObject({ name: 'AbortError' })
+  registration.revoke()
+  expect(() => layout.plan({ title: 'Kapalı' })).toThrow(denied)
 })

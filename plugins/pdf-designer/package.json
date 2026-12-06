@@ -20,11 +20,13 @@
     }
   },
   "scripts": {
-    "build": "tsup src/model.ts src/evaluate.ts src/html.ts --format esm --dts --clean",
+    "build": "tsup src/model.ts src/evaluate.ts src/html.ts --format esm --dts --clean && wrongform-plugin build",
+    "check": "wrongform-plugin check",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
-    "lint": "eslint src"
+    "lint": "eslint src wrongform.plugin.ts"
   },
   "devDependencies": {
+    "@wrongform/create-wrongform-plugin": "workspace:*",
     "@wrongform/testing": "workspace:*",
     "@wrongform/ui": "workspace:*"
   },

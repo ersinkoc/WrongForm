@@ -9,7 +9,7 @@ import type { AuthProviderDef, MagicLinkIdentity, PasswordVerifier, PluginDbCont
 import type { PluginJobContext } from './jobs.js'
 import type { PluginKvContext } from './kv.js'
 import type {
-  ClamAvScan, ExportDeflate, ExportFormatDef, KmsProviderDef, NotifyChannelDef, PaymentProviderDef, PdfElementDef,
+  ClamAvScan, ExportDeflate, ExportFormatDef, KmsProviderDef, NotifyChannelDef, PaymentProviderDef, PdfElementDef, PdfLayoutDef,
   PdfRendererDef, PdfRendererTransport, ScannerDef, SigningProviderDef, StorageAdapterDef, StorageDriver,
 } from './providers.js'
 import type { PluginSecretContext } from './secrets.js'
@@ -48,6 +48,7 @@ export interface ServerContext<Config = unknown> extends FormContributionRegistr
     register<ProviderConfig>(definition: PdfRendererDef<ProviderConfig>): void
     readonly transport?: PdfRendererTransport
   }
+  readonly pdfLayouts: { register<Definition>(definition: PdfLayoutDef<Definition>): void }
   readonly pdfElements: { register<Props>(definition: PdfElementDef<Props>): void }
   readonly exports: { register(definition: ExportFormatDef): void; readonly deflateRaw: ExportDeflate }
   readonly notifyChannels: { register<ProviderConfig, Recipient>(definition: NotifyChannelDef<ProviderConfig, Recipient>): void }

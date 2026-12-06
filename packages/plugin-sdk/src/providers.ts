@@ -1,5 +1,5 @@
-import type { EvaluationScope, FieldData, FormState } from '@wrongform/engine'
-import type { FormSchema, FormValues, PrintSettings, Text } from '@wrongform/schema'
+import type { EvaluationScope, ExprFunctionDef, FieldData, FormState } from '@wrongform/engine'
+import type { FieldPrintValue, FormSchema, FormValues, PrintSettings, Text } from '@wrongform/schema'
 import type { EventData } from './events.js'
 import type { NotifyMessage, NotifyResult } from './facades.js'
 import type { VldSchema } from './types.js'
@@ -152,6 +152,40 @@ export interface PdfElementRenderModel extends EvaluationScope, Pick<PrintModel,
 
 export interface PdfElementDef<Props = unknown> extends PdfElementMetadata<Props> {
   render(props: NoInfer<Props>, model: PdfElementRenderModel): string | Promise<string>
+}
+
+export interface PdfLayoutAssets {
+  readonly publishedFileIds: readonly string[]
+  readonly tenantLogo: boolean
+  readonly verification: boolean
+}
+
+export interface PdfLayoutImage {
+  readonly path: string
+  readonly alt: string
+  readonly inline?: string
+}
+
+export interface PdfLayoutRenderSource extends PdfElementRenderModel {
+  readonly defaultLocale: string
+  readonly direction: 'ltr' | 'rtl'
+  readonly functions: ReadonlyMap<string, ExprFunctionDef>
+  readonly assets: PdfRenderInput['assets']
+  readonly verificationUrl?: string
+  readonly tenantLogo?: PdfLayoutImage
+  readonly signal?: AbortSignal
+  readField(key: string, scope: EvaluationScope): { readonly label: string; readonly value: FieldPrintValue } | undefined
+  readPublishedImage(id: string): PdfLayoutImage | undefined
+  readFieldImage(key: string, scope: EvaluationScope, use: 'image' | 'signature'): PdfLayoutImage | undefined
+  encodeQr(text: string): { readonly size: number; readonly modules: Uint8Array } | undefined
+  renderElement(name: string, props: Record<string, unknown>, scope: EvaluationScope): string | Promise<string>
+}
+
+export interface PdfLayoutDef<Definition = unknown> {
+  readonly name: string
+  readonly definitionSchema: VldSchema<Definition>
+  plan(definition: NoInfer<Definition>): PdfLayoutAssets
+  render(definition: NoInfer<Definition>, source: PdfLayoutRenderSource): PdfRenderInput | Promise<PdfRenderInput>
 }
 
 export interface KmsProviderDef<Config = unknown> {

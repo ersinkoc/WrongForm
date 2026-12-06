@@ -176,6 +176,7 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 | `storage` | server | `register(adapterDef)` | `phase-3 §2.6` |
 | `antivirus` | server | `register(scannerDef)` | `phase-3 §2.6` |
 | `pdfRenderers` | server | `register(def)` | `phase-4 §2.2` |
+| `pdfLayouts` | server | `register(def)` | `phase-4 §2.4` |
 | `pdfElements` | server, builder, print | `register(def)` | `phase-4 §2.4` |
 | `exports` | server | `register(formatDef)` | `phase-3 §2.9` |
 | `notifyChannels` | server | `register(def)` | `phase-3 §2.10` |
@@ -202,6 +203,8 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 `pdfRenderers.register(def)` kurulum sırasında bildirilen katkının yapılandırma şemasını ve `render` işlevini denetler. `rasterize` tanımlanırsa işlev olmalıdır. Kuruluş kayıtları etkin eklentiler üzerinden çözülür.
 
 `pdfRenderers.transport` yalnız çekirdek `pdf-chromium` eklentisine ve yapılandırılmış kuruluma verilir. `render(input, signal?)` ile `rasterize(pdf, options, signal?)` etkin kuruluş bağlamında çalışır. Hedef ve sır sunucunun taşımasına aittir. Bkz. [ADR 0477](../adr/0477-private-pdf-renderer-transport.md).
+
+`pdfLayouts.register(def)` vld şablon şeması, yerel dosya ve doğrulama planı ile çevrimdışı HTML üretim işlevini alır. Plan planlanan yayın varlığı kimliklerini, logo ve doğrulama adresi gereksinimini bildirir. Sunucu yalnız yetkili kapsamı ve önceden doğrulanmış varlıkları HTML üreticisine verir.
 
 Client SDK içindeki `choiceSourceSchema` seçenek kaynağının ortak şemasını verir. `FieldRendererProps.searchDatasetOptions` doldurma ortamının sağladığı isteğe bağlı arama geri çağrısıdır. Denetim sorgu değişikliklerini iletir ve seçenekleri `state.options` içinden okur.
 
