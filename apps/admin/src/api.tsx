@@ -132,11 +132,14 @@ export function useAction() {
 }
 
 export function useCreationKey() {
-  const attempt = useRef<{ signature: string; key: string } | null>(null)
-  return (input: unknown) => {
+  const attempts = useRef(new Map<string, { signature: string; key: string }>())
+  return (input: unknown, scope = '') => {
     const signature = JSON.stringify(input)
-    if (!attempt.current || attempt.current.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() }
-    return attempt.current.key
+    const previous = attempts.current.get(scope)
+    if (previous && previous.signature === signature) return previous.key
+    const key = crypto.randomUUID()
+    attempts.current.set(scope, { signature, key })
+    return key
   }
 }
 

@@ -2,14 +2,16 @@ import { createHttpBuilderTransport } from '@wrongform/builder-react'
 import { AlertDialog, Button, Field, FileIcon, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
 import type {
   FormSchema, PdfOverlayAcroBinding, PdfOverlayAcroFormEditorProps, PdfOverlayBinding,
-  PdfOverlayCanvasProps, PdfOverlayPlacementFrame, PdfOverlayPlacementInspectorProps,
+  PdfOverlayCanvasProps, PdfOverlayPlacementFrame, PdfOverlayPlacementInspectorProps, PdfOverlayTemplateSerializer,
 } from '@wrongform/plugin-sdk/client'
-import { useCallback, useId, useRef, useState } from 'react'
+import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import type { ComponentType, Dispatch, SetStateAction } from 'react'
-import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useResource } from '../../../api.js'
+import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { formDocumentsPath, Link, navigate } from '../../../router.js'
 import { loadPdfOverlayEditor } from '../builder-modules.js'
+import { overlayHasUnsavedChanges, OverlayPublication } from './overlay-publication.js'
+import type { OverlayPublicationDraft } from './overlay-publication.js'
 
 type Client = ReturnType<typeof useApi>
 type Source = Awaited<ReturnType<Client['pdfOverlaySources']>>['items'][number]
@@ -31,6 +33,12 @@ interface Mappings {
 interface Frames {
   readonly items: readonly SourceFrame[]
   readonly set: Dispatch<SetStateAction<readonly SourceFrame[]>>
+}
+
+interface Publications {
+  readonly items: ReadonlyMap<string, OverlayPublicationDraft>
+  readonly set: Dispatch<SetStateAction<ReadonlyMap<string, OverlayPublicationDraft>>>
+  readonly creationKey: ReturnType<typeof useCreationKey>
 }
 
 const text = {
@@ -66,7 +74,16 @@ export function OverlayWorkspace({ formId, back }: { readonly formId: string; re
   const [state, retry] = useResource(load)
   const [frames, setFrames] = useState<readonly SourceFrame[]>([])
   const [mappings, setMappings] = useState<MappingsBySource>(new Map())
+  const [publications, setPublications] = useState<ReadonlyMap<string, OverlayPublicationDraft>>(new Map())
   const [leaving, setLeaving] = useState(false)
+  const creationKey = useCreationKey()
+  function isDirty() {
+    const sourceIds = new Set([...frames.map(frame => frame.fileId), ...mappings.keys(), ...publications.keys()])
+    for (const id of sourceIds) {
+      if (overlayHasUnsavedChanges(frames.filter(frame => frame.fileId === id), mappings.get(id) ?? noMappings, publications.get(id))) return true
+    }
+    return false
+  }
   return <main className="min-h-dvh bg-(--wf-color-background)">
     <header className="border-b border-(--wf-color-border) bg-(--wf-color-surface)">
       <div className="mx-auto flex max-w-[108rem] flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-7">
@@ -76,7 +93,7 @@ export function OverlayWorkspace({ formId, back }: { readonly formId: string; re
           </span>
           <div className="min-w-0">
             <Link href={back} onClick={event => {
-              if ((frames.length === 0 && mappings.size === 0) || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !isDirty()) return
               event.preventDefault()
               setLeaving(true)
             }} className="text-sm text-(--wf-color-muted)">← {copy.designer}</Link>
@@ -92,7 +109,8 @@ export function OverlayWorkspace({ formId, back }: { readonly formId: string; re
       <Button className="justify-self-start" variant="secondary" onClick={retry}>{copy.retry}</Button>
     </div>}
     {state.kind === 'ready' && <SourcePicker formId={formId} initial={state.value.sources} copy={copy}
-      frames={{ items: frames, set: setFrames }} mappings={{ items: mappings, set: setMappings }} locale={locale} />}
+      frames={{ items: frames, set: setFrames }} mappings={{ items: mappings, set: setMappings }}
+      publications={{ items: publications, set: setPublications, creationKey }} locale={locale} />}
     <AlertDialog.Root open={leaving} onOpenChange={setLeaving}>
       <AlertDialog.Content>
         <AlertDialog.Title>{copy.discard}</AlertDialog.Title>
@@ -106,9 +124,9 @@ export function OverlayWorkspace({ formId, back }: { readonly formId: string; re
   </main>
 }
 
-function SourcePicker({ formId, initial, copy, frames, mappings, locale }: {
+function SourcePicker({ formId, initial, copy, frames, mappings, publications, locale }: {
   readonly formId: string; readonly initial: readonly Source[]; readonly copy: Copy; readonly frames: Frames
-  readonly mappings: Mappings; readonly locale: string
+  readonly mappings: Mappings; readonly publications: Publications; readonly locale: string
 }) {
   const client = useApi()
   const fileInputId = useId()
@@ -160,9 +178,11 @@ function SourcePicker({ formId, initial, copy, frames, mappings, locale }: {
       </form>
     </section>
     {selected
-      ? <SourceDetailsView key={selected} formId={formId} fileId={selected} copy={copy} locale={locale} frames={frames} mappings={mappings}
+      ? <SourceDetailsView key={selected} formId={formId} fileId={selected} copy={copy} locale={locale}
+        frames={frames} mappings={mappings} publications={publications}
         {...(editor.kind === 'ready' && {
           Canvas: editor.value.canvas as Canvas, Inspector: editor.value.inspector as Inspector, AcroForm: editor.value.acroForm as AcroForm,
+          serialize: editor.value.serialize,
         })}
         {...(editor.kind === 'error' && { retryCanvas: retryEditor })}
         {...(draft.kind === 'ready' && { schema: draft.value })}
@@ -193,9 +213,11 @@ function FieldsList({ fields, copy }: { readonly fields: NonNullable<SourceDetai
   </details>
 }
 
-function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, Canvas, Inspector, AcroForm, schema, retryCanvas, retryDraft }: {
+function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, publications,
+  Canvas, Inspector, AcroForm, serialize, schema, retryCanvas, retryDraft }: {
   readonly formId: string; readonly fileId: string; readonly copy: Copy; readonly locale: string; readonly frames: Frames; readonly mappings: Mappings
-  readonly Canvas?: Canvas; readonly Inspector?: Inspector; readonly AcroForm?: AcroForm; readonly schema?: FormSchema
+  readonly publications: Publications; readonly Canvas?: Canvas; readonly Inspector?: Inspector; readonly AcroForm?: AcroForm
+  readonly serialize?: PdfOverlayTemplateSerializer; readonly schema?: FormSchema
   readonly retryCanvas?: () => void; readonly retryDraft?: () => void
 }) {
   const [state, retry] = useSourceDetails(formId, fileId)
@@ -204,7 +226,16 @@ function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, Can
   const source = state.kind === 'ready' ? state.value : undefined
   const inspection = source?.inspection
   const page = inspection?.pages.find(item => item.index === pickedPage) ?? inspection?.pages[0]
-  const selectedFrame = frames.items.find(frame => frame.id === selected && frame.fileId === fileId && frame.page === page?.index)
+  const sourceFrames = useMemo(() => frames.items.filter(frame => frame.fileId === fileId), [fileId, frames.items])
+  const bindings = mappings.items.get(fileId) ?? noMappings
+  const selectedFrame = sourceFrames.find(frame => frame.id === selected && frame.page === page?.index)
+  function changePublication(update: (draft: OverlayPublicationDraft) => OverlayPublicationDraft) {
+    publications.set(items => {
+      const bySource = new Map(items)
+      bySource.set(fileId, update(items.get(fileId) ?? {}))
+      return bySource
+    })
+  }
   function bindAcroField(field: string, binding: PdfOverlayAcroBinding | undefined) {
     mappings.set(items => {
       const bySource = new Map(items)
@@ -246,6 +277,9 @@ function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, Can
         {source.status === 'quarantined' && <Button variant="secondary" onClick={retry}>{copy.refresh}</Button>}
       </div>}
       {page && inspection && <>
+        {source && serialize && <OverlayPublication formId={formId} fileId={fileId} sourceName={source.name}
+          pages={inspection.pages} placements={sourceFrames} mappings={bindings} locale={locale} serialize={serialize}
+          draft={publications.items.get(fileId)} changeDraft={changePublication} creationKey={publications.creationKey} />}
         {retryCanvas && <div className="flex flex-wrap items-center justify-between gap-2">
           <p role="alert" className="m-0 text-sm text-(--wf-color-muted)">{copy.editorError}</p>
           <Button variant="secondary" onClick={retryCanvas}>{copy.retry}</Button>
@@ -265,7 +299,7 @@ function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, Can
         {...(schema && { schema })} {...(selectedFrame.binding && { binding: selectedFrame.binding })}
         {...(selectedFrame.style && { style: selectedFrame.style })} />}
       {inspection.fields.length > 0 && (AcroForm
-        ? <AcroForm locale={locale} bindings={mappings.items.get(fileId) ?? noMappings}
+        ? <AcroForm locale={locale} bindings={bindings}
           fields={inspection.fields.map(({ options, suggestedKey, ...field }) => ({
             ...field, ...(options && { options }), ...(suggestedKey && { suggestedKey }),
           }))} onChange={bindAcroField} {...(schema && { schema })} />

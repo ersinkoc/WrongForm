@@ -11,6 +11,7 @@ import { formDetailsPath, formDocumentsPath, formDocumentsPattern, Link, matchPa
 import { loadPdfDesigner } from '../builder-modules.js'
 import { ResponsePreviewPicker } from './response-preview.js'
 import { OverlayWorkspace } from './overlay-workspace.js'
+import { downloadPdfBlob } from './pdf-download.js'
 import { TemplateArchive } from './template-archive.js'
 import type { PreviewResponse } from './response-preview.js'
 
@@ -207,15 +208,7 @@ function Designer({ formId, data, copy, locale, scope }: {
     void download.run(async () => {
       const source = response ? { submissionId: response.id } : scenario ? { sampleValues: scenario.values } : {}
       const blob = await client.previewDocumentTemplate(current.value.id, { formId, locale: language, ...source })
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = copy.downloadName
-      document.body.append(anchor)
-      try { anchor.click() } finally {
-        anchor.remove()
-        window.setTimeout(() => URL.revokeObjectURL(url), 0)
-      }
+      downloadPdfBlob(blob, copy.downloadName)
     })
   }
 

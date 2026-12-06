@@ -1,7 +1,7 @@
 import type { FormContributionRegistries } from './define.js'
 import type { BuilderLintDef, BuilderPanelDef, NamedComponentRegistry } from './extensions.js'
 import type { FieldNode, FormSchema, Text } from '@wrongform/schema'
-import type { PdfElementMetadata, PdfOverlayInfo } from './providers.js'
+import type { PdfElementMetadata, PdfOverlayFontFamily, PdfOverlayInfo } from './providers.js'
 import type { ClientComponent, LocaleRegistry, PluginSetup } from './types.js'
 
 export interface PdfLayoutEditorForm {
@@ -109,6 +109,16 @@ export interface PdfOverlayPlacementFrame {
   readonly style?: PdfOverlayPlacementStyle
 }
 
+export interface PdfOverlayDraft {
+  readonly baseFileId: string
+  readonly pages: PdfOverlayInfo['pages']
+  readonly placements: readonly (PdfOverlayPlacementFrame & { readonly page: number })[]
+  readonly mappings: ReadonlyMap<string, PdfOverlayAcroBinding>
+  readonly font: { readonly family: PdfOverlayFontFamily; readonly sizePt: number; readonly color: string }
+}
+
+export type PdfOverlayTemplateSerializer = (draft: PdfOverlayDraft) => Record<string, unknown> | undefined
+
 export interface PdfOverlayCanvasProps {
   readonly page: PdfOverlayInfo['pages'][number]
   readonly preview: Blob
@@ -133,6 +143,7 @@ export interface BuilderContext {
     registerCanvas(component: ClientComponent<PdfOverlayCanvasProps>): void
     registerPlacementInspector(component: ClientComponent<PdfOverlayPlacementInspectorProps>): void
     registerAcroFormEditor(component: ClientComponent<PdfOverlayAcroFormEditorProps>): void
+    registerTemplateSerializer(serializer: PdfOverlayTemplateSerializer): void
   }
   readonly pdfElements: {
     register<Props>(definition: PdfElementMetadata<Props>): void
