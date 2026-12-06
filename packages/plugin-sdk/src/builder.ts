@@ -1,6 +1,6 @@
 import type { FormContributionRegistries } from './define.js'
 import type { BuilderLintDef, BuilderPanelDef, NamedComponentRegistry } from './extensions.js'
-import type { FormSchema, Text } from '@wrongform/schema'
+import type { FieldNode, FormSchema, Text } from '@wrongform/schema'
 import type { PdfElementMetadata, PdfOverlayInfo } from './providers.js'
 import type { ClientComponent, LocaleRegistry, PluginSetup } from './types.js'
 
@@ -45,9 +45,37 @@ export interface PdfOverlayRect {
   readonly heightPt: number
 }
 
+export type PdfOverlayBinding =
+  | { readonly kind: 'field'; readonly key: string; readonly format?: string }
+  | { readonly kind: 'expr'; readonly expr: string }
+  | { readonly kind: 'check'; readonly key: string; readonly equals: string | boolean; readonly mark: 'x' | 'check' | 'fill' }
+  | { readonly kind: 'image'; readonly key: string }
+  | { readonly kind: 'qr'; readonly content: string }
+
+export interface PdfOverlayPlacementInspectorProps {
+  readonly schema?: FormSchema
+  readonly locale: string
+  readonly binding?: PdfOverlayBinding
+  readonly onChange: (binding: PdfOverlayBinding | undefined) => void
+}
+
+export function printableFieldNodes(schema: FormSchema): readonly FieldNode[] {
+  function from(ids: FormSchema['pages'][number]['children']): readonly FieldNode[] {
+    return ids.flatMap(id => {
+      const field = schema.nodes[id]
+      if (!field || field.print?.hidden) return []
+      if (field.kind === 'section') return from(field.children)
+      if (field.kind === 'field' && !field.sensitive) return [field]
+      return []
+    })
+  }
+  return schema.pages.flatMap(page => from(page.children))
+}
+
 export interface PdfOverlayPlacementFrame {
   readonly id: string
   readonly rect: PdfOverlayRect
+  readonly binding?: PdfOverlayBinding
 }
 
 export interface PdfOverlayCanvasProps {
@@ -70,7 +98,10 @@ export interface BuilderContext {
   readonly builderPanels: { register<Props>(definition: BuilderPanelDef<Props>): void }
   readonly builderLints: { register(definition: BuilderLintDef): void }
   readonly pdfLayouts: { registerEditor(definition: PdfLayoutEditorDef): void }
-  readonly pdfOverlays: { registerCanvas(component: ClientComponent<PdfOverlayCanvasProps>): void }
+  readonly pdfOverlays: {
+    registerCanvas(component: ClientComponent<PdfOverlayCanvasProps>): void
+    registerPlacementInspector(component: ClientComponent<PdfOverlayPlacementInspectorProps>): void
+  }
   readonly pdfElements: {
     register<Props>(definition: PdfElementMetadata<Props>): void
     registerInspector<Props>(name: string, component: ClientComponent<PdfElementInspectorProps<Props>>): void

@@ -194,7 +194,7 @@ type Binding =
 - Yerleşim editörü: sayfa görüntüsü üzerinde dikdörtgen çizme/taşıma/boyutlandırma, ızgaraya yapışma (1 mm), bağlama seçici, kutucuklu alan modu (kutu sayısı ve aralığı verilince `charSpacingPt` hesaplanır), çoklu sayfa. İşaretçi, seçili rasterın piksel boyutundan bağımsız olarak sayfanın fiziksel puanlarına çevrilir. Çizim ve düzenleme 1 mm adım kullanır. Sayfa sınırı taşmayı önler. Bkz. [ADR 0550](../../adr/0550-overlay-editor-physical-geometry.md).
 - Basım: Kaynağın görünen kırpma alanı yeni PDF sayfasının çizimi olur. Yerleşim, sayfanın döndürülmüş görünümünden PDF çizim koordinatlarına çevrilir. Kutucuk modu karakterleri tek tek ortalar, yazıyı kutu içine küçültür ve kutu sayısında durur. Bkz. [ADR 0531](../../adr/0531-pdf-overlay-coordinates-and-boxes.md).
 - Metin sığdırma: Küçültme açık satırları korur, satırlama sözcükleri bölebilir, kırpma yazı boyutunu korur. Metin her modda yerleşim alanıyla kırpılır. Bkz. [ADR 0535](../../adr/0535-pdf-overlay-text-fit.md).
-- Bağ çözümleme: Alan biçimi, kesin eşitliğe bağlı işaret, görsel alan anahtarı ve WFX/QR sonucu basılabilir kapsamdan çözülür. WFX bütün belgede tek bütçe kullanır. Görsel baytları ve doğrulama adresi belge işçisinden gelir. Bkz. [ADR 0536](../../adr/0536-pdf-overlay-bindings.md).
+- Bağ çözümleme: Alan biçimi, kesin eşitliğe bağlı işaret, görsel alan anahtarı ve WFX/QR sonucu basılabilir kapsamdan çözülür. WFX bütün belgede tek bütçe kullanır. Görsel baytları ve doğrulama adresi belge işçisinden gelir. Bkz. [ADR 0536](../../adr/0536-pdf-overlay-bindings.md). Düzenleyici seçili kutunun bağını ve yerel alan biçimini yönetir. Bkz. [ADR 0555](../../adr/0555-overlay-position-bindings.md).
 - AcroForm: Alan adı, tür, salt okunur durum ve seçenekler `pdf-lib` ile okunur. Normalleştirilmiş ad ve Levenshtein uzaklığı tek bir eşleme önerisi üretebilir. Kullanıcı onaylar ve doldurma sonrası `flatten` uygulanır. Bkz. [ADR 0534](../../adr/0534-pdf-overlay-acroform-field-suggestions.md).
 - Elle çizim: Metin, vektör işaret, oranı korunan yerel PNG/JPEG görseli ve boşluk çevrili QR, yerleşim sırasıyla sayfa üzerinde basılır. Bkz. [ADR 0539](../../adr/0539-pdf-overlay-manual-drawing.md).
 - AcroForm doldurma: Eşlenmiş metin, onay kutusu ve seçim alanları önce tür ve izin açısından doğrulanır. Eşlenmiş boş değer temizlenir. Alan görünümleri güncellenir, sonra sayfa çizimine düzleştirilir. Bkz. [ADR 0538](../../adr/0538-pdf-acroform-fill-and-flatten.md).
@@ -763,7 +763,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08n1, P4-T08n2, P4-T08n3
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08m4a, P4-T08n1, P4-T08n2, P4-T08n3
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -896,6 +896,14 @@ type Binding =
 - Dosyalar: PDF yerleşim eklentisinin builder girişi, SDK, form kaynak çalışma alanı ve Chromium testi
 - Kabul kriterleri: Etkin eklentinin çalışma alanında dikdörtgen çizilir, taşınır ve boyutlandırılır. Klavyeyle aynı düzenlemeler yapılabilir. Sayfa veya kaynak değişikliği düzenlemeleri korur. Yayımlanmamış düzenlemeyle blok tasarımcısına dönüş onay ister.
 - Doğrulama: İki Chromium testi işaretçi ve klavye işlemlerini geçti. Standart Compose uygulamasında fareyle çizim, taşıma, boyutlandırma, sayfaya dönüş ve düzenleme onayı çalıştı. 390 piksel mobil görünüm yatay taşmadı. 2230 genel test ve altı süre testi geçti.
+
+### P4-T08m4a — Çizilen kutuyu form alanına veya WFX ifadesine bağla
+- [x] Durum
+- Bağımlılık: P4-T08m3, P4-T08f
+- Referans: §2.5, `06 §4`, ADR 0555
+- Dosyalar: yerleşim eklentisinin bağ denetçisi, SDK ve kaynak çalışma alanı, Chromium testi
+- Kabul kriterleri: Seçilen kutu alan, koşullu işaret, görsel, WFX ve QR bağlarını alır. Hassas ve baskıdan gizli alanlar seçicide görünmez. Geçersiz WFX kayda girmez. Sayfa veya kaynak değişikliği bağları ve fiziksel konumu korur.
+- Doğrulama: Dört Chromium testi alan, işaret, görsel, WFX, QR ve özel kaynak kullanımını denetledi. Compose tarayıcı provasında form alanı ve büyük harf biçimi sayfa değişikliğiyle korundu. 390 piksel mobil görünüm geçti. 2231 genel test ve altı süre testi geçti.
 
 ### P4-T08n1 — Yerleşim tanımını doğrulanmış kaynakla eşleştir
 - [x] Durum

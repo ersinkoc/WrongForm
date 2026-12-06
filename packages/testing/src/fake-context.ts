@@ -21,7 +21,7 @@ const clientMethods = {
   },
   builder: {
     fields: ['register', 'registerInspector'], palette: ['add'], builderPanels: ['register'], builderLints: ['register'],
-    pdfLayouts: ['registerEditor'], pdfOverlays: ['registerCanvas'], pdfElements: ['register', 'registerInspector'], authProviders: ['register'], workflowSteps: ['register'],
+    pdfLayouts: ['registerEditor'], pdfOverlays: ['registerCanvas', 'registerPlacementInspector'], pdfElements: ['register', 'registerInspector'], authProviders: ['register'], workflowSteps: ['register'],
     adminPages: ['register'], inboxActions: ['register'], dashboardWidgets: ['register'],
     locales: ['registerMessages', 'registerAddressFormat', 'registerPhoneMeta'],
   },

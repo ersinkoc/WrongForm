@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { BuilderContext, ClientComponent, PdfLayoutEditorDef, PdfOverlayCanvasProps, PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
+import type { BuilderContext, ClientComponent, PdfLayoutEditorDef, PdfOverlayCanvasProps, PdfOverlayPlacementInspectorProps, PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createRuntimeRegistry } from '@wrongform/renderer'
 import type { SubmissionEditContext } from '@wrongform/sdk'
 import { loadPdfElementInspectors } from './documents/element-modules.js'
@@ -58,7 +58,7 @@ const pdfOverlayModule = v.object({
 })
 const pdfOverlayUrl = /^\/_plugins\/pdf-overlay\/[A-Za-z0-9.+-]+\/builder\.js(?:\?v=[A-Za-z0-9_-]{43})?$/u
 
-export async function loadPdfOverlayCanvas(signal: AbortSignal, pathname: string) {
+export async function loadPdfOverlayEditor(signal: AbortSignal, pathname: string) {
   const page = await moduleDocument(signal, pathname)
   const { imports } = importMap.parse(JSON.parse(page.querySelector('script[type="importmap"]')?.textContent ?? '{"imports":{}}'))
   const url = imports['@wrongform/plugin-pdf-overlay/builder']
@@ -67,10 +67,14 @@ export async function loadPdfOverlayCanvas(signal: AbortSignal, pathname: string
   const bundle: unknown = await import(/* @vite-ignore */ specifier)
   const { default: setup } = pdfOverlayModule.parse(bundle)
   let canvas: ClientComponent<PdfOverlayCanvasProps> | undefined
-  await setup({ pdfOverlays: { registerCanvas(component) { if (typeof component === 'function') canvas = component } } })
+  let inspector: ClientComponent<PdfOverlayPlacementInspectorProps> | undefined
+  await setup({ pdfOverlays: {
+    registerCanvas(component) { if (typeof component === 'function') canvas = component },
+    registerPlacementInspector(component) { if (typeof component === 'function') inspector = component },
+  } })
   signal.throwIfAborted()
-  if (!canvas) throw new Error('The PDF overlay did not register a placement editor')
-  return canvas
+  if (!canvas || !inspector) throw new Error('The PDF overlay did not register a placement editor')
+  return { canvas, inspector }
 }
 
 export function loadPublicationModules(signal: AbortSignal, formId: string, pluginLock: Readonly<Record<string, string>>) {

@@ -1,18 +1,8 @@
-import type { FieldNode, FormSchema, PdfLayoutEditorForm } from '@wrongform/plugin-sdk/client'
+import { printableFieldNodes as printableFields } from '@wrongform/plugin-sdk/client'
+import type { PdfLayoutEditorForm } from '@wrongform/plugin-sdk/client'
 import { designedTemplateSchema } from '../model.js'
 
-export function printableFields(schema: FormSchema) {
-  function from(ids: FormSchema['pages'][number]['children']): readonly FieldNode[] {
-    return ids.flatMap(id => {
-      const field = schema.nodes[id]
-      if (!field || field.print?.hidden) return []
-      if (field.kind === 'section') return from(field.children)
-      if (field.kind === 'field' && !field.sensitive) return [field]
-      return []
-    })
-  }
-  return schema.pages.flatMap(page => from(page.children))
-}
+export { printableFields }
 
 export function startPdfLayout({ title, schema }: PdfLayoutEditorForm): Record<string, unknown> {
   const language = schema.settings.defaultLocale

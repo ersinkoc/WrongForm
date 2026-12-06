@@ -1,11 +1,12 @@
+import { createHttpBuilderTransport } from '@wrongform/builder-react'
 import { AlertDialog, Button, Field, FileIcon, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
-import type { PdfOverlayCanvasProps, PdfOverlayPlacementFrame } from '@wrongform/plugin-sdk/client'
+import type { FormSchema, PdfOverlayBinding, PdfOverlayCanvasProps, PdfOverlayPlacementFrame, PdfOverlayPlacementInspectorProps } from '@wrongform/plugin-sdk/client'
 import { useCallback, useId, useRef, useState } from 'react'
 import type { ComponentType, Dispatch, SetStateAction } from 'react'
-import { collectPages, RequestError, useAction, useApi, useResource } from '../../../api.js'
+import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { formDocumentsPath, Link, navigate } from '../../../router.js'
-import { loadPdfOverlayCanvas } from '../builder-modules.js'
+import { loadPdfOverlayEditor } from '../builder-modules.js'
 
 type Client = ReturnType<typeof useApi>
 type Source = Awaited<ReturnType<Client['pdfOverlaySources']>>['items'][number]
@@ -13,6 +14,7 @@ type SourceDetails = Awaited<ReturnType<Client['pdfOverlaySource']>>
 type ChosenFile = { readonly file: File; readonly key: string }
 type SourceFrame = PdfOverlayPlacementFrame & { readonly fileId: string; readonly page: number }
 type Canvas = ComponentType<PdfOverlayCanvasProps>
+type Inspector = ComponentType<PdfOverlayPlacementInspectorProps>
 interface Frames {
   readonly items: readonly SourceFrame[]
   readonly set: Dispatch<SetStateAction<readonly SourceFrame[]>>
@@ -23,7 +25,7 @@ const text = {
     title: 'Existing PDF', designer: 'Back to PDF designer', source: 'Source PDF', upload: 'Upload PDF', uploading: 'Uploading…',
     selectFile: 'Choose a PDF file', page: 'Page', pageOf: 'of', fields: 'Fillable fields', readOnly: 'Read only',
     empty: 'Upload a PDF to open its pages and fillable fields.', pages: 'pages', suggestion: 'Suggested form field',
-    noFile: 'No file selected', editorError: 'The placement tools could not be opened.',
+    noFile: 'No file selected', editorError: 'The placement tools could not be opened.', fieldsError: 'Form fields could not be opened.',
     discard: 'Discard placements', keep: 'Keep editing', unsaved: 'Returning to the PDF designer will discard the boxes you drew.',
     clean: 'Ready', quarantined: 'Awaiting inspection', rejected: 'Rejected', retry: 'Try again', refresh: 'Refresh status',
   },
@@ -31,7 +33,7 @@ const text = {
     title: 'Mevcut PDF', designer: 'PDF tasarımcısına dön', source: 'Kaynak PDF', upload: 'PDF yükle', uploading: 'Yükleniyor…',
     selectFile: 'PDF dosyası seç', page: 'Sayfa', pageOf: '/', fields: 'Doldurulabilir alanlar', readOnly: 'Salt okunur',
     empty: 'Sayfalarını ve doldurulabilir alanlarını açmak için bir PDF yükle.', pages: 'sayfa', suggestion: 'Önerilen form alanı',
-    noFile: 'Dosya seçilmedi', editorError: 'Yerleşim araçları açılamadı.',
+    noFile: 'Dosya seçilmedi', editorError: 'Yerleşim araçları açılamadı.', fieldsError: 'Form alanları açılamadı.',
     discard: 'Kutuları bırak', keep: 'Düzenlemeye devam et', unsaved: 'PDF tasarımcısına dönersen çizdiğin kutular kaybolacak.',
     clean: 'Hazır', quarantined: 'Tarama bekleniyor', rejected: 'Reddedildi', retry: 'Tekrar dene', refresh: 'Durumu yenile',
   },
@@ -95,8 +97,16 @@ function SourcePicker({ formId, initial, copy, frames, locale }: {
 }) {
   const client = useApi()
   const fileInputId = useId()
-  const loadCanvas = useCallback((signal: AbortSignal) => loadPdfOverlayCanvas(signal, formDocumentsPath(formId)), [formId])
-  const [canvas, retryCanvas] = useResource(loadCanvas)
+  const tenantId = useActiveTenantId()
+  const loadEditor = useCallback((signal: AbortSignal) => loadPdfOverlayEditor(signal, formDocumentsPath(formId)), [formId])
+  const loadDraft = useCallback(async (signal: AbortSignal) => {
+    if (!tenantId) throw new Error(copy.fieldsError)
+    const result = await createHttpBuilderTransport({ tenantId, formId }).getDraft(signal)
+    if (!result.success) throw new Error(copy.fieldsError)
+    return result.data.schema
+  }, [copy.fieldsError, formId, tenantId])
+  const [editor, retryEditor] = useResource(loadEditor)
+  const [draft, retryDraft] = useResource(loadDraft)
   const uploadField = useRef<HTMLInputElement>(null)
   const [sources, setSources] = useState(initial)
   const [selected, setSelected] = useState(initial[0]?.fileId ?? '')
@@ -136,8 +146,10 @@ function SourcePicker({ formId, initial, copy, frames, locale }: {
     </section>
     {selected
       ? <SourceDetailsView key={selected} formId={formId} fileId={selected} copy={copy} locale={locale} frames={frames}
-        {...(canvas.kind === 'ready' && { Canvas: canvas.value as Canvas })}
-        {...(canvas.kind === 'error' && { retryCanvas })} />
+        {...(editor.kind === 'ready' && { Canvas: editor.value.canvas as Canvas, Inspector: editor.value.inspector as Inspector })}
+        {...(editor.kind === 'error' && { retryCanvas: retryEditor })}
+        {...(draft.kind === 'ready' && { schema: draft.value })}
+        {...(draft.kind === 'error' && { retryDraft })} />
       : <section className="grid min-h-72 place-content-center rounded-2xl border border-dashed border-(--wf-color-border) p-6 text-center">
         <p className="m-0 text-sm text-(--wf-color-muted)">{copy.empty}</p>
       </section>}
@@ -151,7 +163,7 @@ function useSourceDetails(formId: string, fileId: string) {
 }
 
 function FieldsList({ fields, copy }: { readonly fields: NonNullable<SourceDetails['inspection']>['fields']; readonly copy: Copy }) {
-  return <details className="rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) lg:col-start-1 lg:row-start-2">
+  return <details className="rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface)">
     <summary className="cursor-pointer rounded-2xl px-5 py-4 text-sm font-semibold">{copy.fields}</summary>
     <dl className="m-0 divide-y divide-(--wf-color-border)/50 px-5 pb-3">
       {fields.map(field => <div key={field.name} className="grid gap-1 py-2.5 text-sm">
@@ -164,15 +176,28 @@ function FieldsList({ fields, copy }: { readonly fields: NonNullable<SourceDetai
   </details>
 }
 
-function SourceDetailsView({ formId, fileId, copy, locale, frames, Canvas, retryCanvas }: {
+function SourceDetailsView({ formId, fileId, copy, locale, frames, Canvas, Inspector, schema, retryCanvas, retryDraft }: {
   readonly formId: string; readonly fileId: string; readonly copy: Copy; readonly locale: string; readonly frames: Frames
-  readonly Canvas?: Canvas; readonly retryCanvas?: () => void
+  readonly Canvas?: Canvas; readonly Inspector?: Inspector; readonly schema?: FormSchema
+  readonly retryCanvas?: () => void; readonly retryDraft?: () => void
 }) {
   const [state, retry] = useSourceDetails(formId, fileId)
   const [pickedPage, setPage] = useState(0)
+  const [selected, setSelected] = useState<string | null>(null)
   const source = state.kind === 'ready' ? state.value : undefined
   const inspection = source?.inspection
   const page = inspection?.pages.find(item => item.index === pickedPage) ?? inspection?.pages[0]
+  const selectedFrame = frames.items.find(frame => frame.id === selected && frame.fileId === fileId && frame.page === page?.index)
+  function bind(binding: PdfOverlayBinding | undefined) {
+    if (!selectedFrame) return
+    frames.set(items => items.map(frame => {
+      if (frame.id !== selectedFrame.id) return frame
+      const updated = { ...frame }
+      if (binding) updated.binding = binding
+      else delete updated.binding
+      return updated
+    }))
+  }
   return <>
     <section className="grid min-w-0 content-start gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 sm:p-5 lg:col-start-2 lg:row-start-1 lg:row-span-2">
       {state.kind === 'loading' && <Skeleton className="h-56 rounded-xl" />}
@@ -199,22 +224,32 @@ function SourceDetailsView({ formId, fileId, copy, locale, frames, Canvas, retry
         </div>}
         <RasterSourcePage key={page.index} formId={formId} fileId={fileId} frames={frames} locale={locale}
           page={page} label={`${copy.page} ${page.index + 1} ${copy.pageOf} ${inspection.pages.length}`}
-          retryLabel={copy.retry} {...(Canvas && { Canvas })} />
+          retryLabel={copy.retry} selected={selectedFrame?.id ?? null} setSelected={setSelected} {...(Canvas && { Canvas })} />
       </>}
     </section>
-    {inspection && inspection.fields.length > 0 && <FieldsList fields={inspection.fields} copy={copy} />}
+    {inspection && (selectedFrame || inspection.fields.length > 0) && <div className="grid min-w-0 gap-4 lg:col-start-1 lg:row-start-2">
+      {selectedFrame && Inspector && <>
+        {retryDraft && <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="m-0 text-sm text-(--wf-color-muted)">{copy.fieldsError}</p>
+          <Button variant="secondary" onClick={retryDraft}>{copy.retry}</Button>
+        </div>}
+        <Inspector key={selectedFrame.id} locale={locale} onChange={bind}
+          {...(schema && { schema })} {...(selectedFrame.binding && { binding: selectedFrame.binding })} />
+      </>}
+      {inspection.fields.length > 0 && <FieldsList fields={inspection.fields} copy={copy} />}
+    </div>}
   </>
 }
 
-function RasterSourcePage({ formId, fileId, page, label, retryLabel, Canvas, frames, locale }: {
+function RasterSourcePage({ formId, fileId, page, label, retryLabel, Canvas, frames, locale, selected, setSelected }: {
   readonly formId: string; readonly fileId: string; readonly page: PdfOverlayCanvasProps['page']; readonly label: string
   readonly retryLabel: string; readonly Canvas?: Canvas; readonly frames: Frames; readonly locale: string
+  readonly selected: string | null; readonly setSelected: (id: string | null) => void
 }) {
   const client = useApi()
   const index = page.index
   const load = useCallback((signal: AbortSignal) => client.previewPdfOverlayPage(formId, fileId, index, signal), [client, formId, fileId, index])
   const [state, retry] = useResource(load)
-  const [selected, setSelected] = useState<string | null>(null)
   if (state.kind === 'error') return <div className="grid gap-2">
     <RequestError error={state.error} /><Button variant="secondary" className="justify-self-start" onClick={retry}>{retryLabel}</Button>
   </div>
