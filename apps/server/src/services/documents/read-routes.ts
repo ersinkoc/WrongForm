@@ -17,6 +17,7 @@ import type { UploadStorageSelection } from '../files/upload-records.js'
 import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
+import { activeSource, authorizeDocumentWorkspace, documentJoin, findDocument, sourceJoin } from './document-records.js'
 import { readDocumentTemplate } from './document-template.js'
 import { isDocumentPdf } from './pdf-bytes.js'
 import { printImagePixels } from './print-image-size.js'
@@ -36,34 +37,8 @@ const responseGenerationScope = v.strictObject({
   workspaceId: v.string(), formId: formIdSchema, defaultTemplateId: v.string().nullable(),
 })
 
-const sourceJoin = `
-  FROM core.submissions s
-  JOIN core.forms a ON a.tenant_id = s.tenant_id AND a.id = s.form_id AND a.deleted_at IS NULL
-  JOIN core.workspaces w ON w.tenant_id = a.tenant_id AND w.id = a.workspace_id AND w.archived_at IS NULL`
-const activeSource = 's.deleted_at IS NULL AND s.anonymized_at IS NULL'
-const documentJoin = `
-  JOIN core.documents d ON d.tenant_id = s.tenant_id AND d.submission_id = s.id
-  JOIN core.document_templates t ON t.tenant_id = d.tenant_id AND t.id = d.template_id
-  LEFT JOIN core.files f ON f.tenant_id = d.tenant_id AND f.id = d.file_id AND f.owner_type = 'document' AND f.owner_id = d.id
-    AND f.mime = 'application/pdf' AND f.status = 'clean' AND f.sha256 = d.sha256`
 const metadataColumns = `d.id, s.id AS "submissionId", t.name AS "templateName", d.template_version AS "templateVersion",
   d.created_at AS "createdAt", d.revoked_at AS "revokedAt", f.adapter`
-
-function authorizeDocumentWorkspace(scope: FormScope, workspaceId: unknown) {
-  requireFormPermission(scope, 'documents:read', v.string().parse(workspaceId))
-}
-
-async function findDocument(tx: SqlExecutor, scope: FormScope, id: string, columns: string, lock = false) {
-  const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
-  const [stored] = await tx.query(`SELECT w.id AS "workspaceId", ${columns} ${sourceJoin} ${documentJoin}
-    WHERE s.tenant_id = $1 AND d.id = $2 AND ($3::text[] IS NULL OR w.id = ANY($3)) AND ${activeSource}
-    ${lock ? 'FOR UPDATE OF d FOR SHARE OF s, a, w' : ''}`,
-  [scope.tenantId, id, workspaces])
-  if (!stored) throw new WfError('documents.not_found', 'The document was not found')
-  const { workspaceId, ...record } = stored
-  authorizeDocumentWorkspace(scope, workspaceId)
-  return { record, workspaceId: v.string().parse(workspaceId) }
-}
 
 export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }: {
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>

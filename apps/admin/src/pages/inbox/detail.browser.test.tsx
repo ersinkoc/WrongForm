@@ -41,13 +41,13 @@ const snapshot = {
   plugins: {},
 }
 
-function TestInbox({ actions = [], statuses, onSaved, canComment = false, canReadDocuments = false, onHidden }: { readonly actions?: readonly InboxActionDescriptor[];
-  readonly statuses?: SubmissionsPage['form']['statuses']; readonly onSaved?: () => void; readonly canComment?: boolean; readonly canReadDocuments?: boolean; readonly onHidden?: () => void }) {
+function TestInbox({ actions = [], statuses, onSaved, canComment = false, canReadDocuments = false, canRegenerateDocuments = false, onHidden }: { readonly actions?: readonly InboxActionDescriptor[];
+  readonly statuses?: SubmissionsPage['form']['statuses']; readonly onSaved?: () => void; readonly canComment?: boolean; readonly canReadDocuments?: boolean; readonly canRegenerateDocuments?: boolean; readonly onHidden?: () => void }) {
   const [selected, setSelected] = useState<SubmissionListItem>()
   const trigger = useRef<HTMLButtonElement>(null)
   return <>
     <Button ref={trigger} onClick={() => setSelected(item)}>Open response</Button>
-    <SubmissionDrawer item={selected} pluginActions={actions} canComment={canComment} canReadDocuments={canReadDocuments} {...(statuses && { editableStatuses: statuses })}
+    <SubmissionDrawer item={selected} pluginActions={actions} canComment={canComment} canReadDocuments={canReadDocuments} canRegenerateDocuments={canRegenerateDocuments} {...(statuses && { editableStatuses: statuses })}
       {...(onHidden && { onHidden: () => { setSelected(undefined); onHidden() } })}
       {...(onSaved && { onActionApplied: onSaved })} onClose={() => setSelected(undefined)} onRestoreFocus={() => trigger.current?.focus()} />
   </>
@@ -530,4 +530,43 @@ test('confirms hiding the visible response, reloads a stale revision and restore
     host.remove()
     vi.unstubAllGlobals()
   }
+})
+
+
+test('regenerates the selected PDF even when the form default is unavailable', async () => {
+  const original = 'doc_' + '1'.repeat(26)
+  const renewed = 'doc_' + '2'.repeat(26)
+  const summary = { id: original, submissionId: id, templateName: 'Application summary', templateVersion: 1, createdAt: at,
+    revokedAt: at, downloadable: false }
+  let ready = false
+  const request = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === `/api/v1/documents/${original}/regenerate`) {
+      expect(init?.method).toBe('POST')
+      expect(new Headers(init?.headers).get('idempotency-key')).toMatch(/^[a-f0-9-]{36}$/u)
+      return Response.json({ id: renewed, status: 'queued' }, { status: 202 })
+    }
+    if (url === `/api/v1/document-jobs/${renewed}`) {
+      ready = true
+      return Response.json({ id: renewed, status: 'ready' })
+    }
+    if (url === `/api/v1/submissions/${id}/documents`) return Response.json({ nextCursor: null, generationAvailable: false,
+      items: [...(ready ? [{ ...summary, id: renewed, revokedAt: null, downloadable: true }] : []), summary] })
+    return Response.json({ ...record, meta, values: {}, files: [], events: [], nextEventCursor: null,
+      publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} } })
+  })
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  vi.stubGlobal('fetch', request)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
+      <TestInbox canReadDocuments canRegenerateDocuments />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response', exact: true }).click()
+    await page.getByRole('tab', { name: 'Documents', exact: true }).click()
+    expect(page.getByRole('button', { name: 'Generate PDF', exact: true }).elements()).toHaveLength(0)
+    await page.getByRole('button', { name: 'Regenerate PDF', exact: true }).click()
+    await expect.element(page.getByRole('button', { name: 'Download PDF', exact: true })).toBeVisible()
+    await expect.element(page.getByText('Revoked', { exact: true })).toBeVisible()
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

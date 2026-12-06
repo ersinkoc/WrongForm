@@ -367,6 +367,7 @@
   "inbox.documentReason.superseded": "Replaced by a newer version",
   "inbox.documentReason.duplicate": "Duplicate copy",
   "inbox.documentReason.other": "Other reason",
+  "inbox.regeneratePdf": "Regenerate PDF",
   "inbox.generatePdf": "Generate PDF",
   "inbox.documentQueued": "Preparing your PDF…",
   "inbox.documentReady": "PDF ready to download.",

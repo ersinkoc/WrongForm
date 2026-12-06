@@ -612,6 +612,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { documentRenderAcceptedSchema } = await import('@wrongform/schema/inbox')
       return create(`${resource('/submissions', submissionId)}/documents`, documentRenderAcceptedSchema, {}, key, signal)
     },
+    async regenerateResponseDocument(id: string, key: string, signal?: AbortSignal) {
+      const { documentRenderAcceptedSchema } = await import('@wrongform/schema/inbox')
+      return create(`${resource('/documents', id)}/regenerate`, documentRenderAcceptedSchema, {}, key, signal)
+    },
     async responseDocumentJob(id: string, signal?: AbortSignal) {
       const { documentRenderStatusSchema } = await import('@wrongform/schema/inbox')
       return json(send(resource('/document-jobs', id), 'GET', undefined, signal), documentRenderStatusSchema)

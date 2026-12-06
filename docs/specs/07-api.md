@@ -571,6 +571,7 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `GET /api/v1/documents/:id` | `submissions:read` ve `documents:read` — belge üstverisi |
 | `GET /api/v1/documents/:id/preview` | `submissions:read` ve `documents:read` — arşivdeki doğrulanmış PDF’nin 96 DPI özel PNG sayfaları, `{ pages }` |
 | `GET /api/v1/documents/:id/url`, `GET /api/v1/documents/:id/download` | `submissions:read` ve `documents:read` — beş dakikalık imzalı bağlantı ve PDF indirme |
+| `POST /api/v1/documents/:id/regenerate` | `submissions:read`, `documents:read`, `documents:generate` — aynı şablon sürümüyle yeni iş, `Idempotency-Key` |
 | `POST /api/v1/documents/:id/revoke` | `submissions:read`, `documents:read`, `documents:manage` — `{ reason }` → `{ id, revokedAt }` |
 | `GET /api/public/v1/verify/:verifyCode` | — | `{ tenantName, formTitle, submissionNumber, createdAt, sha256, status, logoUrl? }` |
 | `POST /api/public/v1/verify/:verifyCode/check` | — | `{ sha256 }` → `{ matches, status }` |

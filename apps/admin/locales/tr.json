@@ -367,6 +367,7 @@
   "inbox.documentReason.superseded": "Yeni sürümle değiştirildi",
   "inbox.documentReason.duplicate": "Mükerrer kopya",
   "inbox.documentReason.other": "Diğer neden",
+  "inbox.regeneratePdf": "PDF’yi yeniden oluştur",
   "inbox.generatePdf": "PDF oluştur",
   "inbox.documentQueued": "PDF hazırlanıyor…",
   "inbox.documentReady": "PDF indirilmeye hazır.",

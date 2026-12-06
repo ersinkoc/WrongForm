@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useCreationKey, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 
-export function DocumentsTab({ submissionId }: { readonly submissionId: string }) {
+export function DocumentsTab({ submissionId, canRegenerate }: { readonly submissionId: string; readonly canRegenerate: boolean }) {
   const client = useApi()
   const { t } = useMessages()
   const create = useAction()
@@ -40,10 +40,11 @@ export function DocumentsTab({ submissionId }: { readonly submissionId: string }
     return () => { controller.abort(); clearTimeout(timer) }
   }, [client, pendingId, retry])
 
-  function generatePdf() {
+  function generatePdf(documentId?: string) {
     void create.run(async () => {
       setPollError(null)
-      setJob(await client.generateResponseDocument(submissionId, makeKey([submissionId, submitted])))
+      const key = makeKey([submissionId, documentId ?? null, submitted])
+      setJob(documentId ? await client.regenerateResponseDocument(documentId, key) : await client.generateResponseDocument(submissionId, key))
       setSubmitted(value => value + 1)
     })
   }
@@ -57,7 +58,7 @@ export function DocumentsTab({ submissionId }: { readonly submissionId: string }
     {(generationAvailable || job) && <div className="flex flex-wrap items-center justify-between gap-3">
       {job && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{t(job.status === 'queued' ? 'inbox.documentQueued'
         : job.status === 'ready' ? 'inbox.documentReady' : 'inbox.documentFailed')}</p>}
-      {generationAvailable && <Button className="ms-auto" disabled={create.busy || pendingId !== undefined} onClick={generatePdf}>{t('inbox.generatePdf')}</Button>}
+      {generationAvailable && <Button className="ms-auto" disabled={create.busy || pendingId !== undefined} onClick={() => generatePdf()}>{t('inbox.generatePdf')}</Button>}
     </div>}
     <RequestError error={create.error} />
     {pollError != null && <div className="grid justify-items-start gap-2">
@@ -68,6 +69,7 @@ export function DocumentsTab({ submissionId }: { readonly submissionId: string }
       {t('inbox.noDocuments')}
     </p>}
     <ul className="m-0 grid list-none gap-2 p-0">{items.map(item => <DocumentRow key={item.id} item={item} canRevoke={revocationAvailable}
+      {...(canRegenerate && { onRegenerate: () => generatePdf(item.id) })} generationBusy={create.busy || pendingId !== undefined}
       onRevoked={() => setCursors(current => [...current])} />)}</ul>
     {(cursors.length > 1 || nextCursor) && <nav aria-label={t('inbox.documents')} className="flex justify-end gap-2">
       <Button variant="secondary" disabled={cursors.length < 2} onClick={() => { reload(); setCursors(value => value.slice(0, -1)) }}>{t('inbox.previous')}</Button>
@@ -78,7 +80,10 @@ export function DocumentsTab({ submissionId }: { readonly submissionId: string }
   </div>
 }
 
-function DocumentRow({ item, canRevoke, onRevoked }: { readonly item: ResponseDocument; readonly canRevoke: boolean; readonly onRevoked: () => void }) {
+function DocumentRow({ item, canRevoke, onRevoked, onRegenerate, generationBusy }: {
+  readonly item: ResponseDocument; readonly canRevoke: boolean; readonly onRevoked: () => void
+  readonly onRegenerate?: () => void; readonly generationBusy: boolean
+}) {
   const client = useApi()
   const { t, locale } = useMessages()
   const download = useAction()
@@ -116,6 +121,7 @@ function DocumentRow({ item, canRevoke, onRevoked }: { readonly item: ResponseDo
             <Button variant="secondary" disabled={download.busy} onClick={downloadPdf}>{t('inbox.downloadPdf')}</Button>
           </>
           : <Badge>{t(isRevoked ? 'inbox.documentRevoked' : 'inbox.documentUnavailable')}</Badge>}
+        {onRegenerate && <Button variant="ghost" disabled={generationBusy} onClick={onRegenerate}>{t('inbox.regeneratePdf')}</Button>}
         {canRevoke && !isRevoked && <RevokeDocumentButton id={item.id} onRestoreFocus={() => row.current?.focus()} onRevoked={() => {
           setRevoked(true)
           onRevoked()

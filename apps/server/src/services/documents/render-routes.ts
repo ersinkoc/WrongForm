@@ -7,10 +7,16 @@ import type { HttpRoute } from '../../http/route.js'
 import { privateFileHeaders } from '../files/private-file-links.js'
 import { withFormScope } from '../forms/form-access.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
+import { findDocument } from './document-records.js'
+import { readDocumentTemplate } from './document-template.js'
 import { chooseDocumentTemplate, enqueueDocumentRender } from './render-request.js'
 import { requireDocumentSource, resolveDocumentProvider } from './render-jobs.js'
 
 const renderInput = v.strictObject({ templateId: documentTemplateIdSchema.exactOptional() })
+const emptyRenderInput = v.strictObject({})
+const renderLimit: NonNullable<HttpRoute['rateLimit']> = (_request, { tenantId, actor }) => tenantId && actor
+  ? { namespace: 'document-render', subject: tenantId + ':' + actor.id, limit: 60, windowMs: 600_000 } : null
+const originalDocument = v.strictObject({ submissionId: submissionIdSchema, templateId: documentTemplateIdSchema, version: v.number().int().positive() })
 const renderStatus = documentRenderStatusSchema.extend({ submissionId: submissionIdSchema })
 
 export function createDocumentRenderRoutes({ kernel, storageAvailable }: {
@@ -22,8 +28,7 @@ export function createDocumentRenderRoutes({ kernel, storageAvailable }: {
     path: '/api/v1/submissions/{id}/documents', method: 'post', operationId: 'generateSubmissionDocument', summary: 'Queue a PDF for the response',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, idempotencyKey],
     body: renderInput, maxBodyBytes: 1024,
-    rateLimit: (_request, { tenantId, actor }) => tenantId && actor
-      ? { namespace: 'document-render', subject: tenantId + ':' + actor.id, limit: 60, windowMs: 600_000 } : null,
+    rateLimit: renderLimit,
     responses: { 202: { description: 'Queued PDF generation', schema: documentRenderAcceptedSchema, headers: { Location: v.string() } } },
   }, async ({ request, params }, input) => {
     const id = submissionIdSchema.parse(params.id)
@@ -38,6 +43,30 @@ export function createDocumentRenderRoutes({ kernel, storageAvailable }: {
             throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
           }
           return enqueueDocumentRender(tx, { ...source, submissionId: id }, { tenantId, actor, locale, now }, template)
+        })
+    })
+    return jsonResponse(accepted, 202, { ...privateFileHeaders, Location: `/api/v1/document-jobs/${accepted.id}` })
+  }), jsonBodyRoute({
+    path: '/api/v1/documents/{id}/regenerate', method: 'post', operationId: 'regenerateSubmissionDocument',
+    summary: 'Generate a new PDF with the selected document’s template version', authentication: 'required',
+    parameters: [{ in: 'path', name: 'id', required: true, schema: responseDocumentIdSchema }, idempotencyKey],
+    body: emptyRenderInput, maxBodyBytes: 16, rateLimit: renderLimit,
+    responses: { 202: { description: 'Queued PDF generation', schema: documentRenderAcceptedSchema, headers: { Location: v.string() } } },
+  }, async ({ request, params }) => {
+    const id = responseDocumentIdSchema.parse(params.id)
+    const accepted = await withScope(async (tx, scope) => {
+      const { tenantId, actor, locale, now } = scope
+      const { record } = await findDocument(tx, scope, id, 'd.submission_id AS "submissionId", d.template_id AS "templateId", d.template_version AS version')
+      const { submissionId, templateId, version } = originalDocument.parse(record)
+      const source = await requireDocumentSource(tx, scope, submissionId, true)
+      return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'document.regenerate' }, request.headers.get('idempotency-key'),
+        [id], documentRenderAcceptedSchema, async () => {
+          if (!storageAvailable) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
+          const template = await readDocumentTemplate(tx, kernel, tenantId, source.formId, templateId, version)
+          if (template.kind !== 'overlay' && !await resolveDocumentProvider(tx, kernel, tenantId)) {
+            throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
+          }
+          return enqueueDocumentRender(tx, { ...source, submissionId }, { tenantId, actor, locale, now }, template)
         })
     })
     return jsonResponse(accepted, 202, { ...privateFileHeaders, Location: `/api/v1/document-jobs/${accepted.id}` })

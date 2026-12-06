@@ -20,7 +20,7 @@ import { ResponseValues } from './response-values.js'
 
 type MetadataStatuses = SubmissionsPage['form']['statuses']
 
-export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions = [], onActionApplied, editableStatuses, canComment = false, canReadDocuments = false, onHidden }: {
+export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions = [], onActionApplied, editableStatuses, canComment = false, canReadDocuments = false, canRegenerateDocuments = false, onHidden }: {
   readonly item: SubmissionListItem | undefined
   readonly onClose: () => void
   readonly onRestoreFocus: () => void
@@ -29,6 +29,7 @@ export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions 
   readonly editableStatuses?: MetadataStatuses
   readonly canComment?: boolean
   readonly canReadDocuments?: boolean
+  readonly canRegenerateDocuments?: boolean
   readonly onHidden?: () => void
 }) {
   return <Dialog.Root open={item !== undefined} onOpenChange={open => { if (!open) onClose() }}>
@@ -37,18 +38,19 @@ export function SubmissionDrawer({ item, onClose, onRestoreFocus, pluginActions 
       onRestoreFocus()
     }}>
       <DrawerContent key={item.id} item={item} pluginActions={pluginActions} onActionApplied={onActionApplied} editableStatuses={editableStatuses}
-        canComment={canComment} canReadDocuments={canReadDocuments} onHidden={onHidden} />
+        canComment={canComment} canReadDocuments={canReadDocuments} canRegenerateDocuments={canRegenerateDocuments} onHidden={onHidden} />
     </Dialog.Content>}
   </Dialog.Root>
 }
 
-function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses, canComment, canReadDocuments, onHidden }: {
+function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, onHidden }: {
   readonly item: SubmissionListItem
   readonly pluginActions: readonly InboxActionDescriptor[]
   readonly onActionApplied: (() => void) | undefined
   readonly editableStatuses: MetadataStatuses | undefined
   readonly canComment: boolean
   readonly canReadDocuments: boolean
+  readonly canRegenerateDocuments: boolean
   readonly onHidden: (() => void) | undefined
 }) {
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -79,7 +81,7 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
       </div>
     </header>
     {message && <p className="mx-5 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm sm:mx-7" role="status">{message}</p>}
-    <SubmissionContent key={revision} id={item.id} editableStatuses={editableStatuses} canComment={canComment} canReadDocuments={canReadDocuments}
+    <SubmissionContent key={revision} id={item.id} editableStatuses={editableStatuses} canComment={canComment} canReadDocuments={canReadDocuments} canRegenerateDocuments={canRegenerateDocuments}
       onHidden={onHidden} onRestoreFocus={() => closeButton.current?.focus()}
       onNoteAdded={() => setMessage(t('inbox.teamNoteAdded'))} onValuesSaved={() => {
         setMessage(t('inbox.responseValuesSaved'))
@@ -91,11 +93,12 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
   </>
 }
 
-function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments, onNoteAdded, onMetadataSaved, onValuesSaved, onHidden, onRestoreFocus }: {
+function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, onNoteAdded, onMetadataSaved, onValuesSaved, onHidden, onRestoreFocus }: {
   readonly id: string
   readonly editableStatuses: MetadataStatuses | undefined
   readonly canComment: boolean
   readonly canReadDocuments: boolean
+  readonly canRegenerateDocuments: boolean
   readonly onNoteAdded: () => void
   readonly onMetadataSaved: () => void
   readonly onValuesSaved: () => void
@@ -133,7 +136,7 @@ function SubmissionContent({ id, editableStatuses, canComment, canReadDocuments,
     </div>
     <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
     <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
-    {canReadDocuments && <Tabs.Content value="documents"><DocumentsTab submissionId={id} /></Tabs.Content>}
+    {canReadDocuments && <Tabs.Content value="documents"><DocumentsTab submissionId={id} canRegenerate={canRegenerateDocuments} /></Tabs.Content>}
     <Tabs.Content value="events" className="grid gap-3">
       {canComment && <ResponseNote id={id} onAdded={() => { onNoteAdded(); reload() }} />}
       <Timeline detail={detail} />
