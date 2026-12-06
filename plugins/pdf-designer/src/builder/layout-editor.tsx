@@ -74,7 +74,7 @@ export function PdfLayoutEditor(props: PdfLayoutEditorProps) {
     : <p role="alert" className="text-sm">{copy.invalid}</p>
 }
 
-function EditableLayout({ schema, locale, template, copy, onChange, listImages }:
+function EditableLayout({ schema, locale, template, copy, onChange, listImages, contentLocale }:
   Omit<PdfLayoutEditorProps, 'onChange'> & { readonly template: DesignedTemplate; readonly copy: (typeof copies)[keyof typeof copies]
     readonly onChange: (template: DesignedTemplate) => void }) {
   const [region, setRegion] = useState<Region>('body')
@@ -83,7 +83,8 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages }
   const [limit, setLimit] = useState(false)
   const [blockType, setBlockType] = useState<BlockType>('heading')
   const identities = useRef(new WeakMap<DesignedBlock, string>())
-  const language = schema.settings.locales.includes(locale) ? locale : schema.settings.defaultLocale
+  const requestedLocale = contentLocale ?? locale
+  const language = schema.settings.locales.includes(requestedLocale) ? requestedLocale : schema.settings.defaultLocale
   const turkish = locale.startsWith('tr')
   const names = turkish ? blockLabels.tr : blockLabels.en
   const inspector = turkish ? settingsText.tr : settingsText.en
@@ -226,8 +227,8 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages }
                 }}>{copy.remove}</Button>
               </div>
             </div>
-            <BlockInspector key={ids[selected]} block={active} change={changeBlock} copy={inspector} styles={template.styles}
-              fields={fields} repeats={repeats} locale={language} defaultLocale={schema.settings.defaultLocale} listImages={listImages} />
+            <BlockInspector key={ids[selected] + ':' + language} block={active} change={changeBlock} copy={inspector} styles={template.styles}
+              fields={fields} repeats={repeats} inRepeat={repeatKey !== undefined} inBand={region !== 'body'} locale={language} defaultLocale={schema.settings.defaultLocale} listImages={listImages} />
             {(active.type === 'conditional' || active.type === 'repeat') && <Button variant="secondary" className="justify-self-start"
               onClick={() => navigate([...currentPath, { index: selected }])}>{copy.enter}</Button>}
             {active.type === 'columns' && <div className="flex flex-wrap gap-2">

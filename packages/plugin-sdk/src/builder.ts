@@ -12,6 +12,7 @@ export interface PdfLayoutEditorForm {
 
 export interface PdfLayoutEditorProps extends PdfLayoutEditorForm {
   readonly definition: Record<string, unknown>
+  readonly contentLocale?: string
   readonly listImages?: (signal: AbortSignal) => Promise<readonly { readonly id: string; readonly label: string }[]>
   readonly onChange: (definition: Record<string, unknown>) => void
 }

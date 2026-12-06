@@ -1,6 +1,6 @@
 import { parseExpression, resolveText } from '@wrongform/plugin-sdk/client'
 import type { Text } from '@wrongform/plugin-sdk/client'
-import { Field, Input, Select, Textarea } from '@wrongform/ui'
+import { Field, Input, Select } from '@wrongform/ui'
 import { useState } from 'react'
 
 export const settingsText = {
@@ -14,6 +14,8 @@ export const settingsText = {
     header: 'Column heading', total: 'Total label', addColumn: 'Add column', addTotal: 'Add total', remove: 'Remove',
     condition: 'Condition', repeat: 'Repeat source', label: 'Label', font: 'Typeface', sans: 'Sans serif', serif: 'Serif',
     mono: 'Monospace', lineHeight: 'Line height', accent: 'Accent color', typography: 'Typography', reset: 'Reset text style',
+    variable: 'Insert variable', submissionNumber: 'Response number', submissionStatus: 'Response status', submissionDate: 'Response date',
+    formTitle: 'Form title', page: 'Page number', pages: 'Page count',
     loadingImages: 'Loading workspace images…', imagesUnavailable: 'Workspace images could not be loaded.', removeEmptyColumn: 'Remove last empty column',
   },
   tr: {
@@ -26,19 +28,20 @@ export const settingsText = {
     header: 'Sütun başlığı', total: 'Toplam etiketi', addColumn: 'Sütun ekle', addTotal: 'Toplam ekle', remove: 'Kaldır',
     condition: 'Koşul', repeat: 'Tekrar kaynağı', label: 'Etiket', font: 'Yazı tipi', sans: 'Tırnaksız', serif: 'Tırnaklı',
     mono: 'Sabit aralıklı', lineHeight: 'Satır aralığı', accent: 'Vurgu rengi', typography: 'Tipografi', reset: 'Metin stilini sıfırla',
+    variable: 'Yer tutucu ekle', submissionNumber: 'Yanıt numarası', submissionStatus: 'Yanıt durumu', submissionDate: 'Yanıt tarihi',
+    formTitle: 'Form başlığı', page: 'Sayfa numarası', pages: 'Toplam sayfa',
     loadingImages: 'Çalışma alanı görselleri yükleniyor…', imagesUnavailable: 'Çalışma alanı görselleri yüklenemedi.', removeEmptyColumn: 'Sondaki boş sütunu kaldır',
   },
 } as const
 export type SettingsText = (typeof settingsText)[keyof typeof settingsText]
 
-export function TextSetting({ label, value, locale, defaultLocale, change, multiline = false }: {
+export function TextSetting({ label, value, locale, defaultLocale, change }: {
   readonly label: string; readonly value: Text; readonly locale: string; readonly defaultLocale: string
-  readonly change: (value: Text) => void; readonly multiline?: boolean
+  readonly change: (value: Text) => void
 }) {
   const text = resolveText(value, locale, defaultLocale)
-  return <Field label={label}>{props => multiline
-    ? <Textarea {...props} rows={3} value={text} onChange={event => change({ ...value, [locale]: event.currentTarget.value })} />
-    : <Input {...props} value={text} onChange={event => change({ ...value, [locale]: event.currentTarget.value })} />}</Field>
+  return <Field label={label}>{props => <Input {...props} value={text}
+    onChange={event => change({ ...value, [locale]: event.currentTarget.value })} />}</Field>
 }
 
 export function NumberSetting({ label, value, min, max, step = 1, change }: {

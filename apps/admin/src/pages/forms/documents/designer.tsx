@@ -1,10 +1,11 @@
-import { createWebSocketBuilderTransport } from '@wrongform/builder-react'
+import { createWebSocketBuilderTransport, languageName, previewScenarioScope, previewScenarios } from '@wrongform/builder-react'
+import type { PreviewScenario } from '@wrongform/builder-react'
 import type { PdfLayoutEditorProps } from '@wrongform/plugin-sdk/client'
 import { WrongformApiError } from '@wrongform/sdk'
 import { AlertDialog, Button, Field, FileIcon, Input, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ComponentType } from 'react'
-import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useResource } from '../../../api.js'
+import type { ComponentType, ReactNode } from 'react'
+import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useCurrentUserId, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { formDetailsPath, formDocumentsPath, formDocumentsPattern, Link, matchPath, navigate, useRoute } from '../../../router.js'
 import { loadPdfDesigner } from '../builder-modules.js'
@@ -31,12 +32,14 @@ const labels = {
   en: {
     title: 'PDF designer', back: 'Back to form', template: 'Template', name: 'Template name', new: 'New template',
     publish: 'Publish template', publishing: 'Publishing…', published: 'Version published', choose: 'Choose a template',
+    language: 'Document language', sample: 'Sample response', defaults: 'Form defaults',
     preview: 'Print preview', working: 'Updating preview…', noPreview: 'Preview unavailable', page: 'Page', previous: 'Previous page', next: 'Next page',
     loadError: 'The PDF designer could not be opened.', retry: 'Try again', reload: 'Reload published version', discard: 'Discard changes', keep: 'Keep editing', unsaved: 'Unpublished changes will be lost when you switch templates.',
   },
   tr: {
     title: 'PDF tasarımcısı', back: 'Forma dön', template: 'Şablon', name: 'Şablon adı', new: 'Yeni şablon',
     publish: 'Şablonu yayımla', publishing: 'Yayımlanıyor…', published: 'Sürüm yayımlandı', choose: 'Şablon seç',
+    language: 'Belge dili', sample: 'Örnek yanıt', defaults: 'Form varsayılanları',
     preview: 'Baskı önizlemesi', working: 'Önizleme hazırlanıyor…', noPreview: 'Önizleme kullanılamıyor', page: 'Sayfa', previous: 'Önceki sayfa', next: 'Sonraki sayfa',
     loadError: 'PDF tasarımcısı açılamadı.', retry: 'Tekrar dene', reload: 'Yayımlanmış sürümü yükle', discard: 'Değişiklikleri bırak', keep: 'Düzenlemeye devam et', unsaved: 'Şablon değiştirirseniz yayımlanmamış düzenlemeler kaybolur.',
   },
@@ -46,12 +49,14 @@ export default function FormDocuments() {
   const { pathname, searchParams } = useRoute()
   const formId = matchPath(formDocumentsPattern, pathname)?.formId
   const tenantId = useActiveTenantId()
-  if (!formId || !tenantId) return null
-  return <DesignerRoute key={tenantId + ':' + formId} formId={formId} tenantId={tenantId} requestedTemplate={searchParams.get('template')} />
+  const userId = useCurrentUserId()
+  if (!formId || !tenantId || !userId) return null
+  const scope = previewScenarioScope(tenantId, userId, formId)
+  return <DesignerRoute key={scope} formId={formId} tenantId={tenantId} scope={scope} requestedTemplate={searchParams.get('template')} />
 }
 
-function DesignerRoute({ formId, tenantId, requestedTemplate }: {
-  readonly formId: string; readonly tenantId: string; readonly requestedTemplate: string | null
+function DesignerRoute({ formId, tenantId, requestedTemplate, scope }: {
+  readonly formId: string; readonly tenantId: string; readonly requestedTemplate: string | null; readonly scope: string
 }) {
   const client = useApi()
   const { locale } = useMessages()
@@ -95,15 +100,16 @@ function DesignerRoute({ formId, tenantId, requestedTemplate }: {
       {state.error instanceof WrongformApiError ? <RequestError error={state.error} /> : <p role="alert">{copy.loadError}</p>}
       <Button className="justify-self-start" variant="secondary" onClick={retry}>{copy.retry}</Button>
     </div>}
-    {state.kind === 'ready' && <Designer formId={formId} data={state.value} copy={copy} locale={locale} />}
+    {state.kind === 'ready' && <Designer formId={formId} scope={scope} data={state.value} copy={copy} locale={locale} />}
   </main>
 }
 
-function Designer({ formId, data, copy, locale }: {
+function Designer({ formId, data, copy, locale, scope }: {
   readonly formId: string
   readonly data: DesignerData
   readonly copy: (typeof labels)[keyof typeof labels]
   readonly locale: string
+  readonly scope: string
 }) {
   const client = useApi()
   const listImages = useCallback(async (signal: AbortSignal) => {
@@ -112,6 +118,13 @@ function Designer({ formId, data, copy, locale }: {
       .map(file => ({ id: file.fileId, label: file.name }))
   }, [client, formId])
   const form = { title: data.title, schema: data.draft.schema, locale }
+  const { locales, defaultLocale } = form.schema.settings
+  const [language, setLanguage] = useState(locales.includes(locale) ? locale : defaultLocale)
+  const [scenarios] = useState<readonly PreviewScenario[]>(() => {
+    try { return previewScenarios(window.localStorage, scope) } catch { return [] }
+  })
+  const [sample, setSample] = useState('defaults')
+  const scenario = scenarios.find(entry => 'scenario:' + entry.name === sample)
   function starter(): Template {
     const original = { name: data.title, definition: data.editor.create(form) }
     return { ...original, original }
@@ -192,7 +205,7 @@ function Designer({ formId, data, copy, locale }: {
           onClick={() => { if (template.previous) open(template.previous.value.id) }}>{copy.reload}</Button>}
       </section>
       <fieldset className="m-0 grid min-w-0 border-0 p-0" disabled={busy}>
-        <Editor {...form} listImages={listImages} definition={template.definition} onChange={definition => {
+        <Editor {...form} contentLocale={language} listImages={listImages} definition={template.definition} onChange={definition => {
           change(previous => ({ ...previous, definition }))
           setPublished(false)
         }} />
@@ -208,13 +221,24 @@ function Designer({ formId, data, copy, locale }: {
         </div>
       </AlertDialog.Content>
     </AlertDialog.Root>
-    <DesignPreview formId={formId} rev={data.draft.rev} definition={template.definition} copy={copy} />
+    <DesignPreview formId={formId} rev={data.draft.rev} definition={template.definition} copy={copy} language={language}
+      values={scenario?.values} settings={(locales.length > 1 || scenarios.length > 0) &&
+        <div className="grid gap-3 border-b border-(--wf-color-border) px-5 py-3 sm:grid-cols-2">
+          {locales.length > 1 && <Field label={copy.language}>{control => <Select triggerProps={control} value={language}
+            options={locales.map(value => ({ value, label: languageName(value) }))} onValueChange={setLanguage} />}</Field>}
+          {scenarios.length > 0 && <Field label={copy.sample}>{control => <Select triggerProps={control} value={sample}
+            options={[{ value: 'defaults', label: copy.defaults }, ...scenarios.map(entry => ({ value: 'scenario:' + entry.name, label: entry.name }))]}
+            onValueChange={setSample} />}</Field>}
+        </div>} />
   </div>
 }
 
-function DesignPreview({ formId, rev, definition, copy }: {
+function DesignPreview({ formId, rev, definition, copy, language, values, settings }: {
   readonly formId: string; readonly rev: number; readonly definition: Record<string, unknown>
   readonly copy: (typeof labels)[keyof typeof labels]
+  readonly language: string
+  readonly values: PreviewScenario['values'] | undefined
+  readonly settings: ReactNode
 }) {
   const client = useApi()
   const [preview, setPreview] = useState<Preview>()
@@ -225,7 +249,7 @@ function DesignPreview({ formId, rev, definition, copy }: {
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       setStatus('loading')
-      void client.draftPrintPreview(formId, { rev, definition }, controller.signal).then(result => {
+      void client.draftPrintPreview(formId, { rev, definition, locale: language, ...(values && { sampleValues: values }) }, controller.signal).then(result => {
         if (controller.signal.aborted) return
         setPreview(result)
         setPage(previous => Math.min(previous, result.pages.length - 1))
@@ -233,7 +257,7 @@ function DesignPreview({ formId, rev, definition, copy }: {
       }, () => { if (!controller.signal.aborted) setStatus('error') })
     }, 250)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [attempt, client, definition, formId, rev])
+  }, [attempt, client, definition, formId, language, rev, values])
 
   const image = preview?.pages[page]
   const count = preview?.pages.length ?? 0
@@ -247,6 +271,7 @@ function DesignPreview({ formId, rev, definition, copy }: {
         <Button variant="secondary" disabled={page + 1 >= count} onClick={() => setPage(current => current + 1)} aria-label={copy.next}>›</Button>
       </div>
     </div>
+    {settings}
     <div className="grid min-h-64 justify-items-center gap-3 bg-slate-100 p-4 sm:p-6 dark:bg-slate-950">
       {status !== 'ready' && <div role="status" className="flex items-center gap-3 text-sm text-(--wf-color-muted)">
         {status === 'loading' ? copy.working : copy.noPreview}

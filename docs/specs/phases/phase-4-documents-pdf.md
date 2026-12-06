@@ -147,6 +147,8 @@ interface PdfElementDef {
 
 - Blok ayarları, seçilen blok türüne göre metin, alan, görsel, imza, tablo, QR ve koşul düzenleyicilerini gösterir. Tekrar grubundaki alanlar o satırdan seçilir. Görsel kütüphanesi yalnız formun ait olduğu çalışma alanındaki baskıya uygun PNG, JPEG ve WebP dosyalarını listeler. WFX girdileri ayrıştırılmadan uygulanmaz. Sütun düzeninde ve tablolarda genişlik değişince kalan genişlik diğer sütunlara orantılı dağıtılır. Bkz. [ADR 0524](../../adr/0524-pdf-block-inspectors.md).
 
+- Metin blokları WFX yer tutucularını imleç konumuna ekler. Sayfa numarası ve toplam sayfa seçenekleri yalnız sayfa bantlarında gösterilir. Tasarımcı, form editöründe kaydedilen yerel örnek yanıtları aynı kullanıcı, kuruluş ve form kapsamında kullanır. Seçilen belge dili metin denetimlerine ve renderer önizlemesine birlikte uygulanır. Bkz. [ADR 0525](../../adr/0525-pdf-variable-and-sample-preview.md).
+
 ### 2.5 Mevcut PDF üzerine yerleştirme (`pdf-overlay`)
 
 ```ts
@@ -607,7 +609,7 @@ type Binding =
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
-- Bağımlılık: P4-T06, P4-T07e
+- Bağımlılık: P4-T06, P4-T07f
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
 - İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
@@ -652,6 +654,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/designer.tsx`, builder SDK
 - Kabul kriterleri: Standart blokların metin, alan, görsel, QR, imza, tablo, koşul ve sütun özellikleri görsel denetimlerden düzenlenir. WFX girdisi doğrulanır. Tablo ve sütun genişliklerinin toplamı değişikliklerden sonra 100 kalır. Görsel seçici yalnız erişilen çalışma alanı dosyalarını listeler.
 - Doğrulama: Gerçek tarayıcıda çalışma alanı görseli, tekrarlayan satırın alanı, geçersiz WFX uyarısı ve oranları korunan tablo yayımlandı. Chromium sayfası görüntülendi. Yedi odaklı test, 2178 genel test ve altı süre testi geçti.
+
+### P4-T07f — Yer tutucular ve örnek yanıtla PDF önizlemesi
+- [x] Durum
+- Bağımlılık: P4-T07e
+- Referans: §2.4, `05 §3`, ADR 0525
+- Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/designer.tsx`, builder paketlerinin giriş noktaları
+- Kabul kriterleri: Metne form alanı ve gönderim bilgisi imleç konumuna eklenir. Sayfa sayaçları yalnız bantlarda görünür. Aynı kullanıcı, kuruluş ve forma ait kayıtlı örnek yanıt seçilir. Seçilen dil ve örnek değeri gerçek PDF sayfasında görünür, şablon tanımına yazılmaz.
+- Doğrulama: Tarayıcıda seçili metin yer tutucuyla değiştirildi, sayfa sayacı yalnız bantta sunuldu, iki dilde metin yayımlandı. Aynı kapsamdaki örneğin seçilmesi Chromium sayfasını değiştirdi. Beş odaklı test, 2180 genel test ve altı süre testi geçti.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

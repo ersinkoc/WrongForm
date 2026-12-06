@@ -6,6 +6,8 @@ import type { DesignedBlock, DesignedTemplate } from '../model.js'
 import { AlignmentSetting, ColorSetting, ExpressionSetting, NumberSetting, TextSetting } from './settings-controls.js'
 import type { SettingsText } from './settings-controls.js'
 import { TableInspector } from './table-inspector.js'
+import { VariableTextSetting } from './variable-text-setting.js'
+import { printVariables } from './variables.js'
 import { changeWidth, equalWidths } from './widths.js'
 
 type StyledBlock = Extract<DesignedBlock, { type: 'text' | 'field' }>
@@ -23,6 +25,8 @@ interface InspectorProps {
   readonly defaultLocale: string
   readonly copy: SettingsText
   readonly styles: DesignedTemplate['styles']
+  readonly inRepeat: boolean
+  readonly inBand: boolean
   readonly listImages?: PdfLayoutEditorProps['listImages']
 }
 
@@ -111,7 +115,8 @@ export function BlockInspector(props: InspectorProps) {
         onValueChange={value => { const level = counts.find(count => String(count) === value); if (level) change({ ...block, level }) }} />}</Field>
     </>
     case 'text': return <>
-      <TextSetting label={copy.content} {...language} multiline value={block.content} change={content => change({ ...block, content })} />
+      <VariableTextSetting {...language} copy={copy} value={block.content} change={content => change({ ...block, content })}
+        variables={printVariables(fields, props.inRepeat, props.inBand, copy)} />
       <AlignmentSetting copy={copy} value={block.align} justify change={align => change({ ...block, align })} />
       <TextStyle {...props} block={block} />
     </>
