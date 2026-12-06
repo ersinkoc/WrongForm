@@ -300,11 +300,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
         security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database, sessions,
           resolvePermissions: authorization.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
-        routes: [...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }), ...createDocumentRenderRoutes({ kernel, storageAvailable: true })] })
+        routes: [...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }), ...createDocumentRenderRoutes({ kernel, storageAvailable: true }),
+          ...createDocumentVerifyRoutes(database)] })
       const collection = `/api/v1/submissions/${submissionId}/documents`
       const get = (path: string) => app.fetch(new Request(new URL(path, publicUrl), { headers: { cookie } }))
       const readStatus = async (path: string) => v.object({ status: v.string() }).parse(await (await get(path)).json()).status
-      const post = (key: string) => app.fetch(new Request(new URL(collection, publicUrl), { method: 'POST', body: '{}', headers: {
+      const post = (key: string, path = collection) => app.fetch(new Request(new URL(path, publicUrl), { method: 'POST', body: '{}', headers: {
         cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', 'idempotency-key': key,
       } }))
       const grantRole = (permissions: string[]) => pool.query('UPDATE core.roles SET permissions = $3::text[] WHERE tenant_id = $1 AND id = $2',
@@ -323,7 +324,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const processor = new EventProcessor(outbox, kernel.events.consumers)
       await queue.start()
       const delivery = registerDocumentRenderRequests(kernel.events.consumers, queue)
-      const worker = createDocumentRenderJob({ database, kernel, storage })
+      const worker = createDocumentRenderJob({ database, kernel, storage, publicUrl })
       stop = await startDocumentRenderWorker(queue, worker, () => expect.unreachable('Document job failed'))
       async function dispatch(id: string) {
         const [row] = await pool.query(`SELECT payload FROM core.outbox
@@ -392,6 +393,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const published = await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])
       expect(published).toHaveLength(2)
       expect(published).toEqual(expect.arrayContaining([{ id: first.id }, { id: repeated.id }]))
+
+      const qrVersionId = newId('fv')
+      const qrSubmissionId = newId('sub')
+      const qrSchema = { ...base, print: { ...base.print, showQr: true } }
+      await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+        VALUES ($1,$2,$3,3,$4,'fixture-qr','{}',0,'fixture')`, [qrVersionId, tenantId, formId, qrSchema])
+      await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
+        VALUES ($1,$2,$3,$4,2,'{}','{}')`, [qrSubmissionId, tenantId, formId, qrVersionId])
+      await pool.query("INSERT INTO core.installation_settings (public_url) VALUES ('https://published.example.test')")
+      await grantRole(['submissions:read', 'documents:read', 'documents:generate'])
+      const qrJob = v.object({ id: v.string() }).parse(await (await post('verify-qr', `/api/v1/submissions/${qrSubmissionId}/documents`)).json())
+      await dispatch(qrJob.id)
+      await expect.poll(() => readStatus(`/api/v1/document-jobs/${qrJob.id}`), { timeout: 6000 }).toBe('ready')
+      expect(render.mock.lastCall?.[0]).toMatchObject({
+        footerHtml: expect.stringContaining('data:image/svg+xml;base64,'), marginsMm: { bottom: 32 },
+      })
+      const [registered] = await pool.query('SELECT verify_code, sha256 FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, qrJob.id])
+      const code = v.string().parse(registered?.verify_code)
+      const verified = await app.fetch(new Request('https://published.example.test/api/public/v1/verify/' + code))
+      expect(await verified.json()).toMatchObject({ sha256: expectedHash, submissionNumber: 2, status: 'valid' })
     } finally { await stop?.(); await queue.close(); await realKernel.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })

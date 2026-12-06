@@ -55,7 +55,7 @@ export function resolveDocumentDisplayBlocks(model: PrintModel, selection: Print
 export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: FieldDefinitions = [],
   previews?: { readonly selection: PrintSelection; readonly paths: ReadonlyMap<string, string>;
     readonly assets: Readonly<Record<string, Uint8Array>>; readonly publishedPaths?: ReadonlyMap<string, string>;
-    readonly displayBlocks?: ReadonlyMap<NodeId, DisplayBlock> }) {
+    readonly displayBlocks?: ReadonlyMap<NodeId, DisplayBlock> }, verificationUrl?: string) {
   const { paper, orientation, marginsMm } = model.options
   const fields = new Map(fieldDefinitions.map(definition => [definition.entry.fullName, definition]))
   function readFieldCells(node: FieldNode, value: unknown) {
@@ -81,7 +81,8 @@ export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Fi
   const selection = previews?.selection ?? selectDocumentPrintContent(model, fieldDefinitions)
   const blocks = previews?.displayBlocks ?? resolveDocumentDisplayBlocks(model, selection, fieldDefinitions)
   const headerHtml = renderToStaticMarkup(createElement(PrintPageBand, { model, kind: 'header' })) || undefined
-  const footerHtml = renderToStaticMarkup(createElement(PrintPageBand, { model, kind: 'footer' })) || undefined
+  const showQr = model.schema.print.showQr && verificationUrl
+  const footerHtml = renderToStaticMarkup(createElement(PrintPageBand, { model, kind: 'footer', ...(showQr && { verificationUrl: showQr }) })) || undefined
   return {
     html: '<!doctype html>' + renderToStaticMarkup(createElement(AutomaticPrint, { model, selection, readFieldCells, readFieldPrint,
       readDisplayBlock: node => blocks.get(node.id), ...(previews && { assetPaths: previews.paths }),
@@ -89,7 +90,7 @@ export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Fi
     assets: previews?.assets ?? {}, paper, orientation,
     marginsMm: {
       ...marginsMm, top: headerHtml ? Math.max(marginsMm.top, 10) : marginsMm.top,
-      bottom: footerHtml ? Math.max(marginsMm.bottom, 10) : marginsMm.bottom,
+      bottom: Math.max(marginsMm.bottom, showQr ? 32 : footerHtml ? 10 : 0),
     },
     ...(headerHtml && { headerHtml }), ...(footerHtml && { footerHtml }), metadataAt: model.submission.createdAt,
   }

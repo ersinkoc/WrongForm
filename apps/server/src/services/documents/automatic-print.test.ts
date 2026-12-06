@@ -90,6 +90,19 @@ test('ignores a blank band and retains an explicitly larger page margin', () => 
   expect(input.marginsMm).toEqual({ top: 2, right: 12, bottom: 25, left: 18 })
 })
 
+test('embeds a physically sized verification QR only for enabled publications', () => {
+  const base = printFixture()
+  const url = 'https://forms.example.test/v/1ABCDEFGHJ'
+  const qr = buildAutomaticPrintInput({ ...base,
+    schema: { ...base.schema, print: { ...base.schema.print, showQr: true } },
+  }, [], undefined, url)
+  expect(qr.footerHtml).toContain('src="data:image/svg+xml;base64,')
+  expect(qr.footerHtml).toContain('width:25mm;height:25mm')
+  expect(qr.marginsMm.bottom).toBe(32)
+  expect(qr.html).not.toContain(url)
+  expect(buildAutomaticPrintInput(base, [], undefined, url)).toEqual(buildAutomaticPrintInput(base))
+})
+
 test('omits design-only fields and their assets before composing the PDF', () => {
   const base = printFixture()
   const field = base.schema.nodes.nd_01

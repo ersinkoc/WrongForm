@@ -385,12 +385,14 @@ interface PrintSettings {
   footer?: Text                          // {{ $page }} / {{ $pages }} desteklenir
   showEmpty: boolean                     // boş alanlar basılsın mı
   showAllOptions?: boolean               // çoklu onay kutularının tüm seçenekleri basılsın mı, varsayılan kapalı
-  showQr: boolean                        // doğrulama QR'ı (Faz 4)
+  showQr: boolean                        // belgeye özgü doğrulama QR'ı (Faz 4)
   defaultTemplateId?: string             // tasarlanmış şablon varsa otomatik yerine onu kullan
 }
 ```
 
 Otomatik PDF'de yapılandırılmış `header` ve `footer` yanıt dilindeki tek satır olarak tekrarlanır. Desteklenen yer tutucular `$form.title`, `$submission.number`, `$page` ve `$pages` değerleridir. Diğer yer tutucular düz metin kalır. Bkz. [ADR 0499](../adr/0499-automatic-pdf-page-bands.md).
+
+`showQr` etkinse otomatik PDF'nin sağ altına belgeye özgü doğrulama adresi gömülür. QR en az 18 mm karedir. Belge üretiminde alt kenar boşluğu QR'ı sığdıracak şekilde artırılır. Yeni belge kendi doğrulama kodunu alır. Bkz. [ADR 0502](../adr/0502-print-document-verification-qr.md).
 
 ## 11. Bloklar
 

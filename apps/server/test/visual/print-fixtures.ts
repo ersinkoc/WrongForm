@@ -11,8 +11,9 @@ const root = new URL('../../../../', import.meta.url)
 const scope = { tenantId: `tnt_${'A'.repeat(26)}`, workspaceId: `ws_${'A'.repeat(26)}`, submissionId: 'sub_A' }
 const createdAt = new Date('2026-03-16T08:30:12Z')
 
-export const referenceNames = ['form-schema-example', 'company-application'] as const
+export const referenceNames = ['form-schema-example', 'company-application', 'verification-qr'] as const
 export const printNames = [...referenceNames, 'localized-field-values', 'page-bands', 'rtl-page-bands'] as const
+export const verificationUrl = 'https://forms.example.test/v/1ABCDEFGHJ'
 
 function pageBandFields(locale: 'tr' | 'ar') {
   const form = emptySchema(locale)
@@ -93,7 +94,7 @@ export async function buildPrintFixtures() {
       const registry = { registries: kernel.registries,
         isCurrentPlugin: (id: string, candidate: string | null) => installed.some(row => row.id === id && row.candidate === candidate),
       }
-      async function print(title: string, schema: unknown, values: object, locale = 'tr') {
+      async function print(title: string, schema: unknown, values: object, locale = 'tr', qrUrl?: string) {
         const row = { id: scope.submissionId, formId: `frm_${'A'.repeat(26)}`, versionId: `fv_${'A'.repeat(26)}`,
           version: 1, number: 42, status: 'new', tags: [], title, schema, values, pluginLock, createdAt,
           tenantName: 'Örnek kuruluş', tenantSettings: { timezone: 'Europe/Istanbul' }, sessionId: 'rs_A',
@@ -102,7 +103,7 @@ export async function buildPrintFixtures() {
         const { model, fieldDefinitions } = await loadDocumentPrintSource({
           query: async sql => sql.includes('effective_tenant_plugins') ? installed : [row],
         }, registry, scope)
-        const { assets, ...request } = buildAutomaticPrintInput(model, fieldDefinitions)
+        const { assets, ...request } = buildAutomaticPrintInput(model, fieldDefinitions, undefined, qrUrl)
         return { ...request, timeoutMs: 20_000,
           assets: Object.fromEntries(Object.entries(assets).map(([path, bytes]) => [path, Buffer.from(bytes).toString('base64')])) }
       }
@@ -130,6 +131,8 @@ export async function buildPrintFixtures() {
         }),
         'page-bands': await print('Çok sayfalı belge', bands.schema, bands.values),
         'rtl-page-bands': await print('تقرير الصفحات', rtlBands.schema, rtlBands.values, 'ar'),
+        'verification-qr': await print('تقرير الصفحات', { ...rtlBands.schema, print: { ...rtlBands.schema.print, showQr: true } },
+          rtlBands.values, 'ar', verificationUrl),
       }
     } finally { await kernel.stop() }
   } finally { await rm(directory, { recursive: true, force: true }) }

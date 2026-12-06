@@ -152,7 +152,7 @@ test.runIf(databaseEnabled)('publishes the PDF file, response document and event
       const put = vi.spyOn(driver, 'put')
       const bytes = Buffer.from('%PDF-1.7\nSynthetic fixture\n%%EOF\n')
       const sha256 = createHash('sha256').update(bytes).digest('hex')
-      const save = (input = job, head = driver.head) => outbox.transaction({ tenantId, requestId: ids.documentId, now, actor: { kind: 'system' } },
+      const save = (input: typeof job & { verifyCode?: string } = job, head = driver.head) => outbox.transaction({ tenantId, requestId: ids.documentId, now, actor: { kind: 'system' } },
         tx => publishDocumentOutput(tx, { name: 'local', driver: { ...driver, put, head } }, input, bytes, AbortSignal.timeout(3_000)))
       await expect(save({ ...job, revision: '2' })).rejects.toMatchObject({ code: 'conflict.stale' })
       await expect(save({ ...job, templateVersion: 2 })).rejects.toMatchObject({ code: 'documents.not_found' })
@@ -160,11 +160,16 @@ test.runIf(databaseEnabled)('publishes the PDF file, response document and event
       await expect(save(job, async () => null)).rejects.toMatchObject({ code: 'document.storage_incomplete' })
       expect(await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])).toEqual([])
       expect(await pool.query('SELECT id FROM core.files WHERE tenant_id = $1', [tenantId])).toEqual([])
-      const [first, repeated] = await Promise.all([save(), save()])
-      expect(first).toMatchObject({ id: ids.documentId, fileId: ids.fileId, sha256, verifyCode: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{10}$/u) })
+      const verifyCode = '1ABCDEFGHJ'
+      const [first, repeated] = await Promise.all([save({ ...job, verifyCode }), save({ ...job, verifyCode: '2ABCDEFGHJ' })])
+      expect(first).toMatchObject({ id: ids.documentId, fileId: ids.fileId, sha256, verifyCode: expect.stringMatching(/^[12]ABCDEFGHJ$/u) })
       expect(repeated).toEqual(first)
       expect(put).toHaveBeenCalledTimes(2)
       expect(new Set(put.mock.calls.map(([key]) => key)).size).toBe(1)
+      const collision = { ...job, documentId: newId('doc'), fileId: newId('fil'), verifyCode: first.verifyCode }
+      await expect(save(collision)).rejects.toMatchObject({ code: 'document.verify_code_collision' })
+      expect(put).toHaveBeenCalledTimes(2)
+      expect(await pool.query('SELECT id FROM core.files WHERE tenant_id = $1 AND id = $2', [tenantId, collision.fileId])).toEqual([])
       expect(await pool.query(`SELECT sha256, name, owner_id AS "ownerId" FROM core.files WHERE tenant_id = $1 AND id = $2`,
         [tenantId, ids.fileId])).toEqual([{ sha256, name: 'document-publication-1.pdf', ownerId: ids.documentId }])
       expect(await pool.query(`SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'document.generated'`,

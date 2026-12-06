@@ -433,7 +433,7 @@ type Binding =
 
 ### P4-T04 — Header/footer, sayfa numarası, QR, RTL
 - [ ] Durum
-- Bağımlılık: P4-T03, P4-T04a
+- Bağımlılık: P4-T03, P4-T04a, P4-T04b
 - Referans: §2.3, §2.7
 - Dosyalar: `packages/renderer/src/print/{header-footer,qr}.tsx`, `packages/ui/src/qr.ts` (P3-T01'den)
 - İş: şablonlar, numaralandırma, QR footer'ı, Arapça/İbranice test formu.
@@ -446,6 +446,14 @@ type Binding =
 - Dosyalar: `packages/renderer/src/print/header-footer.tsx`, otomatik PDF girdisi ve gerçek Chromium PDF provaları
 - Kabul kriterleri: Üstbilgi ve altbilgi baskı dilinde yinelenir. Chromium her sayfaya gerçek sayfa numarasını ve toplamı yazar. HTML ve bilinmeyen ifadeler düz metin olarak kalır. RTL yönü ve asimetrik yan kenar boşlukları doğru uygulanır. Yer ayrılan satır sayfa içeriğini kapatmaz.
 - Doğrulama: Beş A4 sayfasında Türkçe üstbilgi ve 1 / 5 ile 5 / 5 arasındaki sayaçlar ayrıştırıldı. Arapça bantlar asimetrik yan boşluklarla sağdan sola basıldı. 15 hedefli test ve `pnpm verify --maxWorkers=2` ile 2147 genel test ve altı süre testi geçti.
+
+### P4-T04b — Otomatik PDF’ye doğrulama QR’ı ekle
+- [x] Durum
+- Bağımlılık: P4-T04a, P4-T10b, P4-T10c
+- Referans: §2.3, §2.7, `04 §10`, ADR 0502
+- Dosyalar: PDF altbilgisi, belge işçisi ve çıktı yayımı, PDF ve PostgreSQL provaları
+- Kabul kriterleri: `print.showQr` açıkken her sayfanın sağ altındaki en az 18 mm kare QR, kurulumun `/v/:verifyCode` adresine açılır. PDF'deki kod ve kaydedilen kod aynıdır. Çakışan kod farklı baytların yayımına yol açmaz. QR kapalıyken aynı girdinin baytları korunur.
+- Doğrulama: A4 çıktısındaki sağ alt QR'ın koyu alanı 19,5 mm ölçüldü. QR, iki ayrı çözücüyle kurulumun doğrulama adresine çözüldü. Altı PostgreSQL testi kod çakışmasını, özel depoya tek yayımı ve hazır belgenin sorgulanmasını doğruladı. 18 hedefli test, `pnpm verify --maxWorkers=2` ile 2150 genel test ve altı süre testi geçti.
 
 ### P4-T05 — Builder Baskı görünümü
 - [ ] Durum

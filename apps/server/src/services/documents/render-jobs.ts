@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
-import { readTenantPermissions, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
+import { readTenantPermissions, resolveInstallationPublicUrl, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, EventConsumers, PluginJobQueue, SqlExecutor, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { startArchiveJobWorker } from '../exports/response-worker.js'
@@ -16,6 +16,7 @@ import { loadDocumentAssets, readDocumentImages, readPublishedDocumentImages } f
 import { loadDocumentPrintSource } from './print-model.js'
 import { publishDocumentOutput } from './publish-output.js'
 import { finalizeDocumentBytes, prepareDocumentModel } from './render-hooks.js'
+import { createDocumentVerificationCode } from './verification-code.js'
 
 const queueName = 'core.documents.render'
 const failedQueue = 'core.documents.fail'
@@ -69,12 +70,14 @@ async function workerScope(database: DatabasePools, tx: SqlExecutor, { tenantId,
   return current
 }
 
-export function createDocumentRenderJob({ database, kernel, storage }: {
+export function createDocumentRenderJob({ database, kernel, storage, publicUrl }: {
   readonly database: DatabasePools
   readonly kernel: JobKernel & Pick<WrongformKernel, 'hooks'>
   readonly storage: UploadStorageSelection | undefined
+  readonly publicUrl: string
 }) {
   const outbox = kernel.events.outbox
+  const baseUrl = new URL(publicUrl)
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Documents require a transactional outbox')
   const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found', 'hook.invalid_result'])
   const fail = ({ tenantId, documentId }: Job) => database.withTenant(tenantId, tx => tx.query(`UPDATE core.document_render_jobs
@@ -98,10 +101,13 @@ export function createDocumentRenderJob({ database, kernel, storage }: {
           const source = await loadDocumentPrintSource(tx, kernel, { ...record, tenantId })
           const selection = selectDocumentPrintContent(source.model, source.fieldDefinitions)
           const images = await readDocumentImages(tx, tenantId, record.submissionId, selection)
-          return { record, scope, provider, selection, images, ...source }
+          const verificationOrigin = source.model.schema.print.showQr ? await resolveInstallationPublicUrl(tx, baseUrl) : undefined
+          return { record, scope, provider, selection, images, verificationOrigin, ...source }
         })
         if (!prepared || !storage) return
-        const { record, scope, model, provider, fieldDefinitions, selection, images, publication } = prepared
+        const { record, scope, model, provider, fieldDefinitions, selection, images, publication, verificationOrigin } = prepared
+        const verification = verificationOrigin ? createDocumentVerificationCode() : undefined
+        const verificationUrl = verification ? new URL('/v/' + verification, verificationOrigin).href : undefined
         const bytes = await kernel.requests.run(scope, async () => {
           const { submissionId, templateId, templateVersion, fileId } = record
           const updated = await prepareDocumentModel(kernel.hooks, model, { id: templateId, version: templateVersion }, scope)
@@ -117,7 +123,7 @@ export function createDocumentRenderJob({ database, kernel, storage }: {
             }))
           }
           const input = buildAutomaticPrintInput(updated, fieldDefinitions, { selection, displayBlocks, assets,
-            paths: pathsFor(images), publishedPaths: pathsFor(published) })
+            paths: pathsFor(images), publishedPaths: pathsFor(published) }, verificationUrl)
           const rendered = await provider.render(input, provider.configSchema.parse({}), signal)
           signal.throwIfAborted()
           return finalizeDocumentBytes(kernel.hooks, rendered, { id: documentId, submissionId, templateId, templateVersion, fileId }, scope)
@@ -128,7 +134,7 @@ export function createDocumentRenderJob({ database, kernel, storage }: {
             [tenantId, documentId, 'queued'])
           if (!active) return
           await workerScope(database, tx, job, record)
-          await publishDocumentOutput(tx, storage, { ...record, tenantId, documentId }, bytes, signal)
+          await publishDocumentOutput(tx, storage, { ...record, tenantId, documentId, ...(verification && { verifyCode: verification }) }, bytes, signal)
           await tx.query("UPDATE core.document_render_jobs SET status = 'ready', completed_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2",
             [tenantId, documentId])
         })

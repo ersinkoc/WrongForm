@@ -3,8 +3,8 @@ import { WfError } from '@wrongform/kernel'
 import type { DatabasePools } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
+import { documentVerificationCode } from './verification-code.js'
 
-const verifyCode = v.string().regex(/^[0-9A-HJKMNP-TV-Z]{10}$/u)
 const sha256 = v.string().regex(/^[0-9a-f]{64}$/u)
 const status = v.enum(['valid', 'revoked'])
 const metadata = v.strictObject({
@@ -29,7 +29,7 @@ function notFound() {
 }
 
 async function readVerification(database: DatabasePools, event: HttpRequest) {
-  const code = verifyCode.safeParse(event.params.verifyCode)
+  const code = documentVerificationCode.safeParse(event.params.verifyCode)
   if (event.customDomain || !code.success) throw notFound()
   const [location] = await database.withPlatform('tenancy', sql => sql.query(
     'SELECT tenant_id FROM core.documents WHERE verify_code = $1', [code.data],

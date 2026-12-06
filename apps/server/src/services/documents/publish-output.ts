@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { OutboxTransaction, StorageDriver } from '@wrongform/kernel'
@@ -6,11 +6,11 @@ import { storeCanonicalFile } from '../files/canonical-file.js'
 import { submissionRevisionSchema } from '../submissions/metadata.js'
 import { requireActiveTenant } from '../tenancy/tenant-management.js'
 import { isDocumentPdf } from './pdf-bytes.js'
+import { createDocumentVerificationCode, documentVerificationCode } from './verification-code.js'
 
 const pdfMime = 'application/pdf'
-const verifyAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 const documentSummary = v.strictObject({
-  id: v.string(), fileId: v.string(), sha256: v.string().regex(/^[0-9a-f]{64}$/u), verifyCode: v.string().regex(/^[0-9A-HJKMNP-TV-Z]{10}$/u),
+  id: v.string(), fileId: v.string(), sha256: v.string().regex(/^[0-9a-f]{64}$/u), verifyCode: documentVerificationCode,
 })
 const storedDocument = documentSummary.extend({ submissionId: v.string(), templateId: v.string(), templateVersion: v.number().int().positive() })
 
@@ -24,6 +24,7 @@ interface DocumentTarget {
   readonly templateId: string
   readonly templateVersion: number
   readonly requestedAt: Date
+  readonly verifyCode?: string
 }
 
 export async function publishDocumentOutput(tx: OutboxTransaction, storage: { readonly name: string; readonly driver: StorageDriver },
@@ -65,25 +66,31 @@ export async function publishDocumentOutput(tx: OutboxTransaction, storage: { re
   signal.throwIfAborted()
   const storageKey = `t/${tenantId}/${requestedAt.toISOString().slice(0, 7).replace('-', '/')}/${fileId}`
   const filename = `${v.string().parse(source.slug)}-${v.string().parse(source.number)}.pdf`
-  // The uncommitted file row reserves this unique key before a storage write can replace a retry's bytes.
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  // Claim the file and verification code before writing bytes to private storage.
   await tx.query(`
-    INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, status, owner_type, owner_id)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,'clean','document',$8)
-  `, [fileId, tenantId, storage.name, storageKey, filename, pdfMime, bytes.length, documentId])
-  const sha256 = await storeCanonicalFile(storage.driver, { storageKey, size: bytes.length, mime: pdfMime },
-    new ReadableStream({ start(controller) { controller.enqueue(bytes); controller.close() } }))
-  if ((await storage.driver.head(storageKey))?.size !== bytes.length) throw new WfError('document.storage_incomplete', 'The private PDF could not be verified')
-  signal.throwIfAborted()
-  await tx.query('UPDATE core.files SET sha256 = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, fileId, sha256])
+    INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'clean','document',$9)
+  `, [fileId, tenantId, storage.name, storageKey, filename, pdfMime, bytes.length, sha256, documentId])
 
   for (let attempt = 0; attempt < 5; attempt++) {
-    const verifyCode = Array.from(randomBytes(10), byte => verifyAlphabet.charAt(byte & 31)).join('')
+    const verifyCode = target.verifyCode ?? createDocumentVerificationCode()
     const [inserted] = await tx.query(`
       INSERT INTO core.documents (id, tenant_id, submission_id, template_id, template_version, file_id, sha256, verify_code)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (verify_code) DO NOTHING
       RETURNING id
     `, [documentId, tenantId, submissionId, templateId, templateVersion, fileId, sha256, verifyCode])
-    if (!inserted) continue
+    if (!inserted) {
+      if (target.verifyCode) throw new WfError('document.verify_code_collision', 'Document verification requires a new code')
+      continue
+    }
+    signal.throwIfAborted()
+    const storedHash = await storeCanonicalFile(storage.driver, { storageKey, size: bytes.length, mime: pdfMime },
+      new ReadableStream({ start(controller) { controller.enqueue(bytes); controller.close() } }))
+    if (storedHash !== sha256 || (await storage.driver.head(storageKey))?.size !== bytes.length) {
+      throw new WfError('document.storage_incomplete', 'The private PDF could not be verified')
+    }
+    signal.throwIfAborted()
     await tx.emit('document.generated', { submissionId, templateId, fileId, sha256 }, { subject: { type: 'document', id: documentId } })
     signal.throwIfAborted()
     return { id: documentId, fileId, sha256, verifyCode }

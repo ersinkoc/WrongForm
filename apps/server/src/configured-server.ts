@@ -339,7 +339,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       startResponseExport: () => startResponseExportWorker(queue, createResponseExportJob({ database, kernel, storage,
         progress: config.database.poolSize > 1, report: stage => hookLogger.warn({ stage }, 'Export cleanup failed') }),
       stage => hookLogger.error({ stage }, 'Export worker operation failed')),
-      startDocumentRender: () => startDocumentRenderWorker(queue, createDocumentRenderJob({ database, kernel, storage }),
+      startDocumentRender: () => startDocumentRenderWorker(queue, createDocumentRenderJob({ database, kernel, storage, publicUrl: config.publicUrl }),
         stage => hookLogger.error({ stage }, 'Document worker operation failed')),
       ...(secrets && { startPrivacyExport: () => startPrivacyExportWorker(queue,
         createPrivacyExportJob({ database, kernel, masterKey, secrets, storage }),

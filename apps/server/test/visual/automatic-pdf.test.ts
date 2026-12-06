@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { buildPrintFixtures, printNames, referenceNames } from './print-fixtures.js'
+import { buildPrintFixtures, printNames, referenceNames, verificationUrl } from './print-fixtures.js'
+import { readVerificationQrRaster } from './qr-raster.js'
 
 const run = promisify(execFile)
 const baselines = fileURLToPath(new URL('./baselines/', import.meta.url))
@@ -107,6 +108,20 @@ describe.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('automatic PDF visual r
       expect(page).toContain('Belge 42 · Çok sayfalı belge')
       expect(page).toContain(`Sayfa ${index + 1} / ${pages.length}`)
     }
+  })
+
+  test('decodes the verification URL printed in the right-hand QR footer', async () => {
+    const document = output[printNames.indexOf('verification-qr')] ?? expect.unreachable('Missing QR PDF')
+    const dpi = 300
+    const raster = run('docker', ['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint',
+      'pdftoppm', '-i', 'wrongform-renderer:visual', '-singlefile', '-gray', '-r', String(dpi),
+      '-x', '1900', '-y', '3000', '-W', '560', '-H', '490', '-'], { encoding: 'buffer', timeout: 10_000 })
+    raster.child.stdin?.on('error', () => {})
+    raster.child.stdin?.end(Buffer.from(document.pdf, 'base64'))
+    const result = readVerificationQrRaster((await raster).stdout, dpi)
+    expect(result.url).toBe(verificationUrl)
+    expect(result.widthMm).toBeGreaterThanOrEqual(18)
+    expect(result.heightMm).toBeGreaterThanOrEqual(18)
   })
 
   test('renders right-to-left bands with the physical page margins in the correct direction', () => {
