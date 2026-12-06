@@ -108,3 +108,48 @@ test.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('prints scoped images, sign
   expect(textPages[0]).toContain('Teslim alan')
   expect(textPages[0]).toContain('Belgeyi doğrula')
 }, 55_000)
+
+
+test.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('prints separate right-to-left bands and logical page totals', async () => {
+  const template = designedTemplateSchema.parse({
+    paper: 'A4', orientation: 'portrait', marginsMm: { top: 36, right: 12, bottom: 18, left: 18 },
+    styles: { fontFamily: 'sans', baseSizePt: 11, textColor: '#182038', accentColor: '#2743CE', lineHeight: 1.4 },
+    firstPageHeader: [
+      { type: 'image', source: { tenantLogo: true }, widthMm: 31 },
+      { type: 'text', content: { ar: 'صفحة الغلاف {{ $page }} / {{ $pages }}' } },
+    ],
+    header: [{ type: 'text', content: { ar: 'عنوان متكرر — {{ $form.title }}' } }],
+    footer: [{ type: 'text', content: { ar: 'صفحة {{ $page }} / {{ $pages }}' }, align: 'end' }],
+    body: [
+      { type: 'heading', level: 1, content: { ar: 'تقرير تسليم المواد' } },
+      { type: 'text', content: { ar: 'نسخة تجريبية · وثيقة ٤٢' } },
+      { type: 'pageBreak' },
+      { type: 'heading', level: 1, content: { ar: 'شروط التسليم' } },
+      { type: 'text', content: { ar: 'توقيع المستلم' } },
+    ],
+  })
+  const logo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAALQAAAA2CAIAAADh1yS2AAAAv0lEQVR4nO3SsQmAUABDwb+Qe7iuk1nYWbmAQVDBgAfpX4ob67abnW58/sBqB4fFwWFxcFgcHBYHh8Vd4Jjm5cae39Jt6MKhC4cuHLpw6MKhC4duZxcOXTh04dCFQxcOXTh0O7tw6MKhC4cuHLpw6MKh29mFQxcOXTh04dCFQxcO3c4uHLpw6MKhC4cuHLpw6HZ24dCFQxcOXTh04dCFQ7ezC4cuHLqv47A/Dw6Lg8Pi4LA4OCwODouDw+LgsLgDHD82pnFqeFUAAAAASUVORK5CYII=', 'base64')
+  const assets = { 'gallery/brand.png': logo }
+  const functions = new Map(standardFunctions.map(definition => [definition.name, definition]))
+  const input = renderDesignedBody(template, {
+    evaluator: createDesignedTemplateEvaluator({ values: {}, context: { form: { title: 'المستودع' } }, locale: 'ar', functions }),
+    locale: 'ar', defaultLocale: 'ar', direction: 'rtl', readField: () => undefined,
+    media: {
+      assets, encodeQr: () => undefined,
+      readImage: () => ({ path: 'gallery/brand.png', alt: 'Logo', inline: 'data:image/png;base64,' + logo.toString('base64') }),
+      readSignature: () => undefined,
+    },
+  })
+  const artifact = new URL('../../../test-results/pdf-visual/designed-bands/designed-bands.pdf', import.meta.url)
+  const references = [1, 2].map(page => new URL(`../test/baselines/bands/${page}.png`, import.meta.url))
+  const { pages, textPages } = await renderPdfVisual(input, { artifact, references })
+  expect(pages).toHaveLength(2)
+  for (const page of pages) expect(page.difference ?? 1).toBeLessThanOrEqual(0.001)
+  expect(textPages[0]).toContain('صفحة الغ')
+  expect(textPages[0]?.match(/1 \/ 2/gu)).toHaveLength(2)
+  expect(textPages[0]).toContain('تقرير تسليم المواد')
+  expect(textPages[1]).toContain('عنوان متكرر')
+  expect(textPages[1]).toContain('2 / 2')
+  expect(textPages[1]).toContain('شروط التسليم')
+  expect(textPages[1]).not.toContain('صفحة الغ')
+}, 55_000)

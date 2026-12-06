@@ -61,3 +61,33 @@ test('renders repeat tables with scoped values and root totals in row order', ()
   expect(html).toContain('<tr><td>Kâğıt</td><td style="text-align:end">3</td></tr><tr><td>Kalem</td><td style="text-align:end">5</td></tr>')
   expect(html).toContain('<dt>Total</dt><dd>8</dd>')
 })
+
+test('renders configured first, repeating and footer bands with physical counters', () => {
+  const values = { label: 'الوثيقة <42>' }
+  const input = {
+    evaluator: createDesignedTemplateEvaluator({ values, context: {}, locale: 'ar', functions }),
+    locale: 'ar', defaultLocale: 'en', direction: 'rtl' as const, readField: () => undefined,
+    media: {
+      assets: { 'brand/logo.png': Uint8Array.of(1) },
+      readImage: () => ({ path: 'brand/logo.png', alt: 'Logo', inline: 'data:image/png;base64,AQ==' }),
+      readSignature: () => undefined, encodeQr: () => undefined,
+    },
+  }
+  const template = designedTemplateSchema.parse({ ...base,
+    marginsMm: { top: 5, right: 12, bottom: 9, left: 10 },
+    firstPageHeader: [{ type: 'image', source: { tenantLogo: true }, widthMm: 15 }],
+    header: [{ type: 'text', content: { ar: '{{ label }} · {{ $page }}' } }],
+    footer: [{ type: 'text', content: { ar: '{{ $page }} / {{ $pages }}' } }],
+    body: [{ type: 'text', content: { ar: 'محتوى {{ $page }}' } }],
+  })
+  const output = renderDesignedBody(template, input)
+  expect(output.marginsMm).toEqual({ top: 18, right: 12, bottom: 18, left: 10 })
+  expect(output.firstPageHeaderHtml).toContain('src="data:image/png;base64,AQ=="')
+  expect(output.headerHtml).toContain('<section lang="ar" dir="rtl"')
+  expect(output.headerHtml).toContain('padding-inline:12mm 10mm')
+  expect(output.headerHtml).toContain('الوثيقة &lt;42&gt; · <span class="pageNumber"></span>')
+  expect(output.footerHtml).toContain('<bdi dir="ltr"><span class="pageNumber"></span> / <span class="totalPages"></span></bdi>')
+  expect(output.html).toContain('<p>محتوى </p>')
+  expect(output.html).not.toContain('class="pageNumber"')
+  expect(renderDesignedBody({ ...template, firstPageHeader: [] }, input).firstPageHeaderHtml).toBe('')
+})

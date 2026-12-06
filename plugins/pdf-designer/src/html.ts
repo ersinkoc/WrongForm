@@ -25,9 +25,9 @@ interface DesignedBodyInput {
 }
 
 const fontFamily = {
-  sans: '"Noto Sans", sans-serif',
-  serif: '"Noto Serif", serif',
-  mono: '"Noto Sans Mono", monospace',
+  sans: '"Noto Sans", "Noto Sans Arabic", "Noto Sans Hebrew", sans-serif',
+  serif: '"Noto Serif", "Noto Naskh Arabic", "Noto Serif Hebrew", serif',
+  mono: '"Noto Sans Mono", "Noto Sans Arabic", "Noto Sans Hebrew", monospace',
 }
 
 const layout = `
@@ -63,6 +63,21 @@ const layout = `
   .signature figcaption { margin-block-start: 1mm }
   .page-break { break-after: page; margin: 0 }
 `
+
+const bandLimit = 250_000
+const bodyLimit = 2_000_000
+
+function collectHtml(fragments: Iterable<string>, start: string, end: string, maximum: number) {
+  const parts: string[] = [start]
+  let remaining = maximum - start.length - end.length
+  for (const fragment of fragments) {
+    remaining -= fragment.length
+    if (remaining < 0) throw new RangeError('Print HTML exceeds the renderer limit')
+    parts.push(fragment)
+  }
+  parts.push(end)
+  return parts.join('')
+}
 
 const htmlEscapes: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 const escape = (value: string) => value.replace(/[&<>"']/gu, character => htmlEscapes[character] ?? character)
@@ -119,17 +134,19 @@ function* tableMarkup(block: TableBlock, scope: EvaluationScope, evaluator: Prin
 
 export function renderDesignedBody(template: DesignedTemplate, input: DesignedBodyInput): PdfRenderInput {
   const { evaluator, locale, defaultLocale, direction, readField } = input
-  const media = createMediaMarkup(input.media, escape)
+  const bodyMedia = createMediaMarkup(input.media, escape)
+  const bandMedia = createMediaMarkup(input.media, escape, true)
   const label = (value: Text) => escape(resolveText(value, locale, defaultLocale))
 
-  function* markup(blocks: readonly ExpandedPrintBlock[]): IterableIterator<string> {
+  function* markup(blocks: readonly ExpandedPrintBlock[], band = false): IterableIterator<string> {
+    const media = band ? bandMedia : bodyMedia
     for (const entry of blocks) {
       if (entry.kind === 'columns') {
         const widths = entry.widthsPct.map(width => `minmax(0,${width}fr)`).join(' ')
         yield `<div class="columns" style="grid-template-columns:${widths}">`
         for (const column of entry.columns) {
           yield '<div>'
-          yield* markup(column)
+          yield* markup(column, band)
           yield '</div>'
         }
         yield '</div>'
@@ -138,9 +155,26 @@ export function renderDesignedBody(template: DesignedTemplate, input: DesignedBo
       const { block, scope } = entry
       switch (block.type) {
         case 'text': {
-          const content = parseInterpolation(resolveText(block.content, locale, defaultLocale))
-            .map(part => part.kind === 'text' ? part.value : expressionText(evaluator.evaluate(part.source, scope))).join('')
-          yield `<p${textStyle(block.style, block.align)}>${escape(content)}</p>`
+          yield `<p${textStyle(block.style, block.align)}>`
+          const parts = parseInterpolation(resolveText(block.content, locale, defaultLocale))
+          for (let index = 0; index < parts.length; index++) {
+            const part = parts[index]
+            if (!part) break
+            if (part.kind === 'text') {
+              yield escape(part.value)
+              continue
+            }
+            if (band && part.source === '$page') {
+              const separator = parts[index + 1]
+              const total = parts[index + 2]
+              if (separator?.kind === 'text' && /^\s*\/\s*$/u.test(separator.value) && total?.kind === 'expression' && total.source === '$pages') {
+                yield `<bdi dir="ltr"><span class="pageNumber"></span>${escape(separator.value)}<span class="totalPages"></span></bdi>`
+                index += 2
+              } else yield '<span class="pageNumber"></span>'
+            } else if (band && part.source === '$pages') yield '<span class="totalPages"></span>'
+            else yield escape(expressionText(evaluator.evaluate(part.source, scope)))
+          }
+          yield '</p>'
           break
         }
         case 'heading':
@@ -182,16 +216,28 @@ export function renderDesignedBody(template: DesignedTemplate, input: DesignedBo
   }
 
   const { styles, paper, orientation, marginsMm } = template
-  const typography = `body { --accent: ${styles.accentColor}; color: ${styles.textColor}; font: ${styles.baseSizePt}pt/${styles.lineHeight} ${fontFamily[styles.fontFamily]} }`
-  const start = `<!doctype html><html lang="${escape(locale)}" dir="${direction}"><head><meta charset="utf-8"><style>${layout}${typography}</style></head><body><main>`
-  const end = '</main></body></html>'
-  const parts: string[] = [start]
-  let remaining = 2_000_000 - start.length - end.length
-  for (const part of markup(evaluator.expand(template).body)) {
-    remaining -= part.length
-    if (remaining < 0) throw new RangeError('Print HTML exceeds the renderer limit')
-    parts.push(part)
+  const typeStyle = `--accent: ${styles.accentColor}; color: ${styles.textColor}; font: ${styles.baseSizePt}pt/${styles.lineHeight} ${fontFamily[styles.fontFamily]}`
+  const expanded = evaluator.expand(template)
+  const { left, right } = marginsMm
+  const physical = { ...marginsMm,
+    top: expanded.header.length || expanded.firstPageHeader?.length ? Math.max(marginsMm.top, 18) : marginsMm.top,
+    bottom: expanded.footer.length ? Math.max(marginsMm.bottom, 18) : marginsMm.bottom,
   }
-  parts.push(end)
-  return { html: parts.join(''), assets: input.media?.assets ?? {}, paper, orientation, marginsMm }
+  const header = `lang="${escape(locale)}" dir="${direction}"`
+  const start = `<!doctype html><html ${header}><head><meta charset="utf-8"><style>${layout}body { ${typeStyle} }</style></head><body><main>`
+  const html = collectHtml(markup(expanded.body), start, '</main></body></html>', bodyLimit)
+
+  function band(blocks: readonly ExpandedPrintBlock[], marginMm: number): string {
+    if (!blocks.length) return ''
+    const inlineStart = direction === 'rtl' ? right : left
+    const inlineEnd = direction === 'rtl' ? left : right
+    const style = `${typeStyle}; inline-size:100%; overflow:hidden; max-block-size:${marginMm - 10}mm; padding-inline:${inlineStart}mm ${inlineEnd}mm`
+    return collectHtml(markup(blocks, true), `<style>${layout}</style><section ${header} style="${escape(style)}">`, '</section>', bandLimit)
+  }
+
+  return { html, assets: input.media?.assets ?? {}, paper, orientation, marginsMm: physical,
+    ...(expanded.header.length && { headerHtml: band(expanded.header, physical.top) }),
+    ...(expanded.footer.length && { footerHtml: band(expanded.footer, physical.bottom) }),
+    ...(expanded.firstPageHeader && { firstPageHeaderHtml: band(expanded.firstPageHeader, physical.top) }),
+  }
 }

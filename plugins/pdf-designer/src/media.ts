@@ -8,6 +8,7 @@ type SignatureBlock = Extract<DesignedBlock, { type: 'signatureBox' }>
 interface PrintImage {
   readonly path: string
   readonly alt: string
+  readonly inline?: string
 }
 
 interface QrMatrix {
@@ -24,13 +25,16 @@ export interface DesignedPrintMedia {
 }
 
 const imagePath = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,230}\.(?:png|jpe?g|gif|webp)$/iu
+const inlineImage = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/u
 const quietZone = 4
 
-export function createMediaMarkup(media: DesignedPrintMedia | undefined, escape: (text: string) => string) {
+export function createMediaMarkup(media: DesignedPrintMedia | undefined, escape: (text: string) => string, band = false) {
   function imageMarkup(image: PrintImage | undefined, widthMm: number) {
     if (!media || !image || !imagePath.test(image.path) || !Object.hasOwn(media.assets, image.path)
       || image.path.split('/').some(part => !part || part === '.' || part === '..')) return ''
-    return `<img src="/${escape(image.path)}" alt="${escape(image.alt)}" style="inline-size:${widthMm}mm">`
+    const source = band ? image.inline : '/' + image.path
+    if (!source || (band && (source.length > 200_000 || !inlineImage.test(source)))) return ''
+    return `<img src="${escape(source)}" alt="${escape(image.alt)}" style="inline-size:${widthMm}mm">`
   }
 
   return {
