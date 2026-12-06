@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createLocalStorage, createPdfOverlaySourceRoutes, createTenantAuthenticator } from '@wrongform/server'
+import { createDocumentTemplateRoutes, createHttpApp, createLocalStorage, createPdfOverlaySourceRoutes, createTenantAuthenticator } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -61,7 +61,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and verifie
         security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database, sessions,
           resolvePermissions: authorization.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
-        routes: createPdfOverlaySourceRoutes({ kernel, storage, scanFiles: false }),
+        routes: [...createPdfOverlaySourceRoutes({ kernel, storage, scanFiles: false }), ...createDocumentTemplateRoutes(kernel, storage)],
       })
       const path = `/api/v1/forms/${formId}/draft/pdf-sources`
       const get = (resource: string) => app.fetch(new Request(publicUrl + resource, { headers: { cookie } }))
@@ -110,13 +110,61 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and verifie
         SELECT $3, tenant_id, workspace_id, 'Other form', 'other-form', 'draft', draft_schema, created_by
         FROM core.forms WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, other])
       expect((await get(`/api/v1/forms/${other}/draft/pdf-sources/${fileId}`)).status).toBe(404)
+      const templates = '/api/v1/document-templates'
+      const requestTemplate = (method: 'POST' | 'PATCH' | 'DELETE', resource: string, value?: unknown, key?: string, tag?: string) =>
+        app.fetch(new Request(publicUrl + resource, { method, ...(value === undefined ? {} : { body: JSON.stringify(value) }),
+          headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json',
+            ...(key && { 'idempotency-key': key }), ...(tag && { 'if-match': tag }) } }))
+      const definition = { baseFileId: fileId, pages: [{ index: 0, widthPt: 595, heightPt: 842 }], placements: [],
+        font: { family: 'sans', sizePt: 12, color: '#000000' }, acroForm: { mapping: { ApplicantName: { kind: 'field', key: 'name' } } } }
+      const input = { kind: 'overlay', name: 'Application', formId, definition }
+      expect((await get(templates + '?kind=overlay')).status).toBe(422)
+      expect((await requestTemplate('POST', templates, { ...input, formId: null }, 'missing-form')).status).toBe(422)
+      expect((await requestTemplate('POST', templates, { ...input, formId: other }, 'other-form')).status).toBe(404)
+      expect((await requestTemplate('POST', templates, { ...input, definition: { ...definition, baseFileId: foreignFile } },
+        'foreign-file')).status).toBe(404)
+      const wrongPages = { ...input, definition: { ...definition, pages: [{ index: 0, widthPt: 596, heightPt: 842 }] } }
+      expect((await requestTemplate('POST', templates, wrongPages, 'wrong-pages')).status).toBe(422)
+      const wrongBinding = { ...input, definition: { ...definition, acroForm: { mapping: { Absent: { kind: 'field', key: 'name' } } } } }
+      expect((await requestTemplate('POST', templates, wrongBinding, 'wrong-binding')).status).toBe(422)
+      const published = await requestTemplate('POST', templates, input, 'template')
+      expect(published.status).toBe(201)
+      const firstTag = published.headers.get('etag') ?? expect.unreachable('Expected the published revision')
+      const first = v.object({ id: v.string(), version: v.literal(1), kind: v.literal('overlay'), definition: v.unknown() }).parse(await published.json())
+      expect(first.definition).toEqual(definition)
+      expect(await (await requestTemplate('POST', templates, input, 'template')).json()).toMatchObject(first)
+      expect(await (await get(templates)).json()).toEqual({ items: [], nextCursor: null })
+      const overlayList = templates + '?kind=overlay&formId=' + formId
+      expect(await (await get(overlayList)).json()).toEqual({ items: [
+        { id: first.id, name: input.name, version: 1, formId, kind: 'overlay' },
+      ], nextCursor: null })
+      const templatePath = templates + '/' + first.id
+      expect((await get(templatePath)).headers.get('etag')).toBe(firstTag)
+      const update = { name: 'Updated application', definition }
+      const updated = await requestTemplate('PATCH', templatePath, update, undefined, firstTag)
+      expect(updated.status).toBe(200)
+      expect(await updated.json()).toMatchObject({ version: 2, kind: 'overlay', name: update.name })
+      expect((await requestTemplate('PATCH', templatePath, update, undefined, firstTag)).status).toBe(409)
+      const secondTag = updated.headers.get('etag') ?? expect.unreachable('Expected the updated revision')
+      const archived = await requestTemplate('DELETE', templatePath, undefined, undefined, secondTag)
+      expect(archived.status).toBe(204)
+      const archiveTag = archived.headers.get('etag') ?? expect.unreachable('Expected the archive revision')
+      expect(await (await get(overlayList)).json()).toEqual({ items: [], nextCursor: null })
+      expect((await requestTemplate('POST', templatePath + '/restore', {}, undefined, archiveTag)).status).toBe(200)
+      const restored = await get(templatePath)
+      const restoreTag = restored.headers.get('etag') ?? expect.unreachable('Expected the restored revision')
       await pool.query("UPDATE core.files SET status = 'quarantined' WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
       expect(await (await get(source)).json()).toMatchObject({ status: 'quarantined', inspection: null })
       expect((await get(page)).status).toBe(404)
+      expect((await requestTemplate('PATCH', templatePath, update, undefined, restoreTag)).status).toBe(404)
       await pool.query("UPDATE core.files SET status = 'clean', sha256 = repeat('0',64) WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
       expect((await get(source)).status).toBe(404)
       expect((await get(page)).status).toBe(404)
       expect(rasterize).toHaveBeenCalledOnce()
+      expect((await requestTemplate('PATCH', templatePath, update, undefined, restoreTag)).status).toBe(404)
+      const versions = await pool.query('SELECT version FROM core.document_template_versions WHERE tenant_id = $1 AND template_id = $2 ORDER BY version',
+        [tenantId, first.id])
+      expect(versions).toEqual([{ version: 1 }, { version: 2 }])
     } finally { await core.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })

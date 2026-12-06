@@ -138,14 +138,18 @@ export const documentTemplatePreviewSchema = v.strictObject({
 export type DocumentTemplatePreviewInput = v.infer<typeof documentTemplatePreviewSchema>
 const documentTemplateName = v.string().trim().min(1).max(160)
 const documentTemplateVersion = v.number().int().min(1).max(2_147_483_647)
+export const documentTemplateKindSchema = v.enum(['designed', 'overlay'])
 export const documentTemplateSummarySchema = v.strictObject({
-  id: documentTemplateIdSchema, name: documentTemplateName, kind: v.literal('designed'),
+  id: documentTemplateIdSchema, name: documentTemplateName, kind: documentTemplateKindSchema,
   formId: formIdSchema.nullable(), version: documentTemplateVersion, archivedAt: v.iso.datetime().exactOptional(),
 })
 export const documentTemplateDetailSchema = documentTemplateSummarySchema.extend({ definition: documentTemplateDefinition })
 export const documentTemplatesPageSchema = v.strictObject({ items: v.array(documentTemplateSummarySchema), nextCursor: v.string().nullable() })
-export const updateDocumentTemplateSchema = v.strictObject({ name: documentTemplateName, definition: documentTemplateDefinition })
-export const createDocumentTemplateSchema = updateDocumentTemplateSchema.extend({ formId: formIdSchema.nullable().exactOptional() })
+const documentTemplateWrite = { name: documentTemplateName, definition: documentTemplateDefinition }
+export const updateDocumentTemplateSchema = v.strictObject(documentTemplateWrite)
+export const createDocumentTemplateSchema = v.strictObject({
+  ...documentTemplateWrite, formId: formIdSchema.nullable().exactOptional(), kind: documentTemplateKindSchema.exactOptional(),
+})
 export type DocumentTemplateSummary = v.infer<typeof documentTemplateSummarySchema>
 export type DocumentTemplateDetail = v.infer<typeof documentTemplateDetailSchema>
 export type CreateDocumentTemplate = v.infer<typeof createDocumentTemplateSchema>

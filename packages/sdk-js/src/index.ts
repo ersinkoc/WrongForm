@@ -540,11 +540,12 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       }
       return response.blob()
     },
-    async documentTemplates(formId?: string, cursor?: string | null, signal?: AbortSignal, status?: 'active' | 'archived') {
+    async documentTemplates(formId?: string, cursor?: string | null, signal?: AbortSignal, status?: 'active' | 'archived', kind?: 'designed' | 'overlay') {
       const { documentTemplatesPageSchema } = await import('@wrongform/schema/inbox')
       const query = new URLSearchParams()
       if (formId) query.set('formId', formId)
       if (status) query.set('status', status)
+      if (kind) query.set('kind', kind)
       if (cursor) query.set('cursor', cursor)
       return json(send('/document-templates' + (query.size ? '?' + query : ''), 'GET', undefined, signal), documentTemplatesPageSchema)
     },

@@ -548,8 +548,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 
 | Metot ve yol | İzin |
 | --- | --- |
-| `GET /api/v1/document-templates` | `documents:manage` — `formId?` ve `status?` (`active` veya `archived`), sayfalı tasarım listesi |
-| `POST /api/v1/document-templates` | `documents:manage` — `{ formId?, name, definition }`, ilk sürüm, `Idempotency-Key` |
+| `GET /api/v1/document-templates` | `documents:manage` — `formId?`, `kind?` ve `status?` (`active` veya `archived`), sayfalı tasarım listesi |
+| `POST /api/v1/document-templates` | `documents:manage` — `{ formId?, kind?, name, definition }`, ilk sürüm, `Idempotency-Key` |
 | `GET /api/v1/document-templates/:id` | `documents:manage` — güncel tanım ve `ETag` |
 | `PATCH /api/v1/document-templates/:id` | `documents:manage` — `{ name, definition }` ve `If-Match` ile yeni sürüm |
 | `DELETE /api/v1/document-templates/:id` | `documents:manage` — güncel `If-Match` ile geri alınabilir arşiv, `204` |
@@ -572,6 +572,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `GET /api/public/v1/verify/:verifyCode` | — | `{ tenantName, formTitle, submissionNumber, createdAt, sha256, status, logoUrl? }` |
 | `POST /api/public/v1/verify/:verifyCode/check` | — | `{ sha256 }` → `{ matches, status }` |
 | `GET /api/public/v1/verify/:verifyCode/logo?exp=…&sig=…` | 5 dk imza | Aynı formun atanmış temasındaki temiz logo |
+
+`kind` varsayılanı `designed` olan listeyi ve ilk yayını seçer. `overlay` liste ve yayın için `formId`, formda `forms:read` ve `documents:manage` erişimi ister. Yerleşim sürümü yalnız aynı formun temiz, özeti doğrulanmış PDF kaynağıyla yayımlanır. Kaynağın sayfa ölçüleri ve AcroForm bağları sağlayıcı tarafından denetlenir. Tür ilk yayından sonra sabittir. Arşiv ve sürüm geçişleri güncel ETag'i kullanır. Bkz. [ADR 0553](../adr/0553-versioned-overlay-templates.md).
 
 Tasarım şablonu yayımlanırken etkin yerleşim eklentisinin tanım şeması uygulanır. Form bağlı kayıtta çalışma alanındaki belge yönetim izni, kuruluş geneli kayıtta kuruluş yetkisi gerekir. Geçersiz ETag güncel sürümü değiştirmez. Yayımlanmış önceki sürümler saklanır. Bkz. [ADR 0520](../adr/0520-designed-template-publication.md).
 

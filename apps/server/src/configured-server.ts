@@ -428,7 +428,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
-          ...createDocumentTemplateRoutes(kernel), createPublishedTemplatePreviewRoute(kernel, storage), createDocumentPdfElementsRoute(kernel),
+          ...createDocumentTemplateRoutes(kernel, storage), createPublishedTemplatePreviewRoute(kernel, storage), createDocumentPdfElementsRoute(kernel),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),

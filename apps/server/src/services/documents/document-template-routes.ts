@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import {
-  createDocumentTemplateSchema, documentTemplateDetailSchema, documentTemplateIdSchema, documentTemplateSummarySchema,
+  createDocumentTemplateSchema, documentTemplateDetailSchema, documentTemplateIdSchema, documentTemplateKindSchema, documentTemplateSummarySchema,
   documentTemplatesPageSchema, updateDocumentTemplateSchema,
 } from '@wrongform/builder-core/query'
 import type { DocumentTemplateSummary } from '@wrongform/builder-core/query'
@@ -10,12 +10,14 @@ import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { privateFileHeaders } from '../files/private-file-links.js'
+import type { UploadStorageSelection } from '../files/upload-records.js'
 import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
 import { resolveDocumentDesigner } from './document-template.js'
+import { readPdfSourceBytes, readPdfSourceRecord, resolvePdfOverlay } from './overlay-source.js'
 
 const collection = 'document-templates'
 const collectionPath = '/api/v1/document-templates'
@@ -33,14 +35,16 @@ function requireOrganizationPermission(scope: FormScope) {
   if (!can(scope.permissions, 'documents:manage')) throw new WfError('auth.forbidden', 'Document management permission is required in this organization')
 }
 
-async function requireTemplateForm(tx: SqlExecutor, scope: FormScope, formId: string) {
+async function requireTemplateForm(tx: SqlExecutor, scope: FormScope, formId: string, kind: DocumentTemplateSummary['kind']) {
   const [record] = await tx.query(`
     SELECT f.workspace_id AS "workspaceId" FROM core.forms f
     JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
     WHERE f.tenant_id = $1 AND f.id = $2 AND f.deleted_at IS NULL FOR SHARE OF f, w
   `, [scope.tenantId, formId])
   if (!record) throw new WfError('forms.not_found', 'The form was not found')
-  requireFormPermission(scope, 'documents:manage', workspaceRow.parse(record).workspaceId)
+  const { workspaceId } = workspaceRow.parse(record)
+  if (kind === 'overlay') requireFormPermission(scope, 'forms:read', workspaceId)
+  requireFormPermission(scope, 'documents:manage', workspaceId)
 }
 
 function tag(template: DocumentTemplateSummary, archiveRevision = 0) {
@@ -48,10 +52,10 @@ function tag(template: DocumentTemplateSummary, archiveRevision = 0) {
   return recordTag(archiveRevision === 0 ? fields : [...fields, archiveRevision])
 }
 
-export async function readDesignedTemplate(tx: SqlExecutor, scope: FormScope, id: string, write = false) {
+async function readManagedTemplate(tx: SqlExecutor, scope: FormScope, id: string, write = false, kind?: DocumentTemplateSummary['kind']) {
   if (write) {
     await tx.query(`SELECT id FROM core.document_templates
-      WHERE tenant_id = $1 AND id = $2 AND kind = 'designed' FOR UPDATE`, [scope.tenantId, id])
+      WHERE tenant_id = $1 AND id = $2 AND kind IN ('designed','overlay') FOR UPDATE`, [scope.tenantId, id])
   }
   const [stored] = await tx.query(`
     SELECT ${summaryColumns}, v.definition, t.archived_at AS "archiveDate", t.archive_revision AS "archiveRevision", w.id AS "workspaceId"
@@ -59,17 +63,24 @@ export async function readDesignedTemplate(tx: SqlExecutor, scope: FormScope, id
     JOIN core.document_template_versions v ON v.tenant_id = t.tenant_id AND v.template_id = t.id AND v.version = t.current_version
     LEFT JOIN core.forms f ON f.tenant_id = t.tenant_id AND f.id = t.form_id AND f.deleted_at IS NULL
     LEFT JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
-    WHERE t.tenant_id = $1 AND t.id = $2 AND t.kind = 'designed' AND (t.form_id IS NULL OR w.id IS NOT NULL)
-  `, [scope.tenantId, id])
+    WHERE t.tenant_id = $1 AND t.id = $2 AND t.kind IN ('designed','overlay') AND ($3::text IS NULL OR t.kind = $3)
+      AND (w.id IS NOT NULL OR (t.kind = 'designed' AND t.form_id IS NULL))
+  `, [scope.tenantId, id, kind ?? null])
   if (!stored) throw new WfError('documents.not_found', 'The document template was not found')
   const { workspaceId, archiveDate, archiveRevision, ...template } = visitedTemplate.parse(stored)
-  if (workspaceId) requireFormPermission(scope, 'documents:manage', workspaceId)
-  else requireOrganizationPermission(scope)
+  if (workspaceId) {
+    if (template.kind === 'overlay') requireFormPermission(scope, 'forms:read', workspaceId)
+    requireFormPermission(scope, 'documents:manage', workspaceId)
+  } else requireOrganizationPermission(scope)
   return { template: { ...template, ...(archiveDate && { archivedAt: archiveDate.toISOString() }) }, archiveRevision }
 }
 
+export function readDesignedTemplate(tx: SqlExecutor, scope: FormScope, id: string) {
+  return readManagedTemplate(tx, scope, id, false, 'designed')
+}
+
 async function setArchived(tx: SqlExecutor, scope: FormScope, id: string, request: Request, archive: boolean) {
-  const current = await readDesignedTemplate(tx, scope, id, true)
+  const current = await readManagedTemplate(tx, scope, id, true)
   const { template, archiveRevision } = current
   checkRevision(request, tag(template, archiveRevision))
   if (Boolean(template.archivedAt) === archive) return current
@@ -91,29 +102,52 @@ async function validatedDefinition(tx: SqlExecutor, kernel: TemplateKernel, tena
   return documentTemplateDetailSchema.shape.definition.parse(result.data)
 }
 
-export function createDocumentTemplateRoutes(kernel: TemplateKernel): readonly HttpRoute[] {
+async function validatedOverlayDefinition(tx: SqlExecutor, kernel: TemplateKernel, storage: UploadStorageSelection | undefined,
+  tenantId: string, formId: string | null, value: unknown, signal: AbortSignal) {
+  if (!formId) throw new WfError('validation.document_template', 'Choose a form for the PDF overlay')
+  const provider = await resolvePdfOverlay(tx, kernel, tenantId)
+  if (!storage || !provider.validateSource) throw new WfError('plugin.unavailable', 'PDF overlay publication is unavailable')
+  const result = provider.definitionSchema.safeParse(value)
+  if (!result.success) throw new WfError('validation.document_template', 'The PDF overlay definition is invalid')
+  const { baseFileId } = provider.plan(result.data)
+  const file = await readPdfSourceRecord(tx, tenantId, formId, baseFileId)
+  const bytes = await readPdfSourceBytes(storage, file, signal)
+  const matches = await provider.validateSource(result.data, bytes, signal)
+  if (!matches) throw new WfError('validation.document_template', 'The PDF overlay definition does not match its source')
+  return documentTemplateDetailSchema.shape.definition.parse(result.data)
+}
+
+export function createDocumentTemplateRoutes(kernel: TemplateKernel, storage?: UploadStorageSelection): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   return [{
-    path: collectionPath, method: 'get', operationId: 'listDocumentTemplates', summary: 'List designed PDF templates',
+    path: collectionPath, method: 'get', operationId: 'listDocumentTemplates', summary: 'List PDF templates by layout type',
     authentication: 'required', parameters: [...paging, { in: 'query', name: 'formId', required: false, schema: formIdSchema },
-      { in: 'query', name: 'status', required: false, schema: templateStatus }],
+      { in: 'query', name: 'status', required: false, schema: templateStatus },
+      { in: 'query', name: 'kind', required: false, schema: documentTemplateKindSchema }],
     responses: { 200: { description: 'Document template page', schema: documentTemplatesPageSchema } },
     async handler({ request }) {
       const { limit, after } = pagination(request, collection, documentTemplateIdSchema)
       const query = new URL(request.url).searchParams
       const formId = query.get('formId')
       const archived = templateStatus.parse(query.get('status') ?? 'active') === 'archived'
-      const rows = await withScope((tx, scope) => tx.query(`
-        SELECT ${summaryColumns}, t.archived_at AS "archiveDate"
-        FROM core.document_templates t
-        LEFT JOIN core.forms f ON f.tenant_id = t.tenant_id AND f.id = t.form_id AND f.deleted_at IS NULL
-        LEFT JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
-        WHERE t.tenant_id = $1 AND t.kind = 'designed' AND (t.archived_at IS NOT NULL) = $6
-          AND (w.id IS NOT NULL OR (t.form_id IS NULL AND $2::text[] IS NULL))
-          AND ($2::text[] IS NULL OR w.id = ANY($2))
-          AND ($3::text IS NULL OR t.form_id = $3) AND ($4::text IS NULL OR t.id > $4)
-        ORDER BY t.id LIMIT $5
-      `, [scope.tenantId, allowedFormWorkspaces(scope, 'documents:manage'), formId, after, limit + 1, archived]))
+      const kind = documentTemplateKindSchema.parse(query.get('kind') ?? 'designed')
+      const rows = await withScope(async (tx, scope) => {
+        if (kind === 'overlay') {
+          if (!formId) throw new WfError('validation.document_template', 'Choose a form for the PDF overlay')
+          await requireTemplateForm(tx, scope, formId, kind)
+        }
+        return tx.query(`
+          SELECT ${summaryColumns}, t.archived_at AS "archiveDate"
+          FROM core.document_templates t
+          LEFT JOIN core.forms f ON f.tenant_id = t.tenant_id AND f.id = t.form_id AND f.deleted_at IS NULL
+          LEFT JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+          WHERE t.tenant_id = $1 AND t.kind = $7 AND (t.archived_at IS NOT NULL) = $6
+            AND (w.id IS NOT NULL OR (t.form_id IS NULL AND $2::text[] IS NULL))
+            AND ($2::text[] IS NULL OR w.id = ANY($2))
+            AND ($3::text IS NULL OR t.form_id = $3) AND ($4::text IS NULL OR t.id > $4)
+          ORDER BY t.id LIMIT $5
+        `, [scope.tenantId, allowedFormWorkspaces(scope, 'documents:manage'), formId, after, limit + 1, archived, kind])
+      })
       const items = rows.map(row => {
         const { archiveDate, ...template } = listedTemplate.parse(row)
         return { ...template, ...(archiveDate && { archivedAt: archiveDate.toISOString() }) }
@@ -128,17 +162,22 @@ export function createDocumentTemplateRoutes(kernel: TemplateKernel): readonly H
     const template = await withScope(async (tx, scope) => {
       const { tenantId, actor } = scope
       const formId = input.formId ?? null
-      if (formId) await requireTemplateForm(tx, scope, formId)
+      const kind = input.kind ?? 'designed'
+      if (kind === 'overlay' && !formId) throw new WfError('validation.document_template', 'Choose a form for the PDF overlay')
+      if (formId) await requireTemplateForm(tx, scope, formId, kind)
       else requireOrganizationPermission(scope)
-      const definition = await validatedDefinition(tx, kernel, tenantId, input.definition)
+      const definition = kind === 'overlay'
+        ? await validatedOverlayDefinition(tx, kernel, storage, tenantId, formId, input.definition, request.signal)
+        : await validatedDefinition(tx, kernel, tenantId, input.definition)
+      const fingerprint = [formId, input.name, JSON.stringify(input.definition), ...(kind === 'overlay' ? [kind] : [])]
       const summary = await replayCreation(tx, { tenantId, actorId: actor.id, operation: 'document_template.create' },
-        request.headers.get('idempotency-key'), [formId, input.name, JSON.stringify(input.definition)], documentTemplateSummarySchema, async () => {
+        request.headers.get('idempotency-key'), fingerprint, documentTemplateSummarySchema, async () => {
           const id = newId('dt')
           await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
-            VALUES ($1,$2,$3,$4,'designed',1)`, [id, tenantId, formId, input.name])
+            VALUES ($1,$2,$3,$4,$5,1)`, [id, tenantId, formId, input.name, kind])
           await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
             VALUES ($1,$2,1,$3)`, [tenantId, id, definition])
-          return documentTemplateSummarySchema.parse({ id, formId, kind: 'designed', name: input.name, version: 1 })
+          return documentTemplateSummarySchema.parse({ id, formId, kind, name: input.name, version: 1 })
         })
       return { ...summary, definition }
     })
@@ -149,7 +188,7 @@ export function createDocumentTemplateRoutes(kernel: TemplateKernel): readonly H
     responses: { 200: { description: 'Published document template', schema: documentTemplateDetailSchema, headers: etagHeader } },
     async handler({ params }) {
       const id = documentTemplateIdSchema.parse(params.id)
-      const { template, archiveRevision } = await withScope((tx, scope) => readDesignedTemplate(tx, scope, id))
+      const { template, archiveRevision } = await withScope((tx, scope) => readManagedTemplate(tx, scope, id))
       return jsonResponse(template, 200, { ...privateFileHeaders, ETag: tag(template, archiveRevision) })
     },
   }, jsonBodyRoute({
@@ -162,10 +201,12 @@ export function createDocumentTemplateRoutes(kernel: TemplateKernel): readonly H
   }, async ({ request, params }, input) => {
     const id = documentTemplateIdSchema.parse(params.id)
     const { template, archiveRevision } = await withScope(async (tx, scope) => {
-      const { template: current, archiveRevision } = await readDesignedTemplate(tx, scope, id, true)
+      const { template: current, archiveRevision } = await readManagedTemplate(tx, scope, id, true)
       checkRevision(request, tag(current, archiveRevision))
       if (current.archivedAt) throw new WfError('conflict.document_template_archived', 'Restore the template before publishing it')
-      const definition = await validatedDefinition(tx, kernel, scope.tenantId, input.definition)
+      const definition = current.kind === 'overlay'
+        ? await validatedOverlayDefinition(tx, kernel, storage, scope.tenantId, current.formId, input.definition, request.signal)
+        : await validatedDefinition(tx, kernel, scope.tenantId, input.definition)
       const next = documentTemplateDetailSchema.parse({ ...current, name: input.name, version: current.version + 1, definition })
       await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
         VALUES ($1,$2,$3,$4)`, [scope.tenantId, id, next.version, definition])

@@ -200,7 +200,7 @@ type Binding =
 - AcroForm doldurma: Eşlenmiş metin, onay kutusu ve seçim alanları önce tür ve izin açısından doğrulanır. Eşlenmiş boş değer temizlenir. Alan görünümleri güncellenir, sonra sayfa çizimine düzleştirilir. Bkz. [ADR 0538](../../adr/0538-pdf-acroform-fill-and-flatten.md).
 - Birleşik çıktı: Saklanan sayfa ölçüleri kaynak PDF ile karşılaştırılır. AcroForm sayfa çizimine işlendiğinde elle yerleşimler aynı basılabilir kapsamdan belge sırasıyla uygulanır. Kutucuklu metinde gömülü glifin gerçek sınırları kullanılır. Bkz. [ADR 0541](../../adr/0541-pdf-overlay-binary-output.md).
 - Eklenti kaydı: Kaynak inceleme, doğrulanmış varlık planı ve ikili PDF üretimi sunucu SDK'sındaki `pdfOverlays` katkısıyla çağrılır. Bkz. [ADR 0542](../../adr/0542-pdf-overlay-provider-registration.md). Kaynak denetimi tanımı PDF'in görünür sayfaları ve yazılabilir alanlarıyla karşılaştırır. Bkz. [ADR 0552](../../adr/0552-overlay-template-source-validation.md).
-- Özel kaynak: PDF aynı formun özel deposuna kabul edilir. Yönetici kaynak durumunu görür. Sayfa ve AcroForm bilgisi yalnız temiz ve özeti eşleşen kaynaktan çıkarılır. Bkz. [ADR 0544](../../adr/0544-private-pdf-overlay-source-files.md).
+- Özel kaynak: PDF aynı formun özel deposuna kabul edilir. Yönetici kaynak durumunu görür. Sayfa ve AcroForm bilgisi yalnız temiz ve özeti eşleşen kaynaktan çıkarılır. Bkz. [ADR 0544](../../adr/0544-private-pdf-overlay-source-files.md). Yerleşim şablonu aynı formun doğrulanmış kaynağıyla sürümlenir. Bkz. [ADR 0553](../../adr/0553-versioned-overlay-templates.md).
 - Önizleme geometrisi: Yalnız seçilen kaynak sayfa, görünür alanı ve fiziksel birimiyle yeni PDF sayfasına aktarılır. Böylece raster ile yerleşim koordinatları aynı ölçüde kalır. Bkz. [ADR 0546](../../adr/0546-overlay-preview-normalization.md).
 - Önizleme ucu: İstenen sayfa özel PNG olarak 120 DPI ile verilir. Form ve kuruluş izni her erişimde doğrulanır. Görünüm akışı bulunmayan PDF alanı boş aktarılır. Geçici önbellek dosya özeti ve etkin sağlayıcılarla sınırlıdır. Bkz. [ADR 0547](../../adr/0547-private-overlay-page-previews.md).
 - Kaynak çalışma alanı: Belge tasarımcısından yükleme, kaynak ve sayfa seçimi, AcroForm bilgisi ve temiz kaynak için özel PNG açılır. Blok taslağında yayımlanmamış düzenleme varsa görünüm değiştirmeden önce onay istenir. Bkz. [ADR 0549](../../adr/0549-overlay-source-workspace.md). Etkin eklentinin builder girişi seçili sayfada fare, dokunma ve klavye ile yerleşim düzenler. Kaynak ve sayfa değişikliği açık düzenlemeleri korur. Bkz. [ADR 0551](../../adr/0551-overlay-placement-canvas.md).
@@ -763,7 +763,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08n1
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08n1, P4-T08n2
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -904,6 +904,14 @@ type Binding =
 - Dosyalar: yerleşim sağlayıcısının kaynak denetimi, SDK ve kernel sözleşmesi, odaklı testler
 - Kabul kriterleri: Kaynağın kırpılmış ve döndürülmüş sayfa ölçüleri kayıtla tam uyuşur. Kaynağın tanımadığı, salt okunur veya bağ türüne uymayan PDF alanları geçerli sayılmaz. Denetim kaynak baytlarını değiştirmez. İptal ve kayıt iptali sonuç dönmeden uygulanır.
 - Doğrulama: Beş odaklı test kaynak ölçüsü, yazılabilir alan, bağ türü, iptal ve önceki sağlayıcı uyumunu doğruladı. Gerçek PDF görsel testinde gömülü metin, QR ve kutu hassasiyeti korundu. 2228 genel test ve altı süre testi geçti.
+
+### P4-T08n2 — Kaynağa bağlı PDF şablonunun sürümünü yayımla
+- [x] Durum
+- Bağımlılık: P4-T08k, P4-T08n1, P4-T06
+- Referans: §2.5, `07 §4.7`, ADR 0553
+- Dosyalar: belge şablonu uçları ve sözleşmesi, SDK ve PostgreSQL testi
+- Kabul kriterleri: Aynı formun temiz PDF kaynağı ve geçerli tanımıyla sürüm oluşturulur. Geometri, kapsam, özet veya bağ uyuşmazlığı sürüm yazmaz. Güncelleme ve arşiv önceki ETag'i ister. İstek tekrarı ilk yayını tekilleştirir. Mevcut tasarlanmış şablon akışı aynı şekilde açılır.
+- Doğrulama: Üç PostgreSQL testi özel kaynak ve PDF şablon uçlarını doğruladı. Yanlış form, farklı kuruluş, hatalı geometri, AcroForm bağı, karantina ve özet uyuşmazlığı sürüm yazmadı. ETag ve önceki tasarlanmış şablon akışı geçti. 2230 genel test ve altı süre testi geçti.
 
 ### P4-T09 — PDF/A
 - [x] Durum
