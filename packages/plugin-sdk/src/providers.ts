@@ -235,6 +235,7 @@ export interface PdfOverlayDef<Definition = unknown> {
   readonly name: string
   readonly definitionSchema: VldSchema<Definition>
   inspect(source: Uint8Array, candidates: readonly PdfOverlayCandidate[], signal: AbortSignal): Promise<PdfOverlayInfo>
+  preview(source: Uint8Array, page: number, signal: AbortSignal): Promise<Uint8Array>
   plan(definition: NoInfer<Definition>): PdfOverlayPlan
   render(definition: NoInfer<Definition>, source: PdfOverlayRenderSource): Promise<Uint8Array>
 }

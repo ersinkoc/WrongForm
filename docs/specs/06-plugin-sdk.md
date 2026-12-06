@@ -207,7 +207,7 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 
 `pdfLayouts.register(def)` vld şablon şeması, yerel dosya ve doğrulama planı ile çevrimdışı HTML üretim işlevini alır. Plan planlanan yayın varlığı kimliklerini, logo ve doğrulama adresi gereksinimini bildirir. Sunucu yalnız yetkili kapsamı ve önceden doğrulanmış varlıkları HTML üreticisine verir. Builder girişi aynı yerleşim adıyla başlangıç tanımı oluşturucusu ve tipli düzenleyici kaydeder.
 
-`pdfOverlays.register(def)` kaynak PDF incelemesini, şablon şemasını, özel kaynak ve yazı tipi planını ve ikili PDF üretimini kaydeder. Eklenti kaynak baytlarını, basılabilir kapsamı, doğrulanmış görselleri ve QR kodlayıcısını çağırandan alır. Kayıt yeni dosya sistemi veya ağ yetkisi vermez. Bkz. [ADR 0542](../adr/0542-pdf-overlay-provider-registration.md).
+`pdfOverlays.register(def)` kaynak PDF incelemesini, tek sayfalık önizleme hazırlığını, şablon şemasını, özel kaynak ve yazı tipi planını ve ikili PDF üretimini kaydeder. Eklenti kaynak baytlarını, basılabilir kapsamı, doğrulanmış görselleri ve QR kodlayıcısını çağırandan alır. Kayıt yeni dosya sistemi veya ağ yetkisi vermez. Bkz. [ADR 0542](../adr/0542-pdf-overlay-provider-registration.md).
 
 Client SDK içindeki `choiceSourceSchema` seçenek kaynağının ortak şemasını verir. `FieldRendererProps.searchDatasetOptions` doldurma ortamının sağladığı isteğe bağlı arama geri çağrısıdır. Denetim sorgu değişikliklerini iletir ve seçenekleri `state.options` içinden okur.
 

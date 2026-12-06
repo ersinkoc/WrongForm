@@ -3,6 +3,7 @@ import { listOverlayFields, suggestOverlayField } from './acroform.js'
 import { renderOverlayPdf } from './fill.js'
 import { overlayTemplateSchema } from './model.js'
 import type { OverlayBinding, OverlayTemplate } from './model.js'
+import { prepareOverlayPreviewPage } from './preview.js'
 import { openOverlayPdf } from './source.js'
 
 const verification = (binding: OverlayBinding) => binding.kind === 'qr' && binding.content === 'verify'
@@ -22,6 +23,7 @@ export default defineServer(ctx => {
         }),
       }
     },
+    preview: prepareOverlayPreviewPage,
     plan(definition) {
       return {
         baseFileId: definition.baseFileId, fontFamily: definition.font.family,

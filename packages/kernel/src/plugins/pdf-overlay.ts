@@ -17,15 +17,23 @@ const pdfHeader = [0x25, 0x50, 0x44, 0x46, 0x2d]
 export function bindPdfOverlay<Definition>(definition: PdfOverlayDef<Definition>, requireActive: () => void): PdfOverlayDef {
   if (typeof definition?.name !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/u.test(definition.name) ||
     typeof definition.definitionSchema?.safeParse !== 'function' || typeof definition.inspect !== 'function' ||
-    typeof definition.plan !== 'function' || typeof definition.render !== 'function') {
+    typeof definition.preview !== 'function' || typeof definition.plan !== 'function' || typeof definition.render !== 'function') {
     throw new WfError('plugin.invalid_contribution', 'Expected a named PDF overlay provider with source inspection, schema, plan and renderer')
   }
-  const { name, definitionSchema, inspect, plan, render } = definition
+  const { name, definitionSchema, inspect, preview, plan, render } = definition
   function parse(value: unknown): Definition {
     requireActive()
     const result = definitionSchema.safeParse(value)
     if (!result.success) throw new WfError('validation.document_template', 'The PDF overlay definition is invalid')
     return result.data
+  }
+  function verifiedPdf(result: Uint8Array, signal: AbortSignal) {
+    requireActive()
+    signal.throwIfAborted()
+    if (!(result instanceof Uint8Array) || result.length > 32 * 1024 ** 2 || !pdfHeader.every((byte, index) => result[index] === byte)) {
+      throw new WfError('plugin.invalid_contribution', 'The PDF overlay returned invalid output')
+    }
+    return result
   }
   return {
     name, definitionSchema,
@@ -51,15 +59,15 @@ export function bindPdfOverlay<Definition>(definition: PdfOverlayDef<Definition>
       if (!result.success) throw new WfError('plugin.invalid_contribution', 'The PDF overlay returned an invalid source plan')
       return result.data
     },
+    async preview(source, page, signal) {
+      requireActive()
+      signal.throwIfAborted()
+      if (!Number.isInteger(page) || page < 0 || page > 49) throw new WfError('validation.pdf_page', 'The PDF source page is invalid')
+      return verifiedPdf(await preview(source, page, signal), signal)
+    },
     async render(value, source) {
       source.signal.throwIfAborted()
-      const result = await render(parse(value), source)
-      requireActive()
-      source.signal.throwIfAborted()
-      if (!(result instanceof Uint8Array) || result.length > 32 * 1024 ** 2 || !pdfHeader.every((byte, index) => result[index] === byte)) {
-        throw new WfError('plugin.invalid_contribution', 'The PDF overlay returned invalid output')
-      }
-      return result
+      return verifiedPdf(await render(parse(value), source), source.signal)
     },
   }
 }

@@ -18,6 +18,7 @@ function fixture() {
   const contribution = {
     name: 'overlay', definitionSchema: v.strictObject({ baseFileId: v.string().min(1) }),
     inspect: vi.fn<PdfOverlayDef<typeof definition>['inspect']>(async () => info),
+    preview: vi.fn<PdfOverlayDef<typeof definition>['preview']>(async () => bytes),
     plan: vi.fn<PdfOverlayDef<typeof definition>['plan']>(() => plan),
     render: vi.fn<PdfOverlayDef<typeof definition>['render']>(async () => bytes),
   } satisfies PdfOverlayDef<typeof definition>
@@ -42,6 +43,9 @@ test('validates contributions, definitions, plans, inspected pages and returned 
   await expect(overlay.inspect(bytes, [], source.signal)).rejects.toMatchObject({ code: 'plugin.invalid_contribution' })
   contribution.inspect.mockResolvedValueOnce({ ...info, fields: [{ name: 'Name', kind: 'text', readOnly: false, suggestedKey: 'foreign' }] })
   await expect(overlay.inspect(bytes, [{ key: 'allowed' }], source.signal)).rejects.toMatchObject({ code: 'plugin.invalid_contribution' })
+  await expect(overlay.preview(bytes, 1, source.signal)).resolves.toBe(bytes)
+  await expect(overlay.preview(bytes, 50, source.signal)).rejects.toMatchObject({ code: 'validation.pdf_page' })
+  expect(contribution.preview).toHaveBeenCalledExactlyOnceWith(bytes, 1, source.signal)
   await expect(overlay.render(definition, source)).resolves.toBe(bytes)
   contribution.render.mockResolvedValueOnce(new Uint8Array(0))
   await expect(overlay.render(definition, source)).rejects.toMatchObject({ code: 'plugin.invalid_contribution' })
