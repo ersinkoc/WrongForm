@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { emptySchema } from './empty-schema.js'
 import { newId } from './ids.js'
-import { createDocumentTemplateSchema, createSubmissionCorrectionSchema, documentTemplateDetailSchema, updateDocumentTemplateSchema, patchSavedViewSchema, responseExportRequestSchema, responseExportsPageSchema, respondentEditContextSchema, savedViewsPageSchema, submissionDetailSchema, submissionsPageSchema } from './inbox.js'
+import { createDocumentTemplateSchema, createSubmissionCorrectionSchema, documentTemplateDetailSchema, draftPrintPreviewInput, updateDocumentTemplateSchema, patchSavedViewSchema, responseExportRequestSchema, responseExportsPageSchema, respondentEditContextSchema, savedViewsPageSchema, submissionDetailSchema, submissionsPageSchema } from './inbox.js'
 
 const formId = newId('frm')
 const versionId = newId('fv')
@@ -80,4 +80,7 @@ test('validates versioned PDF template payloads and preserves JSON definitions',
   const detail = { id: newId('dt'), formId: null, name: 'Tasarım', kind: 'designed', version: 2, definition }
   expect(documentTemplateDetailSchema.parse(detail)).toEqual(detail)
   expect(documentTemplateDetailSchema.safeParse({ ...detail, version: 0 }).success).toBe(false)
+  expect(draftPrintPreviewInput.parse({ rev: 2, sampleValues: { name: 'Deniz' }, definition }))
+    .toEqual({ rev: 2, sampleValues: { name: 'Deniz' }, definition })
+  expect(draftPrintPreviewInput.safeParse({ rev: 2, definition: 'unsupported' }).success).toBe(false)
 })

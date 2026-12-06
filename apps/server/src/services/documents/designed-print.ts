@@ -7,7 +7,7 @@ import type { loadDocumentAssets, readDocumentImages } from './print-assets.js'
 import type { loadDocumentPrintSource } from './print-model.js'
 import { projectDocumentPrintScope } from './print-projection.js'
 
-type PrintSource = Awaited<ReturnType<typeof loadDocumentPrintSource>>
+type PrintSource = Pick<Awaited<ReturnType<typeof loadDocumentPrintSource>>, 'context' | 'functions' | 'fieldDefinitions'>
 type DesignedTemplate = Extract<Awaited<ReturnType<typeof readDocumentTemplate>>, { kind: 'designed' }>
 type Asset = Awaited<ReturnType<typeof readDocumentImages>>[number]
 type RenderSource = Parameters<DesignedTemplate['layout']['render']>[1]
@@ -20,7 +20,7 @@ interface LocalAssets {
   readonly logo?: Asset
 }
 
-export function buildDesignedPrintInput(template: DesignedTemplate, model: PrintModel, source: PrintSource, selection: PrintSelection,
+export function buildDesignedPrintInput(template: Pick<DesignedTemplate, 'layout' | 'definition'>, model: PrintModel, source: PrintSource, selection: PrintSelection,
   registries: Registries, enabled: readonly string[], local: LocalAssets, signal: AbortSignal, verificationUrl?: string) {
   const projection = projectDocumentPrintScope(model, source.fieldDefinitions, selection)
   const { paths, assets } = local.loaded

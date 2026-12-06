@@ -78,11 +78,13 @@ export type DocumentRevocationInput = v.infer<typeof documentRevocationInputSche
 export const documentRenderAcceptedSchema = v.strictObject({ id: responseDocumentIdSchema, status: v.literal('queued') })
 export const documentRenderStatusSchema = v.strictObject({ id: responseDocumentIdSchema, status: v.enum(['queued', 'ready', 'failed']) })
 
+const documentTemplateDefinition = v.record(v.json<unknown>())
 const draftPrintRevision = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 export const draftPrintPreviewInput = v.strictObject({
   rev: draftPrintRevision,
   locale: localeSchema.exactOptional(),
   sampleValues: formValuesSchema.exactOptional(),
+  definition: documentTemplateDefinition.exactOptional(),
 })
 export const draftPrintPreviewResult = v.strictObject({
   rev: draftPrintRevision,
@@ -100,7 +102,6 @@ export const documentTemplateIdSchema = v.string().regex(/^dt_[0-9A-HJKMNP-TV-Z]
 export const draftPrintTemplate = v.strictObject({ id: documentTemplateIdSchema, name: v.string().min(1) })
 export const draftPrintTemplatesPage = v.strictObject({ items: v.array(draftPrintTemplate), nextCursor: v.string().nullable() })
 const documentTemplateName = v.string().trim().min(1).max(160)
-const documentTemplateDefinition = v.record(v.json<unknown>())
 const documentTemplateVersion = v.number().int().min(1).max(2_147_483_647)
 export const documentTemplateSummarySchema = v.strictObject({
   id: documentTemplateIdSchema, name: documentTemplateName, kind: v.literal('designed'),

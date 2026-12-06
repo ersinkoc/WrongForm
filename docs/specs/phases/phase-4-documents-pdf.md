@@ -605,7 +605,7 @@ type Binding =
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
-- Bağımlılık: P4-T06, P4-T07a
+- Bağımlılık: P4-T06, P4-T07b
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
 - İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
@@ -618,6 +618,14 @@ type Binding =
 - Dosyalar: `apps/server/src/services/documents/document-template-routes.ts`, API şemaları, SDK ve PostgreSQL testleri
 - Kabul kriterleri: Yönetici izinli tasarımları listeler, ilk sürümü oluşturur ve güncel ETag ile yeni sürüm yayımlar. Eşzamanlı eski düzenleme reddedilir. Eski sürümler mevcut belgeler için saklanır. Form ve kuruluş kapsamı denetlenir.
 - Doğrulama: İki eşzamanlı isteğin biri yeni sürümü oluşturdu, diğeri `409` aldı. İlk sürüm ve idempotent oluşturma korundu. Sekiz PostgreSQL ve şema testi, 2174 genel test ve altı süre testi geçti.
+
+### P4-T07b — Gerçek tasarlanmış PDF önizlemesini form editörüne bağla
+- [x] Durum
+- Bağımlılık: P4-T07a
+- Referans: §2.4, `07 §4.7`, ADR 0521
+- Dosyalar: `apps/server/src/services/documents/{draft-preview,draft-template-options,print-assets}.ts`, API şemaları, PostgreSQL önizleme provaları
+- Kabul kriterleri: Formun seçili tasarlanmış sürümü ve belge yöneticisinin henüz yayımlamadığı çalışma kopyası gerçek sayfa görüntülerine dönüşür. Örnek yanıt kapsamı, revizyon ve çalışma alanı dosyaları denetlenir. Önizleme kalıcı belge veya yanıt yazmaz.
+- Doğrulama: Formun seçili ikinci sürümü ve belge yöneticisinin çalışma kopyası aynı PDF/raster taşımasından geçti. Yetkisiz çalışma kopyası ve başka çalışma alanının görseli reddedildi. Sekiz odaklı test, 2174 genel test ve altı süre testi geçti.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

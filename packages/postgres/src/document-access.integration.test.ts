@@ -333,7 +333,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
           resolvePermissions: authorization.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }), ...createDocumentRenderRoutes({ kernel, storageAvailable: true }),
-          ...createDocumentTemplateRoutes(kernel), ...createDocumentVerifyRoutes(database), createDocumentDraftPreviewRoute(kernel), createDocumentDraftTemplateOptionsRoute(kernel)] })
+          ...createDocumentTemplateRoutes(kernel), ...createDocumentVerifyRoutes(database), createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel)] })
       const collection = `/api/v1/submissions/${submissionId}/documents`
       const get = (path: string) => app.fetch(new Request(new URL(path, publicUrl), { headers: { cookie } }))
       const readStatus = async (path: string) => v.object({ status: v.string() }).parse(await (await get(path)).json()).status
@@ -537,9 +537,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
         (SELECT count(*) FROM core.submissions WHERE tenant_id = $1) AS responses,
         (SELECT count(*) FROM core.files WHERE tenant_id = $1) AS files`, [tenantId])
       const before = await counts()
-      const preview = (rev: number) => app.fetch(new Request(new URL(`/api/v1/forms/${formId}/draft/print-preview`, publicUrl), {
+      const preview = (rev: number, definition?: Record<string, unknown>) => app.fetch(new Request(new URL(`/api/v1/forms/${formId}/draft/print-preview`, publicUrl), {
         method: 'POST', headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
-        body: JSON.stringify({ rev, sampleValues: { details: { title: 'Örnek değer' }, secret: { title: 'Gizli taslak' } } }),
+        body: JSON.stringify({ rev, definition, sampleValues: { details: { title: 'Örnek değer' }, secret: { title: 'Gizli taslak' } } }),
       }))
       await grantRole(['forms:read'])
       expect((await preview(42)).status).toBe(409)
@@ -558,14 +558,39 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       expect(previewInput.html).not.toContain('Gizli taslak')
       expect(await counts()).toEqual(before)
 
+      const workingCopy = { ...definition, body: [
+        { type: 'text', content: { tr: 'Çalışma kopyası {{ secret.title }}' } },
+        { type: 'field', key: 'details', display: 'labelValue' },
+        { type: 'image', source: { fileId: cover.fileId }, widthMm: 35 },
+        { type: 'image', source: { fileId: otherWorkspace.fileId }, widthMm: 35 },
+      ] }
+      expect((await preview(0, workingCopy)).status).toBe(403)
+      await grantRole(['forms:read', 'documents:manage'])
+      expect((await preview(0, workingCopy)).status).toBe(200)
+      const workingInput = v.object({ html: v.string(), orientation: v.string() }).parse(render.mock.lastCall?.[0])
+      expect(workingInput.orientation).toBe('portrait')
+      expect(workingInput.html).toContain('Çalışma kopyası')
+      expect(workingInput.html).toContain('Örnek (tr) Örnek değer')
+      expect(workingInput.html).toContain(coverPath)
+      expect(workingInput.html).not.toContain('Gizli taslak')
+      expect(workingInput.html).not.toContain(otherWorkspace.fileId)
+      expect(await counts()).toEqual(before)
+
+      await grantRole(['forms:read'])
+      const draftWithDesign = { ...draft, print: { ...draft.print, defaultTemplateId: designedTemplateId } }
+      await pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, draftWithDesign])
+      expect((await preview(0)).status).toBe(200)
+      const selectedInput = v.object({ html: v.string() }).parse(render.mock.lastCall?.[0])
+      expect(selectedInput.html).toContain('Yayımlanmış şablon 2')
+      expect(selectedInput.html).not.toContain('Çalışma kopyası')
+      expect(await counts()).toEqual(before)
+
       const sharedTemplate = newId('dt')
-      const designedTemplate = newId('dt')
       await database.withTenant(tenantId, async tx => {
         await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
-          VALUES ($1,$2,NULL,'Shared auto layout','auto',1), ($3,$2,$4,'Unimplemented layout','designed',1)`,
-        [sharedTemplate, tenantId, designedTemplate, formId])
+          VALUES ($1,$2,NULL,'Shared auto layout','auto',1)`, [sharedTemplate, tenantId])
         await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
-          VALUES ($1,$2,1,'{}'), ($1,$3,1,'{}')`, [tenantId, sharedTemplate, designedTemplate])
+          VALUES ($1,$2,1,'{}')`, [tenantId, sharedTemplate])
       })
       const templatesPath = `/api/v1/forms/${formId}/draft/print-templates`
       const firstOptions = await get(templatesPath + '?limit=1')
@@ -575,10 +600,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       expect(firstOption.items).toHaveLength(1)
       expect(firstOption.nextCursor).toBeTruthy()
       const secondOption = list.parse(await (await get(templatesPath + '?limit=1&cursor=' + firstOption.nextCursor)).json())
-      expect([...firstOption.items, ...secondOption.items]).toEqual(expect.arrayContaining([
+      expect(secondOption.items).toHaveLength(1)
+      expect(secondOption.items[0]?.id).not.toBe(firstOption.items[0]?.id)
+      const options = list.parse(await (await get(templatesPath)).json())
+      expect(options.items).toEqual(expect.arrayContaining([
         { id: sharedTemplate, name: 'Shared auto layout' }, { id: `dt_${formId.slice(4)}`, name: 'Otomatik PDF' },
+        { id: designedTemplateId, name: 'Teslim belgesi' },
       ]))
-      expect(secondOption.nextCursor).toBeNull()
+      expect(options.nextCursor).toBeNull()
       await grantRole(['submissions:read'])
       expect((await get(templatesPath)).status).toBe(403)
     } finally { await stop?.(); await queue.close(); await realKernel.stop(); await rm(directory, { recursive: true, force: true }) }

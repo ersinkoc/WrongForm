@@ -423,7 +423,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           }),
           ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createAiPriceRoutes(database, kernel), ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
-          createDocumentDraftPreviewRoute(kernel), createDocumentDraftTemplateOptionsRoute(kernel),
+          createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentTemplateRoutes(kernel),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
