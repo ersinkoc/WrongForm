@@ -85,8 +85,10 @@ export const draftPrintPreviewInput = v.strictObject({
   locale: localeSchema.exactOptional(),
   sampleValues: formValuesSchema.exactOptional(),
   definition: documentTemplateDefinition.exactOptional(),
+  layout: v.literal('overlay').exactOptional(),
   submissionId: submissionIdSchema.exactOptional(),
-}).refine(input => input.submissionId === undefined || (input.definition !== undefined && input.sampleValues === undefined),
+}).refine(input => input.layout === undefined || input.definition !== undefined, 'Provide a definition for the PDF overlay.')
+  .refine(input => input.submissionId === undefined || (input.definition !== undefined && input.sampleValues === undefined),
   'Use a design definition and choose either a saved response or sample values.')
 export const draftPrintPreviewResult = v.strictObject({
   rev: draftPrintRevision,

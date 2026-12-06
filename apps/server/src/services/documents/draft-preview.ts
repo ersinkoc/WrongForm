@@ -18,7 +18,7 @@ import { buildDesignedPrintInput } from './designed-print.js'
 import { readDocumentTemplate, resolveDocumentDesigner } from './document-template.js'
 import { readManagedTemplate } from './document-template-routes.js'
 import { renderOverlayDocument } from './overlay-print.js'
-import { readPdfSourceRecord } from './overlay-source.js'
+import { readPdfSourceRecord, resolvePdfOverlay } from './overlay-source.js'
 import { loadDocumentAssets, loadDocumentHeaderLogo, readDocumentImages, readDocumentLogo, readDraftDocumentImages } from './print-assets.js'
 import { isDocumentPdf } from './pdf-bytes.js'
 import { documentPrintState, loadDocumentPrintSource } from './print-model.js'
@@ -28,7 +28,7 @@ type PreviewKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' 
 type DocumentProvider = NonNullable<Awaited<ReturnType<typeof resolveDocumentProvider>>>
 type RasterProvider = DocumentProvider & Required<Pick<DocumentProvider, 'rasterize'>>
 type Design = Pick<Extract<Awaited<ReturnType<typeof readDocumentTemplate>>, { kind: 'designed' }>, 'kind' | 'definition' | 'layout' | 'plan'>
-type Overlay = Extract<Awaited<ReturnType<typeof readDocumentTemplate>>, { kind: 'overlay' }>
+type Overlay = Pick<Extract<Awaited<ReturnType<typeof readDocumentTemplate>>, { kind: 'overlay' }>, 'kind' | 'definition' | 'overlay' | 'plan'>
 type DesignSource = Parameters<typeof buildDesignedPrintInput>[2]
 type PreviewRequest = { readonly kind: 'draft'; readonly formId: string; readonly input: DraftPrintPreviewInput }
   | { readonly kind: 'template'; readonly templateId: string; readonly input: DocumentTemplatePreviewInput }
@@ -47,6 +47,7 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
   const withScope = withFormScope(kernel)
   return async (query: PreviewRequest, signal: AbortSignal) => {
     const { locale: requestedLocale, sampleValues = {}, submissionId } = query.input
+    const inlineOverlay = query.kind === 'draft' && query.input.layout === 'overlay'
     if (Buffer.byteLength(JSON.stringify(sampleValues)) > 32_768) {
       throw new WfError('validation.preview_values', 'The sample response is too large')
     }
@@ -79,7 +80,10 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
       const locale = requestedLocale ?? defaultLocale
       if (!locales.includes(locale)) throw new WfError('validation.preview_locale', 'The language is unavailable in this form')
       let template: Design | Overlay | { readonly kind: 'auto' } | undefined
-      if (definition) {
+      if (definition && inlineOverlay) {
+        const overlay = await resolvePdfOverlay(tx, kernel, scope.tenantId)
+        template = { kind: 'overlay', overlay, definition, plan: overlay.plan(definition) }
+      } else if (definition) {
         const layout = await resolveDocumentDesigner(tx, kernel, scope.tenantId)
         if (!layout) throw new WfError('plugin.unavailable', 'The PDF designer is unavailable')
         template = { kind: 'designed', layout, definition, plan: layout.plan(definition) }
@@ -168,7 +172,7 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
     if (prepared.kind === 'overlay') {
       const { template, model, source, selection, file, submission } = prepared
       pdf = await renderOverlayDocument(template, model, source, selection, file, submission, prepared.storage, signal,
-        template.plan.verification ? exampleQrUrl : undefined)
+        { validateSource: inlineOverlay, ...(template.plan.verification && { verificationUrl: exampleQrUrl }) })
     } else {
       if (!provider) throw new WfError('plugin.unavailable', 'PDF preview is unavailable')
       const input = prepared.kind === 'auto' ? await buildAutoPreview(prepared) : await buildPreviewDesign(prepared)

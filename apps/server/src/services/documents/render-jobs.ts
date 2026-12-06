@@ -134,7 +134,8 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
           const output = { id: documentId, submissionId, templateId, templateVersion, fileId }
           if (template.kind === 'overlay') {
             if (!overlayFile) throw new WfError('documents.not_found', 'The PDF source was not found')
-            const result = await renderOverlayDocument(template, updated, source, selection, overlayFile, images, storage, signal, verificationUrl)
+            const result = await renderOverlayDocument(template, updated, source, selection, overlayFile, images, storage, signal,
+              verificationUrl ? { verificationUrl } : undefined)
             return finalizeDocumentBytes(kernel.hooks, result, output, scope)
           }
           if (!provider) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')

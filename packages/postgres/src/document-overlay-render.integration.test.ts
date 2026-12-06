@@ -162,17 +162,36 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
           VALUES ('pdf-chromium','0.1.0','core','{}','installed','overlay-preview-raster')`)
         await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
         const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
+        let expectedPreview = 'Taslak başvuru'
         kernel.registries.pdfRenderers.registerForReload('pdf-chromium', {
           name: 'chromium', configSchema: v.strictObject({}), async render() { return expect.unreachable('Expected direct binary PDF generation') },
           async rasterize(bytes) {
             const text = execFileSync('pdftotext', ['-layout', '-', '-'], { input: bytes, encoding: 'utf8' })
-            expect(text).toContain('Taslak başvuru')
+            expect(text).toContain(expectedPreview)
             return [{ page: 1, widthPt: 595, heightPt: 842, png }]
           },
         })
         const draftProof = await preview(draftPreviewPath, { rev: 0, sampleValues: { name: 'Taslak başvuru' } })
         expect(draftProof.status).toBe(200)
         expect(await draftProof.json()).toMatchObject({ rev: 0, pages: [{ page: 1, png: png.toString('base64') }] })
+        const prepared = { ...definition, acroForm: { mapping: {} }, placements: [{ id: 'preview-expression', page: 0,
+          rect: { xPt: 25, yPt: 300, widthPt: 300, heightPt: 30 }, binding: { kind: 'expr', expr: '"Yayımlanmamış yerleşim"' },
+          align: 'left', fit: 'shrink',
+        }] }
+        expectedPreview = 'Yayımlanmamış yerleşim'
+        expect((await preview(draftPreviewPath, { rev: 0, layout: 'overlay' })).status).toBe(422)
+        const inline = { rev: 0, layout: 'overlay', definition: prepared }
+        expect((await preview(draftPreviewPath, { ...inline, definition: { ...prepared, baseFileId: newId('fil') } })).status).toBe(404)
+        expect((await preview(draftPreviewPath, { ...inline,
+          definition: { ...prepared, pages: [{ index: 0, widthPt: 590, heightPt: 842 }] },
+        })).status).toBe(422)
+        expect((await preview(draftPreviewPath, { ...inline, submissionId: submission, sampleValues: {} })).status).toBe(422)
+        const inlineProof = await preview(draftPreviewPath, { ...inline, submissionId: submission })
+        expect(inlineProof.status).toBe(200)
+        expect(await inlineProof.json()).toMatchObject({ rev: 0, pages: [{ page: 1, png: png.toString('base64') }] })
+        expect(await pool.query('SELECT version FROM core.document_template_versions WHERE tenant_id = $1 AND template_id = $2 ORDER BY version',
+          [tenantId, template])).toEqual([{ version: 1 }, { version: 2 }])
+
         expect(await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])).toEqual([{ id: original }])
         const changed = await queue('overlay-changed')
         await pool.query("UPDATE core.files SET sha256 = repeat('0',64) WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
