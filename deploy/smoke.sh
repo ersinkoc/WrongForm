@@ -73,6 +73,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["notify-sms-twilio", ["network:api.twilio.com"]],
     ["notify-smtp", []],
     ["pdf-chromium", []],
+    ["pdf-designer", []],
     ["storage-azure", []],
     ["storage-local", []],
     ["storage-s3", []],

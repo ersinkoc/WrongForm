@@ -26,6 +26,7 @@
     "@wrongform/plugin-notify-sms-twilio": "workspace:*",
     "@wrongform/plugin-notify-smtp": "workspace:*",
     "@wrongform/plugin-pdf-chromium": "workspace:*",
+    "@wrongform/plugin-pdf-designer": "workspace:*",
     "@wrongform/plugin-storage-azure": "workspace:*",
     "@wrongform/plugin-storage-local": "workspace:*",
     "@wrongform/plugin-storage-s3": "workspace:*",

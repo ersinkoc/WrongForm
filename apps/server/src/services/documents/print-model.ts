@@ -7,7 +7,7 @@ import { respondentLinkContextSchema, respondentVerifiedSchema } from '../../api
 import { submissionSummarySchema } from '../../api/schemas/submissions.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { enabledFields, enabledLocaleFieldData } from '../builder-catalog/contributions.js'
-import { createSubmissionEngine, pinnedSubmissionPlugins } from '../submissions/submission-engine.js'
+import { createSubmissionEngine, pinnedSubmissionPlugins, submissionFunctions } from '../submissions/submission-engine.js'
 
 const summary = submissionSummarySchema.shape
 const printSource = v.strictObject({
@@ -54,8 +54,9 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
   const enabled = await pinnedSubmissionPlugins(tx, { form, link: { tenantId } }, kernel)
   const fieldData = enabledLocaleFieldData(kernel.registries, enabled)
   const createdAt = row.createdAt.toISOString()
+  const submission = { number: String(row.number), status: row.status, tags: row.tags, createdAt }
   const engine = createSubmissionEngine({ form, session, verified: row.verified }, kernel.registries, enabled, row.tenantSettings.timezone, row.values,
-    { number: String(row.number), status: row.status, tags: row.tags, createdAt }, fieldData)
+    submission, fieldData)
   const state = documentPrintState(engine, mode)
   const label = statuses.find(status => status.key === row.status)?.label
   const { paper, orientation, marginsMm, showEmpty } = schema.print
@@ -64,7 +65,9 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
     submission: { id: row.id, number: row.number, status: row.status, statusLabel: (label && resolveText(label, locale, defaultLocale)) || row.status, createdAt },
     schema, values: row.values, state, fieldData, options: { paper, orientation, marginsMm, showEmpty },
   }
-  return { model, fieldDefinitions: enabledFields(kernel.registries, enabled), publication: { formId: row.formId, versionId: row.versionId, workspaceId } }
+  return { model, functions: submissionFunctions(kernel.registries, enabled),
+    context: { now: session.nowAnchor.toISOString(), submission, form: { id: row.formId, title: form.title, version: row.version, locale } },
+    fieldDefinitions: enabledFields(kernel.registries, enabled), publication: { formId: row.formId, versionId: row.versionId, workspaceId } }
 }
 
 export function documentPrintState(engine: ReturnType<typeof createSubmissionEngine>, mode: FormSchema['settings']['mode']): PrintModel['state'] {

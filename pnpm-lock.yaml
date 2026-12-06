@@ -555,6 +555,9 @@ importers:
       '@wrongform/plugin-pdf-chromium':
         specifier: workspace:*
         version: link:../plugins/pdf-chromium
+      '@wrongform/plugin-pdf-designer':
+        specifier: workspace:*
+        version: link:../plugins/pdf-designer
       '@wrongform/plugin-storage-azure':
         specifier: workspace:*
         version: link:../plugins/storage-azure

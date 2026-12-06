@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, parsePluginManifest, runCoreMigrations, ServiceRegistry } from '@wrongform/kernel'
 import { createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
   createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentRenderWorker, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -337,7 +337,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const collection = `/api/v1/submissions/${submissionId}/documents`
       const get = (path: string) => app.fetch(new Request(new URL(path, publicUrl), { headers: { cookie } }))
       const readStatus = async (path: string) => v.object({ status: v.string() }).parse(await (await get(path)).json()).status
-      const post = (key: string, path = collection) => app.fetch(new Request(new URL(path, publicUrl), { method: 'POST', body: '{}', headers: {
+      const post = (key: string, path = collection, body: object = {}) => app.fetch(new Request(new URL(path, publicUrl), { method: 'POST', body: JSON.stringify(body), headers: {
         cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json', 'idempotency-key': key,
       } }))
       const grantRole = (permissions: string[]) => pool.query('UPDATE core.roles SET permissions = $3::text[] WHERE tenant_id = $1 AND id = $2',
@@ -445,6 +445,56 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const code = v.string().parse(registered?.verify_code)
       const verified = await app.fetch(new Request('https://published.example.test/api/public/v1/verify/' + code))
       expect(await verified.json()).toMatchObject({ sha256: expectedHash, submissionNumber: 2, status: 'valid' })
+
+      const designerPackage = new URL('../../../plugins/pdf-designer/dist/', import.meta.url)
+      const designerManifest = parsePluginManifest(JSON.parse(await readFile(new URL('plugin.json', designerPackage), 'utf8')))
+      const bundle: unknown = await import(/* @vite-ignore */ new URL('server.js', designerPackage).href)
+      const setup = v.object({ default: v.custom<(context: object) => void | Promise<void>>(value => typeof value === 'function') }).parse(bundle).default
+      const designer = createServerContext(designerManifest, kernel.registries, new ServiceRegistry(), { reloading: true })
+      await setup(designer.context)
+      designer.seal()
+      candidates.set('pdf-designer', 'fixture-designer')
+      await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+        VALUES ('pdf-designer','0.1.0','core','{}','installed','fixture-designer')`)
+      await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-designer',true)", [tenantId])
+      const designedTemplateId = newId('dt')
+      const definition = {
+        paper: 'A4', orientation: 'portrait', marginsMm: { top: 16, right: 16, bottom: 30, left: 16 },
+        styles: { fontFamily: 'sans', baseSizePt: 11, textColor: '#182038', accentColor: '#2743CE', lineHeight: 1.4 },
+        header: [], footer: [{ type: 'qr', content: 'verify', sizeMm: 25 }],
+        body: [
+          { type: 'text', content: { tr: 'Yayımlanmış şablon 1 · {{ details.privateMetadata }}{{ secret.title }}' } },
+          { type: 'field', key: 'details', display: 'labelValue' },
+          { type: 'image', source: { fileId: cover.fileId }, widthMm: 35 },
+          { type: 'image', source: { fileId: nextVersion.fileId }, widthMm: 35 },
+          { type: 'image', source: { fieldKey: 'sensitive_attachment' }, widthMm: 35 },
+        ],
+      }
+      await database.withTenant(tenantId, async tx => {
+        await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
+          VALUES ($1,$2,$3,'Teslim belgesi','designed',1)`, [designedTemplateId, tenantId, formId])
+        await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
+          VALUES ($1,$2,1,$3), ($1,$2,2,$4)`, [tenantId, designedTemplateId, definition,
+          { ...definition, body: [{ type: 'text', content: { tr: 'Yayımlanmış şablon 2' } }] }])
+      })
+      const designedResponse = await post('designed-v1', collection, { templateId: designedTemplateId })
+      expect(designedResponse.status).toBe(202)
+      const designedJob = v.object({ id: v.string() }).parse(await designedResponse.json())
+      await pool.query('UPDATE core.document_templates SET current_version = 2 WHERE tenant_id = $1 AND id = $2', [tenantId, designedTemplateId])
+      await dispatch(designedJob.id)
+      await expect.poll(() => readStatus(`/api/v1/document-jobs/${designedJob.id}`), { timeout: 6000 }).toBe('ready')
+      const design = v.object({ html: v.string(), footerHtml: v.string() }).parse(render.mock.lastCall?.[0])
+      expect(design.html).toContain('Yayımlanmış şablon 1')
+      expect(design.html).toContain('Başvuru (tr) &lt;Tasarım&gt;')
+      expect(design.html).toContain(coverPath)
+      expect(design.footerHtml).toContain('<svg class="print-qr"')
+      expect(design.html).not.toMatch(/Yayımlanmış şablon 2|Dahili işaret|Gizli yanıt|Gizli imza/u)
+      expect(design.html).not.toContain(nextVersion.fileId)
+      const [storedDesign] = await pool.query('SELECT template_version, verify_code FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, designedJob.id])
+      expect(storedDesign?.template_version).toBe(1)
+      const designedCode = v.string().parse(storedDesign?.verify_code)
+      const designedVerify = await app.fetch(new Request('https://published.example.test/api/public/v1/verify/' + designedCode))
+      expect(await designedVerify.json()).toMatchObject({ sha256: expectedHash, submissionNumber: 1, status: 'valid' })
 
       const draft = { ...base, pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02'] }], nodes: {
         nd_01: { id: 'nd_01', kind: 'field', type: 'fixture-print/details', typeVersion: 1, props: { prefix: 'Örnek' },

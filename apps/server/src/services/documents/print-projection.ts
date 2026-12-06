@@ -4,6 +4,7 @@ import { resolveText } from '@wrongform/kernel'
 import type { PrintModel } from '@wrongform/kernel'
 import { formatPrintFieldText } from '@wrongform/renderer/print'
 import type { PrintNode, PrintSelection } from '@wrongform/renderer/print'
+import { engineFields } from '../builder-catalog/contributions.js'
 import { createDocumentPrintFormatters, selectDocumentPrintContent } from './automatic-print.js'
 
 type PrintField = Extract<PrintNode, { kind: 'field' }>
@@ -15,11 +16,13 @@ const printValue = v.json<ExprValue>()
 interface ProjectedField {
   readonly label: string
   readonly value: PrintValue
+  readonly type: PrintField['node']['type']
   readonly files: PrintField['files']
 }
 
 export function projectDocumentPrintScope(model: PrintModel, fieldDefinitions: FieldDefinitions,
   selection: PrintSelection = selectDocumentPrintContent(model, fieldDefinitions)) {
+  const valueSchemas = engineFields(fieldDefinitions)
   const rowFields = new WeakMap<object, Map<string, ProjectedField>>()
   const label = (text?: PrintField['node']['label']) => text ? resolveText(text, model.form.locale, model.schema.settings.defaultLocale) : ''
   const { readFieldPrint, readFieldCells } = createDocumentPrintFormatters(model, fieldDefinitions)
@@ -37,15 +40,20 @@ export function projectDocumentPrintScope(model: PrintModel, fieldDefinitions: F
             values.set(entry.node.key, entry.rows.map(row => project(row.children).record))
             break
           case 'field': {
-            const files = entry.node.logic?.value === undefined ? entry.files : []
-            const formatted = files.length ? undefined : readFieldPrint(entry.node, entry.value, entry.options)
-            if (formatted === null) break
-            const parsed = printValue.safeParse(entry.value ?? null)
+            const { node } = entry
+            const fieldSchema = valueSchemas.get(node.type)
+            const validated = entry.value == null || fieldSchema?.version !== node.typeVersion
+              ? undefined : fieldSchema.valueSchema?.(node.props).safeParse(entry.value)
+            if (validated?.success === false) break
+            const parsed = printValue.safeParse(validated?.success ? validated.data : entry.value ?? null)
             if (!parsed.success) break
-            const value = formatted ?? formatPrintFieldText(entry, label, readFieldCells)
+            const files = node.logic?.value === undefined ? entry.files : []
+            const formatted = files.length ? undefined : readFieldPrint(node, parsed.data, entry.options)
+            if (formatted === null) break
+            const value = formatted ?? formatPrintFieldText({ ...entry, value: parsed.data }, label, readFieldCells)
             values.set(entry.node.key, parsed.data)
             if (value !== '' || model.options.showEmpty) fields.set(entry.node.key, {
-              label: label(entry.node.print?.label) || label(entry.node.label) || entry.node.key, value, files,
+              label: label(entry.node.print?.label) || label(entry.node.label) || entry.node.key, value, type: entry.node.type, files,
             })
             break
           }

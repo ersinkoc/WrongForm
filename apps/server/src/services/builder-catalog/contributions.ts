@@ -64,7 +64,7 @@ const runtimeField = v.object({
   validate: v.custom<NonNullable<EngineFieldDefinition['validate']>>(value => typeof value === 'function').exactOptional(),
 })
 
-export function engineFields(fields: ReturnType<typeof enabledFields>): ReadonlyMap<string, EngineFieldDefinition> {
+export function engineFields(fields: Readonly<ReturnType<typeof enabledFields>>): ReadonlyMap<string, EngineFieldDefinition> {
   return new Map(fields.map(({ entry, kind, version, propsSchema }) => {
     const declared = 'exprType' in entry ? entry.exprType : undefined
     const exprType = typeof declared === 'function'

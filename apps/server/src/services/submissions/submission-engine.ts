@@ -38,7 +38,7 @@ export async function pinnedSubmissionPlugins(tx: SqlExecutor, { link, form }: S
   return enabled
 }
 
-function submissionRegistry(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>, fieldData?: FieldData): EngineRegistry {
+export function submissionFunctions(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>) {
   const functions = new Map<string, ExprFunctionDef>()
   for (const [name, { entry, signature }] of enabledFunctions(registries, enabled)) {
     const definition = runtimeFunction.safeParse(entry)
@@ -46,6 +46,11 @@ function submissionRegistry(registries: WrongformKernel['registries'], enabled: 
     const { impl, lazy, lazyRest } = definition.data
     functions.set(name, { name, signature, impl, ...(lazy && { lazy }), ...(lazyRest !== undefined && { lazyRest }) })
   }
+  return functions
+}
+
+function submissionRegistry(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>, fieldData?: FieldData): EngineRegistry {
+  const functions = submissionFunctions(registries, enabled)
   const validators = new Map<string, EngineValidator>()
   const remoteValidators = new Set<string>()
   for (const [id, { entry, kind, paramsSchema, scope, expressions }] of enabledValidators(registries, enabled)) {

@@ -14,12 +14,12 @@ interface DocumentHookScope {
   readonly requestId: string
 }
 
-export async function prepareDocumentModel(hooks: WrongformKernel['hooks'], model: PrintModel, template: { readonly id: string; readonly version: number },
+export async function prepareDocumentModel(hooks: WrongformKernel['hooks'], model: PrintModel, template: { readonly id: string; readonly version: number; readonly kind?: 'auto' | 'designed' },
   scope: DocumentHookScope) {
   const { id, number, status, createdAt } = model.submission
   const original = { options: model.options }
   const result = await hooks.run('document.beforeRender', {
-    submission: { id, number, status, createdAt }, template: { ...template, kind: 'auto' }, model: original,
+    submission: { id, number, status, createdAt }, template: { ...template, kind: template.kind ?? 'auto' }, model: original,
   }, scope)
   if (result.model === original) return model
   const updated = presentation.safeParse(result.model)

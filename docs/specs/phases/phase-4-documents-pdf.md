@@ -53,7 +53,7 @@ Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitle
 
 | Uç | Girdi | Çıktı |
 | --- | --- | --- |
-| `POST /pdf` | `{ html, assets: Record<path, base64>, paper, orientation, marginsMm, headerHtml?, footerHtml?, metadataAt?, timeoutMs }` | `application/pdf` |
+| `POST /pdf` | `{ html, assets: Record<path, base64>, paper, orientation, marginsMm, headerHtml?, firstPageHeaderHtml?, footerHtml?, metadataAt?, timeoutMs }` | `application/pdf` |
 | `POST /rasterize` | `{ pdf: base64, pages?: number[], dpi: 72-200 }` | `{ pages: Array<{ page, png: base64, widthPt, heightPt }> }` |
 | `GET /healthz` | — | |
 
@@ -70,7 +70,7 @@ Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitle
 interface PdfRendererDef {
   name: string                             // 'chromium'
   configSchema: VldSchema<unknown>          // Sağlayıcının iş ayarları
-  render(input: { html: string; assets: Record<string, Uint8Array>; paper: string; orientation: string; marginsMm: Margins; headerHtml?: string; footerHtml?: string; metadataAt?: string }, cfg: unknown): Promise<Uint8Array>
+  render(input: { html: string; assets: Record<string, Uint8Array>; paper: string; orientation: string; marginsMm: Margins; headerHtml?: string; firstPageHeaderHtml?: string; footerHtml?: string; metadataAt?: string }, cfg: unknown): Promise<Uint8Array>
   rasterize?(pdf: Uint8Array, opts: { pages?: number[]; dpi: number }, cfg: unknown): Promise<Array<{ page: number; png: Uint8Array; widthPt: number; heightPt: number }>>
 }
 ```
@@ -131,6 +131,7 @@ type Block =
 - Koşullarda açılan ve repeat satırlarında basılan eklenti öğeleri sırayla HTML üretir. Çözümleyiciye tam öğe adı, props ve satırın basılabilir kapsamı verilir. Etkin olmayan öğe belgeyi başarılı saydırmaz. Bkz. [ADR 0516](../../adr/0516-designed-template-element-rendering.md).
 - Tasarlanmış belgenin alan ve WFX girdisi, yanıtın yayımlanmış kurallarıyla oluşturulan basılabilir alan ağacından türetilir. İç içe satırlarda yalnız o satırın basılabilir alt alanları bulunur. Otomatik PDF alan biçimlendirmesi, tasarlanmış yerleşimce de kullanılır. Bkz. [ADR 0517](../../adr/0517-designed-print-projection.md).
 - Sunucudaki `pdfLayouts` kaydı tasarlanmış şablonun tanım şeması, istenen yerel varlık planı ve çevrimdışı HTML üretimini sağlar. Dosya yetkileri, baskı kapsamı ve Chromium taşıması sunucuya aittir. Bkz. [ADR 0518](../../adr/0518-pdf-layout-contribution.md).
+- Yanıt belgesi işi en başta seçilen şablon sürümünü yükler. Tasarlanmış sürümde HTML, işin kuruluşunda etkin yerleşim eklentisinden alınır. Dosyalar özgün form yayınına, yanıta veya atanmış temaya göre denetlenir. Bkz. [ADR 0519](../../adr/0519-designed-pdf-job.md).
 - Şablon versiyonlanır (`document_template_versions`); belge hangi versiyonla üretildiğini saklar.
 - `TextStyle` isteğe bağlı `bold`, `italic`, `sizePt` (6–72) ve `color` (`#RRGGBB`) değerleri taşır. Şablon stilleri RGB renk, 6–72 punto temel yazı boyutu ve 0,8–3 satır aralığı kullanır. İç içe bloklar sekiz katı ve toplam 400 bloğu aşamaz. Sütun ve tablo yüzdeliklerinin toplamı 100'dür. Bkz. [ADR 0509](../../adr/0509-designed-template-validation.md).
 
@@ -506,12 +507,13 @@ type Binding =
 - Doğrulama: PostgreSQL formun ortak ve yerel otomatik şablonlarını iki sayfada verdi. Erişimi olmayan kullanıcı reddedildi. Chromium şablon seçimini, varsayılana dönüşü ve bayrakların form sırasını doğruladı. `pnpm verify --maxWorkers=2` ile 2155 genel test ve altı süre testi geçti.
 
 ### P4-T06 — Tasarlanmış şablon modeli ve HTML üretimi
-- [ ] Durum
-- Bağımlılık: P4-T03, P4-T06j
+- [x] Durum
+- Bağımlılık: P4-T03, P4-T06k
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/{model,evaluate,html}.ts`, `pdfElements` registry'si
 - İş: `DesignedTemplate` vld şeması, blok değerlendirme (engine), HTML üretimi, eklenti elemanları.
 - Kabul kriterleri: Her blok tipi için referans PDF; `conditional` ve `repeat` engine sonuçlarıyla tutarlı.
+- Doğrulama: Standart ve ad alanlı blokların Chromium referansları, medya/QR doğrulaması, RTL kenar bantları ve PostgreSQL belge işi geçti.
 
 ### P4-T06a — Tasarlanmış PDF şablon modelini doğrula
 - [x] Durum
@@ -592,6 +594,14 @@ type Binding =
 - Dosyalar: `packages/plugin-sdk/src/*`, `packages/kernel/src/{plugins,registry}/*`, `plugins/pdf-designer/*`, eklenti paketi provaları
 - Kabul kriterleri: Tanım, dosya planı ve HTML üretimi tipli bir eklenti kaydından çözülür. Geçersiz tanım ve plan çıktısı reddedilir. Paketlenmiş pdf-designer, örnek şablonu yetkili baskı değerleriyle yükler ve HTML üretir.
 - Doğrulama: `pdf-designer` dağıtımı derlendi ve eklenti uygunluk denetimini geçti. Etkin kuruluşta örnek tasarım bilgisi hazırlandı ve HTML üretildi. 18 odaklı test, `pnpm sdk:api:check`, 2172 genel test ve altı süre testi geçti.
+
+### P4-T06k — Yanıt belgesi işinde seçilen tasarlanmış şablonu üret
+- [x] Durum
+- Bağımlılık: P4-T06j
+- Referans: §2.1, §2.4, §2.7–2.8, `07 §4.7`, ADR 0519
+- Dosyalar: `apps/server/src/services/documents/*`, PDF eklenti kurulum kayıtları ve PostgreSQL belge provaları
+- Kabul kriterleri: Tasarlanmış şablon API üzerinden seçilir ve kuyruktaki kesin sürümle üretilir. Başka kuruluşun şablonu ve desteklenmeyen tür reddedilir. Basılabilir alanlar, doğrulanmış yerel varlıklar ve etkin PDF öğeleri kullanılır. Doğrulama QR'ı üretilen belgenin kaydına açılır.
+- Doğrulama: PostgreSQL işinde kuyrukta seçilen birinci sürüm, ikinci sürüm etkinleştikten sonra basıldı. Özgün yayın görseli, doğrulama kaydı ve gizli alanların elenmesi doğrulandı. İki PostgreSQL testi, 2172 genel test ve altı süre testi geçti.
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum

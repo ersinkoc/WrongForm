@@ -7,13 +7,13 @@ import type { HttpRoute } from '../../http/route.js'
 import { privateFileHeaders } from '../files/private-file-links.js'
 import { withFormScope } from '../forms/form-access.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
+import { readDocumentTemplate } from './document-template.js'
 import { requireDocumentSource, resolveDocumentProvider } from './render-jobs.js'
 
 const renderInput = v.strictObject({ templateId: documentTemplateIdSchema.exactOptional() })
-const selectedTemplate = v.strictObject({ id: documentTemplateIdSchema, kind: v.enum(['auto', 'designed', 'overlay']), version: v.number().int().positive() })
 const renderStatus = documentRenderStatusSchema.extend({ submissionId: submissionIdSchema })
 
-async function chooseTemplate(tx: SqlExecutor, tenantId: string, formId: string, preferred: string | null, formLocale: string | null) {
+async function chooseTemplate(tx: SqlExecutor, kernel: Parameters<typeof readDocumentTemplate>[1], tenantId: string, formId: string, preferred: string | null, formLocale: string | null) {
   const id = preferred ?? `dt_${formId.slice(4)}`
   if (!preferred) {
     const name = formLocale?.split('-')[0] === 'tr' ? 'Otomatik PDF' : 'Automatic PDF'
@@ -22,12 +22,7 @@ async function chooseTemplate(tx: SqlExecutor, tenantId: string, formId: string,
     if (inserted) await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
       VALUES ($1,$2,1,'{}')`, [tenantId, id])
   }
-  const [stored] = await tx.query(`SELECT id, kind, current_version AS version FROM core.document_templates
-    WHERE tenant_id = $1 AND id = $2 AND (form_id IS NULL OR form_id = $3)`, [tenantId, id, formId])
-  if (!stored) throw new WfError('documents.not_found', 'The document template was not found')
-  const template = selectedTemplate.parse(stored)
-  if (template.kind !== 'auto') throw new WfError('validation.document_template', 'This template requires a different document renderer')
-  return template
+  return readDocumentTemplate(tx, kernel, tenantId, formId, id)
 }
 
 export function createDocumentRenderRoutes({ kernel, storageAvailable }: {
@@ -36,7 +31,7 @@ export function createDocumentRenderRoutes({ kernel, storageAvailable }: {
 }): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   return [jsonBodyRoute({
-    path: '/api/v1/submissions/{id}/documents', method: 'post', operationId: 'generateSubmissionDocument', summary: 'Queue an automatic PDF for the response',
+    path: '/api/v1/submissions/{id}/documents', method: 'post', operationId: 'generateSubmissionDocument', summary: 'Queue a PDF for the response',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, idempotencyKey],
     body: renderInput, maxBodyBytes: 1024,
     rateLimit: (_request, { tenantId, actor }) => tenantId && actor
@@ -50,7 +45,7 @@ export function createDocumentRenderRoutes({ kernel, storageAvailable }: {
       return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'document.create' }, request.headers.get('idempotency-key'),
         [id, input.templateId ?? null], documentRenderAcceptedSchema, async () => {
           if (!storageAvailable || !await resolveDocumentProvider(tx, kernel, tenantId)) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
-          const template = await chooseTemplate(tx, tenantId, source.formId, input.templateId ?? source.defaultTemplateId, source.formLocale)
+          const template = await chooseTemplate(tx, kernel, tenantId, source.formId, input.templateId ?? source.defaultTemplateId, source.formLocale)
           const documentId = newId('doc')
           const fileId = newId('fil')
           await tx.query(`INSERT INTO core.document_render_jobs (id, tenant_id, submission_id, workspace_id, revision, template_id,

@@ -12,7 +12,9 @@ import { submissionRevisionSchema } from '../submissions/metadata.js'
 import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
 import { currentTenantPermissions } from '../tenancy/tenant-management.js'
 import { buildAutomaticPrintInput, resolveDocumentDisplayBlocks, selectDocumentPrintContent } from './automatic-print.js'
-import { loadDocumentAssets, readDocumentImages, readPublishedDocumentImages } from './print-assets.js'
+import { buildDesignedPrintInput } from './designed-print.js'
+import { readDocumentTemplate } from './document-template.js'
+import { loadDocumentAssets, readDocumentImages, readDocumentLogo, readPublishedDocumentImages } from './print-assets.js'
 import { loadDocumentPrintSource } from './print-model.js'
 import { publishDocumentOutput } from './publish-output.js'
 import { finalizeDocumentBytes, prepareDocumentModel } from './render-hooks.js'
@@ -79,7 +81,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
   const outbox = kernel.events.outbox
   const baseUrl = new URL(publicUrl)
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Documents require a transactional outbox')
-  const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found', 'hook.invalid_result'])
+  const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found', 'hook.invalid_result', 'validation.document_template'])
   const fail = ({ tenantId, documentId }: Job) => database.withTenant(tenantId, tx => tx.query(`UPDATE core.document_render_jobs
     SET status = 'failed', completed_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2 AND status = 'queued'`, [tenantId, documentId]))
   return {
@@ -101,29 +103,40 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
           const source = await loadDocumentPrintSource(tx, kernel, { ...record, tenantId })
           const selection = selectDocumentPrintContent(source.model, source.fieldDefinitions)
           const images = await readDocumentImages(tx, tenantId, record.submissionId, selection)
-          const verificationOrigin = source.model.schema.print.showQr ? await resolveInstallationPublicUrl(tx, baseUrl) : undefined
-          return { record, scope, provider, selection, images, verificationOrigin, ...source }
+          const template = await readDocumentTemplate(tx, kernel, tenantId, source.publication.formId, record.templateId, record.templateVersion)
+          const plannedVerification = template.kind === 'designed' ? template.plan.verification : source.model.schema.print.showQr
+          const verificationOrigin = plannedVerification ? await resolveInstallationPublicUrl(tx, baseUrl) : undefined
+          const enabled = template.kind === 'designed' ? [...(await effectivePluginInstallations(tx, tenantId))]
+            .flatMap(([id, installed]) => kernel.isCurrentPlugin?.(id, installed.candidate) ? [id] : []) : []
+          const logo = template.kind === 'designed' && template.plan.tenantLogo
+            ? await readDocumentLogo(tx, tenantId, source.publication.formId) : undefined
+          return { record, scope, provider, selection, images, verificationOrigin, template, enabled, logo, source }
         })
         if (!prepared || !storage) return
-        const { record, scope, model, provider, fieldDefinitions, selection, images, publication, verificationOrigin } = prepared
+        const { record, scope, provider, selection, images, verificationOrigin, template, enabled, logo, source } = prepared
+        const { model, fieldDefinitions, publication } = source
         const verification = verificationOrigin ? createDocumentVerificationCode() : undefined
         const verificationUrl = verification ? new URL('/v/' + verification, verificationOrigin).href : undefined
         const bytes = await kernel.requests.run(scope, async () => {
           const { submissionId, templateId, templateVersion, fileId } = record
-          const updated = await prepareDocumentModel(kernel.hooks, model, { id: templateId, version: templateVersion }, scope)
+          const updated = await prepareDocumentModel(kernel.hooks, model, { id: templateId, version: templateVersion, kind: template.kind }, scope)
           signal.throwIfAborted()
-          const displayBlocks = resolveDocumentDisplayBlocks(updated, selection, fieldDefinitions)
-          const mediaIds = [...displayBlocks.values()].flatMap(block => block.kind === 'image' ? [block.fileId] : [])
+          const displayBlocks = template.kind === 'auto' ? resolveDocumentDisplayBlocks(updated, selection, fieldDefinitions) : undefined
+          const mediaIds = template.kind === 'designed' ? template.plan.publishedFileIds
+            : [...(displayBlocks?.values() ?? [])].flatMap(block => block.kind === 'image' ? [block.fileId] : [])
           const published = mediaIds.length ? await database.withTenant(tenantId, tx => readPublishedDocumentImages(tx, tenantId, publication, mediaIds)) : []
-          const { paths, assets } = await loadDocumentAssets([...published, ...images], storage, signal)
+          const loaded = await loadDocumentAssets([...(logo ? [logo] : []), ...published, ...images], storage, signal)
           function pathsFor(records: readonly { readonly fileId: string }[]) {
             return new Map(records.flatMap(({ fileId }) => {
-              const path = paths.get(fileId)
+              const path = loaded.paths.get(fileId)
               return path ? [[fileId, path] as const] : []
             }))
           }
-          const input = buildAutomaticPrintInput(updated, fieldDefinitions, { selection, displayBlocks, assets,
-            paths: pathsFor(images), publishedPaths: pathsFor(published) }, verificationUrl)
+          const input = template.kind === 'designed'
+            ? await buildDesignedPrintInput(template, updated, source, selection, kernel.registries, enabled,
+              { loaded, published, submission: images, ...(logo && { logo }) }, signal, verificationUrl)
+            : buildAutomaticPrintInput(updated, fieldDefinitions, { selection, ...(displayBlocks && { displayBlocks }), assets: loaded.assets,
+              paths: pathsFor(images), publishedPaths: pathsFor(published) }, verificationUrl)
           const rendered = await provider.render(input, provider.configSchema.parse({}), signal)
           signal.throwIfAborted()
           return finalizeDocumentBytes(kernel.hooks, rendered, { id: documentId, submissionId, templateId, templateVersion, fileId }, scope)
