@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { nodesInScope } from '@wrongform/builder-core'
 import { documentPdfSourceDetailsSchema, documentPdfSourceSchema, documentPdfSourcesSchema } from '@wrongform/builder-core/query'
 import type { DocumentPdfSource } from '@wrongform/builder-core/query'
-import { resolveText } from '@wrongform/kernel'
+import { resolveText, WfError } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonResponse } from '../../http/json.js'
@@ -18,9 +18,13 @@ import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { inspectPdfSource, overlaySourceFilter, readPdfSourceBytes, readPdfSourceRecord, readPdfSourceUpload, resolvePdfOverlay } from './overlay-source.js'
 import type { OverlaySourceCandidate } from './overlay-source.js'
+import { createOverlayPageRasterizer } from './overlay-source-page.js'
+import { resolveDocumentProvider } from './render-jobs.js'
 
 const path = '/api/v1/forms/{id}/draft/pdf-sources' as const
 const collection = 'pdf-sources'
+const pageParameter = v.string().regex(/^(?:[0-9]|[1-4][0-9])$/u)
+const fileParameter: HttpParameter = { in: 'path', name: 'fileId', required: true, schema: respondentFileIdSchema }
 const formParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: formIdSchema }
 const storedRow = documentPdfSourceSchema.omit('fileId').extend({ id: respondentFileIdSchema })
 type OverlayKernel = Pick<WrongformKernel, 'events' | 'requests' | 'hooks' | 'registries' | 'isCurrentPlugin'>
@@ -31,6 +35,7 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles }: {
   readonly scanFiles: boolean
 }): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
+  const renderPage = createOverlayPageRasterizer(storage)
   return [{
     path, method: 'get', operationId: 'listPdfOverlaySources', summary: 'List private PDF sources for the form', authentication: 'required',
     parameters: [formParameter, ...paging], responses: { 200: { description: 'PDF sources', schema: documentPdfSourcesSchema } },
@@ -76,7 +81,7 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles }: {
     },
   }, {
     path: `${path}/{fileId}`, method: 'get', operationId: 'inspectPdfOverlaySource', summary: 'Inspect the authorized PDF source', authentication: 'required',
-    parameters: [formParameter, { in: 'path', name: 'fileId', required: true, schema: respondentFileIdSchema }],
+    parameters: [formParameter, fileParameter],
     responses: { 200: { description: 'PDF source with inspection when clean', schema: documentPdfSourceDetailsSchema } },
     async handler({ request, params }) {
       const formId = formIdSchema.parse(params.id)
@@ -101,6 +106,29 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles }: {
       const inspection = file.status === 'clean'
         ? await inspectPdfSource(provider, await readPdfSourceBytes(storage, file, request.signal), candidates, request.signal) : null
       return jsonResponse(documentPdfSourceDetailsSchema.parse({ ...metadata, inspection }), 200, privateFileHeaders)
+    },
+  }, {
+    path: `${path}/{fileId}/pages/{page}`, method: 'get', operationId: 'previewPdfOverlayPage', summary: 'Rasterize an authorized PDF source page',
+    authentication: 'required', parameters: [formParameter, fileParameter, { in: 'path', name: 'page', required: true, schema: pageParameter }],
+    responses: { 200: { description: 'Private source page PNG', contentType: 'image/png' } },
+    rateLimit: (_request, { tenantId, actor }) => tenantId && actor
+      ? { namespace: 'document-preview', subject: tenantId + ':' + actor.id, limit: 60, windowMs: 300_000 } : null,
+    async handler({ request, params }) {
+      const formId = formIdSchema.parse(params.id)
+      const fileId = respondentFileIdSchema.parse(params.fileId)
+      const page = Number(pageParameter.parse(params.page))
+      const prepared = await withScope(async (tx, scope) => {
+        const { tenantId } = scope
+        const { workspaceId } = await loadForm(tx, scope, formId, 'forms:read')
+        requireFormPermission(scope, 'documents:manage', workspaceId)
+        const file = await readPdfSourceRecord(tx, tenantId, formId, fileId)
+        const overlay = await resolvePdfOverlay(tx, kernel, tenantId)
+        const renderer = await resolveDocumentProvider(tx, kernel, tenantId)
+        if (!renderer?.rasterize) throw new WfError('plugin.unavailable', 'The PDF preview is unavailable')
+        return { tenantId, file, overlay, renderer, rasterize: renderer.rasterize }
+      })
+      const png = await renderPage({ ...prepared, formId, page, signal: request.signal })
+      return new Response(new Uint8Array(png), { headers: { ...privateFileHeaders, 'Content-Type': 'image/png' } })
     },
   }]
 }

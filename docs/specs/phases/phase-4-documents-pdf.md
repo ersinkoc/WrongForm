@@ -202,6 +202,7 @@ type Binding =
 - Eklenti kaydı: Kaynak inceleme, doğrulanmış varlık planı ve ikili PDF üretimi sunucu SDK'sındaki `pdfOverlays` katkısıyla çağrılır. Bkz. [ADR 0542](../../adr/0542-pdf-overlay-provider-registration.md).
 - Özel kaynak: PDF aynı formun özel deposuna kabul edilir. Yönetici kaynak durumunu görür. Sayfa ve AcroForm bilgisi yalnız temiz ve özeti eşleşen kaynaktan çıkarılır. Bkz. [ADR 0544](../../adr/0544-private-pdf-overlay-source-files.md).
 - Önizleme geometrisi: Yalnız seçilen kaynak sayfa, görünür alanı ve fiziksel birimiyle yeni PDF sayfasına aktarılır. Böylece raster ile yerleşim koordinatları aynı ölçüde kalır. Bkz. [ADR 0546](../../adr/0546-overlay-preview-normalization.md).
+- Önizleme ucu: İstenen sayfa özel PNG olarak 120 DPI ile verilir. Form ve kuruluş izni her erişimde doğrulanır. Görünüm akışı bulunmayan PDF alanı boş aktarılır. Geçici önbellek dosya özeti ve etkin sağlayıcılarla sınırlıdır. Bkz. [ADR 0547](../../adr/0547-private-overlay-page-previews.md).
 - Yazı tipi gömme: Çağıranın sağladığı Noto verisi `pdf-lib` ve `@pdf-lib/fontkit` ile alt küme olarak gömülür. Yazı tipi karakteri kapsamıyorsa çıktı başarıyla tamamlanmış sayılmaz. Bkz. [ADR 0533](../../adr/0533-pdf-overlay-unicode-fonts.md).
 
 ### 2.6 PDF/A
@@ -761,7 +762,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -862,6 +863,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-overlay/src/preview.ts`, sağlayıcı kayıt sözleşmesi ve raster testi
 - Kabul kriterleri: Yalnız istenen sayfa aktarılır. Kırpma, dönüş ve özel PDF birimi aynı fiziksel boyutu verir. AcroForm alanının görünen içeriği korunur. İptal ve geçersiz sayfa reddedilir.
 - Doğrulama: UserUnit 2 olan kırpılmış ve döndürülmüş kaynak 120 DPI ile 534 × 334 piksel verdi. Seçilen sayfada AcroForm metni korunurken diğer sayfa çıkmadı. Beş odaklı test, 2216 genel test ve altı süre testi geçti.
+
+### P4-T08l2 — Özel PDF sayfası önizlemesini 120 DPI ile sun
+- [x] Durum
+- Bağımlılık: P4-T08k, P4-T08l1
+- Referans: §2.5, `07 §4.7`, ADR 0547
+- Dosyalar: PDF kaynak önizleme ucu, SDK PNG istemcisi ve PostgreSQL testi
+- Kabul kriterleri: Yalnız yetkili formun temiz PDF sayfası rasterize edilir. İkinci erişim doğrulanmış önbelleği kullanır. Kaynağın kapsamı, özeti, durumu veya sağlayıcısı değişirse önceki raster yetki vermez.
+- Doğrulama: PostgreSQL provasında tek raster çağrısı, geçersiz sayfa, sağlayıcı durumu, karantina ve özet değişikliği denetlendi. Altı odaklı ve görsel test, 2217 genel test ve altı süre testi geçti.
 
 ### P4-T09 — PDF/A
 - [ ] Durum

@@ -87,7 +87,8 @@ export async function readPdfSourceUpload(request: Request) {
   }
 }
 
-type OverlayProvider = Awaited<ReturnType<typeof resolvePdfOverlay>>
+export type OverlayProvider = Awaited<ReturnType<typeof resolvePdfOverlay>>
+export type OverlaySourceRecord = Awaited<ReturnType<typeof readPdfSourceRecord>>
 export type OverlaySourceCandidate = Parameters<OverlayProvider['inspect']>[1][number]
 
 export async function inspectPdfSource(provider: OverlayProvider, bytes: Uint8Array, candidates: readonly OverlaySourceCandidate[], signal: AbortSignal) {

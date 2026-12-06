@@ -533,6 +533,13 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { documentPdfSourceDetailsSchema } = await import('@wrongform/schema/inbox')
       return json(send(resource(pdfSources(formId), fileId), 'GET', undefined, signal), documentPdfSourceDetailsSchema)
     },
+    async previewPdfOverlayPage(formId: string, fileId: string, page: number, signal?: AbortSignal) {
+      const response = await send(resource(pdfSources(formId), fileId) + '/pages/' + encodeURIComponent(String(page)), 'GET', undefined, signal)
+      if (response.headers.get('content-type')?.split(';')[0] !== 'image/png') {
+        throw new WrongformApiError(response.status, 'http.invalid_response')
+      }
+      return response.blob()
+    },
     async documentTemplates(formId?: string, cursor?: string | null, signal?: AbortSignal, status?: 'active' | 'archived') {
       const { documentTemplatesPageSchema } = await import('@wrongform/schema/inbox')
       const query = new URLSearchParams()

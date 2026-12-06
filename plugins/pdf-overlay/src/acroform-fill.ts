@@ -1,5 +1,5 @@
 import { PDFCheckBox, PDFDropdown, PDFName, PDFOptionList, PDFRadioGroup, PDFTextField } from 'pdf-lib'
-import type { PDFDocument, PDFField, PDFFont } from 'pdf-lib'
+import type { PDFDocument, PDFField, PDFFont, PDFForm, PDFRef } from 'pdf-lib'
 import type { ResolvedOverlayBinding } from './bindings.js'
 import { ensureOverlayGlyphs } from './fonts.js'
 import type { OverlayBinding } from './model.js'
@@ -48,6 +48,19 @@ function prepareField(field: PDFField, binding: OverlayBinding, value: ResolvedO
   throw new OverlayFieldError('binding', name)
 }
 
+export function flattenOverlayFields(form: PDFForm) {
+  const { context } = form.doc
+  let blank: PDFRef | undefined
+  for (const field of form.getFields()) {
+    for (const widget of field.acroField.getWidgets()) {
+      if (widget.getAppearances()?.normal) continue
+      blank ??= context.register(context.stream(new Uint8Array(), { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 1, 1], Resources: {} }))
+      widget.setNormalAppearance(blank)
+    }
+  }
+  form.flatten({ updateFieldAppearances: false })
+}
+
 export function fillOverlayForm(document: PDFDocument, mapping: Readonly<Record<string, OverlayBinding>>,
   resolve: (binding: OverlayBinding) => ResolvedOverlayBinding | undefined, font: PDFFont) {
   const bindings = Object.entries(mapping)
@@ -68,5 +81,5 @@ export function fillOverlayForm(document: PDFDocument, mapping: Readonly<Record<
     return prepareField(field, binding, resolve(binding), font)
   })
   for (const update of updates) update()
-  form.flatten({ updateFieldAppearances: false })
+  flattenOverlayFields(form)
 }

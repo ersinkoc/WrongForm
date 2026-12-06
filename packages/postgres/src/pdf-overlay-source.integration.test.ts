@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createHttpApp, createLocalStorage, createPdfOverlaySourceRoutes, createTenantAuthenticator } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -16,6 +16,7 @@ const pdf = Buffer.from('%PDF-1.7\n' +
   '4 0 obj\n<< /Type /Annot /Subtype /Widget /FT /Tx /T (ApplicantName) /Rect [25 120 255 144] /P 3 0 R >>\nendobj\n' +
   'trailer\n<< /Root 1 0 R /Size 5 >>\n%%EOF\n')
 const installed = { id: 'pdf-overlay', package: '@wrongform/plugin-pdf-overlay', version: '0.1.0', trust: 'core' } as const
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
 const uploadReceipt = v.strictObject({
   fileId: v.string(), name: v.string(), mime: v.literal('application/pdf'), size: v.number(), status: v.literal('clean'),
 })
@@ -27,10 +28,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and verifie
     const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
     const directory = await mkdtemp(join(tmpdir(), 'wf-overlay-files-'))
     const deploy = fileURLToPath(new URL('../../../deploy/', import.meta.url))
-    const kernel = await createWrongformKernel({ directory: deploy, database, installationPool: pool, plugins: [installed],
+    const core = await createWrongformKernel({ directory: deploy, database, installationPool: pool, plugins: [installed],
       corePackages: new Map([[installed.id, installed.package]]), hookLogger: { warn() {}, error() {} },
     })
     try {
+      const kernel = { ...core, isCurrentPlugin: (id: string, digest: string | null) =>
+        id === 'pdf-chromium' ? digest === 'fixture-raster' : core.isCurrentPlugin?.(id, digest) === true }
+      const rasterize = vi.fn(async () => [{ page: 1, widthPt: 595, heightPt: 842, png }])
+      kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render: async () => pdf, rasterize })
+      await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+        VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-raster')`)
+      await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
       expect(kernel.plugins.status(installed.id)).toEqual({ state: 'ready' })
       await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-overlay',true)", [tenantId])
       const schema = emptySchema('en')
@@ -85,6 +93,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and verifie
         pages: [{ index: 0, widthPt: 595, heightPt: 842 }],
         fields: [{ name: 'ApplicantName', kind: 'text', readOnly: false, suggestedKey: 'name' }],
       } })
+      const page = source + '/pages/0'
+      const preview = await get(page)
+      expect(preview.status).toBe(200)
+      expect(preview.headers.get('cache-control')).toBe('no-store')
+      expect(preview.headers.get('content-type')).toBe('image/png')
+      expect(Buffer.from(await preview.arrayBuffer())).toEqual(png)
+      expect(Buffer.from(await (await get(page)).arrayBuffer())).toEqual(png)
+      expect(rasterize).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array), { dpi: 120, pages: [1] }, {}, expect.any(AbortSignal))
+      expect((await get(source + '/pages/1')).status).toBe(404)
+      await pool.query("UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = 'pdf-chromium'", [tenantId])
+      expect((await get(page)).status).toBe(503)
+      await pool.query("UPDATE core.tenant_plugins SET enabled = true WHERE tenant_id = $1 AND plugin_id = 'pdf-chromium'", [tenantId])
       const other = newId('frm')
       await pool.query(`INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
         SELECT $3, tenant_id, workspace_id, 'Other form', 'other-form', 'draft', draft_schema, created_by
@@ -92,8 +112,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and verifie
       expect((await get(`/api/v1/forms/${other}/draft/pdf-sources/${fileId}`)).status).toBe(404)
       await pool.query("UPDATE core.files SET status = 'quarantined' WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
       expect(await (await get(source)).json()).toMatchObject({ status: 'quarantined', inspection: null })
+      expect((await get(page)).status).toBe(404)
       await pool.query("UPDATE core.files SET status = 'clean', sha256 = repeat('0',64) WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
       expect((await get(source)).status).toBe(404)
-    } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
+      expect((await get(page)).status).toBe(404)
+      expect(rasterize).toHaveBeenCalledOnce()
+    } finally { await core.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })

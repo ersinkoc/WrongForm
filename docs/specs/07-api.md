@@ -560,6 +560,7 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `GET /api/v1/forms/:id/draft/pdf-sources` | `forms:read` ve `documents:manage` — formun özel PDF kaynakları, sayfalı |
 | `POST /api/v1/forms/:id/draft/pdf-sources` | `forms:read` ve `documents:manage` — `application/pdf`, `X-WF-Filename`, `Idempotency-Key`, en çok 20 MiB |
 | `GET /api/v1/forms/:id/draft/pdf-sources/:fileId` | `forms:read` ve `documents:manage` — kaynak durumu, temiz PDF için sayfalar ve AcroForm bilgisi |
+| `GET /api/v1/forms/:id/draft/pdf-sources/:fileId/pages/:page` | `forms:read` ve `documents:manage` — sıfır tabanlı kaynak sayfası, 120 DPI özel PNG |
 | `GET /api/v1/forms/:id/draft/print-templates` | `forms:read` — form için kullanılabilen otomatik ve tasarlanmış şablonların sayfalı listesi |
 | `POST /api/v1/submissions/:id/documents` | `submissions:read`, `documents:generate`, `documents:read` — `{ templateId? }`, `Idempotency-Key`, `202 { id, status: 'queued' }` |
 | `GET /api/v1/document-jobs/:id` | `submissions:read` ve `documents:read` — isteyen kimlik için `{ id, status }` |
