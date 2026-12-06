@@ -20,7 +20,7 @@ function localizedFields() {
   const newYork = { ...field, type: 'core-fields/datetime', props: { timezone: 'America/New_York' } } as const
   return {
     ...form, print: { ...form.print, showAllOptions: true },
-    pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04', 'nd_05', 'nd_06'] }],
+    pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04', 'nd_05', 'nd_06', 'nd_07', 'nd_08', 'nd_09'] }],
     nodes: {
       nd_01: { ...newYork, id: 'nd_01', key: 'first_occurrence', label: { tr: 'New York · İlk saat' } },
       nd_02: { ...newYork, id: 'nd_02', key: 'second_occurrence', label: { tr: 'New York · İkinci saat' } },
@@ -31,6 +31,12 @@ function localizedFields() {
       nd_06: { ...field, id: 'nd_06', type: 'core-fields/checkboxes', key: 'checks', label: { tr: 'Kontrol listesi' }, props: {
         options: [{ value: 'ready', label: { tr: 'Hazır' } }, { value: 'review', label: { tr: 'İnceleme gerekiyor' } }],
       } },
+      nd_07: { ...field, id: 'nd_07', type: 'core-fields/computed', key: 'total', label: { tr: 'Hesaplanan toplam' },
+        props: { display: 'number' }, logic: { value: '1234.125' } },
+      nd_08: { ...field, id: 'nd_08', type: 'core-fields/computed', key: 'hidden_total', label: { tr: 'Gizli hesap' },
+        props: { display: 'hidden' }, logic: { value: "'İç hesap sonucu'" } },
+      nd_09: { ...field, id: 'nd_09', type: 'core-fields/hidden', key: 'hidden_fixture', label: { tr: 'İç alan' },
+        props: {}, logic: { value: "'Gizli alan değeri'" } },
     },
   }
 }

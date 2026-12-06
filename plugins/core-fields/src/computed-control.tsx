@@ -1,17 +1,10 @@
-import { moneySchema } from '@wrongform/plugin-sdk/client'
 import type { FieldRendererProps, Value } from '@wrongform/plugin-sdk/client'
-import { formattingLocale } from '@wrongform/ui'
-import { moneyText } from './types/money.js'
+import { formatComputedDisplay } from './computed-format.js'
 import type { ComputedProps } from './types/computed.js'
 
 function resultText(value: Value | null, display: ComputedProps['display'], locale: string) {
-  const language = formattingLocale(locale)
-  if (display === 'money') {
-    const money = moneySchema.safeParse(value).data
-    if (money) return `${moneyText(language, money.currency).format(money.amountMinor, true)}\u00a0${money.currency}`
-  } else if (display === 'number' && typeof value === 'number') {
-    return new Intl.NumberFormat(language, { maximumSignificantDigits: 21 }).format(value)
-  }
+  const formatted = formatComputedDisplay(value, display, locale)
+  if (formatted !== undefined) return formatted
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value)
   return '—'
 }

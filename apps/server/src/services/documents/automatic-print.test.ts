@@ -4,7 +4,7 @@ import type { PrintModel } from '@wrongform/kernel'
 import { selectPrintContent } from '@wrongform/renderer/print'
 import { expect, test } from 'vitest'
 import { enabledFields } from '../builder-catalog/contributions.js'
-import { buildAutomaticPrintInput } from './automatic-print.js'
+import { buildAutomaticPrintInput, selectDocumentPrintContent } from './automatic-print.js'
 
 function printFixture(): PrintModel {
   const base = emptySchema('tr')
@@ -57,6 +57,23 @@ test('prepares escaped, localized print HTML in publication order from the permi
   expect(input.html).toContain('<section class="repeat"><h3>1</h3>')
   expect(input.html.indexOf('Ada &lt;strong&gt;')).toBeLessThan(input.html.indexOf('Örnek şirket'))
   expect(input.html).not.toMatch(/Hassas|Gizli|Ulaşılmadı|Pasif|Atlanan sayfa/u)
+})
+
+test('omits design-only fields and their assets before composing the PDF', () => {
+  const base = printFixture()
+  const field = base.schema.nodes.nd_01
+  if (field?.kind !== 'field') throw new Error('Invalid print fixture')
+  const model: PrintModel = { ...base, schema: { ...base.schema, nodes: { ...base.schema.nodes,
+    nd_01: { ...field, props: { hidden: true }, label: { tr: 'Gizli hesap' } },
+  } }, values: { ...base.values, name: { fileId: 'fil_A', mime: 'image/png', name: 'internal.png', size: 10 } } }
+  const registries = createRegistryCatalog(() => new Set(['sample']))
+  const propsSchema = v.strictObject({ hidden: v.boolean().default(false) })
+  const definition = { name: 'input', kind: 'field', version: 1, propsSchema, designOnly: ({ hidden }: v.infer<typeof propsSchema>) => hidden }
+  registries.fields.register('sample', definition)
+  const fields = enabledFields(registries, new Set(['sample']))
+  expect(selectDocumentPrintContent(model, fields).attachments).toEqual([])
+  expect(buildAutomaticPrintInput(model, fields).html).not.toMatch(/Gizli hesap|internal\.png/u)
+  expect(buildAutomaticPrintInput(model, fields).html).toContain('Örnek şirket')
 })
 
 test('prints repeat rows under shared headers and honors per-row visibility and empty cells', () => {

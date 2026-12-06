@@ -89,6 +89,8 @@ describe.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('automatic PDF visual r
     expect(html).toContain('Örnek Mahalle\nÖrnek Sokak 1\n34710 Kadıköy / İstanbul\nTürkiye')
     expect(html).toContain('data-checked="true" aria-label="Seçildi"></span><span>Hazır</span>')
     expect(html).toContain('data-checked="false" aria-label="Seçilmedi"></span><span>İnceleme gerekiyor</span>')
+    expect(html).toContain('<dt>Hesaplanan toplam</dt><dd>1.234,125</dd>')
+    expect(html).not.toMatch(/Gizli hesap|İç hesap sonucu|İç alan|Gizli alan değeri/u)
     expect(output[printNames.indexOf(name)]?.pages).toHaveLength(1)
   })
 })

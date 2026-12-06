@@ -78,7 +78,7 @@ interface PdfRendererDef {
 ### 2.3 Otomatik yerleşim
 
 - `packages/renderer/src/print/*`: tarayıcı API'si kullanmayan, `renderToString` ile çalışan bileşenler. Formun sayfaları başlık olarak, section'lar çerçeveli gruplar olarak, alanlar `etiket: değer` çiftleri olarak aynı 12 kolon grid'le basılır (CSS grid, mm tabanlı).
-- Her alan tipi printer'ı `definePrint` ile kaydedilir. Printer yoksa tipin `export.cells` çıktısı metin olarak basılır.
+- Otomatik PDF sunucudaki `fieldPrint` ve `displayPrint` katkılarını kullanır. Alan printer'ı içerik sağlamazsa `export.cells` ve genel yerleşim kullanılır. İstemci baskı girişi `definePrint` ile kaydedilir.
 - Otomatik çıktı, yanıtın kilitli yayınındaki aynı tip ve sürümden skaler `export.cells` değerlerini alır. Hücreler kendi sırasında ayrı satırlara yazılır. Boş hücreler atlanır, `false` ve `0` korunur. Motorun çözdüğü seçim etiketleri önceliklidir. Bkz. [ADR 0487](../../adr/0487-document-export-cells.md).
 - Çekirdek printer'lar: metin (satır kırılımlı), seçim (seçilen etiket; `checkboxes` için tüm seçenekler işaret kutusuyla — ayar: `print.showAllOptions`), matrix tablo, tarih (form diline göre biçim), para (Intl), dosyalar (ad + boyut listesi; resimler küçük resim olarak gömülü), imza ve çizim (SVG/PNG gömülü), adres (ülke `printTemplate`), repeat (`display: 'table'` ise tablo, değilse numaralı bloklar), computed, display tipleri (başlık, paragraf, resim, callout).
 - Sunucuda kayıtlı `displayPrint` katkısı, etkin ve görünür içerik düğümünün doğrulanmış statik baskı bloğunu verir. Başlık, paragraf, vurgu kutusu ve ayırıcı yayın sırasına girer. Paragraf yazılmış vurguları ve bağlantı etiketini korur. WFX alanları belgeye değer eklemez. Bkz. [ADR 0490](../../adr/0490-static-display-print-blocks.md).
@@ -88,6 +88,7 @@ interface PdfRendererDef {
 - Saatli tarih alanı yayındaki sabit IANA diliminde veya katılımcı dilimi kaydedilmediğinde UTC'de basılır. Saat, saniye ve UTC farkı görünür. Para alanı tutarı yanıt dilinde ve saklanan para koduyla gösterir. Bkz. [ADR 0495](../../adr/0495-localized-timestamps-and-money-in-pdf.md).
 - Adres alanı, özgün yayına kilitli ülke biçiminin `printTemplate` tanımını ve yerel seçim etiketlerini kullanır. Bkz. [ADR 0496](../../adr/0496-regional-addresses-in-pdf.md).
 - `print.showAllOptions`, otomatik PDF'deki çoklu onay kutularında yanıtın baskı modelindeki seçenekleri seçili ve seçilmemiş durumlarıyla listeler. Bkz. [ADR 0497](../../adr/0497-automatic-pdf-choice-checklist.md).
+- Baskı seçimi, kilitli alan katkısının `designOnly` kuralını değerlendirir. Hesaplanan sayı ve para aynı form denetimiyle biçimlenir. Bkz. [ADR 0498](../../adr/0498-computed-and-design-only-pdf-fields.md).
 - Otomatik baskı regresyonu, `04 §14` ve P3-T20 formlarını sentetik yanıtlarla üretir. Linux amd64 renderer imajında 120 DPI sayfa görüntüleri alınır. Her sayfa numarası, boyutu ve görünümü sürümlenen referansla karşılaştırılır. Bkz. [ADR 0493](../../adr/0493-automatic-pdf-visual-references.md).
 - Otomatik PDF'de yanıt ekleri ad ve yerelleştirilmiş boyutla görünür. Durağan PNG, JPEG ve WebP küçük resimleri yalnız etkin, baskıya açık ve hassas olarak işaretlenmemiş alanlarda gösterilir. Dosya kaydı aynı yanıtın temiz özel ekiyle, saklanan ad, boyut ve türle eşleşmelidir. Varlıkların bayt sınırları ve biçim kontrolleri [ADR 0488](../../adr/0488-document-attachment-previews.md) ve [ADR 0489](../../adr/0489-jpeg-webp-document-previews.md) ile tanımlanır.
 - CSS: `break-inside: avoid` (`keepTogether`), `break-before: page` (`pageBreakBefore`), tablo başlıklarının sayfa başında tekrarı (`thead { display: table-header-group }`), RTL'de `dir="rtl"`.
@@ -317,12 +318,13 @@ type Binding =
 - Doğrulama: Etkin hook sağlayıcının yönünü değiştirdi, devre dışı hook çalışmadı. Geçersiz kenar boşluğu, veto ve PDF olmayan çıktı yayımlanmadı. Gerçek işçi ve depo provası indirilen baytları ve kaydedilen özeti doğruladı. `pnpm verify --maxWorkers=2` ile 2109 genel test ve 6 süre testi geçti.
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
-- [ ] Durum
-- Bağımlılık: P4-T02, P4-T03a, P4-T03b, P4-T03c, P4-T03d, P4-T03e, P4-T03f, P4-T03g, P4-T03h, P4-T03i, P4-T03j, P4-T03k, P4-T03l
+- [x] Durum
+- Bağımlılık: P4-T02, P4-T03a, P4-T03b, P4-T03c, P4-T03d, P4-T03e, P4-T03f, P4-T03g, P4-T03h, P4-T03i, P4-T03j, P4-T03k, P4-T03l, P4-T03m
 - Referans: §2.3, `04 §14`, P3-T20, ADR 0493
 - Dosyalar: `packages/renderer/src/print/*`, `plugins/core-fields/src/print/*`, `plugins/core-display/src/print.tsx`, `plugins/locale-tr/src/print.tsx`
 - İş: yazdırma bileşenleri, grid, section, repeat tablo/blok, dosya ve imza gömme, boş alan politikası, sayfa kırılımları.
 - Kabul kriterleri: `04 §14` örneği ve P3-T20 formu için referans PDF'ler üretilir ve görsel regresyon testi kurulur.
+- Doğrulama: Dört PDF testi, `04 §14` ve P3-T20 referanslarını gerçek A4 çıktısında karşılaştırdı. Ek alan provasında saat dilimi, tutar, adres, seçim ve hesaplanan değerler doğrulandı. İki PostgreSQL belge testi ile `pnpm verify --maxWorkers=2` geçti.
 
 ### P4-T03a — Tekrar gruplarını PDF tablosuna yerleştir
 - [x] Durum
@@ -419,6 +421,14 @@ type Binding =
 - Dosyalar: baskı şeması ve SDK bağlamı, `plugins/core-fields/src/print/checkboxes.ts`, otomatik renderer ve PDF provaları
 - Kabul kriterleri: Bayrak açıkken özgün seçenek sırası ve yerelleştirilmiş etiketler korunur. Yalnız saklanan seçimler işaretlenir. Seçeneksiz eski veya uzak kaynaklı cevap mevcut metin yolundan basılır. Bayrak kapalıyken, boş ve hassas alanlarda mevcut baskı kuralları uygulanır.
 - Doğrulama: A4 çıktısında seçili seçenek işaretli kutuyla, seçilmemiş seçenek boş kutuyla basıldı. 22 hedefli test, dört PDF testi ve `pnpm verify --maxWorkers=2` ile 2143 genel test ve altı süre testi geçti.
+
+### P4-T03m — Hesaplanan PDF alanlarını biçimlendir ve gizli türleri çıkar
+- [x] Durum
+- Bağımlılık: P4-T03j, P4-T03l, P2-T07a
+- Referans: §2.3, `04 §7`, `06 §3.1`, ADR 0237, ADR 0251, ADR 0498
+- Dosyalar: otomatik baskı seçimi, `plugins/core-fields/src/computed-format.ts`, hesaplanan alan denetimi ve PDF provaları
+- Kabul kriterleri: Yalnız tasarımda kullanılan alanın etiketi ve değeri baskıdan çıkarılır, eki baskı için okunmaz. Görünür hesaplanan sayı ve para form diliyle biçimlenir. Diğer hesaplanan cevaplar mevcut metin yolu ve boş alan ayarıyla basılır.
+- Doğrulama: A4 metninde hesaplanan toplam `1.234,125` çıktı, gizli tür ve gizli hesap yer almadı. Seçim testi yalnız tasarımda görünen alanın ekini dışarıda bıraktı. Dokuz hedefli test, dört PDF testi, iki PostgreSQL belge testi ve `pnpm verify --maxWorkers=2` ile 2145 genel test ve altı süre testi geçti.
 
 ### P4-T04 — Header/footer, sayfa numarası, QR, RTL
 - [ ] Durum

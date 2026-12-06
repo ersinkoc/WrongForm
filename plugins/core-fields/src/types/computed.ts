@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { defineFieldType, valueSchema } from '@wrongform/plugin-sdk/client'
-import type { Value } from '@wrongform/plugin-sdk/client'
+import { valueSchema } from '@wrongform/plugin-sdk/client'
+import type { FieldTypeDef, Value } from '@wrongform/plugin-sdk/client'
 
 const propsSchema = v.strictObject({
   display: v.enum(['text', 'number', 'money', 'hidden']).meta({ title: 'builder.property.computedDisplay' }).default('text'),
@@ -8,7 +8,7 @@ const propsSchema = v.strictObject({
 
 export type ComputedProps = v.infer<typeof propsSchema>
 
-export const computedField = defineFieldType<ComputedProps, Value>({
+export const computedField: Extract<FieldTypeDef<ComputedProps, Value>, { kind: 'field' }> = {
   name: 'computed', version: 1, kind: 'field', category: 'computed', icon: 'number',
   label: { en: 'Computed value', tr: 'Hesaplanan değer' }, propsSchema, defaultProps: { display: 'text' },
   exprType: 'unknown', defaultValueExpression: 'null', designOnly: props => props.display === 'hidden',
@@ -20,4 +20,4 @@ export const computedField = defineFieldType<ComputedProps, Value>({
     }]
   },
   ai: { description: 'A read-only answer derived from the formula in logic.value. The display option changes presentation.' },
-})
+}

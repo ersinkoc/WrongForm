@@ -31,10 +31,11 @@ import { toggleField } from './types/toggle.js'
 import { urlField } from './types/url.js'
 
 export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 'fields'>,
-  { address = addressField, checkboxes = checkboxesField, matrix = matrixField, date = dateField,
+  { address = addressField, checkboxes = checkboxesField, computed = computedField, matrix = matrixField, date = dateField,
     dateRange = dateRangeField, dateTime = dateTimeField, money = moneyField }: {
     address?: typeof addressField
     checkboxes?: typeof checkboxesField
+    computed?: typeof computedField
     matrix?: typeof matrixField
     date?: typeof dateField
     dateRange?: typeof dateRangeField
@@ -47,7 +48,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(textareaField)
   fields.register(richTextField)
   fields.register(numberField)
-  fields.register(computedField)
+  fields.register(computed)
   fields.register(hiddenField)
   fields.register(money)
   fields.register(ratingField)

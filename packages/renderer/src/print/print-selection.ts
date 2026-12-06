@@ -27,7 +27,7 @@ function fileReferences(value: unknown): readonly FileRef[] {
   return refs
 }
 
-export function selectPrintContent(model: PrintModel): PrintSelection {
+export function selectPrintContent(model: PrintModel, designOnly?: (node: FieldNode) => boolean): PrintSelection {
   const attachments: { type: string; ref: FileRef }[] = []
   const displays = new Map<NodeId, DisplayNode>()
   function selectNodes(ids: readonly NodeId[], values: Readonly<Record<string, unknown>>, path: readonly (string | number)[]): PrintNode[] {
@@ -51,7 +51,7 @@ export function selectPrintContent(model: PrintModel): PrintSelection {
         }) : []
         return [{ kind: 'repeat', node, rows }]
       }
-      if (node.sensitive) return []
+      if (node.sensitive || designOnly?.(node)) return []
       const files = fileReferences(value)
       if (node.logic?.value === undefined) {
         for (const ref of files) attachments.push({ type: node.type, ref })

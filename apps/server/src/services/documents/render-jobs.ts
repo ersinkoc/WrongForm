@@ -2,7 +2,6 @@ import { v } from '@oxog/vld'
 import { responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
 import { readTenantPermissions, stableJobId, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, EventConsumers, PluginJobQueue, SqlExecutor, WorkerJobQueue, WrongformKernel } from '@wrongform/kernel'
-import { selectPrintContent } from '@wrongform/renderer/print'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { startArchiveJobWorker } from '../exports/response-worker.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
@@ -12,7 +11,7 @@ import { effectivePluginInstallations } from '../plugins/effective-installations
 import { submissionRevisionSchema } from '../submissions/metadata.js'
 import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
 import { currentTenantPermissions } from '../tenancy/tenant-management.js'
-import { buildAutomaticPrintInput, resolveDocumentDisplayBlocks } from './automatic-print.js'
+import { buildAutomaticPrintInput, resolveDocumentDisplayBlocks, selectDocumentPrintContent } from './automatic-print.js'
 import { loadDocumentAssets, readDocumentImages, readPublishedDocumentImages } from './print-assets.js'
 import { loadDocumentPrintSource } from './print-model.js'
 import { publishDocumentOutput } from './publish-output.js'
@@ -97,7 +96,7 @@ export function createDocumentRenderJob({ database, kernel, storage }: {
           const provider = await resolveDocumentProvider(tx, kernel, tenantId)
           if (!provider || !storage) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
           const source = await loadDocumentPrintSource(tx, kernel, { ...record, tenantId })
-          const selection = selectPrintContent(source.model)
+          const selection = selectDocumentPrintContent(source.model, source.fieldDefinitions)
           const images = await readDocumentImages(tx, tenantId, record.submissionId, selection)
           return { record, scope, provider, selection, images, ...source }
         })

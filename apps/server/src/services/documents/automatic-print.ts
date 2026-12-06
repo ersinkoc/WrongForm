@@ -12,6 +12,7 @@ const cellFormatter = v.object({
   cells: v.custom<(value: unknown, props: unknown, locale: string) => unknown>(value => typeof value === 'function'),
 })
 const scalarCells = v.array(v.union([v.string(), v.number(), v.boolean(), v.null()]))
+const designOnly = v.custom<(props: unknown) => boolean>(value => typeof value === 'function')
 const fieldFormatter = v.custom<(value: unknown, props: unknown, context: {
   locale: string; defaultLocale: string; showEmpty: boolean; showAllOptions: boolean; options?: readonly Option[]; fieldData?: PrintModel['fieldData']
 }) => unknown>(
@@ -22,6 +23,18 @@ const displayFormatter = v.custom<(props: unknown, locale: string, defaultLocale
 const displayBlock = displayPrintBlockSchema.optional()
 type DisplayBlock = v.infer<typeof displayPrintBlockSchema>
 type FieldDefinitions = Readonly<ReturnType<typeof enabledFields>>
+
+export function selectDocumentPrintContent(model: PrintModel, fieldDefinitions: FieldDefinitions) {
+  const fields = new Map(fieldDefinitions.map(definition => [definition.entry.fullName, definition]))
+  return selectPrintContent(model, node => {
+    const definition = fields.get(node.type)
+    if (definition?.kind !== 'field' || definition.version !== node.typeVersion || !('designOnly' in definition.entry)) return false
+    const hidden = designOnly.safeParse(definition.entry.designOnly).data
+    if (!hidden) return false
+    const props = definition.propsSchema.safeParse(node.props)
+    return !props.success || hidden(props.data)
+  })
+}
 
 export function resolveDocumentDisplayBlocks(model: PrintModel, selection: PrintSelection, fieldDefinitions: FieldDefinitions) {
   const fields = new Map(fieldDefinitions.map(definition => [definition.entry.fullName, definition]))
@@ -65,7 +78,7 @@ export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Fi
       ...(model.fieldData && { fieldData: model.fieldData }),
     }))
   }
-  const selection = previews?.selection ?? selectPrintContent(model)
+  const selection = previews?.selection ?? selectDocumentPrintContent(model, fieldDefinitions)
   const blocks = previews?.displayBlocks ?? resolveDocumentDisplayBlocks(model, selection, fieldDefinitions)
   return {
     html: '<!doctype html>' + renderToStaticMarkup(createElement(AutomaticPrint, { model, selection, readFieldCells, readFieldPrint,
