@@ -31,6 +31,7 @@ import { createDocumentDraftTemplateOptionsRoute } from './services/documents/dr
 import { createDocumentReadRoutes } from './services/documents/read-routes.js'
 import { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
 import { createDocumentTemplateRoutes } from './services/documents/document-template-routes.js'
+import { createDocumentPdfElementsRoute } from './services/documents/document-elements.js'
 import { createDocumentRenderRoutes } from './services/documents/render-routes.js'
 import { createDocumentVerifyRoutes } from './services/documents/verify.js'
 import { createExportScheduleRoutes } from './services/exports/schedule-routes.js'
@@ -425,7 +426,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
-          ...createDocumentTemplateRoutes(kernel), createPublishedTemplatePreviewRoute(kernel, storage),
+          ...createDocumentTemplateRoutes(kernel), createPublishedTemplatePreviewRoute(kernel, storage), createDocumentPdfElementsRoute(kernel),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),

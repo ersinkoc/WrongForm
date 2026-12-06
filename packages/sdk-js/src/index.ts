@@ -514,6 +514,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { draftPrintTemplatesPage } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(`${resource('/forms', formId)}/draft/print-templates`, cursor), 'GET', undefined, signal), draftPrintTemplatesPage)
     },
+    async documentPdfElements(formId: string, signal?: AbortSignal) {
+      const { documentPdfElementsSchema } = await import('@wrongform/schema/inbox')
+      return json(send(`${resource('/forms', formId)}/draft/pdf-elements`, 'GET', undefined, signal), documentPdfElementsSchema)
+    },
     async documentTemplates(formId?: string, cursor?: string | null, signal?: AbortSignal, status?: 'active' | 'archived') {
       const { documentTemplatesPageSchema } = await import('@wrongform/schema/inbox')
       const query = new URLSearchParams()

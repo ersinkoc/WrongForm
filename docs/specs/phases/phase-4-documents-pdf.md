@@ -127,6 +127,7 @@ type Block =
 - Görsel blokları yalnız belge işi için önceden doğrulanmış çevrimdışı varlıkları kullanır. Sağlanamayan görsel atlanır; imza kutusu etiketi ve çizgisi korunur. QR için `verify` ayrılmış belge adresini, diğer ifadeler dizge sonucunu kullanır. Boş değer QR üretmez. Bkz. [ADR 0512](../../adr/0512-designed-template-media.md).
 - İlk sayfaya özel üstbilgi belirtilirse renderer aynı kenar boşluklarıyla birinci sayfayı ayrı basar ve diğer sayfaları olağan çıktıdan aynı sırayla ekler. `$page` ve `$pages` fiziksel PDF sayfalarını sayar. Bkz. [ADR 0513](../../adr/0513-renderer-first-page-header.md).
 - Üstbilgi ve altbilgi blokları, baskı gövdesiyle aynı kapsam ve yerel biçimleri kullanır. `text` interpolasyonundaki doğrudan `{{ $page }}` ve `{{ $pages }}` yer tutucuları yalnız bu bantlarda fiziksel sayaçlarla değiştirilir. Bantlar kendilerine ayrılmış fiziksel kenarda kırpılır. Bkz. [ADR 0514](../../adr/0514-designed-template-page-bands.md).
+- Tasarımcının PDF öğesi kataloğu, aynı formu okuyabilen ve belgelerini yönetebilen kullanıcıya etkin eklentilerin adlarını ve JSON varsayılanlarını verir. Bkz. [ADR 0537](../../adr/0537-pdf-element-editor-catalogue.md).
 - Ad alanlı PDF öğesi tam kayıt adıyla tenantın etkin eklentilerinden çözülür. Prop şeması kayıt varsayılanlarını ve kaydedilmiş şablon props değerlerini doğrular. Öğenin okuyabildiği belge bağlamı basılabilir kapsam, etiketlenmiş metadata ve sayfa ayarlarıyla sınırlıdır. Bkz. [ADR 0515](../../adr/0515-pdf-element-registration.md).
 - Koşullarda açılan ve repeat satırlarında basılan eklenti öğeleri sırayla HTML üretir. Çözümleyiciye tam öğe adı, props ve satırın basılabilir kapsamı verilir. Etkin olmayan öğe belgeyi başarılı saydırmaz. Bkz. [ADR 0516](../../adr/0516-designed-template-element-rendering.md).
 - Tasarlanmış belgenin alan ve WFX girdisi, yanıtın yayımlanmış kurallarıyla oluşturulan basılabilir alan ağacından türetilir. İç içe satırlarda yalnız o satırın basılabilir alt alanları bulunur. Otomatik PDF alan biçimlendirmesi, tasarlanmış yerleşimce de kullanılır. Bkz. [ADR 0517](../../adr/0517-designed-print-projection.md).
@@ -719,10 +720,25 @@ type Binding =
 
 ### P4-T07l — Eklentilerin PDF öğelerini tasarımcıda düzenle
 - [ ] Durum
-- Bağımlılık: P4-T06g, P4-T07c
+- Bağımlılık: P4-T06g, P4-T07c, P4-T07l1, P4-T07l2
 - Referans: §2.4, `06 §4`
 - Dosyalar: PDF öğesi kataloğu, tasarımcı eklenti yükleme ve builder SDK
 - Kabul kriterleri: Etkin kuruluşun ad alanlı PDF öğesi varsayılan özellikleriyle eklenir ve kayıtlı inspector ile düzenlenir. Bir eklentinin inspector'ı açılmazsa yerleşik tasarımcı çalışır. Yetkisiz veya etkin olmayan öğeler yeni tasarımda seçilemez.
+
+### P4-T07l1 — Etkin PDF öğesi kataloğunu form kapsamında sun
+- [x] Durum
+- Bağımlılık: P4-T06g, P4-T07c
+- Referans: §2.4, `06 §4`, ADR 0537
+- Dosyalar: PDF öğesi katalog ucu, ortak API ve SDK şemaları, PostgreSQL testi
+- Kabul kriterleri: Yalnız yetkili form ve kuruluş için etkin eklenti öğeleri döner. Tam ad, yerel etiket ve JSON varsayılan özellikleri doğrulanır.
+- Doğrulama: İki PostgreSQL testi form iznini, etkin öğeyi ve etkin olmayan öğe filtresini doğruladı. 2202 genel test ve altı süre testi geçti.
+
+### P4-T07l2 — Etkin PDF öğesini tasarımcı paletine bağla
+- [ ] Durum
+- Bağımlılık: P4-T07l1
+- Referans: §2.4, `06 §4`
+- Dosyalar: builder SDK, PDF tasarımcısı ve eklenti yükleme
+- Kabul kriterleri: Etkin öğe varsayılan özellikleriyle eklenir ve inspector özelliklerini günceller. Eksik inspector veya başarısız eklenti yüklemesi, yerleşik düzenleyiciyi çalışır bırakır.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

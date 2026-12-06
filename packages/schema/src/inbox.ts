@@ -101,6 +101,13 @@ export type DraftPrintPreview = v.infer<typeof draftPrintPreviewResult>
 export type DraftPrintPreviewInput = v.infer<typeof draftPrintPreviewInput>
 
 export const documentTemplateIdSchema = v.string().regex(/^dt_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const documentPdfElementSchema = v.strictObject({
+  name: v.string().regex(/^[a-z][a-z0-9-]{0,62}\/[a-z][a-z0-9-]{0,62}$/u), pluginId: pluginIdSchema,
+  label: textSchema, icon: v.string(), defaultProps: documentTemplateDefinition,
+})
+export const documentPdfElementsSchema = v.strictObject({ items: v.array(documentPdfElementSchema) })
+export type DocumentPdfElement = v.infer<typeof documentPdfElementSchema>
+
 export const draftPrintTemplate = v.strictObject({ id: documentTemplateIdSchema, name: v.string().min(1) })
 export const draftPrintTemplatesPage = v.strictObject({ items: v.array(draftPrintTemplate), nextCursor: v.string().nullable() })
 export const documentTemplatePreviewSchema = v.strictObject({

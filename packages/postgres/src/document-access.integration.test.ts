@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, parsePluginManifest, runCoreMigrations, ServiceRegistry } from '@wrongform/kernel'
-import { createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage, createPublishedTemplatePreviewRoute,
+import { createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage, createPublishedTemplatePreviewRoute, createDocumentPdfElementsRoute,
   createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentRenderWorker, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -292,6 +292,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const field = { name: 'details', kind: 'field', version: 1, exprType: 'record',
         propsSchema: props, valueSchema: () => details, export: { cells } }
       kernel.registries.fields.registerForReload('fixture-print', field)
+      const pdfElement = { name: 'notice', label: { tr: 'Belge notu' }, icon: 'file', defaultProps: { text: 'Not' },
+        propsSchema: v.strictObject({ text: v.string() }), render: () => '<p>Not</p>' }
+      kernel.registries.pdfElements.registerForReload('fixture-print', pdfElement)
+      kernel.registries.pdfElements.registerForReload('inactive-pdf', { ...pdfElement, name: 'inactive' })
       const noteProps = v.strictObject({ text: v.string() })
       const note = { name: 'note', kind: 'display', version: 1, exprType: 'record', propsSchema: noteProps,
         displayPrint: ({ text }: v.infer<typeof noteProps>) => ({ kind: 'callout', tone: 'info', text }) }
@@ -334,7 +338,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }), ...createDocumentRenderRoutes({ kernel, storageAvailable: true }),
           ...createDocumentTemplateRoutes(kernel), ...createDocumentVerifyRoutes(database), createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel),
-          createPublishedTemplatePreviewRoute(kernel, storage)] })
+          createPublishedTemplatePreviewRoute(kernel, storage), createDocumentPdfElementsRoute(kernel)] })
       const collection = `/api/v1/submissions/${submissionId}/documents`
       const get = (path: string) => app.fetch(new Request(new URL(path, publicUrl), { headers: { cookie } }))
       const readStatus = async (path: string) => v.object({ status: v.string() }).parse(await (await get(path)).json()).status
@@ -542,6 +546,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
         method: 'POST', headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
         body: JSON.stringify({ rev, definition, sampleValues: { details: { title: 'Örnek değer' }, secret: { title: 'Gizli taslak' } } }),
       }))
+      await grantRole(['forms:read'])
+      const pdfElements = `/api/v1/forms/${formId}/draft/pdf-elements`
+      expect((await get(pdfElements)).status).toBe(403)
+      await grantRole(['forms:read', 'documents:manage'])
+      const catalogue = await get(pdfElements)
+      expect(catalogue.status).toBe(200)
+      expect(await catalogue.json()).toEqual({ items: [
+        { name: 'fixture-print/notice', pluginId: 'fixture-print', label: { tr: 'Belge notu' }, icon: 'file', defaultProps: { text: 'Not' } },
+      ] })
+      expect((await get(`/api/v1/forms/${newId('frm')}/draft/pdf-elements`)).status).toBe(404)
       await grantRole(['forms:read'])
       expect((await preview(42)).status).toBe(409)
       expect(rasterize).not.toHaveBeenCalled()

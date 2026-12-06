@@ -556,6 +556,7 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `POST /api/v1/document-templates/:id/restore` | `documents:manage` — güncel `If-Match` ile etkinleştirir, güncel tanım ve `ETag` |
 | `POST /api/v1/document-templates/:id/preview` | `documents:manage` ve `forms:read` — `{ formId?, locale?, submissionId? \| sampleValues? }` → özel `application/pdf`. Ortak şablonda form bağlamı gerekir. Yanıt seçeneği ayrıca `submissions:read` ve `documents:read` ister. |
 | `POST /api/v1/forms/:id/draft/print-preview` | `forms:read` — `{ rev, locale?, sampleValues?, definition?, submissionId? }` → `{ rev, pages }`. Çalışma kopyası için ayrıca `documents:manage`. `submissionId` yalnız `definition` ile ve `sampleValues` olmadan, aynı formda `submissions:read` ile `documents:read` izinleriyle kullanılır. |
+| `GET /api/v1/forms/:id/draft/pdf-elements` | `forms:read` ve `documents:manage` — etkin PDF öğeleri ve JSON varsayılanları |
 | `GET /api/v1/forms/:id/draft/print-templates` | `forms:read` — form için kullanılabilen otomatik ve tasarlanmış şablonların sayfalı listesi |
 | `POST /api/v1/submissions/:id/documents` | `submissions:read`, `documents:generate`, `documents:read` — `{ templateId? }`, `Idempotency-Key`, `202 { id, status: 'queued' }` |
 | `GET /api/v1/document-jobs/:id` | `submissions:read` ve `documents:read` — isteyen kimlik için `{ id, status }` |
