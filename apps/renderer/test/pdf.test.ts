@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import { PDFDocument } from 'pdf-lib'
 import { chromium } from 'playwright-core'
 import type { Browser } from 'playwright-core'
@@ -111,3 +113,41 @@ test('rejects invalid input and closes an aborted render without blocking the ne
   expect(next.status).toBe(200)
   expect(browser.contexts()).toHaveLength(0)
 })
+
+test.runIf(process.env.WRONGFORM_PDF_POPPLER_TESTS === '1')('uses the special first page band and keeps physical counters and later pages', async () => {
+  const app = createRendererApp({ token, ready: () => browser.isConnected(), render: (input, signal) => renderPdf(browser, input, signal) })
+  const band = (label: string) => `<div style="font-size:10pt">${label} <span class="pageNumber"></span> / <span class="totalPages"></span></div>`
+  const html = '<p>İlk içerik</p><p style="break-before:page">İkinci içerik</p><p style="break-before:page">Son içerik</p>'
+  const input = {
+    ...options, html: '<!doctype html><meta charset="utf-8">' + html, assets: {}, headerHtml: band('Olağan başlık'),
+    firstPageHeaderHtml: band('Birinci başlık'), footerHtml: band('Sayfa'), metadataAt: '2026-03-16T08:30:12.123Z',
+  }
+  async function extract(data: object) {
+    const response = await request(app, data)
+    expect(response.status).toBe(200)
+    const bytes = Buffer.from(await response.arrayBuffer())
+    const pdf = await PDFDocument.load(bytes, { updateMetadata: false })
+    expect(pdf.getCreationDate()?.toISOString()).toBe('2026-03-16T08:30:12.000Z')
+    const output = promisify(execFile)('pdftotext', ['-layout', '-', '-'], { timeout: 5000 })
+    output.child.stdin?.on('error', () => {})
+    output.child.stdin?.end(bytes)
+    const pages = (await output).stdout.split('\f').filter(page => page.trim())
+    expect(pages).toHaveLength(pdf.getPageCount())
+    return pages
+  }
+  const pages = await extract(input)
+  expect(pages).toHaveLength(3)
+  expect(pages[0]).toContain('Birinci başlık 1 / 3')
+  expect(pages[0]).toContain('İlk içerik')
+  expect(pages[0]).not.toContain('Olağan başlık')
+  expect(pages[1]).toContain('Olağan başlık 2 / 3')
+  expect(pages[1]).toContain('İkinci içerik')
+  expect(pages[2]).toContain('Olağan başlık 3 / 3')
+  expect(pages[2]).toContain('Son içerik')
+  for (const [index, page] of pages.entries()) expect(page).toContain(`Sayfa ${index + 1} / 3`)
+  const [single] = await extract({ ...input, html: '<p>Tek içerik</p>', firstPageHeaderHtml: '' })
+  expect(single).toContain('Tek içerik')
+  expect(single).toContain('Sayfa 1 / 1')
+  expect(single).not.toContain('başlık')
+  expect((await request(app, { ...input, firstPageHeaderHtml: 'a'.repeat(250_001) })).status).toBe(422)
+}, 15_000)

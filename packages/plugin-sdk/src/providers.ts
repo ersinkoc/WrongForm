@@ -111,6 +111,7 @@ export interface PdfRenderInput {
   readonly orientation: PaperOrientation
   readonly marginsMm: Margins
   readonly headerHtml?: string
+  readonly firstPageHeaderHtml?: string
   readonly footerHtml?: string
   readonly metadataAt?: string
 }

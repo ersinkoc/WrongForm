@@ -20,6 +20,7 @@ export const pdfRequestSchema = v.strictObject({
   orientation: v.enum(['portrait', 'landscape']),
   marginsMm: v.strictObject({ top: millimeters, right: millimeters, bottom: millimeters, left: millimeters }),
   headerHtml: v.string().max(250_000).optional(),
+  firstPageHeaderHtml: v.string().max(250_000).exactOptional(),
   footerHtml: v.string().max(250_000).optional(),
   metadataAt: v.iso.datetime().exactOptional(),
   timeoutMs: v.number().int().min(1).max(maxJobMs),

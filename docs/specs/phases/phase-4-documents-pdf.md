@@ -125,6 +125,7 @@ type Block =
 - İfadeler engine ile `$submission`, `$form`, `$item`, `$page/$pages` (sadece header/footer) bağlamında değerlendirilir; HTML kaçışı zorunlu.
 - Gövde metni ve başlıklar seçilen dil ve varsayılan dil ile çözülür. Yalnız `text` bloğu WFX interpolasyonu yapar. Alan ve alan ızgarası çağıranın basılabilir alan çözümleyicisinden etiket ve biçimlenmiş yanıt alır. Sütunlar ve tablo genişlikleri şablonda doğrulanan oranda uygulanır. Tablo satırları repeat ile aynı kapsamı, toplamlar tablo bloğunun kendi kapsamını kullanır. Bkz. [ADR 0511](../../adr/0511-designed-template-print-body.md).
 - Görsel blokları yalnız belge işi için önceden doğrulanmış çevrimdışı varlıkları kullanır. Sağlanamayan görsel atlanır; imza kutusu etiketi ve çizgisi korunur. QR için `verify` ayrılmış belge adresini, diğer ifadeler dizge sonucunu kullanır. Boş değer QR üretmez. Bkz. [ADR 0512](../../adr/0512-designed-template-media.md).
+- İlk sayfaya özel üstbilgi belirtilirse renderer aynı kenar boşluklarıyla birinci sayfayı ayrı basar ve diğer sayfaları olağan çıktıdan aynı sırayla ekler. `$page` ve `$pages` fiziksel PDF sayfalarını sayar. Bkz. [ADR 0513](../../adr/0513-renderer-first-page-header.md).
 - Şablon versiyonlanır (`document_template_versions`); belge hangi versiyonla üretildiğini saklar.
 - `TextStyle` isteğe bağlı `bold`, `italic`, `sizePt` (6–72) ve `color` (`#RRGGBB`) değerleri taşır. Şablon stilleri RGB renk, 6–72 punto temel yazı boyutu ve 0,8–3 satır aralığı kullanır. İç içe bloklar sekiz katı ve toplam 400 bloğu aşamaz. Sütun ve tablo yüzdeliklerinin toplamı 100'dür. Bkz. [ADR 0509](../../adr/0509-designed-template-validation.md).
 
@@ -501,7 +502,7 @@ type Binding =
 
 ### P4-T06 — Tasarlanmış şablon modeli ve HTML üretimi
 - [ ] Durum
-- Bağımlılık: P4-T03, P4-T06d
+- Bağımlılık: P4-T03, P4-T06e
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/{model,evaluate,html}.ts`, `pdfElements` registry'si
 - İş: `DesignedTemplate` vld şeması, blok değerlendirme (engine), HTML üretimi, eklenti elemanları.
@@ -538,6 +539,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-designer/src/{html,media}.ts`, medya provaları
 - Kabul kriterleri: Yalnız yerel ve çağıranın sağladığı görsel varlığı kullanılır. İmza kaynağı yokken etiketli imza çizgisi kalır. Doğrulama QR'ı ayrılmış adresi kodlar. WFX QR bloğu yalnız dizge sonucunu kodlar. QR dört modüllük sessiz alan kullanır.
 - Doğrulama: A4 çıktısındaki doğrulama adresi ve WFX malzeme kodu ZBar ile çözüldü. İmza ve boş imza alanı tek sayfalık referansa eklendi. 13 odaklı ve görsel test, 2165 genel test ve altı süre testi geçti.
+
+### P4-T06e — İlk sayfaya özel PDF üstbilgisini renderer'a taşı
+- [x] Durum
+- Bağımlılık: P4-T02, P4-T06d
+- Referans: §2.2, §2.4, `06 §4`, ADR 0513
+- Dosyalar: `apps/renderer/src/{contracts,chromium}.ts`, `packages/plugin-sdk/src/providers.ts`, Chromium ve Poppler provaları
+- Kabul kriterleri: İlk sayfa özel üstbilgiyi, takip eden sayfalar yinelenen üstbilgiyi kullanır. Sayaçlar özgün toplamı gösterir; sayfa sırası ve içerik korunur. Tek sayfalı belge ve ilk üstbilginin açıkça boş olduğu durum geçerlidir.
+- Doğrulama: Chromium ve Poppler ile üç sayfada özgün fiziksel numaralar, iki üstbilgi ve içerik sırası doğrulandı. Tek sayfalı boş antet de geçti. Yedi renderer testi, on görsel test, 2165 genel test ve altı süre testi geçti.
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
