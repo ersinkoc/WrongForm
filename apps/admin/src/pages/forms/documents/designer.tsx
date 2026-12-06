@@ -106,6 +106,11 @@ function Designer({ formId, data, copy, locale }: {
   readonly locale: string
 }) {
   const client = useApi()
+  const listImages = useCallback(async (signal: AbortSignal) => {
+    const media = await collectPages((cursor, request) => client.formMedia(formId, cursor, request), signal)
+    return media.filter(file => ['image/png', 'image/jpeg', 'image/webp'].includes(file.mime))
+      .map(file => ({ id: file.fileId, label: file.name }))
+  }, [client, formId])
   const form = { title: data.title, schema: data.draft.schema, locale }
   function starter(): Template {
     const original = { name: data.title, definition: data.editor.create(form) }
@@ -187,7 +192,7 @@ function Designer({ formId, data, copy, locale }: {
           onClick={() => { if (template.previous) open(template.previous.value.id) }}>{copy.reload}</Button>}
       </section>
       <fieldset className="m-0 grid min-w-0 border-0 p-0" disabled={busy}>
-        <Editor {...form} definition={template.definition} onChange={definition => {
+        <Editor {...form} listImages={listImages} definition={template.definition} onChange={definition => {
           change(previous => ({ ...previous, definition }))
           setPublished(false)
         }} />

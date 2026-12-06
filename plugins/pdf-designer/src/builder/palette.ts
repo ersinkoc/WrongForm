@@ -1,5 +1,5 @@
 import { resolveText } from '@wrongform/plugin-sdk/client'
-import type { FormSchema } from '@wrongform/plugin-sdk/client'
+import type { FieldNode, FormSchema } from '@wrongform/plugin-sdk/client'
 import type { DesignedBlock } from '../model.js'
 import { printableFields } from './starter.js'
 
@@ -23,31 +23,35 @@ export const blockLabels = {
 } as const
 
 export function layoutRepeatSources(schema: FormSchema, locale: string) {
+  function readFields(ids: FormSchema['pages'][number]['children']): readonly FieldNode[] {
+    return ids.flatMap(id => {
+      const field = schema.nodes[id]
+      if (!field || field.print?.hidden) return []
+      if (field.kind === 'section') return readFields(field.children)
+      return field.kind === 'field' && !field.sensitive ? [field] : []
+    })
+  }
   return Object.values(schema.nodes).flatMap(node => {
     if (node.kind !== 'repeat' || node.print?.hidden) return []
-    const fields = node.children.flatMap(id => {
-      const field = schema.nodes[id]
-      return field?.kind === 'field' && !field.sensitive && !field.print?.hidden ? [field] : []
-    })
     return [{
       key: node.key,
       label: node.label ? resolveText(node.label, locale, schema.settings.defaultLocale) || node.key : node.key,
-      fields,
+      fields: readFields(node.children),
     }]
   })
 }
 
-export function newBlock(type: BlockType, schema: FormSchema, locale: string, label: string): DesignedBlock | undefined {
+export function newBlock(type: BlockType, schema: FormSchema, locale: string, label: string, fields: readonly FieldNode[] = printableFields(schema)): DesignedBlock | undefined {
   const content = { [locale]: label }
   switch (type) {
     case 'heading': return { type, level: 2, content }
     case 'text': return { type, content }
     case 'field': {
-      const field = printableFields(schema)[0]
+      const field = fields[0]
       return field && { type, key: field.key, display: 'labelValue' }
     }
     case 'fieldsGrid': {
-      const keys = printableFields(schema).slice(0, 4).map(field => field.key)
+      const keys = fields.slice(0, 4).map(field => field.key)
       return keys.length ? { type, keys, columns: 2 } : undefined
     }
     case 'image': return { type, source: { tenantLogo: true }, widthMm: 35 }

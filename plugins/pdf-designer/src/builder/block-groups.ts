@@ -19,6 +19,19 @@ export function groupAt(blocks: readonly DesignedBlock[], path: readonly GroupSt
   return group
 }
 
+export function repeatAt(blocks: readonly DesignedBlock[], path: readonly GroupStep[]): string | undefined {
+  let repeatKey: string | undefined
+  let group = blocks
+  for (const step of path) {
+    const parent = group[step.index]
+    const child = groupAt(group, [step])
+    if (!child) return
+    if (parent?.type === 'repeat') repeatKey = parent.source.repeatKey
+    group = child
+  }
+  return repeatKey
+}
+
 export function replaceGroup(blocks: readonly DesignedBlock[], path: readonly GroupStep[], children: readonly DesignedBlock[]): DesignedBlock[] {
   const [step, ...remaining] = path
   if (!step) return [...children]

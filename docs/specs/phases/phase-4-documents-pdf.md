@@ -112,7 +112,7 @@ type Block =
   | { type: 'field'; key: DataKey; display: 'value' | 'labelValue'; style?: TextStyle }
   | { type: 'fieldsGrid'; keys: DataKey[]; columns: 1 | 2 | 3 }
   | { type: 'image'; source: { fileId: string } | { fieldKey: DataKey } | { tenantLogo: true }; widthMm: number; align?: 'start' | 'center' | 'end' }
-  | { type: 'table'; source: { repeatKey: DataKey }; columns: Array<{ header: Text; value: Expr; widthPct: number; align?: 'start' | 'end' }>; totals?: Array<{ label: Text; value: Expr }> }
+  | { type: 'table'; source: { repeatKey: DataKey }; columns: Array<{ header: Text; value: Expr; widthPct: number; align?: 'start' | 'center' | 'end' }>; totals?: Array<{ label: Text; value: Expr }> }
   | { type: 'columns'; widthsPct: number[]; columns: Block[][] }
   | { type: 'conditional'; when: Expr; children: Block[] }
   | { type: 'repeat'; source: { repeatKey: DataKey }; children: Block[] }   // içeride $item
@@ -144,6 +144,8 @@ interface PdfElementDef {
 ```
 
 **Tasarımcı arayüzü:** A4 sayfa çerçevesi içinde blok editörü (dragkit ile sıralama ve sütunlara taşıma), sağda blok inspector'ı, alan yer tutucu seçici (şemadaki alanlar, `$submission` alanları), header/footer düzenleme alanları, canlı önizleme (örnek değerler veya gerçek bir submission seçilerek, renderer sidecar'dan PDF → `rasterize` ile görüntü).
+
+- Blok ayarları, seçilen blok türüne göre metin, alan, görsel, imza, tablo, QR ve koşul düzenleyicilerini gösterir. Tekrar grubundaki alanlar o satırdan seçilir. Görsel kütüphanesi yalnız formun ait olduğu çalışma alanındaki baskıya uygun PNG, JPEG ve WebP dosyalarını listeler. WFX girdileri ayrıştırılmadan uygulanmaz. Sütun düzeninde ve tablolarda genişlik değişince kalan genişlik diğer sütunlara orantılı dağıtılır. Bkz. [ADR 0524](../../adr/0524-pdf-block-inspectors.md).
 
 ### 2.5 Mevcut PDF üzerine yerleştirme (`pdf-overlay`)
 
@@ -605,7 +607,7 @@ type Binding =
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
-- Bağımlılık: P4-T06, P4-T07d
+- Bağımlılık: P4-T06, P4-T07e
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
 - İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
@@ -642,6 +644,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, blok düzeni ve sürükleme provaları
 - Kabul kriterleri: Standart blokların tümü palette vardır. Aynı grup fare veya klavyeyle sıralanabilir. Üstbilgi, altbilgi, koşul, tekrar ve sütun blokları kendi gruplarında düzenlenir. Sıralama sırasında blok özellikleri korunur.
 - Doğrulama: Demo tarayıcısında fare sürüklemesi ve klavye taşıması belge dizisini değiştirdi. İkinci sütuna eklenen metin yayımlanan sürümde korundu. Beş odaklı test, eklenti uygunluk denetimi, 2176 genel test ve altı süre testi geçti.
+
+### P4-T07e — PDF bloklarını yerinde biçimlendir ve alanlara bağla
+- [x] Durum
+- Bağımlılık: P4-T07d
+- Referans: §2.4, ADR 0524
+- Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/designer.tsx`, builder SDK
+- Kabul kriterleri: Standart blokların metin, alan, görsel, QR, imza, tablo, koşul ve sütun özellikleri görsel denetimlerden düzenlenir. WFX girdisi doğrulanır. Tablo ve sütun genişliklerinin toplamı değişikliklerden sonra 100 kalır. Görsel seçici yalnız erişilen çalışma alanı dosyalarını listeler.
+- Doğrulama: Gerçek tarayıcıda çalışma alanı görseli, tekrarlayan satırın alanı, geçersiz WFX uyarısı ve oranları korunan tablo yayımlandı. Chromium sayfası görüntülendi. Yedi odaklı test, 2178 genel test ve altı süre testi geçti.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

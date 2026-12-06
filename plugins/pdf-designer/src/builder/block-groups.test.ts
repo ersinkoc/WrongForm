@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { DesignedBlock } from '../model.js'
-import { groupAt, moveBlock, replaceGroup } from './block-groups.js'
+import { groupAt, moveBlock, repeatAt, replaceGroup } from './block-groups.js'
 
 test('reorders a nested column while preserving other groups and ancestor settings', () => {
   const title = { type: 'heading', level: 2, content: { tr: 'Başlık' } } as const
@@ -27,4 +27,18 @@ test('keeps the existing order when a drag source or target does not exist', () 
   expect(moveBlock(group, -1, 0)).toBe(group)
   expect(moveBlock(group, 0, 2)).toBe(group)
   expect(moveBlock(group, 1, 1)).toBe(group)
+})
+
+
+test('binds printable fields to the innermost repeat through intervening column and condition groups', () => {
+  const groups: DesignedBlock[] = [{ type: 'repeat', source: { repeatKey: 'lines' }, children: [
+    { type: 'columns', widthsPct: [100], columns: [[{ type: 'conditional', when: 'true', children: [
+      { type: 'repeat', source: { repeatKey: 'details' }, children: [] },
+    ] }]] },
+  ] }]
+  const row = [{ index: 0 }, { index: 0, column: 0 }, { index: 0 }]
+  expect(repeatAt(groups, row)).toBe('lines')
+  expect(repeatAt(groups, [...row, { index: 0 }])).toBe('details')
+  expect(repeatAt(groups, [])).toBeUndefined()
+  expect(repeatAt(groups, [...row, { index: 1 }])).toBeUndefined()
 })
