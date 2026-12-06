@@ -9,10 +9,14 @@
     "./model": {
       "types": "./dist/model.d.ts",
       "import": "./dist/model.js"
+    },
+    "./evaluate": {
+      "types": "./dist/evaluate.d.ts",
+      "import": "./dist/evaluate.js"
     }
   },
   "scripts": {
-    "build": "tsup src/model.ts --format esm --dts --clean",
+    "build": "tsup src/model.ts src/evaluate.ts --format esm --dts --clean",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },

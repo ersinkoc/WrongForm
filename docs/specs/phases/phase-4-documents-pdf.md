@@ -499,7 +499,7 @@ type Binding =
 
 ### P4-T06 — Tasarlanmış şablon modeli ve HTML üretimi
 - [ ] Durum
-- Bağımlılık: P4-T03, P4-T06a
+- Bağımlılık: P4-T03, P4-T06b
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/{model,evaluate,html}.ts`, `pdfElements` registry'si
 - İş: `DesignedTemplate` vld şeması, blok değerlendirme (engine), HTML üretimi, eklenti elemanları.
@@ -512,6 +512,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-designer/src/model.ts`, vld model provaları ve SDK şema dışa aktarımları
 - Kabul kriterleri: Standart blokların tümü ve ad alanlı eklenti bloğu kaydetmeden önce doğrulanır. Geçersiz renk, kâğıt, genişlik ve iç içe blok sınırları reddedilir. Kâğıt, yön ve kenar değerleri ortak form baskı sözleşmesini kullanır.
 - Doğrulama: Standart bloklar ve ad alanlı eklenti bloğu üç testte ayrıştırıldı. Geçersiz yerleşim, renk, iç içe blok ve toplam sayı reddedildi. Paket derlemesi, `pnpm sdk:api:check` ve `pnpm verify --maxWorkers=2` ile 2158 genel test ve altı süre testi geçti.
+
+### P4-T06b — Koşullu ve tekrarlı baskı bloklarını WFX ile çöz
+- [x] Durum
+- Bağımlılık: P4-T06a
+- Referans: §2.4, `05 §2, §4`, ADR 0510
+- Dosyalar: `plugins/pdf-designer/src/evaluate.ts`, SDK WFX dışa aktarımları ve iç içe belge provaları
+- Kabul kriterleri: Yalnız Boolean doğru koşulları açar. Repeat sırası, iç içe `$item`, `$parent` ve `$index` bağlamı ile kök alan kapsamı korunur. Yalnız çağıranın verdiği basılabilir değerler kullanılır. Yapısal genişleme ve WFX değerlendirmesi sınırlıdır.
+- Doğrulama: Beş odaklı model ve WFX testi geçti. `pnpm sdk:api:check` ve `pnpm verify --maxWorkers=2` ile 2160 genel test ve altı süre testi geçti.
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
