@@ -1,6 +1,6 @@
 import type { PrintModel } from '@wrongform/plugin-sdk/client'
 import { fileRefSchema, localeDirection, resolveText } from '@wrongform/schema'
-import type { DisplayNode, DisplayPrintBlock, FieldNode, FileRef, Node, NodeId, Text } from '@wrongform/schema'
+import type { DisplayNode, DisplayPrintBlock, FieldNode, FieldPrintTable, FileRef, Node, NodeId, Text } from '@wrongform/schema'
 import type { CSSProperties, ReactNode } from 'react'
 import { PrintDisplayBlock } from './display-block.js'
 import { selectPrintContent } from './print-selection.js'
@@ -22,13 +22,16 @@ const printStyle = `
   dt { font-weight: 700; color: #38536c }
   dd { white-space: pre-wrap }
   .repeat { margin-block-start: 2mm; padding-block-start: 2mm; border-block-start: .22mm solid #d6dee7 }
-  .repeat-table { inline-size: 100%; table-layout: fixed; border-collapse: collapse }
-  .repeat-table > thead { display: table-header-group }
-  .repeat-table > thead > tr > th, .repeat-table > tbody > tr > td {
+  :is(.repeat-table,.print-answer-table) { inline-size: 100%; table-layout: fixed; border-collapse: collapse }
+  :is(.repeat-table,.print-answer-table) > thead { display: table-header-group }
+  :is(.repeat-table,.print-answer-table) > :is(thead,tbody) > tr > :is(th,td) {
     border: .22mm solid #d6dee7; padding: 1.5mm; vertical-align: top; overflow-wrap: anywhere
   }
-  .repeat-table > thead > tr > th { color: #38536c; background: #edf2f7; text-align: start }
-  .repeat-table > tbody > tr > td { white-space: pre-wrap }
+  :is(.repeat-table,.print-answer-table) > thead > tr > th { color: #38536c; background: #edf2f7; text-align: start }
+  :is(.repeat-table,.print-answer-table) > tbody > tr > td { white-space: pre-wrap }
+  .print-answer-table { margin-block-start: 1mm }
+  .print-answer-table thead th:first-child { inline-size: 38% }
+  .print-answer-table tbody th { font-weight: 600; text-align: start }
   .attachments { margin: 0; padding: 0; list-style: none }
   .attachments li { break-inside: avoid; margin-block: 0 2mm }
   .attachments img { display: block; max-inline-size: min(100%, 55mm); max-block-size: 38mm; object-fit: contain; margin-block-end: 1mm }
@@ -58,6 +61,7 @@ interface AutomaticPrintProps {
   readonly assetPaths?: ReadonlyMap<string, string>
   readonly publishedPaths?: ReadonlyMap<string, string>
   readonly readFieldCells?: (node: FieldNode, value: unknown) => readonly (string | number | boolean | null)[] | undefined
+  readonly readFieldTable?: (node: FieldNode, value: unknown) => FieldPrintTable | null | undefined
   readonly readDisplayBlock?: (node: DisplayNode) => DisplayPrintBlock | undefined
 }
 
@@ -160,6 +164,13 @@ function printItems(context: PrintContext, nodes: readonly PrintNode[]): PrintIt
     const field = { id, name: name || entry.node.key, style, kind: 'field' as const }
     if (files.length) return [{ ...field, content: <AttachmentList files={files} locale={model.form.locale}
       paths={entry.node.logic?.value === undefined ? context.assetPaths : undefined} /> }]
+    const table = context.readFieldTable?.(entry.node, value)
+    if (table === null) return []
+    if (table) return [{ ...field, content: <table className="print-answer-table" aria-label={field.name}>
+      <thead><tr><th scope="col">{label({ en: 'Row', tr: 'Satır' }) || 'Row'}</th>
+        <th scope="col">{label({ en: 'Selection', tr: 'Seçim' }) || 'Selection'}</th></tr></thead>
+      <tbody>{table.rows.map((row, index) => <tr key={index}><th scope="row">{row.label}</th><td>{row.values.join('\n') || '—'}</td></tr>)}</tbody>
+    </table> }]
     const cells = value == null || options?.length ? undefined : readFieldCells?.(entry.node, value)
     const choice = (item: unknown) => label(options?.find(option => option.value === item)?.label) || valueText(item, label)
     const text = cells?.map(cell => valueText(cell, label)).filter(Boolean).join('\n')

@@ -150,6 +150,8 @@ Paylaşılan tanım yardımcıları vld şemalarının props, değer ve parametr
 
 `kind: 'display'` alanının isteğe bağlı `displayPrint(props, locale, defaultLocale)` katkısı, otomatik PDF için doğrulanmış `DisplayPrintBlock` çıktısı verir. Katkı yayın özelliklerini alır. Düz metin, sınırlı paragraf parçaları, başlık seviyesi, not tonu, ayırıcı ve yayın görseli çevrimdışı React yerleşiminde desteklenir. Görsel bloğu opak dosya kimliği, alternatif metin ve mantıksal hizalama taşır. Bkz. [ADR 0490](../adr/0490-static-display-print-blocks.md) ve [ADR 0491](../adr/0491-published-media-in-pdf.md).
 
+`kind: 'field'` için isteğe bağlı sunucu `fieldPrint(value, props, context)` katkısı otomatik PDF'ye etiketli satırlar sağlar. Bağlam yanıt dilini, yayının varsayılan dilini ve `showEmpty` seçeneğini içerir. `null` sonucu alanı gizler. Katkı bulunmadığında mevcut `export.cells` yolu kullanılır. Bkz. [ADR 0492](../adr/0492-matrix-print-table.md).
+
 İstemci girişi `kind: 'repeat'` katkıları için `repeatPropsSchema` sunar. Motor satır sayısını, satır içi kapsamı ve toplama yolunu yönetir.
 
 Runtime girişinde `fields.registerDisplayRenderer(name, component)`, `kind: 'display'` tanımının bileşenini kaydeder. `DisplayRendererProps` doğrulanmış props, düğüm, görünüm kipi, etkin dil, varsayılan dil ve çeviri işlevini taşır. İçerik bileşeni cevap düzenleme işlevi almaz.

@@ -110,6 +110,35 @@ test('selects file previews using the same rules as the printed answer', () => {
   expect(buildAutomaticPrintInput({ ...model, form: { ...model.form, locale: 'x-fixture' } }).html).toContain('345 bytes')
 })
 
+test('prints a registered field table and preserves the publication scope and empty-field policy', () => {
+  const base = printFixture()
+  const field = base.schema.nodes.nd_01
+  if (field?.kind !== 'field') throw new Error('Invalid print fixture')
+  const model: PrintModel = { ...base, schema: { ...base.schema, nodes: { ...base.schema.nodes,
+    nd_01: { ...field, type: 'sample/matrix', typeVersion: 2, key: 'matrix', label: { tr: 'Değerlendirme' } },
+    nd_03: { ...field, id: 'nd_03', type: 'sample/matrix', typeVersion: 2, key: 'secret', sensitive: true },
+  } }, values: { ...base.values, matrix: 'visible', secret: 'private' } }
+  const registries = createRegistryCatalog(() => new Set(['sample']))
+  const definition = { name: 'matrix', kind: 'field', version: 2, propsSchema: v.strictObject({}),
+    fieldPrint(value: unknown, props: unknown, context: { locale: string; defaultLocale: string; showEmpty: boolean }) {
+      expect(props).toEqual({})
+      expect(context).toMatchObject({ locale: 'tr', defaultLocale: 'tr' })
+      expect(value).not.toBe('private')
+      return value || context.showEmpty ? { rows: [{ label: 'Bakım <A>', values: value ? ['İyi', 'Tamam'] : [] }] } : null
+    },
+  }
+  registries.fields.register('sample', definition)
+  const fields = enabledFields(registries, new Set(['sample']))
+  const { html } = buildAutomaticPrintInput(model, fields)
+  expect(html).toContain('<table class="print-answer-table" aria-label="Değerlendirme">')
+  expect(html).toContain('<th scope="row">Bakım &lt;A&gt;</th><td>İyi\nTamam</td>')
+  expect(html).not.toContain('private')
+  const empty = { ...model, values: {} }
+  expect(buildAutomaticPrintInput(empty, fields).html).not.toContain('aria-label="Değerlendirme"')
+  expect(buildAutomaticPrintInput({ ...empty, options: { ...empty.options, showEmpty: true } }, fields).html).toContain('<td>—</td>')
+  expect(buildAutomaticPrintInput(model).html).not.toContain('aria-label="Değerlendirme"')
+})
+
 test('prints only visible static blocks registered for the published type version', () => {
   const base = printFixture()
   const visible = base.state.nodes.get('nd_01') ?? expect.unreachable()

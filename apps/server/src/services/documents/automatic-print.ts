@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import type { FieldNode, NodeId } from '@wrongform/builder-core'
-import { displayPrintBlockSchema } from '@wrongform/kernel'
+import { displayPrintBlockSchema, fieldPrintTableSchema } from '@wrongform/kernel'
 import type { PrintModel } from '@wrongform/kernel'
 import { AutomaticPrint, selectPrintContent } from '@wrongform/renderer/print'
 import type { PrintSelection } from '@wrongform/renderer/print'
@@ -12,6 +12,10 @@ const cellFormatter = v.object({
   cells: v.custom<(value: unknown, props: unknown, locale: string) => unknown>(value => typeof value === 'function'),
 })
 const scalarCells = v.array(v.union([v.string(), v.number(), v.boolean(), v.null()]))
+const fieldFormatter = v.custom<(value: unknown, props: unknown, context: { locale: string; defaultLocale: string; showEmpty: boolean }) => unknown>(
+  value => typeof value === 'function',
+)
+const fieldTable = fieldPrintTableSchema.nullable()
 const displayFormatter = v.custom<(props: unknown, locale: string, defaultLocale: string) => unknown>(value => typeof value === 'function')
 const displayBlock = displayPrintBlockSchema.optional()
 type DisplayBlock = v.infer<typeof displayPrintBlockSchema>
@@ -47,10 +51,19 @@ export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Fi
     const props = definition.propsSchema.safeParse(node.props)
     if (props.success) return scalarCells.parse(formatter.cells(value, props.data, model.form.locale))
   }
+  function readFieldTable(node: FieldNode, value: unknown) {
+    const definition = fields.get(node.type)
+    if (definition?.kind !== 'field' || definition.version !== node.typeVersion || !('fieldPrint' in definition.entry)) return
+    const formatter = fieldFormatter.safeParse(definition.entry.fieldPrint).data
+    if (!formatter) return
+    const props = definition.propsSchema.safeParse(node.props)
+    if (props.success) return fieldTable.parse(formatter(value ?? undefined, props.data,
+      { locale: model.form.locale, defaultLocale: model.schema.settings.defaultLocale, showEmpty: model.options.showEmpty }))
+  }
   const selection = previews?.selection ?? selectPrintContent(model)
   const blocks = previews?.displayBlocks ?? resolveDocumentDisplayBlocks(model, selection, fieldDefinitions)
   return {
-    html: '<!doctype html>' + renderToStaticMarkup(createElement(AutomaticPrint, { model, selection, readFieldCells,
+    html: '<!doctype html>' + renderToStaticMarkup(createElement(AutomaticPrint, { model, selection, readFieldCells, readFieldTable,
       readDisplayBlock: node => blocks.get(node.id), ...(previews && { assetPaths: previews.paths }),
       ...(previews?.publishedPaths && { publishedPaths: previews.publishedPaths }) })),
     assets: previews?.assets ?? {}, paper, orientation, marginsMm, metadataAt: model.submission.createdAt,

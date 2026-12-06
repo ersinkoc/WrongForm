@@ -1,0 +1,7 @@
+import { v } from '@oxog/vld'
+
+export const fieldPrintTableSchema = v.strictObject({
+  rows: v.array(v.strictObject({ label: v.string(), values: v.array(v.string()) })).min(1),
+})
+
+export type FieldPrintTable = v.infer<typeof fieldPrintTableSchema>

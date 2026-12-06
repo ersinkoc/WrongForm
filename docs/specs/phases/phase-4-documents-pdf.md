@@ -83,6 +83,7 @@ interface PdfRendererDef {
 - Çekirdek printer'lar: metin (satır kırılımlı), seçim (seçilen etiket; `checkboxes` için tüm seçenekler işaret kutusuyla — ayar: `print.showAllOptions`), matrix tablo, tarih (form diline göre biçim), para (Intl), dosyalar (ad + boyut listesi; resimler küçük resim olarak gömülü), imza ve çizim (SVG/PNG gömülü), adres (ülke `printTemplate`), repeat (`display: 'table'` ise tablo, değilse numaralı bloklar), computed, display tipleri (başlık, paragraf, resim, callout).
 - Sunucuda kayıtlı `displayPrint` katkısı, etkin ve görünür içerik düğümünün doğrulanmış statik baskı bloğunu verir. Başlık, paragraf, vurgu kutusu ve ayırıcı yayın sırasına girer. Paragraf yazılmış vurguları ve bağlantı etiketini korur. WFX alanları belgeye değer eklemez. Bkz. [ADR 0490](../../adr/0490-static-display-print-blocks.md).
 - İçerik görseli yalnız yanıtın özgün `form_version_media` eşlemesinden ve aynı çalışma alanının özel deposundan okunur. Görsel yayın hizasını ve yerelleştirilmiş alternatif metnini korur. Kullanılamayan varlık için alternatif metin basılır. Bkz. [ADR 0491](../../adr/0491-published-media-in-pdf.md).
+- Seçim matrisi iki sütunlu baskı tablosunda satır etiketini ve seçilen sütunların etiketlerini gösterir. Sıra ve etiketler özgün yayından alınır. `showEmpty` açıkken cevapsız satırlar da gösterilir. Bkz. [ADR 0492](../../adr/0492-matrix-print-table.md).
 - Otomatik PDF'de yanıt ekleri ad ve yerelleştirilmiş boyutla görünür. Durağan PNG, JPEG ve WebP küçük resimleri yalnız etkin, baskıya açık ve hassas olarak işaretlenmemiş alanlarda gösterilir. Dosya kaydı aynı yanıtın temiz özel ekiyle, saklanan ad, boyut ve türle eşleşmelidir. Varlıkların bayt sınırları ve biçim kontrolleri [ADR 0488](../../adr/0488-document-attachment-previews.md) ve [ADR 0489](../../adr/0489-jpeg-webp-document-previews.md) ile tanımlanır.
 - CSS: `break-inside: avoid` (`keepTogether`), `break-before: page` (`pageBreakBefore`), tablo başlıklarının sayfa başında tekrarı (`thead { display: table-header-group }`), RTL'de `dir="rtl"`.
 - Tekrar tablosunda doğrudan çocuklar şema sırasıyla sütun olur. Bir satırda gizli veya devre dışı olan hücre boş kalır. Hiçbir satırda basılabilir içeriği olmayan sütunlar ve tamamen boş satırlar atlanır. `showEmpty` açıkken etkin boş alanlar da hücre olarak yer alır. İç içe gruplar kendi düzenini hücre içinde korur. Bkz. [ADR 0486](../../adr/0486-print-repeat-tables.md).
@@ -312,7 +313,7 @@ type Binding =
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T03a, P4-T03b, P4-T03c, P4-T03d, P4-T03e, P4-T03f
+- Bağımlılık: P4-T02, P4-T03a, P4-T03b, P4-T03c, P4-T03d, P4-T03e, P4-T03f, P4-T03g
 - Referans: §2.3
 - Dosyalar: `packages/renderer/src/print/*`, `plugins/core-fields/src/print/*`, `plugins/core-display/src/print.tsx`, `plugins/locale-tr/src/print.tsx`
 - İş: yazdırma bileşenleri, grid, section, repeat tablo/blok, dosya ve imza gömme, boş alan politikası, sayfa kırılımları.
@@ -365,6 +366,14 @@ type Binding =
 - Dosyalar: SDK baskı bloğu, `core-display` katkısı, PDF işçisi, renderer ve PostgreSQL işçi provası
 - Kabul kriterleri: Görünür görsel yalnız yanıtın özgün yayınına ve çalışma alanına bağlıysa çevrimdışı PDF'ye gömülür. Hizalama ve alternatif metin korunur. Başka yayındaki, başka çalışma alanındaki, gizli veya farklı sahip türündeki dosyalar içerik görseli olarak okunmaz. Kullanılamayan görselin boş olmayan alternatif metni basılır.
 - Doğrulama: PostgreSQL işçisi yalnız özgün ve görünür yayın görselini depodan okudu. Başka yayın, çalışma alanı ve dosya sahipliği provalarında alternatif metin gösterildi. Gizli görsel çıkmadı. Sandbox açık Chromium A4 belgesine 480 × 268 piksellik görüntü editördeki hizasıyla gömüldü. 20 hedefli test, `pnpm verify --maxWorkers=2` ile 2123 genel test ve 6 süre testi geçti.
+
+### P4-T03g — Matris yanıtlarını etiketli tablo olarak bas
+- [x] Durum
+- Bağımlılık: P4-T03f
+- Referans: §2.3, `04 §7`, `06 §3.1`, ADR 0211, ADR 0432, ADR 0492
+- Dosyalar: SDK alan katkısı, matris baskı biçimi, otomatik PDF girişi ve renderer
+- Kabul kriterleri: Tekli ve çoklu matris yanıtları yerelleştirilmiş yayın etiketleriyle okunur. Boş, gizli ve hassas alanların mevcut baskı kuralları uygulanır. Tablo sayfa genişliğine sığar ve uzun tabloda başlıklar tekrarlanır.
+- Doğrulama: Sandbox açık Chromium, 76 matris satırını beş A4 sayfasında yayın sırasıyla bastı. Tablo başlıkları her sayfada tekrarlandı. PostgreSQL dahil 11 hedefli test, `pnpm verify --maxWorkers=2` ile 2126 genel test ve 6 süre testi geçti.
 
 ### P4-T04 — Header/footer, sayfa numarası, QR, RTL
 - [ ] Durum

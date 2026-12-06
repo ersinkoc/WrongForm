@@ -1,6 +1,5 @@
 import { v } from '@oxog/vld'
-import { defineFieldType } from '@wrongform/plugin-sdk/client'
-import type { Option } from '@wrongform/plugin-sdk/client'
+import type { FieldTypeDef, Option } from '@wrongform/plugin-sdk/client'
 import { staticChoiceList } from './choice.js'
 import { exportComponentLabel } from './export-label.js'
 
@@ -19,7 +18,7 @@ const rawMatrix = v.record(v.string(), cell)
 export type MatrixProps = v.infer<typeof propsSchema>
 export type MatrixValue = v.infer<typeof rawMatrix>
 
-export const matrixField = defineFieldType<MatrixProps, MatrixValue>({
+export const matrixField: Extract<FieldTypeDef<MatrixProps, MatrixValue>, { readonly kind: 'field' }> = {
   name: 'matrix', version: 1, kind: 'field', category: 'choice', icon: 'grid',
   label: { en: 'Choice matrix', tr: 'Seçim matrisi' }, propsSchema, defaultProps: { rows, columns, multiple: false },
   exprType: 'record',
@@ -45,4 +44,4 @@ export const matrixField = defineFieldType<MatrixProps, MatrixValue>({
     }),
   },
   ai: { description: 'Answer several rows using the same options.', propsHint: 'Give rows and columns stable keys and distinct labels.' },
-})
+}
