@@ -127,6 +127,7 @@ type Block =
 - Görsel blokları yalnız belge işi için önceden doğrulanmış çevrimdışı varlıkları kullanır. Sağlanamayan görsel atlanır; imza kutusu etiketi ve çizgisi korunur. QR için `verify` ayrılmış belge adresini, diğer ifadeler dizge sonucunu kullanır. Boş değer QR üretmez. Bkz. [ADR 0512](../../adr/0512-designed-template-media.md).
 - İlk sayfaya özel üstbilgi belirtilirse renderer aynı kenar boşluklarıyla birinci sayfayı ayrı basar ve diğer sayfaları olağan çıktıdan aynı sırayla ekler. `$page` ve `$pages` fiziksel PDF sayfalarını sayar. Bkz. [ADR 0513](../../adr/0513-renderer-first-page-header.md).
 - Üstbilgi ve altbilgi blokları, baskı gövdesiyle aynı kapsam ve yerel biçimleri kullanır. `text` interpolasyonundaki doğrudan `{{ $page }}` ve `{{ $pages }}` yer tutucuları yalnız bu bantlarda fiziksel sayaçlarla değiştirilir. Bantlar kendilerine ayrılmış fiziksel kenarda kırpılır. Bkz. [ADR 0514](../../adr/0514-designed-template-page-bands.md).
+- Etkin PDF öğesi palete varsayılanlarıyla eklenir. Builder girişindeki tam ada bağlı inspector yalnız öğenin özelliklerini değiştirir. Modül veya çizim hatası ilgili öğe denetiminde gösterilir. Bkz. [ADR 0540](../../adr/0540-pdf-element-inspectors-in-designer.md).
 - Tasarımcının PDF öğesi kataloğu, aynı formu okuyabilen ve belgelerini yönetebilen kullanıcıya etkin eklentilerin adlarını ve JSON varsayılanlarını verir. Bkz. [ADR 0537](../../adr/0537-pdf-element-editor-catalogue.md).
 - Ad alanlı PDF öğesi tam kayıt adıyla tenantın etkin eklentilerinden çözülür. Prop şeması kayıt varsayılanlarını ve kaydedilmiş şablon props değerlerini doğrular. Öğenin okuyabildiği belge bağlamı basılabilir kapsam, etiketlenmiş metadata ve sayfa ayarlarıyla sınırlıdır. Bkz. [ADR 0515](../../adr/0515-pdf-element-registration.md).
 - Koşullarda açılan ve repeat satırlarında basılan eklenti öğeleri sırayla HTML üretir. Çözümleyiciye tam öğe adı, props ve satırın basılabilir kapsamı verilir. Etkin olmayan öğe belgeyi başarılı saydırmaz. Bkz. [ADR 0516](../../adr/0516-designed-template-element-rendering.md).
@@ -625,12 +626,13 @@ type Binding =
 - Doğrulama: PostgreSQL işinde kuyrukta seçilen birinci sürüm, ikinci sürüm etkinleştikten sonra basıldı. Özgün yayın görseli, doğrulama kaydı ve gizli alanların elenmesi doğrulandı. İki PostgreSQL testi, 2172 genel test ve altı süre testi geçti.
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P4-T06, P4-T07f, P4-T07g, P4-T07h, P4-T07i, P4-T07j, P4-T07k, P4-T07l
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
 - İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
 - Kabul kriterleri: E2E: antetli bir "Başvuru belgesi" şablonu sıfırdan 10 dk içinde kurulabilir (kullanılabilirlik betiği: adım sayısı ölçülür).
+- Doğrulama: Canlı tasarımcıda 26 etkileşimle A4 antetli belge yayımlandı. 390 piksel mobil görünümde yatay taşma olmadı. Ayrıntı P4-T07i ve P4-T07l2.
 
 ### P4-T07a — Tasarım şablonlarını listele ve sürüm olarak yayımla
 - [x] Durum
@@ -721,7 +723,7 @@ type Binding =
 - Doğrulama: Tasarımcıdan indirilen bir A4 provasının anteti ve başlığı dosyada okundu. İki PostgreSQL testi form bağlamını, izinleri, PDF yanıtını ve kayıtsız provayı doğruladı. 2192 genel test ve altı süre testi geçti.
 
 ### P4-T07l — Eklentilerin PDF öğelerini tasarımcıda düzenle
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P4-T06g, P4-T07c, P4-T07l1, P4-T07l2
 - Referans: §2.4, `06 §4`
 - Dosyalar: PDF öğesi kataloğu, tasarımcı eklenti yükleme ve builder SDK
@@ -736,11 +738,12 @@ type Binding =
 - Doğrulama: İki PostgreSQL testi form iznini, etkin öğeyi ve etkin olmayan öğe filtresini doğruladı. 2202 genel test ve altı süre testi geçti.
 
 ### P4-T07l2 — Etkin PDF öğesini tasarımcı paletine bağla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P4-T07l1
-- Referans: §2.4, `06 §4`
+- Referans: §2.4, `06 §4`, ADR 0540
 - Dosyalar: builder SDK, PDF tasarımcısı ve eklenti yükleme
 - Kabul kriterleri: Etkin öğe varsayılan özellikleriyle eklenir ve inspector özelliklerini günceller. Eksik inspector veya başarısız eklenti yüklemesi, yerleşik düzenleyiciyi çalışır bırakır.
+- Doğrulama: İki birim testi eklenti adını, yetkili kataloğu ve props şemasını sınadı. Chromium testi çevirili paleti, saklanan özellikleri ve hata sonrası yerleşik editörü doğruladı. 2208 genel test ve altı süre testi geçti.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

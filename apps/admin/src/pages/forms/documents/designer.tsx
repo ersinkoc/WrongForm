@@ -1,6 +1,6 @@
 import { createWebSocketBuilderTransport, languageName, previewScenarioScope, previewScenarios } from '@wrongform/builder-react'
 import type { PreviewScenario } from '@wrongform/builder-react'
-import type { PdfLayoutEditorProps } from '@wrongform/plugin-sdk/client'
+import type { PdfLayoutEditorProps, PdfLayoutElementEditor } from '@wrongform/plugin-sdk/client'
 import { WrongformApiError } from '@wrongform/sdk'
 import { AlertDialog, Button, Field, FileIcon, Input, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -29,7 +29,8 @@ interface DesignerData {
   readonly workspaceId: string
   readonly draft: { readonly schema: PdfLayoutEditorProps['schema']; readonly rev: number }
   readonly templates: Awaited<ReturnType<Client['documentTemplates']>>['items']
-  readonly editor: Awaited<ReturnType<typeof loadPdfDesigner>>
+  readonly editor: Awaited<ReturnType<typeof loadPdfDesigner>>['editor']
+  readonly elements: readonly PdfLayoutElementEditor[]
   readonly previous: TemplateRevision | undefined
 }
 const labels = {
@@ -72,14 +73,15 @@ function DesignerRoute({ formId, tenantId, requestedTemplate, scope }: {
   const [initialTemplate] = useState(requestedTemplate)
   const [transport] = useState(() => createWebSocketBuilderTransport({ tenantId, formId }))
   const load = useCallback(async (signal: AbortSignal) => {
-    const [form, result, templates, editor] = await Promise.all([
+    const catalogue = client.documentPdfElements(formId, signal).then(result => result.items, () => [])
+    const [form, result, templates, designer] = await Promise.all([
       client.form(formId, signal), transport.getDraft(signal), collectPages((cursor, abort) => client.documentTemplates(formId, cursor, abort), signal),
-      loadPdfDesigner(signal, formDocumentsPath(formId)),
+      loadPdfDesigner(signal, formDocumentsPath(formId), catalogue),
     ])
     if (!result.success) throw new Error(copy.loadError)
     const active = templates.find(item => item.id === initialTemplate) ?? templates.at(-1)
     const previous = active ? await client.documentTemplate(active.id, signal) : undefined
-    return { title: form.value.title, workspaceId: form.value.workspaceId, draft: result.data, templates, editor, previous }
+    return { title: form.value.title, workspaceId: form.value.workspaceId, draft: result.data, templates, ...designer, previous }
   }, [client, copy.loadError, formId, initialTemplate, transport])
   const [state, retry] = useResource(load)
 
@@ -262,7 +264,7 @@ function Designer({ formId, data, copy, locale, scope }: {
           onClick={() => { if (template.previous) open(template.previous.value.id) }}>{copy.reload}</Button>}
       </section>
       <fieldset className="m-0 grid min-w-0 border-0 p-0" disabled={busy}>
-        <Editor {...form} contentLocale={language} listImages={listImages} definition={template.definition} onChange={definition => {
+        <Editor {...form} elements={data.elements} contentLocale={language} listImages={listImages} definition={template.definition} onChange={definition => {
           change(previous => ({ ...previous, definition }))
           setPublished(false)
         }} />

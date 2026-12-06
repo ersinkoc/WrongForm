@@ -16,6 +16,7 @@ export const settingsText = {
     mono: 'Monospace', lineHeight: 'Line height', accent: 'Accent color', typography: 'Typography', reset: 'Reset text style',
     variable: 'Insert variable', submissionNumber: 'Response number', submissionStatus: 'Response status', submissionDate: 'Response date',
     formTitle: 'Form title', page: 'Page number', pages: 'Page count',
+    extensionUnavailable: 'This block editor is unavailable.', invalidProperties: 'Check the block settings.',
     loadingImages: 'Loading workspace images…', imagesUnavailable: 'Workspace images could not be loaded.', removeEmptyColumn: 'Remove last empty column',
   },
   tr: {
@@ -30,6 +31,7 @@ export const settingsText = {
     mono: 'Sabit aralıklı', lineHeight: 'Satır aralığı', accent: 'Vurgu rengi', typography: 'Tipografi', reset: 'Metin stilini sıfırla',
     variable: 'Yer tutucu ekle', submissionNumber: 'Yanıt numarası', submissionStatus: 'Yanıt durumu', submissionDate: 'Yanıt tarihi',
     formTitle: 'Form başlığı', page: 'Sayfa numarası', pages: 'Toplam sayfa',
+    extensionUnavailable: 'Bu blok düzenleyicisi kullanılamıyor.', invalidProperties: 'Blok ayarlarını kontrol edin.',
     loadingImages: 'Çalışma alanı görselleri yükleniyor…', imagesUnavailable: 'Çalışma alanı görselleri yüklenemedi.', removeEmptyColumn: 'Sondaki boş sütunu kaldır',
   },
 } as const

@@ -1,6 +1,6 @@
 import { DragProvider, SortableContext } from '@oxog/dragkit/react'
 import { resolveText } from '@wrongform/plugin-sdk/client'
-import type { PdfLayoutEditorProps } from '@wrongform/plugin-sdk/client'
+import type { PdfLayoutEditorProps, PdfLayoutElementEditor } from '@wrongform/plugin-sdk/client'
 import { Button, Field, Input, Select, Tabs } from '@wrongform/ui'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { designedTemplateSchema } from '../model.js'
@@ -61,14 +61,14 @@ export function PdfLayoutEditor(props: PdfLayoutEditorProps) {
     : <p role="alert" className="text-sm">{copy.invalid}</p>
 }
 
-function EditableLayout({ schema, locale, template, copy, onChange, listImages, contentLocale }:
+function EditableLayout({ schema, locale, template, copy, onChange, listImages, contentLocale, elements = [] }:
   Omit<PdfLayoutEditorProps, 'onChange'> & { readonly template: DesignedTemplate; readonly copy: (typeof copies)[keyof typeof copies]
     readonly onChange: (template: DesignedTemplate) => void }) {
   const [region, setRegion] = useState<Region>('body')
   const [path, setPath] = useState<readonly GroupStep[]>([])
   const [selected, select] = useState(0)
   const [limit, setLimit] = useState(false)
-  const [blockType, setBlockType] = useState<BlockType>('heading')
+  const [blockType, setBlockType] = useState<BlockType | PdfLayoutElementEditor['name']>('heading')
   const identities = useRef(new WeakMap<DesignedBlock, string>())
   const requestedLocale = contentLocale ?? locale
   const language = schema.settings.locales.includes(requestedLocale) ? requestedLocale : schema.settings.defaultLocale
@@ -101,7 +101,15 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
     return id
   }
   const ids = blocks.map(identify)
-  const preset = newBlock(blockType, schema, language, names[blockType], scopeFields)
+  const extension = elements.find(element => element.name === blockType)
+  const preset: DesignedBlock | undefined = isBlockType(blockType)
+    ? newBlock(blockType, schema, language, names[blockType], scopeFields)
+    : extension && { type: extension.name, props: structuredClone(extension.defaultProps) }
+  const activeElement = elements.find(element => element.name === active?.type)
+
+  function elementLabel(element: PdfLayoutElementEditor) {
+    return resolveText(element.label, language, schema.settings.defaultLocale) || element.name
+  }
 
   function navigate(next: readonly GroupStep[], index = 0) {
     setPath(next)
@@ -126,7 +134,11 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
     if (reordered === blocks) return
     if (setBlocks(reordered)) select(to)
   }
-  function name(block: DesignedBlock) { return isBlockType(block.type) ? names[block.type] : block.type }
+  function name(block: DesignedBlock) {
+    if (isBlockType(block.type)) return names[block.type]
+    const element = elements.find(entry => entry.name === block.type)
+    return element ? elementLabel(element) : block.type
+  }
   function moveToColumn(destination: string) {
     if (!step || column === undefined || !outerGroup || !parent || parent.type !== 'columns') return
     const target = Number(destination)
@@ -217,10 +229,17 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
             </DragProvider>}
           <div className="flex flex-wrap items-end gap-3">
             <Field label={copy.type}>{props => <Select value={blockType} triggerProps={props}
-              options={standardBlocks.map(value => ({
+              options={[...standardBlocks.map(value => ({
                 value, label: names[value], disabled: ((value === 'field' || value === 'fieldsGrid') && !fields.length)
                   || ((value === 'repeat' || value === 'table') && !repeats.length),
-              }))} onValueChange={value => { if (isBlockType(value)) setBlockType(value) }} />}</Field>
+              })), ...elements.map(element => ({ value: element.name, label: elementLabel(element) }))]}
+              onValueChange={value => {
+                if (isBlockType(value)) setBlockType(value)
+                else {
+                  const entry = elements.find(element => element.name === value)
+                  if (entry) setBlockType(entry.name)
+                }
+              }} />}</Field>
             <Button type="button" variant="secondary" disabled={!preset || blocks.length >= 100} onClick={() => {
               if (preset && setBlocks([...blocks, preset])) select(blocks.length)
             }}>{copy.add}</Button>
@@ -239,7 +258,7 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
               </div>
             </div>
             <BlockInspector key={ids[selected] + ':' + language} block={active} change={changeBlock} copy={inspector} styles={template.styles}
-              fields={fields} repeats={repeats} inRepeat={repeatKey !== undefined} inBand={region !== 'body'} locale={language} defaultLocale={schema.settings.defaultLocale} listImages={listImages} />
+              fields={fields} repeats={repeats} inRepeat={repeatKey !== undefined} inBand={region !== 'body'} locale={language} defaultLocale={schema.settings.defaultLocale} listImages={listImages} element={activeElement} />
             {(active.type === 'conditional' || active.type === 'repeat') && <Button variant="secondary" className="justify-self-start"
               onClick={() => navigate([...currentPath, { index: selected }])}>{copy.enter}</Button>}
             {parent && parent.type === 'columns' && parent.columns.length > 1 && <Field label={copy.moveColumn}>{control => <Select

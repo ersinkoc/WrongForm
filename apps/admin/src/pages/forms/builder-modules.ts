@@ -2,6 +2,8 @@ import { v } from '@oxog/vld'
 import type { BuilderContext, PdfLayoutEditorDef, PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createRuntimeRegistry } from '@wrongform/renderer'
 import type { SubmissionEditContext } from '@wrongform/sdk'
+import { loadPdfElementInspectors } from './documents/element-modules.js'
+import type { PdfElementCatalogue } from './documents/element-modules.js'
 import { formBuilderPath, formsPath } from '../../router.js'
 
 const importMap = v.object({ imports: v.record(v.string()) })
@@ -33,7 +35,7 @@ const pdfDesignerModule = v.object({
 })
 const pdfDesignerUrl = /^\/_plugins\/pdf-designer\/[A-Za-z0-9.+-]+\/builder\.js(?:\?v=[A-Za-z0-9_-]{43})?$/u
 
-export async function loadPdfDesigner(signal: AbortSignal, pathname: string): Promise<PdfLayoutEditorDef> {
+export async function loadPdfDesigner(signal: AbortSignal, pathname: string, catalogue: Promise<PdfElementCatalogue>) {
   const page = await moduleDocument(signal, pathname)
   const contents = page.querySelector('script[type="importmap"]')?.textContent ?? '{"imports":{}}'
   const { imports } = importMap.parse(JSON.parse(contents))
@@ -48,7 +50,7 @@ export async function loadPdfDesigner(signal: AbortSignal, pathname: string): Pr
   } } })
   signal.throwIfAborted()
   if (!editor) throw new Error('The PDF designer did not register its editor')
-  return editor
+  return { editor, elements: await loadPdfElementInspectors(await catalogue, imports, signal) }
 }
 
 export function loadPublicationModules(signal: AbortSignal, formId: string, pluginLock: Readonly<Record<string, string>>) {

@@ -1,10 +1,11 @@
 import { Button, Field, MultiSelect, Select, Switch } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
-import type { PdfLayoutEditorProps } from '@wrongform/plugin-sdk/client'
+import type { PdfLayoutEditorProps, PdfLayoutElementEditor } from '@wrongform/plugin-sdk/client'
 import { useEffect, useState } from 'react'
 import type { DesignedBlock, DesignedTemplate } from '../model.js'
 import { AlignmentSetting, ColorSetting, ExpressionSetting, NumberSetting, TextSetting } from './settings-controls.js'
 import type { SettingsText } from './settings-controls.js'
+import { ElementInspector } from './element-inspector.js'
 import { TableInspector } from './table-inspector.js'
 import { VariableTextSetting } from './variable-text-setting.js'
 import { printVariables } from './variables.js'
@@ -27,6 +28,7 @@ interface InspectorProps {
   readonly styles: DesignedTemplate['styles']
   readonly inRepeat: boolean
   readonly inBand: boolean
+  readonly element?: PdfLayoutElementEditor | undefined
   readonly listImages?: PdfLayoutEditorProps['listImages']
 }
 
@@ -165,6 +167,7 @@ export function BlockInspector(props: InspectorProps) {
     </>
     case 'spacer': return <NumberSetting label={copy.height} value={block.heightMm} min={0.1} max={500} step={0.1}
       change={heightMm => change({ ...block, heightMm })} />
-    default: return null
+    default: return 'props' in block ? <ElementInspector element={props.element} properties={block.props} locale={locale}
+      copy={copy} change={properties => change({ ...block, props: properties })} /> : null
   }
 }

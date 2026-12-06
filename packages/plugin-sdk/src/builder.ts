@@ -1,6 +1,6 @@
 import type { FormContributionRegistries } from './define.js'
 import type { BuilderLintDef, BuilderPanelDef, NamedComponentRegistry } from './extensions.js'
-import type { FormSchema } from '@wrongform/schema'
+import type { FormSchema, Text } from '@wrongform/schema'
 import type { PdfElementMetadata } from './providers.js'
 import type { ClientComponent, LocaleRegistry, PluginSetup } from './types.js'
 
@@ -10,9 +10,24 @@ export interface PdfLayoutEditorForm {
   readonly locale: string
 }
 
+export interface PdfElementInspectorProps<Props = Record<string, unknown>> {
+  readonly value: Props
+  readonly locale: string
+  readonly onChange: (value: Props) => void
+}
+
+export interface PdfLayoutElementEditor {
+  readonly name: `${string}/${string}`
+  readonly label: Text
+  readonly defaultProps: Record<string, unknown>
+  readonly inspector?: ClientComponent<PdfElementInspectorProps>
+  readonly normalizeProps?: (value: Record<string, unknown>) => Record<string, unknown> | undefined
+}
+
 export interface PdfLayoutEditorProps extends PdfLayoutEditorForm {
   readonly definition: Record<string, unknown>
   readonly contentLocale?: string
+  readonly elements?: readonly PdfLayoutElementEditor[]
   readonly listImages?: (signal: AbortSignal) => Promise<readonly { readonly id: string; readonly label: string }[]>
   readonly onChange: (definition: Record<string, unknown>) => void
 }
@@ -31,7 +46,7 @@ export interface BuilderContext {
   readonly pdfLayouts: { registerEditor(definition: PdfLayoutEditorDef): void }
   readonly pdfElements: {
     register<Props>(definition: PdfElementMetadata<Props>): void
-    registerInspector<Props>(name: string, component: ClientComponent<Props>): void
+    registerInspector<Props>(name: string, component: ClientComponent<PdfElementInspectorProps<Props>>): void
   }
   readonly authProviders: NamedComponentRegistry
   readonly workflowSteps: NamedComponentRegistry
