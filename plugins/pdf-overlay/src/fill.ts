@@ -8,6 +8,7 @@ import { overlayTemplateSchema } from './model.js'
 import type { OverlayTemplate } from './model.js'
 import { createOverlayPainter } from './paint.js'
 import { openOverlayPdf } from './source.js'
+import { matchesOverlayPages } from './source-validation.js'
 
 export interface OverlayRenderInput extends PdfOverlayRenderSource, Pick<OverlayBindingInput, 'budget'> {
   readonly definition: unknown
@@ -27,10 +28,7 @@ export async function renderOverlayPdf({ definition, source: bytes, fonts, signa
   const template: OverlayTemplate = parsed.data
   const source = await openOverlayPdf(bytes)
   signal.throwIfAborted()
-  if (source.pages.length !== template.pages.length || source.pages.some((page, index) => {
-    const expected = template.pages[index]
-    return expected?.widthPt !== page.widthPt || expected.heightPt !== page.heightPt
-  })) throw new OverlayDefinitionError('source_geometry')
+  if (!matchesOverlayPages(template.pages, source.pages)) throw new OverlayDefinitionError('source_geometry')
 
   const resolve = overlayBindingResolver(scope)
   const { family, sizePt, color } = template.font

@@ -5,6 +5,7 @@ import { overlayTemplateSchema } from './model.js'
 import type { OverlayBinding, OverlayTemplate } from './model.js'
 import { prepareOverlayPreviewPage } from './preview.js'
 import { openOverlayPdf } from './source.js'
+import { validateOverlaySource } from './source-validation.js'
 
 const verification = (binding: OverlayBinding) => binding.kind === 'qr' && binding.content === 'verify'
 
@@ -31,6 +32,7 @@ export default defineServer(ctx => {
           || Object.values(definition.acroForm?.mapping ?? {}).some(verification),
       }
     },
+    validateSource: validateOverlaySource,
     render(definition, source) { return renderOverlayPdf({ ...source, definition }) },
   })
 })

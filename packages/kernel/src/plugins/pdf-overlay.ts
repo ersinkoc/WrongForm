@@ -17,10 +17,12 @@ const pdfHeader = [0x25, 0x50, 0x44, 0x46, 0x2d]
 export function bindPdfOverlay<Definition>(definition: PdfOverlayDef<Definition>, requireActive: () => void): PdfOverlayDef {
   if (typeof definition?.name !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/u.test(definition.name) ||
     typeof definition.definitionSchema?.safeParse !== 'function' || typeof definition.inspect !== 'function' ||
-    typeof definition.preview !== 'function' || typeof definition.plan !== 'function' || typeof definition.render !== 'function') {
+    typeof definition.preview !== 'function' || typeof definition.plan !== 'function' ||
+    (definition.validateSource !== undefined && typeof definition.validateSource !== 'function') ||
+    typeof definition.render !== 'function') {
     throw new WfError('plugin.invalid_contribution', 'Expected a named PDF overlay provider with source inspection, schema, plan and renderer')
   }
-  const { name, definitionSchema, inspect, preview, plan, render } = definition
+  const { name, definitionSchema, inspect, preview, plan, validateSource, render } = definition
   function parse(value: unknown): Definition {
     requireActive()
     const result = definitionSchema.safeParse(value)
@@ -65,6 +67,16 @@ export function bindPdfOverlay<Definition>(definition: PdfOverlayDef<Definition>
       if (!Number.isInteger(page) || page < 0 || page > 49) throw new WfError('validation.pdf_page', 'The PDF source page is invalid')
       return verifiedPdf(await preview(source, page, signal), signal)
     },
+    ...(validateSource && {
+      async validateSource(value: unknown, source: Uint8Array, signal: AbortSignal) {
+        signal.throwIfAborted()
+        const valid = await validateSource(parse(value), source, signal)
+        requireActive()
+        signal.throwIfAborted()
+        if (typeof valid !== 'boolean') throw new WfError('plugin.invalid_contribution', 'The PDF overlay returned an invalid source validation')
+        return valid
+      },
+    }),
     async render(value, source) {
       source.signal.throwIfAborted()
       return verifiedPdf(await render(parse(value), source), source.signal)

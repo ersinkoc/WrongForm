@@ -237,6 +237,7 @@ export interface PdfOverlayDef<Definition = unknown> {
   inspect(source: Uint8Array, candidates: readonly PdfOverlayCandidate[], signal: AbortSignal): Promise<PdfOverlayInfo>
   preview(source: Uint8Array, page: number, signal: AbortSignal): Promise<Uint8Array>
   plan(definition: NoInfer<Definition>): PdfOverlayPlan
+  validateSource?(definition: NoInfer<Definition>, source: Uint8Array, signal: AbortSignal): Promise<boolean>
   render(definition: NoInfer<Definition>, source: PdfOverlayRenderSource): Promise<Uint8Array>
 }
 
