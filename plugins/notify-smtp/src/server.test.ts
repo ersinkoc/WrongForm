@@ -112,3 +112,25 @@ test.each(['form-receipt', 'export-ready', 'form-correction'])('passes prepared 
   await expect(smtpChannel.send(message, config, context)).rejects.toThrow()
   expect(failure.send).toHaveBeenCalledExactlyOnceWith({ from: config.from, to: message.to, ...content })
 })
+
+
+test('adds a prepared PDF to the receipt MIME payload and rejects unsafe names', async () => {
+  vi.clearAllMocks()
+  const config = { url: 'smtp://mail.example.test', from: 'sender@example.test' }
+  const context = { tenantId: 'tnt_fixture', signal: new AbortController().signal }
+  const content = { subject: 'Yanıtınız alındı', text: 'Yanıt numarası: 3', html: '<p>Yanıt numarası: 3</p>' }
+  const message = { template: 'form-receipt', locale: 'tr-TR', data: {}, to: 'recipient@example.test', content }
+  const bytes = new TextEncoder().encode('%PDF-1.7\nReceipt fixture\n%%EOF\n')
+  const fileId = 'fil_' + '1'.repeat(26)
+  const pdf = { filename: 'basvuru-3.pdf', bytes }
+  await expect(smtpChannel.send({ ...message, attachments: [{ fileId, pdf }] }, config, context)).rejects.toThrow()
+  expect(failure.send).toHaveBeenCalledExactlyOnceWith({ from: config.from, to: message.to, ...content,
+    attachments: [{ filename: pdf.filename, content: Buffer.from(bytes), contentType: 'application/pdf', contentDisposition: 'attachment' }],
+  })
+  failure.send.mockClear()
+  await expect(smtpChannel.send({ ...message, attachments: [{ fileId, pdf: { ...pdf, filename: 'document.pdf\r\nBcc: other@example.test' } }] },
+    config, context)).rejects.toThrow()
+  await expect(smtpChannel.send({ ...message, attachments: [{ fileId, pdf: { ...pdf, bytes: new Uint8Array(8 * 1024 * 1024 + 1) } }] },
+    config, context)).rejects.toThrow()
+  expect(failure.send).not.toHaveBeenCalled()
+})

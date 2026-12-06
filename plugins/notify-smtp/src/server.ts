@@ -1,6 +1,6 @@
 import { Mailer } from '@oxog/mailer'
 import { v } from '@oxog/vld'
-import { defineServer } from '@wrongform/plugin-sdk'
+import { defineServer, maxEmailPdfBytes } from '@wrongform/plugin-sdk'
 import type { NotifyChannelDef, NotifyMessage } from '@wrongform/plugin-sdk'
 
 const smtpUrl = v.string().refine(value => {
@@ -27,6 +27,21 @@ const preparedEmail = v.strictObject({
   text: v.string().min(1).max(131_072),
   html: v.string().min(1).max(524_288),
 })
+
+const pdfPrefix = [0x25, 0x50, 0x44, 0x46, 0x2d]
+const receiptPdf = v.strictObject({
+  filename: v.string().max(160).regex(/^[a-z0-9][a-z0-9._-]*\.pdf$/iu),
+  bytes: v.custom<Uint8Array>(value => value instanceof Uint8Array && value.length <= maxEmailPdfBytes
+    && pdfPrefix.every((byte, index) => byte === value[index])),
+})
+
+function preparedReceiptAttachment(message: NotifyMessage<string>) {
+  const available = message.attachments?.flatMap(attachment => attachment.pdf ? [attachment.pdf] : []) ?? []
+  if (available.length === 0) return
+  if (message.template !== 'form-receipt' || available.length !== 1) throw new Error('Invalid receipt attachment')
+  const { filename, bytes } = receiptPdf.parse(available[0])
+  return [{ filename, content: Buffer.from(bytes), contentType: 'application/pdf', contentDisposition: 'attachment' as const }]
+}
 
 function escapeHtml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -111,6 +126,7 @@ export const smtpChannel: NotifyChannelDef<v.infer<typeof configSchema>, string>
     signal.throwIfAborted()
     try {
       const content = render(message)
+      const attachments = preparedReceiptAttachment(message)
       const endpoint = new URL(config.url)
       const secure = endpoint.protocol === 'smtps:'
       const mailer = new Mailer({
@@ -123,7 +139,7 @@ export const smtpChannel: NotifyChannelDef<v.infer<typeof configSchema>, string>
         mailer.on('error', () => reject(new Error('SMTP delivery failed')))
       })
       try {
-        const result = await Promise.race([mailer.send({ from: config.from, to: message.to, ...content }), failure])
+        const result = await Promise.race([mailer.send({ from: config.from, to: message.to, ...content, ...(attachments && { attachments }) }), failure])
         return { providerId: result.messageId }
       } finally { await Promise.race([mailer.close(), failure]).catch(() => {}) }
     } catch {

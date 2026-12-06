@@ -127,12 +127,17 @@ export interface DocumentsFacade {
   generate(submissionId: string, options?: { readonly templateId?: string }): Promise<{ readonly jobId: string }>
 }
 
+export const maxEmailPdfBytes = 8 * 1024 * 1024
+
 export interface NotifyMessage<Recipient = unknown> {
   readonly template: string
   readonly locale: string
   readonly data: Readonly<Record<string, unknown>>
   readonly to: Recipient
-  readonly attachments?: readonly { readonly fileId: string }[]
+  readonly attachments?: readonly {
+    readonly fileId: string
+    readonly pdf?: { readonly filename: string; readonly bytes: Uint8Array }
+  }[]
   readonly content?: { readonly subject: string; readonly text: string; readonly html: string }
 }
 
