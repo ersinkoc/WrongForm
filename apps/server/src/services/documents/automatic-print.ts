@@ -52,11 +52,7 @@ export function resolveDocumentDisplayBlocks(model: PrintModel, selection: Print
   return blocks
 }
 
-export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: FieldDefinitions = [],
-  previews?: { readonly selection: PrintSelection; readonly paths: ReadonlyMap<string, string>;
-    readonly assets: Readonly<Record<string, Uint8Array>>; readonly publishedPaths?: ReadonlyMap<string, string>;
-    readonly displayBlocks?: ReadonlyMap<NodeId, DisplayBlock> }, verificationUrl?: string) {
-  const { paper, orientation, marginsMm } = model.options
+export function createDocumentPrintFormatters(model: PrintModel, fieldDefinitions: FieldDefinitions) {
   const fields = new Map(fieldDefinitions.map(definition => [definition.entry.fullName, definition]))
   function readFieldCells(node: FieldNode, value: unknown) {
     const definition = fields.get(node.type)
@@ -78,6 +74,15 @@ export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Fi
       ...(model.fieldData && { fieldData: model.fieldData }),
     }))
   }
+  return { readFieldCells, readFieldPrint }
+}
+
+export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: FieldDefinitions = [],
+  previews?: { readonly selection: PrintSelection; readonly paths: ReadonlyMap<string, string>;
+    readonly assets: Readonly<Record<string, Uint8Array>>; readonly publishedPaths?: ReadonlyMap<string, string>;
+    readonly displayBlocks?: ReadonlyMap<NodeId, DisplayBlock> }, verificationUrl?: string) {
+  const { paper, orientation, marginsMm } = model.options
+  const { readFieldCells, readFieldPrint } = createDocumentPrintFormatters(model, fieldDefinitions)
   const selection = previews?.selection ?? selectDocumentPrintContent(model, fieldDefinitions)
   const blocks = previews?.displayBlocks ?? resolveDocumentDisplayBlocks(model, selection, fieldDefinitions)
   const headerHtml = renderToStaticMarkup(createElement(PrintPageBand, { model, kind: 'header' })) || undefined

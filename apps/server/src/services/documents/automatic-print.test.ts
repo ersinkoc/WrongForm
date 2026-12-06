@@ -5,6 +5,7 @@ import { selectPrintContent } from '@wrongform/renderer/print'
 import { expect, test } from 'vitest'
 import { enabledFields } from '../builder-catalog/contributions.js'
 import { buildAutomaticPrintInput, selectDocumentPrintContent } from './automatic-print.js'
+import { projectDocumentPrintScope } from './print-projection.js'
 
 function printFixture(): PrintModel {
   const base = emptySchema('tr')
@@ -256,3 +257,35 @@ test('prints only visible static blocks registered for the published type versio
   expect(buildAutomaticPrintInput(model).html).not.toContain('Bölüm &lt;A&gt;')
 })
 import type { NodeState } from '@wrongform/engine'
+
+test('projects only printable values and scopes field lookup to the current repeat row', () => {
+  const model = printFixture()
+  const projection = projectDocumentPrintScope(model, [])
+  expect(projection.values).toEqual({ name: 'Ada <strong>', choice: 'yes', jobs: [{ company: 'Örnek şirket' }] })
+  const scope = { values: projection.values, context: {} }
+  expect(projection.readField('name', scope)).toMatchObject({ label: 'Ad', value: 'Ada <strong>' })
+  expect(projection.readField('choice', scope)).toMatchObject({ label: 'Seçim', value: 'Evet' })
+  expect(projection.readField('internal', scope)).toBeUndefined()
+  const jobs = projection.values.jobs
+  if (!Array.isArray(jobs) || !jobs[0]) expect.unreachable('Expected the projected repeat row')
+  const row = { ...scope, context: { item: jobs[0] } }
+  expect(projection.readField('company', row)?.value).toBe('Örnek şirket')
+  expect(projection.readField('disabled', row)).toBeUndefined()
+  expect(projection.readField('name', row)).toBeUndefined()
+  expect(projection.readField('company', scope)).toBeUndefined()
+})
+
+test('drops fields suppressed by their published print contribution from the WFX values', () => {
+  const base = printFixture()
+  const model: PrintModel = { ...base, schema: { ...base.schema, nodes: { ...base.schema.nodes,
+    nd_01: { id: 'nd_01', kind: 'field', type: 'sample/suppressed', typeVersion: 1, key: 'name', props: {}, layout: { span: 6 } },
+  } } }
+  const registries = createRegistryCatalog(() => new Set(['sample']))
+  const suppressed = { name: 'suppressed', kind: 'field', version: 1, propsSchema: v.strictObject({}), fieldPrint: () => null }
+  registries.fields.register('sample', suppressed)
+  const fields = enabledFields(registries, new Set(['sample']))
+  const projection = projectDocumentPrintScope(model, fields)
+  expect(projection.values).not.toHaveProperty('name')
+  expect(projection.readField('name', { values: projection.values, context: {} })).toBeUndefined()
+  expect(projection.values).toHaveProperty('choice', 'yes')
+})

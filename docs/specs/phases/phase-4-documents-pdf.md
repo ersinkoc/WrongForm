@@ -129,6 +129,7 @@ type Block =
 - Üstbilgi ve altbilgi blokları, baskı gövdesiyle aynı kapsam ve yerel biçimleri kullanır. `text` interpolasyonundaki doğrudan `{{ $page }}` ve `{{ $pages }}` yer tutucuları yalnız bu bantlarda fiziksel sayaçlarla değiştirilir. Bantlar kendilerine ayrılmış fiziksel kenarda kırpılır. Bkz. [ADR 0514](../../adr/0514-designed-template-page-bands.md).
 - Ad alanlı PDF öğesi tam kayıt adıyla tenantın etkin eklentilerinden çözülür. Prop şeması kayıt varsayılanlarını ve kaydedilmiş şablon props değerlerini doğrular. Öğenin okuyabildiği belge bağlamı basılabilir kapsam, etiketlenmiş metadata ve sayfa ayarlarıyla sınırlıdır. Bkz. [ADR 0515](../../adr/0515-pdf-element-registration.md).
 - Koşullarda açılan ve repeat satırlarında basılan eklenti öğeleri sırayla HTML üretir. Çözümleyiciye tam öğe adı, props ve satırın basılabilir kapsamı verilir. Etkin olmayan öğe belgeyi başarılı saydırmaz. Bkz. [ADR 0516](../../adr/0516-designed-template-element-rendering.md).
+- Tasarlanmış belgenin alan ve WFX girdisi, yanıtın yayımlanmış kurallarıyla oluşturulan basılabilir alan ağacından türetilir. İç içe satırlarda yalnız o satırın basılabilir alt alanları bulunur. Otomatik PDF alan biçimlendirmesi, tasarlanmış yerleşimce de kullanılır. Bkz. [ADR 0517](../../adr/0517-designed-print-projection.md).
 - Şablon versiyonlanır (`document_template_versions`); belge hangi versiyonla üretildiğini saklar.
 - `TextStyle` isteğe bağlı `bold`, `italic`, `sizePt` (6–72) ve `color` (`#RRGGBB`) değerleri taşır. Şablon stilleri RGB renk, 6–72 punto temel yazı boyutu ve 0,8–3 satır aralığı kullanır. İç içe bloklar sekiz katı ve toplam 400 bloğu aşamaz. Sütun ve tablo yüzdeliklerinin toplamı 100'dür. Bkz. [ADR 0509](../../adr/0509-designed-template-validation.md).
 
@@ -505,7 +506,7 @@ type Binding =
 
 ### P4-T06 — Tasarlanmış şablon modeli ve HTML üretimi
 - [ ] Durum
-- Bağımlılık: P4-T03, P4-T06h
+- Bağımlılık: P4-T03, P4-T06i
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/{model,evaluate,html}.ts`, `pdfElements` registry'si
 - İş: `DesignedTemplate` vld şeması, blok değerlendirme (engine), HTML üretimi, eklenti elemanları.
@@ -574,6 +575,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-designer/src/html.ts`, eklenti öğesi provaları
 - Kabul kriterleri: Asenkron öğeler belge sırasıyla çözülür. Repeat içindeki öğe doğru satırı alır. Kapalı koşulda öğe çağrılmaz. Eksik çözümleyici ve fazla uzun HTML başarısız olur. Blok çevrimdışı Chromium PDF çıktısında görünür.
 - Doğrulama: Chromium PDF provasında sadece izinli birinci ve üçüncü repeat satırı basıldı. 19 odaklı ve görsel test, 2168 genel test ve altı süre testi geçti.
+
+### P4-T06i — Tasarlanmış baskıya sunucuda izinli alan kapsamını oluştur
+- [x] Durum
+- Bağımlılık: P4-T06h
+- Referans: §2.3–2.4, `05 §2`, ADR 0517
+- Dosyalar: `apps/server/src/services/documents/{automatic-print,print-projection}.ts`, `packages/renderer/src/print/*`, alan kapsamı provaları
+- Kabul kriterleri: Hassas, gizli, pasif, basılmayan veya atlanan alanlar WFX ve PDF öğesi modellerinden elenir. Üretim yalnız yayımlanmış alan biçimleyicisini ve çözülmüş seçim etiketlerini kullanır. İç satırın gizli alanı kök ya da başka bir satırdan doldurulmaz.
+- Doğrulama: Hassas, gizli, pasif ve atlanan değerler ile eklentinin bastırdığı alan kapsam dışı kaldı. Türkçe seçim etiketi ve repeat satırı doğru çözüldü. 24 odaklı ve görsel test, 2170 genel test ve altı süre testi geçti.
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum

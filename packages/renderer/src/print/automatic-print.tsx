@@ -93,6 +93,17 @@ function valueText(value: unknown, label: (input?: Text) => string): string {
   return file.success ? file.data.name : JSON.stringify(value) ?? ''
 }
 
+export function formatPrintFieldText(
+  { node, value, options }: Extract<PrintNode, { kind: 'field' }>,
+  label: PrintLabel,
+  readFieldCells?: AutomaticPrintProps['readFieldCells'],
+): string {
+  const cells = value == null || options?.length ? undefined : readFieldCells?.(node, value)
+  const choice = (item: unknown) => label(options?.find(option => option.value === item)?.label) || valueText(item, label)
+  return cells?.map(cell => valueText(cell, label)).filter(Boolean).join('\n')
+    ?? (Array.isArray(value) ? value.map(choice).join('\n') : choice(value))
+}
+
 function groupStyle({ layout, print }: Node): CSSProperties {
   return {
     gridColumn: `${layout.start ?? (layout.newRow ? 1 : 'auto')} / span ${layout.span}`,
@@ -186,10 +197,7 @@ function printItems(context: PrintContext, nodes: readonly PrintNode[]): PrintIt
         <th scope="col">{label({ en: 'Selection', tr: 'Seçim' }) || 'Selection'}</th></tr></thead>
       <tbody>{formatted.rows.map((row, index) => <tr key={index}><th scope="row">{row.label}</th><td>{row.values.join('\n') || '—'}</td></tr>)}</tbody>
     </table> }]
-    const cells = formatted !== undefined || value == null || options?.length ? undefined : readFieldCells?.(entry.node, value)
-    const choice = (item: unknown) => label(options?.find(option => option.value === item)?.label) || valueText(item, label)
-    const text = formatted ?? cells?.map(cell => valueText(cell, label)).filter(Boolean).join('\n')
-      ?? (Array.isArray(value) ? value.map(choice).join('\n') : choice(value))
+    const text = formatted ?? formatPrintFieldText(entry, label, readFieldCells)
     return text || model.options.showEmpty ? [{ ...field, content: text }] : []
   })
 }
