@@ -49,6 +49,8 @@ test('prepares escaped, localized print HTML in publication order from the permi
   const model = printFixture()
   const input = buildAutomaticPrintInput(model)
   expect(input).toMatchObject({ paper: 'A5', orientation: 'landscape', metadataAt: model.submission.createdAt, assets: {} })
+  expect(input).not.toHaveProperty('headerHtml')
+  expect(input).not.toHaveProperty('footerHtml')
   expect(input.html).toContain('<html lang="tr" dir="ltr">')
   expect(input.html).toContain('Ekip &lt;başvurusu&gt;')
   expect(input.html).toContain('Ada &lt;strong&gt;')
@@ -57,6 +59,35 @@ test('prepares escaped, localized print HTML in publication order from the permi
   expect(input.html).toContain('<section class="repeat"><h3>1</h3>')
   expect(input.html.indexOf('Ada &lt;strong&gt;')).toBeLessThan(input.html.indexOf('Örnek şirket'))
   expect(input.html).not.toMatch(/Hassas|Gizli|Ulaşılmadı|Pasif|Atlanan sayfa/u)
+})
+
+test('escapes localized page bands and reserves space for real Chromium counters', () => {
+  const base = printFixture()
+  const { headerHtml, footerHtml, marginsMm, html } = buildAutomaticPrintInput({ ...base,
+    form: { ...base.form, locale: 'ar' },
+    schema: { ...base.schema, print: { ...base.schema.print,
+      header: { tr: '{{ $form.title }} · {{ $submission.number }}', ar: 'وثيقة {{ $form.title }} · {{ $submission.number }}' },
+      footer: { tr: 'Sayfa {{ $page }} / {{ $pages }} {{ company }}' },
+    } },
+    options: { ...base.options, marginsMm: { top: 2, right: 12, bottom: 3, left: 18 } },
+  })
+  expect(headerHtml).toContain('dir="rtl"')
+  expect(headerHtml).toContain('padding-inline-start:12mm;padding-inline-end:18mm')
+  expect(headerHtml).toContain('وثيقة Ekip &lt;başvurusu&gt; · 42')
+  expect(footerHtml).toContain('Sayfa <span class="pageNumber"></span> / <span class="totalPages"></span> {{ company }}')
+  expect(marginsMm).toEqual({ top: 10, right: 12, bottom: 10, left: 18 })
+  expect(html).not.toContain('class="pageNumber"')
+})
+
+test('ignores a blank band and retains an explicitly larger page margin', () => {
+  const base = printFixture()
+  const input = buildAutomaticPrintInput({ ...base,
+    schema: { ...base.schema, print: { ...base.schema.print, header: { tr: '   ' }, footer: { tr: 'Altbilgi' } } },
+    options: { ...base.options, marginsMm: { top: 2, right: 12, bottom: 25, left: 18 } },
+  })
+  expect(input.headerHtml).toBeUndefined()
+  expect(input.footerHtml).toContain('Altbilgi')
+  expect(input.marginsMm).toEqual({ top: 2, right: 12, bottom: 25, left: 18 })
 })
 
 test('omits design-only fields and their assets before composing the PDF', () => {

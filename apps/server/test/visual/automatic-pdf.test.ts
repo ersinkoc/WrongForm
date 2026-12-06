@@ -93,4 +93,27 @@ describe.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('automatic PDF visual r
     expect(html).not.toMatch(/Gizli hesap|İç hesap sonucu|İç alan|Gizli alan değeri/u)
     expect(output[printNames.indexOf(name)]?.pages).toHaveLength(1)
   })
+
+  test('prints header metadata and resolved page numbers on every physical page', async () => {
+    const document = output[printNames.indexOf('page-bands')] ?? expect.unreachable('Missing page band PDF')
+    expect(document.pages.length).toBeGreaterThan(1)
+    const extraction = run('docker', ['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint',
+      'pdftotext', '-i', 'wrongform-renderer:visual', '-layout', '-', '-'], { timeout: 10_000 })
+    extraction.child.stdin?.on('error', () => {})
+    extraction.child.stdin?.end(Buffer.from(document.pdf, 'base64'))
+    const pages = (await extraction).stdout.split('\f').filter(page => page.trim())
+    expect(pages).toHaveLength(document.pages.length)
+    for (const [index, page] of pages.entries()) {
+      expect(page).toContain('Belge 42 · Çok sayfalı belge')
+      expect(page).toContain(`Sayfa ${index + 1} / ${pages.length}`)
+    }
+  })
+
+  test('renders right-to-left bands with the physical page margins in the correct direction', () => {
+    const name = 'rtl-page-bands'
+    expect(fixtures[name].headerHtml).toContain('dir="rtl" lang="ar"')
+    expect(fixtures[name].headerHtml).toContain('padding-inline-start:12mm;padding-inline-end:18mm')
+    expect(fixtures[name].footerHtml).toContain('dir="rtl" lang="ar"')
+    expect(output[printNames.indexOf(name)]?.pages).toHaveLength(1)
+  })
 })

@@ -390,6 +390,8 @@ interface PrintSettings {
 }
 ```
 
+Otomatik PDF'de yapılandırılmış `header` ve `footer` yanıt dilindeki tek satır olarak tekrarlanır. Desteklenen yer tutucular `$form.title`, `$submission.number`, `$page` ve `$pages` değerleridir. Diğer yer tutucular düz metin kalır. Bkz. [ADR 0499](../adr/0499-automatic-pdf-page-bands.md).
+
 ## 11. Bloklar
 
 Yeniden kullanılabilir blok, bir node alt ağacının (`fragment`) adlandırılmış kopyasıdır:

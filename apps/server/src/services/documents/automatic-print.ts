@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import type { FieldNode, NodeId, Option } from '@wrongform/builder-core'
 import { displayPrintBlockSchema, fieldPrintValueSchema } from '@wrongform/kernel'
 import type { PrintModel } from '@wrongform/kernel'
-import { AutomaticPrint, selectPrintContent } from '@wrongform/renderer/print'
+import { AutomaticPrint, PrintPageBand, selectPrintContent } from '@wrongform/renderer/print'
 import type { PrintSelection } from '@wrongform/renderer/print'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -80,10 +80,17 @@ export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Fi
   }
   const selection = previews?.selection ?? selectDocumentPrintContent(model, fieldDefinitions)
   const blocks = previews?.displayBlocks ?? resolveDocumentDisplayBlocks(model, selection, fieldDefinitions)
+  const headerHtml = renderToStaticMarkup(createElement(PrintPageBand, { model, kind: 'header' })) || undefined
+  const footerHtml = renderToStaticMarkup(createElement(PrintPageBand, { model, kind: 'footer' })) || undefined
   return {
     html: '<!doctype html>' + renderToStaticMarkup(createElement(AutomaticPrint, { model, selection, readFieldCells, readFieldPrint,
       readDisplayBlock: node => blocks.get(node.id), ...(previews && { assetPaths: previews.paths }),
       ...(previews?.publishedPaths && { publishedPaths: previews.publishedPaths }) })),
-    assets: previews?.assets ?? {}, paper, orientation, marginsMm, metadataAt: model.submission.createdAt,
+    assets: previews?.assets ?? {}, paper, orientation,
+    marginsMm: {
+      ...marginsMm, top: headerHtml ? Math.max(marginsMm.top, 10) : marginsMm.top,
+      bottom: footerHtml ? Math.max(marginsMm.bottom, 10) : marginsMm.bottom,
+    },
+    ...(headerHtml && { headerHtml }), ...(footerHtml && { footerHtml }), metadataAt: model.submission.createdAt,
   }
 }

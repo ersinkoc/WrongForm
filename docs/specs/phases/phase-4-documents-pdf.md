@@ -94,6 +94,7 @@ interface PdfRendererDef {
 - CSS: `break-inside: avoid` (`keepTogether`), `break-before: page` (`pageBreakBefore`), tablo başlıklarının sayfa başında tekrarı (`thead { display: table-header-group }`), RTL'de `dir="rtl"`.
 - Tekrar tablosunda doğrudan çocuklar şema sırasıyla sütun olur. Bir satırda gizli veya devre dışı olan hücre boş kalır. Hiçbir satırda basılabilir içeriği olmayan sütunlar ve tamamen boş satırlar atlanır. `showEmpty` açıkken etkin boş alanlar da hücre olarak yer alır. İç içe gruplar kendi düzenini hücre içinde korur. Bkz. [ADR 0486](../../adr/0486-print-repeat-tables.md).
 - Header/footer: Chromium `headerTemplate`/`footerTemplate`; `{{ $page }}`/`{{ $pages }}` → `<span class="pageNumber">`/`<span class="totalPages">`; logo ve form başlığı varsayılan header; doğrulama QR'ı footer'da sağda (`print.showQr`).
+- Yapılandırılmış üstbilgi ve altbilgi, yanıt dilindeki tek satır olarak her PDF sayfasına basılır. Yanıt numarası, form başlığı ve sayfa sayaçları ayrıştırılır. Baskı satırı için ilgili kenar boşluğu en az 10 mm olur. Bkz. [ADR 0499](../../adr/0499-automatic-pdf-page-bands.md).
 
 ### 2.4 Tasarlanmış şablonlar (`pdf-designer`)
 
@@ -432,11 +433,19 @@ type Binding =
 
 ### P4-T04 — Header/footer, sayfa numarası, QR, RTL
 - [ ] Durum
-- Bağımlılık: P4-T03
+- Bağımlılık: P4-T03, P4-T04a
 - Referans: §2.3, §2.7
 - Dosyalar: `packages/renderer/src/print/{header-footer,qr}.tsx`, `packages/ui/src/qr.ts` (P3-T01'den)
 - İş: şablonlar, numaralandırma, QR footer'ı, Arapça/İbranice test formu.
 - Kabul kriterleri: QR telefon kamerasıyla okunabilir boyutta (≥ 18 mm) ve doğru URL'yi içerir (QR çözücü testiyle); RTL PDF referans görüntüsü.
+
+### P4-T04a — Yapılandırılmış üstbilgi, altbilgi ve sayfa sayaçlarını bas
+- [x] Durum
+- Bağımlılık: P4-T03
+- Referans: §2.2–2.3, `04 §10`, ADR 0474, ADR 0499
+- Dosyalar: `packages/renderer/src/print/header-footer.tsx`, otomatik PDF girdisi ve gerçek Chromium PDF provaları
+- Kabul kriterleri: Üstbilgi ve altbilgi baskı dilinde yinelenir. Chromium her sayfaya gerçek sayfa numarasını ve toplamı yazar. HTML ve bilinmeyen ifadeler düz metin olarak kalır. RTL yönü ve asimetrik yan kenar boşlukları doğru uygulanır. Yer ayrılan satır sayfa içeriğini kapatmaz.
+- Doğrulama: Beş A4 sayfasında Türkçe üstbilgi ve 1 / 5 ile 5 / 5 arasındaki sayaçlar ayrıştırıldı. Arapça bantlar asimetrik yan boşluklarla sağdan sola basıldı. 15 hedefli test ve `pnpm verify --maxWorkers=2` ile 2147 genel test ve altı süre testi geçti.
 
 ### P4-T05 — Builder Baskı görünümü
 - [ ] Durum
