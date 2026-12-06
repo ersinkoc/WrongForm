@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { createWrongformKernel, formSchema, parsePluginManifest, readLockedPluginInstallations } from '@wrongform/kernel'
+import { createWrongformKernel, emptySchema, formSchema, parsePluginManifest, readLockedPluginInstallations } from '@wrongform/kernel'
 import { buildAutomaticPrintInput } from '../../src/services/documents/automatic-print.js'
 import { loadDocumentPrintSource } from '../../src/services/documents/print-model.js'
 
@@ -12,6 +12,21 @@ const scope = { tenantId: `tnt_${'A'.repeat(26)}`, workspaceId: `ws_${'A'.repeat
 const createdAt = new Date('2026-03-16T08:30:12Z')
 
 export const referenceNames = ['form-schema-example', 'company-application'] as const
+export const printNames = [...referenceNames, 'localized-field-values'] as const
+
+function localizedFields() {
+  const field = { kind: 'field', typeVersion: 1, layout: { span: 6 } } as const
+  const newYork = { ...field, type: 'core-fields/datetime', props: { timezone: 'America/New_York' } } as const
+  return {
+    ...emptySchema('tr'), pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04'] }],
+    nodes: {
+      nd_01: { ...newYork, id: 'nd_01', key: 'first_occurrence', label: { tr: 'New York · İlk saat' } },
+      nd_02: { ...newYork, id: 'nd_02', key: 'second_occurrence', label: { tr: 'New York · İkinci saat' } },
+      nd_03: { ...field, id: 'nd_03', type: 'core-fields/datetime', key: 'respondent_time', props: {}, label: { tr: 'Kayıt zamanı' } },
+      nd_04: { ...field, id: 'nd_04', type: 'core-fields/money', key: 'amount', props: { currency: 'TRY' }, label: { tr: 'Tutar' } },
+    },
+  }
+}
 
 export async function buildPrintFixtures() {
   const specification = await readFile(new URL('docs/specs/04-form-schema.md', root), 'utf8')
@@ -71,6 +86,10 @@ export async function buildPrintFixtures() {
           home_address: { country: 'TR', city: 'İstanbul', line1: 'Gizli Örnek Adres' },
           cv: [{ fileId: 'fil_A', name: 'gizli-ornek-cv.pdf', mime: 'application/pdf', size: 1024 }],
           kvkk_explicit_consent: false,
+        }),
+        'localized-field-values': await print('Tarih, saat ve tutar', localizedFields(), {
+          first_occurrence: '2026-11-01T05:30:07Z', second_occurrence: '2026-11-01T06:30:07Z',
+          respondent_time: '2026-03-16T22:15:12Z', amount: { amountMinor: 123450, currency: 'TRY' },
         }),
       }
     } finally { await kernel.stop() }

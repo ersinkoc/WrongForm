@@ -1,5 +1,5 @@
 export { matchSafePattern, standardFunctions } from '@wrongform/engine'
-export { addressSchema, calendarDateFormatter, choiceSourceSchema, currencyFractionDigits, fileRefSchema, moneySchema, optionSchema, parseInterpolation, repeatPropsSchema, resolveText, sectionPropsSchema, textSchema, valueSchema } from '@wrongform/schema'
+export { addressSchema, calendarDateFormatter, choiceSourceSchema, currencyFractionDigits, fileRefSchema, formattingLocale, moneySchema, optionSchema, parseInterpolation, repeatPropsSchema, resolveText, sectionPropsSchema, textSchema, valueSchema } from '@wrongform/schema'
 export type { Address, DisplayPrintBlock, FieldPrintTable, FieldPrintValue, Money, Value } from '@wrongform/schema'
 export * from './runtime.js'
 export * from './builder.js'

@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { defineFieldType } from '@wrongform/plugin-sdk/client'
+import type { FieldTypeDef } from '@wrongform/plugin-sdk/client'
 import { textValue } from './text-value.js'
 
 function supportedTimeZone(timezone: string): boolean {
@@ -24,11 +24,11 @@ export function resolveTimeZone(timezone: string): string {
   return timezone === 'respondent' ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' : timezone
 }
 
-export const dateTimeField = defineFieldType<DateTimeProps, string>({
+export const dateTimeField: Extract<FieldTypeDef<DateTimeProps, string>, { kind: 'field' }> = {
   isEmpty: textValue.isEmpty, export: textValue.export,
   name: 'datetime', version: 1, kind: 'field', category: 'date', icon: 'calendar',
   label: { en: 'Date and time', tr: 'Tarih ve saat' }, propsSchema, defaultProps: { timezone: 'respondent' },
   exprType: 'datetime', valueSchema: () => instantSchema,
   normalize: raw => typeof raw === 'string' ? raw.trim() : null,
   ai: { description: 'A date and time saved as a UTC instant.', propsHint: 'Use respondent or an IANA zone such as Europe/Istanbul.' },
-})
+}

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { buildPrintFixtures, referenceNames } from './print-fixtures.js'
+import { buildPrintFixtures, printNames, referenceNames } from './print-fixtures.js'
 
 const run = promisify(execFile)
 const baselines = fileURLToPath(new URL('./baselines/', import.meta.url))
@@ -39,12 +39,12 @@ describe.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('automatic PDF visual r
       '--memory', '1g', '--pids-limit', '256',
       '-i', 'wrongform-renderer:visual'], { maxBuffer: 16 * 1024 ** 2, timeout: 60_000 })
     renderer.child.stdin?.on('error', () => {})
-    renderer.child.stdin?.end(JSON.stringify(referenceNames.map((name, index) => ({ request: fixtures[name], references: references[index] }))))
+    renderer.child.stdin?.end(JSON.stringify(printNames.map((name, index) => ({ request: fixtures[name], references: references[index] ?? [] }))))
     output = results.parse(JSON.parse((await renderer).stdout))
     await mkdir(artifacts, { recursive: true })
     artifactsDir = await mkdtemp(join(artifacts, 'run-'))
     for (const [index, document] of output.entries()) {
-      const name = referenceNames[index] ?? expect.unreachable('Unexpected document returned by the renderer')
+      const name = printNames[index] ?? expect.unreachable('Unexpected document returned by the renderer')
       const directory = join(artifactsDir, name)
       await mkdir(directory)
       await writeFile(join(directory, `${name}.pdf`), Buffer.from(document.pdf, 'base64'))
@@ -77,5 +77,15 @@ describe.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('automatic PDF visual r
     for (const text of ['İş deneyimi', 'Örnek Atölye', 'Deneme Stüdyosu', 'Açık rıza seçimi']) expect(company).toContain(text)
     for (const text of ['Ad ve soyad', 'T.C. kimlik numarası', 'Gizli Örnek Aday', 'sentetik@example.invalid',
       '00000000000', 'Gizli Örnek Adres', 'gizli-ornek-cv.pdf']) expect(company).not.toContain(text)
+  })
+
+  test('prints the two repeated local hours, an explicit UTC fallback and the exact localized amount', () => {
+    const name = 'localized-field-values'
+    const html = fixtures[name].html
+    expect(html).toContain('1 Kas 2026 01:30:07 GMT-4')
+    expect(html).toContain('1 Kas 2026 01:30:07 GMT-5')
+    expect(html).toContain('16 Mar 2026 22:15:12 UTC')
+    expect(html).toContain('1.234,50\u00a0TRY')
+    expect(output[printNames.indexOf(name)]?.pages).toHaveLength(1)
   })
 })

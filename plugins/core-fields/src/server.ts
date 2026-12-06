@@ -1,13 +1,18 @@
 import { defineServer } from '@wrongform/plugin-sdk'
-import { printDate, printDateRange } from './print/calendar.js'
+import { printDate, printDateRange, printDateTime } from './print/calendar.js'
 import { printMatrix } from './print/matrix.js'
+import { printMoney } from './print/money.js'
 import { registerCoreFields } from './register.js'
 import { dateField } from './types/date.js'
 import { dateRangeField } from './types/daterange.js'
+import { dateTimeField } from './types/datetime.js'
 import { matrixField } from './types/matrix.js'
+import { moneyField } from './types/money.js'
 
 export default defineServer(ctx => registerCoreFields(ctx, {
   date: { ...dateField, fieldPrint: (value, _props, { locale }) => printDate(value, locale) },
   dateRange: { ...dateRangeField, fieldPrint: (value, _props, { locale }) => printDateRange(value, locale) },
+  dateTime: { ...dateTimeField, fieldPrint: (value, props, { locale }) => printDateTime(value, props, locale) },
   matrix: { ...matrixField, fieldPrint: printMatrix },
+  money: { ...moneyField, fieldPrint: (value, props, { locale }) => printMoney(value, props, locale) },
 }))

@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { currencyFractionDigits, defineFieldType, moneySchema, resolveText } from '@wrongform/plugin-sdk/client'
-import type { Money } from '@wrongform/plugin-sdk/client'
+import { currencyFractionDigits, moneySchema, resolveText } from '@wrongform/plugin-sdk/client'
+import type { FieldTypeDef, Money } from '@wrongform/plugin-sdk/client'
 
 const currencyCode = v.string().trim().min(3).max(3).regex(/^[A-Za-z]{3}$/u).toUpperCase()
 const decimalLimit = v.string().trim().max(64).regex(/^-?\d+(?:[.,]\d+)?$/u, 'Use an ungrouped decimal amount.')
@@ -50,7 +50,7 @@ export function changeMoneyCurrency(value: Money, currency: string): Money | und
   if (Number.isSafeInteger(minor)) return { amountMinor: minor, currency }
 }
 
-export function moneyText(locale: string, currency: string) {
+export function moneyText(locale: Intl.LocalesArgument, currency: string) {
   const precision = currencyFractionDigits(currency)
   const fraction = { minimumFractionDigits: precision, maximumFractionDigits: precision }
   const grouped = new Intl.NumberFormat(locale, fraction)
@@ -82,7 +82,7 @@ export function moneyText(locale: string, currency: string) {
   }
 }
 
-export const moneyField = defineFieldType<MoneyProps, MoneyValue>({
+export const moneyField: Extract<FieldTypeDef<MoneyProps, MoneyValue>, { kind: 'field' }> = {
   name: 'money', version: 1, kind: 'field', category: 'basic', icon: 'number',
   label: { en: 'Amount of money', tr: 'Para tutarı' }, propsSchema, defaultProps: { currency: 'TRY', currencies: [] },
   exprType: 'money',
@@ -116,4 +116,4 @@ export const moneyField = defineFieldType<MoneyProps, MoneyValue>({
       ? [decimalAmount(value.amountMinor, currencyFractionDigits(value.currency)), value.currency] : [null, currency],
   },
   ai: { description: 'A money amount stored exactly in minor units.', propsHint: 'Set currency to a three-letter code such as TRY, EUR or JPY.' },
-})
+}

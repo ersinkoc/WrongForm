@@ -31,8 +31,12 @@ import { toggleField } from './types/toggle.js'
 import { urlField } from './types/url.js'
 
 export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 'fields'>,
-  { matrix = matrixField, date = dateField, dateRange = dateRangeField }: {
-    matrix?: typeof matrixField; date?: typeof dateField; dateRange?: typeof dateRangeField
+  { matrix = matrixField, date = dateField, dateRange = dateRangeField, dateTime = dateTimeField, money = moneyField }: {
+    matrix?: typeof matrixField
+    date?: typeof dateField
+    dateRange?: typeof dateRangeField
+    dateTime?: typeof dateTimeField
+    money?: typeof moneyField
   } = {}) {
   fields.register(sectionField)
   fields.register(repeatField)
@@ -42,7 +46,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(numberField)
   fields.register(computedField)
   fields.register(hiddenField)
-  fields.register(moneyField)
+  fields.register(money)
   fields.register(ratingField)
   fields.register(radioField)
   fields.register(selectField)
@@ -52,7 +56,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(scaleField)
   fields.register(timeField)
   fields.register(date)
-  fields.register(dateTimeField)
+  fields.register(dateTime)
   fields.register(dateRange)
   fields.register(emailField)
   fields.register(fileField)

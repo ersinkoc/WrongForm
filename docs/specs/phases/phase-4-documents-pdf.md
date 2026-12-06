@@ -85,6 +85,7 @@ interface PdfRendererDef {
 - İçerik görseli yalnız yanıtın özgün `form_version_media` eşlemesinden ve aynı çalışma alanının özel deposundan okunur. Görsel yayın hizasını ve yerelleştirilmiş alternatif metnini korur. Kullanılamayan varlık için alternatif metin basılır. Bkz. [ADR 0491](../../adr/0491-published-media-in-pdf.md).
 - Seçim matrisi iki sütunlu baskı tablosunda satır etiketini ve seçilen sütunların etiketlerini gösterir. Sıra ve etiketler özgün yayından alınır. `showEmpty` açıkken cevapsız satırlar da gösterilir. Bkz. [ADR 0492](../../adr/0492-matrix-print-table.md).
 - Takvim tarihi ve tarih aralığı, doldurma denetimiyle aynı Gregoryen biçimlendiriciyi kullanır. Yanıt dili esas alınır ve desteklenmeyen dilde İngilizce biçim kullanılır. Günler UTC'de biçimlenir. Bkz. [ADR 0494](../../adr/0494-localized-calendar-dates-in-pdf.md).
+- Saatli tarih alanı yayındaki sabit IANA diliminde veya katılımcı dilimi kaydedilmediğinde UTC'de basılır. Saat, saniye ve UTC farkı görünür. Para alanı tutarı yanıt dilinde ve saklanan para koduyla gösterir. Bkz. [ADR 0495](../../adr/0495-localized-timestamps-and-money-in-pdf.md).
 - Otomatik baskı regresyonu, `04 §14` ve P3-T20 formlarını sentetik yanıtlarla üretir. Linux amd64 renderer imajında 120 DPI sayfa görüntüleri alınır. Her sayfa numarası, boyutu ve görünümü sürümlenen referansla karşılaştırılır. Bkz. [ADR 0493](../../adr/0493-automatic-pdf-visual-references.md).
 - Otomatik PDF'de yanıt ekleri ad ve yerelleştirilmiş boyutla görünür. Durağan PNG, JPEG ve WebP küçük resimleri yalnız etkin, baskıya açık ve hassas olarak işaretlenmemiş alanlarda gösterilir. Dosya kaydı aynı yanıtın temiz özel ekiyle, saklanan ad, boyut ve türle eşleşmelidir. Varlıkların bayt sınırları ve biçim kontrolleri [ADR 0488](../../adr/0488-document-attachment-previews.md) ve [ADR 0489](../../adr/0489-jpeg-webp-document-previews.md) ile tanımlanır.
 - CSS: `break-inside: avoid` (`keepTogether`), `break-before: page` (`pageBreakBefore`), tablo başlıklarının sayfa başında tekrarı (`thead { display: table-header-group }`), RTL'de `dir="rtl"`.
@@ -315,7 +316,7 @@ type Binding =
 
 ### P4-T03 — Printer'lar ve otomatik yerleşim
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T03a, P4-T03b, P4-T03c, P4-T03d, P4-T03e, P4-T03f, P4-T03g, P4-T03h, P4-T03i
+- Bağımlılık: P4-T02, P4-T03a, P4-T03b, P4-T03c, P4-T03d, P4-T03e, P4-T03f, P4-T03g, P4-T03h, P4-T03i, P4-T03j
 - Referans: §2.3, `04 §14`, P3-T20, ADR 0493
 - Dosyalar: `packages/renderer/src/print/*`, `plugins/core-fields/src/print/*`, `plugins/core-display/src/print.tsx`, `plugins/locale-tr/src/print.tsx`
 - İş: yazdırma bileşenleri, grid, section, repeat tablo/blok, dosya ve imza gömme, boş alan politikası, sayfa kırılımları.
@@ -392,6 +393,14 @@ type Binding =
 - Dosyalar: SDK ve şema baskı sözleşmesi, ortak takvim biçimlendirmesi, `plugins/core-fields/src/print/calendar.ts`, otomatik PDF ve görsel prova
 - Kabul kriterleri: Tek gün ve tarih aralığı form dilindeki doldurma denetimiyle aynı görünür. Sunucu saat dilimi günü değiştirmez. Boş, geçersiz eski ve hassas değerlerin mevcut baskı kuralları korunur. ISO dışa aktarım hücreleri korunur. Görsel referans değişikliği onaydan sonra kaydedilir.
 - Doğrulama: A4 metninde `20 Şub 2012` ve `11 Eyl 2016` çıktı. Tarih testleri Honolulu ve Kiritimati saat dilimlerinde geçti. Fark yalnız iki tarih satırında kaldı ve %0,086 ile görsel eşiğin altında ölçüldü. Üç PDF testi, tip ve lint kontrolleri, CodeGuardian ve altı süre testi geçti. `pnpm test --maxWorkers=1` ile 2134 genel test geçti.
+
+### P4-T03j — Saatli tarih ve para tutarlarını otomatik PDF'de yerelleştir
+- [x] Durum
+- Bağımlılık: P4-T03i, P2-T07a18, P2-T07a20
+- Referans: §2.3, `04 §7–§9`, `06 §3.1`, ADR 0212, ADR 0217, ADR 0495
+- Dosyalar: SDK dil yardımcısı, `plugins/core-fields/src/print/*`, alan kayıtları, otomatik PDF provası
+- Kabul kriterleri: Sabit IANA diliminde tarih, saat, saniye ve UTC farkı doğru basılır. Tekrarlanan yerel saatler UTC farkıyla ayırt edilir. Katılımcı saat dilimi seçeneğinde UTC açıkça gösterilir. Para, yayın dilindeki ayraçları ve kaydedilmiş kodu kullanır. En büyük güvenli alt birim tutarı yuvarlanmaz. Boş, geçersiz eski ve hassas değerlerin baskı kuralları ile ISO ve kesin ondalık dışa aktarım hücreleri korunur.
+- Doğrulama: A4 çıktısındaki iki New York saati farklı UTC farklarıyla ayrıldı. Türkçe tutar `1.234,50 TRY` çıktı. 14 hedefli test, dört PDF testi, tip ve lint kontrolleri ile CodeGuardian geçti. `pnpm test --maxWorkers=2` 2138 genel testi geçti. Altı süre testi ayrı koşuda geçti.
 
 ### P4-T04 — Header/footer, sayfa numarası, QR, RTL
 - [ ] Durum
