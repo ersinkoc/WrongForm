@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { FieldNode, NodeId } from '@wrongform/builder-core'
+import type { FieldNode, NodeId, Option } from '@wrongform/builder-core'
 import { displayPrintBlockSchema, fieldPrintValueSchema } from '@wrongform/kernel'
 import type { PrintModel } from '@wrongform/kernel'
 import { AutomaticPrint, selectPrintContent } from '@wrongform/renderer/print'
@@ -13,7 +13,7 @@ const cellFormatter = v.object({
 })
 const scalarCells = v.array(v.union([v.string(), v.number(), v.boolean(), v.null()]))
 const fieldFormatter = v.custom<(value: unknown, props: unknown, context: {
-  locale: string; defaultLocale: string; showEmpty: boolean; fieldData?: PrintModel['fieldData']
+  locale: string; defaultLocale: string; showEmpty: boolean; showAllOptions: boolean; options?: readonly Option[]; fieldData?: PrintModel['fieldData']
 }) => unknown>(
   value => typeof value === 'function',
 )
@@ -53,7 +53,7 @@ export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Fi
     const props = definition.propsSchema.safeParse(node.props)
     if (props.success) return scalarCells.parse(formatter.cells(value, props.data, model.form.locale))
   }
-  function readFieldPrint(node: FieldNode, value: unknown) {
+  function readFieldPrint(node: FieldNode, value: unknown, options?: readonly Option[]) {
     const definition = fields.get(node.type)
     if (definition?.kind !== 'field' || definition.version !== node.typeVersion || !('fieldPrint' in definition.entry)) return
     const formatter = fieldFormatter.safeParse(definition.entry.fieldPrint).data
@@ -61,6 +61,7 @@ export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Fi
     const props = definition.propsSchema.safeParse(node.props)
     if (props.success) return fieldPrint.parse(formatter(value ?? undefined, props.data, {
       locale: model.form.locale, defaultLocale: model.schema.settings.defaultLocale, showEmpty: model.options.showEmpty,
+      showAllOptions: model.schema.print.showAllOptions ?? false, ...(options && { options }),
       ...(model.fieldData && { fieldData: model.fieldData }),
     }))
   }

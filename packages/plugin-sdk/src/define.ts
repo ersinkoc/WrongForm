@@ -47,6 +47,8 @@ export interface FieldPrintContext {
   readonly locale: string
   readonly defaultLocale: string
   readonly showEmpty: boolean
+  readonly showAllOptions?: boolean
+  readonly options?: readonly Option[]
   readonly fieldData?: FieldData
 }
 

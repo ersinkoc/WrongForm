@@ -1,15 +1,15 @@
 import { v } from '@oxog/vld'
-import { defineFieldType } from '@wrongform/plugin-sdk/client'
+import type { FieldTypeDef } from '@wrongform/plugin-sdk/client'
 import { choiceCountError, choiceCountProps, multipleChoiceValue, validChoiceCount } from './multiple-choice.js'
 
 const shape = v.strictObject({ ...choiceCountProps, columns: v.number().int().min(1).max(4).default(1) })
 export type CheckboxesProps = v.infer<typeof shape>
 
-export const checkboxesField = defineFieldType<CheckboxesProps, string[]>({
+export const checkboxesField: Extract<FieldTypeDef<CheckboxesProps, string[]>, { kind: 'field' }> = {
   ...multipleChoiceValue,
   name: 'checkboxes', version: 1, kind: 'field', category: 'choice', icon: 'text',
   label: { en: 'Multiple choice', tr: 'Çoklu seçim' },
   propsSchema: shape.refine(validChoiceCount, choiceCountError),
   defaultProps: { ...multipleChoiceValue.defaultProps, columns: 1 },
   ai: { description: 'Choose multiple answers from a visible list.', propsHint: 'Give each option a unique value. Set minimum and maximum selections when needed.' },
-})
+}

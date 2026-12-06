@@ -6,5 +6,9 @@ export const fieldPrintTableSchema = v.strictObject({
 
 export type FieldPrintTable = v.infer<typeof fieldPrintTableSchema>
 
-export const fieldPrintValueSchema: v.Schema<string | FieldPrintTable, unknown, unknown> = v.union([v.string(), fieldPrintTableSchema])
+const fieldPrintChecklistSchema = v.strictObject({ items: v.array(v.strictObject({ label: v.string(), checked: v.boolean() })).min(1) })
+export type FieldPrintChecklist = v.infer<typeof fieldPrintChecklistSchema>
+
+export const fieldPrintValueSchema: v.Schema<string | FieldPrintTable | FieldPrintChecklist, unknown, unknown> =
+  v.union([v.string(), fieldPrintTableSchema, fieldPrintChecklistSchema])
 export type FieldPrintValue = v.infer<typeof fieldPrintValueSchema>

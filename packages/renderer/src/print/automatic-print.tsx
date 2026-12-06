@@ -1,6 +1,6 @@
 import type { PrintModel } from '@wrongform/plugin-sdk/client'
 import { fileRefSchema, localeDirection, resolveText } from '@wrongform/schema'
-import type { DisplayNode, DisplayPrintBlock, FieldNode, FieldPrintValue, FileRef, Node, NodeId, Text } from '@wrongform/schema'
+import type { DisplayNode, DisplayPrintBlock, FieldNode, FieldPrintValue, FileRef, Node, NodeId, Option, Text } from '@wrongform/schema'
 import type { CSSProperties, ReactNode } from 'react'
 import { PrintDisplayBlock } from './display-block.js'
 import { selectPrintContent } from './print-selection.js'
@@ -32,6 +32,13 @@ const printStyle = `
   .print-answer-table { margin-block-start: 1mm }
   .print-answer-table thead th:first-child { inline-size: 38% }
   .print-answer-table tbody th { font-weight: 600; text-align: start }
+  .print-checklist { margin: 0; padding: 0; list-style: none }
+  .print-checklist li { display: flex; gap: 1.5mm; align-items: baseline; break-inside: avoid }
+  .print-checkmark { position: relative; flex: 0 0 3mm; block-size: 3mm; border: .22mm solid currentColor; border-radius: .4mm }
+  .print-checkmark[data-checked="true"]::after {
+    position: absolute; content: ''; inset-block-start: .2mm; inset-inline-start: .9mm;
+    inline-size: .9mm; block-size: 1.7mm; border: solid currentColor; border-width: 0 .4mm .4mm 0; transform: rotate(45deg)
+  }
   .attachments { margin: 0; padding: 0; list-style: none }
   .attachments li { break-inside: avoid; margin-block: 0 2mm }
   .attachments img { display: block; max-inline-size: min(100%, 55mm); max-block-size: 38mm; object-fit: contain; margin-block-end: 1mm }
@@ -61,7 +68,7 @@ interface AutomaticPrintProps {
   readonly assetPaths?: ReadonlyMap<string, string>
   readonly publishedPaths?: ReadonlyMap<string, string>
   readonly readFieldCells?: (node: FieldNode, value: unknown) => readonly (string | number | boolean | null)[] | undefined
-  readonly readFieldPrint?: (node: FieldNode, value: unknown) => FieldPrintValue | null | undefined
+  readonly readFieldPrint?: (node: FieldNode, value: unknown, options?: readonly Option[]) => FieldPrintValue | null | undefined
   readonly readDisplayBlock?: (node: DisplayNode) => DisplayPrintBlock | undefined
 }
 
@@ -164,8 +171,16 @@ function printItems(context: PrintContext, nodes: readonly PrintNode[]): PrintIt
     const field = { id, name: name || entry.node.key, style, kind: 'field' as const }
     if (files.length) return [{ ...field, content: <AttachmentList files={files} locale={model.form.locale}
       paths={entry.node.logic?.value === undefined ? context.assetPaths : undefined} /> }]
-    const formatted = context.readFieldPrint?.(entry.node, value)
+    const formatted = context.readFieldPrint?.(entry.node, value, options)
     if (formatted === null) return []
+    if (typeof formatted === 'object' && 'items' in formatted) return [{ ...field, content: <ul className="print-checklist">
+      {formatted.items.map(({ label: text, checked }, index) => <li key={index}>
+        <span className="print-checkmark" role="img" data-checked={checked} aria-label={checked
+          ? label({ en: 'Selected', tr: 'Seçildi' }) || 'Selected'
+          : label({ en: 'Unselected', tr: 'Seçilmedi' }) || 'Unselected'} />
+        <span>{text}</span>
+      </li>)}
+    </ul> }]
     if (typeof formatted === 'object') return [{ ...field, content: <table className="print-answer-table" aria-label={field.name}>
       <thead><tr><th scope="col">{label({ en: 'Row', tr: 'Satır' }) || 'Row'}</th>
         <th scope="col">{label({ en: 'Selection', tr: 'Seçim' }) || 'Selection'}</th></tr></thead>

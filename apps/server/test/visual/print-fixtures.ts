@@ -15,10 +15,12 @@ export const referenceNames = ['form-schema-example', 'company-application'] as 
 export const printNames = [...referenceNames, 'localized-field-values'] as const
 
 function localizedFields() {
+  const form = emptySchema('tr')
   const field = { kind: 'field', typeVersion: 1, layout: { span: 6 } } as const
   const newYork = { ...field, type: 'core-fields/datetime', props: { timezone: 'America/New_York' } } as const
   return {
-    ...emptySchema('tr'), pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04', 'nd_05'] }],
+    ...form, print: { ...form.print, showAllOptions: true },
+    pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04', 'nd_05', 'nd_06'] }],
     nodes: {
       nd_01: { ...newYork, id: 'nd_01', key: 'first_occurrence', label: { tr: 'New York · İlk saat' } },
       nd_02: { ...newYork, id: 'nd_02', key: 'second_occurrence', label: { tr: 'New York · İkinci saat' } },
@@ -26,6 +28,9 @@ function localizedFields() {
       nd_04: { ...field, id: 'nd_04', type: 'core-fields/money', key: 'amount', props: { currency: 'TRY' }, label: { tr: 'Tutar' } },
       nd_05: { ...field, id: 'nd_05', type: 'core-fields/address', key: 'address', props: { country: 'TR', useAddressOptions: true },
         label: { tr: 'Kurum adresi' }, layout: { span: 12 } },
+      nd_06: { ...field, id: 'nd_06', type: 'core-fields/checkboxes', key: 'checks', label: { tr: 'Kontrol listesi' }, props: {
+        options: [{ value: 'ready', label: { tr: 'Hazır' } }, { value: 'review', label: { tr: 'İnceleme gerekiyor' } }],
+      } },
     },
   }
 }
@@ -94,6 +99,7 @@ export async function buildPrintFixtures() {
           respondent_time: '2026-03-16T22:15:12Z', amount: { amountMinor: 123450, currency: 'TRY' },
           address: { country: 'TR', city: '34-kadikoy', region: '34', line1: 'Örnek Sokak 1', postalCode: '34710',
             extra: { neighborhood: 'Örnek Mahalle' } },
+          checks: ['ready'],
         }),
       }
     } finally { await kernel.stop() }

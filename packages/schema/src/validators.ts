@@ -268,6 +268,7 @@ export const printSettingsSchema = v.strictObject({
   header: textSchema.optional(),
   footer: textSchema.optional(),
   showEmpty: v.boolean(),
+  showAllOptions: v.boolean().exactOptional(),
   showQr: v.boolean(),
   defaultTemplateId: v.string().optional(),
 })

@@ -87,6 +87,8 @@ describe.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('automatic PDF visual r
     expect(html).toContain('16 Mar 2026 22:15:12 UTC')
     expect(html).toContain('1.234,50\u00a0TRY')
     expect(html).toContain('Örnek Mahalle\nÖrnek Sokak 1\n34710 Kadıköy / İstanbul\nTürkiye')
+    expect(html).toContain('data-checked="true" aria-label="Seçildi"></span><span>Hazır</span>')
+    expect(html).toContain('data-checked="false" aria-label="Seçilmedi"></span><span>İnceleme gerekiyor</span>')
     expect(output[printNames.indexOf(name)]?.pages).toHaveLength(1)
   })
 })
