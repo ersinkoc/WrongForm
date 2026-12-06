@@ -190,6 +190,7 @@ type Binding =
 - Yerleşim editörü: sayfa görüntüsü üzerinde dikdörtgen çizme/taşıma/boyutlandırma, ızgaraya yapışma (1 mm), bağlama seçici, kutucuklu alan modu (kutu sayısı ve aralığı verilince `charSpacingPt` hesaplanır), çoklu sayfa.
 - Basım: Kaynağın görünen kırpma alanı yeni PDF sayfasının çizimi olur. Yerleşim, sayfanın döndürülmüş görünümünden PDF çizim koordinatlarına çevrilir. Kutucuk modu karakterleri tek tek ortalar, yazıyı kutu içine küçültür ve kutu sayısında durur. Bkz. [ADR 0531](../../adr/0531-pdf-overlay-coordinates-and-boxes.md).
 - Metin sığdırma: Küçültme açık satırları korur, satırlama sözcükleri bölebilir, kırpma yazı boyutunu korur. Metin her modda yerleşim alanıyla kırpılır. Bkz. [ADR 0535](../../adr/0535-pdf-overlay-text-fit.md).
+- Bağ çözümleme: Alan biçimi, kesin eşitliğe bağlı işaret, görsel alan anahtarı ve WFX/QR sonucu basılabilir kapsamdan çözülür. WFX bütün belgede tek bütçe kullanır. Görsel baytları ve doğrulama adresi belge işçisinden gelir. Bkz. [ADR 0536](../../adr/0536-pdf-overlay-bindings.md).
 - AcroForm: Alan adı, tür, salt okunur durum ve seçenekler `pdf-lib` ile okunur. Normalleştirilmiş ad ve Levenshtein uzaklığı tek bir eşleme önerisi üretebilir. Kullanıcı onaylar ve doldurma sonrası `flatten` uygulanır. Bkz. [ADR 0534](../../adr/0534-pdf-overlay-acroform-field-suggestions.md).
 - Yazı tipi gömme: Çağıranın sağladığı Noto verisi `pdf-lib` ve `@pdf-lib/fontkit` ile alt küme olarak gömülür. Yazı tipi karakteri kapsamıyorsa çıktı başarıyla tamamlanmış sayılmaz. Bkz. [ADR 0533](../../adr/0533-pdf-overlay-unicode-fonts.md).
 
@@ -725,7 +726,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -770,6 +771,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-overlay/src/text.ts`, metin yerleşim testleri
 - Kabul kriterleri: Küçültme genişliğe ve yüksekliğe uyar. Satırlama boşlukları ve uzun sözcükleri işler. Metin sol, orta veya sağa hizalanır ve rasterda dikdörtgenin dışına çıkmaz.
 - Doğrulama: Dört odaklı ve görsel test metni ölçtü. Döndürülmüş sayfanın rasterında tüm metin pikselleri yerleşim alanının içinde kaldı. Birleşik doğrulamada 23 odaklı ve görsel test, 2202 genel test ve altı süre testi geçti.
+
+### P4-T08f — PDF yerleşim bağlarını ortak baskı kapsamından çöz
+- [x] Durum
+- Bağımlılık: P4-T08a
+- Referans: §2.5, `05 §3`, ADR 0536
+- Dosyalar: `plugins/pdf-overlay/src/bindings.ts`, odaklı testler
+- Kabul kriterleri: Alanın yerel metni, seçilen biçim, WFX, koşullu işaret, görsel anahtarı ve doğrulama QR'ı yalnız basılabilir kapsamdan çözülür. Boş, uygunsuz ve bütçeyi aşan sonuçlar güvenli biçimde ele alınır.
+- Doğrulama: Dört odaklı test yerel alan biçimini, WFX değerlendirme bütçesini, kesin eşitliği ve QR ile görsel bağlarını doğruladı. Birleşik doğrulamada 23 odaklı ve görsel test, 2202 genel test ve altı süre testi geçti.
 
 ### P4-T09 — PDF/A
 - [ ] Durum
