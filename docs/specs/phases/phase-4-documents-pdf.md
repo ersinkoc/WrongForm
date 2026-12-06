@@ -191,7 +191,7 @@ type Binding =
 
 - Yükleme: PDF en fazla 20 MiB, 50 sayfa; şifreli PDF reddedilir; `rasterize` ile 120 dpi sayfa görüntüleri (önbellekli).
 - Geometri: Sayfa indeksleri sıfır tabanlı ve sıralıdır. Dikdörtgen, kırpılmış ve döndürülmüş sayfanın sol alt köşesine göre puan cinsinden tanımlanır ve sayfanın içinde kalır. Her yerleşimin kimliği şablon içinde benzersizdir. İfade bağları geçerli WFX sözdizimi taşır. Bkz. [ADR 0528](../../adr/0528-pdf-overlay-source-geometry.md).
-- Yerleşim editörü: sayfa görüntüsü üzerinde dikdörtgen çizme/taşıma/boyutlandırma, ızgaraya yapışma (1 mm), bağlama seçici, kutucuklu alan modu (kutu sayısı ve aralığı verilince `charSpacingPt` hesaplanır), çoklu sayfa.
+- Yerleşim editörü: sayfa görüntüsü üzerinde dikdörtgen çizme/taşıma/boyutlandırma, ızgaraya yapışma (1 mm), bağlama seçici, kutucuklu alan modu (kutu sayısı ve aralığı verilince `charSpacingPt` hesaplanır), çoklu sayfa. İşaretçi, seçili rasterın piksel boyutundan bağımsız olarak sayfanın fiziksel puanlarına çevrilir. Çizim ve düzenleme 1 mm adım kullanır. Sayfa sınırı taşmayı önler. Bkz. [ADR 0550](../../adr/0550-overlay-editor-physical-geometry.md).
 - Basım: Kaynağın görünen kırpma alanı yeni PDF sayfasının çizimi olur. Yerleşim, sayfanın döndürülmüş görünümünden PDF çizim koordinatlarına çevrilir. Kutucuk modu karakterleri tek tek ortalar, yazıyı kutu içine küçültür ve kutu sayısında durur. Bkz. [ADR 0531](../../adr/0531-pdf-overlay-coordinates-and-boxes.md).
 - Metin sığdırma: Küçültme açık satırları korur, satırlama sözcükleri bölebilir, kırpma yazı boyutunu korur. Metin her modda yerleşim alanıyla kırpılır. Bkz. [ADR 0535](../../adr/0535-pdf-overlay-text-fit.md).
 - Bağ çözümleme: Alan biçimi, kesin eşitliğe bağlı işaret, görsel alan anahtarı ve WFX/QR sonucu basılabilir kapsamdan çözülür. WFX bütün belgede tek bütçe kullanır. Görsel baytları ve doğrulama adresi belge işçisinden gelir. Bkz. [ADR 0536](../../adr/0536-pdf-overlay-bindings.md).
@@ -763,7 +763,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -880,6 +880,14 @@ type Binding =
 - Dosyalar: form PDF tasarımcısı, kaynak çalışma alanı, kaynak şeması ve Chromium testi
 - Kabul kriterleri: Formun PDF tasarımcısından mevcut PDF görünümüne geçilir. Yetkili kullanıcı yeni PDF yükler veya önceki kaynağı seçer. Temiz kaynakta sayfalar ve AcroForm bilgisi görünür. Karantina durumu açıktır ve sayfa yüklenmez. Yayımlanmamış blok düzenlemeleri görünüm değiştirmeden önce onay ister.
 - Doğrulama: Chromium testi AcroForm bilgilerini ve karantina durumunu geçti. Yerel Docker kurulumunda kuruluş editörü giriş yaptı, kaynak yükledi ve iki sayfayı açtı. Düzenlemeden çıkış onayı ve 390 piksel mobil görünüm doğrulandı. Genel doğrulamada 2220 test ve altı süre testi geçti.
+
+### P4-T08m2 — Yerleşim etkileşimlerini fiziksel PDF ölçülerine çevir
+- [x] Durum
+- Bağımlılık: P4-T08b, P4-T08l2
+- Referans: §2.5, ADR 0550
+- Dosyalar: `plugins/pdf-overlay/src/builder/geometry.ts` ve odaklı testler
+- Kabul kriterleri: Aynı oransal konumdaki işaretçi her tarayıcı ölçeğinde aynı fiziksel PDF koordinatını verir. Çizim, taşıma, yeniden boyutlandırma ve klavye adımları 1 mm ızgarasına uyar. Dikdörtgen sayfanın dışına çıkmaz. İptal edilen veya alanı olmayan çizim yerleşim oluşturmaz.
+- Doğrulama: Beş odaklı test ekran ölçeğini, fiziksel ızgarayı ve sayfa sınırlarını doğruladı. Genel doğrulamada 2225 test ve altı süre testi geçti.
 
 ### P4-T09 — PDF/A
 - [x] Durum
