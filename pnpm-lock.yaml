@@ -1256,6 +1256,18 @@ importers:
         specifier: workspace:*
         version: link:../../packages/testing
 
+  plugins/pdf-overlay:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      pdf-lib:
+        specifier: 1.17.1
+        version: 1.17.1
+
   plugins/storage-azure:
     dependencies:
       '@azure/storage-blob':
