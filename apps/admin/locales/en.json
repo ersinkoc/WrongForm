@@ -1465,6 +1465,7 @@
   "builder.printRestoreHeader": "Restore default header",
   "builder.printShowEmpty": "Show unanswered fields",
   "builder.printShowAllOptions": "Show all checkbox options",
+  "builder.printReceiptDownload": "PDF download on the confirmation screen",
   "builder.printShowQr": "Include verification QR",
   "builder.printQrArea": "QR area",
   "builder.printPreviewUnavailable": "PDF preview is unavailable.",

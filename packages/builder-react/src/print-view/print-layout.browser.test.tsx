@@ -155,3 +155,21 @@ test('sets and clears the automatic archival policy through the draft command bu
     ])
   } finally { view.close() }
 })
+
+
+test('enables receipt PDF download only for the default confirmation message', async () => {
+  const view = mount(true)
+  const setting = page.getByRole('switch', { name: 'builder.printReceiptDownload' })
+  try {
+    await expect.element(setting).not.toBeChecked()
+    await setting.click()
+    await expect.element(setting).toBeChecked()
+    expect(view.operations).toEqual([{ kind: 'form.set', path: ['submit', 'confirmation', 'showPdfDownload'], value: true }])
+    await setting.click()
+    await expect.element(setting).not.toBeChecked()
+  } finally { view.close() }
+  const readonly = mount(false)
+  try { await expect.element(setting).toBeDisabled() } finally { readonly.close() }
+  const redirect = mount(true, { schema: { ...fixture, submit: { confirmation: { kind: 'redirect', url: '"https://example.test/thanks"' } } } })
+  try { expect(setting.elements()).toHaveLength(0) } finally { redirect.close() }
+})

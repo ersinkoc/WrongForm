@@ -1465,6 +1465,7 @@
   "builder.printRestoreHeader": "Varsayılan üstbilgiye dön",
   "builder.printShowEmpty": "Yanıtsız alanları göster",
   "builder.printShowAllOptions": "Tüm onay kutusu seçeneklerini göster",
+  "builder.printReceiptDownload": "Teşekkür ekranında PDF indirme",
   "builder.printShowQr": "Doğrulama QR kodunu ekle",
   "builder.printQrArea": "QR alanı",
   "builder.printPreviewUnavailable": "PDF önizlemesi kullanılamıyor.",

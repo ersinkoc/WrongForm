@@ -42,7 +42,7 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, pre
   readonly locate?: (id: NodeId) => void
   readonly t: FormViewProps['t']
 }) {
-  const { print, settings } = schema
+  const { print, settings, submit: { confirmation } } = schema
   const [pickedLanguage, setLanguage] = useState(settings.defaultLocale)
   const [marginText, setMarginText] = useState<Partial<Record<Margin, string | undefined>>>({})
   const [bandText, setBandText] = useState<Partial<Record<Band, string | undefined>>>({})
@@ -101,6 +101,10 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, pre
           if (id) commit(['print', 'defaultTemplateId'], id)
           else if (canEdit) save([{ kind: 'form.unset', path: ['print', 'defaultTemplateId'] }], t('builder.applyPrintSettings'))
         }} />}
+      {confirmation.kind === 'message' && <Field label={t('builder.printReceiptDownload')} className="!flex items-center justify-between gap-2">
+        {control => <Switch {...control} checked={confirmation.showPdfDownload} disabled={!canEdit}
+          onCheckedChange={value => commit(['submit', 'confirmation', 'showPdfDownload'], value)} />}
+      </Field>}
       {!print.defaultTemplateId && <Field label={t('builder.printAutomaticFormat')}>{control => <Select triggerProps={control} disabled={!canEdit}
         value={print.pdfa === undefined ? 'organization' : print.pdfa ? 'archive' : 'standard'}
         options={[
