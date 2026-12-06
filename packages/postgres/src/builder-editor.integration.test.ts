@@ -2868,6 +2868,7 @@ async function checkBulkSharing(page: Page, origin: string) {
 
 const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
   ['production', 'editor load recovery'],
+  ['production', 'print layout'],
   ['production', 'respondent settings'], ['vite', 'respondent settings'],
   ['production', 'form sharing'], ['vite', 'form sharing'],
   ['production', 'bulk sharing'],
@@ -3017,6 +3018,32 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'template gallery') {
             await checkTemplateGallery(page)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'print layout') {
+            await page.goto(`${origin}/admin/forms/${formId}/builder`)
+            const tab = page.getByRole('tab', { name: 'Print', exact: true })
+            const panel = page.getByRole('tabpanel', { name: 'Print', exact: true })
+            const guide = panel.getByRole('region', { name: 'Paper layout' })
+            await tab.press('Enter')
+            await browserExpect(guide.getByText('A4 · 210 × 297 mm')).toBeVisible()
+            await panel.getByRole('combobox', { name: 'Paper', exact: true }).click()
+            await page.getByRole('option', { name: 'A5', exact: true }).click()
+            await browserExpect(guide.getByText('A5 · 148 × 210 mm')).toBeVisible()
+            const header = panel.getByRole('textbox', { name: 'Header', exact: true })
+            await header.fill('Application archive')
+            await header.press('Tab')
+            await panel.getByRole('switch', { name: 'Include verification QR' }).check()
+            await expect.poll(async () => (await pool.query(
+              "SELECT draft_schema->'print' AS print FROM core.forms WHERE tenant_id = $1 AND id = $2", [tenantId, formId],
+            ))[0]?.print).toMatchObject({ paper: 'A5', header: { en: 'Application archive' }, showQr: true })
+            await page.reload()
+            await page.setViewportSize({ width: 390, height: 844 })
+            await tab.click()
+            await browserExpect(guide.getByText('Application archive')).toBeVisible()
+            await browserExpect(guide.getByText('QR area')).toBeVisible()
+            expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
             expect(errors).toEqual([])
             return
           }

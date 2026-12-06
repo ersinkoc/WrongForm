@@ -359,8 +359,8 @@
 }
 @media (max-width: 32rem) {
   .toolbar[data-ai-chat] { grid-template-columns: minmax(0, 1fr); }
-  .toolbar[data-ai-chat] .modeTabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .toolbar[data-ai-chat] .modeTabs button {
+  .modeTabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .modeTabs button {
     min-inline-size: 0;
     padding: .4rem .22rem;
     gap: .25rem;
@@ -368,7 +368,7 @@
     text-align: center;
     white-space: normal;
   }
-  .toolbar[data-ai-chat] .modeTabs button svg { flex: none; inline-size: .85rem; block-size: .85rem; }
+  .modeTabs button svg { flex: none; inline-size: .85rem; block-size: .85rem; }
   .toolbar[data-ai-chat] .toolbarActions {
     grid-column: 1;
     grid-row: 3;

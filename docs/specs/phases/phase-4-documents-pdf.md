@@ -457,11 +457,19 @@ type Binding =
 
 ### P4-T05 — Builder Baskı görünümü
 - [ ] Durum
-- Bağımlılık: P4-T03
+- Bağımlılık: P4-T03, P4-T05a
 - Referans: §2.3, `04 §10`
 - Dosyalar: `packages/builder-react/src/print-view/*`
 - İş: Baskı sekmesi (örnek değerlerle A4 önizleme, sayfa görüntüleri), baskı ayarları paneli (kâğıt, yön, kenar boşlukları, header/footer, QR, boş alanlar), node baskı bayraklarının görsel geri bildirimi, varsayılan şablon seçimi.
 - Kabul kriterleri: Ayar değişikliği 2 sn içinde önizlemeye yansır (debounce + render).
+
+### P4-T05a — Baskı sekmesinde kâğıt ve şablon ayarlarını düzenle
+- [x] Durum
+- Bağımlılık: P4-T03
+- Referans: §2.3, `04 §10`, ADR 0505
+- Dosyalar: `packages/builder-react/src/print-view/*`, Builder sekmeleri ve yönetim çevirileri
+- Kabul kriterleri: Baskı sekmesinde kâğıt, yön, milimetre kenarları, seçili form dilindeki üst ve alt şablonlar, boş alanlar ve QR düzenlenir. Kâğıt kılavuzu geçerli değişikliği anında gösterir. Taslak işlemleri değişen yaprak yollarına yazar ve salt okunur görünüm düzenleme vermez.
+- Doğrulama: Yapılandırılmış kâğıt, üstbilgi ve QR, Chromium’da paketlenmiş editör üzerinden PostgreSQL’e yazıldı. 390 px’te sayfa taşmadan tekrar açıldı. İki bileşen testi ve `pnpm verify --maxWorkers=2` ile 2153 genel test ve altı süre testi geçti.
 
 ### P4-T06 — Tasarlanmış şablon modeli ve HTML üretimi
 - [ ] Durum

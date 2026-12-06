@@ -39,6 +39,7 @@ import { PreviewFlow } from './preview-flow.js'
 import { PreviewScenarios } from './preview-scenarios.js'
 import { PreviewVisibility } from './preview-visibility.js'
 import { Publication } from './publication.js'
+import { PrintLayout } from './print-view/print-layout.js'
 import { FieldLogic } from './rule-panel.js'
 import { ValidationSettings } from './validation-settings.js'
 import styles from './builder.module.css'
@@ -134,7 +135,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const compact = useSyncExternalStore(subscribeCompact, compactMode, () => false)
   const { schema, pending, recovery, selection } = snapshot
   const [requestedPage, setPage] = useState<PageId | null>(null)
-  const [mode, setMode] = useState<'design' | 'logic' | 'preview'>('design')
+  const [mode, setMode] = useState<'design' | 'logic' | 'preview' | 'print'>('design')
   const [flow, setFlow] = useState(false)
   const [previewWidth, setPreviewWidth] = useState<PreviewWidth>('desktop')
   const [requestedPreviewLanguage, setPreviewLanguage] = useState<string>()
@@ -200,7 +201,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     observer.observe(toolbar, { box: 'border-box' })
     return () => observer.disconnect()
   }, [])
-  useEffect(() => { transport.setPresence({ selection, view: mode, ...(pageId && { pageId }) }) }, [transport, selection, mode, pageId])
+  useEffect(() => { transport.setPresence({ selection, view: mode === 'print' ? 'preview' : mode, ...(pageId && { pageId }) }) }, [transport, selection, mode, pageId])
   useEffect(() => {
     if (!pending.length) return
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault() }
@@ -600,7 +601,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
 
   return <main className={styles.editor} aria-label={t('builder.title')} ref={editorRef}>
     <Tabs.Root value={mode} onValueChange={value => {
-      setMode(value === 'preview' || value === 'logic' ? value : 'design')
+      setMode(value === 'preview' || value === 'logic' || value === 'print' ? value : 'design')
       if (value !== 'preview') setPreviewValues(undefined)
       setDrawer(null)
     }} className={styles.shell}>
@@ -615,6 +616,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
           <Tabs.Trigger value="design"><GridIcon width={16} height={16} />{t('builder.design')}</Tabs.Trigger>
           <Tabs.Trigger value="logic"><PulseIcon width={16} height={16} />{t('builder.logicGraph')}</Tabs.Trigger>
           <Tabs.Trigger value="preview"><FileIcon width={16} height={16} />{t('builder.preview')}</Tabs.Trigger>
+          <Tabs.Trigger value="print">{t('builder.printSettings')}</Tabs.Trigger>
         </Tabs.List>
         <div className={styles.toolbarActions}>
           {members.length > 1 && <span className={styles.people} aria-label={t('builder.online')}
@@ -625,7 +627,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             {!pending.length && !fatal && canEdit && <CheckIcon width={14} height={14} />}
             {t(fatal ? 'builder.saveFailed' : offline ? 'builder.offline' : pending.length ? 'builder.saving' : canEdit ? 'builder.saved' : 'builder.readOnly')}
           </p>
-          {edit && mode === 'design' && <div className={styles.history} role="group" aria-label={t('builder.history')}>
+          {edit && (mode === 'design' || mode === 'print') && <div className={styles.history} role="group" aria-label={t('builder.history')}>
             <IconButton label={t('builder.undo')} title={t('builder.undo')} onClick={store.undo} disabled={!store.canUndo()}>↶</IconButton>
             <IconButton label={t('builder.redo')} title={t('builder.redo')} onClick={store.redo} disabled={!store.canRedo()}>↷</IconButton>
           </div>}
@@ -736,6 +738,10 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             </aside>}
           </div>
         </CanvasDragProvider>
+      </Tabs.Content>
+
+      <Tabs.Content value="print" className={styles.modePanel}>
+        <PrintLayout title={title} schema={schema} interfaceLocale={locale} canEdit={edit} save={save} t={t} />
       </Tabs.Content>
 
       <Tabs.Content value="logic" className={styles.modePanel}>
