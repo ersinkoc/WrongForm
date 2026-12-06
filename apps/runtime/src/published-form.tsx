@@ -179,7 +179,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
       id={media.logoFileId} load={loadMedia} t={form.t} edit={false} quiet>
       {blob => <div data-wf-theme-image="logo"><LocalImagePreview blob={blob} className="h-auto max-h-16 w-auto max-w-full object-contain" /></div>}
     </FormMediaView>}
-    {accepted ? <SubmissionReceipt receipt={accepted} t={form.t} /> : <>
+    {accepted ? <SubmissionReceipt receipt={accepted} session={session} t={form.t} /> : <>
       {form.schema.settings.antiAbuse.honeypot && <input ref={submission.honeypot} name="website" type="text" tabIndex={-1}
         aria-hidden="true" autoComplete="off" className="pointer-events-none absolute size-px overflow-hidden opacity-0" />}
       {form.hasUnavailableFields && <p role="status" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-sm">

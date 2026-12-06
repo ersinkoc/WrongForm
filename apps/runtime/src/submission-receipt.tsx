@@ -2,6 +2,8 @@ import type { FormViewProps } from '@wrongform/renderer'
 import type { RespondentSubmissionReceipt } from '@wrongform/sdk'
 import { CheckIcon } from '@wrongform/ui/icons'
 import { useLayoutEffect, useRef } from 'react'
+import type { DraftSession } from './draft-runtime.js'
+import { ReceiptPdf } from './receipt-pdf.js'
 
 const receiptLink = 'inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium underline underline-offset-4 text-(--wf-color-primary) focus-visible:outline-2 focus-visible:outline-offset-2'
 
@@ -13,14 +15,16 @@ function downloadAddress(input: string | undefined) {
   } catch { return }
 }
 
-export function SubmissionReceipt({ receipt, t }: {
+export function SubmissionReceipt({ receipt, session, t }: {
   readonly receipt: RespondentSubmissionReceipt
+  readonly session: DraftSession
   readonly t: FormViewProps['t']
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const { confirmation } = receipt
   const editUrl = confirmation.kind === 'message' && confirmation.showEditLink && receipt.editToken
     ? '/e/' + encodeURIComponent(receipt.editToken) : undefined
+  const receiptPdf = confirmation.kind === 'message' && confirmation.showPdfDownload && receipt.receiptPdf === true
   const pdfUrl = confirmation.kind === 'message' && confirmation.showPdfDownload ? downloadAddress(receipt.pdfUrl) : undefined
   useLayoutEffect(() => {
     heading.current?.focus()
@@ -47,7 +51,8 @@ export function SubmissionReceipt({ receipt, t }: {
       <p className="m-0 text-sm font-medium tabular-nums text-(--wf-color-muted)">{t('submit.number', { number: receipt.number })}</p>
       {confirmation.kind === 'redirect' && <a className={receiptLink} href={confirmation.url}>{t('wizard.next')}</a>}
       {editUrl && <a className={receiptLink} href={editUrl} rel="noreferrer">{t('edit.title')}</a>}
-      {pdfUrl && <a className={receiptLink} href={pdfUrl}>{t('submit.pdf')}</a>}
+      {receiptPdf ? <ReceiptPdf key={`${session.id}:${receipt.submissionId}`} submissionId={receipt.submissionId} session={session} t={t} />
+        : pdfUrl && <a className={receiptLink} href={pdfUrl}>{t('submit.pdf')}</a>}
     </div>
   </section>
 }

@@ -220,7 +220,7 @@ type Binding =
 
 ### 2.8 Kullanım noktaları
 
-- Teşekkür ekranında "PDF indir" (`confirmation.showPdfDownload`): belge varsayılan şablonla üretilir, dolduranın oturumuna 1 saatlik imzalı link. Varsayılan onay mesajının PDF ayarı form düzenleyicisinin Baskı sekmesindedir. Bkz. [ADR 0566](../../adr/0566-editor-receipt-pdf-toggle.md). Gerçek yanıtın kabulüyle iş tek seferde kuyruğa alınır ve o revizyona sabitlenir. Bkz. [ADR 0565](../../adr/0565-respondent-receipt-pdf-job.md). Durum ve indirme, kabul edilen yanıtın sahibi olan oturumla doğrulanır. Bkz. [ADR 0567](../../adr/0567-respondent-receipt-pdf-download.md).
+- Teşekkür ekranında "PDF indir" (`confirmation.showPdfDownload`): belge varsayılan şablonla üretilir, dolduranın oturumuna 1 saatlik imzalı link. Varsayılan onay mesajının PDF ayarı form düzenleyicisinin Baskı sekmesindedir. Bkz. [ADR 0566](../../adr/0566-editor-receipt-pdf-toggle.md). Gerçek yanıtın kabulüyle iş tek seferde kuyruğa alınır ve o revizyona sabitlenir. Bkz. [ADR 0565](../../adr/0565-respondent-receipt-pdf-job.md). Durum ve indirme, kabul edilen yanıtın sahibi olan oturumla doğrulanır. Bkz. [ADR 0567](../../adr/0567-respondent-receipt-pdf-download.md). Teşekkür ekranı işin durumunu izler ve hazır PDF’yi kullanıcı eylemiyle indirir. Bkz. [ADR 0570](../../adr/0570-receipt-pdf-control.md).
 - Alındı e-postasında PDF eki (`notifications.respondentReceipt.includePdf`).
 - Inbox detay çekmecesinde belgeler sekmesi: üret, önizle, indir, iptal, yeniden üret. Üretim yeteneği yayımlanmış varsayılan şablon ve etkin sağlayıcıyla belirlenir. Bkz. [ADR 0561](../../adr/0561-response-document-generation-availability.md). Önizleme arşivdeki aynı PDF’nin sayfalarını yetkili kullanıcıya özel görüntüler olarak açar. Bkz. [ADR 0563](../../adr/0563-stored-document-preview.md).
 - Toplu üretim: seçili/filtrelenmiş submission'lar için iş; `merge: true` ise pdf-lib ile tek PDF, değilse ZIP.
@@ -1060,7 +1060,7 @@ type Binding =
 
 ### P4-T11 — Kullanım noktaları ve toplu üretim
 - [ ] Durum
-- Bağımlılık: P4-T04, P4-T08, P4-T11a, P4-T11b, P4-T11c, P4-T11d, P4-T11e0, P4-T11e1, P4-T11e2
+- Bağımlılık: P4-T04, P4-T08, P4-T11a, P4-T11b, P4-T11c, P4-T11d, P4-T11e0, P4-T11e1, P4-T11e2, P4-T11e3
 - Referans: §2.8
 - Dosyalar: `apps/admin/src/pages/inbox/documents-tab.tsx`, `apps/runtime/src/confirmation.tsx`, `plugins/notify-smtp` (ek), `apps/server/src/services/documents/bulk.ts`
 - İş: teşekkür ekranı indirme, alındı e-postası eki, inbox belge sekmesi, toplu üretim ve birleştirme işi.
@@ -1121,6 +1121,14 @@ type Binding =
 - Dosyalar: yanıt onayı, özel PDF durum ve indirme uçları, SDK ve PostgreSQL testi
 - Kabul kriterleri: Yalnız gerçek işi olan yanıt PDF göstergesi alır. Sahip oturum sıradaki, hazır veya başarısız işi görür. Hazır çıktı bir saatlik imza ve aynı oturum belirteciyle iner. Başka oturum, bozuk veya süresi bitmiş imza, iptal ve anonimleştirme PDF döndürmez.
 - Doğrulama: Standart Compose uygulaması anonim yanıtın PDF’sini bir saatlik imza ve aynı oturum belirteciyle indirdi. Dosyada gönderilen Türkçe değer doğrulandı. PostgreSQL ve SDK testleri diğer oturumu, iptali, tekrarı, süresi dolan imzayı ve eski onay kaydını sınadı. 2241 genel test ve altı süre testi geçti.
+
+### P4-T11e3 — Teşekkür ekranından hazır PDF’yi indir
+- [x] Durum
+- Bağımlılık: P4-T11e0, P4-T11e2
+- Referans: §2.8, `07 §4.7`, ADR 0570
+- Dosyalar: çalışma zamanı teşekkür ekranı, çeviriler ve Chromium testi
+- Kabul kriterleri: Teşekkür ekranı PDF hazırlanıyor durumunu ve hazır indirme eylemini gösterir. PDF kullanıcının eylemiyle aynı oturum belirteciyle iner. Kesilen sorgu tekrar denenebilir. Hazırlanmış işi olmayan formlarda ek eylem gösterilmez.
+- Doğrulama: Standart Compose uygulamasında 390 piksel mobil teşekkür ekranı gerçek PDF’yi indirdi ve gönderilen Türkçe değer dosyada okundu. İki Chromium testi, 2245 genel test ve altı süre testi geçti.
 
 ### P4-T12 — Çıkış kapısı: görsel regresyon
 - [ ] Durum
