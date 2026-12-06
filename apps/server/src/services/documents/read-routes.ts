@@ -3,6 +3,7 @@ import { documentRevocationInputSchema, documentRevocationSchema, responseDocume
   responseDocumentSchema, responseDocumentsPageSchema } from '@wrongform/builder-core/query'
 import { appendAudit, can, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -15,6 +16,7 @@ import type { UploadStorageSelection } from '../files/upload-records.js'
 import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
+import { readDocumentTemplate } from './document-template.js'
 import { resolveDocumentProvider } from './render-jobs.js'
 
 const documentId = responseDocumentIdSchema
@@ -26,6 +28,9 @@ const storedFile = fileLinkSchema.extend({
   fileId: respondentFileIdSchema, size: v.number().int().positive(), sha256: v.string().regex(/^[0-9a-f]{64}$/u),
 })
 const documentsPage = responseDocumentsPageSchema
+const responseGenerationScope = v.strictObject({
+  workspaceId: v.string(), formId: formIdSchema, defaultTemplateId: v.string().nullable(),
+})
 
 const sourceJoin = `
   FROM core.submissions s
@@ -69,6 +74,22 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
     return { ...row, createdAt: createdAt.toISOString(), revokedAt: revokedAt?.toISOString() ?? null,
       downloadable: revokedAt === null && !!(storage && adapter && uploadStorageFor(storage, adapter)) }
   }
+  async function canGenerate(tx: SqlExecutor, scope: FormScope, source: v.infer<typeof responseGenerationScope>) {
+    if (!storage || !can(scope.permissions, 'documents:generate', { workspaceId: source.workspaceId })) return false
+    const tenantId = scope.tenantId
+    try {
+      if (source.defaultTemplateId) {
+        const template = await readDocumentTemplate(tx, kernel, tenantId, source.formId, source.defaultTemplateId)
+        if (template.kind === 'overlay') return true
+      }
+      return Boolean(await resolveDocumentProvider(tx, kernel, tenantId))
+    } catch (error) {
+      if (error instanceof WfError && (error.code === 'plugin.unavailable' || error.code === 'documents.not_found'
+        || error.code === 'validation.document_template')) return false
+      throw error
+    }
+  }
+
   function getFile(id: string) {
     return withScope(async (tx, scope) => {
       const { record: { revokedAt, ...record } } = await findDocument(tx, scope, id, `d.revoked_at AS "revokedAt", f.id AS "fileId", f.adapter,
@@ -89,19 +110,20 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
       const { limit, after } = pagination(request, collection, documentId)
       const data = await withScope(async (tx, scope) => {
         const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
-        const [response] = await tx.query(`SELECT w.id ${sourceJoin}
+        const [response] = await tx.query(`SELECT w.id AS "workspaceId", a.id AS "formId",
+          fv.schema #>> '{print,defaultTemplateId}' AS "defaultTemplateId" ${sourceJoin}
+          JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
           WHERE s.tenant_id = $1 AND s.id = $2 AND ($3::text[] IS NULL OR w.id = ANY($3)) AND ${activeSource} FOR SHARE OF s, a, w`,
         [scope.tenantId, id, workspaces])
         if (!response) throw new WfError('submissions.not_found', 'The response was not found')
-        const workspaceId = v.string().parse(response.id)
-        authorizeDocumentWorkspace(scope, workspaceId)
+        const source = responseGenerationScope.parse(response)
+        authorizeDocumentWorkspace(scope, source.workspaceId)
         const rows = await tx.query(`SELECT ${metadataColumns} ${sourceJoin} ${documentJoin}
           WHERE s.tenant_id = $1 AND s.id = $2 AND ($3::text IS NULL OR d.id < $3) AND ${activeSource}
           ORDER BY d.id DESC LIMIT $4`, [scope.tenantId, id, after, limit + 1])
-        const generationAvailable = !!(storage && can(scope.permissions, 'documents:generate', { workspaceId })
-          && await resolveDocumentProvider(tx, kernel, scope.tenantId))
+        const generationAvailable = await canGenerate(tx, scope, source)
         return { ...page(collection, rows.map(metadata), limit), generationAvailable,
-          revocationAvailable: can(scope.permissions, 'documents:manage', { workspaceId }) }
+          revocationAvailable: can(scope.permissions, 'documents:manage', { workspaceId: source.workspaceId }) }
       })
       return jsonResponse(documentsPage.parse(data), 200, privateFileHeaders)
     },

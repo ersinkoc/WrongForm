@@ -573,7 +573,7 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `POST /api/public/v1/verify/:verifyCode/check` | — | `{ sha256 }` → `{ matches, status }` |
 | `GET /api/public/v1/verify/:verifyCode/logo?exp=…&sig=…` | 5 dk imza | Aynı formun atanmış temasındaki temiz logo |
 
-Yerleşim işi, form kapsamındaki sürümü ve özel kaynak PDF'ini kullanır. Doğrulama ve özel indirme diğer belge türleriyle aynı uçlarda sunulur. Bkz. [ADR 0554](../adr/0554-overlay-document-jobs.md).
+Yerleşim işi, form kapsamındaki sürümü ve özel kaynak PDF'ini kullanır. Doğrulama ve özel indirme diğer belge türleriyle aynı uçlarda sunulur. Bkz. [ADR 0554](../adr/0554-overlay-document-jobs.md). Yanıt belge listesinde `generationAvailable`, yayımlanmış formun varsayılan türü ve etkin sağlayıcısıyla belirlenir. Bkz. [ADR 0561](../adr/0561-response-document-generation-availability.md).
 
 Yerleşim provası aynı formda belge yönetim izni ister. Yayımlanmış şablon PDF olarak örnek değerlerden veya yetkili kayıtlı yanıttan açılır. Taslak formun atanmış yerleşimi PNG olarak döner. Prova doğrulama kaydı veya belge işi yazmaz. Bkz. [ADR 0556](../adr/0556-overlay-template-previews.md). Taslak uç, yayımlanmamış bir yerleşimi `layout: 'overlay'` ve `definition` ile alır. Kaynağın kapsamı, sayfa ölçüleri ve alanları prova öncesi doğrulanır. Bkz. [ADR 0559](../adr/0559-overlay-draft-proofs.md).
 

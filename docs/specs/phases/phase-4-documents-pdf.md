@@ -222,7 +222,7 @@ type Binding =
 
 - Teşekkür ekranında "PDF indir" (`confirmation.showPdfDownload`): belge varsayılan şablonla üretilir, dolduranın oturumuna 1 saatlik imzalı link.
 - Alındı e-postasında PDF eki (`notifications.respondentReceipt.includePdf`).
-- Inbox detay çekmecesinde belgeler sekmesi: üret, önizle, indir, iptal, yeniden üret.
+- Inbox detay çekmecesinde belgeler sekmesi: üret, önizle, indir, iptal, yeniden üret. Üretim yeteneği yayımlanmış varsayılan şablon ve etkin sağlayıcıyla belirlenir. Bkz. [ADR 0561](../../adr/0561-response-document-generation-availability.md).
 - Toplu üretim: seçili/filtrelenmiş submission'lar için iş; `merge: true` ise pdf-lib ile tek PDF, değilse ZIP.
 - Varsayılan şablon çözümü: `print.defaultTemplateId` → yoksa otomatik yerleşim.
 
@@ -1043,7 +1043,7 @@ type Binding =
 
 ### P4-T11 — Kullanım noktaları ve toplu üretim
 - [ ] Durum
-- Bağımlılık: P4-T04, P4-T08, P4-T11a, P4-T11b
+- Bağımlılık: P4-T04, P4-T08, P4-T11a, P4-T11b, P4-T11c
 - Referans: §2.8
 - Dosyalar: `apps/admin/src/pages/inbox/documents-tab.tsx`, `apps/runtime/src/confirmation.tsx`, `plugins/notify-smtp` (ek), `apps/server/src/services/documents/bulk.ts`
 - İş: teşekkür ekranı indirme, alındı e-postası eki, inbox belge sekmesi, toplu üretim ve birleştirme işi.
@@ -1064,6 +1064,14 @@ type Binding =
 - Dosyalar: yanıt belge sekmesi, ortak SDK belge sözleşmesi ve tarayıcı testi
 - Kabul kriterleri: Sunucu yetkili kullanıcıya ve etkin sağlayıcıya ait üretim imkânını döndürür. Sekme işi başlatır, bekleme ve hata durumlarını gösterir. Belge hazır olduğunda liste yenilenir ve PDF indirme eylemi kullanılabilir.
 - Doğrulama: On Chromium çekmece testi geçti. Paketlenmiş Compose kurulumunda tarayıcıdan form yanıtı gönderildi. Aynı yanıtın Belgeler sekmesinde üretim başlatıldı ve sandbox açık Chromium'un oluşturduğu A4 PDF imzalı adresten, form slug'ı ve yanıt numarasıyla indirildi. `pnpm verify --maxWorkers=2` ile 2106 test geçti.
+
+### P4-T11c — Yanıt ekranında varsayılan yerleşimin üretimini aç
+- [x] Durum
+- Bağımlılık: P4-T11b, P4-T08n3
+- Referans: §2.8, `07 §4.7`, ADR 0561
+- Dosyalar: yanıt belgesi liste ucu ve PostgreSQL testi
+- Kabul kriterleri: Yayımlanmış formun varsayılan yerleşimi için etkin ikili sağlayıcı üretimi açar. Yetki, sağlayıcı veya şablon yoksa düğme açılmaz. HTML belgelerinin önceki sağlayıcı koşulu korunur.
+- Doğrulama: Üç PostgreSQL testi, Chromium olmadan varsayılan ikili yerleşim üretimini, sağlayıcı ve rol denetimini, otomatik ve tasarlanmış PDF üretimini doğruladı. 2236 genel test ve altı süre testi geçti.
 
 ### P4-T12 — Çıkış kapısı: görsel regresyon
 - [ ] Durum

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import {
-  createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentRenderJob, createDocumentRenderRoutes,
+  createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes,
   createDocumentVerifyRoutes, createHttpApp, createLocalStorage, createPublishedTemplatePreviewRoute, createTenantAuthenticator,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -47,7 +47,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
         const version = newId('fv')
         const submission = newId('sub')
         const base = emptySchema('tr')
-        const schema = { ...base, pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02'] }], nodes: {
+        const template = newId('dt')
+        const schema = { ...base, print: { ...base.print, defaultTemplateId: template }, pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02'] }], nodes: {
           nd_01: { id: 'nd_01', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, key: 'name', layout: { span: 12 } },
           nd_02: { id: 'nd_02', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, key: 'secret', sensitive: true, layout: { span: 12 } },
         } }
@@ -63,7 +64,6 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
           VALUES ($1,$2,'local',$3,'Application.pdf','application/pdf',$4,$5,'clean','template',$6)`,
         [fileId, tenantId, key, pdf.length, createHash('sha256').update(pdf).digest('hex'), formId])
 
-        const template = newId('dt')
         const definition = { baseFileId: fileId, pages: [{ index: 0, widthPt: 595, heightPt: 842 }],
           font: { family: 'sans', sizePt: 12, color: '#000000' },
           acroForm: { mapping: { ApplicantName: { kind: 'field', key: 'name' } } },
@@ -87,13 +87,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
             resolvePermissions: authorization.resolvePermissions }) },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
           routes: [...createDocumentRenderRoutes({ kernel, storageAvailable: true }), ...createDocumentVerifyRoutes(database),
+            ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }),
             createDocumentDraftPreviewRoute(kernel, storage), createDocumentDraftTemplateOptionsRoute(kernel),
             createPublishedTemplatePreviewRoute(kernel, storage)],
         })
         async function queue(idempotencyKey: string) {
           const response = await app.fetch(new Request(publicUrl + `/api/v1/submissions/${submission}/documents`, {
             method: 'POST', headers: { cookie, origin: publicUrl, 'content-type': 'application/json', 'x-wf-csrf': csrfToken,
-              'idempotency-key': idempotencyKey }, body: JSON.stringify({ templateId: template }),
+              'idempotency-key': idempotencyKey }, body: JSON.stringify({}),
           }))
           expect(response.status).toBe(202)
           return v.object({ id: v.string() }).parse(await response.json()).id
@@ -128,6 +129,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
         }
         expect(await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])).toEqual([])
         expect(await pool.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
+        const collection = `/api/v1/submissions/${submission}/documents`
+        expect(await (await get(collection)).json()).toMatchObject({ generationAvailable: true })
+        await pool.query("UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = 'pdf-overlay'", [tenantId])
+        expect(await (await get(collection)).json()).toMatchObject({ generationAvailable: false })
+        await pool.query("UPDATE core.tenant_plugins SET enabled = true WHERE tenant_id = $1 AND plugin_id = 'pdf-overlay'", [tenantId])
+        await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'documents:generate') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+        expect(await (await get(collection)).json()).toMatchObject({ generationAvailable: false })
+        await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'documents:generate') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
         const original = await queue('overlay-original')
         await pool.query('INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition) VALUES ($1,$2,2,$3)',
           [tenantId, template, { ...definition, acroForm: { mapping: {} }, placements: [] }])
