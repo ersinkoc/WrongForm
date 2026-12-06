@@ -1237,6 +1237,9 @@ importers:
       '@wrongform/testing':
         specifier: workspace:*
         version: link:../../packages/testing
+      '@wrongform/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
 
   plugins/storage-azure:
     dependencies:

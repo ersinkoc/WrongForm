@@ -2,6 +2,8 @@ import { parseInterpolation, resolveText } from '@wrongform/plugin-sdk'
 import type { EvaluationScope, ExprValue, FieldPrintValue, PdfRenderInput, Text } from '@wrongform/plugin-sdk'
 import { createDesignedTemplateEvaluator } from './evaluate.js'
 import type { ExpandedPrintBlock } from './evaluate.js'
+import { createMediaMarkup } from './media.js'
+import type { DesignedPrintMedia } from './media.js'
 import type { DesignedBlock, DesignedTemplate } from './model.js'
 
 type PrintEvaluator = ReturnType<typeof createDesignedTemplateEvaluator>
@@ -18,6 +20,7 @@ interface DesignedBodyInput {
   readonly locale: string
   readonly defaultLocale: string
   readonly direction: 'ltr' | 'rtl'
+  readonly media?: DesignedPrintMedia
   readonly readField: (key: string, scope: EvaluationScope) => PrintedField | undefined
 }
 
@@ -49,6 +52,15 @@ const layout = `
   thead th { background: #edf2f7 }
   table + dl { margin-block-start: 2mm }
   hr { border: 0; border-block-start: .2mm solid #cad3df }
+  figure { margin-inline: 0; break-inside: avoid }
+  .image { display: flex }
+  .image[data-align="center"] { justify-content: center }
+  .image[data-align="end"] { justify-content: end }
+  img, .print-qr { display: block; max-inline-size: 100%; block-size: auto }
+  .signature { max-inline-size: 100% }
+  .signature-line { display: flex; align-items: end; min-block-size: 14mm; border-block-end: .2mm solid currentColor }
+  .signature-line img { max-block-size: 30mm; object-fit: contain; object-position: bottom }
+  .signature figcaption { margin-block-start: 1mm }
   .page-break { break-after: page; margin: 0 }
 `
 
@@ -86,61 +98,100 @@ function fieldMarkup(field: PrintedField | undefined, display: 'value' | 'labelV
   return `<dl class="field"${textStyle(style)}><dt>${escape(field.label)}</dt><dd>${content}</dd></dl>`
 }
 
-function tableMarkup(block: TableBlock, scope: EvaluationScope, evaluator: PrintEvaluator, label: (text: Text) => string) {
+function* tableMarkup(block: TableBlock, scope: EvaluationScope, evaluator: PrintEvaluator, label: (text: Text) => string) {
   const widths = block.columns.map(column => `<col style="width:${column.widthPct}%">`).join('')
   const headings = block.columns.map(column => `<th scope="col"${textStyle(undefined, column.align)}>${label(column.header)}</th>`).join('')
-  const rows = Array.from(evaluator.repeatScopes(block.source.repeatKey, scope), row => {
+  yield `<table><colgroup>${widths}</colgroup><thead><tr>${headings}</tr></thead><tbody>`
+  for (const row of evaluator.repeatScopes(block.source.repeatKey, scope)) {
     const cells = block.columns.map(column =>
       `<td${textStyle(undefined, column.align)}>${escape(expressionText(evaluator.evaluate(column.value, row)))}</td>`)
-    return `<tr>${cells.join('')}</tr>`
-  }).join('')
-  const totals = block.totals?.map(total =>
-    `<dt>${label(total.label)}</dt><dd>${escape(expressionText(evaluator.evaluate(total.value, scope)))}</dd>`).join('')
-  return `<table><colgroup>${widths}</colgroup><thead><tr>${headings}</tr></thead><tbody>${rows}</tbody></table>${totals ? `<dl>${totals}</dl>` : ''}`
+    yield `<tr>${cells.join('')}</tr>`
+  }
+  yield '</tbody></table>'
+  if (block.totals?.length) {
+    yield '<dl>'
+    for (const total of block.totals) {
+      yield `<dt>${label(total.label)}</dt><dd>${escape(expressionText(evaluator.evaluate(total.value, scope)))}</dd>`
+    }
+    yield '</dl>'
+  }
 }
 
 export function renderDesignedBody(template: DesignedTemplate, input: DesignedBodyInput): PdfRenderInput {
   const { evaluator, locale, defaultLocale, direction, readField } = input
+  const media = createMediaMarkup(input.media, escape)
   const label = (value: Text) => escape(resolveText(value, locale, defaultLocale))
 
-  function markup(blocks: readonly ExpandedPrintBlock[]): string {
-    return blocks.map(entry => {
+  function* markup(blocks: readonly ExpandedPrintBlock[]): IterableIterator<string> {
+    for (const entry of blocks) {
       if (entry.kind === 'columns') {
         const widths = entry.widthsPct.map(width => `minmax(0,${width}fr)`).join(' ')
-        return `<div class="columns" style="grid-template-columns:${widths}">${entry.columns.map(column => `<div>${markup(column)}</div>`).join('')}</div>`
+        yield `<div class="columns" style="grid-template-columns:${widths}">`
+        for (const column of entry.columns) {
+          yield '<div>'
+          yield* markup(column)
+          yield '</div>'
+        }
+        yield '</div>'
+        continue
       }
       const { block, scope } = entry
       switch (block.type) {
         case 'text': {
           const content = parseInterpolation(resolveText(block.content, locale, defaultLocale))
             .map(part => part.kind === 'text' ? part.value : expressionText(evaluator.evaluate(part.source, scope))).join('')
-          return `<p${textStyle(block.style, block.align)}>${escape(content)}</p>`
+          yield `<p${textStyle(block.style, block.align)}>${escape(content)}</p>`
+          break
         }
         case 'heading':
-          return `<h${block.level}>${label(block.content)}</h${block.level}>`
+          yield `<h${block.level}>${label(block.content)}</h${block.level}>`
+          break
         case 'field':
-          return fieldMarkup(readField(block.key, scope), block.display, block.style)
+          yield fieldMarkup(readField(block.key, scope), block.display, block.style)
+          break
         case 'fieldsGrid': {
           const fields = block.keys.map(key => fieldMarkup(readField(key, scope), 'labelValue')).join('')
-          return fields ? `<div class="fields" style="grid-template-columns:repeat(${block.columns},minmax(0,1fr))">${fields}</div>` : ''
+          if (fields) yield `<div class="fields" style="grid-template-columns:repeat(${block.columns},minmax(0,1fr))">${fields}</div>`
+          break
         }
         case 'table':
-          return tableMarkup(block, scope, evaluator, label)
+          yield* tableMarkup(block, scope, evaluator, label)
+          break
+        case 'image':
+          yield media.image(block, scope)
+          break
+        case 'signatureBox':
+          yield media.signature(block, scope, label(block.label))
+          break
+        case 'qr':
+          yield media.qr(block, expression => evaluator.evaluate(expression, scope))
+          break
         case 'pageBreak':
-          return '<div class="page-break"></div>'
+          yield '<div class="page-break"></div>'
+          break
         case 'spacer':
-          return `<div aria-hidden="true" style="height:${block.heightMm}mm"></div>`
+          yield `<div aria-hidden="true" style="height:${block.heightMm}mm"></div>`
+          break
         case 'divider':
-          return '<hr>'
+          yield '<hr>'
+          break
         default:
-          throw new TypeError('Print block requires a media or extension renderer')
+          throw new TypeError('Print block requires an extension renderer')
       }
-    }).join('')
+    }
   }
 
   const { styles, paper, orientation, marginsMm } = template
-  const body = markup(evaluator.expand(template).body)
   const typography = `body { --accent: ${styles.accentColor}; color: ${styles.textColor}; font: ${styles.baseSizePt}pt/${styles.lineHeight} ${fontFamily[styles.fontFamily]} }`
-  return { html: `<!doctype html><html lang="${escape(locale)}" dir="${direction}"><head><meta charset="utf-8"><style>${layout}${typography}</style></head><body><main>${body}</main></body></html>`,
-    assets: {}, paper, orientation, marginsMm }
+  const start = `<!doctype html><html lang="${escape(locale)}" dir="${direction}"><head><meta charset="utf-8"><style>${layout}${typography}</style></head><body><main>`
+  const end = '</main></body></html>'
+  const parts: string[] = [start]
+  let remaining = 2_000_000 - start.length - end.length
+  for (const part of markup(evaluator.expand(template).body)) {
+    remaining -= part.length
+    if (remaining < 0) throw new RangeError('Print HTML exceeds the renderer limit')
+    parts.push(part)
+  }
+  parts.push(end)
+  return { html: parts.join(''), assets: input.media?.assets ?? {}, paper, orientation, marginsMm }
 }

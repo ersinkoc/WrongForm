@@ -25,7 +25,8 @@
     "lint": "eslint src"
   },
   "devDependencies": {
-    "@wrongform/testing": "workspace:*"
+    "@wrongform/testing": "workspace:*",
+    "@wrongform/ui": "workspace:*"
   },
   "dependencies": {
     "@oxog/vld": "3.3.3",

@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { standardFunctions } from '@wrongform/plugin-sdk'
 import { renderPdfVisual } from '@wrongform/testing/pdf-visual'
+import { createQrMatrix } from '@wrongform/ui'
 import { expect, test } from 'vitest'
 import { createDesignedTemplateEvaluator } from './evaluate.js'
 import { renderDesignedBody } from './html.js'
@@ -62,4 +63,48 @@ test.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('prints designed fields, co
     expect([page.width, page.height]).toEqual([994, 1405])
     expect(page.difference ?? 1, `Page ${page.page} reference. Generated pages are in ${artifact.pathname}`).toBeLessThanOrEqual(0.001)
   }
+}, 55_000)
+
+
+test.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('prints scoped images, signed boxes and QR symbols in Chromium', async () => {
+  const template = designedTemplateSchema.parse({
+    paper: 'A4', orientation: 'portrait', marginsMm: { top: 16, right: 16, bottom: 16, left: 16 },
+    styles: { fontFamily: 'sans', baseSizePt: 11, textColor: '#182038', accentColor: '#2743CE', lineHeight: 1.4 },
+    header: [], footer: [],
+    body: [
+      { type: 'image', source: { tenantLogo: true }, widthMm: 39 },
+      { type: 'heading', level: 1, content: { tr: 'Malzeme teslim onayı' } },
+      { type: 'text', content: { tr: 'Örnek Atölye · 6 Aralık 2026' } },
+      { type: 'divider' },
+      { type: 'columns', widthsPct: [50, 50], columns: [
+        [{ type: 'signatureBox', label: { tr: 'Teslim eden' }, fieldKey: 'signature', widthMm: 55 }],
+        [{ type: 'signatureBox', label: { tr: 'Teslim alan' }, widthMm: 55 }],
+      ] },
+      { type: 'heading', level: 2, content: { tr: 'Belgeyi doğrula' } },
+      { type: 'qr', content: 'verify', sizeMm: 25 },
+      { type: 'qr', content: 'itemLabel', sizeMm: 30 },
+    ],
+  })
+  const assets = {
+    'gallery/brand.png': Buffer.from('iVBORw0KGgoAAAANSUhEUgAAALQAAAA2CAIAAADh1yS2AAAAv0lEQVR4nO3SsQmAUABDwb+Qe7iuk1nYWbmAQVDBgAfpX4ob67abnW58/sBqB4fFwWFxcFgcHBYHh8Vd4Jjm5cae39Jt6MKhC4cuHLpw6MKhC4duZxcOXTh04dCFQxcOXTh0O7tw6MKhC4cuHLpw6MKh29mFQxcOXTh04dCFQxcO3c4uHLpw6MKhC4cuHLpw6HZ24dCFQxcOXTh04dCFQ7ezC4cuHLqv47A/Dw6Lg8Pi4LA4OCwODouDw+LgsLgDHD82pnFqeFUAAAAASUVORK5CYII=', 'base64'),
+    'gallery/signature.png': Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAPAAAAAoCAIAAABPWuCHAAABYElEQVR4nO3aQZKCQBBEUa7iATyJ9z+PLoxwo0BLVWVTyX8x665p+AwiszwBI8vsXwDIRNCwQtCwQtCwQtCwQtCwQtCwQtCwQtCwQtCwog76dn+8f8RzcRHTgtaUzZVzNfODLs1aduXgJKZ9htaUrbx4PuPq1seu/4JOb2Ita8GIrPU3ZlWMwLaDQbfLTnDlbExJHPFzXNH6HUWDbteE0z2BJ+xvBz9Dk93h9RttYWNc0Yi40EOhwTkz2IJmxNqU3BFxOd9ykN0ZRngcpaDMr+0mHtBG54wtlCr5HppzFhmRtb5gxAnLrn2xUr1Psous3+soDVK8KRTskOwiI0rXz1p8kPTVt2B71UfTNbu6EVlrDvL8f2jB0Zx1Q2hXdtZSgzyDVqr+a2RwT1Ai6ByCAqqDE1w5AgTdjKCz1lkTdFcGT9gVCBo7CBqYhqBhhaBhhaBhhaBhhaBhhaBhhaBh5QWbNXaP7OS/NwAAAABJRU5ErkJggg==', 'base64'),
+  }
+  const functions = new Map(standardFunctions.map(definition => [definition.name, definition]))
+  const input = renderDesignedBody(template, {
+    evaluator: createDesignedTemplateEvaluator({ values: { itemLabel: 'WF-ASSET-0042' }, context: {}, locale: 'tr', functions }),
+    locale: 'tr', defaultLocale: 'tr', direction: 'ltr', readField: () => undefined,
+    media: {
+      assets, encodeQr: createQrMatrix, verificationUrl: 'http://127.0.0.1:4197/v/1ABCDEFGHJ',
+      readImage: () => ({ path: 'gallery/brand.png', alt: 'Örnek Atölye' }),
+      readSignature: key => key === 'signature' ? ({ path: 'gallery/signature.png', alt: 'İmza' }) : undefined,
+    },
+  })
+  const artifact = new URL('../../../test-results/pdf-visual/designed-media/designed-media.pdf', import.meta.url)
+  const references = [new URL('../test/baselines/media/1.png', import.meta.url)]
+  const { pages, textPages } = await renderPdfVisual(input, { artifact, references })
+  expect(pages).toHaveLength(1)
+  expect(pages[0]?.difference ?? 1).toBeLessThanOrEqual(0.001)
+  expect(textPages[0]).toContain('Teslim eden')
+  expect(textPages[0]).toContain('Teslim alan')
+  expect(textPages[0]).toContain('Belgeyi doğrula')
 }, 55_000)
