@@ -42,5 +42,5 @@ export const overlayTemplateSchema = v.strictObject({
 }), 'Every placement must fit within its page.')
 
 export type OverlayTemplate = v.infer<typeof overlayTemplateSchema>
-export type OverlayPlacement = OverlayTemplate['placements'][number]
-export type OverlayBinding = OverlayPlacement['binding']
+export type OverlayPlacement = v.infer<typeof placement>
+export type OverlayBinding = v.infer<typeof binding>
