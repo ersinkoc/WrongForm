@@ -567,7 +567,9 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `GET /api/public/v1/sessions/:id/receipts/:submissionId/document/download` | Aynı oturum belirteci ve belgeye özel imza — `application/pdf` |
 | `GET /api/v1/document-jobs/:id` | `submissions:read` ve `documents:read` — isteyen kimlik için `{ id, status }` |
 | `GET /api/v1/submissions/:id/documents` | `submissions:read` ve `documents:read` — sayfalı belge listesi |
-| `POST /api/v1/documents/bulk` | `documents:generate` — `{ submissionIds \| filter, templateId, merge: boolean }` |
+| `POST /api/v1/documents/bulk` | `submissions:read`, `documents:read`, `documents:generate` — `{ formId, submissionIds \| filter, templateId?, merge }`, `Idempotency-Key`, `202 { id, status: 'queued', total }` |
+| `GET /api/v1/document-batches/:id` | İşin güncel yetkili isteyeni — `{ id, formId, status, total, completed }` |
+| `GET /api/v1/document-batches/:id/url`, `GET /api/v1/document-batches/:id/download` | İşin güncel yetkili isteyeni — beş dakikalık imzalı bağlantı ve özel PDF veya ZIP |
 | `GET /api/v1/documents/:id` | `submissions:read` ve `documents:read` — belge üstverisi |
 | `GET /api/v1/documents/:id/preview` | `submissions:read` ve `documents:read` — arşivdeki doğrulanmış PDF’nin 96 DPI özel PNG sayfaları, `{ pages }` |
 | `GET /api/v1/documents/:id/url`, `GET /api/v1/documents/:id/download` | `submissions:read` ve `documents:read` — beş dakikalık imzalı bağlantı ve PDF indirme |
@@ -604,6 +606,8 @@ Doğrulama uçları kurulum alanında oturumsuz çalışır ve aynı istemci IP 
 Varsa `logoUrl`, aynı kökende beş dakikalık imzalı bir görsel yoludur. İmza doğrulama koduna ve atanmış logonun bütünlük kaydına bağlıdır. Arındırma, tenant askısı, tema veya logo değişikliği bağlantının kullanımını sona erdirir. Bkz. [ADR 0503](../adr/0503-document-verification-logo.md).
 
 Taslak baskı önizlemesi, yetkili kullanıcının belirtilen taslak revizyonunu ve örnek değerlerini otomatik PDF görünümüne dönüştürür. `pages` öğeleri `{ page, widthPt, heightPt, png }` biçimindedir ve PNG Base64 olarak taşınır. Yeni belge veya yanıt yazılmaz. Eski revizyon `409` döndürür. Kuruluş ve kimlik başına beş dakikada 60 istek uygulanır. Bkz. [ADR 0506](../adr/0506-draft-print-raster-preview.md).
+
+Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla dondurur. Açık kimlik listesi ile filtre birlikte kullanılamaz. Uygulanmış filtre yanıt listesinin alan sözlüğüyle derlenir. İstek bir şablon sürümünü seçer. Şablon belirtilmezse güncel yayının varsayılanı ya da otomatik yerleşim kullanılır. Her kaynak özgün yanıt revizyonu ve yayımlanmış şemasıyla üretilir. Üretim yetkisi kaldırılırsa veya seçili yanıt iş bitmeden değişirse paket sunulmaz. Paket hazır olduktan sonra kuruluşa, çalışma alanına, isteyene ve bütün dahil kaynakların güncel erişimine bakılır. Çıkarılmış yanıt veya iptal edilmiş kaynak belge varsa paket adresi dosya döndürmez. Bkz. [ADR 0574](../adr/0574-private-batch-document-production.md).
 
 ### 4.8 AI (Faz 2, Faz 5)
 

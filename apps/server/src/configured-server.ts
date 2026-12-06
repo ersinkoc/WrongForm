@@ -35,6 +35,8 @@ import { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentR
 import { createDocumentTemplateRoutes } from './services/documents/document-template-routes.js'
 import { createDocumentPdfElementsRoute } from './services/documents/document-elements.js'
 import { createDocumentRenderRoutes } from './services/documents/render-routes.js'
+import { createDocumentBatchRoutes } from './services/documents/bulk.js'
+import { createDocumentBatchJob, registerDocumentBatchRequests, startDocumentBatchWorker } from './services/documents/bulk-worker.js'
 import { createDocumentVerifyRoutes } from './services/documents/verify.js'
 import { createExportScheduleRoutes } from './services/exports/schedule-routes.js'
 import { createExportScheduleDispatcher, startExportScheduleWorker } from './services/exports/schedule-worker.js'
@@ -315,6 +317,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     })
     registerResponseExportRequests(consumers, queue)
     registerDocumentRenderRequests(consumers, queue)
+    registerDocumentBatchRequests(consumers, queue)
     registerPrivacyExportRequests(consumers, queue)
     registerPrivacyErasureRequests(consumers, queue)
     registerResponseExportNotice({ consumers, database, send: sendFormEmail, render: renderFormEmail, publicUrl: config.publicUrl })
@@ -331,6 +334,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerFileScan({ consumers, ...(storage && { storage }), ...(scan && { scan }) })
     const reportStagingCleanupFailure = () => hookLogger.warn({}, 'Private upload staging cleanup failed')
     const stagingCleanup = storage && createUploadStagingCleanup(database, storage)
+    const documentRenderJob = createDocumentRenderJob({ database, kernel, storage, publicUrl: config.publicUrl })
     const base = { kernel, closeInfrastructure: close }
     const worker: Extract<ServerOptions, { mode: 'worker' }>['worker'] = {
       events: { consumers, dispatcher: new OutboxDispatcher(database, consumers, queue, local), deliveries, queue, subscribe,
@@ -345,8 +349,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       startResponseExport: () => startResponseExportWorker(queue, createResponseExportJob({ database, kernel, storage,
         progress: config.database.poolSize > 1, report: stage => hookLogger.warn({ stage }, 'Export cleanup failed') }),
       stage => hookLogger.error({ stage }, 'Export worker operation failed')),
-      startDocumentRender: () => startDocumentRenderWorker(queue, createDocumentRenderJob({ database, kernel, storage, publicUrl: config.publicUrl }),
+      startDocumentRender: () => startDocumentRenderWorker(queue, documentRenderJob,
         stage => hookLogger.error({ stage }, 'Document worker operation failed')),
+      startDocumentBatch: () => startDocumentBatchWorker(queue, createDocumentBatchJob({ database, kernel, storage, render: documentRenderJob }),
+        stage => hookLogger.error({ stage }, 'Document batch worker operation failed')),
       ...(secrets && { startPrivacyExport: () => startPrivacyExportWorker(queue,
         createPrivacyExportJob({ database, kernel, masterKey, secrets, storage }),
         stage => hookLogger.error({ stage }, 'Privacy export worker operation failed')),
@@ -432,6 +438,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentTemplateRoutes(kernel, storage), createPublishedTemplatePreviewRoute(kernel, storage), createDocumentPdfElementsRoute(kernel),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
+          ...createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),

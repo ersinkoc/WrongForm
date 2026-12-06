@@ -13,6 +13,7 @@ const expiryPattern = /^[1-9][0-9]{0,15}$/u
 export const fileUrlSeconds = 300
 
 const signingDomains = { file: 'wrongform.private-file-url.v1', 'privacy-archive': 'wrongform.privacy-archive-url.v1', document: 'wrongform.document-url.v1',
+  'document-batch': 'wrongform.document-batch-url.v1',
   'respondent-receipt': 'wrongform.respondent-receipt-url.v1' }
 
 

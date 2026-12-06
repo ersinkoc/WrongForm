@@ -55,6 +55,8 @@ export { createRespondentReceiptDocumentRoutes } from './services/documents/rece
 export { createDocumentTemplateRoutes } from './services/documents/document-template-routes.js'
 export { createDocumentPdfElementsRoute } from './services/documents/document-elements.js'
 export { createDocumentRenderRoutes } from './services/documents/render-routes.js'
+export { createDocumentBatchRoutes } from './services/documents/bulk.js'
+export { createDocumentBatchJob } from './services/documents/bulk-worker.js'
 export { createDocumentVerifyRoutes } from './services/documents/verify.js'
 export { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
 export { publishDocumentOutput } from './services/documents/publish-output.js'

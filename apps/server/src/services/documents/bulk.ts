@@ -1,0 +1,110 @@
+import { v } from '@oxog/vld'
+import { documentBatchAcceptedSchema, documentBatchIdSchema, documentBatchInputSchema, documentBatchLinkSchema, documentBatchStatusSchema } from '@wrongform/builder-core/query'
+import { WfError } from '@wrongform/kernel'
+import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import type { HttpRoute } from '../../http/route.js'
+import { canonicalJsonHash } from '../canonical-json.js'
+import { privateFileHeaders } from '../files/private-file-links.js'
+import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
+import { createSignedFileUrls } from '../files/signed-url.js'
+import { uploadStorageFor } from '../files/upload-records.js'
+import type { UploadStorageSelection } from '../files/upload-records.js'
+import { withFormScope } from '../forms/form-access.js'
+import type { FormScope } from '../forms/form-access.js'
+import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
+import { batchFile, countDocumentBatchMembers, readDocumentBatch } from './bulk-records.js'
+import { loadDocumentBatchForm, queueDocumentBatch } from './bulk-request.js'
+
+const batchPath = '/api/v1/document-batches/{id}'
+const batchParameter = { in: 'path', name: 'id', required: true, schema: documentBatchIdSchema } as const
+
+async function ownedBatch(tx: SqlExecutor, scope: FormScope, batchId: string) {
+  const { tenantId, actor } = scope
+  const record = await readDocumentBatch(tx, { tenantId, batchId })
+  if (!record || record.actor.id !== actor.id || record.actor.kind !== actor.kind) {
+    throw new WfError('job.not_found', 'The document batch was not found')
+  }
+  const form = await loadDocumentBatchForm(tx, scope, record.formId)
+  if (form.workspaceId !== record.workspaceId) throw new WfError('job.not_found', 'The document batch was not found')
+  return record
+}
+
+export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl }: {
+  readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
+  readonly storage: UploadStorageSelection | undefined
+  readonly masterKey: Uint8Array
+  readonly publicUrl: string
+}): readonly HttpRoute[] {
+  const withScope = withFormScope(kernel)
+  const links = createSignedFileUrls(masterKey, publicUrl, 'document-batch')
+  const getFile = (batchId: string) => withScope(async (tx, scope) => {
+    const record = await ownedBatch(tx, scope, batchId)
+    if (!storage || record.status !== 'ready' || await countDocumentBatchMembers(tx, scope.tenantId, record) !== record.total) return unavailableFile()
+    const mime = record.merge ? 'application/pdf' : 'application/zip'
+    const [stored] = await tx.query(`
+      SELECT adapter, storage_key AS "storageKey", name, mime, size::float8 AS size, sha256 FROM core.files
+      WHERE tenant_id = $1 AND id = $2 AND owner_type = 'document_bulk' AND owner_id = $3 AND status = 'clean' AND mime = $4
+    `, [scope.tenantId, record.fileId, record.id, mime])
+    if (!stored) return unavailableFile()
+    const file = batchFile.parse(stored)
+    const driver = uploadStorageFor(storage, file.adapter)?.driver
+    return driver ? { file, driver, fileId: record.fileId, tenantId: scope.tenantId, now: scope.now } : unavailableFile()
+  })
+
+  return [jsonBodyRoute({
+    path: '/api/v1/documents/bulk', method: 'post', operationId: 'generateDocumentBatch', summary: 'Queue a document batch from selected responses',
+    authentication: 'required', parameters: [idempotencyKey], body: documentBatchInputSchema, maxBodyBytes: 64 * 1024,
+    rateLimit: (_request, { tenantId, actor }) => tenantId && actor
+      ? { namespace: 'document-batch', subject: tenantId + ':' + actor.id, limit: 12, windowMs: 600_000 } : null,
+    responses: { 202: { description: 'Queued document batch', schema: documentBatchAcceptedSchema, headers: { Location: v.string() } } },
+  }, async ({ request }, input) => {
+    const accepted = await withScope(async (tx, scope) => {
+      const form = await loadDocumentBatchForm(tx, scope, input.formId, true)
+      return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'document.batch' },
+        request.headers.get('idempotency-key'), [canonicalJsonHash(input)], documentBatchAcceptedSchema, async () => {
+          if (!storage) throw new WfError('plugin.unavailable', 'Private document storage is unavailable')
+          return queueDocumentBatch(tx, kernel, scope, form, input)
+        })
+    })
+    return jsonResponse(accepted, 202, { ...privateFileHeaders, Location: '/api/v1/document-batches/' + accepted.id })
+  }), {
+    path: batchPath, method: 'get', operationId: 'getDocumentBatch', summary: 'Read document batch progress', authentication: 'required',
+    parameters: [batchParameter], responses: { 200: { description: 'Requester-owned batch status', schema: documentBatchStatusSchema } },
+    async handler({ params }) {
+      const result = await withScope(async (tx, scope) => {
+        const record = await ownedBatch(tx, scope, documentBatchIdSchema.parse(params.id))
+        const { id, formId, status, total } = record
+        const completed = await countDocumentBatchMembers(tx, scope.tenantId, record)
+        return { id, formId, status: status === 'ready' && completed !== total ? 'failed' : status, total, completed }
+      })
+      return jsonResponse(documentBatchStatusSchema.parse(result), 200, privateFileHeaders)
+    },
+  }, {
+    path: `${batchPath}/url`, method: 'get', operationId: 'getDocumentBatchLink', summary: 'Issue a private download link',
+    authentication: 'required', parameters: [batchParameter],
+    responses: { 200: { description: 'Short-lived batch download link', schema: documentBatchLinkSchema } },
+    async handler({ params }) {
+      const id = documentBatchIdSchema.parse(params.id)
+      const { tenantId, fileId, now } = await getFile(id)
+      const { url, expiresAt } = links.issue({ tenantId, fileId, disposition: 'attachment' }, now)
+      const relative = '/api/v1/document-batches/' + id + '/download' + new URL(url).search
+      return jsonResponse(documentBatchLinkSchema.parse({ url: relative, expiresAt }), 200, privateFileHeaders)
+    },
+  }, {
+    path: `${batchPath}/download`, method: 'get', operationId: 'downloadDocumentBatch', summary: 'Download the private document batch',
+    authentication: 'required', parameters: [batchParameter,
+      { in: 'query', name: 'exp', required: false, schema: v.string() }, { in: 'query', name: 'sig', required: false, schema: v.string() }],
+    responses: { 200: { description: 'PDF or ZIP bytes', contentType: 'application/octet-stream' }, 206: { description: 'PDF or ZIP byte range', contentType: 'application/octet-stream' } },
+    async handler({ params, request }) {
+      const { searchParams } = new URL(request.url)
+      const [expires, extraExpires] = searchParams.getAll('exp')
+      const [signature, extraSignature] = searchParams.getAll('sig')
+      if (!expires || !signature || extraExpires !== undefined || extraSignature !== undefined) return unavailableFile()
+      const { driver, file, fileId, tenantId, now } = await getFile(documentBatchIdSchema.parse(params.id))
+      const grant = links.verify(fileId, expires, signature, now)
+      if (grant?.tenantId !== tenantId || grant.disposition !== 'attachment') return unavailableFile()
+      return privateFileResponse(request, driver, file, grant)
+    },
+  }]
+}

@@ -43,6 +43,7 @@
 | `sub` | submission | `rdf` | respondent draft |
 | `fil` | file | `upl` | upload |
 | `doc` | document | `dt` | document template |
+| `dbt` | document batch | | |
 | `wf` | workflow | `wfr` | workflow run |
 | `tsk` | workflow task | `evt` | event |
 | `whk` | webhook | `dlv` | webhook delivery |

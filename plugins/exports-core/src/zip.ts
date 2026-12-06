@@ -13,25 +13,30 @@ function attachmentName(value: string): string {
   return name || 'file'
 }
 
-const optionsSchema = v.strictObject({ bom: v.boolean().optional(), tableFormat: v.enum(['csv', 'json']).exactOptional() }).optional()
+const optionsSchema = v.strictObject({
+  bom: v.boolean().optional(), tableFormat: v.enum(['csv', 'json']).exactOptional(), filesOnly: v.boolean().exactOptional(),
+}).optional()
 
 async function* entries(input: ExportWriteInput): AsyncGenerator<ZipEntry> {
-  const { tableFormat = 'csv', ...csvOptions } = optionsSchema.parse(input.options) ?? {}
-  const chunks = tableFormat === 'json' ? jsonChunks : csvChunks
-  yield { name: `responses.${tableFormat}`, body: chunks({ ...input, options: csvOptions }) }
-  if (input.tables) {
-    let index = 0
-    for await (const table of input.tables) {
-      index++
-      const body = chunks({ ...table, ...(input.locale ? { locale: input.locale } : {}), options: csvOptions })
-      yield { name: `tables/${index}-${attachmentName(table.name)}.${tableFormat}`, body }
+  const { tableFormat = 'csv', filesOnly = false, ...csvOptions } = optionsSchema.parse(input.options) ?? {}
+  if (!filesOnly) {
+    const chunks = tableFormat === 'json' ? jsonChunks : csvChunks
+    yield { name: `responses.${tableFormat}`, body: chunks({ ...input, options: csvOptions }) }
+    if (input.tables) {
+      let index = 0
+      for await (const table of input.tables) {
+        index++
+        const body = chunks({ ...table, ...(input.locale ? { locale: input.locale } : {}), options: csvOptions })
+        yield { name: `tables/${index}-${attachmentName(table.name)}.${tableFormat}`, body }
+      }
     }
   }
   if (!input.files) return
   let index = 0
   for await (const file of input.files) {
     index++
-    yield { name: `attachments/${index}-${attachmentName(file.filename)}`, body: file.body }
+    const name = `${index}-${attachmentName(file.filename)}`
+    yield { name: filesOnly ? name : 'attachments/' + name, body: file.body }
   }
 }
 

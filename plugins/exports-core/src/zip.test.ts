@@ -118,6 +118,24 @@ test('streams JSON tables and keeps the original attachment bytes', () => withAr
   expect(files[2]?.text).toBe('private file')
 }))
 
+test('writes only the provided PDF files in document batch mode', () => withArchive(async ({ zip }) => {
+  const rows = vi.fn(async function* () { yield { title: 'Unused response row' } })
+  const bytes = await collect(out => zip.write({
+    columns: [],
+    rows: { [Symbol.asyncIterator]: rows },
+    files: (async function* () {
+      yield { filename: 'form-1.pdf', body: stream(encoder.encode('%PDF-1.7 source one')) }
+      yield { filename: 'form-2.pdf', body: stream(encoder.encode('%PDF-1.7 source two')) }
+    })(),
+    options: { filesOnly: true },
+  }, out))
+  expect(await readArchive(bytes)).toEqual([
+    { name: '1-form-1.pdf', text: '%PDF-1.7 source one', crc: expect.any(Number) },
+    { name: '2-form-2.pdf', text: '%PDF-1.7 source two', crc: expect.any(Number) },
+  ])
+  expect(rows).not.toHaveBeenCalled()
+}))
+
 test('writes a ZIP64 end record when the entry count reaches the 16-bit sentinel', { timeout: 20_000 }, () => withArchive(async ({ deflateRaw }) => {
   const fileCount = 0xffff
   async function* empty(): AsyncGenerator<Uint8Array> {}

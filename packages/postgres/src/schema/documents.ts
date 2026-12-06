@@ -81,6 +81,30 @@ export const documents = core.table('documents', {
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 
+export const documentBulkJobs = core.table('document_bulk_jobs', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  formId: text('form_id').notNull(),
+  workspaceId: text('workspace_id').notNull(),
+  requestedBy: text('requested_by').notNull(),
+  requestedByKind: text('requested_by_kind', { enum: ['user', 'apiKey'] }).notNull(),
+  requestedAt: timestamptz('requested_at').notNull(),
+  merge: boolean('merge').notNull(),
+  total: integer('total').notNull(),
+  fileId: text('file_id').notNull().unique(),
+  status: text('status', { enum: ['queued', 'ready', 'failed'] }).notNull().default('queued'),
+  completedAt: timestamptz('completed_at'),
+}, table => [
+  check('document_bulk_jobs_id_check', sql`${table.id} ~ '^dbt_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('document_bulk_jobs_requested_by_kind_check', sql`${table.requestedByKind} IN ('user', 'apiKey')`),
+  check('document_bulk_jobs_total_check', sql`${table.total} BETWEEN 1 AND 1000`),
+  check('document_bulk_jobs_file_id_check', sql`${table.fileId} ~ '^fil_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('document_bulk_jobs_status_check', sql`${table.status} IN ('queued', 'ready', 'failed')`),
+  check('document_bulk_jobs_check', sql`(${table.status} = 'queued') = (${table.completedAt} IS NULL)`),
+  unique('document_bulk_jobs_tenant_id_id_key').on(table.tenantId, table.id),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
 export const documentRenderJobs = core.table('document_render_jobs', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id),
@@ -98,6 +122,8 @@ export const documentRenderJobs = core.table('document_render_jobs', {
   completedAt: timestamptz('completed_at'),
   receiptPublic: boolean('receipt_public').notNull().default(false),
   receiptEmailEventId: text('receipt_email_event_id'),
+  bulkId: text('bulk_id'),
+  bulkPosition: integer('bulk_position'),
 }, table => [
   check('document_render_jobs_id_check', sql`${table.id} ~ '^doc_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('document_render_jobs_file_id_check', sql`${table.fileId} ~ '^fil_[0-9A-HJKMNP-TV-Z]{26}$'`),
@@ -110,5 +136,11 @@ export const documentRenderJobs = core.table('document_render_jobs', {
   check('document_render_jobs_check', sql`(${table.status} = 'queued') = (${table.completedAt} IS NULL)`),
   foreignKey({ name: 'document_render_jobs_template_fkey', columns: [table.tenantId, table.templateId, table.templateVersion],
     foreignColumns: [documentTemplateVersions.tenantId, documentTemplateVersions.templateId, documentTemplateVersions.version] }),
+  foreignKey({ name: 'document_render_jobs_bulk_fkey', columns: [table.tenantId, table.bulkId],
+    foreignColumns: [documentBulkJobs.tenantId, documentBulkJobs.id] }),
+  check('document_render_jobs_bulk_position_check', sql`(${table.bulkId} IS NULL AND ${table.bulkPosition} IS NULL)
+    OR (${table.bulkId} IS NOT NULL AND ${table.bulkPosition} IS NOT NULL AND ${table.bulkPosition} BETWEEN 1 AND 1000
+      AND ${table.requestedByKind} IN ('user', 'apiKey'))`),
+  uniqueIndex('document_render_jobs_bulk_position_idx').on(table.tenantId, table.bulkId, table.bulkPosition).where(sql`${table.bulkId} IS NOT NULL`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

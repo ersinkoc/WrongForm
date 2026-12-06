@@ -72,6 +72,16 @@ function requireRequestedRevision(record: RequestRow, source: { readonly workspa
   if (source.workspaceId !== record.workspaceId || source.revision !== record.revision) throw new WfError('conflict.stale', 'The response has changed')
 }
 
+export async function requireDocumentJobScope(database: Pick<DatabasePools, 'withPlatform'>, tx: SqlExecutor, scope: Omit<FormScope, 'permissions'>) {
+  const { tenantId, actor: { kind, id } } = scope
+  await requireTenantJobIdentity(database, tx, scope)
+  const permissions = kind === 'user' ? await readTenantPermissions(tx, id, tenantId) : {
+    tenant: await currentTenantPermissions(tx, { ...scope, permissions: { tenant: permissionNames, workspaces: new Map() } }), workspaces: new Map(),
+  }
+  if (!permissions) throw new WfError('auth.forbidden', 'An active tenant membership is required')
+  return { ...scope, permissions }
+}
+
 async function workerScope(database: DatabasePools, tx: SqlExecutor, { tenantId, documentId }: Job, record: RequestRow) {
   const { kind, id } = record.actor
   const origin = { tenantId, locale: record.locale, requestId: documentId, now: new Date() }
@@ -82,13 +92,7 @@ async function workerScope(database: DatabasePools, tx: SqlExecutor, { tenantId,
     requireRequestedRevision(record, source)
     return { ...origin, actor: { kind, id }, permissions: { tenant: new Set<string>(), workspaces: new Map<string, ReadonlySet<string>>() } }
   }
-  const scope = { ...origin, actor: { kind, id } }
-  await requireTenantJobIdentity(database, tx, scope)
-  const permissions = kind === 'user' ? await readTenantPermissions(tx, id, tenantId) : {
-    tenant: await currentTenantPermissions(tx, { ...scope, permissions: { tenant: permissionNames, workspaces: new Map() } }), workspaces: new Map(),
-  }
-  if (!permissions) throw new WfError('auth.forbidden', 'An active tenant membership is required')
-  const current = { ...scope, permissions }
+  const current = await requireDocumentJobScope(database, tx, { ...origin, actor: { kind, id } })
   const source = await requireDocumentSource(tx, current, record.submissionId, true)
   requireRequestedRevision(record, source)
   return current

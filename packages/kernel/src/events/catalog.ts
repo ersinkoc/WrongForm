@@ -131,6 +131,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'document.revoked': v.strictObject({ reason: nonEmpty }),
   'core.document_render_requested': v.strictObject({}),
   'core.notify_receipt_pdf_requested': v.strictObject({ documentId: nonEmpty }),
+  'core.document_bulk_requested': v.strictObject({}),
 }
 
 export class EventCatalog {

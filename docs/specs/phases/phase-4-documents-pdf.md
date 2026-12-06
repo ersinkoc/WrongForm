@@ -223,7 +223,7 @@ type Binding =
 - Teşekkür ekranında "PDF indir" (`confirmation.showPdfDownload`): belge varsayılan şablonla üretilir, dolduranın oturumuna 1 saatlik imzalı link. Varsayılan onay mesajının PDF ayarı form düzenleyicisinin Baskı sekmesindedir. Bkz. [ADR 0566](../../adr/0566-editor-receipt-pdf-toggle.md). Gerçek yanıtın kabulüyle iş tek seferde kuyruğa alınır ve o revizyona sabitlenir. Bkz. [ADR 0565](../../adr/0565-respondent-receipt-pdf-job.md). Durum ve indirme, kabul edilen yanıtın sahibi olan oturumla doğrulanır. Bkz. [ADR 0567](../../adr/0567-respondent-receipt-pdf-download.md). Teşekkür ekranı işin durumunu izler ve hazır PDF’yi kullanıcı eylemiyle indirir. Bkz. [ADR 0570](../../adr/0570-receipt-pdf-control.md).
 - Alındı e-postasında PDF eki (`notifications.respondentReceipt.includePdf`). SMTP, hazırlanmış tek PDF ekini 8 MiB sınırında gönderir. Bkz. [ADR 0568](../../adr/0568-smtp-prepared-pdf-attachment.md). Doğrulanmış alıcı için alındı e-postası, belge işi sonuçlanınca gönderilir. Bkz. [ADR 0572](../../adr/0572-verified-receipt-pdf-attachment.md). PDF eki form düzenleyicisinin Bildirimler penceresinden ayarlanır. Bkz. [ADR 0573](../../adr/0573-builder-receipt-pdf-setting.md).
 - Inbox detay çekmecesinde belgeler sekmesi: üret, önizle, indir, iptal, yeniden üret. Üretim yeteneği yayımlanmış varsayılan şablon ve etkin sağlayıcıyla belirlenir. Bkz. [ADR 0561](../../adr/0561-response-document-generation-availability.md). Önizleme arşivdeki aynı PDF’nin sayfalarını yetkili kullanıcıya özel görüntüler olarak açar. Bkz. [ADR 0563](../../adr/0563-stored-document-preview.md). Yeniden üretme seçilen belgenin şablon sürümünü yeni bir belge işinde kullanır. Bkz. [ADR 0569](../../adr/0569-regenerate-stored-document.md).
-- Toplu üretim: seçili/filtrelenmiş submission'lar için iş; `merge: true` ise pdf-lib ile tek PDF, değilse ZIP. PDF birleştirme her girdiyi ayrı işler ve çıktı çapraz referanslarını geçici özel dosyada tutar. Bkz. [ADR 0571](../../adr/0571-stream-merged-pdf.md).
+- Toplu üretim: seçili/filtrelenmiş submission'lar için iş; `merge: true` ise pdf-lib ile tek PDF, değilse ZIP. PDF birleştirme her girdiyi ayrı işler ve çıktı çapraz referanslarını geçici özel dosyada tutar. İstek yetkili seçimi ve şablonu dondurur. Çıktı özel depoda saklanır. Bkz. [ADR 0571](../../adr/0571-stream-merged-pdf.md) ve [ADR 0574](../../adr/0574-private-batch-document-production.md).
 - Varsayılan şablon çözümü: `print.defaultTemplateId` → yoksa otomatik yerleşim.
 
 ## 3. Görevler
@@ -1060,7 +1060,7 @@ type Binding =
 
 ### P4-T11 — Kullanım noktaları ve toplu üretim
 - [ ] Durum
-- Bağımlılık: P4-T04, P4-T08, P4-T11a, P4-T11b, P4-T11c, P4-T11d, P4-T11e0, P4-T11e1, P4-T11e2, P4-T11e3, P4-T11f, P4-T11g1, P4-T11h1, P4-T11h2, P4-T11h3
+- Bağımlılık: P4-T04, P4-T08, P4-T11a, P4-T11b, P4-T11c, P4-T11d, P4-T11e0, P4-T11e1, P4-T11e2, P4-T11e3, P4-T11f, P4-T11g1, P4-T11g2, P4-T11g3, P4-T11h1, P4-T11h2, P4-T11h3
 - Referans: §2.8
 - Dosyalar: `apps/admin/src/pages/inbox/documents-tab.tsx`, `apps/runtime/src/confirmation.tsx`, `plugins/notify-smtp` (ek), `apps/server/src/services/documents/bulk.ts`
 - İş: teşekkür ekranı indirme, alındı e-postası eki, inbox belge sekmesi, toplu üretim ve birleştirme işi.
@@ -1145,6 +1145,21 @@ type Binding =
 - Dosyalar: belge toplu birleştirme akışı ve PDF provası
 - Kabul kriterleri: Belgeler ve sayfalar verilen sırayı, boyutları ve kaynakları korur. Birleştirme en fazla tek kaynak PDF'nin nesnelerini bellekte tutar. 1.000 girişte çıktı okunur ve bellek büyümesi sınırlı kalır. İptal ve hata geçici dizini temizler.
 - Doğrulama: 1.000 giriş birleştirildi. Poppler 262.866.829 baytlık PDF’de 1.000 sayfayı ve son sayfanın metnini okudu. Ek tampon belleği 59.054.633 bayt, ek JavaScript heap kullanımı 3.597.632 bayt olarak ölçüldü. 2247 genel test ve altı süre testi geçti.
+
+### P4-T11g2 — Seçilen yanıtları özel belge paketi olarak üret
+- [x] Durum
+- Bağımlılık: P4-T11g1
+- Referans: §2.8, `07 §4.7`, `06 §4`, ADR 0574
+- Dosyalar: `apps/server/src/services/documents/bulk.ts`, belge paketi kayıt ve işçisi, belge paketi API şemaları, ZIP sağlayıcısı, PostgreSQL testi
+- Kabul kriterleri: Tek formda 1–1.000 ayrı yanıt ve tek şablon sürümü dondurulur. Seçim ve filtre aynı iş kimliğiyle yinelenebilir. İşçi 100'lük gruplarda mevcut tek yanıt üretimini kullanır. Paket PDF veya ZIP olarak akışla kaydedilir. Yetki, iptal ve yanıt arındırma hazır çıktı için yeniden denetlenir. Bir kaynak başarısız olursa kısmi paket sunulmaz.
+- Doğrulama: Standart Compose uygulaması iki yanıttan iki sayfalık PDF ile iki PDF içeren sağlam ZIP üretti. PostgreSQL provasında 1.000 giriş 97.966 ms ve 25.690.361 bayt ek tamponla işlendi. Fazla seçim, iptal ve aktarım sırasında düzenlenen yanıt reddedildi. 14 hedefli test, 2249 genel test ve altı süre testi geçti.
+
+### P4-T11g3 — Yanıtlar ekranından belge paketi oluştur
+- [ ] Durum
+- Bağımlılık: P4-T11g2
+- Referans: §2.8, `07 §4.7`, ADR 0574
+- Dosyalar: Inbox toplu eylemler, belge paketi SDK, Chromium ve ölçek provası
+- Kabul kriterleri: Yetkili kullanıcı seçili veya filtreyle eşleşen yanıtları tek PDF ya da ZIP olarak ister ve ilerlemeyi görebilir. Hazır özel dosyayı açılan kısa bağlantıyla indirir. Standart işçide 1.000 kaynakla birleştirme sınanır.
 
 ### P4-T11h1 — SMTP sağlayıcısına hazırlanmış PDF ekini bağla
 - [x] Durum

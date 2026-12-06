@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { queryFieldSchema, querySchema, querySelectionShape } from './query.js'
+import { conditionSchema, queryFieldSchema, querySchema, querySelectionShape } from './query.js'
 import type { Cond } from './query.js'
 import { latestSubmissionNumberSchema } from './response-notice.js'
 import { dataKeySchema, formSchema, formSettingsSchema, formValuesSchema, localeSchema, nodeTypeSchema, pluginIdSchema, textSchema } from './validators.js'
@@ -110,6 +110,29 @@ export type DraftPrintPreview = v.infer<typeof draftPrintPreviewResult>
 export type DraftPrintPreviewInput = v.infer<typeof draftPrintPreviewInput>
 
 export const documentTemplateIdSchema = v.string().regex(/^dt_[0-9A-HJKMNP-TV-Z]{26}$/u)
+
+export const documentBatchLimit = 1_000
+export const documentBatchIdSchema = v.string().regex(/^dbt_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const documentBatchCount = v.number().int().min(0).max(documentBatchLimit)
+const documentBatchSelection = v.strictObject({
+  formId: formIdSchema, merge: v.boolean(),
+  submissionIds: v.array(submissionIdSchema).min(1).max(documentBatchLimit)
+    .refine(ids => new Set(ids).size === ids.length, 'Choose distinct responses.').exactOptional(),
+  filter: conditionSchema.exactOptional(), templateId: documentTemplateIdSchema.exactOptional(),
+})
+export const documentBatchInputSchema: v.Schema<v.infer<typeof documentBatchSelection>, unknown, unknown> = documentBatchSelection
+  .refine(input => (input.submissionIds === undefined) !== (input.filter === undefined), 'Choose response IDs or a filter.')
+const documentBatchSummary = { id: documentBatchIdSchema, total: documentBatchCount.min(1) }
+export const documentBatchAcceptedSchema = v.strictObject({ ...documentBatchSummary, status: v.literal('queued') })
+export const documentBatchStatusSchema = v.strictObject({
+  ...documentBatchSummary, formId: formIdSchema, status: v.enum(['queued', 'ready', 'failed']), completed: documentBatchCount,
+})
+export const documentBatchLinkSchema = v.strictObject({
+  url: v.string().regex(/^\/api\/v1\/document-batches\/dbt_[0-9A-HJKMNP-TV-Z]{26}\/download\?/u), expiresAt: v.iso.datetime(),
+})
+export type DocumentBatchInput = v.infer<typeof documentBatchInputSchema>
+export type DocumentBatchStatus = v.infer<typeof documentBatchStatusSchema>
+
 export const documentPdfElementSchema = v.strictObject({
   name: v.string().regex(/^[a-z][a-z0-9-]{0,62}\/[a-z][a-z0-9-]{0,62}$/u), pluginId: pluginIdSchema,
   label: textSchema, icon: v.string(), defaultProps: documentTemplateDefinition,
