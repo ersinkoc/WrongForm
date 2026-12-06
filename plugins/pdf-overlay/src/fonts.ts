@@ -1,5 +1,6 @@
 import fontkit from '@pdf-lib/fontkit'
 import type { PDFDocument, PDFFont } from 'pdf-lib'
+import type { MeasureOverlayGlyph } from './box-text.js'
 import type { OverlayFontFamily } from './model.js'
 
 export type { OverlayFontFamily } from './model.js'
@@ -14,11 +15,28 @@ export class OverlayFontError extends Error {
   }
 }
 
-export async function embedOverlayFont(document: PDFDocument, family: OverlayFontFamily, sources: OverlayFontSources) {
+function fontSource(family: OverlayFontFamily, sources: OverlayFontSources) {
   const bytes = sources[family]
   if (!bytes?.length) throw new OverlayFontError('missing_font')
+  return bytes
+}
+
+export async function embedOverlayFont(document: PDFDocument, family: OverlayFontFamily, sources: OverlayFontSources) {
+  const bytes = fontSource(family, sources)
   document.registerFontkit(fontkit)
   return document.embedFont(bytes, { subset: true, customName: subsetNames[family] })
+}
+
+export function measureOverlayGlyphs(family: OverlayFontFamily, sources: OverlayFontSources): MeasureOverlayGlyph {
+  const font = fontkit.create(fontSource(family, sources))
+  const unit = font.unitsPerEm
+  return character => {
+    const code = character.codePointAt(0)
+    if (code === undefined) return
+    const { minX, minY, maxX, maxY } = font.glyphForCodePoint(code).bbox
+    if (![minX, minY, maxX, maxY].every(Number.isFinite)) return
+    return { minX: minX / unit, minY: minY / unit, maxX: maxX / unit, maxY: maxY / unit }
+  }
 }
 
 export function ensureOverlayGlyphs(font: PDFFont, text: string) {

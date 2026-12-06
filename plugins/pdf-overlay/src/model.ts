@@ -27,7 +27,7 @@ const placement = v.strictObject({
 const fieldName = v.string().min(1).max(512).refine(name => !name.includes('\0'), 'Expected a valid PDF field name.')
 const formMapping = v.record(fieldName, binding).refine(mapping => Object.keys(mapping).length <= 500, 'Expected at most 500 PDF field bindings.')
 
-export const overlayTemplateSchema = v.strictObject({
+const template = v.strictObject({
   baseFileId: v.string().regex(/^fil_[0-9A-HJKMNP-TV-Z]{26}$/u),
   pages: v.array(page).min(1).max(overlayMaxPages)
     .refine(pages => pages.every((page, index) => page.index === index), 'Expected consecutive page indices.'),
@@ -35,12 +35,14 @@ export const overlayTemplateSchema = v.strictObject({
     .refine(placements => new Set(placements.map(placement => placement.id)).size === placements.length, 'Expected distinct placement IDs.'),
   acroForm: v.strictObject({ mapping: formMapping }).exactOptional(),
   font: v.strictObject({ family: v.enum(overlayFontFamilies), sizePt: fontSize, color: v.string().regex(/^#[0-9a-f]{6}$/iu) }),
-}).refine(({ pages, placements }) => placements.every(({ page: index, rect }) => {
+})
+
+export const overlayTemplateSchema = template.refine(({ pages, placements }) => placements.every(({ page: index, rect }) => {
   const page = pages[index]
   return page !== undefined && rect.xPt + rect.widthPt <= page.widthPt + 0.000_001
     && rect.yPt + rect.heightPt <= page.heightPt + 0.000_001
 }), 'Every placement must fit within its page.')
 
-export type OverlayTemplate = v.infer<typeof overlayTemplateSchema>
+export type OverlayTemplate = v.infer<typeof template>
 export type OverlayPlacement = v.infer<typeof placement>
 export type OverlayBinding = v.infer<typeof binding>

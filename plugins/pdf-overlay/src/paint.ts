@@ -3,6 +3,8 @@ import type { Color, PDFDocument, PDFFont } from 'pdf-lib'
 import type { PdfLayoutRenderSource } from '@wrongform/plugin-sdk'
 import type { ResolvedOverlayBinding } from './bindings.js'
 import { drawBoxedText } from './box-text.js'
+import type { MeasureOverlayGlyph } from './box-text.js'
+import { ensureOverlayGlyphs } from './fonts.js'
 import { overlayPoint } from './canvas.js'
 import type { OverlayCanvasPage } from './canvas.js'
 import type { OverlayPlacement } from './model.js'
@@ -13,11 +15,12 @@ interface OverlayImageBytes {
   readonly mime: 'image/png' | 'image/jpeg'
 }
 
-interface OverlayPaintInput {
+export interface OverlayPaintInput {
   readonly document: PDFDocument
   readonly font: PDFFont
   readonly color: string
   readonly baseSizePt: number
+  readonly measureGlyph?: MeasureOverlayGlyph | undefined
   readonly signal: AbortSignal
   readonly readImage: (key: string) => OverlayImageBytes | undefined | Promise<OverlayImageBytes | undefined>
   readonly encodeQr: PdfLayoutRenderSource['encodeQr']
@@ -74,7 +77,7 @@ function drawQr(canvas: OverlayCanvasPage, placement: OverlayPlacement, qr: NonN
   }
 }
 
-export function createOverlayPainter(canvas: OverlayCanvasPage, { document, font, baseSizePt, color, readImage, encodeQr, signal }: OverlayPaintInput) {
+export function createOverlayPainter(canvas: OverlayCanvasPage, { document, font, baseSizePt, color, readImage, encodeQr, measureGlyph, signal }: OverlayPaintInput) {
   const value = Number.parseInt(color.slice(1), 16)
   const ink = rgb((value >>> 16) / 255, ((value >>> 8) & 255) / 255, (value & 255) / 255)
   return async (placement: OverlayPlacement, binding: ResolvedOverlayBinding) => {
@@ -83,8 +86,10 @@ export function createOverlayPainter(canvas: OverlayCanvasPage, { document, font
     const sizePt = fontSizePt ?? baseSizePt
     switch (binding.kind) {
       case 'text':
-        if (charSpacingPt) drawBoxedText(canvas, binding.value, font, ink, { rect, align, sizePt, pitchPt: charSpacingPt })
-        else drawOverlayText(canvas, binding.value, font, ink, { rect, align, sizePt, fit })
+        if (charSpacingPt) {
+          ensureOverlayGlyphs(font, binding.value)
+          drawBoxedText(canvas, binding.value, font, ink, { rect, align, sizePt, pitchPt: charSpacingPt, measureGlyph })
+        } else drawOverlayText(canvas, binding.value, font, ink, { rect, align, sizePt, fit })
         break
       case 'mark': stampMark(canvas, rect, binding.mark, ink); break
       case 'image': {

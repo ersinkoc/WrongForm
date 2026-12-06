@@ -196,6 +196,7 @@ type Binding =
 - AcroForm: Alan adı, tür, salt okunur durum ve seçenekler `pdf-lib` ile okunur. Normalleştirilmiş ad ve Levenshtein uzaklığı tek bir eşleme önerisi üretebilir. Kullanıcı onaylar ve doldurma sonrası `flatten` uygulanır. Bkz. [ADR 0534](../../adr/0534-pdf-overlay-acroform-field-suggestions.md).
 - Elle çizim: Metin, vektör işaret, oranı korunan yerel PNG/JPEG görseli ve boşluk çevrili QR, yerleşim sırasıyla sayfa üzerinde basılır. Bkz. [ADR 0539](../../adr/0539-pdf-overlay-manual-drawing.md).
 - AcroForm doldurma: Eşlenmiş metin, onay kutusu ve seçim alanları önce tür ve izin açısından doğrulanır. Eşlenmiş boş değer temizlenir. Alan görünümleri güncellenir, sonra sayfa çizimine düzleştirilir. Bkz. [ADR 0538](../../adr/0538-pdf-acroform-fill-and-flatten.md).
+- Birleşik çıktı: Saklanan sayfa ölçüleri kaynak PDF ile karşılaştırılır. AcroForm sayfa çizimine işlendiğinde elle yerleşimler aynı basılabilir kapsamdan belge sırasıyla uygulanır. Kutucuklu metinde gömülü glifin gerçek sınırları kullanılır. Bkz. [ADR 0541](../../adr/0541-pdf-overlay-binary-output.md).
 - Yazı tipi gömme: Çağıranın sağladığı Noto verisi `pdf-lib` ve `@pdf-lib/fontkit` ile alt küme olarak gömülür. Yazı tipi karakteri kapsamıyorsa çıktı başarıyla tamamlanmış sayılmaz. Bkz. [ADR 0533](../../adr/0533-pdf-overlay-unicode-fonts.md).
 
 ### 2.6 PDF/A
@@ -747,7 +748,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -816,6 +817,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-overlay/src/paint.ts`, görsel test
 - Kabul kriterleri: Bağlı metin, işaret, yerel görsel ve QR fiziksel sayfaya yerleşir. Görsel oranı korunur ve QR etrafında boşluk bulunur. İptal edilen iş çizimi durdurur.
 - Doğrulama: 28 odaklı ve görsel test geçti. Poppler rastrında görselin oranı ve QR çevresindeki boşluk ölçüldü. Genel doğrulamada 2205 test ve altı süre testi geçti.
+
+### P4-T08i — Tek PDF çıktısında AcroForm ve elle yerleşimleri birleştir
+- [x] Durum
+- Bağımlılık: P4-T08g, P4-T08h
+- Referans: §2.5, ADR 0541
+- Dosyalar: `plugins/pdf-overlay/src/{model,fill,paint,fonts,box-text}.ts`, paket girişi ve odaklı testler
+- Kabul kriterleri: Kaynak ve şablon sayfa ölçüleri uyuşmazsa belge üretilmez. Aynı çıktı seçilebilir AcroForm metnini, döndürülmüş sayfada kutucuk dizisini ve doğrulama QR'ını içerir. Kaynak baytları korunur.
+- Doğrulama: İki sayfalı PDF seçilebilir Türkçe metni, QR modüllerini ve 11 kutucuklu rakamı taşıdı. 120 DPI provada en büyük sapma 0,106 mm yatay ve 0,035 mm dikeydi. 30 odaklı ve görsel test, 2209 genel test ve altı süre testi geçti.
 
 ### P4-T09 — PDF/A
 - [ ] Durum
