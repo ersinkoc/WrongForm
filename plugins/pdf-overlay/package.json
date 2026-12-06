@@ -11,10 +11,11 @@
     "./canvas": { "types": "./dist/canvas.d.ts", "import": "./dist/canvas.js" },
     "./box-text": { "types": "./dist/box-text.d.ts", "import": "./dist/box-text.js" },
     "./fonts": { "types": "./dist/fonts.d.ts", "import": "./dist/fonts.js" },
-    "./acroform": { "types": "./dist/acroform.d.ts", "import": "./dist/acroform.js" }
+    "./acroform": { "types": "./dist/acroform.d.ts", "import": "./dist/acroform.js" },
+    "./text": { "types": "./dist/text.d.ts", "import": "./dist/text.js" }
   },
   "scripts": {
-    "build": "tsup src/model.ts src/source.ts src/canvas.ts src/box-text.ts src/fonts.ts src/acroform.ts --format esm --dts --clean",
+    "build": "tsup src/model.ts src/source.ts src/canvas.ts src/box-text.ts src/fonts.ts src/acroform.ts src/text.ts --format esm --dts --clean",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },
