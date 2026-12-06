@@ -123,6 +123,7 @@ type Block =
 ```
 
 - İfadeler engine ile `$submission`, `$form`, `$item`, `$page/$pages` (sadece header/footer) bağlamında değerlendirilir; HTML kaçışı zorunlu.
+- Gövde metni ve başlıklar seçilen dil ve varsayılan dil ile çözülür. Yalnız `text` bloğu WFX interpolasyonu yapar. Alan ve alan ızgarası çağıranın basılabilir alan çözümleyicisinden etiket ve biçimlenmiş yanıt alır. Sütunlar ve tablo genişlikleri şablonda doğrulanan oranda uygulanır. Tablo satırları repeat ile aynı kapsamı, toplamlar tablo bloğunun kendi kapsamını kullanır. Bkz. [ADR 0511](../../adr/0511-designed-template-print-body.md).
 - Şablon versiyonlanır (`document_template_versions`); belge hangi versiyonla üretildiğini saklar.
 - `TextStyle` isteğe bağlı `bold`, `italic`, `sizePt` (6–72) ve `color` (`#RRGGBB`) değerleri taşır. Şablon stilleri RGB renk, 6–72 punto temel yazı boyutu ve 0,8–3 satır aralığı kullanır. İç içe bloklar sekiz katı ve toplam 400 bloğu aşamaz. Sütun ve tablo yüzdeliklerinin toplamı 100'dür. Bkz. [ADR 0509](../../adr/0509-designed-template-validation.md).
 
@@ -499,7 +500,7 @@ type Binding =
 
 ### P4-T06 — Tasarlanmış şablon modeli ve HTML üretimi
 - [ ] Durum
-- Bağımlılık: P4-T03, P4-T06b
+- Bağımlılık: P4-T03, P4-T06c
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/{model,evaluate,html}.ts`, `pdfElements` registry'si
 - İş: `DesignedTemplate` vld şeması, blok değerlendirme (engine), HTML üretimi, eklenti elemanları.
@@ -520,6 +521,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-designer/src/evaluate.ts`, SDK WFX dışa aktarımları ve iç içe belge provaları
 - Kabul kriterleri: Yalnız Boolean doğru koşulları açar. Repeat sırası, iç içe `$item`, `$parent` ve `$index` bağlamı ile kök alan kapsamı korunur. Yalnız çağıranın verdiği basılabilir değerler kullanılır. Yapısal genişleme ve WFX değerlendirmesi sınırlıdır.
 - Doğrulama: Beş odaklı model ve WFX testi geçti. `pnpm sdk:api:check` ve `pnpm verify --maxWorkers=2` ile 2160 genel test ve altı süre testi geçti.
+
+### P4-T06c — Tasarlanmış belgenin metin, alan ve tablo gövdesini üret
+- [x] Durum
+- Bağımlılık: P4-T06b
+- Referans: §2.4, `05 §2, §4`, ADR 0511
+- Dosyalar: `plugins/pdf-designer/src/{html,evaluate}.ts`, `packages/testing/src/pdf-visual.ts`, gövde provaları
+- Kabul kriterleri: Metin, başlık, alan, ızgara, tablo, sütun, kesme, ayırıcı ve boşluk kağıt yerleşimine aktarılır. Dizgiler HTML olarak kaçırılır; tablo başlığı sayfa boyunca tekrarlanır. Satır ve toplam ifadeleri uygun kapsamı kullanır. Markdown dönüşümü veya HTML girişi yoktur. Medya ve tekrar eden kenar bantları üst görevin kalan kapsamındadır.
+- Doğrulama: A4 Chromium çıktısında 40 satırlı tablonun ikinci sayfasında başlık tekrarlanır, üçüncü sayfası açık sayfa kesmesiyle başlar. Dokuz görsel test, 2162 genel test ve altı süre testi geçti.
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum

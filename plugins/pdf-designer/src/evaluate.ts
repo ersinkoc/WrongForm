@@ -50,6 +50,14 @@ export function createDesignedTemplateEvaluator({ values, context, locale, funct
     return result.value
   }
 
+  function* repeatScopes(key: string, scope = rootScope): IterableIterator<EvaluationScope> {
+    for (const [index, item] of repeatRows(scope, key).entries()) {
+      if (!budget.spend()) throw new RangeError('Print expression evaluation exceeds the limit')
+      if (!isRecord(item)) continue
+      yield { values: scope.values, context: { ...scope.context, item, index, parent: scope.context.item ?? null } }
+    }
+  }
+
   function expand(template: DesignedTemplate): ExpandedTemplate {
     let visited = 0
     function expandBlocks(blocks: readonly DesignedBlock[], scope: EvaluationScope): ExpandedPrintBlock[] {
@@ -61,13 +69,8 @@ export function createDesignedTemplateEvaluator({ values, context, locale, funct
             if (evaluate(block.when, scope) === true) expanded.push(...expandBlocks(block.children, scope))
             break
           case 'repeat':
-            if (!block.children.length) break
-            for (const [index, item] of repeatRows(scope, block.source.repeatKey).entries()) {
-              if (!budget.spend()) throw new RangeError('Print expression evaluation exceeds the limit')
-              if (!isRecord(item)) continue
-              expanded.push(...expandBlocks(block.children, {
-                values: scope.values, context: { ...scope.context, item, index, parent: scope.context.item ?? null },
-              }))
+            if (block.children.length) {
+              for (const row of repeatScopes(block.source.repeatKey, scope)) expanded.push(...expandBlocks(block.children, row))
             }
             break
           case 'columns':
@@ -88,5 +91,5 @@ export function createDesignedTemplateEvaluator({ values, context, locale, funct
     }
   }
 
-  return { evaluate, expand }
+  return { evaluate, expand, repeatScopes }
 }

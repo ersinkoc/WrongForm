@@ -103,18 +103,20 @@ function withinTemplateBudget(input: unknown) {
   return true
 }
 
-export const designedTemplateSchema = v.unknown()
-  .refine(withinTemplateBudget, 'Expected at most 400 blocks and eight levels of nesting.')
-  .pipe(v.strictObject({
-    paper: printSettingsSchema.shape.paper,
-    orientation: printSettingsSchema.shape.orientation,
-    marginsMm: printSettingsSchema.shape.marginsMm,
-    styles: v.strictObject({ fontFamily: v.enum(['sans', 'serif', 'mono']), baseSizePt: pointSize,
-      textColor: color, accentColor: color, lineHeight: v.number().finite().min(0.8).max(3) }),
-    header: children,
-    footer: children,
-    body: children,
-    firstPageHeader: children.exactOptional(),
-  }))
+const templateShape = v.strictObject({
+  paper: printSettingsSchema.shape.paper,
+  orientation: printSettingsSchema.shape.orientation,
+  marginsMm: printSettingsSchema.shape.marginsMm,
+  styles: v.strictObject({ fontFamily: v.enum(['sans', 'serif', 'mono']), baseSizePt: pointSize,
+    textColor: color, accentColor: color, lineHeight: v.number().finite().min(0.8).max(3) }),
+  header: children,
+  footer: children,
+  body: children,
+  firstPageHeader: children.exactOptional(),
+})
 
-export type DesignedTemplate = v.infer<typeof designedTemplateSchema>
+export type DesignedTemplate = v.infer<typeof templateShape>
+
+export const designedTemplateSchema: v.Schema<DesignedTemplate, unknown, unknown> = v.unknown()
+  .refine(withinTemplateBudget, 'Expected at most 400 blocks and eight levels of nesting.')
+  .pipe(templateShape)

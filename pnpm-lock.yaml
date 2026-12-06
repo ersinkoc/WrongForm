@@ -1233,6 +1233,10 @@ importers:
       '@wrongform/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@wrongform/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
 
   plugins/storage-azure:
     dependencies:
