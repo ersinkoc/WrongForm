@@ -1,12 +1,13 @@
 import { v } from '@oxog/vld'
 import { documentRevocationInputSchema, documentRevocationSchema, responseDocumentIdSchema, responseDocumentLinkSchema,
-  responseDocumentSchema, responseDocumentsPageSchema } from '@wrongform/builder-core/query'
+  responseDocumentPreviewSchema, responseDocumentSchema, responseDocumentsPageSchema } from '@wrongform/builder-core/query'
 import { appendAudit, can, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
+import { verifyAttachment } from '../exports/attachments.js'
 import { fileLinkSchema, privateFileHeaders } from '../files/private-file-links.js'
 import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
 import { createSignedFileUrls } from '../files/signed-url.js'
@@ -17,10 +18,13 @@ import { allowedFormWorkspaces, requireFormPermission, withFormScope } from '../
 import type { FormScope } from '../forms/form-access.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { readDocumentTemplate } from './document-template.js'
+import { isDocumentPdf } from './pdf-bytes.js'
+import { printImagePixels } from './print-image-size.js'
 import { resolveDocumentProvider } from './render-jobs.js'
 
 const documentId = responseDocumentIdSchema
 const documentPath = '/api/v1/documents/{id}'
+const maxPreviewBytes = 20 * 1024 * 1024
 const documentParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: documentId }
 const documentMetadata = responseDocumentSchema
 const metadataRow = documentMetadata.omit({ downloadable: true }).extend({ createdAt: v.date(), revokedAt: v.date().nullable(), adapter: v.string().nullable() })
@@ -90,16 +94,15 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
     }
   }
 
-  function getFile(id: string) {
-    return withScope(async (tx, scope) => {
-      const { record: { revokedAt, ...record } } = await findDocument(tx, scope, id, `d.revoked_at AS "revokedAt", f.id AS "fileId", f.adapter,
-        f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256`)
-      if (revokedAt !== null || !record.fileId || !storage) return unavailableFile()
-      const file = storedFile.parse(record)
-      const driver = uploadStorageFor(storage, file.adapter)?.driver
-      return driver ? { file, driver, now: scope.now, tenantId: scope.tenantId } : unavailableFile()
-    })
+  async function findFile(tx: SqlExecutor, scope: FormScope, id: string) {
+    const { record: { revokedAt, ...record } } = await findDocument(tx, scope, id, `d.revoked_at AS "revokedAt", f.id AS "fileId", f.adapter,
+      f.storage_key AS "storageKey", f.name, f.mime, f.size::float8 AS size, f.sha256`)
+    if (revokedAt !== null || !record.fileId || !storage) return unavailableFile()
+    const file = storedFile.parse(record)
+    const driver = uploadStorageFor(storage, file.adapter)?.driver
+    return driver ? { file, driver, now: scope.now, tenantId: scope.tenantId } : unavailableFile()
   }
+  const getFile = (id: string) => withScope((tx, scope) => findFile(tx, scope, id))
   return [{
     path: '/api/v1/submissions/{id}/documents', method: 'get', operationId: 'listSubmissionDocuments', summary: 'List the response documents',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, ...paging],
@@ -156,6 +159,45 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
     })
     return jsonResponse(documentRevocationSchema.parse(receipt), 200, privateFileHeaders)
   }), {
+    path: `${documentPath}/preview`, method: 'get', operationId: 'previewStoredDocument', summary: 'Preview the pages of the archived PDF',
+    authentication: 'required', parameters: [documentParameter],
+    rateLimit: (_request, { tenantId, actor }) => tenantId && actor
+      ? { namespace: 'document-preview', subject: tenantId + ':' + actor.id, limit: 60, windowMs: 300_000 } : null,
+    responses: { 200: { description: 'Private page images', schema: responseDocumentPreviewSchema } },
+    async handler({ request, params }) {
+      const id = documentId.parse(params.id)
+      const { signal } = request
+      const { file, driver, renderer } = await withScope(async (tx, scope) => {
+        const source = await findFile(tx, scope, id)
+        return { ...source, renderer: await resolveDocumentProvider(tx, kernel, scope.tenantId) }
+      })
+      const rasterize = renderer?.rasterize
+      if (!renderer || !rasterize) throw new WfError('plugin.unavailable', 'PDF preview is unavailable')
+      if (file.size > maxPreviewBytes) throw new WfError('http.body_too_large', 'This PDF exceeds the preview size limit')
+      signal.throwIfAborted()
+      if ((await driver.head(file.storageKey))?.size !== file.size) return unavailableFile()
+      let pdf
+      try {
+        const checked = verifyAttachment(await driver.get(file.storageKey), file, signal)
+        pdf = new Uint8Array(await new Response(checked).arrayBuffer())
+      } catch {
+        signal.throwIfAborted()
+        return unavailableFile()
+      }
+      if (!isDocumentPdf(pdf)) return unavailableFile()
+      const rendered = await rasterize(pdf, { dpi: 96 }, renderer.configSchema.parse({}), signal)
+      signal.throwIfAborted()
+      const pages = rendered.map(({ png, ...image }, index) => {
+        if (image.page !== index + 1 || printImagePixels('image/png', png) === 0) {
+          throw new WfError('plugin.unavailable', 'PDF preview returned invalid pages')
+        }
+        return { ...image, png: Buffer.from(png).toString('base64') }
+      })
+      const current = await getFile(id)
+      if (current.file.fileId !== file.fileId || current.file.sha256 !== file.sha256) return unavailableFile()
+      return jsonResponse(responseDocumentPreviewSchema.parse({ pages }), 200, privateFileHeaders)
+    },
+  }, {
     path: `${documentPath}/url`, method: 'get', operationId: 'getDocumentLink', summary: 'Issue a private link to a PDF',
     authentication: 'required', parameters: [documentParameter], responses: { 200: { description: 'Short-lived PDF link', schema: responseDocumentLinkSchema } },
     async handler({ params }) {

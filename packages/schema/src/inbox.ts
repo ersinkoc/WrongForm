@@ -99,6 +99,7 @@ export const draftPrintPreviewResult = v.strictObject({
     png: v.string().base64(),
   })).min(1).max(50),
 })
+export const responseDocumentPreviewSchema = draftPrintPreviewResult.pick({ pages: true })
 export type DraftPrintPreview = v.infer<typeof draftPrintPreviewResult>
 export type DraftPrintPreviewInput = v.infer<typeof draftPrintPreviewInput>
 

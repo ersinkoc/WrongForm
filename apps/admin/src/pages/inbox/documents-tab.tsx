@@ -1,7 +1,7 @@
 import type { DocumentRevocationInput, ResponseDocument } from '@wrongform/sdk'
-import { AlertDialog, Badge, Button, RadioGroup } from '@wrongform/ui'
+import { AlertDialog, Badge, Button, Dialog, LocalImagePreview, RadioGroup, Skeleton } from '@wrongform/ui'
 import { FileIcon } from '@wrongform/ui/icons'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useCreationKey, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 
@@ -84,6 +84,7 @@ function DocumentRow({ item, canRevoke, onRevoked }: { readonly item: ResponseDo
   const download = useAction()
   const row = useRef<HTMLLIElement>(null)
   const [revoked, setRevoked] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const isRevoked = revoked || item.revokedAt !== null
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.createdAt))
   function downloadPdf() {
@@ -107,7 +108,13 @@ function DocumentRow({ item, canRevoke, onRevoked }: { readonly item: ResponseDo
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {item.downloadable && !isRevoked
-          ? <Button variant="secondary" disabled={download.busy} onClick={downloadPdf}>{t('inbox.downloadPdf')}</Button>
+          ? <>
+            <Dialog.Root open={previewOpen} onOpenChange={setPreviewOpen}>
+              <Dialog.Trigger asChild><Button variant="ghost">{t('inbox.previewPdf')}</Button></Dialog.Trigger>
+              {previewOpen && <DocumentPreview id={item.id} download={downloadPdf} downloading={download.busy} downloadError={download.error} />}
+            </Dialog.Root>
+            <Button variant="secondary" disabled={download.busy} onClick={downloadPdf}>{t('inbox.downloadPdf')}</Button>
+          </>
           : <Badge>{t(isRevoked ? 'inbox.documentRevoked' : 'inbox.documentUnavailable')}</Badge>}
         {canRevoke && !isRevoked && <RevokeDocumentButton id={item.id} onRestoreFocus={() => row.current?.focus()} onRevoked={() => {
           setRevoked(true)
@@ -117,6 +124,44 @@ function DocumentRow({ item, canRevoke, onRevoked }: { readonly item: ResponseDo
     </div>
     <RequestError error={download.error} />
   </li>
+}
+
+function DocumentPreview({ id, download, downloading, downloadError }: {
+  readonly id: string; readonly download: () => void; readonly downloading: boolean; readonly downloadError: unknown
+}) {
+  const { t } = useMessages()
+  const client = useApi()
+  const load = useCallback((signal: AbortSignal) => client.responseDocumentPreview(id, signal), [client, id])
+  const [preview, retry] = useResource(load)
+  const [page, setPage] = useState(0)
+  const pages = preview.kind === 'ready' ? preview.value.pages : undefined
+  const image = pages?.[page]
+  const blob = useMemo(() => image ? new Blob([Uint8Array.from(atob(image.png), value => value.charCodeAt(0))], { type: 'image/png' }) : undefined,
+    [image])
+  return <Dialog.Content portalContainer={document.body} aria-describedby={undefined}
+    className="grid max-h-[92dvh] w-[calc(100%-1rem)] max-w-4xl grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden sm:w-[calc(100%-2rem)]">
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <Dialog.Title>{t('inbox.documentPreview')}</Dialog.Title>
+      {pages && <nav aria-label={t('inbox.documentPreview')} className="flex items-center gap-2">
+        <Button variant="secondary" aria-label={t('inbox.documentPreviousPage')} disabled={page === 0} onClick={() => setPage(current => current - 1)}>‹</Button>
+        <span aria-live="polite" className="min-w-12 text-center text-sm tabular-nums">{page + 1} / {pages.length}</span>
+        <Button variant="secondary" aria-label={t('inbox.documentNextPage')} disabled={page >= pages.length - 1} onClick={() => setPage(current => current + 1)}>›</Button>
+      </nav>}
+    </header>
+    <div className="min-h-36 overflow-auto rounded-xl bg-slate-100 p-3 dark:bg-slate-950 sm:p-5">
+      {preview.kind === 'loading' && <Skeleton aria-label={t('app.loading')} className="mx-auto aspect-[210/297] w-full max-w-sm rounded-sm" />}
+      {preview.kind === 'error' && <div className="grid justify-items-start gap-2">
+        <RequestError error={preview.error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
+      </div>}
+      {image && blob && <LocalImagePreview blob={blob} label={t('inbox.documentPage', { number: image.page })}
+        className="mx-auto block h-auto max-w-full rounded-sm bg-white shadow-sm" />}
+    </div>
+    <footer className="flex flex-wrap justify-end gap-2">
+      <RequestError error={downloadError} />
+      <Button variant="secondary" disabled={downloading} onClick={download}>{t('inbox.downloadPdf')}</Button>
+      <Dialog.Close asChild><Button variant="ghost">{t('inbox.close')}</Button></Dialog.Close>
+    </footer>
+  </Dialog.Content>
 }
 
 const reasons = ['incorrect', 'superseded', 'duplicate', 'other'] as const satisfies readonly DocumentRevocationInput['reason'][]

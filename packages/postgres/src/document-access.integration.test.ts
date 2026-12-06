@@ -43,6 +43,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps PDF downloads pr
       await tx.query(`INSERT INTO core.documents (id, tenant_id, submission_id, template_id, template_version, file_id, sha256, verify_code, created_at)
         VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8)`, [documentId, tenantId, submissionId, templateId, fileId, sha256, verifyCode, createdAt])
     })
+    await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
+      VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf')`)
+    await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-document-access-'))
     const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
     let stop: (() => Promise<void>) | undefined
@@ -50,7 +53,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps PDF downloads pr
       const storage = { name: 'local', driver: createLocalStorage(directory) }
       await storage.driver.put(storageKey, new Response(bytes).body ?? expect.unreachable(), { size: bytes.length, mime: 'application/pdf' })
       const publicUrl = 'https://document-access.example.test'
-      const options = { database, kernel, storage, masterKey, publicUrl }
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
+      const image = { page: 1, widthPt: 595, heightPt: 842, png }
+      const rasterize = vi.fn(async () => [image])
+      const render = vi.fn(async () => bytes)
+      kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render, rasterize })
+      const options = { database, kernel: { ...kernel, isCurrentPlugin: (plugin: string, candidate: string | null) =>
+        plugin === 'pdf-chromium' && candidate === 'fixture-pdf' }, storage, masterKey, publicUrl }
       const sessions = createIdentitySessions(database, { masterKey })
       const authorization = kernel.authorization ?? expect.unreachable('Missing authorization')
       const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
@@ -103,7 +112,31 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps PDF downloads pr
         [tenantId, roleId, permissions])
       await grantRole(['submissions:read'])
       expect((await request(collection)).status).toBe(403)
+      const preview = resource + '/preview'
+      expect((await request(preview, {})).status).toBe(401)
+      expect((await request(preview)).status).toBe(403)
       await grantRole(['submissions:read', 'documents:read'])
+      const previewed = await request(preview)
+      expect(previewed.status).toBe(200)
+      expect(previewed.headers.get('cache-control')).toBe('no-store')
+      expect(await previewed.json()).toEqual({ pages: [{ ...image, png: png.toString('base64') }] })
+      expect(rasterize).toHaveBeenCalledExactlyOnceWith(new Uint8Array(bytes), { dpi: 96 }, {}, expect.any(AbortSignal))
+      expect(render).not.toHaveBeenCalled()
+      expect((await request(`/api/v1/documents/${newId('doc')}/preview`)).status).toBe(404)
+      const changed = Buffer.from(bytes)
+      changed[10] = (changed[10] ?? 0) + 1
+      await storage.driver.put(storageKey, new Response(changed).body ?? expect.unreachable(), { size: changed.length, mime: 'application/pdf' })
+      expect((await request(preview)).status).toBe(404)
+      expect(rasterize).toHaveBeenCalledOnce()
+      await storage.driver.put(storageKey, new Response(bytes).body ?? expect.unreachable(), { size: bytes.length, mime: 'application/pdf' })
+      rasterize.mockImplementationOnce(async () => {
+        await grantRole(['submissions:read'])
+        return [image]
+      })
+      expect((await request(preview)).status).toBe(403)
+      await grantRole(['submissions:read', 'documents:read'])
+      expect(await pool.query('SELECT id FROM core.documents WHERE tenant_id = $1', [tenantId])).toEqual([{ id: documentId }])
+      expect(await pool.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
       expect(await (await request(collection)).json()).toMatchObject({ items: [{ id: documentId, templateName: 'Automatic', downloadable: true }], nextCursor: null })
       expect(await (await request(resource)).json()).toMatchObject({ id: documentId, submissionId, templateVersion: 1 })
       const { url } = v.object({ url: v.string() }).parse(await (await request(resource + '/url')).json())
@@ -179,6 +212,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps PDF downloads pr
       expect(await pool.query("SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'document.revoked'", [tenantId]))
         .toEqual([{ data: { reason: 'incorrect' } }])
       expect((await request(url)).status).toBe(404)
+      expect((await request(preview)).status).toBe(404)
       expect(await (await request(resource)).json()).toMatchObject({ downloadable: false })
       expect((await publicRequest(logoUrl)).status).toBe(200)
       await pool.query('UPDATE core.themes SET logo_file_id = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, themeId])

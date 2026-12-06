@@ -577,6 +577,10 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
       const { responseDocumentsPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(withCursor(`${resource('/submissions', submissionId)}/documents`, cursor), 'GET', undefined, signal), responseDocumentsPageSchema)
     },
+    async responseDocumentPreview(id: string, signal?: AbortSignal) {
+      const { responseDocumentPreviewSchema } = await import('@wrongform/schema/inbox')
+      return json(send(`${resource('/documents', id)}/preview`, 'GET', undefined, signal), responseDocumentPreviewSchema)
+    },
     async responseDocumentLink(id: string, signal?: AbortSignal) {
       const { responseDocumentLinkSchema } = await import('@wrongform/schema/inbox')
       return exportLink(resource('/documents', id), responseDocumentLinkSchema, signal)

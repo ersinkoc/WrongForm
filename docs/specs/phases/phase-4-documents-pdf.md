@@ -222,7 +222,7 @@ type Binding =
 
 - Teşekkür ekranında "PDF indir" (`confirmation.showPdfDownload`): belge varsayılan şablonla üretilir, dolduranın oturumuna 1 saatlik imzalı link.
 - Alındı e-postasında PDF eki (`notifications.respondentReceipt.includePdf`).
-- Inbox detay çekmecesinde belgeler sekmesi: üret, önizle, indir, iptal, yeniden üret. Üretim yeteneği yayımlanmış varsayılan şablon ve etkin sağlayıcıyla belirlenir. Bkz. [ADR 0561](../../adr/0561-response-document-generation-availability.md).
+- Inbox detay çekmecesinde belgeler sekmesi: üret, önizle, indir, iptal, yeniden üret. Üretim yeteneği yayımlanmış varsayılan şablon ve etkin sağlayıcıyla belirlenir. Bkz. [ADR 0561](../../adr/0561-response-document-generation-availability.md). Önizleme arşivdeki aynı PDF’nin sayfalarını yetkili kullanıcıya özel görüntüler olarak açar. Bkz. [ADR 0563](../../adr/0563-stored-document-preview.md).
 - Toplu üretim: seçili/filtrelenmiş submission'lar için iş; `merge: true` ise pdf-lib ile tek PDF, değilse ZIP.
 - Varsayılan şablon çözümü: `print.defaultTemplateId` → yoksa otomatik yerleşim.
 
@@ -1060,7 +1060,7 @@ type Binding =
 
 ### P4-T11 — Kullanım noktaları ve toplu üretim
 - [ ] Durum
-- Bağımlılık: P4-T04, P4-T08, P4-T11a, P4-T11b, P4-T11c
+- Bağımlılık: P4-T04, P4-T08, P4-T11a, P4-T11b, P4-T11c, P4-T11d
 - Referans: §2.8
 - Dosyalar: `apps/admin/src/pages/inbox/documents-tab.tsx`, `apps/runtime/src/confirmation.tsx`, `plugins/notify-smtp` (ek), `apps/server/src/services/documents/bulk.ts`
 - İş: teşekkür ekranı indirme, alındı e-postası eki, inbox belge sekmesi, toplu üretim ve birleştirme işi.
@@ -1089,6 +1089,14 @@ type Binding =
 - Dosyalar: yanıt belgesi liste ucu ve PostgreSQL testi
 - Kabul kriterleri: Yayımlanmış formun varsayılan yerleşimi için etkin ikili sağlayıcı üretimi açar. Yetki, sağlayıcı veya şablon yoksa düğme açılmaz. HTML belgelerinin önceki sağlayıcı koşulu korunur.
 - Doğrulama: Üç PostgreSQL testi, Chromium olmadan varsayılan ikili yerleşim üretimini, sağlayıcı ve rol denetimini, otomatik ve tasarlanmış PDF üretimini doğruladı. 2236 genel test ve altı süre testi geçti.
+
+### P4-T11d — Kayıtlı PDF’yi yanıt çekmecesinde önizle
+- [x] Durum
+- Bağımlılık: P4-T11a, P4-T11c, P4-T05b
+- Referans: §2.8, `07 §4.7`, ADR 0563
+- Dosyalar: özel belge okuma ucu, ortak şema ve SDK, yanıt çekmecesi, PostgreSQL ve Chromium testleri
+- Kabul kriterleri: Belgeler sekmesinde önizleme eylemi doğrulanmış kayıtlı PDF’nin sayfalarını açar. Yeni belge veya iş oluşturmaz. İptal edilen, başka kapsamdaki ve özeti farklı dosyalar görüntülenmez. Görüntü zaman aşımında deneme ve mevcut PDF indirme eylemi kullanılabilir.
+- Doğrulama: Standart Compose uygulaması yanıt için üretilen özel PDF’yi çekmecede PNG olarak açtı. PostgreSQL testlerinde değiştirilmiş dosya ve iş sırasında kaldırılan izin reddedildi. Chromium sayfa gezinmesini, tekrar denemeyi, odak dönüşünü ve ayrı imzalı indirmeyi doğruladı. 2239 genel test ve altı süre testi geçti.
 
 ### P4-T12 — Çıkış kapısı: görsel regresyon
 - [ ] Durum

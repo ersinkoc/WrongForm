@@ -91,12 +91,19 @@ test('reads stored values, files and history and restores keyboard focus after c
   }
 })
 
-test('lists the saved response PDF and requests its signed link only when downloaded', async () => {
+test('previews stored PDF pages and requests a signed link only when downloaded', async () => {
   const documentId = 'doc_' + '1'.repeat(26)
   const resource = `/api/v1/documents/${documentId}`
   const url = `${resource}/download?exp=1&sig=fixture`
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC'
+  let previewRequests = 0
   const fetch = vi.fn<typeof globalThis.fetch>(async input => {
     if (input === `${resource}/url`) return Response.json({ url, expiresAt: at })
+    if (input === `${resource}/preview`) {
+      previewRequests += 1
+      if (previewRequests === 1) return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
+      return Response.json({ pages: [1, 2].map(page => ({ page, widthPt: 595, heightPt: 842, png })) })
+    }
     if (input === `/api/v1/submissions/${id}/documents`) return Response.json({ nextCursor: null, items: [
       { id: documentId, submissionId: id, templateName: 'Application summary', templateVersion: 1, createdAt: at, revokedAt: null, downloadable: true },
       { id: 'doc_' + '2'.repeat(26), submissionId: id, templateName: 'Earlier copy', templateVersion: 1, createdAt: at, revokedAt: at, downloadable: false },
@@ -120,6 +127,17 @@ test('lists the saved response PDF and requests its signed link only when downlo
     await expect.element(page.getByText('Application summary')).toBeVisible()
     await expect.element(page.getByText('Revoked')).toBeVisible()
     expect(fetch).not.toHaveBeenCalledWith(`${resource}/url`, expect.anything())
+    expect(previewRequests).toBe(0)
+    const trigger = page.getByRole('button', { name: 'Preview PDF' })
+    await trigger.click()
+    const preview = page.getByRole('dialog', { name: 'PDF preview' })
+    await preview.getByRole('button', { name: 'Try again' }).click()
+    await expect.element(preview.getByRole('img', { name: 'Page 1' })).toHaveAttribute('data-preview-width', '3')
+    await preview.getByRole('button', { name: 'Next page' }).click()
+    await expect.element(preview.getByRole('img', { name: 'Page 2' })).toBeVisible()
+    await preview.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect.element(trigger).toHaveFocus()
+    expect(previewRequests).toBe(2)
     await page.getByRole('button', { name: 'Download PDF' }).click()
     await expect.poll(() => clicked.mock.calls).toEqual([[url]])
   } finally {
