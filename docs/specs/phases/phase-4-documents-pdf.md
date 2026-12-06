@@ -191,7 +191,7 @@ type Binding =
 
 - Yükleme: PDF en fazla 20 MiB, 50 sayfa; şifreli PDF reddedilir; `rasterize` ile 120 dpi sayfa görüntüleri (önbellekli).
 - Geometri: Sayfa indeksleri sıfır tabanlı ve sıralıdır. Dikdörtgen, kırpılmış ve döndürülmüş sayfanın sol alt köşesine göre puan cinsinden tanımlanır ve sayfanın içinde kalır. Her yerleşimin kimliği şablon içinde benzersizdir. İfade bağları geçerli WFX sözdizimi taşır. Bkz. [ADR 0528](../../adr/0528-pdf-overlay-source-geometry.md).
-- Yerleşim editörü: sayfa görüntüsü üzerinde dikdörtgen çizme/taşıma/boyutlandırma, ızgaraya yapışma (1 mm), bağlama seçici, kutucuklu alan modu (kutu sayısı ve aralığı verilince `charSpacingPt` hesaplanır), çoklu sayfa. İşaretçi, seçili rasterın piksel boyutundan bağımsız olarak sayfanın fiziksel puanlarına çevrilir. Çizim ve düzenleme 1 mm adım kullanır. Sayfa sınırı taşmayı önler. Bkz. [ADR 0550](../../adr/0550-overlay-editor-physical-geometry.md).
+- Yerleşim editörü: sayfa görüntüsü üzerinde dikdörtgen çizme/taşıma/boyutlandırma, ızgaraya yapışma (1 mm), bağlama seçici, kutucuklu alan modu (kutu sayısı ve aralığı verilince `charSpacingPt` hesaplanır), çoklu sayfa. İşaretçi, seçili rasterın piksel boyutundan bağımsız olarak sayfanın fiziksel puanlarına çevrilir. Çizim ve düzenleme 1 mm adım kullanır. Sayfa sınırı taşmayı önler. Bkz. [ADR 0550](../../adr/0550-overlay-editor-physical-geometry.md). Karakter kutuları sayı veya fiziksel aralıkla ayarlanır ve sayfada kılavuz çizgileri gösterilir. Bkz. [ADR 0557](../../adr/0557-overlay-placement-typography.md).
 - Basım: Kaynağın görünen kırpma alanı yeni PDF sayfasının çizimi olur. Yerleşim, sayfanın döndürülmüş görünümünden PDF çizim koordinatlarına çevrilir. Kutucuk modu karakterleri tek tek ortalar, yazıyı kutu içine küçültür ve kutu sayısında durur. Bkz. [ADR 0531](../../adr/0531-pdf-overlay-coordinates-and-boxes.md).
 - Metin sığdırma: Küçültme açık satırları korur, satırlama sözcükleri bölebilir, kırpma yazı boyutunu korur. Metin her modda yerleşim alanıyla kırpılır. Bkz. [ADR 0535](../../adr/0535-pdf-overlay-text-fit.md).
 - Bağ çözümleme: Alan biçimi, kesin eşitliğe bağlı işaret, görsel alan anahtarı ve WFX/QR sonucu basılabilir kapsamdan çözülür. WFX bütün belgede tek bütçe kullanır. Görsel baytları ve doğrulama adresi belge işçisinden gelir. Bkz. [ADR 0536](../../adr/0536-pdf-overlay-bindings.md). Düzenleyici seçili kutunun bağını ve yerel alan biçimini yönetir. Bkz. [ADR 0555](../../adr/0555-overlay-position-bindings.md).
@@ -763,7 +763,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08m4a, P4-T08n1, P4-T08n2, P4-T08n3, P4-T08n4
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08m4a, P4-T08m4b, P4-T08n1, P4-T08n2, P4-T08n3, P4-T08n4
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -904,6 +904,14 @@ type Binding =
 - Dosyalar: yerleşim eklentisinin bağ denetçisi, SDK ve kaynak çalışma alanı, Chromium testi
 - Kabul kriterleri: Seçilen kutu alan, koşullu işaret, görsel, WFX ve QR bağlarını alır. Hassas ve baskıdan gizli alanlar seçicide görünmez. Geçersiz WFX kayda girmez. Sayfa veya kaynak değişikliği bağları ve fiziksel konumu korur.
 - Doğrulama: Dört Chromium testi alan, işaret, görsel, WFX, QR ve özel kaynak kullanımını denetledi. Compose tarayıcı provasında form alanı ve büyük harf biçimi sayfa değişikliğiyle korundu. 390 piksel mobil görünüm geçti. 2231 genel test ve altı süre testi geçti.
+
+### P4-T08m4b — Hizalama, sığdırma ve karakter kutularını ayarla
+- [x] Durum
+- Bağımlılık: P4-T08m4a, P4-T08b, P4-T08e
+- Referans: §2.5, `06 §4`, ADR 0557
+- Dosyalar: yerleşim eklentisinin görünüm denetçisi ve çalışma alanı, SDK, Chromium testi
+- Kabul kriterleri: Metin hizası, sığdırma ve isteğe bağlı punto ayarlanır. Karakter kutuları sayı veya milimetre aralığıyla açılır. Fiziksel aralık aynı yerleşimde çizim ve baskı tanımında ortaktır. Sayıya göre açılan kutular genişlik değişince yeniden bölünür.
+- Doğrulama: Beş Chromium testi geçti. 11 kutunun fiziksel aralığı yeniden boyutlandırmada 5 mm'den 6 mm'ye çıktı. Sabit 4,5 mm aralık korundu ve genişliği aşan giriş uygulanmadı. 2232 genel test ve altı süre testi geçti.
 
 ### P4-T08n1 — Yerleşim tanımını doğrulanmış kaynakla eşleştir
 - [x] Durum

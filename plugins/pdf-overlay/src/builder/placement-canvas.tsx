@@ -1,3 +1,4 @@
+import { overlayCharacterPitch } from '@wrongform/plugin-sdk/client'
 import type { PdfOverlayCanvasProps, PdfOverlayPlacementFrame, PdfOverlayRect } from '@wrongform/plugin-sdk/client'
 import { Button, LocalImagePreview } from '@wrongform/ui'
 import { useRef, useState } from 'react'
@@ -146,6 +147,9 @@ export function OverlayCanvas({ page, preview, label, locale, placements, select
         {placements.map((frame, index) => {
           const isSelected = selected === frame.id
           const rect = draft?.id === frame.id ? draft.rect : frame.rect
+          const textBinding = frame.binding?.kind === 'field' || frame.binding?.kind === 'expr'
+          const pitch = textBinding ? overlayCharacterPitch(rect, frame.style?.boxes) : undefined
+          const guide = pitch && pitch < rect.widthPt ? `${100 * pitch / rect.widthPt}%` : undefined
           return <div key={frame.id} style={projectOverlayRect(page, rect)} className={'absolute' +
             (drawingEnabled ? ' pointer-events-none' : '') + (isSelected ? ' z-10' : '')}>
             <button type="button" aria-label={`${copy.box} ${index + 1}`} aria-pressed={isSelected}
@@ -153,6 +157,8 @@ export function OverlayCanvas({ page, preview, label, locale, placements, select
                 (isSelected ? ' border-indigo-700 bg-indigo-400/30 outline-indigo-700' : ' border-indigo-500 bg-indigo-300/25 outline-indigo-600')}
               onClick={() => onSelect(frame.id)} onPointerDown={event => begin(event, { kind: 'move', frame })}
               onKeyDown={event => editWithKeys(event, frame, 'move')} />
+            {guide && <span aria-hidden="true" className="pointer-events-none absolute inset-0 text-indigo-600/70"
+              style={{ backgroundImage: `repeating-linear-gradient(to right, transparent 0, transparent calc(${guide} - 1px), currentColor calc(${guide} - 1px), currentColor ${guide})` }} />}
             {isSelected && <button type="button" aria-label={copy.resize}
               className="absolute right-0 bottom-0 size-4 touch-none cursor-nwse-resize rounded-tl-md border border-white bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-700"
               onPointerDown={event => begin(event, { kind: 'resize', frame })}

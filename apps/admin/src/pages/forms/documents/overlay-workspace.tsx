@@ -233,8 +233,10 @@ function SourceDetailsView({ formId, fileId, copy, locale, frames, Canvas, Inspe
           <p role="alert" className="m-0 text-sm text-(--wf-color-muted)">{copy.fieldsError}</p>
           <Button variant="secondary" onClick={retryDraft}>{copy.retry}</Button>
         </div>}
-        <Inspector key={selectedFrame.id} locale={locale} onChange={bind}
-          {...(schema && { schema })} {...(selectedFrame.binding && { binding: selectedFrame.binding })} />
+        <Inspector key={selectedFrame.id} locale={locale} rect={selectedFrame.rect} onChange={bind}
+          onStyleChange={style => frames.set(items => items.map(frame => frame.id === selectedFrame.id ? { ...frame, style } : frame))}
+          {...(schema && { schema })} {...(selectedFrame.binding && { binding: selectedFrame.binding })}
+          {...(selectedFrame.style && { style: selectedFrame.style })} />
       </>}
       {inspection.fields.length > 0 && <FieldsList fields={inspection.fields} copy={copy} />}
     </div>}

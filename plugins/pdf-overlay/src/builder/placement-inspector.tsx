@@ -2,6 +2,7 @@ import { exprSchema, parseExpression, printableFieldNodes, resolveText } from '@
 import type { PdfOverlayBinding, PdfOverlayPlacementInspectorProps } from '@wrongform/plugin-sdk/client'
 import { Field, Input, Select } from '@wrongform/ui'
 import { useMemo, useState } from 'react'
+import { PlacementTypography } from './placement-typography.js'
 
 const text = {
   en: {
@@ -66,7 +67,7 @@ function resolved(draft: Draft): PdfOverlayBinding | undefined {
   }
 }
 
-export function OverlayPlacementInspector({ schema, locale, binding, onChange }: PdfOverlayPlacementInspectorProps) {
+export function OverlayPlacementInspector({ schema, locale, rect, binding, style, onChange, onStyleChange }: PdfOverlayPlacementInspectorProps) {
   const copy = locale.startsWith('tr') ? text.tr : text.en
   const [draft, setDraft] = useState(() => start(binding))
   const image = draft.kind === 'image'
@@ -120,5 +121,6 @@ export function OverlayPlacementInspector({ schema, locale, binding, onChange }:
       }} />}</Field>}
     {needsExpression && <Field label={copy.expression} error={invalid ? copy.invalid : undefined}>{control => <Input {...control}
       value={draft.expression} spellCheck={false} onChange={event => change({ expression: event.currentTarget.value })} />}</Field>}
+    <PlacementTypography locale={locale} rect={rect} kind={draft.kind} style={style} onChange={onStyleChange} />
   </section>
 }

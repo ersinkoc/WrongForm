@@ -52,11 +52,31 @@ export type PdfOverlayBinding =
   | { readonly kind: 'image'; readonly key: string }
   | { readonly kind: 'qr'; readonly content: string }
 
+export type PdfOverlayCharacterBoxes =
+  | { readonly kind: 'count'; readonly count: number }
+  | { readonly kind: 'pitch'; readonly pitchPt: number }
+
+export interface PdfOverlayPlacementStyle {
+  readonly align: 'left' | 'center' | 'right'
+  readonly fit: 'shrink' | 'wrap' | 'clip'
+  readonly fontSizePt?: number
+  readonly boxes?: PdfOverlayCharacterBoxes
+}
+
+export function overlayCharacterPitch(rect: Pick<PdfOverlayRect, 'widthPt'>, boxes?: PdfOverlayCharacterBoxes): number | undefined {
+  if (!boxes) return
+  if (boxes.kind === 'pitch') return Number.isFinite(boxes.pitchPt) && boxes.pitchPt > 0 ? boxes.pitchPt : undefined
+  return Number.isSafeInteger(boxes.count) && boxes.count > 0 ? rect.widthPt / boxes.count : undefined
+}
+
 export interface PdfOverlayPlacementInspectorProps {
   readonly schema?: FormSchema
   readonly locale: string
+  readonly rect: PdfOverlayRect
   readonly binding?: PdfOverlayBinding
+  readonly style?: PdfOverlayPlacementStyle
   readonly onChange: (binding: PdfOverlayBinding | undefined) => void
+  readonly onStyleChange: (style: PdfOverlayPlacementStyle) => void
 }
 
 export function printableFieldNodes(schema: FormSchema): readonly FieldNode[] {
@@ -76,6 +96,7 @@ export interface PdfOverlayPlacementFrame {
   readonly id: string
   readonly rect: PdfOverlayRect
   readonly binding?: PdfOverlayBinding
+  readonly style?: PdfOverlayPlacementStyle
 }
 
 export interface PdfOverlayCanvasProps {

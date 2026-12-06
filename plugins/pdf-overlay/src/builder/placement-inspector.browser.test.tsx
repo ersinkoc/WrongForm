@@ -1,8 +1,10 @@
-import type { FormSchema, PdfOverlayBinding } from '@wrongform/plugin-sdk/client'
+import type { FormSchema, PdfOverlayBinding, PdfOverlayPlacementStyle } from '@wrongform/plugin-sdk/client'
+import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { page } from 'vitest/browser'
+import { overlayGridPt } from './geometry.js'
 import { OverlayPlacementInspector } from './placement-inspector.js'
 
 const schema: FormSchema = {
@@ -41,7 +43,8 @@ test('binds only printable fields and handles field format, marks, images, WFX a
   document.body.append(host)
   const root = createRoot(host)
   try {
-    flushSync(() => root.render(<OverlayPlacementInspector locale="en" schema={schema} onChange={change} />))
+    flushSync(() => root.render(<OverlayPlacementInspector locale="en" schema={schema}
+      rect={{ xPt: 0, yPt: 0, widthPt: 80, heightPt: 20 }} onChange={change} onStyleChange={() => {}} />))
     await select('Content type', 'Form field')
     await page.getByRole('combobox', { name: 'Field', exact: true }).click()
     expect(page.getByRole('option').elements().map(option => option.textContent)).toEqual(['Applicant', 'Signature'])
@@ -75,5 +78,44 @@ test('binds only printable fields and handles field format, marks, images, WFX a
     await select('QR content', 'Expression')
     await expression.fill('"local reference"')
     expect(change).toHaveBeenLastCalledWith({ kind: 'qr', content: '"local reference"' })
+  } finally { root.unmount(); host.remove() }
+})
+
+test('keeps the physical pitch in sync with box count and resize, and accepts a fixed millimeter spacing', async () => {
+  const change = vi.fn<(style: PdfOverlayPlacementStyle) => void>()
+  function TypographyFixture() {
+    const [style, setStyle] = useState<PdfOverlayPlacementStyle>()
+    const [widthMm, setWidth] = useState(55)
+    return <>
+      <OverlayPlacementInspector locale="en" schema={schema} binding={{ kind: 'field', key: 'name' }}
+        rect={{ xPt: 0, yPt: 0, widthPt: widthMm * overlayGridPt, heightPt: 20 }} {...(style && { style })}
+        onChange={() => {}} onStyleChange={next => { setStyle(next); change(next) }} />
+      <button type="button" onClick={() => setWidth(66)}>Widen box</button>
+    </>
+  }
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<TypographyFixture />))
+    await select('Alignment', 'Center')
+    await select('Text fit', 'Wrap')
+    await page.getByRole('spinbutton', { name: 'Font size (pt)' }).fill('10.5')
+    expect(change).toHaveBeenLastCalledWith({ align: 'center', fit: 'wrap', fontSizePt: 10.5 })
+    await select('Character boxes', 'By count')
+    await page.getByRole('spinbutton', { name: 'Box count' }).fill('11')
+    expect(change).toHaveBeenLastCalledWith({ align: 'center', fit: 'wrap', fontSizePt: 10.5, boxes: { kind: 'count', count: 11 } })
+    await expect.element(page.getByText('Box spacing 5 mm', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Widen box' }).click()
+    await expect.element(page.getByText('Box spacing 6 mm', { exact: true })).toBeVisible()
+    await select('Character boxes', 'By spacing')
+    const spacing = page.getByRole('spinbutton', { name: 'Spacing (mm)' })
+    await spacing.fill('4.5')
+    const fixed = change.mock.lastCall?.[0]
+    expect(fixed?.boxes?.kind).toBe('pitch')
+    expect(fixed?.boxes?.kind === 'pitch' && fixed.boxes.pitchPt).toBeCloseTo(4.5 * overlayGridPt)
+    await spacing.fill('99')
+    await expect.element(page.getByRole('alert')).toHaveTextContent('Choose a positive spacing within the box width.')
+    expect(change.mock.lastCall?.[0]).toBe(fixed)
   } finally { root.unmount(); host.remove() }
 })
