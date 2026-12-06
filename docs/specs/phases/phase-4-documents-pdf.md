@@ -203,6 +203,7 @@ type Binding =
 - Özel kaynak: PDF aynı formun özel deposuna kabul edilir. Yönetici kaynak durumunu görür. Sayfa ve AcroForm bilgisi yalnız temiz ve özeti eşleşen kaynaktan çıkarılır. Bkz. [ADR 0544](../../adr/0544-private-pdf-overlay-source-files.md).
 - Önizleme geometrisi: Yalnız seçilen kaynak sayfa, görünür alanı ve fiziksel birimiyle yeni PDF sayfasına aktarılır. Böylece raster ile yerleşim koordinatları aynı ölçüde kalır. Bkz. [ADR 0546](../../adr/0546-overlay-preview-normalization.md).
 - Önizleme ucu: İstenen sayfa özel PNG olarak 120 DPI ile verilir. Form ve kuruluş izni her erişimde doğrulanır. Görünüm akışı bulunmayan PDF alanı boş aktarılır. Geçici önbellek dosya özeti ve etkin sağlayıcılarla sınırlıdır. Bkz. [ADR 0547](../../adr/0547-private-overlay-page-previews.md).
+- Kaynak çalışma alanı: Belge tasarımcısından yükleme, kaynak ve sayfa seçimi, AcroForm bilgisi ve temiz kaynak için özel PNG açılır. Blok taslağında yayımlanmamış düzenleme varsa görünüm değiştirmeden önce onay istenir. Bkz. [ADR 0549](../../adr/0549-overlay-source-workspace.md).
 - Yazı tipi gömme: Çağıranın sağladığı Noto verisi `pdf-lib` ve `@pdf-lib/fontkit` ile alt küme olarak gömülür. Yazı tipi karakteri kapsamıyorsa çıktı başarıyla tamamlanmış sayılmaz. Bkz. [ADR 0533](../../adr/0533-pdf-overlay-unicode-fonts.md).
 
 ### 2.6 PDF/A
@@ -762,7 +763,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -871,6 +872,14 @@ type Binding =
 - Dosyalar: PDF kaynak önizleme ucu, SDK PNG istemcisi ve PostgreSQL testi
 - Kabul kriterleri: Yalnız yetkili formun temiz PDF sayfası rasterize edilir. İkinci erişim doğrulanmış önbelleği kullanır. Kaynağın kapsamı, özeti, durumu veya sağlayıcısı değişirse önceki raster yetki vermez.
 - Doğrulama: PostgreSQL provasında tek raster çağrısı, geçersiz sayfa, sağlayıcı durumu, karantina ve özet değişikliği denetlendi. Altı odaklı ve görsel test, 2217 genel test ve altı süre testi geçti.
+
+### P4-T08m1 — Form tasarımcısında özel kaynak PDF'yi aç
+- [x] Durum
+- Bağımlılık: P4-T08k, P4-T08l2
+- Referans: §2.5, ADR 0549
+- Dosyalar: form PDF tasarımcısı, kaynak çalışma alanı, kaynak şeması ve Chromium testi
+- Kabul kriterleri: Formun PDF tasarımcısından mevcut PDF görünümüne geçilir. Yetkili kullanıcı yeni PDF yükler veya önceki kaynağı seçer. Temiz kaynakta sayfalar ve AcroForm bilgisi görünür. Karantina durumu açıktır ve sayfa yüklenmez. Yayımlanmamış blok düzenlemeleri görünüm değiştirmeden önce onay ister.
+- Doğrulama: Chromium testi AcroForm bilgilerini ve karantina durumunu geçti. Yerel Docker kurulumunda kuruluş editörü giriş yaptı, kaynak yükledi ve iki sayfayı açtı. Düzenlemeden çıkış onayı ve 390 piksel mobil görünüm doğrulandı. Genel doğrulamada 2220 test ve altı süre testi geçti.
 
 ### P4-T09 — PDF/A
 - [x] Durum

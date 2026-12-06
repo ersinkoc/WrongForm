@@ -10,6 +10,7 @@ import { useMessages } from '../../../i18n.js'
 import { formDetailsPath, formDocumentsPath, formDocumentsPattern, Link, matchPath, navigate, useRoute } from '../../../router.js'
 import { loadPdfDesigner } from '../builder-modules.js'
 import { ResponsePreviewPicker } from './response-preview.js'
+import { OverlayWorkspace } from './overlay-workspace.js'
 import { TemplateArchive } from './template-archive.js'
 import type { PreviewResponse } from './response-preview.js'
 
@@ -35,7 +36,7 @@ interface DesignerData {
 }
 const labels = {
   en: {
-    title: 'PDF designer', back: 'Back to form', template: 'Template', name: 'Template name', new: 'New template',
+    title: 'PDF designer', back: 'Back to form', template: 'Template', name: 'Template name', new: 'New template', existing: 'Existing PDF',
     publish: 'Publish template', publishing: 'Publishing…', published: 'Version published', choose: 'Choose a template',
     download: 'Download PDF preview', downloadName: 'document-preview.pdf',
     archive: 'Archive template', restore: 'Restore template', archived: 'Archived',
@@ -44,7 +45,7 @@ const labels = {
     loadError: 'The PDF designer could not be opened.', retry: 'Try again', reload: 'Reload published version', discard: 'Discard changes', keep: 'Keep editing', unsaved: 'Unpublished changes will be lost when you switch templates.',
   },
   tr: {
-    title: 'PDF tasarımcısı', back: 'Forma dön', template: 'Şablon', name: 'Şablon adı', new: 'Yeni şablon',
+    title: 'PDF tasarımcısı', back: 'Forma dön', template: 'Şablon', name: 'Şablon adı', new: 'Yeni şablon', existing: 'Mevcut PDF',
     publish: 'Şablonu yayımla', publishing: 'Yayımlanıyor…', published: 'Sürüm yayımlandı', choose: 'Şablon seç',
     download: 'PDF provasını indir', downloadName: 'belge-provasi.pdf',
     archive: 'Şablonu arşivle', restore: 'Şablonu geri al', archived: 'Arşivde',
@@ -61,7 +62,12 @@ export default function FormDocuments() {
   const userId = useCurrentUserId()
   if (!formId || !tenantId || !userId) return null
   const scope = previewScenarioScope(tenantId, userId, formId)
-  return <DesignerRoute key={scope} formId={formId} tenantId={tenantId} scope={scope} requestedTemplate={searchParams.get('template')} />
+  const template = searchParams.get('template')
+  if (searchParams.get('layout') === 'overlay') {
+    const path = formDocumentsPath(formId)
+    return <OverlayWorkspace key={scope} formId={formId} back={template ? path + '?' + new URLSearchParams({ template }) : path} />
+  }
+  return <DesignerRoute key={scope} formId={formId} tenantId={tenantId} scope={scope} requestedTemplate={template} />
 }
 
 function DesignerRoute({ formId, tenantId, requestedTemplate, scope }: {
@@ -137,6 +143,7 @@ function Designer({ formId, data, copy, locale, scope }: {
   const [response, setResponse] = useState<PreviewResponse>()
   const canReadResponses = useWorkspacePermission('submissions:read', data.workspaceId)
   const canReadDocuments = useWorkspacePermission('documents:read', data.workspaceId)
+  const canManageDocuments = useWorkspacePermission('documents:manage', data.workspaceId)
   const canPickResponse = canReadResponses && canReadDocuments
   const scenario = scenarios.find(entry => 'scenario:' + entry.name === sample)
   function starter(): Template {
@@ -153,7 +160,7 @@ function Designer({ formId, data, copy, locale, scope }: {
   const { busy, error, run } = useAction()
   const download = useAction()
   const creationKey = useCreationKey()
-  const [switchTo, setSwitchTo] = useState<{ readonly id: string | null } | null>(null)
+  const [switchTo, setSwitchTo] = useState<{ readonly id: string | null } | { readonly layout: 'overlay' } | null>(null)
   const changed = template.name !== template.original.name || template.definition !== template.original.definition
   const archived = template.previous?.value.archivedAt !== undefined
   const canPublish = !archived && (template.previous === undefined || changed)
@@ -170,6 +177,13 @@ function Designer({ formId, data, copy, locale, scope }: {
   function rememberTemplate(id: string | null) {
     const path = formDocumentsPath(formId)
     navigate(id ? path + '?' + new URLSearchParams({ template: id }) : path, true)
+  }
+
+  function openOverlay() {
+    const query = new URLSearchParams({ layout: 'overlay' })
+    const id = template.previous?.value.id
+    if (id) query.set('template', id)
+    navigate(formDocumentsPath(formId) + '?' + query)
   }
 
   function publish() {
@@ -255,6 +269,10 @@ function Designer({ formId, data, copy, locale, scope }: {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-1 border-t border-(--wf-color-border)/40 pt-1.5">
           <TemplateArchive formId={formId} locale={locale} disabled={busy} restored={restored} />
+          {canManageDocuments && <Button variant="secondary" disabled={busy} onClick={() => {
+            if (changed) setSwitchTo({ layout: 'overlay' })
+            else openOverlay()
+          }}>{copy.existing}</Button>}
           {template.previous && <Button variant="ghost" disabled={busy} onClick={changeArchive}>{archived ? copy.restore : copy.archive}</Button>}
         </div>
         {archived && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{copy.archived}</p>}
@@ -276,7 +294,11 @@ function Designer({ formId, data, copy, locale, scope }: {
         <AlertDialog.Description>{copy.unsaved}</AlertDialog.Description>
         <div className="flex flex-wrap justify-end gap-2">
           <AlertDialog.Cancel asChild><Button variant="secondary">{copy.keep}</Button></AlertDialog.Cancel>
-          <AlertDialog.Action asChild><Button onClick={() => { if (switchTo) loadTemplate(switchTo.id) }}>{copy.discard}</Button></AlertDialog.Action>
+          <AlertDialog.Action asChild><Button onClick={() => {
+            if (!switchTo) return
+            if ('layout' in switchTo) openOverlay()
+            else loadTemplate(switchTo.id)
+          }}>{copy.discard}</Button></AlertDialog.Action>
         </div>
       </AlertDialog.Content>
     </AlertDialog.Root>

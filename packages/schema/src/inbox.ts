@@ -124,7 +124,9 @@ export const documentPdfInspectionSchema = v.strictObject({
     options: v.array(v.string().max(512)).max(100).exactOptional(), suggestedKey: dataKeySchema.exactOptional(),
   })).max(500),
 })
-export const documentPdfSourceDetailsSchema = documentPdfSourceSchema.extend({ inspection: documentPdfInspectionSchema.nullable() })
+type DocumentPdfInspection = v.infer<typeof documentPdfInspectionSchema>
+const nullablePdfInspection: v.Schema<DocumentPdfInspection | null, unknown, unknown> = documentPdfInspectionSchema.nullable()
+export const documentPdfSourceDetailsSchema = documentPdfSourceSchema.extend({ inspection: nullablePdfInspection })
 export type DocumentPdfSource = v.infer<typeof documentPdfSourceSchema>
 
 export const draftPrintTemplate = v.strictObject({ id: documentTemplateIdSchema, name: v.string().min(1) })
