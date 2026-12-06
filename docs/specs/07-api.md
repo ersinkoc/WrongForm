@@ -557,6 +557,9 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `POST /api/v1/document-templates/:id/preview` | `documents:manage` ve `forms:read` — `{ formId?, locale?, submissionId? \| sampleValues? }` → özel `application/pdf`. Ortak şablonda form bağlamı gerekir. Yanıt seçeneği ayrıca `submissions:read` ve `documents:read` ister. |
 | `POST /api/v1/forms/:id/draft/print-preview` | `forms:read` — `{ rev, locale?, sampleValues?, definition?, submissionId? }` → `{ rev, pages }`. Çalışma kopyası için ayrıca `documents:manage`. `submissionId` yalnız `definition` ile ve `sampleValues` olmadan, aynı formda `submissions:read` ile `documents:read` izinleriyle kullanılır. |
 | `GET /api/v1/forms/:id/draft/pdf-elements` | `forms:read` ve `documents:manage` — etkin PDF öğeleri ve JSON varsayılanları |
+| `GET /api/v1/forms/:id/draft/pdf-sources` | `forms:read` ve `documents:manage` — formun özel PDF kaynakları, sayfalı |
+| `POST /api/v1/forms/:id/draft/pdf-sources` | `forms:read` ve `documents:manage` — `application/pdf`, `X-WF-Filename`, `Idempotency-Key`, en çok 20 MiB |
+| `GET /api/v1/forms/:id/draft/pdf-sources/:fileId` | `forms:read` ve `documents:manage` — kaynak durumu, temiz PDF için sayfalar ve AcroForm bilgisi |
 | `GET /api/v1/forms/:id/draft/print-templates` | `forms:read` — form için kullanılabilen otomatik ve tasarlanmış şablonların sayfalı listesi |
 | `POST /api/v1/submissions/:id/documents` | `submissions:read`, `documents:generate`, `documents:read` — `{ templateId? }`, `Idempotency-Key`, `202 { id, status: 'queued' }` |
 | `GET /api/v1/document-jobs/:id` | `submissions:read` ve `documents:read` — isteyen kimlik için `{ id, status }` |
@@ -572,6 +575,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 Tasarım şablonu yayımlanırken etkin yerleşim eklentisinin tanım şeması uygulanır. Form bağlı kayıtta çalışma alanındaki belge yönetim izni, kuruluş geneli kayıtta kuruluş yetkisi gerekir. Geçersiz ETag güncel sürümü değiştirmez. Yayımlanmış önceki sürümler saklanır. Bkz. [ADR 0520](../adr/0520-designed-template-publication.md).
 
 Form baskı önizlemesi taslağın güncel sürümünü ve örnek yanıtın basılabilir kapsamını kullanır. Formda seçilen şablon uygulanır. Gönderilen tasarım çalışma kopyası için belge yönetim yetkisi ayrıca doğrulanır. Örnek değerler en fazla 32.768 bayt, istek gövdesi en fazla 1 MiB olabilir. Önizleme belge ve yanıt kaydı yazmaz. Bkz. [ADR 0521](../adr/0521-designed-draft-preview.md).
+
+PDF kaynak listesi ve yükleme `fileId`, ad, boyut, tür ve temiz / karantina / reddedilme durumuyla çalışır. Kaynağın ayrıntısında `inspection` yalnız temiz dosyada ve saklanan özet doğrulandığında döner. Alan önerileri form taslağındaki basılabilir kök alanlardan çıkarılır. Kaynağın ham PDF baytları bu uçlarla sunulmaz. Bkz. [ADR 0544](../adr/0544-private-pdf-overlay-source-files.md).
 
 Belge listesi `{ items, nextCursor, generationAvailable, revocationAvailable }` döndürür. Üretim imkânı için çalışma alanı yetkisi, özel depo ve etkin PDF sağlayıcısı gerekir. Her öğe `{ id, submissionId, templateName, templateVersion, createdAt, revokedAt, downloadable }` taşır. İndirme güncel yanıt kapsamını ve dosyanın bütünlük kaydını yeniden denetler. İmza belge indirme ucuna özeldir. Arındırılan ve silinen yanıtlardaki belge kayıtları yönetim uçlarından sunulmaz. Bkz. [ADR 0481](../adr/0481-private-document-download.md).
 

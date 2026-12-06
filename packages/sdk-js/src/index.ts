@@ -375,6 +375,7 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
   const previewMedia = (path: string, fileId: string, signal?: AbortSignal) =>
     openPrivateFile(send(resource(path, fileId) + '/url', 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
   const savedViews = (formId: string) => `${resource('/forms', formId)}/views`
+  const pdfSources = (formId: string) => `${resource('/forms', formId)}/draft/pdf-sources`
   const formExports = (formId: string) => `${resource('/forms', formId)}/exports`
   const formExportSchedules = (formId: string) => `${resource('/forms', formId)}/export-schedules`
   async function exportLink(path: string, schema: v.Schema<{ url: string; expiresAt: string }, unknown, unknown>, signal?: AbortSignal) {
@@ -517,6 +518,20 @@ export function createWrongformClient(options: WrongformClientOptions = {}) {
     async documentPdfElements(formId: string, signal?: AbortSignal) {
       const { documentPdfElementsSchema } = await import('@wrongform/schema/inbox')
       return json(send(`${resource('/forms', formId)}/draft/pdf-elements`, 'GET', undefined, signal), documentPdfElementsSchema)
+    },
+    async pdfOverlaySources(formId: string, cursor?: string | null, signal?: AbortSignal) {
+      const { documentPdfSourcesSchema } = await import('@wrongform/schema/inbox')
+      return json(send(withCursor(pdfSources(formId), cursor), 'GET', undefined, signal), documentPdfSourcesSchema)
+    },
+    async uploadPdfOverlaySource(formId: string, file: File, key: string, signal?: AbortSignal) {
+      const { documentPdfSourceSchema } = await import('@wrongform/schema/inbox')
+      return json(send(pdfSources(formId), 'POST', undefined, signal, { body: file,
+        headers: { 'Content-Type': 'application/pdf', 'X-WF-Filename': encodeURIComponent(file.name), 'Idempotency-Key': key } }),
+      documentPdfSourceSchema)
+    },
+    async pdfOverlaySource(formId: string, fileId: string, signal?: AbortSignal) {
+      const { documentPdfSourceDetailsSchema } = await import('@wrongform/schema/inbox')
+      return json(send(resource(pdfSources(formId), fileId), 'GET', undefined, signal), documentPdfSourceDetailsSchema)
     },
     async documentTemplates(formId?: string, cursor?: string | null, signal?: AbortSignal, status?: 'active' | 'archived') {
       const { documentTemplatesPageSchema } = await import('@wrongform/schema/inbox')

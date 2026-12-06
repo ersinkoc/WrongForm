@@ -1,0 +1,99 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createLocalStorage, createPdfOverlaySourceRoutes, createTenantAuthenticator } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const pdf = Buffer.from('%PDF-1.7\n' +
+  '1 0 obj\n<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>\nendobj\n' +
+  '2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n' +
+  '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [4 0 R] >>\nendobj\n' +
+  '4 0 obj\n<< /Type /Annot /Subtype /Widget /FT /Tx /T (ApplicantName) /Rect [25 120 255 144] /P 3 0 R >>\nendobj\n' +
+  'trailer\n<< /Root 1 0 R /Size 5 >>\n%%EOF\n')
+const installed = { id: 'pdf-overlay', package: '@wrongform/plugin-pdf-overlay', version: '0.1.0', trust: 'core' } as const
+const uploadReceipt = v.strictObject({
+  fileId: v.string(), name: v.string(), mime: v.literal('application/pdf'), size: v.number(), status: v.literal('clean'),
+})
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and verifies private PDF overlay sources by form and tenant', { timeout: 20_000 }, async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = Buffer.alloc(32, 63)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    const directory = await mkdtemp(join(tmpdir(), 'wf-overlay-files-'))
+    const deploy = fileURLToPath(new URL('../../../deploy/', import.meta.url))
+    const kernel = await createWrongformKernel({ directory: deploy, database, installationPool: pool, plugins: [installed],
+      corePackages: new Map([[installed.id, installed.package]]), hookLogger: { warn() {}, error() {} },
+    })
+    try {
+      expect(kernel.plugins.status(installed.id)).toEqual({ state: 'ready' })
+      await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-overlay',true)", [tenantId])
+      const schema = emptySchema('en')
+      const draft = { ...schema, pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03'] }], nodes: {
+        nd_01: { id: 'nd_01', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {},
+          key: 'name', label: { en: 'Applicant name' }, layout: { span: 12 } },
+        nd_02: { id: 'nd_02', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {},
+          key: 'applicant_name', sensitive: true, layout: { span: 12 } },
+        nd_03: { id: 'nd_03', kind: 'section', type: 'core-display/section', typeVersion: 1, props: {},
+          children: ['nd_04'], print: { hidden: true }, layout: { span: 12 } },
+        nd_04: { id: 'nd_04', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {},
+          key: 'ignored', label: { en: 'Applicant name' }, layout: { span: 12 } },
+      } }
+      await pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, draft])
+      const storage = { name: 'local', driver: createLocalStorage(directory) }
+      const publicUrl = 'https://overlay.example.test'
+      const authorization = kernel.authorization ?? expect.unreachable('Missing authorization')
+      const sessions = createIdentitySessions(database, { masterKey })
+      const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database, sessions,
+          resolvePermissions: authorization.resolvePermissions }) },
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
+        routes: createPdfOverlaySourceRoutes({ kernel, storage, scanFiles: false }),
+      })
+      const path = `/api/v1/forms/${formId}/draft/pdf-sources`
+      const get = (resource: string) => app.fetch(new Request(publicUrl + resource, { headers: { cookie } }))
+      const post = (body: Buffer, key: string) => app.fetch(new Request(publicUrl + path, { method: 'POST', body: new Uint8Array(body),
+        headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/pdf',
+          'x-wf-filename': encodeURIComponent('Başvuru.pdf'), 'idempotency-key': key } }))
+      expect((await get(path)).status).toBe(403)
+      expect((await post(pdf, 'denied')).status).toBe(403)
+      await pool.query("UPDATE core.roles SET permissions = ARRAY['forms:read','documents:manage'] WHERE tenant_id = $1 AND id = $2",
+        [tenantId, roleId])
+      expect((await post(Buffer.from('not a PDF'), 'invalid')).status).toBe(422)
+      const accepted = await post(pdf, 'source')
+      expect(accepted.status).toBe(201)
+      expect(accepted.headers.get('cache-control')).toBe('no-store')
+      const file = uploadReceipt.parse(await accepted.json())
+      const { fileId } = file
+      expect(await (await post(pdf, 'source')).json()).toEqual(file)
+      const foreignTenant = newId('tnt')
+      const foreignFile = newId('fil')
+      await pool.query("INSERT INTO core.tenants (id,slug,name,status,plan_id) VALUES ($1,'other-company','Other company','active','realtime-test')",
+        [foreignTenant])
+      await pool.query(`INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id)
+        VALUES ($1,$2,'local',$3,'Other.pdf','application/pdf',$4,repeat('0',64),'clean','template',$5)`,
+      [foreignFile, foreignTenant, `t/${foreignTenant}/2026/03/${foreignFile}`, pdf.length, formId])
+      expect((await get(`${path}/${foreignFile}`)).status).toBe(404)
+      expect(await (await get(path)).json()).toEqual({ items: [file], nextCursor: null })
+      const source = `${path}/${fileId}`
+      expect(await (await get(source)).json()).toEqual({ ...file, inspection: {
+        pages: [{ index: 0, widthPt: 595, heightPt: 842 }],
+        fields: [{ name: 'ApplicantName', kind: 'text', readOnly: false, suggestedKey: 'name' }],
+      } })
+      const other = newId('frm')
+      await pool.query(`INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+        SELECT $3, tenant_id, workspace_id, 'Other form', 'other-form', 'draft', draft_schema, created_by
+        FROM core.forms WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, other])
+      expect((await get(`/api/v1/forms/${other}/draft/pdf-sources/${fileId}`)).status).toBe(404)
+      await pool.query("UPDATE core.files SET status = 'quarantined' WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
+      expect(await (await get(source)).json()).toMatchObject({ status: 'quarantined', inspection: null })
+      await pool.query("UPDATE core.files SET status = 'clean', sha256 = repeat('0',64) WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
+      expect((await get(source)).status).toBe(404)
+    } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
+  })
+})

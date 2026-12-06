@@ -108,6 +108,25 @@ export const documentPdfElementSchema = v.strictObject({
 export const documentPdfElementsSchema = v.strictObject({ items: v.array(documentPdfElementSchema) })
 export type DocumentPdfElement = v.infer<typeof documentPdfElementSchema>
 
+export const documentPdfSourceMaxBytes = 20 * 1024 ** 2
+export const documentPdfSourceSchema = v.strictObject({
+  fileId: fileIdSchema, name: v.string().min(1), mime: v.literal('application/pdf'),
+  size: v.number().int().positive().max(documentPdfSourceMaxBytes), status: v.enum(['clean', 'quarantined', 'rejected']),
+})
+export const documentPdfSourcesSchema = v.strictObject({ items: v.array(documentPdfSourceSchema), nextCursor: v.string().nullable() })
+const physicalPoints = v.number().finite().positive()
+export const documentPdfInspectionSchema = v.strictObject({
+  pages: v.array(v.strictObject({
+    index: v.number().int().min(0).max(49), widthPt: physicalPoints, heightPt: physicalPoints,
+  })).min(1).max(50),
+  fields: v.array(v.strictObject({
+    name: v.string().min(1).max(512), kind: v.enum(['text', 'checkbox', 'choice', 'unsupported']), readOnly: v.boolean(),
+    options: v.array(v.string().max(512)).max(100).exactOptional(), suggestedKey: dataKeySchema.exactOptional(),
+  })).max(500),
+})
+export const documentPdfSourceDetailsSchema = documentPdfSourceSchema.extend({ inspection: documentPdfInspectionSchema.nullable() })
+export type DocumentPdfSource = v.infer<typeof documentPdfSourceSchema>
+
 export const draftPrintTemplate = v.strictObject({ id: documentTemplateIdSchema, name: v.string().min(1) })
 export const draftPrintTemplatesPage = v.strictObject({ items: v.array(draftPrintTemplate), nextCursor: v.string().nullable() })
 export const documentTemplatePreviewSchema = v.strictObject({

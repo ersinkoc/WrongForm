@@ -198,6 +198,7 @@ type Binding =
 - AcroForm doldurma: Eşlenmiş metin, onay kutusu ve seçim alanları önce tür ve izin açısından doğrulanır. Eşlenmiş boş değer temizlenir. Alan görünümleri güncellenir, sonra sayfa çizimine düzleştirilir. Bkz. [ADR 0538](../../adr/0538-pdf-acroform-fill-and-flatten.md).
 - Birleşik çıktı: Saklanan sayfa ölçüleri kaynak PDF ile karşılaştırılır. AcroForm sayfa çizimine işlendiğinde elle yerleşimler aynı basılabilir kapsamdan belge sırasıyla uygulanır. Kutucuklu metinde gömülü glifin gerçek sınırları kullanılır. Bkz. [ADR 0541](../../adr/0541-pdf-overlay-binary-output.md).
 - Eklenti kaydı: Kaynak inceleme, doğrulanmış varlık planı ve ikili PDF üretimi sunucu SDK'sındaki `pdfOverlays` katkısıyla çağrılır. Bkz. [ADR 0542](../../adr/0542-pdf-overlay-provider-registration.md).
+- Özel kaynak: PDF aynı formun özel deposuna kabul edilir. Yönetici kaynak durumunu görür. Sayfa ve AcroForm bilgisi yalnız temiz ve özeti eşleşen kaynaktan çıkarılır. Bkz. [ADR 0544](../../adr/0544-private-pdf-overlay-source-files.md).
 - Yazı tipi gömme: Çağıranın sağladığı Noto verisi `pdf-lib` ve `@pdf-lib/fontkit` ile alt küme olarak gömülür. Yazı tipi karakteri kapsamıyorsa çıktı başarıyla tamamlanmış sayılmaz. Bkz. [ADR 0533](../../adr/0533-pdf-overlay-unicode-fonts.md).
 
 ### 2.6 PDF/A
@@ -749,7 +750,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -834,6 +835,14 @@ type Binding =
 - Dosyalar: PDF yerleşim SDK sözleşmesi ve kernel kaydı, `plugins/pdf-overlay` sunucu girişi, kurulum paket listesi ve testler
 - Kabul kriterleri: Standart kurulum kaynak inceleme ve ikili PDF sağlayıcısını tanır. Geçersiz tanım erişim planına girmez. Kapalı katkı kuruluş için görünmez. Kayıt iptal edilirse inceleme ve üretim durur.
 - Doğrulama: Paket uygunluk denetimi ve üç odaklı test geçti. Gerçek PDF alanı ve önerisi kayıtlı katkıdan döndü. Genel doğrulamada 2212 test ve altı süre testi geçti.
+
+### P4-T08k — Özel PDF kaynaklarını form kapsamında al
+- [x] Durum
+- Bağımlılık: P4-T08j
+- Referans: §2.5, `07 §4.7`, ADR 0544
+- Dosyalar: PDF kaynak uçları, özel dosya kabulü, ortak sözleşme, JavaScript SDK ve PostgreSQL testi
+- Kabul kriterleri: Yetkili kullanıcı PDF yükler, yeniden deneyince aynı kaynak kimliğini alır ve PDF alanlarını görür. Formlar ve kuruluşlar kaynak paylaşmaz. Karantinadaki veya özeti farklı olan dosya incelenmez.
+- Doğrulama: Standart yerleşim eklentisiyle PostgreSQL provasında yükleme tekrarı, form ve kuruluş sınırı, hassas ve gizli alan ayrımı, karantina ve SHA-256 uyuşmazlığı doğrulandı. 2214 genel test ve altı süre testi geçti.
 
 ### P4-T09 — PDF/A
 - [ ] Durum

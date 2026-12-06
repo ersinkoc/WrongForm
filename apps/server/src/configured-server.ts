@@ -28,6 +28,7 @@ import { registerResponseExportNotice } from './services/exports/ready-notice.js
 import { createResponseExportRoutes } from './services/exports/export-routes.js'
 import { createDocumentDraftPreviewRoute, createPublishedTemplatePreviewRoute } from './services/documents/draft-preview.js'
 import { createDocumentDraftTemplateOptionsRoute } from './services/documents/draft-template-options.js'
+import { createPdfOverlaySourceRoutes } from './services/documents/overlay-source-routes.js'
 import { createDocumentReadRoutes } from './services/documents/read-routes.js'
 import { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
 import { createDocumentTemplateRoutes } from './services/documents/document-template-routes.js'
@@ -399,6 +400,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(storage ? [
             ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
             ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
+            ...createPdfOverlaySourceRoutes({ kernel, storage, scanFiles: scan !== undefined }),
             ...createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined }),
             createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ] : []),
