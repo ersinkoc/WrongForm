@@ -149,6 +149,8 @@ interface PdfElementDef {
 
 - Metin blokları WFX yer tutucularını imleç konumuna ekler. Sayfa numarası ve toplam sayfa seçenekleri yalnız sayfa bantlarında gösterilir. Tasarımcı, form editöründe kaydedilen yerel örnek yanıtları aynı kullanıcı, kuruluş ve form kapsamında kullanır. Seçilen belge dili metin denetimlerine ve renderer önizlemesine birlikte uygulanır. Bkz. [ADR 0525](../../adr/0525-pdf-variable-and-sample-preview.md).
 
+- Sütun ayarları, dolu ve boş sütunları birlikte gösterir. Bir blok başka sütuna sürüklenebilir veya klavye ile hedef sütuna taşınabilir. Taşıma alt gruplarıyla tek düzenleme olarak uygulanır. Bkz. [ADR 0526](../../adr/0526-pdf-column-block-moves.md).
+
 ### 2.5 Mevcut PDF üzerine yerleştirme (`pdf-overlay`)
 
 ```ts
@@ -609,7 +611,7 @@ type Binding =
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
-- Bağımlılık: P4-T06, P4-T07f
+- Bağımlılık: P4-T06, P4-T07f, P4-T07g
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
 - İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
@@ -662,6 +664,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/designer.tsx`, builder paketlerinin giriş noktaları
 - Kabul kriterleri: Metne form alanı ve gönderim bilgisi imleç konumuna eklenir. Sayfa sayaçları yalnız bantlarda görünür. Aynı kullanıcı, kuruluş ve forma ait kayıtlı örnek yanıt seçilir. Seçilen dil ve örnek değeri gerçek PDF sayfasında görünür, şablon tanımına yazılmaz.
 - Doğrulama: Tarayıcıda seçili metin yer tutucuyla değiştirildi, sayfa sayacı yalnız bantta sunuldu, iki dilde metin yayımlandı. Aynı kapsamdaki örneğin seçilmesi Chromium sayfasını değiştirdi. Beş odaklı test, 2180 genel test ve altı süre testi geçti.
+
+### P4-T07g — PDF bloklarını sütunlar arasında taşı
+- [x] Durum
+- Bağımlılık: P4-T07e
+- Referans: §2.4, ADR 0526
+- Dosyalar: `plugins/pdf-designer/src/builder/*`
+- Kabul kriterleri: Bir blok doğrudan başka bir sütuna sürüklenir veya klavyeyle taşınır. Boş sütun hedef olarak kullanılabilir. Blok içeriği, alt grupları, hedef sırası ve sütun genişlikleri korunur.
+- Doğrulama: Tarayıcıda koşul ve alt bloğu boş sütuna sürüklendi. İkinci blok klavye ile aynı sütuna taşındı. Sıra ve genişlikler yayında doğrulandı. 2182 genel test ve altı süre testi geçti.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

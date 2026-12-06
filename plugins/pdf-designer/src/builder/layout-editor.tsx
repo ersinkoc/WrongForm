@@ -1,7 +1,7 @@
-import { DragProvider, SortableContext, useSortable } from '@oxog/dragkit/react'
+import { DragProvider, SortableContext } from '@oxog/dragkit/react'
 import { resolveText } from '@wrongform/plugin-sdk/client'
 import type { PdfLayoutEditorProps } from '@wrongform/plugin-sdk/client'
-import { Button, Field, GripIcon, IconButton, Input, Select, Tabs } from '@wrongform/ui'
+import { Button, Field, Input, Select, Tabs } from '@wrongform/ui'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { designedTemplateSchema } from '../model.js'
 import type { DesignedBlock, DesignedTemplate } from '../model.js'
@@ -11,6 +11,9 @@ import { blockLabels, layoutRepeatSources, newBlock, standardBlocks } from './pa
 import type { BlockType } from './palette.js'
 import { printableFields } from './starter.js'
 import { BlockInspector } from './block-inspector.js'
+import { BlockRow } from './block-row.js'
+import { ColumnBoard } from './column-board.js'
+import { moveColumnBlock } from './column-moves.js'
 import { settingsText } from './settings-controls.js'
 import { Typography } from './typography.js'
 
@@ -24,6 +27,7 @@ const copies = {
     body: 'Body', header: 'Header', footer: 'Footer', firstPageHeader: 'First page', blocks: 'Blocks', add: 'Add block', type: 'Block type',
     up: 'Move up', down: 'Move down', remove: 'Remove', empty: 'Add a block to this section.',
     repeat: 'Use repeating header', invalid: 'This template could not be opened.',
+    drop: 'Drop block here', moveColumn: 'Move to column',
     drag: 'Reorder', enter: 'Edit child blocks', column: 'Column', inspect: 'Block settings', limit: 'The template has reached its block or nesting limit.',
   },
   tr: {
@@ -32,30 +36,13 @@ const copies = {
     body: 'Gövde', header: 'Üstbilgi', footer: 'Altbilgi', firstPageHeader: 'İlk sayfa', blocks: 'Bloklar', add: 'Blok ekle', type: 'Blok türü',
     up: 'Yukarı taşı', down: 'Aşağı taşı', remove: 'Kaldır', empty: 'Bu bölüme bir blok ekleyin.',
     repeat: 'Tekrarlanan üstbilgiyi kullan', invalid: 'Bu şablon açılamadı.',
+    drop: 'Bloğu buraya bırak', moveColumn: 'Sütuna taşı',
     drag: 'Sırala', enter: 'Alt blokları düzenle', column: 'Sütun', inspect: 'Blok ayarları', limit: 'Şablon blok veya iç içe grup sınırına ulaştı.',
   },
 } as const
 
 function isBlockType(value: string): value is BlockType {
   return standardBlocks.some(type => type === value)
-}
-
-function BlockRow({ id, label, detail, selected, drag, choose }: {
-  readonly id: string; readonly label: string; readonly detail: string; readonly selected: boolean
-  readonly drag: string; readonly choose: () => void
-}) {
-  const { setNodeRef, isDragging, isOver, listeners } = useSortable({ id, handle: '[data-pdf-drag]' })
-  return <li ref={setNodeRef} className="flex items-center gap-1 rounded-xl border border-transparent bg-(--wf-color-background) px-1
-    data-[selected=true]:border-indigo-300 data-[selected=true]:bg-indigo-50 dark:data-[selected=true]:bg-indigo-950
-    data-[over=true]:border-indigo-500 data-[dragging=true]:opacity-60"
-    data-selected={selected} data-dragging={isDragging} data-over={isOver && !isDragging}>
-    <IconButton label={drag} {...listeners} data-pdf-drag={id} className="shrink-0 touch-none"><GripIcon width={16} height={16} /></IconButton>
-    <button type="button" className="grid min-w-0 flex-1 gap-0.5 rounded-lg px-2 py-2 text-start"
-      aria-pressed={selected} onClick={choose}>
-      <span className="truncate text-sm font-semibold">{label}</span>
-      {detail && <span className="truncate text-xs text-(--wf-color-muted)">{detail}</span>}
-    </button>
-  </li>
 }
 
 export function PdfLayoutEditor(props: PdfLayoutEditorProps) {
@@ -101,21 +88,27 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
     label: node.label ? resolveText(node.label, language, schema.settings.defaultLocale) || node.key : node.key,
   }))
   const repeats = sources.map(({ key, label }) => ({ value: key, label }))
-  const ids = blocks.map(block => {
+  const outerPath = currentPath.slice(0, -1)
+  const step = currentPath.at(-1)
+  const column = step?.column
+  const outerGroup = step && column !== undefined ? groupAt(root, outerPath) : undefined
+  const parent = step && outerGroup?.[step.index]
+  function identify(block: DesignedBlock) {
     const known = identities.current.get(block)
     if (known) return known
     const id = crypto.randomUUID()
     identities.current.set(block, id)
     return id
-  })
+  }
+  const ids = blocks.map(identify)
   const preset = newBlock(blockType, schema, language, names[blockType], scopeFields)
 
-  function navigate(next: readonly GroupStep[]) {
+  function navigate(next: readonly GroupStep[], index = 0) {
     setPath(next)
-    select(0)
+    select(index)
   }
-  function setBlocks(next: readonly DesignedBlock[]) {
-    const candidate = { ...template, [region]: replaceGroup(root, currentPath, next) }
+  function setBlocks(next: readonly DesignedBlock[], at = currentPath) {
+    const candidate = { ...template, [region]: replaceGroup(root, at, next) }
     const accepted = designedTemplateSchema.safeParse(candidate).success
     setLimit(!accepted)
     if (accepted) onChange(candidate)
@@ -132,6 +125,17 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
     const reordered = moveBlock(blocks, from, to)
     if (reordered === blocks) return
     if (setBlocks(reordered)) select(to)
+  }
+  function name(block: DesignedBlock) { return isBlockType(block.type) ? names[block.type] : block.type }
+  function moveToColumn(destination: string) {
+    if (!step || column === undefined || !outerGroup || !parent || parent.type !== 'columns') return
+    const target = Number(destination)
+    const group = parent.columns[target]
+    if (!group || column === target) return
+    const columns = moveColumnBlock(parent.columns, { column, index: selected }, { column: target, index: group.length })
+    if (columns && setBlocks(outerGroup.map((block, index) => index === step.index ? { ...parent, columns } : block), outerPath)) {
+      select(Math.max(0, Math.min(selected, blocks.length - 2)))
+    }
   }
   function describe(block: DesignedBlock) {
     if (block.type === 'text' || block.type === 'heading') return resolveText(block.content, language, schema.settings.defaultLocale)
@@ -197,7 +201,7 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
                   {blocks.map((block, index) => {
                     const id = ids[index]
                     if (!id) return null
-                    const label = isBlockType(block.type) ? names[block.type] : block.type
+                    const label = name(block)
                     return <BlockRow key={id} id={id} label={label} detail={describe(block)} selected={selected === index}
                       drag={copy.drag + ' ' + label} choose={() => select(index)} />
                   })}
@@ -231,10 +235,16 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
               fields={fields} repeats={repeats} inRepeat={repeatKey !== undefined} inBand={region !== 'body'} locale={language} defaultLocale={schema.settings.defaultLocale} listImages={listImages} />
             {(active.type === 'conditional' || active.type === 'repeat') && <Button variant="secondary" className="justify-self-start"
               onClick={() => navigate([...currentPath, { index: selected }])}>{copy.enter}</Button>}
-            {active.type === 'columns' && <div className="flex flex-wrap gap-2">
-              {active.columns.map((_, column) => <Button variant="secondary" key={column}
-                onClick={() => navigate([...currentPath, { index: selected, column }])}>{copy.column} {column + 1}</Button>)}
-            </div>}
+            {parent && parent.type === 'columns' && parent.columns.length > 1 && <Field label={copy.moveColumn}>{control => <Select
+              triggerProps={control} value="" placeholder={inspector.select} onValueChange={moveToColumn}
+              options={parent.columns.flatMap((group, index) => index === column ? [] : [{ value: String(index),
+                label: `${copy.column} ${index + 1}`, disabled: group.length >= 100 }])} />}</Field>}
+            {active.type === 'columns' && <ColumnBoard columns={active.columns} identify={identify} name={name} describe={describe} copy={copy}
+              open={({ column, index }) => navigate([...currentPath, { index: selected, column }], index)}
+              move={(from, to) => {
+                const columns = moveColumnBlock(active.columns, from, to)
+                if (columns) changeBlock({ ...active, columns })
+              }} />}
           </div>}
         </Tabs.Content>
       </Tabs.Root>
