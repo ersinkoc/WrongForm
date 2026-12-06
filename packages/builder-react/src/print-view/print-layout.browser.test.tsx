@@ -1,5 +1,5 @@
 import { apply } from '@wrongform/builder-core'
-import type { FormSchema, Op } from '@wrongform/builder-core'
+import type { FormSchema, NodeId, Op } from '@wrongform/builder-core'
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -8,6 +8,7 @@ import { page, userEvent } from 'vitest/browser'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
 import { PrintLayout } from './print-layout.js'
+import type { LoadPrintTemplates } from './print-template.js'
 
 const fixture: FormSchema = {
   schemaVersion: 1, nodes: {}, variables: [], plugins: {},
@@ -22,14 +23,20 @@ const fixture: FormSchema = {
   submit: { confirmation: { kind: 'message', title: { en: 'Done' }, body: { en: '' }, showPdfDownload: false, showEditLink: false } },
 }
 
-function mount(canEdit: boolean) {
+function mount(canEdit: boolean, options: {
+  readonly schema?: FormSchema
+  readonly loadTemplates?: LoadPrintTemplates
+  readonly locate?: (id: NodeId) => void
+} = {}) {
   const host = document.createElement('main')
   document.body.append(host)
   const root = createRoot(host)
   const operations: Op[] = []
   function Page() {
-    const [schema, setSchema] = useState(fixture)
-    return <PrintLayout title="Application form" schema={schema} interfaceLocale="en" canEdit={canEdit} t={key => key} save={updates => {
+    const [schema, setSchema] = useState(options.schema ?? fixture)
+    return <PrintLayout title="Application form" schema={schema} interfaceLocale="en" canEdit={canEdit} t={key => key}
+      {...(options.loadTemplates && { loadTemplates: options.loadTemplates })}
+      {...(options.locate && { locate: options.locate })} save={updates => {
       operations.push(...updates)
       setSchema(current => updates.reduce((draft, op) => {
         const result = apply(draft, op)
@@ -89,5 +96,39 @@ test('shows settings and the guide in a read-only editor', async () => {
     await expect.element(page.getByRole('switch', { name: 'builder.printShowQr' })).toBeDisabled()
     await expect.element(page.getByRole('textbox', { name: 'builder.printHeader' })).toHaveAttribute('readonly')
     expect(view.operations).toEqual([])
+  } finally { view.close() }
+})
+
+test('selects and resets a document template and locates flagged fields in form order', async () => {
+  const template = 'dt_' + '1'.repeat(26)
+  const located: NodeId[] = []
+  const fixtures: FormSchema = { ...fixture,
+    pages: [{ id: 'pg_01', children: ['nd_02', 'nd_01'] }],
+    nodes: {
+      nd_01: { id: 'nd_01', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, key: 'name',
+        label: { en: 'Name' }, layout: { span: 12 }, print: { keepTogether: true } },
+      nd_02: { id: 'nd_02', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, key: 'notes',
+        label: { en: 'Internal notes' }, layout: { span: 12 }, print: { hidden: true, label: { en: 'Private notes' } } },
+    },
+  }
+  const view = mount(true, { schema: fixtures, locate: id => located.push(id),
+    loadTemplates: async () => [{ id: template, name: 'Shared layout' }] })
+  try {
+    const picker = page.getByRole('combobox', { name: 'builder.printDefaultTemplate' })
+    await picker.click()
+    await page.getByRole('option', { name: 'Shared layout' }).click()
+    await expect.element(picker).toHaveTextContent('Shared layout')
+    await picker.click()
+    await page.getByRole('option', { name: 'builder.printAutomaticTemplate' }).click()
+    expect(view.operations).toEqual([
+      { kind: 'form.set', path: ['print', 'defaultTemplateId'], value: template },
+      { kind: 'form.unset', path: ['print', 'defaultTemplateId'] },
+    ])
+    const flags = page.getByRole('region', { name: 'builder.printItemFlags' })
+    await expect.element(flags.getByRole('listitem').first().getByRole('button', { name: 'Internal notes', exact: true })).toBeVisible()
+    await expect.element(flags.getByText('builder.hideInPrint')).toBeVisible()
+    await expect.element(flags.getByText('builder.printLabel')).toBeVisible()
+    await flags.getByRole('button', { name: 'Name', exact: true }).click()
+    expect(located).toEqual(['nd_01'])
   } finally { view.close() }
 })

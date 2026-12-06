@@ -386,7 +386,7 @@ interface PrintSettings {
   showEmpty: boolean                     // boş alanlar basılsın mı
   showAllOptions?: boolean               // çoklu onay kutularının tüm seçenekleri basılsın mı, varsayılan kapalı
   showQr: boolean                        // belgeye özgü doğrulama QR'ı (Faz 4)
-  defaultTemplateId?: string             // tasarlanmış şablon varsa otomatik yerine onu kullan
+  defaultTemplateId?: string             // etkin üretim yolunun desteklediği varsayılan şablon
 }
 ```
 
@@ -394,7 +394,7 @@ Otomatik PDF'de yapılandırılmış `header` ve `footer` yanıt dilindeki tek s
 
 `showQr` etkinse otomatik PDF'nin sağ altına belgeye özgü doğrulama adresi gömülür. QR en az 18 mm karedir. Belge üretiminde alt kenar boşluğu QR'ı sığdıracak şekilde artırılır. Yeni belge kendi doğrulama kodunu alır. Bkz. [ADR 0502](../adr/0502-print-document-verification-qr.md).
 
-Builder'ın Baskı sekmesi yön, kâğıt, kenar boşlukları ve çıktı seçeneklerini taslağa kaydeder. Üstbilgi ve altbilgi metinleri seçili form dilinde yazılır. Yerleşim kılavuzu sayfanın fiziksel oranını gösterir. Bkz. [ADR 0505](../adr/0505-builder-print-layout.md). Paketlenmiş PDF sağlayıcısı varsa kaydedilmiş taslaktan gerçek sayfalar yenilenir. İstek seçili dil ve örnek senaryoyu kullanır. Bkz. [ADR 0507](../adr/0507-builder-print-preview-ui.md).
+Builder'ın Baskı sekmesi yön, kâğıt, kenar boşlukları ve çıktı seçeneklerini taslağa kaydeder. Üstbilgi ve altbilgi metinleri seçili form dilinde yazılır. Yerleşim kılavuzu sayfanın fiziksel oranını gösterir. Bkz. [ADR 0505](../adr/0505-builder-print-layout.md). Paketlenmiş PDF sağlayıcısı varsa kaydedilmiş taslaktan gerçek sayfalar yenilenir. İstek seçili dil ve örnek senaryoyu kullanır. Bkz. [ADR 0507](../adr/0507-builder-print-preview-ui.md). Şablon seçicisi etkin üretim yolunun desteklediği seçenekleri gösterir. Baskı bayrakları form sırasıyla listelenir ve ilgili alan denetimine açılır. Bkz. [ADR 0508](../adr/0508-builder-print-template-and-flags.md).
 
 ## 11. Bloklar
 

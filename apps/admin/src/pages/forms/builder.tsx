@@ -99,6 +99,9 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   const loadPrintPreview = useCallback<NonNullable<BuilderProps['loadPrintPreview']>>(
     (input, signal) => client.draftPrintPreview(id, input, signal), [client, id],
   )
+  const loadPrintTemplates = useCallback<NonNullable<BuilderProps['loadPrintTemplates']>>(
+    signal => collectPages((cursor, request) => client.draftPrintTemplates(id, cursor, request), signal), [client, id],
+  )
   if (state.kind === 'error' && !(state.error instanceof WrongformApiError)) return <EditorRecovery formId={id} error={state.error} />
   if (state.kind !== 'ready') return <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6">
     <a href={formDetailsPath(id)}>{t('builder.back')}</a>
@@ -116,7 +119,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   return <Builder title={form.title} backHref={formDetailsPath(id)} draft={draft} registry={registry} fields={fields} validators={validators} transport={transport}
     engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} canComment={canComment} locale={locale}
     blockLibrary={{ load: loadBlocks, ...(canSaveBlocks && { create: client.createBlock, updateVersion: client.updateBlockVersion }) }}
-    media={media} scenarioScope={scenarioScope} loadPrintPreview={loadPrintPreview}
+    media={media} scenarioScope={scenarioScope} loadPrintPreview={loadPrintPreview} loadPrintTemplates={loadPrintTemplates}
     {...(canEdit && (canListMembers || canListRoles) && { loadNotificationDirectory })}
     {...(canEdit && tenantPermissions.includes('datasets:manage') && { loadDatasets })}
     {...(canEdit && tenantPermissions.includes('ai:use') && { requestAiEdit })}

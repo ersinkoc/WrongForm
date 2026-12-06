@@ -1,11 +1,14 @@
 import { previewScenarios } from '@wrongform/builder-core'
-import type { FormPath, FormSchema, Op, PreviewScenario } from '@wrongform/builder-core'
+import type { FormPath, FormSchema, NodeId, Op, PreviewScenario } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button, Field, Input, Select, Switch, Textarea } from '@wrongform/ui'
 import { useState } from 'react'
 import { languageName } from '../language-name.js'
 import { printPaperStyle, RasterPrintPreview } from './raster-preview.js'
 import type { DraftPrintConnection } from './raster-preview.js'
+import { PrintTemplate } from './print-template.js'
+import type { LoadPrintTemplates } from './print-template.js'
+import { PrintItemFlags } from './print-item-flags.js'
 
 const dimensions = { A4: [210, 297], A5: [148, 210], Letter: [215.9, 279.4], Legal: [215.9, 355.6] } as const
 const papers = Object.keys(dimensions).map(paper => ({ value: paper, label: paper }))
@@ -27,13 +30,15 @@ function marginValue(source: string | undefined) {
   if (Number.isFinite(value) && value >= 0 && value <= 500) return value
 }
 
-export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, preview, t }: {
+export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, preview, loadTemplates, locate, t }: {
   readonly title: string
   readonly schema: FormSchema
   readonly interfaceLocale: string
   readonly canEdit: boolean
   readonly save: (ops: readonly Op[], label: string) => void
   readonly preview?: DraftPrintConnection
+  readonly loadTemplates?: LoadPrintTemplates
+  readonly locate?: (id: NodeId) => void
   readonly t: FormViewProps['t']
 }) {
   const { print, settings } = schema
@@ -86,6 +91,11 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, pre
     <aside aria-label={t('builder.printSettings')}
       className="grid min-w-0 gap-6 rounded-2xl border border-(--wf-color-border)/25 bg-(--wf-color-surface) p-4 sm:p-5">
       <h2 className="m-0 text-base font-semibold">{t('builder.printSettings')}</h2>
+      {loadTemplates && <PrintTemplate value={print.defaultTemplateId} disabled={!canEdit} load={loadTemplates} t={t}
+        change={id => {
+          if (id) commit(['print', 'defaultTemplateId'], id)
+          else if (canEdit) save([{ kind: 'form.unset', path: ['print', 'defaultTemplateId'] }], t('builder.applyPrintSettings'))
+        }} />}
       {scenarios.length > 0 && <Field label={t('builder.printSampleValues')}>{control => <Select triggerProps={control}
         value={scenarioName || 'defaults'} onValueChange={setScenario} options={[
           { value: 'defaults', label: t('builder.printFormDefaults') },
@@ -141,6 +151,7 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, pre
             onCheckedChange={value => commit(['print', key], value)} />}
         </Field>)}
       </div>
+      <PrintItemFlags schema={schema} language={language} {...(locate && { locate })} t={t} />
     </aside>
   </div>
 }

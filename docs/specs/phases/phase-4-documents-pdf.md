@@ -457,7 +457,7 @@ type Binding =
 
 ### P4-T05 — Builder Baskı görünümü
 - [ ] Durum
-- Bağımlılık: P4-T03, P4-T05a, P4-T05b, P4-T05c
+- Bağımlılık: P4-T03, P4-T05a, P4-T05b, P4-T05c, P4-T05d
 - Referans: §2.3, `04 §10`
 - Dosyalar: `packages/builder-react/src/print-view/*`
 - İş: Baskı sekmesi (örnek değerlerle A4 önizleme, sayfa görüntüleri), baskı ayarları paneli (kâğıt, yön, kenar boşlukları, header/footer, QR, boş alanlar), node baskı bayraklarının görsel geri bildirimi, varsayılan şablon seçimi.
@@ -486,6 +486,14 @@ type Binding =
 - Dosyalar: Builder Baskı sekmesi, admin istemcisi, SDK ve Chromium provaları
 - Kabul kriterleri: Kâğıt ayarı kaydedildikten sonra gerçek PNG sayfaları otomatik istenir. Son değişiklikten önceki yanıt önizlemeye uygulanmaz. Çok sayfalı çıktının sayfaları gezilebilir. Kullanıcı kendi kaydettiği örnek senaryoyu seçebilir. İlk sayfa ve yükleme durumu erişilebilir olur.
 - Doğrulama: Paketlenmiş editör, kaydedilen örnek senaryoyu ve güncel revizyonu gönderdi. Chromium önceki isteği iptal etti ve ikinci sayfayı çizdi. İki editör entegrasyon testi ve `pnpm verify --maxWorkers=2` ile 2154 genel test ve altı süre testi geçti.
+
+### P4-T05d — Varsayılan şablonu seç ve alan baskı kurallarını göster
+- [x] Durum
+- Bağımlılık: P4-T05a, P4-T05b
+- Referans: §2.3, `04 §10`, `07 §4.7`, ADR 0508
+- Dosyalar: Builder Baskı sekmesi, taslak şablon seçenekleri ucu, SDK ve editör testleri
+- Kabul kriterleri: Yalnız formun etkin üretim yoluyla desteklenen ve aynı kuruluşa ait şablonları seçilebilir. Otomatik varsayılana dönüş ilgili taslak anahtarını kaldırır. Özel baskı bayrakları form sırasıyla görünür ve seçilen düğüm editörde açılır.
+- Doğrulama: PostgreSQL formun ortak ve yerel otomatik şablonlarını iki sayfada verdi. Erişimi olmayan kullanıcı reddedildi. Chromium şablon seçimini, varsayılana dönüşü ve bayrakların form sırasını doğruladı. `pnpm verify --maxWorkers=2` ile 2155 genel test ve altı süre testi geçti.
 
 ### P4-T06 — Tasarlanmış şablon modeli ve HTML üretimi
 - [ ] Durum

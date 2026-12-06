@@ -48,6 +48,7 @@ export { createSubmissionAssigneesRoute } from './services/submissions/assignees
 export { createSubmissionDetailRoute } from './services/submissions/detail.js'
 export { loadDocumentPrintModel } from './services/documents/print-model.js'
 export { createDocumentDraftPreviewRoute } from './services/documents/draft-preview.js'
+export { createDocumentDraftTemplateOptionsRoute } from './services/documents/draft-template-options.js'
 export { createDocumentReadRoutes } from './services/documents/read-routes.js'
 export { createDocumentRenderRoutes } from './services/documents/render-routes.js'
 export { createDocumentVerifyRoutes } from './services/documents/verify.js'

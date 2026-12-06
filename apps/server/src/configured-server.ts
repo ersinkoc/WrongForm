@@ -27,6 +27,7 @@ import { createFileAccessRoutes } from './services/files/file-access-routes.js'
 import { registerResponseExportNotice } from './services/exports/ready-notice.js'
 import { createResponseExportRoutes } from './services/exports/export-routes.js'
 import { createDocumentDraftPreviewRoute } from './services/documents/draft-preview.js'
+import { createDocumentDraftTemplateOptionsRoute } from './services/documents/draft-template-options.js'
 import { createDocumentReadRoutes } from './services/documents/read-routes.js'
 import { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
 import { createDocumentRenderRoutes } from './services/documents/render-routes.js'
@@ -421,7 +422,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           }),
           ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createAiPriceRoutes(database, kernel), ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
-          createDocumentDraftPreviewRoute(kernel),
+          createDocumentDraftPreviewRoute(kernel), createDocumentDraftTemplateOptionsRoute(kernel),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }),

@@ -95,6 +95,11 @@ export const draftPrintPreviewResult = v.strictObject({
 })
 export type DraftPrintPreview = v.infer<typeof draftPrintPreviewResult>
 export type DraftPrintPreviewInput = v.infer<typeof draftPrintPreviewInput>
+
+export const documentTemplateIdSchema = v.string().regex(/^dt_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const draftPrintTemplate = v.strictObject({ id: documentTemplateIdSchema, name: v.string().min(1) })
+export const draftPrintTemplatesPage = v.strictObject({ items: v.array(draftPrintTemplate), nextCursor: v.string().nullable() })
+export type DraftPrintTemplate = v.infer<typeof draftPrintTemplate>
 export type SubmissionQueryField = v.infer<typeof submissionQueryFieldSchema>
 export type SubmissionsPage = v.infer<typeof submissionsPageSchema>
 export type SubmissionDetail = v.infer<typeof submissionDetailSchema>

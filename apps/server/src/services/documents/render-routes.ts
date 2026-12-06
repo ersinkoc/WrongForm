@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { documentRenderAcceptedSchema, documentRenderStatusSchema, responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
+import { documentRenderAcceptedSchema, documentRenderStatusSchema, documentTemplateIdSchema, responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
 import { newId, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -9,9 +9,8 @@ import { withFormScope } from '../forms/form-access.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { requireDocumentSource, resolveDocumentProvider } from './render-jobs.js'
 
-const templateIdSchema = v.string().regex(/^dt_[0-9A-HJKMNP-TV-Z]{26}$/u)
-const renderInput = v.strictObject({ templateId: templateIdSchema.exactOptional() })
-const selectedTemplate = v.strictObject({ id: templateIdSchema, kind: v.enum(['auto', 'designed', 'overlay']), version: v.number().int().positive() })
+const renderInput = v.strictObject({ templateId: documentTemplateIdSchema.exactOptional() })
+const selectedTemplate = v.strictObject({ id: documentTemplateIdSchema, kind: v.enum(['auto', 'designed', 'overlay']), version: v.number().int().positive() })
 const renderStatus = documentRenderStatusSchema.extend({ submissionId: submissionIdSchema })
 
 async function chooseTemplate(tx: SqlExecutor, tenantId: string, formId: string, preferred: string | null, formLocale: string | null) {

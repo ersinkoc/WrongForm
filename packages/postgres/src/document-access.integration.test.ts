@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createDocumentDraftPreviewRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
+import { createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
   createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentRenderWorker, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -333,7 +333,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
           resolvePermissions: authorization.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }), ...createDocumentRenderRoutes({ kernel, storageAvailable: true }),
-          ...createDocumentVerifyRoutes(database), createDocumentDraftPreviewRoute(kernel)] })
+          ...createDocumentVerifyRoutes(database), createDocumentDraftPreviewRoute(kernel), createDocumentDraftTemplateOptionsRoute(kernel)] })
       const collection = `/api/v1/submissions/${submissionId}/documents`
       const get = (path: string) => app.fetch(new Request(new URL(path, publicUrl), { headers: { cookie } }))
       const readStatus = async (path: string) => v.object({ status: v.string() }).parse(await (await get(path)).json()).status
@@ -479,6 +479,30 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       expect(previewInput.html).toContain('Örnek (tr) Örnek değer')
       expect(previewInput.html).not.toContain('Gizli taslak')
       expect(await counts()).toEqual(before)
+
+      const sharedTemplate = newId('dt')
+      const designedTemplate = newId('dt')
+      await database.withTenant(tenantId, async tx => {
+        await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
+          VALUES ($1,$2,NULL,'Shared auto layout','auto',1), ($3,$2,$4,'Unimplemented layout','designed',1)`,
+        [sharedTemplate, tenantId, designedTemplate, formId])
+        await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
+          VALUES ($1,$2,1,'{}'), ($1,$3,1,'{}')`, [tenantId, sharedTemplate, designedTemplate])
+      })
+      const templatesPath = `/api/v1/forms/${formId}/draft/print-templates`
+      const firstOptions = await get(templatesPath + '?limit=1')
+      expect(firstOptions.status).toBe(200)
+      const list = v.strictObject({ items: v.array(v.strictObject({ id: v.string(), name: v.string() })), nextCursor: v.string().nullable() })
+      const firstOption = list.parse(await firstOptions.json())
+      expect(firstOption.items).toHaveLength(1)
+      expect(firstOption.nextCursor).toBeTruthy()
+      const secondOption = list.parse(await (await get(templatesPath + '?limit=1&cursor=' + firstOption.nextCursor)).json())
+      expect([...firstOption.items, ...secondOption.items]).toEqual(expect.arrayContaining([
+        { id: sharedTemplate, name: 'Shared auto layout' }, { id: `dt_${formId.slice(4)}`, name: 'Otomatik PDF' },
+      ]))
+      expect(secondOption.nextCursor).toBeNull()
+      await grantRole(['submissions:read'])
+      expect((await get(templatesPath)).status).toBe(403)
     } finally { await stop?.(); await queue.close(); await realKernel.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })
