@@ -198,7 +198,7 @@ type Binding =
 - AcroForm: Alan adı, tür, salt okunur durum ve seçenekler `pdf-lib` ile okunur. Normalleştirilmiş ad ve Levenshtein uzaklığı tek bir eşleme önerisi üretebilir. Kullanıcı onaylar ve doldurma sonrası `flatten` uygulanır. Bkz. [ADR 0534](../../adr/0534-pdf-overlay-acroform-field-suggestions.md).
 - Elle çizim: Metin, vektör işaret, oranı korunan yerel PNG/JPEG görseli ve boşluk çevrili QR, yerleşim sırasıyla sayfa üzerinde basılır. Bkz. [ADR 0539](../../adr/0539-pdf-overlay-manual-drawing.md).
 - AcroForm doldurma: Eşlenmiş metin, onay kutusu ve seçim alanları önce tür ve izin açısından doğrulanır. Eşlenmiş boş değer temizlenir. Alan görünümleri güncellenir, sonra sayfa çizimine düzleştirilir. Bkz. [ADR 0538](../../adr/0538-pdf-acroform-fill-and-flatten.md).
-- Birleşik çıktı: Saklanan sayfa ölçüleri kaynak PDF ile karşılaştırılır. AcroForm sayfa çizimine işlendiğinde elle yerleşimler aynı basılabilir kapsamdan belge sırasıyla uygulanır. Kutucuklu metinde gömülü glifin gerçek sınırları kullanılır. Bkz. [ADR 0541](../../adr/0541-pdf-overlay-binary-output.md).
+- Birleşik çıktı: Saklanan sayfa ölçüleri kaynak PDF ile karşılaştırılır. AcroForm sayfa çizimine işlendiğinde elle yerleşimler aynı basılabilir kapsamdan belge sırasıyla uygulanır. Kutucuklu metinde gömülü glifin gerçek sınırları kullanılır. Bkz. [ADR 0541](../../adr/0541-pdf-overlay-binary-output.md). Belge işçisi seçilen sürümü aynı formun özel kaynağı ve basılabilir yanıt kapsamıyla üretir. Bkz. [ADR 0554](../../adr/0554-overlay-document-jobs.md).
 - Eklenti kaydı: Kaynak inceleme, doğrulanmış varlık planı ve ikili PDF üretimi sunucu SDK'sındaki `pdfOverlays` katkısıyla çağrılır. Bkz. [ADR 0542](../../adr/0542-pdf-overlay-provider-registration.md). Kaynak denetimi tanımı PDF'in görünür sayfaları ve yazılabilir alanlarıyla karşılaştırır. Bkz. [ADR 0552](../../adr/0552-overlay-template-source-validation.md).
 - Özel kaynak: PDF aynı formun özel deposuna kabul edilir. Yönetici kaynak durumunu görür. Sayfa ve AcroForm bilgisi yalnız temiz ve özeti eşleşen kaynaktan çıkarılır. Bkz. [ADR 0544](../../adr/0544-private-pdf-overlay-source-files.md). Yerleşim şablonu aynı formun doğrulanmış kaynağıyla sürümlenir. Bkz. [ADR 0553](../../adr/0553-versioned-overlay-templates.md).
 - Önizleme geometrisi: Yalnız seçilen kaynak sayfa, görünür alanı ve fiziksel birimiyle yeni PDF sayfasına aktarılır. Böylece raster ile yerleşim koordinatları aynı ölçüde kalır. Bkz. [ADR 0546](../../adr/0546-overlay-preview-normalization.md).
@@ -763,7 +763,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08n1, P4-T08n2
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g, P4-T08h, P4-T08i, P4-T08j, P4-T08k, P4-T08l1, P4-T08l2, P4-T08m1, P4-T08m2, P4-T08m3, P4-T08n1, P4-T08n2, P4-T08n3
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -913,7 +913,15 @@ type Binding =
 - Kabul kriterleri: Aynı formun temiz PDF kaynağı ve geçerli tanımıyla sürüm oluşturulur. Geometri, kapsam, özet veya bağ uyuşmazlığı sürüm yazmaz. Güncelleme ve arşiv önceki ETag'i ister. İstek tekrarı ilk yayını tekilleştirir. Mevcut tasarlanmış şablon akışı aynı şekilde açılır.
 - Doğrulama: Üç PostgreSQL testi özel kaynak ve PDF şablon uçlarını doğruladı. Yanlış form, farklı kuruluş, hatalı geometri, AcroForm bağı, karantina ve özet uyuşmazlığı sürüm yazmadı. ETag ve önceki tasarlanmış şablon akışı geçti. 2230 genel test ve altı süre testi geçti.
 
-### P4-T09 — PDF/A
+### P4-T08n3 — Seçilen yerleşim sürümünü belge işinde üret
+- [x] Durum
+- Bağımlılık: P4-T06k, P4-T08n1, P4-T10b
+- Referans: §2.5, §2.7–2.8, `07 §4.7`, ADR 0554
+- Dosyalar: PDF belge işçisi, ikili baskı hazırlığı, standart dağıtım, PostgreSQL testi
+- Kabul kriterleri: İş, aynı forma ait yerleşimin kuyruğa yazılan sürümünü kullanır. Kaynağın kapsamı ve özeti baskı öncesinde doğrulanır. Çıktı seçilebilir metin ve istenirse doğrulama QR'ı taşır. Saklama, imzalı bağlantı ve özet doğrulaması mevcut belge akışından geçer.
+- Doğrulama: Dört PostgreSQL testi geçti. Gerçek ikili çıktı kuyruğa yazılan ilk sürümden Türkçe seçilebilir metin ve rasterda QR üretti. Gizli alan basılmadı. Açık doğrulama özeti eşleşti, kaynak baytları korundu ve özet değişikliği üretimi reddetti. 2230 genel test ve altı süre testi geçti.
+
+### P4-T09
 - [x] Durum
 - Bağımlılık: P4-T02, P4-T09a, P4-T09b, P4-T09c
 - Referans: §2.6

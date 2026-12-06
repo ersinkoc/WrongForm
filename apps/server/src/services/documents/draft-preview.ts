@@ -89,7 +89,9 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
         if (!layout) throw new WfError('plugin.unavailable', 'The PDF designer is unavailable')
         template = { kind: 'designed' as const, layout, definition, plan: layout.plan(definition) }
       } else if (schema.print.defaultTemplateId) {
-        template = await readDocumentTemplate(tx, kernel, scope.tenantId, formId, schema.print.defaultTemplateId)
+        const current = await readDocumentTemplate(tx, kernel, scope.tenantId, formId, schema.print.defaultTemplateId)
+        if (current.kind === 'overlay') throw new WfError('plugin.unavailable', 'The source PDF preview is unavailable in this view')
+        template = current
       }
       if (submissionId && template?.kind === 'designed') {
         const authorized = responseScope ?? await requireDocumentSource(tx, scope, submissionId, false)

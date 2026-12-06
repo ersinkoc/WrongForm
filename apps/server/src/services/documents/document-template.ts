@@ -3,6 +3,7 @@ import { documentTemplateIdSchema } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { resolvePdfOverlay } from './overlay-source.js'
 
 const storedTemplate = v.strictObject({
   id: documentTemplateIdSchema, kind: v.enum(['auto', 'designed', 'overlay']),
@@ -24,7 +25,7 @@ export async function readDocumentTemplate(tx: SqlExecutor, kernel: TemplateKern
     SELECT t.id, t.kind, v.version, v.definition FROM core.document_templates t
     JOIN core.document_template_versions v ON v.tenant_id = t.tenant_id AND v.template_id = t.id
       AND v.version = COALESCE($4::integer, t.current_version)
-    WHERE t.tenant_id = $1 AND t.id = $2 AND (t.form_id IS NULL OR t.form_id = $3)
+    WHERE t.tenant_id = $1 AND t.id = $2 AND (t.form_id = $3 OR (t.form_id IS NULL AND t.kind <> 'overlay'))
   `, [tenantId, id, formId, version ?? null])
   if (!stored) throw new WfError('documents.not_found', 'The document template version was not found')
   const template = storedTemplate.parse(stored)
@@ -37,7 +38,10 @@ export async function readDocumentTemplate(tx: SqlExecutor, kernel: TemplateKern
       const plan = layout.plan(template.definition)
       return { id: template.id, version: template.version, kind: 'designed' as const, definition: template.definition, layout, plan }
     }
-    default:
-      throw new WfError('validation.document_template', 'This template requires a different document renderer')
+    case 'overlay': {
+      const overlay = await resolvePdfOverlay(tx, kernel, tenantId)
+      const plan = overlay.plan(template.definition)
+      return { id: template.id, version: template.version, kind: 'overlay' as const, definition: template.definition, overlay, plan }
+    }
   }
 }

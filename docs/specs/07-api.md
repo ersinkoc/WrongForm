@@ -573,6 +573,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `POST /api/public/v1/verify/:verifyCode/check` | — | `{ sha256 }` → `{ matches, status }` |
 | `GET /api/public/v1/verify/:verifyCode/logo?exp=…&sig=…` | 5 dk imza | Aynı formun atanmış temasındaki temiz logo |
 
+Yerleşim işi, form kapsamındaki sürümü ve özel kaynak PDF'ini kullanır. Doğrulama ve özel indirme diğer belge türleriyle aynı uçlarda sunulur. Bkz. [ADR 0554](../adr/0554-overlay-document-jobs.md).
+
 `kind` varsayılanı `designed` olan listeyi ve ilk yayını seçer. `overlay` liste ve yayın için `formId`, formda `forms:read` ve `documents:manage` erişimi ister. Yerleşim sürümü yalnız aynı formun temiz, özeti doğrulanmış PDF kaynağıyla yayımlanır. Kaynağın sayfa ölçüleri ve AcroForm bağları sağlayıcı tarafından denetlenir. Tür ilk yayından sonra sabittir. Arşiv ve sürüm geçişleri güncel ETag'i kullanır. Bkz. [ADR 0553](../adr/0553-versioned-overlay-templates.md).
 
 Tasarım şablonu yayımlanırken etkin yerleşim eklentisinin tanım şeması uygulanır. Form bağlı kayıtta çalışma alanındaki belge yönetim izni, kuruluş geneli kayıtta kuruluş yetkisi gerekir. Geçersiz ETag güncel sürümü değiştirmez. Yayımlanmış önceki sürümler saklanır. Bkz. [ADR 0520](../adr/0520-designed-template-publication.md).

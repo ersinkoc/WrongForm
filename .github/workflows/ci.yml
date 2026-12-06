@@ -49,6 +49,10 @@ jobs:
       - uses: ./.github/actions/setup-workspace
       - run: pnpm exec playwright install --with-deps chromium
       - run: docker compose -f docker-compose.dev.yml up -d --wait postgres
+      - name: Install PDF worker fonts and inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-mono poppler-utils
       - run: pnpm test:db --maxWorkers=2
       - run: pnpm test:runtime-lighthouse
 

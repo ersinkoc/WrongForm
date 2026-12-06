@@ -29,9 +29,9 @@ export async function resolvePdfOverlay(tx: SqlExecutor, kernel: Pick<WrongformK
   return entry
 }
 
-export async function readPdfSourceRecord(tx: SqlExecutor, tenantId: string, formId: string, fileId: string) {
+export async function readPdfSourceRecord(tx: SqlExecutor, tenantId: string, formId: string, fileId: string, lock = false) {
   const [file] = await tx.query(`SELECT id AS "fileId", adapter, storage_key AS "storageKey", name, mime, size::float8 AS size, sha256, status
-    FROM core.files WHERE ${overlaySourceFilter} AND id = $3`, [tenantId, formId, fileId])
+    FROM core.files WHERE ${overlaySourceFilter} AND id = $3 ${lock ? 'FOR SHARE' : ''}`, [tenantId, formId, fileId])
   if (!file) throw new WfError('documents.not_found', 'The PDF source was not found')
   return storedSource.parse(file)
 }

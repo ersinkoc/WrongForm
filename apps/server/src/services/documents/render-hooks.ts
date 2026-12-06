@@ -14,7 +14,7 @@ interface DocumentHookScope {
   readonly requestId: string
 }
 
-export async function prepareDocumentModel(hooks: WrongformKernel['hooks'], model: PrintModel, template: { readonly id: string; readonly version: number; readonly kind?: 'auto' | 'designed' },
+export async function prepareDocumentModel(hooks: WrongformKernel['hooks'], model: PrintModel, template: { readonly id: string; readonly version: number; readonly kind?: 'auto' | 'designed' | 'overlay' },
   scope: DocumentHookScope) {
   const { id, number, status, createdAt } = model.submission
   const original = { options: model.options }

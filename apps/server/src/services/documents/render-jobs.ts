@@ -15,6 +15,8 @@ import { currentTenantPermissions } from '../tenancy/tenant-management.js'
 import { buildAutomaticPrintInput, resolveDocumentDisplayBlocks, selectDocumentPrintContent } from './automatic-print.js'
 import { buildDesignedPrintInput } from './designed-print.js'
 import { readDocumentTemplate } from './document-template.js'
+import { renderOverlayDocument } from './overlay-print.js'
+import { readPdfSourceRecord } from './overlay-source.js'
 import { archiveAutomaticPdf } from './pdfa.js'
 import { loadDocumentAssets, loadDocumentHeaderLogo, readDocumentImages, readDocumentLogo, readPublishedDocumentImages } from './print-assets.js'
 import { loadDocumentPrintSource } from './print-model.js'
@@ -103,22 +105,25 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
           if (!row) return
           const record = requestRow.parse(row)
           const scope = await workerScope(database, tx, job, record)
-          const provider = await resolveDocumentProvider(tx, kernel, tenantId)
-          if (!provider || !storage) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
+          if (!storage) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
           const source = await loadDocumentPrintSource(tx, kernel, { ...record, tenantId })
           const selection = selectDocumentPrintContent(source.model, source.fieldDefinitions)
           const images = await readDocumentImages(tx, tenantId, record.submissionId, selection)
           const template = await readDocumentTemplate(tx, kernel, tenantId, source.publication.formId, record.templateId, record.templateVersion)
-          const plannedVerification = template.kind === 'designed' ? template.plan.verification : source.model.schema.print.showQr
+          const overlayFile = template.kind === 'overlay' ? await readPdfSourceRecord(tx, tenantId, source.publication.formId, template.plan.baseFileId) : undefined
+          const provider = template.kind === 'overlay' ? undefined : await resolveDocumentProvider(tx, kernel, tenantId)
+          if (!overlayFile && !provider) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
+          const plannedVerification = template.kind === 'auto' ? source.model.schema.print.showQr : template.plan.verification
           const verificationOrigin = plannedVerification ? await resolveInstallationPublicUrl(tx, baseUrl) : undefined
           const enabled = template.kind === 'designed' ? [...(await effectivePluginInstallations(tx, tenantId))]
             .flatMap(([id, installed]) => kernel.isCurrentPlugin?.(id, installed.candidate) ? [id] : []) : []
-          const brandHeader = template.kind === 'designed' ? template.plan.tenantLogo : source.model.schema.print.header === undefined
+          const brandHeader = template.kind === 'designed' ? template.plan.tenantLogo
+            : template.kind === 'auto' && source.model.schema.print.header === undefined
           const logo = brandHeader ? await readDocumentLogo(tx, tenantId, source.publication.formId) : undefined
-          return { record, scope, provider, selection, images, verificationOrigin, template, enabled, logo, source }
+          return { record, scope, provider, selection, images, verificationOrigin, template, overlayFile, enabled, logo, source }
         })
         if (!prepared || !storage) return
-        const { record, scope, provider, selection, images, verificationOrigin, template, enabled, logo, source } = prepared
+        const { record, scope, provider, selection, images, verificationOrigin, template, overlayFile, enabled, logo, source } = prepared
         const { model, fieldDefinitions, publication } = source
         const verification = verificationOrigin ? createDocumentVerificationCode() : undefined
         const verificationUrl = verification ? new URL('/v/' + verification, verificationOrigin).href : undefined
@@ -126,6 +131,13 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
           const { submissionId, templateId, templateVersion, fileId } = record
           const updated = await prepareDocumentModel(kernel.hooks, model, { id: templateId, version: templateVersion, kind: template.kind }, scope)
           signal.throwIfAborted()
+          const output = { id: documentId, submissionId, templateId, templateVersion, fileId }
+          if (template.kind === 'overlay') {
+            if (!overlayFile) throw new WfError('documents.not_found', 'The PDF source was not found')
+            const result = await renderOverlayDocument(template, updated, source, selection, overlayFile, images, storage, signal, verificationUrl)
+            return finalizeDocumentBytes(kernel.hooks, result, output, scope)
+          }
+          if (!provider) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
           const displayBlocks = template.kind === 'auto' ? resolveDocumentDisplayBlocks(updated, selection, fieldDefinitions) : undefined
           const mediaIds = template.kind === 'designed' ? template.plan.publishedFileIds
             : [...(displayBlocks?.values() ?? [])].flatMap(block => block.kind === 'image' ? [block.fileId] : [])
@@ -150,7 +162,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
           const archive = archival ? await archiveAutomaticPdf(rendered, await readFile(new URL('./assets/sRGB.icc', import.meta.url)), {
             createdAt: new Date(model.submission.createdAt), signal,
           }) : rendered
-          return finalizeDocumentBytes(kernel.hooks, archive, { id: documentId, submissionId, templateId, templateVersion, fileId }, scope, archival)
+          return finalizeDocumentBytes(kernel.hooks, archive, output, scope, archival)
         })
         signal.throwIfAborted()
         await outbox.transaction({ tenantId, requestId: documentId, actor: scope.actor, now: new Date() }, async tx => {
@@ -158,6 +170,12 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl }
             [tenantId, documentId, 'queued'])
           if (!active) return
           await workerScope(database, tx, job, record)
+          if (overlayFile) {
+            const current = await readPdfSourceRecord(tx, tenantId, publication.formId, overlayFile.fileId, true)
+            if (current.status !== 'clean' || current.sha256 !== overlayFile.sha256) {
+              throw new WfError('conflict.stale', 'The PDF source has changed')
+            }
+          }
           await publishDocumentOutput(tx, storage, { ...record, tenantId, documentId, ...(verification && { verifyCode: verification }) }, bytes, signal)
           await tx.query("UPDATE core.document_render_jobs SET status = 'ready', completed_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2",
             [tenantId, documentId])

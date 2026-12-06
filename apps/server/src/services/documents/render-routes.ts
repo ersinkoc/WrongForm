@@ -44,8 +44,11 @@ export function createDocumentRenderRoutes({ kernel, storageAvailable }: {
       const source = await requireDocumentSource(tx, scope, id, true)
       return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'document.create' }, request.headers.get('idempotency-key'),
         [id, input.templateId ?? null], documentRenderAcceptedSchema, async () => {
-          if (!storageAvailable || !await resolveDocumentProvider(tx, kernel, tenantId)) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
+          if (!storageAvailable) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
           const template = await chooseTemplate(tx, kernel, tenantId, source.formId, input.templateId ?? source.defaultTemplateId, source.formLocale)
+          if (template.kind !== 'overlay' && !await resolveDocumentProvider(tx, kernel, tenantId)) {
+            throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
+          }
           const pdfa = template.kind === 'auto' && (source.templatePdfa ?? source.tenantPdfa)
           const documentId = newId('doc')
           const fileId = newId('fil')

@@ -14,7 +14,10 @@ COPY --from=build /output/ ./
 COPY --from=build /workspace/apps/admin/dist ./admin
 COPY --from=build /workspace/apps/runtime/dist ./runtime
 COPY LICENSE ./LICENSE
-RUN chmod 0755 node_modules/@wrongform/cli/dist/cli.js \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-mono \
+    && rm -rf /var/lib/apt/lists/* \
+    && chmod 0755 node_modules/@wrongform/cli/dist/cli.js \
     && ln -s /opt/wrongform/node_modules/@wrongform/cli/dist/cli.js /usr/local/bin/wrongform \
     && install -d -o node -g node -m 0700 /var/lib/wrongform /var/lib/wrongform-postgres /var/lib/wrongform-files
 USER node
