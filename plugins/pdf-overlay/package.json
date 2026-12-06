@@ -13,10 +13,11 @@
     "./fonts": { "types": "./dist/fonts.d.ts", "import": "./dist/fonts.js" },
     "./acroform": { "types": "./dist/acroform.d.ts", "import": "./dist/acroform.js" },
     "./text": { "types": "./dist/text.d.ts", "import": "./dist/text.js" },
-    "./bindings": { "types": "./dist/bindings.d.ts", "import": "./dist/bindings.js" }
+    "./bindings": { "types": "./dist/bindings.d.ts", "import": "./dist/bindings.js" },
+    "./acroform-fill": { "types": "./dist/acroform-fill.d.ts", "import": "./dist/acroform-fill.js" }
   },
   "scripts": {
-    "build": "tsup src/model.ts src/source.ts src/canvas.ts src/box-text.ts src/fonts.ts src/acroform.ts src/text.ts src/bindings.ts --format esm --dts --clean",
+    "build": "tsup src/model.ts src/source.ts src/canvas.ts src/box-text.ts src/fonts.ts src/acroform.ts src/text.ts src/bindings.ts src/acroform-fill.ts --format esm --dts --clean",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },

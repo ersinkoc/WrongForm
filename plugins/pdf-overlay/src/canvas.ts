@@ -19,6 +19,7 @@ export function overlayPoint({ x, y, width, height, rotation, unit }: OverlaySou
 }
 
 export async function createOverlayCanvas(source: Awaited<ReturnType<typeof openOverlayPdf>>) {
+  await source.document.flush()
   const document = await PDFDocument.create({ updateMetadata: false })
   const pages: OverlayCanvasPage[] = []
   for (const geometry of source.pages) {

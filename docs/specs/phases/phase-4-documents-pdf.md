@@ -193,6 +193,7 @@ type Binding =
 - Metin sığdırma: Küçültme açık satırları korur, satırlama sözcükleri bölebilir, kırpma yazı boyutunu korur. Metin her modda yerleşim alanıyla kırpılır. Bkz. [ADR 0535](../../adr/0535-pdf-overlay-text-fit.md).
 - Bağ çözümleme: Alan biçimi, kesin eşitliğe bağlı işaret, görsel alan anahtarı ve WFX/QR sonucu basılabilir kapsamdan çözülür. WFX bütün belgede tek bütçe kullanır. Görsel baytları ve doğrulama adresi belge işçisinden gelir. Bkz. [ADR 0536](../../adr/0536-pdf-overlay-bindings.md).
 - AcroForm: Alan adı, tür, salt okunur durum ve seçenekler `pdf-lib` ile okunur. Normalleştirilmiş ad ve Levenshtein uzaklığı tek bir eşleme önerisi üretebilir. Kullanıcı onaylar ve doldurma sonrası `flatten` uygulanır. Bkz. [ADR 0534](../../adr/0534-pdf-overlay-acroform-field-suggestions.md).
+- AcroForm doldurma: Eşlenmiş metin, onay kutusu ve seçim alanları önce tür ve izin açısından doğrulanır. Eşlenmiş boş değer temizlenir. Alan görünümleri güncellenir, sonra sayfa çizimine düzleştirilir. Bkz. [ADR 0538](../../adr/0538-pdf-acroform-fill-and-flatten.md).
 - Yazı tipi gömme: Çağıranın sağladığı Noto verisi `pdf-lib` ve `@pdf-lib/fontkit` ile alt küme olarak gömülür. Yazı tipi karakteri kapsamıyorsa çıktı başarıyla tamamlanmış sayılmaz. Bkz. [ADR 0533](../../adr/0533-pdf-overlay-unicode-fonts.md).
 
 ### 2.6 PDF/A
@@ -742,7 +743,7 @@ type Binding =
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f
+- Bağımlılık: P4-T02, P4-T08a, P4-T08b, P4-T08c, P4-T08d, P4-T08e, P4-T08f, P4-T08g
 - Referans: §2.5
 - Dosyalar: `plugins/pdf-overlay/src/{model,fill,acroform,fonts}.ts`, `plugins/pdf-overlay/src/builder/*`
 - İş: yükleme ve doğrulama, rasterize, yerleşim editörü, kutucuklu alan modu, AcroForm keşfi ve eşleme önerisi, doldurma ve düzleştirme, font gömme.
@@ -795,6 +796,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-overlay/src/bindings.ts`, odaklı testler
 - Kabul kriterleri: Alanın yerel metni, seçilen biçim, WFX, koşullu işaret, görsel anahtarı ve doğrulama QR'ı yalnız basılabilir kapsamdan çözülür. Boş, uygunsuz ve bütçeyi aşan sonuçlar güvenli biçimde ele alınır.
 - Doğrulama: Dört odaklı test yerel alan biçimini, WFX değerlendirme bütçesini, kesin eşitliği ve QR ile görsel bağlarını doğruladı. Birleşik doğrulamada 23 odaklı ve görsel test, 2202 genel test ve altı süre testi geçti.
+
+### P4-T08g — AcroForm eşlemesini doldur ve sayfaya düzleştir
+- [x] Durum
+- Bağımlılık: P4-T08c, P4-T08d, P4-T08f
+- Referans: §2.5, ADR 0538
+- Dosyalar: `plugins/pdf-overlay/src/acroform-fill.ts`, testler
+- Kabul kriterleri: Eşlenmiş metin, onay ve seçim PDF alanlarında görünür. Düzleştirmeden sonra metin seçilebilir. Geçersiz bir eşleme önceki alanları değiştirmeden reddedilir.
+- Doğrulama: 27 odaklı ve görsel test geçti. Düzleştirilmiş ve taşınmış sayfadan Türkçe metin çıkarıldı. Genel doğrulamada 2205 test ve altı süre testi geçti.
 
 ### P4-T09 — PDF/A
 - [ ] Durum
