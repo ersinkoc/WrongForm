@@ -605,7 +605,7 @@ type Binding =
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
-- Bağımlılık: P4-T06, P4-T07c
+- Bağımlılık: P4-T06, P4-T07d
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
 - İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
@@ -634,6 +634,14 @@ type Binding =
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`, yönetim girişleri ve SDK
 - Kabul kriterleri: Belge yönetim yetkisi olan kullanıcı formdan tasarımcısını açar. Başlangıç şablonu, kâğıt ve temel blok düzeni çalışır. Tasarım gerçek sayfa önizlemesiyle doğrulanabilir ve ilk ya da sonraki sürüm olarak yayımlanabilir.
 - Doğrulama: Demo kurulumunda gerçek Chromium önizlemesi canvas üzerinde çizildi. İlk sürüm yayımlandı, yenileme sonrası aynı şablon açıldı ve Baskı sekmesinden tasarımcı bağlantısı doğrulandı. Masaüstü ve 390 piksel mobil tarayıcı provaları, eklenti uygunluk denetimi, 2174 genel test ve altı süre testi geçti.
+
+### P4-T07d — PDF bloklarını seç, grupla ve sürükleyerek sırala
+- [x] Durum
+- Bağımlılık: P4-T07c
+- Referans: §2.4, ADR 0523
+- Dosyalar: `plugins/pdf-designer/src/builder/*`, blok düzeni ve sürükleme provaları
+- Kabul kriterleri: Standart blokların tümü palette vardır. Aynı grup fare veya klavyeyle sıralanabilir. Üstbilgi, altbilgi, koşul, tekrar ve sütun blokları kendi gruplarında düzenlenir. Sıralama sırasında blok özellikleri korunur.
+- Doğrulama: Demo tarayıcısında fare sürüklemesi ve klavye taşıması belge dizisini değiştirdi. İkinci sütuna eklenen metin yayımlanan sürümde korundu. Beş odaklı test, eklenti uygunluk denetimi, 2176 genel test ve altı süre testi geçti.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

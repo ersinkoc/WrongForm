@@ -1230,6 +1230,9 @@ importers:
 
   plugins/pdf-designer:
     dependencies:
+      '@oxog/dragkit':
+        specifier: file:../../tooling/vendor/oxog-dragkit-1.0.3.tgz
+        version: file:tooling/vendor/oxog-dragkit-1.0.3.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
