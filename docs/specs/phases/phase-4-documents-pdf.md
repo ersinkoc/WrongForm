@@ -143,7 +143,7 @@ interface PdfElementDef {
 }
 ```
 
-**Tasarımcı arayüzü:** A4 sayfa çerçevesi içinde blok editörü (dragkit ile sıralama ve sütunlara taşıma), sağda blok inspector'ı, alan yer tutucu seçici (şemadaki alanlar, `$submission` alanları), header/footer düzenleme alanları, canlı önizleme (örnek değerler veya gerçek bir submission seçilerek, renderer sidecar'dan PDF → `rasterize` ile görüntü).
+**Tasarımcı arayüzü:** Blok düzenleyicisi, seçili blok ayarları ve sayfa bantları tek çalışma alanındadır. Bloklar DragKit ile sıralanır ve sütunlara taşınır. Kullanıcı metne şema alanları ve gönderim bilgilerini yer tutucu olarak ekler. Gerçek sayfa önizlemesi geniş ekranda düzenleyicinin yanında, dar ekranda aynı sayfada bir bağlantıyla açılır. Örnek değer ya da kayıtlı yanıt kullanılarak renderer sidecar'dan PDF ve `rasterize` ile sayfa görüntüsü alınır.
 
 - Blok ayarları, seçilen blok türüne göre metin, alan, görsel, imza, tablo, QR ve koşul düzenleyicilerini gösterir. Tekrar grubundaki alanlar o satırdan seçilir. Görsel kütüphanesi yalnız formun ait olduğu çalışma alanındaki baskıya uygun PNG, JPEG ve WebP dosyalarını listeler. WFX girdileri ayrıştırılmadan uygulanmaz. Sütun düzeninde ve tablolarda genişlik değişince kalan genişlik diğer sütunlara orantılı dağıtılır. Bkz. [ADR 0524](../../adr/0524-pdf-block-inspectors.md).
 
@@ -152,6 +152,8 @@ interface PdfElementDef {
 - Sütun ayarları, dolu ve boş sütunları birlikte gösterir. Bir blok başka sütuna sürüklenebilir veya klavye ile hedef sütuna taşınabilir. Taşıma alt gruplarıyla tek düzenleme olarak uygulanır. Bkz. [ADR 0526](../../adr/0526-pdf-column-block-moves.md).
 
 - Kayıtlı yanıt ile önizleme, açık tasarımı aynı formdan seçilen yanıta uygular. Yanıtın yayımlandığı şema ve eklenti sürümleri kullanılır. Formu, yanıtı ve belgelerini okuma ve tasarımı yönetme izinleri birlikte denetlenir. Bkz. [ADR 0527](../../adr/0527-pdf-preview-submitted-response.md).
+
+- Kâğıt ayarları ilk açılışta boyut ve yön özeti olarak gösterilir. Tasarımcı provası form ayrıntısından başlayıp antetli A4 şablonunun yayınına ve gerçek raster sayfasına kadar etkileşimleri sayar. Bkz. [ADR 0529](../../adr/0529-pdf-designer-usable-print-workspace.md).
 
 ### 2.5 Mevcut PDF üzerine yerleştirme (`pdf-overlay`)
 
@@ -613,7 +615,7 @@ type Binding =
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
-- Bağımlılık: P4-T06, P4-T07f, P4-T07g, P4-T07h
+- Bağımlılık: P4-T06, P4-T07f, P4-T07g, P4-T07h, P4-T07i
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
 - İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
@@ -682,6 +684,14 @@ type Binding =
 - Dosyalar: `apps/server/src/services/documents/draft-preview.ts`, `apps/admin/src/pages/forms/documents/*`, ortak API şemaları, PostgreSQL testleri
 - Kabul kriterleri: Tasarımcı yetkili olduğu aynı formun yanıtını seçer. Gerçek önizleme basılabilir alanları ve uygun ekleri yayımlanmış form sürümünden alır. Başka formun yanıtı reddedilir. Yanıt, iş veya belge kaydı oluşturulmaz.
 - Doğrulama: İki PostgreSQL testinde gerekli izinler, başka formun reddi, temiz yanıt eki ve kayıtsız önizleme denetlendi. Canlı demoda oturumsuz gönderilen yanıt seçilince Chromium sayfası değişti ve seçim kaldırıldı. 2182 genel test ve altı süre testi geçti.
+
+### P4-T07i — İlk ekranda blokları düzenle ve antetli çıktı provası yap
+- [x] Durum
+- Bağımlılık: P4-T07f, P4-T07g
+- Referans: §2.4, ADR 0529
+- Dosyalar: `plugins/pdf-designer/src/builder/{layout-editor,block-row}.tsx`, tarayıcı kullanılabilirlik betiği
+- Kabul kriterleri: Bloklar ilk ekranda, kâğıt ayarı özet olarak görünür. Form ayrıntılarından başlanarak yayımlanan antetli A4 şablonu gerçek raster önizlemesiyle on dakikadan kısa sürede oluşturulur. Prova eylem sayısını ve süreyi kaydeder.
+- Doğrulama: `pnpm test:pdf-designer`, `WRONGFORM_DESIGNER_FORM_URL` ve `WRONGFORM_DESIGNER_AUTH_STATE` ile açılan deneme formunda 26 etkileşimde 2685 ms ölçtü ve bir A4 sayfası üretti. Mobilde 390 px genişlikte yatay taşma olmadı. 2182 genel test ve altı süre testi geçti.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

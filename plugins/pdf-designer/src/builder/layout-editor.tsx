@@ -147,30 +147,37 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
   }
 
   return <div className="grid gap-6">
-    <section className="grid gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5">
-      <h2 className="text-base font-semibold">{copy.paper}</h2>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={copy.format}>{props => <Select value={template.paper} triggerProps={props}
-          options={['A4', 'A5', 'Letter', 'Legal'].map(value => ({ value, label: value }))}
-          onValueChange={paper => {
-            if (paper === 'A4' || paper === 'A5' || paper === 'Letter' || paper === 'Legal') onChange({ ...template, paper })
-          }} />}</Field>
-        <Field label={copy.orientation}>{props => <Select value={template.orientation} triggerProps={props}
-          options={[{ value: 'portrait', label: copy.portrait }, { value: 'landscape', label: copy.landscape }]}
-          onValueChange={orientation => {
-            if (orientation === 'portrait' || orientation === 'landscape') onChange({ ...template, orientation })
-          }} />}</Field>
+    <details className="rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface)">
+      <summary className="cursor-pointer rounded-2xl px-5 py-3.5 text-sm font-semibold
+        focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--wf-color-primary)">
+        <span className="ms-1 inline-flex flex-wrap items-baseline gap-2">
+          {copy.paper}<span className="font-normal text-(--wf-color-muted)">{template.paper} · {copy[template.orientation]}</span>
+        </span>
+      </summary>
+      <div className="grid gap-4 border-t border-(--wf-color-border)/50 px-5 py-4">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={copy.format}>{props => <Select value={template.paper} triggerProps={props}
+            options={['A4', 'A5', 'Letter', 'Legal'].map(value => ({ value, label: value }))}
+            onValueChange={paper => {
+              if (paper === 'A4' || paper === 'A5' || paper === 'Letter' || paper === 'Legal') onChange({ ...template, paper })
+            }} />}</Field>
+          <Field label={copy.orientation}>{props => <Select value={template.orientation} triggerProps={props}
+            options={[{ value: 'portrait', label: copy.portrait }, { value: 'landscape', label: copy.landscape }]}
+            onValueChange={orientation => {
+              if (orientation === 'portrait' || orientation === 'landscape') onChange({ ...template, orientation })
+            }} />}</Field>
+        </div>
+        <fieldset className="grid grid-cols-2 gap-3 border-0 p-0 sm:grid-cols-4">
+          <legend className="mb-2 text-sm font-medium">{copy.margins}</legend>
+          {(['top', 'right', 'bottom', 'left'] as const).map(side => <Field label={copy[side]} key={side}>{props =>
+            <Input {...props} type="number" min={0} max={90} value={template.marginsMm[side]} onChange={event => {
+              const value = event.currentTarget.valueAsNumber
+              if (Number.isFinite(value) && value >= 0 && value <= 90) onChange({ ...template, marginsMm: { ...template.marginsMm, [side]: value } })
+            }} />}</Field>)}
+        </fieldset>
+        <Typography styles={template.styles} copy={inspector} change={styles => onChange({ ...template, styles })} />
       </div>
-      <fieldset className="grid grid-cols-2 gap-3 border-0 p-0 sm:grid-cols-4">
-        <legend className="mb-2 text-sm font-medium">{copy.margins}</legend>
-        {(['top', 'right', 'bottom', 'left'] as const).map(side => <Field label={copy[side]} key={side}>{props =>
-          <Input {...props} type="number" min={0} max={90} value={template.marginsMm[side]} onChange={event => {
-            const value = event.currentTarget.valueAsNumber
-            if (Number.isFinite(value) && value >= 0 && value <= 90) onChange({ ...template, marginsMm: { ...template.marginsMm, [side]: value } })
-          }} />}</Field>)}
-      </fieldset>
-      <Typography styles={template.styles} copy={inspector} change={styles => onChange({ ...template, styles })} />
-    </section>
+    </details>
     <section className="grid gap-3 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5">
       <h2 className="text-base font-semibold">{copy.blocks}</h2>
       <Tabs.Root value={region} onValueChange={value => {

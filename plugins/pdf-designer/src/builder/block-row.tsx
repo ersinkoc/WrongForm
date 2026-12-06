@@ -11,7 +11,9 @@ export function BlockRow({ id, label, detail, selected, drag, choose }: {
     data-[over=true]:border-indigo-500 data-[dragging=true]:opacity-60"
     data-selected={selected} data-dragging={isDragging} data-over={isOver && !isDragging}>
     <IconButton label={drag} {...listeners} data-pdf-drag={id} className="shrink-0 touch-none"><GripIcon width={16} height={16} /></IconButton>
-    <button type="button" className="grid min-w-0 flex-1 gap-0.5 rounded-lg px-2 py-2 text-start"
+    <button type="button" className="grid min-w-0 flex-1 cursor-pointer appearance-none gap-0.5 rounded-lg border-0
+      bg-transparent px-2 py-2 text-start text-inherit focus-visible:outline-2 focus-visible:outline-offset-0
+      focus-visible:outline-(--wf-color-primary)"
       aria-pressed={selected} onClick={choose}>
       <span className="truncate text-sm font-semibold">{label}</span>
       {detail && <span className="truncate text-xs text-(--wf-color-muted)">{detail}</span>}
