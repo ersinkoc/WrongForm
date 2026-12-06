@@ -49,6 +49,10 @@ test('starts with delivery off and saves receipt routing and deduplicated team r
     await expect.element(receipt).not.toBeChecked()
     await expect.element(save).toBeDisabled()
     await receipt.click()
+    const pdf = page.getByRole('checkbox', { name: 'builder.notificationReceiptPdf' })
+    await expect.element(pdf).not.toBeChecked()
+    await expect.element(pdf).toHaveAccessibleDescription('builder.notificationReceiptPdfPrivacy')
+    await pdf.click()
     await page.getByRole('combobox', { name: 'builder.notificationEmailSource' }).click()
     await page.getByRole('option', { name: 'Contact email' }).click()
     await page.getByRole('checkbox', { name: 'builder.notificationReceiptAnswers' }).click()
@@ -70,7 +74,7 @@ test('starts with delivery off and saves receipt routing and deduplicated team r
     await page.getByRole('checkbox', { name: 'builder.notificationTeamAnswers' }).click()
     await save.click()
     expect(view.save).toHaveBeenCalledExactlyOnceWith(undefined, {
-      respondentReceipt: { enabled: true, emailKey: 'contact_email', includeAnswers: true, includePdf: false },
+      respondentReceipt: { enabled: true, emailKey: 'contact_email', includeAnswers: true, includePdf: true },
       team: { recipients: [{ email: 'team@example.test' }, { roleKey: 'reviewer' }, { userId: 'usr_01' }], includeAnswers: true },
     })
     await expect.element(trigger).toHaveFocus()
@@ -101,5 +105,20 @@ test('reloads a concurrent change and preserves the existing PDF and unavailable
     ])
     const missingEmail = { ...amended, respondentReceipt: { ...receipt, emailKey: 'deleted_email' } }
     expect(notificationSettingsOperations(updated, next, missingEmail)).toBeUndefined()
+  } finally { view.dispose() }
+})
+
+test('turns off the PDF attachment while the receipt remains on', async () => {
+  const prior = { respondentReceipt: { enabled: true, includeAnswers: true, includePdf: true } }
+  const view = mount({ ...original, settings: { ...original.settings, notifications: prior } })
+  try {
+    await page.getByRole('button', { name: 'builder.notifications' }).click()
+    const pdf = page.getByRole('checkbox', { name: 'builder.notificationReceiptPdf' })
+    await expect.element(pdf).toBeChecked()
+    await pdf.click()
+    await page.getByRole('button', { name: 'builder.notificationSave' }).click()
+    expect(view.save).toHaveBeenCalledExactlyOnceWith(prior, {
+      respondentReceipt: { ...prior.respondentReceipt, includePdf: false },
+    })
   } finally { view.dispose() }
 })

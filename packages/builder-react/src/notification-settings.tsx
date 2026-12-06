@@ -100,6 +100,8 @@ function SettingsForm({ schema, locale, label, t, loadDirectory, save, close }: 
   const addressInput = useRef<HTMLInputElement>(null)
   const receiptSwitch = useId()
   const receiptAnswers = useId()
+  const receiptPdf = useId()
+  const receiptPdfPrivacy = useId()
   const teamAnswers = useId()
   const { directory, retry } = useDirectory(loadDirectory)
   const choices = !directory || directory === 'failed' ? [] : [
@@ -176,6 +178,15 @@ function SettingsForm({ schema, locale, label, t, loadDirectory, save, close }: 
           {t('builder.notificationReceiptAnswers')}
         </label>
         <p className={note}>{t('builder.notificationReceiptPrivacy')}</p>
+        <div className="grid gap-1">
+          <label htmlFor={receiptPdf} className="flex items-center gap-2 text-sm">
+            <Checkbox id={receiptPdf} checked={receipt.includePdf} aria-describedby={receiptPdfPrivacy} onCheckedChange={checked => {
+              setReceipt({ ...receipt, includePdf: checked === true })
+            }} />
+            {t('builder.notificationReceiptPdf')}
+          </label>
+          <p id={receiptPdfPrivacy} className={note}>{t('builder.notificationReceiptPdfPrivacy')}</p>
+        </div>
       </>}
     </fieldset>
     <fieldset className={fieldset}>

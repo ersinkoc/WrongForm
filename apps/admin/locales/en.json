@@ -1318,6 +1318,8 @@
   "builder.notificationChooseEmail": "Choose an email source",
   "builder.notificationEmailMissing": "That email field was removed. Choose another address source.",
   "builder.notificationReceiptAnswers": "Include a copy of the answers",
+  "builder.notificationReceiptPdf": "Attach a PDF",
+  "builder.notificationReceiptPdfPrivacy": "The PDF is attached only after the recipient verifies their email address.",
   "builder.notificationReceiptPrivacy": "A copy is sent only after the respondent verifies their email address. Sensitive fields and files are excluded.",
   "builder.notificationTeam": "Notify the team",
   "builder.notificationRecipients": "Team recipients",

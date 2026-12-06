@@ -1318,6 +1318,8 @@
   "builder.notificationChooseEmail": "Adres kaynağı seçin",
   "builder.notificationEmailMissing": "Bu e-posta alanı kaldırıldı. Başka bir adres kaynağı seçin.",
   "builder.notificationReceiptAnswers": "Yanıtların bir kopyasını ekle",
+  "builder.notificationReceiptPdf": "PDF belgesini ekle",
+  "builder.notificationReceiptPdfPrivacy": "PDF yalnız e-posta adresini doğrulayan alıcıya eklenir.",
   "builder.notificationReceiptPrivacy": "Kopya yalnızca adresi doğrulayan kişiye gönderilir. Hassas alanlar ve dosyalar hariç tutulur.",
   "builder.notificationTeam": "Ekibi bilgilendir",
   "builder.notificationRecipients": "Ekip alıcıları",
