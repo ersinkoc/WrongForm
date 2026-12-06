@@ -18,12 +18,14 @@ function localizedFields() {
   const field = { kind: 'field', typeVersion: 1, layout: { span: 6 } } as const
   const newYork = { ...field, type: 'core-fields/datetime', props: { timezone: 'America/New_York' } } as const
   return {
-    ...emptySchema('tr'), pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04'] }],
+    ...emptySchema('tr'), pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04', 'nd_05'] }],
     nodes: {
       nd_01: { ...newYork, id: 'nd_01', key: 'first_occurrence', label: { tr: 'New York · İlk saat' } },
       nd_02: { ...newYork, id: 'nd_02', key: 'second_occurrence', label: { tr: 'New York · İkinci saat' } },
       nd_03: { ...field, id: 'nd_03', type: 'core-fields/datetime', key: 'respondent_time', props: {}, label: { tr: 'Kayıt zamanı' } },
       nd_04: { ...field, id: 'nd_04', type: 'core-fields/money', key: 'amount', props: { currency: 'TRY' }, label: { tr: 'Tutar' } },
+      nd_05: { ...field, id: 'nd_05', type: 'core-fields/address', key: 'address', props: { country: 'TR', useAddressOptions: true },
+        label: { tr: 'Kurum adresi' }, layout: { span: 12 } },
     },
   }
 }
@@ -90,6 +92,8 @@ export async function buildPrintFixtures() {
         'localized-field-values': await print('Tarih, saat ve tutar', localizedFields(), {
           first_occurrence: '2026-11-01T05:30:07Z', second_occurrence: '2026-11-01T06:30:07Z',
           respondent_time: '2026-03-16T22:15:12Z', amount: { amountMinor: 123450, currency: 'TRY' },
+          address: { country: 'TR', city: '34-kadikoy', region: '34', line1: 'Örnek Sokak 1', postalCode: '34710',
+            extra: { neighborhood: 'Örnek Mahalle' } },
         }),
       }
     } finally { await kernel.stop() }

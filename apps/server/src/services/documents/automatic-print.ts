@@ -12,7 +12,9 @@ const cellFormatter = v.object({
   cells: v.custom<(value: unknown, props: unknown, locale: string) => unknown>(value => typeof value === 'function'),
 })
 const scalarCells = v.array(v.union([v.string(), v.number(), v.boolean(), v.null()]))
-const fieldFormatter = v.custom<(value: unknown, props: unknown, context: { locale: string; defaultLocale: string; showEmpty: boolean }) => unknown>(
+const fieldFormatter = v.custom<(value: unknown, props: unknown, context: {
+  locale: string; defaultLocale: string; showEmpty: boolean; fieldData?: PrintModel['fieldData']
+}) => unknown>(
   value => typeof value === 'function',
 )
 const fieldPrint = fieldPrintValueSchema.nullable().optional()
@@ -57,8 +59,10 @@ export function buildAutomaticPrintInput(model: PrintModel, fieldDefinitions: Fi
     const formatter = fieldFormatter.safeParse(definition.entry.fieldPrint).data
     if (!formatter) return
     const props = definition.propsSchema.safeParse(node.props)
-    if (props.success) return fieldPrint.parse(formatter(value ?? undefined, props.data,
-      { locale: model.form.locale, defaultLocale: model.schema.settings.defaultLocale, showEmpty: model.options.showEmpty }))
+    if (props.success) return fieldPrint.parse(formatter(value ?? undefined, props.data, {
+      locale: model.form.locale, defaultLocale: model.schema.settings.defaultLocale, showEmpty: model.options.showEmpty,
+      ...(model.fieldData && { fieldData: model.fieldData }),
+    }))
   }
   const selection = previews?.selection ?? selectPrintContent(model)
   const blocks = previews?.displayBlocks ?? resolveDocumentDisplayBlocks(model, selection, fieldDefinitions)

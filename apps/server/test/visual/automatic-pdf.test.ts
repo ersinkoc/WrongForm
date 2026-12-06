@@ -79,13 +79,14 @@ describe.runIf(process.env.WRONGFORM_PDF_VISUAL === '1')('automatic PDF visual r
       '00000000000', 'Gizli Örnek Adres', 'gizli-ornek-cv.pdf']) expect(company).not.toContain(text)
   })
 
-  test('prints the two repeated local hours, an explicit UTC fallback and the exact localized amount', () => {
+  test('prints repeated local hours, the localized amount and the published address format', () => {
     const name = 'localized-field-values'
     const html = fixtures[name].html
     expect(html).toContain('1 Kas 2026 01:30:07 GMT-4')
     expect(html).toContain('1 Kas 2026 01:30:07 GMT-5')
     expect(html).toContain('16 Mar 2026 22:15:12 UTC')
     expect(html).toContain('1.234,50\u00a0TRY')
+    expect(html).toContain('Örnek Mahalle\nÖrnek Sokak 1\n34710 Kadıköy / İstanbul\nTürkiye')
     expect(output[printNames.indexOf(name)]?.pages).toHaveLength(1)
   })
 })

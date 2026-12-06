@@ -1,4 +1,4 @@
-import type { FormState } from '@wrongform/engine'
+import type { FieldData, FormState } from '@wrongform/engine'
 import type { FormSchema, FormValues, PrintSettings, Text } from '@wrongform/schema'
 import type { EventData } from './events.js'
 import type { NotifyMessage, NotifyResult } from './facades.js'
@@ -94,6 +94,7 @@ export interface PrintModel {
   readonly schema: FormSchema
   readonly values: Readonly<FormValues>
   readonly state: FormState
+  readonly fieldData?: FieldData
   readonly verify?: { readonly code: string; readonly url: string }
   readonly options: {
     readonly showEmpty: boolean

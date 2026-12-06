@@ -5,7 +5,7 @@ import { formVersionDetailSchema } from '../../api/schemas/form-publication.js'
 import { respondentLinkContextSchema, respondentVerifiedSchema } from '../../api/schemas/respondent.js'
 import { submissionSummarySchema } from '../../api/schemas/submissions.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
-import { enabledFields } from '../builder-catalog/contributions.js'
+import { enabledFields, enabledLocaleFieldData } from '../builder-catalog/contributions.js'
 import { createSubmissionEngine, pinnedSubmissionPlugins } from '../submissions/submission-engine.js'
 
 const summary = submissionSummarySchema.shape
@@ -51,9 +51,10 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
   const form = { id: row.formId, title: row.title, version: row.version, pluginLock: row.pluginLock, schema }
   const session = { id: row.sessionId, locale, nowAnchor: row.nowAnchor, linkContext: row.linkContext, initialValues: {}, lockedKeys: [] }
   const enabled = await pinnedSubmissionPlugins(tx, { form, link: { tenantId } }, kernel)
+  const fieldData = enabledLocaleFieldData(kernel.registries, enabled)
   const createdAt = row.createdAt.toISOString()
   const engine = createSubmissionEngine({ form, session, verified: row.verified }, kernel.registries, enabled, row.tenantSettings.timezone, row.values,
-    { number: String(row.number), status: row.status, tags: row.tags, createdAt })
+    { number: String(row.number), status: row.status, tags: row.tags, createdAt }, fieldData)
   const state = engine.getState()
   if (mode === 'wizard') {
     const visited = new Set(engine.getSubmissionPages())
@@ -64,7 +65,7 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
   const model: PrintModel = {
     tenant: { name: row.tenantName }, form: { title: row.title, version: row.version, locale },
     submission: { id: row.id, number: row.number, status: row.status, statusLabel: (label && resolveText(label, locale, defaultLocale)) || row.status, createdAt },
-    schema, values: row.values, state, options: { paper, orientation, marginsMm, showEmpty },
+    schema, values: row.values, state, fieldData, options: { paper, orientation, marginsMm, showEmpty },
   }
   return { model, fieldDefinitions: enabledFields(kernel.registries, enabled), publication: { formId: row.formId, versionId: row.versionId, workspaceId } }
 }

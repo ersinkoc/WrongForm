@@ -47,6 +47,7 @@ export interface FieldPrintContext {
   readonly locale: string
   readonly defaultLocale: string
   readonly showEmpty: boolean
+  readonly fieldData?: FieldData
 }
 
 export type FieldTypeDef<Props, Value> = FieldDefinition<Props, Value> & (

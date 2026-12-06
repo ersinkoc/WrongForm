@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { addressMetadata, addressSchema, defineFieldType, matchSafePattern, resolveText } from '@wrongform/plugin-sdk/client'
-import type { Address, AddressChoices, FieldData } from '@wrongform/plugin-sdk/client'
+import { addressMetadata, addressSchema, matchSafePattern, resolveText } from '@wrongform/plugin-sdk/client'
+import type { Address, AddressChoices, FieldData, FieldTypeDef } from '@wrongform/plugin-sdk/client'
 import { exportComponentLabel } from './export-label.js'
 
 const countryCode = v.string().regex(/^[A-Z]{2}$/u)
@@ -74,7 +74,7 @@ function normalizeAddress(raw: unknown, props: AddressProps, data: FieldData | u
 }
 
 const addressValue = addressSchema.meta({ examples: [{ country: 'TR', line1: 'Örnek Sokak 1', city: 'Kadıköy', region: 'İstanbul', postalCode: '34710' }] })
-export const addressField = defineFieldType<AddressProps, Address>({
+export const addressField: Extract<FieldTypeDef<AddressProps, Address>, { kind: 'field' }> = {
   name: 'address', version: 1, kind: 'field', category: 'locale', icon: 'text', pii: true,
   label: { en: 'Address', tr: 'Adres' }, propsSchema, defaultProps: { countries: [], useAddressOptions: true },
   exprType: { kind: 'record', fields: { country: 'string', line1: 'string', line2: 'string', city: 'string', region: 'string', postalCode: 'string', extra: 'record' } },
@@ -120,4 +120,4 @@ export const addressField = defineFieldType<AddressProps, Address>({
     }),
   },
   ai: { description: 'Postal address with regional fields from enabled country formats. Can use a fixed country or a list of allowed countries.' },
-})
+}

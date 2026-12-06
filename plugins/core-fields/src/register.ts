@@ -31,7 +31,8 @@ import { toggleField } from './types/toggle.js'
 import { urlField } from './types/url.js'
 
 export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 'fields'>,
-  { matrix = matrixField, date = dateField, dateRange = dateRangeField, dateTime = dateTimeField, money = moneyField }: {
+  { address = addressField, matrix = matrixField, date = dateField, dateRange = dateRangeField, dateTime = dateTimeField, money = moneyField }: {
+    address?: typeof addressField
     matrix?: typeof matrixField
     date?: typeof dateField
     dateRange?: typeof dateRangeField
@@ -64,7 +65,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(signatureField)
   fields.register(drawingField)
   fields.register(phoneField)
-  fields.register(addressField)
+  fields.register(address)
   fields.register(toggleField)
   fields.register(checkboxField)
   fields.register(urlField)

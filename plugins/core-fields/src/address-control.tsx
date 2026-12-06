@@ -2,6 +2,7 @@ import { resolveText } from '@wrongform/plugin-sdk/client'
 import type { Address, FieldRendererProps, RegisteredAddressMetadata } from '@wrongform/plugin-sdk/client'
 import { Combobox, Field, formattingLocale, Input, Select } from '@wrongform/ui'
 import { useMemo, useState } from 'react'
+import { formatAddress } from './address-format.js'
 import { addressChoices, addressPart, availableAddresses, editAddress } from './types/address.js'
 import type { AddressProps } from './types/address.js'
 
@@ -44,18 +45,9 @@ export function AddressControl({ props, value, mode, state, ids, locale, t, fiel
   }
   if (mode === 'readonly') {
     if (!value) return <p className="m-0 text-sm text-(--wf-color-muted)">{t('form.noAddress')}</p>
-    const body = (format?.printTemplate ?? '{line1}\n{line2}\n{city} {region} {postalCode}')
-      .replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/gu, (_, key: string) => {
-        if (key === 'country') return countryLabel ?? value.country
-        const stored = addressPart(value, key)
-        const choices = props.useAddressOptions ? format?.fields.find(part => part.key === key)?.choices : undefined
-        if (!choices) return stored
-        const selected = addressChoices(choices, value).find(option => option.value === stored)
-        return selected ? resolveText(selected.label, locale, 'en') || stored : stored
-      })
-      .split('\n').map(line => line.trim()).filter(Boolean).join('\n')
-    const label = countryLabel ?? value.country
-    return <p className="m-0 whitespace-pre-line text-sm [overflow-wrap:anywhere]">{body}{!format?.printTemplate.includes('{country}') && `\n${label}`}</p>
+    const body = formatAddress(value, { format, countryLabel: countryLabel ?? value.country,
+      locale, defaultLocale: 'en', useAddressOptions: props.useAddressOptions })
+    return <p className="m-0 whitespace-pre-line text-sm [overflow-wrap:anywhere]">{body}</p>
   }
   if (!formats.length) return <p className="m-0 text-sm text-(--wf-color-muted)">{t('form.addressUnavailable')}</p>
   return <div role="group" aria-labelledby={ids.label} aria-describedby={control?.['aria-describedby']}

@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { analyzeForm } from '@wrongform/engine'
-import type { EngineRegistry, EngineValidator, ExprFunctionDef, ExprRecord } from '@wrongform/engine'
+import type { EngineRegistry, EngineValidator, ExprFunctionDef, ExprRecord, FieldData } from '@wrongform/engine'
 import { createSubmissionFormEngine } from '@wrongform/engine/submission'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields } from '../builder-catalog/contributions.js'
@@ -38,7 +38,7 @@ export async function pinnedSubmissionPlugins(tx: SqlExecutor, { link, form }: S
   return enabled
 }
 
-function submissionRegistry(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>): EngineRegistry {
+function submissionRegistry(registries: WrongformKernel['registries'], enabled: ReadonlySet<string>, fieldData?: FieldData): EngineRegistry {
   const functions = new Map<string, ExprFunctionDef>()
   for (const [name, { entry, signature }] of enabledFunctions(registries, enabled)) {
     const definition = runtimeFunction.safeParse(entry)
@@ -59,13 +59,13 @@ function submissionRegistry(registries: WrongformKernel['registries'], enabled: 
     })
   }
   return { fields: engineFields(enabledFields(registries, enabled)), functions, validators, remoteValidators,
-    fieldData: enabledLocaleFieldData(registries, enabled) }
+    fieldData: fieldData ?? enabledLocaleFieldData(registries, enabled) }
 }
 
 export function createSubmissionEngine({ form, session, verified }: SubmissionEngineContext, registries: WrongformKernel['registries'],
-  enabled: ReadonlySet<string>, timezone: string, values: Readonly<Record<string, unknown>>, submission?: ExprRecord) {
+  enabled: ReadonlySet<string>, timezone: string, values: Readonly<Record<string, unknown>>, submission?: ExprRecord, fieldData?: FieldData) {
   const { schema } = form
-  const registry = submissionRegistry(registries, enabled)
+  const registry = submissionRegistry(registries, enabled, fieldData)
   const analysis = analyzeForm(schema, registry)
   if (!analysis.success || analysis.data.diagnostics.some(issue => issue.severity === 'error')) return unavailableContribution()
   const locked = Object.fromEntries(session.lockedKeys.map(key => [
