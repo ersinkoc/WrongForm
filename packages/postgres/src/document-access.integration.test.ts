@@ -2,16 +2,18 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium, expect as browserExpect } from '@playwright/test'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
-  createTenantAuthenticator, registerDocumentRenderRequests, startDocumentRenderWorker } from '@wrongform/server'
+import { createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
+  createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentRenderWorker, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('downloads a document only with a valid signature and current workspace permission', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps PDF downloads private and supports public digest verification', { timeout: 20_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 63)
@@ -24,22 +26,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('downloads a document o
     const bytes = Buffer.from('%PDF-1.7\nSynthetic fixture\n%%EOF\n')
     const sha256 = createHash('sha256').update(bytes).digest('hex')
     const storageKey = `t/${tenantId}/2026/03/${fileId}`
+    const createdAt = '2026-03-20T14:00:00.000Z'
+    const verifyCode = '1ABCDEFGHJ'
     await database.withTenant(tenantId, async tx => {
       await tx.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
         VALUES ($1,$2,$3,1,$4,'fixture','{}',0,'fixture')`, [versionId, tenantId, formId, emptySchema('en')])
       await tx.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
-        VALUES ($1,$2,$3,$4,1,'{}','{}')`, [submissionId, tenantId, formId, versionId])
+        VALUES ($1,$2,$3,$4,1,'{"secret":"private-answer@example.test"}','{"note":"private-metadata"}')`,
+      [submissionId, tenantId, formId, versionId])
       await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
         VALUES ($1,$2,$3,'Automatic','auto',1)`, [templateId, tenantId, formId])
       await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
         VALUES ($1,$2,1,'{}')`, [tenantId, templateId])
       await tx.query(`INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id)
         VALUES ($1,$2,'local',$3,'response-1.pdf','application/pdf',$4,$5,'clean','document',$6)`, [fileId, tenantId, storageKey, bytes.length, sha256, documentId])
-      await tx.query(`INSERT INTO core.documents (id, tenant_id, submission_id, template_id, template_version, file_id, sha256, verify_code)
-        VALUES ($1,$2,$3,$4,1,$5,$6,'1ABCDEFGHJ')`, [documentId, tenantId, submissionId, templateId, fileId, sha256])
+      await tx.query(`INSERT INTO core.documents (id, tenant_id, submission_id, template_id, template_version, file_id, sha256, verify_code, created_at)
+        VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8)`, [documentId, tenantId, submissionId, templateId, fileId, sha256, verifyCode, createdAt])
     })
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-document-access-'))
     const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    let stop: (() => Promise<void>) | undefined
     try {
       const storage = { name: 'local', driver: createLocalStorage(directory) }
       await storage.driver.put(storageKey, new Response(bytes).body ?? expect.unreachable(), { size: bytes.length, mime: 'application/pdf' })
@@ -47,10 +53,46 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('downloads a document o
       const options = { database, kernel, storage, masterKey, publicUrl }
       const sessions = createIdentitySessions(database, { masterKey })
       const authorization = kernel.authorization ?? expect.unreachable('Missing authorization')
+      const shared = await loadBrowserAssets(fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)))
+      const assets = createPluginAssets({ kernel, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
+      const runtime = await loadRuntimeSpa(fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url)), assets)
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database, sessions,
           resolvePermissions: authorization.resolvePermissions }) },
-        routes: [...createDocumentReadRoutes(options), ...createFileAccessRoutes(options)] })
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
+        routes: [shared.route, assets.route, runtime.route, runtime.verificationRoute,
+          ...createDocumentReadRoutes(options), ...createFileAccessRoutes(options), ...createDocumentVerifyRoutes(database)] })
+      const server = await startServer({ kernel, mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, async closeInfrastructure() {} })
+      stop = () => server.stop()
+      const origin = 'http://127.0.0.1:' + (server.address?.port ?? expect.unreachable('Missing verification server address'))
+      const publicPath = `/api/public/v1/verify/${verifyCode}`
+      const publicRequest = (path = publicPath, init?: RequestInit, peerAddress = '192.0.2.1') =>
+        app.fetch(new Request(new URL(path, publicUrl), init), peerAddress)
+      const checkInput = (body: unknown): RequestInit => ({
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      })
+      const publicStatus = await publicRequest()
+      const expectedMetadata = { tenantName: 'Realtime', formTitle: 'Realtime form', submissionNumber: 1, createdAt, sha256 }
+      expect(publicStatus.status).toBe(200)
+      expect(publicStatus.headers.get('cache-control')).toBe('no-store')
+      expect(await publicStatus.json()).toEqual({ ...expectedMetadata, status: 'valid' })
+      expect(await (await publicRequest(publicPath + '/check', checkInput({ sha256 }))).json()).toEqual({ matches: true, status: 'valid' })
+      const otherHash = createHash('sha256').update(bytes).update('modified').digest('hex')
+      expect(await (await publicRequest(publicPath + '/check', checkInput({ sha256: otherHash }))).json()).toEqual({ matches: false, status: 'valid' })
+      expect((await publicRequest(publicPath + '/check', checkInput({ sha256, pdf: 'unexpected' }))).status).toBe(422)
+      expect((await publicRequest(publicPath + '/check', checkInput({ sha256: sha256.toUpperCase() }))).status).toBe(422)
+      expect((await publicRequest(publicPath + '/check', { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: bytes })).status).toBe(415)
+      expect(await (await publicRequest('/api/public/v1/verify/2ABCDEFGHJ')).json()).toMatchObject({ status: 404, code: 'document.verification.not_found' })
+      expect(await (await publicRequest('/api/public/v1/verify/invalid')).json()).toMatchObject({ status: 404, code: 'document.verification.not_found' })
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const response = await publicRequest('/api/public/v1/verify/invalid', undefined, '192.0.2.2')
+        expect(response.status).toBe(404)
+        expect(response.headers.get('ratelimit-remaining')).toBe(String(29 - attempt))
+      }
+      const limited = await publicRequest(publicPath + '/check', checkInput({ sha256 }), '192.0.2.2')
+      expect(limited.status).toBe(429)
+      expect(limited.headers.get('retry-after')).toBeTruthy()
+      expect((await publicRequest(publicPath, undefined, '192.0.2.3')).status).toBe(200)
       const request = (path: string, headers: Record<string, string> = { cookie }) => app.fetch(new Request(new URL(path, publicUrl), { headers }))
       const collection = `/api/v1/submissions/${submissionId}/documents`
       const resource = `/api/v1/documents/${documentId}`
@@ -80,20 +122,48 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('downloads a document o
       await grantRole(['submissions:read', 'documents:read', 'documents:manage'])
       expect(await (await request(collection)).json()).toMatchObject({ revocationAvailable: true })
       expect((await revoke('')).status).toBe(422)
-      const revoked = await revoke('incorrect')
-      expect(revoked.status).toBe(200)
-      const receipt = v.object({ id: v.string(), revokedAt: v.iso.datetime() }).parse(await revoked.json())
+      const browser = await chromium.launch()
+      let receipt: { id: string; revokedAt: string }
+      try {
+        const page = await browser.newPage({ locale: 'tr-TR', viewport: { width: 390, height: 844 } })
+        const loaded = await page.goto(origin + '/v/' + verifyCode)
+        expect(loaded?.status()).toBe(200)
+        expect(loaded?.headers()['x-robots-tag']).toBe('noindex, nofollow')
+        await browserExpect(page.getByRole('heading', { name: 'Belge doğrulama' })).toBeVisible()
+        await browserExpect(page.getByText('Geçerli belge', { exact: true })).toBeVisible()
+        await browserExpect(page.getByText(sha256)).toBeVisible()
+        await browserExpect(page.locator('body')).not.toContainText('private-answer@example.test')
+        const input = page.locator('input[type="file"]')
+        const file = (buffer: Buffer) => ({ name: 'fixture.pdf', mimeType: 'application/pdf', buffer })
+        await input.setInputFiles(file(bytes))
+        await browserExpect(page.getByRole('status')).toHaveText('Bu PDF, özgün belgeyle eşleşiyor.')
+        await input.setInputFiles(file(Buffer.concat([bytes, Buffer.from('edited')])))
+        await browserExpect(page.getByRole('status')).toHaveText('Bu PDF, özgün belgeyle eşleşmiyor.')
+        const revoked = await revoke('incorrect')
+        expect(revoked.status).toBe(200)
+        receipt = v.object({ id: v.string(), revokedAt: v.iso.datetime() }).parse(await revoked.json())
+        await input.setInputFiles(file(bytes))
+        await browserExpect(page.getByRole('status')).toHaveText('Bu PDF eşleşiyor ancak belge iptal edilmiş.')
+        await browserExpect(page.getByText('İptal edilmiş belge', { exact: true })).toBeVisible()
+      } finally { await browser.close() }
       expect(receipt.id).toBe(documentId)
       expect(await (await revoke('other')).json()).toEqual(receipt)
       expect(await pool.query("SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'document.revoked'", [tenantId]))
         .toEqual([{ data: { reason: 'incorrect' } }])
       expect((await request(url)).status).toBe(404)
       expect(await (await request(resource)).json()).toMatchObject({ downloadable: false })
+      expect(await (await publicRequest()).json()).toEqual({ ...expectedMetadata, status: 'revoked' })
+      expect(await (await publicRequest(publicPath + '/check', checkInput({ sha256 }))).json()).toEqual({ matches: true, status: 'revoked' })
       expect(await storage.driver.head(storageKey)).toMatchObject({ size: bytes.length })
+      await pool.query("UPDATE core.tenants SET status = 'suspended' WHERE id = $1", [tenantId])
+      expect((await publicRequest()).status).toBe(404)
+      await pool.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenantId])
       await pool.query('UPDATE core.submissions SET anonymized_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
       expect((await request(resource)).status).toBe(404)
       expect((await request(collection)).status).toBe(404)
-    } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
+      expect((await publicRequest()).status).toBe(404)
+      expect((await publicRequest(publicPath + '/check', checkInput({ sha256 }))).status).toBe(404)
+    } finally { await stop?.(); await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })
 

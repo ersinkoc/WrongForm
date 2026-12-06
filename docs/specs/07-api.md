@@ -557,14 +557,18 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `GET /api/v1/documents/:id` | `submissions:read` ve `documents:read` — belge üstverisi |
 | `GET /api/v1/documents/:id/url`, `GET /api/v1/documents/:id/download` | `submissions:read` ve `documents:read` — beş dakikalık imzalı bağlantı ve PDF indirme |
 | `POST /api/v1/documents/:id/revoke` | `submissions:read`, `documents:read`, `documents:manage` — `{ reason }` → `{ id, revokedAt }` |
-| `GET /api/public/v1/verify/:verifyCode` | — | Belge meta + hash |
-| `POST /api/public/v1/verify/:verifyCode/check` | — | Yüklenen PDF'in hash'ini karşılaştırır |
+| `GET /api/public/v1/verify/:verifyCode` | — | `{ tenantName, formTitle, submissionNumber, createdAt, sha256, status }` |
+| `POST /api/public/v1/verify/:verifyCode/check` | — | `{ sha256 }` → `{ matches, status }` |
 
 Belge listesi `{ items, nextCursor, generationAvailable, revocationAvailable }` döndürür. Üretim imkânı için çalışma alanı yetkisi, özel depo ve etkin PDF sağlayıcısı gerekir. Her öğe `{ id, submissionId, templateName, templateVersion, createdAt, revokedAt, downloadable }` taşır. İndirme güncel yanıt kapsamını ve dosyanın bütünlük kaydını yeniden denetler. İmza belge indirme ucuna özeldir. Arındırılan ve silinen yanıtlardaki belge kayıtları yönetim uçlarından sunulmaz. Bkz. [ADR 0481](../adr/0481-private-document-download.md).
 
 Belge listesi, çalışma alanındaki belge yönetim yetkisini `revocationAvailable` olarak bildirir. İptal nedeni `incorrect`, `superseded`, `duplicate` veya `other` olmalıdır. Tekrar aynı iptal zamanını döndürür. İptal ve denetim kaydı aynı işlemde yazılır. Bkz. [ADR 0485](../adr/0485-document-revocation.md).
 
 Otomatik PDF isteğinde iş kimliği hazır belgenin kimliğidir ve `Location` iş durumunu gösterir. Durum `queued`, `ready` veya `failed` olur. İsteğe özel şablon seçilmezse yanıtın yayımlanmış şemasındaki varsayılan, o da yoksa formun otomatik şablonu seçilir. İş yeni sürüm yayımlansa bile seçildiği şablon sürümüne bağlı kalır. Bkz. [ADR 0483](../adr/0483-queued-document-render.md).
+
+Doğrulama uçları kurulum alanında oturumsuz çalışır ve aynı istemci IP kotasını paylaşır (10 dakikada 30 istek). Kod tam 10 büyük Crockford Base32 karakteri, SHA-256 ise 64 küçük onaltılık karakterdir. Durum `valid` veya `revoked` olur. İptal edilen belgenin özeti eşleşebilir ve durum iptal edilmiş olarak kalır. Bilinmeyen veya hatalı kodlar, etkin olmayan tenant'lar ve silinen ya da arındırılan yanıtlar `404` döndürür. Sonuçlar önbelleğe alınmaz. Bkz. [ADR 0500](../adr/0500-public-document-verification.md).
+
+`GET /v/:verifyCode` doğrulama uygulamasını sunar. Üstveri ve sonuç aynı kökenli doğrulama uçlarından okunur. Tarayıcı seçilen PDF üzerinde yerel SHA-256 hesaplar ve `/check` ucuna yalnız özetini gönderir. Arayüz geçerli, iptal edilmiş, bulunamayan, uyuşmayan ve kota bekleyen durumları ayırır. Bkz. [ADR 0501](../adr/0501-document-verification-page.md).
 
 ### 4.8 AI (Faz 2, Faz 5)
 

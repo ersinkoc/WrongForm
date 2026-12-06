@@ -29,6 +29,7 @@ import { createResponseExportRoutes } from './services/exports/export-routes.js'
 import { createDocumentReadRoutes } from './services/documents/read-routes.js'
 import { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
 import { createDocumentRenderRoutes } from './services/documents/render-routes.js'
+import { createDocumentVerifyRoutes } from './services/documents/verify.js'
 import { createExportScheduleRoutes } from './services/exports/schedule-routes.js'
 import { createExportScheduleDispatcher, startExportScheduleWorker } from './services/exports/schedule-worker.js'
 import { createResponseExportJob } from './services/exports/response-job.js'
@@ -364,7 +365,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const assets = createPluginAssets({ kernel, development: options.development ?? false, sharedModules: shared.modules, sharedIntegrity: shared.integrity })
       const adminSpa = await loadAdminSpa(httpOptions.adminDirectory, assets)
       const runtime = httpOptions.runtimeDirectory && await loadRuntimeSpa(httpOptions.runtimeDirectory, assets)
-      const runtimeRoutes = runtime ? [runtime.route, await loadEmbedScript()] : []
+      const runtimeRoutes = runtime ? [runtime.route, runtime.verificationRoute, await loadEmbedScript()] : []
       const smtpSetup = installationSmtp && {
         toSecret: installationSmtp.toSecret,
         provider: () => kernel.plugins.status(smtpPluginId)?.state === 'ready'
@@ -421,6 +422,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl }),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined }),
+          ...createDocumentVerifyRoutes(database),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined }),
           ...createTenantSettingsRoutes({ kernel }), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),

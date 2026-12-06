@@ -19,6 +19,7 @@ type OpenLink = Extract<AccessLinkResolution, { kind: 'open' }>
 
 export interface RuntimeSpa {
   readonly route: HttpRoute
+  readonly verificationRoute: HttpRoute
   render(request: HttpRequest, link: OpenLink, embedParent?: string): Promise<Response>
   renderResume(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
   renderEdit(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
@@ -77,6 +78,25 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
             throw new WfError('http.runtime_asset.not_found', 'The runtime asset was not found')
           }
           return serveStaticFile(request, file, 'public, max-age=31536000, immutable')
+        },
+      },
+      verificationRoute: {
+        path: '/v/{verifyCode}', method: 'get', operationId: 'openDocumentVerification', summary: 'Open the document verification page',
+        parameters: [{ in: 'path', name: 'verifyCode', required: true, schema: v.string() }],
+        responses: { 200: { description: 'Document verification application' } },
+        async handler({ request, cspNonce, customDomain }) {
+          if (customDomain) throw new WfError('document.verification.not_found', 'The document verification page was not found')
+          const locale = selectRuntimeLocale({ locales: ['en', 'tr'], defaultLocale: 'en', requested: new URL(request.url).searchParams.get('lang'),
+            acceptLanguage: request.headers.get('accept-language') })
+          const heading = locale === 'tr' ? 'Belge doğrulama' : 'Document verification'
+          const map = await plugins.importMap(null, { entry: 'runtime' })
+          const json = JSON.stringify(map).replaceAll('<', '\\u003c')
+          const title = await html`<title>${heading}</title>`
+          const markup = head.replace('lang="en"', `lang="${locale}"`).replace('<title>WrongForm</title>', () => String(title))
+            + `<script type="importmap" nonce="${cspNonce}">${json}</script>` + body
+          return new Response(markup, { headers: {
+            'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
+          } })
         },
       },
       render(event, { form, link }, embedParent) {

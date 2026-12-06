@@ -31,3 +31,16 @@
 #wf-runtime-heading + #wf-root > main {
   padding-block-start: 1.25rem;
 }
+
+body:has(.wf-verification) {
+  margin: 0;
+  background: var(--wf-color-background);
+  color: var(--wf-color-text);
+  font: var(--wf-font-size-base)/var(--wf-line-height) var(--wf-font-family);
+}
+
+.wf-verification .wf-verification-card {
+  padding: 0;
+  border-radius: 1.25rem;
+  border-color: color-mix(in srgb, var(--wf-color-border) 28%, transparent);
+}

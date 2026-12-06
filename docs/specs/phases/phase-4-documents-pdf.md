@@ -489,7 +489,7 @@ type Binding =
 
 ### P4-T10 — Doğrulama sayfası
 - [ ] Durum
-- Bağımlılık: P4-T02, P4-T10a
+- Bağımlılık: P4-T02, P4-T10a, P4-T10b, P4-T10c
 - Referans: §2.7, `07 §3, §4.7`
 - Dosyalar: `apps/runtime/src/verify/*`, `apps/server/src/services/documents/verify.ts`
 - İş: `/v/:code`, hash kontrolü (istemci tarafı SHA-256), iptal durumu, hız limiti (kod tahminine karşı IP başına 30/10 dk).
@@ -502,6 +502,22 @@ type Binding =
 - Dosyalar: belge yönetim ucu, ortak SDK sözleşmesi, Belgeler sekmesi ve erişim provaları
 - Kabul kriterleri: Yetkili kullanıcı neden seçerek belgeyi iptal eder. Daha önce verilmiş imza erişimi keser. Tekrarlanan işlem ilk iptal anını ve tek denetim kaydını korur. Dosya özel depoda arşiv olarak saklanır.
 - Doğrulama: Chromium provasında onay için neden seçmek gerekti ve iptalden sonra indirme eylemi kalktı. PostgreSQL provasında çalışma alanı yetkisi uygulandı, eski bağlantı 404 döndü, işlem tekrarı ilk iptal anını ve tek denetim kaydını korudu. Özel PDF yerinde kaldı.
+
+### P4-T10b — Belge kodunu ve özeti oturumsuz doğrula
+- [x] Durum
+- Bağımlılık: P4-T02, P4-T10a
+- Referans: §2.7, `07 §4.7`, ADR 0500
+- Dosyalar: `apps/server/src/services/documents/verify.ts`, sunucu rota kaydı, hız limiti alanı ve PostgreSQL belge provası
+- Kabul kriterleri: Yalnız izinli belge üstverisi döner. Kod ve özet doğrulaması aynı IP başına 30/10 dk kotasını kullanır. Değiştirilmiş PDF özeti eşleşmez. İptal, arındırma ve tenant askısı anında uygulanır. İstek kesin olarak yalnız SHA-256 özeti içerir.
+- Doğrulama: Gerçek PostgreSQL üzerinde izinli üstveri, değiştirilmiş dosya özeti, güncel iptal ve askı durumu doğrulandı. 31. istek aynı IP'de 429 döndü, farklı IP devam edebildi.
+
+### P4-T10c — PDF doğrulama sayfasını sun
+- [x] Durum
+- Bağımlılık: P4-T10b
+- Referans: §2.7, `07 §4.7`, ADR 0501
+- Dosyalar: `apps/runtime/src/verify/*`, çalışma zamanı giriş ve HTML rotası
+- Kabul kriterleri: Oturumsuz ziyaretçi, üstveriyi ve güncel iptal durumunu Türkçe veya İngilizce görür. Yerel PDF seçimi yalnız SHA-256 gönderir. Eşleşme, farklı dosya ve iptal durumu görsel ve erişilebilir metinle bildirilir. Bilinmeyen kod, ağ ve kota durumları açıklanır.
+- Doğrulama: 390 px Chromium provasında oturumsuz sayfa gerçek API ile açıldı. Eşleşme, farklı dosya ve açık sayfada sonradan iptal edilen belge doğrulandı. İki tarayıcı ve iki PostgreSQL testi, `pnpm verify --maxWorkers=2` ile 2149 genel test ve altı süre testi geçti.
 
 ### P4-T11 — Kullanım noktaları ve toplu üretim
 - [ ] Durum
