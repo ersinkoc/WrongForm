@@ -1,13 +1,32 @@
 import type { FormContributionRegistries } from './define.js'
 import type { BuilderLintDef, BuilderPanelDef, NamedComponentRegistry } from './extensions.js'
+import type { FormSchema } from '@wrongform/schema'
 import type { PdfElementMetadata } from './providers.js'
 import type { ClientComponent, LocaleRegistry, PluginSetup } from './types.js'
+
+export interface PdfLayoutEditorForm {
+  readonly title: string
+  readonly schema: FormSchema
+  readonly locale: string
+}
+
+export interface PdfLayoutEditorProps extends PdfLayoutEditorForm {
+  readonly definition: Record<string, unknown>
+  readonly onChange: (definition: Record<string, unknown>) => void
+}
+
+export interface PdfLayoutEditorDef {
+  readonly name: string
+  readonly create: (form: PdfLayoutEditorForm) => Record<string, unknown>
+  readonly component: ClientComponent<PdfLayoutEditorProps>
+}
 
 export interface BuilderContext {
   readonly fields: FormContributionRegistries['fields'] & { registerInspector<Props>(name: string, component: ClientComponent<Props>): void }
   readonly palette: { add(entry: { readonly type: string; readonly group: string; readonly keywords?: readonly string[] }): void }
   readonly builderPanels: { register<Props>(definition: BuilderPanelDef<Props>): void }
   readonly builderLints: { register(definition: BuilderLintDef): void }
+  readonly pdfLayouts: { registerEditor(definition: PdfLayoutEditorDef): void }
   readonly pdfElements: {
     register<Props>(definition: PdfElementMetadata<Props>): void
     registerInspector<Props>(name: string, component: ClientComponent<Props>): void

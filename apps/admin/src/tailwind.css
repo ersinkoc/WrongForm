@@ -4,3 +4,4 @@
 @source "./";
 @source "../../../packages/builder-react/src";
 @source "../../../plugins/core-display/src";
+@source "../../../plugins/pdf-designer/src/builder";

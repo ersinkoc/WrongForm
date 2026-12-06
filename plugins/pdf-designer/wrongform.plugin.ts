@@ -5,5 +5,5 @@ export default definePlugin({
   displayName: { en: 'PDF Designer', tr: 'PDF Tasarımcısı' },
   description: { en: 'Render versioned block templates as printable documents.',
     tr: 'Sürüm kaydı bulunan blok şablonlarını baskıya hazır belgelere dönüştürür.' },
-  contributes: ['pdfLayouts'], permissions: [], entries: { server: './src/server.ts' },
+  contributes: ['pdfLayouts'], permissions: [], entries: { server: './src/server.ts', builder: './src/builder/index.ts' },
 })

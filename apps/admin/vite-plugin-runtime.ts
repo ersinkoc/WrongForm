@@ -1,7 +1,7 @@
 import type { Plugin } from 'vite'
 
 const modulePrefix = '/__editor-runtime'
-const runtimePath = /^\/_plugins\/[a-z][a-z0-9-]{1,39}\/[a-zA-Z0-9.+-]+\/runtime\.js(?:\?v=[a-zA-Z0-9_-]{43})?$/u
+const runtimePath = /^\/_plugins\/[a-z][a-z0-9-]{1,39}\/[a-zA-Z0-9.+-]+\/(?:runtime|builder)\.js(?:\?v=[a-zA-Z0-9_-]{43})?$/u
 
 function runtimeAsset(id: string): string | undefined {
   if (!id.startsWith(modulePrefix)) return

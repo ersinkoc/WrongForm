@@ -1437,6 +1437,7 @@
   "builder.layout": "Yerleşim ve davranış",
   "builder.width": "Alan genişliği",
   "builder.startNewRow": "Yeni satırdan başlat",
+  "builder.openPrintDesigner": "PDF tasarımcısını aç",
   "builder.printSettings": "Baskı",
   "builder.printLayoutGuide": "Kâğıt yerleşimi",
   "builder.printPaper": "Kâğıt",

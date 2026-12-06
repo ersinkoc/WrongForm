@@ -74,6 +74,7 @@ export interface BuilderProps {
   readonly translatePreview?: (locale: string) => FormViewProps['t']
   readonly loadPrintPreview?: LoadDraftPrintPreview
   readonly loadPrintTemplates?: LoadPrintTemplates
+  readonly printDesignerHref?: string
 }
 
 function createPreviewUploads(): FormViewProps['uploads'] {
@@ -119,7 +120,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, scenarioScope, canEdit, requestAiEdit, requestAiChat, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -750,6 +751,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
 
       <Tabs.Content value="print" className={styles.modePanel}>
         <PrintLayout title={title} schema={schema} interfaceLocale={locale} canEdit={edit} save={save} t={t} locate={openDesignField}
+          {...(printDesignerHref && { designerHref: printDesignerHref })}
           {...(loadPrintTemplates && { loadTemplates: loadPrintTemplates })}
           {...(loadPrintPreview && { preview: { load: loadPrintPreview, rev: snapshot.rev, pending: pending.length > 0,
             ...(scenarioScope && { scenarioScope }) } })} />

@@ -30,7 +30,7 @@ function marginValue(source: string | undefined) {
   if (Number.isFinite(value) && value >= 0 && value <= 500) return value
 }
 
-export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, preview, loadTemplates, locate, t }: {
+export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, preview, loadTemplates, designerHref, locate, t }: {
   readonly title: string
   readonly schema: FormSchema
   readonly interfaceLocale: string
@@ -38,6 +38,7 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, pre
   readonly save: (ops: readonly Op[], label: string) => void
   readonly preview?: DraftPrintConnection
   readonly loadTemplates?: LoadPrintTemplates
+  readonly designerHref?: string
   readonly locate?: (id: NodeId) => void
   readonly t: FormViewProps['t']
 }) {
@@ -90,7 +91,11 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, pre
     </section>
     <aside aria-label={t('builder.printSettings')}
       className="grid min-w-0 gap-6 rounded-2xl border border-(--wf-color-border)/25 bg-(--wf-color-surface) p-4 sm:p-5">
-      <h2 className="m-0 text-base font-semibold">{t('builder.printSettings')}</h2>
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="m-0 text-base font-semibold">{t('builder.printSettings')}</h2>
+        {designerHref && <a className="text-sm font-semibold text-(--wf-color-accent) underline-offset-4 hover:underline"
+          href={designerHref}>{t('builder.openPrintDesigner')}</a>}
+      </header>
       {loadTemplates && <PrintTemplate value={print.defaultTemplateId} disabled={!canEdit} load={loadTemplates} t={t}
         change={id => {
           if (id) commit(['print', 'defaultTemplateId'], id)

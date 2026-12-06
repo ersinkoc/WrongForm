@@ -28,10 +28,12 @@
   "devDependencies": {
     "@wrongform/create-wrongform-plugin": "workspace:*",
     "@wrongform/testing": "workspace:*",
-    "@wrongform/ui": "workspace:*"
+    "@types/react": "19.3.3"
   },
   "dependencies": {
     "@oxog/vld": "3.3.3",
-    "@wrongform/plugin-sdk": "workspace:*"
+    "@wrongform/plugin-sdk": "workspace:*",
+    "@wrongform/ui": "workspace:*",
+    "react": "19.3.1"
   }
 }

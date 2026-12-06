@@ -1437,6 +1437,7 @@
   "builder.layout": "Layout and behavior",
   "builder.width": "Field width",
   "builder.startNewRow": "Start on a new row",
+  "builder.openPrintDesigner": "Open PDF designer",
   "builder.printSettings": "Print",
   "builder.printLayoutGuide": "Paper layout",
   "builder.printPaper": "Paper",

@@ -605,7 +605,7 @@ type Binding =
 
 ### P4-T07 — Şablon tasarımcısı arayüzü
 - [ ] Durum
-- Bağımlılık: P4-T06, P4-T07b
+- Bağımlılık: P4-T06, P4-T07c
 - Referans: §2.4
 - Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`
 - İş: blok editörü, inspector, yer tutucu seçici, header/footer, canlı önizleme, versiyon yayınlama.
@@ -626,6 +626,14 @@ type Binding =
 - Dosyalar: `apps/server/src/services/documents/{draft-preview,draft-template-options,print-assets}.ts`, API şemaları, PostgreSQL önizleme provaları
 - Kabul kriterleri: Formun seçili tasarlanmış sürümü ve belge yöneticisinin henüz yayımlamadığı çalışma kopyası gerçek sayfa görüntülerine dönüşür. Örnek yanıt kapsamı, revizyon ve çalışma alanı dosyaları denetlenir. Önizleme kalıcı belge veya yanıt yazmaz.
 - Doğrulama: Formun seçili ikinci sürümü ve belge yöneticisinin çalışma kopyası aynı PDF/raster taşımasından geçti. Yetkisiz çalışma kopyası ve başka çalışma alanının görseli reddedildi. Sekiz odaklı test, 2174 genel test ve altı süre testi geçti.
+
+### P4-T07c — Formdan PDF tasarımcısını aç ve taslağı yayımla
+- [x] Durum
+- Bağımlılık: P4-T07b
+- Referans: §2.4, `06 §4`, `07 §4.7`, ADR 0522
+- Dosyalar: `plugins/pdf-designer/src/builder/*`, `apps/admin/src/pages/forms/documents/*`, yönetim girişleri ve SDK
+- Kabul kriterleri: Belge yönetim yetkisi olan kullanıcı formdan tasarımcısını açar. Başlangıç şablonu, kâğıt ve temel blok düzeni çalışır. Tasarım gerçek sayfa önizlemesiyle doğrulanabilir ve ilk ya da sonraki sürüm olarak yayımlanabilir.
+- Doğrulama: Demo kurulumunda gerçek Chromium önizlemesi canvas üzerinde çizildi. İlk sürüm yayımlandı, yenileme sonrası aynı şablon açıldı ve Baskı sekmesinden tasarımcı bağlantısı doğrulandı. Masaüstü ve 390 piksel mobil tarayıcı provaları, eklenti uygunluk denetimi, 2174 genel test ve altı süre testi geçti.
 
 ### P4-T08 — Overlay şablonları
 - [ ] Durum

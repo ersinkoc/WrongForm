@@ -8,7 +8,7 @@ import '@wrongform/renderer/styles.css'
 import { collectPages, RequestError, useActiveTenantId, useApi, useCurrentUserId, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
-import { formBuilderPattern, formDetailsPath, formSharePath, matchPath, useRoute } from '../../router.js'
+import { formBuilderPattern, formDetailsPath, formDocumentsPath, formSharePath, matchPath, useRoute } from '../../router.js'
 import { loadBuilderModules } from './builder-modules.js'
 import { EditorRecovery, EditorStartupError, editorStep } from './editor-recovery.js'
 
@@ -66,6 +66,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   const [state, retry] = useResource(load)
   const workspaceId = state.kind === 'ready' ? state.value.form.workspaceId : undefined
   const canEdit = useWorkspacePermission('forms:edit', workspaceId)
+  const canManageDocuments = useWorkspacePermission('documents:manage', workspaceId)
   const canRead = useWorkspacePermission('forms:read', workspaceId)
   const canComment = useWorkspacePermission('forms:comment', workspaceId)
   const canPublish = useWorkspacePermission('forms:publish', workspaceId)
@@ -119,6 +120,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   return <Builder title={form.title} backHref={formDetailsPath(id)} draft={draft} registry={registry} fields={fields} validators={validators} transport={transport}
     engineRegistry={modules.engineRegistry} fieldRegistry={modules.fieldRegistry} canEdit={canEdit} canComment={canComment} locale={locale}
     blockLibrary={{ load: loadBlocks, ...(canSaveBlocks && { create: client.createBlock, updateVersion: client.updateBlockVersion }) }}
+    {...(canManageDocuments && { printDesignerHref: formDocumentsPath(id) })}
     media={media} scenarioScope={scenarioScope} loadPrintPreview={loadPrintPreview} loadPrintTemplates={loadPrintTemplates}
     {...(canEdit && (canListMembers || canListRoles) && { loadNotificationDirectory })}
     {...(canEdit && tenantPermissions.includes('datasets:manage') && { loadDatasets })}

@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
+import type { BuilderContext, PdfLayoutEditorDef, PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
 import { createRuntimeRegistry } from '@wrongform/renderer'
 import type { SubmissionEditContext } from '@wrongform/sdk'
 import { formBuilderPath, formsPath } from '../../router.js'
@@ -26,6 +26,29 @@ export function loadBuilderModules(signal: AbortSignal, formId: string, tenantId
     }
   }
   return loadRuntimeModules(signal, formBuilderPath(formId))
+}
+
+const pdfDesignerModule = v.object({
+  default: v.custom<PluginSetup<Pick<BuilderContext, 'pdfLayouts'>>>(value => typeof value === 'function'),
+})
+const pdfDesignerUrl = /^\/_plugins\/pdf-designer\/[A-Za-z0-9.+-]+\/builder\.js(?:\?v=[A-Za-z0-9_-]{43})?$/u
+
+export async function loadPdfDesigner(signal: AbortSignal, pathname: string): Promise<PdfLayoutEditorDef> {
+  const page = await moduleDocument(signal, pathname)
+  const contents = page.querySelector('script[type="importmap"]')?.textContent ?? '{"imports":{}}'
+  const { imports } = importMap.parse(JSON.parse(contents))
+  const url = imports['@wrongform/plugin-pdf-designer/builder']
+  if (!url || !pdfDesignerUrl.test(url)) throw new Error('The PDF designer is unavailable in this organization')
+  const specifier = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : url
+  const bundle: unknown = await import(/* @vite-ignore */ specifier)
+  const { default: setup } = pdfDesignerModule.parse(bundle)
+  let editor: PdfLayoutEditorDef | undefined
+  await setup({ pdfLayouts: { registerEditor(definition) {
+    if (definition.name === 'designed' && typeof definition.create === 'function' && typeof definition.component === 'function') editor = definition
+  } } })
+  signal.throwIfAborted()
+  if (!editor) throw new Error('The PDF designer did not register its editor')
+  return editor
 }
 
 export function loadPublicationModules(signal: AbortSignal, formId: string, pluginLock: Readonly<Record<string, string>>) {
