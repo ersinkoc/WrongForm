@@ -550,6 +550,7 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | --- | --- |
 | `GET/POST/PATCH/DELETE /api/v1/document-templates` | `documents:manage` |
 | `POST /api/v1/document-templates/:id/preview` | `documents:manage` — `{ submissionId? \| sampleValues }` → PDF |
+| `POST /api/v1/forms/:id/draft/print-preview` | `forms:read` — `{ rev, locale?, sampleValues? }` → `{ rev, pages }` |
 | `POST /api/v1/submissions/:id/documents` | `submissions:read`, `documents:generate`, `documents:read` — `{ templateId? }`, `Idempotency-Key`, `202 { id, status: 'queued' }` |
 | `GET /api/v1/document-jobs/:id` | `submissions:read` ve `documents:read` — isteyen kimlik için `{ id, status }` |
 | `GET /api/v1/submissions/:id/documents` | `submissions:read` ve `documents:read` — sayfalı belge listesi |
@@ -572,6 +573,8 @@ Doğrulama uçları kurulum alanında oturumsuz çalışır ve aynı istemci IP 
 `GET /v/:verifyCode` doğrulama uygulamasını sunar. Üstveri ve sonuç aynı kökenli doğrulama uçlarından okunur. Tarayıcı seçilen PDF üzerinde yerel SHA-256 hesaplar ve `/check` ucuna yalnız özetini gönderir. Arayüz geçerli, iptal edilmiş, bulunamayan, uyuşmayan ve kota bekleyen durumları ayırır. Bkz. [ADR 0501](../adr/0501-document-verification-page.md).
 
 Varsa `logoUrl`, aynı kökende beş dakikalık imzalı bir görsel yoludur. İmza doğrulama koduna ve atanmış logonun bütünlük kaydına bağlıdır. Arındırma, tenant askısı, tema veya logo değişikliği bağlantının kullanımını sona erdirir. Bkz. [ADR 0503](../adr/0503-document-verification-logo.md).
+
+Taslak baskı önizlemesi, yetkili kullanıcının belirtilen taslak revizyonunu ve örnek değerlerini otomatik PDF görünümüne dönüştürür. `pages` öğeleri `{ page, widthPt, heightPt, png }` biçimindedir ve PNG Base64 olarak taşınır. Yeni belge veya yanıt yazılmaz. Eski revizyon `409` döndürür. Kuruluş ve kimlik başına beş dakikada 60 istek uygulanır. Bkz. [ADR 0506](../adr/0506-draft-print-raster-preview.md).
 
 ### 4.8 AI (Faz 2, Faz 5)
 

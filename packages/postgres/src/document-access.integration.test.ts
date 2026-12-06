@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
+import { createDocumentDraftPreviewRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage,
   createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentRenderWorker, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -318,7 +318,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const inactiveHook = vi.fn()
       hooks.on({ id: 'off-print', trust: 'core' }, 'document.beforeRender', inactiveHook)
       const render = vi.fn<(input: unknown) => Promise<Uint8Array>>(async () => pdf)
-      kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render })
+      const rasterize = vi.fn(async () => [{ page: 1, widthPt: 595.92, heightPt: 842.88, png }])
+      kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render, rasterize })
       const publicUrl = 'https://document-job.example.test'
       const storage = { name: 'local', driver: createLocalStorage(directory) }
       for (const file of [...files, ...media]) {
@@ -332,7 +333,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
           resolvePermissions: authorization.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl }), ...createDocumentRenderRoutes({ kernel, storageAvailable: true }),
-          ...createDocumentVerifyRoutes(database)] })
+          ...createDocumentVerifyRoutes(database), createDocumentDraftPreviewRoute(kernel)] })
       const collection = `/api/v1/submissions/${submissionId}/documents`
       const get = (path: string) => app.fetch(new Request(new URL(path, publicUrl), { headers: { cookie } }))
       const readStatus = async (path: string) => v.object({ status: v.string() }).parse(await (await get(path)).json()).status
@@ -444,6 +445,40 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues the automatic P
       const code = v.string().parse(registered?.verify_code)
       const verified = await app.fetch(new Request('https://published.example.test/api/public/v1/verify/' + code))
       expect(await verified.json()).toMatchObject({ sha256: expectedHash, submissionNumber: 2, status: 'valid' })
+
+      const draft = { ...base, pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02'] }], nodes: {
+        nd_01: { id: 'nd_01', kind: 'field', type: 'fixture-print/details', typeVersion: 1, props: { prefix: 'Örnek' },
+          key: 'details', label: { tr: 'Ayrıntı' }, layout: { span: 12 } },
+        nd_02: { id: 'nd_02', kind: 'field', type: 'fixture-print/details', typeVersion: 1, props: { prefix: 'Hassas' },
+          key: 'secret', sensitive: true, layout: { span: 12 } },
+      }, print: { ...base.print, orientation: 'landscape' } }
+      await pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, draft])
+      const counts = () => pool.query(`SELECT
+        (SELECT count(*) FROM core.documents WHERE tenant_id = $1) AS documents,
+        (SELECT count(*) FROM core.document_render_jobs WHERE tenant_id = $1) AS jobs,
+        (SELECT count(*) FROM core.submissions WHERE tenant_id = $1) AS responses,
+        (SELECT count(*) FROM core.files WHERE tenant_id = $1) AS files`, [tenantId])
+      const before = await counts()
+      const preview = (rev: number) => app.fetch(new Request(new URL(`/api/v1/forms/${formId}/draft/print-preview`, publicUrl), {
+        method: 'POST', headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken, 'content-type': 'application/json' },
+        body: JSON.stringify({ rev, sampleValues: { details: { title: 'Örnek değer' }, secret: { title: 'Gizli taslak' } } }),
+      }))
+      await grantRole(['forms:read'])
+      expect((await preview(42)).status).toBe(409)
+      expect(rasterize).not.toHaveBeenCalled()
+      await grantRole(['submissions:read'])
+      expect((await preview(0)).status).toBe(403)
+      await grantRole(['forms:read'])
+      const raster = await preview(0)
+      expect(raster.status).toBe(200)
+      expect(raster.headers.get('cache-control')).toBe('no-store')
+      expect(await raster.json()).toEqual({ rev: 0, pages: [{ page: 1, widthPt: 595.92, heightPt: 842.88, png: png.toString('base64') }] })
+      expect(rasterize).toHaveBeenCalledExactlyOnceWith(pdf, { dpi: 96 }, {}, expect.any(AbortSignal))
+      const previewInput = v.object({ html: v.string(), orientation: v.string() }).parse(render.mock.lastCall?.[0])
+      expect(previewInput.orientation).toBe('landscape')
+      expect(previewInput.html).toContain('Örnek (tr) Örnek değer')
+      expect(previewInput.html).not.toContain('Gizli taslak')
+      expect(await counts()).toEqual(before)
     } finally { await stop?.(); await queue.close(); await realKernel.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })

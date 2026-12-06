@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import type { FormSchema } from '@wrongform/builder-core'
 import { formValuesSchema, migrateSchema, resolveText, WfError } from '@wrongform/kernel'
 import type { PrintModel, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formVersionDetailSchema } from '../../api/schemas/form-publication.js'
@@ -55,11 +56,7 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
   const createdAt = row.createdAt.toISOString()
   const engine = createSubmissionEngine({ form, session, verified: row.verified }, kernel.registries, enabled, row.tenantSettings.timezone, row.values,
     { number: String(row.number), status: row.status, tags: row.tags, createdAt }, fieldData)
-  const state = engine.getState()
-  if (mode === 'wizard') {
-    const visited = new Set(engine.getSubmissionPages())
-    state.pages = new Map([...state.pages].map(([id, page]) => [id, { ...page, visited: visited.has(id) }]))
-  }
+  const state = documentPrintState(engine, mode)
   const label = statuses.find(status => status.key === row.status)?.label
   const { paper, orientation, marginsMm, showEmpty } = schema.print
   const model: PrintModel = {
@@ -68,6 +65,15 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
     schema, values: row.values, state, fieldData, options: { paper, orientation, marginsMm, showEmpty },
   }
   return { model, fieldDefinitions: enabledFields(kernel.registries, enabled), publication: { formId: row.formId, versionId: row.versionId, workspaceId } }
+}
+
+export function documentPrintState(engine: ReturnType<typeof createSubmissionEngine>, mode: FormSchema['settings']['mode']): PrintModel['state'] {
+  const state = engine.getState()
+  if (mode === 'wizard') {
+    const visited = new Set(engine.getSubmissionPages())
+    state.pages = new Map([...state.pages].map(([id, page]) => [id, { ...page, visited: visited.has(id) }]))
+  }
+  return state
 }
 
 export async function loadDocumentPrintModel(...args: Parameters<typeof loadDocumentPrintSource>): Promise<PrintModel> {

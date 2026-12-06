@@ -457,7 +457,7 @@ type Binding =
 
 ### P4-T05 — Builder Baskı görünümü
 - [ ] Durum
-- Bağımlılık: P4-T03, P4-T05a
+- Bağımlılık: P4-T03, P4-T05a, P4-T05b
 - Referans: §2.3, `04 §10`
 - Dosyalar: `packages/builder-react/src/print-view/*`
 - İş: Baskı sekmesi (örnek değerlerle A4 önizleme, sayfa görüntüleri), baskı ayarları paneli (kâğıt, yön, kenar boşlukları, header/footer, QR, boş alanlar), node baskı bayraklarının görsel geri bildirimi, varsayılan şablon seçimi.
@@ -470,6 +470,14 @@ type Binding =
 - Dosyalar: `packages/builder-react/src/print-view/*`, Builder sekmeleri ve yönetim çevirileri
 - Kabul kriterleri: Baskı sekmesinde kâğıt, yön, milimetre kenarları, seçili form dilindeki üst ve alt şablonlar, boş alanlar ve QR düzenlenir. Kâğıt kılavuzu geçerli değişikliği anında gösterir. Taslak işlemleri değişen yaprak yollarına yazar ve salt okunur görünüm düzenleme vermez.
 - Doğrulama: Yapılandırılmış kâğıt, üstbilgi ve QR, Chromium’da paketlenmiş editör üzerinden PostgreSQL’e yazıldı. 390 px’te sayfa taşmadan tekrar açıldı. İki bileşen testi ve `pnpm verify --maxWorkers=2` ile 2153 genel test ve altı süre testi geçti.
+
+### P4-T05b — Kaydedilmiş taslaktan gerçek PNG önizlemesi üret
+- [x] Durum
+- Bağımlılık: P4-T02, P4-T03
+- Referans: §2.3, `07 §4.7`, ADR 0506
+- Dosyalar: taslak baskı önizleme ucu, belge motoru ve PostgreSQL provaları
+- Kabul kriterleri: Yalnız aynı çalışma alanının güncel taslak revizyonu görüntülenir. Örnek değerler form motoru ve baskı süzgecinden geçer. Özel PDF oluşturucu sayfa PNG'lerini döndürür. Belge, dosya, iş veya yanıt kaydı yazılmaz. Eski revizyon 409 döner.
+- Doğrulama: Gerçek PostgreSQL üzerinde yetkisiz çalışma alanı ve eski revizyon reddedildi. Önizlemeye sentetik değer girdi, hassas alan çıkarıldı ve belge, dosya, iş ve yanıt sayıları sabit kaldı. İki belge entegrasyon testi ve `pnpm verify --maxWorkers=2` ile 2153 genel test ve altı süre testi geçti.
 
 ### P4-T06 — Tasarlanmış şablon modeli ve HTML üretimi
 - [ ] Durum
